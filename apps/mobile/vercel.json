@@ -54,6 +54,7 @@
       "qa/independent-membership-parity": false,
       "qa/step3-hoopgroups-realtime-20261128": false,
       "qa/step3-alert-history-parity-20261128": false,
+      "qa/independent-hoopchat-links": false,
       "qa/independent-live-room-status": false
     }
   }
