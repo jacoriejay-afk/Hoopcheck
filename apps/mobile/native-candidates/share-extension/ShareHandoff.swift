@@ -28,9 +28,10 @@ struct ShareHandoff: Codable, Equatable {
     let route: PublicShareRoute
     let created: Date
     static let lifetime: TimeInterval = 600
+    var createdAtMilliseconds: Double { created.timeIntervalSince1970 * 1000 }
     func valid(at now: Date) -> Bool {
         let age = now.timeIntervalSince(created)
-        return age.isFinite && age >= 0 && age <= Self.lifetime
+        return age.isFinite && age >= 0 && age < Self.lifetime
     }
 }
 enum ShareHandoffStore {
@@ -65,6 +66,10 @@ enum ShareHandoffStore {
         #endif
     }
     static func take(from directory: URL, now: Date = Date()) -> PublicShareRoute? {
+        takeReceipt(from: directory, now: now)?.route
+    }
+    // Preserve the original timestamp for host confirmation; never extend expiry.
+    static func takeReceipt(from directory: URL, now: Date = Date()) -> ShareHandoff? {
         pruneAbandonedClaims(in: directory, now: now)
         let source = directory.appendingPathComponent(filename)
         // Claim the item by an atomic move; never read then delete a newer share.
@@ -76,7 +81,7 @@ enum ShareHandoffStore {
               let data = try? Data(contentsOf: claim), data.count <= 512,
               let item = try? JSONDecoder().decode(ShareHandoff.self, from: data), item.valid(at: now)
         else { return nil }
-        return item.route
+        return item
     }
     static func discard(in directory: URL, now: Date = Date()) {
         pruneAbandonedClaims(in: directory, now: now)

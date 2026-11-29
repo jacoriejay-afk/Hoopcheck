@@ -53,6 +53,17 @@ import Foundation
         for file in [unrelated, nested, target, link] { precondition(fm.fileExists(atPath: file.path)) }
         precondition(ShareHandoffStore.take(from: folder, now: now) == nil)
         print("Abandoned claim cleanup, fresh claim preservation, and unrelated file safety passed.")
+        // The native host receives the original timestamp, not the time of consumption.
+        try ShareHandoffStore.write(.womens, to: folder, now: now)
+        let receipt = ShareHandoffStore.takeReceipt(from: folder, now: now.addingTimeInterval(599))
+        precondition(receipt?.route == .womens)
+        precondition(receipt?.createdAtMilliseconds == now.timeIntervalSince1970 * 1000)
+        precondition(ShareHandoffStore.takeReceipt(from: folder, now: now) == nil)
+        try ShareHandoffStore.write(.teams, to: folder, now: now)
+        precondition(ShareHandoffStore.takeReceipt(from: folder, now: now.addingTimeInterval(600)) == nil)
+        try ShareHandoffStore.write(.teams, to: folder, now: now.addingTimeInterval(1))
+        precondition(ShareHandoffStore.takeReceipt(from: folder, now: now) == nil)
+        print("Original timestamp, one-time receipt and exact expiry passed.")
         print("Public share URL, bounded handoff, one-time consumption, expiry and discard passed.")
     }
 }
