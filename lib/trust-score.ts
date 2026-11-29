@@ -84,3 +84,33 @@ export function calculateTrustScore({
       : "Not enough player reviews to calculate a Trust Score yet.",
   };
 }
+
+export type TrustScoreModel = "v1" | "v2-utc-month";
+
+/** Server callers pass a server-only flag. Unset or malformed means legacy. */
+export function selectTrustScoreModel(flag: unknown): TrustScoreModel {
+  return flag === "true" ? "v2-utc-month" : "v1";
+}
+
+/** Match the reviewed SQL's UTC month bucket, including offset timestamps. */
+export function trustScoreMonthStart(value: string): string {
+  const date = new Date(Date.parse(value));
+  if (!Number.isFinite(date.getTime())) return value;
+  date.setUTCDate(1);
+  date.setUTCHours(0, 0, 0, 0);
+  return Number.isFinite(date.getTime()) ? date.toISOString() : value;
+}
+
+export function calculateTrustScoreForModel(input: TrustScoreInput, model: TrustScoreModel) {
+  const result = calculateTrustScore(model === "v2-utc-month" ? {
+    ...input,
+    reviews: input.reviews.map(review => ({ ...review, createdAt: trustScoreMonthStart(review.createdAt) })),
+  } : input);
+  return {
+    ...result,
+    scoreModel: model,
+    explanation: model === "v2-utc-month" && result.score !== null
+      ? `${result.explanation} Review freshness uses UTC calendar months.`
+      : result.explanation,
+  };
+}

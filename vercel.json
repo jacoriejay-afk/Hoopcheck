@@ -85,7 +85,8 @@
       "qa/launch-critical-directory-integration": false,
       "feature/android-billing-2": false,
       "qa/launch-critical-billing-integration": false,
-      "qa/retention-1-scope-guard": false
+      "qa/retention-1-scope-guard": false,
+      "qa/trust-score-monthly-v2": false
     }
   }
 }
