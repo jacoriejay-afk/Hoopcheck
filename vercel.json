@@ -20,7 +20,13 @@
       "integration/build9-arena-ui-20261122": false,
       "feature/build9-opening-login-motion-20261122": false,
       "integration/build9-role-hoopchat-completion-20261122": false,
-      "integration/build9-native-final-gates-20261122": false
+      "integration/build9-native-final-gates-20261122": false,
+      "qa/build17-share-claim-recovery": false,
+      "qa/build17-share-timestamped-receipt": false,
+      "qa/build17-reminder-lifecycle": false,
+      "qa/build17-pip-lifecycle": false,
+      "qa/build17-share-host-contract": false,
+      "qa/build17-native-consolidated": false
     }
   }
 }

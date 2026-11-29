@@ -24,6 +24,10 @@ jobs:
         run: |
           swiftc ShareHandoff.swift ShareHandoffTests.swift -o /tmp/hoopcheck-share-tests
           /tmp/hoopcheck-share-tests
+      - name: Exercise host transport and protected-storage cleanup
+        run: |
+          swiftc -swift-version 5 ShareHandoff.swift ShareHostBridge.swift ShareHostBridgeTests.swift -o /tmp/hoopcheck-share-bridge-tests
+          /tmp/hoopcheck-share-bridge-tests
       - name: Typecheck the real extension controller with iOS SDK
         run: |
           xcrun --sdk iphonesimulator swiftc -swift-version 5 -typecheck -application-extension -target arm64-apple-ios15.1-simulator -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" ShareHandoff.swift ShareViewController.swift
