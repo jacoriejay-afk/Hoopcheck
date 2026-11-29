@@ -70,7 +70,9 @@
       "qa/launch-critical-integration": false,
       "qa/hoopchat-destination-session-mfa": false,
       "qa/independent-directory-parity": false,
-      "qa/launch-critical-directory-integration": false
+      "qa/launch-critical-directory-integration": false,
+      "feature/android-billing-2": false,
+      "qa/launch-critical-billing-integration": false
     }
   }
 }
