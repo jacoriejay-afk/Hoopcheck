@@ -3,6 +3,7 @@ on:
   pull_request:
     branches: ["qa/hoopcheck-master-acceptance", "integration/build17-development"]
     paths:
+      - "reports/launch/final-qa-gates.md"
       - ".github/workflows/step2-notification-marker-grant.yml"
       - "supabase/candidates/step2_notifications_read_marker_grant_review_only.sql"
       - "supabase/tests/step2_notifications_read_marker_grant_isolated.sql"
