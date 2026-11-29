@@ -54,9 +54,10 @@ async function verifyChatPeer(uid:string,peer:string,signal:AbortSignal){
 export default function MessagesScreen({ embedded = false, mode = "all" }: { embedded?: boolean; mode?: "all" | "conversations" | "requests" } = {}) {
   const theme = useEntryTheme();
   const router = useRouter();
-  const params=useLocalSearchParams<{thread?:string}>();
-  const threadHint=embedded?null:parseChatThread(params.thread);
+  const params=useLocalSearchParams<{thread?:string|string[];conversation?:string|string[]}>();
+  const threadHint=embedded||params.thread!==undefined&&params.conversation!==undefined?null:parseChatThread(params.conversation??params.thread);
   const consumedLink=useRef<string|null>(null);
+  const linkedDestination=useRef<{id:string;owner:string}|null>(null);
   const { offline } = useNetwork();
   const [userId, setUserId] = useState("");
   const [requests, setRequests] = useState<ContactRequest[]>([]);
@@ -110,8 +111,11 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
         const blockedIds=new Set(blocked.data.map(row=>row.blocked_id));
         const inbox=serverInboxEnabled?await readServerInbox(supabase,user.id,header,signal,serverQuery.current,mode,cursorStack.current.at(-1)??null,blockedIds):{...(await readChatInbox(supabase,user.id,header,signal,inboxPages.current,blockedIds)),next:null};
         const rows=inbox.rows;
-        if(threadHint&&!consumedLink.current&&!rows.some(row=>row.id===threadHint)){
+        const linkKey=threadHint?user.id+":"+threadHint:null;
+        if(threadHint&&linkKey!==consumedLink.current){
           const linked=await readLinkedChatThread(supabase,user.id,threadHint,blockedIds,header,signal);
+          const index=rows.findIndex(row=>row.id===threadHint);
+          if(index>=0)rows.splice(index,1);
           if(linked)rows.unshift(linked);
         }
         const accepted = rows.filter(item => item.status === "accepted").map(item => item.id);
@@ -136,6 +140,7 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
       if(linkKey&&consumedLink.current!==linkKey){
         consumedLink.current=linkKey;
         const linked=result.rows.find(row=>row.id===threadHint&&row.status==="accepted");
+        linkedDestination.current=linked?{id:linked.id,owner:result.userId}:null;
         setSelectedId(linked?.id||"");setOpenedId(linked?.id||"");setOpenedMode(mode);
         if(!linked)setError("Conversation unavailable.");
       }else setSelectedId(current => result.rows.some(item => item.id === current) ? current : (result.rows[0]?.id || ""));
@@ -150,7 +155,7 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
     focused.current = true;
     void load();
     return () => {
-      focused.current = false;consumedLink.current=null;
+      focused.current = false;consumedLink.current=null;linkedDestination.current=null;
       if (reloadTimer.current !== null) clearTimeout(reloadTimer.current);
       reloadTimer.current = null;
       generation.current++;inboxLoading.current=false;
@@ -168,7 +173,7 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
       reloadTimer.current = null;
       generation.current++;inboxLoading.current=false;
       setServerUnread(null);
-      authIdentity.current = nextUserId;consumedLink.current=null;inboxPages.current=1;setInboxMore(false);setInboxLimit(false);serverQuery.current="";setAppliedServerQuery("");cursorStack.current=[null];setNextCursor(null);setServerPage(1);setAllUnread(null);
+      authIdentity.current = nextUserId;consumedLink.current=null;linkedDestination.current=null;inboxPages.current=1;setInboxMore(false);setInboxLimit(false);serverQuery.current="";setAppliedServerQuery("");cursorStack.current=[null];setNextCursor(null);setServerPage(1);setAllUnread(null);
       pendingMessages.current.clear();
       setRequests([]); setMessages([]); setContacts({}); setUserId(""); setSelectedId(""); setOpenedId(""); setSearch(""); setReplyTarget(null); setForwardSelection(null); setThreadPage(null); setThreadError(null); historyRequest.current++; historyPaging.current=false; setHistoryBusy(false);
       if (action === "clear") {
@@ -250,6 +255,8 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
         const target=await supabase.from("player_contact_requests").select("requester_id,player_id,status").eq("id",requestId).setHeader("Authorization",header).abortSignal(signal).maybeSingle();
         if(target.error||target.data?.status!=="accepted"||![target.data.requester_id,target.data.player_id].includes(viewerId))throw Error("Conversation unavailable.");
         const verifiedHeader=await verifyChatPeer(viewerId,target.data.requester_id===viewerId?target.data.player_id:target.data.requester_id,signal);
+        const linked=linkedDestination.current;
+        if(linked?.id===requestId&&(linked.owner!==viewerId||!await readLinkedChatThread(supabase,viewerId,requestId,new Set(),verifiedHeader,signal)))throw Error("Conversation unavailable.");
         if(!active())throw Error("Your session changed.");
         return readConversationPage(supabase,requestId,signal,older,verifiedHeader,structuredReplies);
       });

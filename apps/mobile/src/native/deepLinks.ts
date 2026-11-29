@@ -1,3 +1,4 @@
+import { conversationLinkId } from "./hoopChatLink.ts";
 import { supportTopic } from "./supportTopic.ts";
 import { appRecoveryPath, recoveryLink } from "../../../../lib/auth/password-recovery.ts";
 
@@ -69,13 +70,19 @@ export function nativeDestination(path: string): string {
     if (parts.length === 3 && parts[0] === "womens" && parts[1] === "leagues" && safeId.test(parts[2])) return `/womens/leagues/${parts[2]}`;
     if (parts.length === 2 && ["teams", "womens", "leagues", "players", "coaches"].includes(parts[0]) && safeId.test(parts[1])) return `/${parts[0]}/${parts[1]}`;
     if (url.pathname === "/messages") {
-      const thread=url.searchParams.getAll("thread");const id=thread.length===1&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(thread[0])?thread[0].toLowerCase():null;
-      return "/messages"+(id?"?thread="+id:"");
+      const legacy=url.searchParams.getAll("thread"),canonical=url.searchParams.getAll("conversation");
+      const ids=[...canonical,...legacy];
+      const id=ids.length===1?conversationLinkId(ids[0]):null;
+      return id?"/messages?"+(canonical.length?"conversation":"thread")+"="+id:"/messages";
     }
     if (parts.length === 1 && ["account", "teams", "womens", "leagues", "players", "coaches", "dashboard", "settings", "membership", "messages", "feed-welcome", "about", "sign-in", "sign-up", "forgot-password", "choose-username"].includes(parts[0])) return url.pathname;
     if (url.pathname === "/feed" || url.pathname === "/fan-feed") {
       const post = url.searchParams.get("post") || /^#post-([0-9a-f-]{36})$/i.exec(url.hash)?.[1];
       return "/feed" + (post && /^[0-9a-f-]{36}$/i.test(post) ? `?post=${post}` : "");
+    }
+    if (parts.length === 3 && parts[0] === "fan-live" && parts[1] === "room") {
+      const id=conversationLinkId(parts[2]);
+      return id?"/fan-live?gameId="+id:"/link-unavailable";
     }
     if (url.pathname === "/fan-live" || url.pathname === "/live-games") {
       const query = new URLSearchParams();
