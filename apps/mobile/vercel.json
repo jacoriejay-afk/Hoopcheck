@@ -58,6 +58,7 @@
       "qa/independent-release-evidence": false,
       "qa/independent-live-room-status": false,
       "qa/league-data-1-worldwide-correction": false,
+      "qa/step4-deletion-worker-tick-20261128": false,
       "qa/independent-directory-parity": false
     }
   }
