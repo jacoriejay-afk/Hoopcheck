@@ -67,10 +67,13 @@ export default function HoopGroupsChannels({inviteSlug = null,invitationHint=nul
   useEffect(() => {
     if (verifiedId || !previous || !expiresAt) return;
     const expiry = setTimeout(() => setPrevious(null), Math.max(0, expiresAt - Date.now()));
-    return () => clearTimeout(expiry);
+    const resume = AppState.addEventListener("change", state => {
+      if (state === "active" && expiresAt <= Date.now()) setPrevious(null);
+    });
+    return () => { clearTimeout(expiry); resume.remove(); };
   }, [expiresAt, previous, verifiedId]);
   const cached = outbox && security.phase === "ready" && expiresAt
-    && previous?.id === security.owner && expiresAt > Date.now() ? previous : null;
+    && previous?.id === security.owner ? previous : null;
   // Cached identity only retains local composer state. Replay always uses the
   // live caller and the existing membership/RLS boundary.
   const userId = verifiedId || cached?.id || "";
