@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { calculateTrustScore } from "../../../../../lib/trust-score";
+import { calculateTrustScore, trustScoreAlertBaselineDay } from "../../../../../lib/trust-score";
 import { resolveTrustReviewVerification } from "../../../../../lib/server/review-trust-verification";
 import { authorizeModeratorRequest } from "../../../../../lib/server/review-moderation";
 
@@ -31,19 +31,22 @@ async function notifyTrustScoreMovement(teamId: string) {
 
   const ratings = rows.map(row => Number(row.overall_rating)).filter(value => Number.isFinite(value) && value >= 1 && value <= 5);
   const averageRating = ratings.length ? ratings.reduce((sum, value) => sum + value, 0) / ratings.length : null;
+  const now = new Date();
   const result = calculateTrustScore({
     averageRating,
     reviews: rows.map(row => ({ createdAt: row.created_at, reviewerVerified: verified.get(row.id) === true })),
+    now,
   });
   if (result.score === null) return;
 
-  const now = new Date();
   const today = now.toISOString().slice(0, 10);
-  const cutoff = new Date(now.getTime() - 30 * 86_400_000).toISOString().slice(0, 10);
-  const { data: baseline, error: baselineError } = await db.from("trust_score_snapshots")
-    .select("score,snapshot_day").eq("target_type", "team").eq("target_id", teamId)
-    .gte("snapshot_day", cutoff).lt("snapshot_day", today)
-    .order("snapshot_day", { ascending: true }).limit(1).maybeSingle();
+  const baselineDay = trustScoreAlertBaselineDay(now, process.env.TRUST_SCORE_UTC_MONTH_ALERTS_FROM);
+  const { data: baseline, error: baselineError } = baselineDay
+    ? await db.from("trust_score_snapshots")
+        .select("score,snapshot_day").eq("target_type", "team").eq("target_id", teamId)
+        .gte("snapshot_day", baselineDay).lt("snapshot_day", today)
+        .order("snapshot_day", { ascending: true }).limit(1).maybeSingle()
+    : { data: null, error: null };
   if (baselineError) throw baselineError;
 
   const { data: snapshot, error: snapshotError } = await db.from("trust_score_snapshots")

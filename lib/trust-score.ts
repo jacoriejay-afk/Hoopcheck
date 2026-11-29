@@ -21,8 +21,21 @@ export type TrustScoreResult = {
   explanation: string;
 };
 
+const dayMs = 86_400_000;
+
+/** Return the oldest comparable snapshot day once a full day of this formula exists. */
+export function trustScoreAlertBaselineDay(now: Date, firstMonthlySnapshotDay: string | undefined): string | null {
+  if (!firstMonthlySnapshotDay || !/^\d{4}-\d{2}-\d{2}$/.test(firstMonthlySnapshotDay)) return null;
+  const firstDay = new Date(firstMonthlySnapshotDay);
+  if (!Number.isFinite(firstDay.getTime()) || firstDay.toISOString().slice(0, 10) !== firstMonthlySnapshotDay) return null;
+  const today = now.toISOString().slice(0, 10);
+  if (firstMonthlySnapshotDay >= today) return null;
+  const cutoff = new Date(now.getTime() - 30 * dayMs).toISOString().slice(0, 10);
+  return firstMonthlySnapshotDay > cutoff ? firstMonthlySnapshotDay : cutoff;
+}
+
 /**
- * HoopCheck Trust Score v1 (0–100), all terms normalized to 0–100:
+ * HoopCheck Trust Score (0–100), all terms normalized to 0–100:
  * 40% rating + 20% review-volume confidence + 20% verified-review share
  * + 20% recency.
  *
@@ -30,7 +43,8 @@ export type TrustScoreResult = {
  * N = (1 - exp(-approved review count / 10)) * 100.
  * V = verified reviewers / all included reviewers * 100.
  * F = mean exponential freshness, with a 30-day half-life:
- *     mean(100 * 0.5^(review age in days / 30)).
+ *     mean(100 * 0.5^(review age in days / 30)). Measure age from the start
+ *     of the review's UTC month for both active and anonymized reviews.
  * Score = round(0.40R + 0.20N + 0.20V + 0.20F).
  *
  * Only approved reviews should be passed in. Invalid timestamps are ignored for
@@ -55,7 +69,12 @@ export function calculateTrustScore({
   const validAges = reviews
     .map((review) => Date.parse(review.createdAt))
     .filter((timestamp) => Number.isFinite(timestamp))
-    .map((timestamp) => Math.max(0, now.getTime() - timestamp) / 86_400_000);
+    .map((timestamp) => {
+      const monthStart = new Date(timestamp);
+      monthStart.setUTCDate(1);
+      monthStart.setUTCHours(0, 0, 0, 0);
+      return Math.max(0, now.getTime() - monthStart.getTime()) / dayMs;
+    });
   const recency = validAges.length
     ? validAges.reduce((sum, ageDays) => sum + 100 * Math.pow(0.5, ageDays / 30), 0) /
       validAges.length

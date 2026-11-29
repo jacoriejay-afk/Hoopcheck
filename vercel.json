@@ -84,7 +84,8 @@
       "qa/independent-directory-parity": false,
       "qa/launch-critical-directory-integration": false,
       "feature/android-billing-2": false,
-      "qa/launch-critical-billing-integration": false
+      "qa/launch-critical-billing-integration": false,
+      "qa/build17-retention-trust-score": false
     }
   }
 }

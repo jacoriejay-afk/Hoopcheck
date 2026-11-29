@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { hasActiveMembershipAtLeast } from "../../../lib/membership-tier";
-import { calculateTrustScore, type TrustScoreReview } from "../../../lib/trust-score";
+import { calculateTrustScore, trustScoreAlertBaselineDay, type TrustScoreReview } from "../../../lib/trust-score";
 import { resolveTrustReviewVerification } from "../../../lib/server/review-trust-verification";
 import { getHoopCheckEntitlements } from "../../../lib/membership-tier";
 
@@ -85,6 +85,9 @@ export async function GET(request: Request) {
 
     const reviews = (rows || []) as unknown as ReviewRow[];
     const verifiedByReview = await resolveTrustReviewVerification(db, entityType === "womens-team" ? "women" : "men", reviews);
+    const now = new Date();
+    const today = now.toISOString().slice(0, 10);
+    const baselineDay = trustScoreAlertBaselineDay(now, process.env.TRUST_SCORE_UTC_MONTH_ALERTS_FROM);
 
     const scores: Record<string, ReturnType<typeof calculateTrustScore> & { averageRating: number | null; tier: string }> = {};
     for (const id of ids) {
@@ -95,21 +98,22 @@ export async function GET(request: Request) {
         createdAt: row.created_at,
         reviewerVerified: verifiedByReview.get(row.id) === true,
       }));
-      const calculated = calculateTrustScore({ averageRating, reviews: scoreReviews });
+      const calculated = calculateTrustScore({ averageRating, reviews: scoreReviews, now });
       scores[id] = { ...calculated, averageRating, tier: displayTier };
 
       // Record at most one snapshot per entity per day. The shared TS utility
       // remains the only place where the score formula is calculated.
       if (singularId && calculated.score !== null) {
-        const today = new Date().toISOString().slice(0, 10);
         const { data: todaySnapshot } = await db.from("trust_score_snapshots")
           .select("id").eq("target_type", entityType).eq("target_id", id).eq("snapshot_day", today).maybeSingle();
         if (!todaySnapshot) {
-          const thirtyDaysAgo = new Date(Date.now() - 30 * 86_400_000).toISOString();
-          const { data: previousSnapshot } = await db.from("trust_score_snapshots")
-            .select("score,created_at").eq("target_type", entityType).eq("target_id", id)
-            .gte("created_at", thirtyDaysAgo).lt("snapshot_day", today)
-            .order("created_at", { ascending: false }).limit(1).maybeSingle();
+          const { data: previousSnapshot } = baselineDay
+            ? await db.from("trust_score_snapshots")
+                .select("score,created_at").eq("target_type", entityType).eq("target_id", id)
+                .gte("snapshot_day", baselineDay)
+                .gte("created_at", new Date(now.getTime() - 30 * 86_400_000).toISOString()).lt("snapshot_day", today)
+                .order("created_at", { ascending: false }).limit(1).maybeSingle()
+            : { data: null };
           const { error: snapshotError } = await db.from("trust_score_snapshots").insert({
             target_type: entityType, target_id: id, score: calculated.score, snapshot_day: today,
           });
