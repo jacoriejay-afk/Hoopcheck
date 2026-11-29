@@ -57,7 +57,8 @@
       "qa/independent-hoopchat-links": false,
       "qa/independent-release-evidence": false,
       "qa/step4-deletion-worker-tick-20261128": false,
-      "qa/independent-privacy-exports": false
+      "qa/independent-privacy-exports": false,
+      "qa/independent-live-room-status": false
     }
   }
 }
