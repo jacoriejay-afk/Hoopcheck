@@ -75,6 +75,15 @@ jobs:
           node scripts/step4-migration-forward-guard.mjs --self-test
           node scripts/test-step4-migration-forward-guard-cli.mjs
           node scripts/step2-deletion-retention-preflight.mjs docs/appstore-deletion-schema-inventory.json --self-test
+          node --test scripts/test-retention-candidate-scope.mjs scripts/test-retention-review-bundle.mjs
+          review_tmp="$(mktemp -d)"
+          trap 'rm -rf "$review_tmp"' EXIT
+          candidate="$(git rev-parse HEAD)"
+          node scripts/retention-review-bundle.mjs "$candidate" --template > "$review_tmp/bundle.json"
+          rc=0
+          node scripts/retention-review-bundle.mjs "$candidate" "$review_tmp/bundle.json" > "$review_tmp/result.json" || rc=$?
+          test "$rc" = 1
+          node --input-type=module -e 'import assert from "node:assert/strict"; import {readFileSync} from "node:fs"; const [a,b]=process.argv.slice(1).map(p=>JSON.parse(readFileSync(p,"utf8"))); assert.equal(b.candidateCommit,a.candidateCommit); assert.equal(b.baseline.unresolved.length,a.baseline.decisions.length); assert.equal(b.supplemental.unresolved.length,a.supplement.sqlReviews.length+a.supplement.providerReviews.length+6); assert.equal(b.structurallyComplete,false); assert.equal(b.independentApprovalsVerified,false); assert.equal(b.deletionAuthorized,false); assert.equal(b.workerActivationAuthorized,false);' "$review_tmp/bundle.json" "$review_tmp/result.json"
 
       - name: Rehearse synthetic backup restore on disposable PostgreSQL
         env:
