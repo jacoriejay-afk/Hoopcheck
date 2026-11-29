@@ -76,6 +76,7 @@
       "qa/steps-1-2-history-cancellation-pg17-guard": false,
       "qa/league-data-1-worldwide-correction": false,
       "qa/steps-1-2-integration-reconciliation": false,
+      "qa/independent-hoopgroups-outbox": false,
       "qa/independent-native-push": false
     }
   }
