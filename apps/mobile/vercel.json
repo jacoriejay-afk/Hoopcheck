@@ -68,7 +68,9 @@
       "qa/independent-video-moderation": false,
       "qa/independent-native-push": false,
       "qa/launch-critical-integration": false,
-      "qa/hoopchat-destination-session-mfa": false
+      "qa/hoopchat-destination-session-mfa": false,
+      "qa/independent-directory-parity": false,
+      "qa/launch-critical-directory-integration": false
     }
   }
 }
