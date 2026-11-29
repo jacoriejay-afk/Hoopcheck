@@ -72,12 +72,21 @@ enum ShareHandoffStore {
     static func takeReceipt(from directory: URL, now: Date = Date()) -> ShareHandoff? {
         pruneAbandonedClaims(in: directory, now: now)
         let source = directory.appendingPathComponent(filename)
+        guard let sourceValues = try? source.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+              sourceValues.isRegularFile == true, sourceValues.isSymbolicLink == false else { return nil }
         // Claim the item by an atomic move; never read then delete a newer share.
         let claim = directory.appendingPathComponent(claimPrefix + UUID().uuidString + ".json")
         do { try FileManager.default.moveItem(at: source, to: claim) } catch { return nil }
-        defer { try? FileManager.default.removeItem(at: claim) }
-        guard let size = try? claim.resourceValues(forKeys: [.fileSizeKey]).fileSize,
-              size > 0, size <= 512,
+        defer {
+            // Never recursively remove a directory if an unexpected item was claimed.
+            if let values = try? claim.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+               values.isRegularFile == true || values.isSymbolicLink == true {
+                try? FileManager.default.removeItem(at: claim)
+            }
+        }
+        guard let values = try? claim.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey]),
+              values.isRegularFile == true, values.isSymbolicLink == false,
+              let size = values.fileSize, size > 0, size <= 512,
               let data = try? Data(contentsOf: claim), data.count <= 512,
               let item = try? JSONDecoder().decode(ShareHandoff.self, from: data), item.valid(at: now)
         else { return nil }
@@ -85,6 +94,19 @@ enum ShareHandoffStore {
     }
     static func discard(in directory: URL, now: Date = Date()) {
         pruneAbandonedClaims(in: directory, now: now)
-        try? FileManager.default.removeItem(at: directory.appendingPathComponent(filename))
+        _ = discardPending(in: directory)
+    }
+    // The host must distinguish an absent receipt from a failed cleanup.
+    static func discardPending(in directory: URL) -> Bool {
+        let file = directory.appendingPathComponent(filename)
+        do {
+            let values = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+            guard values.isRegularFile == true, values.isSymbolicLink == false else { return false }
+            try FileManager.default.removeItem(at: file)
+            return true
+        } catch let error as NSError {
+            return error.domain == NSCocoaErrorDomain &&
+                (error.code == NSFileNoSuchFileError || error.code == NSFileReadNoSuchFileError)
+        }
     }
 }
