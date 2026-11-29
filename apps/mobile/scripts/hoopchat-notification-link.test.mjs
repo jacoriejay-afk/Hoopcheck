@@ -9,19 +9,24 @@ test("private chat notification routes accept exactly one canonical UUID",()=>{
  assert.equal(notificationPath(notice),"/messages?thread="+id);
  assert.equal(nativeDestination("https://hoopcheck.online"+notificationPath(notice)),"/messages?thread="+id);
  assert.equal(nativeDestination("/messages?thread="+id+"&thread="+peer),"/messages");
+ assert.equal(nativeDestination("/messages?conversation="+id),"/messages?conversation="+id);
+ assert.equal(nativeDestination("/messages?conversation="+id+"&thread="+peer),"/messages");
+ assert.equal(nativeDestination("/messages?conversation="+id+"&thread="+id),"/messages");
+ assert.equal(nativeDestination("/fan-live/room/"+id),"/fan-live?gameId="+id);
  assert.equal(notificationPath({...notice,target_id:"../account"}),null);
  assert.equal(parseChatThread([id]),null);
  assert.equal(noticeMatches(notice,"messages"),true);assert.equal(noticeMatches(notice,"clubs"),false);
 });
 function db(row,sessionOwner=viewer,token="token",onRead=()=>{}){
- const calls=[];const q={select(v){calls.push(["select",v]);return q;},eq(...args){calls.push(["eq",...args]);return q;},or(v){calls.push(["or",v]);return q;},setHeader(...args){calls.push(["header",...args]);return q;},abortSignal(){return q;},async maybeSingle(){onRead();return {data:row,error:null};}};
- return {calls,client:{from(t){assert.equal(t,"player_contact_requests");return q;},auth:{getSession:async()=>({data:{session:{user:{id:sessionOwner},access_token:token}},error:null})}}};
+ const calls=[];const q={setHeader(...args){calls.push(["header",...args]);return q;},abortSignal(){return q;},async maybeSingle(){onRead();return {data:row,error:null};}};
+ return {calls,client:{rpc(name,args){calls.push(["rpc",name,args]);return q;},from(){throw Error("Direct-table fallback is prohibited.");},auth:{getSession:async()=>({data:{session:{user:{id:sessionOwner},access_token:token}},error:null})}}};
 }
 const row={id,requester_id:viewer,player_id:peer,message:null,status:"accepted",created_at:"2026-11-28T00:00:00Z"};
 test("older deep link requires exact accepted participant and unchanged bearer",async()=>{
  const {client,calls}=db(row);
  assert.deepEqual(await readLinkedChatThread(client,viewer,id,new Set(),"Bearer token",new AbortController().signal),row);
- assert.ok(calls.some(x=>x[0]==="or"&&x[1].includes(viewer)));assert.ok(calls.some(x=>x[0]==="eq"&&x[1]==="status"&&x[2]==="accepted"));
+ assert.deepEqual(calls.find(x=>x[0]==="rpc"),["rpc","resolve_hoopchat_destination",{p_request_id:id}]);
+ assert.deepEqual(calls.find(x=>x[0]==="header"),["header","Authorization","Bearer token"]);
  for(const value of [{...row,status:"pending"},{...row,requester_id:foreign},{...row,id:foreign},null]){
  assert.equal(await readLinkedChatThread(db(value).client,viewer,id,new Set(),"Bearer token",new AbortController().signal),null);
  }
