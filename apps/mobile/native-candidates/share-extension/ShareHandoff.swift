@@ -35,7 +35,26 @@ struct ShareHandoff: Codable, Equatable {
 }
 enum ShareHandoffStore {
     static let filename = "hoopcheck-public-link-v1.json"
+    private static let claimPrefix = "hoopcheck-public-link-claimed-"
+    // A claimed file is never replayed. Give in-flight readers a full extra
+    // lifetime before removing crash leftovers, and touch only our own files.
+    private static func pruneAbandonedClaims(in directory: URL, now: Date) {
+        let fm = FileManager.default
+        let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey, .contentModificationDateKey]
+        guard let files = try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: keys) else { return }
+        for file in files {
+            let name = file.lastPathComponent
+            guard name.hasPrefix(claimPrefix), name.hasSuffix(".json"),
+                  UUID(uuidString: String(name.dropFirst(claimPrefix.count).dropLast(5))) != nil,
+                  let values = try? file.resourceValues(forKeys: Set(keys)),
+                  values.isRegularFile == true, values.isSymbolicLink == false,
+                  let modified = values.contentModificationDate,
+                  now.timeIntervalSince(modified) > 2 * ShareHandoff.lifetime else { continue }
+            try? fm.removeItem(at: file)
+        }
+    }
     static func write(_ route: PublicShareRoute, to directory: URL, now: Date = Date()) throws {
+        pruneAbandonedClaims(in: directory, now: now)
         let item = ShareHandoff(route: route, created: now)
         let data = try JSONEncoder().encode(item)
         // Atomic replacement; exactly one pending public destination. No queue.
@@ -46,9 +65,10 @@ enum ShareHandoffStore {
         #endif
     }
     static func take(from directory: URL, now: Date = Date()) -> PublicShareRoute? {
+        pruneAbandonedClaims(in: directory, now: now)
         let source = directory.appendingPathComponent(filename)
         // Claim the item by an atomic move; never read then delete a newer share.
-        let claim = directory.appendingPathComponent("hoopcheck-public-link-claimed-" + UUID().uuidString + ".json")
+        let claim = directory.appendingPathComponent(claimPrefix + UUID().uuidString + ".json")
         do { try FileManager.default.moveItem(at: source, to: claim) } catch { return nil }
         defer { try? FileManager.default.removeItem(at: claim) }
         guard let size = try? claim.resourceValues(forKeys: [.fileSizeKey]).fileSize,
@@ -58,7 +78,8 @@ enum ShareHandoffStore {
         else { return nil }
         return item.route
     }
-    static func discard(in directory: URL) {
+    static func discard(in directory: URL, now: Date = Date()) {
+        pruneAbandonedClaims(in: directory, now: now)
         try? FileManager.default.removeItem(at: directory.appendingPathComponent(filename))
     }
 }
