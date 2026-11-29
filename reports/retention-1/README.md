@@ -1,0 +1,7 @@
+# RETENTION-1 scope guard — QA only
+
+Owner approved Option B in #1219. Independent approvals and actual catalog/disposition review remain pending. This helper complements (does not replace) the existing 199-key preflight. Every committed candidate SQL file and the additional Play provider scope is bound to the exact reviewed candidate and inventory bytes. It never connects to a database or verifies signatures, grants authorization, runs a purge, or activates a worker.
+
+Run locally: `node --test scripts/test-retention-candidate-scope.mjs` (12 offline tests, passed on Node 22 before publishing). Generate a scope with `node scripts/retention-candidate-scope.mjs 0339da7e728d968439307e3d5604880d89986c80 --scope`, a blank supplement with `node scripts/retention-candidate-scope.mjs 0339da7e728d968439307e3d5604880d89986c80 --template`, and check reviewed supplement with the exact candidate followed by its JSON path. Exit 0 means structural completeness only; exit 1 means unresolved; exit 2 means invalid input. Preserve the existing per-key preflight and independently validate referenced evidence, actual catalog delta, legal policy and provider capabilities. Do not use synthetic evidence or template entries as approval.
+
+Frozen source candidate: 0339da7e728d968439307e3d5604880d89986c80. 89 SQL candidate files indexed, plus the additional Play provider scope. No production or provider activity; no data dispositions authorized. Existing #1218 remains frozen. Do not merge before required approval.
