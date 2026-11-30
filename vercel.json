@@ -101,7 +101,8 @@
       "qa/build17-privacy-request-entry": false,
       "qa/build17-export-contract-guard": false,
       "qa/build17-operational-release-hold": false,
-      "feature/player-market-1": false
+      "feature/player-market-1": false,
+      "feature/player-market-2": false
     }
   }
 }
