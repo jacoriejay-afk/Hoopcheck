@@ -135,7 +135,7 @@ function DeletionForm({ owner }: { owner: string }) {
       <Text style={{ color: theme.muted }}>A request is not a completed deletion. Processing and legally required retention may take time. You may need to sign in again before submitting.</Text>
       <Input accessibilityLabel="Type DELETE to confirm" placeholder="Type DELETE" autoCapitalize="characters" autoCorrect={false} value={confirmation} onChangeText={setConfirmation} editable={!busy} />
       <Button disabled={busy || statusLoading || statusError || Boolean(request && request.status !== "pending") || confirmation !== "DELETE"} onPress={() => void submit()}>{busy ? "Submitting…" : "Request account deletion"}</Button>
-    </> : <Text style={{ color: theme.muted }}>Account deletion is currently unavailable. No account or subscription changes have been made.</Text>}
+    </> : <View style={{gap:12}}><Text style={{ color: theme.muted }}>Automated account deletion is currently unavailable. You can submit a deletion request for review in the Privacy Request Center. No account or subscription changes have been made.</Text><Button secondary onPress={() => router.push({pathname:"/account/privacy-center",params:{request:"deletion"}})}>Request deletion review</Button></View>}
     {message ? <Text accessibilityRole="alert" style={{ color: theme.foreground }}>{message}</Text> : null}
   </ScrollView>;
 }

@@ -4,42 +4,56 @@ import { NativeDraftProvider } from "../src/native/drafts";
 import { MfaSessionProvider } from "../src/native/mfa";
 import { NativeAccountProvider } from "../src/native/useNativeAccount";
 import { useFonts } from "expo-font";
+import { Ionicons } from "@expo/vector-icons";
 import { supportTopic } from "../src/native/supportTopic";
 import { rememberDestination, takeDestination } from "../src/native/pendingDestination";
-import { AccessibilityInfo } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import * as SplashScreen from "expo-splash-screen";
 import { DevicePreferences } from "../src/native/preferences";
+import { NativeChatPush } from "../src/native/nativeChatPush";
 import { NetworkProvider } from "../src/native/network";
-import { MotionProvider } from "../src/motion/Provider";
+import { MotionProvider, useMotionSetting } from "../src/motion/Provider";
 import { PublicSystemNavigation } from "../components/PublicSystemLinks";
 import { AppLock } from "../components/AppLock";
-import { AppOpening } from "../components/AppOpening";
 import { NativePageHeader } from "../components/NativePageHeader";
 import { TabBar } from "../components/TabBar";
 import { motion } from "../src/motion/config";
 import { traceFlow, Sentry } from "../src/native/telemetry";
 
-void SplashScreen.preventAutoHideAsync().catch(() => {});
-SplashScreen.setOptions({ duration: motion.logo, fade: true });
-void AccessibilityInfo.isReduceMotionEnabled().then(reduced => SplashScreen.setOptions({ duration: reduced ? motion.shortFade : motion.logo, fade: true })).catch(() => {});
-const splashDeadline = setTimeout(() => { void SplashScreen.hideAsync().catch(() => {}); }, motion.splashDeadline - motion.logo);
 import { useEffect, useRef, useState } from "react";
 import { createSessionBootstrap, type StartupSession } from "../src/native/sessionBootstrap";
 import { Stack, useGlobalSearchParams, usePathname, useRouter, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { SafeAreaProvider } from "react-native-safe-area-context";
+import { SafeAreaProvider, initialWindowMetrics } from "react-native-safe-area-context";
 import { supabase } from "../src/lib/supabase";
 import { useEntryTheme } from "../src/theme";
 
+void SplashScreen.preventAutoHideAsync().catch(() => {});
+let nativeSplashHidden = false;
+const splashDeadline = setTimeout(hideNativeSplash, motion.splashDeadline);
+
+function hideNativeSplash() {
+  if (nativeSplashHidden) return;
+  nativeSplashHidden = true;
+  clearTimeout(splashDeadline);
+  void SplashScreen.hideAsync().catch(() => {});
+}
+
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- Metro resolves the bundled font from a literal asset reference.
+const launchFonts = { ...Ionicons.font, HoopCheckDisplay: require("../assets/hoopcheck-display.ttf") };
+
+// Peer destinations switch directly. Use the native stack animation for drill-in screens.
+const detailRoutes = new Set([
+  "players/[id]", "coaches/[id]", "teams/[id]", "leagues/[id]", "womens/[id]",
+  "womens/leagues/[id]", "team-hub/groups/[teamId]", "account/edit",
+]);
+
 function RootLayout() {
-  // Metro statically resolves the upstream display font.
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const [fontsLoaded, fontError] = useFonts({ HoopCheckDisplay: require("../assets/hoopcheck-display.ttf") });
   const router = useRouter();
   const segments = useSegments();
   const theme = useEntryTheme();
+  const reduced = useMotionSetting();
   const [session, setSession] = useState<StartupSession>({ ready: false, userId: null, error: null });
   const bootstrap = useRef<ReturnType<typeof createSessionBootstrap> | null>(null);
   const sessionReady = session.ready;
@@ -61,16 +75,9 @@ function RootLayout() {
   }, []);
 
   useEffect(() => {
-    if (sessionReady && (fontsLoaded || fontError)) {
-      clearTimeout(splashDeadline);
-      void SplashScreen.hideAsync().catch(() => {});
-    }
-  }, [sessionReady, fontsLoaded, fontError]);
-
-  useEffect(() => {
     if (!sessionReady) return;
     const currentRoute = segments[0] ?? "";
-    const inAppArea = ["dashboard", "team-hub", "fan-live", "notifications", "messages", "feed-welcome", "hoopgroups", "feed", "fan-feed", "reels", "account", "search", "teams", "womens", "leagues", "players", "coaches", "choose-username", "settings", "membership"].includes(currentRoute);
+    const inAppArea = ["dashboard", "team-hub", "fan-live", "notifications", "messages", "feed-welcome", "hoopgroups", "feed", "fan-feed", "reels", "account", "search", "teams", "womens", "leagues", "players", "player-market", "coaches", "choose-username", "settings", "membership"].includes(currentRoute);
     // A restricted identity may be restored after the app is closed mid-signup.
     // Server-side role restrictions remain authoritative; this is navigation only.
     if (session.pendingSocialSignup) {
@@ -107,21 +114,22 @@ function RootLayout() {
     }
   }, [sessionReady, signedIn, session.pendingSocialSignup, segments, router, pathname, routeParams.post, routeParams.q, routeParams.gameId, routeParams.side, routeParams.group, routeParams.tab, routeParams.topic, routeParams.social, routeParams.kind, routeParams.reportReel]);
 
-  // Mount the navigator on the first render. Font loading must never prevent
-  // Router from mounting or leave a blank screen after the splash deadline.
+  // Mount the navigator and hand off from the native splash at first layout.
+  // Font loading and secure session restoration run independently.
   return (
-    <GestureHandlerRootView style={{ flex: 1, backgroundColor: theme.background }}><SafeAreaProvider><MotionProvider><DevicePreferences><NetworkProvider><MfaSessionProvider userId={session.userId}><NativeAccountProvider><StoreKitProvider><NativeDraftProvider><BottomSheetModalProvider>
+    <GestureHandlerRootView onLayout={hideNativeSplash} style={{ flex: 1, backgroundColor: theme.background }}><SafeAreaProvider initialMetrics={initialWindowMetrics}><DevicePreferences><NetworkProvider><MfaSessionProvider userId={session.userId}><NativeAccountProvider><StoreKitProvider><NativeDraftProvider><BottomSheetModalProvider>
+      <NativeChatPush owner={sessionReady && !session.pendingSocialSignup ? session.userId : null} />
       <StatusBar style={theme.dark ? "light" : "dark"} />
       <Stack
-        screenOptions={{
-          animation: "none",
+        screenOptions={({ route }) => ({
+          animation: !reduced && detailRoutes.has(route.name) ? "default" : "none",
           header: ({ navigation, options, route, back }) => <NativePageHeader title={options.title || route.name} onBack={back ? () => navigation.goBack() : undefined} />,
           headerStyle: { backgroundColor: "transparent" },
           headerTintColor: theme.accent,
           headerShadowVisible: false,
           headerTitleStyle: { fontFamily: "HoopCheckDisplay", fontSize: 21, color: theme.foreground },
           contentStyle: { backgroundColor: theme.background },
-        }}
+        })}
       >
         <Stack.Screen name="connections" options={{ title: "Connections" }} />
         <Stack.Screen name="about" options={{ title: "About HoopCheck" }} />
@@ -172,13 +180,16 @@ function RootLayout() {
         <Stack.Screen name="leagues/[id]" options={{ title: "League profile", headerTransparent: true }} />
       </Stack>
       <PublicSystemNavigation ready={sessionReady && !session.error && !session.pendingSocialSignup} blocked={["auth","reset-password","forgot-password","sign-up","choose-username"].includes(segments[0] ?? "")} signedIn={signedIn} />
-      {signedIn && !session.pendingSocialSignup ? <TabBar /> : null}<AppLock authReady={sessionReady} userId={session.userId} startupError={session.error} retryStartup={() => { void bootstrap.current?.retry(); }} protectedScreen={signedIn && !session.pendingSocialSignup && !["sign-in", "sign-up", "forgot-password", "reset-password", "auth"].includes(segments[0] ?? "")} allowOnboarding={!["forgot-password", "reset-password"].includes(segments[0] ?? "")} />
-      <AppOpening ready={sessionReady && (fontsLoaded || Boolean(fontError))}
-        disabled={["auth", "reset-password"].includes(segments[0] ?? "")} />
-    </BottomSheetModalProvider></NativeDraftProvider></StoreKitProvider></NativeAccountProvider></MfaSessionProvider></NetworkProvider></DevicePreferences></MotionProvider></SafeAreaProvider></GestureHandlerRootView>
+      {signedIn && !session.pendingSocialSignup ? <TabBar /> : null}<AppLock authReady={sessionReady} openingEligible={pathname === "/" || pathname === "/dashboard"} userId={session.userId} startupError={session.error} retryStartup={() => { void bootstrap.current?.retry(); }} protectedScreen={signedIn && !session.pendingSocialSignup && !["sign-in", "sign-up", "forgot-password", "reset-password", "auth"].includes(segments[0] ?? "")} allowOnboarding={!["forgot-password", "reset-password"].includes(segments[0] ?? "")} />
+    </BottomSheetModalProvider></NativeDraftProvider></StoreKitProvider></NativeAccountProvider></MfaSessionProvider></NetworkProvider></DevicePreferences></SafeAreaProvider></GestureHandlerRootView>
 
 
   );
 }
 
-export default Sentry.wrap(RootLayout);
+function AppRoot() {
+  useFonts(launchFonts);
+  return <MotionProvider><RootLayout /></MotionProvider>;
+}
+
+export default Sentry.wrap(AppRoot);

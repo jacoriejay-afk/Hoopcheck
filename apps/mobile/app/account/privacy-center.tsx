@@ -1,7 +1,9 @@
 import { Reveal } from "../../components/Motion";
+import {AccountExportJobs} from "../../components/AccountExportJobs";
+import {durableExportEnabled} from "../../src/native/accountExport";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { useRouter } from "expo-router";
+import { useRouter, useLocalSearchParams } from "expo-router";
 import { Button, GlassCard, Input } from "../../src/primitives";
 import { useEntryTheme } from "../../src/theme";
 import { useNativeAccount } from "../../src/native/useNativeAccount";
@@ -21,15 +23,17 @@ async function privacyRequestToken(owner: string) {
 
 export default function PrivacyCenter() {
   const t = useEntryTheme(), { account, loading, retry } = useNativeAccount();
+  const { request } = useLocalSearchParams<{ request?: string }>();
+  const initialType: PrivacyRequestType = request === "deletion" ? "deletion" : "access";
   if (!account) return <View style={{flex:1,backgroundColor:t.background,padding:20,gap:12}}>
     <Text style={{color:t.foreground}}>{loading?"Verifying account…":"Verify your account to access private requests."}</Text>
     <Button secondary onPress={retry}>Verify access</Button>
   </View>;
-  return <Requests key={account.user.id} owner={account.user.id}/>;
+  return <Requests key={account.user.id + ":" + initialType} owner={account.user.id} initialType={initialType}/>;
 }
-function Requests({owner}:{owner:string}) {
+function Requests({owner,initialType}:{owner:string;initialType:PrivacyRequestType}) {
   const t=useEntryTheme(),router=useRouter(),{offline,revision}=useNetwork();
-  const [type,setType]=useState<PrivacyRequestType>("access"),[details,setDetails]=useState("");
+  const [type,setType]=useState<PrivacyRequestType>(initialType),[details,setDetails]=useState("");
   const [rows,setRows]=useState<PrivacyRequest[]|null>(null),[loadError,setLoadError]=useState("");
   const [limit,setLimit]=useState(50),[more,setMore]=useState(false),[refresh,setRefresh]=useState(0);
   const [saving,setSaving]=useState(false),[feedback,setFeedback]=useState(""),[uncertain,setUncertain]=useState(false);
@@ -88,10 +92,12 @@ function Requests({owner}:{owner:string}) {
       {(Object.keys(privacyRequestLabels) as PrivacyRequestType[]).map(key=><Pressable key={key} accessibilityRole="radio" accessibilityState={{checked:type===key,disabled:saving}} disabled={saving} onPress={()=>setType(key)} style={{padding:12,borderWidth:1,borderColor:type===key?t.accent:t.border,borderRadius:12}}><Text style={{color:type===key?t.accent:t.foreground}}>{privacyRequestLabels[key]}{type===key?" · Selected":""}</Text></Pressable>)}
       {type==="deletion"?<Text style={{color:t.muted}}>This submits a data-deletion request for review; it does not immediately delete your account.</Text>:null}
       <Input accessibilityLabel="Privacy request details" placeholder="Describe the information or action requested" multiline value={details} onChangeText={setDetails} maxLength={5000} editable={!saving} style={{minHeight:130,textAlignVertical:"top"}}/>
+      {type==="export"?<Text style={{color:t.muted}}>A submitted export request is not a completed export. Available pilot downloads contain selected records only; other records may require review.</Text>:null}
       <Text style={{color:t.muted}}>Never include passwords, verification codes or payment details.</Text>
       {feedback?<Reveal><Text accessibilityRole="alert" style={{color:t.foreground}}>{feedback}</Text></Reveal>:null}
       <Button disabled={offline||saving||uncertain} onPress={()=>void submit()}>{saving?"Submitting…":"Submit privacy request"}</Button>
     </GlassCard>
+    {durableExportEnabled?<AccountExportJobs key={owner} owner={owner} offline={offline}/>:null}
     <Text accessibilityRole="header" style={{color:t.foreground,fontWeight:"800",fontSize:19}}>My requests</Text>
     <Button secondary disabled={saving||offline} onPress={()=>setRefresh(v=>v+1)}>Refresh requests</Button>
     {offline?<Text style={{color:t.muted}}>Reconnect to access your private requests.</Text>:loadError?<Text accessibilityRole="alert" style={{color:t.foreground}}>{loadError}</Text>:rows===null?<Text accessibilityRole="progressbar" style={{color:t.muted}}>Loading requests…</Text>:rows.length?rows.map(row=><GlassCard key={row.id} style={{gap:6}}><Text style={{color:t.foreground,fontWeight:"800"}}>{privacyRequestLabels[row.request_type]}</Text><Text style={{color:t.muted}}>{row.status.replaceAll("_"," ")} · {new Date(row.created_at).toLocaleString()}</Text><Text style={{color:t.foreground}}>{row.details}</Text></GlassCard>):<Text style={{color:t.muted}}>No privacy requests submitted.</Text>}

@@ -73,6 +73,7 @@ function screen(path, { state = [], params = {}, segments = [], pathname = "/", 
     if (name.endsWith("/native/drafts")) return { NativeDraftProvider: "NativeDraftProvider" };
     if (name.endsWith("/native/useNativeAccount")) return { NativeAccountProvider: "NativeAccountProvider" };
     if (name.endsWith("/native/network")) return { NetworkProvider: "NetworkProvider" };
+      if (name.endsWith("/nativeChatPush")) return { NativeChatPush: () => null };
     if (name.endsWith("/motion/Provider")) return { MotionProvider: "MotionProvider", useMotionSetting: () => true };
     if (name.endsWith("/motion/config")) return { motion: { logo: 300, shortFade: 100, splashDeadline: 2000 } };
     if (name.endsWith("/native/telemetry")) return { traceFlow: (_, fn) => fn(), Sentry: { wrap: component => component } };
@@ -89,7 +90,8 @@ function screen(path, { state = [], params = {}, segments = [], pathname = "/", 
   const tree = Component();
   function nodes(node) {
     if (!node || typeof node !== "object") return [];
-    return [node, ...[node.props?.children].flat(Infinity).flatMap(nodes)];
+    const children = node.type?.name === "RootLayout" ? node.type(node.props) : node.props?.children;
+    return [node, ...[children].flat(Infinity).flatMap(nodes)];
   }
   return { calls, effects, nodes: nodes(tree) };
 }
@@ -205,7 +207,7 @@ test("layout does not interrupt callback exchange, but retains protected-route r
     [["dashboard"], false, ["/sign-in"]],
   ]) {
     const f = screen("app/_layout.tsx", { state: [{ ready: true, userId: signedIn ? "user" : null, error: null }], segments });
-    f.effects[2]();
+    f.effects.at(-1)();
     assert.deepEqual(f.calls.replace, expected);
   }
 });
@@ -280,7 +282,7 @@ test("OAuth exchange screen does not trigger app lock before fresh sign-in is re
 test("public recovery screens never trigger onboarding or pending signup redirects", () => {
   for (const route of ["forgot-password", "reset-password"]) {
     const f = screen("app/_layout.tsx", { state: [{ ready: true, userId: "pending", error: null, pendingSocialSignup: true }], segments: [route] });
-    f.effects[2]();
+    f.effects.at(-1)();
     assert.deepEqual(f.calls.replace, []);
     const lock = f.nodes.find(node => node.type === "AppLock");
     assert.equal(lock.props.allowOnboarding, false);
@@ -298,7 +300,7 @@ test("protected native links preserve bounded post/search destinations without r
     [["search"], "/search", { q: "x".repeat(200), token: "secret" }, "/search?q=" + "x".repeat(100)],
   ]) {
     const f = screen("app/_layout.tsx", { state: [{ ready: true, userId: null, error: null }], segments, pathname, params });
-    f.effects[2]();
+    f.effects.at(-1)();
     assert.deepEqual(f.calls.remembered, [expected]);
     assert.deepEqual(f.calls.replace, ["/sign-in"]);
   }
@@ -307,7 +309,7 @@ test("protected native links preserve bounded post/search destinations without r
 
 test("protected search retains a bounded query across sign-in without extra URL fields", () => {
   const f = screen("app/_layout.tsx", { state: [{ ready: true, userId: null, error: null }], segments: ["search"], pathname: "/search", params: { q: "x".repeat(200), token: "discard" } });
-  f.effects[2](); assert.deepEqual(f.calls.remembered, ["/search?q=" + "x".repeat(100)]);
+  f.effects.at(-1)(); assert.deepEqual(f.calls.remembered, ["/search?q=" + "x".repeat(100)]);
 });
 
 
@@ -315,7 +317,7 @@ test("root navigator mounts before any redirect even if the display font never l
   const f = screen("app/_layout.tsx", { fontsLoaded: false, state: [{ ready: true, userId: null, error: null }], segments: ["dashboard"] });
   assert.ok(f.nodes.some(node => typeof node.type === "function" && node.type.name === "Stack"));
   assert.deepEqual(f.calls.replace, []);
-  f.effects[2]();
+  f.effects.at(-1)();
   assert.deepEqual(f.calls.replace, ["/sign-in"]);
 });
 
@@ -344,7 +346,7 @@ test("restored pending social account resumes setup and hides member tabs", () =
     [["auth", "callback"], {}, []],
   ]) {
     const f = screen("app/_layout.tsx", { segments, params, state: [{ ready: true, userId: "pending", error: null, pendingSocialSignup: true }] });
-    f.effects[2]();
+    f.effects.at(-1)();
     assert.deepEqual(f.calls.replace, expected);
     assert.equal(f.nodes.some(node => node.type === "TabBar"), false);
     assert.equal(f.nodes.find(node => node.type === "AppLock").props.protectedScreen, false);

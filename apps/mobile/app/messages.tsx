@@ -4,6 +4,9 @@ import { Ionicons } from "@expo/vector-icons";
 import { randomUUID } from "expo-crypto";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import {parseChatThread,readLinkedChatThread} from "../src/native/hoopChatLink";
+import {readChatInbox,chatInboxBatches,CHAT_INBOX_MAX_PAGES} from "../src/native/hoopChatInbox";
+import {readServerInbox,readAllUnread,type InboxCursor} from "../src/native/hoopChatServerInbox";
 import { Button } from "../src/primitives";
 import {PlayerReferencePanel} from "../components/PlayerReferencePanel";
 import { ConversationSafety } from "../components/ConversationSafety";
@@ -13,15 +16,19 @@ import { HoopCheckLoading } from "../components/HoopCheckLoading";
 import { useEntryTheme } from "../src/theme";
 import { supabase } from "../src/lib/supabase";
 import { requireOnline, useNetwork } from "../src/native/network";
-import { conversationLinkId, readLinkedConversation } from "../src/native/hoopChatLink";
+import {createChatRefreshCoordinator} from "../src/native/hoopChatRefresh";
 import { hoopChatAuthAction, withHoopChatDeadline } from "../src/native/hoopChatLoad";
 import { appendConversationPage, CHAT_HISTORY_PAGE_SIZE, matchesConversationSearch, readConversationPage, refreshConversationPage, type ContactMessage } from "../src/native/hoopChatHistory";
+import {nativeChatOutbox} from "../src/native/hoopChatOutbox";
+import {chatDeliveryMessage} from "../src/native/hoopChatOutboxCore";
 import { prepareConversationMessage, sendConversationMessage } from "../src/native/hoopChatSend";
 import { quoteConversationMessage } from "../src/native/hoopChatQuote";
 import { makeReplyTarget, scopedReplyTarget, type ReplyTarget } from "../src/native/hoopChatReply";
-import { markServerChatRead, readServerChatCounts } from "../src/native/hoopChatReadSync";
+import { markServerChatRead, readPagedChatCounts } from "../src/native/hoopChatReadSync";
+const durableDelivery=process.env.EXPO_PUBLIC_HOOPCHECK_CHAT_DURABLE_DELIVERY_ENABLED==="true";
 const structuredReplies=process.env.EXPO_PUBLIC_HOOPCHECK_STRUCTURED_REPLIES_ENABLED==="true";
-const syncReadMarkers=process.env.EXPO_PUBLIC_HOOPCHECK_CHAT_READ_SYNC_ENABLED==="true";
+const serverInboxEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_SERVER_INBOX_ENABLED==="true";
+const syncReadMarkers=serverInboxEnabled||process.env.EXPO_PUBLIC_HOOPCHECK_CHAT_READ_SYNC_ENABLED==="true";
 import { useNativeDraft,useNativeForwardDraft } from "../src/native/drafts";
 import {forwardDestinations,readForwardDraft,type ForwardSelection} from "../src/native/hoopChatForward";
 
@@ -47,13 +54,18 @@ async function verifyChatPeer(uid:string,peer:string,signal:AbortSignal){
 export default function MessagesScreen({ embedded = false, mode = "all" }: { embedded?: boolean; mode?: "all" | "conversations" | "requests" } = {}) {
   const theme = useEntryTheme();
   const router = useRouter();
-  const params = useLocalSearchParams<{conversation?: string | string[]}>();
-  const destination = embedded ? null : conversationLinkId(params.conversation);
-  const handledDestination = useRef<string | null>(null);
-  const linkedDestination = useRef<{id:string;owner:string}|null>(null);
+  const params=useLocalSearchParams<{thread?:string|string[];conversation?:string|string[]}>();
+  const threadHint=embedded||params.thread!==undefined&&params.conversation!==undefined?null:parseChatThread(params.conversation??params.thread);
+  const consumedLink=useRef<string|null>(null);
+  const linkedDestination=useRef<{id:string;owner:string}|null>(null);
   const { offline } = useNetwork();
   const [userId, setUserId] = useState("");
   const [requests, setRequests] = useState<ContactRequest[]>([]);
+  const inboxPages=useRef(1);
+  const [appliedServerQuery,setAppliedServerQuery]=useState("");
+  const serverQuery=useRef(""),cursorStack=useRef<(InboxCursor|null)[]>([null]);
+  const [nextCursor,setNextCursor]=useState<InboxCursor|null>(null),[serverPage,setServerPage]=useState(1),[allUnread,setAllUnread]=useState<number|null>(null);
+  const [inboxMore,setInboxMore]=useState(false),[inboxLimit,setInboxLimit]=useState(false);
   const [messages, setMessages] = useState<ContactMessage[]>([]);
   const [serverUnread, setServerUnread] = useState<{owner:string;counts:Map<string,number>} | null>(null);
   const [contacts, setContacts] = useState<Record<string,ContactName>>({});
@@ -80,9 +92,12 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
   const focused = useRef(false);
   const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const load = useCallback(async (linkId?: string) => {
+  const inboxLoading=useRef(false);
+  const load = useCallback(async (background=false) => {
+    if(background&&(mutationLocked.current||inboxLoading.current))return;
     const revision = ++generation.current;
-    setLoading(true); setError("");
+    inboxLoading.current=true;
+    if(!background){setLoading(true); setError("");}
     try {
       // Auth and request fetches can stall independently. Only the winning,
       // still-current generation is allowed to update the message screen.
@@ -94,68 +109,60 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
         const blocked=await supabase.from("user_blocks").select("blocked_id").eq("blocker_id",user.id).limit(501).setHeader("Authorization",header).abortSignal(signal);
         if(blocked.error||!Array.isArray(blocked.data)||blocked.data.length>500)throw Error("Blocked accounts could not be verified.");
         const blockedIds=new Set(blocked.data.map(row=>row.blocked_id));
-        const { data, error: requestError } = await supabase.from("player_contact_requests")
-          .select("id,requester_id,player_id,message,status,created_at")
-          .or(`requester_id.eq.${user.id},player_id.eq.${user.id}`)
-          .order("created_at", { ascending: false }).limit(100).setHeader("Authorization",header).abortSignal(signal);
-        if (requestError) throw new Error("Messages could not be loaded.");
-        const rows = ((data || []) as ContactRequest[]).filter(row=>!blockedIds.has(row.requester_id===user.id?row.player_id:row.requester_id));
-        const linked = linkId ? await readLinkedConversation(supabase, linkId, user.id, header, signal) : null;
-        if (linkId) {
-          const index = rows.findIndex(row => row.id === linkId);
-          if (!linked && index >= 0) rows.splice(index, 1);
-          if (linked && index === -1) rows.unshift(linked);
+        const inbox=serverInboxEnabled?await readServerInbox(supabase,user.id,header,signal,serverQuery.current,mode,cursorStack.current.at(-1)??null,blockedIds):{...(await readChatInbox(supabase,user.id,header,signal,inboxPages.current,blockedIds)),next:null};
+        const rows=inbox.rows;
+        const linkKey=threadHint?user.id+":"+threadHint:null;
+        if(threadHint&&linkKey!==consumedLink.current){
+          const linked=await readLinkedChatThread(supabase,user.id,threadHint,blockedIds,header,signal);
+          const index=rows.findIndex(row=>row.id===threadHint);
+          if(index>=0)rows.splice(index,1);
+          if(linked)rows.unshift(linked);
         }
         const accepted = rows.filter(item => item.status === "accepted").map(item => item.id);
         const peerIds = [...new Set(rows.map(item => item.requester_id === user.id ? item.player_id : item.requester_id))];
-        const [history, people, unread] = await Promise.all([
-          accepted.length ? supabase.from("player_contact_messages")
-            .select("id,request_id,sender_id,body,created_at").in("request_id", accepted)
-            .order("created_at", { ascending: false }).limit(500).setHeader("Authorization",header).abortSignal(signal)
-            : Promise.resolve({ data: [] as ContactMessage[], error: null }),
-          peerIds.length ? supabase.from("profiles")
-            .select("id,display_name,username").in("id", peerIds).setHeader("Authorization",header).abortSignal(signal)
-            : Promise.resolve({ data: [] as ContactName[], error: null }),
-          syncReadMarkers ? readServerChatCounts(supabase, rows.map(row=>row.id), { bearer:header, signal }).catch(()=>null) : null,
+        const [historyPages,peoplePages,unread,accountUnread] = await Promise.all([
+          Promise.all(chatInboxBatches(accepted).map(ids=>supabase.from("player_contact_messages").select("id,request_id,sender_id,body,created_at").in("request_id",ids).order("created_at",{ascending:false}).limit(500).setHeader("Authorization",header).abortSignal(signal))),
+          Promise.all(chatInboxBatches(peerIds).map(ids=>supabase.from("profiles").select("id,display_name,username").in("id",ids).setHeader("Authorization",header).abortSignal(signal))),
+          syncReadMarkers ? readPagedChatCounts(supabase,rows.map(row=>row.id),{bearer:header,signal}).catch(()=>null):null,
+          serverInboxEnabled?readAllUnread(supabase,header,signal).catch(()=>null):null,
         ]);
-        if (history.error) throw new Error("Conversation history could not be loaded.");
-        if (signal.aborted || await verifiedChatBearer(user.id) !== header) throw Error("Your session changed.");
-        return { linked, userId: user.id, rows, messages: (history.data || []) as ContactMessage[],
-          contacts: (people.data || []) as ContactName[], unread };
+        if(historyPages.some(result=>result.error)||peoplePages.some(result=>result.error)||signal.aborted)throw Error("Conversation previews unavailable.");
+        const latest=await supabase.auth.getSession();
+        if(signal.aborted||latest.error||latest.data.session?.user.id!==user.id||"Bearer "+latest.data.session.access_token!==header)throw Error("Account changed.");
+        return {userId:user.id,rows,messages:historyPages.flatMap(result=>(result.data||[]) as ContactMessage[]),contacts:peoplePages.flatMap(result=>(result.data||[]) as ContactName[]),unread,hasMore:inbox.hasMore,atLimit:inbox.atLimit,next:inbox.next,accountUnread};
       });
       if (revision !== generation.current) return;
-      authIdentity.current = result.userId;
+      authIdentity.current = result.userId;setInboxMore(result.hasMore);setInboxLimit(result.atLimit);setNextCursor(result.next);setServerPage(cursorStack.current.length);setAllUnread(result.accountUnread);
       setUserId(result.userId); setRequests(result.rows); setMessages(result.messages);
       setServerUnread(result.unread ? { owner:result.userId, counts:result.unread } : null);
       setContacts(Object.fromEntries(result.contacts.map(person => [person.id, person])));
-      setSelectedId(current => result.linked?.id ?? (result.rows.some(item => item.id === current) ? current : (result.rows[0]?.id || "")));
-      if (linkId) {
-        linkedDestination.current = result.linked ? {id:result.linked.id,owner:result.userId} : null;
-        setOpenedMode("all");
-        setOpenedId(result.linked?.id ?? "");
-        if (!result.linked) setError("Conversation unavailable.");
-      }
+      const linkKey=threadHint?result.userId+":"+threadHint:null;
+      if(linkKey&&consumedLink.current!==linkKey){
+        consumedLink.current=linkKey;
+        const linked=result.rows.find(row=>row.id===threadHint&&row.status==="accepted");
+        linkedDestination.current=linked?{id:linked.id,owner:result.userId}:null;
+        setSelectedId(linked?.id||"");setOpenedId(linked?.id||"");setOpenedMode(mode);
+        if(!linked)setError("Conversation unavailable.");
+      }else setSelectedId(current => result.rows.some(item => item.id === current) ? current : (result.rows[0]?.id || ""));
     } catch (failure) {
-      if (revision === generation.current) { setRequests([]);setMessages([]);setContacts({});setOpenedId("");setThreadPage(null);setServerUnread(null);setError(failure instanceof Error ? failure.message : "Unable to load messages."); }
+      if (revision === generation.current) { setRequests([]);setMessages([]);setContacts({});setOpenedId("");setThreadPage(null);setServerUnread(null);setAllUnread(null);setNextCursor(null);setError(failure instanceof Error ? failure.message : "Unable to load messages."); }
     } finally {
-      if (revision === generation.current) setLoading(false);
+      if (revision === generation.current) {inboxLoading.current=false;setLoading(false);}
     }
-  }, []);
+  }, [threadHint,mode]);
 
   useFocusEffect(useCallback(() => {
     focused.current = true;
-    const link = destination && handledDestination.current !== destination ? destination : undefined;
-    handledDestination.current = destination;
-    void load(link);
+    void load();
     return () => {
-      focused.current = false;
+      focused.current = false;consumedLink.current=null;linkedDestination.current=null;
       if (reloadTimer.current !== null) clearTimeout(reloadTimer.current);
       reloadTimer.current = null;
-      generation.current++;
-      setServerUnread(null);
+      generation.current++;inboxLoading.current=false;
+      setServerUnread(null);inboxPages.current=1;setInboxMore(false);setInboxLimit(false);serverQuery.current="";setAppliedServerQuery("");cursorStack.current=[null];setNextCursor(null);setServerPage(1);setAllUnread(null);
       setRequests([]); setMessages([]); setContacts({}); setUserId(""); setSelectedId(""); setOpenedId(""); setSearch(""); setReplyTarget(null); setForwardSelection(null); setThreadPage(null); setThreadError(null); historyRequest.current++; historyPaging.current=false; setHistoryBusy(false);
     };
-  }, [load, destination]));
+  }, [load]));
 
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
@@ -164,11 +171,10 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
       if (action === "ignore") return;
       if (reloadTimer.current !== null) clearTimeout(reloadTimer.current);
       reloadTimer.current = null;
-      generation.current++;
+      generation.current++;inboxLoading.current=false;
       setServerUnread(null);
-      authIdentity.current = nextUserId;
+      authIdentity.current = nextUserId;consumedLink.current=null;linkedDestination.current=null;inboxPages.current=1;setInboxMore(false);setInboxLimit(false);serverQuery.current="";setAppliedServerQuery("");cursorStack.current=[null];setNextCursor(null);setServerPage(1);setAllUnread(null);
       pendingMessages.current.clear();
-      linkedDestination.current = null;
       setRequests([]); setMessages([]); setContacts({}); setUserId(""); setSelectedId(""); setOpenedId(""); setSearch(""); setReplyTarget(null); setForwardSelection(null); setThreadPage(null); setThreadError(null); historyRequest.current++; historyPaging.current=false; setHistoryBusy(false);
       if (action === "clear") {
         setLoading(false);
@@ -224,7 +230,14 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
   const replyId=structuredReplies?scopedReplyTarget(threadScope,replyTarget,verifiedThreadRows):undefined;
   const motionActive=Boolean(threadScope && currentPage);
   const freshIds=useConfirmedMessageMotion(`${userId}:${openedId}:${mode}`,verifiedThreadRows,motionActive,selectedRequestId);
-  const matchingThreads=visibleThreads.filter(row=>matchesConversationSearch(search,name(row),contacts[peerId(row)]?.username));
+  const matchingThreads=visibleThreads.filter(row=>serverInboxEnabled||matchesConversationSearch(search,name(row),contacts[peerId(row)]?.username));
+  function navigateInbox(direction:"search"|"next"|"previous"|"first"){
+    if(!serverInboxEnabled||loading||offline||sending||mutationLocked.current)return;
+    if(direction==="next"){if(!nextCursor)return;cursorStack.current.push(nextCursor);}
+    else if(direction==="previous"){if(cursorStack.current.length<=1)return;cursorStack.current.pop();}
+    else {cursorStack.current=[null];serverQuery.current=direction==="search"?search.trim().slice(0,80):"";setAppliedServerQuery(serverQuery.current);if(direction==="first")setSearch("");}
+    setOpenedId("");setReplyTarget(null);setForwardSelection(null);setNextCursor(null);void load();
+  }
   const loadThread=useCallback(async (scope:string,requestId:string,viewerId:string,older?:ContactMessage,refresh=false) => {
     if (historyPaging.current || !scope || !focused.current) return;
     const revision=++historyRequest.current;
@@ -239,13 +252,11 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
         const {data:{user},error:authError}=await supabase.auth.getUser();
         if (authError || user?.id!==viewerId || !active()) throw Error("Your session changed.");
         const header=await verifiedChatBearer(viewerId);
-        const linked = linkedDestination.current;
-        if (linked?.id === requestId && (linked.owner !== viewerId || !await readLinkedConversation(supabase, requestId, viewerId, header, signal))) {
-          throw Error("Conversation unavailable.");
-        }
         const target=await supabase.from("player_contact_requests").select("requester_id,player_id,status").eq("id",requestId).setHeader("Authorization",header).abortSignal(signal).maybeSingle();
         if(target.error||target.data?.status!=="accepted"||![target.data.requester_id,target.data.player_id].includes(viewerId))throw Error("Conversation unavailable.");
         const verifiedHeader=await verifyChatPeer(viewerId,target.data.requester_id===viewerId?target.data.player_id:target.data.requester_id,signal);
+        const linked=linkedDestination.current;
+        if(linked?.id===requestId&&(linked.owner!==viewerId||!await readLinkedChatThread(supabase,viewerId,requestId,new Set(),verifiedHeader,signal)))throw Error("Conversation unavailable.");
         if(!active())throw Error("Your session changed.");
         return readConversationPage(supabase,requestId,signal,older,verifiedHeader,structuredReplies);
       });
@@ -272,23 +283,20 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
   },[threadScope,selectedRequestId,userId,loading,loadThread]);
 
   useEffect(() => {
-    if (!threadScope || !selectedRequestId) return;
-    const refresh = () => {
-      if (focused.current && authIdentity.current === userId && (AppState.currentState === "active" || AppState.currentState === null)) {
-        void loadThread(threadScope, selectedRequestId, userId, undefined, true);
-      }
-    };
-    const channel = supabase.channel(`native-hoopchat:${selectedRequestId}`)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "player_contact_messages", filter: `request_id=eq.${selectedRequestId}` }, refresh)
-      .subscribe();
-    const timer = setInterval(refresh, 25_000);
-    const appState = AppState.addEventListener("change", state => { if (state === "active") refresh(); });
-    return () => {
-      clearInterval(timer);
-      appState.remove();
-      void supabase.removeChannel(channel);
-    };
-  }, [threadScope, selectedRequestId, userId, loadThread]);
+    if (!userId||offline) return;
+    let alive=true;
+    const active=()=>alive&&focused.current&&authIdentity.current===userId&&(AppState.currentState==="active"||AppState.currentState===null);
+    const queue=createChatRefreshCoordinator(active,()=>mutationLocked.current||inboxLoading.current,()=>{
+      void load(true).then(()=>{if(active()&&!mutationLocked.current&&threadScope&&selectedRequestId)void loadThread(threadScope,selectedRequestId,userId,undefined,true);});
+    });
+    const channel=threadScope&&selectedRequestId?supabase.channel(`native-hoopchat:${selectedRequestId}`)
+      .on("postgres_changes",{event:"INSERT",schema:"public",table:"player_contact_messages",filter:`request_id=eq.${selectedRequestId}`},()=>queue.request())
+      .subscribe(status=>{if(status==="SUBSCRIBED"||status==="CHANNEL_ERROR"||status==="TIMED_OUT"||status==="CLOSED")queue.request();}):null;
+    const timer=setInterval(queue.request,25_000);
+    const appState=AppState.addEventListener("change",state=>{if(state==="active")queue.request();else queue.suspend();});
+    queue.request();
+    return()=>{alive=false;queue.dispose();clearInterval(timer);appState.remove();if(channel)void supabase.removeChannel(channel);};
+  },[threadScope,selectedRequestId,userId,offline,load,loadThread]);
 
   async function markRead() {
     if (!syncReadMarkers || !latestIncoming || !threadScope || offline || mutationLocked.current) return;
@@ -323,7 +331,7 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
       if(!writeForwardDraft(userId,destination,body))throw Error("Finish or clear the recipient’s existing draft first.");
       setReplyTarget(null);setForwardSelection(null);setSelectedId(destination);setOpenedMode(mode);setOpenedId(destination);
     }catch(e){if(revision===generation.current&&focused.current)setError(e instanceof Error?e.message:"Forward unavailable.");}
-    finally{mutationLocked.current=false;if(revision===generation.current&&focused.current)setSending(false);}
+    finally{mutationLocked.current=false;setSending(false);}
   }
   async function respond(status:"accepted"|"rejected") {
     if(!selected || selected.player_id!==userId || selected.status!=="pending" || !opened || sending || offline || mutationLocked.current) return;
@@ -331,17 +339,33 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
     const actionGeneration = generation.current;
     setSending(true);setError("");
     try {
-      await requireOnline();
-      const {data:{user}}=await supabase.auth.getUser();
-      if(user?.id!==userId || actionGeneration!==generation.current || !focused.current)throw new Error("Your session changed.");
-      const header=await withHoopChatDeadline(signal=>verifyChatPeer(userId,peerId(selected),signal));
-      if(actionGeneration!==generation.current||!focused.current)throw Error("Your session changed.");
-      const {data:updated,error:updateError}=await supabase.from("player_contact_requests")
-        .update({status,responded_at:new Date().toISOString()})
-        .eq("id",selected.id).eq("player_id",userId).eq("status","pending").setHeader("Authorization",header).select("id");
-      if(updateError||!updated?.length)throw new Error("Could not update the request.");
+      await withHoopChatDeadline(async signal=>{
+        await requireOnline();
+        const {data:{user}}=await supabase.auth.getUser();
+        if(signal.aborted||user?.id!==userId || actionGeneration!==generation.current || !focused.current)throw new Error("Your session changed.");
+        const header=await verifyChatPeer(userId,peerId(selected),signal);
+        if(signal.aborted||actionGeneration!==generation.current||!focused.current)throw Error("Your session changed.");
+        const {data:updated,error:updateError}=await supabase.from("player_contact_requests")
+          .update({status,responded_at:new Date().toISOString()})
+          .eq("id",selected.id).eq("player_id",userId).eq("status","pending").setHeader("Authorization",header).select("id").abortSignal(signal);
+        if(signal.aborted||updateError||!updated?.length)throw new Error("Could not confirm the request update. Refresh before retrying.");
+      });
       if(actionGeneration===generation.current && focused.current) await load();
     }catch(failure){if(actionGeneration===generation.current && focused.current)setError(failure instanceof Error?failure.message:"Unable to update request.");}
+    finally{mutationLocked.current=false;setSending(false);}
+  }
+  async function checkDelivery(){
+    if(!selected||selected.status!=="accepted"||!opened||offline||sending||mutationLocked.current)return;
+    mutationLocked.current=true;setSending(true);setError("");
+    const rev=generation.current;
+    try{
+      const status=await withHoopChatDeadline(async signal=>{
+        const header=await verifyChatPeer(userId,peerId(selected),signal);
+        if(signal.aborted||rev!==generation.current||authIdentity.current!==userId||!focused.current)throw Error("Conversation changed.");
+        return nativeChatOutbox.status(supabase,userId,selected.id,header,signal,structuredReplies);
+      });
+      if(rev===generation.current&&focused.current){setError(chatDeliveryMessage(status));if(status==="delivered")await load();}
+    }catch(e){if(rev===generation.current&&focused.current)setError(e instanceof Error?e.message:"Delivery unavailable.");}
     finally{mutationLocked.current=false;setSending(false);}
   }
   async function send(){
@@ -358,8 +382,9 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
         if(signal.aborted||user?.id!==userId||actionGeneration!==generation.current||!focused.current)throw new Error("Your session changed.");
         const header=await verifyChatPeer(userId,peerId(selected),signal);
         if(signal.aborted||actionGeneration!==generation.current||!focused.current)throw new Error("Your session changed.");
-        const message=prepareConversationMessage(pendingMessages.current,selected.id,userId,submittedDraft,randomUUID,replyId);
-        await sendConversationMessage(supabase,message,signal,header);
+        if(durableDelivery){const result=await nativeChatOutbox.send(supabase,userId,selected.id,submittedDraft,replyId,header,signal,structuredReplies);if(result==="previous_delivered")throw Error("Previous message delivered. Your current draft is kept; review the conversation before sending.");}
+        else {const message=prepareConversationMessage(pendingMessages.current,selected.id,userId,submittedDraft,randomUUID,replyId);
+        await sendConversationMessage(supabase,message,signal,header);}
       });
       if(actionGeneration===generation.current && focused.current){
         pendingMessages.current.delete(selected.id);
@@ -388,9 +413,10 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
         <Text style={{color:theme.muted}}>Approved player connections and incoming requests will appear here.</Text>
         <Button secondary onPress={()=>router.push("/players")}>Find players</Button>
       </View>:null}
-      {!opened&&visibleThreads.length>0?<View style={{gap:4}}>
+      {!opened&&(visibleThreads.length>0||serverInboxEnabled)?<View style={{gap:4}}>
         <Text style={{color:theme.foreground,fontWeight:"800",fontSize:17}}>{mode==="requests"?"Contact requests":"Conversations"}</Text>
-        <TextInput accessibilityLabel="Search conversations by name or username" value={search} onChangeText={setSearch} maxLength={80} placeholder="Search by name or @username" placeholderTextColor={theme.muted} style={{minHeight:44,paddingHorizontal:12,backgroundColor:theme.input,color:theme.foreground,borderColor:theme.border,borderWidth:1,borderRadius:theme.radius.control}} />
+        <TextInput accessibilityLabel="Search conversations by name or username" value={search} onChangeText={setSearch} maxLength={80} placeholder={serverInboxEnabled?"Search all conversations":"Search by name or @username"} placeholderTextColor={theme.muted} style={{minHeight:44,paddingHorizontal:12,backgroundColor:theme.input,color:theme.foreground,borderColor:theme.border,borderWidth:1,borderRadius:theme.radius.control}} />
+        {serverInboxEnabled?<View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}><Button secondary disabled={loading||offline||sending} onPress={()=>navigateInbox("search")}>Search all</Button><Button secondary disabled={loading||offline||sending} onPress={()=>navigateInbox("first")}>Clear search</Button></View>:null}
         {!matchingThreads.length?<Text style={{color:theme.muted,paddingVertical:10}}>No matching conversations in your loaded inbox.</Text>:null}
         <View style={{gap:0}}>
           {matchingThreads.map(row=>{
@@ -409,6 +435,8 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
           })}
         </View>
       </View>:null}
+      {!opened&&serverInboxEnabled?<><Text style={{color:theme.muted}}>Page {serverPage} · {requests.length} conversations · {allUnread===null?"Account unread unavailable":`${allUnread} unread across account`}{appliedServerQuery?` · Search: ${appliedServerQuery}`:""}</Text><Button secondary disabled={loading||offline||sending||serverPage<=1} onPress={()=>navigateInbox("previous")}>Previous page</Button><Button secondary disabled={loading||offline||sending||!nextCursor} onPress={()=>navigateInbox("next")}>Next page</Button></>:null}
+      {!opened&&!serverInboxEnabled?<><Text style={{color:theme.muted}}>{requests.length} conversations loaded{inboxLimit?" · loading limit reached":inboxMore?" · older conversations available":""}. Search covers loaded conversations.</Text>{inboxMore&&!inboxLimit?<Button secondary disabled={loading||offline||sending} onPress={()=>{if(mutationLocked.current||inboxPages.current>=CHAT_INBOX_MAX_PAGES)return;inboxPages.current++;void load();}}>Load older conversations</Button>:null}{syncReadMarkers&&!syncedCounts?<Text style={{color:theme.muted}}>Synced unread counts unavailable.</Text>:null}</>:null}
       {opened&&selected?<View style={{gap:8}}>
         <Pressable accessibilityRole="button" accessibilityLabel="Back to conversations" disabled={sending} onPress={()=>{setForwardSelection(null);setOpenedId("");}} style={{minHeight:44,flexDirection:"row",alignItems:"center",gap:6}}><Ionicons name="chevron-back" size={20} color={theme.accent}/><Text style={{color:theme.accent,fontWeight:"700"}}>Conversations</Text></Pressable>
         <Text style={{color:theme.foreground,fontWeight:"900",fontSize:19}}>{name(selected)}</Text>
@@ -444,6 +472,7 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
           <ChatTypingBasketball active={motionActive && Boolean(draft.trim()) && !sending} />
           <TextInput accessibilityLabel="Write private HoopChat message" editable={!sending && !offline} multiline maxLength={2000} value={draft} onChangeText={setDraft} placeholder="Write a message…" placeholderTextColor={theme.muted}
             style={{minHeight:48,maxHeight:120,textAlignVertical:"top",padding:12,backgroundColor:theme.input,color:theme.foreground,borderWidth:1,borderColor:theme.border,borderRadius:theme.radius.control}} />
+          {durableDelivery?<Button secondary disabled={sending||offline} onPress={()=>void checkDelivery()}>Check previous delivery</Button>:null}
           <Button disabled={sending||offline||!draft.trim()} onPress={()=>void send()}>{sending?"Sending…":"Send"}</Button>
         </View>:selected.status==="pending"?<Text style={{color:theme.muted}}>Messaging opens once the player accepts.</Text>:<Text style={{color:theme.muted}}>This request is no longer active.</Text>}
       </View>:null}

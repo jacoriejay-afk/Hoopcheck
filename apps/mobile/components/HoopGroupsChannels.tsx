@@ -9,14 +9,21 @@ import { requireOnline, useNetwork } from "../src/native/network";
 import { useMfaSession } from "../src/native/mfa";
 import { useNativeAccount } from "../src/native/useNativeAccount";
 import { GroupModerationPanel } from "./GroupModerationPanel";
+import { Skeleton } from "./Motion";
 import { HoopCheckLoading } from "./HoopCheckLoading";
 import { randomUUID } from "expo-crypto";
 import { deleteItemAsync, getItemAsync, setItemAsync, WHEN_UNLOCKED_THIS_DEVICE_ONLY } from "expo-secure-store";
 import { createGroupOutbox } from "../src/native/hoopGroupsOutbox";
 import { readGroupUnread,markGroupVisibleRead,type GroupUnread } from "../src/native/hoopGroupsRead";
 import { prepareGroupSend, submitGroupSend, type GroupSend } from "../src/native/hoopGroupsSend";
+import {GroupAccessPanel} from "./GroupAccessPanel";
+import {readGroupDirectoryPage,type DirectoryMode} from "../src/native/groupDirectoryPage";
+import {resolveGroupChannelLink} from "../src/native/groupAlertLinks";
+import {readGroupChannelAccess} from "../src/native/hoopGroupsChannelAccess";
 import { createGroupRefreshQueue } from "../src/native/hoopGroupsRefresh";
 import { readWithDeadline } from "../src/native/readDeadline";
+import { withHoopChatDeadline } from "../src/native/hoopChatLoad";
+import { setGroupMembership } from "../src/native/groupMembership";
 import { findInvitedGroup } from "../src/native/deepLinks";
 
 type Space = { id:string;slug:string;name:string;category:string;description:string;owner_id:string|null;accent_color:string;icon_key:string };
@@ -32,6 +39,9 @@ function validateGroupPostRows(value:unknown,replies:boolean):Post[]{
  });
 }
 
+const groupAlertsEnabled=process.env.EXPO_PUBLIC_HOOPGROUPS_ALERTS_ENABLED==="true";
+const privateAccessEnabled=process.env.EXPO_PUBLIC_HOOPGROUPS_PRIVATE_ACCESS_ENABLED==="true";
+const directoryEnabled=privateAccessEnabled&&process.env.EXPO_PUBLIC_HOOPGROUPS_DIRECTORY_ENABLED==="true";
 const outbox = Platform.OS === "web" ? null : createGroupOutbox({
   getItem: key => getItemAsync(key),
   setItem: (key, value) => setItemAsync(key, value, { keychainAccessible: WHEN_UNLOCKED_THIS_DEVICE_ONLY }),
@@ -43,7 +53,7 @@ const colorOptions = { orange:"#FF873C", blue:"#60A5FA", purple:"#A78BFA", green
 const iconOptions = { basketball:"🏀", flame:"🔥", globe:"🌐", star:"⭐", trophy:"🏆", users:"👥" } as const;
 const accent = (name:string) => colorOptions[name as keyof typeof colorOptions] ?? colorOptions.orange;
 const emblem = (name:string) => iconOptions[name as keyof typeof iconOptions] ?? iconOptions.basketball;
-export default function HoopGroupsChannels({inviteSlug = null, jumpToPost}:{inviteSlug?:string|null; jumpToPost:(post:View)=>void}) {
+export default function HoopGroupsChannels({inviteSlug = null,invitationHint=null,discussionHint=null,jumpToPost}:{inviteSlug?:string|null;invitationHint?:string|null;discussionHint?:string|null;jumpToPost:(post:View)=>void}) {
   const {account}=useNativeAccount();
   const {offline}=useNetwork();
   const security = useMfaSession();
@@ -58,7 +68,10 @@ export default function HoopGroupsChannels({inviteSlug = null, jumpToPost}:{invi
   useEffect(() => {
     if (verifiedId || !previous || !expiresAt) return;
     const expiry = setTimeout(() => setPrevious(null), Math.max(0, expiresAt - Date.now()));
-    return () => clearTimeout(expiry);
+    const resume = AppState.addEventListener("change", state => {
+      if (state === "active" && expiresAt <= Date.now()) setPrevious(null);
+    });
+    return () => { clearTimeout(expiry); resume.remove(); };
   }, [expiresAt, previous, verifiedId]);
   const cached = outbox && security.phase === "ready" && expiresAt
     && previous?.id === security.owner ? previous : null;
@@ -66,9 +79,9 @@ export default function HoopGroupsChannels({inviteSlug = null, jumpToPost}:{invi
   // live caller and the existing membership/RLS boundary.
   const userId = verifiedId || cached?.id || "";
   // Never carry a previous account's local membership, drafts or requests across identities.
-  return <ScopedHoopGroups key={userId} userId={userId} offline={offline||!verifiedId} role={verifiedRole||cached?.role||""} inviteSlug={inviteSlug} jumpToPost={jumpToPost} />;
+  return <ScopedHoopGroups key={JSON.stringify([userId,privateAccessEnabled&&(offline||!verifiedId)])} userId={userId} offline={offline||!verifiedId} role={verifiedRole||cached?.role||""} inviteSlug={inviteSlug} invitationHint={invitationHint} discussionHint={discussionHint} jumpToPost={jumpToPost} />;
 }
-function ScopedHoopGroups({userId,offline,role,inviteSlug,jumpToPost}:{userId:string;offline:boolean;role:string;inviteSlug:string|null;jumpToPost:(post:View)=>void}) {
+function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discussionHint,jumpToPost}:{userId:string;offline:boolean;role:string;inviteSlug:string|null;invitationHint:string|null;discussionHint:string|null;jumpToPost:(post:View)=>void}) {
   const theme=useEntryTheme();
   const [spaces,setSpaces]=useState<Space[]>([]);
   const [channels,setChannels]=useState<Channel[]>([]);
@@ -101,9 +114,13 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,jumpToPost}:{userId:st
   const [queued,setQueued]=useState<GroupSend|null>(null);
   const [outboxReady,setOutboxReady]=useState<string|null>(null);
   const [delivering,setDelivering]=useState(false);
+  const [outboxEpoch,setOutboxEpoch]=useState(0);
   const [error,setError]=useState("");
   const [revision,setRevision]=useState(0);
   const [query,setQuery]=useState("");
+  const ignoredDirectoryLink=useRef<{invite:string|null;discussion:string|null}>({invite:null,discussion:null});
+  const directoryInput=useRef<{query:string;mode:DirectoryMode;stack:(string|null)[];slug:string|null}>({query:"",mode:"all",stack:[null],slug:null});
+  const [directoryNext,setDirectoryNext]=useState<string|null>(null),[directoryPage,setDirectoryPage]=useState(1),[directoryApplied,setDirectoryApplied]=useState("");
   const [filter,setFilter]=useState<"discover"|"joined"|"mine">("discover");
   const [creating,setCreating]=useState(false);
   const [newName,setNewName]=useState("");
@@ -128,16 +145,29 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,jumpToPost}:{userId:st
   },[userId]);
 
   useFocusEffect(useCallback(()=> {
-    if(!userId || offline) {setPostSnapshot(null);setLoading(false);return;}
+    if(!userId || offline) {if(privateAccessEnabled||!userId){setSpaces([]);setChannels([]);setJoined([]);}setPostSnapshot(null);setUnreadSnapshot(null);setLoading(false);return;}
     let alive=true;
     const controller=new AbortController(),deadline=setTimeout(()=>controller.abort(),15000);
     async function load() {
-      setLoading(true);setError("");
+      setLoading(true);setError("");setDirectoryNext(null);
       try{
         const token=await safetyToken();
         if(!alive||controller.signal.aborted)return;
         const header="Bearer "+token;
-        const [a,b,c]=await Promise.all([
+        let directory:Awaited<ReturnType<typeof readGroupDirectoryPage>>|null=null;
+        if(directoryEnabled){
+          const d=directoryInput.current;
+          directory=await readGroupDirectoryPage(supabase,userId,header,{query:d.query,mode:d.mode,after:d.stack.at(-1)??null},controller.signal);
+          const shared=d.slug||(inviteSlug!==ignoredDirectoryLink.current.invite?inviteSlug:null);
+          if(shared&&/^[a-z0-9-]{3,60}$/.test(shared)&&!directory.spaces.some(s=>s.slug===shared)){
+            const linked=await readGroupDirectoryPage(supabase,userId,header,{query:"",mode:"all",after:null,slug:shared},controller.signal);
+            directory.spaces.unshift(...linked.spaces);directory.channels.unshift(...linked.channels);directory.joined.push(...linked.joined);
+          }
+          if(!alive||controller.signal.aborted)return;
+        }
+        const [a,b,c]=directory?[
+          {data:directory.spaces,error:null},{data:directory.channels,error:null},{data:directory.joined.map(space_id=>({space_id})),error:null}
+        ]:await Promise.all([
           supabase.from("hoop_group_spaces").select("id,slug,name,category,description,owner_id,accent_color,icon_key").order("name").setHeader("Authorization",header).abortSignal(controller.signal),
           supabase.from("hoop_group_channels").select("id,space_id,name,slug,sort_index").order("sort_index").setHeader("Authorization",header).abortSignal(controller.signal),
           supabase.from("hoop_group_members").select("space_id").eq("user_id",userId).setHeader("Authorization",header).abortSignal(controller.signal),
@@ -146,15 +176,19 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,jumpToPost}:{userId:st
         if(!alive)return;
         const current=await safetyToken();
         if(!alive||controller.signal.aborted||current!==token)throw Error("Account changed. Refresh HoopGroups.");
-        setSpaces((a.data||[]) as Space[]);setChannels((b.data||[]) as Channel[]);
-        setJoined((c.data||[]).map(row=>row.space_id));
-        setSpaceId(current=>(a.data||[]).some(row=>row.id===current)?current:"");
+        const spaces=(a.data||[]) as Space[],channels=(b.data||[]) as Channel[],memberIds=(c.data||[]).map(row=>row.space_id);
+        const linked=groupAlertsEnabled&&discussionHint&&(!directoryEnabled||discussionHint!==ignoredDirectoryLink.current.discussion)?await resolveGroupChannelLink(supabase,userId,discussionHint,header,controller.signal):null;
+        if(!alive||controller.signal.aborted)return;
+        if(linked){if(!spaces.some(s=>s.id===linked.space.id))spaces.unshift(linked.space);if(!channels.some(c=>c.id===linked.channel.id))channels.unshift(linked.channel);if(!memberIds.includes(linked.space.id))memberIds.push(linked.space.id);setSpaceId(linked.space.id);setChannelId(linked.channel.id);setQuery("");setFilter("discover");}
+        else {if(groupAlertsEnabled&&discussionHint&&(!directoryEnabled||discussionHint!==ignoredDirectoryLink.current.discussion))setError("This discussion is no longer available.");setSpaceId(current=>spaces.some(row=>row.id===current)?current:"");}
+        setSpaces(spaces);setChannels(channels);setJoined(memberIds);
+        if(directory){setDirectoryNext(directory.next);setDirectoryPage(directoryInput.current.stack.length);setDirectoryApplied(directoryInput.current.query);}
       }catch(failure){if(alive){setSpaces([]);setChannels([]);setJoined([]);setPostSnapshot(null);setError(failure instanceof Error?failure.message:"Could not open HoopGroups.");}}
       finally{clearTimeout(deadline);if(alive)setLoading(false);}
     }
     void load();
-    return ()=>{alive=false;clearTimeout(deadline);controller.abort();setPostSnapshot(null);};
-  },[userId,offline,revision,safetyToken]));
+    return ()=>{alive=false;clearTimeout(deadline);controller.abort();setPostSnapshot(null);if(privateAccessEnabled)setJoined([]);};
+  },[userId,offline,revision,safetyToken,discussionHint,inviteSlug]));
 
   useEffect(()=>{
     if(!inviteSlug){setHandledInvite(null);setInviteUnavailable(false);return;}
@@ -173,7 +207,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,jumpToPost}:{userId:st
     if(filter==="joined" && !joined.includes(space.id))return false;
     if(filter==="mine" && space.owner_id!==userId)return false;
     const needle=query.trim().toLocaleLowerCase();
-    return !needle || [space.name,space.description,space.category].some(value=>value.toLocaleLowerCase().includes(needle));
+    return directoryEnabled || !needle || [space.name,space.description,space.category].some(value=>value.toLocaleLowerCase().includes(needle));
   });
   const selected=filtered.find(item=>item.id===spaceId)||filtered[0];
   const availableChannels=channels.filter(item=>item.space_id===selected?.id);
@@ -186,11 +220,19 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,jumpToPost}:{userId:st
   const replyParent=posts.find(p=>p.id===replyId&&p.moderation_status==="approved");
   function setDraft(value:string) {setDraftState(value&&channel?{channelId:channel.id,value}:null);}
   const managing=editing&&editingGroupId===selected?.id;
-  const queueScope = member && channel && userId ? channel.id : null;
-  const saved = queued?.channel === queueScope ? queued : null;
+  function navigateDirectory(direction:"search"|"next"|"previous",mode:"discover"|"joined"|"mine"=filter){
+    if(!directoryEnabled||offline||loading||busy||mutationLocked.current||draft.trim())return;
+    const current=directoryInput.current;
+    if(direction==="next"){if(!directoryNext)return;current.stack.push(directoryNext);}
+    else if(direction==="previous"){if(current.stack.length<=1)return;current.stack.pop();}
+    else {current.stack=[null];current.query=query.trim().slice(0,80);current.mode=mode==="discover"?"all":mode;setFilter(mode);}
+    ignoredDirectoryLink.current={invite:inviteSlug,discussion:discussionHint};current.slug=null;setDirectoryNext(null);setSpaceId("");setChannelId("");setPostSnapshot(null);setUnreadSnapshot(null);setDraftState(null);setReplySnapshot(null);setEditing(false);setRevision(v=>v+1);
+  }
+  const queueScope = member && channel && userId && (!privateAccessEnabled||!offline) ? channel.id : null;
+  const saved = queued?.channel === queueScope && queued.owner===userId && outboxReady===queueScope ? queued : null;
 
   const deliverQueued = useCallback(async (message: GroupSend, spaceId: string, controller: AbortController) => {
-    if (!outbox || controller.signal.aborted || delivery.current) return;
+    if (!outbox || message.owner!==userId || controller.signal.aborted || delivery.current || (AppState.currentState!==null&&AppState.currentState!=="active")) return;
     delivery.current = controller;
     setDelivering(true);
     const signal = controller.signal;
@@ -204,6 +246,11 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,jumpToPost}:{userId:st
         .setHeader("Authorization", bearer).abortSignal(signal).maybeSingle();
       if (signal.aborted) return;
       if (membership.error || membership.data?.space_id !== spaceId) throw Error("Group membership could not be verified.");
+      if(privateAccessEnabled){
+        const access=await readGroupChannelAccess(supabase,spaceId,message.channel,bearer,signal);
+        if(signal.aborted||!access.channelVisible)throw Error("Channel access changed.");
+      }
+      if(signal.aborted||await safetyToken()!==token||signal.aborted)throw Error("Session changed.");
       await submitGroupSend(supabase, message, bearer, signal);
       if (signal.aborted) return;
       const currentToken = await safetyToken();
@@ -222,15 +269,29 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,jumpToPost}:{userId:st
         setDelivering(false);
       }
     }
-  }, [safetyToken]);
+  }, [safetyToken,userId]);
 
   useFocusEffect(useCallback(() => {
     if (!outbox || !queueScope || !channel) return;
     const controller = new AbortController();
     activeOutbox.current = controller;
     setOutboxReady(null);
-    void outbox.load(userId, queueScope).then(message => {
-      if (controller.signal.aborted) return;
+    const appState=AppState.addEventListener("change",state=>{
+      if(state!=="active"){controller.abort();delivery.current?.abort();setQueued(null);setOutboxReady(null);}
+      else setOutboxEpoch(value=>value+1);
+    });
+    async function loadSaved(){
+      if(AppState.currentState!==null&&AppState.currentState!=="active")return null;
+      if(privateAccessEnabled){
+        const token=await safetyToken();
+        const access=await readGroupChannelAccess(supabase,channel!.space_id,queueScope!,"Bearer "+token,controller.signal);
+        if(controller.signal.aborted||!access.channelVisible||await safetyToken()!==token||controller.signal.aborted)throw Error("Channel access changed.");
+      }
+      return outbox!.load(userId,queueScope!);
+    }
+    void loadSaved().then(message => {
+      if (controller.signal.aborted || (AppState.currentState!==null&&AppState.currentState!=="active")) return;
+      if(message&&message.owner!==userId)return;
       setQueued(message);
       setOutboxReady(queueScope);
       if (message && !offline) void deliverQueued(message, channel.space_id, controller);
@@ -238,13 +299,15 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,jumpToPost}:{userId:st
       if (!controller.signal.aborted) setError("Saved messages could not be opened.");
     });
     return () => {
+      appState.remove();
       controller.abort();
       activeOutbox.current = null;
+      setQueued(null);setOutboxReady(null);
       delivery.current?.abort();
       delivery.current = null;
       setDelivering(false);
     };
-  }, [userId, queueScope, channel?.space_id, offline, deliverQueued]));
+  }, [userId, queueScope, channel?.space_id, offline, deliverQueued, safetyToken, outboxEpoch]));
 
   useFocusEffect(useCallback(()=>{
     if(!userId||offline||!member||!channel?.id){setPostSnapshot(null);setPostLoading(false);setPostError("");return;}
@@ -253,6 +316,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,jumpToPost}:{userId:st
     let running=false;
     let initial=true;
     let resumePending=false;
+    let socketAllowed=!privateAccessEnabled;
     let realtime:ReturnType<typeof supabase.channel>|null=null;
     setPostSnapshot(null);setUnreadSnapshot(null);setPostError("");
     const queue=createGroupRefreshQueue(()=>alive&&(AppState.currentState==="active"||AppState.currentState===null),()=>{
@@ -263,7 +327,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,jumpToPost}:{userId:st
       if(previous)void supabase.removeChannel(previous);
     }
     function startRealtime(){
-      if(realtime||!alive||(AppState.currentState!=="active"&&AppState.currentState!==null)||process.env.EXPO_PUBLIC_HOOPGROUPS_REALTIME_ENABLED!=="true")return;
+      if(realtime||!socketAllowed||!alive||(AppState.currentState!=="active"&&AppState.currentState!==null)||process.env.EXPO_PUBLIC_HOOPGROUPS_REALTIME_ENABLED!=="true")return;
       const filter="channel_id=eq."+channel!.id;
       const subscription=supabase.channel("hoopgroups-native:"+userId+":"+channel!.id)
         .on("postgres_changes",{event:"INSERT",schema:"public",table:"hoop_group_posts",filter},()=>{if(realtime===subscription)queue.request();})
@@ -286,7 +350,19 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,jumpToPost}:{userId:st
         if(!alive||controller.signal.aborted)return;
         if(membership.error)throw Error("Membership could not be verified.");
         if(membership.data?.space_id!==channel!.space_id){
-          stopRealtime();setJoined(current=>current.filter(id=>id!==channel!.space_id));setPostSnapshot(null);return;
+          stopRealtime();setJoined(current=>current.filter(id=>id!==channel!.space_id));setPostSnapshot(null);setUnreadSnapshot(null);setDraftState(null);setReplySnapshot(null);pendingSend.current=null;activeOutbox.current?.abort();delivery.current?.abort();setQueued(null);setOutboxReady(null);if(privateAccessEnabled){setSpaces(previous=>previous.filter(s=>s.id!==channel!.space_id));setChannels(previous=>previous.filter(c=>c.space_id!==channel!.space_id));}return;
+        }
+        if(privateAccessEnabled){
+          const access=await readGroupChannelAccess(supabase,channel!.space_id,channel!.id,"Bearer "+token,controller.signal);
+          if(!alive||controller.signal.aborted)return;
+          socketAllowed=access.channelVisible&&!access.private;
+          if(!socketAllowed)stopRealtime();
+          if(!access.channelVisible){
+            setPostSnapshot(null);setUnreadSnapshot(null);setDraftState(null);setReplySnapshot(null);pendingSend.current=null;activeOutbox.current?.abort();delivery.current?.abort();setQueued(null);setOutboxReady(null);
+            setChannels(previous=>previous.filter(c=>access.spaceVisible?c.id!==channel!.id:c.space_id!==channel!.space_id));
+            if(!access.spaceVisible){setSpaces(previous=>previous.filter(s=>s.id!==channel!.space_id));setJoined(previous=>previous.filter(id=>id!==channel!.space_id));}
+            throw Error("Channel access changed.");
+          }
         }
         const blocked=await readOutgoingBlocks(supabase,userId,controller.signal);
         if(!alive||controller.signal.aborted)return;
@@ -297,6 +373,18 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,jumpToPost}:{userId:st
         if(readError||controller.signal.aborted)throw Error("Channel messages could not be loaded.");
         let counts:GroupUnread|null=null;
         if(readStateEnabled){try{counts=await readGroupUnread(supabase,channel!.space_id,"Bearer "+token,controller.signal);}catch{/* Do not fabricate unread counts. */}}
+        if(privateAccessEnabled){
+          const access=await readGroupChannelAccess(supabase,channel!.space_id,channel!.id,"Bearer "+token,controller.signal);
+          if(!alive||controller.signal.aborted)return;
+          socketAllowed=access.channelVisible&&!access.private;
+          if(!socketAllowed)stopRealtime();
+          if(!access.channelVisible){
+            setPostSnapshot(null);setUnreadSnapshot(null);setDraftState(null);setReplySnapshot(null);pendingSend.current=null;activeOutbox.current?.abort();delivery.current?.abort();setQueued(null);setOutboxReady(null);
+            setChannels(previous=>previous.filter(c=>access.spaceVisible?c.id!==channel!.id:c.space_id!==channel!.space_id));
+            if(!access.spaceVisible){setSpaces(previous=>previous.filter(s=>s.id!==channel!.space_id));setJoined(previous=>previous.filter(id=>id!==channel!.space_id));}
+            throw Error("Channel access changed.");
+          }
+        }
         const current=await safetyToken();
         if(!alive||controller.signal.aborted||current!==token)throw Error("Session changed. Refresh the channel.");
         if(AppState.currentState!=="active"&&AppState.currentState!==null)return;
@@ -324,10 +412,9 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,jumpToPost}:{userId:st
     if(mutationLocked.current)return;
     mutationLocked.current=true;setBusy(true);setError("");
     try{
-      const token=await safetyToken();
-      const {error:joinError}=await supabase.from("hoop_group_members").insert({space_id:selected.id,user_id:userId}).setHeader("Authorization","Bearer "+token);
-      if(joinError)throw Error("Could not join community.");
-      setJoined(current=>[...new Set([...current,selected.id])]);
+      await requireOnline();
+      const result=await withHoopChatDeadline(signal=>setGroupMembership(supabase,userId,selected.id,true,signal));
+      setJoined(current=>[...new Set([...current,result.spaceId])]);
     }catch(failure){setError(failure instanceof Error?failure.message:"Join failed.");}
     finally{mutationLocked.current=false;setBusy(false);}
   }
@@ -348,6 +435,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,jumpToPost}:{userId:st
         .select("id,slug,name,category,description,owner_id,accent_color,icon_key").single();
       if(createError||!data)throw Error("Group creation was not confirmed. You can own up to three groups.");
       setSpaces(current=>[...current,data as Space]);setSpaceId(data.id);
+      if(directoryEnabled)directoryInput.current={query:"",mode:"all",stack:[null],slug:data.slug};
       setFilter("discover");setQuery("");setCreating(false);setNewName("");setNewDescription("");
       setRevision(value=>value+1);
     }catch(failure){setError(failure instanceof Error?failure.message:"Could not create group.");}
@@ -390,11 +478,9 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,jumpToPost}:{userId:st
     if(mutationLocked.current)return;
     mutationLocked.current=true;setBusy(true);setError("");
     try{
-      const token=await safetyToken();
-      const {error:leaveError}=await supabase.from("hoop_group_members")
-        .delete().eq("space_id",selected.id).eq("user_id",userId).setHeader("Authorization","Bearer "+token);
-      if(leaveError)throw Error("Could not leave this group.");
-      setJoined(current=>current.filter(id=>id!==selected.id));setPostSnapshot(null);setDraft("");
+      await requireOnline();
+      const result=await withHoopChatDeadline(signal=>setGroupMembership(supabase,userId,selected.id,false,signal));
+      setJoined(current=>current.filter(id=>id!==result.spaceId));setPostSnapshot(null);setDraft("");
     }catch(failure){setError(failure instanceof Error?failure.message:"Could not leave group.");}
     finally{mutationLocked.current=false;setBusy(false);}
   }
@@ -454,6 +540,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,jumpToPost}:{userId:st
         pendingSend.current = message;
         const abort = new AbortController(), deadline = setTimeout(() => abort.abort(), 15000);
         try {
+          if(privateAccessEnabled){const access=await readGroupChannelAccess(supabase,channel.space_id,channel.id,"Bearer "+token,abort.signal);if(abort.signal.aborted||!access.channelVisible||await safetyToken()!==token||abort.signal.aborted)throw Error("Channel access changed.");}
           await submitGroupSend(supabase, message, "Bearer " + token, abort.signal);
           if (await safetyToken() !== token) throw Error("Session changed.");
           pendingSend.current = null;
@@ -541,24 +628,23 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,jumpToPost}:{userId:st
   }
 
   return <View style={{gap:9}}>
-    <Text style={{color:theme.muted,fontSize:13,lineHeight:19}}>
-      Independent basketball communities, member-created groups and moderated discussion channels.
-    </Text>
-    {loading?<HoopCheckLoading label="Finding HoopGroups…" />:null}
+    {loading && !spaces.length ? <Skeleton compact rows={3} label="Finding HoopGroups" /> : null}
+    {privateAccessEnabled&&!offline&&userId?<GroupAccessPanel key={userId+":"+(selected?.id||"")} uid={userId} space={selected?.id||null} channel={channel?.id||null} invitationHint={invitationHint} alertsEnabled={groupAlertsEnabled} onChanged={()=>setRevision(v=>v+1)}/>:null}
     {inviteUnavailable?<Text accessibilityRole="alert" style={{color:theme.muted}}>This invited community is unavailable or you do not have access. You can browse other groups below.</Text>:null}
     {error?<Text accessibilityRole="alert" style={{color:theme.accent}}>{error}</Text>:null}
-    {offline?<Text style={{color:theme.muted}}>Reconnect to see your groups.</Text>:null}
+    {offline?<Text accessibilityRole="alert" style={{color:theme.muted}}>Reconnect to see your groups.</Text>:null}
     {!userId&&!loading?<Text style={{color:theme.muted}}>Sign in to discover HoopGroups.</Text>:null}
     {Boolean(userId)&&!offline?<>
       <TextInput accessibilityLabel="Search HoopGroups" placeholder="Search group names and topics…" placeholderTextColor={theme.muted}
-        value={query} maxLength={100} onChangeText={setQuery}
+        value={query} maxLength={directoryEnabled?80:100} onChangeText={setQuery}
         style={{minHeight:46,paddingHorizontal:12,color:theme.foreground,backgroundColor:theme.input,
           borderColor:theme.glassBorder,borderWidth:1,borderRadius:14}} />
+      {directoryEnabled?<View style={{gap:6}}><Button secondary disabled={loading||busy||!!draft.trim()} onPress={()=>navigateDirectory("search")}>Search all communities</Button><Text style={{color:theme.muted}}>Page {directoryPage}{directoryApplied?` · Search: ${directoryApplied}`:""}</Text><View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}><Button secondary disabled={loading||busy||!!draft.trim()||directoryPage<=1} onPress={()=>navigateDirectory("previous")}>Previous page</Button><Button secondary disabled={loading||busy||!!draft.trim()||!directoryNext} onPress={()=>navigateDirectory("next")}>Next page</Button></View>{draft.trim()?<Text style={{color:theme.muted}}>Finish or clear the discussion draft before changing directory pages.</Text>:null}</View>:null}
       <View accessibilityRole="tablist" style={{flexDirection:"row",gap:6}}>
         {(["discover","joined","mine"] as const).map(value=><Pressable key={value}
           accessibilityRole="tab" accessibilityState={{selected:filter===value}}
           accessibilityLabel={value==="discover"?"Discover groups":value==="joined"?"Joined groups":"My groups"}
-          onPress={()=>setFilter(value)}
+          disabled={directoryEnabled&&(loading||busy||!!draft.trim())} onPress={()=>{if(directoryEnabled)navigateDirectory("search",value);else setFilter(value);}}
           style={{minHeight:44,flex:1,justifyContent:"center",alignItems:"center",borderRadius:12,
             backgroundColor:filter===value?theme.accentSurface:"transparent",
             borderBottomWidth:filter===value?2:0,borderColor:theme.accent}}>
@@ -597,7 +683,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,jumpToPost}:{userId:st
           onPress={()=>void createGroup()}>{busy?"Creating…":"Create group"}</Button>
       </GlassCard>:null}
     </>:null}
-    {Boolean(filtered.length)&&(!offline||Boolean(outbox))&&<>
+    {Boolean(filtered.length)&&(!offline||(!privateAccessEnabled&&Boolean(outbox)))&&<>
       <Text accessibilityRole="header" style={{color:theme.foreground,fontSize:17,fontWeight:"900"}}>
         {filter==="joined"?"Joined groups":filter==="mine"?"Your groups":"Discover communities"}
       </Text>

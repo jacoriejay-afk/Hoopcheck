@@ -23,7 +23,7 @@ test("new owner appearance controls do not bypass the independent HoopGroups rol
   const route=read("../app/hoopgroups.tsx");
   const groups=read("../components/HoopGroupsChannels.tsx");
   assert.match(route,/EXPO_PUBLIC_HOOPGROUPS_CHANNELS_ENABLED === "true"/);
-  assert.match(route, /enabled \? <HoopGroupsChannels inviteSlug=\{inviteSlug\} jumpToPost=\{jumpToPost\} \/>/);
+  assert.match(route, /enabled \? <HoopGroupsChannels inviteSlug=\{inviteSlug\} invitationHint=\{groupAlertId\(invitation\)\} discussionHint=\{groupAlertId\(channel\)\} jumpToPost=\{jumpToPost\} \/>/);
   const send=read("../src/native/hoopGroupsSend.ts");
   assert.match(groups,/submitGroupSend\(supabase, message, "Bearer " \+ token, abort.signal\)/);
   assert.match(send,/moderation_status:"pending"/);
@@ -60,7 +60,18 @@ test("group read and mutation requests pin the verified caller token and seriali
    assert.equal((helper.match(/setHeader\("Authorization",bearer\)\.abortSignal\(signal\)/g) || []).length, 2);
    continue;
   }
-  assert.match(body,/if\(mutationLocked.current\)return/);assert.match(body,/const token=await safetyToken\(\)/);assert.match(body,/setHeader\("Authorization",\s*"Bearer "\+token\)/);assert.match(body,/finally\{mutationLocked.current=false/);
+  assert.match(body,/if\(mutationLocked.current\)return/);
+  if(name==="join"||name==="leaveGroup"){
+    assert.match(body,/setGroupMembership\(supabase,userId,/);
+    const helper=read("../src/native/groupMembership.ts");
+    assert.match(helper,/client\.auth\.getUser\(token\)/);
+    assert.match(helper,/latest\.data\.session\.access_token!==token/);
+    assert.match(helper,/setHeader\("Authorization",header\)\.abortSignal\(signal\)/);
+    assert.match(helper,/await verify\(\);[\s\S]*?return \{spaceId,joined:join\}/);
+  }else{
+    assert.match(body,/const token=await safetyToken\(\)/);assert.match(body,/setHeader\("Authorization",\s*"Bearer "\+token\)/);
+  }
+  assert.match(body,/finally\{mutationLocked.current=false/);
  }
  assert.doesNotMatch(groups,/service_role/);
 });

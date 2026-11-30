@@ -1,6 +1,7 @@
 "use client";
 
 import HoopLoading from "../../components/HoopLoading";
+import AccountExportJobs from "../../components/AccountExportJobs";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -43,6 +44,8 @@ export default function PrivacyCenterPage() {
   const current = useRef<{ owner: string | null; generation: number }>({ owner: null, generation: 0 });
 
   useEffect(() => {
+    const deletionEntry = new URLSearchParams(window.location.search).get("request") === "deletion";
+    if (deletionEntry) setType("deletion");
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
       const owner = session?.user.id ?? null;
       if (current.current.owner !== owner || event === "SIGNED_OUT") {
@@ -55,7 +58,7 @@ export default function PrivacyCenterPage() {
         setLoading(true);
         setUserId(owner);
       }
-      if (!owner) router.replace("/login?returnTo=%2Fprivacy-center");
+      if (!owner) router.replace("/login?returnTo=" + encodeURIComponent(deletionEntry ? "/privacy-center?request=deletion" : "/privacy-center"));
     });
     return () => {
       data.subscription.unsubscribe();
@@ -127,7 +130,7 @@ export default function PrivacyCenterPage() {
       if (insertError) throw insertError;
       await verifiedPrivacyToken(userId);
       if (current.current !== scope) return;
-      setMessage("Your privacy request was submitted.");
+      setMessage(type === "deletion" ? "Your deletion request was submitted for review. Your account has not been deleted." : "Your privacy request was submitted for review.");
       setDetails("");
       setRefresh(value => value + 1);
     } catch {
@@ -161,10 +164,14 @@ export default function PrivacyCenterPage() {
           {Object.entries(labels).map(([value,label])=><option key={value} value={value}>{label}</option>)}
         </select>
 
+        {type === "deletion" && <p role="note">You can submit a request for account deletion here for review. Submitting it does not immediately delete your account or cancel subscriptions. Account deletion fulfillment is not yet available through the automated workflow.</p>}
+        {type === "export" && <p role="note">Submit a request for a copy of your personal data. A submitted request is not a completed export. Any available pilot downloads contain selected records only; other records may require review.</p>}
+        <p>Never include passwords, verification codes or payment details.</p>
         <label>Details</label>
         <textarea value={details} onChange={e=>setDetails(e.target.value)} minLength={10} maxLength={5000} aria-label="Privacy request details" placeholder="Tell us what information or action you are requesting." style={{width:"100%",minHeight:140,marginTop:8}} />
         <button className="btn" onClick={submit} disabled={submitting || uncertain || !userId}>{submitting ? "Submitting..." : "Submit privacy request"}</button>
 
+        {process.env.NEXT_PUBLIC_ACCOUNT_EXPORT_FULFILLMENT_ENABLED==="true"&&userId&&<AccountExportJobs key={userId} uid={userId}/>}
         <h2 style={{marginTop:36}}>Your requests</h2>
         <button className="btn" disabled={!userId || loading || submitting} onClick={() => { setError(""); setRefresh(value => value + 1); }}>Refresh requests</button>
         {loading ? <HoopLoading variant="inline" label="Loading..." /> : requests === null ? null : requests.length === 0 ? <p className="muted">You have not submitted a privacy request.</p> :

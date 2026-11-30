@@ -10,16 +10,20 @@ enum GameReminderError: Error {
 @available(iOS 16.2, *)
 @MainActor final class GameReminderController {
     static let shared = GameReminderController()
-    private var busy = false
+    private let gate = ReminderLifecycleGate()
     private init() {}
     func start(minutes: Int, now: Date = Date()) async throws {
-        guard !busy else { throw GameReminderError.busy }
-        busy = true
-        defer { busy = false }
+        guard gate.beginWork() else { throw GameReminderError.busy }
+        defer { gate.finish() }
+        try Task.checkCancellation()
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { throw GameReminderError.disabled }
         guard let window = ReminderWindow(minutes: minutes, now: now),
               window.isValid(at: Date()) else { throw GameReminderError.invalidDuration }
         await removeExpired(now: Date())
+        try Task.checkCancellation()
+        guard !gate.cleanupPending else { throw GameReminderError.busy }
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else { throw GameReminderError.disabled }
+        guard window.isValid(at: Date()) else { throw GameReminderError.invalidDuration }
         guard Activity<GameReminderAttributes>.activities.isEmpty else { throw GameReminderError.alreadyRunning }
         let state = GameReminderAttributes.ContentState(window: window)
         _ = try Activity<GameReminderAttributes>.request(
@@ -29,9 +33,8 @@ enum GameReminderError: Error {
         )
     }
     func reconcile() async {
-        guard !busy else { return }
-        busy = true
-        defer { busy = false }
+        guard gate.beginWork() else { return }
+        defer { gate.finish() }
         if ActivityAuthorizationInfo().areActivitiesEnabled {
             await removeExpired(now: Date())
         } else {
@@ -41,12 +44,8 @@ enum GameReminderError: Error {
     // Wait until an in-progress start/reconcile has released the actor gate.
     // The host must serialize new start commands with account/session changes.
     func endAll() async {
-        while busy {
-            try? await Task.sleep(nanoseconds: 10_000_000)
-            if Task.isCancelled { return }
-        }
-        busy = true
-        defer { busy = false }
+        await gate.beginCleanup()
+        defer { gate.finish() }
         await finishAll()
     }
     private func removeExpired(now: Date) async {

@@ -2,6 +2,17 @@
 CREATE ROLE anon;
 CREATE ROLE authenticated;
 CREATE SCHEMA auth;
+CREATE SCHEMA hoopcheck_security;
+-- These are synthetic boundary doubles, not actual Auth acceptance.
+CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $$
+ SELECT coalesce(nullif(current_setting('fixture.jwt', true), ''), '{}')::jsonb
+$$;
+CREATE FUNCTION public.confirm_active_account_session() RETURNS boolean LANGUAGE sql STABLE AS $$
+ SELECT nullif(current_setting('fixture.active_session', true), '')::boolean
+$$;
+CREATE FUNCTION hoopcheck_security.mfa_satisfied() RETURNS boolean LANGUAGE sql STABLE AS $$
+ SELECT nullif(current_setting('fixture.mfa', true), '')::boolean
+$$;
 CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
   SELECT NULLIF(current_setting('fixture.uid', true), '')::uuid
 $$;

@@ -3,6 +3,7 @@ on:
   pull_request:
     branches: ["integration/appstore-compliance-candidate", "qa/post16-reconcile-repair-compliance", "integration/post16-release-reconciliation", "qa/hoopcheck-master-acceptance", "integration/build17-development"]
     paths:
+      - "reports/launch/final-qa-gates.md"
       - "supabase/tests/appstore_deletion_apple_revocations_fixture.sql"
       - "supabase/candidates/appstore_deletion_request_only.sql"
       - "supabase/tests/appstore_deletion_request_fixture.sql"

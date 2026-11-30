@@ -225,17 +225,7 @@ export default function ProfilePage() {
               await supabase.auth.signOut();
               window.location.replace("/login");
             }}>{t("deactivateAccount")}</button>
-            <button type="button" className="btn hc-danger-button" onClick={async () => {
-              if (!window.confirm("Delete your HoopCheck account permanently? This cannot be undone.")) return;
-              const res = await fetch("/api/account/delete", { method: "POST" });
-              const body = await res.json().catch(() => ({}));
-              if (!res.ok) {
-                window.alert(body.error || "Unable to delete account.");
-                return;
-              }
-              await supabase.auth.signOut();
-              window.location.replace("/");
-            }}>{t("deleteAccount")}</button>
+            <Link className="btn hc-danger-button" href="/privacy-center?request=deletion">{t("deleteAccount")}</Link>
           </div>
         </section>
 

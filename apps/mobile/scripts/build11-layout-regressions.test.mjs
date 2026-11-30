@@ -48,7 +48,7 @@ test("Build 11 Account owns its header and groups account, membership, safety, w
   assert.match(account,/Career Passport · My Journey/);
   assert.match(account,/signOut\(\{ scope: "local" \}\)/);
   assert.match(layout,/name="account" options=\{\{ headerShown: false \}\}/);
-  assert.match(account,/HoopCheckLoading/);
+  assert.match(account,/<Skeleton profile compact/);
 });
 
 test("Build 11 keeps nav tabs accessible and uses one floating island without active icon boxes",()=>{

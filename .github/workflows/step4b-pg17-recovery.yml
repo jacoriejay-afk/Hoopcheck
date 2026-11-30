@@ -3,6 +3,7 @@ on:
   pull_request:
     branches: ["qa/hoopcheck-master-acceptance", "integration/build17-development"]
     paths:
+      - "reports/launch/final-qa-gates.md"
       - "scripts/step4b-pg17-recovery.sh"
       - ".github/workflows/step4b-pg17-recovery.yml"
       - "supabase/tests/storekit_membership_isolated.sql"

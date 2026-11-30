@@ -26,3 +26,14 @@ test("Preset cover stays private to verified owner and is not added to public RP
   assert.match(client, /return profileCover\(data\.user\.user_metadata\?\.hoopcheck_profile_cover\)/);
   assert.doesNotMatch(publicReader, /hoopcheck_profile_cover|user_metadata/);
 });
+
+test("Primary profile actions stay ahead of asynchronously loaded appearance and activity rows", () => {
+  const account = read("../app/account.tsx");
+  const edit = account.indexOf('accessibilityLabel="Edit profile"');
+  const view = account.indexOf('accessibilityLabel="View my profile"');
+  assert.ok(edit >= 0 && view > edit);
+  for (const marker of ['{ownCover?', '<ProfileAvatar size={72}', '<FoundingMemberBadge key=', '{stats?.owner===account.user.id?', '{ownIdentity && !ownIdentity.username ?']) {
+    assert.ok(account.indexOf(marker) > view, marker + " must not move the primary action row");
+  }
+  assert.match(account, /accessibilityLabel="Edit profile" onPress=\{\(\)=>router\.push\("\/account\/edit"\)\}/);
+});

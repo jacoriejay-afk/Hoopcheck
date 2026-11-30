@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { AppState, Platform, Pressable, Text, View } from "react-native";
 import { VideoView, useVideoPlayer, isPictureInPictureSupported, type VideoPlayer } from "expo-video";
 import { officialCatalog, reviewedOfficialAsset } from "./officialVideoPolicy";
+import { officialPipPlaybackAllowed, officialPipBackgroundAllowed } from "./pipLifecycle";
 
 // Unmounted on session change, sign-out, opt-out or navigation away. The host
 // must pass an authenticated unlocked session and use a session-specific key.
@@ -23,19 +24,25 @@ function ApprovedVideo({asset}: {asset:number}) {
   const permitted = useRef(false);
   const floating = useRef(false);
   const busy = useRef(false);
+  const generation = useRef(0);
   const [message,setMessage] = useState("");
   const [starting,setStarting] = useState(false);
   useEffect(() => {
+    generation.current += 1;
     permitted.current = true;
     const nativeView = view.current;
     const pauseOutside = () => {
-      if (AppState.currentState !== "active" && !floating.current) player.pause();
+      if (!officialPipPlaybackAllowed(permitted.current, AppState.currentState === "active", floating.current)) player.pause();
     };
     const subscription = AppState.addEventListener("change",pauseOutside);
     return () => {
       permitted.current = false;
+      generation.current += 1;
       floating.current = false;
-      player.pause();
+      busy.current = false;
+      // Independently attempt both operations even if Expo already released the player.
+      try { setBackgroundPlayback(player, false); } catch { /* player disposed */ }
+      try { player.pause(); } catch { /* player disposed */ }
       // No private media can be displayed even if a system close is delayed.
       if (nativeView) void nativeView.stopPictureInPicture().catch(()=>{});
       subscription.remove();
@@ -44,20 +51,25 @@ function ApprovedVideo({asset}: {asset:number}) {
   const start = async () => {
     const nativeView = view.current;
     if (!permitted.current || !nativeView || busy.current || floating.current || AppState.currentState !== "active") return;
+    const attempt = generation.current;
+    const current = () => permitted.current && generation.current === attempt;
     busy.current = true; setStarting(true); setMessage("");
     try {
-      setBackgroundPlayback(player, true);
+      // Do not grant background playback while native PiP is still starting.
       await nativeView.startPictureInPicture();
-      if (!permitted.current) {
-        player.pause();
+      if (!current()) {
+        try { player.pause(); } catch { /* player disposed */ }
         await nativeView.stopPictureInPicture().catch(()=>{});
       }
     } catch {
-      player.pause();
-      if (permitted.current) { setBackgroundPlayback(player, false); setMessage("Picture-in-picture could not start on this device."); }
+      if (current()) {
+        floating.current = false;
+        setBackgroundPlayback(player, false);
+        player.pause();
+        setMessage("Picture-in-picture could not start on this device.");
+      }
     } finally {
-      busy.current = false;
-      if (permitted.current) setStarting(false);
+      if (current()) { busy.current = false; setStarting(false); }
     }
   };
   const stopped = () => {
@@ -71,7 +83,8 @@ function ApprovedVideo({asset}: {asset:number}) {
       allowsPictureInPicture startsPictureInPictureAutomatically={false}
       onPictureInPictureStart={() => {
         if (!permitted.current) { player.pause(); void view.current?.stopPictureInPicture().catch(()=>{}); return; }
-        floating.current = true; setBackgroundPlayback(player, true);
+        floating.current = true;
+        setBackgroundPlayback(player, officialPipBackgroundAllowed(permitted.current, floating.current));
       }} onPictureInPictureStop={stopped} />
     <Pressable accessibilityRole="button" accessibilityLabel="Open official video in picture-in-picture" disabled={starting} onPress={()=>void start()} style={{minHeight:44,padding:12}}>
       <Text>Picture-in-picture</Text>

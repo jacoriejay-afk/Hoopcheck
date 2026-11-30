@@ -70,9 +70,10 @@ export function nativeDestination(path: string): string {
     if (parts.length === 3 && parts[0] === "womens" && parts[1] === "leagues" && safeId.test(parts[2])) return `/womens/leagues/${parts[2]}`;
     if (parts.length === 2 && ["teams", "womens", "leagues", "players", "coaches"].includes(parts[0]) && safeId.test(parts[1])) return `/${parts[0]}/${parts[1]}`;
     if (url.pathname === "/messages") {
-      const ids = url.searchParams.getAll("conversation");
-      const id = ids.length === 1 ? conversationLinkId(ids[0]) : null;
-      return id ? "/messages?conversation=" + id : "/messages";
+      const legacy=url.searchParams.getAll("thread"),canonical=url.searchParams.getAll("conversation");
+      const ids=[...canonical,...legacy];
+      const id=ids.length===1?conversationLinkId(ids[0]):null;
+      return id?"/messages?"+(canonical.length?"conversation":"thread")+"="+id:"/messages";
     }
     if (parts.length === 1 && ["account", "teams", "womens", "leagues", "players", "coaches", "dashboard", "settings", "membership", "messages", "feed-welcome", "about", "sign-in", "sign-up", "forgot-password", "choose-username"].includes(parts[0])) return url.pathname;
     if (url.pathname === "/feed" || url.pathname === "/fan-feed") {
@@ -80,9 +81,8 @@ export function nativeDestination(path: string): string {
       return "/feed" + (post && /^[0-9a-f-]{36}$/i.test(post) ? `?post=${post}` : "");
     }
     if (parts.length === 3 && parts[0] === "fan-live" && parts[1] === "room") {
-      const id = parts[2];
-      return /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)
-        ? "/fan-live?gameId=" + id.toLowerCase() : "/link-unavailable";
+      const id=conversationLinkId(parts[2]);
+      return id?"/fan-live?gameId="+id:"/link-unavailable";
     }
     if (url.pathname === "/fan-live" || url.pathname === "/live-games") {
       const query = new URLSearchParams();
@@ -99,6 +99,7 @@ export function nativeDestination(path: string): string {
     if (url.pathname === "/connections") return "/connections";
     if (url.pathname === "/reels") return "/reels";
     if (url.pathname === "/hoopgroups") {
+      for(const field of ["invitation","channel"]){const values=url.searchParams.getAll(field);if(values.length===1&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(values[0]))return "/hoopgroups?"+field+"="+values[0].toLowerCase();}
       const slug = parseGroupInvite(url.searchParams.get("group"));
       return "/hoopgroups" + (slug ? `?group=${encodeURIComponent(slug)}` : "");
     }

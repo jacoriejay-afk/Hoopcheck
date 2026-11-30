@@ -134,7 +134,6 @@ export default function AccountPage() {
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [avatarUrl, setAvatarUrl] = useState("");
   const [avatarStatus, setAvatarStatus] = useState<"pending"|"approved"|"rejected">("approved");
-  const [deletingAccount, setDeletingAccount] = useState(false);
   const [cropFile, setCropFile] = useState<File | null>(null);
   const [cropPreview, setCropPreview] = useState("");
   const [cropZoom, setCropZoom] = useState(1);
@@ -145,8 +144,6 @@ export default function AccountPage() {
   const [passwordModal, setPasswordModal] = useState(false);
   const [newPassword, setNewPassword] = useState("");
   const [passwordMessage, setPasswordMessage] = useState("");
-  const [deleteModal, setDeleteModal] = useState(false);
-  const [deleteConfirmation, setDeleteConfirmation] = useState("");
   const [adminRole, setAdminRole] = useState<"admin"|"moderator"|null>(null);
   // Saved career stops navigate here without changing team-review eligibility.
   useEffect(() => {
@@ -334,26 +331,6 @@ export default function AccountPage() {
     window.location.replace("/login");
   }
 
-  async function deleteAccountConfirmed() {
-    setDeletingAccount(true); setProfileMessage("");
-    try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session?.access_token) throw new Error("Your session has expired. Please sign in again.");
-      const response = await fetch("/api/account/delete", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
-        body: JSON.stringify({ confirmation: "DELETE" }),
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data?.error || t("deleteAccountFailed"));
-      await supabase.auth.signOut({ scope: "local" });
-      window.location.replace("/?account_deleted=true");
-    } catch (error) {
-      setProfileMessage(error instanceof Error ? error.message : t("deleteAccountFailed"));
-      setDeletingAccount(false);
-    }
-  }
-
   useEffect(() => {
     if (!userId) return;
     let alive = true;
@@ -523,12 +500,11 @@ export default function AccountPage() {
         </SettingsGroup>
         <SettingsGroup title={t("dangerZone")} danger>
           <SettingsRow icon="logout" label={t("signOut")} value={t("endSession")} onClick={signOut} danger />
-          <SettingsRow icon="trash" label={t("deleteAccount")} value={deletingAccount ? t("deleting") : t("permanentAction")} onClick={() => { setDeleteConfirmation(""); setDeleteModal(true); }} danger />
+          <SettingsRow icon="trash" label={t("deleteAccount")} value="Request review" href="/privacy-center?request=deletion" danger />
         </SettingsGroup>
         {settingsMessage && <ThemeToast className="hc-settings-message">{settingsMessage}</ThemeToast>}
       </section>
       {passwordModal && <div className="hc-modal-backdrop" role="presentation" onClick={e=>{if(e.target===e.currentTarget)setPasswordModal(false)}}><section className="hc-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="hc-password-title"><button type="button" className="hc-modal-close" aria-label={t("close")} onClick={()=>setPasswordModal(false)}>×</button><p className="eyebrow">{t("security")}</p><h2 id="hc-password-title">{t("changePassword")}</h2><label htmlFor="hc-new-password">{t("newPassword")}</label><input id="hc-new-password" type="password" autoComplete="new-password" minLength={8} value={newPassword} onChange={e=>setNewPassword(e.target.value)} placeholder={t("atLeast8CharactersPlaceholder")}/>{passwordMessage && <p role="alert">{passwordMessage}</p>}<button type="button" className="btn" onClick={submitPasswordChange}>{t("updatePassword")}</button></section></div>}
-      {deleteModal && <div className="hc-modal-backdrop" role="presentation" onClick={e=>{if(e.target===e.currentTarget)setDeleteModal(false)}}><section className="hc-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="hc-delete-title"><button type="button" className="hc-modal-close" aria-label={t("close")} onClick={()=>setDeleteModal(false)}>×</button><p className="eyebrow" style={{color:"#ef4444"}}>{t("dangerZone")}</p><h2 id="hc-delete-title">{t("deleteAccountQuestion")}</h2><p>{t("deleteAccountWarning")}</p><label htmlFor="hc-delete-confirm">{t("typeDeleteConfirm")}</label><input id="hc-delete-confirm" value={deleteConfirmation} onChange={e=>setDeleteConfirmation(e.target.value)} autoComplete="off" placeholder={t("typeDeleteConfirm")}/><button type="button" className="hc-danger-button" disabled={deleteConfirmation !== "DELETE" || deletingAccount} onClick={async()=>{setDeleteModal(false);await deleteAccountConfirmed();}}>{deletingAccount ? t("deleting") : t("permanentlyDeleteAccount")}</button></section></div>}
       <section className="grid" style={{marginTop:32}}>
         <div className="dashboard-card">
           <p className="eyebrow">{t("profileSection")}</p>

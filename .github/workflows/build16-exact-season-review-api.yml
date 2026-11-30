@@ -2,6 +2,7 @@ name: Build 16 exact season review API
 on:
   pull_request:
     paths:
+      - "reports/launch/final-qa-gates.md"
       - 'app/api/reviews/route.ts'
       - 'app/api/review-access/route.ts'
       - 'app/reviews/page.tsx'
