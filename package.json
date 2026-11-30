@@ -38,7 +38,7 @@
     "test:live-chat-realtime": "node scripts/test-live-chat-realtime.mjs",
     "test:ambassador-referral": "node --test scripts/test-ambassador-referral-unavailable.mjs",
     "test:link-hub": "node --test scripts/test-link-hub.mjs",
-    "test:player-market": "node --test scripts/test-player-market-policy.mjs"
+    "test:player-market": "node --test scripts/test-player-market-policy.mjs scripts/test-player-market-request.mjs scripts/test-player-market-api.mjs"
   },
   "dependencies": {
     "@apple/app-store-server-library": "3.1.0",
