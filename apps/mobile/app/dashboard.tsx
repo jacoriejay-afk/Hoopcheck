@@ -7,7 +7,7 @@ import { BrandLogo } from "../components/BrandLogo";
 import { ExploreLinks } from "../components/ExploreLinks";
 import { Input, Chip, SectionHeader } from "../src/primitives";
 import { useCallback, useState } from "react";
-import { Alert, Keyboard, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Platform, Alert, Keyboard, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import Animated, { FadeIn, FadeInUp } from "react-native-reanimated";
 import { motion } from "../src/motion/config";
 import { useMotionSetting } from "../src/motion/Provider";
@@ -124,14 +124,14 @@ export default function DashboardScreen() {
             </GlassSurface>
           </Animated.View> : null}
       </View>
-      <ScrollView keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" onScrollBeginDrag={()=>setMenuOpen(false)} scrollEnabled={!searchOpen} testID="dashboard-scroll" contentContainerStyle={styles.scroll}>
+      <ScrollView keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} keyboardShouldPersistTaps="handled" onScrollBeginDrag={()=>setMenuOpen(false)} scrollEnabled={!searchOpen} testID="dashboard-scroll" contentContainerStyle={styles.scroll}>
         <View style={styles.content}>
           <HomeCourtside />
           <RoleHub />
           {currentAccount ? <View style={{gap:5}}>
             <SectionHeader>HoopGroups</SectionHeader>
             <Pressable accessibilityRole="link" testID="home-hoopgroups" accessibilityLabel="Open HoopGroups communities" onPress={()=>router.push("/hoopgroups")} style={({pressed})=>({minHeight:52,flexDirection:"row",alignItems:"center",gap:10,paddingVertical:8,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border,opacity:pressed?.7:1})}>
-              <Ionicons name="people-outline" size={24} color={theme.accent}/>
+              <Ionicons name="people-outline" size={theme.courtside.navigation.iconSize} color={theme.accent}/>
               <View style={{flex:1}}><Text style={{color:theme.foreground,fontWeight:"700"}}>Independent basketball communities</Text><Text style={{color:theme.muted,fontSize:12}}>{groupsEnabled?"Browse groups and channels":"Group creation and channels are preparing for launch."}</Text></View>
               <Ionicons name="chevron-forward" size={17} color={theme.muted}/>
             </Pressable>

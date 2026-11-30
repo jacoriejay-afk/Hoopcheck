@@ -7,7 +7,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { FoundingMemberBadge } from "../components/FoundingMemberBadge";
 import { MembershipPreview } from "../components/MembershipPreview";
 import { ProfileAvatar } from "../components/ProfileAvatar";
-import { HoopCheckLoading } from "../components/HoopCheckLoading";
+import { Skeleton } from "../components/Motion";
 import { useEntryTheme } from "../src/theme";
 import { useNativeAccount } from "../src/native/useNativeAccount";
 import { nativeCareerClaimsEnabled } from "../src/native/careerClaims";
@@ -92,9 +92,12 @@ export default function AccountScreen() {
   useEffect(()=>{
     const uid=account?.user.id,role=account?.user.accountType,canRead=account?.features.canReadHoopFeed;
     if(!uid||!role||!activeScreen){setStats(null);return;}
-    let live=true;const controller=new AbortController();const deadline=setTimeout(()=>controller.abort(),12000);
     setStats(null);
+    let live=true;
+    const controller = new AbortController();
+    let deadline: ReturnType<typeof setTimeout> | undefined;
     async function load(){
+      deadline = setTimeout(() => controller.abort(), 12000);
       try{
         const session=await readWithDeadline(()=>supabase.auth.getSession());
         if(session.error||!session.data.session||session.data.session.user.id!==uid) return;
@@ -111,7 +114,16 @@ export default function AccountScreen() {
         setStats({owner:uid!,people,teams,posts:count(posts),reviews:count(reviews)});
       }catch{/* Hide unverified counts. */}finally{clearTimeout(deadline);}
     }
-    void load();return()=>{live=false;controller.abort();clearTimeout(deadline);};
+    // Counts do not compete with the visible identity and account tools.
+    const start = () => { void load(); };
+    const idleSupported = typeof requestIdleCallback === "function";
+    const handle = idleSupported ? requestIdleCallback(start, { timeout: 750 }) : requestAnimationFrame(start);
+    return () => {
+      live = false;
+      if (idleSupported) cancelIdleCallback(handle); else cancelAnimationFrame(handle);
+      controller.abort();
+      clearTimeout(deadline);
+    };
   },[account?.user.id,account?.user.accountType,account?.features.canReadHoopFeed,activeScreen,appearanceRevision]);
   const [signOutError, setSignOutError] = useState("");
   async function signOut() {
@@ -130,9 +142,9 @@ export default function AccountScreen() {
   const ownIdentity = identity?.owner === account?.user.id ? identity : null;
   const ownCover=cover?.owner===account?.user.id?profileCovers.find(item=>item.id===cover?.value):undefined;
   return <SafeAreaView edges={["top","left","right","bottom"]} style={{flex:1,backgroundColor:theme.background}}>
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingHorizontal:15,paddingTop:9,paddingBottom:20,gap:9,maxWidth:680,width:"100%",alignSelf:"center"}}>
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingHorizontal:theme.spacing.lg,paddingTop:theme.spacing.sm,paddingBottom:theme.spacing.xl,gap:theme.spacing.sm,maxWidth:680,width:"100%",alignSelf:"center"}}>
       <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginBottom:1}}>
-        <Text accessibilityRole="header" style={{color:theme.foreground,flex:1,fontSize:25,fontFamily:"HoopCheckDisplay"}}>Your account</Text>
+        <Text accessibilityRole="header" style={{color:theme.foreground,flex:1,fontSize:23,fontFamily:"HoopCheckDisplay"}}>Your account</Text>
         <View style={{flexDirection:"row",alignItems:"center",gap:4}}>
           <Pressable accessibilityRole="button" accessibilityLabel="Refresh account" onPress={()=>{retry();setAppearanceRevision(value=>value+1);}}
             style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}>
@@ -145,7 +157,7 @@ export default function AccountScreen() {
           </Pressable>
         </View>
       </View>
-      {loading&&!account?<HoopCheckLoading label="Checking your HoopCheck account…" />:account?<>
+      {loading&&!account?<Skeleton profile compact rows={1} label="Checking your HoopCheck account" />:account?<>
         <View style={{paddingVertical:12,gap:10,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}>
           <View style={{gap:13}}>
             {ownCover?<Pressable accessibilityRole="button" accessibilityLabel={`Edit ${ownCover.label} profile appearance`} onPress={()=>router.push("/account/edit")} style={{flexDirection:"row",alignItems:"center",gap:7,minHeight:44}}><View style={{width:24,height:24,borderRadius:8,backgroundColor:ownCover.color}}/><Text style={{color:theme.muted,fontSize:12}}>Profile appearance</Text><Ionicons name="chevron-forward" size={14} color={theme.muted}/></Pressable>:null}
