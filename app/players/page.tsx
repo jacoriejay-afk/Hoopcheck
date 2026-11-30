@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import DirectoryLayout from "../../components/DirectoryLayout";
+import {PLAYER_MARKET_NAVIGATION_ACCEPTED} from "../../lib/player-market-release";
 import { supabase } from "../../lib/supabase";
 import HoopLoading from "../../components/HoopLoading";
 import FollowButton from "../../components/FollowButton";
@@ -117,6 +118,7 @@ export default function PlayersPage() {
     <main className="page-shell hc-player-directory-page">
       <div className="page-container">
         <DirectoryLayout current="players" />
+        {PLAYER_MARKET_NAVIGATION_ACCEPTED&&<Link className="btn dark" href="/player-market">Player Market</Link>}
 
         <section className="dashboard-card" style={{ marginTop: 18 }}>
           <div className="research-search">

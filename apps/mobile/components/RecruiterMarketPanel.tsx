@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from "react";
 import {ScrollView,Text,View} from "react-native";
 import {Button,GlassCard,Input} from "../src/primitives";
 import {useEntryTheme} from "../src/theme";
-import {type MarketTransport,type MarketRecruiterTeam,type MarketRecruiterJob,type MarketRecruiterApplicant,marketStatusLabel} from "../../../lib/player-market-client";
+import {type MarketTransport,type MarketRecruiterTeam,type MarketRecruiterJob,type MarketRecruiterApplicant,marketStatusLabel} from "../../../lib/player-market/player-market-client";
 export function RecruiterMarketPanel({transport}:{transport:MarketTransport}){
  const t=useEntryTheme(),label={color:t.foreground,fontSize:16},muted={color:t.muted,fontSize:14};
  const [teams,setTeams]=useState<MarketRecruiterTeam[]>([]),[jobs,setJobs]=useState<MarketRecruiterJob[]>([]),[applicants,setApplicants]=useState<MarketRecruiterApplicant[]>([]);

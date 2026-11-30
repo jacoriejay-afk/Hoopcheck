@@ -1,4 +1,4 @@
-import {createMarketTransport} from "../../../../lib/player-market-transport.mjs";
+import {createMarketTransport} from "../../../../lib/player-market/player-market-transport.mjs";
 import {supabase,supabaseConfigurationError} from "../lib/supabase";
 const MARKET_CLIENT_ACCEPTED:boolean=false;
 export function nativeMarketTransport(ownerId:string){

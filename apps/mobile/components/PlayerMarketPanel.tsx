@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from "react";
 import {ScrollView,Text,View,Switch} from "react-native";
 import {useEntryTheme} from "../src/theme";
 import {Button,GlassCard,Input} from "../src/primitives";
-import {type MarketTransport,type MarketJob,type MarketPlayer,type MarketApplication,marketStatusLabel,canWithdraw,validMarketId,normalizeRegions,validAvailability,marketPageSize} from "../../../lib/player-market-client";
+import {type MarketTransport,type MarketJob,type MarketPlayer,type MarketApplication,marketStatusLabel,canWithdraw,validMarketId,normalizeRegions,validAvailability,marketPageSize} from "../../../lib/player-market/player-market-client";
 type Tab="jobs"|"players"|"applications"|"availability";
 export function PlayerMarketPanel({transport,canPlay,canRecruit}:{transport:MarketTransport;canPlay:boolean;canRecruit:boolean}){
  const t=useEntryTheme();

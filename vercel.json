@@ -110,6 +110,7 @@
       "feature/player-market-api": false,
       "feature/build17-launch-polish": false,
       "feature/player-market-transport": false,
+      "feature/player-market-navigation": false,
       "qa/build17-player-market-role-reconciliation": false
     }
   }
