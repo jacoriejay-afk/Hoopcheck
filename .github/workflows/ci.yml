@@ -36,6 +36,17 @@ jobs:
       STRIPE_PREMIUM_PRICE_ID: price_ci_premium
       NEXT_PUBLIC_SITE_URL: https://hoopcheck.online
       HOOPCHECK_THEME_TEST_MODE: "true"
+      # Isolated smoke proves held routes stay disabled; never inherit activation.
+      ACCOUNT_DELETION_WORKFLOW_ENABLED: "false"
+      ACCOUNT_DELETION_WORKER_ENABLED: "false"
+      ACCOUNT_EXPORT_FULFILLMENT_ENABLED: "false"
+      ACCOUNT_EXPORT_WORKER_ENABLED: "false"
+      ACCOUNT_EXPORT_MEDIA_ENABLED: "false"
+      ACCOUNT_EXPORT_MEDIA_RANGE_ENABLED: "false"
+      PRIVACY_HISTORY_EXPORT_ENABLED: "false"
+      ACCOUNT_SNAPSHOT_EXPORT_ENABLED: "false"
+      HOOPCHECK_TRUST_SCORE_HISTORY_ACCEPTED: "false"
+      HOOPCHECK_TRUST_SCORE_MONTHLY_ENABLED: "false"
     steps:
       - name: Checkout
         uses: actions/checkout@v4

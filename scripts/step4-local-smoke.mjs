@@ -8,9 +8,13 @@ const routes = [
   { path: "/api/app-version", status: 200, type: "application/json", noStore: true },
   ...["/api/mobile/bootstrap", "/api/mobile/workspaces?kind=owner", "/api/mobile/workspaces?kind=ambassador", "/api/admin/reviews", "/api/reviews/published"]
     .map(path => ({ path, status: 401, type: "application/json", noStore: true })),
+  { path: "/api/account/delete", method: "POST", status: 409, type: "application/json", noStore: true },
+  ...["/api/account/deletion-request", "/api/account/export-job", "/api/account/export-media", "/api/account/privacy-history-export", "/api/account/account-snapshot-export"]
+    .map(path => ({ path, method: "POST", status: 503, type: "application/json", noStore: true })),
 ];
-async function probe(origin, { path, status: expected, type, noStore, recovery }) {
- const response=await fetch(origin+path,{redirect:"manual",signal:AbortSignal.timeout(5000)});
+async function probe(origin, { path, method = "GET", status: expected, type, noStore, recovery }) {
+ // POST probes contain no body, credentials or confirmation; only loopback fixture is allowed.
+ const response=await fetch(origin+path,{method,redirect:"manual",signal:AbortSignal.timeout(5000)});
  const status=response.status;
  await response.body?.cancel();
  const contentType = response.headers.get("content-type")?.split(";")[0];
@@ -32,10 +36,12 @@ async function selfTest(){
  const server = createServer((req, res) => {
    const route = routes.find(entry => entry.path === req.url);
    assert.ok(route);
-   const status = { "/privacy": 404, "/terms": 302, "/api/admin/reviews": 200 }[route.path] ?? route.status;
+   assert.equal(req.method, route.method ?? "GET");
+   assert.equal(req.headers.authorization, undefined);
+   const status = { "/privacy": 404, "/terms": 302, "/api/admin/reviews": 200, "/api/account/delete": 200, "/api/account/export-job": 401 }[route.path] ?? route.status;
    res.setHeader("Content-Type", route.type);
    if (route.path === "/terms") res.setHeader("Location", "https://example.invalid/");
-   if (route.noStore && route.path !== "/api/mobile/bootstrap") res.setHeader("Cache-Control", "private, no-store");
+   if (route.noStore && !["/api/mobile/bootstrap", "/api/account/export-media"].includes(route.path)) res.setHeader("Cache-Control", "private, no-store");
    if (route.recovery && route.path !== "/recover-password") res.setHeader("Referrer-Policy", "no-referrer");
    res.writeHead(status).end("fixture");
  });
@@ -43,7 +49,7 @@ async function selfTest(){
  try {
    const result = await sweep("http://127.0.0.1:" + server.address().port);
    assert.deepEqual(result.filter(route => !route.ok).map(route => route.path),
-     ["/privacy", "/terms", "/recover-password", "/api/mobile/bootstrap", "/api/admin/reviews"]);
+     ["/privacy", "/terms", "/recover-password", "/api/mobile/bootstrap", "/api/admin/reviews", "/api/account/delete", "/api/account/export-job", "/api/account/export-media"]);
    console.log("Local route probe fixture passed");
  } finally { await new Promise(resolve => server.close(resolve)); }
 }
