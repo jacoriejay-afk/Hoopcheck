@@ -77,3 +77,28 @@ export function advanceSeenMarker(rows:ChatMessage[],thread:string,viewer:string
   }
   return best;
 }
+
+/** Manual retry/pagination must not be dropped behind a background refresh.
+ * A new owner is installed before aborting the displaced refresh, so its
+ * late success, failure and cleanup cannot modify the replacement request.
+ */
+export type HistoryRequest = {controller:AbortController;refresh:boolean};
+export type HistoryRequestSlot = {current:HistoryRequest|null};
+export function beginHistoryRequest(slot:HistoryRequestSlot,refresh:boolean):HistoryRequest|null{
+  const prior=slot.current;
+  if(prior&&(refresh||!prior.refresh))return null;
+  const request={controller:new AbortController(),refresh};
+  slot.current=request;
+  prior?.controller.abort();
+  return request;
+}
+export function finishHistoryRequest(slot:HistoryRequestSlot,request:HistoryRequest):boolean{
+  if(slot.current!==request)return false;
+  slot.current=null;
+  return true;
+}
+export function cancelHistoryRequest(slot:HistoryRequestSlot){
+  const prior=slot.current;
+  slot.current=null;
+  prior?.controller.abort();
+}

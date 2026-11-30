@@ -23,7 +23,7 @@ const serverInboxEnabled=process.env.NEXT_PUBLIC_HOOPCHECK_SERVER_INBOX_ENABLED=
 const syncReadMarkers=serverInboxEnabled||process.env.NEXT_PUBLIC_HOOPCHECK_CHAT_READ_SYNC_ENABLED==="true";
 import {
   DEFAULT_APPEARANCE,STARTERS,lastByThread,parseAppearance,parseThreadPreferences,
-  sortThreads,unreadCount,advanceSeenMarker,
+  sortThreads,unreadCount,advanceSeenMarker,beginHistoryRequest,finishHistoryRequest,cancelHistoryRequest,type HistoryRequest,
   type ChatAppearance,type ChatContact,type ChatMessage,type ChatRequest,type ThreadPreferences
 } from "../lib/hoopchat-courtside";
 import "./HoopChatCourtside.css";
@@ -82,7 +82,7 @@ export default function HoopChatCourtside(){
   const inboxRequest=useRef<AbortController|null>(null);
   const userIdRef=useRef("");
   const historyRef=useRef<HTMLDivElement|null>(null);
-  const historyRequest=useRef<AbortController|null>(null);
+  const historyRequest=useRef<HistoryRequest|null>(null);
   const activeHistoryScope=useRef("");
   const historyThread=useRef<string|null>(null);
   const followingLatest=useRef(true);
@@ -217,11 +217,11 @@ export default function HoopChatCourtside(){
   const historyScope=userId&&selectedId&&selectedStatus==="accepted"?userId+":"+selectedId:"";
   const loadHistory=useCallback(async(viewer:string,thread:string,older?:ChatMessage,refresh=false)=>{
     const scope=viewer+":"+thread;
-    if(historyRequest.current||activeHistoryScope.current!==scope)return;
-    const request=new AbortController();
-    historyRequest.current=request;
+    if(activeHistoryScope.current!==scope)return;
+    const request=beginHistoryRequest(historyRequest,refresh);
+    if(!request)return;
     const revision=accountGeneration.current;
-    const valid=()=>historyRequest.current===request&&revision===accountGeneration.current;
+    const valid=()=>historyRequest.current===request&&revision===accountGeneration.current&&activeHistoryScope.current===scope;
     if(!refresh)setHistoryBusy(scope);
     setHistoryError(null);
     try{
@@ -239,7 +239,7 @@ export default function HoopChatCourtside(){
           .eq("blocker_id",viewer).eq("blocked_id",peer).setHeader("Authorization",header).abortSignal(signal).maybeSingle();
         if(blocked.error||blocked.data)throw new Error("Conversation unavailable. Check your blocked accounts.");
         return readConversationPage(supabase,thread,signal,older,header,structuredReplies);
-      },undefined,request);
+      },undefined,request.controller);
       if(!valid())return;
       setHistoryPage(previous=>{
         const hasMore=rows.length===CHAT_HISTORY_PAGE_SIZE;
@@ -254,8 +254,7 @@ export default function HoopChatCourtside(){
         setHistoryError({scope,message:e instanceof Error?e.message:"Conversation history could not be loaded."});
       }
     }finally{
-      if(historyRequest.current===request){
-        historyRequest.current=null;
+      if(finishHistoryRequest(historyRequest,request)&&revision===accountGeneration.current&&activeHistoryScope.current===scope){
         setHistoryBusy(null);
       }
     }
@@ -266,8 +265,7 @@ export default function HoopChatCourtside(){
     if(userId&&selectedId&&historyScope)void loadHistory(userId,selectedId);
     return ()=>{
       activeHistoryScope.current="";
-      historyRequest.current?.abort();
-      historyRequest.current=null;
+      cancelHistoryRequest(historyRequest);
     };
   },[historyScope,loadHistory,selectedId,userId]);
   useEffect(()=>{
@@ -407,13 +405,12 @@ export default function HoopChatCourtside(){
     else if(direction==="previous"){if(cursorStack.current.length<=1)return;cursorStack.current.pop();}
     else {cursorStack.current=[null];serverQuery.current=direction==="search"?search.trim().slice(0,80):"";setAppliedServerQuery(serverQuery.current);if(direction==="first")setSearch("");}
     const url=new URL(window.location.href);url.searchParams.delete("thread");window.history.replaceState(null,"",url.pathname+url.search+url.hash);
-    activeHistoryScope.current="";historyRequest.current?.abort();setSelectedId(null);setReplyTarget(null);setForwardSelection(null);setNextCursor(null);void load();
+    activeHistoryScope.current="";cancelHistoryRequest(historyRequest);setSelectedId(null);setReplyTarget(null);setForwardSelection(null);setNextCursor(null);void load();
   }
   function choose(id:string){
     if(id!==selectedId){
       activeHistoryScope.current="";
-      historyRequest.current?.abort();
-      historyRequest.current=null;
+      cancelHistoryRequest(historyRequest);
     }
     setForwardSelection(null);setSelectedId(id);setFeedback("");setSettingsOpen(false);setAtLatest(true);
     if(typeof window!=="undefined"){
@@ -428,7 +425,7 @@ export default function HoopChatCourtside(){
     loadSequence.current++;
     inboxRequest.current?.abort();inboxRequest.current=null;
     activeHistoryScope.current="";
-    historyRequest.current?.abort();historyRequest.current=null;
+    cancelHistoryRequest(historyRequest);
     for(const id of ids)pendingMessages.current.delete(id);
     setRequests(rows=>rows.filter(row=>!ids.has(row.id)));
     setMessages(rows=>rows.filter(row=>!ids.has(row.request_id)));

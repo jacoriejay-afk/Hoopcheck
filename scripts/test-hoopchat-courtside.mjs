@@ -188,3 +188,28 @@ test("Seen markers advance only from confirmed peer history with chronological t
  assert.match(ui,/prefsOwner!==userId/);
  assert.match(ui,/unread items in loaded inbox/);
 });
+
+
+test("Manual history requests displace background refresh without stale cleanup or duplicate pagination",async()=>{
+ const code=ts.transpileModule(read("lib/hoopchat-courtside.ts"),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+ const {beginHistoryRequest:begin,finishHistoryRequest:finish,cancelHistoryRequest:cancel}=await import("data:text/javascript;base64,"+Buffer.from(code).toString("base64"));
+ const slot={current:null};
+ const background=begin(slot,true);
+ assert.ok(background);assert.equal(begin(slot,true),null);
+ let ownerOnAbort=null;
+ background.controller.signal.addEventListener("abort",()=>{ownerOnAbort=slot.current;});
+ const older=begin(slot,false);
+ assert.ok(older);assert.equal(ownerOnAbort,older);assert.equal(background.controller.signal.aborted,true);
+ assert.equal(finish(slot,background),false);assert.equal(slot.current,older);
+ assert.equal(begin(slot,true),null);assert.equal(begin(slot,false),null);
+ assert.equal(older.controller.signal.aborted,false);assert.equal(finish(slot,older),true);assert.equal(slot.current,null);
+ const next=begin(slot,true);cancel(slot);assert.equal(next.controller.signal.aborted,true);assert.equal(slot.current,null);
+ const retry=begin(slot,false);assert.ok(retry);assert.equal(finish(slot,next),false);assert.equal(slot.current,retry);
+ cancel(slot);assert.equal(retry.controller.signal.aborted,true);assert.equal(slot.current,null);
+ const ui=read("components/HoopChatCourtside.tsx");
+ assert.match(ui,/beginHistoryRequest\(historyRequest,refresh\)/);
+ assert.match(ui,/historyRequest.current===request&&revision===accountGeneration.current&&activeHistoryScope.current===scope/);
+ assert.match(ui,/undefined,request.controller\)/);
+ assert.match(ui,/finishHistoryRequest\(historyRequest,request\)&&revision===accountGeneration.current/);
+ assert.match(ui,/cancelHistoryRequest\(historyRequest\)/);
+});
