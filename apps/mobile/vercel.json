@@ -85,7 +85,8 @@
       "qa/build17-retention-trust-score": false,
       "qa/build17-final-combined-review": false,
       "qa/build17-trust-notification-schema-reconciliation": false,
-      "qa/build17-trust-readonly-guard": false
+      "qa/build17-trust-readonly-guard": false,
+      "qa/build17-watchlist-baseline-compatibility": false
     }
   }
 }
