@@ -103,7 +103,12 @@
       "qa/build17-operational-release-hold": false,
       "qa/build17-player-market-role-reconciliation": false,
       "feature/player-market-1": false,
-      "feature/player-market-2": false
+      "feature/player-market-2": false,
+      "feature/player-market-interfaces": false,
+      "feature/player-market-recruiter": false,
+      "feature/player-market-recruiter-reads": false,
+      "feature/player-market-alerts": false,
+      "feature/player-market-api": false
     }
   }
 }

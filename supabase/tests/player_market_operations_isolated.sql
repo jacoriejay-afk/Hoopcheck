@@ -16,6 +16,9 @@ CREATE TABLE public.user_blocks(blocker_id uuid,blocked_id uuid);
 CREATE TABLE public.account_deletion_requests(user_id uuid,status text);
 \ir ../candidates/player_market_private_foundation.sql
 \ir ../candidates/player_market_operations_review_only.sql
+\ir ../candidates/player_market_recruiter_reads_review_only.sql
+\ir ../candidates/player_market_alerts_review_only.sql
+\ir ../candidates/player_market_dispatch_review_only.sql
 INSERT INTO public.profiles VALUES
  ('00000000-0000-4000-8000-000000000001','player',true,'normal','public','player','Player','PG',4),
  ('00000000-0000-4000-8000-000000000002','manager',true,'normal','public','manager','Manager',NULL,NULL),
@@ -31,6 +34,7 @@ DO $$
 DECLARE a uuid:='00000000-0000-4000-8000-000000000001'; b uuid:='00000000-0000-4000-8000-000000000002'; job uuid:='00000000-0000-4000-8000-000000000004'; application uuid; draft uuid; r text; f record;
 BEGIN
  FOREACH r IN ARRAY ARRAY['anon','authenticated','service_role'] LOOP
+ IF has_function_privilege(r,'public.player_market_execute(jsonb)','EXECUTE') THEN RAISE EXCEPTION 'Public dispatcher privilege leaked'; END IF;
  FOR f IN SELECT p.oid FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='hoopcheck_player_market' LOOP
  IF has_function_privilege(r,f.oid,'EXECUTE') THEN RAISE EXCEPTION 'Function privilege leaked'; END IF;
  END LOOP; END LOOP;
@@ -38,16 +42,38 @@ BEGIN
  IF hoopcheck_player_market.actor() IS NOT NULL THEN RAISE EXCEPTION 'Mismatched session accepted'; END IF;
  PERFORM set_config('test.session','00000000-0000-4000-8000-000000000011',true);
  IF hoopcheck_player_market.actor() IS DISTINCT FROM a THEN RAISE EXCEPTION 'Valid actor rejected'; END IF;
+ IF jsonb_array_length(public.player_market_execute('{"action":"jobs","position":"PG","offset":0}'::jsonb))<>1 THEN RAISE EXCEPTION 'Dispatcher jobs missing'; END IF;
+ BEGIN PERFORM public.player_market_execute('{"action":"unknown"}'::jsonb); RAISE EXCEPTION 'Unknown operation accepted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
  PERFORM hoopcheck_player_market.set_availability(30,ARRAY['Europe'],current_date);
  IF (SELECT count(*) FROM hoopcheck_player_market.discover('PG','Europe',24,0))<>1 THEN RAISE EXCEPTION 'Consent discovery missing'; END IF;
  IF (SELECT count(*) FROM hoopcheck_player_market.jobs('PG',24,0))<>1 THEN RAISE EXCEPTION 'Verified job missing'; END IF;
+ IF EXISTS(SELECT FROM hoopcheck_player_market.my_matching_alerts(24,0)) THEN RAISE EXCEPTION 'Alerts enabled by default'; END IF;
+ IF (SELECT enabled FROM hoopcheck_player_market.my_alert_preferences()) IS DISTINCT FROM false THEN RAISE EXCEPTION 'Default preference missing'; END IF;
+ PERFORM hoopcheck_player_market.set_alert_preferences(true,'SG','Fixture country');
+ IF EXISTS(SELECT FROM hoopcheck_player_market.my_matching_alerts(24,0)) THEN RAISE EXCEPTION 'Wrong-position alert'; END IF;
+ PERFORM hoopcheck_player_market.set_alert_preferences(true,'PG','Other country');
+ IF EXISTS(SELECT FROM hoopcheck_player_market.my_matching_alerts(24,0)) THEN RAISE EXCEPTION 'Wrong-country alert'; END IF;
+ PERFORM hoopcheck_player_market.set_alert_preferences(true,'PG','Fixture country');
+ IF (SELECT count(*) FROM hoopcheck_player_market.my_matching_alerts(24,0) WHERE match_reason='Position and country')<>1 THEN RAISE EXCEPTION 'Matching alert missing'; END IF;
+ IF NOT hoopcheck_player_market.dismiss_alert(job) OR NOT hoopcheck_player_market.dismiss_alert(job) THEN RAISE EXCEPTION 'Dismissal failed'; END IF;
+ IF EXISTS(SELECT FROM hoopcheck_player_market.my_matching_alerts(24,0)) OR (SELECT count(*) FROM hoopcheck_player_market.dismissed_alerts)<>1 THEN RAISE EXCEPTION 'Dismissal not idempotent'; END IF;
+ DELETE FROM hoopcheck_player_market.dismissed_alerts;
+ PERFORM hoopcheck_player_market.set_alert_preferences(false,'PG','Fixture country');
+ IF EXISTS(SELECT FROM hoopcheck_player_market.my_matching_alerts(24,0)) THEN RAISE EXCEPTION 'Opt-out failed'; END IF;
+ PERFORM hoopcheck_player_market.set_alert_preferences(true,'PG','Fixture country');
  BEGIN PERFORM hoopcheck_player_market.apply(job,false); RAISE EXCEPTION 'Consent bypass'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  application:=hoopcheck_player_market.apply(job,true);
+ IF EXISTS(SELECT FROM hoopcheck_player_market.my_matching_alerts(24,0)) THEN RAISE EXCEPTION 'Applied opportunity alert remained'; END IF;
  BEGIN PERFORM hoopcheck_player_market.apply(job,true); RAISE EXCEPTION 'Duplicate application accepted'; EXCEPTION WHEN unique_violation THEN NULL; END;
  PERFORM hoopcheck_player_market.save_job(job,true); PERFORM hoopcheck_player_market.save_job(job,true);
  IF (SELECT count(*) FROM hoopcheck_player_market.saved_opportunities)<>1 THEN RAISE EXCEPTION 'Saved job not idempotent'; END IF;
  PERFORM set_config('test.actor',b::text,true); PERFORM set_config('test.session','00000000-0000-4000-8000-000000000012',true);
  IF hoopcheck_player_market.withdraw(application) THEN RAISE EXCEPTION 'Cross-account withdrawal'; END IF;
+ IF (SELECT count(*) FROM hoopcheck_player_market.recruiter_teams())<>1 THEN RAISE EXCEPTION 'Recruiter team projection missing'; END IF;
+ IF EXISTS(SELECT FROM hoopcheck_player_market.my_alert_preferences()) OR EXISTS(SELECT FROM hoopcheck_player_market.my_matching_alerts(24,0)) THEN RAISE EXCEPTION 'Cross-role alerts leaked'; END IF;
+ BEGIN PERFORM hoopcheck_player_market.set_alert_preferences(true,'PG',''); RAISE EXCEPTION 'Recruiter can set player alerts'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ IF (SELECT count(*) FROM hoopcheck_player_market.recruiter_jobs(24,0))<>1 THEN RAISE EXCEPTION 'Recruiter job projection missing'; END IF;
+ IF (SELECT count(*) FROM hoopcheck_player_market.recruiter_applicants(job,24,0))<>1 THEN RAISE EXCEPTION 'Consenting applicant missing'; END IF;
  draft:=hoopcheck_player_market.draft_job('00000000-0000-4000-8000-000000000003','New fixture','PG','Fixture draft',now()+interval '20 days');
  IF EXISTS(SELECT FROM hoopcheck_player_market.jobs(NULL,24,0) WHERE id=draft) THEN RAISE EXCEPTION 'Draft visible'; END IF;
  IF NOT hoopcheck_player_market.close_job(draft,false) THEN RAISE EXCEPTION 'Draft closure failed'; END IF;
@@ -58,8 +84,10 @@ BEGIN
  PERFORM hoopcheck_player_market.save_player(a,false);
  INSERT INTO public.user_blocks VALUES(a,b);
  IF EXISTS(SELECT FROM hoopcheck_player_market.discover(NULL,NULL,24,0)) THEN RAISE EXCEPTION 'Blocked discovery leaked'; END IF;
+ IF EXISTS(SELECT FROM hoopcheck_player_market.recruiter_applicants(job,24,0)) THEN RAISE EXCEPTION 'Blocked applicant leaked'; END IF;
  PERFORM set_config('test.actor',a::text,true); PERFORM set_config('test.session','00000000-0000-4000-8000-000000000011',true);
  IF EXISTS(SELECT FROM hoopcheck_player_market.jobs(NULL,24,0)) THEN RAISE EXCEPTION 'Blocked job leaked'; END IF;
+ IF EXISTS(SELECT FROM hoopcheck_player_market.recruiter_teams()) OR EXISTS(SELECT FROM hoopcheck_player_market.recruiter_jobs(24,0)) OR EXISTS(SELECT FROM hoopcheck_player_market.recruiter_applicants(job,24,0)) THEN RAISE EXCEPTION 'Cross-role recruiter data leaked'; END IF;
  IF (SELECT count(*) FROM hoopcheck_player_market.my_applications() WHERE id=application AND status='shortlisted')<>1 THEN RAISE EXCEPTION 'Owner shortlist missing'; END IF;
  IF NOT hoopcheck_player_market.withdraw(application) THEN RAISE EXCEPTION 'Owner withdrawal failed'; END IF;
  PERFORM hoopcheck_player_market.set_availability(0,NULL,NULL);
@@ -68,6 +96,7 @@ BEGIN
  IF hoopcheck_player_market.actor() IS NOT NULL THEN RAISE EXCEPTION 'Deletion-pending actor allowed'; END IF;
  PERFORM set_config('test.actor','00000000-0000-4000-8000-000000000005',true); PERFORM set_config('test.session','00000000-0000-4000-8000-000000000015',true);
  IF hoopcheck_player_market.actor() IS NOT NULL THEN RAISE EXCEPTION 'Fan allowed'; END IF;
+ BEGIN PERFORM public.player_market_execute('{"action":"jobs","position":"","offset":0}'::jsonb); RAISE EXCEPTION 'Fan dispatcher accepted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END $$;
 ROLLBACK;
 DO $$ BEGIN IF to_regnamespace('hoopcheck_player_market') IS NOT NULL OR to_regnamespace('auth') IS NOT NULL THEN RAISE EXCEPTION 'Operation rollback failed'; END IF; END $$;
