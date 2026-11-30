@@ -85,6 +85,12 @@ export function calculateTrustScore({
   };
 }
 
+/** History and movement alerts require independently accepted schema and explicit server opt-in.
+ * This is an activation switch, not a substitute for recorded database approval. */
+export function trustScoreHistoryEnabled(flag: unknown): boolean {
+  return flag === "true";
+}
+
 export type TrustScoreModel = "v1" | "v2-utc-month";
 
 /** Server callers pass a server-only flag. Unset or malformed means legacy. */

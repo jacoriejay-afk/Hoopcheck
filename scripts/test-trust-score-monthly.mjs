@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calculateTrustScore, calculateTrustScoreForModel, selectTrustScoreModel, trustScoreMonthStart } from "../lib/trust-score.ts";
+import { readFileSync } from "node:fs";
+import { calculateTrustScore, calculateTrustScoreForModel, selectTrustScoreModel, trustScoreMonthStart, trustScoreHistoryEnabled } from "../lib/trust-score.ts";
 import { recordMonthlyTrustScoreSnapshot } from "../lib/server/trust-score-monthly-snapshot.ts";
 
 const v2 = "v2-utc-month";
@@ -104,4 +105,34 @@ test("missing schema, failed write and invalid inputs cannot trigger alerts", as
   await assert.rejects(recordMonthlyTrustScoreSnapshot(db,"team",target,101,now));
   await assert.rejects(recordMonthlyTrustScoreSnapshot(db,"team",target,72,new Date("bad")));
   assert.equal(calls.length,0);
+});
+
+test("snapshot history requires explicit independent schema activation, regardless of score model", () => {
+  for (const flag of [undefined, null, false, true, "false", "TRUE", "1", " true ", ""]) {
+    assert.equal(trustScoreHistoryEnabled(flag), false);
+  }
+  assert.equal(trustScoreHistoryEnabled("true"), true);
+  assert.equal(selectTrustScoreModel(undefined), "v1");
+  assert.equal(selectTrustScoreModel("true"), v2);
+});
+
+test("both known Trust Score producers guard the optional history path before database access", () => {
+  const get = readFileSync(new URL("../app/api/trust-score/route.ts", import.meta.url), "utf8");
+  const moderate = readFileSync(new URL("../app/api/admin/reviews/[reviewId]/route.ts", import.meta.url), "utf8");
+  const guard = "trustScoreHistoryEnabled(process.env.HOOPCHECK_TRUST_SCORE_HISTORY_ACCEPTED)";
+  const getStart = get.indexOf("if (" + guard);
+  const getEnd = get.indexOf("const headers =", getStart);
+  assert.ok(getStart > get.indexOf("scores[id] =") && getEnd > getStart);
+  for (const call of ['db.from("trust_score_snapshots")', 'recordMonthlyTrustScoreSnapshot(db', 'db.from("user_watchlists")', 'db.from("notifications")']) {
+    const index = get.indexOf(call);
+    assert.ok(index > getStart && index < getEnd, call);
+  }
+  assert.match(get.slice(getStart, getEnd), /catch \{[\s\S]*Trust Score history unavailable/);
+  const adminStart = moderate.indexOf("if (!" + guard + ") return;");
+  assert.ok(adminStart > moderate.indexOf("async function notifyTrustScoreMovement("));
+  assert.ok(adminStart < moderate.indexOf("const db = createClient", adminStart));
+  for (const call of ['db.from("trust_score_snapshots")', 'recordMonthlyTrustScoreSnapshot(db', 'db.from("user_watchlists")', 'db.from("notifications")']) {
+    assert.ok(moderate.indexOf(call) > adminStart, call);
+  }
+  assert.match(moderate, /await authorizeModeratorRequest\(request\)/);
 });

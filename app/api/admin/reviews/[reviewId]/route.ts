@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { calculateTrustScoreForModel, selectTrustScoreModel } from "../../../../../lib/trust-score";
+import { calculateTrustScoreForModel, selectTrustScoreModel, trustScoreHistoryEnabled } from "../../../../../lib/trust-score";
 import { recordMonthlyTrustScoreSnapshot } from "../../../../../lib/server/trust-score-monthly-snapshot";
 import { resolveTrustReviewVerification } from "../../../../../lib/server/review-trust-verification";
 import { authorizeModeratorRequest } from "../../../../../lib/server/review-moderation";
@@ -16,6 +16,7 @@ const uuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function notifyTrustScoreMovement(teamId: string) {
+  if (!trustScoreHistoryEnabled(process.env.HOOPCHECK_TRUST_SCORE_HISTORY_ACCEPTED)) return;
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !serviceRoleKey) return;
