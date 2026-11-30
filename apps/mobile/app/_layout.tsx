@@ -40,6 +40,7 @@ function hideNativeSplash() {
   void SplashScreen.hideAsync().catch(() => {});
 }
 
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- Metro resolves the bundled font from a literal asset reference.
 const launchFonts = { ...Ionicons.font, HoopCheckDisplay: require("../assets/hoopcheck-display.ttf") };
 
 // Peer destinations switch directly. Use the native stack animation for drill-in screens.

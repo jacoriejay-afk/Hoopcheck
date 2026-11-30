@@ -7,7 +7,9 @@ import { useMotionSetting } from "../src/motion/Provider";
 import { motion } from "../src/motion/config";
 import { BrandLockup } from "./BrandLockup";
 
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- Metro supplies the bundled poster asset ID to Image.
 const poster = require("../assets/launch-globe.webp");
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- Metro supplies the bundled clip asset ID to expo-video.
 const clip = require("../assets/launch-globe.mp4");
 const color = "#040404";
 const openingExit = FadeOut.duration(motion.fade).easing(motion.easeOut).reduceMotion(ReduceMotion.System);
