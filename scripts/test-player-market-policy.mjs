@@ -12,7 +12,8 @@ test("strict timestamps",()=>{assert.equal(validTime(future),true);assert.equal(
 test("discovery requires all consent and eligibility checks",()=>{
   assert.equal(availableForDiscovery(player,viewer,now),true);
   for(const overrides of [{visibility:"private"},{visibility:"players_only"},{optedIn:false},{optedIn:undefined},{consentExpiresAt:past},{consentExpiresAt:new Date(now).toISOString()},{blocked:true},{blocked:undefined},{blockCheckPassed:undefined},{adult:false},{active:false},{role:"fan"}])assert.equal(availableForDiscovery({...player,...overrides},viewer,now),false);
-  for(const overrides of [{role:"fan"},{active:false},{authenticated:false}])assert.equal(availableForDiscovery(player,{...viewer,...overrides},now),false);
+  assert.equal(availableForDiscovery(player,{...viewer,role:"manager"},now),true);
+  for(const overrides of [{role:"fan"},{role:"team_manager"},{active:false},{authenticated:false}])assert.equal(availableForDiscovery(player,{...viewer,...overrides},now),false);
 });
 test("jobs must be active, verified, moderated, unexpired and free of upfront fees",()=>{
   assert.equal(isVerifiedOpportunity(job,now),true);

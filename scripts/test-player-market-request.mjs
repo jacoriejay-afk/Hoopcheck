@@ -12,7 +12,8 @@ test("role separation",()=>{
  for(const role of ["fan","admin",null,undefined])for(const action of ["jobs","apply","draft_job"])assert.equal(marketRoleAllows(role,action),false);
  assert.equal(marketRoleAllows("player","apply"),true);
  assert.equal(marketRoleAllows("player","draft_job"),false);
- assert.equal(marketRoleAllows("team_manager","draft_job"),true);
+ assert.equal(marketRoleAllows("manager","draft_job"),true);
+ assert.equal(marketRoleAllows("team_manager","draft_job"),false);
  assert.equal(marketRoleAllows("agent","apply"),false);
  assert.equal(marketRoleAllows("coach","constructor"),false);
 });

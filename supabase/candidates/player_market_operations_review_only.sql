@@ -13,7 +13,7 @@ RETURNS uuid LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $$
  SELECT p.id FROM public.profiles p
  JOIN auth.sessions s ON s.user_id=p.id AND s.id::text=auth.jwt()->>'session_id'
  WHERE p.id=auth.uid() AND p.is_adult IS TRUE AND p.moderation_status='normal'
- AND p.account_type IN ('player','coach','agent','scout','team_manager')
+ AND p.account_type IN ('player','coach','agent','scout','manager')
  AND (s.not_after IS NULL OR s.not_after>now())
  AND NOT EXISTS(SELECT 1 FROM public.account_deletion_requests d WHERE d.user_id=p.id AND d.status IN ('pending','processing','failed','completed'))
 $$;
@@ -62,7 +62,7 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $$
  JOIN public.teams t ON t.id=j.team_id
  WHERE j.id=p_job AND j.status='active' AND j.deadline>now()
  AND j.vacancy_verified_at IS NOT NULL AND j.moderation_approved_at IS NOT NULL AND NOT j.upfront_fee_required
- AND a.expires_at>now() AND t.active IS TRUE AND hoopcheck_player_market.eligible(j.recruiter_id,ARRAY['coach','agent','scout','team_manager'])
+ AND a.expires_at>now() AND t.active IS TRUE AND hoopcheck_player_market.eligible(j.recruiter_id,ARRAY['coach','agent','scout','manager'])
  AND hoopcheck_player_market.unblocked(p_viewer,j.recruiter_id))
 $$;
 CREATE FUNCTION hoopcheck_player_market.jobs(p_position text,p_limit integer,p_offset integer)
@@ -104,7 +104,7 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $$
  SELECT EXISTS(SELECT 1 FROM hoopcheck_player_market.recruiter_authorizations a
  JOIN public.teams t ON t.id=a.team_id WHERE a.recruiter_id=hoopcheck_player_market.actor()
  AND a.team_id=p_team AND a.expires_at>now() AND t.active IS TRUE
- AND hoopcheck_player_market.eligible(a.recruiter_id,ARRAY['coach','agent','scout','team_manager']))
+ AND hoopcheck_player_market.eligible(a.recruiter_id,ARRAY['coach','agent','scout','manager']))
 $$;
 CREATE FUNCTION hoopcheck_player_market.draft_job(p_team uuid,p_title text,p_position text,p_description text,p_deadline timestamptz)
 RETURNS uuid LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
@@ -141,7 +141,7 @@ CREATE FUNCTION hoopcheck_player_market.save_player(p_player uuid,p_save boolean
 RETURNS void LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
 DECLARE a uuid:=hoopcheck_player_market.actor();
 BEGIN
- IF NOT hoopcheck_player_market.eligible(a,ARRAY['coach','agent','scout','team_manager']) OR p_save IS NULL THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+ IF NOT hoopcheck_player_market.eligible(a,ARRAY['coach','agent','scout','manager']) OR p_save IS NULL THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
  IF NOT p_save THEN DELETE FROM hoopcheck_player_market.saved_players WHERE user_id=a AND player_id=p_player; RETURN; END IF;
  IF a=p_player OR NOT EXISTS(SELECT 1 FROM hoopcheck_player_market.availability x JOIN public.profiles p ON p.id=x.player_id
  WHERE x.player_id=p_player AND x.expires_at>now() AND p.profile_visibility='public' AND hoopcheck_player_market.eligible(p.id,ARRAY['player'])
