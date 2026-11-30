@@ -3,5 +3,5 @@
 export const PLAYER_MARKET_NAVIGATION_ACCEPTED:boolean=false;
 export function marketRole(role:unknown):"player"|"recruiter"|null {
  if(role==="player")return "player";
- return ["coach","agent","scout","team_manager"].some(x=>x===role)?"recruiter":null;
+ return ["coach","agent","scout","manager"].some(x=>x===role)?"recruiter":null;
 }

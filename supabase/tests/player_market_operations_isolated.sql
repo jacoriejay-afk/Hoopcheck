@@ -10,7 +10,7 @@ CREATE SCHEMA auth;
 CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('test.actor',true),'')::uuid $$;
 CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT jsonb_build_object('session_id',current_setting('test.session',true)) $$;
 CREATE TABLE auth.sessions(id uuid PRIMARY KEY,user_id uuid NOT NULL,not_after timestamptz);
-CREATE TABLE public.profiles(id uuid PRIMARY KEY,account_type text,is_adult boolean,moderation_status text,profile_visibility text,username text,display_name text,position text,years_pro integer);
+CREATE TABLE public.profiles(id uuid PRIMARY KEY,account_type text CHECK(account_type IN ('player','coach','manager','scout','agent','fan')),is_adult boolean,moderation_status text,profile_visibility text,username text,display_name text,position text,years_pro integer);
 CREATE TABLE public.teams(id uuid PRIMARY KEY,active boolean,name text,country text);
 CREATE TABLE public.user_blocks(blocker_id uuid,blocked_id uuid);
 CREATE TABLE public.account_deletion_requests(user_id uuid,status text);
@@ -21,7 +21,7 @@ CREATE TABLE public.account_deletion_requests(user_id uuid,status text);
 \ir ../candidates/player_market_dispatch_review_only.sql
 INSERT INTO public.profiles VALUES
  ('00000000-0000-4000-8000-000000000001','player',true,'normal','public','player','Player','PG',4),
- ('00000000-0000-4000-8000-000000000002','team_manager',true,'normal','public','manager','Manager',NULL,NULL),
+ ('00000000-0000-4000-8000-000000000002','manager',true,'normal','public','manager','Manager',NULL,NULL),
  ('00000000-0000-4000-8000-000000000005','fan',true,'normal','public','fan','Fan',NULL,NULL);
 INSERT INTO auth.sessions VALUES
  ('00000000-0000-4000-8000-000000000011','00000000-0000-4000-8000-000000000001',NULL),
