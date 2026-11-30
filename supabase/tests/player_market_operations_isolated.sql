@@ -18,6 +18,7 @@ CREATE TABLE public.account_deletion_requests(user_id uuid,status text);
 \ir ../candidates/player_market_operations_review_only.sql
 \ir ../candidates/player_market_recruiter_reads_review_only.sql
 \ir ../candidates/player_market_alerts_review_only.sql
+\ir ../candidates/player_market_dispatch_review_only.sql
 INSERT INTO public.profiles VALUES
  ('00000000-0000-4000-8000-000000000001','player',true,'normal','public','player','Player','PG',4),
  ('00000000-0000-4000-8000-000000000002','team_manager',true,'normal','public','manager','Manager',NULL,NULL),
@@ -33,6 +34,7 @@ DO $$
 DECLARE a uuid:='00000000-0000-4000-8000-000000000001'; b uuid:='00000000-0000-4000-8000-000000000002'; job uuid:='00000000-0000-4000-8000-000000000004'; application uuid; draft uuid; r text; f record;
 BEGIN
  FOREACH r IN ARRAY ARRAY['anon','authenticated','service_role'] LOOP
+ IF has_function_privilege(r,'public.player_market_execute(jsonb)','EXECUTE') THEN RAISE EXCEPTION 'Public dispatcher privilege leaked'; END IF;
  FOR f IN SELECT p.oid FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='hoopcheck_player_market' LOOP
  IF has_function_privilege(r,f.oid,'EXECUTE') THEN RAISE EXCEPTION 'Function privilege leaked'; END IF;
  END LOOP; END LOOP;
@@ -40,6 +42,8 @@ BEGIN
  IF hoopcheck_player_market.actor() IS NOT NULL THEN RAISE EXCEPTION 'Mismatched session accepted'; END IF;
  PERFORM set_config('test.session','00000000-0000-4000-8000-000000000011',true);
  IF hoopcheck_player_market.actor() IS DISTINCT FROM a THEN RAISE EXCEPTION 'Valid actor rejected'; END IF;
+ IF jsonb_array_length(public.player_market_execute('{"action":"jobs","position":"PG","offset":0}'::jsonb))<>1 THEN RAISE EXCEPTION 'Dispatcher jobs missing'; END IF;
+ BEGIN PERFORM public.player_market_execute('{"action":"unknown"}'::jsonb); RAISE EXCEPTION 'Unknown operation accepted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
  PERFORM hoopcheck_player_market.set_availability(30,ARRAY['Europe'],current_date);
  IF (SELECT count(*) FROM hoopcheck_player_market.discover('PG','Europe',24,0))<>1 THEN RAISE EXCEPTION 'Consent discovery missing'; END IF;
  IF (SELECT count(*) FROM hoopcheck_player_market.jobs('PG',24,0))<>1 THEN RAISE EXCEPTION 'Verified job missing'; END IF;
@@ -92,6 +96,7 @@ BEGIN
  IF hoopcheck_player_market.actor() IS NOT NULL THEN RAISE EXCEPTION 'Deletion-pending actor allowed'; END IF;
  PERFORM set_config('test.actor','00000000-0000-4000-8000-000000000005',true); PERFORM set_config('test.session','00000000-0000-4000-8000-000000000015',true);
  IF hoopcheck_player_market.actor() IS NOT NULL THEN RAISE EXCEPTION 'Fan allowed'; END IF;
+ BEGIN PERFORM public.player_market_execute('{"action":"jobs","position":"","offset":0}'::jsonb); RAISE EXCEPTION 'Fan dispatcher accepted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END $$;
 ROLLBACK;
 DO $$ BEGIN IF to_regnamespace('hoopcheck_player_market') IS NOT NULL OR to_regnamespace('auth') IS NOT NULL THEN RAISE EXCEPTION 'Operation rollback failed'; END IF; END $$;
