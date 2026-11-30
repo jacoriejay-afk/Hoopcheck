@@ -28,7 +28,7 @@ INSERT INTO public.teams VALUES ('00000000-0000-4000-8000-000000000003',true,'Fi
 INSERT INTO hoopcheck_player_market.recruiter_authorizations(recruiter_id,team_id,expires_at) VALUES ('00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000003',now()+interval '30 days');
 INSERT INTO hoopcheck_player_market.opportunities(id,recruiter_id,team_id,title,position,description,deadline,status,vacancy_verified_at,moderation_approved_at) VALUES ('00000000-0000-4000-8000-000000000004','00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000003','Fixture opening','PG','Fixture only',now()+interval '10 days','active',now(),now());
 DO $$
-DECLARE a uuid:='00000000-0000-4000-8000-000000000001'; b uuid:='00000000-0000-4000-8000-000000000002'; job uuid:='00000000-0000-4000-8000-000000000004'; application uuid; r text; f record;
+DECLARE a uuid:='00000000-0000-4000-8000-000000000001'; b uuid:='00000000-0000-4000-8000-000000000002'; job uuid:='00000000-0000-4000-8000-000000000004'; application uuid; draft uuid; r text; f record;
 BEGIN
  FOREACH r IN ARRAY ARRAY['anon','authenticated','service_role'] LOOP
  FOR f IN SELECT p.oid FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='hoopcheck_player_market' LOOP
@@ -48,10 +48,19 @@ BEGIN
  IF (SELECT count(*) FROM hoopcheck_player_market.saved_opportunities)<>1 THEN RAISE EXCEPTION 'Saved job not idempotent'; END IF;
  PERFORM set_config('test.actor',b::text,true); PERFORM set_config('test.session','00000000-0000-4000-8000-000000000012',true);
  IF hoopcheck_player_market.withdraw(application) THEN RAISE EXCEPTION 'Cross-account withdrawal'; END IF;
+ draft:=hoopcheck_player_market.draft_job('00000000-0000-4000-8000-000000000003','New fixture','PG','Fixture draft',now()+interval '20 days');
+ IF EXISTS(SELECT FROM hoopcheck_player_market.jobs(NULL,24,0) WHERE id=draft) THEN RAISE EXCEPTION 'Draft visible'; END IF;
+ IF NOT hoopcheck_player_market.close_job(draft,false) THEN RAISE EXCEPTION 'Draft closure failed'; END IF;
+ IF NOT hoopcheck_player_market.recruiter_transition(application,'shortlisted') THEN RAISE EXCEPTION 'Shortlist failed'; END IF;
+ IF hoopcheck_player_market.recruiter_transition(application,'viewed') THEN RAISE EXCEPTION 'Backward transition accepted'; END IF;
+ PERFORM hoopcheck_player_market.save_player(a,true); PERFORM hoopcheck_player_market.save_player(a,true);
+ IF (SELECT count(*) FROM hoopcheck_player_market.saved_players)<>1 THEN RAISE EXCEPTION 'Player watchlist duplicate'; END IF;
+ PERFORM hoopcheck_player_market.save_player(a,false);
  INSERT INTO public.user_blocks VALUES(a,b);
  IF EXISTS(SELECT FROM hoopcheck_player_market.discover(NULL,NULL,24,0)) THEN RAISE EXCEPTION 'Blocked discovery leaked'; END IF;
  PERFORM set_config('test.actor',a::text,true); PERFORM set_config('test.session','00000000-0000-4000-8000-000000000011',true);
  IF EXISTS(SELECT FROM hoopcheck_player_market.jobs(NULL,24,0)) THEN RAISE EXCEPTION 'Blocked job leaked'; END IF;
+ IF (SELECT count(*) FROM hoopcheck_player_market.my_applications() WHERE id=application AND status='shortlisted')<>1 THEN RAISE EXCEPTION 'Owner shortlist missing'; END IF;
  IF NOT hoopcheck_player_market.withdraw(application) THEN RAISE EXCEPTION 'Owner withdrawal failed'; END IF;
  PERFORM hoopcheck_player_market.set_availability(0,NULL,NULL);
  IF EXISTS(SELECT FROM hoopcheck_player_market.availability) THEN RAISE EXCEPTION 'Opt-out failed'; END IF;
