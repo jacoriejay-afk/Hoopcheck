@@ -9,6 +9,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Button } from "../src/primitives";
+import { Skeleton } from "../components/Motion";
 import { HoopCheckLoading } from "../components/HoopCheckLoading";
 import { ProfileAvatar } from "../components/ProfileAvatar";
 import { FeedMedia } from "../components/FeedMedia";
@@ -22,6 +23,7 @@ import { photoStoriesEnabled } from "../src/native/photoStories";
 import { cleanExploreSearch, exploreFilters, matchesFeedExplore, type ExploreFilter, type ExploreTarget } from "../src/native/feedExplore";
 import { supabase } from "../src/lib/supabase";
 import { useEntryTheme } from "../src/theme";
+import { useActiveScreen } from "../src/native/useActiveScreen";
 import { useNativeAccount } from "../src/native/useNativeAccount";
 import { useNativeDraft } from "../src/native/drafts";
 import { useNetwork, requireOnline } from "../src/native/network";
@@ -35,7 +37,7 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
   const router = useRouter();
   const params = useLocalSearchParams<{ post?: string; comments?: string }>();
   const linkedId = typeof params.post === "string" && isFeedId(params.post) ? params.post : undefined;
-  const { account, loading: accountLoading, error: accountError, retry } = useNativeAccount();
+  const { account, loading: accountLoading, error: accountError, retry, refreshOnFocus } = useNativeAccount();
   const { offline } = useNetwork();
   const uid = account?.user.id;
   const canRead = Boolean(uid && account?.features.canReadHoopFeed && !offline);
@@ -58,12 +60,14 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
   const scope = JSON.stringify([uid ?? "",reels,savedOnly,exploring,exploreSearch,exploreFilter,exploreTarget]);
   const viewer = useRef({ uid, canRead, scope });
   useLayoutEffect(() => { viewer.current = { uid, canRead, scope }; }, [uid, canRead, scope]);
-  const [focused, setFocused] = useState(false);
+  const focused = useActiveScreen();
   const [storyOwner, setStoryOwner] = useState<string | null>(null);
-  useFocusEffect(useCallback(() => { setFocused(true); retry(); return () => setFocused(false); }, [retry]));
+  useFocusEffect(refreshOnFocus);
   const [rows, setRows] = useState<{ scope: string; posts: FeedPost[] }>({ scope: "", posts: [] });
   const [next, setNext] = useState<FeedCursor | null>(null);
   const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const refreshRequest = useRef<number | null>(null);
   const generation = useRef(0);
   const [message, setMessage] = useState("");
   const [loadError, setLoadError] = useState("");
@@ -142,7 +146,12 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
 
   const [height, setHeight] = useState(600);
   const [now, setNow] = useState(() => Date.now());
-  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(timer); }, []);
+  useEffect(() => {
+    if (!focused) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, [focused]);
   const load = useCallback(async (cursor?: FeedCursor) => {
     // The legacy storage-video list is not an approved HoopReels streaming source.
     // Keep this mode fail-closed until the provider-backed viewer is integrated.
@@ -175,12 +184,29 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
     finally { if (current === generation.current) setLoading(false); }
   }, [uid, canRead, reels, linkedId, scope, savedOnly, exploring, exploreFilter, exploreSearch, exploreTarget]);
   useEffect(() => {
+    refreshRequest.current = null;
+    setRefreshing(false);
     setRows({ scope, posts: [] }); setNext(null); setChecks({}); setCheckPulses({ scope, values: {} }); setSaved({}); setOpenComments({}); setMessage("");
     if (canRead && !reels) void load(); else setLoading(false);
     // This is an async request generation counter, not a mounted node reference.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     return () => { generation.current++; };
   }, [canRead, load, scope, reels]);
+  async function refreshFeed() {
+    if (refreshRequest.current !== null) return;
+    setBlocksVersion(version => version + 1);
+    setRefreshing(true);
+    const completion = load();
+    const requestGeneration = generation.current;
+    refreshRequest.current = requestGeneration;
+    try { await completion; }
+    finally {
+      if (refreshRequest.current === requestGeneration) {
+        refreshRequest.current = null;
+        setRefreshing(false);
+      }
+    }
+  }
   async function token() {
     await requireOnline();
     const { data, error } = await supabase.auth.getSession();
@@ -345,7 +371,7 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
       <CommunityWordmark reels size={22} />
       <Text style={{ color: theme.muted, textAlign: "center" }}>HoopReels is not available yet.</Text>
       <Button secondary onPress={() => setReels(false)}>Back to HoopFeed</Button>
-    </View> : <FlatList key={reels ? "reels" : savedOnly ? "saved-posts" : exploring ? "explore-posts" : "posts"} keyboardDismissMode="on-drag" style={{ flex: 1 }} onLayout={event => setHeight(event.nativeEvent.layout.height)} data={displayPosts} keyExtractor={post => post.id} contentContainerStyle={{ padding: reels ? 0 : 9, paddingTop: 4, paddingBottom: 20, gap: reels ? 0 : 8 }} keyboardShouldPersistTaps="handled" initialNumToRender={reels ? 2 : 4} maxToRenderPerBatch={reels ? 2 : 4} windowSize={reels ? 3 : 5} pagingEnabled={reels} getItemLayout={reels && height > 0 ? (_items, index) => ({ length: height, offset: height * index, index }) : undefined} viewabilityConfig={viewability} onViewableItemsChanged={viewChanged}
+    </View> : <FlatList key={reels ? "reels" : savedOnly ? "saved-posts" : exploring ? "explore-posts" : "posts"} keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} style={{ flex: 1 }} onLayout={event => setHeight(event.nativeEvent.layout.height)} data={displayPosts} keyExtractor={post => post.id} contentContainerStyle={{ padding: reels ? 0 : 9, paddingTop: 4, paddingBottom: 20, gap: reels ? 0 : 8 }} keyboardShouldPersistTaps="handled" initialNumToRender={reels ? 2 : 4} maxToRenderPerBatch={reels ? 2 : 4} windowSize={reels ? 3 : 5} pagingEnabled={reels} getItemLayout={reels && height > 0 ? (_items, index) => ({ length: height, offset: height * index, index }) : undefined} viewabilityConfig={viewability} onViewableItemsChanged={viewChanged}
       ListHeaderComponent={!reels && !savedOnly && !exploring ? <View style={{ marginBottom: 2, gap: 7 }}>
         {!composerExpanded ? <View style={{flexDirection:"row",alignItems:"center",gap:4,borderBottomWidth:1,borderColor:theme.border,paddingHorizontal:6}}>
           <Pressable accessibilityRole="button" accessibilityLabel="Create HoopFeed post" disabled={!canWrite} onPress={()=>{setComposerExpanded(true);setMediaMode(false);}} style={{flex:1,minHeight:44,flexDirection:"row",alignItems:"center",gap:7}}><Ionicons name="create-outline" size={20} color={theme.accent}/><Text numberOfLines={1} style={{color:theme.muted,fontSize:13,flex:1}}>Share a basketball update…</Text></Pressable>
@@ -365,8 +391,8 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
         </View>}
         {!canWrite ? <Text style={{ color: theme.muted, marginTop: 8 }}>Your membership does not include posting.</Text> : null}
       </View> : null}
-      refreshControl={<RefreshControl refreshing={loading} onRefresh={() => { setBlocksVersion(version => version + 1); void load(); }} />}
-      ListEmptyComponent={loading || (canRead && (!focused || blockedCreators.owner !== uid || !blockedCreators.ready)) ? <HoopCheckLoading label="Loading HoopFeed…" /> : <View style={{ padding: 24, gap: 12 }}><Text style={textStyle}>{loadError || (blockedCreators.failed ? "Blocked accounts could not be verified. Refresh to retry." : savedOnly ? (next ? "No accessible saved posts in this page. Load more to check the next page." : "No accessible saved posts found.") : exploring ? (next ? "No accessible matches on this page. Load more to continue searching." : "No matching accessible posts.") : reels ? "No video posts are available in this page." : "No posts are available in this page.")}</Text><Button secondary onPress={() => { setBlocksVersion(version => version + 1); void load(); }}>Refresh</Button></View>}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refreshFeed} tintColor={theme.accent} colors={[theme.accent]} progressBackgroundColor={theme.surface} />}
+      ListEmptyComponent={loading || (canRead && (!focused || blockedCreators.owner !== uid || !blockedCreators.ready)) ? <View style={{ paddingHorizontal: theme.spacing.lg }}><Skeleton compact rows={3} label="Loading HoopFeed" /></View> : <View style={{ padding: 24, gap: 12 }}><Text style={textStyle}>{loadError || (blockedCreators.failed ? "Blocked accounts could not be verified. Refresh to retry." : savedOnly ? (next ? "No accessible saved posts in this page. Load more to check the next page." : "No accessible saved posts found.") : exploring ? (next ? "No accessible matches on this page. Load more to continue searching." : "No matching accessible posts.") : reels ? "No video posts are available in this page." : "No posts are available in this page.")}</Text><Button secondary onPress={refreshFeed}>Refresh</Button></View>}
       renderItem={({ item: post }) => {
         const rawPage = comments.owner === uid ? comments.values[post.id] : undefined;
         const page = rawPage ? {...rawPage, rows:rawPage.rows.filter(comment=>!blockedCreators.ids.includes(comment.author_id))} : undefined;

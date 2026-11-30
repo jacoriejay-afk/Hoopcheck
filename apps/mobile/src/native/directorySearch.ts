@@ -12,11 +12,13 @@ export function searchResultPath(kind: SearchKind, id: string): string | null {
   if (kind === "womens-leagues") return `/womens/leagues/${id}`;
   return `/${kind}/${id}`;
 }
-export async function searchDirectory(client: SupabaseClient, input: string, includePlayers = false, offsets: Partial<Record<SearchKind, number>> = {}): Promise<SearchGroup[]> {
+export async function searchDirectory(client: SupabaseClient, input: string, includePlayers = false, offsets: Partial<Record<SearchKind, number>> = {}, signal?: AbortSignal): Promise<SearchGroup[]> {
   const clean = cleanDirectorySearch(input);
-  if (clean.length < 2) return [];
+  if (clean.length < 2 || signal?.aborted) return [];
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 15000);
+  const abort = () => controller.abort();
+  signal?.addEventListener("abort", abort, { once: true });
+  const timer = setTimeout(abort, 15000);
   const requests = SEARCH_KINDS.map(async kind => {
     const table = kind === "women" ? "womens_teams" : kind === "womens-leagues" ? "womens_leagues" : kind === "players" ? "profiles" : kind;
     const requestedOffset = offsets[kind] ?? 0;
@@ -40,6 +42,6 @@ export async function searchDirectory(client: SupabaseClient, input: string, inc
     return { kind, rows: result.error ? [] : (result.data ?? []), failed: Boolean(result.error) };
   });
   let settled: PromiseSettledResult<SearchGroup>[];
-  try { settled = await Promise.allSettled(requests); } finally { clearTimeout(timer); }
+  try { settled = await Promise.allSettled(requests); } finally { clearTimeout(timer); signal?.removeEventListener("abort", abort); }
   return settled.map((result, index) => result.status === "fulfilled" ? result.value : { kind: SEARCH_KINDS[index], rows: [], failed: true });
 }
