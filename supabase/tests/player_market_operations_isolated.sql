@@ -17,6 +17,7 @@ CREATE TABLE public.account_deletion_requests(user_id uuid,status text);
 \ir ../candidates/player_market_private_foundation.sql
 \ir ../candidates/player_market_operations_review_only.sql
 \ir ../candidates/player_market_recruiter_reads_review_only.sql
+\ir ../candidates/player_market_alerts_review_only.sql
 INSERT INTO public.profiles VALUES
  ('00000000-0000-4000-8000-000000000001','player',true,'normal','public','player','Player','PG',4),
  ('00000000-0000-4000-8000-000000000002','team_manager',true,'normal','public','manager','Manager',NULL,NULL),
@@ -42,14 +43,31 @@ BEGIN
  PERFORM hoopcheck_player_market.set_availability(30,ARRAY['Europe'],current_date);
  IF (SELECT count(*) FROM hoopcheck_player_market.discover('PG','Europe',24,0))<>1 THEN RAISE EXCEPTION 'Consent discovery missing'; END IF;
  IF (SELECT count(*) FROM hoopcheck_player_market.jobs('PG',24,0))<>1 THEN RAISE EXCEPTION 'Verified job missing'; END IF;
+ IF EXISTS(SELECT FROM hoopcheck_player_market.my_matching_alerts(24,0)) THEN RAISE EXCEPTION 'Alerts enabled by default'; END IF;
+ IF (SELECT enabled FROM hoopcheck_player_market.my_alert_preferences()) IS DISTINCT FROM false THEN RAISE EXCEPTION 'Default preference missing'; END IF;
+ PERFORM hoopcheck_player_market.set_alert_preferences(true,'SG','Fixture country');
+ IF EXISTS(SELECT FROM hoopcheck_player_market.my_matching_alerts(24,0)) THEN RAISE EXCEPTION 'Wrong-position alert'; END IF;
+ PERFORM hoopcheck_player_market.set_alert_preferences(true,'PG','Other country');
+ IF EXISTS(SELECT FROM hoopcheck_player_market.my_matching_alerts(24,0)) THEN RAISE EXCEPTION 'Wrong-country alert'; END IF;
+ PERFORM hoopcheck_player_market.set_alert_preferences(true,'PG','Fixture country');
+ IF (SELECT count(*) FROM hoopcheck_player_market.my_matching_alerts(24,0) WHERE match_reason='Position and country')<>1 THEN RAISE EXCEPTION 'Matching alert missing'; END IF;
+ IF NOT hoopcheck_player_market.dismiss_alert(job) OR NOT hoopcheck_player_market.dismiss_alert(job) THEN RAISE EXCEPTION 'Dismissal failed'; END IF;
+ IF EXISTS(SELECT FROM hoopcheck_player_market.my_matching_alerts(24,0)) OR (SELECT count(*) FROM hoopcheck_player_market.dismissed_alerts)<>1 THEN RAISE EXCEPTION 'Dismissal not idempotent'; END IF;
+ DELETE FROM hoopcheck_player_market.dismissed_alerts;
+ PERFORM hoopcheck_player_market.set_alert_preferences(false,'PG','Fixture country');
+ IF EXISTS(SELECT FROM hoopcheck_player_market.my_matching_alerts(24,0)) THEN RAISE EXCEPTION 'Opt-out failed'; END IF;
+ PERFORM hoopcheck_player_market.set_alert_preferences(true,'PG','Fixture country');
  BEGIN PERFORM hoopcheck_player_market.apply(job,false); RAISE EXCEPTION 'Consent bypass'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  application:=hoopcheck_player_market.apply(job,true);
+ IF EXISTS(SELECT FROM hoopcheck_player_market.my_matching_alerts(24,0)) THEN RAISE EXCEPTION 'Applied opportunity alert remained'; END IF;
  BEGIN PERFORM hoopcheck_player_market.apply(job,true); RAISE EXCEPTION 'Duplicate application accepted'; EXCEPTION WHEN unique_violation THEN NULL; END;
  PERFORM hoopcheck_player_market.save_job(job,true); PERFORM hoopcheck_player_market.save_job(job,true);
  IF (SELECT count(*) FROM hoopcheck_player_market.saved_opportunities)<>1 THEN RAISE EXCEPTION 'Saved job not idempotent'; END IF;
  PERFORM set_config('test.actor',b::text,true); PERFORM set_config('test.session','00000000-0000-4000-8000-000000000012',true);
  IF hoopcheck_player_market.withdraw(application) THEN RAISE EXCEPTION 'Cross-account withdrawal'; END IF;
  IF (SELECT count(*) FROM hoopcheck_player_market.recruiter_teams())<>1 THEN RAISE EXCEPTION 'Recruiter team projection missing'; END IF;
+ IF EXISTS(SELECT FROM hoopcheck_player_market.my_alert_preferences()) OR EXISTS(SELECT FROM hoopcheck_player_market.my_matching_alerts(24,0)) THEN RAISE EXCEPTION 'Cross-role alerts leaked'; END IF;
+ BEGIN PERFORM hoopcheck_player_market.set_alert_preferences(true,'PG',''); RAISE EXCEPTION 'Recruiter can set player alerts'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  IF (SELECT count(*) FROM hoopcheck_player_market.recruiter_jobs(24,0))<>1 THEN RAISE EXCEPTION 'Recruiter job projection missing'; END IF;
  IF (SELECT count(*) FROM hoopcheck_player_market.recruiter_applicants(job,24,0))<>1 THEN RAISE EXCEPTION 'Consenting applicant missing'; END IF;
  draft:=hoopcheck_player_market.draft_job('00000000-0000-4000-8000-000000000003','New fixture','PG','Fixture draft',now()+interval '20 days');
