@@ -103,7 +103,7 @@ export async function GET(request: Request) {
 
       // Record at most one snapshot per entity per day. The shared TS utility
       // remains the only place where the score formula is calculated.
-      if (singularId && calculated.score !== null) {
+      if (singularId && calculated.score !== null && (model === "v2-utc-month" || entityType !== "womens-team")) {
         let previousScore: number | null = null;
         if (model === "v2-utc-month") {
           previousScore = await recordMonthlyTrustScoreSnapshot(db, entityType, id, calculated.score, now);
@@ -125,7 +125,8 @@ export async function GET(request: Request) {
             }
           }
         }
-        if (previousScore !== null) {
+        // Women\u0027s scores have v2 history, but no supported Follow/notice target yet.
+        if (previousScore !== null && entityType !== "womens-team") {
           const { data: watchers } = await db.from("user_watchlists").select("user_id")
             .eq("target_type", entityType).eq("target_id", id).eq("follow", true)
             .eq("alert_trust_score", true).eq("muted", false);

@@ -1,7 +1,7 @@
 name: Review retention synthetic fixture
 on:
   pull_request:
-    branches: ["qa/hoopcheck-master-acceptance", "qa/retention-1-scope-guard"]
+    branches: ["qa/hoopcheck-master-acceptance", "qa/retention-1-scope-guard", "qa/build17-final-combined-review"]
     paths:
       - 'supabase/candidates/appstore_deletion_review_retention_review_only.sql'
       - 'supabase/tests/appstore_deletion_review_retention_fixture.sql'
@@ -12,6 +12,8 @@ on:
       - 'scripts/test-trust-score-monthly.mjs'
       - 'supabase/candidates/trust_score_monthly_review_only.sql'
       - 'supabase/tests/trust_score_monthly_fixture.sql'
+      - 'supabase/candidates/trust_score_watchlist_reconciliation_review_only.sql'
+      - 'supabase/tests/trust_score_watchlist_reconciliation_fixture.sql'
       - 'scripts/test-review-trust-verification.mjs'
       - 'app/api/trust-score/route.ts'
       - 'app/api/admin/reviews/[reviewId]/route.ts'
@@ -53,6 +55,14 @@ jobs:
           docker cp supabase/candidates/trust_score_monthly_review_only.sql "$FIXTURE_CONTAINER:/tmp/review-fixture/candidates/"
           docker cp supabase/tests/trust_score_monthly_fixture.sql "$FIXTURE_CONTAINER:/tmp/review-fixture/tests/"
           docker exec "$FIXTURE_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d hoopcheck_review_retention_fixture -f /tmp/review-fixture/tests/trust_score_monthly_fixture.sql
+      - name: Rehearse forward Trust Score watchlist reconciliation
+        env:
+          FIXTURE_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          docker cp supabase/candidates/trust_score_watchlist_reconciliation_review_only.sql "$FIXTURE_CONTAINER:/tmp/review-fixture/candidates/"
+          docker cp supabase/tests/trust_score_watchlist_reconciliation_fixture.sql "$FIXTURE_CONTAINER:/tmp/review-fixture/tests/"
+          docker exec "$FIXTURE_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d hoopcheck_review_retention_fixture -f /tmp/review-fixture/tests/trust_score_watchlist_reconciliation_fixture.sql
       - uses: actions/setup-node@v4
         with:
           node-version: 22
