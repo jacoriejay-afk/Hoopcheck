@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { Button } from "../src/primitives";
@@ -14,6 +14,7 @@ import { selectHomePreviewGames } from "../src/native/homeGamePreview";
 import { readFeedPage, type FeedPost } from "../src/native/feedClient";
 import { withHoopChatDeadline } from "../src/native/hoopChatLoad";
 import { HoopCheckLoading } from "./HoopCheckLoading";
+import { Skeleton } from "./Motion";
 import { Scoreboard } from "./Scoreboard";
 import { MyCourtActions } from "./MyCourtActions";
 import { EntityArtwork } from "./EntityArtwork";
@@ -101,6 +102,8 @@ export function HomeCourtside() {
     return () => { active = false; controller.abort(); clearTimeout(timeout); };
   }, [uid, role, scope, revision, gameAccess, feedAccess, fullGames]));
   const data=account&&snapshot?.scope===scope?snapshot:null;
+  const games = data?.games?.games;
+  const previewGames = useMemo(() => selectHomePreviewGames(games ?? [], clockMs), [games, clockMs]);
   if(loading)return <HoopCheckLoading compact label="Loading your court…" />;
   if(!account)return <View style={{gap:t.spacing.sm}}>
     <Text accessibilityRole="alert" style={{color:t.muted}}>{error||"Verify your account to personalize Home."}</Text>
@@ -108,7 +111,6 @@ export function HomeCourtside() {
   </View>;
   const tier=account.tier==="premium"?"PREMIUM":account.tier==="pro"?"PRO":"FREE";
   const followTeams=data?.teams??[];
-  const previewGames=selectHomePreviewGames(data?.games?.games??[], clockMs);
   return <View style={{gap:9,marginBottom:t.spacing.md}}>
     <View style={{borderBottomWidth:1,borderColor:t.border}}>
         <View style={{paddingVertical:8,gap:5}}>
@@ -137,8 +139,8 @@ export function HomeCourtside() {
     </View>
     <MyCourtActions key={`${uid}:${role}`} userId={uid!} role={role!} feedEnabled={feedAccess} />
     <ArenaHeading title="My Teams" cta="Find teams" onPress={()=>router.push("/teams")}/>
-    {!data?<HoopCheckLoading compact label="Loading your teams…" />:data.teams===null?<Text accessibilityRole="alert"
-      style={{color:t.muted}}>Your teams could not load.</Text>:followTeams.length===0?
+    {!data?<Skeleton compact rows={1} label="Loading your teams" />:data.teams===null?<Text accessibilityRole="alert"
+      style={{color:t.muted}}>Your teams could not load. Use Refresh courtside to try again.</Text>:followTeams.length===0?
       <Pressable accessibilityRole="link" onPress={()=>router.push("/teams")} style={{minHeight:55,
         borderRadius:16,backgroundColor:t.surface,borderWidth:1,borderColor:t.border,
         padding:12,justifyContent:"center"}}>

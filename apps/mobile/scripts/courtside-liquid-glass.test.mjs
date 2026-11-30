@@ -47,7 +47,7 @@ test("all five requested screens use the shared design language", () => {
   assert.match(home, /LinearGradient/);
   assert.match(groups, /CourtsideBanner/);
   assert.doesNotMatch(live, /CourtsideBanner/);
-  assert.match(live, /accessibilityRole="header"[^\n]*fontFamily: "HoopCheckDisplay"[^\n]*GAME CENTER/);
+  assert.doesNotMatch(live, /GAME CENTER/, "Use the shared Live Games header");
   assert.doesNotMatch(feed, /CourtsideBanner/, "Build 11 uses compact feed tabs instead of a hero");
   assert.match(feed, /GlassSurface/, "Feed tabs preserve shared glass UI");
   assert.match(banner, /HOOPCHECK/);

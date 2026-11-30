@@ -20,6 +20,7 @@ function load(name, state, overrides = {}) {
   const exports = {};
   const stubs = {
     './BrandLogo': { BrandLogo: () => null },
+    './AppOpening': { AppOpening: () => null },
     './HoopCheckLoading': { HoopCheckLoading: 'HoopCheckLoading' },
     'react-native': { Modal: 'Modal', Pressable: 'Pressable', Text: 'Text', View: 'View', Image: 'Image', ScrollView: 'ScrollView', Switch: 'Switch', useColorScheme: () => 'dark', AppState: { addEventListener: () => ({ remove() {} }) } },
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },

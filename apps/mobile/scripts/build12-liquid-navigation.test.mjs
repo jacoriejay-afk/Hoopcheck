@@ -16,7 +16,7 @@ test("native glass navigation is clear without opaque overlays, preserving card 
 
 test("bottom navigation uses a legible surface, regular iOS glass and reduced transparency fallback", () => {
   const tabs = read("../components/TabBar.tsx");
-  assert.match(tabs, /backgroundColor: theme\.surface/);
+  assert.match(tabs, /backgroundColor: nativeGlass \? "transparent" : translucent \? theme\.glassFill : theme\.surface/);
   assert.match(tabs, /glassEffectStyle="regular"/);
   assert.doesNotMatch(tabs, /colorScheme=/);
   assert.doesNotMatch(tabs, /LinearGradient/);
@@ -24,7 +24,7 @@ test("bottom navigation uses a legible surface, regular iOS glass and reduced tr
   assert.match(tabs, /const translucent = Platform\.OS === "ios" && !reduceTransparency/);
   assert.match(tabs, /position: "absolute" as const, left: 0, right: 0, bottom: 0/);
   assert.match(tabs, /marginBottom: Math\.max\(9, insets\.bottom\)/);
-  assert.match(tabs, /<View \{\.\.\.slide\.panHandlers\} accessibilityRole="tablist"/);
+  assert.match(tabs, /<GestureDetector gesture=\{slide\} touchAction="pan-y"><View accessibilityRole="tablist"/);
 });
 
 test("Home safe-area header uses transparent navigation chrome with low-opacity highlights", () => {

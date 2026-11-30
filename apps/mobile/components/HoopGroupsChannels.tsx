@@ -9,6 +9,7 @@ import { requireOnline, useNetwork } from "../src/native/network";
 import { useMfaSession } from "../src/native/mfa";
 import { useNativeAccount } from "../src/native/useNativeAccount";
 import { GroupModerationPanel } from "./GroupModerationPanel";
+import { Skeleton } from "./Motion";
 import { HoopCheckLoading } from "./HoopCheckLoading";
 import { randomUUID } from "expo-crypto";
 import { deleteItemAsync, getItemAsync, setItemAsync, WHEN_UNLOCKED_THIS_DEVICE_ONLY } from "expo-secure-store";
@@ -627,14 +628,11 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
   }
 
   return <View style={{gap:9}}>
-    <Text style={{color:theme.muted,fontSize:13,lineHeight:19}}>
-      Independent basketball communities, member-created groups and moderated discussion channels.
-    </Text>
-    {loading?<HoopCheckLoading label="Finding HoopGroups…" />:null}
+    {loading && !spaces.length ? <Skeleton compact rows={3} label="Finding HoopGroups" /> : null}
     {privateAccessEnabled&&!offline&&userId?<GroupAccessPanel key={userId+":"+(selected?.id||"")} uid={userId} space={selected?.id||null} channel={channel?.id||null} invitationHint={invitationHint} alertsEnabled={groupAlertsEnabled} onChanged={()=>setRevision(v=>v+1)}/>:null}
     {inviteUnavailable?<Text accessibilityRole="alert" style={{color:theme.muted}}>This invited community is unavailable or you do not have access. You can browse other groups below.</Text>:null}
     {error?<Text accessibilityRole="alert" style={{color:theme.accent}}>{error}</Text>:null}
-    {offline?<Text style={{color:theme.muted}}>Reconnect to see your groups.</Text>:null}
+    {offline?<Text accessibilityRole="alert" style={{color:theme.muted}}>Reconnect to see your groups.</Text>:null}
     {!userId&&!loading?<Text style={{color:theme.muted}}>Sign in to discover HoopGroups.</Text>:null}
     {Boolean(userId)&&!offline?<>
       <TextInput accessibilityLabel="Search HoopGroups" placeholder="Search group names and topics…" placeholderTextColor={theme.muted}
