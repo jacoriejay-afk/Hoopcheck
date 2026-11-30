@@ -1,0 +1,7 @@
+# Player Market baseline role reconciliation — review only
+
+Parent: `6c70a854a2a2df4e7b698b69e7dfc95b790aad9f`. Actual schema-only baseline SHA-256: `4748955e113344650c07bc8dd9f2a21818cd1d5bf35ee11c6192aa60ceb790d5`. The baseline profiles_account_type_check permits player, coach, manager, scout, agent, fan. It does not permit team_manager. Correct the private operations and server-fact policy to the stored manager role, and constrain the synthetic profiles fixture to the baseline role set. A display label or client alias must not itself grant access.
+
+**HOLD:** the actual baseline has no public.account_deletion_requests. The existing operations guard intentionally requires it; retain this guard. Do not create a fabricated table, remove deletion checks, expose this schema or grant API/client/service permissions. Before actual restored-schema acceptance, reconcile the approved account-deletion ledger and freeze/MFA dependencies, stage only reviewed prerequisites on an isolated restore, validate actual caller and role behavior, retention/export/deletion dispositions for the six new tables, and compare full rollback captures. The existing synthetic tests do not prove runtime authorization or activation. No production migration, rollout, paid builds or release authorization.
+
+The prior three database receipts bind to be4885fd7a207e77b53d6e3a373015cdea31a98a. All 91 original SQL candidates and 218 migration files remain unchanged from that tip at the parent. This change is confined to the new Player Market review-only delta and deployment holds.
