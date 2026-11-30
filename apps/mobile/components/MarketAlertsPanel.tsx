@@ -1,7 +1,7 @@
 import {ScrollView,Text,Switch} from "react-native";
 import {Button,GlassCard,Input} from "../src/primitives";
 import {useEntryTheme} from "../src/theme";
-import type {MarketTransport} from "../../../lib/player-market-client";
+import type {MarketTransport} from "../../../lib/player-market/player-market-client";
 import {useMarketAlerts} from "../src/native/useMarketAlerts";
 export function MarketAlertsPanel({transport}:{transport:MarketTransport}){
  const t=useEntryTheme(),a=useMarketAlerts(transport),p=a.preferences,label={color:t.foreground,fontSize:16};
