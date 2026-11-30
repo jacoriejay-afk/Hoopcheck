@@ -3,25 +3,27 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 
-test("native cold open is skippable, bounded and preserves the existing splash watchdog", () => {
-  const opening=read("../components/AppOpening.tsx");
-  const root=read("../app/_layout.tsx");
-  const motion=read("../src/motion/config.ts");
+test("native cold open decorates the existing startup gate without delaying readiness", () => {
+  const opening = read("../components/AppOpening.native.tsx");
+  const root = read("../app/_layout.tsx");
+  const lock = read("../components/AppLock.tsx");
   assert.match(opening, /hasPlayedColdOpen/);
-  assert.doesNotMatch(opening, /started\\.current/);
-  assert.match(opening, /\[interrupted, setInterrupted\]/);
-  assert.match(opening, /setInterrupted\(true\)/);
-  assert.match(opening, /finished \|\| interrupted/);
-  assert.match(opening, /Skip opening animation/);
-  assert.match(opening, /Platform\.OS === "web"/);
-  assert.match(opening, /useMotionSetting/);
-  assert.match(opening, /reduced \? 70 : 760/);
-  assert.match(opening, /setTimeout\(\(\) => setFinished\(true\), reduced \? 0 : 160/);
-  assert.match(root, /AppOpening/);
-  assert.match(root, /sessionReady && \(fontsLoaded \|\| Boolean\(fontError\)\)/);
+  assert.match(opening, /finished \|\| ready \|\| disabled \|\| reduced/);
+  assert.match(opening, /pointerEvents="none"/);
+  assert.match(opening, /accessibilityElementsHidden/);
+  assert.match(opening, /FadeOut/);
+  assert.match(opening, /clearTimeout\(deadline\)/);
+  assert.match(opening, /if \(next !== "active"\) setFinished\(true\)/);
+  assert.match(opening, /require\("\.\.\/assets\/launch-globe\.mp4"\)/);
+  assert.match(lock, /<AppOpening ready=\{!bootstrapping \|\| Boolean\(recoveryMessage\)\} disabled=\{!openingEligible\}/);
+  assert.match(root, /openingEligible=\{pathname === "\/" \|\| pathname === "\/dashboard"\}/);
+  assert.match(root, /onLayout=\{hideNativeSplash\}/);
+  assert.match(root, /setTimeout\(hideNativeSplash, motion\.splashDeadline\)/);
   assert.match(root, /createSessionBootstrap/);
   assert.match(root, /SplashScreen\.hideAsync/);
-  assert.match(motion, /splashDeadline: 1500/);
+  for (const map of ["../vercel.json", "../../../vercel.json"]) {
+    assert.equal(JSON.parse(read(map)).git.deploymentEnabled["feature/build17-launch-polish"], false);
+  }
 });
 
 test("login animation preserves Google OAuth, reset, destination and account-security flows", () => {

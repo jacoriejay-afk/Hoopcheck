@@ -100,6 +100,7 @@
       "qa/build17-watchlist-baseline-compatibility": false,
       "qa/build17-privacy-request-entry": false,
       "qa/build17-export-contract-guard": false,
+      "feature/build17-launch-polish": false,
       "qa/build17-operational-release-hold": false,
       "feature/player-market-1": false
     }

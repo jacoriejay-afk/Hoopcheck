@@ -18,7 +18,7 @@ test("compact V3 removes oversized editorial captions without dropping data feat
   assert.match(home, /get_public_follow_list/);
   assert.match(groups, /CourtsideBanner/);
   assert.doesNotMatch(live, /CourtsideBanner/);
-  assert.match(live, /accessibilityRole="header"[^\n]*fontFamily: "HoopCheckDisplay"[^\n]*GAME CENTER/);
+  assert.match(read("../app/_layout.tsx"), /name="fan-live" options=\{\{ title: "Live Games"/);
   assert.match(live, /<Scoreboard game=\{item\}/);
   assert.doesNotMatch(feed, /CourtsideBanner/, "Build 11 removes redundant HoopFeed hero");
   assert.match(feed, /GlassSurface/, "Compact feed still uses the shared glass navigation");
