@@ -92,6 +92,7 @@ function Requests({owner,initialType}:{owner:string;initialType:PrivacyRequestTy
       {(Object.keys(privacyRequestLabels) as PrivacyRequestType[]).map(key=><Pressable key={key} accessibilityRole="radio" accessibilityState={{checked:type===key,disabled:saving}} disabled={saving} onPress={()=>setType(key)} style={{padding:12,borderWidth:1,borderColor:type===key?t.accent:t.border,borderRadius:12}}><Text style={{color:type===key?t.accent:t.foreground}}>{privacyRequestLabels[key]}{type===key?" · Selected":""}</Text></Pressable>)}
       {type==="deletion"?<Text style={{color:t.muted}}>This submits a data-deletion request for review; it does not immediately delete your account.</Text>:null}
       <Input accessibilityLabel="Privacy request details" placeholder="Describe the information or action requested" multiline value={details} onChangeText={setDetails} maxLength={5000} editable={!saving} style={{minHeight:130,textAlignVertical:"top"}}/>
+      {type==="export"?<Text style={{color:t.muted}}>A submitted export request is not a completed export. Available pilot downloads contain selected records only; other records may require review.</Text>:null}
       <Text style={{color:t.muted}}>Never include passwords, verification codes or payment details.</Text>
       {feedback?<Reveal><Text accessibilityRole="alert" style={{color:t.foreground}}>{feedback}</Text></Reveal>:null}
       <Button disabled={offline||saving||uncertain} onPress={()=>void submit()}>{saving?"Submitting…":"Submit privacy request"}</Button>

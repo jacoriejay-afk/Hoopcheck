@@ -99,6 +99,9 @@ jobs:
       - name: Verify deletion request entry and fulfillment boundary
         run: node --test scripts/test-privacy-deletion-entry.mjs
 
+      - name: Verify shared privacy export response contract
+        run: node --test scripts/test-export-shared-contract.mjs
+
       - name: Verify isolated video Story cleanup fencing and absence
         run: node --test scripts/test-story-video-cleanup.mjs
 

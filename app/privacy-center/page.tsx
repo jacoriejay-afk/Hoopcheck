@@ -165,6 +165,7 @@ export default function PrivacyCenterPage() {
         </select>
 
         {type === "deletion" && <p role="note">You can submit a request for account deletion here for review. Submitting it does not immediately delete your account or cancel subscriptions. Account deletion fulfillment is not yet available through the automated workflow.</p>}
+        {type === "export" && <p role="note">Submit a request for a copy of your personal data. A submitted request is not a completed export. Any available pilot downloads contain selected records only; other records may require review.</p>}
         <p>Never include passwords, verification codes or payment details.</p>
         <label>Details</label>
         <textarea value={details} onChange={e=>setDetails(e.target.value)} minLength={10} maxLength={5000} aria-label="Privacy request details" placeholder="Tell us what information or action you are requesting." style={{width:"100%",minHeight:140,marginTop:8}} />

@@ -10,6 +10,7 @@ type Page={id:string;scope:"owned-records-v1";complete:false;row_count:number;ex
 export type ExportResult={kind:"job";value:ExportJob}|{kind:"page";value:Page};
 function object(x:unknown):x is Record<string,unknown>{return !!x&&typeof x==="object"&&!Array.isArray(x);}
 export function validateExportResponse(value:unknown,action:ExportAction,job:string,after:number,now=Date.now()):ExportResult{
+ if(!["request","status","cancel","download"].includes(action)||!uuid.test(job)||!Number.isSafeInteger(after)||after<0||(action!=="download"&&after!==0)||!Number.isFinite(now))throw Error("Invalid export response context.");
  if(!object(value)||typeof value.id!=="string"||!uuid.test(value.id)||(action!=="request"&&value.id!==job)||value.scope!=="owned-records-v1"||value.complete!==false||typeof value.row_count!=="number"||!Number.isSafeInteger(value.row_count)||value.row_count<0||value.row_count>1000000)throw Error("Export response unavailable.");
  const common={id:value.id,scope:"owned-records-v1" as const,complete:false as const,row_count:value.row_count};
  if(action!=="download"){
