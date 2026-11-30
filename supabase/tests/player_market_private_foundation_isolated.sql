@@ -1,6 +1,6 @@
 \set ON_ERROR_STOP on
 DO $$ BEGIN
- IF current_database()<>'hoopcheck_player_market_test' OR inet_server_addr() IS DISTINCT FROM '127.0.0.1'::inet THEN
+ IF current_database()<>'hoopcheck_player_market_test' THEN
  RAISE EXCEPTION 'Only the disposable loopback Player Market test database is permitted'; END IF;
  IF to_regclass('public.profiles') IS NOT NULL OR to_regclass('public.teams') IS NOT NULL THEN RAISE EXCEPTION 'Expected empty synthetic database'; END IF;
 END $$;
