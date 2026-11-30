@@ -12,9 +12,9 @@ const code = ts.transpileModule(readFileSync(new URL("../components/AppOpening.n
   compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
 }).outputText;
 
-function load(reduced = false) {
+function load(reduced = false, supportsIdle = true) {
   const exports = {};
-  const state = { playback: 0, frame: null, deadline: null, listener: null };
+  const state = { playback: 0, idle: null, frame: null, deadline: null, listener: null, status: null };
   const fade = { duration: () => fade, easing: () => fade, reduceMotion: () => fade };
   const stubs = {
     "react-native": {
@@ -28,7 +28,14 @@ function load(reduced = false) {
     },
     "expo-status-bar": { StatusBar: "StatusBar" },
     "expo-video": { VideoView: "VideoView", useVideoPlayer: (_, configure) => {
-      const player = { play: () => { state.playback++; } };
+      const player = {
+        play: () => { state.playback++; },
+        addListener: (event, callback) => {
+          assert.equal(event, "statusChange");
+          state.status = callback;
+          return { remove: () => { state.status = null; } };
+        },
+      };
       configure(player);
       assert.equal(player.muted, true);
       return player;
@@ -39,10 +46,11 @@ function load(reduced = false) {
     "../assets/launch-globe.webp": 1, "../assets/launch-globe.mp4": 2,
     "./BrandLockup": { BrandLockup: "BrandLockup" },
   };
-  new Function("require", "exports", "requestAnimationFrame", "cancelAnimationFrame", "setTimeout", "clearTimeout", code)(
+  new Function("require", "exports", "requestAnimationFrame", "cancelAnimationFrame", "setTimeout", "clearTimeout", "requestIdleCallback", "cancelIdleCallback", code)(
     id => stubs[id] ?? require(id), exports,
     callback => { state.frame = callback; }, () => { state.frame = null; },
     callback => { state.deadline = callback; }, () => { state.deadline = null; },
+    supportsIdle ? callback => { state.idle = callback; } : undefined, () => { state.idle = null; },
   );
   return { state, Opening: exports.AppOpening };
 }
@@ -56,10 +64,17 @@ test("readiness removes the visual immediately even before a video frame", async
     assert.equal(overlay.props.pointerEvents, "none");
     assert.equal(overlay.props.accessibilityElementsHidden, true);
     assert.equal(tree.root.findByType("Image").props.source, 1);
+    assert.equal(state.idle, null);
     assert.equal(state.playback, 0);
+    await act(async () => tree.root.findByType("Image").props.onLoadEnd());
+    const scheduled = state.idle;
+    assert.equal(typeof scheduled, "function");
     await act(async () => { tree.update(React.createElement(Opening, { ready: true })); });
     assert.equal(tree.toJSON(), null);
     assert.equal(state.playback, 0);
+    await act(async () => scheduled());
+    assert.equal(state.playback, 0);
+    assert.equal(state.idle, null);
     assert.equal(state.frame, null);
     assert.equal(state.deadline, null);
   } finally { await act(async () => tree.unmount()); }
@@ -72,15 +87,33 @@ test("background cancels a playing intro and motion reduction skips it", async (
     await act(async () => { tree = create(React.createElement(Opening, { ready: false })); });
     try {
       if (!reduced) {
-        await act(async () => state.frame());
+        await act(async () => tree.root.findByType("Image").props.onLoadEnd());
+        await act(async () => state.idle());
         assert.equal(state.playback, 1);
         assert.equal(tree.root.findByType("VideoView").props.nativeControls, false);
         await act(async () => state.listener("background"));
       }
       assert.equal(tree.toJSON(), null);
       assert.equal(state.listener, null);
+      assert.equal(state.status, null);
       assert.equal(state.deadline, null);
       assert.equal(state.playback, reduced ? 0 : 1);
     } finally { await act(async () => tree.unmount()); }
   }
+});
+
+test("frame fallback releases a failed video and keeps the existing poster", async () => {
+  const { state, Opening } = load(false, false);
+  let tree;
+  await act(async () => { tree = create(React.createElement(Opening, { ready: false })); });
+  try {
+    assert.equal(state.frame, null);
+    await act(async () => tree.root.findByType("Image").props.onLoadEnd());
+    await act(async () => state.frame());
+    assert.equal(state.playback, 1);
+    await act(async () => state.status({ status: "error" }));
+    assert.equal(state.status, null);
+    assert.equal(tree.root.findAllByType("VideoView").length, 0);
+    assert.equal(tree.root.findByType("Image").props.source, 1);
+  } finally { await act(async () => tree.unmount()); }
 });

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { AppState, Image, StyleSheet, View, useWindowDimensions } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { VideoView, useVideoPlayer } from "expo-video";
@@ -13,13 +13,20 @@ const color = "#040404";
 const openingExit = FadeOut.duration(motion.fade).easing(motion.easeOut).reduceMotion(ReduceMotion.System);
 let hasPlayedColdOpen = false;
 
-function GlobeVideo() {
+function GlobeVideo({ onFailure }: { onFailure: () => void }) {
   const player = useVideoPlayer(clip, video => {
     video.muted = true;
     video.audioMixingMode = "mixWithOthers";
     video.play();
   });
   const [frame, setFrame] = useState(false);
+  useEffect(() => {
+    const status = player.addListener("statusChange", event => {
+      if (event.status === "error") onFailure();
+    });
+    if (player.status === "error") onFailure();
+    return () => status.remove();
+  }, [player, onFailure]);
   return <VideoView
     player={player}
     nativeControls={false}
@@ -32,9 +39,7 @@ function GlobeVideo() {
 
 export function AppOpening({ ready, disabled = false }: { ready: boolean; disabled?: boolean }) {
   const reduced = useMotionSetting();
-  const { width, height } = useWindowDimensions();
   const [finished, setFinished] = useState(() => hasPlayedColdOpen || ready);
-  const [decode, setDecode] = useState(false);
 
   useEffect(() => {
     hasPlayedColdOpen = true;
@@ -47,20 +52,42 @@ export function AppOpening({ ready, disabled = false }: { ready: boolean; disabl
       setFinished(true);
       return;
     }
-    // Give the poster and navigation their first layout before allocating a decoder.
-    const frame = requestAnimationFrame(() => setDecode(true));
     const deadline = setTimeout(() => setFinished(true), 3000);
     const state = AppState.addEventListener("change", next => {
       if (next !== "active") setFinished(true);
     });
     return () => {
-      cancelAnimationFrame(frame);
       clearTimeout(deadline);
       state.remove();
     };
   }, [disabled, finished, ready, reduced]);
 
   if (finished || ready || disabled || reduced) return null;
+  return <OpeningArtwork />;
+}
+
+function OpeningArtwork() {
+  const { width, height } = useWindowDimensions();
+  const [posterSettled, setPosterSettled] = useState(false);
+  const [decode, setDecode] = useState(false);
+  const handleVideoFailure = useCallback(() => setDecode(false), []);
+
+  useEffect(() => {
+    if (!posterSettled) return;
+    // Keep poster decode and the first navigation commit ahead of the optional player.
+    let active = true;
+    const start = () => {
+      if (active && AppState.currentState !== "inactive" && AppState.currentState !== "background") setDecode(true);
+    };
+    const hasIdleCallback = typeof requestIdleCallback === "function";
+    const handle = hasIdleCallback ? requestIdleCallback(start, { timeout: 200 }) : requestAnimationFrame(start);
+    return () => {
+      active = false;
+      if (hasIdleCallback) cancelIdleCallback(handle);
+      else cancelAnimationFrame(handle);
+    };
+  }, [posterSettled]);
+
   const size = Math.min(width, height * 0.68, 460);
   return <Animated.View
     testID="brand-cold-open"
@@ -73,8 +100,9 @@ export function AppOpening({ ready, disabled = false }: { ready: boolean; disabl
   >
     <StatusBar style="light" />
     <View style={{ width: size, height: size, marginBottom: -size * 0.025 }}>
-      <Image source={poster} style={[StyleSheet.absoluteFill, { width: size, height: size }]} />
-      {decode ? <GlobeVideo /> : null}
+      <Image source={poster} resizeMethod="resize" onLoadEnd={() => setPosterSettled(true)}
+        style={[StyleSheet.absoluteFill, { width: size, height: size }]} />
+      {decode ? <GlobeVideo onFailure={handleVideoFailure} /> : null}
     </View>
     <BrandLockup size={Math.min(49, width / 7)} ink="#FFFFFF" />
   </Animated.View>;

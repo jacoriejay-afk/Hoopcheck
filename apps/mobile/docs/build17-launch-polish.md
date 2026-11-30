@@ -1,6 +1,6 @@
 # Build 17 launch polish review
 
-Baseline `ea197b11e275ba01350f14aee916e43c40d494e0` is the frozen head of [PR #1236](https://github.com/jacoriejay-afk/Hoopcheck/pull/1236). The polish PR targets that branch for review. The branch-specific entries in both Vercel deployment maps disable automatic deployment.
+Baseline `ea197b11e275ba01350f14aee916e43c40d494e0` was the head at checkout of [PR #1236](https://github.com/jacoriejay-afk/Hoopcheck/pull/1236). The polish PR targets that branch for review. The branch-specific entries in both Vercel deployment maps disable automatic deployment.
 
 ## Opening and app behavior
 
@@ -56,6 +56,12 @@ The screen captures are from browser fixtures. The globe image is the bundled po
 | Search | [Light](build17-launch-polish/search.png) |
 | Live Games | [Dark](build17-launch-polish/live-games.png) |
 | Account and profile | [Dark](build17-launch-polish/account.png) |
+
+## Follow-up to PR #1241
+
+The existing build used the updated base workflow with the older PR head, which lacked the Player Market SQL fixtures. Synchronizing the PR with the integrated Player Market base restores both fixtures. The PR comparison contains no SQL or workflow changes. [Passing Player Market integration CI](https://github.com/jacoriejay-afk/Hoopcheck/actions/runs/46396170165/job/141770610573)
+
+Native startup now schedules the decoder in idle time after the poster finishes loading. A short restore skips decoder creation entirely. Playback errors release the player and leave the poster available. The original browser comparison above predates this native-only lifecycle change.
 
 ## Physical-device acceptance pending
 
