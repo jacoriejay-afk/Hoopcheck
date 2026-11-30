@@ -2,7 +2,7 @@ import {ScrollView,Text,Switch} from "react-native";
 import {Button,GlassCard,Input} from "../src/primitives";
 import {useEntryTheme} from "../src/theme";
 import type {MarketTransport} from "../../../lib/player-market-client";
-import {useMarketAlerts} from "../../../lib/use-market-alerts";
+import {useMarketAlerts} from "../src/native/useMarketAlerts";
 export function MarketAlertsPanel({transport}:{transport:MarketTransport}){
  const t=useEntryTheme(),a=useMarketAlerts(transport),p=a.preferences,label={color:t.foreground,fontSize:16};
  return <ScrollView contentContainerStyle={{padding:16,gap:12}}><Text accessibilityRole="header" style={{...label,fontSize:24}}>Job alerts</Text><Text style={{color:t.muted}}>Private matching alerts. Off by default; no push delivery.</Text>
