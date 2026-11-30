@@ -100,31 +100,31 @@ BEGIN
  INSERT INTO hoopcheck_player_market.saved_opportunities(user_id,opportunity_id) VALUES(a,p_job) ON CONFLICT DO NOTHING;
 END $$;
 CREATE FUNCTION hoopcheck_player_market.recruiter_for(p_team uuid)
-RETURNS boolean LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $
+RETURNS boolean LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $$
  SELECT EXISTS(SELECT 1 FROM hoopcheck_player_market.recruiter_authorizations a
  JOIN public.teams t ON t.id=a.team_id WHERE a.recruiter_id=hoopcheck_player_market.actor()
  AND a.team_id=p_team AND a.expires_at>now() AND t.active IS TRUE
  AND hoopcheck_player_market.eligible(a.recruiter_id,ARRAY['coach','agent','scout','team_manager']))
-$;
+$$;
 CREATE FUNCTION hoopcheck_player_market.draft_job(p_team uuid,p_title text,p_position text,p_description text,p_deadline timestamptz)
-RETURNS uuid LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $
+RETURNS uuid LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
 DECLARE a uuid:=hoopcheck_player_market.actor(); result uuid;
 BEGIN
  IF NOT hoopcheck_player_market.recruiter_for(p_team) THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
  INSERT INTO hoopcheck_player_market.opportunities(recruiter_id,team_id,title,position,description,deadline)
  VALUES(a,p_team,p_title,p_position,p_description,p_deadline) RETURNING id INTO result;
  RETURN result;
-END $;
+END $$;
 CREATE FUNCTION hoopcheck_player_market.close_job(p_job uuid,p_filled boolean)
-RETURNS boolean LANGUAGE sql VOLATILE SECURITY INVOKER SET search_path='' AS $
+RETURNS boolean LANGUAGE sql VOLATILE SECURITY INVOKER SET search_path='' AS $$
  WITH changed AS (UPDATE hoopcheck_player_market.opportunities j SET status=CASE WHEN p_filled THEN 'filled' ELSE 'closed' END
  WHERE j.id=p_job AND j.recruiter_id=hoopcheck_player_market.actor() AND p_filled IS NOT NULL
  AND j.status IN ('draft','active') AND (NOT p_filled OR j.status='active')
  AND hoopcheck_player_market.recruiter_for(j.team_id) RETURNING id)
  SELECT EXISTS(SELECT FROM changed)
-$;
+$$;
 CREATE FUNCTION hoopcheck_player_market.recruiter_transition(p_application uuid,p_status text)
-RETURNS boolean LANGUAGE sql VOLATILE SECURITY INVOKER SET search_path='' AS $
+RETURNS boolean LANGUAGE sql VOLATILE SECURITY INVOKER SET search_path='' AS $$
  WITH changed AS (UPDATE hoopcheck_player_market.applications x SET status=p_status
  FROM hoopcheck_player_market.opportunities j WHERE x.id=p_application AND j.id=x.opportunity_id
  AND j.recruiter_id=hoopcheck_player_market.actor() AND hoopcheck_player_market.recruiter_for(j.team_id)
@@ -136,9 +136,9 @@ RETURNS boolean LANGUAGE sql VOLATILE SECURITY INVOKER SET search_path='' AS $
  AND (p_status='closed' OR hoopcheck_player_market.job_visible(j.id,j.recruiter_id))
  RETURNING x.id)
  SELECT EXISTS(SELECT FROM changed)
-$;
+$$;
 CREATE FUNCTION hoopcheck_player_market.save_player(p_player uuid,p_save boolean)
-RETURNS void LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $
+RETURNS void LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
 DECLARE a uuid:=hoopcheck_player_market.actor();
 BEGIN
  IF NOT hoopcheck_player_market.eligible(a,ARRAY['coach','agent','scout','team_manager']) OR p_save IS NULL THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
@@ -147,13 +147,13 @@ BEGIN
  WHERE x.player_id=p_player AND x.expires_at>now() AND p.profile_visibility='public' AND hoopcheck_player_market.eligible(p.id,ARRAY['player'])
  AND hoopcheck_player_market.unblocked(a,p.id)) THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
  INSERT INTO hoopcheck_player_market.saved_players(user_id,player_id) VALUES(a,p_player) ON CONFLICT DO NOTHING;
-END $;
+END $$;
 CREATE FUNCTION hoopcheck_player_market.my_applications()
 RETURNS TABLE(id uuid,opportunity_id uuid,status text,submitted_at timestamptz)
-LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $
+LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $$
  SELECT x.id,x.opportunity_id,x.status,x.submitted_at FROM hoopcheck_player_market.applications x
  WHERE x.player_id=hoopcheck_player_market.actor() ORDER BY x.submitted_at DESC,x.id LIMIT 100
-$;
+$$;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA hoopcheck_player_market FROM PUBLIC,anon,authenticated,service_role;
 -- Still no grants, API wrapper or activation. Actual authorization, session schema,
 -- transaction locking, deletion/export and moderator publication must be reviewed.
