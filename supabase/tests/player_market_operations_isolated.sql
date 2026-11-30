@@ -1,0 +1,74 @@
+\set ON_ERROR_STOP on
+DO $$ BEGIN IF current_database()<>'hoopcheck_player_market_test' OR to_regclass('public.profiles') IS NOT NULL OR to_regnamespace('auth') IS NOT NULL THEN RAISE EXCEPTION 'Expected empty disposable Player Market database'; END IF; END $$;
+BEGIN;
+DO $$ BEGIN
+ IF NOT EXISTS(SELECT FROM pg_roles WHERE rolname='anon') THEN CREATE ROLE anon NOLOGIN; END IF;
+ IF NOT EXISTS(SELECT FROM pg_roles WHERE rolname='authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
+ IF NOT EXISTS(SELECT FROM pg_roles WHERE rolname='service_role') THEN CREATE ROLE service_role NOLOGIN; END IF;
+END $$;
+CREATE SCHEMA auth;
+CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('test.actor',true),'')::uuid $$;
+CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT jsonb_build_object('session_id',current_setting('test.session',true)) $$;
+CREATE TABLE auth.sessions(id uuid PRIMARY KEY,user_id uuid NOT NULL,not_after timestamptz);
+CREATE TABLE public.profiles(id uuid PRIMARY KEY,account_type text,is_adult boolean,moderation_status text,profile_visibility text,username text,display_name text,position text,years_pro integer);
+CREATE TABLE public.teams(id uuid PRIMARY KEY,active boolean,name text,country text);
+CREATE TABLE public.user_blocks(blocker_id uuid,blocked_id uuid);
+CREATE TABLE public.account_deletion_requests(user_id uuid,status text);
+\ir ../candidates/player_market_private_foundation.sql
+\ir ../candidates/player_market_operations_review_only.sql
+INSERT INTO public.profiles VALUES
+ ('00000000-0000-4000-8000-000000000001','player',true,'normal','public','player','Player','PG',4),
+ ('00000000-0000-4000-8000-000000000002','team_manager',true,'normal','public','manager','Manager',NULL,NULL),
+ ('00000000-0000-4000-8000-000000000005','fan',true,'normal','public','fan','Fan',NULL,NULL);
+INSERT INTO auth.sessions VALUES
+ ('00000000-0000-4000-8000-000000000011','00000000-0000-4000-8000-000000000001',NULL),
+ ('00000000-0000-4000-8000-000000000012','00000000-0000-4000-8000-000000000002',NULL),
+ ('00000000-0000-4000-8000-000000000015','00000000-0000-4000-8000-000000000005',NULL);
+INSERT INTO public.teams VALUES ('00000000-0000-4000-8000-000000000003',true,'Fixture team','Fixture country');
+INSERT INTO hoopcheck_player_market.recruiter_authorizations(recruiter_id,team_id,expires_at) VALUES ('00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000003',now()+interval '30 days');
+INSERT INTO hoopcheck_player_market.opportunities(id,recruiter_id,team_id,title,position,description,deadline,status,vacancy_verified_at,moderation_approved_at) VALUES ('00000000-0000-4000-8000-000000000004','00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000003','Fixture opening','PG','Fixture only',now()+interval '10 days','active',now(),now());
+DO $$
+DECLARE a uuid:='00000000-0000-4000-8000-000000000001'; b uuid:='00000000-0000-4000-8000-000000000002'; job uuid:='00000000-0000-4000-8000-000000000004'; application uuid; draft uuid; r text; f record;
+BEGIN
+ FOREACH r IN ARRAY ARRAY['anon','authenticated','service_role'] LOOP
+ FOR f IN SELECT p.oid FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='hoopcheck_player_market' LOOP
+ IF has_function_privilege(r,f.oid,'EXECUTE') THEN RAISE EXCEPTION 'Function privilege leaked'; END IF;
+ END LOOP; END LOOP;
+ PERFORM set_config('test.actor',a::text,true); PERFORM set_config('test.session','00000000-0000-4000-8000-000000000012',true);
+ IF hoopcheck_player_market.actor() IS NOT NULL THEN RAISE EXCEPTION 'Mismatched session accepted'; END IF;
+ PERFORM set_config('test.session','00000000-0000-4000-8000-000000000011',true);
+ IF hoopcheck_player_market.actor() IS DISTINCT FROM a THEN RAISE EXCEPTION 'Valid actor rejected'; END IF;
+ PERFORM hoopcheck_player_market.set_availability(30,ARRAY['Europe'],current_date);
+ IF (SELECT count(*) FROM hoopcheck_player_market.discover('PG','Europe',24,0))<>1 THEN RAISE EXCEPTION 'Consent discovery missing'; END IF;
+ IF (SELECT count(*) FROM hoopcheck_player_market.jobs('PG',24,0))<>1 THEN RAISE EXCEPTION 'Verified job missing'; END IF;
+ BEGIN PERFORM hoopcheck_player_market.apply(job,false); RAISE EXCEPTION 'Consent bypass'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ application:=hoopcheck_player_market.apply(job,true);
+ BEGIN PERFORM hoopcheck_player_market.apply(job,true); RAISE EXCEPTION 'Duplicate application accepted'; EXCEPTION WHEN unique_violation THEN NULL; END;
+ PERFORM hoopcheck_player_market.save_job(job,true); PERFORM hoopcheck_player_market.save_job(job,true);
+ IF (SELECT count(*) FROM hoopcheck_player_market.saved_opportunities)<>1 THEN RAISE EXCEPTION 'Saved job not idempotent'; END IF;
+ PERFORM set_config('test.actor',b::text,true); PERFORM set_config('test.session','00000000-0000-4000-8000-000000000012',true);
+ IF hoopcheck_player_market.withdraw(application) THEN RAISE EXCEPTION 'Cross-account withdrawal'; END IF;
+ draft:=hoopcheck_player_market.draft_job('00000000-0000-4000-8000-000000000003','New fixture','PG','Fixture draft',now()+interval '20 days');
+ IF EXISTS(SELECT FROM hoopcheck_player_market.jobs(NULL,24,0) WHERE id=draft) THEN RAISE EXCEPTION 'Draft visible'; END IF;
+ IF NOT hoopcheck_player_market.close_job(draft,false) THEN RAISE EXCEPTION 'Draft closure failed'; END IF;
+ IF NOT hoopcheck_player_market.recruiter_transition(application,'shortlisted') THEN RAISE EXCEPTION 'Shortlist failed'; END IF;
+ IF hoopcheck_player_market.recruiter_transition(application,'viewed') THEN RAISE EXCEPTION 'Backward transition accepted'; END IF;
+ PERFORM hoopcheck_player_market.save_player(a,true); PERFORM hoopcheck_player_market.save_player(a,true);
+ IF (SELECT count(*) FROM hoopcheck_player_market.saved_players)<>1 THEN RAISE EXCEPTION 'Player watchlist duplicate'; END IF;
+ PERFORM hoopcheck_player_market.save_player(a,false);
+ INSERT INTO public.user_blocks VALUES(a,b);
+ IF EXISTS(SELECT FROM hoopcheck_player_market.discover(NULL,NULL,24,0)) THEN RAISE EXCEPTION 'Blocked discovery leaked'; END IF;
+ PERFORM set_config('test.actor',a::text,true); PERFORM set_config('test.session','00000000-0000-4000-8000-000000000011',true);
+ IF EXISTS(SELECT FROM hoopcheck_player_market.jobs(NULL,24,0)) THEN RAISE EXCEPTION 'Blocked job leaked'; END IF;
+ IF (SELECT count(*) FROM hoopcheck_player_market.my_applications() WHERE id=application AND status='shortlisted')<>1 THEN RAISE EXCEPTION 'Owner shortlist missing'; END IF;
+ IF NOT hoopcheck_player_market.withdraw(application) THEN RAISE EXCEPTION 'Owner withdrawal failed'; END IF;
+ PERFORM hoopcheck_player_market.set_availability(0,NULL,NULL);
+ IF EXISTS(SELECT FROM hoopcheck_player_market.availability) THEN RAISE EXCEPTION 'Opt-out failed'; END IF;
+ INSERT INTO public.account_deletion_requests VALUES(a,'pending');
+ IF hoopcheck_player_market.actor() IS NOT NULL THEN RAISE EXCEPTION 'Deletion-pending actor allowed'; END IF;
+ PERFORM set_config('test.actor','00000000-0000-4000-8000-000000000005',true); PERFORM set_config('test.session','00000000-0000-4000-8000-000000000015',true);
+ IF hoopcheck_player_market.actor() IS NOT NULL THEN RAISE EXCEPTION 'Fan allowed'; END IF;
+END $$;
+ROLLBACK;
+DO $$ BEGIN IF to_regnamespace('hoopcheck_player_market') IS NOT NULL OR to_regnamespace('auth') IS NOT NULL THEN RAISE EXCEPTION 'Operation rollback failed'; END IF; END $$;
+\echo PASS: review-only Player Market operation fixture
