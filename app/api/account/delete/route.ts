@@ -19,6 +19,6 @@ export async function POST() {
         "Account deletion is temporarily unavailable while the 30-day protected deletion process is being prepared. Your account and subscriptions have not been changed. Please try again later or contact HoopCheck support.",
       code: "ACCOUNT_DELETION_LIFECYCLE_NOT_READY",
     },
-    { status: 409 }
+    { status: 409, headers: { "Cache-Control": "private, no-store, max-age=0", "X-Content-Type-Options": "nosniff" } }
   );
 }

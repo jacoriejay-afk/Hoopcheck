@@ -36,6 +36,17 @@ jobs:
       STRIPE_PREMIUM_PRICE_ID: price_ci_premium
       NEXT_PUBLIC_SITE_URL: https://hoopcheck.online
       HOOPCHECK_THEME_TEST_MODE: "true"
+      # Isolated smoke proves held routes stay disabled; never inherit activation.
+      ACCOUNT_DELETION_WORKFLOW_ENABLED: "false"
+      ACCOUNT_DELETION_WORKER_ENABLED: "false"
+      ACCOUNT_EXPORT_FULFILLMENT_ENABLED: "false"
+      ACCOUNT_EXPORT_WORKER_ENABLED: "false"
+      ACCOUNT_EXPORT_MEDIA_ENABLED: "false"
+      ACCOUNT_EXPORT_MEDIA_RANGE_ENABLED: "false"
+      PRIVACY_HISTORY_EXPORT_ENABLED: "false"
+      ACCOUNT_SNAPSHOT_EXPORT_ENABLED: "false"
+      HOOPCHECK_TRUST_SCORE_HISTORY_ACCEPTED: "false"
+      HOOPCHECK_TRUST_SCORE_MONTHLY_ENABLED: "false"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -48,8 +59,62 @@ jobs:
           node-version: 20
           cache: npm
 
+      - name: Verify migration evidence against checked-out SQL bytes (Steps 1–2 QA reconciliation)
+        if: github.event_name == 'pull_request' && (github.event.pull_request.number == 1198 || ((github.event.pull_request.head.ref == 'qa/steps-1-2-integration-reconciliation' || (github.event.pull_request.head.ref == 'qa/launch-critical-integration' || (github.event.pull_request.head.ref == 'qa/launch-critical-directory-integration' || (github.event.pull_request.head.ref == 'qa/launch-critical-billing-integration' || github.event.pull_request.head.ref == 'qa/build17-final-combined-review')))) && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'qa/hoopcheck-master-acceptance'))
+        run: node scripts/verify-migration-history-evidence.mjs
+
+      - name: Setup Python for PostgreSQL 17 parser (Steps 1–2 QA reconciliation)
+        if: github.event_name == 'pull_request' && (github.event.pull_request.number == 1198 || ((github.event.pull_request.head.ref == 'qa/steps-1-2-integration-reconciliation' || (github.event.pull_request.head.ref == 'qa/launch-critical-integration' || (github.event.pull_request.head.ref == 'qa/launch-critical-directory-integration' || (github.event.pull_request.head.ref == 'qa/launch-critical-billing-integration' || github.event.pull_request.head.ref == 'qa/build17-final-combined-review')))) && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'qa/hoopcheck-master-acceptance'))
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+
+      - name: Verify PostgreSQL 17 parser synthetic fixtures (Steps 1–2 QA reconciliation)
+        if: github.event_name == 'pull_request' && (github.event.pull_request.number == 1198 || ((github.event.pull_request.head.ref == 'qa/steps-1-2-integration-reconciliation' || (github.event.pull_request.head.ref == 'qa/launch-critical-integration' || (github.event.pull_request.head.ref == 'qa/launch-critical-directory-integration' || (github.event.pull_request.head.ref == 'qa/launch-critical-billing-integration' || github.event.pull_request.head.ref == 'qa/build17-final-combined-review')))) && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'qa/hoopcheck-master-acceptance'))
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m venv "$RUNNER_TEMP/hoopcheck-pg17-parser"
+          "$RUNNER_TEMP/hoopcheck-pg17-parser/bin/python" -m pip --isolated install --disable-pip-version-check --no-deps --only-binary=:all: --require-hashes --index-url https://pypi.org/simple -r scripts/requirements-migration-parser-ci.txt
+          "$RUNNER_TEMP/hoopcheck-pg17-parser/bin/python" -I scripts/compare-migration-history-pg17.py --self-test
+
+      - name: Verify Step 4 offline release evidence and local probe fixtures
+        run: |
+          node scripts/step4-release-evidence.mjs --self-test
+          node scripts/step4-local-smoke.mjs --self-test
+          node scripts/step4b-local-burst.mjs --self-test
+          node scripts/step4-migration-forward-guard.mjs --self-test
+          node scripts/test-step4-migration-forward-guard-cli.mjs
+          node scripts/step2-deletion-retention-preflight.mjs docs/appstore-deletion-schema-inventory.json --self-test
+          node --test scripts/test-retention-candidate-scope.mjs scripts/test-retention-review-bundle.mjs
+          review_tmp="$(mktemp -d)"
+          trap 'rm -rf "$review_tmp"' EXIT
+          candidate="$(git rev-parse HEAD)"
+          node scripts/retention-review-bundle.mjs "$candidate" --template > "$review_tmp/bundle.json"
+          rc=0
+          node scripts/retention-review-bundle.mjs "$candidate" "$review_tmp/bundle.json" > "$review_tmp/result.json" || rc=$?
+          test "$rc" = 1
+          node --input-type=module -e 'import assert from "node:assert/strict"; import {readFileSync} from "node:fs"; const [a,b]=process.argv.slice(1).map(p=>JSON.parse(readFileSync(p,"utf8"))); assert.equal(b.candidateCommit,a.candidateCommit); assert.equal(b.baseline.unresolved.length,a.baseline.decisions.length); assert.equal(b.supplemental.unresolved.length,a.supplement.sqlReviews.length+a.supplement.providerReviews.length+6); assert.equal(b.structurallyComplete,false); assert.equal(b.independentApprovalsVerified,false); assert.equal(b.deletionAuthorized,false); assert.equal(b.workerActivationAuthorized,false);' "$review_tmp/bundle.json" "$review_tmp/result.json"
+
+      - name: Rehearse synthetic backup restore on disposable PostgreSQL
+        env:
+          STEP4_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash scripts/step4-restore-fixture.sh
+
       - name: Install dependencies
         run: npm ci
+
+      - name: Verify baseline watchlist compatibility and history hold
+        run: node --test scripts/test-watchlist-baseline.mjs
+
+      - name: Verify deletion request entry and fulfillment boundary
+        run: node --test scripts/test-privacy-deletion-entry.mjs
+
+      - name: Verify shared privacy export response contract
+        run: node --test scripts/test-export-shared-contract.mjs
+
+      - name: Verify isolated video Story cleanup fencing and absence
+        run: node --test scripts/test-story-video-cleanup.mjs
 
       - name: Verify Build 9 signed HTTP guard offline (no network or tokens)
         run: node scripts/build9-signed-http-acceptance.mjs --self-test
@@ -67,6 +132,18 @@ jobs:
           set -o pipefail
           createdb -h 127.0.0.1 -U postgres hoopcheck_build8_owner_test
           node scripts/check-build8-owner-profile.mjs | psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hoopcheck_build8_owner_test
+
+      - name: Verify caller-bound HoopChat destinations in disposable PostgreSQL
+        env:
+          PGPASSWORD: postgres
+        run: |
+          createdb -h 127.0.0.1 -U postgres hoopcheck_chat_destination_test
+          psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hoopcheck_chat_destination_test \
+            -f supabase/tests/hoopchat_destination_fixture.sql \
+            -f supabase/candidates/hoopchat_destination_review_only.sql \
+            -f supabase/tests/hoopchat_destination_assertions.sql
+          dropdb -h 127.0.0.1 -U postgres hoopcheck_chat_destination_test
+          psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d postgres -c "DROP ROLE anon, authenticated"
 
       - name: Verify staged HoopChat contact-request UPDATE privileges
         run: node scripts/check-hoopchat-contact-privileges.mjs
@@ -203,6 +280,9 @@ jobs:
       - name: Verify native bootstrap authorization
         run: node --test scripts/test-mobile-bootstrap.mjs scripts/test-mobile-workspaces.mjs
 
+      - name: Verify owner-scoped privacy history export offline
+        run: node --test scripts/test-privacy-history-export.mjs scripts/test-account-snapshot-export.mjs
+
       - name: Rehearse guarded legacy player privacy functions with synthetic PostgreSQL roles
         env:
           PGPASSWORD: postgres
@@ -242,6 +322,9 @@ jobs:
       - name: Verify public business inquiry security invariants
         run: node --test scripts/check-public-business-inquiries.mjs
 
+      - name: Verify evidence file signature and download safety
+        run: node --test scripts/test-evidence-file.mjs
+
       - name: Verify all HoopFeed photos are moderated before upload
         run: node --test scripts/check-hoopfeed-moderation.mjs
 
@@ -250,6 +333,34 @@ jobs:
 
       - name: Verify HOOPDATA ingestion and freshness contracts
         run: node --test scripts/test-hoopdata-ingestion.mjs scripts/test-hoopdata-balldontlie.mjs
+
+      - name: Rehearse combined league corrections and rollback in disposable PostgreSQL
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          createdb -h 127.0.0.1 -U postgres hoopcheck_league_data_test
+          psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hoopcheck_league_data_test -f supabase/tests/league_data_1_combined_isolated.sql
+          test "$(psql -h 127.0.0.1 -U postgres -d hoopcheck_league_data_test -Atc "select count(*) from pg_tables where schemaname='public'")" = 0
+          if psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hoopcheck_rls_test -f supabase/tests/league_data_1_combined_isolated.sql > /tmp/league-data-wrong-target.log 2>&1; then
+            echo "Wrong-target league correction guard failed"
+            exit 1
+          fi
+          grep -Fq 'Only the disposable league-data test database is permitted' /tmp/league-data-wrong-target.log
+
+      - name: Rehearse private Player Market foundation in synthetic PostgreSQL
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          createdb -h 127.0.0.1 -U postgres hoopcheck_player_market_test
+          psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hoopcheck_player_market_test -f supabase/tests/player_market_private_foundation_isolated.sql
+          if psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hoopcheck_rls_test -f supabase/tests/player_market_private_foundation_isolated.sql > /tmp/player-market-wrong-target.log 2>&1; then
+            echo "Wrong-target Player Market guard failed"
+            exit 1
+          fi
+          grep -Fq 'Only the disposable loopback Player Market test database is permitted' /tmp/player-market-wrong-target.log
+          psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hoopcheck_player_market_test -f supabase/tests/player_market_operations_isolated.sql
 
       - name: Rehearse HOOPDATA provider quotas in isolated PostgreSQL
         env:
@@ -286,11 +397,20 @@ jobs:
           npm run start -- --hostname 127.0.0.1 > /tmp/hoopcheck-next.log 2>&1 &
           echo $! > /tmp/hoopcheck-next.pid
 
+      - name: Verify core public routes on loopback only
+        run: node scripts/step4-local-smoke.mjs --local
+
+      - name: Verify bounded anonymous public route burst on loopback
+        run: node scripts/step4b-local-burst.mjs --local
+
       - name: Verify men’s and women’s team discovery
         run: node scripts/check-team-discovery-browser.mjs
 
       - name: Verify November audit UI regression contracts
         run: node scripts/check-audit-ui-contracts.mjs
+
+      - name: Verify web HoopFeed publication recovery
+        run: node scripts/check-feed-publication-browser.mjs
 
       - name: Verify profile editing and team review checklist
         run: node scripts/check-profile-editor-browser.mjs
@@ -300,6 +420,12 @@ jobs:
 
       - name: Verify membership providers, role offers and billing recovery
         run: node scripts/check-membership-provider-browser.cjs
+
+      - name: Verify password recovery in a browser against mocked Auth
+        run: node scripts/check-password-recovery-browser.cjs
+
+      - name: Verify scoped HoopChat history in a browser
+        run: node scripts/check-hoopchat-history-browser.mjs
 
       - name: Verify canonical sitemap and robots host
         run: node scripts/domain-url-check.mjs

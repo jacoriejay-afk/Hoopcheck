@@ -6,14 +6,25 @@ test("HoopChat starts with inbox and requires explicit, mode-scoped thread selec
   const chat = read("../app/messages.tsx");
   assert.match(chat, /const \[openedId, setOpenedId\] = useState\(""\)/);
   assert.match(chat, /selected\.id === openedId && openedMode === mode/);
-  assert.match(chat, /!opened&&visibleThreads\.length>0/);
+  assert.match(chat, /!opened&&\(visibleThreads\.length>0\|\|serverInboxEnabled\)/);
+  assert.match(chat, /if\(linkKey&&consumedLink\.current!==linkKey\)/);
+  assert.match(chat, /const linked=result\.rows\.find\(row=>row\.id===threadHint&&row\.status==="accepted"\)/);
   assert.match(chat, /opened&&selected/);
   assert.match(chat, /accessibilityLabel="Back to conversations"/);
   assert.doesNotMatch(chat, /<ScrollView horizontal/);
   assert.match(chat, /selected\.status!=="accepted" \|\| !opened/);
   assert.match(chat, /selected\.status!=="pending" \|\| !opened/);
   assert.match(chat, /actionGeneration!==generation\.current \|\| !focused\.current/);
-  assert.match(chat, /setUserId\(""\); setSelectedId\(""\); setOpenedId\(""\); setDraft\(""\)/);
+  assert.match(chat, /setUserId\(""\); setSelectedId\(""\); setOpenedId\(""\)/);
+  assert.match(chat, /const draftThread = opened && selected\?\.status === "accepted" \? selected\.id : ""/);
+  assert.match(chat, /useNativeDraft\(\x60contact:chat:\$\{draftThread\}\x60, draftThread \? userId : undefined\)/);
+  assert.match(chat, /onBlocked=\{\(\)=>\{historyRequest\.current\+\+;setOpenedId\(""\);setDraft\(""\)/);
+  const drafts = read("../src/native/drafts.tsx");
+  assert.match(drafts, /onAuthStateChange\(\(_event, session\) => store\.switchUser\(session\?\.user\.id \?\? null\)\)/);
+  assert.match(drafts, /store\.switchUser\(null\)/);
+  const store = read("../src/native/draftStore.ts");
+  assert.match(store, /owner = next; values = new Map\(\); notify\(\)/);
+  assert.match(store, /userId && userId === owner \? values\.get\(key\) \|\| "" : ""/);
 });
 test("Home sections have bounded waits and preserve caller identity checks", () => {
   const home = read("../components/HomeCourtside.tsx");
@@ -50,14 +61,48 @@ test("HoopGroups uses a compact community directory while preserving owner setti
 
 test("HoopGroups resets local state across account changes and scopes private channel content", () => {
   const groups = read("../components/HoopGroupsChannels.tsx");
-  assert.match(groups, /<ScopedHoopGroups key=\{JSON\.stringify\(\[userId,offline\]\)\}/);
-  assert.match(groups, /const posts=member&&channel&&postSnapshot\?\.channelId===channel\.id\?postSnapshot\.posts:\[\]/);
+  assert.match(groups, /<ScopedHoopGroups key=\{JSON\.stringify\(\[userId,privateAccessEnabled&&\(offline\|\|!verifiedId\)\]\)\}/);
+  assert.match(groups, /const posts=!offline&&member&&channel&&postSnapshot\?\.channelId===channel\.id\?postSnapshot\.posts:\[\]/);
   assert.match(groups, /const draft=member&&channel&&draftState\?\.channelId===channel\.id\?draftState\.value:""/);
   assert.match(groups, /if\(!alive\|\|controller\.signal\.aborted\)return;/);assert.match(groups, /if\(readError\|\|controller\.signal\.aborted\)throw Error/);
   assert.match(groups, /if\(alive\)setPostSnapshot\(\{channelId:channel!\.id,posts:/);assert.match(groups, /filter\(post=>!blocked\.has\(post\.author_id\)\)/);
   assert.match(groups, /const managing=editing&&editingGroupId===selected\?\.id/);
   assert.match(groups, /if\(!selected \|\| !managing \|\| !userId/);
   const join = groups.slice(groups.indexOf("async function join()"), groups.indexOf("async function createGroup()"));
-  assert.match(join, /supabase\.auth\.getUser\(\)/);
-  assert.match(join, /user\?\.id!==userId/);
+  assert.match(join, /setGroupMembership\(supabase,userId,/);
+  const membership = read("../src/native/groupMembership.ts");
+  assert.match(membership, /client\.auth\.getUser\(token\)/);
+  assert.match(membership, /latest\.data\.session\?\.user\.id!==uid/);
+  assert.match(membership, /setHeader\("Authorization",header\)\.abortSignal\(signal\)/);
+  assert.match(groups, /supabase\.auth\.getUser\(token\)/);
+  assert.match(groups, /verified\.data\.user\?\.id!==userId/);
+});
+
+test("HoopChat locks mutations before awaits and preserves unsent draft text", () => {
+  const chat = read("../app/messages.tsx");
+  assert.match(chat, /const mutationLocked = useRef\(false\)/);
+  assert.match(chat, /async function respond[\s\S]*?mutationLocked\.current\) return;\s*mutationLocked\.current=true;\s*const actionGeneration/);
+  assert.match(chat, /async function send\(\)[\s\S]*?mutationLocked\.current\) return;\s*mutationLocked\.current=true;\s*const submittedDraft=draft/);
+  assert.match(chat, /prepareConversationMessage\(pendingMessages\.current,selected\.id,userId,submittedDraft,randomUUID,replyId\)/);
+  assert.match(chat, /await sendConversationMessage\(supabase,message,signal,header\)/);
+  assert.match(chat, /setDraft\(current=>current===submittedDraft\?"":current\)/);
+  assert.match(chat, /if\(!mutationLocked\.current\)void load\(\)/);
+  assert.match(chat, /editable=\{!sending && !offline\}/);
+  const mutation = name => {
+    const start=chat.indexOf("async function "+name+"(");
+    assert.ok(start>=0,name);
+    const end=chat.indexOf("\n  async function ",start+1);
+    return chat.slice(start,end<0?chat.indexOf("\n  return <SafeAreaView",start):end);
+  };
+  for(const name of ["respond","send","checkDelivery","forwardTo"]){
+    const body=mutation(name);
+    assert.match(body,/mutationLocked\.current\) return;|mutationLocked\.current\)return;|mutationLocked\.current\|\|!userId\)return;/,name);
+    assert.ok(body.indexOf("mutationLocked.current=true")<body.indexOf("await "),name+" acquires before awaiting");
+    assert.match(body,/finally\{mutationLocked\.current=false;setSending\(false\);\}/,name);
+  }
+  const recovery=mutation("checkDelivery");
+  assert.match(recovery,/verifyChatPeer\(userId,peerId\(selected\),signal\)/);
+  assert.match(recovery,/nativeChatOutbox\.status\(supabase,userId,selected\.id,header,signal,structuredReplies\)/);
+  assert.match(recovery,/rev===generation\.current&&focused\.current/);
+  assert.doesNotMatch(recovery,/\.send\(|\.insert\(/);
 });

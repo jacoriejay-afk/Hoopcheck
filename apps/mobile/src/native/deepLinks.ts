@@ -1,4 +1,6 @@
+import { conversationLinkId } from "./hoopChatLink.ts";
 import { supportTopic } from "./supportTopic.ts";
+import { appRecoveryPath, recoveryLink } from "../../../../lib/auth/password-recovery.ts";
 
 /** A shared group slug is a navigation hint, never an access credential. */
 export function parseGroupInvite(value:unknown):string|null {
@@ -10,17 +12,18 @@ export function findInvitedGroup<T extends {slug:string}>(visibleGroups:readonly
 }
 
 const host = "hoopcheck.online";
+export const canonicalWebOrigin = `https://${host}`;
 const safeId = /^[A-Za-z0-9_-]{1,100}$/;
 
 export function nativeDestination(path: string): string {
   try {
     if (path.length > 8192) return "/";
     const isRelative = path.startsWith("/") && !path.startsWith("//");
-    let url = new URL(path, `https://${host}`);
+    let url = new URL(path, canonicalWebOrigin);
     if (!isRelative && url.protocol === "hoopcheck:") {
       if (url.username || url.password || url.port) return "/";
       const nativePath = url.hostname ? `/${url.hostname}${url.pathname}` : url.pathname;
-      url = new URL(`${nativePath}${url.search}${url.hash}`, `https://${host}`);
+      url = new URL(`${nativePath}${url.search}${url.hash}`, canonicalWebOrigin);
     }
     if (url.protocol !== "https:" || url.hostname !== host || url.username || url.password || url.port) return "/";
     const parts = url.pathname.split("/").filter(Boolean);
@@ -66,10 +69,20 @@ export function nativeDestination(path: string): string {
     if (parts.length === 3 && parts[0] === "womens" && parts[1] === "teams" && safeId.test(parts[2])) return `/womens/${parts[2]}`;
     if (parts.length === 3 && parts[0] === "womens" && parts[1] === "leagues" && safeId.test(parts[2])) return `/womens/leagues/${parts[2]}`;
     if (parts.length === 2 && ["teams", "womens", "leagues", "players", "coaches"].includes(parts[0]) && safeId.test(parts[1])) return `/${parts[0]}/${parts[1]}`;
+    if (url.pathname === "/messages") {
+      const legacy=url.searchParams.getAll("thread"),canonical=url.searchParams.getAll("conversation");
+      const ids=[...canonical,...legacy];
+      const id=ids.length===1?conversationLinkId(ids[0]):null;
+      return id?"/messages?"+(canonical.length?"conversation":"thread")+"="+id:"/messages";
+    }
     if (parts.length === 1 && ["account", "teams", "womens", "leagues", "players", "coaches", "dashboard", "settings", "membership", "messages", "feed-welcome", "about", "sign-in", "sign-up", "forgot-password", "choose-username"].includes(parts[0])) return url.pathname;
     if (url.pathname === "/feed" || url.pathname === "/fan-feed") {
       const post = url.searchParams.get("post") || /^#post-([0-9a-f-]{36})$/i.exec(url.hash)?.[1];
       return "/feed" + (post && /^[0-9a-f-]{36}$/i.test(post) ? `?post=${post}` : "");
+    }
+    if (parts.length === 3 && parts[0] === "fan-live" && parts[1] === "room") {
+      const id=conversationLinkId(parts[2]);
+      return id?"/fan-live?gameId="+id:"/link-unavailable";
     }
     if (url.pathname === "/fan-live" || url.pathname === "/live-games") {
       const query = new URLSearchParams();
@@ -86,6 +99,7 @@ export function nativeDestination(path: string): string {
     if (url.pathname === "/connections") return "/connections";
     if (url.pathname === "/reels") return "/reels";
     if (url.pathname === "/hoopgroups") {
+      for(const field of ["invitation","channel"]){const values=url.searchParams.getAll(field);if(values.length===1&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(values[0]))return "/hoopgroups?"+field+"="+values[0].toLowerCase();}
       const slug = parseGroupInvite(url.searchParams.get("group"));
       return "/hoopgroups" + (slug ? `?group=${encodeURIComponent(slug)}` : "");
     }
@@ -97,17 +111,19 @@ export function nativeDestination(path: string): string {
       return "/search" + (serialized ? `?${serialized}` : "");
     }
 
-    if (url.pathname === "/auth/callback" || url.pathname === "/reset-password") {
+    if (url.pathname === "/reset-password" || url.pathname === appRecoveryPath) {
+      const fragment = new URLSearchParams(url.hash.slice(1));
+      const link = recoveryLink(url.searchParams, fragment);
+      if (link?.token) return `/reset-password?token_hash=${link.token}&type=recovery`;
+      if (link?.code && url.pathname === "/reset-password") return `/reset-password?code=${link.code}`;
+      return url.search || url.hash ? "/reset-password?error_code=invalid_link" : "/reset-password";
+    }
+    if (url.pathname === "/auth/callback") {
       // Re-encode only the PKCE/error fields understood by native auth screens.
       // Invalid percent sequences must not reach the router's legacy decoder.
       const query = new URLSearchParams();
       const code = url.searchParams.get("code");
-      const token = url.searchParams.get("token_hash");
-      if (url.pathname === "/reset-password" && code && token) return "/reset-password?error_code=invalid_link";
       if (code && code.length <= 2048 && url.searchParams.getAll("code").length === 1) query.set("code", code);
-      if (url.pathname === "/reset-password" && !code && token && token.length <= 2048 && url.searchParams.getAll("token_hash").length === 1 && url.searchParams.getAll("type").length === 1 && url.searchParams.get("type") === "recovery") {
-        query.set("token_hash", token); query.set("type", "recovery");
-      }
       const fragment = new URLSearchParams(url.hash.slice(1));
       for (const field of ["error", "error_description", "error_code"]) {
         const value = url.searchParams.get(field) ?? fragment.get(field);

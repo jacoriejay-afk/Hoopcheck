@@ -1,3 +1,5 @@
+import { recoveryMessage } from "../src/native/publicationReceiptCore";
+import { publicationReceiptsEnabled,recoverNativePublication,sendWithPublicationReceipt } from "../src/native/publicationReceipt";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Image, Linking, Platform, Pressable, Text, View } from "react-native";
 import { Button } from "../src/primitives";
@@ -6,6 +8,8 @@ import { capturePhoto, captureVideo, choosePhoto, chooseVideo, MediaPermissionEr
 import { PublicationUnconfirmed, publishMediaPost } from "../src/native/mediaClient";
 import { FeedVideo } from "./FeedVideo";
 import { CommunityWordmark } from "./BrandLockup";
+import { HoopCheckCamera } from "./HoopCheckCamera";
+import { nativeCameraEnabled } from "../src/native/cameraCapture";
 
 type Props = { preferredSource?: "camera" | "library"; location?: string; userId: string; enabled: boolean; caption: string; token: () => Promise<string>; onPublished: () => void | Promise<void>; onRefresh: () => void | Promise<void> };
 export function MediaPostComposer({ userId, enabled, caption, token, onPublished, onRefresh, preferredSource = "library", location = "" }: Props) {
@@ -13,6 +17,8 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
   const [busy, setBusy] = useState(false); const [uploading, setUploading] = useState(false); const [message, setMessage] = useState(""); const [permissionDenied, setPermissionDenied] = useState(false); const [unconfirmed, setUnconfirmed] = useState(false);
   const [transfer, setTransfer] = useState<number | null>(null);
   const [facing, setFacing] = useState<CameraFacing>("back");
+  const [cameraOpen, setCameraOpen] = useState(() => enabled && preferredSource === "camera" && nativeCameraEnabled && Platform.OS !== "web");
+  useEffect(() => { if (!enabled) setCameraOpen(false); }, [enabled]);
   const previewFailure = useCallback(() => setMessage("This video could not be previewed. Choose another clip if it does not play."), []);
   const captureScope = useRef({ enabled, userId, revision: 0 });
   useLayoutEffect(() => {
@@ -58,19 +64,38 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
     try {
       const authorization = await token();
       if (current !== generation.current) return;
-      await publishMediaPost(process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online", process.env.EXPO_PUBLIC_SUPABASE_URL || "", userId, authorization, caption, photos, video, abort.signal, { photoBody, uploadVideo: (url, headers, clip, signal) => uploadVideoFile(url, headers, clip, signal, fraction => {
+      await sendWithPublicationReceipt(userId,publicationId=>publishMediaPost(process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online", process.env.EXPO_PUBLIC_SUPABASE_URL || "", userId, authorization, caption, photos, video, abort.signal, { photoBody, uploadVideo: (url, headers, clip, signal) => uploadVideoFile(url, headers, clip, signal, fraction => {
         if (current === generation.current && captureScope.current.enabled && !signal.aborted) setTransfer(fraction);
-      }) }, location);
+      }) }, location,publicationId));
       if (current === generation.current) { setPhotos([]); setVideo(null); setMessage("Published after safety checks."); await onPublished(); }
     } catch (error) { if (current === generation.current) { setMessage(error instanceof Error ? error.message : "Upload failed. Your draft is unchanged."); setUnconfirmed(error instanceof PublicationUnconfirmed); } }
     finally { clearTimeout(deadline); if (current === generation.current) { controller.current = null; working.current = false; setBusy(false); setUploading(false); setTransfer(null); } }
   }
+  async function recover(){
+    if(working.current||!enabled)return;
+    working.current=true;setBusy(true);
+    const current=generation.current;
+    try{
+      const state=await recoverNativePublication(process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online",userId,await token());
+      if(current!==generation.current)return;
+      setUnconfirmed(false);setMessage(state?recoveryMessage(state):"No pending publication.");
+      if(state==="published")await onRefresh();
+    }catch(error){if(current===generation.current)setMessage(error instanceof Error?error.message:"Publication could not be verified.");}
+    finally{if(current===generation.current){working.current=false;setBusy(false);}}
+  }
   return <View style={{ gap: 12 }}>
+    {cameraOpen && enabled && nativeCameraEnabled && Platform.OS !== "web" ? <HoopCheckCamera key={userId} onClose={() => setCameraOpen(false)} onCapture={capture => {
+      if (!captureScope.current.enabled || captureScope.current.userId !== userId || working.current) return false;
+      if (capture.kind === "photo") { setPhotos([capture.photo]); setVideo(null); }
+      else { setVideo(capture.video); setPhotos([]); }
+      setUnconfirmed(false); setMessage("Review your capture and add a caption before posting."); setCameraOpen(false); return true;
+    }} /> : null}
     <Text style={{ color: theme.muted }}>Add up to four photos or one video up to 50 MB. Photos preserve their framing unless you crop them. Video quality depends on your device and file size.</Text>
     {Platform.OS !== "web" ? <View style={{ gap: 10, padding: 12, borderWidth: 1, borderColor: preferredSource === "camera" ? theme.accent : theme.border, borderRadius: 16 }}>
       <CommunityWordmark size={20} />
       <Text accessibilityRole="header" style={{ color: theme.foreground, fontSize: 17, fontWeight: "800" }}>HoopCheck™ Camera</Text>
-      <Text style={{ color: theme.muted }}>Capture a photo or a video up to 60 seconds using your device camera. Review it before posting to HoopFeed.</Text>
+      <Text style={{ color: theme.muted }}>Capture a photo or a video up to 60 seconds. Review it before posting to HoopFeed. Existing system capture remains available.</Text>
+      {nativeCameraEnabled ? <Button secondary disabled={busy || !enabled || unconfirmed || Boolean(photos.length || video)} onPress={() => setCameraOpen(true)}>Open HoopCheck Camera</Button> : null}
       <View accessibilityRole="radiogroup" style={{ flexDirection: "row", gap: 8 }}>
         {(["back", "front"] as const).map(value => <Pressable key={value} accessibilityRole="radio" accessibilityState={{ checked: facing === value, disabled: busy || !enabled }} disabled={busy || !enabled} onPress={() => setFacing(value)} style={{ flex: 1, minHeight: 44, justifyContent: "center", alignItems: "center", borderRadius: 12, borderWidth: 1, borderColor: facing === value ? theme.accent : theme.border }}>
           <Text style={{ color: facing === value ? theme.accent : theme.foreground, fontWeight: "700" }}>{value === "back" ? "Rear camera" : "Front camera"}</Text>
@@ -91,7 +116,7 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
       <Button secondary onPress={() => controller.current?.abort()}>Cancel upload</Button>
     </View> : null}
     {permissionDenied ? <Button secondary onPress={() => { void Linking.openSettings().catch(() => setMessage("Open your device Settings, allow the required camera or photo access for HoopCheck, and return to try again.")); }}>Open device Settings</Button> : null}
-    {unconfirmed ? <Button secondary onPress={() => { void onRefresh(); }}>Refresh and review feed</Button> : null}
+    {publicationReceiptsEnabled ? <Button secondary disabled={busy||!enabled} onPress={()=>void recover()}>Check previous publication / cancel if unfinished</Button> : unconfirmed ? <Button secondary onPress={() => { void onRefresh(); }}>Refresh and review feed</Button> : null}
     {message ? <Text selectable accessibilityRole="alert" style={{ color: theme.foreground }}>{message}</Text> : null}
   </View>;
 }

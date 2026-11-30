@@ -14,13 +14,14 @@ async function verify(browser,theme,role='fan',paid=true){
  const token=Buffer.from('{"alg":"HS256"}').toString('base64url')+'.'+Buffer.from(JSON.stringify({sub:uid,exp:expires,role:'authenticated'})).toString('base64url')+'.fixture';
  const tip=new Date(Date.now()+30*60000).toISOString();
  const games=[{id:id(1),team_id:id(10),opponent_team_id:id(11),opponent_name:'Away Men'}, {id:id(2),team_id:id(12),opponent_team_id:id(13),opponent_name:'Away Women'}].map(g=>({...g,status:'scheduled',scheduled_at:tip,home_score:null,away_score:null,ends_at:null,started_at:null,league_name:'Fixture League',country:'France',period_label:null}));
+ if(paid)games.push({...games[0],id:id(3),team_id:id(14),status:'final',scheduled_at:new Date(Date.now()-3600000).toISOString(),period_label:'Q1',home_score:15,away_score:12});
  let side='mens',muted=false,blocked=false,declined=false,myPick=null;
  const chat=[{id:id(5),user_id:other,body:'Fixture room message',created_at:new Date().toISOString()}];
  await context.routeWebSocket('**/*',socket=>socket.close()); // No real realtime connection; verify polling/reload fallback.
  await context.route('**/*',async route=>{
   const request=route.request(),url=new URL(request.url()),method=request.method();
   if(url.origin===new URL(base).origin)return route.continue();
-  const body=request.postData()||'';calls.push({path:url.pathname,method,body});
+  const body=request.postData()||'';calls.push({path:url.pathname,method,body,exact:url.searchParams.get("id")});
   const json=(data,status=200)=>route.fulfill({status,contentType:'application/json',headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*'},body:JSON.stringify(data)});
   if(method==='OPTIONS')return json({});
   if(url.hostname==='api.test'){
@@ -42,9 +43,22 @@ async function verify(browser,theme,role='fan',paid=true){
     }
     return json([{id:other,display_name:'Other member'},{id:uid,display_name:'Fixture Member'}]);
    }
-   if(table==='fan_live_games'){assert.equal(paid,true);return json(games);}
+   if(table==='fan_live_games'){
+    assert.equal(paid,true);
+    const exact=url.searchParams.get('id')?.slice(3);
+    if(exact){
+     assert.equal(request.headers().authorization,'Bearer '+token);
+     assert.equal(url.searchParams.has('scheduled_at'),false);
+     return json(games.filter(game=>game.id===exact));
+    }
+    return json(games);
+   }
    if(table==='fan_live_chat_presence'){assert.equal(paid,true);return json([{game_id:id(1)}]);}
-   if(table==='teams')return json(url.searchParams.get('basketball_type')==='eq.mens'?[{id:id(10),name:'Home Men'},{id:id(11),name:'Away Men'}]:[]);
+   if(table==='teams'){
+    const lookup=url.searchParams.get('id')||'';
+    const rows=[{id:id(10),name:'Home Men'},{id:id(11),name:'Away Men'},{id:id(14),name:'Pending Men'}];
+    return json(url.searchParams.get('basketball_type')==='eq.womens'?[]:rows.filter(row=>lookup.includes(row.id)));
+   }
    if(table==='womens_teams')return json([{id:id(13),name:'Away Women'}]);
    if(table==='user_blocks'){assert.equal(paid,true);assert.equal(method,'GET');assert.equal(url.searchParams.get('blocker_id'),`eq.${uid}`);assert.equal(request.headers().authorization,'Bearer '+token);return json([]);}
    if(table==='fan_live_chat_room_open'){assert.equal(paid,true);return json(true);}
@@ -75,6 +89,11 @@ async function verify(browser,theme,role='fan',paid=true){
   await page.goto(`${base}/fan-live`);
   if(!canUseGames&&role!=='player'){await page.getByText('Live Games chat is available to eligible Pro and Premium members. Free players retain game predictions.',{exact:true}).waitFor();assert.ok(!calls.some(c=>/fan_live_games|fan_live_chat|game-predictions/.test(c.path)));console.log(`PASS ${role} ${paid?'paid':'free'}: game/chat permission gate`);return;}
   await page.getByText('Home Men',{exact:true}).waitFor();
+  if(paid){
+   await page.getByText('RESULT PENDING',{exact:true}).waitFor();
+   await page.getByText(/Last reported score · Provider status not verified/).waitFor();
+   assert.equal(await page.getByText('FINAL',{exact:true}).count(),0);
+  }
   if(paid&&role==='fan'){
    await page.getByRole('tab',{name:'Women',exact:true}).click();await page.getByText('Away Women',{exact:true}).waitFor();assert.equal(await page.getByText('Home Men',{exact:true}).count(),0);
    await page.getByRole('tab',{name:'Men',exact:true}).click();await page.getByText('Home Men',{exact:true}).waitFor();
@@ -87,6 +106,7 @@ async function verify(browser,theme,role='fan',paid=true){
    assert.ok(calls.some(c=>c.path==='/api/game-predictions'&&c.method==='GET'));
   }else{
    await page.getByText('Fixture room message',{exact:true}).waitFor();
+   assert.ok(calls.some(call=>call.path==='/rest/v1/fan_live_games' && call.exact===`eq.${id(1)}`), 'Opening a paid room loads the exact game');
    const draft=page.getByRole('textbox',{name:'Game chat message',exact:true});await draft.fill('Fixture retained draft');
    await page.getByRole('button',{name:'Send message',exact:true}).click();await page.getByText('Wait two seconds between messages. Your draft is retained.',{exact:true}).waitFor();assert.equal(await draft.inputValue(),'Fixture retained draft');
    await page.getByRole('tab',{name:'Predictions',exact:true}).click();await page.getByRole('heading',{name:'Pick the winner',exact:true}).waitFor();await page.getByRole('tab',{name:'Chat',exact:true}).click();await draft.waitFor();assert.equal(await draft.inputValue(),'Fixture retained draft');

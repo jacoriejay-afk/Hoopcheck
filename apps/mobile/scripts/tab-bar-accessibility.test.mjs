@@ -18,7 +18,17 @@ async function render(accountType, path, platform = "ios") {
     'expo-blur': { BlurView: 'BlurView' },
     'expo-linear-gradient': { LinearGradient: 'LinearGradient' },
     'expo-glass-effect': { GlassView: 'GlassView', isGlassEffectAPIAvailable: () => false, isLiquidGlassAvailable: () => false },
-    'react-native': { Platform: { OS: platform }, StyleSheet: { absoluteFill: {}, hairlineWidth: 1 }, AccessibilityInfo: { isReduceTransparencyEnabled: platform === "ios" ? async () => true : undefined, addEventListener: () => ({ remove() {} }) }, PanResponder: { create: handlers => ({ panHandlers: handlers }) }, Keyboard: { addListener: () => ({ remove() {} }) }, Pressable: ({ children, ...props }) => React.createElement('Pressable', props, typeof children === 'function' ? children({ pressed: false }) : children), Text: 'Text', View: 'View' },
+    'react-native': { Platform: { OS: platform }, StyleSheet: { absoluteFill: {}, hairlineWidth: 1 }, AccessibilityInfo: { isReduceTransparencyEnabled: platform === "ios" ? async () => true : undefined, addEventListener: () => ({ remove() {} }) }, Keyboard: { addListener: () => ({ remove() {} }) }, Pressable: ({ children, ...props }) => React.createElement('Pressable', props, typeof children === 'function' ? children({ pressed: false }) : children), Text: 'Text', View: 'View' },
+    'react-native-gesture-handler': {
+      GestureDetector: 'GestureDetector',
+      Gesture: { Pan: () => {
+        const gesture = {};
+        for (const option of ['enabled', 'activeOffsetX', 'failOffsetY', 'runOnJS', 'onEnd']) {
+          gesture[option] = value => { gesture[option + 'Value'] = value; return gesture; };
+        }
+        return gesture;
+      } },
+    },
     'expo-router': { usePathname: () => path, useRouter: () => ({ navigate: route => navigations.push(route) }) },
     '@expo/vector-icons': { Ionicons: 'Ionicons' },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ left: 0, right: 0, bottom: 0 }) },
@@ -82,11 +92,14 @@ test("horizontal slide navigates one tab while vertical scrolling does not captu
   const {tree,navigations}=await render("player","/dashboard");
   try {
     await act(async()=>tree.root.findByProps({testID:"native-tab-bar"}).props.onLayout({nativeEvent:{layout:{width:350}}}));
-    const handlers=tree.root.findByProps({accessibilityRole:"tablist"}).props;
-    assert.equal(handlers.onMoveShouldSetPanResponderCapture({}, {dx:70,dy:4}),true);
-    assert.equal(handlers.onMoveShouldSetPanResponderCapture({}, {dx:4,dy:70}),false);
-    await act(async()=>handlers.onPanResponderRelease({}, {dx:70,dy:4}));
-    assert.deepEqual(navigations,["/feed"]);
+    const { gesture } = tree.root.findByType("GestureDetector").props;
+    assert.equal(gesture.enabledValue, true);
+    assert.deepEqual([...gesture.activeOffsetXValue], [-12, 12]);
+    assert.deepEqual([...gesture.failOffsetYValue], [-10, 10]);
+    await act(async () => gesture.onEndValue({ translationX: 70 }, false));
+    assert.deepEqual(navigations, []);
+    await act(async () => gesture.onEndValue({ translationX: 70 }, true));
+    assert.deepEqual(navigations, ["/feed"]);
   } finally {await act(async()=>tree.unmount());}
 });
 
@@ -115,7 +128,7 @@ test("directory screens retain Search selection and safe bottom clearance", asyn
       assert.equal(tree.root.findAllByType("Pressable").filter(tab => tab.props.accessibilityState.selected).length, 1);
     } finally { await act(async () => tree.unmount()); }
   }
-  for (const file of ["../components/TeamDirectoryScreen.tsx", "../app/coaches.tsx", "../app/leagues.tsx"]) {
+  for (const file of ["../components/TeamDirectoryScreen.tsx", "../app/coaches.tsx", "../components/LeagueDirectoryScreen.tsx"]) {
     const screen = readFileSync(new URL(file, import.meta.url), "utf8");
     assert.match(screen, /edges=\{\["left", "right", "bottom"\]\}/);
     assert.match(screen, /paddingBottom: 100/);

@@ -14,6 +14,17 @@ function compile(path, imports, globals = {}) {
   new Function("require", "exports", "module", ...Object.keys(globals), js)(imports, compiled.exports, compiled, ...Object.values(globals));
   return compiled.exports;
 }
+function recoveryModule() {
+  return compile("../../lib/auth/password-recovery.ts", name => { throw new Error(`Unexpected recovery dependency ${name}`); });
+}
+function nativeLinks() {
+  return compile("src/native/deepLinks.ts", name => {
+    if (name === "./supportTopic.ts") return compile("src/native/supportTopic.ts", () => { throw new Error("Unexpected support dependency"); });
+    if (name === "./hoopChatLink.ts") return compile("src/native/hoopChatLink.ts", () => { throw new Error("Unexpected HoopChat link dependency"); });
+    if (name.endsWith("/password-recovery.ts")) return recoveryModule();
+    throw new Error(`Unexpected link dependency ${name}`);
+  });
+}
 const theme = { radius: { control: 12 }, spacing: { lg: 16 }, roles: {}, entityHero: { background: "#111827", ink: "#FFFFFF", muted: "#E5E7EB" }, type: { display: {} } };
 function screen(path, { state = [], params = {}, segments = [], pathname = "/", configurationError = null, pendingDestination = null, fontsLoaded = true, supabase = {}, width = 393, fontScale = 1, careerEnabled = false, careerStorage = new Map() } = {}) {
   const calls = { push: [], replace: [], alerts: [], oauthUrls: [], freshSignIns: 0, remembered: [] };
@@ -44,6 +55,8 @@ function screen(path, { state = [], params = {}, segments = [], pathname = "/", 
     if (name.endsWith("/ExploreLinks")) return { ExploreLinks: "ExploreLinks" };
     if (name.endsWith("/primitives")) return { GlassCard: "GlassCard", Input: "Input", Button: "Button", SectionHeader: "SectionHeader" };
     if (name.endsWith("/supabase")) return { supabase, supabaseConfigurationError: configurationError };
+    if (name.endsWith("/native/deepLinks")) return nativeLinks();
+    if (name.endsWith("/auth/password-recovery")) return recoveryModule();
     if (name.endsWith("/native/sessionBootstrap")) return { createSessionBootstrap: () => ({ retry() {}, dispose() {} }) };
     if (name.endsWith("/native/lockPolicy")) return { recordFreshSignIn: () => { calls.freshSignIns++; } };
     if (name.endsWith("/native/pendingDestination")) return { takeDestination: () => pendingDestination, rememberDestination: value => calls.remembered.push(value) };
@@ -60,6 +73,7 @@ function screen(path, { state = [], params = {}, segments = [], pathname = "/", 
     if (name.endsWith("/native/drafts")) return { NativeDraftProvider: "NativeDraftProvider" };
     if (name.endsWith("/native/useNativeAccount")) return { NativeAccountProvider: "NativeAccountProvider" };
     if (name.endsWith("/native/network")) return { NetworkProvider: "NetworkProvider" };
+      if (name.endsWith("/nativeChatPush")) return { NativeChatPush: () => null };
     if (name.endsWith("/motion/Provider")) return { MotionProvider: "MotionProvider", useMotionSetting: () => true };
     if (name.endsWith("/motion/config")) return { motion: { logo: 300, shortFade: 100, splashDeadline: 2000 } };
     if (name.endsWith("/native/telemetry")) return { traceFlow: (_, fn) => fn(), Sentry: { wrap: component => component } };
@@ -76,7 +90,8 @@ function screen(path, { state = [], params = {}, segments = [], pathname = "/", 
   const tree = Component();
   function nodes(node) {
     if (!node || typeof node !== "object") return [];
-    return [node, ...[node.props?.children].flat(Infinity).flatMap(nodes)];
+    const children = node.type?.name === "RootLayout" ? node.type(node.props) : node.props?.children;
+    return [node, ...[children].flat(Infinity).flatMap(nodes)];
   }
   return { calls, effects, nodes: nodes(tree) };
 }
@@ -172,6 +187,19 @@ test("invalid build configuration blocks both sign-in methods before any auth re
   assert.deepEqual(f.calls.replace, []);
 });
 
+test("native recovery requests an HTTPS browser fallback and gives generic resend feedback", async () => {
+  const requests = [];
+  const f = screen("app/forgot-password.tsx", { state: [" Player@Example.com "], supabase: { auth: {
+    resetPasswordForEmail: async (...args) => { requests.push(args); return { error: { code: "user_not_found" } }; },
+  } } });
+  const send = f.nodes.find(n => n.type === "Button");
+  await send.props.onPress();
+  await send.props.onPress();
+  assert.deepEqual(requests, [["player@example.com", { redirectTo: "https://hoopcheck.online/recover-password" }]]);
+  assert.match(f.calls.alerts[0][1], /If there’s an account/);
+  assert.equal(f.calls.alerts[1][0], "Please wait");
+});
+
 test("layout does not interrupt callback exchange, but retains protected-route redirects", () => {
   for (const [segments, signedIn, expected] of [
     [["auth", "callback"], true, []], [["auth", "callback"], false, []],
@@ -179,7 +207,7 @@ test("layout does not interrupt callback exchange, but retains protected-route r
     [["dashboard"], false, ["/sign-in"]],
   ]) {
     const f = screen("app/_layout.tsx", { state: [{ ready: true, userId: signedIn ? "user" : null, error: null }], segments });
-    f.effects[2]();
+    f.effects.at(-1)();
     assert.deepEqual(f.calls.replace, expected);
   }
 });
@@ -210,10 +238,7 @@ test("denied, missing-code and misconfigured callbacks never exchange or redirec
 
 
 test("OS callback URL reaches native PKCE exchange rather than browser handoff", async () => {
-  const links = compile("src/native/deepLinks.ts", name => {
-    assert.equal(name, "./supportTopic.ts");
-    return compile("src/native/supportTopic.ts", () => { throw new Error("Unexpected dependency"); });
-  });
+  const links = nativeLinks();
   const intent = compile("app/+native-intent.tsx", name => {
     assert.equal(name, "../src/native/deepLinks"); return links;
   });
@@ -254,6 +279,17 @@ test("OAuth exchange screen does not trigger app lock before fresh sign-in is re
   }
 });
 
+test("public recovery screens never trigger onboarding or pending signup redirects", () => {
+  for (const route of ["forgot-password", "reset-password"]) {
+    const f = screen("app/_layout.tsx", { state: [{ ready: true, userId: "pending", error: null, pendingSocialSignup: true }], segments: [route] });
+    f.effects.at(-1)();
+    assert.deepEqual(f.calls.replace, []);
+    const lock = f.nodes.find(node => node.type === "AppLock");
+    assert.equal(lock.props.allowOnboarding, false);
+    assert.equal(lock.props.protectedScreen, false);
+  }
+});
+
 
 test("protected native links preserve bounded post/search destinations without retaining auth secrets", () => {
   const id = "11111111-1111-4111-8111-111111111111";
@@ -264,7 +300,7 @@ test("protected native links preserve bounded post/search destinations without r
     [["search"], "/search", { q: "x".repeat(200), token: "secret" }, "/search?q=" + "x".repeat(100)],
   ]) {
     const f = screen("app/_layout.tsx", { state: [{ ready: true, userId: null, error: null }], segments, pathname, params });
-    f.effects[2]();
+    f.effects.at(-1)();
     assert.deepEqual(f.calls.remembered, [expected]);
     assert.deepEqual(f.calls.replace, ["/sign-in"]);
   }
@@ -273,7 +309,7 @@ test("protected native links preserve bounded post/search destinations without r
 
 test("protected search retains a bounded query across sign-in without extra URL fields", () => {
   const f = screen("app/_layout.tsx", { state: [{ ready: true, userId: null, error: null }], segments: ["search"], pathname: "/search", params: { q: "x".repeat(200), token: "discard" } });
-  f.effects[2](); assert.deepEqual(f.calls.remembered, ["/search?q=" + "x".repeat(100)]);
+  f.effects.at(-1)(); assert.deepEqual(f.calls.remembered, ["/search?q=" + "x".repeat(100)]);
 });
 
 
@@ -281,7 +317,7 @@ test("root navigator mounts before any redirect even if the display font never l
   const f = screen("app/_layout.tsx", { fontsLoaded: false, state: [{ ready: true, userId: null, error: null }], segments: ["dashboard"] });
   assert.ok(f.nodes.some(node => typeof node.type === "function" && node.type.name === "Stack"));
   assert.deepEqual(f.calls.replace, []);
-  f.effects[2]();
+  f.effects.at(-1)();
   assert.deepEqual(f.calls.replace, ["/sign-in"]);
 });
 
@@ -310,7 +346,7 @@ test("restored pending social account resumes setup and hides member tabs", () =
     [["auth", "callback"], {}, []],
   ]) {
     const f = screen("app/_layout.tsx", { segments, params, state: [{ ready: true, userId: "pending", error: null, pendingSocialSignup: true }] });
-    f.effects[2]();
+    f.effects.at(-1)();
     assert.deepEqual(f.calls.replace, expected);
     assert.equal(f.nodes.some(node => node.type === "TabBar"), false);
     assert.equal(f.nodes.find(node => node.type === "AppLock").props.protectedScreen, false);
