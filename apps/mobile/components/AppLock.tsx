@@ -1,3 +1,4 @@
+import { AppOpening } from "./AppOpening";
 import { HoopCheckLoading } from "./HoopCheckLoading";
 import { MfaChallenge } from "./MfaChallenge";
 import { useMfaSession } from "../src/native/mfa";
@@ -12,8 +13,8 @@ import { useDevicePreferences } from "../src/native/preferences";
 import { useEntryTheme } from "../src/theme";
 import { supabase } from "../src/lib/supabase";
 
-type Props = { authReady: boolean; protectedScreen: boolean; userId: string | null; startupError?: string | null; retryStartup?: () => void; allowOnboarding?: boolean };
-export function AppLock({ authReady, protectedScreen, userId, startupError, retryStartup, allowOnboarding = true }: Props) {
+type Props = { authReady: boolean; openingEligible?: boolean; protectedScreen: boolean; userId: string | null; startupError?: string | null; retryStartup?: () => void; allowOnboarding?: boolean };
+export function AppLock({ authReady, openingEligible = false, protectedScreen, userId, startupError, retryStartup, allowOnboarding = true }: Props) {
   const { ready, preferences, restoreError, retryRestore } = useDevicePreferences();
   const theme = useEntryTheme();
   const security = useMfaSession();
@@ -104,5 +105,6 @@ export function AppLock({ authReady, protectedScreen, userId, startupError, retr
     <Pressable accessibilityRole="button" disabled={busy} onPress={() => void normalSignIn()} style={{ minHeight: 48 }}><Text style={{ color: theme.accent, fontSize: 18 }}>Use normal sign-in</Text></Pressable>
     </>}
     {message ? <Text accessibilityRole="alert" style={{ color: theme.foreground }}>{message}</Text> : null}
+    <AppOpening ready={!bootstrapping || Boolean(recoveryMessage)} disabled={!openingEligible} />
   </View>}</Modal>;
 }

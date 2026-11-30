@@ -4,14 +4,14 @@ import { test } from "node:test";
 const read=p=>readFileSync(new URL(p,import.meta.url),"utf8");
 
 test("owner-approved Arena UI and secure opening survive role + chat reconciliation",()=>{
-  const dash=read("../app/dashboard.tsx"),opening=read("../components/AppOpening.tsx");
+  const dash=read("../app/dashboard.tsx"),opening=read("../components/AppOpening.native.tsx");
   const layout=read("../app/_layout.tsx"),home=read("../components/HomeCourtside.tsx");
   assert.match(dash,/BrandLogo onHero/);
   assert.match(dash,/<HomeCourtside \/>/);
   assert.match(dash,/<RoleHub \/>/);
   assert.match(home,/ArenaHeading/);
-  assert.match(layout,/AppOpening/);
-  assert.match(opening,/useSafeAreaInsets/);
+  assert.match(layout,/openingEligible/);
+  assert.match(opening,/useWindowDimensions/);
   for(const route of ["messages","feed-welcome","hoopgroups"]) {
     assert.ok(layout.includes('name="'+route+'"'),route+" registered");
     assert.ok(layout.includes('"'+route+'"'),route+" protected by sign-in redirect");

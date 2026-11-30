@@ -58,8 +58,13 @@ export function getEntryTheme(dark: boolean, midnight = false) {
     shadow: { shadowColor: "#000000", shadowOffset: { width: 0, height: 12 }, shadowRadius: 32, shadowOpacity: dark ? .32 : .12, elevation: 8 },
   };
 }
+const lightTheme = getEntryTheme(false);
+const darkTheme = getEntryTheme(true);
+const midnightTheme = getEntryTheme(true, true);
+
 export function useEntryTheme() {
   const preference = useSyncExternalStore(subscribeThemePreference, getThemePreference, getServerThemePreference);
-  return getEntryTheme(themeIsDark(preference, useColorScheme()), preference === "midnight");
+  const dark = themeIsDark(preference, useColorScheme());
+  return preference === "midnight" ? midnightTheme : dark ? darkTheme : lightTheme;
 }
 export type EntryTheme = ReturnType<typeof getEntryTheme>;

@@ -1,7 +1,7 @@
 import { CourtsideBanner } from "../../../components/CourtsideBanner";
 import { Skeleton } from "../../../components/Motion";
 import { EntityArtwork } from "../../../components/EntityArtwork";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { FlatList, Pressable, Text, TextInput, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { Button, PressableCard } from "../../../src/primitives";
@@ -13,7 +13,7 @@ import { readClubGroups, readJoinedClubGroups } from "../../../src/native/clubGr
 export default function ClubGroups() {
   const theme = useEntryTheme();
   const router = useRouter();
-  const { account, loading: accountLoading, error: accountError, retry } = useNativeAccount();
+  const { account, loading: accountLoading, error: accountError, retry, refreshOnFocus } = useNativeAccount();
   const { offline } = useNetwork();
   const [mode, setMode] = useState<"discover" | "joined">("discover");
   const [query, setQuery] = useState("");
@@ -24,7 +24,7 @@ export default function ClubGroups() {
   const [result, setResult] = useState<{ scope: string; data: Awaited<ReturnType<typeof readClubGroups>> } | null>(null);
   const [error, setError] = useState("");
   const [logos,setLogos] = useState<{scope:string;items:Record<string,{url:string|null;bg:string|null}>}>({scope:"",items:{}});
-  useFocusEffect(useCallback(() => { retry(); }, [retry]));
+  useFocusEffect(refreshOnFocus);
   useEffect(() => {
     if (!uid || offline) { setResult(null); return; }
     let valid = true;

@@ -20,10 +20,10 @@ export default function ClubGroup() {
   const router = useRouter();
   const { teamId: parameter } = useLocalSearchParams<{ teamId?: string }>();
   const teamId = typeof parameter === "string" ? parameter : "";
-  const { account, loading: accountLoading, error: accountError, retry } = useNativeAccount();
+  const { account, loading: accountLoading, error: accountError, retry, refreshOnFocus } = useNativeAccount();
   const { offline } = useNetwork();
   const active = useActiveScreen();
-  useFocusEffect(useCallback(() => { retry(); }, [retry]));
+  useFocusEffect(refreshOnFocus);
   const uid = account?.user.id;
   const canBrowse = Boolean(uid && active && !offline);
   const canJoin = account?.features.canUseFanGroups === true;
