@@ -16,3 +16,37 @@ struct ReminderWindow: Codable, Hashable {
             && now >= started && now < deadline
     }
 }
+
+// Cleanup requests outrank new starts and survive cancellation of the caller.
+// All access is serialized on the main actor; no polling or detached tasks.
+@MainActor final class ReminderLifecycleGate {
+    private var busy = false
+    private var cleanupWaiters: [CheckedContinuation<Void, Never>] = []
+    var cleanupPending: Bool { !cleanupWaiters.isEmpty }
+
+    func beginWork() -> Bool {
+        guard !busy else { return false }
+        busy = true
+        return true
+    }
+
+    func beginCleanup() async {
+        if !busy {
+            busy = true
+            return
+        }
+        await withCheckedContinuation { continuation in
+            cleanupWaiters.append(continuation)
+        }
+    }
+
+    func finish() {
+        precondition(busy)
+        if cleanupWaiters.isEmpty {
+            busy = false
+        } else {
+            // Keep the gate reserved across the actor scheduling boundary.
+            cleanupWaiters.removeFirst().resume()
+        }
+    }
+}

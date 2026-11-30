@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {resolveTrustReviewVerification} from "../lib/server/review-trust-verification.ts";
-import {calculateTrustScore} from "../lib/trust-score.ts";
+import {calculateTrustScore,calculateTrustScoreForModel} from "../lib/trust-score.ts";
 const id=n=>"11111111-1111-4111-8111-"+String(n).padStart(12,"0");
 function fixture(facts=[{review_id:id(2),reviewer_verified:true}]){
  const calls=[];
@@ -30,3 +30,20 @@ test("missing, foreign, malformed and duplicate retained facts fail closed",asyn
  }
  const {db}=fixture();await assert.rejects(resolveTrustReviewVerification(db,"men",[{id:id(2),author_id:null},{id:id(2),author_id:null}]));
 });
+
+for (const [kind, rating, expected] of [["men", 5, 72], ["women", 4, 64]]) {
+  test(`${kind} month-end anonymization preserves the recalibrated Trust Score`, async () => {
+    const now = new Date("2026-11-01T00:00:00Z");
+    const {db} = fixture();
+    const active = await resolveTrustReviewVerification(db, kind, [{id:id(1), author_id:id(3)}]);
+    const retained = await resolveTrustReviewVerification(db, kind, [{id:id(2), author_id:null}]);
+    const before = calculateTrustScoreForModel({averageRating:rating, now, reviews:[{
+      createdAt:"2026-11-01T00:59:00+01:00", reviewerVerified:active.get(id(1)),
+    }]}, "v2-utc-month");
+    const after = calculateTrustScoreForModel({averageRating:rating, now, reviews:[{
+      createdAt:"2026-10-01T00:00:00Z", reviewerVerified:retained.get(id(2)),
+    }]}, "v2-utc-month");
+    assert.deepEqual(before, after);
+    assert.equal(after.score, expected);
+  });
+}

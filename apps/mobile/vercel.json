@@ -74,7 +74,15 @@
       "feature/android-billing-2": false,
       "qa/launch-critical-billing-integration": false,
       "qa/retention-1-scope-guard": false,
-      "qa/trust-score-monthly-v2": false
+      "qa/trust-score-monthly-v2": false,
+      "qa/build17-share-claim-recovery": false,
+      "qa/build17-share-timestamped-receipt": false,
+      "qa/build17-reminder-lifecycle": false,
+      "qa/build17-pip-lifecycle": false,
+      "qa/build17-share-host-contract": false,
+      "qa/build17-native-consolidated": false,
+      "qa/build17-retention-trust-score": false,
+      "qa/build17-final-combined-review": false
     }
   }
 }
