@@ -1,3 +1,4 @@
+import {PLAYER_MARKET_NAVIGATION_ACCEPTED} from "../../../lib/player-market-release";
 import { opportunityMatches, emptyOpportunityCriteria, matchExplanation } from "../src/native/opportunityMatches";
 import { ProfileAvatar } from "../components/ProfileAvatar";
 import { readPlayerDirectory, type PlayerCard } from "../src/native/playerDirectory";
@@ -105,6 +106,7 @@ function PlayerDirectory() {
       <OfflineBanner savedAt={savedAt} />
       <View style={styles.header}>
         <Text style={styles.subtitle}>Explore public profiles of professional basketball players.</Text>
+        {PLAYER_MARKET_NAVIGATION_ACCEPTED&&<Button secondary onPress={()=>router.push("/player-market" as "/players")}>Player Market</Button>}
         <View style={styles.searchRow}>
           <Input onBlur={() => remember(term)} onSubmitEditing={() => remember(term)} value={term} onChangeText={updateTerm} returnKeyType="search" accessibilityLabel="Search public players by username" maxLength={100} placeholder="Enter a username (e.g. @player)" placeholderTextColor={theme.muted} style={styles.input} />
         </View>
