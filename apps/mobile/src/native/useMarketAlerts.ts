@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from "react";
-import {type MarketTransport,type MarketAlertPreference,type MarketAlert,marketPageSize} from "../../../../lib/player-market-client";
+import {type MarketTransport,type MarketAlertPreference,type MarketAlert,marketPageSize} from "../../../../lib/player-market/player-market-client";
 export function useMarketAlerts(transport:MarketTransport){
  const [preferences,setPreferences]=useState<MarketAlertPreference>({enabled:false,position:"",country:""}),[items,setItems]=useState<MarketAlert[]>([]);
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
