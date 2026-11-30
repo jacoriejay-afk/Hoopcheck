@@ -6,6 +6,8 @@ export type MarketApplication = { id:string; opportunity_id:string; status:"subm
 export type MarketRecruiterTeam={team_id:string;team_name:string;country:string|null};
 export type MarketRecruiterJob={id:string;team_id:string;team_name:string;title:string;position:string;status:"draft"|"active"|"filled"|"closed";deadline:string};
 export type MarketRecruiterApplicant={id:string;opportunity_id:string;player_id:string;display_name:string|null;position:string|null;years_pro:number|null;status:MarketApplication["status"];submitted_at:string};
+export type MarketAlertPreference={enabled:boolean;position:string;country:string};
+export type MarketAlert=MarketJob & {match_reason:string};
 export type MarketOperation =
  | { action:"discover";position:string;region:string;offset:number }
  | { action:"jobs";position:string;offset:number }
@@ -20,7 +22,11 @@ export type MarketOperation =
  | { action:"recruiter_applicants";jobId:string;offset:number }
  | { action:"draft_job";teamId:string;title:string;position:string;description:string;deadline:string }
  | { action:"close_job";jobId:string;filled:boolean }
- | { action:"recruiter_transition";applicationId:string;status:"viewed"|"shortlisted"|"closed" };
+ | { action:"recruiter_transition";applicationId:string;status:"viewed"|"shortlisted"|"closed" }
+ | { action:"my_alert_preferences" }
+ | { action:"set_alert_preferences";enabled:boolean;position:string;country:string }
+ | { action:"my_matching_alerts";offset:number }
+ | { action:"dismiss_alert";jobId:string };
 export type MarketResult<T> = { ok:true; data:T } | { ok:false; error:string };
 export type MarketTransport = <T>(operation:MarketOperation,signal?:AbortSignal)=>Promise<MarketResult<T>>;
 export const MARKET_UNAVAILABLE="Player Market is not available yet. Your profile and account have not been changed.";

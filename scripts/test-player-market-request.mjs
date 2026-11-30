@@ -23,3 +23,16 @@ test("do not report success for rejected or missing mutations",()=>{
  assert.equal(marketMutationSucceeded("save_job",null),true);
  assert.equal(marketMutationSucceeded("save_job",undefined),false);
 });
+
+test("alert controls remain player-only and explicit",()=>{
+ const pref={action:"set_alert_preferences",enabled:true,position:"PG",country:"Spain"};
+ assert.deepEqual(parseMarketOperation(pref),pref);
+ assert.equal(parseMarketOperation({...pref,enabled:1}),null);
+ assert.equal(parseMarketOperation({...pref,userId:id}),null);
+ assert.equal(parseMarketOperation({...pref,country:"x".repeat(81)}),null);
+ assert.equal(marketRoleAllows("player","my_matching_alerts"),true);
+ assert.equal(marketRoleAllows("agent","my_matching_alerts"),false);
+ assert.equal(marketRoleAllows("fan","set_alert_preferences"),false);
+ assert.equal(marketMutationSucceeded("dismiss_alert",false),false);
+ assert.equal(marketMutationSucceeded("dismiss_alert",true),true);
+});

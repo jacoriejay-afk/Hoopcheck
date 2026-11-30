@@ -105,7 +105,8 @@
       "feature/player-market-2": false,
       "feature/player-market-interfaces": false,
       "feature/player-market-recruiter": false,
-      "feature/player-market-recruiter-reads": false
+      "feature/player-market-recruiter-reads": false,
+      "feature/player-market-alerts": false
     }
   }
 }
