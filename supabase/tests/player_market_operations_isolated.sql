@@ -16,6 +16,7 @@ CREATE TABLE public.user_blocks(blocker_id uuid,blocked_id uuid);
 CREATE TABLE public.account_deletion_requests(user_id uuid,status text);
 \ir ../candidates/player_market_private_foundation.sql
 \ir ../candidates/player_market_operations_review_only.sql
+\ir ../candidates/player_market_recruiter_reads_review_only.sql
 INSERT INTO public.profiles VALUES
  ('00000000-0000-4000-8000-000000000001','player',true,'normal','public','player','Player','PG',4),
  ('00000000-0000-4000-8000-000000000002','team_manager',true,'normal','public','manager','Manager',NULL,NULL),
@@ -48,6 +49,9 @@ BEGIN
  IF (SELECT count(*) FROM hoopcheck_player_market.saved_opportunities)<>1 THEN RAISE EXCEPTION 'Saved job not idempotent'; END IF;
  PERFORM set_config('test.actor',b::text,true); PERFORM set_config('test.session','00000000-0000-4000-8000-000000000012',true);
  IF hoopcheck_player_market.withdraw(application) THEN RAISE EXCEPTION 'Cross-account withdrawal'; END IF;
+ IF (SELECT count(*) FROM hoopcheck_player_market.recruiter_teams())<>1 THEN RAISE EXCEPTION 'Recruiter team projection missing'; END IF;
+ IF (SELECT count(*) FROM hoopcheck_player_market.recruiter_jobs(24,0))<>1 THEN RAISE EXCEPTION 'Recruiter job projection missing'; END IF;
+ IF (SELECT count(*) FROM hoopcheck_player_market.recruiter_applicants(job,24,0))<>1 THEN RAISE EXCEPTION 'Consenting applicant missing'; END IF;
  draft:=hoopcheck_player_market.draft_job('00000000-0000-4000-8000-000000000003','New fixture','PG','Fixture draft',now()+interval '20 days');
  IF EXISTS(SELECT FROM hoopcheck_player_market.jobs(NULL,24,0) WHERE id=draft) THEN RAISE EXCEPTION 'Draft visible'; END IF;
  IF NOT hoopcheck_player_market.close_job(draft,false) THEN RAISE EXCEPTION 'Draft closure failed'; END IF;
@@ -58,8 +62,10 @@ BEGIN
  PERFORM hoopcheck_player_market.save_player(a,false);
  INSERT INTO public.user_blocks VALUES(a,b);
  IF EXISTS(SELECT FROM hoopcheck_player_market.discover(NULL,NULL,24,0)) THEN RAISE EXCEPTION 'Blocked discovery leaked'; END IF;
+ IF EXISTS(SELECT FROM hoopcheck_player_market.recruiter_applicants(job,24,0)) THEN RAISE EXCEPTION 'Blocked applicant leaked'; END IF;
  PERFORM set_config('test.actor',a::text,true); PERFORM set_config('test.session','00000000-0000-4000-8000-000000000011',true);
  IF EXISTS(SELECT FROM hoopcheck_player_market.jobs(NULL,24,0)) THEN RAISE EXCEPTION 'Blocked job leaked'; END IF;
+ IF EXISTS(SELECT FROM hoopcheck_player_market.recruiter_teams()) OR EXISTS(SELECT FROM hoopcheck_player_market.recruiter_jobs(24,0)) OR EXISTS(SELECT FROM hoopcheck_player_market.recruiter_applicants(job,24,0)) THEN RAISE EXCEPTION 'Cross-role recruiter data leaked'; END IF;
  IF (SELECT count(*) FROM hoopcheck_player_market.my_applications() WHERE id=application AND status='shortlisted')<>1 THEN RAISE EXCEPTION 'Owner shortlist missing'; END IF;
  IF NOT hoopcheck_player_market.withdraw(application) THEN RAISE EXCEPTION 'Owner withdrawal failed'; END IF;
  PERFORM hoopcheck_player_market.set_availability(0,NULL,NULL);
