@@ -96,6 +96,9 @@ jobs:
       - name: Verify baseline watchlist compatibility and history hold
         run: node --test scripts/test-watchlist-baseline.mjs
 
+      - name: Verify deletion request entry and fulfillment boundary
+        run: node --test scripts/test-privacy-deletion-entry.mjs
+
       - name: Verify isolated video Story cleanup fencing and absence
         run: node --test scripts/test-story-video-cleanup.mjs
 

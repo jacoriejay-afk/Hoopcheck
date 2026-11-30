@@ -3,7 +3,7 @@ import {AccountExportJobs} from "../../components/AccountExportJobs";
 import {durableExportEnabled} from "../../src/native/accountExport";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { useRouter } from "expo-router";
+import { useRouter, useLocalSearchParams } from "expo-router";
 import { Button, GlassCard, Input } from "../../src/primitives";
 import { useEntryTheme } from "../../src/theme";
 import { useNativeAccount } from "../../src/native/useNativeAccount";
@@ -23,15 +23,17 @@ async function privacyRequestToken(owner: string) {
 
 export default function PrivacyCenter() {
   const t = useEntryTheme(), { account, loading, retry } = useNativeAccount();
+  const { request } = useLocalSearchParams<{ request?: string }>();
+  const initialType: PrivacyRequestType = request === "deletion" ? "deletion" : "access";
   if (!account) return <View style={{flex:1,backgroundColor:t.background,padding:20,gap:12}}>
     <Text style={{color:t.foreground}}>{loading?"Verifying account…":"Verify your account to access private requests."}</Text>
     <Button secondary onPress={retry}>Verify access</Button>
   </View>;
-  return <Requests key={account.user.id} owner={account.user.id}/>;
+  return <Requests key={account.user.id + ":" + initialType} owner={account.user.id} initialType={initialType}/>;
 }
-function Requests({owner}:{owner:string}) {
+function Requests({owner,initialType}:{owner:string;initialType:PrivacyRequestType}) {
   const t=useEntryTheme(),router=useRouter(),{offline,revision}=useNetwork();
-  const [type,setType]=useState<PrivacyRequestType>("access"),[details,setDetails]=useState("");
+  const [type,setType]=useState<PrivacyRequestType>(initialType),[details,setDetails]=useState("");
   const [rows,setRows]=useState<PrivacyRequest[]|null>(null),[loadError,setLoadError]=useState("");
   const [limit,setLimit]=useState(50),[more,setMore]=useState(false),[refresh,setRefresh]=useState(0);
   const [saving,setSaving]=useState(false),[feedback,setFeedback]=useState(""),[uncertain,setUncertain]=useState(false);

@@ -44,6 +44,8 @@ export default function PrivacyCenterPage() {
   const current = useRef<{ owner: string | null; generation: number }>({ owner: null, generation: 0 });
 
   useEffect(() => {
+    const deletionEntry = new URLSearchParams(window.location.search).get("request") === "deletion";
+    if (deletionEntry) setType("deletion");
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
       const owner = session?.user.id ?? null;
       if (current.current.owner !== owner || event === "SIGNED_OUT") {
@@ -56,7 +58,7 @@ export default function PrivacyCenterPage() {
         setLoading(true);
         setUserId(owner);
       }
-      if (!owner) router.replace("/login?returnTo=%2Fprivacy-center");
+      if (!owner) router.replace("/login?returnTo=" + encodeURIComponent(deletionEntry ? "/privacy-center?request=deletion" : "/privacy-center"));
     });
     return () => {
       data.subscription.unsubscribe();
@@ -128,7 +130,7 @@ export default function PrivacyCenterPage() {
       if (insertError) throw insertError;
       await verifiedPrivacyToken(userId);
       if (current.current !== scope) return;
-      setMessage("Your privacy request was submitted.");
+      setMessage(type === "deletion" ? "Your deletion request was submitted for review. Your account has not been deleted." : "Your privacy request was submitted for review.");
       setDetails("");
       setRefresh(value => value + 1);
     } catch {
@@ -162,6 +164,8 @@ export default function PrivacyCenterPage() {
           {Object.entries(labels).map(([value,label])=><option key={value} value={value}>{label}</option>)}
         </select>
 
+        {type === "deletion" && <p role="note">You can submit a request for account deletion here for review. Submitting it does not immediately delete your account or cancel subscriptions. Account deletion fulfillment is not yet available through the automated workflow.</p>}
+        <p>Never include passwords, verification codes or payment details.</p>
         <label>Details</label>
         <textarea value={details} onChange={e=>setDetails(e.target.value)} minLength={10} maxLength={5000} aria-label="Privacy request details" placeholder="Tell us what information or action you are requesting." style={{width:"100%",minHeight:140,marginTop:8}} />
         <button className="btn" onClick={submit} disabled={submitting || uncertain || !userId}>{submitting ? "Submitting..." : "Submit privacy request"}</button>
