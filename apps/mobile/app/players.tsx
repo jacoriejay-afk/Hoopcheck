@@ -1,4 +1,4 @@
-import {PLAYER_MARKET_NAVIGATION_ACCEPTED} from "../../../lib/player-market-release";
+import {PLAYER_MARKET_NAVIGATION_ACCEPTED} from "../../../lib/player-market/player-market-release";
 import { opportunityMatches, emptyOpportunityCriteria, matchExplanation } from "../src/native/opportunityMatches";
 import { ProfileAvatar } from "../components/ProfileAvatar";
 import { readPlayerDirectory, type PlayerCard } from "../src/native/playerDirectory";
