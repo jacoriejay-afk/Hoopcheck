@@ -3,6 +3,9 @@
 export type MarketPlayer = { player_id:string; username:string|null; display_name:string|null; position:string|null; years_pro:number|null; available_from:string; expires_at:string };
 export type MarketJob = { id:string; team_name:string; country:string|null; title:string; position:string; description:string; deadline:string };
 export type MarketApplication = { id:string; opportunity_id:string; status:"submitted"|"viewed"|"shortlisted"|"withdrawn"|"closed"; submitted_at:string };
+export type MarketRecruiterTeam={team_id:string;team_name:string;country:string|null};
+export type MarketRecruiterJob={id:string;team_id:string;team_name:string;title:string;position:string;status:"draft"|"active"|"filled"|"closed";deadline:string};
+export type MarketRecruiterApplicant={id:string;opportunity_id:string;player_id:string;display_name:string|null;position:string|null;years_pro:number|null;status:MarketApplication["status"];submitted_at:string};
 export type MarketOperation =
  | { action:"discover";position:string;region:string;offset:number }
  | { action:"jobs";position:string;offset:number }
@@ -11,7 +14,13 @@ export type MarketOperation =
  | { action:"apply";jobId:string;shareConsent:true }
  | { action:"withdraw";applicationId:string }
  | { action:"save_job";jobId:string;save:boolean }
- | { action:"save_player";playerId:string;save:boolean };
+ | { action:"save_player";playerId:string;save:boolean }
+ | { action:"recruiter_teams" }
+ | { action:"recruiter_jobs";offset:number }
+ | { action:"recruiter_applicants";jobId:string;offset:number }
+ | { action:"draft_job";teamId:string;title:string;position:string;description:string;deadline:string }
+ | { action:"close_job";jobId:string;filled:boolean }
+ | { action:"recruiter_transition";applicationId:string;status:"viewed"|"shortlisted"|"closed" };
 export type MarketResult<T> = { ok:true; data:T } | { ok:false; error:string };
 export type MarketTransport = <T>(operation:MarketOperation,signal?:AbortSignal)=>Promise<MarketResult<T>>;
 export const MARKET_UNAVAILABLE="Player Market is not available yet. Your profile and account have not been changed.";
