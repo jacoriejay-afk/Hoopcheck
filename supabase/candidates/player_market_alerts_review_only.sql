@@ -30,7 +30,7 @@ BEGIN
  ON CONFLICT(user_id) DO UPDATE SET enabled=excluded.enabled,position=excluded.position,country=excluded.country,updated_at=now();
 END $fn$;
 CREATE FUNCTION hoopcheck_player_market.my_alert_preferences()
-RETURNS TABLE(enabled boolean,position text,country text)
+RETURNS TABLE(enabled boolean,"position" text,country text)
 LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $fn$
  SELECT coalesce(p.enabled,false),coalesce(p.position,''),coalesce(p.country,'')
  FROM (SELECT hoopcheck_player_market.actor() AS id) a
