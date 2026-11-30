@@ -10,5 +10,6 @@ config.watchFolders = [
   path.resolve(__dirname, "../../lib/auth"),
   path.resolve(__dirname, "../../lib/billing"),
   path.resolve(__dirname, "../../lib/pre-sign"),
+  path.resolve(__dirname, "../../lib/player-market"),
 ];
 module.exports = config;
