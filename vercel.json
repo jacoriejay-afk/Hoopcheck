@@ -107,7 +107,8 @@
       "feature/player-market-recruiter": false,
       "feature/player-market-recruiter-reads": false,
       "feature/player-market-alerts": false,
-      "feature/player-market-api": false
+      "feature/player-market-api": false,
+      "feature/player-market-transport": false
     }
   }
 }
