@@ -7,6 +7,7 @@ import {Button} from "../src/primitives";
 import {useEntryTheme} from "../src/theme";
 import {PlayerMarketPanel} from "../components/PlayerMarketPanel";
 import {RecruiterMarketPanel} from "../components/RecruiterMarketPanel";
+import {MarketAlertsPanel} from "../components/MarketAlertsPanel";
 import {nativeMarketTransport} from "../src/native/playerMarketTransport";
 import {PLAYER_MARKET_NAVIGATION_ACCEPTED,marketRole} from "../../../lib/player-market-release";
 export default function PlayerMarketScreen(){
@@ -16,9 +17,9 @@ export default function PlayerMarketScreen(){
 }
 function MarketAccount(){
  const theme=useEntryTheme();
- const [account,setAccount]=useState<{id:string;role:"player"|"recruiter"}|null>(null),[ready,setReady]=useState(false),[showHQ,setShowHQ]=useState(false);
+ const [account,setAccount]=useState<{id:string;role:"player"|"recruiter"}|null>(null),[ready,setReady]=useState(false),[showHQ,setShowHQ]=useState(false),[showAlerts,setShowAlerts]=useState(false);
  useEffect(()=>{let live=true;let revision=0;
- async function load(){const version=++revision;setAccount(null);setReady(false);setShowHQ(false);
+ async function load(){const version=++revision;setAccount(null);setReady(false);setShowHQ(false);setShowAlerts(false);
  try{const {data,error}=await supabase.auth.getUser();if(error||!data.user||data.user.is_anonymous)return;
  const profile=await supabase.from("profiles").select("id,account_type").eq("id",data.user.id).maybeSingle();
  const {data:session}=await supabase.auth.getSession();const role=marketRole(profile.data?.account_type);
@@ -28,5 +29,5 @@ function MarketAccount(){
  void load();return()=>{live=false;revision++;subscription.subscription.unsubscribe();};
  },[]);
  const transport=useMemo(()=>account?nativeMarketTransport(account.id):null,[account]);
- return <SafeAreaView style={{flex:1,backgroundColor:theme.background}}>{!ready?<Text style={{color:theme.foreground,padding:16}}>Checking market access…</Text>:!account||!transport?<Text accessibilityRole="alert" style={{color:theme.foreground,padding:16}}>Sign in with an eligible account to use Player Market.</Text>:<View key={account.id} style={{flex:1}}>{account.role==="recruiter"&&<View style={{padding:12}}><Button secondary onPress={()=>setShowHQ(v=>!v)}>{showHQ?"Player Market":"Recruiter HQ"}</Button></View>}{showHQ&&account.role==="recruiter"?<RecruiterMarketPanel transport={transport}/>:<PlayerMarketPanel transport={transport} canPlay={account.role==="player"} canRecruit={account.role==="recruiter"}/>}</View>}</SafeAreaView>;
+ return <SafeAreaView style={{flex:1,backgroundColor:theme.background}}>{!ready?<Text style={{color:theme.foreground,padding:16}}>Checking market access…</Text>:!account||!transport?<Text accessibilityRole="alert" style={{color:theme.foreground,padding:16}}>Sign in with an eligible account to use Player Market.</Text>:<View key={account.id} style={{flex:1}}>{account.role==="recruiter"&&<View style={{padding:12}}><Button secondary onPress={()=>setShowHQ(v=>!v)}>{showHQ?"Player Market":"Recruiter HQ"}</Button></View>}{account.role==="player"&&<View style={{padding:12}}><Button secondary onPress={()=>setShowAlerts(v=>!v)}>{showAlerts?"Player Market":"Job alerts"}</Button></View>}{showAlerts&&account.role==="player"?<MarketAlertsPanel transport={transport}/>:showHQ&&account.role==="recruiter"?<RecruiterMarketPanel transport={transport}/>:<PlayerMarketPanel transport={transport} canPlay={account.role==="player"} canRecruit={account.role==="recruiter"}/>}</View>}</SafeAreaView>;
 }
