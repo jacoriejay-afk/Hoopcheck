@@ -14,6 +14,6 @@ export function MembershipPreview() {
     ["Switch basketball side", account.features.canSwitchBasketballSide], ["Join club groups", account.features.canUseFanGroups],
   ] as const;
   return <View style={{ gap: t.spacing.md }}><SectionHeader>Your membership access</SectionHeader><Text style={{ color: t.muted, ...t.type.caption }}>Current {account.tier} access for your {account.user.accountType.replaceAll("_", " ")} account. Individual screens also check role, moderation and game-room rules.</Text>
-    {rights.map(([label, included]) => <View key={label} style={{ flexDirection: "row", gap: t.spacing.md, alignItems: "center", paddingVertical: t.spacing.sm, borderBottomWidth: 1, borderBottomColor: t.border }}><Text style={{ flex: 1, color: t.foreground, ...t.type.body }}>{label}</Text><Text style={{ color: included ? t.success : t.muted, ...t.type.caption }}>{included ? "Included" : "Not included"}</Text></View>)}
+    {rights.map(([label, included]) => <View key={label} style={{ flexDirection: "row", gap: t.spacing.md, alignItems: "center", paddingVertical: t.spacing.md, borderBottomWidth: 1, borderBottomColor: t.border }}><Text style={{ flex: 1, color: t.foreground, ...t.type.body }}>{label}</Text><Text style={{ color: included ? t.success : t.muted, ...t.type.caption,fontWeight:"700" }}>{included ? "Included" : "Not included"}</Text></View>)}
   </View>;
 }

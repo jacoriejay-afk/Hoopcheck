@@ -21,15 +21,15 @@ export function ExploreLinks({ publicOnly = false, compact = false }: { publicOn
         testID={`directory-${item.title.toLowerCase()}`} onPress={() => router.push(item.href)}
         style={({ pressed }) => ({
           flexDirection: "row", alignItems: "center",
-          ...(compact ? { width: "48%" as const, flexGrow: 1, minHeight: 55, paddingHorizontal: 13, paddingVertical: 6, gap: 11 }
+          ...(compact ? { width: "48%" as const, flexGrow: 1, minHeight: 64, paddingHorizontal: 8, paddingVertical: 10, gap: 11 }
             : { minHeight: 70, padding: theme.spacing.md, gap: theme.spacing.md }),
-          borderRadius: theme.radius.control, borderCurve: "continuous" as const,
-          borderWidth: 1, borderColor: theme.border,
-          backgroundColor: pressed ? theme.accentSurface : theme.surface,
+          borderRadius: 0,
+          borderBottomWidth: 1, borderColor: theme.border,
+          backgroundColor: pressed ? theme.accentSurface : "transparent",
         })}>
         <Ionicons name={item.icon} size={compact ? 22 : 25} color={theme.accent} />
         <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
-          <Text numberOfLines={compact ? 2 : undefined} style={{ color: theme.foreground, fontSize: compact ? 12 : undefined,
+          <Text numberOfLines={compact ? 2 : undefined} style={{ color: theme.foreground, fontSize: compact ? 14 : undefined,
             fontWeight: compact ? "700" : undefined, ...(!compact ? theme.type.section : {}) }}>{item.title}</Text>
           {!compact ? <Text style={{ color: theme.muted, fontSize: 12, lineHeight: 17 }}>{item.detail}</Text> : null}
         </View>
@@ -44,14 +44,14 @@ export function ExploreLinks({ publicOnly = false, compact = false }: { publicOn
         onPress={() => router.push({ pathname: "/account/network", params: { kind: item.kind } })}
         style={({ pressed }) => ({
           flexDirection: "row", alignItems: "center",
-          ...(compact ? { width: "48%" as const, flexGrow: 1, minHeight: 55, paddingHorizontal: 13, paddingVertical: 6, gap: 11 }
+          ...(compact ? { width: "48%" as const, flexGrow: 1, minHeight: 64, paddingHorizontal: 8, paddingVertical: 10, gap: 11 }
             : { minHeight: 70, padding: theme.spacing.md, gap: theme.spacing.md }),
           borderRadius: theme.radius.control, borderCurve: "continuous" as const, borderWidth: 1, borderColor: theme.border,
           backgroundColor: pressed ? theme.accentSurface : theme.surface,
         })}>
         <Ionicons name={item.icon} size={compact ? 22 : 25} color={theme.accent} />
         <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
-          <Text numberOfLines={compact ? 2 : undefined} style={{ color: theme.foreground, fontSize: compact ? 12 : undefined, fontWeight: compact ? "700" : undefined, ...(!compact ? theme.type.section : {}) }}>{item.title}</Text>
+          <Text numberOfLines={compact ? 2 : undefined} style={{ color: theme.foreground, fontSize: compact ? 14 : undefined, fontWeight: compact ? "700" : undefined, ...(!compact ? theme.type.section : {}) }}>{item.title}</Text>
           {!compact ? <Text style={{ color: theme.muted, fontSize: 12, lineHeight: 17 }}>{item.detail}</Text> : null}
         </View>
         {!compact ? <Ionicons name="chevron-forward" size={17} color={theme.foreground} /> : null}

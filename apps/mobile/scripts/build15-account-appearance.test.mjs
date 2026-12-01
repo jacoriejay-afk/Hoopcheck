@@ -32,7 +32,7 @@ test("Primary profile actions stay ahead of asynchronously loaded appearance and
   const edit = account.indexOf('accessibilityLabel="Edit profile"');
   const view = account.indexOf('accessibilityLabel="View my profile"');
   assert.ok(edit >= 0 && view > edit);
-  for (const marker of ['{ownCover?', '<ProfileAvatar size={72}', '<FoundingMemberBadge key=', '{stats?.owner===account.user.id?', '{ownIdentity && !ownIdentity.username ?']) {
+  for (const marker of ['{ownCover?', '<ProfileAvatar size={84}', '<FoundingMemberBadge key=', '{stats?.owner===account.user.id?', '{ownIdentity && !ownIdentity.username ?']) {
     assert.ok(account.indexOf(marker) > view, marker + " must not move the primary action row");
   }
   assert.match(account, /accessibilityLabel="Edit profile" onPress=\{\(\)=>router\.push\("\/account\/edit"\)\}/);

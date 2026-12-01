@@ -34,11 +34,9 @@ export default function HoopGroups() {
     <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} contentContainerStyle={{
       paddingHorizontal:theme.spacing.md,paddingTop:theme.spacing.sm,gap:theme.spacing.sm,paddingBottom:theme.spacing.xl,maxWidth:700,width:"100%",alignSelf:"center"}}>
       <View ref={content} collapsable={false} style={{gap:9}}>
-      <Text style={{color:theme.muted,fontSize:13,lineHeight:20}}>
-        Discover independent basketball communities and join their discussions.
-      </Text>
+      <View style={{backgroundColor:theme.entityHero.background,padding:18,borderRadius:theme.radius.hero,borderLeftWidth:4,borderLeftColor:theme.button,gap:8}}><Text style={{color:"#FFAB74",fontSize:11,fontWeight:"800",letterSpacing:2}}>THE COMMUNITY</Text><Text accessibilityRole="header" style={{...theme.type.display,color:theme.entityHero.ink}}>FIND YOUR PEOPLE.</Text><Text style={{color:theme.entityHero.muted,fontSize:14,lineHeight:21}}>Discover independent basketball communities and join their discussions.</Text></View>
       {enabled ? <HoopGroupsChannels inviteSlug={inviteSlug} invitationHint={groupAlertId(invitation)} discussionHint={groupAlertId(channel)} jumpToPost={jumpToPost} /> : <>
-        <View style={{paddingVertical:9,gap:7,borderTopWidth:1,borderColor:theme.glassBorder}}>
+        <View style={{paddingVertical:9,gap:7,borderTopWidth:1,borderColor:theme.border}}>
           <Text accessibilityRole="header" style={{color:theme.foreground,fontFamily:"HoopCheckDisplay",fontSize:18}}>
             Community spaces are preparing for launch
           </Text>
@@ -48,7 +46,7 @@ export default function HoopGroups() {
           </Text>
         </View>
         {planned.map(space=><View key={space.name}
-          style={{borderBottomWidth:1,borderColor:theme.glassBorder,paddingVertical:10,gap:4}}>
+          style={{borderBottomWidth:1,borderColor:theme.border,paddingVertical:10,gap:4}}>
           <Text style={{color:theme.accent,fontSize:10,fontWeight:"800",letterSpacing:.8}}>
             {space.category.toUpperCase()}
           </Text>
