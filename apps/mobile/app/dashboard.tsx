@@ -4,7 +4,6 @@ import { RoleHub } from "../components/RoleHub";
 import { useNativeAccount } from "../src/native/useNativeAccount";
 import { GlassSurface } from "../components/GlassSurface";
 import { BrandLogo } from "../components/BrandLogo";
-import { ExploreLinks } from "../components/ExploreLinks";
 import { Input, Chip, SectionHeader } from "../src/primitives";
 import { useCallback, useState } from "react";
 import { Platform, Alert, Keyboard, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
@@ -37,6 +36,7 @@ export default function DashboardScreen() {
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [supportExpanded, setSupportExpanded] = useState(false);
   const reduced = useMotionSetting();
   const closeSearch = useCallback(() => { setSearchOpen(false); Keyboard.dismiss(); }, []);
   useFocusEffect(useCallback(() => () => { closeSearch(); setMenuOpen(false); }, [closeSearch]));
@@ -135,11 +135,12 @@ export default function DashboardScreen() {
               <Ionicons name="chevron-forward" size={17} color={theme.muted}/>
             </Pressable>
           </View>:null}
-          <SectionHeader>Explore basketball</SectionHeader>
-          <View style={styles.directories}><ExploreLinks compact /></View>
+          <Pressable accessibilityRole="link" accessibilityLabel="Explore basketball directories" onPress={()=>router.push("/search")} style={({pressed})=>({minHeight:52,flexDirection:"row",alignItems:"center",gap:10,paddingVertical:10,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border,opacity:pressed?.7:1})}>
+            <Ionicons name="compass-outline" size={theme.courtside.navigation.iconSize} color={theme.accent}/><View style={{flex:1}}><Text style={{color:theme.foreground,fontWeight:"700"}}>Explore basketball</Text><Text style={{color:theme.muted,fontSize:12}}>Teams, players, leagues and professional network</Text></View><Ionicons name="chevron-forward" size={17} color={theme.muted}/>
+          </Pressable>
 
-          <View style={styles.sectionTitle}><SectionHeader>Account &amp; support</SectionHeader></View>
-          <View style={[styles.account, panel]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Account and support" accessibilityState={{expanded:supportExpanded}} onPress={()=>setSupportExpanded(open=>!open)} style={{minHeight:48,flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginTop:8}}><Text style={{color:theme.foreground,fontWeight:"700"}}>Account &amp; support</Text><Ionicons name={supportExpanded?"chevron-up":"chevron-down"} size={18} color={theme.muted}/></Pressable>
+          {supportExpanded ? <><View style={[styles.account, panel]}>
             {identityLabel ? (
               <View style={styles.identity}>
                 <Text style={[styles.rowLabel, { color: theme.foreground }]}>{identityLabel}</Text>
@@ -161,7 +162,7 @@ export default function DashboardScreen() {
           <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy, busy }} onPress={signOut} disabled={busy}
             style={({ pressed }) => [styles.signOut, (pressed || busy) && { opacity: 0.65 }]}>
             <Text style={[styles.rowLabel, { color: theme.accent }]}>{busy ? "Signing out…" : "Sign out"}</Text>
-          </Pressable>
+          </Pressable></>:null}
         </View>
       </ScrollView>
     </SafeAreaView>
