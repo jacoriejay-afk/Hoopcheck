@@ -68,6 +68,10 @@ const rows = {
       await page.getByText('Olympia Women',{exact:true}).filter({visible:true}).click();
       await page.getByRole('heading',{name:'Olympia Women',exact:true}).waitFor();
       await page.getByRole('tab',{name:'Home',exact:true}).click();
+      await page.getByRole('link',{name:'Explore basketball directories',exact:true}).click();
+      await page.waitForURL(url => url.pathname === '/search');
+      const directorySearch=page.getByRole('textbox',{name:'Search basketball directory',exact:true});
+      await directorySearch.fill('');
       await page.getByTestId('directory-teams').filter({visible:true}).click();
       await page.waitForURL(url => url.pathname === '/teams');
       await page.getByText('Explore men’s professional basketball teams before you sign.',{exact:true}).waitFor();
