@@ -91,7 +91,8 @@
       "qa/build17-export-contract-guard": false,
       "feature/build17-launch-polish": false,
       "qa/build17-operational-release-hold": false,
-      "qa/build17-player-market-role-reconciliation": false
+      "qa/build17-player-market-role-reconciliation": false,
+      "qa/feature-parity-verify-2": false
     }
   }
 }

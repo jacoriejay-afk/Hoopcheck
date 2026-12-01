@@ -5,12 +5,14 @@ import { useNativeAccount } from "../src/native/useNativeAccount";
 import { useEntryTheme } from "../src/theme";
 
 type Destination = "/account" | "/teams" | "/players" | "/fan-live" | "/messages" |
-  "/feed" | "/leagues" | "/team-hub/groups" | "/hoopgroups";
+  "/feed" | "/leagues" | "/team-hub/groups" | "/hoopgroups" | "/account/verification" | "/pre-sign";
 type Shortcut = { label: string; href: Destination; icon: "person-outline" | "basketball-outline" |
-  "chatbubble-ellipses-outline" | "people-outline" | "flash-outline" | "search-outline" };
+  "chatbubble-ellipses-outline" | "people-outline" | "flash-outline" | "search-outline" | "shield-checkmark-outline" };
 const map: Record<string, { heading: string; links: Shortcut[] }> = {
   player: { heading: "PLAYER HQ", links: [
     { label: "My profile", href: "/account", icon: "person-outline" },
+    { label: "Verification", href: "/account/verification", icon: "shield-checkmark-outline" },
+    { label: "Pre-Sign Check", href: "/pre-sign", icon: "shield-checkmark-outline" },
     { label: "Research clubs", href: "/teams", icon: "search-outline" },
     { label: "HoopChat", href: "/messages", icon: "chatbubble-ellipses-outline" }] },
   fan: { heading: "FAN HQ", links: [
@@ -19,6 +21,7 @@ const map: Record<string, { heading: string; links: Shortcut[] }> = {
     { label: "Teams", href: "/teams", icon: "basketball-outline" }] },
   coach: { heading: "COACH HQ", links: [
     { label: "Discover players", href: "/players", icon: "person-outline" },
+    { label: "Verification", href: "/account/verification", icon: "shield-checkmark-outline" },
     { label: "Clubs", href: "/teams", icon: "basketball-outline" },
     { label: "HoopChat", href: "/messages", icon: "chatbubble-ellipses-outline" }] },
   agent: { heading: "AGENT HQ", links: [

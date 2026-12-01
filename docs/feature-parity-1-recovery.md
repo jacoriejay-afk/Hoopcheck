@@ -1,0 +1,22 @@
+# FEATURE-PARITY-1 — recovery register (review only)
+
+Audit baseline: 38abf8b460d101239a0b7a1aa5dea26cc125ea79. Separate from design PR #1251; reconcile only after exact-head CI. No production deploy, EAS, provider calls, SQL or feature activation.
+
+| Area | Source finding | Completion gate |
+| --- | --- | --- |
+| VERIFY-2 | Native entry added for existing player/coach verification website; separate browser authentication | iOS/Android browser login and correct-account test; test-mode ID + selfie, cancellation/status/retry, professional evidence review, provider authorization, no secret transfer. Full native status/SDK flow remains separate. |
+| PASSPORT-2 | Owner-only PDF preview/share exists; private career claims gated | Confirm existing entitlements, private career stops and country stamps, historical team claim, owner/nonowner, PDF cancellation; implement missing interactive parity without duplicate tables. |
+| NATIVE-2 | Arena check-in, travel mode, highlight camera, verification video false | Implement end-to-end permissions, storage, moderation, retention and location consent; verify physical-device flows before enabling. |
+| COURTSIDE | Box scores, achievements, highlight collection, group member directory, current roster disabled; career stats/roster history candidate | Verify real licensed/authorized data, privacy and no fabricated stats; role-scoped UI, empty/recovery states. |
+| MARKET | Navigation release flag false | Actual schema rehearsal and deletion prerequisites, role and notification acceptance, owner/recruiter runtime and release approval. |
+| STORIES/REELS | Photo defaults off; video publication restricted | Verify visual/audio moderation, expiry, private storage, share-chain checks, physical capture/playback. |
+| TRUST/WATCHLIST | History/model disabled by default; advanced watchlist deferred | Reconcile actual schema/rollback, notification deduplication, legacy settings and provider checks. |
+| DISCOVERY-2 | Role hubs and owner/ambassador screens exist; full native parity unverified | Compare web/native inventory for Player, Fan, Coach, Agent/Scout, Manager, Owner, Ambassador and Creator; all eligible routes reachable. |
+| CORE | Live Games, Feed, Groups, Chat, HoopBot, support, privacy, subscription and push | Physical signed device and provider acceptance across role/tier matrix; no claims from CI alone. |
+
+Do not flip flags to make a checklist green. Record evidence per feature: web/iOS/Android route, role/tier, real data source, feature flag, test, signed-device result, release decision. Track pending work rather than pretending a navigation bridge is native ID scanning.
+
+## Recovery increment 2
+- Carry forward exact glob 14.0.6 security-repair package blobs from #1250 commit 63fd214a; previous blobs matched the pre-fix parent exactly. Fresh install/audit remains mandatory.
+- Add country stamps from existing, authorized career records only. Keep the roster/career feature gate unchanged; no new reads, exports or implied travel/identity proof. Add player/coach verification and player Pre-Sign navigation to their role HQs.
+- No activation or production change. Actual provider, historical career backend and signed device acceptance remain open.
