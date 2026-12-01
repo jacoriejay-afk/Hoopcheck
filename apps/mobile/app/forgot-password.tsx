@@ -1,3 +1,4 @@
+import { useNativeCaptcha } from "../components/NativeCaptcha";
 import { GlassCard, Input, Button } from "../src/primitives";
 import { ArenaBrand } from "../components/ArenaBrand";
 import { useEntryTheme, type EntryTheme } from "../src/theme";
@@ -10,6 +11,7 @@ import { nativeRecoveryRedirect, recoveryRequestMessage, requestRecoveryEmail } 
 import { canonicalWebOrigin } from "../src/native/deepLinks";
 
 export default function ForgotPasswordScreen() {
+  const captcha = useNativeCaptcha();
   const theme = useEntryTheme();
   const styles = createStyles(theme);
   const [email, setEmail] = useState("");
@@ -25,7 +27,8 @@ export default function ForgotPasswordScreen() {
     inFlight.current = true; setBusy(true);
     try {
       const redirectTo = nativeRecoveryRedirect(process.env.EXPO_PUBLIC_HOOPCHECK_RECOVERY_ORIGIN?.trim() || canonicalWebOrigin);
-      const started = await requestRecoveryEmail(() => supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), { redirectTo }));
+      const captchaToken = await captcha.requestToken();
+      const started = await requestRecoveryEmail(() => supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), { redirectTo, ...(captchaToken ? { captchaToken } : {}) }));
       if (!started) { Alert.alert("Please wait", "Wait one minute before requesting another recovery email."); return; }
       setRequested(true);
       Alert.alert("Check your email", recoveryRequestMessage);
@@ -49,6 +52,7 @@ export default function ForgotPasswordScreen() {
         </GlassCard>
         </ScrollView>
       </KeyboardAvoidingView>
+      {captcha.challenge}
     </SafeAreaView>
   );
 }
