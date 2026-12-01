@@ -144,7 +144,8 @@
       "qa/build19-security-header-sitemap-reconciliation": false,
       "qa/build19-native-reels-catalog-client": false,
       "qa/build19-curated-reels-viewer": false,
-      "qa/build19-production-preservation": false
+      "qa/build19-production-preservation": false,
+      "qa/build19-highlight-offline-renderer": false
     }
   }
 }
