@@ -128,7 +128,8 @@
       "qa/build19-native-captcha-reconciliation": false,
       "qa/build19-storage-safety-reconciliation": false,
       "qa/build19-owner-profile-reconciliation": false,
-      "qa/build19-public-discovery-reconciliation": false
+      "qa/build19-public-discovery-reconciliation": false,
+      "qa/build19-security-header-sitemap-reconciliation": false
     }
   }
 }
