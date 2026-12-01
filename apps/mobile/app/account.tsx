@@ -231,6 +231,10 @@ export default function AccountScreen() {
         <AccountRow icon="shield-outline" title="Privacy Request Center" onPress={()=>router.push("/account/privacy-center")}/>
         <AccountRow icon="information-circle-outline" title="About HoopCheck" onPress={()=>router.push("/about")} last/>
       </AccountGroup>
+      {account && (account.user.accountType === "player" || account.user.accountType === "coach") ? <>
+        <GroupLabel>Verification</GroupLabel>
+        <AccountGroup><AccountRow icon="shield-checkmark-outline" title="Verification Center" detail="Passport, ID and professional verification" onPress={()=>router.push("/account/verification")} last/></AccountGroup>
+      </> : null}
       {account?.user.accountType === "player" ? <>
         <GroupLabel>Basketball tools</GroupLabel>
         <AccountGroup>
