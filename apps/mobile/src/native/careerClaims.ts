@@ -27,3 +27,27 @@ export function careerTimeline(rows:readonly Claim[]){
   return {id:row.id,name:clean(club?.name)||"Historical club name unavailable",detail:[season,row.womens_team_id?"Women’s":"Men’s",clean(club?.league),clean(club?.division),clean(club?.country)].filter(Boolean).join(" · "),status:typeof status==="string"?status:"Verification status unavailable"};
  });
 }
+
+// Private, bounded summary of separately verified historical claims only.
+// Not identity proof, travel evidence, or a complete career when truncated.
+export function verifiedCareerPassport(rows: readonly Claim[], partial: boolean) {
+ const clubs = new Set<string>(), countries = new Map<string,string>(), records = new Set<string>();
+ let unresolved = 0;
+ const seen = new Set<string>();
+ for (const row of rows) {
+  if (row.verification_status !== "verified" || seen.has(row.id)) continue;
+  seen.add(row.id);
+  const id = row.team_id ?? row.womens_team_id;
+  const country = typeof row.historicalClub?.country === "string" ? row.historicalClub.country.trim().replace(/\s+/g," ") : "";
+  const name = typeof row.historicalClub?.name === "string" ? row.historicalClub.name.trim() : "";
+  if (!id || Boolean(row.team_id) === Boolean(row.womens_team_id) || !name || !country || country.length > 100 ||
+      !Number.isInteger(row.season_start_year) || !Number.isInteger(row.season_end_year) ||
+      row.season_end_year < row.season_start_year || row.season_end_year > row.season_start_year + 1) { unresolved++; continue; }
+  const club = (row.womens_team_id ? "womens:" : "mens:") + id.toLowerCase();
+  clubs.add(club);
+  records.add(club + ":" + row.season_start_year + ":" + row.season_end_year);
+  const key = country.toLocaleLowerCase();
+  if (!countries.has(key)) countries.set(key,country);
+ }
+ return { clubs: clubs.size, seasons: records.size, countries: [...countries.values()].sort((a,b)=>a.localeCompare(b)), unresolved, partial };
+}
