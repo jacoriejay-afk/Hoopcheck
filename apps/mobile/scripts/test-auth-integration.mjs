@@ -374,3 +374,17 @@ test("native recovery CAPTCHA preserves HTTPS fallback and blocks cancelled requ
     assert.deepEqual(requests, cancel ? [] : [["player@example.com",{redirectTo:"https://hoopcheck.online/recover-password",captchaToken:"fixture-response"}]]);
   }
 });
+
+
+test("native password sign-in rejects a second tap while the first request is pending", async () => {
+  let requests = 0, release;
+  const pending = new Promise(resolve => { release = resolve; });
+  const f = screen("app/sign-in.tsx", { state: ["player@example.com", "password"], supabase: {
+    ...profile("player"), auth: { signInWithPassword: async () => { requests++; await pending; return { data: { user: { id: "user" }, error: null }; } },
+  } });
+  const press = f.nodes.find(n => n.type === "Button" && !n.props.secondary).props.onPress;
+  const first = press();
+  try { await press(); assert.equal(requests, 1); } finally { release(); }
+  await first;
+  assert.deepEqual(f.calls.replace, ["/dashboard"]);
+});

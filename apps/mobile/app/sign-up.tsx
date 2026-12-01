@@ -120,12 +120,20 @@ function SignupForm({ socialIdentity }: { socialIdentity?: PendingSignup }) {
     submitting.current = true;
     setBusy(true);
     try {
-      const field = usernameFieldRef.current;
-      const usernameCheck = await field?.validate();
-      if (!usernameCheck?.valid) {
-        setErrorMessage(usernameCheck?.message || "Choose an available username.");
-        field?.focus();
-        return;
+      if (socialIdentity) {
+        // The owner-bound completion RPC validates and reserves the username atomically.
+        if (!/^[a-z0-9_]{3,20}$/.test(username.trim().toLowerCase())) {
+          setErrorMessage("Choose a username with 3–20 letters, numbers or underscores.");
+          return;
+        }
+      } else {
+        const field = usernameFieldRef.current;
+        const usernameCheck = await field?.validate();
+        if (!usernameCheck?.valid) {
+          setErrorMessage(usernameCheck?.message || "Choose an available username.");
+          field?.focus();
+          return;
+        }
       }
       const normalizedEmail = email.trim().toLowerCase();
       const metadata = {
