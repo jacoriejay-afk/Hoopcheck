@@ -125,7 +125,8 @@
       "qa/feature-parity-passport-sharing": false,
       "qa/hoopgroups-actual-private-acceptance": false,
       "qa/build19-web-captcha-reconciliation": false,
-      "qa/build19-native-captcha-reconciliation": false
+      "qa/build19-native-captcha-reconciliation": false,
+      "qa/build19-storage-safety-reconciliation": false
     }
   }
 }
