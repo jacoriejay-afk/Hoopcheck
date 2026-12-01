@@ -16,8 +16,9 @@ test('skeleton suspends repeating shimmer in background and removes listener on 
   }).outputText;
   let starts = 0, cancellations = 0, removed = 0, listener;
   const stubs = {
-    'react-native': { View: 'View', AppState: { currentState: 'background', addEventListener: (_, callback) => { listener = callback; return { remove() { removed++; } }; } } },
+    'react-native': { View: 'View', Text: 'Text', AppState: { currentState: 'background', addEventListener: (_, callback) => { listener = callback; return { remove() { removed++; } }; } } },
     'expo-linear-gradient': { LinearGradient: 'Gradient' },
+    './BrandLockup': { BrandMark: 'BrandMark' },
     '../src/motion/Provider': { useMotionSetting: () => false },
     '../src/motion/config': { motion: { skeletonDelay: 100, shimmer: 500, shimmerWidth: 20 } },
     '../src/theme': { useEntryTheme: () => ({ border: '#444', surface: '#111' }) },
@@ -29,16 +30,19 @@ test('skeleton suspends repeating shimmer in background and removes listener on 
   };
   new Function('require', 'exports', code)(id => stubs[id] ?? require(id), exports);
   let tree;
-  await act(async () => { tree = create(React.createElement(exports.Skeleton)); });
+  await act(async () => { tree = create(React.createElement(exports.Skeleton, { branded: true })); });
   try {
     await act(async () => t.mock.timers.tick(100));
     assert.equal(starts, 0);
+    assert.equal(tree.root.findByType('BrandMark').props.animated, false);
     await act(async () => listener('active'));
     assert.equal(starts, 1);
+    assert.equal(tree.root.findByType('BrandMark').props.animated, true);
     const before = cancellations;
     await act(async () => listener('inactive'));
     assert.ok(cancellations > before);
     assert.equal(starts, 1);
+    assert.equal(tree.root.findByType('BrandMark').props.animated, false);
     await act(async () => listener('active'));
     assert.equal(starts, 2);
   } finally { await act(async () => tree.unmount()); }
