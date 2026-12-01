@@ -47,27 +47,30 @@ try {
       });
       await page.goto(`${baseURL}/coaches`);
       await page.locator(`html.theme-${theme}`).waitFor();
-      const directoryNav = page.locator('.hc-shared-directory-tile-grid');
-      const directoryLinks = directoryNav.getByRole('link');
-      // The server-rendered nav can briefly overlap its hydrated replacement.
-      // Assert the settled single-grid/single-active-link contract before sampling.
+      // Next/React can briefly keep a hidden or departing route tree during hydration.
+      // Require exactly one visible, complete switcher after the route settles; do not
+      // pick the first duplicate or relax the four-link/current-route assertions.
+      await page.getByRole('heading', { name: 'No coaches yet', exact: true }).waitFor({ state: 'visible' });
+      const directoryNav = page.locator('.hc-shared-directory-tile-grid:visible');
       await page.waitForFunction(() => {
-        const grids = document.querySelectorAll('.hc-shared-directory-tile-grid');
-        if (grids.length !== 1) return false;
-        const links = grids[0].querySelectorAll('a');
-        const current = grids[0].querySelectorAll('a[aria-current="page"]');
-        return links.length === 4 && current.length === 1 && current[0].getAttribute('href') === '/coaches';
-      }, null, { timeout: 15000 });
-      assert.equal(await directoryLinks.count(), 4, 'Guest directory switcher has four accessible routes');
-      assert.equal(await directoryNav.locator('[aria-current="page"]').first().getAttribute('href'), '/coaches');
-      // Route hydration can replace the directory grid after the locator resolves.
-      // Wait for a connected, styled element before sampling layout metrics.
+        const grids = [...document.querySelectorAll('.hc-shared-directory-tile-grid')].filter(el =>
+          el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden');
+        return grids.length === 1 && grids[0].querySelectorAll('a').length === 4 &&
+          grids[0].querySelectorAll('[aria-current="page"]').length === 1 &&
+          grids[0].querySelector('[aria-current="page"]').getAttribute('href') === '/coaches';
+      });
+      assert.equal(await directoryNav.count(), 1, 'Exactly one visible directory switcher');
+      // Wait for the same visible grid to be connected and styled before sampling.
       await page.waitForFunction(() => {
-        const grid = document.querySelector('.hc-shared-directory-tile-grid');
-        return Boolean(grid?.isConnected && grid.parentElement?.isConnected &&
+        const grids = [...document.querySelectorAll('.hc-shared-directory-tile-grid')].filter(el =>
+          el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden');
+        const grid = grids[0];
+        return grids.length === 1 && Boolean(grid?.isConnected && grid.parentElement?.isConnected &&
           getComputedStyle(grid.parentElement).backgroundColor);
       });
       const layout = await directoryNav.evaluate(grid => ({
+        linkCount: grid.querySelectorAll('a').length,
+        currentRoutes: [...grid.querySelectorAll('[aria-current="page"]')].map(link => link.getAttribute('href')),
         backdrop: getComputedStyle(grid.parentElement).backgroundColor,
         width: grid.clientWidth,
         scrollWidth: grid.scrollWidth,
@@ -77,6 +80,8 @@ try {
           return { right, height, shadow: getComputedStyle(link).boxShadow };
         }),
       }));
+      assert.equal(layout.linkCount, 4, 'Guest directory switcher has four accessible routes');
+      assert.deepEqual(layout.currentRoutes, ['/coaches'], 'Exactly one current route');
       assert.equal(layout.backdrop, 'rgba(0, 0, 0, 0)', 'Directory navigation leaves the page visible between links');
       assert.equal(layout.width, layout.scrollWidth, 'Directory links fit without horizontal scrolling');
       assert.ok(layout.links.every(link => link.height >= 44), 'Directory links retain mobile-sized targets');
