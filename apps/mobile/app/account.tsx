@@ -15,6 +15,7 @@ import { supabase } from "../src/lib/supabase";
 import { useActiveScreen } from "../src/native/useActiveScreen";
 import { readWithDeadline } from "../src/native/readDeadline";
 import { visibleConnections } from "../src/native/connectionPresentation";
+import { canBrowsePlayers } from "../src/native/playerProfiles";
 import { profileCovers, readOwnCover, type ProfileCover } from "../src/native/profileEditor";
 
 type AccountGlyph = keyof typeof Ionicons.glyphMap;
@@ -202,6 +203,12 @@ export default function AccountScreen() {
         <AccountGroup>
           <AccountRow icon="chatbubble-ellipses-outline" title="HoopChat · messages and requests" detail="Conversations and connections" onPress={()=>router.push({pathname:"/notifications",params:{tab:"chat"}})}/>
           <AccountRow icon="people-outline" title="Connections" onPress={()=>router.push("/connections")} last/>
+        </AccountGroup>
+        <GroupLabel>My collection</GroupLabel>
+        <AccountGroup>
+          <AccountRow icon="basketball-outline" title="Followed teams" detail="Clubs in your existing follow list" onPress={()=>router.push({pathname:"/connections",params:{collection:"teams"}})}/>
+          {canBrowsePlayers(account.user.accountType) ? <AccountRow icon="person-outline" title="Followed players" detail="Visible player profiles you follow" onPress={()=>router.push({pathname:"/connections",params:{collection:"players"}})}/> : null}
+          {account.features.canReadHoopFeed ? <AccountRow icon="bookmark-outline" title="Saved posts" detail="Your accessible HoopFeed bookmarks" onPress={()=>router.push({pathname:"/feed",params:{collection:"saved"}})} last/> : null}
         </AccountGroup>
         <GroupLabel>Membership status</GroupLabel>
         <AccountGroup>
