@@ -8,6 +8,7 @@ import { useNativeAccount } from "../../src/native/useNativeAccount";
 import { useActiveScreen } from "../../src/native/useActiveScreen";
 import { readWithDeadline } from "../../src/native/readDeadline";
 import { supabase } from "../../src/lib/supabase";
+import { nativeCareerClaimsEnabled } from "../../src/native/careerClaims";
 import { canOpenVerification, verificationWebsite, checkVerificationStatus, verificationStatusLabel, type VerificationStatus } from "../../src/native/verificationEntry";
 
 export default function VerificationCenter() {
@@ -93,6 +94,7 @@ function VerificationContent({ owner, role }: { owner: string; role: string }) {
     <Text style={{ color: t.muted }}>Documents stay within the existing verification workflow. Opening or returning from the website does not mark your profile verified.</Text>
     {message ? <Text accessibilityRole="alert" style={{ color: t.foreground }}>{message}</Text> : null}
     {role === "player" ? <Button secondary onPress={() => router.push({ pathname: "/players/[id]", params: { id: owner } })}>My Career Passport</Button> : null}
+    {role === "player" && nativeCareerClaimsEnabled ? <Button secondary onPress={() => router.push("/account/career-history")}>Manage my career history</Button> : null}
     <Button secondary onPress={() => router.push("/account/support")}>Verification help</Button>
   </ScrollView>;
 }

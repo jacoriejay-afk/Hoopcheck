@@ -93,7 +93,8 @@
       "qa/build17-operational-release-hold": false,
       "qa/build17-player-market-role-reconciliation": false,
       "qa/feature-parity-verify-2": false,
-      "qa/feature-parity-verification-status": false
+      "qa/feature-parity-verification-status": false,
+      "qa/feature-parity-career-passport": false
     }
   }
 }

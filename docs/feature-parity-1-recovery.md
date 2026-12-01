@@ -25,3 +25,7 @@ Do not flip flags to make a checklist green. Record evidence per feature: web/iO
 - Add explicit native status check for the current player/coach via the existing authenticated identity GET endpoint. This GET may synchronize provider-confirmed status server-side; it is not a read-only database probe. No provider session creation, direct badge writes, identity document collection, or token forwarding to the browser.
 - Fail closed on invalid status, mismatched session, rejected response, timeout or cancellation. No automatic provider polling.
 - Separate branch preserves #1252's exact-head runtime acceptance; test-mode provider and signed physical device checks still required. Production settings and release flags remain unchanged.
+
+## PASSPORT-2 private verified journey increment
+- Native career history now summarizes verified club-season claims and country stamps from the existing authenticated private response, deduplicating club identities and club-season records, excluding pending/rejected/revoked rows and labeling partial or unresolved data. Profile and Verification Center link to existing claim intake only when the original native career flag is enabled.
+- Existing API supports adding pending claims and missing-club requests, not editing verified records. No new write contract, no public projection, no private PDF export, no schema change or gate activation. Correction/editing of verified records requires separately reviewed owner/moderator policy and actual-schema tests.
