@@ -1,0 +1,20 @@
+{
+  "scope": "Source-only public directory reconciliation; CI, privacy and visual acceptance still required.",
+  "reviewedHead": "93e8e589dcb35b996ef552360de6f301538b9553",
+  "production": "d2c870520448bfca9bd3f238c7e8b6632d398777",
+  "reviewed": [
+    {
+      "path": "app/players/[id]/page.tsx",
+      "disposition": "Restore production celebrate prop on verified-only badge using existing supported component; retain public profile and owner privacy handling."
+    },
+    {
+      "path": "app/teams/[id]/page.tsx",
+      "disposition": "All nine production-added public identity context and loading UI lines preserved verbatim, including team/league/location and directory link."
+    },
+    {
+      "path": "app/womens/[id]/page.tsx",
+      "disposition": "All three production-added public identity and loading UI lines preserved verbatim, including membership review guidance and women’s team directory link."
+    }
+  ],
+  "remaining": "19 of original 57 overlapping paths without recorded disposition, assuming no concurrent changes."
+}
