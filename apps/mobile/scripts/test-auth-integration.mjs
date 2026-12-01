@@ -26,7 +26,7 @@ function nativeLinks() {
   });
 }
 const theme = { radius: { control: 12 }, spacing: { lg: 16 }, roles: {}, entityHero: { background: "#111827", ink: "#FFFFFF", muted: "#E5E7EB" }, type: { display: {} } };
-function screen(path, { state = [], params = {}, segments = [], pathname = "/", configurationError = null, pendingDestination = null, fontsLoaded = true, supabase = {}, width = 393, fontScale = 1, careerEnabled = false, careerStorage = new Map() } = {}) {
+function screen(path, { state = [], params = {}, segments = [], pathname = "/", configurationError = null, pendingDestination = null, fontsLoaded = true, supabase = {}, width = 393, fontScale = 1, careerEnabled = false, careerStorage = new Map(), captchaToken, captchaError = false } = {}) {
   const calls = { push: [], replace: [], alerts: [], oauthUrls: [], freshSignIns: 0, remembered: [] };
   const effects = [];
   let slot = 0;
@@ -45,6 +45,7 @@ function screen(path, { state = [], params = {}, segments = [], pathname = "/", 
     if (name === "expo-linear-gradient") return { LinearGradient: "LinearGradient" };
     if (name.endsWith("/BrandLogo")) return { BrandLogo: "BrandLogo" };
     if (name.endsWith("/ArenaBrand")) return { ArenaBrand: "ArenaBrand" };
+    if (name.endsWith("/NativeCaptcha")) return { useNativeCaptcha: () => ({ challenge: null, requestToken: async () => { if (captchaError) throw new Error("Security check cancelled"); return captchaToken; } }) };
     if (name.endsWith("/AppleSignIn")) return { __esModule: true, default: "AppleSignIn" };
     if (name.endsWith("/AppOpening")) return { AppOpening: "AppOpening" };
     if (name === "@expo/vector-icons") return { Ionicons: "Ionicons" };
@@ -350,5 +351,26 @@ test("restored pending social account resumes setup and hides member tabs", () =
     assert.deepEqual(f.calls.replace, expected);
     assert.equal(f.nodes.some(node => node.type === "TabBar"), false);
     assert.equal(f.nodes.find(node => node.type === "AppLock").props.protectedScreen, false);
+  }
+});
+
+
+test("native password login forwards one-use CAPTCHA and cancellation never calls auth", async () => {
+  for (const cancel of [false, true]) {
+    const requests = [];
+    const f = screen("app/sign-in.tsx", { state: ["player@example.com", "password"], captchaToken: "fixture-response", captchaError: cancel, supabase: {
+      ...profile("player"), auth: { signInWithPassword: async args => { requests.push(args); return { data: { user: { id: "user" } }, error: null }; } },
+    } });
+    await f.nodes.find(n => n.type === "Button" && !n.props.secondary).props.onPress();
+    assert.deepEqual(requests, cancel ? [] : [{email:"player@example.com",password:"password",options:{captchaToken:"fixture-response"}}]);
+    assert.deepEqual(f.calls.replace, cancel ? [] : ["/dashboard"]);
+  }
+});
+test("native recovery CAPTCHA preserves HTTPS fallback and blocks cancelled requests", async () => {
+  for (const cancel of [false, true]) {
+    const requests = [];
+    const f = screen("app/forgot-password.tsx", { state: ["player@example.com"], captchaToken: "fixture-response", captchaError: cancel, supabase: {auth:{resetPasswordForEmail:async (...args)=>{requests.push(args);return {error:null};}}} });
+    await f.nodes.find(n=>n.type==="Button").props.onPress();
+    assert.deepEqual(requests, cancel ? [] : [["player@example.com",{redirectTo:"https://hoopcheck.online/recover-password",captchaToken:"fixture-response"}]]);
   }
 });

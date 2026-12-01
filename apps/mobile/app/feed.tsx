@@ -35,7 +35,7 @@ type CommentPage = { rows: FeedComment[]; more: boolean; offset: number; loading
 export function FeedScreen({ initialReels = false }: { initialReels?: boolean }) {
   const theme = useEntryTheme();
   const router = useRouter();
-  const params = useLocalSearchParams<{ post?: string; comments?: string }>();
+  const params = useLocalSearchParams<{ post?: string; comments?: string; collection?: string }>();
   const linkedId = typeof params.post === "string" && isFeedId(params.post) ? params.post : undefined;
   const { account, loading: accountLoading, error: accountError, retry, refreshOnFocus } = useNativeAccount();
   const { offline } = useNetwork();
@@ -54,6 +54,18 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
   const exploring = !reels && !savedOnly && explore.owner === uid && explore.active;
   useEffect(() => { setExplore({ owner: "", active: false, search: "", applied: "", filter: "all", target: "posts" }); }, [uid]);
   useEffect(() => { if (linkedId) { setSavedMode({ owner: "", enabled: false }); setExplore({ owner: "", active: false, search: "", applied: "", filter: "all", target: "posts" }); } }, [linkedId]);
+  // A collection link selects only the current account's existing saved tab.
+  // A shared-post link takes precedence; no private IDs are passed in navigation.
+  const collectionEntry = useRef<{ owner: string; consumed: boolean } | null>(null);
+  useEffect(() => {
+    if (params.collection !== "saved" || linkedId || initialReels) { collectionEntry.current = null; return; }
+    if (!uid || !canRead) return;
+    if (collectionEntry.current?.owner === uid && collectionEntry.current.consumed) return;
+    collectionEntry.current = { owner: uid, consumed: true };
+    setReels(false);
+    setSavedMode({ owner: uid, enabled: true });
+    setExplore({ owner: uid, active: false, search: "", applied: "", filter: "all", target: "posts" });
+  }, [params.collection, linkedId, initialReels, uid, canRead]);
   const exploreSearch = exploring ? explore.applied : "";
   const exploreFilter = exploring ? explore.filter : "all";
   const exploreTarget = exploring ? explore.target : "posts";

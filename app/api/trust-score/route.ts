@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { hasActiveMembershipAtLeast } from "../../../lib/membership-tier";
 import { calculateTrustScoreForModel, selectTrustScoreModel, trustScoreHistoryEnabled, type TrustScoreReview } from "../../../lib/trust-score";
 import { recordMonthlyTrustScoreSnapshot } from "../../../lib/server/trust-score-monthly-snapshot";
 import { resolveTrustReviewVerification } from "../../../lib/server/review-trust-verification";
 import { getHoopCheckEntitlements } from "../../../lib/membership-tier";
+import { readTrustViewer } from "../../../lib/server/trust-score-viewer";
 
 export const dynamic = "force-dynamic";
 
@@ -39,30 +39,21 @@ export async function GET(request: Request) {
 
   try {
     const anonKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-    const bearer = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") || "";
-    let accountType = "";
-    let subscription: { plan?: string; status?: string; access_status?: string | null; current_period_end?: string | null } | null = null;
-    let isAdmin = false;
-    if (bearer && anonKey) {
-      const authClient = createClient(supabaseUrl, anonKey, { auth: { autoRefreshToken: false, persistSession: false } });
-      const { data: authData } = await authClient.auth.getUser(bearer);
-      if (authData.user) {
-        const db = createClient(supabaseUrl, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
-        const [{ data: profile }, { data: subscriptionData }] = await Promise.all([
-          db.from("profiles").select("account_type").eq("id", authData.user.id).maybeSingle(),
-          db.from("membership_entitlements").select("plan,status,access_status,current_period_end").eq("user_id", authData.user.id).maybeSingle(),
-        ]);
-        accountType = profile?.account_type || "";
-        subscription = subscriptionData;
-        const scoped = createClient(supabaseUrl, anonKey, {
-          global: { headers: { Authorization: "Bearer " + bearer } },
-          auth: { autoRefreshToken: false, persistSession: false },
-        });
-        const { data: admin } = await scoped.rpc("is_current_user_admin_or_moderator");
-        isAdmin = admin === true;
-      }
-    }
-    const entitlements = getHoopCheckEntitlements({ accountType, subscription, isAdmin });
+    const bearer = /^Bearer ([^\s]{1,16384})$/i.exec(request.headers.get("authorization") || "")?.[1] || "";
+    const scoped = bearer && anonKey ? createClient(supabaseUrl, anonKey, {
+      global: { headers: { Authorization: "Bearer " + bearer } },
+      auth: { autoRefreshToken: false, persistSession: false },
+    }) : null;
+    const viewer = scoped ? await readTrustViewer(scoped, bearer) : null;
+    const accountType = viewer?.accountType || "";
+    const entitlements = viewer?.entitlements ?? getHoopCheckEntitlements({ accountType: "", subscription: null, isAdmin: false });
+    const stillAuthorized = async () => {
+      if (!scoped || !viewer) return false;
+      const current = await readTrustViewer(scoped, bearer);
+      return current?.id === viewer.id && current.accountType === accountType &&
+        current.entitlements.tier === entitlements.tier && current.entitlements.canViewTrustScore === true;
+    };
+    const denied = () => NextResponse.json({ error: "Account access could not be verified." }, { status: 403, headers: { "Cache-Control": "private, no-store" } });
     const tier = entitlements.tier;
     // Keep the existing player presentation token for downstream directory cards;
     // the authorization decision itself is made only by the shared resolver.
@@ -87,6 +78,7 @@ export async function GET(request: Request) {
     const reviews = (rows || []) as unknown as ReviewRow[];
     const verifiedByReview = await resolveTrustReviewVerification(db, entityType === "womens-team" ? "women" : "men", reviews);
 
+    if (!await stillAuthorized()) return denied();
     const model = selectTrustScoreModel(process.env.HOOPCHECK_TRUST_SCORE_MONTHLY_ENABLED);
     const now = new Date();
     const scores: Record<string, ReturnType<typeof calculateTrustScoreForModel> & { averageRating: number | null; tier: string }> = {};
@@ -104,6 +96,7 @@ export async function GET(request: Request) {
       // Record at most one snapshot per entity per day. The shared TS utility
       // remains the only place where the score formula is calculated.
       if (trustScoreHistoryEnabled(process.env.HOOPCHECK_TRUST_SCORE_HISTORY_ACCEPTED) && singularId && calculated.score !== null && (model === "v2-utc-month" || entityType !== "womens-team")) {
+        if (!await stillAuthorized()) return denied();
         try {
           let previousScore: number | null = null;
           if (model === "v2-utc-month") {
@@ -152,6 +145,7 @@ export async function GET(request: Request) {
       }
     }
 
+    if (!await stillAuthorized()) return denied();
     const headers = { "Cache-Control": "private, no-store" };
     if (singularId && ids.length === 1) return NextResponse.json({ ...scores[singularId], accountType }, { headers });
     return NextResponse.json({ scores, accountType }, { headers });

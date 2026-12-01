@@ -1,3 +1,4 @@
+import { useNativeCaptcha } from "../components/NativeCaptcha";
 import AppleSignIn from "../components/AppleSignIn";
 import { nativeCareerClaimsEnabled } from "../src/native/careerClaims";
 import { consumeCareerSignup } from "../src/native/careerSignup";
@@ -19,6 +20,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { supabase, supabaseConfigurationError } from "../src/lib/supabase";
 
 export default function SignInScreen() {
+  const captcha = useNativeCaptcha();
   const theme = useEntryTheme();
   const styles = createStyles(theme);
   const router = useRouter();
@@ -40,7 +42,8 @@ export default function SignInScreen() {
     setBusy(true);
     let stage: "authentication" | "profile" = "authentication";
     try {
-      const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
+      const captchaToken = await captcha.requestToken();
+      const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password, ...(captchaToken ? { options: { captchaToken } } : {}) });
       if (error) throw error;
       if (!data.user) throw new Error("Sign-in did not return an account. Please try again.");
       stage = "profile";
@@ -139,6 +142,7 @@ export default function SignInScreen() {
           <Link href="/" style={styles.backLink}>Back to welcome</Link>
         </ScrollView>
       </KeyboardAvoidingView>
+      {captcha.challenge}
     </SafeAreaView>
   );
 }
