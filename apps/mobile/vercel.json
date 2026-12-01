@@ -121,7 +121,8 @@
       "qa/story-video-staging-session-acceptance": false,
       "qa/build19-owner-profile-reconciliation": false,
       "qa/build19-public-discovery-reconciliation": false,
-      "qa/build19-security-header-sitemap-reconciliation": false
+      "qa/build19-security-header-sitemap-reconciliation": false,
+      "qa/build19-native-reels-catalog-client": false
     }
   }
 }
