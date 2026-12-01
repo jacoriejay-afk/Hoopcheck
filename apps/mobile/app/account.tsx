@@ -212,7 +212,6 @@ export default function AccountScreen() {
               <Text style={{color:theme.foreground,fontWeight:"800"}}>{tier} membership</Text>
               <Text style={{color:theme.muted,fontSize:11}}>{account.hasPaidMembership?"Active access verified by HoopCheck":"Free access"}</Text>
             </View>
-            <Text style={{color:theme.accent,fontSize:12,fontWeight:"900"}}>{tier.toUpperCase()}</Text>
           </View>
           <AccountRow icon="card-outline" title="Membership and restore purchases" onPress={()=>router.push("/membership")}/>
           <AccountRow icon="list-outline" title={showBenefits?"Hide membership benefits":"See membership benefits"}
@@ -226,7 +225,6 @@ export default function AccountScreen() {
       <GroupLabel>Security & settings</GroupLabel>
       <AccountGroup>
         <AccountRow icon="lock-closed-outline" title="Two-factor authentication" onPress={()=>router.push("/account/security")}/>
-        <AccountRow icon="settings-outline" title="Settings" detail="Account, preferences and privacy" onPress={()=>router.push("/settings")}/>
         <AccountRow icon="help-circle-outline" title="Help & Support" onPress={()=>router.push("/account/support")}/>
         <AccountRow icon="shield-outline" title="Privacy Request Center" onPress={()=>router.push("/account/privacy-center")}/>
         <AccountRow icon="information-circle-outline" title="About HoopCheck" onPress={()=>router.push("/about")} last/>
@@ -234,7 +232,7 @@ export default function AccountScreen() {
       {account?.user.accountType === "player" ? <>
         <GroupLabel>Basketball tools</GroupLabel>
         <AccountGroup>
-          <AccountRow icon="document-text-outline" title="Career Passport · My Journey" onPress={()=>router.push({ pathname: "/players/[id]", params: { id: account.user.id } })}/>
+          <AccountRow icon="document-text-outline" title="Career Passport · My Journey" detail="Open your player profile and career tools" onPress={()=>router.push({ pathname: "/players/[id]", params: { id: account.user.id } })}/>
           {nativeCareerClaimsEnabled ? <AccountRow icon="document-text-outline" title="Private career history" detail="Former teams and verification claims" onPress={()=>router.push("/account/career-history")}/> : null}
           <AccountRow icon="star-outline" title="Find a team to review" onPress={()=>router.push("/teams")} last/>
         </AccountGroup>
