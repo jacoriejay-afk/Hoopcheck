@@ -1,0 +1,12 @@
+{
+  "scope": "Source-only semantic reconciliation. No production or feature activation. CI and actual-schema acceptance required.",
+  "reviewedHead": "08e80da4fef2269b8bdcdfdc1cf8ef1a39b13024",
+  "production": "d2c870520448bfca9bd3f238c7e8b6632d398777",
+  "reviewed": [
+    {
+      "path": "app/api/mobile/own-profile/route.ts",
+      "disposition": "Preserve production owner-only field projection and exact PGRST202-only RLS fallback; integrated route additionally binds claim subject, requires active session, and denies suspended/banned/removed profiles. Restore private-country and failed legacy-read regression assertions in the dedicated route test."
+    }
+  ],
+  "remaining": "35 of original 57 overlapping paths not yet dispositioned. Legacy purchase endpoints, workspace test split and startup appearance remain under review."
+}
