@@ -121,7 +121,8 @@
       "qa/feature-parity-arena-attendance": false,
       "integration/build17-feature-parity": false,
       "qa/feature-parity-profile-readiness": false,
-      "qa/feature-parity-roster-session-safety": false
+      "qa/feature-parity-roster-session-safety": false,
+      "qa/roster-session-bound-research": false
     }
   }
 }

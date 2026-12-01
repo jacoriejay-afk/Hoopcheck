@@ -1,47 +1,55 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { canBrowsePlayers, type PlayerViewer } from "./playerProfiles.ts";
-import { readWithDeadline } from "./readDeadline.ts";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isId = (value: unknown): value is string => typeof value === "string" && uuid.test(value);
 const clean = (value: unknown, max: number) => typeof value === "string" ? value.trim().slice(0, max) || null : null;
 export type RosterSpot = { id: string; title: string; description: string | null; season: string | null; expires_at: string | null };
 
+function bounded<T>(request:()=>PromiseLike<T>,signal:AbortSignal):Promise<T>{
+  return new Promise((resolve,reject)=>{
+    if(signal.aborted){reject(Error("Roster research cancelled. Try again."));return;}
+    const cancel=()=>reject(Error("Roster research cancelled. Try again."));
+    signal.addEventListener("abort",cancel,{once:true});
+    Promise.resolve().then(request).then(resolve,reject).finally(()=>signal.removeEventListener("abort",cancel));
+  });
+}
 /** Historical opt-in links, not a claim about a player's current club or free-agent status.
  * All requests use the initiating session; profile research never falls back to private owner data. */
 export async function readTeamRoster(client: SupabaseClient, teamId: string, viewer: PlayerViewer, now = new Date(), signal?: AbortSignal) {
-  if (!isId(teamId) || !isId(viewer.id) || !canBrowsePlayers(viewer.accountType) || signal?.aborted) throw Error("Roster research is unavailable for this account.");
+  if (!isId(teamId) || !isId(viewer.id) || !canBrowsePlayers(viewer.accountType) || !Number.isFinite(now.getTime()) || signal?.aborted) throw Error("Roster research is unavailable for this account.");
   const controller = new AbortController();
   const cancel = () => controller.abort();
   signal?.addEventListener("abort", cancel, { once: true });
   if (signal?.aborted) cancel();
   const timer = setTimeout(cancel, 15000);
   try {
-    const before = await readWithDeadline(() => client.auth.getSession());
+    const before = await bounded(() => client.auth.getSession(), controller.signal);
     const session = before.data.session;
-    if (before.error || session?.user.id !== viewer.id || !session.access_token || controller.signal.aborted) throw Error("Verify roster access again.");
+    if (before.error || session?.user.id !== viewer.id || !session.access_token || /\s/.test(session.access_token) || controller.signal.aborted) throw Error("Verify roster access again.");
     const header = "Bearer " + session.access_token;
     const ensureCurrent = async () => {
-      const after = await readWithDeadline(() => client.auth.getSession());
+      const after = await bounded(() => client.auth.getSession(), controller.signal);
       if (after.error || after.data.session?.user.id !== viewer.id || after.data.session.access_token !== session.access_token || controller.signal.aborted) throw Error("Roster access changed. Please refresh.");
     };
-    const [history, opportunities] = await Promise.all([
+    const [history, opportunities] = await bounded(() => Promise.all([
       client.from("player_career_stops").select("player_id,team_name,seasons,is_public,team_id").eq("team_id", teamId).eq("is_public", true).order("created_at", { ascending: false }).limit(24).setHeader("Authorization", header).abortSignal(controller.signal),
       client.from("team_roster_spots").select("id,title,description,season,expires_at,status,team_id").eq("team_id", teamId).eq("status", "open").or(`expires_at.is.null,expires_at.gt.${now.toISOString()}`).order("created_at", { ascending: false }).limit(20).setHeader("Authorization", header).abortSignal(controller.signal),
-    ]);
+    ]), controller.signal);
     await ensureCurrent();
-    if (history.error || opportunities.error || !Array.isArray(history.data) || !Array.isArray(opportunities.data)) throw Error("Roster research could not load. Try again.");
+    if (history.error || opportunities.error || !Array.isArray(history.data) || !Array.isArray(opportunities.data) || history.data.length > 24 || opportunities.data.length > 20) throw Error("Roster research could not load. Try again.");
     const rows = history.data.slice(0,24).filter(row => row && isId(row.player_id) && row.team_id === teamId && row.is_public === true);
     const ids = [...new Set(rows.map(row => row.player_id as string))].slice(0,12);
     const players: { id: string; name: string; position: string | null; verified: boolean; seasons: string[] }[] = [];
-    let partial = false;
+    let partial = rows.length !== history.data.length;
     for (let start = 0; start < ids.length; start += 4) {
       await ensureCurrent();
-      const batch = await Promise.allSettled(ids.slice(start,start+4).map(async id => {
+      const batch = await bounded(() => Promise.allSettled(ids.slice(start,start+4).map(async id => {
         const result = await client.rpc("get_public_player_profile", { p_user_id: id }).setHeader("Authorization", header).abortSignal(controller.signal);
-        if (result.error || !Array.isArray(result.data)) throw Error("Profile could not be verified.");
-        const profile = result.data.find(row => row && row.id === id);
+        if (result.error || !Array.isArray(result.data) || result.data.length > 1) throw Error("Profile could not be verified.");
+        const profile = result.data[0];
+        if (result.data.length && (!profile || profile.id !== id)) throw Error("Unexpected player profile.");
         return profile ? { id, name: clean(profile.display_name,100) || "HoopCheck player", position: clean(profile.player_position,30), verified: profile.player_verified === true, seasons: [...new Set(rows.filter(row => row.player_id === id).map(row => clean(row.seasons,80)).filter((value): value is string => value !== null))] } : null;
-      }));
+      })), controller.signal);
       await ensureCurrent();
       for (const result of batch) {
         if (result.status === "rejected") { partial = true; continue; }
@@ -61,5 +69,5 @@ export async function readTeamRoster(client: SupabaseClient, teamId: string, vie
     }
     await ensureCurrent();
     return { players, spots, partial, limited: history.data.length >= 24 || ids.length >= 12 || opportunities.data.length >= 20 };
-  } finally { clearTimeout(timer); signal?.removeEventListener("abort", cancel); }
+  } finally { clearTimeout(timer); signal?.removeEventListener("abort", cancel); controller.abort(); }
 }

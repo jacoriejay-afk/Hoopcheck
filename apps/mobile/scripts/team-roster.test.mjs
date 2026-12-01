@@ -31,7 +31,7 @@ test('roster uses opt-in history and canonical player projections; private playe
  const result=await readTeamRoster(db,id(2),{id:id(1),accountType:'player'});
  assert.equal(result.players.length,1);assert.equal(result.players[0].name,'Visible player');assert.deepEqual(result.players[0].seasons,['2025–26']);
  assert.deepEqual(result.spots.map(row=>row.title),['Guard opening']);assert.ok(!JSON.stringify(result).includes('DO NOT COPY'));assert.ok(!JSON.stringify(result).includes('PRIVATE'));assert.ok(!JSON.stringify(result).includes('HIDDEN'));assert.ok(!JSON.stringify(result).includes('CLOSED'));assert.ok(!JSON.stringify(result).includes('WRONG CLUB'));
- assert.ok(!calls.some(path=>path==='/rest/v1/profiles'));
+ assert.ok(!calls.some(path=>path==='/rest/v1/profiles'||path.endsWith('/is_player_country_public')));
 });
 test('career summaries count distinct returned records without inferring seasons or performance averages',()=>{
  const row={id:'1',team_name:' Club ',country:'Spain',seasons:'2025–26'};
@@ -57,4 +57,20 @@ test('roster read never falls back to the private owner projection',async()=>{
  });
  const result=await readTeamRoster(db,id(2),{id:id(1),accountType:'player'});
  assert.deepEqual(result.players,[]);
+});
+
+test('roster cancellation rejects even if transport ignores abort',async()=>{
+ const outer=new AbortController();let start;const started=new Promise(resolve=>{start=resolve});
+ const db=client(async()=>{start();return new Promise(()=>{})});
+ const pending=readTeamRoster(db,id(2),{id:id(1),accountType:'player'},new Date(),outer.signal);
+ await started;outer.abort();await assert.rejects(pending,/cancelled/);
+});
+test('roster rejects oversized results and wrong or multiple profile identities',async()=>{
+ const viewer={id:id(1),accountType:'player'};
+ const oversized=client(async input=>Response.json(new URL(String(input)).pathname.endsWith('/player_career_stops')?Array(25).fill({player_id:id(3),team_id:id(2),is_public:true}):[]));
+ await assert.rejects(readTeamRoster(oversized,id(2),viewer),/could not load/);
+ for(const profiles of [[{id:id(4)}],[{id:id(3)},{id:id(3)}]]){
+ const db=client(async input=>{const path=new URL(String(input)).pathname;if(path.endsWith('/player_career_stops'))return Response.json([{player_id:id(3),seasons:'2026',team_id:id(2),is_public:true}]);if(path.endsWith('/team_roster_spots'))return Response.json([]);if(path.endsWith('/get_public_player_profile'))return Response.json(profiles);throw Error('Unexpected request');});
+ const result=await readTeamRoster(db,id(2),viewer);assert.deepEqual(result.players,[]);assert.equal(result.partial,true);
+ }
 });
