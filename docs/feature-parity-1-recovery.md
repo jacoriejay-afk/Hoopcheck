@@ -29,3 +29,7 @@ Do not flip flags to make a checklist green. Record evidence per feature: web/iO
 ## PASSPORT-2 private verified journey increment
 - Native career history now summarizes verified club-season claims and country stamps from the existing authenticated private response, deduplicating club identities and club-season records, excluding pending/rejected/revoked rows and labeling partial or unresolved data. Profile and Verification Center link to existing claim intake only when the original native career flag is enabled.
 - Existing API supports adding pending claims and missing-club requests, not editing verified records. No new write contract, no public projection, no private PDF export, no schema change or gate activation. Correction/editing of verified records requires separately reviewed owner/moderator policy and actual-schema tests.
+
+## NATIVE-2 manual Travel Mode candidate
+- Adds opt-in manual country preference settings using the existing owner-only RLS table. No GPS, background location, travel history, profile location change or automatic directory filter. Disabling clears the selected country. The original NATIVE2_ENABLED.travelMode remains false; screen and settings entry both enforce it.
+- Verify actual-baseline table/grants, authenticated same-owner read/upsert and cross-owner denial, offline/stale-session behavior, and signed device controls before activation. Location-assisted selection and country-based discovery are not included in this candidate.
