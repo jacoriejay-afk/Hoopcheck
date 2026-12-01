@@ -136,3 +136,14 @@ test("both known Trust Score producers guard the optional history path before da
   }
   assert.match(moderate, /await authorizeModeratorRequest\(request\)/);
 });
+
+test("Trust Score uses scoped session and MFA authorization before reviews, optional writes and returned scores", () => {
+  const get=readFileSync(new URL("../app/api/trust-score/route.ts",import.meta.url),"utf8");
+  const viewer=readFileSync(new URL("../lib/server/trust-score-viewer.ts",import.meta.url),"utf8");
+  assert.match(get,/Authorization: "Bearer " \+ bearer/);
+  assert.match(get,/await readTrustViewer\(scoped, bearer\)/);
+  assert.ok(get.indexOf("const viewer =") < get.indexOf("const reviewQuery ="));
+  assert.equal(get.split("if (!await stillAuthorized()) return denied();").length-1,3);
+  for(const needle of ['auth.getUser(token)','assuranceForVerifiedUser(token, user)','confirm_active_account_session','moderation_status !== "normal"','subscription.error || role.error','"client_id" in claims']) assert.ok(viewer.includes(needle),needle);
+  assert.doesNotMatch(viewer,/SERVICE_ROLE_KEY/);
+});
