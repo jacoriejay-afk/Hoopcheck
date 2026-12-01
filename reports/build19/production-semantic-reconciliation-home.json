@@ -1,0 +1,15 @@
+{
+  "scope": "Source-only preservation; no deployment or activation. Runtime and visual acceptance required.",
+  "reviewedHead": "9d220b75548cfa3f2d10d3d0fae4b43d48844645",
+  "production": "d2c870520448bfca9bd3f238c7e8b6632d398777",
+  "reviewed": [
+    {
+      "path": "app/HomeClient.tsx",
+      "disposition": "Restored exact production public platform explanation, community standards, membership and directory links. Retained responsive search, accessible quick links, shared stats loading, desktop identity and existing session navigation. Require browser visual and CI checks."
+    }
+  ],
+  "pending": [
+    "Workspace tests retain original workspace-specific cases and added account denial checks; split billing/catalog regression compatibility remains unresolved."
+  ],
+  "remaining": "25 of original 57 overlapping paths without recorded disposition, subject to concurrent changes."
+}
