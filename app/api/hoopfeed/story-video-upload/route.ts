@@ -11,26 +11,37 @@ export const runtime = "nodejs";
 export async function POST(request: Request) {
   if (process.env.HOOPCHECK_VIDEO_STORY_STAGING_ENABLED !== "true") return NextResponse.json({error:"Video Story staging unavailable"},{status:503});
   const token = request.headers.get("authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1];
-  if (!token) return NextResponse.json({ error: "Sign in required" }, { status: 401 });
+  if (!token || token.length > 16384) return NextResponse.json({ error: "Sign in required" }, { status: 401 });
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) return NextResponse.json({ error: "Unavailable" }, { status: 503 });
+  const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  if (!url || !key || !publishableKey) return NextResponse.json({ error: "Unavailable" }, { status: 503 });
   const admin = createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
-  const { data: { user }, error: authError } = await admin.auth.getUser(token);
-  if (authError || !user?.email_confirmed_at) return NextResponse.json({ error: "Invalid session" }, { status: 401 });
+  const scoped = createClient(url, publishableKey, { global: { headers: { Authorization: "Bearer " + token } }, auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false } });
+  const { data: { user }, error: authError } = await scoped.auth.getUser(token);
+  if (authError || !user?.email_confirmed_at || user.is_anonymous === true) return NextResponse.json({ error: "Invalid session" }, { status: 401 });
   try {
+    const claims = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+    if (claims.role !== "authenticated" || (claims.is_anonymous !== undefined && claims.is_anonymous !== false) || "client_id" in claims) return NextResponse.json({ error: "Invalid session" }, { status: 403 });
     if (assuranceForVerifiedUser(token, user).required) return NextResponse.json({ error: "Verify your authenticator" }, { status: 403 });
   } catch {
     return NextResponse.json({ error: "Invalid session" }, { status: 401 });
   }
 
-  const { data: profile, error: profileError } = await admin.from("profiles").select("account_type,moderation_status").eq("id", user.id).maybeSingle();
-  if (profileError || !profile || ["suspended", "banned", "removed"].includes(profile.moderation_status)) return NextResponse.json({ error: "Account profile unavailable" }, { status: 403 });
-  const { data: subscription } = await admin.from("membership_entitlements").select("plan,status,access_status,current_period_end").eq("user_id", user.id).maybeSingle();
-  const { data: adminRoles } = await admin.from("admin_roles").select("role").eq("user_id", user.id);
-  const isAdmin = (adminRoles || []).some(row => String(row.role || "").toLowerCase() === "admin");
-  const entitlements = getHoopCheckEntitlements({ accountType: profile.account_type, subscription, isAdmin });
-  if (!entitlements.canWriteHoopFeed) return NextResponse.json({ error: "HoopFeed posting is unavailable" }, { status: 403 });
+  // All eligibility reads use the verified caller, not service-role privileges.
+  async function eligible() {
+    try {
+      const [active, profile, subscription, role] = await Promise.all([
+        scoped.rpc("confirm_active_account_session"),
+        scoped.from("profiles").select("account_type,moderation_status").eq("id", user!.id).maybeSingle(),
+        scoped.from("membership_entitlements").select("plan,status,access_status,current_period_end").eq("user_id", user!.id).maybeSingle(),
+        scoped.rpc("get_current_user_admin_role"),
+      ]);
+      if (active.error || active.data !== true || profile.error || subscription.error || role.error || profile.data?.moderation_status !== "normal") return false;
+      return getHoopCheckEntitlements({ accountType: profile.data.account_type, subscription: subscription.data, isAdmin: role.data === "admin" }).canWriteHoopFeed === true;
+    } catch { return false; }
+  }
+  if (!await eligible()) return NextResponse.json({ error: "HoopFeed posting is unavailable" }, { status: 403 });
 
   let body: unknown;
   try { body = await readJsonBody(request, 1024); } catch (error) {
@@ -40,19 +51,12 @@ export async function POST(request: Request) {
   let input;
   try {input=validateStoryVideoInput(body);}catch{return NextResponse.json({error:"Invalid video metadata"},{status:400});}
   const path=storyVideoPath(user.id,input);
-  // Check the same caller's live session immediately before issuing a privileged upload token.
-  const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-  if (!publishableKey) return NextResponse.json({ error: "Unavailable" }, { status: 503 });
-  const scoped = createClient(url, publishableKey, {
-    global: { headers: { Authorization: "Bearer " + token } },
-    auth: { autoRefreshToken: false, persistSession: false },
-  });
-  const active = await scoped.rpc("confirm_active_account_session");
-  if (active.error || active.data !== true) return NextResponse.json({ error: "Account session unavailable" }, { status: 403 });
+  if (!await eligible()) return NextResponse.json({ error: "Account access unavailable" }, { status: 403 });
   const headers={"Cache-Control":"no-store"};
   const bucket="hoopfeed-private-videos";
   const bucketInfo=await admin.storage.getBucket(bucket);
   if(bucketInfo.error||bucketInfo.data?.public!==false)return NextResponse.json({error:"Private staging unavailable"},{status:503,headers});
+  if(!await eligible())return NextResponse.json({error:"Account access unavailable"},{status:403,headers});
   const expected={id:input.id,owner_id:user.id,object_path:path,content_type:input.content_type,size_bytes:input.size,declared_duration_ms:input.duration_ms};
   const reserved=await admin.from("hoop_story_video_jobs").upsert(expected,{onConflict:"id",ignoreDuplicates:true});
   if(reserved.error)return NextResponse.json({error:"Staging unavailable"},{status:503,headers});
@@ -63,8 +67,7 @@ export async function POST(request: Request) {
   const objects=await admin.storage.from(bucket).list(folder,{search:filename,limit:2});
   if(objects.error||!Array.isArray(objects.data))return NextResponse.json({error:"Staging unavailable"},{status:503,headers});
   const object=objects.data.find(row=>row.name===filename);
-  const stillActive=await scoped.rpc("confirm_active_account_session");
-  if(stillActive.error||stillActive.data!==true)return NextResponse.json({error:"Account session unavailable"},{status:403,headers});
+  if(!await eligible())return NextResponse.json({error:"Account session unavailable"},{status:403,headers});
   if(object){
     if(!storyVideoMetadataMatches(object.metadata,input))return NextResponse.json({error:"Staged file metadata mismatch"},{status:409,headers});
     if(job.data.state==="awaiting_upload"){
@@ -73,10 +76,12 @@ export async function POST(request: Request) {
     }
     // The file's actual duration, format, frames and audio are NOT yet verified.
     // This status only acknowledges private bytes awaiting moderation.
+    if(!await eligible())return NextResponse.json({error:"Account access unavailable"},{status:403,headers});
     return NextResponse.json({id:input.id,state:"awaiting_moderation"},{headers});
   }
   if(job.data.state!=="awaiting_upload")return NextResponse.json({error:"Staged object unavailable"},{status:409,headers});
   const ticket=await admin.storage.from(bucket).createSignedUploadUrl(path,{upsert:false});
   if(ticket.error||!ticket.data?.token)return NextResponse.json({error:"Upload unavailable"},{status:503,headers});
+  if(!await eligible())return NextResponse.json({error:"Account access unavailable"},{status:403,headers});
   return NextResponse.json({id:input.id,state:"awaiting_upload",path,token:ticket.data.token,bucket},{headers});
 }
