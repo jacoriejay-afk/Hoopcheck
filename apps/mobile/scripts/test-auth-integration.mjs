@@ -380,7 +380,7 @@ test("native password sign-in rejects a second tap while the first request is pe
   let requests = 0, release;
   const pending = new Promise(resolve => { release = resolve; });
   const f = screen("app/sign-in.tsx", { state: ["player@example.com", "password"], supabase: {
-    ...profile("player"), auth: { signInWithPassword: async () => { requests++; await pending; return { data: { user: { id: "user" }, error: null }; } },
+    ...profile("player"), auth: { signInWithPassword: async () => { requests++; await pending; return { data: { user: { id: "user" } }, error: null }; } },
   } });
   const press = f.nodes.find(n => n.type === "Button" && !n.props.secondary).props.onPress;
   const first = press();
