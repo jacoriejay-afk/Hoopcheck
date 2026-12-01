@@ -25,3 +25,11 @@ test("ordinary feed preserves hold; signed viewer mounts only within verified fo
  assert.match(viewer,/clearTimeout\(expiry\)/);
  assert.doesNotMatch(viewer,/FeedMedia|video_url|AsyncStorage/);
 });
+
+test("Metro can resolve shared signed source validation and mute remains user controlled",()=>{
+ const metro=readFileSync(new URL("../metro.config.js",import.meta.url),"utf8");
+ const viewer=readFileSync(new URL("../components/CuratedReels.tsx",import.meta.url),"utf8");
+ assert.match(metro,/path\.resolve\(__dirname, "\.\.\/\.\.\/lib\/hoopreels"\)/);
+ assert.match(viewer,/p\.muted = true/);
+ assert.match(viewer,/player\.muted = !muted;\s*setMuted\(!muted\);/);
+});

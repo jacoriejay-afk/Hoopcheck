@@ -11,5 +11,6 @@ config.watchFolders = [
   path.resolve(__dirname, "../../lib/billing"),
   path.resolve(__dirname, "../../lib/pre-sign"),
   path.resolve(__dirname, "../../lib/player-market"),
+  path.resolve(__dirname, "../../lib/hoopreels"),
 ];
 module.exports = config;

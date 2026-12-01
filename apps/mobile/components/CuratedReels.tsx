@@ -30,7 +30,12 @@ function SignedReelPlayer({ reel, onFailure }: { reel: CuratedNativeReel; onFail
     <VideoView accessibilityLabel="HoopReels signed video" player={player} style={{ width: "100%", height: 340 }} contentFit="contain" nativeControls={false} allowsFullscreen={false} allowsPictureInPicture={false} />
     <View style={{ flexDirection: "row", gap: 8 }}>
       <Button secondary onPress={() => setPlaying(value => !value)}>{playing ? "Pause" : "Play"}</Button>
-      <Button secondary onPress={() => { player.muted = !muted; setMuted(!muted); }}>{muted ? "Turn sound on" : "Mute"}</Button>
+      <Button secondary onPress={() => {
+        // Expo VideoPlayer is an imperative native shared object, not React state.
+        // eslint-disable-next-line react-hooks/immutability
+        player.muted = !muted;
+        setMuted(!muted);
+      }}>{muted ? "Turn sound on" : "Mute"}</Button>
     </View>
   </View>;
 }
