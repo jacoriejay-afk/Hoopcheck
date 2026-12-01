@@ -123,7 +123,8 @@
       "qa/feature-parity-profile-readiness": false,
       "qa/feature-parity-role-discovery": false,
       "qa/feature-parity-passport-sharing": false,
-      "qa/hoopgroups-actual-private-acceptance": false
+      "qa/hoopgroups-actual-private-acceptance": false,
+      "qa/build19-web-captcha-reconciliation": false
     }
   }
 }
