@@ -36,7 +36,7 @@ const serverMembership=compile('../lib/server/apple/membership.ts',name=>{
 });
 function membershipServerFixture(row,options={}){
  const calls=[];
- const db={from(table){assert.equal(table,'apple_billing_config');return {select(){return this;},eq(){return this;},async maybeSingle(){return {data:options.missingConfig?null:{enabled:false,environment:null},error:null};}};}};
+ const db={from(table){assert.equal(table,'apple_billing_config');return {select(){return this;},eq(){return this;},async maybeSingle(){return {data:options.missingConfig?null:options.config??{enabled:false,environment:null},error:null};}};}};
  const scoped={from(table){assert.equal(table,'membership_entitlements');calls.push(table);return {select(){return this;},eq(key,value){assert.equal(key,'user_id');assert.equal(value,owner);return this;},async maybeSingle(){return {data:row,error:options.readError?Error('PRIVATE'):null};}};}};
  return {calls,read:()=>serverMembership.readEffectiveMembership(scoped,db,owner)};
 }
@@ -51,5 +51,14 @@ test('server membership preserves canonical legacy projection and never returns 
 test('server membership rejects malformed rows, missing config and read errors instead of returning free access',async()=>{
  for(const [row,options] of [[{...subscription,provider:'unknown'},{}],[{...subscription,billing_interval:'unknown'},{}],[subscription,{missingConfig:true}],[null,{readError:true}]]){
   await assert.rejects(membershipServerFixture(row,options).read(),error=>error.status===503&&!error.message.includes('PRIVATE'));
+ }
+});
+
+
+test('malformed billing activation settings never permit an entitlement read',async()=>{
+ for(const config of [{enabled:'false',environment:null},{enabled:true,environment:null},{enabled:true,environment:'unknown'}]){
+  const f=membershipServerFixture(subscription,{config});
+  await assert.rejects(f.read(),error=>error.status===503);
+  assert.deepEqual(f.calls,[]);
  }
 });
