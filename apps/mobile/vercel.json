@@ -99,7 +99,8 @@
       "qa/feature-parity-travel-mode": false,
       "qa/feature-parity-private-video": false,
       "qa/feature-parity-arena-attendance": false,
-      "integration/build17-feature-parity": false
+      "integration/build17-feature-parity": false,
+      "qa/feature-parity-profile-readiness": false
     }
   }
 }
