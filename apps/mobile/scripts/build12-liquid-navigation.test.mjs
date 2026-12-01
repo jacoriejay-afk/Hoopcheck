@@ -3,13 +3,14 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 
-test("native glass navigation is clear without opaque overlays, preserving card styling", () => {
+test("native glass navigation is clear without opaque overlays; content remains solid", () => {
   const glass = read("../components/GlassSurface.tsx");
   assert.match(glass, /navigation = false/);
   assert.match(glass, /backgroundColor: opaque \? theme\.surface : navigation \? "transparent" : theme\.glassFill/);
   assert.match(glass, /glassEffectStyle=\{navigation \? "clear" : "regular"\}/);
-  assert.match(glass, /!navigation \? <LinearGradient/);
-  assert.match(glass, /const opaque = solid \|\| reduceTransparency \|\| Platform\.OS !== "ios"/);
+  assert.doesNotMatch(glass, /LinearGradient/);
+  assert.match(glass, /borderRadius: navigation \? 24 : theme\.radius\.card/);
+  assert.match(glass, /const opaque = solid \|\| !navigation \|\| reduceTransparency \|\| Platform\.OS !== "ios"/);
   assert.match(glass, /isGlassEffectAPIAvailable\(\) && isLiquidGlassAvailable\(\)/);
   assert.match(glass, /<BlurView pointerEvents="none" accessible=\{false\}/);
 });

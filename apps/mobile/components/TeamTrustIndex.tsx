@@ -60,11 +60,12 @@ export function TeamTrustIndex({ id, entity, refresh }: { id: string; entity: Tr
     value === "error" ? "Trust Index unavailable. Pull to refresh." :
     value.status === "locked" ? "Trust Index access follows your HoopCheck membership." :
     value.score === null ? "Not enough approved review data for a score." : null;
-  return <GlassCard style={{ marginTop: 8, gap: 8 }}>
-    <Text accessibilityRole="header" style={{ color: theme.foreground, fontSize: 20, fontWeight: "800" }}>Team Trust Index</Text>
+  return <GlassCard style={{ marginTop: 12, gap: 12, borderLeftWidth: 3, borderLeftColor: theme.button }}>
+    <Text accessibilityRole="header" style={{ color: theme.foreground, fontFamily: "HoopCheckDisplay", fontSize: 25, lineHeight: 30 }}>Team Trust Index</Text>
     {label ? <Text style={{ color: theme.muted, fontSize: 13 }}>{label}</Text> : null}
-    {value && value !== "error" && value.status === "available" && value.score !== null ? <View style={{ gap: 6 }}>
-      <Text accessibilityLabel={value.score + " out of 100"} style={{ color: theme.accent, fontSize: 30, fontWeight: "900" }}>{value.score}/100</Text>
+    {value && value !== "error" && value.status === "available" && value.score !== null ? <View style={{ gap: 10 }}>
+      <Text accessibilityLabel={value.score + " out of 100"} style={{ color: theme.accent, fontSize: 46, fontWeight: "900", fontVariant: ["tabular-nums"] }}>{value.score}<Text style={{color:theme.muted,fontSize:20,fontWeight:"600"}}>/100</Text></Text>
+      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{height:8,backgroundColor:theme.chip,borderRadius:4,overflow:"hidden"}}><View style={{height:8,width:`${Math.max(0,Math.min(100,value.score))}%`,backgroundColor:theme.button}} /></View>
       <Text style={{ color: theme.foreground, fontSize: 13 }}>{value.verified} verified player reviews out of {value.reviews} approved reviews</Text>
     </View> : null}
     <Text style={{ color: theme.muted, fontSize: 12 }}>Review-based score, not a guarantee of salary payments or contract reliability.</Text>

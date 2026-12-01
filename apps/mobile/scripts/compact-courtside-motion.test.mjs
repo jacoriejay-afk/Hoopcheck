@@ -39,6 +39,6 @@ test("navigation switches tabs immediately and preserves accessible selection", 
   assert.match(tabs, /accessibilityState=\{\{ selected \}\}/);
   assert.match(motion, /ReducedMotionConfig/);
   assert.match(theme, /AvenirNext-DemiBold/);
-  assert.match(theme, /featuredPadding: 12/);
+  assert.match(theme, /featuredPadding: 16/);
   assert.match(theme, /height: 60/);
 });

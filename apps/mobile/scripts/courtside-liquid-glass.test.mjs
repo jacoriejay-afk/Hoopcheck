@@ -12,7 +12,7 @@ test("native Liquid Glass requires runtime capability and respects Reduce Transp
     assert.match(src, /isReduceTransparencyEnabled\(\)/);
     assert.match(src, /BlurView/);
   }
-  assert.match(glass, /const opaque = solid \|\| reduceTransparency/);
+  assert.match(glass, /const opaque = solid \|\| !navigation \|\| reduceTransparency/);
   assert.match(tabs, /if \(keyboardVisible\) return null/);
   assert.match(tabs, /accessibilityRole="tablist"/);
   assert.match(tabs, /testID=\{/);
@@ -54,6 +54,6 @@ test("all five requested screens use the shared design language", () => {
   assert.match(banner, /HoopCheckDisplay/);
   assert.doesNotMatch(player, /LinearGradient/);
   assert.match(player, /fontFamily: "HoopCheckDisplay"[^\n]*color: theme.foreground/);
-  assert.match(player, /backgroundColor: "transparent",borderWidth:0/);
+  assert.match(player, /hero: \{backgroundColor: theme.surface,borderWidth:0,borderLeftWidth:4/);
   assert.match(player, /ProfileAvatar/);
 });
