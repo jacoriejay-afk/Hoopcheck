@@ -10,7 +10,7 @@ import { useEntryTheme, type EntryTheme } from "../../src/theme";
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { supabase } from "../../src/lib/supabase";
 
 type ReviewSummary = { id: string; overall_rating: number | null; title: string | null; body: string | null; created_at: string; player_season: string | null; is_anonymous: boolean };
@@ -18,7 +18,6 @@ type Team = { logo_url?: string | null; logo_bg?: string | null; id: string; nam
 
 export default function TeamDetailScreen() {
   const theme = useEntryTheme();
-  const insets = useSafeAreaInsets();
   const styles = createStyles(theme);
   const router = useRouter();
   const { read, savedAt } = useCachedRead();
@@ -73,7 +72,7 @@ export default function TeamDetailScreen() {
 
   return (
     <SafeAreaView edges={["left", "right", "bottom"]} style={styles.safe}>
-      <ScrollView refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); setRefreshId(value => value + 1); }} />} contentContainerStyle={[styles.content, { paddingTop: insets.top + 62, paddingBottom: 100 }]}>
+      <ScrollView refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); setRefreshId(value => value + 1); }} />} contentContainerStyle={[styles.content, { paddingTop: 12, paddingBottom: 100 }]}>
         <OfflineBanner savedAt={savedAt} />
         {loading ? <Skeleton profile /> : error || !team ? (
           <View style={styles.empty}><Text style={styles.title}>Team unavailable</Text><Text style={styles.body}>This team may have been removed or is not currently listed.</Text></View>

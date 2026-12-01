@@ -11,7 +11,7 @@ export const NativePageHeader = memo(function NativePageHeader({ title, onBack }
   const insets = useSafeAreaInsets();
   const navigation = theme.courtside.navigation;
   return <View testID="native-page-header" style={{ paddingTop: insets.top + theme.spacing.xs, paddingBottom: theme.spacing.xs,
-    paddingLeft: Math.max(10, insets.left), paddingRight: Math.max(10, insets.right), backgroundColor: "transparent" }}>
+    paddingLeft: Math.max(10, insets.left), paddingRight: Math.max(10, insets.right), backgroundColor: theme.background }}>
     <GlassSurface navigation intensity={55} style={{ minHeight: 48, borderRadius: navigation.radius, borderWidth: 0,
       flexDirection: "row", alignItems: "center", paddingHorizontal: 5 }}>
       <View style={{ width: 44 }}>{onBack ? <Pressable accessibilityRole="button" accessibilityLabel="Back"

@@ -28,11 +28,15 @@ test("bottom navigation uses a legible surface, regular iOS glass and reduced tr
   assert.match(tabs, /<GestureDetector gesture=\{slide\} touchAction="pan-y"><View accessibilityRole="tablist"/);
 });
 
-test("Home safe-area header uses transparent navigation chrome with low-opacity highlights", () => {
+test("Home safe-area header preserves glass controls without overlapping scrolling content", () => {
   const home = read("../app/dashboard.tsx");
   assert.match(home, /<GlassSurface navigation style=/);
-  assert.match(home, /pinnedHeader: \{ position: "absolute"/);
-  assert.match(home, /paddingTop: 76, paddingBottom: 108/);
+  assert.match(home, /pinnedHeader: \{ flexShrink: 0/);
+  assert.match(home, /scrollViewport: \{ flex: 1 \}/);
+  assert.match(home, /paddingTop: 8, paddingBottom: 100/);
+  assert.doesNotMatch(home, /pinnedHeader: \{[^\n]*position: "absolute"/);
+  assert.doesNotMatch(home, /insets\.top/);
+  assert.match(home, /style=\{styles\.scrollViewport\} contentContainerStyle=\{styles\.scroll\}/);
   assert.doesNotMatch(home, /rgba\(255,135,67,\.65\)/);
   assert.doesNotMatch(home, /rgba\(255,255,255,\.75\)/);
   assert.match(home, /<SafeAreaView edges=\{\["top", "left", "right", "bottom"\]\}/);

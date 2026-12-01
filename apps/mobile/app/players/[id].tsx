@@ -17,7 +17,7 @@ import { Skeleton } from "../../components/Motion";
 import { useEntryTheme, type EntryTheme } from "../../src/theme";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, RefreshControl, StyleSheet, Text, View, useWindowDimensions } from "react-native";
-import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { supabase } from "../../src/lib/supabase";
 import { readWithDeadline } from "../../src/native/readDeadline";
@@ -32,7 +32,6 @@ export default function PlayerDetailScreen() {
 
 function PlayerProfileDetails({ viewer, id }: { viewer: PlayerViewer; id: string }) {
   const theme = useEntryTheme();
-  const insets = useSafeAreaInsets();
   const styles = createStyles(theme);
   const compactHero = useWindowDimensions().width < 390;
   const { id: viewerId, accountType } = viewer;
@@ -159,7 +158,7 @@ function PlayerProfileDetails({ viewer, id }: { viewer: PlayerViewer; id: string
   const name = player?.display_name || ("Player profile");
   return (
     <SafeAreaView edges={["left", "right", "bottom"]} style={styles.safe}>
-      <ScrollView keyboardDismissMode="on-drag" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); setRefreshId(value => value + 1); }} />} contentContainerStyle={[styles.content, { paddingTop: insets.top + 62, paddingBottom: 100 }]} keyboardShouldPersistTaps="handled">
+      <ScrollView keyboardDismissMode="on-drag" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); setRefreshId(value => value + 1); }} />} contentContainerStyle={[styles.content, { paddingTop: 12, paddingBottom: 100 }]} keyboardShouldPersistTaps="handled">
         {loading ? <Skeleton profile /> : error ? (
           <View style={styles.empty}><Text style={styles.emptyTitle}>Profile unavailable</Text><Text style={styles.body}>{error}</Text><Button secondary onPress={() => setRefreshId(v => v + 1)}>Retry profile</Button>{id === viewerId ? <Button onPress={() => router.push("/account/edit")}>Edit my profile</Button> : <Button style={styles.button} onPress={() => router.replace("/players")}><Text style={styles.buttonText}>Return to player search</Text></Button>}</View>
         ) : player ? (
