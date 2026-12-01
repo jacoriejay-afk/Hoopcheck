@@ -13,7 +13,7 @@ import { useEntryTheme } from "../src/theme";
 import { useHaptics } from "../src/native/haptics";
 import { supabase } from "../src/lib/supabase";
 import { useNativeAccount } from "../src/native/useNativeAccount";
-import { passportFields } from "../src/native/playerPassport";
+import { passportFields, selectPassportFields, type PassportDisclosure } from "../src/native/playerPassport";
 import type { PlayerProfile } from "../src/native/playerProfiles";
 
 export function PlayerPassport({ player }: { player: PlayerProfile }) {
@@ -21,6 +21,7 @@ export function PlayerPassport({ player }: { player: PlayerProfile }) {
   const reducedMotion = useMotionSetting();
   const { account } = useNativeAccount();
   const [open, setOpen] = useState(false); const [busy, setBusy] = useState(false); const [error, setError] = useState("");
+  const [disclosure, setDisclosure] = useState<PassportDisclosure>({ position: true, team: true, years: true });
   const locked = useRef(false);
   const owner = account?.user.accountType === "player" && account.user.id === player.id ? account.user.id : null;
   const generation = useRef(0);
@@ -36,7 +37,7 @@ export function PlayerPassport({ player }: { player: PlayerProfile }) {
     return () => { mounted.current = false; listener.remove(); };
   }, [owner]);
   if (!owner) return null;
-  const pass = passportFields(player, owner);
+  const pass = selectPassportFields(passportFields(player, owner), disclosure);
   async function share() {
     if (locked.current || !owner) return;
     locked.current = true; setBusy(true); setError("");
@@ -69,7 +70,7 @@ export function PlayerPassport({ player }: { player: PlayerProfile }) {
   }
 
   return <>
-    <Button secondary style={{minHeight:52,borderLeftWidth:3,borderLeftColor:t.button}} onPress={() => { setError(""); setOpen(true); }}>Preview Player Passport</Button>
+    <Button secondary style={{minHeight:52,borderLeftWidth:3,borderLeftColor:t.button}} onPress={() => { if (locked.current) return; setDisclosure({ position: true, team: true, years: true }); setError(""); setOpen(true); }}>Preview Player Passport</Button>
     <Sheet dismissible={!busy} open={open} onClose={() => { if (!busy) setOpen(false); }} title="Your Player Passport">
       {open ? <Animated.View entering={reducedMotion ? undefined : FadeIn.duration(180)} style={{
         backgroundColor: t.entityHero.background, borderRadius: t.radius.hero, borderCurve: "continuous",
@@ -88,15 +89,23 @@ export function PlayerPassport({ player }: { player: PlayerProfile }) {
         </View>
         <View style={{ height: 1, backgroundColor: t.glassBorder }} />
         {([
-          ["Position", pass.position || "Not listed"],
-          ["Current team", pass.team || "Not listed"],
-          ["Pro experience", pass.years === null ? "Not listed" : `${pass.years} ${pass.years === 1 ? "year" : "years"} · profile reported`],
+          ["Position", !disclosure.position ? "Not included" : pass.position || "Not listed"],
+          ["Current team", !disclosure.team ? "Not included" : pass.team || "Not listed"],
+          ["Pro experience", !disclosure.years ? "Not included" : pass.years === null ? "Not listed" : `${pass.years} ${pass.years === 1 ? "year" : "years"} · profile reported`],
         ] as const).map(([label, value]) => <View key={label} style={{ flexDirection: "row", gap: 12, alignItems: "flex-start" }}>
           <Text style={{ color: t.entityHero.muted, width: 104, fontSize: 12, fontWeight:"600" }}>{label}</Text>
           <Text style={{ color: t.entityHero.ink, flex: 1, minWidth: 0, fontSize: 15, fontWeight: "700" }}>{value}</Text>
         </View>)}
       </Animated.View> : null}
-      <Text style={{ color: t.muted, ...t.type.caption }}>Sharing exports the name, position, team, experience and verification shown above as a PDF. It excludes your location, contact information and private career stops. Share only with people you choose.</Text>
+      <Text accessibilityRole="header" style={{ color: t.foreground, fontWeight: "700" }}>Choose what to share</Text>
+      {([{ key: "position", label: "Playing position" }, { key: "team", label: "Current team" }, { key: "years", label: "Professional experience" }] as const).map(item =>
+        <Button key={item.key} secondary disabled={busy} accessibilityRole="checkbox"
+          accessibilityState={{ checked: disclosure[item.key], disabled: busy }}
+          onPress={() => { if (!locked.current) setDisclosure(previous => ({ ...previous, [item.key]: !previous[item.key] })); }}>
+          {disclosure[item.key] ? "Include" : "Exclude"}: {item.label}
+        </Button>
+      )}
+      <Text style={{ color: t.muted, ...t.type.caption }}>The PDF includes your name, professional verification status and only the optional details selected above. It excludes your location, contact information and private career stops. Share only with people you choose.</Text>
       <Button disabled={busy} accessibilityState={{ busy, disabled: busy }} onPress={() => void share()}>{busy ? "Preparing Passport…" : "Export & share PDF"}</Button>
       {error ? <Text accessibilityRole="alert" style={{ color: t.muted }}>{error}</Text> : null}
     </Sheet>

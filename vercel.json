@@ -121,6 +121,9 @@
       "qa/feature-parity-arena-attendance": false,
       "integration/build17-feature-parity": false,
       "qa/feature-parity-profile-readiness": false,
+      "qa/feature-parity-role-discovery": false,
+      "qa/feature-parity-passport-sharing": false,
+      "qa/hoopgroups-actual-private-acceptance": false,
       "qa/story-video-staging-session-acceptance": false
     }
   }

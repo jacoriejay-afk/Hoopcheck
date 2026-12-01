@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'app/api/hoopfeed/story-video-upload/**'
+      - 'app/api/hoopfeed/story-video-review/**'
+      - 'scripts/test-story-video-review-session.mjs'
       - 'scripts/test-story-video-staging-session.mjs'
       - '.github/workflows/story-video-staging-session.yml'
 permissions:
@@ -18,4 +20,4 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci --ignore-scripts
-      - run: node --test scripts/test-story-video-staging-session.mjs
+      - run: node --test scripts/test-story-video-staging-session.mjs scripts/test-story-video-review-session.mjs

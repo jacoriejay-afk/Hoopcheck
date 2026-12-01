@@ -2,6 +2,8 @@ import { Pressable, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useEntryTheme } from "../src/theme";
+import { useNativeAccount } from "../src/native/useNativeAccount";
+import { orderDiscoveryLinks, discoveryPriority } from "../src/native/roleDiscovery";
 
 const links = [
   { href: "/teams", title: "Teams", detail: "Research teams before you sign", icon: "basketball-outline", color: "button" },
@@ -15,8 +17,14 @@ const links = [
 ] as const;
 export function ExploreLinks({ publicOnly = false, compact = false }: { publicOnly?: boolean; compact?: boolean }) {
   const theme = useEntryTheme(); const router = useRouter();
+  const { account } = useNativeAccount();
+  // Public and noncompact surfaces retain their original directory order.
+  const role = compact && !publicOnly ? account?.user.accountType : undefined;
+  const priority = discoveryPriority(role);
+  const visibleLinks = orderDiscoveryLinks(links.filter((_, index) => !publicOnly || index < 5), role);
   return <View style={compact ? { flexDirection: "row", flexWrap: "wrap", gap: 8 } : { gap: theme.spacing.sm }}>
-    {links.filter((_, index) => !publicOnly || index < 5).map(item =>
+    {priority.length ? <Text accessibilityRole="header" style={{ width: "100%", color: theme.muted, fontSize: 12, fontWeight: "700" }}>Suggested for your role</Text> : null}
+    {visibleLinks.map((item, index) =>
       <Pressable key={item.href} accessibilityRole="link" accessibilityLabel={item.title}
         testID={`directory-${item.title.toLowerCase()}`} onPress={() => router.push(item.href)}
         style={({ pressed }) => ({
@@ -31,7 +39,7 @@ export function ExploreLinks({ publicOnly = false, compact = false }: { publicOn
         <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
           <Text numberOfLines={compact ? 2 : undefined} style={{ color: theme.foreground, fontSize: compact ? 14 : undefined,
             fontWeight: compact ? "700" : undefined, ...(!compact ? theme.type.section : {}) }}>{item.title}</Text>
-          {!compact ? <Text style={{ color: theme.muted, fontSize: 12, lineHeight: 17 }}>{item.detail}</Text> : null}
+          {!compact || (index < priority.length && priority.includes(item.href)) ? <Text style={{ color: theme.muted, fontSize: 12, lineHeight: 17 }}>{item.detail}</Text> : null}
         </View>
         {!compact ? <Ionicons name="chevron-forward" size={17} color={theme.foreground} /> : null}
       </Pressable>)}

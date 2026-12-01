@@ -5,6 +5,13 @@ export function passportFields(player: PlayerProfile, owner: string): Passport {
   if (!owner || owner !== player.id) throw Error("Only your own Player Passport can be exported.");
   return { name: player.display_name?.slice(0, 100) || "HoopCheck player", position: player.position?.slice(0, 30) || null, team: player.current_team?.slice(0, 160) || null, years: player.years_pro, verified: player.player_verified === true };
 }
+export type PassportDisclosure = { position: boolean; team: boolean; years: boolean };
+/** Only narrow the established export allowlist. Never add identity or career data. */
+export function selectPassportFields(pass: Passport, disclosure: PassportDisclosure): Passport {
+  return { name: pass.name, position: disclosure.position === true ? pass.position : null,
+    team: disclosure.team === true ? pass.team : null, years: disclosure.years === true ? pass.years : null,
+    verified: pass.verified === true };
+}
 export const escapePassport = (value: string) => value.replace(/[&<>"']/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]!);
 export function passportHtml(pass: Passport) {
   const e = escapePassport;
