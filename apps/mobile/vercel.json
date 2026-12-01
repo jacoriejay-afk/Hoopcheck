@@ -12,6 +12,7 @@
       "qa/hoopcheck-master-acceptance": false,
       "integration/build17-development": false,
       "qa/build18-device-layout-repair": false,
+      "qa/build18-reconcile-ui-device": false,
       "qa/steps-1-4-live-feed": false,
       "qa/step1-verified-reconciliation": false,
       "qa/step1-hoopchat-web-history": false,

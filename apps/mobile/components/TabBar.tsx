@@ -83,9 +83,9 @@ export const TabBar = memo(function TabBar() {
       translucent ? <BlurView pointerEvents="none" accessible={false} intensity={55}
         tint={theme.dark ? "dark" : "light"} style={StyleSheet.absoluteFill} /> : null}
     {index >= 0 && activeWidth > 0 ? <View pointerEvents="none" style={{
-      position: "absolute", left: index * activeWidth + 8, top: 5, bottom: 5,
-      width: Math.max(0, activeWidth - 16), borderRadius: 20,
-      backgroundColor: theme.accentSurface,
+      position: "absolute", left: index * activeWidth + activeWidth * .30, top: 0, height: 3,
+      width: activeWidth * .40, borderRadius: 2,
+      backgroundColor: theme.accent,
     }} /> : null}
     <GestureDetector gesture={slide} touchAction="pan-y"><View accessibilityRole="tablist" style={{ flexDirection: "row", paddingVertical: 4 }}>
       {tabs.map((tab, i) => {
@@ -103,7 +103,7 @@ export const TabBar = memo(function TabBar() {
               color={selected ? theme.accent : theme.muted} />
             <Text numberOfLines={1} style={{
               fontFamily: theme.type.ui.fontFamily, fontSize: 11,
-              fontWeight: selected ? "700" : "500",
+              letterSpacing: .1, fontWeight: selected ? "700" : "500",
               color: selected ? theme.accent : theme.muted,
             }}>{label}</Text>
         </Pressable>;
