@@ -19,8 +19,8 @@ export const NativePageHeader = memo(function NativePageHeader({ title, onBack }
         <Ionicons name="chevron-back" size={navigation.iconSize} color={theme.accent} />
       </Pressable> : null}</View>
       <Text accessibilityRole="header" accessibilityLabel={title} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}
-        style={{ flex: 1, textAlign: "center", color: theme.foreground, fontFamily: "HoopCheckDisplay",
-          fontSize: 21, lineHeight: 28 }}>{title.toUpperCase()}</Text>
+        style={{ flex: 1, textAlign: "left", color: theme.foreground, fontFamily: "HoopCheckDisplay",
+          fontSize: 24, lineHeight: 30 }}>{title.toUpperCase()}</Text>
       <View style={{ width: 44 }} />
     </GlassSurface>
   </View>;

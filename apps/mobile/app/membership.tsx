@@ -126,8 +126,8 @@ export default function MembershipScreen() {
   const text = { color: theme.foreground }, muted = { color: theme.muted };
   return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.background }}>
     <ScrollView contentContainerStyle={{ padding: 24, gap: 18, paddingBottom: 110 }}>
-      <Text accessibilityRole="header" style={{ ...text, fontSize: 30, fontWeight: "900" }}>HoopCheck Membership</Text>
-      <Reveal><GlassCard><Text style={{ ...text, fontSize: 21, fontWeight: "800" }}>{account?.tier === "premium" ? "Premium" : account?.tier === "pro" ? "Pro" : "Membership status"}</Text>
+      <View style={{backgroundColor:theme.entityHero.background,borderRadius:theme.radius.hero,borderLeftWidth:4,borderLeftColor:theme.button,padding:20,gap:8}}><Text style={{color:"#FFAB74",fontSize:11,fontWeight:"800",letterSpacing:2}}>HOOPCHECK MEMBERSHIP</Text><Text accessibilityRole="header" style={{...theme.type.display,color:theme.entityHero.ink}}>YOUR ACCESS.</Text><Text style={{color:theme.entityHero.muted,fontSize:14,lineHeight:21}}>Compare plans and manage your membership.</Text></View>
+      <Reveal><GlassCard style={{gap:8}}><Text style={{ ...text, fontSize: 24, fontWeight: "800" }}>{account?.tier === "premium" ? "Premium" : account?.tier === "pro" ? "Pro" : "Membership status"}</Text>
         <Text style={muted}>{membership ? `${membership.provider === "apple" ? "Apple" : membership.provider === "stripe" ? "Stripe" : "HoopCheck"} · ${membership.status.replaceAll("_", " ")}` : account?.hasPaidMembership ? "Active access verified by HoopCheck" : "Refresh to verify current membership"}</Text>
         {membership?.current_period_end ? <Text style={muted}>{membership.cancel_at_period_end ? "Access ends" : "Current period ends"} {new Date(membership.current_period_end).toLocaleDateString()}</Text> : null}
       </GlassCard></Reveal>
@@ -147,9 +147,9 @@ export default function MembershipScreen() {
         {playEnabled&&playWorking?<Text accessibilityRole="progressbar" style={muted}>Verifying Google Play test purchase…</Text>:null}
       </GlassCard> : null}
       {account?.user.accountType === "fan" ? <Text style={muted}>No paid fan products are offered. Existing membership access and purchase restoration are preserved.</Text> : null}
-      {!android && !prepared && account?.user.accountType !== "fan" ? products.map(product => <GlassCard key={product.id} style={{ gap: 10 }}>
+      {!android && !prepared && account?.user.accountType !== "fan" ? products.map(product => <GlassCard key={product.id} style={{ gap: 12, borderLeftWidth: 3, borderLeftColor: appleProduct(product.id)?.plan === "premium" ? theme.button : theme.border }}>
         <Text accessibilityRole="header" style={{ ...text, fontSize: 21, fontWeight: "800" }}>{appleProduct(product.id)?.plan === "premium" ? "Premium" : "Pro"} · {periods[product.months]}</Text>
-        <Text style={{ ...text, fontSize: 24, fontWeight: "800" }}>{product.displayPrice} / {periods[product.months]}</Text>
+        <Text style={{ ...text, fontSize: 32, fontWeight: "800", fontVariant:["tabular-nums"] }}>{product.displayPrice} / {periods[product.months]}</Text>
         <Text style={muted}>{appleProduct(product.id)?.plan === "premium" ? "Premium membership includes Pro benefits and eligible Premium tools for your account." : "Access HoopFeed, full reviews and eligible member tools for your account."} Existing role, verification and moderation rules apply.</Text>
         {product.trialDays ? <Text style={muted}>A 7-day free trial may be available for first-time payers who have not used a trial. Eligibility is checked before confirmation.</Text> : <Text style={muted}>No free trial. Billed every {periods[product.months]}.</Text>}
         <Button disabled={busy || loading || !account} onPress={() => void act(async live => { const value = await store.prepare(product); if (live()) setPrepared(value); })}>{`Review ${appleProduct(product.id)?.plan === "premium" ? "Premium" : "Pro"}`}</Button>

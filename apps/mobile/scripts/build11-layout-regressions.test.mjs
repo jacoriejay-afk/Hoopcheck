@@ -56,7 +56,9 @@ test("Build 11 keeps nav tabs accessible and uses one floating island without ac
   assert.match(nav,/isLiquidGlassAvailable\(\)/);
   assert.match(nav,/marginHorizontal: 16 \+ Math\.max/);
   assert.match(nav,/borderRadius: 27/);
-  assert.match(nav,/activeWidth - 16/);
+  assert.match(nav,/left: index \* activeWidth \+ activeWidth \* \.30, top: 0, height: 3/);
+  assert.match(nav,/width: activeWidth \* \.40, borderRadius: 2/);
+  assert.match(nav,/pointerEvents="none"/);
   assert.match(nav,/basketball-outline/);
   assert.match(nav,/person-circle-outline/);
   assert.match(nav,/accessibilityRole="tablist"/);

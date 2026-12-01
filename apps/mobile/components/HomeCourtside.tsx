@@ -27,7 +27,7 @@ function ArenaHeading({title,cta,onPress}: {title:string;cta?:string;onPress?:()
   return <View style={{ flexDirection:"row",alignItems:"center",gap:8,minHeight:30 }}>
     <View style={{width:4,height:24,borderRadius:3,backgroundColor:"#FF7A32"}} />
     <Text accessibilityRole="header" style={{flex:1,minWidth:0,color:theme.foreground,
-      fontFamily:"HoopCheckDisplay",fontSize:21,lineHeight:25,textTransform:"uppercase"}}>{title}</Text>
+      fontFamily:"HoopCheckDisplay",fontSize:24,lineHeight:29,textTransform:"uppercase"}}>{title}</Text>
     {cta&&onPress?<Pressable accessibilityRole="link" onPress={onPress} style={{minHeight:44,
       justifyContent:"center",paddingHorizontal:5}}>
       <Text style={{color:theme.accent,fontSize:12,fontWeight:"700"}}>{cta} →</Text>
@@ -111,29 +111,31 @@ export function HomeCourtside() {
   </View>;
   const tier=account.tier==="premium"?"PREMIUM":account.tier==="pro"?"PRO":"FREE";
   const followTeams=data?.teams??[];
-  return <View style={{gap:9,marginBottom:t.spacing.md}}>
-    <View style={{borderBottomWidth:1,borderColor:t.border}}>
-        <View style={{paddingVertical:8,gap:5}}>
+  return <View style={{gap:16,marginBottom:t.spacing.lg}}>
+    <View style={{backgroundColor:t.entityHero.background,borderRadius:t.radius.hero,overflow:"hidden",borderLeftWidth:4,borderLeftColor:t.button}}>
+        <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={{position:"absolute",right:-48,top:-72,width:190,height:190,borderRadius:95,borderWidth:1,borderColor:"rgba(255,255,255,.13)"}} />
+        <View style={{padding:16,gap:12}}>
+          <Text style={{color:"#FFAB74",fontSize:11,fontWeight:"800",letterSpacing:2}}>YOUR GLOBAL COURT</Text>
           <View style={{flexDirection:"row",justifyContent:"space-between",alignItems:"flex-start",gap:8}}>
             <View style={{flex:1,minWidth:0,gap:3}}>
-              <Text accessibilityRole="header" numberOfLines={2} style={{color:t.foreground,
-                fontFamily:"HoopCheckDisplay",fontWeight:"700",fontSize:18,lineHeight:23}}>
+              <Text accessibilityRole="header" numberOfLines={2} style={{color:t.entityHero.ink,
+                fontFamily:"HoopCheckDisplay",fontSize:28,lineHeight:34}}>
                 {account.user.displayName?`Welcome back, ${account.user.displayName}`:"Welcome to HoopCheck"}
               </Text>
-              <Text style={{color:t.muted,fontSize:12,lineHeight:17}}>Know who you're signing with.</Text>
+              <Text style={{color:t.entityHero.muted,fontSize:14,lineHeight:20}}>Know who you're signing with.</Text>
             </View>
-            <View accessible accessibilityLabel={`${tier} membership`} style={{backgroundColor:account.tier==="free"?t.chip:"#FF8E37",
+            <View accessible accessibilityLabel={`${tier} membership`} style={{backgroundColor:account.tier==="free"?"#263244":"#FF8E37",
               borderRadius:9,paddingHorizontal:9,paddingVertical:5,borderWidth:1,
-              borderColor:account.tier==="free"?t.border:"#FFD07A"}}>
-              <Text style={{fontSize:10,fontWeight:"800",color:account.tier==="free"?t.foreground:"#1C1B23"}}>{tier}</Text>
+              borderColor:account.tier==="free"?"#536174":"#FFD07A"}}>
+              <Text style={{fontSize:10,fontWeight:"800",color:account.tier==="free"?"#FFFFFF":"#1C1B23"}}>{tier}</Text>
             </View>
           </View>
           <Pressable accessibilityRole="link" onPress={()=>router.push("/account/edit")}
             style={{flexDirection:"row",alignItems:"center",minHeight:44,gap:8,
-              borderTopWidth:1,borderColor:t.border,paddingTop:8}}>
+              borderTopWidth:1,borderColor:"rgba(255,255,255,.2)",paddingTop:8}}>
             <Ionicons name="person-circle-outline" color="#FFAD73" size={18} />
-            <Text style={{flex:1,color:t.foreground,fontSize:12}}>Complete your profile</Text>
-            <Text style={{color:t.accent,fontWeight:"700",fontSize:12}}>Edit profile →</Text>
+            <Text style={{flex:1,color:t.entityHero.ink,fontSize:13}}>Complete your profile</Text>
+            <Text style={{color:"#FFAB74",fontWeight:"700",fontSize:13}}>Edit profile →</Text>
           </Pressable>
         </View>
     </View>
