@@ -5,7 +5,7 @@ import { appleServices,AppleBillingError } from "./proofs";
 import { refreshAppleMemberships } from "./service";
 export async function readEffectiveMembership(scoped:SupabaseClient,db:SupabaseClient,user:string) {
   const config=await db.from("apple_billing_config").select("enabled,environment").eq("singleton",true).maybeSingle();
-  if(config.error || !config.data)throw new AppleBillingError("membership_unverified",503,"Membership could not be verified. Try again later.");
+  if(config.error || !config.data || typeof config.data.enabled!=="boolean" || (config.data.enabled && !["Sandbox","Production"].includes(config.data.environment)))throw new AppleBillingError("membership_unverified",503,"Membership could not be verified. Try again later.");
   if(config.data.enabled && config.data.environment){
     const sources=await db.from("apple_memberships").select("verified_at").eq("user_id",user).eq("environment",config.data.environment).order("signed_at",{ascending:false}).limit(21);
     if(sources.error || (sources.data?.length??0)>20)throw new AppleBillingError("membership_unverified",503,"Membership could not be verified. Try again later.");

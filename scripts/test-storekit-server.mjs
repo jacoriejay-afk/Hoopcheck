@@ -229,7 +229,7 @@ test('HoopFeed video signing requires an active allowed account and a bounded va
 
 test('held billing routes preserve owner-bound private responses and fail closed on unavailable config',async()=>{
  const parser=compile('../lib/billing/membership.ts');
- for(const config of [{enabled:false,environment:null},null]){
+ for(const config of [{enabled:false,environment:null},null,{enabled:"false",environment:null},{enabled:true,environment:null},{enabled:true,environment:"invalid"}]){
   const row={plan:'premium',status:'active',access_status:'premium',current_period_end:'2099-01-01T00:00:00Z',cancel_at_period_end:false,billing_interval:'year',provider:'stripe'};
   const f=fixture({tables:{apple_billing_config:config,membership_entitlements:{...row,stripe_subscription_id:'PRIVATE'}}});
   const actualMembership=compile('../lib/server/apple/membership.ts',name=>name==='server-only'?{}:name==='../../billing/membership'?parser:name==='./proofs'?proofs:name==='./service'?service:require(name));
@@ -242,7 +242,7 @@ test('held billing routes preserve owner-bound private responses and fail closed
   const membershipResponse=await membershipRoute.GET(request),catalogResponse=await catalogRoute.GET(request);
   assert.deepEqual(requestModes,[false,true]);
   for(const response of [membershipResponse,catalogResponse])assert.equal(response.headers.get('cache-control'),'private, no-store');
-  if(config){assert.equal(membershipResponse.status,200);assert.equal(catalogResponse.status,200);assert.deepEqual(await membershipResponse.json(),{owner,subscription:row});assert.deepEqual(await catalogResponse.json(),{owner,environment:null,products:[],canPurchase:false,reason:'New Apple purchases are not available yet. Existing memberships are unchanged.'});}
+  if(config?.enabled===false){assert.equal(membershipResponse.status,200);assert.equal(catalogResponse.status,200);assert.deepEqual(await membershipResponse.json(),{owner,subscription:row});assert.deepEqual(await catalogResponse.json(),{owner,environment:null,products:[],canPurchase:false,reason:'New Apple purchases are not available yet. Existing memberships are unchanged.'});}
   else{assert.equal(membershipResponse.status,503);assert.equal(catalogResponse.status,503);}
   assert.deepEqual(f.calls,[]);
  }

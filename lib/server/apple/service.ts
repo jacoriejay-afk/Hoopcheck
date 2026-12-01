@@ -33,7 +33,7 @@ export async function configuredApple(db:SupabaseClient,services:AppleServices) 
 // Missing schema/config remains unavailable; never infer disabled from a DB error.
 export async function readAppleCatalog(scoped:SupabaseClient,db:SupabaseClient,user:string,servicesFactory:()=>AppleServices=appleServices) {
   const {data,error}=await db.from("apple_billing_config").select("enabled,environment").eq("singleton",true).maybeSingle();
-  if(error || !data || typeof data.enabled!=="boolean") throw new AppleBillingError("apple_configuration",503,"Apple membership configuration could not be verified. Existing memberships are unchanged.");
+  if(error || !data || typeof data.enabled!=="boolean" || (data.enabled && !["Sandbox","Production"].includes(data.environment))) throw new AppleBillingError("apple_configuration",503,"Apple membership configuration could not be verified. Existing memberships are unchanged.");
   if(!data.enabled) return {owner:user,environment:null,products:[],canPurchase:false,reason:"New Apple purchases are not available yet. Existing memberships are unchanged."};
   return appleCatalog(scoped,db,user,servicesFactory());
 }
