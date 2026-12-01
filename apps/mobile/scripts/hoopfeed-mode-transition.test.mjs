@@ -30,7 +30,14 @@ test("Reels retain owner-scoped blocklist, moderation, and fail-closed bootstrap
 test("Legacy Reels cannot read or mount raw storage video while the provider is unavailable", () => {
   assert.match(feed, /if \(!uid \|\| !canRead \|\| reels\) return;/);
   assert.match(feed, /if \(canRead && !reels\) void load\(\)/);
-  assert.match(feed, /\{reels \? <View testID="hoopreels-provider-hold"/);
+  const catalog = readFileSync(new URL("../src/native/nativeReelCatalog.ts", import.meta.url), "utf8");
+  const viewer = readFileSync(new URL("../components/CuratedReels.tsx", import.meta.url), "utf8");
+  assert.match(catalog, /export const nativeCuratedReelsEnabled = false;/);
+  assert.match(feed, /\{reels \? \(nativeCuratedReelsEnabled && uid && focused && blocksVerified && hiddenReels\.owner === uid && mutedCreators\.owner === uid \? <CuratedReels/);
+  assert.match(feed, /: <View testID="hoopreels-provider-hold"/);
+  assert.match(viewer, /if \(!nativeCuratedReelsEnabled\)/);
+  assert.match(viewer, /uri: reel\.source\.hlsUrl, contentType: "hls", useCaching: false/);
+  assert.doesNotMatch(viewer, /FeedMedia|video_url|readFeedPage/);
   assert.match(fixture, /Direct Reel route must fail closed/);
   assert.match(fixture, /No legacy Reel catalog requests/);
 });
