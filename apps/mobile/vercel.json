@@ -117,7 +117,9 @@
       "qa/native2-private-media-session-guard": false,
       "qa/hoopreels-provider-catalog-recovery": false,
       "qa/trust-score-live-session-guard": false,
-      "qa/build19-combined-feature-readiness": false
+      "qa/build19-combined-feature-readiness": false,
+      "qa/story-video-staging-session-acceptance": false,
+      "qa/build19-owner-profile-reconciliation": false
     }
   }
 }
