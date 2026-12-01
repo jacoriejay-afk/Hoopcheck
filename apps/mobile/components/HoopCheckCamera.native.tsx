@@ -6,15 +6,15 @@ import { CameraView, useCameraPermissions, useMicrophonePermissions, type Camera
 import { preparePhoto } from "../src/native/mediaSelection";
 import { CAMERA_MAX_BYTES, CAMERA_MAX_SECONDS, discardCameraFile, isCameraCacheFile, prepareCameraVideo, type NativeCapture } from "../src/native/cameraCapture";
 
-type Props = { onClose:()=>void; onCapture:(capture:NativeCapture)=>boolean };
+type Props = { onClose:()=>void; onCapture:(capture:NativeCapture)=>boolean; videoOnly?:boolean };
 function CameraControl({label,onPress,disabled=false,selected=false}:{label:string;onPress:()=>void;disabled?:boolean;selected?:boolean}) {
   return <Pressable accessibilityRole="button" accessibilityState={{disabled,selected}} disabled={disabled} onPress={onPress} style={{minHeight:44,paddingHorizontal:12,justifyContent:"center",borderRadius:20,borderWidth:1,borderColor:selected?"#ff7a25":"#777",opacity:disabled?.45:1}}><Text style={{color:"#fff",fontWeight:"700",textAlign:"center"}}>{label}</Text></Pressable>;
 }
-export function HoopCheckCamera({onClose,onCapture}:Props) {
+export function HoopCheckCamera({onClose,onCapture,videoOnly=false}:Props) {
   const [permission,requestPermission] = useCameraPermissions();
   const [microphone,requestMicrophone] = useMicrophonePermissions();
   const [facing,setFacing] = useState<CameraType>("back");
-  const [mode,setMode] = useState<CameraMode>("picture");
+  const [mode,setMode] = useState<CameraMode>(videoOnly?"video":"picture");
   const [flash,setFlash] = useState<FlashMode>("off");
   const [zoom,setZoom] = useState(0);
   const [timer,setTimer] = useState(0);
@@ -121,7 +121,7 @@ export function HoopCheckCamera({onClose,onCapture}:Props) {
         </View>
         <View style={{gap:8,padding:10}}>
           <View style={{flexDirection:"row",flexWrap:"wrap",justifyContent:"center",gap:6}}>
-            <CameraControl label="Photo" onPress={()=>setCameraMode("picture")} disabled={busy} selected={mode==="picture"}/><CameraControl label="Video" onPress={()=>setCameraMode("video")} disabled={busy} selected={mode==="video"}/>
+            {!videoOnly?<CameraControl label="Photo" onPress={()=>setCameraMode("picture")} disabled={busy} selected={mode==="picture"}/>:null}<CameraControl label="Video" onPress={()=>setCameraMode("video")} disabled={busy} selected={mode==="video"}/>
             <CameraControl label="Flip" onPress={flip} disabled={busy}/><CameraControl label="Zoom −" onPress={()=>setZoom(z=>Math.max(0,Math.round((z-.1)*10)/10))} disabled={busy||zoom===0}/>
             <CameraControl label="Zoom +" onPress={()=>setZoom(z=>Math.min(1,Math.round((z+.1)*10)/10))} disabled={busy||zoom===1}/>
             {mode==="picture"?<><CameraControl label={"Flash "+flash} onPress={()=>setFlash(f=>f==="off"?"auto":f==="auto"?"on":"off")} disabled={busy||facing==="front"}/><CameraControl label={timer?`Timer ${timer}s`:"Timer off"} onPress={()=>setTimer(t=>t===0?3:t===3?10:0)} disabled={busy}/></>:<CameraControl label={audio?"Audio on":"Audio off"} onPress={()=>void toggleAudio()} disabled={busy} selected={audio}/>}
