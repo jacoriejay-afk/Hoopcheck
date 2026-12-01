@@ -3,6 +3,7 @@ import { PlayerCareer } from "../../components/PlayerCareer";
 import { PrivateContractCountdown } from "../../components/PrivateContractCountdown";
 import { useNativeAccount } from "../../src/native/useNativeAccount";
 import { PlayerPassport } from "../../components/PlayerPassport";
+import { PlayerProfileReadiness } from "../../components/PlayerProfileReadiness";
 import { nativeCareerClaimsEnabled } from "../../src/native/careerClaims";
 import { PlayerAccess } from "../../components/PlayerAccess";
 import { ProfileAvatar } from "../../components/ProfileAvatar";
@@ -188,6 +189,7 @@ function PlayerProfileDetails({ viewer, id }: { viewer: PlayerViewer; id: string
               {nativeCareerClaimsEnabled && player.id === viewerId && accountType === "player" && account?.user.id === viewerId && account.user.accountType === "player" ? <Button secondary onPress={() => router.push("/account/career-history")}>Manage my career history</Button> : null}
               {player.player_verified ? <Text style={{ color: theme.success, marginTop: 8 }}>Verified professional player</Text> : null}
             </GlassCard>
+            {activeScreen && player.id === viewerId && accountType === "player" && account?.user.id === viewerId && account.user.accountType === "player" ? <PlayerProfileReadiness player={player} onEdit={() => router.push("/account/edit")} onVerify={() => router.push("/account/verification")} /> : null}
             <GlassCard style={styles.card}>
               <Text style={styles.sectionTitle}>Player details</Text>
               <Info label="Current team" value={player.current_team} />
