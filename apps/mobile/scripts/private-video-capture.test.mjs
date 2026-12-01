@@ -13,6 +13,8 @@ test("both private recording features remain off and require player account and 
   assert.equal(exports.privateCaptureAllowed(p,"player","ios",true,enabled),true);
   assert.equal(exports.privateCaptureAllowed(p,"fan","ios",true,enabled),false);
   assert.equal(exports.privateCaptureAllowed(p,"player","web",true,enabled),false);
+  assert.equal(exports.privateCaptureAllowed(p,"player","windows",true,enabled),false);
+  assert.equal(exports.privateCaptureAllowed(p,"player","android",true,enabled),true);
   assert.equal(exports.privateCaptureAllowed(p,"player","ios",false,enabled),false);
  }
 });
@@ -27,4 +29,23 @@ test("private camera keeps existing capture bounds and never publishes or shares
  assert.doesNotMatch(screen,/\.from\(|\.rpc\(|fetch\(|shareAsync|uploadAsync/);
  assert.match(camera,/videoOnly\?"video":"picture"/);
  assert.match(camera,/maxDuration:CAMERA_MAX_SECONDS,maxFileSize:CAMERA_MAX_BYTES/);
+});
+
+test("camera epochs reject late close and capture callbacks from previous openings",()=>{
+ const guard=exports.createCaptureEpoch();
+ const first=guard.begin();assert.equal(guard.matches(first),true);
+ guard.invalidate();assert.equal(guard.matches(first),false);
+ const second=guard.begin();assert.notEqual(first,second);assert.equal(guard.matches(first),false);assert.equal(guard.matches(second),true);
+ guard.invalidate();assert.equal(guard.matches(second),false);
+});
+test("private camera binds its mounted instance to a capture epoch and invalidates on cleanup",()=>{
+ const screen=read("../components/PrivateVideoCapture.tsx");
+ assert.match(screen,/setOpen\(captureEpoch.current.begin\(\)\)/);
+ assert.match(screen,/!captureEpoch.current.matches\(epoch\)/);
+ assert.match(screen,/key=\{open\}/);
+ assert.match(screen,/if\(captureEpoch.current.matches\(open\)\)/);
+ assert.match(screen,/onCapture=\{capture=>accept\(open,capture\)\}/);
+ assert.match(screen,/generation.current\+\+;captureEpoch.current.invalidate\(\);discard\(\)/);
+ const camera=read("../components/HoopCheckCamera.native.tsx");
+ assert.match(camera,/if\(raw&&!accepted\)discardCameraFile\(raw\)/);
 });
