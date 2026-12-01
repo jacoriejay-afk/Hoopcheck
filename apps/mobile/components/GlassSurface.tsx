@@ -2,7 +2,6 @@ import { useEffect, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Platform, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import { BlurView } from "expo-blur";
 import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from "expo-glass-effect";
-import { LinearGradient } from "expo-linear-gradient";
 import { useEntryTheme } from "../src/theme";
 
 /**
@@ -32,23 +31,21 @@ export function GlassSurface({
     const sub = AccessibilityInfo.addEventListener("reduceTransparencyChanged", setReduceTransparency);
     return () => { mounted = false; sub.remove(); };
   }, []);
-  const opaque = solid || reduceTransparency || Platform.OS !== "ios";
+  // Content surfaces remain solid; glass is reserved for navigation and its controls.
+  const opaque = solid || !navigation || reduceTransparency || Platform.OS !== "ios";
   // Guard both compiler and runtime API capability: older iOS 26 betas can crash.
   const nativeGlass = native && !opaque && Platform.OS === "ios"
     && isGlassEffectAPIAvailable() && isLiquidGlassAvailable();
   return <View style={[{
-    borderRadius: 24, borderCurve: "continuous", overflow: "hidden",
+    borderRadius: navigation ? 24 : theme.radius.card, borderCurve: "continuous", overflow: "hidden",
     backgroundColor: opaque ? theme.surface : navigation ? "transparent" : theme.glassFill,
-    borderWidth: 1, borderColor: theme.glassBorder,
+    borderWidth: 1, borderColor: opaque ? theme.border : theme.glassBorder,
   }, style]}>
     {nativeGlass ? <GlassView pointerEvents="none" accessible={false}
       glassEffectStyle={navigation ? "clear" : "regular"} tintColor={navigation ? undefined : theme.dark ? "#182B43" : "#EAF1FC"}
       style={[StyleSheet.absoluteFill, { borderRadius: 24 }]} /> :
       !opaque ? <BlurView pointerEvents="none" accessible={false}
         intensity={intensity} tint={theme.dark ? "dark" : "light"} style={StyleSheet.absoluteFill} /> : null}
-    {!navigation ? <LinearGradient pointerEvents="none" accessible={false}
-      colors={theme.dark ? ["rgba(255,255,255,0.15)", "rgba(255,255,255,0.025)", "rgba(255,255,255,0.005)"] : ["rgba(255,255,255,0.72)", "rgba(255,255,255,0.16)", "rgba(255,255,255,0.04)"]}
-      locations={[0, 0.38, 1]} style={StyleSheet.absoluteFill} /> : null}
     {children}
   </View>;
 }
