@@ -15,3 +15,8 @@ Audit baseline: 38abf8b460d101239a0b7a1aa5dea26cc125ea79. Separate from design P
 | CORE | Live Games, Feed, Groups, Chat, HoopBot, support, privacy, subscription and push | Physical signed device and provider acceptance across role/tier matrix; no claims from CI alone. |
 
 Do not flip flags to make a checklist green. Record evidence per feature: web/iOS/Android route, role/tier, real data source, feature flag, test, signed-device result, release decision. Track pending work rather than pretending a navigation bridge is native ID scanning.
+
+## Recovery increment 2
+- Carry forward exact glob 14.0.6 security-repair package blobs from #1250 commit 63fd214a; previous blobs matched the pre-fix parent exactly. Fresh install/audit remains mandatory.
+- Add country stamps from existing, authorized career records only. Keep the roster/career feature gate unchanged; no new reads, exports or implied travel/identity proof. Add player/coach verification and player Pre-Sign navigation to their role HQs.
+- No activation or production change. Actual provider, historical career backend and signed device acceptance remain open.
