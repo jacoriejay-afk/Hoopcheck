@@ -33,3 +33,7 @@ Do not flip flags to make a checklist green. Record evidence per feature: web/iO
 ## NATIVE-2 manual Travel Mode candidate
 - Adds opt-in manual country preference settings using the existing owner-only RLS table. No GPS, background location, travel history, profile location change or automatic directory filter. Disabling clears the selected country. The original NATIVE2_ENABLED.travelMode remains false; screen and settings entry both enforce it.
 - Verify actual-baseline table/grants, authenticated same-owner read/upsert and cross-owner denial, offline/stale-session behavior, and signed device controls before activation. Location-assisted selection and country-based discovery are not included in this candidate.
+
+## Travel discovery and navigation repair
+- Added an explicit country-specific public team/league directory view to manual Travel Mode using existing exact-country directory queries and country-label scans. Users select men's or women's teams/leagues, then an actual matching catalog label if multiple exist; no inferred location, private account data, player search, automatic filtering, or fabricated countries. Pagination uses existing page sizes. Existing travel hold remains false. Foreground location-assisted selection and actual-schema/device validation are outstanding.
+- Include existing Pre-Sign Check route in signed-in navigation guard so the recovered Player HQ shortcut is not redirected. Destination authorization remains unchanged.

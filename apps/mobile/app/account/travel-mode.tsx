@@ -8,6 +8,7 @@ import {useActiveScreen} from "../../src/native/useActiveScreen";
 import {supabase} from "../../src/lib/supabase";
 import {NATIVE2_ENABLED} from "../../src/lib/native2/contracts";
 import {readManualTravel,saveManualTravel,type ManualTravel} from "../../src/native/travelMode";
+import {TravelDiscovery} from "../../components/TravelDiscovery";
 
 export default function TravelModeScreen(){
  const t=useEntryTheme(),router=useRouter(),{account,loading,retry}=useNativeAccount();
@@ -42,8 +43,9 @@ function TravelContent({owner}:{owner:string}){
    <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:12}}><Text style={{flex:1,color:t.foreground,fontWeight:"700"}}>Enable manual Travel Mode</Text><Switch accessibilityLabel="Enable manual Travel Mode" disabled={busy} value={enabled} onValueChange={value=>{setEnabled(value);if(!value)setCountry("");}}/></View>
    {enabled?<><Text style={{color:t.foreground}}>Country code (e.g. US, AZ, PT)</Text><TextInput accessibilityLabel="Country code" autoCapitalize="characters" autoCorrect={false} maxLength={2} value={country} editable={!busy} onChangeText={setCountry} style={{color:t.foreground,borderColor:t.border,borderWidth:1,borderRadius:12,minHeight:48,padding:12}}/></>:<Text style={{color:t.muted}}>Saving while disabled clears your saved country.</Text>}
    <Button disabled={busy||(enabled&&!/^[A-Za-z]{2}$/.test(country.trim()))} onPress={()=>void save()}>{busy?"Saving…":"Save travel preference"}</Button>
-   <Text style={{color:t.muted}}>This is a private preference. Country-based discovery is not yet connected to it.</Text>
+   <Text style={{color:t.muted}}>This is a private preference. You can browse basketball directories for the saved country below.</Text>
   </GlassCard>:<Button secondary disabled={!active||busy} onPress={()=>setRevision(v=>v+1)}>Reload preferences</Button>}
+  {active&&saved?.enabled&&saved.countryCode&&!busy&&enabled&&country.trim().toUpperCase()===saved.countryCode?<TravelDiscovery key={owner+":"+saved.countryCode} countryCode={saved.countryCode}/>:null}
   {message?<Text accessibilityLiveRegion="polite" style={{color:t.foreground}}>{message}</Text>:null}
  </ScrollView>;
 }
