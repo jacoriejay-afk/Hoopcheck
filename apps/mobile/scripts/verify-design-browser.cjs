@@ -58,11 +58,16 @@ const uid='11111111-1111-4111-8111-111111111111', team='22222222-2222-4222-8222-
   // conditions in RN Web. This cannot establish UIKit touch delivery on iPhone.
   await page.evaluate(()=>localStorage.setItem('hoopcheck:device-preferences:v1',JSON.stringify({haptics:false,appLock:false,onboardingDone:false})));
   await page.goto(base+'/dashboard');await page.getByRole('button',{name:'Skip',exact:true}).click();
-  await page.getByRole('heading',{name:'Explore basketball',exact:true}).filter({visible:true}).waitFor();
+  await page.getByRole('link',{name:'Explore basketball directories',exact:true}).filter({visible:true}).waitFor();
+  await page.getByRole('button',{name:'Account and support',exact:true}).click();
   await page.getByText('Sign out',{exact:true}).scrollIntoViewIfNeeded();
-  await page.getByTestId('directory-teams').click();
+  await page.getByRole('link',{name:'Explore basketball directories',exact:true}).click();
+  await page.waitForURL(url=>url.pathname==='/search');
+  await page.getByRole('textbox',{name:'Search basketball directory',exact:true}).fill('');
+  await page.getByTestId('directory-teams').filter({visible:true}).click();
+  await page.waitForURL(url=>url.pathname==='/teams');
   await page.getByRole('tab',{name:'Home',exact:true}).click();
-  await page.getByRole('heading',{name:'Explore basketball',exact:true}).filter({visible:true}).waitFor();
+  await page.getByRole('link',{name:'Explore basketball directories',exact:true}).filter({visible:true}).waitFor();
   console.log(`PASS ${theme}: fresh/restored-auth onboarding dismissal, dashboard scroll and directory/tab input`);
   await page.goto(base+'/account');
   await page.getByRole('button',{name:'Membership and restore purchases',exact:true}).waitFor();
@@ -86,7 +91,7 @@ const uid='11111111-1111-4111-8111-111111111111', team='22222222-2222-4222-8222-
   await require("./compact-layout.cjs").capture(page, {path:`${output}/team-artwork-${theme}.png`,fullPage:true});
   await page.goto(base+'/womens/'+team);await page.getByRole('img',{name:'Design Women initials badge',exact:true}).waitFor();
   await require("./compact-layout.cjs").capture(page, {path:`${output}/team-artwork-fallback-${theme}.png`,fullPage:true});
-  await page.setViewportSize({width:320,height:740});await page.goto(base+'/dashboard');await page.getByRole('heading',{name:'Explore basketball',exact:true}).filter({visible:true}).waitFor();
+  await page.setViewportSize({width:320,height:740});await page.goto(base+'/dashboard');await page.getByRole('link',{name:'Explore basketball directories',exact:true}).filter({visible:true}).waitFor();
   await page.getByRole('heading',{name:'My Teams',exact:true}).filter({visible:true}).waitFor();
   const court=page.getByRole('heading',{name:'MY COURT',exact:true}).locator('..').locator('..');
   await court.getByRole('heading',{name:'MY COURT',exact:true}).filter({visible:true}).waitFor();

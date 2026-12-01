@@ -83,7 +83,6 @@ export function LeagueDirectoryScreen({ women = false }: { women?: boolean }) {
     <SafeAreaView edges={["left", "right", "bottom"]} style={styles.safe}>
       <OfflineBanner savedAt={savedAt} />
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Back</Text></Pressable>
         <Text style={styles.kicker}>DIRECTORY</Text>
         <Text style={styles.title}>{women ? "Women’s leagues" : "Find a league"}</Text>
         <Text style={styles.subtitle}>{women ? "Explore women’s basketball leagues and competition levels." : "Explore men’s professional basketball leagues and competition levels."}</Text>
@@ -163,7 +162,6 @@ function LeagueCountryPicker({open,women,selected,onSelect,onClose}:{open:boolea
 const createStyles = (theme: EntryTheme) => StyleSheet.create({
   safe: { flex: 1, backgroundColor: theme.background },
   header: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 12, backgroundColor: theme.background },
-  back: { color: theme.accent, fontSize: 15, fontWeight: "700", marginBottom: 18 },
   kicker: { color: theme.accent, fontSize: 11, fontWeight: "900", letterSpacing: 1.5 },
   title: { color: theme.foreground, fontSize: 28, fontWeight: "400", fontFamily: "HoopCheckDisplay", marginTop: 5 },
   subtitle: { color: theme.muted, fontSize: 14, lineHeight: 20, marginTop: 7 },

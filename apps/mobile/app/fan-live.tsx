@@ -15,6 +15,7 @@ import { useEntryTheme } from "../src/theme";
 import { supabase } from "../src/lib/supabase";
 import { readBasketballSide, readLinkedLiveGame, readLiveGames, saveBasketballSide } from "../src/native/liveGames";
 import { gameDisplayState, lastCheckedLabel } from "../src/native/gameFreshness";
+import { partitionGameSections, type GameSection } from "../src/native/gameSections";
 const origin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online";
 type Games = Awaited<ReturnType<typeof readLiveGames>>;
 export default function LiveGames() {
@@ -138,8 +139,12 @@ export default function LiveGames() {
     } catch { if (viewer.current.scope === scope) setError("Basketball preference could not be saved. Try again."); }
     finally { setSavingSide(false); }
   }
+  const [gameSection,setGameSection] = useState<GameSection>("current");
+  const partitionedGames = useMemo(()=>partitionGameSections(data?.games ?? [],clockMs,checkedAtMs),[data,clockMs,checkedAtMs]);
+  const sectionGames = partitionedGames[gameSection];
+  function chooseGameSection(value:GameSection){setGameSection(value);setCountryFocus("");setLeagueFocus("");setExpandedGroups([]);setAllGroups(false);}
   const discovery = useMemo(() => {
-    const games = data?.games || [];
+    const games = sectionGames;
     const countries = new Map<string,number>();
     const leagues = new Map<string,number>();
     for(const game of games){
@@ -149,10 +154,10 @@ export default function LiveGames() {
     }
     const popular=(map:Map<string,number>)=>[...map].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
     return {countries:popular(countries),leagues:popular(leagues)};
-  }, [data]);
+  }, [sectionGames]);
   const { sections, groupCount } = useMemo(() => {
     const leagueGroups = new Map<string, Games["games"]>();
-    for (const item of data?.games ?? []) {
+    for (const item of sectionGames) {
       const country = item.country || "Other countries", league = item.league_name || "Other leagues";
       if ((countryFocus && country !== countryFocus) || (leagueFocus && league !== leagueFocus)) continue;
       const key = country + " / " + league;
@@ -172,7 +177,7 @@ export default function LiveGames() {
         title, total: rows.length, chatting, data: expandedGroups.includes(title) ? rows : rows.slice(0, 3),
       })),
     };
-  }, [data, countryFocus, leagueFocus, presenceCounts, clockMs, checkedAtMs, allGroups, expandedGroups]);
+  }, [sectionGames, countryFocus, leagueFocus, presenceCounts, clockMs, checkedAtMs, allGroups, expandedGroups]);
   if (accountLoading) return <View style={{ flex: 1, backgroundColor: theme.background, justifyContent: "center" }}><HoopCheckLoading label="Checking Game Center access…" /></View>;
   if (!allowed || !account) return <View style={{ flex: 1, backgroundColor: theme.background, padding: 24, gap: 16, justifyContent: "center" }}><Text style={{ color: theme.muted, fontSize: 13 }}>Live and upcoming games</Text><Text style={textStyle}>{offline ? "Reconnect to verify game access." : account ? "Live Games chat is available to eligible Pro and Premium members. Free players retain game predictions." : accountError}</Text><Button secondary onPress={retry}>Verify access again</Button><Button secondary onPress={() => router.push("/account")}>Your account</Button></View>;
   const chatEnabled = active && account.features.canUseLiveGameChat && !offline;
@@ -198,6 +203,8 @@ export default function LiveGames() {
     </Pressable>:null} keyExtractor={item => item.id} contentContainerStyle={{ padding: 12, gap: 4 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={theme.accent} colors={[theme.accent]} progressBackgroundColor={theme.surface} />} renderItem={({ item }) => <Pressable accessibilityRole="button" style={({ pressed }) => ({ minHeight: 44, opacity: pressed ? .72 : 1, backgroundColor: "transparent", borderBottomWidth: 1, borderColor: theme.border, padding: 8 })} onPress={() => router.push({ pathname: "/fan-live", params: { gameId: item.id, side } })}>
       <Scoreboard game={item} teams={data?.teams || {}} checkedAtMs={checkedAtMs ?? undefined} nowMs={clockMs} />
     </Pressable>} ListHeaderComponent={<View style={{gap:10,marginBottom:12}}>
+      <View accessibilityRole="tablist" style={{flexDirection:"row",gap:6}}>{(["current","results","delayed"] as const).map(value=><Pressable key={value} accessibilityRole="tab" accessibilityState={{selected:gameSection===value}} onPress={()=>chooseGameSection(value)} style={{flex:1,minHeight:48,alignItems:"center",justifyContent:"center",padding:4,borderRadius:12,borderWidth:1,borderColor:gameSection===value?theme.accent:theme.border,backgroundColor:gameSection===value?theme.accentSurface:theme.surface}}><Text style={{color:theme.foreground,fontWeight:"700",fontSize:12,textAlign:"center"}}>{value==="current"?"Live & upcoming":value==="results"?"Results":"Needs update"}</Text><Text style={{color:theme.muted,fontSize:11}}>{partitionedGames[value].length}</Text></Pressable>)}</View>
+      {gameSection==="delayed"?<Text accessibilityRole="alert" style={{color:theme.muted,fontSize:12}}>These fixtures have an unconfirmed status or overdue provider update. Scores are not confirmed results.</Text>:partitionedGames.delayed.length>0?<Pressable accessibilityRole="button" onPress={()=>chooseGameSection("delayed")} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:theme.accent,fontSize:12}}>{partitionedGames.delayed.length} fixtures need a provider update. View separately.</Text></Pressable>:null}
       <Text style={{fontSize:18,fontWeight:"900",color:theme.foreground}}>Browse by activity</Text>
         <Text style={{color:theme.foreground,fontWeight:"700"}}>Popular countries</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:7}}>
@@ -209,6 +216,6 @@ export default function LiveGames() {
       </ScrollView>
       {groupCount>4?<Button secondary onPress={()=>setAllGroups(value=>!value)}>{allGroups?"Show compact groups":`Show all ${groupCount} country / league groups`}</Button>:null}
       {gameId&&!loading&&data?<Text style={{color:theme.muted}}>Requested game unavailable in this basketball side. Choose a game or switch sides.</Text>:null}
-    </View>} ListEmptyComponent={loading || (!data && sideChoice?.owner !== uid && !error) ? <Skeleton compact rows={3} label="Checking current fixtures" /> : <View style={{ gap: 12 }}><Text style={textStyle}>{error || "No current games are available in this basketball side. The provider may not have published new fixtures yet."}</Text><Button secondary onPress={refresh}>Refresh games</Button></View>} />}
+    </View>} ListEmptyComponent={loading || (!data && sideChoice?.owner !== uid && !error) ? <Skeleton compact rows={3} label="Checking current fixtures" /> : <View style={{ gap: 12 }}><Text style={textStyle}>{error || (gameSection==="current"?"No live or upcoming games match your selection.":gameSection==="results"?"No reported results match your selection.":"No fixtures needing updates match your selection.")}</Text><Button secondary onPress={refresh}>Refresh games</Button></View>} />}
   </KeyboardAvoidingView>;
 }

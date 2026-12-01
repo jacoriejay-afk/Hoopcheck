@@ -2,16 +2,25 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 const read = p => readFileSync(new URL(p, import.meta.url), "utf8");
-test("detail routes opt in to transparent header only with safe-area scroll clearance", () => {
+test("detail routes reserve stack header space without duplicating top safe-area clearance", () => {
   const layout = read("../app/_layout.tsx");
+  const header = read("../components/NativePageHeader.tsx");
+  assert.match(layout, /headerTransparent: false/);
+  assert.match(layout, /headerStyle: \{ backgroundColor: theme\.background \}/);
+  assert.match(header, /paddingTop: insets\.top/);
+  assert.match(header, /backgroundColor: theme\.background/);
   for (const route of ["players/[id]", "teams/[id]", "leagues/[id]", "womens/[id]", "womens/leagues/[id]"]) {
     const screen = read("../app/" + route + ".tsx");
     const config = layout.split("\n").find(line => line.includes('name="' + route + '"'));
-    assert.ok(config?.includes("headerTransparent: true"), route);
-    assert.match(screen, /const insets = useSafeAreaInsets\(\)/);
-    assert.match(screen, /paddingTop: insets\.top \+ 62, paddingBottom: 100/);
+    assert.ok(config, route);
+    assert.doesNotMatch(config, /headerTransparent:\s*true|headerShown:\s*false/, route);
+    assert.doesNotMatch(screen, /insets\.top/, route);
+    assert.match(screen, /edges=\{\["left", "right", "bottom"\]\}/, route);
+    assert.match(screen, /paddingTop: 12, paddingBottom: 100/, route);
   }
-  assert.ok(!layout.split("\n").find(line => line.includes('name="teams/[id]/review"'))?.includes("headerTransparent: true"));
+  const reviewConfig = layout.split("\n").find(line => line.includes('name="teams/[id]/review"'));
+  assert.ok(reviewConfig, "teams/[id]/review");
+  assert.doesNotMatch(reviewConfig, /headerTransparent:\s*true|headerShown:\s*false/);
 });
 test("team and league identity is a flat section, not an outlined hero card", () => {
   const hero = read("../components/EntityHero.tsx");

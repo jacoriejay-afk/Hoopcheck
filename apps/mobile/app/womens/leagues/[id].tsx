@@ -2,7 +2,7 @@ import { LeagueStandings } from "../../../components/LeagueStandings";
 import { EntitySchedule } from "../../../components/EntitySchedule";
 import { useEffect, useRef, useState } from "react";
 import { FlatList, Pressable, RefreshControl, Text, View } from "react-native";
-import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { EntityHero } from "../../../components/EntityHero";
 import { Skeleton } from "../../../components/Motion";
@@ -16,7 +16,6 @@ type League = { id: string; name: string; country: string | null; level: string 
 type Team = { id: string; name: string; city: string | null; country: string | null };
 export default function WomensLeagueScreen() {
   const theme = useEntryTheme();
-  const insets = useSafeAreaInsets();
   const router = useRouter();
   const params = useLocalSearchParams<{ id?: string | string[] }>();
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
@@ -75,7 +74,7 @@ export default function WomensLeagueScreen() {
   }
   const visible = league?.id === id ? league : null;
   return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.background }}>
-    <FlatList data={visible ? teams : []} keyExtractor={item => item.id} contentContainerStyle={{ padding: 12, paddingTop: insets.top + 62, paddingBottom: 100, gap: 8 }}
+    <FlatList data={visible ? teams : []} keyExtractor={item => item.id} contentContainerStyle={{ padding: 12, paddingTop: 12, paddingBottom: 100, gap: 8 }}
       refreshControl={<RefreshControl refreshing={loading && refresh > 0} onRefresh={() => setRefresh(value => value + 1)} />}
       ListHeaderComponent={<View style={{ gap: 8, marginBottom: 8 }}>
         <OfflineBanner savedAt={savedAt} />
