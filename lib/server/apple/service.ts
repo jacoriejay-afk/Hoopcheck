@@ -14,9 +14,10 @@ export async function appleRequest(request: Request, requireConfirmedEmail=true)
   const scoped=createClient(url,key,{global:{headers:{Authorization:`Bearer ${token}`}},auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
   const {data,error}=await scoped.auth.getUser(token);
   if(error || !data.user || (requireConfirmedEmail && !data.user.email_confirmed_at)) throw new AppleBillingError("sign_in",401,"Confirm your email and sign in again.");
+  if(data.user.is_anonymous===true) throw new AppleBillingError("account_setup",403,"Finish setting up your HoopCheck account first.");
   const assurance=assuranceForVerifiedUser(token,data.user);
-  let role:string;try{role=JSON.parse(Buffer.from(token.split('.')[1],"base64url").toString()).role;}catch{throw new AppleBillingError("sign_in",401,"Sign in again.");}
-  if(role!=="authenticated") throw new AppleBillingError("account_setup",403,"Finish setting up your HoopCheck account first.");
+  let claims:{role?:unknown;is_anonymous?:unknown};try{claims=JSON.parse(Buffer.from(token.split('.')[1],"base64url").toString());}catch{throw new AppleBillingError("sign_in",401,"Sign in again.");}
+  if(claims.role!=="authenticated" || claims.is_anonymous===true) throw new AppleBillingError("account_setup",403,"Finish setting up your HoopCheck account first.");
   if(assurance.required) throw new AppleBillingError("mfa_required",403,"Verify your authenticator to continue.");
   // Auth.getUser alone cannot prove the session still exists or is not frozen.
   const active=await scoped.rpc("confirm_active_account_session");

@@ -1,6 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { EffectiveMembership } from "../../billing/membership";
+import { parseEffectiveMembership } from "../../billing/membership";
 import { appleServices,AppleBillingError } from "./proofs";
 import { refreshAppleMemberships } from "./service";
 export async function readEffectiveMembership(scoped:SupabaseClient,db:SupabaseClient,user:string) {
@@ -13,5 +13,9 @@ export async function readEffectiveMembership(scoped:SupabaseClient,db:SupabaseC
   }
   const membership=await scoped.from("membership_entitlements").select("plan,status,access_status,current_period_end,cancel_at_period_end,billing_interval,provider").eq("user_id",user).maybeSingle();
   if(membership.error)throw new AppleBillingError("membership_unverified",503,"Membership could not be verified. Try again later.");
-  return membership.data as EffectiveMembership|null;
+  try {
+    const row=parseEffectiveMembership(membership.data);
+    if(row===null)return null;
+    return {plan:row.plan,status:row.status,access_status:row.access_status,current_period_end:row.current_period_end,cancel_at_period_end:row.cancel_at_period_end,billing_interval:row.billing_interval,provider:row.provider};
+  } catch { throw new AppleBillingError("membership_unverified",503,"Membership could not be verified. Try again later."); }
 }
