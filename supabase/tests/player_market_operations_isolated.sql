@@ -97,7 +97,8 @@ BEGIN
  PERFORM set_config('test.actor','00000000-0000-4000-8000-000000000005',true); PERFORM set_config('test.session','00000000-0000-4000-8000-000000000015',true);
  IF hoopcheck_player_market.actor() IS NOT NULL THEN RAISE EXCEPTION 'Fan allowed'; END IF;
  BEGIN PERFORM public.player_market_execute('{"action":"jobs","position":"","offset":0}'::jsonb); RAISE EXCEPTION 'Fan dispatcher accepted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
-END $$;
+END $;
+\ir player_market_session_mfa_isolated.sql
 ROLLBACK;
-DO $$ BEGIN IF to_regnamespace('hoopcheck_player_market') IS NOT NULL OR to_regnamespace('auth') IS NOT NULL THEN RAISE EXCEPTION 'Operation rollback failed'; END IF; END $$;
+DO $ BEGIN IF to_regnamespace('hoopcheck_player_market') IS NOT NULL OR to_regnamespace('auth') IS NOT NULL THEN RAISE EXCEPTION 'Operation rollback failed'; END IF; END $$;
 \echo PASS: review-only Player Market operation fixture
