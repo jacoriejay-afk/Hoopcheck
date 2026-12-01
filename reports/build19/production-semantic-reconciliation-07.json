@@ -1,0 +1,20 @@
+{
+  "scope": "Source-only review; CI and provider acceptance required. No activation.",
+  "reviewedHead": "e4406d7225eb07ddc61be89c505e7f924b143764",
+  "production": "d2c870520448bfca9bd3f238c7e8b6632d398777",
+  "reviewed": [
+    {
+      "path": "scripts/test-live-game-status.mjs",
+      "disposition": "All 62 production-added lines preserved except destructuring expanded with local-time and upcoming-bucket helpers. Existing countdown, XP, Passport, private response and status assertions preserved; execution required."
+    },
+    {
+      "path": "scripts/test-live-score-schedule.mjs",
+      "disposition": "Preserve candidate tests for 96 slots (86 today, seven future, three previous-day) and authenticated single request, receipt timestamps, bounded diagnostics and approved active mappings. Production mapping creation assertions intentionally replaced by denial of automatic mapping creation; retain expanded fixture coverage, require provider/CI acceptance."
+    },
+    {
+      "path": "lib/live-score-schedule.ts",
+      "disposition": "Retain previously reviewed future rotation and two added previous-day slots within 96 daily calls; record existing source review from PR #1290 comment 7323705410; execution required."
+    }
+  ],
+  "remaining": "36 of original 57 overlapping paths lack recorded disposition. Splash asset selection remains unresolved pending device visual verification. No runtime acceptance claim."
+}
