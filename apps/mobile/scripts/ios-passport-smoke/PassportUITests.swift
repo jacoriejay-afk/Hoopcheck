@@ -39,33 +39,31 @@ final class PassportUITests: XCTestCase {
     pdf.lifetime = .keepAlways
     add(pdf)
     share.tap()
-    // On iOS 18 the system share sheet exposes unlabeled actionGroupCell cells:
-    // their nested titleLabel StaticText contains "Copy", "Print", or "Save to Files".
-    // Checking the Cell.label incorrectly fails even when the real PDF activity
-    // sheet is present (observed in exact-head CI #45120221921).
-    // Scope all queries to the UIKit ActivityListView to avoid matching fixture
-    // text or unrelated app content. Keep the real action-cell check mandatory.
-    let sheetRoot = app.otherElements.matching(identifier: "ActivityListView").firstMatch
-    guard sheetRoot.waitForExistence(timeout: 20) else {
+    // UIKit may expose the PDF action as a labeled cell or as a nested title.
+    // Exact-head run 46576832053 showed both, under the remote share container.
+    // Query through the application to cross the remote accessibility boundary,
+    // but require the actual UIKit container AND a recognized PDF action.
+    let sheetRoot = app.descendants(matching: .any).matching(identifier: "ActivityListView").firstMatch
+    guard sheetRoot.waitForExistence(timeout: 30) else {
       XCTFail("Real UIKit activity container did not appear"); return
     }
-    // UIKit's remote activity collection may populate after the root appears.
-    // Run #45960820432 captured actual actionGroupCell/titleLabel descendants.
-    // Require a real titled cell, using one descendant query with a bounded wait.
+    let cellPredicate = NSPredicate(
+      format: "identifier == %@ AND (label == %@ OR label == %@ OR label == %@)",
+      "actionGroupCell", "Copy", "Save to Files", "Print"
+    )
     let titlePredicate = NSPredicate(
       format: "identifier == %@ AND (label == %@ OR label == %@ OR label == %@)",
       "titleLabel", "Copy", "Save to Files", "Print"
     )
-    let actionCell = sheetRoot.descendants(matching: .cell)
-      .matching(identifier: "actionGroupCell")
-      .containing(titlePredicate).firstMatch
-    guard actionCell.waitForExistence(timeout: 45) else {
-      XCTFail("Real UIKit PDF action cell with nested action title must appear"); return
+    let labeledCell = app.cells.matching(cellPredicate).firstMatch
+    let nestedTitle = app.staticTexts.matching(titlePredicate).firstMatch
+    let actionCell = app.cells.matching(identifier: "actionGroupCell").firstMatch
+    let hasPDFAction = NSPredicate { _, _ in
+      sheetRoot.exists && (labeledCell.exists || (actionCell.exists && nestedTitle.exists))
     }
-    let actionTitle = actionCell.descendants(matching: .staticText)
-      .matching(titlePredicate).firstMatch
-    guard actionTitle.waitForExistence(timeout: 10) else {
-      XCTFail("The native action cell must expose its nested title"); return
+    let actionExpectation = XCTNSPredicateExpectation(predicate: hasPDFAction, object: nil)
+    guard XCTWaiter.wait(for: [actionExpectation], timeout: 45) == .completed else {
+      XCTFail("Real UIKit PDF action must appear in the native activity sheet"); return
     }
     let sheet = XCTAttachment(screenshot: app.screenshot())
     sheet.name = "native-share-sheet"

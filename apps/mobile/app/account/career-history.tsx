@@ -7,7 +7,8 @@ import {useEntryTheme} from "../../src/theme";
 import {useNativeAccount} from "../../src/native/useNativeAccount";
 import {supabase} from "../../src/lib/supabase";
 import {VerifiedClubChanges} from "../../components/VerifiedClubChanges";
-import {nativeCareerClaimsEnabled,requestCareer,careerTimeline,type Club,type History} from "../../src/native/careerClaims";
+import {nativeCareerClaimsEnabled,requestCareer,careerTimeline,verifiedCareerPassport,type Club,type History} from "../../src/native/careerClaims";
+import {countryFlag} from "../../src/countryFlag";
 const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online";
 export default function CareerClaimsScreen(){
  const t=useEntryTheme(),{account,loading}=useNativeAccount();
@@ -58,6 +59,7 @@ function Intake({userId}:{userId:string}){
  const label=(row:{season_start_year:number;season_end_year:number})=>row.season_start_year===row.season_end_year?String(row.season_start_year):row.season_start_year+"–"+row.season_end_year;
  const field=(title:string,value:string,change:(v:string)=>void,maxLength=100,placeholder="")=><View style={{gap:5}}><Text style={{color:t.foreground,fontWeight:"600"}}>{title}</Text><TextInput accessibilityLabel={title} value={value} onChangeText={change} editable={!busy} maxLength={maxLength} placeholder={placeholder} placeholderTextColor={t.muted} style={{minHeight:48,borderWidth:1,borderColor:t.border,borderRadius:12,padding:12,color:t.foreground,backgroundColor:t.input}}/></View>;
  if(sessionInvalidated)return <Text accessibilityRole="alert" style={{color:t.muted,padding:16}}>Your session changed. Reopen career history.</Text>;
+ const passport=history?verifiedCareerPassport(history.claims,history.hasMore):null;
  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:16,paddingBottom:110,gap:14,maxWidth:680,width:"100%",alignSelf:"center"}}>
   <Text accessibilityRole="header" style={{color:t.foreground,fontSize:26,fontWeight:"900"}}>Your playing history</Text>
   <Text style={{color:t.muted}}>Search by the club name and season you played, including renamed, relegated or archived clubs. Claims are private and require separate verification.</Text>
@@ -69,6 +71,13 @@ function Intake({userId}:{userId:string}){
   <Button secondary disabled={busy} onPress={()=>setMissing(v=>!v)}>{missing?"Hide club request":"Team not listed? Request a club"}</Button>
   {missing?<View style={{gap:10}}>{field("Country",country,setCountry)}{field("City (optional)",city,setCity)}{field("League at the time",league,setLeague,160)}{field("Division (optional)",division,setDivision)}<Button disabled={busy||!name.trim()||!country.trim()||!league.trim()||!season.trim()} onPress={()=>void save({kind:"missing_club",name,country,city,league,division,basketballType:category,season})}>Request historical club</Button></View>:null}
   {busy?<Text accessibilityLiveRegion="polite" style={{color:t.muted}}>Working…</Text>:null}{error?<Text accessibilityRole="alert" style={{color:t.foreground}}>{error}</Text>:null}{message?<Text accessibilityLiveRegion="polite" style={{color:t.foreground}}>{message}</Text>:null}
+  {passport?<View style={{gap:10,padding:14,borderWidth:1,borderColor:t.border,borderRadius:14}}>
+   <Text accessibilityRole="header" style={{color:t.foreground,fontSize:20,fontWeight:"800"}}>My Career Passport</Text>
+   <Text style={{color:t.muted}}>Private summary of separately verified club-season records. Pending or revoked claims do not count. This is not a government passport.</Text>
+   <View style={{flexDirection:"row",flexWrap:"wrap",gap:14}}>{[{label:"Verified clubs",value:passport.clubs},{label:"Club-season records",value:passport.seasons},{label:"Recorded countries",value:passport.countries.length}].map(item=><View key={item.label} style={{flexGrow:1,minWidth:88,gap:4}}><Text style={{color:t.foreground,fontSize:22,fontWeight:"800"}}>{item.value}</Text><Text style={{color:t.muted}}>{item.label}</Text></View>)}</View>
+   {passport.countries.length?<View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>{passport.countries.map(country=><View key={country} style={{padding:8,borderWidth:1,borderColor:t.border,borderRadius:10,maxWidth:"100%"}}><Text style={{color:t.foreground,fontWeight:"700"}}>{[countryFlag(country),country].filter(Boolean).join(" ")}</Text></View>)}</View>:<Text style={{color:t.muted}}>No verified country records to display.</Text>}
+   {passport.partial||passport.unresolved>0?<Text style={{color:t.muted}}>This summary is incomplete. Some historical records or labels are unavailable.</Text>:null}
+  </View>:null}
   {history?<VerifiedClubChanges claims={history.claims} partial={history.hasMore}/>:null}
   <Text accessibilityRole="header" style={{color:t.foreground,fontSize:19,fontWeight:"800"}}>Saved career claims</Text>
   {historyError?<><Text style={{color:t.muted}}>{historyError}</Text><Button secondary disabled={busy} onPress={()=>void refresh()}>Retry history</Button></>:null}
