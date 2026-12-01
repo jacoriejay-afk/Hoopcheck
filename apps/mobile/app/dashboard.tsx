@@ -172,7 +172,7 @@ export default function DashboardScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   pinnedHeader: { position: "absolute", width: "100%", maxWidth: 664, alignSelf: "center", paddingHorizontal: 17, zIndex: 20 },
-  scroll: { flexGrow: 1, padding: 12, paddingTop: 72, paddingBottom: 100 },
+  scroll: { flexGrow: 1, padding: 16, paddingTop: 76, paddingBottom: 108 },
   content: { width: "100%", maxWidth: 640, alignSelf: "center" },
   title: { fontSize: 32, fontWeight: "900", letterSpacing: -0.7, marginBottom: 16 },
   directories: { gap: 8, marginTop: 6 },
@@ -182,7 +182,7 @@ const styles = StyleSheet.create({
   rowLabel: { fontSize: 16, fontWeight: "800" },
   detail: { fontSize: 14, lineHeight: 19, marginTop: 2 },
   sectionTitle: { fontSize: 18, fontWeight: "700", marginTop: 18, marginBottom: 8 },
-  account: { borderWidth: 1, overflow: "hidden" },
+  account: { borderWidth: 0, overflow: "hidden" },
   identity: { padding: 14, gap: 4 },
   role: { fontSize: 14, textTransform: "capitalize" },
   accountLink: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 10 },
