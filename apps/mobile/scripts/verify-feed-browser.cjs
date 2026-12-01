@@ -125,6 +125,7 @@ async function fixture(browser,theme,allowed=true){
     await page.getByRole('heading',{name:'Share post',exact:true}).waitFor();
     await page.getByRole('button',{name:'Share link',exact:true}).click();
     assert.ok((await page.evaluate(()=>window.__sharedFeed))?.text?.includes('hoopcheck.online/feed#post-'),'Share uses canonical post link');
+    assert.ok((await page.evaluate(()=>window.__sharedFeed))?.text?.includes('Shared via HoopFeed™ · HoopCheck'),'Share preserves HoopCheck attribution');
     await page.getByRole('button',{name:'Close share panel',exact:true}).click();
     const option=page.getByRole('button',{name:'Home team · 0',exact:true});await option.scrollIntoViewIfNeeded();await option.click();await page.getByRole('button',{name:'Home team · 1 ✓',exact:true}).waitFor();
     await page.getByRole('tab',{name:'Reels',exact:true}).click();
