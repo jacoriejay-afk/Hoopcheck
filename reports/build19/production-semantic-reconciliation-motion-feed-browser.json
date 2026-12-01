@@ -1,0 +1,16 @@
+{
+  "scope": "Source-only reconciliation; CI, browser and device appearance acceptance remain required. No provider or deployment changes.",
+  "reviewedHead": "fda9cfe1f1984194d4c01a7cb26d17361baec14f",
+  "production": "d2c870520448bfca9bd3f238c7e8b6632d398777",
+  "reviewed": [
+    {
+      "path": "apps/mobile/components/Motion.tsx",
+      "disposition": "Restore opt-in production branded skeleton header and reserved footprint; retain candidate compact rows, accessibility labels, reduced-motion and foreground-controlled shimmer. BrandMark animates only while foreground and shimmer enabled. Default remains unbranded; caller selection is not changed here."
+    },
+    {
+      "path": "apps/mobile/scripts/verify-feed-browser.cjs",
+      "disposition": "All eight production-added disabled-Reels assertions retained exactly and all eight superseded raw-storage playback assertions remain absent. Candidate adds owner-scoped activity counts, composer and share checks. Preserve existing expanded fixture; no runtime/provider acceptance claim."
+    }
+  ],
+  "remaining": "16 of original 57 overlapping paths lack recorded disposition, subject to concurrent changes."
+}
