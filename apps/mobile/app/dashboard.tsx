@@ -12,7 +12,7 @@ import Animated, { FadeIn, FadeInUp } from "react-native-reanimated";
 import { motion } from "../src/motion/config";
 import { useMotionSetting } from "../src/motion/Provider";
 import { useFocusEffect, useRouter } from "expo-router";
-import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { supabase } from "../src/lib/supabase";
 import { useEntryTheme } from "../src/theme";
@@ -33,7 +33,6 @@ const accountLinks = [
 export default function DashboardScreen() {
   const router = useRouter();
   const theme = useEntryTheme();
-  const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
@@ -79,8 +78,8 @@ export default function DashboardScreen() {
 
   return (
     <SafeAreaView edges={["top", "left", "right", "bottom"]} style={[styles.safe, { backgroundColor: theme.background }]}>
-      {/* Overlay the scrolling screen, without a dedicated opaque header row. */}
-      <View pointerEvents="box-none" style={[styles.pinnedHeader, { top: insets.top + 4 }]}>
+      {/* Keep the glass controls in their own safe-area row, outside the scrolling viewport. */}
+      <View style={[styles.pinnedHeader, { backgroundColor: theme.background }]}>
           <GlassSurface navigation style={{borderRadius:28,borderWidth:0}}>
             {searchOpen ? <Animated.View entering={reduced ? undefined : FadeIn.duration(150)} style={{ minHeight:54, paddingHorizontal:8, flexDirection:"row", alignItems:"center", gap:4 }}>
               <Ionicons name="search-outline" size={21} color={theme.accent} />
@@ -103,7 +102,7 @@ export default function DashboardScreen() {
             </Animated.View>}
           </GlassSurface>
           {menuOpen && !searchOpen ? <Animated.View entering={reduced ? undefined : menuEntering}
-            style={{ position: "absolute", right: 12, top: 61, width: 232, zIndex: 30 }}>
+            style={{ alignSelf: "flex-end", width: 232, maxWidth: "100%", marginTop: 6 }}>
             <GlassSurface style={{
               padding:6,borderRadius:18,borderColor:theme.glassBorder,
               shadowColor:"#000",shadowOpacity:.3,shadowRadius:14,shadowOffset:{width:0,height:8},
@@ -124,7 +123,7 @@ export default function DashboardScreen() {
             </GlassSurface>
           </Animated.View> : null}
       </View>
-      <ScrollView keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} keyboardShouldPersistTaps="handled" onScrollBeginDrag={()=>setMenuOpen(false)} scrollEnabled={!searchOpen} testID="dashboard-scroll" contentContainerStyle={styles.scroll}>
+      <ScrollView keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} keyboardShouldPersistTaps="handled" onScrollBeginDrag={()=>setMenuOpen(false)} scrollEnabled={!searchOpen} testID="dashboard-scroll" style={styles.scrollViewport} contentContainerStyle={styles.scroll}>
         <View style={styles.content}>
           <HomeCourtside />
           <RoleHub />
@@ -171,8 +170,9 @@ export default function DashboardScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  pinnedHeader: { position: "absolute", width: "100%", maxWidth: 664, alignSelf: "center", paddingHorizontal: 17, zIndex: 20 },
-  scroll: { flexGrow: 1, padding: 12, paddingTop: 72, paddingBottom: 100 },
+  pinnedHeader: { flexShrink: 0, width: "100%", maxWidth: 664, alignSelf: "center", paddingHorizontal: 17, paddingTop: 4, paddingBottom: 4 },
+  scrollViewport: { flex: 1 },
+  scroll: { flexGrow: 1, padding: 12, paddingTop: 8, paddingBottom: 100 },
   content: { width: "100%", maxWidth: 640, alignSelf: "center" },
   title: { fontSize: 32, fontWeight: "900", letterSpacing: -0.7, marginBottom: 16 },
   directories: { gap: 8, marginTop: 6 },
