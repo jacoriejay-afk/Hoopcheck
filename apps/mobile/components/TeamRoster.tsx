@@ -17,19 +17,15 @@ export function TeamRoster({ teamId }: { teamId: string }) {
   const scope = `${teamId}:${uid}:${role}`; const [revision, setRevision] = useState(0);
   const [snapshot, setSnapshot] = useState<{ scope: string; data: Awaited<ReturnType<typeof readTeamRoster>> | null; error: string } | null>(null);
   useEffect(() => {
-    let live = true; setSnapshot(null);
+    let live = true; const controller=new AbortController(); setSnapshot(null);
     async function load() {
       if (!supported || !active || !allowed || !uid || !role) return;
       try {
-        const before = await supabase.auth.getSession();
-        if (before.error || before.data.session?.user.id !== uid) throw Error("Verify your account again.");
-        const data = await readTeamRoster(supabase, teamId, { id: uid, accountType: role });
-        const after = await supabase.auth.getSession();
-        if (after.error || after.data.session?.user.id !== uid) throw Error("Your session changed. Verify your account again.");
+        const data = await readTeamRoster(supabase, teamId, { id: uid, accountType: role }, new Date(), controller.signal);
         if (live) setSnapshot({ scope, data, error: "" });
       } catch (error) { if (live) setSnapshot({ scope, data: null, error: error instanceof Error ? error.message : "Roster research could not load." }); }
     }
-    void load(); return () => { live = false; };
+    void load(); return () => { live = false; controller.abort(); };
   }, [teamId, uid, role, scope, active, allowed, revision, supported]);
   const current = active && account && snapshot?.scope === scope ? snapshot : null;
   if (!loading && account && !allowed) return null;
