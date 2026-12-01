@@ -1,0 +1,21 @@
+name: HoopReels curated catalog fixture
+on:
+  pull_request:
+    paths:
+      - 'lib/hoopreels/**'
+      - 'app/api/hoopreels/**'
+      - '.github/workflows/hoopreels-catalog-fixture.yml'
+permissions:
+  contents: read
+jobs:
+  catalog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: node --test lib/hoopreels/catalog-route.test.mjs

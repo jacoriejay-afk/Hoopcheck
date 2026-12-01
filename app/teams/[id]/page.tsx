@@ -12,6 +12,7 @@ type ReviewVerification = {
 };
 
 import Link from "next/link";
+import { usePublicTeamIdentity } from "./PublicTeamContext";
 import "../../hoopcheck-brand-team.css";
 import FanTeamPosts from "../../../components/FanTeamPosts";
 
@@ -156,6 +157,7 @@ function RatingBar({
 }
 
 export default function TeamDetailPage() {
+  const publicIdentity = usePublicTeamIdentity();
   const { formatDate, t, language } = useLanguage();
   const params = useParams();
 
@@ -475,6 +477,13 @@ export default function TeamDetailPage() {
             HoopCheck
           </div>
 
+          {publicIdentity && <>
+            <h1>{publicIdentity.name}</h1>
+            {publicIdentity.location && <p>{publicIdentity.location}</p>}
+            {publicIdentity.leagueName && <p>League: {publicIdentity.leagueId ? <Link href={`/leagues/${encodeURIComponent(publicIdentity.leagueId)}`}>{publicIdentity.leagueName}</Link> : publicIdentity.leagueName}</p>}
+            <p>Explore this basketball club and its available roster information on HoopCheck. Eligible members can research firsthand player experiences before making a career decision.</p>
+            <Link href="/teams">Browse basketball teams</Link>
+          </>}
           <HoopLoading label={t("loadingTeamIntelligence")} />
         </section>
       </main>

@@ -19,8 +19,8 @@ export async function readArenaAttendance(client:SupabaseClient,owner:string,gam
  if(!uuid.test(owner)||!uuid.test(gameId)||signal.aborted||!current())throw Error("Invalid attendance request.");
  const before=await readWithDeadline(()=>client.auth.getSession());
  const token=before.data.session?.access_token;
- if(before.error||before.data.session?.user.id!==owner||!token||signal.aborted||!current())throw Error("Session changed.");
- const result=await client.from("native2_arena_checkins").select("id,user_id,game_id,status,checked_in_at").eq("user_id",owner).eq("game_id",gameId).setHeader("Authorization","Bearer "+token).abortSignal(signal).maybeSingle();
+ if(before.error||before.data.session?.user.id!==owner||!token||/\s/.test(token)||signal.aborted||!current())throw Error("Session changed.");
+ const result=await readWithDeadline(()=>client.from("native2_arena_checkins").select("id,user_id,game_id,status,checked_in_at").eq("user_id",owner).eq("game_id",gameId).setHeader("Authorization","Bearer "+token).abortSignal(signal).maybeSingle(),15000);
  const after=await readWithDeadline(()=>client.auth.getSession());
  if(result.error||after.error||after.data.session?.user.id!==owner||after.data.session.access_token!==token||signal.aborted||!current())throw Error("Attendance status unavailable.");
  return parseArenaAttendance(result.data,owner,gameId);

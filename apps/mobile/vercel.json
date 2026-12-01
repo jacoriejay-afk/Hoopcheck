@@ -106,7 +106,22 @@
       "qa/hoopgroups-actual-private-acceptance": false,
       "qa/build19-web-captcha-reconciliation": false,
       "qa/build19-native-captcha-reconciliation": false,
-      "qa/build19-storage-safety-reconciliation": false
+      "qa/build19-storage-safety-reconciliation": false,
+      "qa/feature-parity-saved-collection": false,
+      "qa/feature-parity-career-session-safety": false,
+      "qa/player-market-session-mfa-acceptance": false,
+      "qa/feature-parity-roster-session-safety": false,
+      "qa/roster-session-bound-research": false,
+      "qa/feature-parity-camera-capture-epoch": false,
+      "qa/native2-travel-attendance-session": false,
+      "qa/native2-private-media-session-guard": false,
+      "qa/hoopreels-provider-catalog-recovery": false,
+      "qa/trust-score-live-session-guard": false,
+      "qa/build19-combined-feature-readiness": false,
+      "qa/story-video-staging-session-acceptance": false,
+      "qa/build19-owner-profile-reconciliation": false,
+      "qa/build19-public-discovery-reconciliation": false,
+      "qa/build19-security-header-sitemap-reconciliation": false
     }
   }
 }

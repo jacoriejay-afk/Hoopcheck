@@ -1,0 +1,23 @@
+name: Story video staging session fixture
+on:
+  pull_request:
+    paths:
+      - 'app/api/hoopfeed/story-video-upload/**'
+      - 'app/api/hoopfeed/story-video-review/**'
+      - 'scripts/test-story-video-review-session.mjs'
+      - 'scripts/test-story-video-staging-session.mjs'
+      - '.github/workflows/story-video-staging-session.yml'
+permissions:
+  contents: read
+jobs:
+  story-staging-session:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: node --test scripts/test-story-video-staging-session.mjs scripts/test-story-video-review-session.mjs
