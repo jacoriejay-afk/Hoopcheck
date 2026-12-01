@@ -8,7 +8,7 @@ import { useNativeAccount } from "../../src/native/useNativeAccount";
 import { useActiveScreen } from "../../src/native/useActiveScreen";
 import { readWithDeadline } from "../../src/native/readDeadline";
 import { supabase } from "../../src/lib/supabase";
-import { canOpenVerification, verificationWebsite } from "../../src/native/verificationEntry";
+import { canOpenVerification, verificationWebsite, checkVerificationStatus, verificationStatusLabel, type VerificationStatus } from "../../src/native/verificationEntry";
 
 export default function VerificationCenter() {
   const t = useEntryTheme(), router = useRouter();
@@ -27,8 +27,38 @@ export default function VerificationCenter() {
 function VerificationContent({ owner, role }: { owner: string; role: string }) {
   const t = useEntryTheme(), router = useRouter(), active = useActiveScreen();
   const [busy, setBusy] = useState(false), [message, setMessage] = useState("");
+  const [status, setStatus] = useState<VerificationStatus | null>(null);
+  const [checking, setChecking] = useState(false);
   const locked = useRef(false), scope = useRef(0);
-  useEffect(() => { scope.current++; return () => { scope.current++; }; }, [active, owner, role]);
+  const mounted = useRef(true), pendingCheck = useRef<AbortController | null>(null);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  useEffect(() => {
+    scope.current++;
+    setStatus(null); setMessage("");
+    return () => { scope.current++; pendingCheck.current?.abort(); };
+  }, [active, owner, role]);
+
+  async function refreshStatus() {
+    if (!active || locked.current) return;
+    locked.current = true; setChecking(true); setStatus(null); setMessage("");
+    const current = scope.current;
+    const controller = new AbortController();
+    pendingCheck.current = controller;
+    const timer = setTimeout(() => controller.abort(), 15000);
+    try {
+      const { data, error } = await readWithDeadline(() => supabase.auth.getSession());
+      if (error || data.session?.user.id !== owner || scope.current !== current || controller.signal.aborted) throw Error("Session changed");
+      const result = await checkVerificationStatus(data.session.access_token, controller.signal);
+      const after = await readWithDeadline(() => supabase.auth.getSession());
+      if (after.error || after.data.session?.user.id !== owner || scope.current !== current || controller.signal.aborted) throw Error("Session changed");
+      setStatus(result);
+    } catch {
+      if (scope.current === current) setMessage("Unable to confirm identity verification status. Try again or use the verification website.");
+    } finally {
+      clearTimeout(timer); pendingCheck.current = null; locked.current = false;
+      if (mounted.current) setChecking(false);
+    }
+  }
   async function openVerification() {
     if (!active || locked.current) return;
     locked.current = true; setBusy(true); setMessage("");
@@ -43,7 +73,7 @@ function VerificationContent({ owner, role }: { owner: string; role: string }) {
       if (scope.current === current) setMessage("Unable to open verification. Check your connection and try again.");
     } finally {
       locked.current = false;
-      setBusy(false);
+      if (mounted.current) setBusy(false);
     }
   }
   useEffect(() => { if (active && !locked.current) setBusy(false); }, [active]);
@@ -51,13 +81,15 @@ function VerificationContent({ owner, role }: { owner: string; role: string }) {
     <Text accessibilityRole="header" style={{ fontFamily: "HoopCheckDisplay", color: t.foreground, fontSize: 28 }}>Verification Center</Text>
     <GlassCard>
       <Text style={{ color: t.foreground, fontSize: 20, fontWeight: "700" }}>Identity verification</Text>
-      <Text style={{ color: t.muted, lineHeight: 22 }}>Use your government ID or passport and a live selfie through HoopCheck’s existing secure verification provider. Sign in to the same HoopCheck account in the browser. The website shows eligibility and status.</Text>
+      <Text style={{ color: t.muted, lineHeight: 22 }}>Use your government ID or passport and a live selfie through HoopCheck’s existing secure verification provider. Sign in to the same HoopCheck account in the browser. The website checks eligibility and accepts documents. You can check the current identity status here after completing the secure process.</Text>
+      <Text accessibilityLiveRegion="polite" style={{ color: t.foreground, fontWeight: "700" }}>{active && status ? verificationStatusLabel(status) : "Status not checked"}</Text>
+      <Button secondary disabled={!active || busy || checking} onPress={() => void refreshStatus()}>{checking ? "Checking status…" : "Check identity verification status"}</Button>
     </GlassCard>
     <GlassCard>
       <Text style={{ color: t.foreground, fontSize: 20, fontWeight: "700" }}>Professional verification</Text>
       <Text style={{ color: t.muted, lineHeight: 22 }}>{role === "player" ? "Use the verification website to submit eligible professional evidence and check your request status. Career history alone does not establish verification." : "The verification website checks your coach eligibility and verification status."}</Text>
     </GlassCard>
-    <Button disabled={!active || busy} onPress={() => void openVerification()}>{busy ? "Opening secure website…" : "Open secure verification website"}</Button>
+    <Button disabled={!active || busy || checking} onPress={() => void openVerification()}>{busy ? "Opening secure website…" : "Open secure verification website"}</Button>
     <Text style={{ color: t.muted }}>Documents stay within the existing verification workflow. Opening or returning from the website does not mark your profile verified.</Text>
     {message ? <Text accessibilityRole="alert" style={{ color: t.foreground }}>{message}</Text> : null}
     {role === "player" ? <Button secondary onPress={() => router.push({ pathname: "/players/[id]", params: { id: owner } })}>My Career Passport</Button> : null}

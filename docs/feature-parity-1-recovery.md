@@ -20,3 +20,8 @@ Do not flip flags to make a checklist green. Record evidence per feature: web/iO
 - Carry forward exact glob 14.0.6 security-repair package blobs from #1250 commit 63fd214a; previous blobs matched the pre-fix parent exactly. Fresh install/audit remains mandatory.
 - Add country stamps from existing, authorized career records only. Keep the roster/career feature gate unchanged; no new reads, exports or implied travel/identity proof. Add player/coach verification and player Pre-Sign navigation to their role HQs.
 - No activation or production change. Actual provider, historical career backend and signed device acceptance remain open.
+
+## VERIFY-2 status synchronization (stacked candidate)
+- Add explicit native status check for the current player/coach via the existing authenticated identity GET endpoint. This GET may synchronize provider-confirmed status server-side; it is not a read-only database probe. No provider session creation, direct badge writes, identity document collection, or token forwarding to the browser.
+- Fail closed on invalid status, mismatched session, rejected response, timeout or cancellation. No automatic provider polling.
+- Separate branch preserves #1252's exact-head runtime acceptance; test-mode provider and signed physical device checks still required. Production settings and release flags remain unchanged.
