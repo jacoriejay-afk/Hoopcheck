@@ -8,7 +8,7 @@ import { Skeleton } from "./Motion";
 import { useEntryTheme } from "../src/theme";
 import { supabase } from "../src/lib/supabase";
 import type { PlayerViewer } from "../src/native/playerProfiles";
-import { readVisibleCareer, type CareerStop } from "../src/native/visibleCareer";
+import { readVisibleCareer, CareerConnectionRequired, type CareerStop } from "../src/native/visibleCareer";
 import { useNativeAccount } from "../src/native/useNativeAccount";
 import { useActiveScreen } from "../src/native/useActiveScreen";
 /** Existing website career contract and RLS; peer players also need an accepted connection. */
@@ -33,8 +33,8 @@ export function PlayerCareer({ playerId, viewer }: { playerId: string; viewer: P
       try {
         const result = await readVisibleCareer(supabase, playerId, viewer, controller.signal);
         if (live && !controller.signal.aborted) setSnapshot({ scope, ...result, loading: false, error: "" });
-      } catch {
-        if (live) setSnapshot({ scope, rows: [], loading: false, error: "Career history could not be verified. Check your connection and access, then retry.", limited: false });
+      } catch (error) {
+        if (live) setSnapshot({ scope, rows: [], loading: false, error: error instanceof CareerConnectionRequired ? "Connect with this player to view their career history." : "Career history could not be verified. Check your connection and access, then retry.", limited: false });
       } finally { clearTimeout(timer); }
     }
     void load();

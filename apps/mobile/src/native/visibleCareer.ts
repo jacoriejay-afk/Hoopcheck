@@ -3,6 +3,7 @@ import { canBrowsePlayers, type PlayerViewer } from "./playerProfiles.ts";
 import { readWithDeadline } from "./readDeadline.ts";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export class CareerConnectionRequired extends Error {}
 export type CareerStop = { id: string; team_name: string; league_name: string | null; country: string; seasons: string; position: string | null; is_public: boolean };
 const optionalText = (value: unknown, max: number) => typeof value === "string" ? value.trim().slice(0, max) || null : null;
 
@@ -34,7 +35,8 @@ export async function readVisibleCareer(client: SupabaseClient, playerId: string
   const header = "Bearer " + session.access_token;
   if (!own && viewer.accountType === "player") {
     const access = await client.from("player_contact_requests").select("id").eq("player_id", playerId).eq("requester_id", viewer.id).eq("status", "accepted").setHeader("Authorization", header).abortSignal(signal).maybeSingle();
-    if (access.error || !access.data || signal.aborted) throw Error("Career access unavailable");
+    if (access.error || signal.aborted) throw Error("Career access unavailable");
+    if (!access.data) throw new CareerConnectionRequired("Connect with this player to view their career history.");
   }
   if (signal.aborted) throw Error("Career read cancelled");
   let query = client.from("player_career_stops").select("id,team_name,league_name,country,seasons,position,is_public").eq("player_id", playerId);
