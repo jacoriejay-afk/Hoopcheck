@@ -1,3 +1,4 @@
+import { useNativeCaptcha } from "../components/NativeCaptcha";
 import { nativeCareerClaimsEnabled } from "../src/native/careerClaims";
 import { rememberCareerSignup } from "../src/native/careerSignup";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -81,6 +82,7 @@ function SocialSignupGate() {
 }
 
 function SignupForm({ socialIdentity }: { socialIdentity?: PendingSignup }) {
+  const captcha = useNativeCaptcha();
   const theme = useEntryTheme();
   const styles = createStyles(theme);
   const router = useRouter();
@@ -176,7 +178,8 @@ function SignupForm({ socialIdentity }: { socialIdentity?: PendingSignup }) {
         router.replace((takeDestination() ?? (nativeCareerClaimsEnabled && accountType === "player" ? "/account/career-history" : "/dashboard")) as "/dashboard");
         return;
       }
-      const { data, error } = await supabase.auth.signUp({ email: normalizedEmail, password, options: { data: metadata } });
+      const captchaToken = await captcha.requestToken();
+      const { data, error } = await supabase.auth.signUp({ email: normalizedEmail, password, options: { data: metadata, ...(captchaToken ? { captchaToken } : {}) } });
       if (error) {
         // Auth can mask a database uniqueness race as a generic signup error.
         if (error.code === "unexpected_failure") {
@@ -278,6 +281,7 @@ function SignupForm({ socialIdentity }: { socialIdentity?: PendingSignup }) {
           {socialIdentity ? <Button secondary disabled={busy} onPress={async () => { const r = await supabase.auth.getSession(); if (r.data.session?.user.id === socialIdentity.owner) await supabase.auth.signOut(); router.replace("/sign-in"); }}>Return to sign in</Button> : <Text style={styles.bottomText}>Already have an account? <Link href="/sign-in" style={styles.link}>Sign in</Link></Text>}
         </ScrollView>
       </KeyboardAvoidingView>
+      {captcha.challenge}
     </SafeAreaView>
   );
 }
