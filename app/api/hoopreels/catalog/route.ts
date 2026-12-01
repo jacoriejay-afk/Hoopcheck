@@ -6,6 +6,7 @@ import { assuranceForVerifiedUser } from "../../../../lib/auth/mfa-core";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+const validId = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
 const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
 
 /** A curated, read-only catalog linked to existing approved feed_posts.
@@ -20,7 +21,7 @@ export async function GET(request: Request) {
     const access = await bootstrap(request);
     if (!access.ok) return reply({ error: "Account access could not be verified." }, access.status);
     const account = await access.json();
-    if (account?.entitlements?.canReadHoopFeed !== true || typeof account?.user?.id !== "string") return reply({ error: "Membership required." }, 403);
+    if (account?.entitlements?.canReadHoopFeed !== true || !validId(account?.user?.id)) return reply({ error: "Membership required." }, 403);
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
     if (!url || !key) return reply({ error: "Reels unavailable." }, 503);
     const scoped = createClient(url, key, { global: { headers: { Authorization: "Bearer " + token } }, auth: { autoRefreshToken: false, persistSession: false } });
@@ -41,16 +42,16 @@ export async function GET(request: Request) {
     if (!catalog.configured || !catalog.assets.length) return reply({ configured: catalog.configured, posts: [] });
     const ids = catalog.assets.map(asset => asset.postId);
     const [posts, blocks, archives] = await Promise.all([
-      scoped.from("feed_posts").select("id,author_id,body,created_at,expires_at,post_kind,club_id,womens_club_id,league_id,womens_league_id,profiles:profiles!feed_posts_author_id_fkey(display_name,username,account_type,avatar_url,avatar_moderation_status)")
+      scoped.from("feed_posts").select("id,author_id,body,created_at,expires_at,post_kind,status,shared_post_id,club_id,womens_club_id,league_id,womens_league_id,profiles:profiles!feed_posts_author_id_fkey(display_name,username,account_type,avatar_url,avatar_moderation_status)")
         .eq("status", "approved").is("shared_post_id", null).in("id", ids).is("expires_at", null).or("post_kind.is.null,post_kind.neq.story"),
       scoped.from("user_blocks").select("blocked_id").eq("blocker_id", account.user.id).limit(501),
       scoped.from("feed_post_archives").select("post_id").eq("user_id", account.user.id).in("post_id", ids),
     ]);
-    if (posts.error || blocks.error || archives.error || !Array.isArray(blocks.data) || blocks.data.length > 500) return reply({ error: "Reel access could not be verified." }, 503);
+    if (posts.error || blocks.error || archives.error || !Array.isArray(posts.data) || posts.data.length > ids.length || !Array.isArray(blocks.data) || blocks.data.length > 500 || !Array.isArray(archives.data) || archives.data.length > ids.length || blocks.data.some(row => !row || !validId(row.blocked_id)) || archives.data.some(row => !row || !validId(row.post_id))) return reply({ error: "Reel access could not be verified." }, 503);
     const blocked = new Set((blocks.data || []).map(row => row.blocked_id));
     const archived = new Set((archives.data || []).map(row => row.post_id));
     const sources = new Map(catalog.assets.map(source => [source.postId, source]));
-    const allowed = (posts.data || []).filter(post => sources.has(post.id) && post.expires_at === null && post.post_kind !== "story" && !blocked.has(post.author_id) && !archived.has(post.id));
+    const allowed = posts.data.filter(post => post && validId(post.id) && validId(post.author_id) && sources.has(post.id) && post.status === "approved" && post.shared_post_id === null && post.expires_at === null && post.post_kind !== "story" && !blocked.has(post.author_id) && !archived.has(post.id));
     const teamIds = [...new Set(allowed.map(post => post.club_id).filter(Boolean))];
     const womenIds = [...new Set(allowed.map(post => post.womens_club_id).filter(Boolean))];
     const [teams, women] = await Promise.all([
