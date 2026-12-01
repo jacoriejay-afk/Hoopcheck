@@ -1,10 +1,13 @@
-# HOOPCHECK-UI-2 — Native redesign
+# HOOPCHECK-UI-2 — Native redesign candidate
 
-Phase 1: editorial identity, restrained surfaces, navigation, Home, discovery, feed, market, club/league identity and scoreboards. The orange brand, accessibility labels, route destinations, permissions, account-scoped state, and data logic remain intact. No production or paid build authorization is implied.
+The candidate introduces a more editorial, sport-specific visual identity: restrained surfaces, navigation, Home, discovery, feed, market, club and league identity, player portfolio, review form, Trust Index, scoreboard, chat, community, membership and account presentation. Existing orange branding and three themes are retained. No new assets/dependencies, permission changes, routes, payment behavior or data changes are intended.
 
-## Visual acceptance (pending)
-- Compare the tested build and this candidate on iOS and Android, small and large devices, Light/Dark/Midnight, large text, reduced motion and reduced transparency.
+HoopReels remains behind the existing provider hold. Only its unavailable state has been restyled; activation and immersive playback are not part of this candidate. Individual screens may still require visual refinement; this is not a signed or device-tested release.
+
+## Acceptance — pending
+- Exact-head typecheck, lint, unit and native UI tests. Compare changes with QA, verify no functional regression.
+- Compare the tested build and candidate on iOS and Android, small and large devices, Light/Dark/Midnight, large text, reduced motion and reduced transparency.
 - Verify no clipped names, unreadable labels, overlapping safe areas, hidden tabs or inaccessible controls.
-- Exercise each role, tier and existing feature gate; review real and empty/error/loading states.
-- Phase 2: individual player profiles, Trust Score and review content, HoopReels immersive playback, chat, groups, membership and account/settings layouts. Do not declare the visual redesign complete until these and device acceptance are reviewed.
-- Run typecheck, lint, unit and native UI tests before merge; no production migration, paid build or store submission from this phase.
+- Exercise each role, tier and existing feature gate; review real and empty/error/loading states. Verify current memberships, moderation, trust score values, consent and privacy boundaries unchanged.
+- Review remaining feature-specific screens, including settings, live game detail and recruitment workflow; capture owner-approved before/after screenshots. Do not declare complete without device acceptance.
+- No production migration, paid build, store submission or merge authorization implied.
