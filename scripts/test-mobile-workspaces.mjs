@@ -30,7 +30,7 @@ function fixture(opts={}){
     return {eq:(key,id)=>{
      assert.equal(key,"id");
      assert.equal(id,uid);
-     return {maybeSingle:async()=>({data:{moderation_status:opts.moderation??"normal"}})};
+     return {maybeSingle:async()=>({data:opts.missingProfile?null:{moderation_status:opts.moderation??"normal"},error:opts.profileError?Error("Profile verification unavailable"):null})};
     }};
    }};
   },
@@ -61,7 +61,7 @@ test("workspace API denies anonymous, invalid, unconfirmed and insufficient-MFA 
  const f=fixture({owner:true});assert.equal((await f.get("owner","Basic fake")).status,401);assert.deepEqual(f.calls,[]);
 });
 test("both mobile workspaces deny a revoked, suspended or mismatched caller before any role or ledger query",async()=>{
- for(const option of [{active:false},{activeError:true},{moderation:"suspended"},{claimOwner:other}]){
+ for(const option of [{active:false},{activeError:true},{missingProfile:true},{profileError:true},{moderation:"suspended"},{moderation:"banned"},{moderation:"removed"},{claimOwner:other}]){
   const f=fixture({owner:true,ambassador:true,...option});
   assert.equal((await f.get("owner")).status,403);
   assert.equal((await f.get("ambassador")).status,403);
