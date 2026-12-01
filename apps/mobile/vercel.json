@@ -95,7 +95,8 @@
       "qa/feature-parity-verify-2": false,
       "qa/feature-parity-verification-status": false,
       "qa/feature-parity-career-passport": false,
-      "qa/feature-parity-travel-mode": false
+      "qa/feature-parity-travel-mode": false,
+      "qa/feature-parity-private-video": false
     }
   }
 }

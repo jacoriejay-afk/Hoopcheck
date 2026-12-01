@@ -150,6 +150,8 @@ function RootLayout() {
         <Stack.Screen name="account/security" options={{ title: "Account security" }} />
         <Stack.Screen name="account/verification" options={{ title: "Verification Center" }} />
         <Stack.Screen name="account/travel-mode" options={{ title: "Travel Mode" }} />
+        <Stack.Screen name="account/highlight-camera" options={{ title: "Highlight Camera" }} />
+        <Stack.Screen name="account/verification-video" options={{ title: "Verification Video" }} />
         <Stack.Screen name="account/owner-hq" options={{ title: "Owner HQ" }} />
         <Stack.Screen name="account/ambassador-hq" options={{ title: "Ambassador HQ" }} />
         <Stack.Screen name="settings" options={{ title: "Settings" }} />
