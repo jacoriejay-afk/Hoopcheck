@@ -1,0 +1,15 @@
+{
+  "scope": "Source-only reconciliation; browser/device verification and held Reels provider acceptance remain required.",
+  "reviewedHead": "489aa2b5760c3cd91f8729c2538989298d5619f2",
+  "production": "d2c870520448bfca9bd3f238c7e8b6632d398777",
+  "reviewed": [
+    {
+      "path": "apps/mobile/app/feed.tsx",
+      "disposition": "Restore production shield mark and external share attribution through scoped FeedSharePanel. Retain modern HoopFeed wordmark, accessible Posts/Reels tabs, compact loading and confirmed Check control, protected catalog and owner-scoped sharing. No raw-video fallback, provider activation or entitlement changes."
+    }
+  ],
+  "tests": [
+    "Extend existing native browser share fixture to assert branded message and canonical link."
+  ],
+  "remaining": "Recompute unique path dispositions after concurrent development."
+}

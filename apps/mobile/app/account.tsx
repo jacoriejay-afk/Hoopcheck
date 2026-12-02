@@ -5,6 +5,7 @@ import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { FoundingMemberBadge } from "../components/FoundingMemberBadge";
+import { BrandMark } from "../components/BrandLockup";
 import { MembershipPreview } from "../components/MembershipPreview";
 import { ProfileAvatar } from "../components/ProfileAvatar";
 import { Skeleton } from "../components/Motion";
@@ -214,7 +215,7 @@ export default function AccountScreen() {
         <AccountGroup>
           <View style={{padding:13,flexDirection:"row",alignItems:"center",gap:12,
             borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:theme.border}}>
-            <Ionicons name="diamond-outline" size={22} color={theme.accent}/>
+            {account.hasPaidMembership ? <View accessible={false} importantForAccessibility="no-hide-descendants"><BrandMark size={30} animated /></View> : <Ionicons name="diamond-outline" size={22} color={theme.accent}/>}
             <View style={{flex:1,gap:3}}>
               <Text style={{color:theme.foreground,fontWeight:"800"}}>{tier} membership</Text>
               <Text style={{color:theme.muted,fontSize:11}}>{account.hasPaidMembership?"Active access verified by HoopCheck":"Free access"}</Text>

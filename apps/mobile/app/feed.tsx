@@ -1,7 +1,7 @@
 import { publicationReceiptsEnabled,recoverNativePublication,sendWithPublicationReceipt } from "../src/native/publicationReceipt";
 import { recoveryMessage } from "../src/native/publicationReceiptCore";
 import { GlassSurface } from "../components/GlassSurface";
-import { CommunityWordmark } from "../components/BrandLockup";
+import { BrandMark, CommunityWordmark } from "../components/BrandLockup";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Alert, FlatList, Keyboard, KeyboardAvoidingView, Modal, Pressable, RefreshControl, ScrollView, Text, TextInput, View, Platform, type ViewToken } from "react-native";
@@ -359,7 +359,7 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
     <Button secondary onPress={retry}>Verify access again</Button><Button secondary onPress={() => router.push("/account")}>Your account</Button>
   </View>;
   return <SafeAreaView edges={["top", "left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.background }}>
-    <View style={{paddingHorizontal:14,paddingTop:4,paddingBottom:6}}><CommunityWordmark size={23}/></View>
+    <View style={{paddingHorizontal:14,paddingTop:4,paddingBottom:6,flexDirection:"row",alignItems:"center",gap:8}}><BrandMark size={30}/><CommunityWordmark size={23}/></View>
     <GlassSurface navigation style={{
       marginHorizontal: 14, marginBottom: 6, padding: 2,
       borderRadius: 25, borderWidth: 0, flexDirection: "row", alignItems: "center", gap: 6,

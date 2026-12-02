@@ -11,11 +11,11 @@ const mfa=compile("../lib/auth/mfa-core.ts",()=>{throw Error("Unexpected import"
 function fixture(opts={}){
  const calls=[],token=Buffer.from("{}").toString("base64url")+"."+Buffer.from(JSON.stringify({sub:owner,exp:Math.floor(Date.now()/1000)+3600,aal:opts.aal??"aal1"})).toString("base64url")+".signature";
  const user={id:owner,is_anonymous:opts.anonymous===true,factors:opts.mfa?[{id:other,status:"verified",factor_type:"totp"}]:[]};
- const row={id:opts.foreign?other:owner,display_name:"Fixture",moderation_status:opts.moderation??"normal",birthdate:"PRIVATE",moderation_note:"PRIVATE"};
+ const row={id:opts.foreign?other:owner,display_name:"Fixture",account_type:"player",current_country:"Own private country",moderation_status:opts.moderation??"normal",birthdate:"PRIVATE",moderation_note:"PRIVATE"};
  const db={
  auth:{getUser:async t=>{assert.equal(t,token);calls.push("auth");return {data:{user:opts.invalid?null:user},error:null};},getClaims:async t=>{assert.equal(t,token);calls.push("claims");return {data:{claims:{sub:opts.claimOwner??owner,role:opts.role??"authenticated",is_anonymous:opts.anonymousClaim===true}},error:null};}},
  rpc:async name=>{calls.push(name);if(name==="confirm_active_account_session")return {data:opts.active!==false,error:opts.activeError?Error("unavailable"):null};assert.equal(name,"get_own_profile");return opts.rpcError?{data:null,error:{code:opts.rpcError}}:{data:row,error:null};},
- from:table=>{assert.equal(table,"profiles");calls.push("legacy");return {select:fields=>{assert.ok(!fields.includes("birthdate")&&!fields.includes("moderation_note"));return {eq:(key,id)=>{assert.equal(key,"id");assert.equal(id,owner);return {maybeSingle:async()=>({data:row,error:null})};}};}};}
+ from:table=>{assert.equal(table,"profiles");calls.push("legacy");return {select:fields=>{assert.ok(!fields.includes("birthdate")&&!fields.includes("moderation_note"));return {eq:(key,id)=>{assert.equal(key,"id");assert.equal(id,owner);return {maybeSingle:async()=>({data:opts.readError?null:row,error:opts.readError?Error("PRIVATE"):null})};}};}};}
  };
  const {GET}=compile("../app/api/mobile/own-profile/route.ts",name=>{
  if(name==="next/server")return {NextResponse:{json:(data,init)=>Response.json(data,init)}};
@@ -33,11 +33,11 @@ test("owner route rejects invalid, anonymous, mismatched, MFA-required and revok
 });
 test("owner-only response projects permitted fields and ignores requested foreign ID",async()=>{
  for(const opts of [{},{mfa:true,aal:"aal2"},{rpcError:"PGRST202"}]){
- const f=fixture(opts),r=await f.get();assert.equal(r.status,200);assert.deepEqual(await r.json(),{owner,profile:{id:owner,display_name:"Fixture",moderation_status:"normal"}});assert.equal(f.calls.includes("legacy"),opts.rpcError==="PGRST202");
+ const f=fixture(opts),r=await f.get();assert.equal(r.status,200);assert.deepEqual(await r.json(),{owner,profile:{id:owner,display_name:"Fixture",account_type:"player",current_country:"Own private country",moderation_status:"normal"}});assert.equal(f.calls.includes("legacy"),opts.rpcError==="PGRST202");
  }
 });
 test("permission and transport errors do not fall back; foreign or suspended rows never escape",async()=>{
- for(const opts of [{rpcError:"42501"},{rpcError:"57014"},{foreign:true},{foreign:true,rpcError:"PGRST202"},{moderation:"suspended"},{moderation:"banned",rpcError:"PGRST202"}]){
+ for(const opts of [{rpcError:"42501"},{rpcError:"57014"},{rpcError:"PGRST202",readError:true},{foreign:true},{foreign:true,rpcError:"PGRST202"},{moderation:"suspended"},{moderation:"banned",rpcError:"PGRST202"}]){
  const f=fixture(opts),r=await f.get();assert.ok([403,503].includes(r.status));if(opts.rpcError!=="PGRST202")assert.ok(!f.calls.includes("legacy"));assert.ok(!(await r.text()).includes("PRIVATE"));
  }
 });

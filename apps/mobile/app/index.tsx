@@ -22,7 +22,7 @@ export default function WelcomeScreen() {
       contentContainerStyle={{ paddingHorizontal: compact ? 12 : 16, paddingTop: 8, paddingBottom: 24 }}>
       <View style={{ width: "100%", maxWidth: 640, alignSelf: "center", gap: 12 }}>
         <View style={{ alignItems: "center", paddingVertical: 8 }}>
-          <BrandLogo onHero={theme.dark} />
+          <BrandLogo onHero={theme.dark} animated />
         </View>
         <View style={{ flexDirection: stack ? "column" : "row", alignItems: stack ? "stretch" : "center", gap: 8 }}>
           <Input accessibilityLabel="Search basketball directory: teams, leagues, coaches or players"

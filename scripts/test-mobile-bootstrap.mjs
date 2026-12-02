@@ -24,7 +24,7 @@ function fixture(options = {}) {
     if (name === 'next/server') return { NextResponse: { json: (body, init) => Response.json(body, init) } };
     if (name === '@supabase/supabase-js') return { createClient: (...args) => { calls.push(['client',...args]); return db; } };
     if (name === '../../../../lib/membership-tier') return membership;
-    if (name === '../../../../lib/ambassador/mobile-access') return { mobileWorkspaceAccess: async () => ({ owner: false, ambassador: false }) };
+    if (name === '../../../../lib/ambassador/mobile-access') return { mobileWorkspaceAccess: async () => options.workspaces || { owner: false, ambassador: false } };
     throw new Error(`Unexpected import ${name}`);
   });
   process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://fixture.supabase.co';
@@ -84,4 +84,21 @@ test('missing membership entitlement relation fails closed without leaking datab
   assert.equal(body.includes('Fixture'), false);
   assert.ok(f.calls.some(c => c[0] === 'select' && c[1] === 'membership_entitlements'));
   assert.equal(response.headers.get('cache-control'), 'private, no-store');
+});
+
+test('HQ grants are additive and do not change canonical membership access', async () => {
+  const subscription = {plan:'premium',status:'active',current_period_end:'2099-01-01T00:00:00Z'};
+  for (const workspaces of [{owner:true,ambassador:false},{owner:false,ambassador:true}]) {
+    const f = fixture({subscription,workspaces});
+    const response = await f.get('Bearer fixture');
+    assert.equal(response.status,200);
+    const data = await response.json();
+    assert.deepEqual(data.workspaces,workspaces);
+    assert.equal(data.entitlements.tier,'premium');
+    assert.ok(f.calls.some(c=>c[0]==='select'&&c[1]==='membership_entitlements'));
+    assert.equal(f.calls.some(c=>c[0]==='select'&&c[1]==='subscriptions'),false);
+    const free = await (await fixture({workspaces}).get('Bearer fixture')).json();
+    assert.deepEqual(free.workspaces,workspaces);
+    assert.equal(free.entitlements.hasPaidMembership,false);
+  }
 });

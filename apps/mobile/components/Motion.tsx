@@ -1,7 +1,8 @@
 import { useMotionSetting } from "../src/motion/Provider";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { LinearGradient } from "expo-linear-gradient";
-import { AppState, View, type ViewStyle } from "react-native";
+import { AppState, Text, View, type ViewStyle } from "react-native";
+import { BrandMark } from "./BrandLockup";
 import Animated, { cancelAnimation, FadeIn, useAnimatedStyle, useSharedValue, withRepeat, withTiming, type SharedValue } from "react-native-reanimated";
 import { motion } from "../src/motion/config";
 import { useEntryTheme } from "../src/theme";
@@ -24,8 +25,8 @@ function Bone({ style }: { style: ViewStyle }) {
 
 // Reserved footprint exists immediately; shimmer starts only after the delay.
 export function Skeleton({
-  profile = false, review = false, compact = false, rows, label = "Loading content",
-}: { profile?: boolean; review?: boolean; compact?: boolean; rows?: number; label?: string }) {
+  profile = false, review = false, compact = false, branded = false, rows, label = "Loading content",
+}: { profile?: boolean; review?: boolean; compact?: boolean; branded?: boolean; rows?: number; label?: string }) {
   const theme = useEntryTheme();
   const reduced = useMotionSetting();
   const [visible, setVisible] = useState(false);
@@ -45,6 +46,10 @@ export function Skeleton({
   }, [visible, shimmer, foreground, progress]);
   return <View accessibilityLabel={label} accessibilityRole="progressbar" accessibilityState={{ busy: true }} accessible accessibilityLiveRegion="polite" style={{ padding: profile || compact ? 0 : 16 }}>
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ opacity: visible ? 1 : 0 }}><Shimmer.Provider value={shimmer ? progress : null}>
+      {branded && <View accessible={false} importantForAccessibility="no-hide-descendants" style={{ height: 42, marginBottom: 10, flexDirection: "row", alignItems: "center", gap: 8 }}>
+        {visible && <BrandMark size={34} animated={foreground && shimmer} />}
+        <Text style={{ color: theme.muted, fontSize: 13 }}>Loading HoopCheck…</Text>
+      </View>}
       {profile && <View style={{ gap: 12, marginBottom: 26 }}><Bone style={{ width: 66, height: 66 }} /><Bone style={{ width: "70%", height: 32 }} /><Bone style={{ width: "45%", height: 18 }} /></View>}
       {Array.from({ length: rows ?? (review ? 1 : profile ? 2 : 5) }, (_, index) => <View key={index} style={{ flexDirection: "row", gap: 12, padding: compact ? 9 : 14, marginBottom: compact ? 5 : 10, minHeight: compact ? 52 : review ? 120 : 100, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border, borderRadius: 12 }}>
         {!profile && !review && <Bone style={{ width: 44, height: 44 }} />}

@@ -12,7 +12,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import Animated, { useSharedValue, useAnimatedStyle, withTiming } from "react-native-reanimated";
 import { useEntryTheme, type EntryTheme } from "../src/theme";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Link, useRouter } from "expo-router";
 import * as Linking from "expo-linking";
@@ -27,6 +27,8 @@ export default function SignInScreen() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  const inFlight = useRef(false);
+  function updateBusy(value: boolean) { inFlight.current = value; setBusy(value); }
   const [showPassword, setShowPassword] = useState(false);
   const reduced = useMotionSetting();
   const entry = useSharedValue(reduced ? 1 : 0);
@@ -37,9 +39,10 @@ export default function SignInScreen() {
     transform: [{ translateY: 22 * (1 - entry.get()) }] }));
 
   async function signIn() {
+    if (inFlight.current) return;
     if (supabaseConfigurationError) { Alert.alert("Setup required", supabaseConfigurationError); return; }
     if (!email.trim() || !password) { Alert.alert("Missing details", "Enter your email and password."); return; }
-    setBusy(true);
+    updateBusy(true);
     let stage: "authentication" | "profile" = "authentication";
     try {
       const captchaToken = await captcha.requestToken();
@@ -59,12 +62,13 @@ export default function SignInScreen() {
     } catch (error) {
       const detail = error instanceof Error ? error.message : "Please try again.";
       Alert.alert(stage === "authentication" ? "Authentication failed" : "Profile loading failed", detail);
-    } finally { setBusy(false); }
+    } finally { updateBusy(false); }
   }
 
   async function signInWithGoogle() {
+    if (inFlight.current) return;
     if (supabaseConfigurationError) { Alert.alert("Setup required", supabaseConfigurationError); return; }
-    setBusy(true);
+    updateBusy(true);
     try {
       const redirectTo = Linking.createURL("auth/callback");
       const { data, error } = await supabase.auth.signInWithOAuth({
@@ -76,7 +80,7 @@ export default function SignInScreen() {
       await Linking.openURL(data.url);
     } catch (error) {
       Alert.alert("Google sign-in unavailable", error instanceof Error ? error.message : "Please try again.");
-    } finally { setBusy(false); }
+    } finally { updateBusy(false); }
   }
 
   return (
@@ -134,7 +138,7 @@ export default function SignInScreen() {
               <Ionicons name="logo-google" size={18} color="#FFFFFF"/>
               <Text style={styles.googleText}>Continue with Google</Text>
             </Button>
-            <AppleSignIn disabled={busy} onBusyChange={setBusy} />
+            <AppleSignIn disabled={busy} onBusyChange={updateBusy} />
             <Text style={styles.signupPrompt}>New to HoopCheck?{" "}
               <Link href="/sign-up" style={styles.link}>Create an account</Link>
             </Text>

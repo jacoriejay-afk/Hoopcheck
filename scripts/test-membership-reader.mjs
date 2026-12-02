@@ -23,3 +23,42 @@ test('HTML, empty and truncated JSON responses fail closed and allow a fresh ret
   assert.equal(recovered.error,null);assert.equal(recovered.data.provider,'apple');
  }
 });
+
+
+// Legacy API preservation: validate the server projection, not only its consumer.
+class FixtureAppleError extends Error { constructor(code,status,message){super(message);this.code=code;this.status=status;} }
+const serverMembership=compile('../lib/server/apple/membership.ts',name=>{
+ if(name==='server-only')return {};
+ if(name==='../../billing/membership')return membership;
+ if(name==='./proofs')return {AppleBillingError:FixtureAppleError,appleServices:()=>{throw Error('Disabled provider must not be called');}};
+ if(name==='./service')return {refreshAppleMemberships:()=>{throw Error('Disabled provider must not refresh');}};
+ throw Error(name);
+});
+function membershipServerFixture(row,options={}){
+ const calls=[];
+ const db={from(table){assert.equal(table,'apple_billing_config');return {select(){return this;},eq(){return this;},async maybeSingle(){return {data:options.missingConfig?null:options.config??{enabled:false,environment:null},error:null};}};}};
+ const scoped={from(table){assert.equal(table,'membership_entitlements');calls.push(table);return {select(){return this;},eq(key,value){assert.equal(key,'user_id');assert.equal(value,owner);return this;},async maybeSingle(){return {data:row,error:options.readError?Error('PRIVATE'):null};}};}};
+ return {calls,read:()=>serverMembership.readEffectiveMembership(scoped,db,owner)};
+}
+test('server membership preserves canonical legacy projection and never returns extra fields',async()=>{
+ for(const provider of ['stripe','manual','apple']){
+  const expected={...subscription,provider};
+  const f=membershipServerFixture({...expected,stripe_subscription_id:'PRIVATE'});
+  assert.deepEqual(await f.read(),expected);assert.deepEqual(f.calls,['membership_entitlements']);
+ }
+ assert.equal(await membershipServerFixture(null).read(),null);
+});
+test('server membership rejects malformed rows, missing config and read errors instead of returning free access',async()=>{
+ for(const [row,options] of [[{...subscription,provider:'unknown'},{}],[{...subscription,billing_interval:'unknown'},{}],[subscription,{missingConfig:true}],[null,{readError:true}]]){
+  await assert.rejects(membershipServerFixture(row,options).read(),error=>error.status===503&&!error.message.includes('PRIVATE'));
+ }
+});
+
+
+test('malformed billing activation settings never permit an entitlement read',async()=>{
+ for(const config of [{enabled:'false',environment:null},{enabled:true,environment:null},{enabled:true,environment:'unknown'}]){
+  const f=membershipServerFixture(subscription,{config});
+  await assert.rejects(f.read(),error=>error.status===503);
+  assert.deepEqual(f.calls,[]);
+ }
+});

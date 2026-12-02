@@ -1,0 +1,15 @@
+{
+  "scope": "Source-only test reconciliation; actual-schema and legacy installed-client acceptance remain mandatory; no activation.",
+  "reviewedHead": "7121a5e5cb4a615c2643530330696c3af7d139c4",
+  "production": "d2c870520448bfca9bd3f238c7e8b6632d398777",
+  "reviewed": [
+    {
+      "path": "scripts/test-mobile-workspaces.mjs",
+      "disposition": "Preserve workspace-specific owner and ambassador authorization, stronger session/subject/profile denials, and dedicated own-profile tests. Legacy membership bridge tests intentionally superseded by canonical membership parser/server fixtures and StoreKit disabled catalog/active-session fixtures; add route-level private response, owner binding and missing-config regressions to existing StoreKit CI suite. Do not restore the legacy subscription fallback."
+    }
+  ],
+  "pending": [
+    "Actual-schema and installed legacy-client membership and catalog compatibility. New tests require CI; source-only fixture mocks authentication to isolate route responses."
+  ],
+  "remaining": "Two original overlaps remain: app/api/membership/route.ts and app/api/mobile/purchases/config/route.ts."
+}
