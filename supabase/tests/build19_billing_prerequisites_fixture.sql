@@ -1,6 +1,6 @@
 \set ON_ERROR_STOP on
 BEGIN;
-DO $ BEGIN IF current_database() <> 'hoopcheck_billing_fixture' OR inet_server_addr() IS NOT NULL OR current_setting('server_version_num')::integer/10000 <> 17 OR to_regnamespace('auth') IS NOT NULL OR to_regnamespace('supabase_migrations') IS NOT NULL THEN RAISE EXCEPTION 'Disposable PG17 fixture only'; END IF; END $;
+DO $fixture_guard$ BEGIN IF current_database() <> 'hoopcheck_billing_fixture' OR inet_server_addr() IS NOT NULL OR current_setting('server_version_num')::integer/10000 <> 17 OR to_regnamespace('auth') IS NOT NULL OR to_regnamespace('supabase_migrations') IS NOT NULL THEN RAISE EXCEPTION 'Disposable PG17 fixture only'; END IF; END $fixture_guard$;
 CREATE SCHEMA auth;
 CREATE SCHEMA private;
 CREATE TABLE auth.users(id uuid PRIMARY KEY);
