@@ -1,6 +1,8 @@
 import {useCallback,useEffect,useRef,useState} from "react";
 import {AppState,Platform,ScrollView,Text,View} from "react-native";
 import {File} from "expo-file-system";
+import {highlightRendererAvailable,renderPrivateHighlight,sharePrivateHighlight,discardPrivateHighlight} from "../src/native/highlightExport";
+import type {HighlightRenderReceipt} from "../src/native/highlightExportPolicy";
 import {nativeVerificationSubmissionEnabled,requestVerificationUpload,verificationStagingBucket} from "../src/native/verificationVideoSubmission";
 import {useFocusEffect,useRouter} from "expo-router";
 import {Button,GlassCard} from "../src/primitives";
@@ -23,17 +25,20 @@ function CaptureContent({owner,purpose}:{owner:string;purpose:PrivateCapturePurp
  const t=useEntryTheme();
  const [open,setOpen]=useState<number|null>(null),[uri,setUri]=useState<string|null>(null),[message,setMessage]=useState(""),[busy,setBusy]=useState(false),[invalid,setInvalid]=useState(false);
  const [consent,setConsent]=useState(false),[submitted,setSubmitted]=useState(false),[uploadAttempted,setUploadAttempted]=useState(false);
+ const [branded,setBranded]=useState<HighlightRenderReceipt|null>(null);
+ const brandedRef=useRef<HighlightRenderReceipt|null>(null),brandToken=useRef<string|null>(null);
  const uploadAbort=useRef<AbortController|null>(null),attempted=useRef(false);
  const draft=useRef<string|null>(null),focused=useRef(false),generation=useRef(0),captureEpoch=useRef(createCaptureEpoch()),lock=useRef(false),invalidated=useRef(false),mounted=useRef(true);
  const discard=useCallback(()=>{const previous=draft.current;draft.current=null;if(previous)discardCameraFile(previous);},[]);
- const clear=useCallback(()=>{generation.current++;uploadAbort.current?.abort();captureEpoch.current.invalidate();discard();setUri(null);setOpen(null);setMessage("");setConsent(false);setSubmitted(false);attempted.current=false;setUploadAttempted(false);},[discard]);
+ const discardBranded=useCallback(()=>{const previous=brandedRef.current;brandedRef.current=null;brandToken.current=null;if(previous)discardPrivateHighlight(previous);},[]);
+ const clear=useCallback(()=>{generation.current++;uploadAbort.current?.abort();captureEpoch.current.invalidate();discard();discardBranded();setBranded(null);setUri(null);setOpen(null);setMessage("");setConsent(false);setSubmitted(false);attempted.current=false;setUploadAttempted(false);},[discard,discardBranded]);
  useFocusEffect(useCallback(()=>{focused.current=true;return()=>{focused.current=false;clear();};},[clear]));
  useEffect(()=>{
   mounted.current=true;
   const app=AppState.addEventListener("change",state=>{if(state==="background")clear();});
   const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{if(session?.user.id!==owner){invalidated.current=true;clear();setInvalid(true);}});
-  return()=>{mounted.current=false;generation.current++;uploadAbort.current?.abort();captureEpoch.current.invalidate();discard();app.remove();subscription.unsubscribe();};
- },[owner,clear,discard]);
+  return()=>{mounted.current=false;generation.current++;uploadAbort.current?.abort();captureEpoch.current.invalidate();discard();discardBranded();app.remove();subscription.unsubscribe();};
+ },[owner,clear,discard,discardBranded]);
  function current(epoch:number){return mounted.current&&focused.current&&!invalidated.current&&AppState.currentState==="active"&&generation.current===epoch;}
  async function start(){
   const epoch=generation.current;
@@ -44,8 +49,39 @@ function CaptureContent({owner,purpose}:{owner:string;purpose:PrivateCapturePurp
    if(error||data.session?.user.id!==owner||!current(epoch))throw Error("Session changed");
    const verified=await readWithDeadline(()=>supabase.auth.getUser(data.session!.access_token));
    if(verified.error||verified.data.user?.id!==owner||!current(epoch))throw Error("Session changed");
-   discard();setUri(null);setOpen(captureEpoch.current.begin());
+   discard();discardBranded();setBranded(null);setConsent(false);setUri(null);setOpen(captureEpoch.current.begin());
   }catch{if(current(epoch))setMessage("Unable to verify account access. Try again.");}
+  finally{lock.current=false;if(mounted.current)setBusy(false);}
+ }
+ async function highlightAction(action:"render"|"share"){
+  const epoch=generation.current,local=draft.current,receipt=brandedRef.current;
+  if(purpose!=="highlight"||!highlightRendererAvailable()||!consent||!local||lock.current||!current(epoch))return;
+  if(action==="share"&&(!receipt||receipt.sourceUri!==local||!brandToken.current))return;
+  if(action==="render"&&receipt)return;
+  lock.current=true;setBusy(true);setMessage("");
+  try{
+   const initial=await readWithDeadline(()=>supabase.auth.getSession());
+   const token=initial.data.session?.access_token;
+   if(initial.error||initial.data.session?.user.id!==owner||!token||!current(epoch))throw Error("Session changed");
+   if(action==="share"&&token!==brandToken.current)throw Error("Session changed");
+   const stillCurrent=async()=>{
+    if(!current(epoch)||draft.current!==local)return false;
+    const session=await readWithDeadline(()=>supabase.auth.getSession());
+    if(session.error||session.data.session?.user.id!==owner||session.data.session?.access_token!==token||!current(epoch))return false;
+    const verified=await readWithDeadline(()=>supabase.auth.getUser(token));
+    const after=await readWithDeadline(()=>supabase.auth.getSession());
+    return !verified.error&&verified.data.user?.id===owner&&!after.error&&after.data.session?.user.id===owner&&after.data.session?.access_token===token&&current(epoch)&&draft.current===local;
+   };
+   const scope={owner,role:"player",purpose,consent,stillCurrent};
+   if(action==="render"){
+    const result=await renderPrivateHighlight(local,scope);
+    if(!current(epoch)||draft.current!==local){discardPrivateHighlight(result);return;}
+    brandedRef.current=result;brandToken.current=token;setBranded(result);setMessage("Branded highlight ready. Preview it before sharing.");
+   }else if(receipt){
+    await sharePrivateHighlight(receipt,scope);
+    if(current(epoch))setMessage("Sharing window closed. HoopCheck does not automatically publish your video.");
+   }
+  }catch{if(current(epoch))setMessage("Branded export unavailable. Check account access or record again.");}
   finally{lock.current=false;if(mounted.current)setBusy(false);}
  }
  async function submit(){
@@ -89,16 +125,21 @@ function CaptureContent({owner,purpose}:{owner:string;purpose:PrivateCapturePurp
  }
  function accept(epoch:number,capture:NativeCapture){
   if(capture.kind!=="video"||!current(generation.current)||!captureEpoch.current.matches(epoch)||!isCameraCacheFile(capture.video.uri))return false;
-  try{const video=prepareCameraVideo(capture.video.uri);discard();setConsent(false);setSubmitted(false);attempted.current=false;setUploadAttempted(false);draft.current=video.uri;captureEpoch.current.invalidate();setUri(video.uri);setOpen(null);setMessage("");return true;}catch{return false;}
+  try{const video=prepareCameraVideo(capture.video.uri);discard();discardBranded();setBranded(null);setConsent(false);setSubmitted(false);attempted.current=false;setUploadAttempted(false);draft.current=video.uri;captureEpoch.current.invalidate();setUri(video.uri);setOpen(null);setMessage("");return true;}catch{return false;}
  }
  const failure=useCallback(()=>{setMessage("Preview unavailable. Discard and record again.");},[]);
  if(invalid)return <Text accessibilityRole="alert" style={{color:t.muted,padding:20}}>Your account changed. Reopen this screen.</Text>;
  return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:20,paddingBottom:120,gap:16}}>
   <Text accessibilityRole="header" style={{fontSize:26,fontWeight:"800",color:t.foreground}}>{purpose==="highlight"?"Highlight Camera":"Private verification video"}</Text>
   <GlassCard>
-   <Text style={{color:t.muted}}>{purpose==="highlight"?"Record and review a basketball clip. This local preview is unbranded and cannot be exported or published.":"Record only when you choose. Record professional basketball evidence only. This is not proof of identity or verification approval. Do not record documents or other sensitive information."}</Text>
+   <Text style={{color:t.muted}}>{purpose==="highlight"?"Record and review a basketball clip. Only a successfully rendered branded highlight may be shared; your original stays private.":"Record only when you choose. Record professional basketball evidence only. This is not proof of identity or verification approval. Do not record documents or other sensitive information."}</Text>
    <Text style={{color:t.muted}}>Up to 60 seconds and 50 MB. Nothing is automatically uploaded or saved to your photo library. Discard the recording when finished.</Text>
-   {uri?<><FeedVideo uri={uri} enabled loop={false} onFailure={failure} height={220}/><Button secondary disabled={busy} onPress={clear}>Discard recording</Button>
+   {uri?<><Text style={{color:t.muted}}>{branded?"Branded preview":"Original recording — private preview"}</Text><FeedVideo key={branded?.uri??uri} uri={branded?.uri??uri} enabled loop={false} onFailure={failure} height={220}/><Button secondary disabled={busy} onPress={clear}>Discard recording</Button>
+   {purpose==="highlight"&&highlightRendererAvailable()?<>
+    <Text style={{color:t.muted}}>Create a local HoopCheck™ highlight with a watermark and branded end card. Nothing is shared unless you choose a destination.</Text>
+    <Button secondary disabled={busy||!!branded} onPress={()=>setConsent(value=>!value)}>{consent?"Export consent confirmed":"I consent to local branded export"}</Button>
+    {branded?<Button disabled={busy||!consent} onPress={()=>void highlightAction("share")}>{busy?"Checking access…":"Share branded highlight"}</Button>:<Button disabled={busy||!consent} onPress={()=>void highlightAction("render")}>{busy?"Rendering highlight…":"Create branded highlight"}</Button>}
+   </>:null}
    {purpose==="verification"&&nativeVerificationSubmissionEnabled?<><Text style={{color:t.muted}}>If you choose to submit, HoopCheck will upload this recording to private storage for processing and authorized review. It will not be published or automatically approve verification.</Text><Button secondary disabled={busy||uploadAttempted} onPress={()=>setConsent(value=>!value)}>{consent?"Consent confirmed — tap to revoke":"I consent to private processing and review"}</Button><Button disabled={busy||!consent||uploadAttempted} onPress={()=>void submit()}>{busy?"Uploading privately…":"Submit private video"}</Button></>:null}
    </>:submitted?<Text style={{color:t.foreground}}>Submission uploaded; verification decision pending.</Text>:<Button disabled={busy} onPress={()=>void start()}>{busy?"Checking access…":"Open video camera"}</Button>}
    {message?<Text accessibilityRole="alert" style={{color:t.foreground}}>{message}</Text>:null}

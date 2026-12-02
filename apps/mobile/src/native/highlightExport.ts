@@ -20,8 +20,8 @@ export function highlightRendererAvailable(){
  return nativeHighlightExportEnabled&&!!renderer&&(Platform.OS==="ios"||Platform.OS==="android");
 }
 
-/** Local-only native renderer bridge. The module is not yet bundled; missing
- * support fails closed. stillCurrent must verify exact active owner and session. */
+/** Local-only native renderer bridge. Missing native module support fails
+ * closed. stillCurrent must verify exact active owner and session. */
 export async function renderPrivateHighlight(sourceUri:string,scope:Scope):Promise<HighlightRenderReceipt>{
  await allowed(scope);
  const video=prepareCameraVideo(sourceUri);
