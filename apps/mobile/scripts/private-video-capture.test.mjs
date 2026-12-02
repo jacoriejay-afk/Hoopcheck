@@ -26,7 +26,18 @@ test("private camera keeps existing capture bounds and never publishes or shares
  assert.match(screen,/discardCameraFile\(previous\)/);
  assert.match(screen,/onAuthStateChange/);
  assert.match(screen,/state==="background"/);
- assert.doesNotMatch(screen,/\.from\(|\.rpc\(|fetch\(|shareAsync|uploadAsync/);
+ // Explicit, gated verification staging is the sole network exception.
+ const start=screen.indexOf(" async function submit(){"),end=screen.indexOf(" function accept(",start);
+ assert.ok(start>=0&&end>start);
+ const submit=screen.slice(start,end),local=screen.slice(0,start)+screen.slice(end);
+ assert.doesNotMatch(local,/\.from\(|\.rpc\(|fetch\(|shareAsync|uploadAsync|uploadToSignedUrl/);
+ assert.doesNotMatch(screen,/\.rpc\(|fetch\(|shareAsync|uploadAsync|\.getPublicUrl\(/);
+ assert.match(submit,/purpose!=="verification"\|\|!nativeVerificationSubmissionEnabled\|\|!consent/);
+ assert.match(submit,/\.from\("player_verification_requests"\)\.select\("id"\)\.eq\("user_id",owner\)\.eq\("status","pending"\)/);
+ assert.match(submit,/await sameSession\(\);\s+const result=await supabase\.storage\.from\(verificationStagingBucket\)\.uploadToSignedUrl\(grant.path,grant.token,bytes,\{contentType:video.type,upsert:false\}\)/);
+ assert.match(submit,/await sameSession\(\);\s+discard\(\)/);
+ assert.match(submit,/attempted.current=true;setUploadAttempted\(true\)/);
+ assert.match(screen,/disabled=\{busy\|\|!consent\|\|uploadAttempted\}/);
  assert.match(camera,/videoOnly\?"video":"picture"/);
  assert.match(camera,/maxDuration:CAMERA_MAX_SECONDS,maxFileSize:CAMERA_MAX_BYTES/);
 });
@@ -45,7 +56,7 @@ test("private camera binds its mounted instance to a capture epoch and invalidat
  assert.match(screen,/key=\{open\}/);
  assert.match(screen,/if\(captureEpoch.current.matches\(open\)\)/);
  assert.match(screen,/onCapture=\{capture=>accept\(open,capture\)\}/);
- assert.match(screen,/generation.current\+\+;captureEpoch.current.invalidate\(\);discard\(\)/);
+ assert.match(screen,/generation.current\+\+;uploadAbort.current\?\.abort\(\);captureEpoch.current.invalidate\(\);discard\(\)/);
  const camera=read("../components/HoopCheckCamera.native.tsx");
  assert.match(camera,/if\(raw&&!accepted\)discardCameraFile\(raw\)/);
 });

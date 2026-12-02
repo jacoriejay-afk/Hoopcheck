@@ -22,11 +22,11 @@ export function PrivateVideoCapture({purpose}:{purpose:PrivateCapturePurpose}){
 function CaptureContent({owner,purpose}:{owner:string;purpose:PrivateCapturePurpose}){
  const t=useEntryTheme();
  const [open,setOpen]=useState<number|null>(null),[uri,setUri]=useState<string|null>(null),[message,setMessage]=useState(""),[busy,setBusy]=useState(false),[invalid,setInvalid]=useState(false);
- const [consent,setConsent]=useState(false),[submitted,setSubmitted]=useState(false);
+ const [consent,setConsent]=useState(false),[submitted,setSubmitted]=useState(false),[uploadAttempted,setUploadAttempted]=useState(false);
  const uploadAbort=useRef<AbortController|null>(null),attempted=useRef(false);
  const draft=useRef<string|null>(null),focused=useRef(false),generation=useRef(0),captureEpoch=useRef(createCaptureEpoch()),lock=useRef(false),invalidated=useRef(false),mounted=useRef(true);
  const discard=useCallback(()=>{const previous=draft.current;draft.current=null;if(previous)discardCameraFile(previous);},[]);
- const clear=useCallback(()=>{generation.current++;uploadAbort.current?.abort();captureEpoch.current.invalidate();discard();setUri(null);setOpen(null);setMessage("");setConsent(false);setSubmitted(false);attempted.current=false;},[discard]);
+ const clear=useCallback(()=>{generation.current++;uploadAbort.current?.abort();captureEpoch.current.invalidate();discard();setUri(null);setOpen(null);setMessage("");setConsent(false);setSubmitted(false);attempted.current=false;setUploadAttempted(false);},[discard]);
  useFocusEffect(useCallback(()=>{focused.current=true;return()=>{focused.current=false;clear();};},[clear]));
  useEffect(()=>{
   mounted.current=true;
@@ -72,7 +72,7 @@ function CaptureContent({owner,purpose}:{owner:string;purpose:PrivateCapturePurp
    if(bytes.byteLength!==video.size||!alive())throw Error("Recording changed");
    await sameSession();
    // Once a reservation is attempted, never retry blindly with the same clip.
-   attempted.current=true;
+   attempted.current=true;setUploadAttempted(true);
    const grant=await requestVerificationUpload({owner,requestId:pending.data[0].id,contentType:video.type,size:video.size,consent:true,token,signal:controller.signal});
    await sameSession();
    const result=await supabase.storage.from(verificationStagingBucket).uploadToSignedUrl(grant.path,grant.token,bytes,{contentType:video.type,upsert:false});
@@ -88,7 +88,7 @@ function CaptureContent({owner,purpose}:{owner:string;purpose:PrivateCapturePurp
  }
  function accept(epoch:number,capture:NativeCapture){
   if(capture.kind!=="video"||!current(generation.current)||!captureEpoch.current.matches(epoch)||!isCameraCacheFile(capture.video.uri))return false;
-  try{const video=prepareCameraVideo(capture.video.uri);discard();setConsent(false);setSubmitted(false);attempted.current=false;draft.current=video.uri;captureEpoch.current.invalidate();setUri(video.uri);setOpen(null);setMessage("");return true;}catch{return false;}
+  try{const video=prepareCameraVideo(capture.video.uri);discard();setConsent(false);setSubmitted(false);attempted.current=false;setUploadAttempted(false);draft.current=video.uri;captureEpoch.current.invalidate();setUri(video.uri);setOpen(null);setMessage("");return true;}catch{return false;}
  }
  const failure=useCallback(()=>{setMessage("Preview unavailable. Discard and record again.");},[]);
  if(invalid)return <Text accessibilityRole="alert" style={{color:t.muted,padding:20}}>Your account changed. Reopen this screen.</Text>;
@@ -98,7 +98,7 @@ function CaptureContent({owner,purpose}:{owner:string;purpose:PrivateCapturePurp
    <Text style={{color:t.muted}}>{purpose==="highlight"?"Record and review a basketball clip. This local preview is unbranded and cannot be exported or published.":"Record only when you choose. Record professional basketball evidence only. This is not proof of identity or verification approval. Do not record documents or other sensitive information."}</Text>
    <Text style={{color:t.muted}}>Up to 60 seconds and 50 MB. Nothing is automatically uploaded or saved to your photo library. Discard the recording when finished.</Text>
    {uri?<><FeedVideo uri={uri} enabled loop={false} onFailure={failure} height={220}/><Button secondary disabled={busy} onPress={clear}>Discard recording</Button>
-   {purpose==="verification"&&nativeVerificationSubmissionEnabled?<><Text style={{color:t.muted}}>If you choose to submit, HoopCheck will upload this recording to private storage for processing and authorized review. It will not be published or automatically approve verification.</Text><Button secondary disabled={busy||attempted.current} onPress={()=>setConsent(value=>!value)}>{consent?"Consent confirmed — tap to revoke":"I consent to private processing and review"}</Button><Button disabled={busy||!consent||attempted.current} onPress={()=>void submit()}>{busy?"Uploading privately…":"Submit private video"}</Button></>:null}
+   {purpose==="verification"&&nativeVerificationSubmissionEnabled?<><Text style={{color:t.muted}}>If you choose to submit, HoopCheck will upload this recording to private storage for processing and authorized review. It will not be published or automatically approve verification.</Text><Button secondary disabled={busy||uploadAttempted} onPress={()=>setConsent(value=>!value)}>{consent?"Consent confirmed — tap to revoke":"I consent to private processing and review"}</Button><Button disabled={busy||!consent||uploadAttempted} onPress={()=>void submit()}>{busy?"Uploading privately…":"Submit private video"}</Button></>:null}
    </>:submitted?<Text style={{color:t.foreground}}>Submission uploaded; verification decision pending.</Text>:<Button disabled={busy} onPress={()=>void start()}>{busy?"Checking access…":"Open video camera"}</Button>}
    {message?<Text accessibilityRole="alert" style={{color:t.foreground}}>{message}</Text>:null}
   </GlassCard>
