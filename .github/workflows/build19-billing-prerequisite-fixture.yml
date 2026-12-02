@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   offline-pg17:
-    if: (github.event.pull_request.head.ref == 'qa/build19-billing-prerequisite-rehearsal' || github.event.pull_request.head.ref == 'qa/build19-production-preservation') && github.event.pull_request.head.repo.full_name == github.repository
+    if: (github.event.pull_request.head.ref == 'qa/build19-billing-prerequisite-rehearsal' || github.event.pull_request.head.ref == 'qa/build19-production-preservation' || github.event.pull_request.head.ref == 'integration/build17-development') && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
