@@ -29,7 +29,7 @@ async function fixture({pointer="vs_new",role="player",providerOwner="fixture-ow
     };
   }};
   class Stripe {identity={verificationSessions:{retrieve:async id=>{assert.equal(id,sessionId);return {id:sessionId,status:"verified",client_reference_id:providerOwner,metadata:{user_id:providerOwner,hoopcheck_role:"player"}};}}};}
-  const module={exports:{}};
+  const routeModule={exports:{}};
   const requireMock=name=>{
     if(name==="next/server")return {NextResponse:{json:(body,init)=>Response.json(body,init)}};
     if(name==="stripe")return Stripe;
@@ -38,8 +38,8 @@ async function fixture({pointer="vs_new",role="player",providerOwner="fixture-ow
     throw Error("Unexpected import "+name);
   };
   const env={STRIPE_SECRET_KEY:"sk_test_fixture",VERCEL_ENV:"preview",NEXT_PUBLIC_SUPABASE_URL:"https://fixture.invalid",NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:"fixture-public",SUPABASE_SERVICE_ROLE_KEY:"fixture-admin"};
-  new Function("require","module","exports","process",js)(requireMock,module,module.exports,{env});
-  const response=await module.exports.GET(new Request("https://fixture.invalid/api/verification/identity",{headers:{Authorization:"Bearer fixture-token"}}));
+  new Function("require","module","exports","process",js)(requireMock,routeModule,routeModule.exports,{env});
+  const response=await routeModule.exports.GET(new Request("https://fixture.invalid/api/verification/identity",{headers:{Authorization:"Bearer fixture-token"}}));
   return {status:response.status,body:await response.json(),writes,cache:response.headers.get("cache-control")};
 }
 test("replaced provider pointer and changed account role prevent stale profile and registry writes",async()=>{
