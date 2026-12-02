@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - ".github/workflows/build19-tar8-compatibility-review.yml"
+      - "apps/mobile/scripts/apply-expo-tar8-adapter.mjs"
 permissions:
   contents: read
 jobs:
@@ -56,32 +57,8 @@ jobs:
       - name: Exercise tar 8 async-input adaptation in the disposable installed CLI
         run: |
           set -euo pipefail
-          node --input-type=commonjs <<'NODE'
-          const fs = require('node:fs');
-          const { createRequire } = require('node:module');
-          const { dirname, join } = require('node:path');
-          const crypto = require('node:crypto');
-          const expoRequire = createRequire(require.resolve('expo/package.json'));
-          const cli = expoRequire.resolve('@expo/cli/package.json');
-          const cliRequire = createRequire(cli);
-          if (cliRequire(cli).version !== '54.0.28' || cliRequire('tar/package.json').version !== '8.0.4') throw Error('Unexpected dependency versions');
-          const target = join(dirname(cli), 'build/src/utils/npm.js');
-          const original = fs.readFileSync(target, 'utf8');
-          const start = /await\s+pipeline\(\s*stream\s*,\s*transformStream\s*,\s*/g;
-          const entry = /\bonentry\s*:/g;
-          if ([...original.matchAll(start)].length !== 1 || [...original.matchAll(entry)].length !== 1) throw Error('Unexpected Expo extraction source; no patch applied');
-          // Pipeline async destination consumes the transformed input and propagates errors.
-          // tar 8 uses input and onEntry, not the tar 7 writable-stream return.
-          const adapted = original.replace(start, 'await pipeline(stream, transformStream, async (input) => ').replace(entry, 'input, onEntry:');
-          const evidence = '/tmp/hoopcheck-tar8-review/';
-          fs.writeFileSync(evidence + 'expo-npm-original.js', original);
-          fs.writeFileSync(evidence + 'expo-npm-adapted.js', adapted);
-          fs.writeFileSync(evidence + 'expo-adapter-sha256.json', JSON.stringify({
-            original: crypto.createHash('sha256').update(original).digest('hex'),
-            adapted: crypto.createHash('sha256').update(adapted).digest('hex'),
-          }, null, 2));
-          fs.writeFileSync(target, adapted);
-          NODE
+          node scripts/apply-expo-tar8-adapter.mjs
+          node scripts/apply-expo-tar8-adapter.mjs
           node --test scripts/expo-tar-extraction.test.mjs | tee /tmp/hoopcheck-tar8-review/adapted-extraction.log
           # Verify the actual entry resolver still renames template project paths and gitignore.
           node --input-type=commonjs <<'NODE'
