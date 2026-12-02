@@ -1,0 +1,225 @@
+package expo.modules.hoopcheckhighlightrenderer
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.BitmapOverlay
+import androidx.media3.effect.OverlayEffect
+import androidx.media3.effect.Presentation
+import androidx.media3.transformer.Composition
+import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.EditedMediaItemSequence
+import androidx.media3.transformer.Effects
+import androidx.media3.transformer.ExportException
+import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.Transformer
+import expo.modules.kotlin.Promise
+import expo.modules.kotlin.modules.Module
+import expo.modules.kotlin.modules.ModuleDefinition
+import java.io.File
+import java.io.FileOutputStream
+import java.util.UUID
+import java.util.concurrent.Executors
+import kotlin.math.abs
+
+private const val MAX_BYTES = 50L * 1024L * 1024L
+
+@UnstableApi
+class HoopcheckHighlightRendererModule : Module() {
+  private val handler = Handler(Looper.getMainLooper())
+  private val io = Executors.newSingleThreadExecutor()
+  private var active: Job? = null
+
+  private data class Job(val promise: Promise, val input: String, val output: String,
+    val source: File, val destination: File, val work: File, val context: Context) {
+    var transformer: Transformer? = null
+    var timer: Runnable? = null
+    var watermark: Bitmap? = null
+  }
+  private data class Media(val duration: Long, val width: Int, val height: Int, val rotation: Int, val videoMime: String, val audioMime: String?)
+
+  override fun definition() = ModuleDefinition {
+    Name("HoopcheckHighlightRenderer")
+    AsyncFunction("render") { input: String, output: String, promise: Promise ->
+      handler.post { begin(input, output, promise) }
+    }
+    OnDestroy {
+      handler.post { active?.let { fail(it) }; io.shutdown() }
+    }
+  }
+
+  private fun reject(promise: Promise) {
+    promise.reject("HIGHLIGHT_UNAVAILABLE","Branded highlight export unavailable.",null)
+  }
+
+  private fun localFile(value: String, root: File, output: Boolean): File {
+    val uri = Uri.parse(value)
+    require(uri.scheme == "file" && uri.authority.isNullOrEmpty() && uri.query == null && uri.fragment == null)
+    val path = requireNotNull(uri.path)
+    require(!path.contains('\\') && !path.split('/').contains(".."))
+    val file = File(path).canonicalFile
+    require(file.path.startsWith(root.path + File.separator))
+    if (output) {
+      require(file.parentFile == root && file.name.matches(Regex("hoopcheck-highlight-[a-fA-F0-9-]{36}\\.mp4")) && !file.exists())
+    } else {
+      require(file.isFile && file.extension.lowercase() in setOf("mp4","mov") && file.length() in 1..MAX_BYTES)
+    }
+    return file
+  }
+
+  private fun inspect(file: File): Media {
+    val retriever = MediaMetadataRetriever()
+    val extractor = MediaExtractor()
+    try {
+      retriever.setDataSource(file.path)
+      extractor.setDataSource(file.path)
+      val duration = requireNotNull(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull())
+      val w = requireNotNull(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull())
+      val h = requireNotNull(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull())
+      val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+      val formats = (0 until extractor.trackCount).map { extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME).orEmpty() }
+      val videos = formats.filter { it.startsWith("video/") }
+      val audios = formats.filter { it.startsWith("audio/") }
+      require(videos.size == 1 && audios.size <= 1 && formats.size == videos.size + audios.size)
+      return Media(duration,w,h,rotation,videos.single(),audios.singleOrNull())
+    } finally { extractor.release(); retriever.release() }
+  }
+
+  private fun begin(input: String, output: String, promise: Promise) {
+    if (active != null) { reject(promise); return }
+    val job = try {
+      val context = requireNotNull(appContext.reactContext).applicationContext
+      val root = context.cacheDir.canonicalFile
+      val source = localFile(input,root,false)
+      val destination = localFile(output,root,true)
+      require(source != destination)
+      val work = File(root,"hoopcheck-render-" + UUID.randomUUID())
+      require(work.mkdir())
+      Job(promise,input,output,source,destination,work,context)
+    } catch (_: Exception) { reject(promise); return }
+    active = job
+    try {
+      io.execute {
+        try {
+          val snapshot = File(job.work,"source." + job.source.extension.lowercase())
+          job.source.inputStream().use { stream ->
+            FileOutputStream(snapshot).use { out ->
+              val buffer = ByteArray(65536)
+              var total = 0L
+              while (true) {
+                val n = stream.read(buffer)
+                if (n < 0) break
+                total += n
+                require(total <= MAX_BYTES)
+                out.write(buffer,0,n)
+              }
+              require(total > 0)
+            }
+          }
+          val media = inspect(snapshot)
+          require(media.duration in 1..60000 && media.width in 16..4096 && media.height in 16..4096 &&
+            media.width.toLong()*media.height <= 4096L*2160L && media.rotation in setOf(0,90,180,270))
+          val card = File(job.work,"card.png")
+          val cardBitmap = HighlightWordmark.frame(true)
+          try { FileOutputStream(card).use { require(cardBitmap.compress(Bitmap.CompressFormat.PNG,100,it)) } }
+          finally { cardBitmap.recycle() }
+          handler.post {
+            if (active === job) start(job,snapshot,card,media)
+            else job.work.deleteRecursively()
+          }
+        } catch (_: Exception) { handler.post { if (active === job) fail(job) else job.work.deleteRecursively() } }
+      }
+    } catch (_: Exception) { fail(job) }
+  }
+
+  private fun start(job: Job, snapshot: File, card: File, media: Media) {
+    try {
+      val logo = HighlightWordmark.frame(false)
+      job.watermark = logo
+      val clip = EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(snapshot)))
+        .setEffects(Effects(emptyList(),listOf(
+          Presentation.createForWidthAndHeight(720,1280,Presentation.LAYOUT_SCALE_TO_FIT),
+          OverlayEffect(listOf(BitmapOverlay.createStaticBitmapOverlay(logo)))
+        ))).build()
+      val end = EditedMediaItem.Builder(MediaItem.Builder().setUri(Uri.fromFile(card)).setImageDurationMs(2000).build())
+        .setFrameRate(30).build()
+      // Media3 1.9+ explicitly fills missing audio on the end-card sequence.
+      val sequence = if (media.audioMime != null) EditedMediaItemSequence.withAudioAndVideoFrom(listOf(clip,end))
+        else EditedMediaItemSequence.withVideoFrom(listOf(clip,end))
+      val composition = Composition.Builder(sequence).build()
+      val rendered = File(job.work,"result.mp4")
+      val transformer = Transformer.Builder(job.context)
+        .setVideoMimeType(MimeTypes.VIDEO_H264).setAudioMimeType(MimeTypes.AUDIO_AAC)
+        .addListener(object : Transformer.Listener {
+          override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+            if (active !== job) return
+            verify(job,rendered,media)
+          }
+          override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
+            if (active === job) fail(job)
+          }
+        }).build()
+      job.transformer = transformer
+      val timeout = Runnable { if (active === job) fail(job) }
+      job.timer = timeout
+      handler.postDelayed(timeout,180000)
+      transformer.start(composition,rendered.path)
+    } catch (_: Exception) { fail(job) }
+  }
+
+  private fun verify(job: Job, rendered: File, source: Media) {
+    job.timer?.let { handler.removeCallbacks(it) }
+    job.timer = null
+    try {
+      io.execute {
+        try {
+          val final = inspect(rendered)
+          val width = if (final.rotation in setOf(90,270)) final.height else final.width
+          val height = if (final.rotation in setOf(90,270)) final.width else final.height
+          require(width == 720 && height == 1280 && final.videoMime == MimeTypes.VIDEO_H264 &&
+            abs(final.duration-source.duration-2000) <= 350 && rendered.length() in 1..MAX_BYTES &&
+            (source.audioMime == null || final.audioMime == MimeTypes.AUDIO_AAC))
+          val bytes = rendered.length()
+          handler.post {
+            if (active !== job) { job.work.deleteRecursively(); return@post }
+            try {
+              require(!job.destination.exists())
+              // Atomic no-clobber publication, same app cache filesystem.
+              android.system.Os.link(rendered.path,job.destination.path)
+              complete(job,mapOf("uri" to job.output,"sourceUri" to job.input,"brandRevision" to "hoopcheck-wordmark-20261124",
+                "watermarkApplied" to true,"endCardApplied" to true,"width" to 720,"height" to 1280,
+                "durationSeconds" to final.duration/1000.0,"sourceDurationSeconds" to source.duration/1000.0,
+                "sizeBytes" to bytes,"contentType" to "video/mp4"))
+            } catch (_: Exception) { fail(job) }
+          }
+        } catch (_: Exception) { handler.post { if (active === job) fail(job) else job.work.deleteRecursively() } }
+      }
+    } catch (_: Exception) { fail(job) }
+  }
+
+  private fun cleanup(job: Job) {
+    job.timer?.let { handler.removeCallbacks(it) }
+    job.timer = null
+    active = null
+    job.watermark?.recycle()
+    job.work.deleteRecursively()
+  }
+  private fun complete(job: Job, receipt: Map<String, Any>) {
+    cleanup(job)
+    job.promise.resolve(receipt)
+  }
+  private fun fail(job: Job) {
+    if (active !== job) return
+    try { job.transformer?.cancel() } catch (_: Exception) {}
+    cleanup(job)
+    reject(job.promise)
+  }
+}
