@@ -45,11 +45,61 @@ jobs:
           npm audit --omit=dev --json > /tmp/hoopcheck-tar8-review/audit-production.json || production=$?
           test "$full" -eq 0
           test "$production" -eq 0
-      - name: Test real Expo CLI streamed extraction without adapter
+      - name: Reproduce known unadapted Expo extraction failure
         if: "!cancelled() && steps.install.outcome == 'success'"
         run: |
-          set -o pipefail
-          node --test scripts/expo-tar-extraction.test.mjs | tee /tmp/hoopcheck-tar8-review/extraction.log
+          status=0
+          node --test scripts/expo-tar-extraction.test.mjs > /tmp/hoopcheck-tar8-review/unadapted-extraction.log 2>&1 || status=$?
+          cat /tmp/hoopcheck-tar8-review/unadapted-extraction.log
+          test "$status" -ne 0
+          grep -F 'extract needs input or file' /tmp/hoopcheck-tar8-review/unadapted-extraction.log
+      - name: Exercise tar 8 async-input adaptation in the disposable installed CLI
+        run: |
+          set -euo pipefail
+          node --input-type=commonjs <<'NODE'
+          const fs = require('node:fs');
+          const { createRequire } = require('node:module');
+          const { dirname, join } = require('node:path');
+          const crypto = require('node:crypto');
+          const expoRequire = createRequire(require.resolve('expo/package.json'));
+          const cli = expoRequire.resolve('@expo/cli/package.json');
+          const cliRequire = createRequire(cli);
+          if (cliRequire(cli).version !== '54.0.28' || cliRequire('tar/package.json').version !== '8.0.4') throw Error('Unexpected dependency versions');
+          const target = join(dirname(cli), 'build/src/utils/npm.js');
+          const original = fs.readFileSync(target, 'utf8');
+          const start = /await\s+pipeline\(\s*stream\s*,\s*transformStream\s*,\s*/g;
+          const entry = /\bonentry\s*:/g;
+          if ([...original.matchAll(start)].length !== 1 || [...original.matchAll(entry)].length !== 1) throw Error('Unexpected Expo extraction source; no patch applied');
+          // Pipeline async destination consumes the transformed input and propagates errors.
+          // tar 8 uses input and onEntry, not the tar 7 writable-stream return.
+          const adapted = original.replace(start, 'await pipeline(stream, transformStream, async (input) => ').replace(entry, 'input, onEntry:');
+          const evidence = '/tmp/hoopcheck-tar8-review/';
+          fs.writeFileSync(evidence + 'expo-npm-original.js', original);
+          fs.writeFileSync(evidence + 'expo-npm-adapted.js', adapted);
+          fs.writeFileSync(evidence + 'expo-adapter-sha256.json', JSON.stringify({
+            original: crypto.createHash('sha256').update(original).digest('hex'),
+            adapted: crypto.createHash('sha256').update(adapted).digest('hex'),
+          }, null, 2));
+          fs.writeFileSync(target, adapted);
+          NODE
+          node --test scripts/expo-tar-extraction.test.mjs | tee /tmp/hoopcheck-tar8-review/adapted-extraction.log
+          # Verify the actual entry resolver still renames template project paths and gitignore.
+          node --input-type=commonjs <<'NODE'
+          const fs = require('node:fs');
+          const source = fs.readFileSync('scripts/expo-tar-extraction.test.mjs', 'utf8');
+          const replacements = [
+            ["entry('package/app.txt', 'HoopCheck fixture')", "entry('package/HelloWorld/gitignore', 'HoopCheck fixture')"],
+            ["name: 'hoopcheck-fixture'", "name: 'HoopCheckFixture'"],
+            ["join(cwd, 'app.txt')", "join(cwd, 'HoopCheckFixture', '.gitignore')"],
+          ];
+          let changed = source;
+          for (const [before, after] of replacements) {
+            if (changed.split(before).length !== 2) throw Error('Unexpected regression fixture');
+            changed = changed.replace(before, after);
+          }
+          fs.writeFileSync('scripts/expo-tar8-template-transform-review.test.mjs', changed);
+          NODE
+          node --test scripts/expo-tar8-template-transform-review.test.mjs | tee /tmp/hoopcheck-tar8-review/template-transform.log
       - name: Preserve review-only evidence
         if: always()
         uses: actions/upload-artifact@v4
