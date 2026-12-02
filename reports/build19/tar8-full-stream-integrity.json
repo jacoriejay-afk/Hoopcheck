@@ -1,0 +1,18 @@
+{
+  "scope": "Held QA-only tar8 compatibility correctness. No application feature activation, provider request, paid build, or hosted DB changes.",
+  "parent": "8017acbcd15f915983e63ac089fa55a841da1331",
+  "reason": "tar8 Unpack.extract calls TarReader.return after archive terminator; TarReader.return closes upstream source. Hashing an iterator supplied directly to extract can miss valid trailing bytes or late read failures. Preserve original Expo whole-input checksum and error contract by hashing full stream into a private temporary file before extraction; always remove temporary archive. Disk usage replaces pure streaming; no archive bytes are published.",
+  "upstream": [
+    "https://github.com/isaacs/node-tar/blob/v8.0.4/src/entries.ts",
+    "https://github.com/isaacs/node-tar/blob/v8.0.4/src/unpack.ts"
+  ],
+  "tests": [
+    "existing actual template stripping/name rewrite/filter/checksum and fallback",
+    "complete raw archive plus trailing padding across chunks",
+    "late source failure rejects before extraction"
+  ],
+  "pending": [
+    "exact-head audits, actual adapter tests, prebuild and iOS verification",
+    "actual combined database schema, device and production release acceptance"
+  ]
+}

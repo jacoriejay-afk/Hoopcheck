@@ -5,6 +5,7 @@ import { mkdtemp, mkdir, writeFile, readFile, rm, access } from 'node:fs/promise
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createHash } from 'node:crypto';
+import { Readable } from 'node:stream';
 const require = createRequire(import.meta.url);
 const expoRequire = createRequire(require.resolve('expo/package.json'));
 const cliPackage = expoRequire.resolve('@expo/cli/package.json');
@@ -35,5 +36,31 @@ test('Expo CLI uses pinned tar 8 and the installed adapter preserves actual temp
     await assert.rejects(access(join(target, 'excluded.txt')), { code: 'ENOENT' });
     await tar.extract({ cwd: fallback, file: archive, strip: 1 });
     assert.equal(await readFile(join(fallback, 'HelloWorld', 'gitignore'), 'utf8'), 'fixture ignore');
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('Expo checksums the complete incoming archive and rejects a late source error', { timeout: 15000 }, async () => {
+  const tar = cliRequire('tar');
+  const { extractNpmTarballAsync } = cliRequire(join(dirname(cliPackage), 'build/src/utils/npm.js'));
+  const root = await mkdtemp(join(tmpdir(), 'hoopcheck-tar8-integrity-'));
+  try {
+    const source = join(root, 'source'), target = join(root, 'target'), failed = join(root, 'failed');
+    await Promise.all([source, target, failed].map(path => mkdir(path)));
+    await writeFile(join(source, 'fixture.txt'), 'full stream');
+    const archive = join(root, 'fixture.tar');
+    await tar.create({ cwd: source, file: archive }, ['fixture.txt']);
+    const bytes = await readFile(archive);
+    const padding = Buffer.alloc(4096);
+    async function* padded() { yield bytes; await new Promise(resolve => setImmediate(resolve)); yield padding; }
+    const hash = await extractNpmTarballAsync(Readable.from(padded()), {
+      name: '', cwd: target, strip: 0, checksumAlgorithm: 'sha256',
+    });
+    assert.equal(hash, createHash('sha256').update(bytes).update(padding).digest('hex'));
+    assert.equal(await readFile(join(target, 'fixture.txt'), 'utf8'), 'full stream');
+    async function* broken() { yield bytes; await new Promise(resolve => setImmediate(resolve)); throw Error('late fixture source failure'); }
+    await assert.rejects(extractNpmTarballAsync(Readable.from(broken()), {
+      name: '', cwd: failed, strip: 0, checksumAlgorithm: 'sha256',
+    }), /late fixture source failure/);
+    await assert.rejects(access(join(failed, 'fixture.txt')), { code: 'ENOENT' });
   } finally { await rm(root, { recursive: true, force: true }); }
 });
