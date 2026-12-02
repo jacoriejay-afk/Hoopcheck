@@ -1,0 +1,59 @@
+name: Build19 tar8 compatibility review
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/build19-tar8-compatibility-review.yml"
+permissions:
+  contents: read
+jobs:
+  isolated-review:
+    if: github.event.pull_request.head.ref == 'qa/build19-tar8-compatibility-review' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: apps/mobile
+    env:
+      EXPO_NO_TELEMETRY: "1"
+      npm_config_registry: https://registry.npmjs.org/
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Resolve candidate only in disposable runner
+        run: |
+          mkdir -p /tmp/hoopcheck-tar8-review
+          npm view tar@8.0.4 version engines dist --json > /tmp/hoopcheck-tar8-review/registry.json
+          npm pkg set 'overrides.tar=8.0.4'
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          cp package.json package-lock.json /tmp/hoopcheck-tar8-review/
+          node -e 'const m=require("/tmp/hoopcheck-tar8-review/registry.json"), l=require("./package-lock.json"); const entries=Object.entries(l.packages).filter(([k])=>/(^|\/)node_modules\/tar$/.test(k)); if(m.version!=="8.0.4" || !entries.length || entries.some(([,v])=>v.version!==m.version || v.integrity!==m.dist.integrity || v.resolved!==m.dist.tarball)) throw Error("Unexpected tar resolution"); console.log(entries.map(([k,v])=>[k,v.version,v.integrity]));'
+          sha256sum /tmp/hoopcheck-tar8-review/{registry.json,package.json,package-lock.json} > /tmp/hoopcheck-tar8-review/SHA256SUMS
+      - name: Install candidate without lifecycle scripts
+        id: install
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Full and production audits
+        if: steps.install.outcome == 'success'
+        run: |
+          full=0
+          production=0
+          npm audit --json > /tmp/hoopcheck-tar8-review/audit.json || full=$?
+          npm audit --omit=dev --json > /tmp/hoopcheck-tar8-review/audit-production.json || production=$?
+          test "$full" -eq 0
+          test "$production" -eq 0
+      - name: Test real Expo CLI streamed extraction without adapter
+        if: "!cancelled() && steps.install.outcome == 'success'"
+        run: |
+          set -o pipefail
+          node --test scripts/expo-tar-extraction.test.mjs | tee /tmp/hoopcheck-tar8-review/extraction.log
+      - name: Preserve review-only evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build19-tar8-review-only
+          path: /tmp/hoopcheck-tar8-review/
+          if-no-files-found: error
