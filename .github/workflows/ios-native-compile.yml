@@ -4,11 +4,47 @@ on:
     branches:
       - "integration/build9-backend-completion-20261121"
       - "integration/build16-launch-candidate"
-      - "integration/build17-development"
+    paths:
+      - "apps/mobile/ios/**"
+      - "apps/mobile/android/**"
+      - "apps/mobile/modules/**"
+      - "apps/mobile/plugins/**"
+      - "apps/mobile/app.config.*"
+      - "apps/mobile/app.json"
+      - "apps/mobile/eas.json"
+      - "apps/mobile/package.json"
+      - "apps/mobile/package-lock.json"
+      - "apps/mobile/metro.config.*"
+      - "apps/mobile/babel.config.*"
+      - "apps/mobile/scripts/verify-ios-permissions.py"
+      - "apps/mobile/scripts/*tar8*"
+      - "apps/mobile/scripts/*tar-compatibility*"
+      - "apps/mobile/scripts/tooling-compatibility.test.mjs"
+      - ".github/workflows/ios-native-compile.yml"
   pull_request:
     paths:
-      - "apps/mobile/**"
+      - "apps/mobile/ios/**"
+      - "apps/mobile/android/**"
+      - "apps/mobile/modules/**"
+      - "apps/mobile/plugins/**"
+      - "apps/mobile/app.config.*"
+      - "apps/mobile/app.json"
+      - "apps/mobile/eas.json"
+      - "apps/mobile/package.json"
+      - "apps/mobile/package-lock.json"
+      - "apps/mobile/metro.config.*"
+      - "apps/mobile/babel.config.*"
+      - "apps/mobile/scripts/verify-ios-permissions.py"
+      - "apps/mobile/scripts/*tar8*"
+      - "apps/mobile/scripts/*tar-compatibility*"
+      - "apps/mobile/scripts/tooling-compatibility.test.mjs"
       - ".github/workflows/ios-native-compile.yml"
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: "Exact reviewed release commit SHA"
+        required: true
+        type: string
 permissions:
   contents: read
 # PR updates may cancel older attempts for the same PR; integration pushes must
@@ -19,9 +55,8 @@ concurrency:
 jobs:
   simulator-compile:
     runs-on: macos-15
-    # Allow the cold real UI-test runner to compile before genuine light/dark XCTests.
-    # Both themes still fail closed under their own bounded watchdogs.
-    timeout-minutes: 75
+    # Routine native compilation only; full Passport UI acceptance is separate.
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: apps/mobile
@@ -35,6 +70,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify manually requested release SHA
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -73,20 +113,6 @@ jobs:
             tail -n 160 /tmp/hoopcheck-ios-compile.log
             exit 1
           fi
-      # Compliance and intermediate master-QA PRs retain native compilation.
-      # Passport-specific changes run passport-ios-runtime.yml. The full master
-      # acceptance PR into Build 17 still runs both themes at its exact head.
-      - name: Run real Passport PDF and share-sheet simulator tests (no EAS)
-        if: github.event_name != 'pull_request' || (github.base_ref != 'integration/appstore-compliance-candidate' && github.base_ref != 'qa/hoopcheck-master-acceptance')
-        run: bash scripts/ios-passport-smoke/run.sh
-      - name: Upload simulator runtime evidence
-        if: always() && (github.event_name != 'pull_request' || (github.base_ref != 'integration/appstore-compliance-candidate' && github.base_ref != 'qa/hoopcheck-master-acceptance'))
-        uses: actions/upload-artifact@v4
-        with:
-          name: passport-ios-simulator-evidence
-          path: /tmp/hoopcheck-passport-simulator
-          if-no-files-found: warn
-          retention-days: 7
       - name: Upload compile diagnostics
         if: always()
         uses: actions/upload-artifact@v4

@@ -1,10 +1,15 @@
 name: Passport iOS Runtime Verification
-# Separate release-acceptance evidence; not an unrelated compliance merge gate.
-# The existing native workflow retains its runtime tests on other branches.
+# Separate runtime acceptance. Run on related feature PRs and explicitly on the frozen release SHA.
+# The long-lived integration PR has cumulative changes; its full runtime gate is manual, not repeated on every update.
 on:
   workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: "Exact reviewed release commit SHA"
+        required: true
+        type: string
   pull_request:
-    branches: ["integration/appstore-compliance-candidate", "qa/hoopcheck-master-acceptance"]
+    branches: ["main", "integration/build17-development", "integration/appstore-compliance-candidate", "qa/hoopcheck-master-acceptance"]
     paths:
       - "apps/mobile/components/PlayerPassport.tsx"
       - "apps/mobile/src/native/passportSharing.ts"
@@ -17,6 +22,11 @@ on:
       - "apps/mobile/package.json"
       - "apps/mobile/plugins/**"
       - "apps/mobile/app.config.*"
+      - "apps/mobile/app.json"
+      - "apps/mobile/modules/**"
+      - "apps/mobile/ios/**"
+      - "apps/mobile/metro.config.*"
+      - "apps/mobile/babel.config.*"
 permissions:
   contents: read
 concurrency:
@@ -24,6 +34,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   passport-runtime:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.ref != 'integration/build17-development'
     runs-on: macos-15
     # Allow the cold real UI-test runner to compile before genuine light/dark XCTests.
     # Both themes still fail closed under their own bounded watchdogs.
@@ -41,6 +52,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify manually requested release SHA
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
