@@ -161,16 +161,19 @@ export async function GET(req:Request){
   const status=session.status||"requires_input";
   const verified=status==="verified";
 
-  const {error:profileError}=await admin.from("profiles").update({
+  const {data:updatedProfile,error:profileError}=await admin.from("profiles").update({
     identity_verification_status:verified?"verified":status,
     ...(verified && profile.account_type==="player" ? {player_verified:true,player_verified_at:new Date().toISOString()} : {}),
     ...(verified && profile.account_type==="coach" ? {coach_verified:true,coach_verified_at:new Date().toISOString()} : {})
-  }).eq("id",user.id);
+  }).eq("id",user.id).eq("account_type",profile.account_type)
+    .eq("stripe_identity_verification_session_id",session.id).select("id").maybeSingle();
 
   if(profileError){
     console.error("Identity status profile update failed:",profileError);
     return NextResponse.json({error:"Verification completed but HoopCheck could not update your player badge."},{status:500});
   }
+
+  if(!updatedProfile)return NextResponse.json({error:"Verification session changed. Please check again."},{status:409,headers:{"Cache-Control":"no-store"}});
 
   const {error:sessionUpdateError}=await admin.from("identity_verification_sessions").update({
     status,

@@ -52,3 +52,8 @@ test("late status replies cannot be accepted after cancellation", async () => {
   const ctrl=new AbortController();
   await assert.rejects(checkVerificationStatus("fixture",ctrl.signal,async()=>{ctrl.abort();return new Response(JSON.stringify({status:"verified",verified:true}));}));
 });
+
+test("identity status rejects a replaced access token even for the same account", () => {
+  const screen = readFileSync(new URL("../app/account/verification.tsx", import.meta.url), "utf8");
+  assert.match(screen, /after\.data\.session\.access_token !== data\.session\.access_token/);
+});

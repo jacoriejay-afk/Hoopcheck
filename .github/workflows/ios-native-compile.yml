@@ -4,6 +4,7 @@ on:
     branches:
       - "integration/build9-backend-completion-20261121"
       - "integration/build16-launch-candidate"
+      - "integration/build17-development"
     paths:
       - "apps/mobile/ios/**"
       - "apps/mobile/android/**"
@@ -54,6 +55,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   simulator-compile:
+    # Integration pushes use incremental paths; its cumulative PR is not a second compile.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.ref != 'integration/build17-development'
     runs-on: macos-15
     # Routine native compilation only; full Passport UI acceptance is separate.
     timeout-minutes: 60
