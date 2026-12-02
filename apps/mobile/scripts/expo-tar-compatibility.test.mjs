@@ -1,32 +1,39 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createRequire } from 'node:module';
-import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
-import { createReadStream } from 'node:fs';
+import { mkdtemp, mkdir, writeFile, readFile, rm, access } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { pipeline } from 'node:stream/promises';
-import { PassThrough } from 'node:stream';
+import { dirname, join } from 'node:path';
+import { createHash } from 'node:crypto';
 const require = createRequire(import.meta.url);
 const expoRequire = createRequire(require.resolve('expo/package.json'));
-const cliRequire = createRequire(expoRequire.resolve('@expo/cli/package.json'));
-test('Expo CLI resolves held tar 7.x and supports its streaming and file extraction contracts', async () => {
+const cliPackage = expoRequire.resolve('@expo/cli/package.json');
+const cliRequire = createRequire(cliPackage);
+test('Expo CLI uses pinned tar 8 and the installed adapter preserves actual template extraction', { timeout: 15000 }, async () => {
+  assert.equal(cliRequire('tar/package.json').version, '8.0.4');
+  assert.equal(cliRequire('./package.json').version, '54.0.28');
   const tar = cliRequire('tar');
-  assert.equal(cliRequire('tar/package.json').version, '7.5.21');
-  const root = await mkdtemp(join(tmpdir(), 'hoopcheck-tar-'));
+  const { extractLocalNpmTarballAsync } = cliRequire(join(dirname(cliPackage), 'build/src/utils/npm.js'));
+  const root = await mkdtemp(join(tmpdir(), 'hoopcheck-tar8-'));
   try {
-    const source = join(root, 'source'), streaming = join(root, 'streaming'), file = join(root, 'file');
-    await Promise.all([source, streaming, file].map(path => mkdir(path)));
-    await mkdir(join(source, 'package'));
-    await writeFile(join(source, 'package', 'fixture.txt'), 'HoopCheck synthetic extraction fixture');
+    const source = join(root, 'source'), target = join(root, 'target'), fallback = join(root, 'fallback');
+    await Promise.all([source, target, fallback].map(path => mkdir(path)));
+    await mkdir(join(source, 'package', 'HelloWorld'), { recursive: true });
+    await writeFile(join(source, 'package', 'HelloWorld', 'gitignore'), 'fixture ignore');
+    await writeFile(join(source, 'package', 'keep.txt'), 'fixture keep');
+    await writeFile(join(source, 'package', 'excluded.txt'), 'fixture excluded');
     const archive = join(root, 'fixture.tgz');
-    await tar.create({ cwd: source, gzip: true, file: archive }, ['package']);
-    // Equivalent to Expo SDK 54 utils/npm.ts streaming extraction.
-    await pipeline(createReadStream(archive), new PassThrough(), tar.extract({ cwd: streaming, strip: 1 }, []));
-    // Equivalent to Expo SDK 54 utils/tar.ts file fallback.
-    await tar.extract({ cwd: file, file: archive, strip: 1 });
-    for (const dir of [streaming, file]) {
-      assert.equal(await readFile(join(dir, 'fixture.txt'), 'utf8'), 'HoopCheck synthetic extraction fixture');
-    }
+    await tar.create({ cwd: source, file: archive, gzip: true }, ['package']);
+    const expected = createHash('sha256').update(await readFile(archive)).digest('hex');
+    const hash = await extractLocalNpmTarballAsync(archive, {
+      name: 'HoopCheckFixture', cwd: target, strip: 1, checksumAlgorithm: 'sha256',
+      filter: path => !path.endsWith('excluded.txt'),
+    });
+    assert.equal(hash, expected);
+    assert.equal(await readFile(join(target, 'HoopCheckFixture', '.gitignore'), 'utf8'), 'fixture ignore');
+    assert.equal(await readFile(join(target, 'keep.txt'), 'utf8'), 'fixture keep');
+    await assert.rejects(access(join(target, 'excluded.txt')), { code: 'ENOENT' });
+    await tar.extract({ cwd: fallback, file: archive, strip: 1 });
+    assert.equal(await readFile(join(fallback, 'HelloWorld', 'gitignore'), 'utf8'), 'fixture ignore');
   } finally { await rm(root, { recursive: true, force: true }); }
 });
