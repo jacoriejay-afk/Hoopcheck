@@ -1,0 +1,31 @@
+name: Build19 billing prerequisite fixture
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/build19-billing-prerequisite-fixture.yml"
+      - "supabase/tests/build19_billing_prerequisites_fixture.sql"
+permissions:
+  contents: read
+jobs:
+  offline-pg17:
+    if: github.event.pull_request.head.ref == 'qa/build19-billing-prerequisite-rehearsal' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Run disposable synthetic prerequisite and rollback fixture
+        run: |
+          set -euo pipefail
+          docker pull postgres:17.12
+          docker image inspect --format '{{json .RepoDigests}}' postgres:17.12
+          container=$(docker run -d --network none -e POSTGRES_HOST_AUTH_METHOD=trust -v "$GITHUB_WORKSPACE:/work:ro" postgres:17.12)
+          trap 'docker rm -f "$container" >/dev/null' EXIT
+          for i in $(seq 1 60); do
+            if docker exec "$container" pg_isready -U postgres >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          docker exec "$container" createdb -U postgres hoopcheck_billing_fixture
+          docker exec -w /work "$container" psql -X -U postgres -d hoopcheck_billing_fixture -v ON_ERROR_STOP=1 -f supabase/tests/build19_billing_prerequisites_fixture.sql
