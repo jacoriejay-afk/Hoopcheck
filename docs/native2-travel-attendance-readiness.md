@@ -6,3 +6,7 @@ Five targeted fixture tests authored, not yet executed. Actual baseline acceptan
 ## Held Arena manual check-in candidate
 
 The existing Live Games attendance panel now offers explicit status refresh, confirmed venue lookup, consent and pending check-in request under the existing default-off flag and an independent native submission flag. The user must have no recorded check-in; stale token or game changes invalidate consent, and ambiguous submissions require a fresh status read before retrying. No location permission or coordinates, automatic attendance verification, chat unlock, rewards or membership changes. The service-only game-venue mapping remains empty/unverified until approved source data is populated. Actual schema/RLS and device acceptance remain mandatory.
+
+## Held independent attendance attestation
+
+The reviewer-only candidate consumes a separately imported venue attestation bound to the user, game, venue, issuer and observed time. Review requires a fresh admin session, a pending consented check-in and a matching enabled issuer and venue; replay is blocked by the unique evidence decision. Rejection requires no attestation. No attestation import, provider, reviewer screen, live venue data or real-world proof is supplied. No automatic approval, GPS collection, rewards or chat access changes. Actual-schema concurrency, access and erasure rehearsals and an approved independent evidence import are mandatory before enabling.
