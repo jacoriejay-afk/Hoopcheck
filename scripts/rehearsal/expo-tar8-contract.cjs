@@ -41,19 +41,18 @@ async function main() {
     return sink;
   }
   const load = Module._load;
-  let npm;
+  const root = await mkdtemp(join(tmpdir(), 'hoopcheck-tar8-contract-'));
   try {
+    // Expo's transpiled require('tar') is lazy: keep the narrowly scoped hook
+    // until the real consumer has completed extraction, not just import.
     Module._load = function(request, parent, isMain) {
       if (request === 'tar' && parent?.filename === consumer) {
         return { ...tar, extract: bridgeExtract };
       }
       return load.call(this, request, parent, isMain);
     };
-    npm = cliRequire(consumer);
-  } finally { Module._load = load; }
-  assert.equal(typeof npm.extractLocalNpmTarballAsync, 'function');
-  const root = await mkdtemp(join(tmpdir(), 'hoopcheck-tar8-contract-'));
-  try {
+    const npm = cliRequire(consumer);
+    assert.equal(typeof npm.extractLocalNpmTarballAsync, 'function');
     const source = join(root, 'source'), target = join(root, 'target'), fallback = join(root, 'fallback');
     await Promise.all([source, target, fallback].map(path => mkdir(path)));
     await mkdir(join(source, 'package', 'HelloWorld'), { recursive: true });
@@ -75,6 +74,9 @@ async function main() {
     await tar.extract({ cwd: fallback, file: archive, strip: 1, preservePaths: false });
     assert.equal(await readFile(join(fallback, 'HelloWorld', 'gitignore'), 'utf8'), 'fixture ignore');
     console.log('PASS actual Expo CLI stream, checksum, strip, name rewrite, filter, and tar8 file extraction');
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally {
+    Module._load = load;
+    await rm(root, { recursive: true, force: true });
+  }
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });
