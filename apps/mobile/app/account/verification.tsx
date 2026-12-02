@@ -52,7 +52,7 @@ function VerificationContent({ owner, role }: { owner: string; role: string }) {
       if (error || data.session?.user.id !== owner || scope.current !== current || controller.signal.aborted) throw Error("Session changed");
       const result = await checkVerificationStatus(data.session.access_token, controller.signal);
       const after = await readWithDeadline(() => supabase.auth.getSession());
-      if (after.error || after.data.session?.user.id !== owner || scope.current !== current || controller.signal.aborted) throw Error("Session changed");
+      if (after.error || after.data.session?.user.id !== owner || after.data.session.access_token !== data.session.access_token || scope.current !== current || controller.signal.aborted) throw Error("Session changed");
       setStatus(result);
     } catch {
       if (scope.current === current) setMessage("Unable to confirm identity verification status. Try again or use the verification website.");
