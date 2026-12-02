@@ -1,6 +1,7 @@
 "use client";
 
 import EvidenceDownload from "../../../components/EvidenceDownload";
+import VerificationVideoReview from "../../../components/VerificationVideoReview";
 import { safeExternalEvidenceUrl } from "../../../lib/security/evidence-download";
 import HoopLoading from "../../../components/HoopLoading";
 import { useEffect, useState } from "react";
@@ -66,6 +67,7 @@ export default function VerificationAdminPage(){
     {row.note&&<p>{row.note}</p>}
     {row.evidence_url && (safeExternalEvidenceUrl(row.evidence_url) ? <p><a href={safeExternalEvidenceUrl(row.evidence_url)!} target="_blank" rel="noopener noreferrer" className="btn">Open external proof link</a> <small>Untrusted external site</small></p> : <p>Unsafe proof link blocked.</p>)}
     {row.document_path && <p><EvidenceDownload bucket="player-verification-documents" path={row.document_path} /></p>}
+    {process.env.NEXT_PUBLIC_NATIVE2_VERIFICATION_VIDEO_REVIEW_ENABLED === "true" && row.status === "pending" && <p><VerificationVideoReview key={row.id} requestId={row.id}/></p>}
     <p className="muted">{new Date(row.created_at).toLocaleString()}</p>
     {row.status==="pending"&&<div style={{display:"flex",gap:12}}><button className="btn" disabled={saving===row.id} onClick={()=>moderate(row,"approved")}>{saving===row.id?"Saving...":"Approve"}</button><button className="btn dark" disabled={saving===row.id} onClick={()=>moderate(row,"rejected")}>Reject</button></div>}
    </article>)}
