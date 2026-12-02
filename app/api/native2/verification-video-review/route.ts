@@ -16,6 +16,7 @@ export async function POST(request: Request) {
  if (process.env.NATIVE2_VERIFICATION_VIDEO_REVIEW_ENABLED !== "true") return fail(404);
  const token = /^Bearer ([^\s]{1,8192})$/i.exec(request.headers.get("authorization") ?? "")?.[1];
  if (!token) return fail(401);
+ const verifiedBearer: string = token;
  const url = process.env.NEXT_PUBLIC_SUPABASE_URL, publicKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, service = process.env.SUPABASE_SERVICE_ROLE_KEY;
  if (!url || !publicKey || !service) return fail(503);
  try {
@@ -33,7 +34,7 @@ export async function POST(request: Request) {
   if (authError || !identity.user) return fail(401);
   const reviewer = identity.user;
   async function allowed() {
-   if (!await native2MediaSessionAllowed(scoped, token, reviewer)) return false;
+   if (!await native2MediaSessionAllowed(scoped, verifiedBearer, reviewer)) return false;
    const role = await scoped.from("admin_roles").select("role").eq("user_id", reviewer.id).maybeSingle();
    return !role.error && typeof role.data?.role === "string" && role.data.role.trim().toLowerCase() === "admin";
   }
