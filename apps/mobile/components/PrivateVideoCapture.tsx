@@ -57,6 +57,7 @@ function CaptureContent({owner,purpose}:{owner:string;purpose:PrivateCapturePurp
   const alive=()=>current(epoch)&&!controller.signal.aborted;
   try{
    const video=prepareCameraVideo(local);
+   if(video.type!=="video/mp4"&&video.type!=="video/quicktime")throw Error("Unsupported verification video format");
    const initial=await readWithDeadline(()=>supabase.auth.getSession());
    const token=initial.data.session?.access_token;
    if(initial.error||initial.data.session?.user.id!==owner||!token||!alive())throw Error("Session changed");
