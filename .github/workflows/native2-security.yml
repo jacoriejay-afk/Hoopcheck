@@ -6,6 +6,9 @@ on:
       - 'apps/mobile/package.json'
       - 'lib/native2/**'
       - 'app/api/native2/**'
+      - 'supabase/candidates/native2_manual_travel_reconciliation_review_only.sql'
+      - 'supabase/tests/native2_manual_travel_*schema.sql'
+      - 'supabase/tests/native2_manual_travel_synthetic.sql'
       - '.github/workflows/native2-security.yml'
   push:
     branches:
@@ -30,3 +33,15 @@ jobs:
       - run: npm ci --ignore-scripts
       - name: Test NATIVE-2 access and feature gates
         run: node --test apps/mobile/src/lib/native2/*.test.mjs lib/native2/*.test.mjs
+      - name: Rehearse manual travel schema on disposable PG17 (synthetic only)
+        run: |
+          set -euo pipefail
+          docker pull postgres:17.12
+          container=$(docker run -d --network none -e POSTGRES_HOST_AUTH_METHOD=trust -v "$GITHUB_WORKSPACE:/work:ro" postgres:17.12)
+          trap 'docker rm -f "$container" >/dev/null' EXIT
+          for i in $(seq 1 60); do
+            if docker exec "$container" pg_isready -U postgres >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          docker exec "$container" createdb -U postgres hoopcheck_travel_fixture
+          docker exec -w /work "$container" psql -X -U postgres -d hoopcheck_travel_fixture -v ON_ERROR_STOP=1 -f supabase/tests/native2_manual_travel_synthetic.sql

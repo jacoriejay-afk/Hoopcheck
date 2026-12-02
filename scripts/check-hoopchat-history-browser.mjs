@@ -109,7 +109,19 @@ try {
   const retry = history.getByRole("button", { name: "Retry history" });
   await retry.waitFor({ state: "visible" });
   assert.ok(scopedReads.some(read => read.id === `eq.${thread}` && read.status === 503), "Retry must follow an observed scoped failure");
-  historyUnavailable = false;
+  // Keep the outage active during scrolling and actionability checks. Release
+  // it only when the real pointer reaches the retry button, not during focus
+  // or background refresh. No forced or synthetic click is used.
+  await retry.evaluate(button => button.scrollIntoView({block:"center",inline:"nearest",behavior:"instant"}));
+  await retry.click({trial:true});
+  await page.exposeFunction("recoverFixtureHistory", () => { historyUnavailable = false; });
+  await page.evaluate(() => {
+    document.addEventListener("pointerdown", event => {
+      if (event.target instanceof Element && event.target.closest("button")?.textContent?.trim() === "Retry history") {
+        void window.recoverFixtureHistory();
+      }
+    }, {capture:true,once:true});
+  });
   await retry.click();
   await loadOlder.click();
   await history.getByText("Fixture message 51", { exact: true }).waitFor();
