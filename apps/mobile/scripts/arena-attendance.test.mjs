@@ -22,3 +22,16 @@ test("disabled feature never reads attendance, changes chat, or writes records",
  assert.match(ui,/NATIVE2_ENABLED\.arenaCheckIn&&active/);
  assert.match(gameScreen,/const chatEnabled = active && account\.features\.canUseLiveGameChat && !offline/);
 });
+
+test("Arena submission is explicit, scoped and never grants chat access",()=>{
+ const ui=read("../components/ArenaAttendance.tsx"),client=read("../src/native/arenaCheckIn.ts");
+ assert.match(ui,/const canSubmit=allowed&&nativeArenaSubmissionEnabled/);
+ assert.match(ui,/value.status!=="none"\|\|value.uncertain/);
+ assert.match(ui,/token!==venueToken.current/);
+ assert.match(ui,/await submitArenaCheckIn\(value.venue,value.consent,token,controller.signal\)/);
+ assert.match(ui,/await sameSession\(\);\s+venueToken.current=null;setState/);
+ assert.match(ui,/disabled=\{busy\|\|!value.consent\}/);
+ assert.match(ui,/No GPS or background location is collected/);
+ assert.match(client,/consent!==true/);
+ assert.doesNotMatch(ui,/\.insert\(|\.update\(|\.upsert\(|\.rpc\(|expo-location/);
+});
