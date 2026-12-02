@@ -1,0 +1,52 @@
+name: Expo tar8 isolated compatibility rehearsal
+on:
+  pull_request:
+    paths:
+      - 'scripts/rehearsal/expo-tar8-contract.cjs'
+      - '.github/workflows/expo-tar8-compatibility-rehearsal.yml'
+permissions:
+  contents: read
+concurrency:
+  group: expo-tar8-rehearsal-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  compatibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Resolve exact experimental version in disposable runner only
+        working-directory: apps/mobile
+        run: |
+          npm pkg set overrides.tar=8.0.4
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm ci --no-audit --no-fund
+      - name: Verify full and production audits without exemptions
+        working-directory: apps/mobile
+        shell: bash
+        run: |
+          full=0
+          production=0
+          npm audit --json > /tmp/tar8-full-audit.json || full=$?
+          npm audit --omit=dev --json > /tmp/tar8-production-audit.json || production=$?
+          node -e 'for (const p of ["/tmp/tar8-full-audit.json","/tmp/tar8-production-audit.json"]) { const a=require(p); console.log(p,JSON.stringify({metadata:a.metadata,vulnerabilities:a.vulnerabilities,error:a.error})); if (!a.metadata || a.error) process.exitCode=1; }'
+          test "$full" -eq 0
+          test "$production" -eq 0
+      - name: Exercise installed Expo CLI extraction semantics
+        run: node scripts/rehearsal/expo-tar8-contract.cjs
+      - name: Preserve experimental lockfile and audits
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: expo-tar8-review-only-evidence
+          path: |
+            apps/mobile/package.json
+            apps/mobile/package-lock.json
+            /tmp/tar8-full-audit.json
+            /tmp/tar8-production-audit.json
+          retention-days: 3
