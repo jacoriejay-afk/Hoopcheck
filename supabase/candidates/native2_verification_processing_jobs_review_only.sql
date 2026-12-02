@@ -27,10 +27,12 @@ BEGIN
  AND EXISTS(SELECT 1 FROM storage.objects o WHERE o.bucket_id='native2-verification-staging' AND o.name=s.object_path
    AND o.metadata->>'size'=s.declared_size::text AND o.metadata->>'mimetype'=s.content_type)
  AND public.native2_verification_processing_allowed(s.id)
- ORDER BY s.created_at,s.id LIMIT 1 FOR UPDATE OF s SKIP LOCKED;
+ ORDER BY s.created_at,s.id LIMIT 1;
  IF NOT FOUND THEN RETURN NULL; END IF;
+ -- The reservation is intentionally read-only to this worker. Unique job
+ -- insertion is the atomic claim; a racing worker loses and returns idle.
  INSERT INTO public.native2_verification_processing_jobs(reservation_id,claim_id,state) VALUES(v_id,p_claim,'processing')
- ON CONFLICT(reservation_id) DO NOTHING;
+ ON CONFLICT DO NOTHING;
  IF NOT FOUND THEN RETURN NULL; END IF;
  RETURN v_id;
 END $f$;
