@@ -3,7 +3,11 @@ on:
   push:
     branches:
       - "integration/build17-development"
+    paths:
+      - "apps/mobile/native-candidates/share-extension/**"
+      - ".github/workflows/build17-native-share-candidate.yml"
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
     paths:
       - "apps/mobile/native-candidates/share-extension/**"
       - ".github/workflows/build17-native-share-candidate.yml"
@@ -11,6 +15,7 @@ permissions:
   contents: read
 jobs:
   source-verification:
+    if: github.event_name == 'push' || (github.event.pull_request.head.ref != 'integration/build17-development' && github.event.action != 'labeled') || (github.event.pull_request.head.ref == 'integration/build17-development' && github.event.pull_request.head.repo.full_name == github.repository && (github.event.action == 'ready_for_review' || (github.event.action == 'labeled' && github.event.label.name == 'release-native-acceptance')))
     runs-on: macos-15
     timeout-minutes: 10
     defaults:
