@@ -1,0 +1,11 @@
+{
+  "scope": "Held tar8 SDK54 compatibility candidate; no audit exemptions",
+  "reviewRun": 46798371334,
+  "artifactId": 15564863531,
+  "registryLockSHA256": "73f3c33bb9a4c3562c5856e97897080746e4cf9f31a882745918a024db69c188",
+  "before": "2d2e70e60b45b7a6f5e5ca8b950a7daa40ca2004632bedf77f1f78323d84ebc7",
+  "after": "4444d132afed46a07940d945c3a540e2f1e1c5549aa1e72ca3bd121e0d8afccf",
+  "evidence": "Downloaded ZIP; three recorded artifact checksums verified. Reconstructed exact dependency delta (four orphaned packages and tar metadata). Mandatory installed provenance, audits, native/browser and unsigned iOS acceptance remain required.",
+  "node": "22+",
+  "pending": "Actual release and signed-device acceptance."
+}
