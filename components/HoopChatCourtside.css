@@ -190,3 +190,9 @@
 
 .hc-courtside-quote{align-self:flex-start;min-height:44px;padding:4px 8px;border:0;background:transparent;color:inherit;text-decoration:underline;font-size:12px;cursor:pointer}
 .hc-courtside-quote:disabled{opacity:.5;cursor:default}
+
+/* Keep message controls clear of the floating mobile navigation when brought
+   into view by focus, touch automation or scrollIntoView. */
+@media(max-width:700px){
+ .hc-courtside-history :is(button,a),.hc-courtside-stage :is(button,textarea){scroll-margin-block:112px}
+}
