@@ -3,7 +3,7 @@
 html:is(.theme-light,.theme-dark) body main.hc-courtside-remodel .hc-ia-welcome,
 html:is(.theme-light,.theme-dark) body main.hc-courtside-remodel .hc-d3-hero {
   position:relative;isolation:isolate;overflow:hidden;
-  background:linear-gradient(135deg,#111d32 0%,#233349 65%,#34251d 100%)!important;
+  background:#111d32 linear-gradient(135deg,#111d32 0%,#233349 65%,#34251d 100%)!important;
   border:1px solid #586474!important;border-radius:28px!important;
   color:#fff!important;box-shadow:none!important;
 }
@@ -39,7 +39,7 @@ html:is(.theme-light,.theme-dark) body main.hc-courtside-remodel .hc-home-catego
 .hc-remodel-community-grid > a > svg:last-child {position:absolute;right:12px;top:12px;}
 .hc-remodel-community-grid strong {font-size:15px;overflow-wrap:anywhere;}
 .hc-remodel-community-grid small {font-size:12px;line-height:1.4;color:var(--hc-foreground-muted);}
-html:is(.theme-light,.theme-dark) body main.hc-courtside-dashboard .hc-home3-greeting {position:relative;isolation:isolate;overflow:hidden;padding:24px!important;border-radius:26px!important;border-inline-start:5px solid var(--hc-orange,#ff5a1f)!important;background:linear-gradient(135deg,var(--hc-surface-raised),var(--hc-surface-soft,var(--hc-surface-raised)))!important;min-height:170px;}
+html:is(.theme-light,.theme-dark) body main.hc-courtside-dashboard .hc-home3-greeting {position:relative;isolation:isolate;overflow:hidden;padding:24px!important;border-radius:26px!important;border-inline-start:5px solid var(--hc-orange,#ff5a1f)!important;background:var(--hc-surface-raised) linear-gradient(135deg,var(--hc-surface-raised),var(--hc-surface-soft,var(--hc-surface-raised)))!important;min-height:170px;}
 .hc-dashboard-court-art {position:absolute;right:0;top:0;width:min(55%,290px);z-index:-1;pointer-events:none;opacity:.14;color:var(--hc-accent-text,var(--hc-foreground));}
 .hc-courtside-dashboard .hc-home3-greeting-line h1 {font-size:clamp(27px,5vw,42px)!important;max-width:18ch;}
 .hc-dashboard-explore {display:grid;gap:8px;min-width:0;}
@@ -89,7 +89,7 @@ html:is(.theme-light,.theme-dark) body main.hc-feed-page .hc-feed-stream .hc-fee
 /* Branded feature headers share a deliberate navy/orange treatment. */
 html:is(.theme-light,.theme-dark) body :is(.hc-remodel-chat-banner,.hc-remodel-groups-banner,.hc-remodel-reels-banner,.hc-remodel-game-banner) {
   padding:clamp(16px,3vw,24px)!important;border:1px solid #586474!important;border-radius:24px!important;
-  background:linear-gradient(135deg,#111d32,#233349 70%,#34251d)!important;color:#fff!important;
+  background:#111d32 linear-gradient(135deg,#111d32,#233349 70%,#34251d)!important;color:#fff!important;
   display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;min-width:0;
 }
 html:is(.theme-light,.theme-dark) body :is(.hc-remodel-chat-banner,.hc-remodel-groups-banner,.hc-remodel-reels-banner,.hc-remodel-game-banner) :is(h1,h2,.hc-owner-community-title) {color:#fff!important;font-size:clamp(26px,5vw,36px)!important;line-height:1.12!important;margin:4px 0!important;}
@@ -137,7 +137,7 @@ html:is(.theme-light,.theme-dark) body main.hc-live-hub-page .hc-live-hub-card {
 /* Discovery, professional identity, account and membership — Courtside visual system. */
 html:is(.theme-light,.theme-dark) body :is(.hc-remodel-directory-banner,.hc-remodel-search-banner) {
  position:relative;isolation:isolate;overflow:hidden;min-width:0;padding:clamp(20px,4vw,32px)!important;
- border-radius:24px!important;border:1px solid #586474!important;background:linear-gradient(135deg,#111d32,#233349 70%,#34251d)!important;color:#fff!important;
+ border-radius:24px!important;border:1px solid #586474!important;background:#111d32 linear-gradient(135deg,#111d32,#233349 70%,#34251d)!important;color:#fff!important;
 }
 html:is(.theme-light,.theme-dark) body :is(.hc-remodel-directory-banner,.hc-remodel-search-banner) h1 {color:#fff!important;font-size:clamp(27px,5vw,43px)!important;line-height:1.12!important;max-width:18ch;}
 html:is(.theme-light,.theme-dark) body :is(.hc-remodel-directory-banner,.hc-remodel-search-banner) p {color:#e1e7ef!important;}
@@ -172,7 +172,7 @@ html:is(.theme-light,.theme-dark) body main.hc-account-page .hc-account-minimal-
 html:is(.theme-light,.theme-dark) body main.hc-account-page .hc-account-simple-nav {display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px!important;margin-block:12px!important;}
 html:is(.theme-light,.theme-dark) body main.hc-account-page .hc-account-simple-nav :is(a,button) {display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:76px!important;padding:8px 4px!important;border:1px solid var(--hc-border)!important;border-radius:16px!important;background:var(--hc-surface-raised)!important;color:var(--hc-foreground)!important;text-align:center;font-size:12px!important;overflow-wrap:anywhere;}
 .hc-account-simple-nav svg {color:var(--hc-accent-text,var(--hc-foreground));}
-html:is(.theme-light,.theme-dark) body main.hc-membership-page .membership-hero {position:relative;isolation:isolate;overflow:hidden;padding:clamp(22px,4vw,38px)!important;border:1px solid #586474!important;border-radius:26px!important;background:linear-gradient(135deg,#111d32,#233349 70%,#34251d)!important;color:#fff!important;}
+html:is(.theme-light,.theme-dark) body main.hc-membership-page .membership-hero {position:relative;isolation:isolate;overflow:hidden;padding:clamp(22px,4vw,38px)!important;border:1px solid #586474!important;border-radius:26px!important;background:#111d32 linear-gradient(135deg,#111d32,#233349 70%,#34251d)!important;color:#fff!important;}
 html:is(.theme-light,.theme-dark) body main.hc-membership-page .membership-hero :is(h1,p,a) {color:#fff!important;}
 html:is(.theme-light,.theme-dark) body main.hc-membership-page .membership-hero .eyebrow {color:#ffbd91!important;}
 .hc-remodel-membership-mark {display:grid;place-items:center;width:76px;height:76px;margin-bottom:14px;border-radius:20px;color:#ffbd91;background:#29394f;border:1px solid #718096;}
@@ -184,3 +184,8 @@ html:is(.theme-light,.theme-dark) body main.hc-membership-page .hc-billing-optio
 @media(min-width:1024px) { html:is(.theme-light,.theme-dark) body main.hc-global-search-page .hc-search-browse > div {grid-template-columns:repeat(3,minmax(0,1fr));} }
 @media(max-width:380px) { html:is(.theme-light,.theme-dark) body main.hc-account-page .hc-account-simple-nav {grid-template-columns:repeat(2,minmax(0,1fr));} }
 @media(forced-colors:active) { html:is(.theme-light,.theme-dark) body :is(.hc-remodel-directory-banner,.hc-remodel-search-banner,main.hc-membership-page .membership-hero) {background:Canvas!important;color:CanvasText!important;} html:is(.theme-light,.theme-dark) body :is(.hc-remodel-directory-banner,.hc-remodel-search-banner,main.hc-membership-page .membership-hero) :is(h1,p,a,.eyebrow) {color:CanvasText!important;} }
+
+/* Explicit surface/foreground pairing: fallback colors survive gradient-disabled rendering. */
+html.theme-light body main.hc-live-hub-page .hc-remodel-game-banner a.hc-remodel-banner-link,
+html.theme-dark body main.hc-live-hub-page .hc-remodel-game-banner a.hc-remodel-banner-link {color:#fff!important;-webkit-text-fill-color:#fff!important;background:#29394f!important;}
+@media(forced-colors:active) { html:is(.theme-light,.theme-dark) body main.hc-live-hub-page .hc-remodel-game-banner a.hc-remodel-banner-link {color:LinkText!important;-webkit-text-fill-color:LinkText!important;background:Canvas!important;} }
