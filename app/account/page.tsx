@@ -1,4 +1,5 @@
 "use client";
+import FoundingMemberBadge from "../../components/FoundingMemberBadge";
 
 import { useEffect, useState } from "react";
 import { isAuthSessionMissingError } from "@supabase/supabase-js";
@@ -7,6 +8,8 @@ import Link from "next/link";
 import HoopLoading from "../../components/HoopLoading";
 import { supabase } from "../../lib/supabase";
 import { readOwnProfile } from "../../lib/read-own-profile";
+import { readOwnReviews } from "../../lib/own-review-reads";
+import { getEffectiveMembership } from "../../lib/billing/client-membership";
 import ThemeToast from "../../components/ThemeToast";
 import Surface from "../../components/Surface";
 import { profileCover } from "../../components/SocialProfileHeader";
@@ -16,6 +19,7 @@ import RoleQuickLinks from "../../components/RoleQuickLinks";
 import "../../components/role-quick-links.css";
 import { GroupCard, Row } from "../../components/LayoutSystem";
 import { useTheme } from "../../components/ThemeProvider";
+import { normalizeThemePreference, usesDarkPalette } from "../../lib/theme-preference";
 import { useLanguage, type Language } from "../../components/LanguageProvider";
 import { calculateProfileCompletion } from "../../lib/profile-completion";
 import PlayerProfileCompletionCard from "../../components/PlayerProfileCompletionCard";
@@ -86,10 +90,12 @@ function SettingsToggle({icon,label,checked,onChange}:{icon:string;label:string;
 }
 
 export default function AccountPage() {
-  const { setTheme: setGlobalTheme } = useTheme();
+  const { theme: themePreference, setTheme: setGlobalTheme } = useTheme();
+  const darkAppearance = usesDarkPalette(themePreference, typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches);
   const { t, setLanguage: applyLanguage } = useLanguage();
   const [email, setEmail] = useState("");
   const [cover, setCover] = useState(profileCover(null));
+  const [membershipError, setMembershipError] = useState("");
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   useEffect(() => {
     const reveal = () => {
@@ -129,11 +135,9 @@ export default function AccountPage() {
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [avatarUrl, setAvatarUrl] = useState("");
   const [avatarStatus, setAvatarStatus] = useState<"pending"|"approved"|"rejected">("approved");
-  const [deletingAccount, setDeletingAccount] = useState(false);
   const [cropFile, setCropFile] = useState<File | null>(null);
   const [cropPreview, setCropPreview] = useState("");
   const [cropZoom, setCropZoom] = useState(1);
-  const [themePreference, setThemePreference] = useState<"system"|"light"|"dark">("system");
   const [preferredLanguage, setPreferredLanguage] = useState("en");
   const [notificationPreferences, setNotificationPreferences] = useState({game_chat_alerts:true,new_follower:true,team_reviews:true,hoopfeed_activity:true});
   const [settingsVisibility, setSettingsVisibility] = useState<"public"|"players_only">("public");
@@ -141,8 +145,6 @@ export default function AccountPage() {
   const [passwordModal, setPasswordModal] = useState(false);
   const [newPassword, setNewPassword] = useState("");
   const [passwordMessage, setPasswordMessage] = useState("");
-  const [deleteModal, setDeleteModal] = useState(false);
-  const [deleteConfirmation, setDeleteConfirmation] = useState("");
   const [adminRole, setAdminRole] = useState<"admin"|"moderator"|null>(null);
   // Saved career stops navigate here without changing team-review eligibility.
   useEffect(() => {
@@ -171,9 +173,9 @@ export default function AccountPage() {
       setCover(profileCover(user.user_metadata?.hoopcheck_profile_cover));
       setEmailConfirmed(Boolean(user.email_confirmed_at));
       setUserId(user.id);
-      const [{ data: profileData, error: profileError }, { data: subscriptionData }, { data: adminRoleData }] = await Promise.all([
+      const [{ data: profileData, error: profileError }, { data: subscriptionData, error: subscriptionError }, { data: adminRoleData }] = await Promise.all([
         readOwnProfile<Profile>(user.id, "account_type,basketball_type,display_name,username,first_name,last_name,professional_experience,bio,position,years_pro,current_country,current_country_public,current_team,favorite_teams,profile_visibility,player_verified,coach_verified,coach_profile_id,experience_summary,profile_claimed,avatar_url,avatar_moderation_status,moderation_status,moderation_note"),
-        supabase.from("subscriptions").select("plan,status,access_status,current_period_end,cancel_at_period_end").eq("user_id", user.id).maybeSingle(),
+        getEffectiveMembership(user.id),
         supabase.rpc("get_current_user_admin_role"),
       ]);
       if (profileError || !profileData) throw new Error("Your profile could not be loaded. Refresh and try again.");
@@ -200,13 +202,12 @@ export default function AccountPage() {
       setSettingsVisibility(nextProfile.profile_visibility === "public" ? "public" : "players_only");
       setAvatarUrl(nextProfile.avatar_url ?? "");
       setAvatarStatus(nextProfile.avatar_moderation_status ?? "approved");
+      setMembershipError(subscriptionError ? "Membership could not be verified. Open Membership and refresh before changing billing." : "");
       setSubscription(subscriptionData ?? null);
       setAdminRole(adminRoleData === "admin" || adminRoleData === "moderator" ? adminRoleData : null);
       setVerified(Boolean(nextProfile.player_verified || (nextProfile as any).coach_verified));
-      const { data } = await supabase.from("reviews")
-        .select("id,status,title,body,overall_rating,created_at,coach_id,team_id,league_id")
-        .eq("author_id", user.id).order("created_at", { ascending: false });
-      const rows = data ?? [];
+      const rows = await readOwnReviews(user.id);
+      if (!active) return;
       setReviews(rows);
       const ids = {
         coaches: rows.flatMap(r => r.coach_id ? [r.coach_id] : []),
@@ -329,36 +330,15 @@ export default function AccountPage() {
     window.location.replace("/login");
   }
 
-  async function deleteAccountConfirmed() {
-    setDeletingAccount(true); setProfileMessage("");
-    try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session?.access_token) throw new Error("Your session has expired. Please sign in again.");
-      const response = await fetch("/api/account/delete", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
-        body: JSON.stringify({ confirmation: "DELETE" }),
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data?.error || t("deleteAccountFailed"));
-      await supabase.auth.signOut({ scope: "local" });
-      window.location.replace("/?account_deleted=true");
-    } catch (error) {
-      setProfileMessage(error instanceof Error ? error.message : t("deleteAccountFailed"));
-      setDeletingAccount(false);
-    }
-  }
-
   useEffect(() => {
     if (!userId) return;
     let alive = true;
     (async () => {
       const { data } = await readOwnProfile<{ theme_preference: string | null; preferred_language: string | null; notification_preferences: Record<string, unknown> | null; profile_visibility: string | null; current_country_public: boolean | null }>(userId, "theme_preference,preferred_language,notification_preferences,profile_visibility,current_country_public");
       if (!alive || !data) return;
-      const theme = typeof data.theme_preference === "string" && ["system","light","dark"].includes(data.theme_preference ?? "") ? data.theme_preference as "system"|"light"|"dark" : "system";
+      const theme = normalizeThemePreference(data.theme_preference);
       const localTheme = localStorage.getItem("hoopcheck-theme");
       const cookieHasTheme = document.cookie.split(";").some((item) => item.trim().startsWith("hoopcheck-theme="));
-      setThemePreference(localTheme && ["system","light","dark"].includes(localTheme) ? localTheme as "system"|"light"|"dark" : theme);
       if (!localTheme && !cookieHasTheme) setGlobalTheme(theme);
       const supportedLanguages: Language[] = ["en","es","fr","de","tr","pt","it","el","ar","ru","az","pl","zh","ja","sr","fi","he","lt","uk"];
       const language = supportedLanguages.includes(data.preferred_language as Language) ? data.preferred_language as Language : "en";
@@ -387,8 +367,6 @@ export default function AccountPage() {
   }
 
   async function changeTheme(next: "system"|"light"|"dark") {
-    setThemePreference(next);
-    localStorage.setItem("hoopcheck-theme", next);
     setGlobalTheme(next);
     await saveSetting({ theme_preference: next }, "Appearance saved.");
   }
@@ -461,6 +439,7 @@ export default function AccountPage() {
           <span className="hc-account-minimal-header__avatar">{avatarUrl?<img src={avatarUrl} alt="" />:(displayName||profile.username||"HC").slice(0,1).toUpperCase()}</span>
           <span className="hc-account-minimal-header__copy"><h1>Account</h1><small>{t("accountPreferences")} · {displayName||profile.username||t("yourAccount")}{profile.username?" · @"+profile.username:""}</small></span>
         </div>
+        <FoundingMemberBadge key={userId} userId={userId} />
         <Link href="/profile" className="hc-account-minimal-header__link">View profile</Link>
       </header>
       <nav className="hc-account-simple-nav" aria-label={t("accountSettings")}>
@@ -487,15 +466,16 @@ export default function AccountPage() {
         </SettingsGroup>
         {profile.account_type === "player" && <SettingsGroup title="Career & team reviews">
           {profile.account_type === "player" && <SettingsRow icon="file" label="Career Passport" value="Add teams, seasons, and countries" href="/profile#career-passport" />}
+          {process.env.NEXT_PUBLIC_HOOPCHECK_CAREER_CLAIMS_ENABLED==="true"&&<SettingsRow icon="file" label="Private career history" value="Add former teams and verification claims" href="/career-history" />}
           <SettingsRow icon="star" label="Team reviews" value="Check eligibility when ready" href="#team-review-checklist" />
         </SettingsGroup>}
         <SettingsGroup title="Security & membership">
-          <SettingsRow icon="lock" label="Two-factor authentication" value="Manage authenticator" href="/account/security" />
+          <SettingsRow icon="shield" label="Two-factor authentication" value="Authenticator and recovery" href="/account/security" />
           <SettingsRow icon="lock" label={t("changePassword")} value={t("updatePassword")} onClick={() => { setPasswordMessage(""); setPasswordModal(true); }} />
           <SettingsRow icon="crown" label={t("membershipLabel")} value={subscription?.plan === "premium" ? "Premium" : subscription?.plan === "pro" ? t("pro") : t("freePlan")} href="/membership" />
         </SettingsGroup>
         <SettingsGroup title="Appearance & language">
-          <div className="hc-setting-row"><SettingsGlyph name="moon"/><div className="hc-setting-copy"><strong>{t("darkMode")}</strong><small>{themePreference === "system" ? t("followsDevice") : themePreference === "dark" ? t("on") : t("off")}</small></div><button type="button" role="switch" aria-checked={themePreference === "dark" || (themePreference === "system" && typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches)} className={"hc-switch "+((themePreference === "dark" || (themePreference === "system" && typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches)) ? "is-on" : "")} onClick={() => changeTheme((themePreference === "system" ? (typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches) : themePreference === "dark") ? "light" : "dark")}><span/></button></div>
+          <div className="hc-setting-row"><SettingsGlyph name="moon"/><div className="hc-setting-copy"><strong>{t("darkMode")}</strong><small>{themePreference === "system" ? t("followsDevice") : themePreference === "midnight" ? "Midnight Black" : themePreference === "dark" ? t("on") : t("off")}</small></div><button type="button" role="switch" aria-label={t("darkMode")} aria-checked={darkAppearance} className={"hc-switch "+(darkAppearance ? "is-on" : "")} onClick={() => changeTheme(darkAppearance ? "light" : "dark")}><span/></button></div>
           {themePreference !== "system" && <div className="hc-setting-subrow"><button type="button" className="hc-text-button" onClick={() => changeTheme("system")}>{t("useDeviceSetting")}</button></div>}
           <div className="hc-setting-row"><SettingsGlyph name="globe"/><div className="hc-setting-copy"><strong>{t("language")}</strong><small>{t("chooseAppLanguage")}</small></div><select aria-label={t("language")} className="hc-setting-select" value={preferredLanguage} onChange={e=>changeLanguage(e.target.value)}><option value="en">English</option><option value="es">Español</option><option value="fr">Français</option><option value="de">Deutsch</option><option value="tr">Türkçe</option><option value="pt">Português</option><option value="it">Italiano</option><option value="el">Ελληνικά</option><option value="ar">العربية</option><option value="ru">Русский</option><option value="az">Azərbaycanca</option><option value="pl">Polski</option><option value="zh">中文</option><option value="ja">日本語</option><option value="sr">Српски</option><option value="fi">Suomi</option><option value="he">עברית</option><option value="lt">Lietuvių</option><option value="uk">Українська</option></select></div>
           </SettingsGroup>
@@ -519,12 +499,11 @@ export default function AccountPage() {
         </SettingsGroup>
         <SettingsGroup title={t("dangerZone")} danger>
           <SettingsRow icon="logout" label={t("signOut")} value={t("endSession")} onClick={signOut} danger />
-          <SettingsRow icon="trash" label={t("deleteAccount")} value={deletingAccount ? t("deleting") : t("permanentAction")} onClick={() => { setDeleteConfirmation(""); setDeleteModal(true); }} danger />
+          <SettingsRow icon="trash" label={t("deleteAccount")} value="Request review" href="/privacy-center?request=deletion" danger />
         </SettingsGroup>
         {settingsMessage && <ThemeToast className="hc-settings-message">{settingsMessage}</ThemeToast>}
       </section>
       {passwordModal && <div className="hc-modal-backdrop" role="presentation" onClick={e=>{if(e.target===e.currentTarget)setPasswordModal(false)}}><section className="hc-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="hc-password-title"><button type="button" className="hc-modal-close" aria-label={t("close")} onClick={()=>setPasswordModal(false)}>×</button><p className="eyebrow">{t("security")}</p><h2 id="hc-password-title">{t("changePassword")}</h2><label htmlFor="hc-new-password">{t("newPassword")}</label><input id="hc-new-password" type="password" autoComplete="new-password" minLength={8} value={newPassword} onChange={e=>setNewPassword(e.target.value)} placeholder={t("atLeast8CharactersPlaceholder")}/>{passwordMessage && <p role="alert">{passwordMessage}</p>}<button type="button" className="btn" onClick={submitPasswordChange}>{t("updatePassword")}</button></section></div>}
-      {deleteModal && <div className="hc-modal-backdrop" role="presentation" onClick={e=>{if(e.target===e.currentTarget)setDeleteModal(false)}}><section className="hc-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="hc-delete-title"><button type="button" className="hc-modal-close" aria-label={t("close")} onClick={()=>setDeleteModal(false)}>×</button><p className="eyebrow" style={{color:"#ef4444"}}>{t("dangerZone")}</p><h2 id="hc-delete-title">{t("deleteAccountQuestion")}</h2><p>{t("deleteAccountWarning")}</p><label htmlFor="hc-delete-confirm">{t("typeDeleteConfirm")}</label><input id="hc-delete-confirm" value={deleteConfirmation} onChange={e=>setDeleteConfirmation(e.target.value)} autoComplete="off" placeholder={t("typeDeleteConfirm")}/><button type="button" className="hc-danger-button" disabled={deleteConfirmation !== "DELETE" || deletingAccount} onClick={async()=>{setDeleteModal(false);await deleteAccountConfirmed();}}>{deletingAccount ? t("deleting") : t("permanentlyDeleteAccount")}</button></section></div>}
       <section className="grid" style={{marginTop:32}}>
         <div className="dashboard-card">
           <p className="eyebrow">{t("profileSection")}</p>
@@ -605,6 +584,7 @@ export default function AccountPage() {
           {profile.account_type === "player" && <PlayerReviewChecklist userId={userId} basketballType={profile.basketball_type || "mens"} teamId={reviewTeamId} onTeamChange={setReviewTeamId} emailConfirmed={emailConfirmed} isAdmin={!!adminRole} />}
         </div>
         <div className="dashboard-card">
+          {membershipError ? <p role="alert">{membershipError}</p> : null}
           <p className="eyebrow">{t("membership")}</p><h2>{subscription?.plan === "premium" ? "HoopCheck " + t("premium") : subscription?.plan === "pro" ? "HoopCheck " + t("pro") : t("free") + " " + t("membership")}</h2><p className="muted">{t("status")}: {t(subscription?.status ?? "inactive")}</p>
           {subscription?.current_period_end && <p className="muted">{t("currentPeriodEnds")} {new Date(subscription.current_period_end).toLocaleDateString()}</p>}
           {subscription?.cancel_at_period_end && <p className="muted">Cancellation is scheduled at the end of the current period.</p>}

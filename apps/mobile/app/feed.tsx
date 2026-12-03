@@ -1,48 +1,109 @@
-import { BrandMark, CommunityWordmark, ConfirmedCheckGlyph } from "../components/BrandLockup";
+import { publicationReceiptsEnabled,recoverNativePublication,sendWithPublicationReceipt } from "../src/native/publicationReceipt";
+import { recoveryMessage } from "../src/native/publicationReceiptCore";
+import { GlassSurface } from "../components/GlassSurface";
+import { BrandMark, CommunityWordmark } from "../components/BrandLockup";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { FlatList, Linking, Pressable, RefreshControl, Share, Text, TextInput, View, type ViewToken } from "react-native";
+import { Alert, FlatList, Keyboard, KeyboardAvoidingView, Modal, Pressable, RefreshControl, ScrollView, Text, TextInput, View, Platform, type ViewToken } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Button } from "../src/primitives";
 import { Skeleton } from "../components/Motion";
+import { HoopCheckLoading } from "../components/HoopCheckLoading";
+import { ProfileAvatar } from "../components/ProfileAvatar";
 import { FeedMedia } from "../components/FeedMedia";
+import { CuratedReels } from "../components/CuratedReels";
+import { nativeCuratedReelsEnabled } from "../src/native/nativeReelCatalog";
+import { FeedSharePanel } from "../components/FeedSharePanel";
+import { MediaPostComposer } from "../components/MediaPostComposer";
 import { FeedPoll } from "../components/FeedPoll";
+import { FeedCheckAction } from "../components/FeedCheckAction";
+import { FeedReport } from "../components/FeedReport";
+import { PhotoStories } from "../components/PhotoStories";
+import { photoStoriesEnabled } from "../src/native/photoStories";
+import { cleanExploreSearch, exploreFilters, matchesFeedExplore, type ExploreFilter, type ExploreTarget } from "../src/native/feedExplore";
 import { supabase } from "../src/lib/supabase";
 import { useEntryTheme } from "../src/theme";
+import { useActiveScreen } from "../src/native/useActiveScreen";
 import { useNativeAccount } from "../src/native/useNativeAccount";
+import { useNativeDraft } from "../src/native/drafts";
 import { useNetwork, requireOnline } from "../src/native/network";
-import { feedAction, isFeedId, moderateFeedText, readFeedChecks, readFeedComments, readFeedPage, readFeedSaved, readSharedFeedPost, toggleFeedCheck, type FeedComment, type FeedCursor, type FeedPost } from "../src/native/feedClient";
+import { readWithDeadline } from "../src/native/readDeadline";
+import { deleteOwnedFeedPost, feedAction, isFeedId, moderateFeedText, publishFeedPoll, readFeedChecks, readFeedComments, readFeedPage, readExploreFeedPage, readSavedFeedPage, readFeedSaved, readSharedFeedPost, toggleFeedCheck, validatedPollOptions, type FeedComment, type FeedCursor, type FeedPost } from "../src/native/feedClient";
+function relativeTime(value: string, now: number) { const time=Date.parse(value); if(!Number.isFinite(time))return "Unknown time";const minutes=Math.max(0,Math.floor((now-time)/60000));if(minutes<1)return "Just now";if(minutes<60)return `${minutes}m ago`;if(minutes<1440)return `${Math.floor(minutes/60)}h ago`;if(minutes<10080)return `${Math.floor(minutes/1440)}d ago`;return new Date(time).toLocaleDateString(); }
 const origin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online";
 type CommentPage = { rows: FeedComment[]; more: boolean; offset: number; loading: boolean; error: string };
 export function FeedScreen({ initialReels = false }: { initialReels?: boolean }) {
   const theme = useEntryTheme();
   const router = useRouter();
-  const params = useLocalSearchParams<{ post?: string; comments?: string }>();
+  const params = useLocalSearchParams<{ post?: string; comments?: string; collection?: string }>();
   const linkedId = typeof params.post === "string" && isFeedId(params.post) ? params.post : undefined;
-  const { account, loading: accountLoading, error: accountError, retry } = useNativeAccount();
+  const { account, loading: accountLoading, error: accountError, retry, refreshOnFocus } = useNativeAccount();
   const { offline } = useNetwork();
   const uid = account?.user.id;
   const canRead = Boolean(uid && account?.features.canReadHoopFeed && !offline);
   const canWrite = Boolean(uid && account?.features.canWriteHoopFeed && !offline);
   const [composerExpanded, setComposerExpanded] = useState(false);
+  const [postMenu, setPostMenu] = useState<{scope:string;id:string}|null>(null);
+  const [sharePanel,setSharePanel]=useState<{scope:string;id:string}|null>(null);
+  const [mediaMode, setMediaMode] = useState(false);
+  const [mediaSource,setMediaSource]=useState<"camera"|"library">("library");
   const [reels, setReels] = useState(initialReels);
-  const scope = `${uid ?? ""}:${reels}`;
+  const [savedMode, setSavedMode] = useState<{ owner: string; enabled: boolean }>({ owner: "", enabled: false });
+  const savedOnly = !reels && savedMode.owner === uid && savedMode.enabled;
+  const [explore, setExplore] = useState<{ owner: string; active: boolean; search: string; applied: string; filter: ExploreFilter; target: ExploreTarget }>({ owner: "", active: false, search: "", applied: "", filter: "all", target: "posts" });
+  const exploring = !reels && !savedOnly && explore.owner === uid && explore.active;
+  useEffect(() => { setExplore({ owner: "", active: false, search: "", applied: "", filter: "all", target: "posts" }); }, [uid]);
+  useEffect(() => { if (linkedId) { setSavedMode({ owner: "", enabled: false }); setExplore({ owner: "", active: false, search: "", applied: "", filter: "all", target: "posts" }); } }, [linkedId]);
+  // A collection link selects only the current account's existing saved tab.
+  // A shared-post link takes precedence; no private IDs are passed in navigation.
+  const collectionEntry = useRef<{ owner: string; consumed: boolean } | null>(null);
+  useEffect(() => {
+    if (params.collection !== "saved" || linkedId || initialReels) { collectionEntry.current = null; return; }
+    if (!uid || !canRead) return;
+    if (collectionEntry.current?.owner === uid && collectionEntry.current.consumed) return;
+    collectionEntry.current = { owner: uid, consumed: true };
+    setReels(false);
+    setSavedMode({ owner: uid, enabled: true });
+    setExplore({ owner: uid, active: false, search: "", applied: "", filter: "all", target: "posts" });
+  }, [params.collection, linkedId, initialReels, uid, canRead]);
+  const exploreSearch = exploring ? explore.applied : "";
+  const exploreFilter = exploring ? explore.filter : "all";
+  const exploreTarget = exploring ? explore.target : "posts";
+  const scope = JSON.stringify([uid ?? "",reels,savedOnly,exploring,exploreSearch,exploreFilter,exploreTarget]);
   const viewer = useRef({ uid, canRead, scope });
   useLayoutEffect(() => { viewer.current = { uid, canRead, scope }; }, [uid, canRead, scope]);
-  const [focused, setFocused] = useState(false);
-  useFocusEffect(useCallback(() => { setFocused(true); retry(); return () => setFocused(false); }, [retry]));
+  const focused = useActiveScreen();
+  const [storyOwner, setStoryOwner] = useState<string | null>(null);
+  useFocusEffect(refreshOnFocus);
   const [rows, setRows] = useState<{ scope: string; posts: FeedPost[] }>({ scope: "", posts: [] });
   const [next, setNext] = useState<FeedCursor | null>(null);
   const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const refreshRequest = useRef<number | null>(null);
   const generation = useRef(0);
   const [message, setMessage] = useState("");
   const [loadError, setLoadError] = useState("");
   const [checks, setChecks] = useState<Record<string, { count: number; mine: boolean }>>({});
+  const [checkPulses, setCheckPulses] = useState<{ scope: string; values: Record<string, number> }>({ scope: "", values: {} });
   const [saved, setSaved] = useState<Record<string, boolean | undefined>>({});
   const requests = useRef(new Set<string>());
   const [pending, setPending] = useState<Record<string, boolean>>({});
-  const [draft, setDraft] = useState({ owner: "", text: "" });
+  const [draft, setDraft] = useNativeDraft(`feed:post:${uid ?? ""}`, uid);
+  const [locationDraft,setLocationDraft]=useState({owner:"",text:"",open:false});
+  const location=locationDraft.owner===uid?locationDraft.text:"";
+  const draftSnapshot = useRef({ draft, location });
+  useLayoutEffect(() => { draftSnapshot.current = { draft, location }; }, [draft, location]);
+  function closePublishedComposer(text:string, postedLocation:string) {
+    if (viewer.current.scope !== scope || !viewer.current.canRead || draftSnapshot.current.draft !== text || draftSnapshot.current.location !== postedLocation) return;
+    Keyboard.dismiss(); setComposerExpanded(false); setMediaMode(false);
+  }
+  const [poll, setPoll] = useState({ owner: "", enabled: false, options: ["", ""] });
+  const pollEnabled = poll.owner === uid && poll.enabled;
+  const pollOptions = poll.owner === uid ? poll.options : ["", ""];
+  let pollValid = !pollEnabled;
+  if (pollEnabled) { try { validatedPollOptions(pollOptions); pollValid = true; } catch { /* Keep the draft editable until valid. */ } }
   const [drafts, setDrafts] = useState<{ owner: string; values: Record<string, string> }>({ owner: "", values: {} });
   const [comments, setComments] = useState<{ owner: string; values: Record<string, CommentPage> }>({ owner: "", values: {} });
   const [reply, setReply] = useState<{ owner: string; postId: string; id: string; name: string } | null>(null);
@@ -73,16 +134,26 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
   const [blocksVersion, setBlocksVersion] = useState(0);
   const [blockedCreators, setBlockedCreators] = useState<{ owner: string; ids: string[]; ready: boolean; failed: boolean }>({ owner: "", ids: [], ready: false, failed: false });
   useEffect(() => {
-    if (!uid || !canRead) { setBlockedCreators({ owner: "", ids: [], ready: false, failed: false }); return; }
+    if (!uid || !canRead || !focused) { setBlockedCreators({ owner: "", ids: [], ready: false, failed: false }); return; }
     let alive = true;
+    const controller = new AbortController();
+    const deadline = setTimeout(() => controller.abort(), 12000);
     setBlockedCreators({ owner: uid, ids: [], ready: false, failed: false });
-    void Promise.resolve(supabase.from("user_blocks").select("blocked_id").eq("blocker_id", uid).limit(500))
-      .then(({ data, error }) => {
-        if (alive) setBlockedCreators({ owner: uid, ids: error ? [] : (data || []).map(row => row.blocked_id), ready: true, failed: Boolean(error) });
-      }).catch(() => { if (alive) setBlockedCreators({ owner: uid, ids: [], ready: true, failed: true }); });
-    return () => { alive = false; };
-  }, [uid, canRead, blocksVersion]);
-  // A Reel must own most of the screen before it can play; never play two at once.
+    async function loadBlocks() {
+      try {
+        const { data: session, error: sessionError } = await readWithDeadline(() => supabase.auth.getSession());
+        if (sessionError || !session.session || session.session.user.id !== uid || !uid || !alive || controller.signal.aborted) throw new Error("Verify your account");
+        const { data, error } = await supabase.from("user_blocks").select("blocked_id").eq("blocker_id", uid).limit(501)
+          .setHeader("Authorization", `Bearer ${session.session.access_token}`).abortSignal(controller.signal);
+        if (error || !Array.isArray(data) || data.length > 500 || data.some(row => !isFeedId(row.blocked_id))) throw new Error("Block list unavailable");
+        if (alive && !controller.signal.aborted && viewer.current.uid === uid) setBlockedCreators({ owner: uid!, ids: data.map(row => row.blocked_id), ready: true, failed: false });
+        else if (alive && viewer.current.uid === uid) setBlockedCreators({ owner: uid!, ids: [], ready: true, failed: true });
+      } catch { if (alive && viewer.current.uid === uid) setBlockedCreators({ owner: uid!, ids: [], ready: true, failed: true }); }
+      finally { clearTimeout(deadline); }
+    }
+    void loadBlocks();
+    return () => { alive = false; clearTimeout(deadline); controller.abort(); };
+  }, [uid, canRead, focused, blocksVersion]);
   const viewability = useMemo(() => ({ itemVisiblePercentThreshold: reels ? 75 : 30 }), [reels]);
   const viewChanged = useCallback(({ viewableItems }: { viewableItems: ViewToken<FeedPost>[] }) => {
     const candidates = viewableItems.filter(item => item.isViewable).map(item => item.item.id);
@@ -92,16 +163,23 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
       return new Set(nextIds);
     });
   }, [reels]);
+
   const [height, setHeight] = useState(600);
   const [now, setNow] = useState(() => Date.now());
-  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(timer); }, []);
+  useEffect(() => {
+    if (!focused) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, [focused]);
   const load = useCallback(async (cursor?: FeedCursor) => {
-    // Dedicated Reel streaming remains disabled until provider and moderation acceptance.
+    // The legacy storage-video list is not an approved HoopReels streaming source.
+    // Keep this mode fail-closed until the provider-backed viewer is integrated.
     if (!uid || !canRead || reels) return;
     const current = ++generation.current;
     setLoading(true); setLoadError("");
     try {
-      const [page, shared] = await Promise.all([readFeedPage(supabase, uid, cursor, reels), !cursor && linkedId ? readSharedFeedPost(supabase, uid, linkedId) : null]);
+      const [page, shared] = await Promise.all([savedOnly ? readSavedFeedPage(supabase, uid, cursor) : exploring ? readExploreFeedPage(supabase,uid,exploreFilter,exploreSearch,exploreTarget,cursor) : readFeedPage(supabase, uid, cursor, reels), !savedOnly && !exploring && !cursor && linkedId ? readSharedFeedPost(supabase, uid, linkedId) : null]);
       const posts = shared && (!reels || shared.video_url) && !page.posts.some(post => post.id === shared.id) ? [shared, ...page.posts] : page.posts;
       const [checkResult, savedResult] = await Promise.allSettled([readFeedChecks(supabase, posts.map(post => post.id)), readFeedSaved(supabase, uid, posts.map(post => post.id))]);
       const activity = checkResult.status === "fulfilled" ? checkResult.value : [];
@@ -121,17 +199,34 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
         return result;
       });
       if (activityFailed) setMessage("Posts loaded. Check totals could not be verified.");
-      else if (!cursor && linkedId && !shared) setMessage("The shared post is unavailable for this account.");
+      else if (!savedOnly && !exploring && !cursor && linkedId && !shared) setMessage("The shared post is unavailable for this account.");
     } catch { if (current === generation.current) setLoadError("HoopFeed could not load. Try again."); }
     finally { if (current === generation.current) setLoading(false); }
-  }, [uid, canRead, reels, linkedId, scope]);
+  }, [uid, canRead, reels, linkedId, scope, savedOnly, exploring, exploreFilter, exploreSearch, exploreTarget]);
   useEffect(() => {
-    setRows({ scope, posts: [] }); setNext(null); setChecks({}); setSaved({}); setOpenComments({}); setMessage("");
+    refreshRequest.current = null;
+    setRefreshing(false);
+    setRows({ scope, posts: [] }); setNext(null); setChecks({}); setCheckPulses({ scope, values: {} }); setSaved({}); setOpenComments({}); setMessage("");
     if (canRead && !reels) void load(); else setLoading(false);
     // This is an async request generation counter, not a mounted node reference.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     return () => { generation.current++; };
   }, [canRead, load, scope, reels]);
+  async function refreshFeed() {
+    if (refreshRequest.current !== null) return;
+    setBlocksVersion(version => version + 1);
+    setRefreshing(true);
+    const completion = load();
+    const requestGeneration = generation.current;
+    refreshRequest.current = requestGeneration;
+    try { await completion; }
+    finally {
+      if (refreshRequest.current === requestGeneration) {
+        refreshRequest.current = null;
+        setRefreshing(false);
+      }
+    }
+  }
   async function token() {
     await requireOnline();
     const { data, error } = await supabase.auth.getSession();
@@ -147,12 +242,28 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
     finally { requests.current.delete(requestKey); if (viewer.current.uid === uid) setPending(value => ({ ...value, [key]: false })); }
   }
   async function publish() {
-    if (!canWrite || draft.owner !== uid || !draft.text.trim()) return;
-    const text = draft.text;
+    if (!canWrite || !draft.trim() || !pollValid) return;
+    const text = draft;
     await action("post", async () => {
-      await moderateFeedText(origin, await token(), "post", text);
-      setDraft(current => current.owner === uid && current.text === text ? { owner: uid!, text: "" } : current);
+      if(!uid)throw Error("Sign in required.");
+      await sendWithPublicationReceipt(uid,async publicationId=>{
+        if (pollEnabled) await publishFeedPoll(origin, await token(), text, pollOptions, undefined, location,publicationId);
+        else await moderateFeedText(origin, await token(), "post", text, undefined, undefined, undefined, location,publicationId);
+      });
+      closePublishedComposer(text, location);
+      setDraft(current => current === text ? "" : current);
+      setPoll(current => current.owner === uid ? { owner: uid!, enabled: false, options: ["", ""] } : current);
+      setLocationDraft(current=>current.owner===uid&&current.text===location?{owner:uid!,text:"",open:false}:current);
       if (viewer.current.scope === scope && viewer.current.canRead) { setMessage("Published after safety checks."); await load(); }
+    });
+  }
+  async function recoverPublication(){
+    if(!uid||!canWrite)return;
+    await action("publication-recovery",async()=>{
+      const state=await recoverNativePublication(origin,uid,await token());
+      if(viewer.current.uid!==uid)return;
+      setMessage(state?recoveryMessage(state):"No pending publication.");
+      if(state==="published")await load();
     });
   }
   const loadComments = useCallback(async (postId: string, offset = 0) => {
@@ -169,15 +280,25 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
     if (params.comments !== "1" || !linkedId || reels || autoOpened === linkedId || rows.scope !== scope || !rows.posts.some(post => post.id === linkedId)) return;
     setAutoOpened(linkedId); setOpenComments(previous => ({ ...previous, [linkedId]: true })); void loadComments(linkedId);
   }, [params.comments, linkedId, reels, autoOpened, rows, scope, loadComments]);
-  const posts = canRead && rows.scope === scope ? rows.posts.filter(post =>
+  const blocksVerified = focused && blockedCreators.owner === uid && blockedCreators.ready && !blockedCreators.failed;
+  const posts = canRead && blocksVerified && rows.scope === scope ? rows.posts.filter(post =>
+    post.post_kind !== "story" &&
     (!post.expires_at || Date.parse(post.expires_at) > now) &&
+    !blockedCreators.ids.includes(post.author_id) &&
+    (!savedOnly || saved[post.id] === true) &&
     (!reels || (
       (hiddenReels.owner !== uid || !hiddenReels.ids.includes(post.id)) &&
-      (mutedCreators.owner !== uid || !mutedCreators.ids.includes(post.author_id)) &&
-      blockedCreators.owner === uid && blockedCreators.ready && !blockedCreators.failed &&
-      !blockedCreators.ids.includes(post.author_id)
+      (mutedCreators.owner !== uid || !mutedCreators.ids.includes(post.author_id))
     )),
   ) : [];
+  const displayPosts = exploring ? posts.filter(post => matchesFeedExplore(post, exploreFilter, exploreSearch, exploreTarget)) : posts;
+  const sharePost = uid && focused && canRead && blocksVerified && !reels && sharePanel?.scope === scope ? displayPosts.find(post => post.id === sharePanel.id) : undefined;
+  const shareAccess = useRef<{scope:string;id:string}|null>(null);
+  useLayoutEffect(() => { shareAccess.current = sharePost ? {scope,id:sharePost.id} : null; }, [scope, sharePost]);
+  useEffect(() => { setSharePanel(null); setPostMenu(null); }, [scope, focused]);
+  useEffect(() => { if (sharePanel && !sharePost) setSharePanel(null); }, [sharePanel, sharePost]);
+  const currentReelIndex = reels ? posts.findIndex(post => visible.has(post.id)) : -1;
+  const nextReelId = currentReelIndex >= 0 ? posts[currentReelIndex + 1]?.id ?? null : null;
   async function hideCreator(authorId: string) {
     if (!uid || !reels || authorId === uid) return;
     const existing = mutedCreators.owner === uid ? mutedCreators.ids : [];
@@ -187,14 +308,22 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
     catch { setMessage("This creator is hidden for this session. It could not be saved on this device."); }
   }
   async function blockAccount(authorId: string) {
-    if (!uid || !canRead || !reels || authorId === uid) return;
+    if (!uid || !canRead || !blocksVerified || !isFeedId(authorId) || authorId === uid) return;
     await action(`block:${authorId}`, async () => {
-      await token();
-      const { error } = await supabase.from("user_blocks").upsert(
-        { blocker_id: uid, blocked_id: authorId }, { onConflict: "blocker_id,blocked_id" });
-      if (error) throw new Error("Could not block this account. Try again.");
+      const accessToken = await token();
+      // user_blocks intentionally grants INSERT + owner SELECT, not UPDATE.
+      // An upsert requires UPDATE and would fail under the production RLS boundary.
+      const { error } = await supabase.from("user_blocks").insert({ blocker_id: uid, blocked_id: authorId }).setHeader("Authorization", `Bearer ${accessToken}`);
+      if (error) {
+        if (error.code !== "23505") throw new Error("Could not block this account. Try again.");
+        // Repeated taps are idempotent only if an owner-scoped read proves the row exists.
+        const { data: existing, error: verifyError } = await supabase.from("user_blocks")
+          .select("blocked_id").eq("blocker_id", uid).eq("blocked_id", authorId).setHeader("Authorization", `Bearer ${accessToken}`).maybeSingle();
+        if (verifyError || existing?.blocked_id !== authorId) throw new Error("Could not confirm this account is blocked. Try again.");
+      }
       if (viewer.current.uid !== uid || !viewer.current.canRead) return;
       setBlockedCreators(current => ({ owner: uid, ids: [...new Set([...(current.owner === uid ? current.ids : []), authorId])], ready: true, failed: false }));
+      setBlocksVersion(version => version + 1);
       setMessage("Creator added to your HoopCheck blocked accounts.");
     });
   }
@@ -206,75 +335,152 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
     try { await AsyncStorage.setItem(`hoopcheck:reels:hidden:${uid}`, JSON.stringify(nextIds)); }
     catch { setMessage("Video hidden for this session. It could not be saved to your device."); }
   }
+  function confirmDelete(post: FeedPost) {
+    if (!uid || post.author_id !== uid) return;
+    Alert.alert("Delete your post?", "This removes the post from HoopFeed. This cannot be undone.", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Delete post", style: "destructive", onPress: () => void action(`delete:${post.id}`, async () => {
+        await token();
+        await deleteOwnedFeedPost(supabase, uid, post.id);
+        if (viewer.current.uid !== uid || viewer.current.scope !== scope) return;
+        setRows(previous => previous.scope === scope
+          ? { scope, posts: previous.posts.filter(item => item.id !== post.id) }
+          : previous);
+      }) },
+    ]);
+  }
   const textStyle = { color: theme.foreground };
   const linkStyle = { color: theme.accent };
-  const touch = { minHeight: 44, paddingHorizontal: 12, borderWidth: 1, borderColor: theme.border, borderRadius: 999, backgroundColor: theme.elevatedSurface, justifyContent: "center" as const };
-  if (accountLoading) return <View style={{ flex: 1, padding: 24, backgroundColor: theme.background }}><Skeleton branded /></View>;
+  const touch = { minHeight: 44, paddingHorizontal: 6, borderWidth: 0, borderRadius: 9, backgroundColor: "transparent", justifyContent: "center" as const };
+  if (accountLoading) return <View style={{ flex: 1, justifyContent: "center", backgroundColor: theme.background }}><HoopCheckLoading label="Checking HoopFeed access…" /></View>;
   if (!account || !canRead) return <View style={{ flex: 1, padding: 24, gap: 20, justifyContent: "center", backgroundColor: theme.background }}>
-    <Text accessibilityRole="header" style={{ ...textStyle, fontSize: 28, fontWeight: "900" }}>HoopFeed</Text>
+    <CommunityWordmark size={24} />
     <Text style={textStyle}>{offline ? "Reconnect to verify community access." : account ? "An active HoopCheck membership is required to use HoopFeed." : accountError}</Text>
     <Button secondary onPress={retry}>Verify access again</Button><Button secondary onPress={() => router.push("/account")}>Your account</Button>
   </View>;
   return <SafeAreaView edges={["top", "left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.background }}>
-    <View style={{ paddingHorizontal: 16, paddingVertical: 8, flexDirection: "row", alignItems: "center", gap: 10 }}>
-      <BrandMark size={36} />
-      <View accessibilityRole="tablist" style={{ flex: 1, flexDirection: "row", gap: 6 }}>{[false, true].map(value => <Pressable key={String(value)} accessibilityRole="tab" accessibilityLabel={value ? "Reels" : "HoopFeed"} accessibilityState={{ selected: reels === value }} aria-selected={reels === value} onPress={() => setReels(value)} style={[touch, { backgroundColor: reels === value ? theme.surface : theme.background, borderColor: reels === value ? theme.accent : theme.border }]}><View accessible={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden><CommunityWordmark reels={value} size={18} /></View></Pressable>)}</View>
-      {message || loadError ? <Text accessibilityLiveRegion="polite" style={{ color: theme.muted }}>{loadError || message}</Text> : null}
-    </View>
-    {reels ? <View testID="hoopreels-provider-hold" style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 24 }}>
-      <Text accessibilityRole="header" style={{ ...textStyle, fontSize: 22, fontWeight: "800" }}>HoopReels</Text>
+    <View style={{paddingHorizontal:14,paddingTop:4,paddingBottom:6,flexDirection:"row",alignItems:"center",gap:8}}><BrandMark size={30}/><CommunityWordmark size={23}/></View>
+    <GlassSurface navigation style={{
+      marginHorizontal: 14, marginBottom: 6, padding: 2,
+      borderRadius: 25, borderWidth: 0, flexDirection: "row", alignItems: "center", gap: 6,
+    }}>
+      <View accessibilityRole="tablist" style={{ flex: 1, flexDirection: "row", gap: 6 }}>
+        {[false, true].map(value => <Pressable key={String(value)}
+          accessibilityRole="tab" accessibilityLabel={value ? "Reels" : "HoopFeed"}
+          accessibilityState={{ selected: reels === value }}
+          aria-selected={reels === value} onPress={() => setReels(value)}
+          style={({ pressed }) => ({
+            flex: 1, minHeight: 44, justifyContent: "center", alignItems: "center",
+            borderRadius: 23, opacity: pressed ? .7 : 1,
+            backgroundColor: reels === value ? (theme.dark ? "rgba(255,255,255,.13)" : "rgba(0,0,0,.07)") : "transparent",
+          })}>
+          <Text style={{ color: reels === value ? theme.accent : theme.foreground,
+            fontSize: 15, fontFamily: "HoopCheckDisplay", fontWeight: "700" }}>
+            {value ? "REELS" : "POSTS"}
+          </Text>
+        </Pressable>)}
+      </View>
+    </GlassSurface>
+    {!reels && <View accessibilityRole="tablist" style={{flexDirection:"row",gap:6,paddingHorizontal:14,paddingBottom:4}}>{(["all","saved","explore"] as const).map(value => { const selected = value === "explore" ? exploring : value === "saved" ? savedOnly : !savedOnly && !exploring; return <Pressable key={value} testID={`feed-tab-${value}`} accessibilityRole="tab" accessibilityState={{selected}} onPress={()=>{setSavedMode({owner:uid!,enabled:value==="saved"});setExplore(current=>({owner:uid!,active:value==="explore",search:current.owner===uid?current.search:"",applied:current.owner===uid?current.applied:"",filter:current.owner===uid?current.filter:"all",target:current.owner===uid?current.target:"posts"}));}} style={{flex:1,minHeight:44,paddingHorizontal:6,alignItems:"center",justifyContent:"center",borderRadius:0,borderBottomWidth:selected?3:1,borderColor:selected?theme.accent:theme.border}}><Text style={{color:selected?theme.accent:theme.foreground,fontWeight:"700",textAlign:"center"}}>{value==="saved"?"Saved posts":value==="explore"?"Explore":"All posts"}</Text></Pressable>;})}</View>}
+    {photoStoriesEnabled && !reels && !savedOnly && !exploring && uid && focused && blocksVerified ? <View style={{paddingHorizontal:14,paddingVertical:4}}><Button secondary onPress={()=>setStoryOwner(uid)}>Photo Stories</Button></View> : null}
+    {photoStoriesEnabled && uid && storyOwner===uid && focused && canRead && blocksVerified && !reels ? <PhotoStories key={uid} uid={uid} canWrite={canWrite} blockedIds={blockedCreators.ids} onClose={()=>setStoryOwner(null)} onBlock={async id=>{await blockAccount(id);}} /> : null}
+    {exploring ? <View style={{paddingHorizontal:14,paddingVertical:6,gap:6}} testID="hoopfeed-explore">
+      <TextInput accessibilityLabel="Search authorized HoopFeed posts or creators" placeholder={exploreTarget==="posts"?"Search post text":"Search creator name"} placeholderTextColor={theme.muted} maxLength={100} value={explore.search} onChangeText={search=>setExplore(current=>current.owner===uid?{...current,search}:current)} returnKeyType="search" onSubmitEditing={()=>setExplore(current=>({...current,applied:cleanExploreSearch(current.search)}))} style={{color:theme.foreground,backgroundColor:theme.input,minHeight:44,borderWidth:1,borderColor:theme.border,borderRadius:12,paddingHorizontal:12}} />
+      <View style={{flexDirection:"row",gap:8}}>{(["posts","creators"] as const).map(target=><Button key={target} secondary={exploreTarget!==target} onPress={()=>setExplore(current=>({...current,target,applied:cleanExploreSearch(current.search)}))}>{target==="posts"?"Post text":"Creator name"}</Button>)}<Button secondary onPress={()=>setExplore(current=>({...current,applied:cleanExploreSearch(current.search)}))}>Search</Button></View>
+      <View style={{flexDirection:"row",flexWrap:"wrap",gap:5}}>{exploreFilters.map(filter=><Pressable key={filter} accessibilityRole="button" accessibilityState={{selected:explore.filter===filter}} onPress={()=>setExplore(current=>current.owner===uid?{...current,filter}:current)} style={{minHeight:44,justifyContent:"center",paddingHorizontal:10,borderRadius:16,borderWidth:1,borderColor:explore.filter===filter?theme.accent:theme.border}}><Text style={{color:explore.filter===filter?theme.accent:theme.foreground}}>{filter==="all"?"All":filter==="discussion"?"Discussion":filter==="media"?"Media":"Polls"}</Text></Pressable>)}</View>
+      <Text style={{color:theme.muted,fontSize:12}}>Search approved posts available to your account. Creator search matches display names on visible posts.</Text>
+    </View>:null}
+    {message || loadError ? <Text accessibilityLiveRegion="polite"
+      style={{ color: theme.muted, paddingHorizontal: 18, marginTop: 4 }}>{loadError || message}</Text> : null}
+    {reels ? (nativeCuratedReelsEnabled && uid && focused && blocksVerified && hiddenReels.owner === uid && mutedCreators.owner === uid ? <CuratedReels key={uid} owner={uid} origin={origin} hiddenIds={hiddenReels.ids} excludedAuthors={[...blockedCreators.ids, ...mutedCreators.ids]} onHide={id=>void hideReel(id)} onHideCreator={id=>void hideCreator(id)} onBlock={id=>void blockAccount(id)} onReport={id=>router.push({pathname:"/account/support",params:{reportReel:id}})} onBack={()=>setReels(false)} /> : <View testID="hoopreels-provider-hold" style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 16, padding: 24, paddingBottom: 100, backgroundColor:theme.surface }}>
+      <Ionicons name="play-circle-outline" size={64} color={theme.accent} />
+      <CommunityWordmark reels size={22} />
       <Text style={{ color: theme.muted, textAlign: "center" }}>HoopReels is not available yet.</Text>
       <Button secondary onPress={() => setReels(false)}>Back to HoopFeed</Button>
-    </View> : <FlatList key={reels ? "reels" : "posts"} style={{ flex: 1 }} onLayout={event => setHeight(event.nativeEvent.layout.height)} data={posts} keyExtractor={post => post.id} contentContainerStyle={{ padding: reels ? 0 : 16, gap: reels ? 0 : 14 }} keyboardShouldPersistTaps="handled" initialNumToRender={reels ? 2 : 4} maxToRenderPerBatch={reels ? 2 : 4} windowSize={reels ? 3 : 5} pagingEnabled={reels} decelerationRate={reels ? "fast" : "normal"} viewabilityConfig={viewability} onViewableItemsChanged={viewChanged}
-      ListHeaderComponent={!reels ? <View style={{ marginBottom: 12 }}>
-        {!composerExpanded ? <Pressable accessibilityRole="button" accessibilityLabel="Create HoopFeed post" disabled={!canWrite} onPress={() => setComposerExpanded(true)} style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderWidth: 1, borderColor: theme.border, borderRadius: 18, backgroundColor: theme.surface }}>
-          <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: "#171717", alignItems: "center", justifyContent: "center" }}><Text style={{ color: "#FF8A5C", fontWeight: "900", fontSize: 12 }}>HC</Text></View><Text style={{ color: theme.muted, fontSize: 14 }}>Share something…</Text>
-        </Pressable> : <View style={{ gap: 12, padding: 12, borderWidth: 1, borderColor: theme.border, borderRadius: 18, backgroundColor: theme.surface }}>
-          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}><Text style={{ ...textStyle, fontSize: 22, fontWeight: "700" }}>Create a post</Text><Pressable accessibilityRole="button" onPress={() => setComposerExpanded(false)} style={touch}><Text style={textStyle}>Close</Text></Pressable></View>
-          <TextInput accessibilityLabel="Write a HoopFeed post" multiline maxLength={2000} placeholder="Start a post... (ask, share, discuss, update)" placeholderTextColor={theme.muted} value={draft.owner === uid ? draft.text : ""} onChangeText={text => setDraft({ owner: uid!, text })} style={{ ...textStyle, fontSize: 15, lineHeight: 23, minHeight: 90, maxHeight: 220, padding: 12, borderWidth: 1, borderColor: theme.border, borderRadius: theme.radius.control, backgroundColor: theme.input }} />
-          <Button style={{ minHeight: 44, borderRadius: 999, alignSelf: "flex-end", paddingHorizontal: 24 }} disabled={!canWrite || pending.post || draft.owner !== uid || !draft.text.trim()} onPress={() => void publish()}>{pending.post ? "Checking safety…" : "Post"}</Button>
+    </View>) : <FlatList key={reels ? "reels" : savedOnly ? "saved-posts" : exploring ? "explore-posts" : "posts"} keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} style={{ flex: 1 }} onLayout={event => setHeight(event.nativeEvent.layout.height)} data={displayPosts} keyExtractor={post => post.id} contentContainerStyle={{ padding: 0, paddingTop: 4, paddingBottom: 20, gap: reels ? 0 : 8 }} keyboardShouldPersistTaps="handled" initialNumToRender={reels ? 2 : 4} maxToRenderPerBatch={reels ? 2 : 4} windowSize={reels ? 3 : 5} pagingEnabled={reels} getItemLayout={reels && height > 0 ? (_items, index) => ({ length: height, offset: height * index, index }) : undefined} viewabilityConfig={viewability} onViewableItemsChanged={viewChanged}
+      ListHeaderComponent={!reels && !savedOnly && !exploring ? <View style={{ marginBottom: 2, gap: 7 }}>
+        {!composerExpanded ? <View style={{flexDirection:"row",alignItems:"center",gap:4,borderBottomWidth:1,borderColor:theme.border,paddingHorizontal:6}}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Create HoopFeed post" disabled={!canWrite} onPress={()=>{setMessage("");setComposerExpanded(true);setMediaMode(false);}} style={{flex:1,minHeight:44,flexDirection:"row",alignItems:"center",gap:7}}><Ionicons name="create-outline" size={20} color={theme.accent}/><Text numberOfLines={1} style={{color:theme.muted,fontSize:13,flex:1}}>Share a basketball update…</Text></Pressable>
+          {Platform.OS!=="web"?<Pressable accessibilityRole="button" testID="hoopfeed-quick-camera" accessibilityLabel="Open HoopCheck Camera and media composer" disabled={!canWrite||pending.post} onPress={()=>{setMessage("");setMediaSource("camera");setComposerExpanded(true);setMediaMode(true);setPoll(current=>({...current,owner:uid!,enabled:false}));}} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="camera-outline" size={22} color={theme.accent}/></Pressable>:null}
+          <Pressable accessibilityRole="button" accessibilityLabel="Add photo or video to HoopFeed" disabled={!canWrite} onPress={()=>{setMessage("");setMediaSource("library");setComposerExpanded(true);setMediaMode(true);setPoll(current=>({...current,owner:uid!,enabled:false}));}} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="images-outline" size={22} color={theme.accent}/></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Create HoopFeed poll" disabled={!canWrite} onPress={()=>{setMessage("");setComposerExpanded(true);setMediaMode(false);setPoll(current=>({owner:uid!,enabled:true,options:current.owner===uid?current.options:["",""]}));}} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="stats-chart-outline" size={20} color={theme.accent}/></Pressable>
+        </View> : <View style={{ gap: 6, padding: 10, borderWidth: 1, borderColor: theme.border, borderRadius: 15, backgroundColor: theme.surface }}>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}><Text style={{ ...textStyle, fontFamily: theme.type.ui.fontFamily, fontSize: 18, fontWeight: "700" }}>Create a post</Text><Pressable accessibilityRole="button" onPress={() => setComposerExpanded(false)} style={touch}><Text style={textStyle}>Close</Text></Pressable></View>
+          <View accessibilityRole="tablist" style={{ flexDirection: "row", gap: 8 }}>{[false, true].map(enabled => <Pressable key={String(enabled)} accessibilityRole="tab" accessibilityState={{ selected: !mediaMode && pollEnabled === enabled }} disabled={pending.post} onPress={() => { setMediaMode(false); setPoll(current => ({ owner: uid!, enabled, options: current.owner === uid ? current.options : ["", ""] })); }} style={[touch, { borderColor: !mediaMode && pollEnabled === enabled ? theme.accent : theme.border }]}><Text style={textStyle}>{enabled ? "Poll" : "Discussion"}</Text></Pressable>)}</View>
+          <Pressable accessibilityRole="button" accessibilityLabel="Photo or video" disabled={pending.post} onPress={() => { setMediaSource("library");setMediaMode(true); setPoll(current => ({ ...current, owner: uid!, enabled: false })); }} style={{...touch,flexDirection:"row",justifyContent:"flex-start",alignItems:"center",gap:7}}><Ionicons name="images-outline" size={20} color={theme.accent}/><Text style={linkStyle}>Photo or video</Text></Pressable>
+          <TextInput accessibilityLabel="Write a HoopFeed post" multiline maxLength={2000} editable={!pending.post} placeholder={pollEnabled ? "Ask your poll question…" : "Start a post... (ask, share, discuss, update)"} placeholderTextColor={theme.muted} value={draft} onChangeText={setDraft} style={{ ...textStyle, fontSize: 15, lineHeight: 23, minHeight: 66, maxHeight: 180, padding: 12, borderWidth: 1, borderColor: theme.border, borderRadius: theme.radius.control, backgroundColor: theme.input }} />
+          <Pressable accessibilityRole="button" accessibilityLabel="Add or edit post location" accessibilityState={{expanded:locationDraft.owner===uid&&locationDraft.open}} disabled={pending.post} onPress={()=>setLocationDraft(current=>({owner:uid!,text:current.owner===uid?current.text:"",open:current.owner!==uid||!current.open}))} style={{...touch,flexDirection:"row",alignItems:"center",justifyContent:"flex-start",gap:6}}><Ionicons name="location-outline" size={20} color={theme.accent}/><Text style={linkStyle}>{location?location:"Add location (optional)"}</Text></Pressable>
+          {locationDraft.owner===uid&&locationDraft.open?<View style={{gap:4}}><TextInput accessibilityLabel="Post location" placeholder="City, arena or region" placeholderTextColor={theme.muted} value={location} editable={!pending.post} maxLength={100} onChangeText={text=>setLocationDraft({owner:uid!,text,open:true})} style={{...textStyle,minHeight:44,borderWidth:1,borderColor:theme.border,borderRadius:10,paddingHorizontal:10}}/><Text style={{color:theme.muted,fontSize:11}}>Optional. Visible with your post; never uses GPS. Avoid sharing private addresses.</Text></View>:null}
+          {pollEnabled && !mediaMode ? <View style={{ gap: 8 }}><Text style={{ color: theme.muted }}>Add 2–4 different answers, up to 60 characters each. Polls are text only.</Text>{pollOptions.map((option, index) => <View key={index} style={{ flexDirection: "row", gap: 8, alignItems: "center" }}><TextInput accessibilityLabel={`Poll answer ${index + 1}`} value={option} maxLength={60} editable={!pending.post} onChangeText={value => setPoll(current => current.owner === uid ? { ...current, options: current.options.map((item, i) => i === index ? value : item) } : current)} style={{ ...textStyle, flex: 1, minHeight: 48, padding: 12, borderWidth: 1, borderColor: theme.border, borderRadius: theme.radius.control, backgroundColor: theme.input }} />{pollOptions.length > 2 ? <Pressable accessibilityRole="button" accessibilityLabel={`Remove poll answer ${index + 1}`} disabled={pending.post} onPress={() => setPoll(current => current.owner === uid ? { ...current, options: current.options.filter((_, i) => i !== index) } : current)} style={touch}><Text style={linkStyle}>Remove</Text></Pressable> : null}</View>)}{pollOptions.length < 4 ? <Button secondary disabled={pending.post} onPress={() => setPoll(current => current.owner === uid ? { ...current, options: [...current.options, ""] } : current)}>Add poll answer</Button> : null}</View> : null}
+          {publicationReceiptsEnabled?<Button secondary disabled={!canWrite||pending["publication-recovery"]} onPress={()=>void recoverPublication()}>Check previous publication / cancel if unfinished</Button>:null}
+          {mediaMode && uid ? <MediaPostComposer key={uid} preferredSource={mediaSource} userId={uid} enabled={canWrite} caption={draft} location={location} token={token} onRefresh={() => load()} onPublished={async () => { closePublishedComposer(draft, location); setDraft(current => current === draft ? "" : current); setLocationDraft(current=>current.owner===uid&&current.text===location?{owner:uid,text:"",open:false}:current); if (viewer.current.scope === scope && viewer.current.canRead) { setMessage("Published after safety checks."); await load(); } }} /> : <Button style={{ minHeight: 44, borderRadius: 999, alignSelf: "flex-end", paddingHorizontal: 24 }} disabled={!canWrite || pending.post || !draft.trim() || !pollValid} onPress={() => void publish()}>{pending.post ? "Checking safety…" : "Post"}</Button>}
         </View>}
         {!canWrite ? <Text style={{ color: theme.muted, marginTop: 8 }}>Your membership does not include posting.</Text> : null}
       </View> : null}
-      refreshControl={<RefreshControl refreshing={loading} tintColor={theme.accent} colors={[theme.button]} progressBackgroundColor={theme.surface} onRefresh={() => { setBlocksVersion(version => version + 1); void load(); }} />}
-      ListEmptyComponent={loading || (reels && blockedCreators.owner === uid && !blockedCreators.ready) ? <Skeleton branded /> : <View style={{ padding: 24, gap: 12 }}><Text style={textStyle}>{loadError || (reels && blockedCreators.failed ? "Blocked accounts could not be verified. Retry before viewing Reels." : reels ? "No video posts are available in this page." : "No posts are available in this page.")}</Text><Button secondary onPress={() => { setBlocksVersion(version => version + 1); void load(); }}>Refresh</Button></View>}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refreshFeed} tintColor={theme.accent} colors={[theme.accent]} progressBackgroundColor={theme.surface} />}
+      ListEmptyComponent={loading || (canRead && (!focused || blockedCreators.owner !== uid || !blockedCreators.ready)) ? <View style={{ paddingHorizontal: theme.spacing.lg }}><Skeleton compact rows={3} label="Loading HoopFeed" /></View> : <View style={{ padding: 24, gap: 12 }}><Text style={textStyle}>{loadError || (blockedCreators.failed ? "Blocked accounts could not be verified. Refresh to retry." : savedOnly ? (next ? "No accessible saved posts in this page. Load more to check the next page." : "No accessible saved posts found.") : exploring ? (next ? "No accessible matches on this page. Load more to continue searching." : "No matching accessible posts.") : reels ? "No video posts are available in this page." : "No posts are available in this page.")}</Text><Button secondary onPress={refreshFeed}>Refresh</Button></View>}
       renderItem={({ item: post }) => {
-        const page = comments.owner === uid ? comments.values[post.id] : undefined;
-        const replyTarget = reply && reply.owner === uid && reply.postId === post.id ? reply : null;
+        const rawPage = comments.owner === uid ? comments.values[post.id] : undefined;
+        const page = rawPage ? {...rawPage, rows:rawPage.rows.filter(comment=>!blockedCreators.ids.includes(comment.author_id))} : undefined;
+        const replyTarget = reply && reply.owner === uid && reply.postId === post.id && page?.rows.some(comment=>comment.id===reply.id) ? reply : null;
         const commentDraft = drafts.owner === uid ? drafts.values[post.id] ?? "" : "";
         const photos = (Array.isArray(post.image_urls) && post.image_urls.length ? post.image_urls : post.image_url ? [post.image_url] : []).filter((value): value is string => typeof value === "string").slice(0, 4);
         const options = Array.isArray(post.poll_options) ? post.poll_options.filter((value): value is string => typeof value === "string").slice(0, 6).map(value => value.slice(0, 120)) : [];
-        return <View style={reels ? { height, padding: 12 } : undefined}><View style={{ padding: 14, gap: 10, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border, borderRadius: theme.radius.card, ...(reels ? { flex: 1 } : {}) }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 11 }}>
-            <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: theme.chip, alignItems: "center", justifyContent: "center" }}><Text style={{ color: theme.onChip, fontWeight: "800", fontSize: 12 }}>HC</Text></View>
-            <View style={{ flex: 1, gap: 3 }}><Text style={{ ...textStyle, fontWeight: "700", fontSize: 13 }}>{post.profiles?.display_name || "HoopCheck member"}</Text><Text style={{ color: theme.muted, fontSize: 11 }}>{new Date(post.created_at).toLocaleString()}</Text></View>
+        return <View style={reels ? { height, padding: 9 } : undefined}><View testID={`feed-post-${post.id}`} style={{
+          padding: reels ? theme.spacing.md : 16, gap: reels ? theme.spacing.sm : 10,
+          backgroundColor: "transparent", borderWidth: 0, borderBottomWidth: 1, borderColor: theme.border,
+          borderRadius: reels ? theme.courtside.card.radius : 0,
+          borderCurve: "continuous", ...(reels ? { flex: 1 } : {}),
+        }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <ProfileAvatar url={post.profiles?.avatar_moderation_status === "approved" ? post.profiles.avatar_url : null} name={post.profiles?.display_name || "HoopCheck member"} size={40} />
+            <View style={{ flex: 1, gap: 3 }}><Text style={{ ...textStyle, fontFamily: theme.type.ui.fontFamily, fontWeight: "700", fontSize: 15 }}>{post.profiles?.display_name || "HoopCheck member"}</Text><Text style={{ color: theme.muted, ...theme.type.caption }}>{relativeTime(post.created_at, now)}</Text></View>
+            {uid ? <Pressable accessibilityRole="button" accessibilityLabel="Post options" accessibilityState={{expanded:postMenu?.scope===scope&&postMenu.id===post.id}} onPress={()=>{setSharePanel(null);setPostMenu(current=>current?.scope===scope&&current.id===post.id?null:{scope,id:post.id});}} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="ellipsis-horizontal" size={23} color={theme.muted}/></Pressable>:null}
           </View>
-          {post.body ? <Text numberOfLines={reels ? 3 : undefined} style={{ ...textStyle, fontSize: 15, lineHeight: 23 }}>{post.body}</Text> : null}
-          {post.video_url ? <FeedMedia userId={uid!} postId={post.id} reference={post.video_url} video enabled={focused && visible.has(post.id)} loop={reels} height={reels ? Math.max(240, height - 230) : 300} /> : photos.map(reference => <FeedMedia userId={uid!} key={reference} postId={post.id} reference={reference} enabled={focused && visible.has(post.id)} />)}
+          {post.author_id===uid&&postMenu?.scope===scope&&postMenu.id===post.id?<Pressable accessibilityRole="button" accessibilityLabel="Delete your HoopFeed post" disabled={Boolean(pending[`delete:${post.id}`])} onPress={()=>{setPostMenu(null);confirmDelete(post);}} style={{...touch,alignSelf:"flex-end",flexDirection:"row",alignItems:"center",gap:6}}><Ionicons name="trash-outline" size={17} color={theme.accent}/><Text style={linkStyle}>Delete</Text></Pressable>:null}
+          {uid&&post.author_id!==uid&&postMenu?.scope===scope&&postMenu.id===post.id?<FeedReport key={`${scope}:${post.id}`} uid={uid} postId={post.id} authorId={post.author_id} active={()=>viewer.current.scope===scope&&viewer.current.canRead}/>:null}
+          {typeof post.post_location==="string"&&post.post_location.trim()?<View style={{flexDirection:"row",alignItems:"center",gap:4}}><Ionicons name="location-outline" size={14} color={theme.muted}/><Text numberOfLines={1} style={{color:theme.muted,fontSize:11,flex:1}}>{post.post_location.slice(0,100)}</Text></View>:null}
+          {post.body ? <Text numberOfLines={reels ? 3 : undefined} style={{ ...textStyle, fontSize: 16, lineHeight: 23 }}>{post.body}</Text> : null}
+          {post.video_url ? <FeedMedia userId={uid!} postId={post.id} reference={post.video_url} video enabled={focused && visible.has(post.id)} preload={reels && focused && post.id === nextReelId} loop={reels} height={reels ? Math.max(120, height - 280) : 220} /> : photos.map(reference => <FeedMedia userId={uid!} key={reference} postId={post.id} reference={reference} enabled={focused && visible.has(post.id)} />)}
           {post.post_kind === "poll" && options.length ? <FeedPoll userId={uid!} postId={post.id} options={options} enabled={canWrite && focused} /> : null}
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, paddingTop: 12, borderTopWidth: 1, borderColor: theme.border }}>
-            <Pressable accessibilityRole="button" aria-pressed={checks[post.id]?.mine === true} disabled={!canWrite || !checks[post.id] || Boolean(pending[`check:${post.id}`])} onPress={() => void action(`check:${post.id}`, async () => {
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4, paddingTop: 6, borderTopWidth: 1, borderColor: theme.border }}>
+            <FeedCheckAction checked={checks[post.id]?.mine} count={checks[post.id]?.count}
+              pulseKey={checkPulses.scope === scope ? checkPulses.values[post.id] ?? 0 : 0}
+              disabled={!canWrite || !checks[post.id]} busy={Boolean(pending[`check:${post.id}`])}
+              onPress={() => void action(`check:${post.id}`, async () => {
               await token();
+              const wasChecked = checks[post.id]?.mine;
               let activity;
-              try { activity = await toggleFeedCheck(supabase, uid!, post.id, checks[post.id]?.mine === true); }
+              try { activity = await toggleFeedCheck(supabase, uid!, post.id, wasChecked === true); }
               catch {
                 if (viewer.current.uid === uid) setChecks(previous => { const result = { ...previous }; delete result[post.id]; return result; });
                 throw new Error("Check status could not be confirmed. Refresh the feed before trying again.");
               }
-              if (viewer.current.uid !== uid || !viewer.current.canRead) return;
+              if (viewer.current.uid !== uid || viewer.current.scope !== scope || !viewer.current.canRead) return;
               const total = activity.find(row => row.post_id === post.id);
-              if (total && Number.isSafeInteger(Number(total.checks_count)) && Number(total.checks_count) >= 0) setChecks(previous => ({ ...previous, [post.id]: { count: Number(total.checks_count), mine: total.checked_by_me === true } }));
-            })} style={[touch, { flexDirection: "row", alignItems: "center", gap: 5 }]}>{checks[post.id] ? <ConfirmedCheckGlyph checked={checks[post.id].mine === true} /> : null}<Text style={{ ...linkStyle, fontSize: 12 }}>{!checks[post.id] ? "Checks unavailable" : checks[post.id].mine ? "Checked" : "Check"}{checks[post.id] ? ` · ${checks[post.id].count}` : ""}</Text></Pressable>
-            <Pressable accessibilityRole="button" onPress={() => { if (reels) { router.push({ pathname: "/feed", params: { post: post.id, comments: "1" } }); return; } setOpenComments(previous => ({ ...previous, [post.id]: !previous[post.id] })); if (!page || page.error) void loadComments(post.id); }} style={touch}><Text style={{ ...linkStyle, fontSize: 12 }}>Comments</Text></Pressable>
-            <Pressable accessibilityRole="button" onPress={() => void action(`share:${post.id}`, async () => { await Share.share({ title: reels ? "HoopReels™" : "HoopFeed™", message: `Shared via ${reels ? "HoopReels™" : "HoopFeed™"} · HoopCheck\nhttps://hoopcheck.online/feed#post-${post.id}` }); })} style={touch}><Text style={{ ...linkStyle, fontSize: 12 }}>Share</Text></Pressable>
-            {reels && <Pressable accessibilityRole="button" accessibilityLabel="Report this Reel" onPress={() => void action(`report:${post.id}`, async () => { await Linking.openURL(`https://hoopcheck.online/support?reportReel=${post.id}`); })} style={touch}><Text style={{ ...linkStyle, fontSize: 12 }}>Report</Text></Pressable>}
+              if (total && Number.isSafeInteger(Number(total.checks_count)) && Number(total.checks_count) >= 0) {
+                setChecks(previous => ({ ...previous, [post.id]: { count: Number(total.checks_count), mine: total.checked_by_me === true } }));
+                if (wasChecked === false && total.checked_by_me === true) {
+                  setCheckPulses(previous => ({
+                    scope,
+                    values: {
+                      ...(previous.scope === scope ? previous.values : {}),
+                      [post.id]: ((previous.scope === scope ? previous.values[post.id] : 0) ?? 0) + 1,
+                    },
+                  }));
+                }
+              }
+            })} />
+            <Pressable accessibilityRole="button" accessibilityLabel="Comments" accessibilityState={{expanded:!reels&&Boolean(openComments[post.id])}} onPress={() => { if (reels) { router.push({ pathname: "/feed", params: { post: post.id, comments: "1" } }); return; } setOpenComments(previous => ({ ...previous, [post.id]: !previous[post.id] })); if (!page || page.error) void loadComments(post.id); }} style={touch}><View style={{flexDirection:"row",alignItems:"center",gap:4}}><Ionicons name="chatbubble-outline" size={16} color={theme.accent}/><Text style={{ ...linkStyle, fontSize: 12 }}>Comments{page&&!page.loading&&!page.error&&!page.more?` · ${page.rows.length}`:""}</Text></View></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel="Share" accessibilityState={{expanded:sharePanel?.scope===scope&&sharePanel.id===post.id}} onPress={()=>{Keyboard.dismiss();setPostMenu(null);setSharePanel({scope,id:post.id});}} style={touch}><View style={{flexDirection:"row",alignItems:"center",gap:4}}><Ionicons name="share-outline" size={16} color={theme.accent}/><Text style={{ ...linkStyle, fontSize: 12 }}>Share</Text></View></Pressable>
+            {reels && <Pressable accessibilityRole="button" accessibilityLabel="Report this Reel" onPress={() => router.push({pathname:"/account/support",params:{reportReel:post.id}})} style={touch}><Text style={{ ...linkStyle, fontSize: 12 }}>Report</Text></Pressable>}
             {reels && <Pressable accessibilityRole="button" accessibilityLabel="Hide this Reel from your device" onPress={() => void hideReel(post.id)} style={touch}><Text style={{ ...linkStyle, fontSize: 12 }}>Hide</Text></Pressable>}
             {reels && post.author_id !== uid && <Pressable accessibilityRole="button" accessibilityLabel="Hide this creator's Reels on this device" onPress={() => void hideCreator(post.author_id)} style={touch}><Text style={{ ...linkStyle, fontSize: 12 }}>Hide creator</Text></Pressable>}
-            {reels && post.author_id !== uid && <Pressable accessibilityRole="button" accessibilityLabel="Block this HoopCheck account" disabled={Boolean(pending[`block:${post.author_id}`])} onPress={() => void blockAccount(post.author_id)} style={touch}><Text style={{ ...linkStyle, fontSize: 12 }}>Block account</Text></Pressable>}
+            {post.author_id !== uid && <Pressable accessibilityRole="button" accessibilityLabel="Block this HoopCheck account" disabled={Boolean(pending[`block:${post.author_id}`])} onPress={() => void blockAccount(post.author_id)} style={touch}><Text style={{ ...linkStyle, fontSize: 12 }}>Block account</Text></Pressable>}
             <Pressable accessibilityRole="button" disabled={!canWrite || saved[post.id] === undefined || Boolean(pending[`save:${post.id}`])} onPress={() => void action(`save:${post.id}`, async () => { const value = !saved[post.id]; await feedAction(origin, await token(), "bookmark", post.id, value); if (viewer.current.uid === uid) setSaved(previous => ({ ...previous, [post.id]: value })); })} style={touch}><Text style={{ ...linkStyle, fontSize: 12 }}>{saved[post.id] === undefined ? "Saved status unavailable" : saved[post.id] ? "Saved" : "Save"}</Text></Pressable>
           </View>
           {openComments[post.id] && !reels ? <View style={{ gap: 12 }}>
-            {page?.loading ? <Text style={textStyle}>Loading comments…</Text> : page?.error ? <Text accessibilityRole="alert" style={textStyle}>{page.error}</Text> : !page?.rows.length ? <Text style={{ color: theme.muted }}>No comments yet.</Text> : page.rows.map(comment => <View key={comment.id} style={{ paddingLeft: comment.parent_id ? 12 : 0, borderLeftWidth: comment.parent_id ? 2 : 0, borderColor: theme.border }}><Text style={{ ...textStyle, fontWeight: "700" }}>{comment.profiles?.display_name || "HoopCheck member"}</Text><Text style={textStyle}>{comment.body}</Text><Pressable accessibilityRole="button" accessibilityLabel={`Reply to ${comment.profiles?.display_name || "HoopCheck member"}`} onPress={() => setReply({ owner: uid!, postId: post.id, id: comment.id, name: comment.profiles?.display_name || "HoopCheck member" })} style={touch}><Text style={linkStyle}>Reply</Text></Pressable></View>)}
+            {page?.loading ? <Text style={textStyle}>Loading comments…</Text> : page?.error ? <Text accessibilityRole="alert" style={textStyle}>{page.error}</Text> : !page?.rows.length ? <Text style={{ color: theme.muted }}>No comments yet.</Text> : page.rows.map(comment => <View key={comment.id} style={{ paddingLeft: comment.parent_id ? 12 : 0, borderLeftWidth: comment.parent_id ? 2 : 0, borderColor: theme.border }}><View style={{flexDirection:"row",gap:8,alignItems:"flex-start"}}><ProfileAvatar size={28} name={comment.profiles?.display_name||"HoopCheck member"} url={comment.profiles?.avatar_moderation_status==="approved"?comment.profiles.avatar_url:null}/><View style={{flex:1,gap:3}}><Text style={{ ...textStyle, fontWeight: "700" }}>{comment.profiles?.display_name || "HoopCheck member"}</Text><Text style={textStyle}>{comment.body}</Text></View></View><Pressable accessibilityRole="button" accessibilityLabel={`Reply to ${comment.profiles?.display_name || "HoopCheck member"}`} onPress={() => setReply({ owner: uid!, postId: post.id, id: comment.id, name: comment.profiles?.display_name || "HoopCheck member" })} style={touch}><Text style={linkStyle}>Reply</Text></Pressable>{uid&&comment.author_id!==uid?<View style={{gap:4}}><FeedReport key={`${scope}:${comment.id}`} uid={uid} postId={post.id} authorId={comment.author_id} commentId={comment.id} active={()=>viewer.current.scope===scope&&viewer.current.canRead}/><Pressable accessibilityRole="button" accessibilityLabel="Block comment author" disabled={Boolean(pending[`block:${comment.author_id}`])} onPress={()=>void blockAccount(comment.author_id)} style={touch}><Text style={linkStyle}>Block account</Text></Pressable></View>:null}</View>)}
             {page?.more ? <Button secondary disabled={page.loading} onPress={() => void loadComments(post.id, page.offset + 50)}>Load more comments</Button> : null}
             {replyTarget ? <Pressable accessibilityRole="button" onPress={() => setReply(null)} style={touch}><Text style={linkStyle}>Replying to {replyTarget.name} · Cancel reply</Text></Pressable> : null}
             <TextInput accessibilityLabel="Write a comment" placeholder="Add a comment" placeholderTextColor={theme.muted} value={commentDraft} maxLength={1000} onChangeText={value => setDrafts(previous => ({ owner: uid!, values: { ...(previous.owner === uid ? previous.values : {}), [post.id]: value } }))} style={{ ...textStyle, minHeight: 48, padding: 12, backgroundColor: theme.input, borderWidth: 1, borderColor: theme.border, borderRadius: theme.radius.control }} />
@@ -292,6 +498,16 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
       }}
       ListFooterComponent={next ? <View style={{ padding: 16 }}><Button secondary disabled={loading} onPress={() => void load(next)}>{loading ? "Loading…" : "Load more"}</Button></View> : null}
     />}
+    {uid && sharePost ? <Modal key={scope+sharePost.id} visible transparent animationType="fade" onRequestClose={()=>setSharePanel(null)}>
+      <KeyboardAvoidingView behavior={Platform.OS==="ios"?"padding":undefined} style={{flex:1,justifyContent:"flex-end",backgroundColor:"rgba(0,0,0,.48)"}}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Dismiss sharing" onPress={()=>setSharePanel(null)} style={{flex:1}}/>
+        <SafeAreaView edges={["bottom","left","right"]} accessibilityViewIsModal style={{maxHeight:"80%",backgroundColor:theme.surface,borderTopLeftRadius:24,borderTopRightRadius:24}}>
+          <ScrollView keyboardShouldPersistTaps="handled" style={{flexGrow:0}} contentContainerStyle={{padding:12}}>
+            <FeedSharePanel key={scope+sharePost.id} userId={uid} role={account.user.accountType} postId={sharePost.id} author={sharePost.profiles?.display_name||"HoopCheck member"} preview={sharePost.body||""} origin={origin} token={token} active={()=>shareAccess.current?.scope===scope&&shareAccess.current.id===sharePost.id&&viewer.current.scope===scope&&viewer.current.canRead} onClose={()=>setSharePanel(null)}/>
+          </ScrollView>
+        </SafeAreaView>
+      </KeyboardAvoidingView>
+    </Modal>:null}
   </SafeAreaView>;
 }
 export default function FeedRoute() { return <FeedScreen />; }

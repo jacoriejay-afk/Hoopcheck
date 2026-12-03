@@ -5,45 +5,66 @@ import { Platform, useColorScheme } from "react-native";
 // Canonical source: app/hoopcheck-theme-tokens.css and app/styles/liquid-glass.css.
 export const tokens = {
   spacing: { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 },
-  radius: { control: 12, card: 16, hero: 20, pill: 999 },
+  radius: { control: 10, card: 12, hero: 16, pill: 999 },
   // components/TeamLogo.tsx; directory crest artwork is theme-independent.
   // TeamProfileHero.tsx: solid first gradient stop for native authored hero art.
   entityHero: { background: "#111827", ink: "#FFFFFF", muted: "#E5E7EB" },
   crest: { panel: "#1A1A1A", border: "#2D2D2D", ink: "#F7F7F5", palette: ["#8A2A0D", "#8C1B53", "#173C86", "#176C3D", "#4C2A90", "#7B5900"] },
+  // Build 9 Premium Courtside 2.0: shared native presentation primitives.
+  // Opt-in tokens; existing screens retain their current styles until reviewed.
+  courtside: {
+    navigation: { height: 60, radius: 22, iconSize: 21, touchTarget: 44 },
+    card: { radius: 12, compactPadding: 12, featuredPadding: 16 },
+    hero: { radius: 14, minHeight: 92 },
+    sectionGap: 20,
+    court: { background: "#0D1930", end: "#382024", ink: "#FFFFFF", muted: "#E3EAF1", line: "rgba(255,255,255,0.18)", orange: "#FF9855" },
+    typography: { score: 32, hero: 30, eyebrow: 11 },
+  },
+  // QR codes require a fixed light optical background in either theme.
+  qrSurface: "#FFFFFF",
   roles: { women: "#E84393", coaches: "#2456C8", leagues: "#1E9E50", players: "#6C3FD4", alerts: "#F5B800" },
   type: {
-    display: { fontFamily: "HoopCheckDisplay", fontSize: 48, fontWeight: "400" as const, letterSpacing: -1.68, lineHeight: 49 },
-    section: { fontSize: 17, fontWeight: "700" as const, lineHeight: 22 },
+    ui: { fontFamily: Platform.select({ ios: "AvenirNext-DemiBold", android: "sans-serif-medium", default: "Arial" }) || "System" },
+    display: { fontFamily: "HoopCheckDisplay", fontSize: 36, fontWeight: "400" as const, letterSpacing: -.8, lineHeight: 38 },
+    title: { fontFamily: Platform.select({ ios: "AvenirNext-DemiBold", android: "sans-serif-medium", default: "Arial" }) || "System", fontSize: 26, lineHeight: 32 },
+    section: { fontSize: 16, fontWeight: "700" as const, lineHeight: 22 },
     body: { fontSize: 16, lineHeight: 24 },
     caption: { fontSize: 12, lineHeight: 17 },
     fontFamily: Platform.select({ ios: "System", android: "sans-serif", default: "Arial" }),
   },
 };
-export function getEntryTheme(dark: boolean) {
+export function getEntryTheme(dark: boolean, midnight = false) {
+  midnight = dark && midnight;
   return {
-    ...tokens, dark,
-    background: dark ? "#000000" : "#F4F4F1",
-    surface: dark ? "#171717" : "#FFFFFF",
-    elevatedSurface: dark ? "#1B1B1B" : "#F8F8F6",
-    foreground: dark ? "#F7F7F5" : "#171717",
-    muted: dark ? "#BDBDBD" : "#535353",
-    border: dark ? "#414141" : "#D2D2CC",
-    input: dark ? "#141414" : "#FFFFFF",
-    accent: dark ? "#FF8A5C" : "#B83E14",
-    accentSurface: dark ? "#3A2119" : "#FFF0E9",
-    chip: dark ? "#242424" : "#F1F1ED",
-    onChip: dark ? "#E7E7E1" : "#4C4C46",
+    ...tokens, dark, midnight,
+    background: midnight ? "#000000" : dark ? "#090E15" : "#F5F4F0",
+    surface: midnight ? "#111111" : dark ? "#141C28" : "#FFFFFF",
+    elevatedSurface: midnight ? "#1B1B1B" : dark ? "#1B2633" : "#F0EFEB",
+    foreground: midnight ? "#FFFFFF" : dark ? "#F6F8FF" : "#131B2B",
+    muted: midnight ? "#BDBDBD" : dark ? "#BCC9D8" : "#526275",
+    border: midnight ? "#373737" : dark ? "#354354" : "#D5D7D5",
+    input: midnight ? "#151515" : dark ? "#142034" : "#FFFFFF",
+    accent: midnight ? "#FF9A63" : dark ? "#FF9A63" : "#AF4218",
+    accentSurface: midnight ? "#321D14" : dark ? "#46291E" : "#FFEEE3",
+    chip: midnight ? "#242424" : dark ? "#243247" : "#EDF1F8",
+    onChip: midnight ? "#F0F0F0" : dark ? "#EBF1F8" : "#3E5064",
     button: "#FF5A1F", onButton: "#111111", cardRadius: tokens.radius.card,
     error: dark ? "#FFD7D7" : "#171717",
     success: dark ? "#86E3B2" : "#176B46",
     successSurface: dark ? "#193328" : "#DDF7E8",
     errorSurface: dark ? "#351616" : "#F8F8F6",
-    glassFill: dark ? "rgba(23,23,23,.92)" : "rgba(255,255,255,.92)",
+    glassFill: midnight ? "rgba(15,15,15,0.88)" : dark ? "rgba(19,30,47,0.65)" : "rgba(255,255,255,0.64)",
+    glassBorder: midnight ? "rgba(255,255,255,0.24)" : dark ? "rgba(225,235,255,0.23)" : "rgba(255,255,255,0.94)",
     shadow: { shadowColor: "#000000", shadowOffset: { width: 0, height: 12 }, shadowRadius: 32, shadowOpacity: dark ? .32 : .12, elevation: 8 },
   };
 }
+const lightTheme = getEntryTheme(false);
+const darkTheme = getEntryTheme(true);
+const midnightTheme = getEntryTheme(true, true);
+
 export function useEntryTheme() {
   const preference = useSyncExternalStore(subscribeThemePreference, getThemePreference, getServerThemePreference);
-  return getEntryTheme(themeIsDark(preference, useColorScheme()));
+  const dark = themeIsDark(preference, useColorScheme());
+  return preference === "midnight" ? midnightTheme : dark ? darkTheme : lightTheme;
 }
 export type EntryTheme = ReturnType<typeof getEntryTheme>;

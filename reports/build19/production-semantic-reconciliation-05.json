@@ -1,0 +1,20 @@
+{
+  "scope": "Source-only reconciliation. Runtime/CI acceptance pending. No activation or deployment.",
+  "reviewedHead": "af65a597b3e0fcbed7487793154b38170565f909",
+  "production": "d2c870520448bfca9bd3f238c7e8b6632d398777",
+  "reviewed": [
+    {
+      "path": "app/signup/SignupForm.tsx",
+      "disposition": "All production-added CAPTCHA source lines preserved, including single-use takeToken at email signup and readiness gate; candidate retains its additional changes. Source-level verification only."
+    },
+    {
+      "path": "app/signup/complete/page.tsx",
+      "disposition": "All production-added confirmation resend CAPTCHA lines retained, including resendLoading guard, token consumption, readiness gate and privacy-neutral response. Source-level verification only."
+    },
+    {
+      "path": "scripts/test-evidence-file.mjs",
+      "disposition": "Production test lines retained apart from the two direct TypeScript imports, replaced by transpiling the same two modules and loading their exports. Regression assertions preserved; execution required."
+    }
+  ],
+  "remaining": "42 of original 57 overlapping paths lack a recorded disposition. Earlier evidence preserved."
+}

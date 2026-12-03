@@ -1,0 +1,20 @@
+{
+  "scope": "Source-only reconciliation. No production or provider activation; CI and device/browser visual acceptance required.",
+  "reviewedHead": "27c9516891552fc731a6498582575d399ef6d1d5",
+  "production": "d2c870520448bfca9bd3f238c7e8b6632d398777",
+  "reviewed": [
+    {
+      "path": "app/fan-live/page.tsx",
+      "disposition": "Production presence completeness, freshness, retry and posting restrictions retained; use candidate verified-status room badge and canPostToRoom instead of raw provider status, preserving fail-closed unverified/postgame denial."
+    },
+    {
+      "path": "app/live-games/page.tsx",
+      "disposition": "Restore production public loading heading, membership guidance and league link plus live-card CSS hook. Retain candidate local-time buckets, fresh presence sampling and verified status. Visual acceptance required."
+    },
+    {
+      "path": "app/reels/ReelsViewer.tsx",
+      "disposition": "Restore production HoopReels and HoopCheck share title/text while retaining integrated catalog and playback logic."
+    }
+  ],
+  "remaining": "26 of original 57 overlaps without disposition, assuming no additional concurrent dispositions."
+}

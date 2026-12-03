@@ -1,8 +1,11 @@
-import { createContext, createElement, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AppState } from "react-native";
 import { supabase } from "../lib/supabase";
+import { useMfaSession } from "./mfa";
 import { useNetwork } from "./network";
-import { requestNativeAccount, type NativeAccount } from "./accountClient";
+import { readWithDeadline } from "./readDeadline";
+import { requestNativeAccount, NativeAccountEndpointUnavailable, type NativeAccount } from "./accountClient";
+const focusFreshnessMs = 15_000;
 const origin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online";
 function useAccountRequest() {
   const [account, setAccount] = useState<NativeAccount | null>(null);
@@ -10,40 +13,73 @@ function useAccountRequest() {
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
   const generation = useRef(0);
+  const lastCheck = useRef<{ owner: string; finishedAt: number } | null>(null);
   const { offline, revision } = useNetwork();
-  const retry = useCallback(() => { generation.current++; setAccount(null); setRefresh(value => value + 1); }, []);
+  const security = useMfaSession();
+  const retry = useCallback(() => {
+    generation.current++;
+    lastCheck.current = null;
+    setAccount(null);
+    setRefresh(value => value + 1);
+  }, []);
+  const refreshOnFocus = useCallback(() => {
+    const checked = lastCheck.current;
+    if (!offline && security.phase === "ready" && checked && checked.owner === security.owner
+      && Date.now() - checked.finishedAt >= focusFreshnessMs) retry();
+  }, [offline, retry, security.owner, security.phase]);
   useEffect(() => {
     const listener = AppState.addEventListener("change", state => { if (state === "active") retry(); });
-    return () => listener.remove();
+    const refreshTimer = setInterval(() => { if (AppState.currentState === "active") retry(); }, 15 * 60 * 1000);
+    return () => { listener.remove(); clearInterval(refreshTimer); };
   }, [retry]);
   useEffect(() => {
-    const { data } = supabase.auth.onAuthStateChange(retry);
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      // Token refreshes and initial session broadcasts are not account changes.
+      // They previously invalidated the verified account and flashed skeletons.
+      const nextId = session?.user.id ?? null;
+      if (event === "SIGNED_OUT" || event === "USER_UPDATED"
+        || (event === "SIGNED_IN" && nextId !== security.owner)) retry();
+    });
     return () => data.subscription.unsubscribe();
-  }, [retry]);
+  }, [retry, security.owner]);
   useEffect(() => {
     let active = true;
     const current = generation.current;
+    lastCheck.current = null;
     const controller = new AbortController();
     const deadline = setTimeout(() => controller.abort(), 15000);
     setAccount(null); setError(""); setLoading(true);
     const load = async () => {
       try {
         if (offline) throw new Error("Offline");
-        const { data, error: sessionError } = await supabase.auth.getSession();
-        if (sessionError || !data.session) throw new Error("Missing session");
+        if (security.phase !== "ready") throw new Error("Finish security verification first");
+        const { data, error: sessionError } = await readWithDeadline(() => supabase.auth.getSession());
+        if (sessionError || !data.session || data.session.user.id !== security.owner) throw new Error("Missing session");
         const result = await requestNativeAccount(origin, data.session.access_token, controller.signal);
         if (result.user.id !== data.session.user.id) throw new Error("Account identity mismatch");
         if (active && current === generation.current) setAccount(result);
-      } catch { if (active) setError(offline ? "Reconnect to verify your account and membership." : "Your account could not be verified. Try again or sign in again."); }
-      finally { clearTimeout(deadline); if (active) setLoading(false); }
+      } catch (failure) { if (active && current === generation.current) setError(offline ? "Reconnect to verify your account and membership." : failure instanceof NativeAccountEndpointUnavailable ? failure.message : "Your account could not be verified. Try again or sign in again."); }
+      finally {
+        clearTimeout(deadline);
+        if (active && current === generation.current) {
+          if (!offline && security.phase === "ready" && security.owner) {
+            lastCheck.current = { owner: security.owner, finishedAt: Date.now() };
+          }
+          setLoading(false);
+        }
+      }
     };
     void load();
     return () => { active = false; clearTimeout(deadline); controller.abort(); };
-  }, [offline, revision, refresh]);
-  return { account: offline ? null : account, loading, error, retry };
+  }, [offline, revision, refresh, security.phase, security.owner]);
+  // The security owner can change before the account request effect runs.
+  // Never render the previous account's entitlements or private workspace grants.
+  const verifiedAccount = !offline && security.phase === "ready" && account?.user.id === security.owner ? account : null;
+  return useMemo(() => ({ account: verifiedAccount, loading, error, retry, refreshOnFocus }),
+    [verifiedAccount, loading, error, retry, refreshOnFocus]);
 }
 
-const AccountContext = createContext<ReturnType<typeof useAccountRequest>>({ account: null, loading: true, error: "", retry: () => {} });
+const AccountContext = createContext<ReturnType<typeof useAccountRequest>>({ account: null, loading: true, error: "", retry: () => {}, refreshOnFocus: () => {} });
 export function NativeAccountProvider({ children }: { children: ReactNode }) {
   const value = useAccountRequest();
   return createElement(AccountContext.Provider, { value }, children);

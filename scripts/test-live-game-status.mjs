@@ -6,7 +6,7 @@ const read = name => readFileSync(new URL("../" + name, import.meta.url), "utf8"
 const compiled = ts.transpileModule(read("lib/live-game-status.ts"), {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 }).outputText;
-const { getLiveGameStatusPresentation: present } = await import(
+const { getLiveGameStatusPresentation: present, gameRoomBadge, readWithScoreTimestamp } = await import(
   "data:text/javascript;base64," + Buffer.from(compiled).toString("base64")
 );
 
@@ -26,7 +26,31 @@ assert.equal(present({ ...active, status: "final", period_label: null }, now).la
   "Real provider final may be displayed");
 assert.equal(present({ ...active, started_at: "2026-11-22T06:00:00Z" }, now).label, "UPDATE DELAYED",
   "Overdue live rows must not be silently finalized or marked as live");
+assert.equal(present({ ...active, score_updated_at: "2026-11-22T11:15:00Z" }, now).label, "UPDATE DELAYED");
+assert.equal(present({ ...active, score_updated_at: "2026-11-22T11:15:01Z" }, now).label, "LIVE");
+for (const status of ["postponed", "cancelled", "abandoned"]) {
+  assert.equal(present({ ...active, status }, now).label, status.toUpperCase());
+}
 assert.equal(present({ ...active, status: "scheduled", period_label: null }, now).label, "UPCOMING");
+
+const delayed = present({ ...active, score_updated_at: "2026-11-22T11:15:00Z" }, now);
+assert.equal(gameRoomBadge(delayed, true), "UPDATE DELAYED");
+assert.equal(gameRoomBadge(present({ ...active, status: "postponed" }, now), true), "POSTPONED");
+assert.equal(gameRoomBadge(present({ ...active, status: "scheduled" }, now), true), "CHAT OPEN");
+let scoreReads = [];
+const legacy = await readWithScoreTimestamp(async include => {
+  scoreReads.push(include);
+  return include ? { error: { code: "42703" } } : { error: null, data: "legacy" };
+});
+assert.deepEqual(scoreReads, [true, false]);
+assert.equal(legacy.data, "legacy");
+scoreReads = [];
+const denied = await readWithScoreTimestamp(async include => {
+  scoreReads.push(include);
+  return { error: { code: "42501" } };
+});
+assert.deepEqual(scoreReads, [true]);
+assert.equal(denied.error.code, "42501");
 
 const sync = read("app/api/cron/live-basketball/route.ts");
 assert.ok(sync.includes('finalStatuses.has(providerStatus) ? "final"'), "Provider must explicitly confirm finals");
@@ -45,7 +69,7 @@ console.log("PASS: Live quarter, stale final, delayed score and room labels rema
 const availabilityJs = ts.transpileModule(read("lib/game-availability.ts"), {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 }).outputText;
-const { formatPregameCountdown: countdown } = await import(
+const { formatPregameCountdown: countdown, formatViewerLocalTime, getViewerUpcomingTimeBucket: bucket } = await import(
   "data:text/javascript;base64," + Buffer.from(availabilityJs).toString("base64")
 );
 assert.equal(countdown("scheduled", "2026-11-22T12:00:01Z", now), "Tip-off in 1m");
@@ -112,3 +136,24 @@ assert.equal(rank(rankPicks.map(p=>({...p,updated_at:"2026-11-01T08:00:00Z"})),[
 assert.doesNotMatch(JSON.stringify(ranked),/fan[0-9]|not-fan/);
 assert.match(fanApi,/\.select\("id"\)\.in\("id",users.slice\(i,i\+50\)\)\.eq\("account_type","fan"\)/);
 console.log("PASS: private fan rank, ties, minimum cohort and rolling-window filtering.");
+
+// Viewer-local grouping must remain correct on 23- and 25-hour calendar days.
+const priorTz = process.env.TZ;
+try {
+  process.env.TZ = "America/New_York";
+  assert.equal(bucket("2026-03-08T12:00:00Z", new Date("2026-03-08T04:30:00Z")), "Tomorrow");
+  assert.equal(bucket("2026-11-02T12:00:00Z", new Date("2026-11-01T04:30:00Z")), "Tomorrow");
+  assert.equal(bucket("2026-11-01T15:00:00Z", new Date("2026-11-01T04:30:00Z")), "Tonight / Today");
+  assert.equal(bucket("2026-11-01T05:00:00Z", new Date("2026-11-01T04:30:00Z")), "Starting within the hour");
+  assert.equal(bucket(null, now), "Time unconfirmed");
+  assert.equal(formatViewerLocalTime("invalid"), "Tip-off time not confirmed");
+  assert.equal(formatViewerLocalTime("2026-11-22T12:00:00Z"), new Date("2026-11-22T12:00:00Z").toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" }));
+  process.env.TZ = "Asia/Baku";
+  assert.equal(bucket("2026-11-22T21:30:00Z", new Date("2026-11-22T18:00:00Z")), "Tomorrow");
+} finally {
+  if (priorTz === undefined) delete process.env.TZ;
+  else process.env.TZ = priorTz;
+}
+assert.ok(hub.includes("getViewerUpcomingTimeBucket(entry.game.scheduled_at, clock)"));
+assert.ok(chat.includes("formatViewerLocalTime(selected.scheduled_at)"));
+console.log("PASS: viewer-local fixture time labels and daylight-saving-safe date grouping.");

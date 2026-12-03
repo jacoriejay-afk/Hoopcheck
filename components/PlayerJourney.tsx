@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useState, type FormEvent, type CSSProperties } from "react";
 import Link from "next/link";
 import { supabase } from "../lib/supabase";
+import { readOwnReviews } from "../lib/own-review-reads";
 import PlayerPassportExport from "./PlayerPassportExport";
+import ContractReminderExport from "./ContractReminderExport";
 import TeamLeaguePicker from "./TeamLeaguePicker";
 
 type CareerStop = {
@@ -128,8 +130,8 @@ export default function PlayerJourney({ playerId, isOwnProfile, canManage, playe
     setReviewedTeams({});
     void supabase.auth.getUser().then(async ({data:{user}}) => {
       if(!active || user?.id!==playerId) return;
-      const {data,error} = await supabase.from("reviews").select("team_id,status").eq("author_id",playerId).not("team_id","is",null);
-      if(!active || error) return;
+      const data = await readOwnReviews(playerId);
+      if(!active) return;
       setReviewedTeams(Object.fromEntries((data||[]).filter(row=>row.team_id).map(row=>[String(row.team_id),String(row.status||"submitted")])));
     }).catch(()=>{});
     return ()=>{active=false;};
@@ -236,6 +238,7 @@ export default function PlayerJourney({ playerId, isOwnProfile, canManage, playe
         </div>
       </article>)}
     </div> : !loading && !loadError && <div className="hc-journey-empty"><span>01 / CAREER PASSPORT</span><h3>No career stops added yet</h3><p>Build a timeline of the teams, leagues, countries, seasons, and positions that shaped your career.</p></div>}
+    {isOwnProfile && canManage && !loading && !loadError && <ContractReminderExport key={playerId} />}
     {isOwnProfile && canManage && !loading && !loadError && <PlayerPassportExport playerName={playerName} verifiedPlayer={verifiedPlayer} stops={stops} />}
     {isOwnProfile&&!canManage&&!loadError&&<div className="hc-journey-upgrade"><strong>Premium Players · My Journey</strong><p>Add career stops and create your professional basketball passport. Public sharing is always optional.</p><Link href="/membership" className="btn">Unlock My Journey</Link></div>}
     {isOwnProfile&&canManage&&!loading&&!loadError&&<div className="hc-journey-editor">

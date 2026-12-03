@@ -1,0 +1,229 @@
+import AVFoundation
+import CoreGraphics
+import CoreVideo
+import ExpoModulesCore
+import Foundation
+import QuartzCore
+
+private enum HighlightFailure: Error { case unavailable }
+private let canvas = CGSize(width: 720, height: 1280)
+private let byteLimit = 50 * 1024 * 1024
+
+public class HoopcheckHighlightRendererModule: Module {
+  private let renderer = HighlightRenderer()
+  public func definition() -> ModuleDefinition {
+    Name("HoopcheckHighlightRenderer")
+    AsyncFunction("render") { (input: String, output: String) async throws -> [String: Any] in
+      do { return try await self.renderer.render(input, output) }
+      catch { throw HighlightFailure.unavailable }
+    }
+  }
+}
+
+private actor HighlightRenderer {
+  private var busy = false
+  private let fm = FileManager.default
+
+  private func localURL(_ value: String, output: Bool) throws -> URL {
+    guard let url = URL(string: value), url.isFileURL, (url.host ?? "").isEmpty,
+          url.query == nil, url.fragment == nil,
+          let cache = fm.urls(for: .cachesDirectory, in: .userDomainMask).first else { throw HighlightFailure.unavailable }
+    let root = cache.resolvingSymlinksInPath().standardizedFileURL.path + "/"
+    let normalized = url.standardizedFileURL.resolvingSymlinksInPath()
+    guard normalized.path.hasPrefix(root), normalized.path != root,
+          ["mp4", "mov"].contains(normalized.pathExtension.lowercased()) else { throw HighlightFailure.unavailable }
+    if output {
+      guard normalized.deletingLastPathComponent().path + "/" == root,
+            normalized.lastPathComponent.range(of: "^hoopcheck-highlight-[a-fA-F0-9-]{36}\\.mp4$", options: .regularExpression) != nil,
+            !fm.fileExists(atPath: normalized.path) else { throw HighlightFailure.unavailable }
+    } else {
+      let attrs = try fm.attributesOfItem(atPath: normalized.path)
+      guard attrs[.type] as? FileAttributeType == .typeRegular,
+            let size = attrs[.size] as? NSNumber, size.intValue > 0, size.intValue <= byteLimit else { throw HighlightFailure.unavailable }
+    }
+    return normalized
+  }
+
+  func render(_ input: String, _ output: String) async throws -> [String: Any] {
+    guard !busy else { throw HighlightFailure.unavailable }
+    busy = true
+    defer { busy = false }
+    let source = try localURL(input, output: false)
+    let destination = try localURL(output, output: true)
+    guard source != destination else { throw HighlightFailure.unavailable }
+    let work = destination.deletingLastPathComponent().appendingPathComponent("hoopcheck-render-" + UUID().uuidString, isDirectory: true)
+    try fm.createDirectory(at: work, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700, .protectionKey: FileProtectionType.complete])
+    defer { try? fm.removeItem(at: work) }
+    // Snapshot the bounded recording; don't render a moving source file.
+    let snapshot = work.appendingPathComponent("source." + source.pathExtension.lowercased())
+    try fm.copyItem(at: source, to: snapshot)
+    let snapshotSize = (try fm.attributesOfItem(atPath: snapshot.path)[.size] as? NSNumber)?.intValue ?? 0
+    guard snapshotSize > 0, snapshotSize <= byteLimit else { throw HighlightFailure.unavailable }
+    let asset = AVURLAsset(url: snapshot)
+    let duration = try await asset.load(.duration)
+    let seconds = duration.seconds
+    let videos = try await asset.loadTracks(withMediaType: .video)
+    let audios = try await asset.loadTracks(withMediaType: .audio)
+    guard seconds.isFinite, seconds > 0, seconds <= 60, videos.count == 1, audios.count <= 1,
+          let sourceVideo = videos.first else { throw HighlightFailure.unavailable }
+    let natural = try await sourceVideo.load(.naturalSize)
+    let preferred = try await sourceVideo.load(.preferredTransform)
+    guard natural.width >= 16, natural.height >= 16, natural.width <= 4096, natural.height <= 4096,
+          natural.width * natural.height <= 4096 * 2160 else { throw HighlightFailure.unavailable }
+    let range = CMTimeRange(start: .zero, duration: duration)
+    let videoRange = try await sourceVideo.load(.timeRange)
+    guard CMTimeRangeContainsTimeRange(videoRange, otherRange: range) else { throw HighlightFailure.unavailable }
+
+    // Pass 1: aspect-fit original video and burn the exact wordmark into frames.
+    let composition = AVMutableComposition()
+    guard let clipTrack = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else { throw HighlightFailure.unavailable }
+    try clipTrack.insertTimeRange(range, of: sourceVideo, at: .zero)
+    if let audio = audios.first {
+      let audioRange = CMTimeRangeGetIntersection(try await audio.load(.timeRange), otherRange: range)
+      if audioRange.isValid && audioRange.duration.seconds > 0 {
+        guard let track = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else { throw HighlightFailure.unavailable }
+        try track.insertTimeRange(audioRange, of: audio, at: audioRange.start)
+      }
+    }
+    let bounds = CGRect(origin: .zero, size: natural).applying(preferred).standardized
+    guard bounds.width.isFinite, bounds.height.isFinite, bounds.width > 0, bounds.height > 0 else { throw HighlightFailure.unavailable }
+    let scale = min(canvas.width / bounds.width, canvas.height / bounds.height)
+    let fitted = preferred.concatenating(CGAffineTransform(translationX: -bounds.minX, y: -bounds.minY))
+      .concatenating(CGAffineTransform(scaleX: scale, y: scale))
+      .concatenating(CGAffineTransform(translationX: (canvas.width-bounds.width*scale)/2, y: (canvas.height-bounds.height*scale)/2))
+    let instruction = AVMutableVideoCompositionInstruction()
+    instruction.timeRange = range
+    instruction.backgroundColor = CGColor(gray: 0, alpha: 1)
+    let layerInstruction = AVMutableVideoCompositionLayerInstruction(assetTrack: clipTrack)
+    layerInstruction.setTransform(fitted, at: .zero)
+    instruction.layerInstructions = [layerInstruction]
+    let videoComposition = AVMutableVideoComposition()
+    videoComposition.renderSize = canvas
+    videoComposition.frameDuration = CMTime(value: 1, timescale: 30)
+    videoComposition.instructions = [instruction]
+    let parentLayer = CALayer()
+    parentLayer.frame = CGRect(origin: .zero, size: canvas)
+    let videoLayer = CALayer()
+    videoLayer.frame = parentLayer.bounds
+    parentLayer.addSublayer(videoLayer)
+    let logoLayer = CAShapeLayer()
+    let logoHeight = CGFloat(220) * 305 / 1180
+    logoLayer.frame = CGRect(x: 476, y: 32, width: 220, height: logoHeight)
+    var transform = CGAffineTransform(a: 220/1180, b: 0, c: 0, d: -logoHeight/305, tx: 0, ty: logoHeight)
+    logoLayer.path = HighlightWordmark.path().copy(using: &transform)
+    logoLayer.fillColor = CGColor(gray: 1, alpha: 1)
+    logoLayer.fillRule = .evenOdd
+    parentLayer.addSublayer(logoLayer)
+    videoComposition.animationTool = AVVideoCompositionCoreAnimationTool(postProcessingAsVideoLayer: videoLayer, in: parentLayer)
+    let branded = work.appendingPathComponent("branded.mp4")
+    try await export(composition, to: branded, videoComposition: videoComposition)
+
+    // Pass 2: real video frames for the two-second branded end card.
+    let card = work.appendingPathComponent("card.mp4")
+    try await writeCard(card)
+    let brandedAsset = AVURLAsset(url: branded), cardAsset = AVURLAsset(url: card)
+    let brandedDuration = try await brandedAsset.load(.duration)
+    let cardDuration = try await cardAsset.load(.duration)
+    guard abs(brandedDuration.seconds - seconds) <= 0.20, abs(cardDuration.seconds - 2) <= 0.10,
+          let a = try await brandedAsset.loadTracks(withMediaType: .video).first,
+          let b = try await cardAsset.loadTracks(withMediaType: .video).first else { throw HighlightFailure.unavailable }
+    let joined = AVMutableComposition()
+    guard let target = joined.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else { throw HighlightFailure.unavailable }
+    try target.insertTimeRange(CMTimeRange(start: .zero, duration: brandedDuration), of: a, at: .zero)
+    try target.insertTimeRange(CMTimeRange(start: .zero, duration: cardDuration), of: b, at: brandedDuration)
+    if let audio = try await brandedAsset.loadTracks(withMediaType: .audio).first {
+      let actual = CMTimeRangeGetIntersection(try await audio.load(.timeRange), otherRange: CMTimeRange(start: .zero, duration: brandedDuration))
+      if actual.duration.seconds > 0 {
+        guard let track = joined.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else { throw HighlightFailure.unavailable }
+        try track.insertTimeRange(actual, of: audio, at: actual.start)
+      }
+    }
+    let rendered = work.appendingPathComponent("result.mp4")
+    try await export(joined, to: rendered, videoComposition: nil)
+    let final = AVURLAsset(url: rendered)
+    let finalDuration = try await final.load(.duration).seconds
+    let finalTracks = try await final.loadTracks(withMediaType: .video)
+    guard finalTracks.count == 1, let finalTrack = finalTracks.first else { throw HighlightFailure.unavailable }
+    let size = try await finalTrack.load(.naturalSize)
+    let formats = try await finalTrack.load(.formatDescriptions)
+    let byteSize = (try fm.attributesOfItem(atPath: rendered.path)[.size] as? NSNumber)?.intValue ?? 0
+    guard size == canvas, finalDuration.isFinite, abs(finalDuration - seconds - 2) <= 0.35,
+          byteSize > 0, byteSize <= byteLimit, !formats.isEmpty,
+          formats.allSatisfy({ CMFormatDescriptionGetMediaSubType($0) == kCMVideoCodecType_H264 }),
+          !fm.fileExists(atPath: destination.path) else { throw HighlightFailure.unavailable }
+    // Only move a fully rendered, probed file; never replace existing content.
+    try fm.moveItem(at: rendered, to: destination)
+    return ["uri": output, "sourceUri": input, "brandRevision": "hoopcheck-wordmark-20261124",
+            "watermarkApplied": true, "endCardApplied": true, "width": 720, "height": 1280,
+            "durationSeconds": finalDuration, "sourceDurationSeconds": seconds, "sizeBytes": byteSize, "contentType": "video/mp4"]
+  }
+
+  private func export(_ asset: AVAsset, to url: URL, videoComposition: AVVideoComposition?) async throws {
+    guard let session = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetHighestQuality),
+          session.supportedFileTypes.contains(.mp4) else { throw HighlightFailure.unavailable }
+    session.outputURL = url
+    session.outputFileType = .mp4
+    session.videoComposition = videoComposition
+    session.metadata = []
+    session.shouldOptimizeForNetworkUse = true
+    session.fileLengthLimit = Int64(byteLimit)
+    let timeout = DispatchWorkItem { session.cancelExport() }
+    DispatchQueue.global().asyncAfter(deadline: .now() + 180, execute: timeout)
+    defer { timeout.cancel() }
+    await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+      session.exportAsynchronously { continuation.resume() }
+    }
+    guard session.status == .completed else { throw HighlightFailure.unavailable }
+  }
+
+  private func writeCard(_ url: URL) async throws {
+    let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
+    let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+      AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 720, AVVideoHeightKey: 1280
+    ])
+    let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
+      kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+      kCVPixelBufferWidthKey as String: 720, kCVPixelBufferHeightKey as String: 1280,
+      kCVPixelBufferCGImageCompatibilityKey as String: true,
+      kCVPixelBufferCGBitmapContextCompatibilityKey as String: true
+    ])
+    guard writer.canAdd(input) else { throw HighlightFailure.unavailable }
+    writer.add(input)
+    guard writer.startWriting() else { throw HighlightFailure.unavailable }
+    var completed = false
+    defer { if !completed { writer.cancelWriting() } }
+    writer.startSession(atSourceTime: .zero)
+    let deadline = Date().addingTimeInterval(30)
+    for frame in 0..<60 {
+      while !input.isReadyForMoreMediaData {
+        guard writer.status == .writing, Date() < deadline else { throw HighlightFailure.unavailable }
+        try await Task.sleep(nanoseconds: 5_000_000)
+      }
+      guard Date() < deadline, let pool = adaptor.pixelBufferPool else { throw HighlightFailure.unavailable }
+      var pixel: CVPixelBuffer?
+      guard CVPixelBufferPoolCreatePixelBuffer(nil, pool, &pixel) == kCVReturnSuccess, let buffer = pixel else { throw HighlightFailure.unavailable }
+      CVPixelBufferLockBaseAddress(buffer, [])
+      let context = CGContext(data: CVPixelBufferGetBaseAddress(buffer), width: 720, height: 1280,
+        bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+      if let context = context {
+        context.setFillColor(red: 11/255, green: 18/255, blue: 32/255, alpha: 1)
+        context.fill(CGRect(origin: .zero, size: canvas))
+        let height = CGFloat(520) * 305 / 1180
+        HighlightWordmark.draw(in: context, rect: CGRect(x: 100, y: (1280-height)/2, width: 520, height: height))
+      }
+      CVPixelBufferUnlockBaseAddress(buffer, [])
+      guard context != nil, adaptor.append(buffer, withPresentationTime: CMTime(value: Int64(frame), timescale: 30)) else { throw HighlightFailure.unavailable }
+    }
+    input.markAsFinished()
+    writer.endSession(atSourceTime: CMTime(value: 2, timescale: 1))
+    let timeout = DispatchWorkItem { writer.cancelWriting() }
+    DispatchQueue.global().asyncAfter(deadline: .now() + 30, execute: timeout)
+    defer { timeout.cancel() }
+    await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+      writer.finishWriting { continuation.resume() }
+    }
+    guard writer.status == .completed else { throw HighlightFailure.unavailable }
+    completed = true
+  }
+}

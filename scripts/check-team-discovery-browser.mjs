@@ -60,6 +60,14 @@ try {
           grids[0].querySelector('[aria-current="page"]').getAttribute('href') === '/coaches';
       });
       assert.equal(await directoryNav.count(), 1, 'Exactly one visible directory switcher');
+      // Wait for the same visible grid to be connected and styled before sampling.
+      await page.waitForFunction(() => {
+        const grids = [...document.querySelectorAll('.hc-shared-directory-tile-grid')].filter(el =>
+          el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden');
+        const grid = grids[0];
+        return grids.length === 1 && Boolean(grid?.isConnected && grid.parentElement?.isConnected &&
+          getComputedStyle(grid.parentElement).backgroundColor);
+      });
       const layout = await directoryNav.evaluate(grid => ({
         linkCount: grid.querySelectorAll('a').length,
         currentRoutes: [...grid.querySelectorAll('[aria-current="page"]')].map(link => link.getAttribute('href')),
@@ -141,13 +149,15 @@ try {
       }
       const loader = page.locator('.hc-brand-loader--screen');
       await loader.waitFor({ state: 'visible' });
-      await page.waitForFunction(() => {
+      // Read the visible loader's bounds in the same frame that finds it.
+      const boundsHandle = await page.waitForFunction(() => {
         const el = document.querySelector('.hc-brand-loader--screen');
         if (!el) return false;
         const rect = el.getBoundingClientRect();
-        return rect.width > 0 && rect.height > 0;
+        return rect.width > 0 && rect.height > 0 ? rect.toJSON() : false;
       });
-      const bounds = await loader.boundingBox();
+      const bounds = await boundsHandle.jsonValue();
+      await boundsHandle.dispose();
       assert.ok(bounds && Math.abs(bounds.x + bounds.width / 2 - width / 2) < 8, 'HoopCheck loader is horizontally centered');
       assert.ok(bounds && Math.abs(bounds.y + bounds.height / 2 - 450) < 120, 'HoopCheck loader is vertically centered in available content');
       await loader.getByRole('img', { name: 'HoopCheck', exact: true }).waitFor();

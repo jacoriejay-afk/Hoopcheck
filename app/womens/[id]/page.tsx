@@ -1,9 +1,9 @@
 "use client";
-import { usePublicTeamIdentity } from "../../teams/[id]/PublicTeamContext";
 import HoopFeedFromEntity from "../../../components/HoopFeedFromEntity";
 import {useEffect,useState} from "react";
 import {useParams} from "next/navigation";
 import Link from "next/link";
+import { usePublicTeamIdentity } from "../../teams/[id]/PublicTeamContext";
 import {supabase} from "../../../lib/supabase";
 import {useLanguage} from "../../../components/LanguageProvider";
 import Surface from "../../../components/Surface";

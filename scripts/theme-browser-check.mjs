@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { makeThemeColorMath } from "./lib/theme-color-math.mjs";
 import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";
 
@@ -105,6 +106,9 @@ const subscription = {
   current_period_end: null,
   cancel_at_period_end: false,
 };
+// The integrated app does not authorize HoopFeed from raw subscriptions. Its
+// owner-scoped resolver requires a signed bearer request and provider metadata.
+const effectiveSubscription = { ...subscription, billing_interval: "month", provider: "stripe" };
 
 let serverReady = false;
 for (let attempt = 0; attempt < 60; attempt += 1) {
@@ -119,6 +123,57 @@ assert.ok(serverReady, "Next production server did not become ready within 60 se
 const browser = await chromium.launch({ ...(process.env.CHROMIUM_EXECUTABLE_PATH ? { executablePath: process.env.CHROMIUM_EXECUTABLE_PATH } : { channel: "chrome" }), headless: true, args: ["--no-sandbox"] });
 const results = [];
 try {
+  for (const width of [390, 1440]) {
+    const context = await browser.newContext({ viewport: { width, height: 844 }, serviceWorkers: "block" });
+    const counts = [];
+    const desktopReads = [];
+    try {
+      await context.route("https://ci.invalid/**", async route => {
+        const request = route.request();
+        const url = new URL(request.url());
+        const headers = {
+          "access-control-allow-origin": baseURL,
+          "access-control-allow-headers": request.headers()["access-control-request-headers"] || "*",
+          "access-control-allow-methods": "GET,HEAD,OPTIONS",
+          "access-control-expose-headers": "content-range",
+          "content-range": "0-0/120",
+        };
+        if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+        if (!url.pathname.startsWith("/rest/v1/")) return route.fulfill({ status: 401, headers, json: {} });
+        if (request.method() === "HEAD") {
+          counts.push([url.pathname, url.searchParams.get("account_type")]);
+          return route.fulfill({ status: 200, headers });
+        }
+        desktopReads.push(url.pathname);
+        return route.fulfill({ status: 200, headers, json: [] });
+      });
+      const page = await context.newPage();
+      await page.goto(baseURL + "/");
+      await page.getByRole("region", { name: "Live directory totals" }).waitFor();
+      await page.waitForLoadState("networkidle");
+      assert.equal(counts.length, 5, `Guest at ${width}px: expected one request per directory total`);
+      assert.equal(new Set(counts.map(entry => JSON.stringify(entry))).size, 5);
+      assert.equal(desktopReads.length, width === 390 ? 0 : 4, `Guest at ${width}px: desktop-only directory reads`);
+      if (width === 1440) {
+        // The hidden desktop spotlight must be unmounted, not merely CSS-hidden:
+        // its previous team/trust state must never survive a viewport round trip.
+        const desktopHero = page.locator(".hc-d3-hero");
+        await desktopHero.waitFor({ state: "visible" });
+        await page.setViewportSize({ width: 390, height: 844 });
+        await desktopHero.waitFor({ state: "detached" });
+        await Promise.all([
+          page.waitForResponse(response => response.url().includes("/rest/v1/fan_live_games") && response.request().method() === "GET"),
+          page.setViewportSize({ width: 1440, height: 844 }),
+        ]);
+        await desktopHero.waitFor({ state: "visible" });
+        await page.waitForLoadState("networkidle");
+        assert.equal(desktopReads.length, 8, "Desktop remount must refresh its four directory reads");
+        assert.equal(counts.length, 5, "Viewport changes must not refetch shared directory totals");
+      }
+    } finally {
+      await context.close();
+    }
+  }
   // Public routes must not expose member-only mobile navigation when there is
   // no session. Keep this separate from the authenticated screenshot fixtures.
   for (const theme of ["light", "dark", "system"]) {
@@ -131,6 +186,9 @@ try {
     });
     const guestPage = await guestContext.newPage();
     await guestContext.addCookies([{ name: "hoopcheck-theme", value: theme, url: baseURL }]);
+    await guestPage.addInitScript({
+      content: `globalThis.__hoopcheckThemeColorMath = (${makeThemeColorMath.toString()})();`,
+    });
     await guestPage.addInitScript((preference) => {
       localStorage.setItem("hoopcheck-theme", preference);
       localStorage.removeItem("sb-ci-auth-token");
@@ -178,12 +236,65 @@ try {
         assert.equal(await password.getAttribute("type"), "password");
       }
     }
+    // First-party bio hub: actual built route, local fonts, no anonymous member tabs.
+    await guestPage.addInitScript(() => {
+      Object.defineProperty(navigator, "share", { configurable: true, value: async ({url}) => { window.__bioSharedURL = url; } });
+      Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (url) => { window.__bioCopiedURL = url; } } });
+    });
+    for (const width of [320, 390, 1440]) {
+      await guestPage.setViewportSize({ width, height: 844 });
+      const response = await guestPage.goto(baseURL + "/links?utm_source=instagram");
+      assert.equal(response.status(), 200, "Public bio hub responds without authentication");
+      const heading = guestPage.getByRole("heading", { name: /know who you’re signing with/i });
+      await heading.waitFor({ state: "visible" });
+      await guestPage.evaluate(() => document.fonts.ready);
+      const layout = await heading.evaluate(el => {
+        const primary = getComputedStyle(el).fontFamily.split(",")[0].trim().replace(/^["']|["']$/g, "");
+        const loaded = [...document.fonts].some(face => face.family.replace(/^["']|["']$/g, "") === primary && face.status === "loaded");
+        return { loaded, fits: document.documentElement.scrollWidth <= window.innerWidth + 2 };
+      });
+      assert.ok(layout.loaded, "Custom display face loaded, not a fallback");
+      assert.ok(layout.fits, "Bio hub fits viewport");
+      const quick = guestPage.getByRole("navigation", { name: "Quick navigation" });
+      assert.equal(await quick.getByRole("link").count(), 5);
+      assert.equal(await guestPage.locator("nav.bottom-nav").count(), 0);
+      const cta = guestPage.getByRole("link", { name: /create your free account/i });
+      assert.equal(await cta.getAttribute("href"), "/signup?utm_source=instagram&utm_medium=link_in_bio&utm_campaign=hoopcheck_links");
+      assert.ok((await cta.boundingBox()).height >= 44, "Signup touch target");
+      await guestPage.getByRole("button", { name: "Share HoopCheck links" }).click();
+      await guestPage.waitForFunction(url => window.__bioSharedURL === url, baseURL + "/links");
+      await guestPage.evaluate(() => { Object.defineProperty(navigator, "share", { configurable: true, value: undefined }); });
+      await guestPage.getByRole("button", { name: "Share HoopCheck links" }).click();
+      await guestPage.waitForFunction(url => window.__bioCopiedURL === url, baseURL + "/links");
+      await guestPage.getByText("Link copied.", { exact: true }).waitFor();
+      await guestPage.screenshot({ path: `${artifactsDir}/routes/bio-hub-${theme}-${width}.png`, fullPage: true, animations: "disabled" });
+    }
+    // Restore the next existing responsive test's theme/viewport setup.
     for (const width of [320, 375, 390, 740, 768, 1024, 1280, 1440]) {
       await guestPage.setViewportSize({ width, height: 844 });
       await guestPage.goto(baseURL + "/");
       const resolvedTheme = theme === "system" ? "dark" : theme;
       await guestPage.locator(`html.theme-${resolvedTheme}`).waitFor({ state: "attached" });
       await guestPage.evaluate(() => document.fonts.ready);
+      const contrast = await guestPage.evaluate(() => {
+        const colors = globalThis.__hoopcheckThemeColorMath;
+        const selectors = [
+          ".hc-ia-public-home .hc-home-cta",
+          ".hc-ia-public-home .hc-ia-section-heading .eyebrow",
+          ".site-footer .footer-links :is(a, strong, .muted)",
+          ".site-footer .footer-bottom > span",
+        ];
+        return Array.from(document.querySelectorAll(selectors.join(", ")))
+          .filter(node => node.checkVisibility())
+          .map(node => {
+            const style = getComputedStyle(node);
+            const foreground = colors.parse(style.webkitTextFillColor) ?? colors.parse(style.color);
+            return { text: node.textContent.trim(), ratio: colors.contrast(foreground, colors.background(node)) };
+          });
+      });
+      assert.ok(contrast.length >= 2, `Guest ${theme} at ${width}px: home contrast checks did not run`);
+      assert.deepEqual(contrast.filter(item => item.ratio < 4.5), [],
+        `Guest ${theme} at ${width}px: home action, heading and footer contrast must be at least 4.5:1`);
       const header = guestPage.locator("header.site-header-global");
       const brand = header.locator(".site-header-brand");
       const menuToggle = header.getByRole("button", { name: "Open menu" });
@@ -251,6 +362,34 @@ try {
       }
       assert.equal(colors.text, colors.expectedText, `Guest ${theme} home at ${width}px: typed search text must follow the input theme`);
       assert.equal(colors.placeholder, colors.expectedPlaceholder, `Guest ${theme} home at ${width}px: search placeholder must follow the muted theme`);
+      // Capture the actual anonymous welcome screen, not the signed-in root fixture.
+      if (testLanguage === "en" && theme !== "system" && [320, 390, 1280].includes(width)) {
+        await input.fill("");
+        await input.blur();
+        const main = guestPage.locator("main.hc-ia-public-home");
+        await main.waitFor({ state: "visible" });
+        assert.equal(new URL(guestPage.url()).pathname, "/", "Welcome must remain anonymous");
+        const hero = main.locator(width < 1024 ? ".hc-ia-welcome" : ".hc-d3-hero__copy");
+        const signup = hero.locator('a[href="/signup"]');
+        const signin = hero.locator('a[href="/login"]');
+        const search = main.locator(".hc-searchbar:visible");
+        const submit = search.locator('button[type="submit"]');
+        for (const control of [signup, signin, submit]) {
+          const bounds = await control.boundingBox();
+          assert.ok(bounds && bounds.height >= 44 && bounds.width >= 44, "Welcome action must have an accessible touch target");
+        }
+        const links = main.locator(width < 1024 ? ".hc-public-quick-links" : ".hc-d3-desktop-only");
+        for (const href of ["/live-games", "/pre-sign"]) {
+          await links.locator('a[href="' + href + '"]').filter({ visible: true }).first().waitFor({ state: "visible" });
+        }
+        for (const element of [hero, search, signup, signin]) {
+          assert.ok(await element.evaluate(node => {
+            const box = node.getBoundingClientRect();
+            return box.left >= -2 && box.right <= document.documentElement.clientWidth + 2;
+          }), `Guest ${theme} ${width}px: welcome control extends beyond viewport`);
+        }
+        await guestPage.screenshot({ path: `${artifactsDir}/routes/public-welcome-${theme}-${width}.png`, fullPage: true, animations: "disabled" });
+      }
     }
     if (theme === "system") {
       await guestPage.locator("html.theme-dark").waitFor({ state: "attached", timeout: 10000 });
@@ -271,6 +410,7 @@ try {
         isMobile: true,
         hasTouch: true,
       });
+      await context.addInitScript({ content: `globalThis.__hoopcheckThemeColorMath = (${makeThemeColorMath.toString()})();` });
       const page = await context.newPage();
       const encodedSession = "base64-" + btoa(unescape(encodeURIComponent(JSON.stringify(session))))
         .replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
@@ -284,6 +424,17 @@ try {
         localStorage.setItem("sb-ci-auth-token", JSON.stringify(authSession));
       }, { themePreference: theme, authSession: session, language: testLanguage });
 
+      let signedMembershipRequests = 0;
+      await page.route("**/api/membership", async (route) => {
+        const request = route.request();
+        const authorized = request.method() === "GET" && request.headers().authorization === `Bearer ${session.access_token}`;
+        if (!authorized) {
+          await route.fulfill({ status: 401, contentType: "application/json", headers: { "cache-control": "no-store" }, body: JSON.stringify({ error: "Unauthorized" }) });
+          return;
+        }
+        signedMembershipRequests++;
+        await route.fulfill({ status: 200, contentType: "application/json", headers: { "cache-control": "no-store" }, body: JSON.stringify({ owner: userId, subscription: effectiveSubscription }) });
+      });
       await page.route("https://ci.invalid/**", async (route) => {
         const request = route.request();
         const url = new URL(request.url());
@@ -300,6 +451,14 @@ try {
         }
         let data = [];
         if (url.pathname === "/auth/v1/user") data = user;
+      else if (url.pathname.endsWith("/rpc/get_own_reviews_page")) {
+        assert.equal(request.method(),"POST");assert.equal(request.headers().authorization,`Bearer ${session.access_token}`);
+        assert.deepEqual(request.postDataJSON(),{p_expected_owner:userId,p_after:null});data={owner_id:userId,rows:[]};
+      }
+      else if (url.pathname.endsWith("/rpc/has_own_review")) {
+        assert.equal(request.method(),"POST");assert.equal(request.headers().authorization,`Bearer ${session.access_token}`);
+        assert.equal(request.postDataJSON().p_expected_owner,userId);data=false;
+      }
         else if (url.pathname.includes("/rest/v1/profiles")) data = profile;
         else if (url.pathname.includes("/rest/v1/subscriptions")) data = subscription;
         else if (url.pathname.includes("/rest/v1/rpc/is_current_user_admin_or_moderator")) data = true;
@@ -331,7 +490,7 @@ try {
       console.log("THEME_BROWSER_PAGE", JSON.stringify({ routeName, theme, url: page.url(), title: await page.title(), body: (await page.locator("body").innerText().catch(() => "")).slice(0, 240) }));
       const wrapperSelector = routeName === "dashboard" ? "main.hc-home3" : routeName === "feed" ? "main.hc-feed-page" : "main.admin-directory-shell";
       try {
-        await page.locator(wrapperSelector).waitFor({ state: "visible", timeout: 30000 });
+        await page.locator(wrapperSelector).filter({ visible: true }).first().waitFor({ state: "visible", timeout: 30000 });
       } catch (error) {
         const diagnostics = await page.evaluate((selector) => {
           const node = document.querySelector(selector);
@@ -344,6 +503,7 @@ try {
       }
       if (routeName === "feed") {
         await page.locator(".hc-feed-slim-composer").waitFor({ state: "visible", timeout: 30000 });
+        assert.ok(signedMembershipRequests > 0, "HoopFeed paid surface must be unlocked by owner-bound provider-aware membership API proof");
         await page.locator(".hf5-type-chip").first().waitFor({ state: "visible", timeout: 30000 });
       }
 
@@ -353,7 +513,7 @@ try {
       // Give client-side auth redirects a brief chance to complete after the
       // dashboard's initial loading shell becomes visible.
       await page.waitForTimeout(750);
-      await page.locator(wrapperSelector).waitFor({ state: "visible", timeout: 30000 });
+      await page.locator(wrapperSelector).filter({ visible: true }).first().waitFor({ state: "visible", timeout: 30000 });
       if (routeName === "dashboard") {
         await page.locator(".hc-home3-greeting").waitFor({ state: "visible", timeout: 30000 });
         await page.locator(".hc-home3-search").first().waitFor({ state: "visible", timeout: 30000 });
@@ -550,6 +710,7 @@ try {
       { name: "hoopcheck-theme", value: theme, url: baseURL },
       { name: "sb-ci-auth-token", value: encodedSession, url: baseURL },
     ]);
+    await context.addInitScript({ content: `globalThis.__hoopcheckThemeColorMath = (${makeThemeColorMath.toString()})();` });
     const page = await context.newPage();
     let activeRoutePath = "";
     let moderatorViewingGroup = false;
@@ -584,6 +745,20 @@ try {
       document.documentElement.style.setProperty("--hc-safe-area-bottom", "34px");
       localStorage.setItem("sb-ci-auth-token", JSON.stringify(authSession));
     }, { themePreference: theme, authSession: session, language: testLanguage });
+    // The route sweep uses a separate browser context from the screenshot tests.
+    // Match the production owner-bound provider-aware membership API contract.
+    // Deny missing/foreign bearer tokens instead of unlocking anonymous clients.
+    let signedSweepMembershipRequests = 0;
+    await page.route("**/api/membership", async (route) => {
+      const request = route.request();
+      const authorized = request.method() === "GET" && request.headers().authorization === `Bearer ${session.access_token}`;
+      if (!authorized) {
+        await route.fulfill({ status: 401, contentType: "application/json", headers: { "cache-control": "no-store" }, body: JSON.stringify({ error: "Unauthorized" }) });
+        return;
+      }
+      signedSweepMembershipRequests++;
+      await route.fulfill({ status: 200, contentType: "application/json", headers: { "cache-control": "no-store" }, body: JSON.stringify({ owner: userId, subscription: effectiveSubscription }) });
+    });
     await page.route("https://ci.invalid/**", async (route) => {
       const request = route.request();
       const url = new URL(request.url());
@@ -600,6 +775,14 @@ try {
       let data = [];
       const single = request.headers()["accept"]?.includes("vnd.pgrst.object");
       if (url.pathname === "/auth/v1/user") data = user;
+      else if (url.pathname.endsWith("/rpc/get_own_reviews_page")) {
+        assert.equal(request.method(),"POST");assert.equal(request.headers().authorization,`Bearer ${session.access_token}`);
+        assert.deepEqual(request.postDataJSON(),{p_expected_owner:userId,p_after:null});data={owner_id:userId,rows:[]};
+      }
+      else if (url.pathname.endsWith("/rpc/has_own_review")) {
+        assert.equal(request.method(),"POST");assert.equal(request.headers().authorization,`Bearer ${session.access_token}`);
+        assert.equal(request.postDataJSON().p_expected_owner,userId);data=false;
+      }
       else if (url.pathname.includes("/rest/v1/profiles")) {
         const fanSurfaceRoute = activeRoutePath === "/fan-feed" || activeRoutePath === "/team-hub" || activeRoutePath.startsWith("/team-hub/groups/") || activeRoutePath.startsWith("/womens/");
         const accountTypeQuery = (url.searchParams.get("select") || "").includes("account_type") && (url.searchParams.get("id") || "").startsWith("eq.");
@@ -690,6 +873,13 @@ try {
     await page.waitForFunction((expected) => document.documentElement.lang === expected, testLanguage, { timeout: 10000 });
     await page.waitForTimeout(150);
 
+    // A signed-in visitor gets the existing role-aware nav, never duplicate guest tabs.
+    await page.goto(baseURL + "/links", { waitUntil: "domcontentloaded" });
+    await page.getByRole("heading", { name: /know who you’re signing with/i }).waitFor();
+    await page.locator("nav.bottom-nav").waitFor({ state: "visible", timeout: 15000 });
+    assert.equal(await page.getByRole("navigation", { name: "Quick navigation" }).count(), 0);
+    console.log("BIO_HUB_MEMBER_NAV=PASS");
+
     for (const requestedPath of mainRoutes) {
       let navigationError = null;
       activeRoutePath = requestedPath;
@@ -731,7 +921,15 @@ try {
         const routeRoot = document.body;
         const color = (element) => element ? getComputedStyle(element).backgroundColor : null;
         const scaffoldTerms = ["KICKER", "TITLE", "Subtitle", "TEAM FIRST", "Fan Only Note", "Composer Placeholder", "EMPTY TITLE", "EMPTY KICKER", "Empty Body", "Lorem", "TODO", "Placeholder"];
-        const renderedCopy = routeRoot?.innerText || "";
+        const walker = document.createTreeWalker(routeRoot, NodeFilter.SHOW_TEXT);
+        const copy = [];
+        while (walker.nextNode()) {
+          const node = walker.currentNode;
+          if (node.parentElement?.checkVisibility()) copy.push(node.textContent || "");
+        }
+        // Inspect authored visible text. CSS uppercase must not turn Spanish
+        // "Todo" (All) into a false developer TODO placeholder.
+        const renderedCopy = copy.join("\n");
         const renderedAttributes = Array.from(routeRoot?.querySelectorAll("*") || []).flatMap((element) =>
           ["placeholder", "aria-label", "title", "alt"].map((name) => element.getAttribute(name) || "")
         ).join("\\n");
@@ -785,24 +983,10 @@ try {
               if (/(logo|avatar|photo|portrait|image)/i.test(cls) || element.closest("[aria-hidden='true']")) return false;
               const style = getComputedStyle(element);
               if (style.display === "none" || style.visibility === "hidden" || Number(style.opacity) < 0.6) return false;
-              const rgb = (value) => {
-                const m = value.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?\s*\)/);
-                return m ? [Number(m[1]), Number(m[2]), Number(m[3]), m[4] == null ? 1 : Number(m[4])] : null;
-              };
-              const luminance = (c) => c.slice(0, 3).map(v => { const x=v/255; return x<=0.04045?x/12.92:((x+0.055)/1.055)**2.4; }).reduce((a,v,i)=>a+v*[0.2126,0.7152,0.0722][i],0);
-              const foreground = rgb(style.color);
+              const colors = globalThis.__hoopcheckThemeColorMath;
+              const foreground = colors.parse(style.color);
               if (!foreground) return false;
-              let node = element;
-              let background = null;
-              while (node && node !== document.documentElement) {
-                const candidate = rgb(getComputedStyle(node).backgroundColor);
-                if (candidate && candidate[3] >= 0.95) { background = candidate; break; }
-                node = node.parentElement;
-              }
-              if (!background) background = rgb(getComputedStyle(document.body).backgroundColor);
-              if (!background) return false;
-              const l1=luminance(foreground), l2=luminance(background);
-              const ratio=(Math.max(l1,l2)+0.05)/(Math.min(l1,l2)+0.05);
+              const ratio = colors.contrast(foreground, colors.background(element));
               const fontSize=parseFloat(style.fontSize)||14;
               const large=fontSize>=24 || (fontSize>=18 && Number(style.fontWeight)>=700);
               return ratio < (large ? 3 : 4.5);
@@ -814,6 +998,7 @@ try {
               text: (element.textContent || "").trim().slice(0, 60),
               color: getComputedStyle(element).color,
               background: (() => { let n=element; while(n && n!==document.documentElement){const c=getComputedStyle(n).backgroundColor;if(c!=="rgba(0, 0, 0, 0)")return c;n=n.parentElement;} return getComputedStyle(document.body).backgroundColor; })(),
+              ancestry: (() => { const chain=[]; let n=element; for(let i=0;n && i<7;i++,n=n.parentElement){const st=getComputedStyle(n);chain.push({tag:n.tagName.toLowerCase(),className:typeof n.className==="string"?n.className:"",background:st.backgroundColor,backgroundImage:st.backgroundImage.slice(0,130),color:st.color});}return chain; })(),
             })),
           navigationError,
         };
@@ -824,7 +1009,7 @@ try {
         await page.getByRole("tab", { name: "Fan Group" }).click();
         await page.locator("main.hc-womens-profile-page .hc-team-fan-group-entry").waitFor({ state: "visible", timeout: 15000 });
         const fanGroupEntry = (await page.locator("main.hc-womens-profile-page .hc-team-fan-group-entry").innerText()).trim();
-        if (!/fan group/i.test(fanGroupEntry) || !/joined/i.test(fanGroupEntry)) errors.push("women team profile: Fan Group entry is missing or not joined: " + fanGroupEntry);
+        if (!/fan group/i.test(fanGroupEntry) || !/(?:joined|unido)/i.test(fanGroupEntry)) errors.push("women team profile: Fan Group entry is missing or not joined: " + fanGroupEntry);
       }
       if (requestedPath === "/fan-feed") {
         // HF-5: Fan Feed now redirects into the shared HoopFeed community.
@@ -876,6 +1061,7 @@ try {
         // LIVECHAT-2: assert the new conversation-first layout rather than the removed hero.
         const hub = page.locator("main.hc-live-hub-page");
         await hub.getByRole("heading", { name: "Happening Now" }).waitFor({ state: "visible" });
+        assert.ok(signedSweepMembershipRequests > 0, "Live Games must require signed, provider-aware membership verification");
         assert.equal(await hub.locator(".hc-live-hub-hero").count(), 0, "old hero must be removed");
         for (const label of ["Live Now", "Upcoming", "My Teams"]) {
           assert.equal(await hub.getByRole("button", { name: label, exact: true }).count(), 1, "missing segment: " + label);
@@ -924,7 +1110,6 @@ try {
           await page.getByRole("tab", { name: "Reviews", exact: true }).click();
           await page.locator("#team-reviews-panel").waitFor({ state: "visible" });
         }
-        const visibleText = await page.locator("body").innerText();
         const expectedText = testLanguage === "es"
           ? requestedPath === "/dashboard" ? ["ACCIONES RÁPIDAS", "CONSULTAR UN EQUIPO"]
             : requestedPath === "/search" ? ["Explorar directorios"]
@@ -932,6 +1117,8 @@ try {
           : requestedPath === "/dashboard" ? ["QUICK ACTIONS", "Check a Team"]
             : requestedPath === "/search" ? ["Browse directories"]
             : ["ROSTER BOARD", "No approved reviews yet"];
+        await page.waitForFunction(expected => expected.every(text => document.body.innerText.toLocaleUpperCase().includes(text.toLocaleUpperCase())), expectedText, { timeout: 15000 });
+        const visibleText = await page.locator("body").innerText();
         const missingText = expectedText.filter((expected) => !visibleText.toLocaleUpperCase().includes(expected.toLocaleUpperCase()));
         if (missingText.length) errors.push("language assertions missing: " + missingText.join(", "));
       }
@@ -1044,6 +1231,8 @@ try {
   }
   console.log("THEME_COMPONENT_INVENTORY=" + JSON.stringify(themeComponentInventory, null, 2));
   console.log("THEME_ROUTE_SWEEP=" + JSON.stringify(routeSweepResults, null, 2));
+  const failures = routeSweepResults.filter(result => result.status === "FAIL");
+  assert.equal(failures.length, 0, "Theme route failures: " + failures.map(result => `${result.theme} ${result.requestedPath}: ${result.reason}`).join("; "));
 
 } finally {
   await browser.close();

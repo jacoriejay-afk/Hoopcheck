@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { inspectEvidenceFile, MAX_EVIDENCE_BYTES } from '../lib/security/evidence-file.ts';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import ts from 'typescript';
+const require = createRequire(import.meta.url);
+function compile(path) {
+  const compiled = {exports:{}};
+  const js = ts.transpileModule(readFileSync(new URL(path,import.meta.url),'utf8'), {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+  new Function('require','exports','module',js)(require,compiled.exports,compiled);
+  return compiled.exports;
+}
+const { inspectEvidenceFile, MAX_EVIDENCE_BYTES } = compile('../lib/security/evidence-file.ts');
 const signatures = [
   ['application/pdf', 'pdf', [37,80,68,70,45]],
   ['image/jpeg', 'jpg', [255,216,255]],
@@ -26,7 +36,7 @@ test('rejects empty, truncated and oversized input', async () => {
   assert.equal(await inspectEvidenceFile(new Blob(['%PDF-1.7',new Uint8Array(MAX_EVIDENCE_BYTES)])), null);
 });
 
-import { safeExternalEvidenceUrl, evidenceDownloadName } from '../lib/security/evidence-download.ts';
+const { safeExternalEvidenceUrl, evidenceDownloadName } = compile('../lib/security/evidence-download.ts');
 test('external proof links must use credential-free HTTPS', () => {
   assert.equal(safeExternalEvidenceUrl('https://example.com/proof'), 'https://example.com/proof');
   for (const url of [null, '/relative', 'http://example.com/proof', 'javascript:alert(1)', 'data:text/html,hi', 'https://trusted.example@other.example/proof', 'https://example.com/'+'x'.repeat(4096)]) assert.equal(safeExternalEvidenceUrl(url), null);

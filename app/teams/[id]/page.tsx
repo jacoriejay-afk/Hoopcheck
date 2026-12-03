@@ -1,6 +1,7 @@
 "use client";
+import { getEffectiveMembership } from "../../../lib/billing/client-membership";
 
-import { usePublicTeamIdentity } from "./PublicTeamContext";
+
 import HoopFeedFromEntity from "../../../components/HoopFeedFromEntity";
 import { useEffect, useState } from "react";
 import { useLanguage } from "../../../components/LanguageProvider";
@@ -11,6 +12,7 @@ type ReviewVerification = {
 };
 
 import Link from "next/link";
+import { usePublicTeamIdentity } from "./PublicTeamContext";
 import "../../hoopcheck-brand-team.css";
 import FanTeamPosts from "../../../components/FanTeamPosts";
 
@@ -344,16 +346,7 @@ export default function TeamDetailPage() {
           .eq("id", user.id)
           .maybeSingle(),
 
-        supabase
-          .from("subscriptions")
-          .select(
-            "plan, status, access_status, current_period_end"
-          )
-          .eq(
-            "user_id",
-            user.id
-          )
-          .maybeSingle(),
+        getEffectiveMembership(user.id),
 
         supabase.rpc(
           "is_current_user_admin_or_moderator"

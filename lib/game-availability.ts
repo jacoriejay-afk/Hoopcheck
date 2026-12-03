@@ -117,6 +117,17 @@ export function getGameAvailability({
   };
 }
 
+/**
+ * Fail-closed chat access gate until the separately reviewed postgame RLS
+ * migration is deployed and the public rollout flag is explicitly enabled.
+ * Keep getGameAvailability provider/lifecycle semantics for informational UI.
+ * The database room RPC and RLS must independently authorize every write.
+ */
+export function isGameChatOpen(input: GameAvailabilityInput, postgameEnabled = false): boolean {
+  const availability = getGameAvailability(input);
+  return availability.chatOpen && (availability.phase !== "post-game" || postgameEnabled);
+}
+
 /** Format stored timestamps in the viewer's local timezone. Never expose raw UTC. */
 export function formatViewerLocalTime(value: string | null, options?: Intl.DateTimeFormatOptions): string {
   if (!value || !Number.isFinite(Date.parse(value))) return "Tip-off time not confirmed";
@@ -126,8 +137,21 @@ export function formatViewerLocalTime(value: string | null, options?: Intl.DateT
     day: "numeric",
     hour: "numeric",
     minute: "2-digit",
+    timeZoneName: "short",
     ...options,
   });
+}
+
+/** Group upcoming fixtures by viewer-local calendar dates, not fixed 24-hour days. */
+export function getViewerUpcomingTimeBucket(value: string | null, now: Date): string {
+  const tip = value ? Date.parse(value) : Number.NaN;
+  if (!Number.isFinite(tip)) return "Time unconfirmed";
+  if (tip <= now.getTime() + 60 * MINUTE) return "Starting within the hour";
+  const localTip = new Date(tip);
+  if (localTip.toDateString() === now.toDateString()) return "Tonight / Today";
+  const tomorrow = new Date(now);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  return localTip.toDateString() === tomorrow.toDateString() ? "Tomorrow" : "Later";
 }
 
 /** Countdown is informational: only a provider-scheduled future tip-off qualifies. */

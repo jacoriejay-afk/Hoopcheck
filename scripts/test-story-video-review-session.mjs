@@ -1,0 +1,21 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import ts from "typescript";
+import vm from "node:vm";
+const code=ts.transpileModule(readFileSync(new URL("../app/api/hoopfeed/story-video-review/route.ts",import.meta.url),"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+const owner="11111111-1111-4111-8111-111111111111",id="22222222-2222-4222-8222-222222222222",fence="33333333-3333-4333-8333-333333333333",folder="story-processed/"+owner+"/"+id+"/"+fence+"/";
+function fixture({enabled=true,claims={role:"authenticated"},moderation="normal",mfa=false,roleLoss=Infinity,sessionLoss=Infinity,badJobs=false}={}){
+ const calls={active:0,roles:0,privileged:0,signed:0};
+ const scoped={auth:{getUser:async()=>({data:{user:{id:owner,email_confirmed_at:"2026-01-01"}},error:null})},rpc:async()=>({data:++calls.active<sessionLoss,error:null}),from:()=>({select(){return this},eq(){return this},maybeSingle:async()=>({data:{moderation_status:moderation},error:null})})};
+ const row={id,created_at:"2026-01-01T00:00:00Z",duration_ms:1000,phase:"awaiting_review",published:false,audio:false,private_path:"do-not-return"};
+ const asset={id,fence,video_sha256:"a".repeat(64),thumbnail_sha256:"b".repeat(64),audio:false,video_path:folder+"video.mp4",thumbnail_path:folder+"thumbnail.jpg"};
+ const admin={from(){return {select(){return this},eq:async()=>({data:++calls.roles<roleLoss?[{role:"moderator"}]:[],error:null})}},rpc:async(name,args)=>{calls.privileged++;assert.equal(args.p_owner??args.p_actor,owner);return {data:name==="story_video_review_asset"?asset:name==="story_video_owner_jobs"||name==="story_video_review_queue"?{jobs:badJobs?[{...row,id:"invalid"}]:[row]}:true,error:null}},storage:{getBucket:async()=>({data:{public:false},error:null}),from:()=>({createSignedUrl:async()=>{calls.signed++;return {data:{signedUrl:"https://fixture.invalid/private"},error:null}}})}};
+ const token="fixture."+Buffer.from(JSON.stringify(claims)).toString("base64url")+".fixture";let body;
+ const exports={};vm.runInNewContext(code,{exports,Date,atob,process:{env:{HOOPCHECK_VIDEO_STORY_REVIEW_LIFECYCLE_ENABLED:enabled?"true":"false",HOOPCHECK_VIDEO_STORY_HUMAN_REVIEW_ENABLED:"true",NEXT_PUBLIC_SUPABASE_URL:"https://fixture.invalid",NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:"pub",SUPABASE_SERVICE_ROLE_KEY:"service"}},require(name){if(name==="next/server")return {NextResponse:{json:(body,options)=>({body,status:options.status})}};if(name==="@supabase/supabase-js")return {createClient:(_url,key)=>key==="pub"?scoped:admin};if(name.endsWith("mfa-core"))return {assuranceForVerifiedUser:()=>({required:mfa})};if(name.endsWith("read-json-body"))return {readJsonBody:async()=>body,RequestBodyError:class extends Error{}};throw Error("Unexpected module "+name)}});
+ return {calls,post:async value=>{body=value;return exports.POST({headers:{get:()=>"Bearer "+token}})}};
+}
+test("disabled or invalid review sessions never access privileged data",async()=>{for(const options of [{enabled:false},{claims:{role:"anon"}},{claims:{role:"authenticated",client_id:"oauth"}},{claims:{role:"authenticated",is_anonymous:true}},{mfa:true},{moderation:"suspended"},{sessionLoss:1}]){const f=fixture(options);assert.ok((await f.post({action:"my_jobs"})).status>=400);assert.equal(f.calls.privileged,0);}});
+test("owner and reviewer lists project only expected fields and reject malformed rows",async()=>{for(const action of ["my_jobs","queue"]){const f=fixture();const r=await f.post({action});assert.equal(r.status,200);assert.equal(r.body.jobs.length,1);assert.equal(r.body.jobs[0].private_path,undefined);const g=fixture({badJobs:true});assert.equal((await g.post({action})).status,503);}});
+test("reviewer role removal before signing prevents private asset grants",async()=>{const f=fixture({roleLoss:3});const r=await f.post({action:"asset",id});assert.equal(r.status,403);assert.equal(f.calls.signed,0);});
+test("late reviewer role removal suppresses signed URL response",async()=>{const f=fixture({roleLoss:4});const r=await f.post({action:"asset",id});assert.equal(r.status,503);assert.equal(f.calls.signed,2);assert.equal(r.body.video_url,undefined);});

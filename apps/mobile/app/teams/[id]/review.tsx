@@ -3,7 +3,8 @@ import { requireOnline, useNetwork } from "../../../src/native/network";
 import { OfflineBanner } from "../../../components/OfflineBanner";
 import { traceFlow } from "../../../src/native/telemetry";
 import { useEntryTheme } from "../../../src/theme";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import {nativeExactSeasonReviewsEnabled,nativeReviewTarget,readNativeVerifiedSeasons,type ReviewDirectory} from "../../../src/native/verifiedReviewSeasons";
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -24,9 +25,27 @@ export default function TeamReviewScreen() {
   const router = useRouter();
   const haptic = useHaptics();
   const { offline } = useNetwork();
-  const params = useLocalSearchParams<{ id?: string | string[]; teamName?: string | string[] }>();
+  const params = useLocalSearchParams<{ id?: string | string[]; teamName?: string | string[]; directory?: string }>();
   const teamId = Array.isArray(params.id) ? params.id[0] : params.id;
   const teamName = Array.isArray(params.teamName) ? params.teamName[0] : params.teamName;
+  const directory:ReviewDirectory=params.directory==="womens-team"?"womens-team":"team";
+  const [choices,setChoices]=useState<{id:string;directory:ReviewDirectory;userId:string;seasons:string[]}|null>(null);
+  const [checking,setChecking]=useState(false),[checkError,setCheckError]=useState(""),[revision,setRevision]=useState(0);
+  const authVersion=useRef(0);
+  const owner=useRef<string|null>(null),invalidated=useRef(false);
+  const [sessionInvalidated,setSessionInvalidated]=useState(false);
+  const [identityReady,setIdentityReady]=useState(false);
+  function observeIdentity(id:string|undefined){
+    if(invalidated.current)return false;
+    if(!id||(owner.current!==null&&owner.current!==id)){
+      invalidated.current=true;authVersion.current++;setSessionInvalidated(true);
+      setChoices(null);setSeason("");setTitle("");setBody("");setAnonymous(false);
+      setRatings({overall_rating:0,communication_rating:0,professionalism_rating:0,development_rating:0,payment_rating:0});
+      setChecking(false);setCheckError("");setError("");setSubmitting(false);
+      return false;
+    }
+    owner.current=id;setIdentityReady(true);return true;
+  }
   const [ratings, setRatings] = useState<Record<string, number>>({
     overall_rating: 0, communication_rating: 0, professionalism_rating: 0, development_rating: 0, payment_rating: 0,
   });
@@ -37,22 +56,46 @@ export default function TeamReviewScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
+  useEffect(()=>{
+    const {data}=supabase.auth.onAuthStateChange((_event,session)=>{observeIdentity(session?.user.id);});
+    return()=>data.subscription.unsubscribe();
+  },[]);
+  useEffect(()=>{
+    if(!nativeExactSeasonReviewsEnabled||invalidated.current)return;
+    let live=true;const generation=authVersion.current;const controller=new AbortController();
+    const timeout=setTimeout(()=>controller.abort(),12000);
+    setChoices(null);setSeason("");setCheckError("");setChecking(true);
+    void(async()=>{try{
+      if(!teamId||offline)throw Error("Reconnect to check verified seasons.");
+      const {data:{session}}=await supabase.auth.getSession();
+      if(!live||!observeIdentity(session?.user.id)||!session)return;
+      const seasons=await readNativeVerifiedSeasons(API_BASE_URL,session.access_token,teamId,directory,controller.signal);
+      const {data:after}=await supabase.auth.getSession();
+      if(live&&generation===authVersion.current&&observeIdentity(after.session?.user.id)&&after.session?.user.id===session.user.id)setChoices({id:teamId,directory,userId:session.user.id,seasons});
+    }catch{if(live&&!invalidated.current)setCheckError("Verified seasons could not load. Retry when connected.");}finally{clearTimeout(timeout);if(live&&!invalidated.current)setChecking(false);}})();
+    return()=>{live=false;clearTimeout(timeout);controller.abort();};
+  },[teamId,directory,offline,revision]);
+  const currentChoices=choices&&choices.id===teamId&&choices.directory===directory?choices:null;
   useEffect(() => { if (error) haptic("error"); }, [error, haptic]);
 
   async function submitReview() {
-    if (submitting) return;
+    if (submitting||invalidated.current||!owner.current) return;
+    const submittedVersion=authVersion.current;
     setError("");
     if (!teamId) { setError("This team could not be identified. Return to the team profile and try again."); return; }
-    if (!API_BASE_URL) { setError("Review submission is not configured yet. Please use the HoopCheck website or try again later."); return; }
+    if(directory==="womens-team"&&!nativeExactSeasonReviewsEnabled){setError("This review form is not available.");return;}
+    if(nativeExactSeasonReviewsEnabled&&(!currentChoices||!currentChoices.seasons.includes(season)||offline)){setError("Choose one of your verified seasons.");return;}
+    if (!API_BASE_URL) { setError("Review submission is temporarily unavailable. Try again later."); return; }
     if (RATING_FIELDS.some(field => ratings[field.key] < 1 || ratings[field.key] > 5)) {
       setError("Please choose a 1–5 rating for every category."); return;
     }
     if (!/^\d{4}(-\d{2,4})?$/.test(season.trim())) {
       setError("Enter the season you played for this team (for example, 2025-26)."); return;
     }
-    if (body.trim().length < 10 || body.trim().length > 5000) {
-      setError("Your review must be between 10 and 5,000 characters."); return;
+    if (Array.from(body.trim()).length < 20 || body.trim().length > 5000) {
+      setError("Your review must be between 20 and 5,000 characters."); return;
     }
+    if (title.trim() && Array.from(title.trim()).length < 3) { setError("The title must be at least 3 characters."); return; }
     if (title.trim().length > 120) { setError("The title must be 120 characters or fewer."); return; }
 
     setSubmitting(true);
@@ -60,15 +103,17 @@ export default function TeamReviewScreen() {
       await requireOnline();
       const { data, error: sessionError } = await supabase.auth.getSession();
       const token = data.session?.access_token;
-      if (sessionError || !token) {
+      if(invalidated.current||submittedVersion!==authVersion.current)return;
+      if (sessionError || !token || !observeIdentity(data.session?.user.id) || (nativeExactSeasonReviewsEnabled&&data.session?.user.id!==currentChoices?.userId)) {
         setError("Your session has expired. Sign in again before submitting a review.");
         return;
       }
-      const response = await traceFlow("posting", () => fetch(`${API_BASE_URL}/api/reviews`, {
+      const target=nativeReviewTarget(directory,teamId);
+      const response = await traceFlow("posting", () => fetch(API_BASE_URL+target.path, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({
-          team_id: teamId,
+          ...target.payload,
           player_season: season.trim(),
           title: title.trim(),
           body: body.trim(),
@@ -77,6 +122,7 @@ export default function TeamReviewScreen() {
         }),
       }));
       const result = await response.json().catch(() => ({})) as { error?: string; id?: string; status?: string };
+      if(invalidated.current||submittedVersion!==authVersion.current)return;
       if (!response.ok) {
         setError(result.error || "Your review could not be submitted. Please try again.");
         return;
@@ -85,15 +131,18 @@ export default function TeamReviewScreen() {
       Alert.alert(
         "Review submitted",
         "Your review has been sent for moderation. It will not appear publicly unless approved.",
-        [{ text: "Done", onPress: () => router.replace({ pathname: "/teams/[id]", params: { id: teamId } }) }],
+        [{ text: "Done", onPress: () => router.replace({ pathname: directory==="womens-team"?"/womens/[id]":"/teams/[id]", params: { id: teamId } }) }],
       );
     } catch (cause) {
+      if(invalidated.current||submittedVersion!==authVersion.current)return;
       setError(cause instanceof Error && cause.message.includes("offline") ? cause.message : "Could not connect to HoopCheck. Nothing was confirmed as sent. Your text stays here; reconnect and try again.");
     } finally {
       setSubmitting(false);
     }
   }
 
+  if(sessionInvalidated)return <SafeAreaView style={styles.safe}><View style={styles.content}><Text accessibilityRole="alert" style={styles.noticeText}>Your session changed. Reopen this review form.</Text><Pressable onPress={()=>router.back()}><Text style={styles.back}>Back to team</Text></Pressable></View></SafeAreaView>;
+  if(!identityReady)return <SafeAreaView style={styles.safe}><View style={styles.content}><ActivityIndicator color={theme.accent}/><Text style={styles.noticeText}>Checking your account…</Text></View></SafeAreaView>;
   return (
     <SafeAreaView style={styles.safe}>
       <OfflineBanner savedAt={null} />
@@ -107,7 +156,9 @@ export default function TeamReviewScreen() {
           <Text style={styles.noticeText}>Submission requires a confirmed email, verified professional player profile, active HoopCheck membership, and a verified current or former affiliation with this team. The server checks these requirements.</Text>
         </View>
         <Text style={styles.label}>SEASON YOU PLAYED</Text>
-        <TextInput value={season} onChangeText={setSeason} placeholder="e.g. 2025-26" placeholderTextColor={theme.muted} autoCapitalize="none" style={styles.input} maxLength={9} />
+        {nativeExactSeasonReviewsEnabled?<View style={{gap:8,marginBottom:18}}>
+          {checking?<ActivityIndicator color={theme.accent}/>:checkError?<><Text accessibilityRole="alert" style={styles.noticeText}>{checkError}</Text><Pressable accessibilityRole="button" onPress={()=>setRevision(v=>v+1)}><Text style={styles.back}>Retry</Text></Pressable></>:currentChoices?.seasons.length?currentChoices.seasons.map(value=><Pressable key={value} disabled={submitting} accessibilityRole="radio" accessibilityState={{checked:season===value}} onPress={()=>setSeason(value)} style={[styles.input,{marginBottom:0,borderColor:season===value?theme.accent:theme.border}]}><Text style={{color:theme.foreground}}>{value}{season===value?" · Selected":""}</Text></Pressable>):<Text style={styles.noticeText}>No verified seasons are available for this team. Add career history and confirm your membership before reviewing.</Text>}
+        </View>:<TextInput value={season} onChangeText={setSeason} placeholder="e.g. 2025-26" placeholderTextColor={theme.muted} autoCapitalize="none" style={styles.input} maxLength={9} />}
         {RATING_FIELDS.map(field => (
           <View key={field.key} style={styles.ratingGroup}>
             <Text style={styles.label}>{field.label.toUpperCase()}</Text>
@@ -124,7 +175,7 @@ export default function TeamReviewScreen() {
         <TextInput value={title} onChangeText={setTitle} placeholder="Summarize your experience" placeholderTextColor={theme.muted} style={styles.input} maxLength={120} />
         <Text style={styles.label}>YOUR REVIEW</Text>
         <TextInput value={body} onChangeText={setBody} placeholder="Describe your experience with specific, factual details. Avoid personal information and claims you cannot support." placeholderTextColor={theme.muted} style={[styles.input, styles.textArea]} multiline textAlignVertical="top" maxLength={5000} />
-        <Text style={styles.charCount}>{body.length}/5000 characters (minimum 10)</Text>
+        <Text style={styles.charCount}>{body.length}/5000 characters (minimum 20)</Text>
         <View style={styles.anonymousRow}>
           <View style={styles.anonymousCopy}>
             <Text style={styles.anonymousTitle}>Submit anonymously</Text>
@@ -133,7 +184,7 @@ export default function TeamReviewScreen() {
           <Switch value={anonymous} onValueChange={setAnonymous} trackColor={{ false: "#C7D0DE", true: "#D69E18" }} />
         </View>
         {error ? <View accessibilityRole="alert" style={styles.errorBox}><Text style={styles.errorText}>{error}</Text></View> : null}
-        <Pressable accessibilityRole="button" disabled={submitting || offline} onPress={() => void submitReview()} style={[styles.submit, submitting && styles.disabled]}>
+        <Pressable accessibilityRole="button" disabled={submitting || offline || (nativeExactSeasonReviewsEnabled&&!currentChoices?.seasons.includes(season)) || (directory==="womens-team"&&!nativeExactSeasonReviewsEnabled)} onPress={() => void submitReview()} style={[styles.submit, submitting && styles.disabled]}>
           {submitting ? <ActivityIndicator color={theme.foreground} /> : <Text style={styles.submitText}>{offline ? "Reconnect to submit · nothing sent" : "Submit for moderation"}</Text>}
         </Pressable>
         <Text style={styles.footer}>Do not include private contact details, threats, discriminatory language, or information about another person that they would reasonably expect to remain private.</Text>
@@ -147,9 +198,9 @@ const createStyles = (theme: ReturnType<typeof useEntryTheme>) => StyleSheet.cre
   content: { padding: 22, paddingBottom: 38 },
   back: { color: theme.accent, fontSize: 15, fontWeight: "800", marginBottom: 24 },
   kicker: { color: theme.accent, fontSize: 11, fontWeight: "900", letterSpacing: 1.4 },
-  heading: { color: theme.foreground, fontSize: 28, fontWeight: "900", marginTop: 8 },
+  heading: { color: theme.foreground, fontFamily: "HoopCheckDisplay", fontSize: 34, lineHeight: 40, marginTop: 8 },
   subtitle: { color: theme.muted, fontSize: 14, lineHeight: 21, marginTop: 10, marginBottom: 18 },
-  notice: { backgroundColor: theme.accentSurface, borderColor: theme.border, borderWidth: 1, borderRadius: 12, padding: 14, marginBottom: 22 },
+  notice: { backgroundColor: theme.accentSurface, borderColor: theme.border, borderWidth: 0, borderLeftWidth: 3, borderLeftColor: theme.accent, borderRadius: 8, padding: 16, marginBottom: 22 },
   noticeTitle: { color: theme.foreground, fontWeight: "900", fontSize: 14 },
   noticeText: { color: theme.foreground, fontSize: 13, lineHeight: 19, marginTop: 5 },
   label: { color: theme.muted, fontSize: 11, fontWeight: "900", letterSpacing: 0.8, marginBottom: 8 },

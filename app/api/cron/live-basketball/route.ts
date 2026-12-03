@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { GAME_CHAT_OPEN_EARLY_MINUTES } from "../../../../lib/game-availability";
 import { selectFixtureSyncDay } from "../../../../lib/live-score-schedule";
+import { validatedProviderScore, validateProviderSnapshot, providerTipoff } from "../../../../lib/hoopdata-ingestion";
+import { retryAfterTime } from "../../../../lib/hoopdata-provider-fetch";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 20;
@@ -20,9 +22,12 @@ type ProviderGame = {
 };
 type ProviderResponse = { response?: ProviderGame[]; errors?: unknown; results?: number };
 
+const providerSource = "api-sports-basketball";
+
 function score(value?: ProviderScore): number | null {
   const n = value?.total ?? value?.points;
-  return typeof n === "number" && Number.isFinite(n) ? n : null;
+  const validated = validatedProviderScore(n);
+  return validated !== null && validated <= 2147483647 ? validated : null;
 }
 
 export async function GET(request: NextRequest) {
@@ -38,6 +43,14 @@ export async function GET(request: NextRequest) {
   if (!apiKey || !supabaseUrl || !serviceRoleKey) {
     return NextResponse.json({ error: "Live-score sync is not configured." }, { status: 503, headers: { "Cache-Control": "no-store" } });
   }
+  // An API subscription grants feed access. Only competitions covered by
+  // HoopCheck's documented publication rights may be imported.
+  const approvedLeagueIds = (process.env.API_SPORTS_APPROVED_BASKETBALL_LEAGUE_IDS ?? "")
+    .split(",").map(value => value.trim());
+  if (approvedLeagueIds.some(id => !/^[1-9][0-9]*$/.test(id) || !Number.isSafeInteger(Number(id)))) {
+    return NextResponse.json({ error: "Approved basketball coverage is not configured." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+  }
+  const approvedLeagues = new Set(approvedLeagueIds.map(Number));
 
   try {
     const db = createClient(supabaseUrl, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
@@ -45,113 +58,75 @@ export async function GET(request: NextRequest) {
     // A small number of existing 15-minute slots fetch future fixtures
     // and yesterday's corrected finals; the rest refresh today's scores.
     const { date: fixtureDate, dayOffset } = selectFixtureSyncDay();
+    // Activation is explicit and separate from deployment. Never increase the legacy
+    // schedule until the durable quota ledger has been rehearsed and approved.
+    const quotaGuard = process.env.HOOPDATA_QUOTA_GUARD_ENABLED === "true";
+    if (quotaGuard) {
+      const { data: reserved, error: reservationError } = await db.rpc("hoopdata_reserve_request", { p_pool: "api-sports-basketball" });
+      if (reservationError) return NextResponse.json({ error: "Provider quota unavailable." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+      if (reserved !== true) return NextResponse.json({ error: "Provider quota or cooldown blocked this request." }, { status: 429, headers: { "Cache-Control": "no-store" } });
+    }
+    const persistCooldown = async (header: string | null) => {
+      if (!quotaGuard) return;
+      const { data, error } = await db.rpc("hoopdata_block_provider", { p_pool: "api-sports-basketball", p_until: retryAfterTime(header, new Date()) });
+      if (error || data !== true) throw Error("Provider cooldown unavailable");
+    };
     const response = await fetch(`https://v1.basketball.api-sports.io/games?date=${fixtureDate}&timezone=Asia%2FBaku`, {
       headers: { "x-apisports-key": apiKey, "Accept": "application/json" },
       cache: "no-store",
-      signal: AbortSignal.timeout(12000)
-    });
+      signal: AbortSignal.timeout(12000),
+      redirect: "error"
+    }).catch(async () => { await persistCooldown(null); throw Error("Provider request failed"); });
     if (!response.ok) {
+      if (response.status === 408 || response.status === 429 || response.status >= 500) await persistCooldown(response.headers.get("Retry-After"));
       return NextResponse.json({ error: "Basketball data provider returned an error." }, { status: 502, headers: { "Cache-Control": "no-store" } });
     }
 
-    const payload = await response.json() as ProviderResponse;
-    if (!Array.isArray(payload.response) || (Array.isArray(payload.errors) ? payload.errors.length > 0 :
+    const payload = await response.json().catch(() => null) as ProviderResponse | null;
+    if (!payload || !Array.isArray(payload.response) || (Array.isArray(payload.errors) ? payload.errors.length > 0 :
       payload.errors && typeof payload.errors === "object" ? Object.keys(payload.errors).length > 0 :
       Boolean(payload.errors))) {
       return NextResponse.json({ error: "Basketball data provider returned an invalid response." }, { status: 502, headers: { "Cache-Control": "no-store" } });
     }
 
+    // Reject duplicate/malformed provider identities before any mapping or fixture write.
+    if (!validateProviderSnapshot(payload.response)) {
+      return NextResponse.json({ error: "Basketball provider snapshot contains invalid or duplicate game identities." }, { status: 502, headers: { "Cache-Control": "no-store" } });
+    }
     const receivedAt = new Date().toISOString();
-    const mappings: {team_id:string;provider_team_id:number}[] = [];
+    const games = payload.response.filter(game =>
+      typeof game.league?.id === "number" && approvedLeagues.has(game.league.id));
+    // Only reviewed active mappings can assign a provider fixture to a club.
+    // A matching name and country are insufficient evidence of identity.
+    const byProviderId = new Map<number, string>();
     for (let offset = 0; offset < 10000; offset += 500) {
-      const {data,error} = await db.from("fan_live_team_provider_map")
-        .select("team_id,provider_team_id").eq("active",true)
-        .order("provider_team_id").range(offset,offset+499);
+      const { data, error } = await db.from("fan_live_team_provider_map")
+        .select("team_id,provider_team_id").eq("active", true)
+        .order("provider_team_id").range(offset, offset + 499);
       if (error) throw error;
-      mappings.push(...(data || []));
+      for (const mapping of data || []) {
+        const providerId = Number(mapping.provider_team_id);
+        if (!Number.isSafeInteger(providerId) || providerId <= 0 || byProviderId.has(providerId)) {
+          throw Error("Invalid or duplicate provider team mapping");
+        }
+        byProviderId.set(providerId, mapping.team_id);
+      }
       if ((data || []).length < 500) break;
       if (offset === 9500) throw Error("Mapping page limit reached");
     }
 
-    const byProviderId = new Map<number, string>();
-    for (const mapping of mappings || []) byProviderId.set(Number(mapping.provider_team_id), mapping.team_id);
-
-    // Name matching gives the integration a useful default before manual aliases
-    // are configured. Explicit provider-ID mappings always take precedence.
-    const teams: {id:string;name:string}[] = [];
-    for (let offset = 0; offset < 10000; offset += 500) {
-      const {data,error} = await db.from("teams").select("id,name")
-        .or("source.is.null,source.neq.womens_teams_mirror")
-        .order("id").range(offset,offset+499);
-      if (error) throw error;
-      teams.push(...(data || []));
-      if ((data || []).length < 500) break;
-      if (offset === 9500) throw Error("Team page limit reached");
-    }
-    const normalize = (name: string) => name.toLocaleLowerCase("en-US").replace(/\b(basketball club|basketball|bc|club|team)\b/g, " ").replace(/[^a-z0-9]/g, "");
-    const internalTeamByName = new Map<string, string>();
-    const ambiguousTeamNames = new Set<string>();
-    for (const team of teams || []) {
-      if (typeof team.name === "string" && team.name.trim()) {
-        const key = normalize(team.name);
-        if (!key || ambiguousTeamNames.has(key)) continue;
-        if (internalTeamByName.has(key)) {
-          // Never assign a provider game to an arbitrary duplicate team record.
-          internalTeamByName.delete(key);
-          ambiguousTeamNames.add(key);
-        } else {
-          internalTeamByName.set(key, team.id);
-        }
-      }
-    }
-    // Learn provider IDs from date-scoped fixtures only when the normalized name maps to
-    // exactly one internal team. This discovers verified IDs before games tip off; never overwrite mappings or guess IDs.
-    const mappedInternalIds = new Set((mappings || []).map((mapping: { team_id: string }) => mapping.team_id));
-    const discovered = new Map<number, { team_id: string; provider_team_name: string; active: true }>();
-    for (const game of payload.response) {
-      const sides = [game.teams?.home, (game.teams?.away ?? game.teams?.visitors)];
-      for (const side of sides) {
-        const providerId = Number(side?.id);
-        const providerName = side?.name;
-        if (!Number.isInteger(providerId) || providerId <= 0 || !providerName) continue;
-        if (byProviderId.has(providerId) || discovered.has(providerId)) continue;
-        const internalId = internalTeamByName.get(normalize(providerName));
-        if (!internalId || mappedInternalIds.has(internalId)) continue;
-        discovered.set(providerId, {
-          team_id: internalId,
-          provider_team_name: providerName,
-          active: true
-        });
-        mappedInternalIds.add(internalId);
-      }
-    }
-
-    if (discovered.size) {
-      const newMappings = [...discovered.entries()].map(([provider_team_id, value]) => ({
-        provider_team_id,
-        ...value
-      }));
-      const { error: insertMappingsError } = await db
-        .from("fan_live_team_provider_map")
-        .insert(newMappings);
-      // Never use an uncommitted mapping after a concurrent uniqueness race.
-      // A later run will read the authoritative mapping.
-      if (insertMappingsError) throw insertMappingsError;
-      for (const [providerId, value] of discovered.entries()) {
-        byProviderId.set(providerId, value.team_id);
-      }
-    }
-
-    const internalIdFor = (providerId: number, providerName?: string) =>
-      byProviderId.get(providerId) || (providerName ? internalTeamByName.get(normalize(providerName)) : undefined);
-
+    const countryOf = (game: ProviderGame) => {
+      const country = game.country?.name;
+      if (typeof country === "string" && country.trim()) return country.trim();
+      return typeof game.league?.country === "string" ? game.league.country.trim() || null : null;
+    };
     const liveStatuses = new Set(["Q1", "Q2", "Q3", "Q4", "OT", "BT", "HT"]);
     const scheduledStatuses = new Set(["NS", "TBD"]);
     const finalStatuses = new Set(["FT", "AOT", "AP", "AWD"]);
     const cancelledStatuses = new Set(["POST", "CANC", "ABD", "SUSP"]);
     const statusOf = (game: ProviderGame) => String(game.status?.short || "").toUpperCase();
-    const liveGames = payload.response.filter(game => liveStatuses.has(statusOf(game)));
-    const trackedGames = payload.response.filter(game =>
+    const liveGames = games.filter(game => liveStatuses.has(statusOf(game)));
+    const trackedGames = games.filter(game =>
       liveStatuses.has(statusOf(game)) || scheduledStatuses.has(statusOf(game)) ||
       finalStatuses.has(statusOf(game)) || cancelledStatuses.has(statusOf(game))
     );
@@ -162,8 +137,9 @@ export async function GET(request: NextRequest) {
     for (const game of trackedGames) {
       const homeProviderId = Number(game.teams?.home?.id);
       const awayProviderId = Number((game.teams?.away ?? game.teams?.visitors)?.id);
-      const homeInternalId = internalIdFor(homeProviderId, game.teams?.home?.name);
-      const awayInternalId = internalIdFor(awayProviderId, (game.teams?.away ?? game.teams?.visitors)?.name);
+      const homeInternalId = byProviderId.get(homeProviderId);
+      const awayInternalId = byProviderId.get(awayProviderId);
+      if (homeInternalId && homeInternalId === awayInternalId) continue;
       if (!homeInternalId && !awayInternalId) continue;
 
       // Use the followed/mapped side as the primary team so score order is always
@@ -174,39 +150,41 @@ export async function GET(request: NextRequest) {
       const opponentName = primaryIsHome ? (game.teams?.away ?? game.teams?.visitors)?.name : game.teams?.home?.name;
       const primaryScore = primaryIsHome ? score(game.scores?.home) : score((game.scores?.away ?? game.scores?.visitors));
       const opponentScore = primaryIsHome ? score((game.scores?.away ?? game.scores?.visitors)) : score(game.scores?.home);
-      if (!primaryId || !opponentName || !game.id) continue;
+      if (!primaryId || typeof opponentName !== "string" || !opponentName.trim()) continue;
       if (!opponentId && scheduledStatuses.has(statusOf(game))) {
         incompleteMatchups++;
         const missingId = primaryIsHome ? awayProviderId : homeProviderId;
         if (missingMatchupMappings.length < 20) missingMatchupMappings.push({providerGameId:String(game.id),providerTeamId:Number.isSafeInteger(missingId)&&missingId>0?missingId:null,providerTeamName:opponentName.slice(0,120),leagueId:typeof game.league?.id==="number"?game.league.id:null});
       }
 
-      const startDate = game.timestamp ? new Date(game.timestamp * 1000).toISOString()
-        : (game.date && !Number.isNaN(Date.parse(game.date)) ? new Date(game.date).toISOString() : null);
+      const startDate = providerTipoff(game.timestamp, game.date);
+      // Do not create an undated fixture or overwrite a known tip-off with bad input.
+      if (!startDate) continue;
       const providerLeagueId = game.league?.id;
       const providerStatus = statusOf(game);
       const storedStatus = liveStatuses.has(providerStatus) ? "live"
         : scheduledStatuses.has(providerStatus) ? "scheduled"
         : finalStatuses.has(providerStatus) ? "final"
-        : "cancelled";
+        : providerStatus === "POST" || providerStatus === "SUSP" ? "postponed"
+        : providerStatus === "ABD" ? "abandoned" : "cancelled";
       rows.push({
         team_id: primaryId,
         opponent_team_id: opponentId,
         opponent_name: opponentName,
-        provider_source: "api-sports-basketball",
+        provider_source: providerSource,
         provider_game_id: String(game.id),
         provider_league_id: typeof providerLeagueId === "number" && Number.isSafeInteger(providerLeagueId) && providerLeagueId > 0 ? providerLeagueId : null,
         status: storedStatus,
         score_updated_at: receivedAt,
-        home_score: storedStatus === "scheduled" ? null : primaryScore,
-        away_score: storedStatus === "scheduled" ? null : opponentScore,
-        started_at: storedStatus === "scheduled" ? null : startDate,
+        home_score: storedStatus === "scheduled" || storedStatus === "postponed" || storedStatus === "cancelled" || storedStatus === "abandoned" ? null : primaryScore,
+        away_score: storedStatus === "scheduled" || storedStatus === "postponed" || storedStatus === "cancelled" || storedStatus === "abandoned" ? null : opponentScore,
+        started_at: storedStatus === "live" || storedStatus === "final" ? startDate : null,
         // Only a genuine provider terminal event receives a completion time.
         // A later provider correction to live/scheduled clears a stale end.
         ends_at: null as string | null,
         scheduled_at: startDate,
         league_name: game.league?.name || null,
-        country: typeof game.country?.name === "string" && game.country.name.trim() ? game.country.name.trim() : typeof game.league?.country === "string" && game.league.country.trim() ? game.league.country.trim() : null,
+        country: countryOf(game),
         period_label: liveStatuses.has(providerStatus) ? (game.status?.long || providerStatus) : null
       });
     }
@@ -220,7 +198,7 @@ export async function GET(request: NextRequest) {
       const { data: previous, error: previousError } = await db
         .from("fan_live_games")
         .select("provider_game_id,ends_at")
-        .eq("provider_source", "api-sports-basketball")
+        .eq("provider_source", providerSource)
         .in("provider_game_id", providerIds);
       if (previousError) throw previousError;
       const endingByProviderId = new Map((previous || []).map(row => [row.provider_game_id, row.ends_at]));
@@ -282,8 +260,7 @@ export async function GET(request: NextRequest) {
       .filter(game => {
         const homeProviderId = Number(game.teams?.home?.id);
         const awayProviderId = Number((game.teams?.away ?? game.teams?.visitors)?.id);
-        return !internalIdFor(homeProviderId, game.teams?.home?.name)
-          && !internalIdFor(awayProviderId, (game.teams?.away ?? game.teams?.visitors)?.name);
+        return !byProviderId.has(homeProviderId) && !byProviderId.has(awayProviderId);
       })
       .slice(0, 10)
       .map(game => ({
@@ -299,6 +276,7 @@ export async function GET(request: NextRequest) {
       dayOffset,
       providerSnapshotReceivedAt: receivedAt,
       providerGamesForDate: payload.response.length,
+      approvedGamesForDate: games.length,
       providerLiveGames: liveGames.length,
       providerScheduledGames: rows.filter(row => row.status === "scheduled").length,
       providerFinishedGames: rows.filter(row => row.status === "final").length,

@@ -15,8 +15,10 @@ export async function GET(request:Request){
     const auth=await scoped.auth.getUser(token);
     if(auth.error||!auth.data.user)return reply({error:"Sign in again."},401);
     const user=auth.data.user,claims=await scoped.auth.getClaims(token);
-    if(claims.error||claims.data?.claims.role!=="authenticated"||user.is_anonymous===true||claims.data.claims.is_anonymous===true||assuranceForVerifiedUser(token,user).required)return reply({error:"Complete security verification first."},403);
-    // No arbitrary target ID, service-role credentials or direct client table fallback.
+    if(claims.error||claims.data?.claims.role!=="authenticated"||claims.data.claims.sub!==user.id||user.is_anonymous===true||claims.data.claims.is_anonymous===true||assuranceForVerifiedUser(token,user).required)return reply({error:"Complete security verification first."},403);
+    const active=await scoped.rpc("confirm_active_account_session");
+    if(active.error||active.data!==true)return reply({error:"Complete security verification first."},403);
+    // No arbitrary target ID or service-role credentials.
     // Prefer the protected RPC after migration; only the precisely absent RPC
     // permits an RLS-bound, allowlisted legacy read under the same verified JWT.
     let result=await scoped.rpc("get_own_profile");
@@ -25,6 +27,7 @@ export async function GET(request:Request){
     }
     if(result.error||!result.data||typeof result.data!=="object"||Array.isArray(result.data)||result.data.id!==user.id)return reply({error:"Profile could not be verified."},503);
     const row=result.data as Record<string,unknown>;
+    if(["suspended","banned","removed"].includes(String(row.moderation_status)))return reply({error:"Profile access unavailable."},403);
     const profile=Object.fromEntries(fields.split(",").filter(field=>Object.hasOwn(row,field)).map(field=>[field,row[field]]));
     return reply({owner:user.id,profile});
   }catch{return reply({error:"Profile could not be verified."},503);}

@@ -70,7 +70,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...womensTeams.filter(row => row.id).map(row => entry(`/womens/${encodeURIComponent(row.id!)}`, 0.7)),
     ...coaches.filter(row => row.id).map(row => entry(`/coaches/${encodeURIComponent(row.id!)}`, 0.7)),
     ...leagues.filter(row => row.id).map(row => entry(`/leagues/${encodeURIComponent(row.id!)}`, 0.7)),
-    ...players.filter(row => row.id).map(row => entry(`/players/${encodeURIComponent(row.id!)}`, 0.7)),
+    ...players.filter(row => row.id && row.profile_visibility === "public" && row.moderation_status === "normal").map(row => entry(`/players/${encodeURIComponent(row.id!)}`, 0.7)),
   ];
 
   // Individual network showcases require explicit owner publication;

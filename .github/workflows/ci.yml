@@ -2,7 +2,7 @@ name: HoopCheck CI
 
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "integration/build9-backend-completion-20261121", "integration/build16-launch-candidate", "integration/build17-development"]
   pull_request:
 
 permissions:
@@ -36,9 +36,22 @@ jobs:
       STRIPE_PREMIUM_PRICE_ID: price_ci_premium
       NEXT_PUBLIC_SITE_URL: https://hoopcheck.online
       HOOPCHECK_THEME_TEST_MODE: "true"
+      # Isolated smoke proves held routes stay disabled; never inherit activation.
+      ACCOUNT_DELETION_WORKFLOW_ENABLED: "false"
+      ACCOUNT_DELETION_WORKER_ENABLED: "false"
+      ACCOUNT_EXPORT_FULFILLMENT_ENABLED: "false"
+      ACCOUNT_EXPORT_WORKER_ENABLED: "false"
+      ACCOUNT_EXPORT_MEDIA_ENABLED: "false"
+      ACCOUNT_EXPORT_MEDIA_RANGE_ENABLED: "false"
+      PRIVACY_HISTORY_EXPORT_ENABLED: "false"
+      ACCOUNT_SNAPSHOT_EXPORT_ENABLED: "false"
+      HOOPCHECK_TRUST_SCORE_HISTORY_ACCEPTED: "false"
+      HOOPCHECK_TRUST_SCORE_MONTHLY_ENABLED: "false"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -46,17 +59,121 @@ jobs:
           node-version: 20
           cache: npm
 
+      - name: Verify migration evidence against checked-out SQL bytes (Steps 1–2 QA reconciliation)
+        if: github.event_name == 'pull_request' && (github.event.pull_request.number == 1198 || ((github.event.pull_request.head.ref == 'qa/steps-1-2-integration-reconciliation' || (github.event.pull_request.head.ref == 'qa/launch-critical-integration' || (github.event.pull_request.head.ref == 'qa/launch-critical-directory-integration' || (github.event.pull_request.head.ref == 'qa/launch-critical-billing-integration' || github.event.pull_request.head.ref == 'qa/build17-final-combined-review')))) && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'qa/hoopcheck-master-acceptance'))
+        run: node scripts/verify-migration-history-evidence.mjs
+
+      - name: Setup Python for PostgreSQL 17 parser (Steps 1–2 QA reconciliation)
+        if: github.event_name == 'pull_request' && (github.event.pull_request.number == 1198 || ((github.event.pull_request.head.ref == 'qa/steps-1-2-integration-reconciliation' || (github.event.pull_request.head.ref == 'qa/launch-critical-integration' || (github.event.pull_request.head.ref == 'qa/launch-critical-directory-integration' || (github.event.pull_request.head.ref == 'qa/launch-critical-billing-integration' || github.event.pull_request.head.ref == 'qa/build17-final-combined-review')))) && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'qa/hoopcheck-master-acceptance'))
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+
+      - name: Verify PostgreSQL 17 parser synthetic fixtures (Steps 1–2 QA reconciliation)
+        if: github.event_name == 'pull_request' && (github.event.pull_request.number == 1198 || ((github.event.pull_request.head.ref == 'qa/steps-1-2-integration-reconciliation' || (github.event.pull_request.head.ref == 'qa/launch-critical-integration' || (github.event.pull_request.head.ref == 'qa/launch-critical-directory-integration' || (github.event.pull_request.head.ref == 'qa/launch-critical-billing-integration' || github.event.pull_request.head.ref == 'qa/build17-final-combined-review')))) && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'qa/hoopcheck-master-acceptance'))
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m venv "$RUNNER_TEMP/hoopcheck-pg17-parser"
+          "$RUNNER_TEMP/hoopcheck-pg17-parser/bin/python" -m pip --isolated install --disable-pip-version-check --no-deps --only-binary=:all: --require-hashes --index-url https://pypi.org/simple -r scripts/requirements-migration-parser-ci.txt
+          "$RUNNER_TEMP/hoopcheck-pg17-parser/bin/python" -I scripts/compare-migration-history-pg17.py --self-test
+
+      - name: Verify Step 4 offline release evidence and local probe fixtures
+        run: |
+          node scripts/step4-release-evidence.mjs --self-test
+          node scripts/step4-local-smoke.mjs --self-test
+          node scripts/step4b-local-burst.mjs --self-test
+          node scripts/step4-migration-forward-guard.mjs --self-test
+          node scripts/test-step4-migration-forward-guard-cli.mjs
+          node scripts/step2-deletion-retention-preflight.mjs docs/appstore-deletion-schema-inventory.json --self-test
+          node --test scripts/test-retention-candidate-scope.mjs scripts/test-retention-review-bundle.mjs
+          review_tmp="$(mktemp -d)"
+          trap 'rm -rf "$review_tmp"' EXIT
+          candidate="$(git rev-parse HEAD)"
+          node scripts/retention-review-bundle.mjs "$candidate" --template > "$review_tmp/bundle.json"
+          rc=0
+          node scripts/retention-review-bundle.mjs "$candidate" "$review_tmp/bundle.json" > "$review_tmp/result.json" || rc=$?
+          test "$rc" = 1
+          node --input-type=module -e 'import assert from "node:assert/strict"; import {readFileSync} from "node:fs"; const [a,b]=process.argv.slice(1).map(p=>JSON.parse(readFileSync(p,"utf8"))); assert.equal(b.candidateCommit,a.candidateCommit); assert.equal(b.baseline.unresolved.length,a.baseline.decisions.length); assert.equal(b.supplemental.unresolved.length,a.supplement.sqlReviews.length+a.supplement.providerReviews.length+6); assert.equal(b.structurallyComplete,false); assert.equal(b.independentApprovalsVerified,false); assert.equal(b.deletionAuthorized,false); assert.equal(b.workerActivationAuthorized,false);' "$review_tmp/bundle.json" "$review_tmp/result.json"
+
+      - name: Rehearse synthetic backup restore on disposable PostgreSQL
+        env:
+          STEP4_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash scripts/step4-restore-fixture.sh
+
       - name: Install dependencies
         run: npm ci
+
+      - name: Verify baseline watchlist compatibility and history hold
+        run: node --test scripts/test-watchlist-baseline.mjs
+
+      - name: Verify deletion request entry and fulfillment boundary
+        run: node --test scripts/test-privacy-deletion-entry.mjs
+
+      - name: Verify shared privacy export response contract
+        run: node --test scripts/test-export-shared-contract.mjs
+
+      - name: Verify isolated video Story cleanup fencing and absence
+        run: node --test scripts/test-story-video-cleanup.mjs
+
+      - name: Verify Build 9 signed HTTP guard offline (no network or tokens)
+        run: node scripts/build9-signed-http-acceptance.mjs --self-test
+
+      - name: Verify production catalog guard offline (no database access)
+        run: node scripts/check-build9-production-catalog-guard.mjs
+
+      - name: Verify Build 9 main reconciliation preserves billing, profile and Reel safety
+        run: node scripts/check-build9-main-reconciliation.mjs
+
+      - name: Verify staged owner RPC, opt-in MFA and RLS in isolated PostgreSQL
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -o pipefail
+          createdb -h 127.0.0.1 -U postgres hoopcheck_build8_owner_test
+          node scripts/check-build8-owner-profile.mjs | psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hoopcheck_build8_owner_test
+
+      - name: Verify final owner RPC compatibility on isolated synthetic PostgreSQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          # PostgreSQL roles are cluster-wide, not database-local. Do not mutate
+          # the shared service cluster used by the subsequent HoopChat fixtures.
+          fixture="$(docker run -d --network none -e POSTGRES_PASSWORD=fixture-only -e POSTGRES_DB=hoopcheck_owner_review_fixture postgres:16)"
+          trap 'docker rm -f "$fixture" >/dev/null' EXIT
+          for attempt in {1..60}; do
+            if docker exec "$fixture" pg_isready -h 127.0.0.1 -U postgres -d hoopcheck_owner_review_fixture >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          docker exec "$fixture" pg_isready -h 127.0.0.1 -U postgres -d hoopcheck_owner_review_fixture
+          docker exec "$fixture" mkdir -p /tmp/hc-owner-fixture/tests /tmp/hc-owner-fixture/candidates
+          docker cp supabase/tests/final_owner_review_reads_isolated.sql "$fixture:/tmp/hc-owner-fixture/tests/"
+          for file in step2_owner_review_snapshot_review_only.sql final_owner_review_reads_review_only.sql final_owner_profile_projection_review_only.sql; do
+            docker cp "supabase/candidates/$file" "$fixture:/tmp/hc-owner-fixture/candidates/"
+          done
+          docker exec "$fixture" psql -X -v ON_ERROR_STOP=1 -U postgres -d hoopcheck_owner_review_fixture -f /tmp/hc-owner-fixture/tests/final_owner_review_reads_isolated.sql
+
+      - name: Verify caller-bound HoopChat destinations in disposable PostgreSQL
+        env:
+          PGPASSWORD: postgres
+        run: |
+          createdb -h 127.0.0.1 -U postgres hoopcheck_chat_destination_test
+          psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hoopcheck_chat_destination_test \
+            -f supabase/tests/hoopchat_destination_fixture.sql \
+            -f supabase/candidates/hoopchat_destination_review_only.sql \
+            -f supabase/tests/hoopchat_destination_assertions.sql
+          dropdb -h 127.0.0.1 -U postgres hoopcheck_chat_destination_test
+          psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d postgres -c "DROP ROLE anon, authenticated"
+
+      - name: Verify staged HoopChat contact-request UPDATE privileges
+        run: node scripts/check-hoopchat-contact-privileges.mjs
+
 
       - name: Audit production dependencies (blocking)
         run: npm audit --omit=dev --audit-level=high
 
-      - name: Full dependency audit (informational)
-        run: |
-          if ! npm audit --audit-level=high; then
-            echo "::warning::Full audit reports unresolved advisories. Review the audit output; the production-only audit above remains blocking."
-          fi
+      - name: Audit all dependencies (blocking high severity)
+        run: npm audit --audit-level=high
 
       - name: Audit hardcoded white surfaces (blocking)
         run: npm run audit:surfaces
@@ -83,6 +200,68 @@ jobs:
           createdb -h 127.0.0.1 -U postgres hoopcheck_organization_test
           psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hoopcheck_organization_test -f supabase/tests/hoopfeed_organization_isolated.sql
 
+      - name: Verify POST16 bilateral account blocking in disposable PostgreSQL
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          createdb -h 127.0.0.1 -U postgres hoopcheck_post16_block_test
+          psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hoopcheck_post16_block_test -f supabase/tests/post16_global_block_boundary_isolated.sql
+
+      - name: Verify player profile privacy with isolated synthetic roles
+        env:
+          PGPASSWORD: postgres
+        run: |
+          createdb -h 127.0.0.1 -U postgres hoopcheck_profile_privacy_test
+          psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hoopcheck_profile_privacy_test -f supabase/tests/player_profile_privacy.sql
+
+      - name: Verify private profile columns and masked legacy discovery APIs
+        env:
+          PGPASSWORD: postgres
+        run: |
+          createdb -h 127.0.0.1 -U postgres hoopcheck_private_fields_test
+          psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hoopcheck_private_fields_test -f supabase/tests/profile_private_fields.sql
+          psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hoopcheck_private_fields_test -f supabase/tests/build9_legacy_projection_design.sql
+          PGHOST=127.0.0.1 PGUSER=postgres node scripts/test-profile-private-sql-negative.mjs
+          PGHOST=127.0.0.1 PGUSER=postgres node scripts/test-profile-compatibility-sql-negative.mjs
+          psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hoopcheck_private_fields_test -f supabase/tests/build9_scoped_player_profile.sql
+
+      - name: Verify optional MFA policies and privileged request enforcement
+        env:
+          PGPASSWORD: postgres
+        run: |
+          createdb -h 127.0.0.1 -U postgres hoopcheck_mfa_test
+          psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hoopcheck_mfa_test -f supabase/tests/opted_in_mfa.sql
+          node --test scripts/test-mfa-enforcement.mjs
+          PGHOST=127.0.0.1 PGUSER=postgres node scripts/test-mfa-sql-negative.mjs
+
+      - name: Verify StoreKit ownership, membership sources, trials and refund isolation
+        env:
+          PGPASSWORD: postgres
+        run: |
+          createdb -h 127.0.0.1 -U postgres hoopcheck_storekit_test
+          psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hoopcheck_storekit_test -f supabase/tests/storekit_membership_isolated.sql
+          node --test scripts/test-storekit-server.mjs
+          node --test scripts/test-membership-reader.mjs
+          node --test scripts/test-checkout-membership-policy.mjs
+
+      - name: Rehearse committed synthetic purchase containment over a local socket
+        run: |
+          python3 scripts/rehearse-build9-compensation.py /tmp/build9-compensation.sql --synthetic --sql-root /repo
+          docker exec ${{ job.services.postgres.id }} mkdir -p /repo
+          docker cp supabase ${{ job.services.postgres.id }}:/repo/supabase
+          docker cp scripts ${{ job.services.postgres.id }}:/repo/scripts
+          docker cp /tmp/build9-compensation.sql ${{ job.services.postgres.id }}:/tmp/build9-compensation.sql
+          docker exec ${{ job.services.postgres.id }} createdb -U postgres hoop_prod_rehearsal
+          docker exec ${{ job.services.postgres.id }} psql -U postgres -d hoop_prod_rehearsal -v ON_ERROR_STOP=1 -f /tmp/build9-compensation.sql
+          docker exec ${{ job.services.postgres.id }} createdb -U postgres wrong_compensation_target
+          if docker exec ${{ job.services.postgres.id }} psql -U postgres -d wrong_compensation_target -v ON_ERROR_STOP=1 -f /tmp/build9-compensation.sql > /tmp/build9-wrong-target.log 2>&1; then
+            echo "Wrong-target compensation guard failed"
+            exit 1
+          fi
+          grep -Fq 'Only the isolated socket rehearsal database is permitted' /tmp/build9-wrong-target.log
+          test "$(docker exec ${{ job.services.postgres.id }} psql -U postgres -d wrong_compensation_target -Atc "select count(*) from pg_tables where schemaname='public'")" = 0
+
       - name: Verify Ambassador HQ database security and commission lifecycle
         env:
           PGPASSWORD: postgres
@@ -101,17 +280,28 @@ jobs:
       - name: Verify seven-day trial eligibility policy
         run: npm run test:stripe-trial
 
+      - name: Verify all Stripe price tier and interval mappings
+        run: |
+          node --test scripts/test-stripe-price-mapping.mjs
+          node --test scripts/test-checkout-membership-policy.mjs
+
       - name: Verify fail-closed Stripe trial recovery policy
         run: npm run test:stripe-trial-recovery
 
       - name: Verify Ambassador HQ Stripe invoice and adjustment handling
         run: node --test scripts/test-ambassador-stripe.mjs
 
+      - name: Verify computed theme color arithmetic
+        run: node --test scripts/test-theme-color-math.mjs
+
+      - name: Verify Apple universal-link association contracts
+        run: node --test scripts/test-apple-app-site-association.mjs
+
       - name: Verify native bootstrap authorization
         run: node --test scripts/test-mobile-bootstrap.mjs scripts/test-mobile-workspaces.mjs
 
-      - name: Verify quota-bounded live score scheduling and freshness
-        run: node --test scripts/test-live-score-schedule.mjs
+      - name: Verify owner-scoped privacy history export offline
+        run: node --test scripts/test-privacy-history-export.mjs scripts/test-account-snapshot-export.mjs
 
       - name: Rehearse guarded legacy player privacy functions with synthetic PostgreSQL roles
         env:
@@ -119,14 +309,6 @@ jobs:
         run: |
           set -o pipefail
           node scripts/rehearse-legacy-player-privacy.mjs | psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hoopcheck_rls_test
-
-      - name: Verify scoped Build8 owner profile RPC with opted-in MFA and RLS
-        env:
-          PGPASSWORD: postgres
-        run: |
-          set -o pipefail
-          createdb -h 127.0.0.1 -U postgres hoopcheck_build8_owner_test
-          node scripts/check-build8-owner-profile.mjs | psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hoopcheck_build8_owner_test
 
       - name: Verify Build 8 public RPC compatibility under synthetic RLS roles
         env:
@@ -160,17 +342,64 @@ jobs:
       - name: Verify public business inquiry security invariants
         run: node --test scripts/check-public-business-inquiries.mjs
 
+      - name: Verify evidence file signature and download safety
+        run: node --test scripts/test-evidence-file.mjs
+
       - name: Verify all HoopFeed photos are moderated before upload
         run: node --test scripts/check-hoopfeed-moderation.mjs
 
       - name: Check rounded-corner design tokens
         run: npm run check:rounded-corners
 
+      - name: Verify HOOPDATA ingestion and freshness contracts
+        run: node --test scripts/test-hoopdata-ingestion.mjs scripts/test-hoopdata-balldontlie.mjs
+
+      - name: Rehearse combined league corrections and rollback in disposable PostgreSQL
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          createdb -h 127.0.0.1 -U postgres hoopcheck_league_data_test
+          psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hoopcheck_league_data_test -f supabase/tests/league_data_1_combined_isolated.sql
+          test "$(psql -h 127.0.0.1 -U postgres -d hoopcheck_league_data_test -Atc "select count(*) from pg_tables where schemaname='public'")" = 0
+          if psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hoopcheck_rls_test -f supabase/tests/league_data_1_combined_isolated.sql > /tmp/league-data-wrong-target.log 2>&1; then
+            echo "Wrong-target league correction guard failed"
+            exit 1
+          fi
+          grep -Fq 'Only the disposable league-data test database is permitted' /tmp/league-data-wrong-target.log
+
+      - name: Rehearse private Player Market foundation in synthetic PostgreSQL
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          createdb -h 127.0.0.1 -U postgres hoopcheck_player_market_test
+          psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hoopcheck_player_market_test -f supabase/tests/player_market_private_foundation_isolated.sql
+          if psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hoopcheck_rls_test -f supabase/tests/player_market_private_foundation_isolated.sql > /tmp/player-market-wrong-target.log 2>&1; then
+            echo "Wrong-target Player Market guard failed"
+            exit 1
+          fi
+          grep -Fq 'Only the disposable loopback Player Market test database is permitted' /tmp/player-market-wrong-target.log
+          psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hoopcheck_player_market_test -f supabase/tests/player_market_operations_isolated.sql
+
+      - name: Rehearse HOOPDATA provider quotas in isolated PostgreSQL
+        env:
+          PGPASSWORD: postgres
+        run: |
+          createdb -h 127.0.0.1 -U postgres hoopcheck_hoopdata_budget_test
+          psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hoopcheck_hoopdata_budget_test -f supabase/tests/hoopdata_provider_budget_isolated.sql -f supabase/tests/hoopdata_manager_intake_isolated.sql
+
       - name: Verify read-only NBA validation authorization and error handling
         run: node --test scripts/test-balldontlie-validation.mjs
 
+      - name: Verify free-tier overseas basketball sync dates and provider request cap
+        run: node --test scripts/test-live-score-schedule.mjs
+
       - name: Verify licensed logo matches are explicitly reviewed
         run: node --test scripts/test-team-logo-review-policy.mjs
+
+      - name: Reject ambiguous directory identity writes
+        run: node scripts/test-directory-ambiguous-write.mjs
 
       - name: Lint
         run: npm run lint
@@ -188,17 +417,35 @@ jobs:
           npm run start -- --hostname 127.0.0.1 > /tmp/hoopcheck-next.log 2>&1 &
           echo $! > /tmp/hoopcheck-next.pid
 
+      - name: Verify core public routes on loopback only
+        run: node scripts/step4-local-smoke.mjs --local
+
+      - name: Verify bounded anonymous public route burst on loopback
+        run: node scripts/step4b-local-burst.mjs --local
+
       - name: Verify men’s and women’s team discovery
         run: node scripts/check-team-discovery-browser.mjs
 
       - name: Verify November audit UI regression contracts
         run: node scripts/check-audit-ui-contracts.mjs
 
+      - name: Verify web HoopFeed publication recovery
+        run: node scripts/check-feed-publication-browser.mjs
+
       - name: Verify profile editing and team review checklist
         run: node scripts/check-profile-editor-browser.mjs
 
       - name: Verify player profile completion
         run: node scripts/check-player-completion-browser.mjs
+
+      - name: Verify membership providers, role offers and billing recovery
+        run: node scripts/check-membership-provider-browser.cjs
+
+      - name: Verify password recovery in a browser against mocked Auth
+        run: node scripts/check-password-recovery-browser.cjs
+
+      - name: Verify scoped HoopChat history in a browser
+        run: node scripts/check-hoopchat-history-browser.mjs
 
       - name: Verify canonical sitemap and robots host
         run: node scripts/domain-url-check.mjs
@@ -232,3 +479,29 @@ jobs:
           name: hoopcheck-theme-screenshots
           path: artifacts/theme-check/**/*.png
           if-no-files-found: warn
+  
+  build17-reference-isolation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: hoopcheck_build17_references_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d hoopcheck_build17_references_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Rehearse private reference consent on a separate PostgreSQL cluster
+        env:
+          PGPASSWORD: postgres
+        run: psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hoopcheck_build17_references_test -f supabase/tests/build17_player_references_isolated.sql

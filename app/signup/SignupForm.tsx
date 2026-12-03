@@ -3,8 +3,8 @@
 import { FormEvent, useRef, useState } from "react";
 import UsernameField, { type UsernameFieldHandle } from "../../components/UsernameField";
 import Link from "next/link";
-import { AuthCaptcha, useAuthCaptcha } from "../../components/AuthCaptcha";
 import AuthPasswordField from "../../components/AuthPasswordField";
+import { AuthCaptcha, useAuthCaptcha } from "../../components/AuthCaptcha";
 import GoogleSignInButton from "../../components/GoogleSignInButton";
 import { useRouter } from "next/navigation";
 import { HoopIcon, type HoopIconName } from "../../components/HoopCheckUI";
@@ -178,8 +178,8 @@ export default function SignupForm({ googleEmail, referralToken, referralUnavail
             <p className="form-hint">Your birthdate is required to verify that you are 18 or older and is stored securely on your HoopCheck profile.</p>
             <label className="checkbox-row"><input type="checkbox" checked={agreedToTerms} onChange={e=>setAgreedToTerms(e.target.checked)}/><span>I agree to the <Link href="/terms">Terms of Service</Link> and acknowledge the <Link href="/privacy">Privacy Policy</Link> and <Link href="/community-guidelines">Community Guidelines</Link>.</span></label>
           </div>
-          {!isGoogleSignup && <AuthCaptcha key={captcha.revision} onToken={captcha.onToken} />}
           {error&&<p className="hc-auth-feedback" role="alert">{error}</p>}
+          {!isGoogleSignup && <AuthCaptcha key={captcha.revision} onToken={captcha.onToken} />}
           <button type="submit" className="btn submit" disabled={loading || (!isGoogleSignup && !captcha.ready)}>{loading?"Creating Account...":`Create ${ACCOUNT_TYPES.find(x=>x.value===accountType)?.title} Account`}</button>
         </form>}
         <div className="login-link">Already have an account? <Link href="/login">Log in</Link></div>
