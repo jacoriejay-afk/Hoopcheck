@@ -109,12 +109,12 @@ export default function AccountScreen() {
           role==="player"?supabase.rpc("get_own_review_count",{p_expected_owner:uid!}).setHeader("Authorization",`Bearer ${session.data.session.access_token}`).abortSignal(controller.signal):Promise.resolve(null),
         ]);
         const after=await readWithDeadline(()=>supabase.auth.getSession());
-        if(!live||controller.signal.aborted||after.error||after.data.session?.user.id!==uid||after.data.session.access_token!==session.data.session.access_token)return;
+        if(!live||controller.signal.aborted||after.error||!after.data.session||after.data.session.user.id!==uid||after.data.session.access_token!==session.data.session.access_token)return;
         let people:number|null=null,teams:number|null=null;
         if(connections.status==="fulfilled"&&!connections.value.error){try{const rows=visibleConnections(connections.value.data,role!);people=new Set(rows.filter(row=>row.target_type!=="team").map(row=>row.target_id)).size;teams=new Set(rows.filter(row=>row.target_type==="team").map(row=>row.target_id)).size;}catch{/* Unavailable is not zero. */}}
         const count=(result:typeof posts)=>result.status==="fulfilled"&&result.value&&!result.value.error&&typeof result.value.count==="number"&&Number.isSafeInteger(result.value.count)&&result.value.count>=0?result.value.count:null;
         const reviewData=reviews.status==="fulfilled"&&!reviews.value?.error?reviews.value?.data:null;
-        const reviewCount=reviewData?.owner_id===uid&&typeof reviewData.count==="number"&&Number.isSafeInteger(reviewData.count)&&reviewData.count>=0?reviewData.count:null;
+        const reviewCount=reviewData&&reviewData.owner_id===uid&&typeof reviewData.count==="number"&&Number.isSafeInteger(reviewData.count)&&reviewData.count>=0?reviewData.count:null;
         setStats({owner:uid!,people,teams,posts:count(posts),reviews:reviewCount});
       }catch{/* Hide unverified counts. */}finally{clearTimeout(deadline);}
     }

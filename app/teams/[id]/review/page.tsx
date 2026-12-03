@@ -155,6 +155,7 @@ export default function TeamReviewPage() {
   useEffect(() => {
     let active=true;
     const controller=new AbortController();
+    setLoading(true);setAlreadyReviewed(false);setReviewCheckUnavailable(false);
     const sessionGuard=createReviewSessionGuard(()=>{
       if(!active)return;
       active=false;controller.abort();
@@ -285,6 +286,7 @@ export default function TeamReviewPage() {
     event: FormEvent<HTMLFormElement>
   ) {
     event.preventDefault();
+    if(reviewCheckUnavailable||loading||alreadyReviewed)return;
 
     if(submitting)return;
     setMessage("");

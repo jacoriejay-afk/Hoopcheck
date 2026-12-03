@@ -146,6 +146,8 @@ export default function LeagueReviewPage() {
     useState(false);
 
   useEffect(() => {
+    let active=true;
+    setLoading(true);setAlreadyReviewed(false);setReviewCheckUnavailable(false);
     async function loadPage() {
       if (!id) {
         setLoading(false);
@@ -162,6 +164,7 @@ export default function LeagueReviewPage() {
         )
         .eq("id", id)
         .maybeSingle();
+      if(!active) return;
 
       if (
         leagueError ||
@@ -179,6 +182,7 @@ export default function LeagueReviewPage() {
           user,
         },
       } = await supabase.auth.getUser();
+      if(!active) return;
 
       if (!user) {
         window.location.href = "/login";
@@ -196,6 +200,7 @@ export default function LeagueReviewPage() {
         ),
       ]);
 
+      if(!active) return;
       const subscription =
         subscriptionResult.data;
 
@@ -236,11 +241,11 @@ export default function LeagueReviewPage() {
 
       try {
         const exists=await hasOwnReview(user.id,"league",String(id));
-        
+        if(!active) return;
         setAlreadyReviewed(exists);
         setReviewCheckUnavailable(false);
       } catch {
-        
+        if(!active) return;
         setReviewCheckUnavailable(true);
         setLoading(false);
         return;
@@ -251,13 +256,15 @@ export default function LeagueReviewPage() {
       setLoading(false);
     }
 
-    loadPage();
+    void loadPage().catch(()=>{if(active){setReviewCheckUnavailable(true);setLoading(false);}});
+    return()=>{active=false;};
   }, [id]);
 
   async function handleSubmit(
     event: FormEvent<HTMLFormElement>
   ) {
     event.preventDefault();
+    if(reviewCheckUnavailable||loading||alreadyReviewed)return;
 
     setMessage("");
 

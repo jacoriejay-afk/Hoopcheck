@@ -146,6 +146,8 @@ export default function CoachReviewPage() {
     useState(false);
 
   useEffect(() => {
+    let active=true;
+    setLoading(true);setAlreadyReviewed(false);setReviewCheckUnavailable(false);
     async function loadPage() {
       if (!id) {
         setLoading(false);
@@ -162,6 +164,7 @@ export default function CoachReviewPage() {
         )
         .eq("id", id)
         .maybeSingle();
+      if(!active) return;
 
       if (
         coachError ||
@@ -179,6 +182,7 @@ export default function CoachReviewPage() {
           user,
         },
       } = await supabase.auth.getUser();
+      if(!active) return;
 
       if (!user) {
         window.location.href = "/login";
@@ -204,6 +208,7 @@ export default function CoachReviewPage() {
         ),
       ]);
 
+      if(!active) return;
       const subscription =
         subscriptionResult.data;
 
@@ -244,11 +249,11 @@ export default function CoachReviewPage() {
 
       try {
         const exists=await hasOwnReview(user.id,"coach",String(id));
-        
+        if(!active) return;
         setAlreadyReviewed(exists);
         setReviewCheckUnavailable(false);
       } catch {
-        
+        if(!active) return;
         setReviewCheckUnavailable(true);
         setLoading(false);
         return;
@@ -259,13 +264,15 @@ export default function CoachReviewPage() {
       setLoading(false);
     }
 
-    loadPage();
+    void loadPage().catch(()=>{if(active){setReviewCheckUnavailable(true);setLoading(false);}});
+    return()=>{active=false;};
   }, [id]);
 
   async function handleSubmit(
     event: FormEvent<HTMLFormElement>
   ) {
     event.preventDefault();
+    if(reviewCheckUnavailable||loading||alreadyReviewed)return;
 
     setMessage("");
 
