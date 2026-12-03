@@ -56,7 +56,7 @@
 /* COURTSIDE REMODEL: a distinct branded landing page, not a list of identical cards. */
 .root { max-width: 740px; padding-top: 20px; }
 .root .hero { isolation: isolate; overflow: hidden; align-items: flex-start; text-align: left; padding: clamp(20px,5vw,34px); gap: 14px; background: linear-gradient(140deg,#121d32,#202a3d 60%,#302119); border-radius: 28px; border: 1px solid #4d5360; color: #fff; }
-.root .courtArt { position: absolute; z-index: -1; pointer-events: none; width: min(76%,360px); right: -18%; top: -18%; color: #ff9d60; opacity: .19; }
+.root .courtArt { position: absolute; z-index: -1; pointer-events: none; width: min(76%,360px); right: 0; top: 0; color: #ff9d60; opacity: .19; }
 .root .courtArt svg { width:100%; height:auto; stroke:currentColor; stroke-width:1.5; }
 .root .hero h1 { font-size: clamp(2.1rem,8vw,4rem); text-align: left; color:#fff!important; max-width: 12ch; text-transform:none; line-height:1.02; text-wrap:wrap; }
 .root .hero .eyebrow { color:#ffbd91; }
