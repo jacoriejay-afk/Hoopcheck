@@ -133,6 +133,21 @@ jobs:
           createdb -h 127.0.0.1 -U postgres hoopcheck_build8_owner_test
           node scripts/check-build8-owner-profile.mjs | psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hoopcheck_build8_owner_test
 
+      - name: Verify final owner RPC compatibility on synthetic local PostgreSQL
+        env:
+          OWNER_FIXTURE_CONTAINER: ${{ job.services.postgres.id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$OWNER_FIXTURE_CONTAINER"
+          docker exec "$OWNER_FIXTURE_CONTAINER" mkdir -p /tmp/hc-owner-fixture/tests /tmp/hc-owner-fixture/candidates
+          docker cp supabase/tests/final_owner_review_reads_isolated.sql "$OWNER_FIXTURE_CONTAINER:/tmp/hc-owner-fixture/tests/"
+          for file in step2_owner_review_snapshot_review_only.sql final_owner_review_reads_review_only.sql final_owner_profile_projection_review_only.sql; do
+            docker cp "supabase/candidates/$file" "$OWNER_FIXTURE_CONTAINER:/tmp/hc-owner-fixture/candidates/"
+          done
+          docker exec "$OWNER_FIXTURE_CONTAINER" createdb -U postgres hoopcheck_owner_review_fixture
+          docker exec "$OWNER_FIXTURE_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d hoopcheck_owner_review_fixture -f /tmp/hc-owner-fixture/tests/final_owner_review_reads_isolated.sql
+
       - name: Verify caller-bound HoopChat destinations in disposable PostgreSQL
         env:
           PGPASSWORD: postgres

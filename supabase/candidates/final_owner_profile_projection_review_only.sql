@@ -1,6 +1,18 @@
 -- REVIEW ONLY successor of build16_owner_profile_projection_review_only.sql (blob 803727bdfb97d6c96780e7122f4f067cd3ccae58).
 -- Requires accepted active-session and MFA prerequisites; genuine JWT and archived-client acceptance remain mandatory.
 -- No profile column grants are changed by this candidate.
+BEGIN;
+SET LOCAL lock_timeout='4s';
+SET LOCAL statement_timeout='25s';
+DO $pre$ BEGIN
+ IF to_regprocedure('public.confirm_active_account_session()') IS NULL
+ OR to_regprocedure('hoopcheck_security.mfa_satisfied()') IS NULL
+ OR to_regnamespace('private') IS NULL
+ OR NOT has_schema_privilege('authenticated','private','USAGE')
+ OR to_regprocedure('public.get_own_profile()') IS NOT NULL
+ OR to_regprocedure('private.read_verified_own_profile()') IS NOT NULL
+ THEN RAISE EXCEPTION 'Owner profile prerequisite or existing RPC drift'; END IF;
+END $pre$;
 -- BEGIN OWNER PROJECTION
 CREATE FUNCTION private.read_verified_own_profile()
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=''
@@ -71,3 +83,4 @@ $wrapper$;
 REVOKE ALL ON FUNCTION public.get_own_profile() FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.get_own_profile() TO authenticated;
 -- END OWNER PROJECTION
+COMMIT;

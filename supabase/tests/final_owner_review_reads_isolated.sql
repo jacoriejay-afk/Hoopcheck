@@ -3,6 +3,8 @@
 DO $guard$ BEGIN
  IF current_database()<>'hoopcheck_owner_review_fixture' OR inet_server_addr() IS NOT NULL
  THEN RAISE EXCEPTION 'Wrong fixture target'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname='anon') THEN CREATE ROLE anon NOLOGIN; END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname='service_role') THEN
   CREATE ROLE service_role NOLOGIN;
  END IF;
@@ -150,3 +152,87 @@ BEGIN
 END $new$;
 RESET ROLE;
 SELECT 'PASS: exact count, keyset pagination beyond export cap, target existence, owner binding and session/MFA denial';
+
+-- Synthetic profile projection: original explicit field set plus selected-team fields.
+CREATE SCHEMA private;
+REVOKE ALL ON SCHEMA private FROM PUBLIC,anon;
+GRANT USAGE ON SCHEMA private TO authenticated;
+ALTER TABLE public.profiles ADD COLUMN account_type text,
+ ADD COLUMN display_name text,
+ ADD COLUMN bio text,
+ ADD COLUMN username text,
+ ADD COLUMN first_name text,
+ ADD COLUMN last_name text,
+ ADD COLUMN years_pro integer,
+ ADD COLUMN current_country text,
+ ADD COLUMN current_country_public boolean,
+ ADD COLUMN position text,
+ ADD COLUMN height text,
+ ADD COLUMN free_agent boolean,
+ ADD COLUMN current_team text,
+ ADD COLUMN profile_visibility text,
+ ADD COLUMN hometown text,
+ ADD COLUMN nationality text,
+ ADD COLUMN interests text,
+ ADD COLUMN favorite_leagues text,
+ ADD COLUMN favorite_teams text,
+ ADD COLUMN experience_summary text,
+ ADD COLUMN avatar_url text,
+ ADD COLUMN avatar_moderation_status text,
+ ADD COLUMN player_verified boolean,
+ ADD COLUMN player_verified_at timestamptz,
+ ADD COLUMN created_at timestamptz,
+ ADD COLUMN updated_at timestamptz,
+ ADD COLUMN is_adult boolean,
+ ADD COLUMN agreed_to_terms boolean,
+ ADD COLUMN notification_preferences jsonb,
+ ADD COLUMN country text,
+ ADD COLUMN basketball_type text,
+ ADD COLUMN professional_experience boolean,
+ ADD COLUMN coach_verified boolean,
+ ADD COLUMN coach_profile_id uuid,
+ ADD COLUMN profile_claimed boolean,
+ ADD COLUMN moderation_note text,
+ ADD COLUMN theme_preference text,
+ ADD COLUMN preferred_language text,
+ ADD COLUMN selected_team_id uuid,
+ ADD COLUMN selected_womens_team_id uuid,
+ ADD COLUMN selected_team_verified boolean;
+ALTER TABLE public.profiles ADD COLUMN fixture_private_secret text;
+UPDATE public.profiles SET display_name='Owner profile',selected_team_id='aaaaaaaa-1111-4111-8111-111111111111',fixture_private_secret='never export'
+ WHERE id='11111111-1111-4111-8111-111111111111';
+UPDATE public.profiles SET display_name='Other profile'
+ WHERE id='22222222-2222-4222-8222-222222222222';
+\ir ../candidates/final_owner_profile_projection_review_only.sql
+DO $profile_acl$ BEGIN
+ IF has_function_privilege('anon','public.get_own_profile()','EXECUTE')
+ OR has_function_privilege('service_role','public.get_own_profile()','EXECUTE')
+ OR has_function_privilege('anon','private.read_verified_own_profile()','EXECUTE')
+ THEN RAISE EXCEPTION 'Unexpected profile permission'; END IF;
+END $profile_acl$;
+SET ROLE authenticated;
+SET fixture.owner='11111111-1111-4111-8111-111111111111';
+SET fixture.jwt='{"role":"authenticated"}';
+SET fixture.active='yes';
+SET fixture.mfa='yes';
+DO $profile_check$
+DECLARE j jsonb;
+BEGIN
+ j:=public.get_own_profile();
+ IF j->>'id' IS DISTINCT FROM auth.uid()::text OR j->>'display_name' IS DISTINCT FROM 'Owner profile'
+ OR j->>'selected_team_id' IS DISTINCT FROM 'aaaaaaaa-1111-4111-8111-111111111111'
+ OR j ? 'fixture_private_secret' THEN RAISE EXCEPTION 'Profile projection mismatch'; END IF;
+ PERFORM set_config('fixture.active','no',false);
+ BEGIN PERFORM public.get_own_profile(); RAISE EXCEPTION 'Revoked session allowed';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.active','yes',false);
+ PERFORM set_config('fixture.mfa','no',false);
+ BEGIN PERFORM public.get_own_profile(); RAISE EXCEPTION 'MFA denial missing';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.mfa','yes',false);
+ PERFORM set_config('fixture.jwt','{"role":"authenticated","client_id":"fixture"}',false);
+ BEGIN PERFORM public.get_own_profile(); RAISE EXCEPTION 'Delegated client allowed';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+END $profile_check$;
+RESET ROLE;
+SELECT 'PASS: owner profile projection, team selection, no raw private field, active session and MFA checks';
