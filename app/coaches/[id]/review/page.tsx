@@ -13,6 +13,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 
 import { supabase } from "../../../../lib/supabase";
+import { hasOwnReview } from "../../../../lib/own-review-reads";
 
 type Coach = {
   id: string;
@@ -130,6 +131,7 @@ export default function CoachReviewPage() {
 
   const [anonymous, setAnonymous] = useState(false);
   const [isPaid, setIsPaid] = useState(false);
+  const [reviewCheckUnavailable,setReviewCheckUnavailable]=useState(false);
 
   const [message, setMessage] =
     useState("");
@@ -240,31 +242,16 @@ export default function CoachReviewPage() {
         return;
       }
 
-      const {
-        data: existingReview,
-        error: existingReviewError,
-      } = await supabase
-        .from("reviews")
-        .select("id")
-        .eq(
-          "author_id",
-          user.id
-        )
-        .eq(
-          "coach_id",
-          id
-        )
-        .maybeSingle();
-
-      if (existingReviewError) {
-        console.error(
-          "Existing review check error:",
-          existingReviewError
-        );
-      }
-
-      if (existingReview) {
-        setAlreadyReviewed(true);
+      try {
+        const exists=await hasOwnReview(user.id,"coach",String(id));
+        
+        setAlreadyReviewed(exists);
+        setReviewCheckUnavailable(false);
+      } catch {
+        
+        setReviewCheckUnavailable(true);
+        setLoading(false);
+        return;
       }
 
       setIsPaid(subscriptionIsActive);
@@ -433,6 +420,10 @@ export default function CoachReviewPage() {
 
   if (message.startsWith("Only verified player accounts")) {
     return <main><section className="hero"><h1>Player reviews only</h1><p>Writing reviews is available to verified player accounts. Fan accounts can read reviews according to their membership tier.</p><div className="actions"><Link href={`/coaches/${coach?.id || id}`} className="btn">Back to Coach</Link><Link href="/membership" className="btn dark">View Membership</Link></div></section></main>;
+  }
+
+  if (reviewCheckUnavailable) {
+    return <main><section className="hero"><h1>Review history unavailable</h1><p>We could not verify whether you already reviewed this coach. Refresh and try again.</p><Link className="btn" href={`/coaches/${id}`}>Back</Link></section></main>;
   }
 
   if (alreadyReviewed) {

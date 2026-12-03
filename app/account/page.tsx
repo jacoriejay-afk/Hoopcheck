@@ -8,6 +8,7 @@ import Link from "next/link";
 import HoopLoading from "../../components/HoopLoading";
 import { supabase } from "../../lib/supabase";
 import { readOwnProfile } from "../../lib/read-own-profile";
+import { readOwnReviews } from "../../lib/own-review-reads";
 import { getEffectiveMembership } from "../../lib/billing/client-membership";
 import ThemeToast from "../../components/ThemeToast";
 import Surface from "../../components/Surface";
@@ -205,10 +206,8 @@ export default function AccountPage() {
       setSubscription(subscriptionData ?? null);
       setAdminRole(adminRoleData === "admin" || adminRoleData === "moderator" ? adminRoleData : null);
       setVerified(Boolean(nextProfile.player_verified || (nextProfile as any).coach_verified));
-      const { data } = await supabase.from("reviews")
-        .select("id,status,title,body,overall_rating,created_at,coach_id,team_id,league_id")
-        .eq("author_id", user.id).order("created_at", { ascending: false });
-      const rows = data ?? [];
+      const rows = await readOwnReviews(user.id);
+      if (!active) return;
       setReviews(rows);
       const ids = {
         coaches: rows.flatMap(r => r.coach_id ? [r.coach_id] : []),
