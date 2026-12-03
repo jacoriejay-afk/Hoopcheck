@@ -16,15 +16,28 @@ export async function readOwnReviews(owner:string):Promise<OwnReview[]> {
   const rows:OwnReview[]=[];
   let after:string|null=null;
   while(true) {
-    const result=await supabase.rpc("get_own_reviews_page",{p_expected_owner:owner,p_after:after}).setHeader("Authorization",`Bearer ${token}`);
+    const result: { data: unknown; error: unknown } = await supabase.rpc("get_own_reviews_page",{p_expected_owner:owner,p_after:after}).setHeader("Authorization",`Bearer ${token}`);
     await stillOwner(owner,token);
-    const page=result.data;
-    if(result.error || page?.owner_id!==owner || !Array.isArray(page.rows) || page.rows.length>100) throw unavailable();
-    for(const row of page.rows) {
-      if(!row || typeof row.id!=="string" || !uuid.test(row.id) || (after!==null && row.id<=after) || typeof row.created_at!=="string" || !Number.isFinite(Date.parse(row.created_at))) throw unavailable();
-      rows.push(row as OwnReview); after=row.id;
+    const raw: unknown = result.data;
+    if(result.error || !raw || typeof raw!=="object" || Array.isArray(raw)) throw unavailable();
+    const page = raw as Record<string,unknown>;
+    if(page.owner_id!==owner || !Array.isArray(page.rows) || page.rows.length>100) throw unavailable();
+    const pageRows: unknown[] = page.rows;
+    for(const item of pageRows) {
+      if(!item || typeof item!=="object" || Array.isArray(item)) throw unavailable();
+      const row = item as Record<string,unknown>;
+      if(typeof row.id!=="string" || !uuid.test(row.id) || (after!==null && row.id<=after) || typeof row.created_at!=="string" || !Number.isFinite(Date.parse(row.created_at))
+        || typeof row.status!=="string" || typeof row.body!=="string" || typeof row.overall_rating!=="number" || !Number.isFinite(row.overall_rating)
+        || (row.title!==null && typeof row.title!=="string")) throw unavailable();
+      const target = (value:unknown): string|null => {
+        if(value===null) return null;
+        if(typeof value!=="string" || !uuid.test(value)) throw unavailable();
+        return value;
+      };
+      rows.push({id:row.id,status:row.status,title:row.title,body:row.body,overall_rating:row.overall_rating,created_at:row.created_at,coach_id:target(row.coach_id),team_id:target(row.team_id),league_id:target(row.league_id)});
+      after=row.id;
     }
-    if(page.rows.length<100) break;
+    if(pageRows.length<100) break;
   }
   return rows.sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at) || a.id.localeCompare(b.id));
 }
