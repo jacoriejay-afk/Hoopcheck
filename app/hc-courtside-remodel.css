@@ -189,3 +189,40 @@ html:is(.theme-light,.theme-dark) body main.hc-membership-page .hc-billing-optio
 html.theme-light body main.hc-live-hub-page .hc-remodel-game-banner a.hc-remodel-banner-link,
 html.theme-dark body main.hc-live-hub-page .hc-remodel-game-banner a.hc-remodel-banner-link {color:#fff!important;-webkit-text-fill-color:#fff!important;background:#29394f!important;}
 @media(forced-colors:active) { html:is(.theme-light,.theme-dark) body main.hc-live-hub-page .hc-remodel-game-banner a.hc-remodel-banner-link {color:LinkText!important;-webkit-text-fill-color:LinkText!important;background:Canvas!important;} }
+
+/* In Light Mode, use a genuinely light Courtside palette rather than fighting
+   legacy page-level foreground contracts. Retain the navy hero in Dark/Midnight. */
+html.theme-light body main .hc-remodel-directory-banner.hc-shared-directory-hero,
+html.theme-light body main .hc-remodel-directory-banner.hc-directory-intro,
+html.theme-light body main.hc-global-search-page header.hc-discovery-heading.hc-remodel-search-banner,
+html.theme-light body main.hc-membership-page section.hero.membership-hero,
+html.theme-light body main.hc-live-hub-page header.hc-remodel-game-banner {
+  background:#e9eef5 linear-gradient(135deg,#e9eef5,#f3f5f8 66%,#fce8da)!important;
+  color:#171717!important; border-color:#c5cbd5!important;
+}
+html.theme-light body main .hc-remodel-directory-banner.hc-shared-directory-hero :is(h1,p),
+html.theme-light body main .hc-remodel-directory-banner.hc-directory-intro :is(h1,p),
+html.theme-light body main.hc-global-search-page header.hc-discovery-heading.hc-remodel-search-banner :is(h1,p),
+html.theme-light body main.hc-membership-page section.hero.membership-hero :is(h1,p,a,.eyebrow),
+html.theme-light body main.hc-live-hub-page header.hc-remodel-game-banner :is(h1,p) {
+  color:#171717!important;-webkit-text-fill-color:#171717!important;
+}
+html.theme-light body main .hc-remodel-directory-banner.hc-shared-directory-hero p.eyebrow,
+html.theme-light body main .hc-remodel-directory-banner.hc-directory-intro p.hc-directory-kicker,
+html.theme-light body main.hc-global-search-page header.hc-discovery-heading.hc-remodel-search-banner p.hc-remodel-kicker,
+html.theme-light body main.hc-membership-page section.hero.membership-hero div.eyebrow,
+html.theme-light body main.hc-live-hub-page header.hc-remodel-game-banner p.hc-remodel-kicker {
+  color:#8c3600!important;-webkit-text-fill-color:#8c3600!important;
+}
+html.theme-light body main.hc-live-hub-page header.hc-remodel-game-banner a.hc-remodel-banner-link {
+  background:#fff!important;border-color:#a9b2c0!important;color:#171717!important;-webkit-text-fill-color:#171717!important;
+}
+html.theme-light body main :is(.hc-remodel-directory-mark,.hc-remodel-search-art) {color:#9b4a19;}
+@media(forced-colors:active) {
+  html.theme-light body main .hc-remodel-directory-banner.hc-shared-directory-hero,
+  html.theme-light body main .hc-remodel-directory-banner.hc-directory-intro,
+  html.theme-light body main.hc-global-search-page header.hc-discovery-heading.hc-remodel-search-banner,
+  html.theme-light body main.hc-membership-page section.hero.membership-hero,
+  html.theme-light body main.hc-live-hub-page header.hc-remodel-game-banner {background:Canvas!important;color:CanvasText!important;border-color:CanvasText!important;}
+  html.theme-light body main :is(.hc-remodel-directory-banner,.hc-remodel-search-banner,.membership-hero,.hc-remodel-game-banner) :is(h1,p,a,.eyebrow) {forced-color-adjust:auto;}
+}
