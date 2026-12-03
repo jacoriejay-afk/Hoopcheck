@@ -133,3 +133,54 @@ html:is(.theme-light,.theme-dark) body main.hc-live-hub-page .hc-live-hub-card {
   html:is(.theme-light,.theme-dark) body :is(.hc-remodel-chat-banner,.hc-remodel-groups-banner,.hc-remodel-reels-banner,.hc-remodel-game-banner) {background:Canvas!important;color:CanvasText!important;}
   html:is(.theme-light,.theme-dark) body :is(.hc-remodel-chat-banner,.hc-remodel-groups-banner,.hc-remodel-reels-banner,.hc-remodel-game-banner) :is(h1,h2,p,a,button) {color:CanvasText!important;background:Canvas!important;}
 }
+
+/* Discovery, professional identity, account and membership — Courtside visual system. */
+html:is(.theme-light,.theme-dark) body :is(.hc-remodel-directory-banner,.hc-remodel-search-banner) {
+ position:relative;isolation:isolate;overflow:hidden;min-width:0;padding:clamp(20px,4vw,32px)!important;
+ border-radius:24px!important;border:1px solid #586474!important;background:linear-gradient(135deg,#111d32,#233349 70%,#34251d)!important;color:#fff!important;
+}
+html:is(.theme-light,.theme-dark) body :is(.hc-remodel-directory-banner,.hc-remodel-search-banner) h1 {color:#fff!important;font-size:clamp(27px,5vw,43px)!important;line-height:1.12!important;max-width:18ch;}
+html:is(.theme-light,.theme-dark) body :is(.hc-remodel-directory-banner,.hc-remodel-search-banner) p {color:#e1e7ef!important;}
+html:is(.theme-light,.theme-dark) body :is(.hc-remodel-directory-banner,.hc-remodel-search-banner) :is(.eyebrow,.hc-directory-kicker,.hc-remodel-kicker) {color:#ffbd91!important;}
+.hc-remodel-directory-mark,.hc-remodel-search-art {position:absolute;right:4%;top:5%;width:clamp(90px,22vw,185px);height:auto;color:#ffb07d;opacity:.17;pointer-events:none;z-index:-1;}
+.hc-remodel-directory-mark svg,.hc-remodel-search-art {width:100%;stroke:currentColor;stroke-width:1.4;}
+.hc-remodel-search-art {width:clamp(90px,22vw,185px);}
+.hc-remodel-search-description {font-size:13px;margin-block:4px;}
+html:is(.theme-light,.theme-dark) body main.hc-directory-page .hc-directory-row {min-height:84px!important;padding:14px!important;border:1px solid var(--hc-border)!important;border-radius:18px!important;background:var(--hc-surface-raised)!important;margin-block:5px;}
+html:is(.theme-light,.theme-dark) body main.hc-directory-page .hc-directory-emblem {border-radius:15px!important;}
+html:is(.theme-light,.theme-dark) body main.hc-directory-page .hc-directory-copy strong {font-size:16px!important;line-height:1.25;}
+html:is(.theme-light,.theme-dark) body main.hc-directory-page .hc-directory-copy small {font-size:12px!important;}
+html:is(.theme-light,.theme-dark) body .hc-shared-directory-tile-grid a {min-height:44px;border-radius:12px!important;}
+html:is(.theme-light,.theme-dark) body .hc-shared-directory-tile-grid a[aria-current="page"] {outline:2px solid var(--hc-accent-text,var(--hc-foreground));outline-offset:-2px;}
+html:is(.theme-light,.theme-dark) body main.hc-global-search-page .hc-search-browse > div {display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px!important;}
+html:is(.theme-light,.theme-dark) body main.hc-global-search-page .hc-search-browse > div > a {display:flex!important;flex-wrap:wrap;align-content:space-between;justify-content:space-between;gap:8px;min-height:74px!important;padding:14px!important;border:1px solid var(--hc-border)!important;border-radius:16px!important;background:var(--hc-surface-raised)!important;}
+html:is(.theme-light,.theme-dark) body main.hc-global-search-page .hc-search-browse .hc-directory-tile-label {min-width:0;overflow-wrap:anywhere;}
+.hc-social-cover {position:relative;overflow:hidden;}
+.hc-remodel-profile-court {position:absolute;inset:0;width:100%;height:100%;stroke:#fff;stroke-width:1;opacity:.17;pointer-events:none;}
+html:is(.theme-light,.theme-dark) body :is(main.hc-member-profile-page,main.player-profile-page) .hc-social-profile {border-radius:24px!important;overflow:hidden;}
+html:is(.theme-light,.theme-dark) body :is(main.hc-member-profile-page,main.player-profile-page) .hc-social-cover {min-height:112px!important;}
+html:is(.theme-light,.theme-dark) body :is(main.hc-member-profile-page,main.player-profile-page) .hc-social-profile-body h1 {font-size:clamp(24px,4vw,36px)!important;line-height:1.15!important;overflow-wrap:anywhere;}
+html:is(.theme-light,.theme-dark) body main.hc-member-profile-page .hc-profile-quick-grid {gap:8px!important;}
+html:is(.theme-light,.theme-dark) body main.hc-member-profile-page .hc-profile-quick-link {min-height:72px!important;border-radius:16px!important;}
+.hc-team-look-hero .hc-remodel-team-court {position:absolute;right:-4%;top:-30%;width:min(48%,360px);height:auto;opacity:.13;stroke:#ffbd91;stroke-width:1.5;pointer-events:none;z-index:-1;}
+html:is(.theme-light,.theme-dark) body .hc-team-look-hero {border-radius:26px!important;}
+html:is(.theme-light,.theme-dark) body :is(main.hc-team-entity-profile,main.hc-womens-profile-page) .hc-team-profile-overview-grid :is(.hc-team-profile-about,.hc-team-profile-snapshot) {border-radius:20px!important;padding:clamp(14px,2vw,22px)!important;}
+.hc-remodel-coach-identity {position:relative;min-width:0;}
+.hc-remodel-coach-emblem {width:76px;height:76px;display:grid;place-items:center;border-radius:20px;margin-bottom:14px;background:#233349;border:1px solid #64748b;color:#ffbd91;font-size:26px;font-weight:850;}
+html:is(.theme-light,.theme-dark) body main.hc-account-page .hc-account-minimal-header {padding:20px!important;border-radius:24px!important;border:1px solid var(--hc-border)!important;background:var(--hc-surface-raised)!important;}
+html:is(.theme-light,.theme-dark) body main.hc-account-page .hc-account-minimal-header__avatar {width:66px!important;height:66px!important;flex-basis:66px!important;}
+html:is(.theme-light,.theme-dark) body main.hc-account-page .hc-account-simple-nav {display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px!important;margin-block:12px!important;}
+html:is(.theme-light,.theme-dark) body main.hc-account-page .hc-account-simple-nav :is(a,button) {display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:76px!important;padding:8px 4px!important;border:1px solid var(--hc-border)!important;border-radius:16px!important;background:var(--hc-surface-raised)!important;color:var(--hc-foreground)!important;text-align:center;font-size:12px!important;overflow-wrap:anywhere;}
+.hc-account-simple-nav svg {color:var(--hc-accent-text,var(--hc-foreground));}
+html:is(.theme-light,.theme-dark) body main.hc-membership-page .membership-hero {position:relative;isolation:isolate;overflow:hidden;padding:clamp(22px,4vw,38px)!important;border:1px solid #586474!important;border-radius:26px!important;background:linear-gradient(135deg,#111d32,#233349 70%,#34251d)!important;color:#fff!important;}
+html:is(.theme-light,.theme-dark) body main.hc-membership-page .membership-hero :is(h1,p,a) {color:#fff!important;}
+html:is(.theme-light,.theme-dark) body main.hc-membership-page .membership-hero .eyebrow {color:#ffbd91!important;}
+.hc-remodel-membership-mark {display:grid;place-items:center;width:76px;height:76px;margin-bottom:14px;border-radius:20px;color:#ffbd91;background:#29394f;border:1px solid #718096;}
+.hc-remodel-plan-symbol {display:grid;place-items:center;width:54px;height:54px;border-radius:16px;background:var(--hc-surface-soft,var(--hc-surface-raised));color:var(--hc-accent-text,var(--hc-foreground));}
+.hc-remodel-plan-premium {background:#302819;color:#ffd78b;border:1px solid #8e7645;}
+html:is(.theme-light,.theme-dark) body main.hc-membership-page .plans .plan-card {border-radius:24px!important;padding:20px!important;gap:10px!important;}
+html:is(.theme-light,.theme-dark) body main.hc-membership-page .plans .plan-card.featured {border:2px solid var(--hc-accent-text,var(--hc-foreground))!important;}
+html:is(.theme-light,.theme-dark) body main.hc-membership-page .hc-billing-options button[aria-pressed="true"] {outline:2px solid var(--hc-accent-text,var(--hc-foreground));outline-offset:-2px;}
+@media(min-width:1024px) { html:is(.theme-light,.theme-dark) body main.hc-global-search-page .hc-search-browse > div {grid-template-columns:repeat(3,minmax(0,1fr));} }
+@media(max-width:380px) { html:is(.theme-light,.theme-dark) body main.hc-account-page .hc-account-simple-nav {grid-template-columns:repeat(2,minmax(0,1fr));} }
+@media(forced-colors:active) { html:is(.theme-light,.theme-dark) body :is(.hc-remodel-directory-banner,.hc-remodel-search-banner,main.hc-membership-page .membership-hero) {background:Canvas!important;color:CanvasText!important;} html:is(.theme-light,.theme-dark) body :is(.hc-remodel-directory-banner,.hc-remodel-search-banner,main.hc-membership-page .membership-hero) :is(h1,p,a,.eyebrow) {color:CanvasText!important;} }

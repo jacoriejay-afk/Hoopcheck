@@ -65,3 +65,13 @@ assert.match(read("app/live-games/page.tsx"), /if \(!allowed\) return/);
 assert.match(read("app/live-games/page.tsx"), /aria-pressed=\{filter===option.value\}/);
 assert.match(reelsViewer, /hc-remodel-reel-creator/);
 for (const selector of [".hc-remodel-feed-top", ".hc-remodel-chat-banner", ".hc-remodel-groups-banner", ".hc-remodel-reels-banner", ".hc-remodel-game-banner"]) assert.ok(remodel.includes(selector), selector);
+
+// Remodel identity artwork must remain decorative, and account controls must remain reachable.
+assert.match(read("components/SocialProfileHeader.tsx"), /hc-remodel-profile-court/);
+assert.match(read("components/TeamProfileHero.tsx"), /hc-remodel-team-court/);
+assert.match(read("components/DirectoryLayout.tsx"), /item.key !== "players" \|\| showPlayers/);
+assert.match(account, /href="#account-settings"/);
+assert.match(account, /href="#profile-editor"/);
+assert.match(membership, /hc-remodel-plan-premium/);
+assert.match(membership, /accountType !== "fan"/);
+for (const selector of [".hc-remodel-directory-banner", ".hc-remodel-search-banner", ".hc-remodel-profile-court", ".hc-remodel-coach-emblem", ".hc-remodel-plan-symbol"]) assert.ok(remodel.includes(selector), selector);
