@@ -33,6 +33,15 @@ try {
     data=user;
    }
    else if(url.pathname.endsWith('/rpc/get_own_profile')) data=profile;
+   else if(url.pathname.endsWith('/rpc/get_own_reviews_page')){
+    assert.equal(req.method(),'POST');assert.equal(req.headers().authorization,`Bearer ${session.access_token}`);
+    assert.deepEqual(req.postDataJSON(),{p_expected_owner:uid,p_after:null});
+    data={owner_id:uid,rows:[]};
+   }
+   else if(url.pathname.endsWith('/rpc/has_own_review')){
+    assert.equal(req.method(),'POST');assert.equal(req.headers().authorization,`Bearer ${session.access_token}`);
+    assert.equal(req.postDataJSON().p_expected_owner,uid);data=false;
+   }
    else if(url.pathname.endsWith('/profiles')){
     if(req.method()==='PATCH'){const patch=req.postDataJSON();patches.push(patch);profile={...profile,...patch};data={id:uid};}
     else if(url.searchParams.get('id')===`in.(${tid})`)data=[{id:tid,display_name:'Blocked fixture member'}];

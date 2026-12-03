@@ -21,6 +21,10 @@ try {
     let data = [];
     if (url.pathname === "/auth/v1/user") data = user;
     else if (url.pathname.endsWith("/rpc/get_own_profile")) data = profile;
+    else if (url.pathname.endsWith("/rpc/get_own_reviews_page")) {
+      assert.equal(request.method(),"POST");assert.equal(request.headers().authorization,`Bearer ${session.access_token}`);
+      assert.deepEqual(request.postDataJSON(),{p_expected_owner:uid,p_after:null});data={owner_id:uid,rows:[]};
+    }
     else if (url.pathname.endsWith("/profiles")) {
       if (request.method() === "PATCH") profile = { ...profile, ...request.postDataJSON() };
       // PostgREST maybeSingle() GET uses the JSON array representation,

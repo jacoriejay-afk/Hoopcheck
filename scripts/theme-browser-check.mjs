@@ -451,6 +451,14 @@ try {
         }
         let data = [];
         if (url.pathname === "/auth/v1/user") data = user;
+      else if (url.pathname.endsWith("/rpc/get_own_reviews_page")) {
+        assert.equal(request.method(),"POST");assert.equal(request.headers().authorization,`Bearer ${session.access_token}`);
+        assert.deepEqual(request.postDataJSON(),{p_expected_owner:userId,p_after:null});data={owner_id:userId,rows:[]};
+      }
+      else if (url.pathname.endsWith("/rpc/has_own_review")) {
+        assert.equal(request.method(),"POST");assert.equal(request.headers().authorization,`Bearer ${session.access_token}`);
+        assert.equal(request.postDataJSON().p_expected_owner,userId);data=false;
+      }
         else if (url.pathname.includes("/rest/v1/profiles")) data = profile;
         else if (url.pathname.includes("/rest/v1/subscriptions")) data = subscription;
         else if (url.pathname.includes("/rest/v1/rpc/is_current_user_admin_or_moderator")) data = true;
@@ -767,6 +775,14 @@ try {
       let data = [];
       const single = request.headers()["accept"]?.includes("vnd.pgrst.object");
       if (url.pathname === "/auth/v1/user") data = user;
+      else if (url.pathname.endsWith("/rpc/get_own_reviews_page")) {
+        assert.equal(request.method(),"POST");assert.equal(request.headers().authorization,`Bearer ${session.access_token}`);
+        assert.deepEqual(request.postDataJSON(),{p_expected_owner:userId,p_after:null});data={owner_id:userId,rows:[]};
+      }
+      else if (url.pathname.endsWith("/rpc/has_own_review")) {
+        assert.equal(request.method(),"POST");assert.equal(request.headers().authorization,`Bearer ${session.access_token}`);
+        assert.equal(request.postDataJSON().p_expected_owner,userId);data=false;
+      }
       else if (url.pathname.includes("/rest/v1/profiles")) {
         const fanSurfaceRoute = activeRoutePath === "/fan-feed" || activeRoutePath === "/team-hub" || activeRoutePath.startsWith("/team-hub/groups/") || activeRoutePath.startsWith("/womens/");
         const accountTypeQuery = (url.searchParams.get("select") || "").includes("account_type") && (url.searchParams.get("id") || "").startsWith("eq.");
