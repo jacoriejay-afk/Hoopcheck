@@ -216,7 +216,7 @@ function ScopedReelsViewer({ owner }: { owner: string | null }) {
   }
 
   return <PageShell><main className="hc-reels-page">
-    <header className="hc-reels-top">
+    <header className="hc-reels-top hc-remodel-reels-banner">
       <div><p className="hc-reels-eyebrow">HOOPCHECK™</p><h1>HoopReels<span>.</span></h1><p>Real basketball. Real moments.</p></div>
       <Link href="/feed" className="hc-reels-back">HoopFeed</Link>
     </header>
@@ -234,7 +234,7 @@ function ScopedReelsViewer({ owner }: { owner: string | null }) {
               ariaLabel={`HoopFeed Reel by ${post.profiles?.display_name || "HoopCheck member"}`} />
           </div>
           <div className="hc-reel-caption">
-            <div><strong>{post.profiles?.display_name || "HoopCheck member"}</strong>
+            <div className="hc-remodel-reel-creator"><span className="hc-remodel-reel-avatar" aria-hidden="true">{(post.profiles?.display_name || "HC").slice(0,2).toUpperCase()}</span><strong>{post.profiles?.display_name || "HoopCheck member"}</strong>
               <small>{post.profiles?.account_type || "Community"} · {new Date(post.created_at).toLocaleDateString()}</small></div>
             {post.body && <p>{post.body.slice(0, 2000)}</p>}
             <nav aria-label="Reel actions">

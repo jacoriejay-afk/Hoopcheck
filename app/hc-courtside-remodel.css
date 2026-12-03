@@ -67,3 +67,69 @@ html:is(.theme-light,.theme-dark) body main.hc-courtside-dashboard .hc-home3-gre
   html:is(.theme-light,.theme-dark) body main.hc-courtside-remodel :is(.hc-ia-welcome,.hc-d3-hero) {background:Canvas!important;color:CanvasText!important;}
   html:is(.theme-light,.theme-dark) body main.hc-courtside-remodel :is(.hc-ia-welcome,.hc-d3-hero) :is(h1,h1 span,h1 em,p,a) {color:CanvasText!important;}
 }
+
+/* Social & game-center remodel. Preserve existing live status, gate and moderation paths. */
+.hc-remodel-kicker {display:block;font-size:10px;font-weight:850;letter-spacing:.12em;color:var(--hc-accent-text,var(--hc-foreground));}
+.hc-remodel-feed-top {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:4px 0 12px;padding:8px 0;}
+.hc-remodel-feed-top p {margin:4px 0 0;font-size:clamp(19px,4vw,28px);font-weight:850;line-height:1.15;}
+.hc-remodel-feed-top nav {display:flex;flex-wrap:wrap;gap:6px;}
+.hc-remodel-feed-top nav a {display:flex;align-items:center;gap:6px;min-height:44px;padding:8px 12px;border:1px solid var(--hc-border);border-radius:14px;background:var(--hc-surface-raised);color:var(--hc-foreground);font-size:12px;font-weight:750;text-decoration:none;}
+.hc-remodel-feed-top nav svg {color:var(--hc-accent-text,var(--hc-foreground));}
+.hc-remodel-feed-controls {padding:8px 10px;border:1px solid var(--hc-border);border-radius:20px;background:var(--hc-surface-raised);margin-bottom:10px;min-width:0;}
+html:is(.theme-light,.theme-dark) body main.hc-feed-page .hc-remodel-feed-controls .hc-feed-organization {gap:5px!important;}
+html:is(.theme-light,.theme-dark) body main.hc-feed-page .hc-remodel-feed-controls .hc-feed-segments button[aria-pressed="true"] {border-radius:12px!important;background:var(--hc-surface-soft,var(--hc-surface-raised))!important;}
+html:is(.theme-light,.theme-dark) body main.hc-feed-page .hc-remodel-feed-controls .hf5-type-row {border-bottom:0!important;}
+html:is(.theme-light,.theme-dark) body main.hc-feed-page .hc-feed-slim-composer {min-height:76px!important;padding:12px!important;border-radius:20px!important;gap:12px!important;background:var(--hc-surface-raised)!important;}
+.hc-feed-slim-composer > span:nth-child(2) {flex:1;min-width:0;text-align:start;font-weight:750;}
+.hc-feed-slim-composer > span:nth-child(2) small {display:block;font-weight:400;font-size:11px;color:var(--hc-foreground-muted);margin-top:3px;}
+.hc-remodel-compose-icon {display:grid;place-items:center;flex:0 0 44px;width:44px;height:44px;border-radius:14px;color:var(--hc-accent-text,var(--hc-foreground));background:var(--hc-surface-soft,var(--hc-surface-raised));}
+html:is(.theme-light,.theme-dark) body main.hc-feed-page .hc-feed-stream .hc-feed-shared-card {border:1px solid var(--hc-border)!important;border-radius:20px!important;padding:14px 12px!important;background:var(--hc-surface-raised)!important;margin-bottom:10px;}
+html:is(.theme-light,.theme-dark) body main.hc-feed-page .hc-feed-stream {border-top:0!important;gap:0!important;}
+html:is(.theme-light,.theme-dark) body main.hc-feed-page .hc-feed-stream .hc-feed-shared-card::before {display:none!important;}
+/* Branded feature headers share a deliberate navy/orange treatment. */
+html:is(.theme-light,.theme-dark) body :is(.hc-remodel-chat-banner,.hc-remodel-groups-banner,.hc-remodel-reels-banner,.hc-remodel-game-banner) {
+  padding:clamp(16px,3vw,24px)!important;border:1px solid #586474!important;border-radius:24px!important;
+  background:linear-gradient(135deg,#111d32,#233349 70%,#34251d)!important;color:#fff!important;
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;min-width:0;
+}
+html:is(.theme-light,.theme-dark) body :is(.hc-remodel-chat-banner,.hc-remodel-groups-banner,.hc-remodel-reels-banner,.hc-remodel-game-banner) :is(h1,h2,.hc-owner-community-title) {color:#fff!important;font-size:clamp(26px,5vw,36px)!important;line-height:1.12!important;margin:4px 0!important;}
+html:is(.theme-light,.theme-dark) body :is(.hc-remodel-chat-banner,.hc-remodel-groups-banner,.hc-remodel-reels-banner,.hc-remodel-game-banner) :is(.eyebrow,.hc-reels-eyebrow,.hc-remodel-kicker) {color:#ffbd91!important;}
+html:is(.theme-light,.theme-dark) body :is(.hc-remodel-chat-banner,.hc-remodel-groups-banner,.hc-remodel-reels-banner,.hc-remodel-game-banner) p:not(.eyebrow):not(.hc-reels-eyebrow):not(.hc-remodel-kicker) {color:#e1e7ef!important;font-size:13px!important;line-height:1.45;}
+html:is(.theme-light,.theme-dark) body :is(.hc-remodel-chat-banner,.hc-remodel-groups-banner,.hc-remodel-reels-banner,.hc-remodel-game-banner) :is(.btn,.hc-reels-back,.hc-remodel-banner-link,.hc-courtside-top-actions button) {display:inline-flex;align-items:center;justify-content:center;min-height:44px!important;padding:10px 12px;border:1px solid #718096!important;border-radius:14px!important;background:#29394f!important;color:#fff!important;text-decoration:none;font-weight:700;}
+.hc-remodel-inbox-label {padding:14px 14px 0;display:grid;gap:4px;}
+.hc-remodel-inbox-label strong {font-size:18px;line-height:1.2;}
+.hc-remodel-inbox-label span {font-size:12px;color:var(--hc-foreground-muted);}
+.hc-remodel-message-heading {margin-bottom:6px;}
+.hc-courtside-page .hc-courtside .hc-courtside-shell {border-radius:24px;overflow:hidden;}
+.hc-courtside-page .hc-courtside .hc-courtside-thread-list {padding:6px;}
+.hc-courtside-page .hc-courtside .hc-courtside-thread {border-radius:14px;min-height:72px;}
+.hc-courtside-page .hc-courtside .hc-courtside-thread.is-active {background:var(--courtside-accent-faint);border-color:var(--courtside-accent);}
+.hc-remodel-group-discovery {border:1px solid var(--hc-border);border-radius:22px;background:var(--hc-surface-raised);padding:16px!important;margin-block:12px;}
+.hc-remodel-group-discovery > div:first-child strong {font-size:18px;display:block;}
+.hc-remodel-group-discovery > div:first-child span {display:block;font-size:12px;color:var(--hc-foreground-muted);margin-top:4px;}
+.hc-hoopgroups-page .hc-hoopgroups-shell {border-radius:24px;overflow:hidden;}
+.hc-hoopgroups-page .hc-hoopgroups-servers {padding:8px;}
+.hc-hoopgroups-page .hc-hoopgroups-servers button {border-radius:16px!important;}
+.hc-reels-page .hc-remodel-reels-banner {margin-bottom:10px;}
+.hc-reels-page .hc-reels-scroll {border-radius:24px;}
+.hc-reel-caption .hc-remodel-reel-creator {align-items:center;gap:8px;}
+.hc-remodel-reel-avatar {display:grid;place-items:center;width:34px;height:34px;flex:0 0 34px;border-radius:50%;background:#ff782f;color:#15100d;font-weight:850;font-size:12px;}
+.hc-reel-caption .hc-remodel-reel-creator small {overflow-wrap:anywhere;}
+.hc-remodel-game-banner {margin:0 0 12px;}
+.hc-remodel-game-banner p {margin:0;}
+.hc-remodel-game-banner h1 {font-family:var(--font-display),sans-serif;}
+.hc-remodel-game-pulse {padding:16px!important;border:1px solid var(--hc-border)!important;border-radius:20px!important;background:var(--hc-surface-raised)!important;}
+html:is(.theme-light,.theme-dark) body main.hc-live-hub-page .hc-live-hub-filters {border-radius:20px!important;padding:12px!important;background:var(--hc-surface-raised)!important;}
+html:is(.theme-light,.theme-dark) body main.hc-live-hub-page .hc-live-hub-filter-tabs {display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px!important;}
+html:is(.theme-light,.theme-dark) body main.hc-live-hub-page .hc-live-hub-filter-tabs button {min-width:0;white-space:normal!important;border-radius:12px!important;}
+html:is(.theme-light,.theme-dark) body main.hc-live-hub-page .hc-live-hub-card {border-radius:20px!important;}
+@media(max-width:480px) {
+  .hc-remodel-feed-top {gap:6px;}
+  .hc-remodel-feed-top nav {width:100%;}
+  .hc-remodel-feed-top nav a {flex:1;justify-content:center;}
+  .hc-remodel-feed-controls {padding:6px;}
+}
+@media(forced-colors:active) {
+  html:is(.theme-light,.theme-dark) body :is(.hc-remodel-chat-banner,.hc-remodel-groups-banner,.hc-remodel-reels-banner,.hc-remodel-game-banner) {background:Canvas!important;color:CanvasText!important;}
+  html:is(.theme-light,.theme-dark) body :is(.hc-remodel-chat-banner,.hc-remodel-groups-banner,.hc-remodel-reels-banner,.hc-remodel-game-banner) :is(h1,h2,p,a,button) {color:CanvasText!important;background:Canvas!important;}
+}

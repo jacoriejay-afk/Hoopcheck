@@ -53,3 +53,15 @@ assert.match(reelsPage, /NEXT_PUBLIC_HOOPCHECK_REELS_ENABLED !== "true"/);
 assert.match(reelsPage, /HoopReels<span>/);
 assert.match(reelsViewer, /HoopReels<span>/);
 for (const selector of [".hc-feed-reels-tab", ".hc-hoopgroups-discovery-tabs", ".hc-team-profile-facts dd", ".hc-player-profile-detail", ".hc-billing-options", ".subscription-legal"]) assert.ok(css.includes(selector), selector);
+
+// Courtside remodel retains existing access and interactive controls.
+const remodel = read("app/hc-courtside-remodel.css");
+assert.ok(layout.indexOf('import "./hc-courtside-remodel.css";') > layout.indexOf('import "./hc-ios-glass-refinement.css";'));
+assert.match(feed, /hc-remodel-feed-controls/);
+assert.match(feed, /if\(!access\)return/);
+assert.match(chat, /hc-remodel-inbox-label/);
+assert.match(read("app/hoopgroups/page.tsx"), /ready && userId && backendReady/);
+assert.match(read("app/live-games/page.tsx"), /if \(!allowed\) return/);
+assert.match(read("app/live-games/page.tsx"), /aria-pressed=\{filter===option.value\}/);
+assert.match(reelsViewer, /hc-remodel-reel-creator/);
+for (const selector of [".hc-remodel-feed-top", ".hc-remodel-chat-banner", ".hc-remodel-groups-banner", ".hc-remodel-reels-banner", ".hc-remodel-game-banner"]) assert.ok(remodel.includes(selector), selector);
