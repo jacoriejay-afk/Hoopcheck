@@ -21,15 +21,20 @@ async function verify(browser,theme,role){
     assert.deepEqual(route.request().postDataJSON(),{p_mode:'following',p_target_type:null,p_target_id:null,p_user_id:uid});
     return json([]);
   }
-  if(url.hostname==='fixture.supabase.co'&&['/rest/v1/feed_posts','/rest/v1/reviews'].includes(url.pathname)){
+  if(url.hostname==='fixture.supabase.co'&&url.pathname==='/rest/v1/rpc/get_own_review_count'){
+    assert.equal(role,'player','Only player accounts query review counts');
+    assert.equal(route.request().method(),'POST');
+    assert.deepEqual(route.request().postDataJSON(),{p_expected_owner:uid});
+    assert.equal(route.request().headers().authorization,`Bearer ${token}`);
+    return json({owner_id:uid,count:3});
+  }
+  if(url.hostname==='fixture.supabase.co'&&url.pathname==='/rest/v1/feed_posts'){
     assert.equal(route.request().method(),'HEAD','Account activity requests counts only');
     assert.equal(url.searchParams.get('select'),'id');
     assert.equal(url.searchParams.get('author_id'),'eq.'+uid,'Counts stay owner-scoped');
     assert.ok((route.request().headers().prefer||'').includes('count=exact'));
-    if(url.pathname.endsWith('/feed_posts')){
-      assert.equal(url.searchParams.get('status'),'eq.approved');
-      assert.match(url.searchParams.get('or')||'',/^\(expires_at\.is\.null,expires_at\.gt\./);
-    }else assert.equal(role,'player','Only player accounts query review counts');
+    assert.equal(url.searchParams.get('status'),'eq.approved');
+    assert.match(url.searchParams.get('or')||'',/^\(expires_at\.is\.null,expires_at\.gt\./);
     return route.fulfill({status:200,headers:{'access-control-allow-origin':'*','access-control-expose-headers':'content-range','content-range':'*/0'}});
   }
   if(url.hostname==='api.test'&&url.pathname==='/api/mobile/bootstrap')return json({user:{id:uid,displayName:'Fixture member',accountType:role},entitlements:{tier:'pro',hasPaidMembership:true,canReadHoopFeed:true,canWriteHoopFeed:true,canUseLiveGameHub:role==='player'||role==='fan',canUseLiveGameChat:role==='player'||role==='fan',canSwitchBasketballSide:role==='fan',canUseFanGroups:role==='fan'}});
@@ -79,6 +84,8 @@ async function verify(browser,theme,role){
     assert.equal(await page.getByRole('button',{name:'Share referral link',exact:true}).count(),0);
   }
   assert.equal(calls.includes('/api/mobile/workspaces'),false,'Direct navigation must not fetch a workspace without a verified grant');
+  assert.equal(calls.includes('/rest/v1/reviews'),false,'Direct author-column review reads must stay removed');
+  if(role==='fan')assert.equal(calls.includes('/rest/v1/rpc/get_own_review_count'),false,'Fans must not request owner review counts');
   assert.deepEqual(errors,[]);
  }finally{await context.close();}
 }
