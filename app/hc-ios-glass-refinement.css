@@ -464,3 +464,21 @@ html.theme-dark body main.admin-team-logo-studio button.hc-admin-logo-queue-sele
   -webkit-text-fill-color:#fff!important;
   border-color:#64748b!important;
 }
+
+/* App parity: scoped, low-clutter section headings and controls. Keep all actions visible. */
+html:is(.theme-light,.theme-dark) body main.hc-hoopgroups-page .hc-hoopgroups-header {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+  min-width: 0; padding: 8px 0 12px!important; margin-bottom: 12px!important;
+  border: 0!important; border-bottom: 1px solid var(--hc-border)!important; border-radius: 0!important;
+  background: transparent!important; box-shadow: none!important;
+}
+html:is(.theme-light,.theme-dark) body main.hc-hoopgroups-page .hc-hoopgroups-header > div { min-width: 0; flex: 1 1 220px; }
+html:is(.theme-light,.theme-dark) body main.hc-hoopgroups-page .hc-hoopgroups-header .btn { min-height: 44px; }
+html:is(.theme-light,.theme-dark) body main.hc-hoopgroups-page .hc-hoopgroups-header .muted { font-size: 13px; line-height: 1.4; margin: 4px 0; }
+html:is(.theme-light,.theme-dark) body main.hc-live-hub-page .hc-live-hub-filter-tabs { display: flex; gap: 6px; overflow-x: auto; min-width: 0; }
+html:is(.theme-light,.theme-dark) body main.hc-live-hub-page .hc-live-hub-filter-tabs button { flex: 0 0 auto; min-height: 44px; white-space: nowrap; }
+html:is(.theme-light,.theme-dark) body main.hc-live-hub-page .hc-live-hub-filter-tools { min-width: 0; }
+html:is(.theme-light,.theme-dark) body main.hc-account-page .hc-account-minimal-header { gap: 10px; flex-wrap: wrap; }
+html:is(.theme-light,.theme-dark) body main.hc-account-page .hc-account-minimal-header__identity { min-width: 0; flex: 1 1 180px; }
+html:is(.theme-light,.theme-dark) body main.hc-account-page .hc-account-minimal-header__copy { min-width: 0; overflow-wrap: anywhere; }
+html:is(.theme-light,.theme-dark) body main.hc-account-page .hc-account-minimal-header__link { min-height: 44px; display: inline-flex; align-items: center; }

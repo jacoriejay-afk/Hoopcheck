@@ -26,3 +26,28 @@
 @media (min-width: 701px) and (max-width: 1023px) {
   .hc-home3 .page-container { width: min(calc(100% - 32px), 860px); }
 }
+
+/* App-aligned Home: keep personalized actions first and use themed editorial rows. */
+html:is(.theme-light,.theme-dark) body .hc-home3 .hc-home3-greeting {
+  position: relative; min-width: 0; padding: 16px; gap: 9px;
+  background: var(--hc-surface-raised); color: var(--hc-foreground);
+  border: 1px solid var(--hc-border); border-inline-start: 4px solid var(--hc-orange,#ff5a1f);
+  border-radius: 20px; box-shadow: none;
+}
+.hc-home3 .hc-home3-greeting .hc-home3-court-label { font-size: 10px; font-weight: 800; letter-spacing: .12em; color: var(--hc-accent-text,var(--hc-foreground)); opacity: 1; }
+.hc-home3 .hc-home3-greeting-line { align-items: flex-start; }
+.hc-home3 .hc-home3-greeting-line h1 { min-width: 0; margin: 0; font-family: var(--font-display), sans-serif; font-size: clamp(23px,5vw,32px); line-height: 1.14; overflow-wrap: anywhere; }
+.hc-home3 .hc-home3-tier { flex: 0 0 auto; padding: 5px 8px; border: 1px solid var(--hc-border); border-radius: 9px; color: var(--hc-accent-text,var(--hc-foreground)); background: var(--hc-surface-soft); }
+.hc-home3 .hc-home3-progress-label { align-items: center; }
+.hc-home3 .hc-home3-progress-label a { display: inline-flex; align-items: center; min-height: 44px; }
+.hc-home3 .hc-home3-heading { flex-wrap: wrap; }
+.hc-home3 .hc-home3-section h2 { font-size: 15px; font-weight: 750; letter-spacing: 0; text-transform: none; }
+.hc-home3 .hc-home3-heading a { display: inline-flex; align-items: center; min-height: 44px; }
+.hc-home3 .hc-home3-rated-list { gap: 0; border-block: 1px solid var(--hc-border); }
+.hc-home3 .hc-home3-rated-list .hc-home3-rated-team { border: 0; border-radius: 0; background: transparent; min-height: 54px; padding: 8px 4px; }
+.hc-home3 .hc-home3-rated-list .hc-home3-rated-team + .hc-home3-rated-team { border-top: 1px solid var(--hc-border); }
+.hc-home3 .hc-home3-rated-team strong, .hc-home3 .hc-home3-heading a, .hc-home3 .hc-home3-progress-label a { color: var(--hc-accent-text,var(--hc-foreground)); }
+.hc-home3 .hc-home3-search { min-height: 44px; border-color: var(--hc-border); background: var(--hc-surface-raised); }
+.hc-home3 .hc-home3-nudge-actions :is(a,button) { min-height: 44px; display: inline-flex; align-items: center; }
+.hc-home3 :is(a,button):focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+@media(max-width: 380px) { .hc-home3 .hc-home3-greeting { padding: 12px; } .hc-home3 .hc-home3-greeting-line { flex-wrap: wrap; } }
