@@ -46,3 +46,9 @@
 .root .guestNav { border-radius: 27px; }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { .root .guestNav { background: var(--hc-surface-raised); backdrop-filter: none; } }
 @media (forced-colors: active) { .root .guestNav { background: Canvas; border-color: CanvasText; backdrop-filter: none; } }
+
+.root .primary { box-sizing: border-box; }
+.root .disclosure > summary { box-sizing: border-box; }
+.root .guestNav a:focus-visible { outline-offset: -2px; border-radius: 12px; }
+.root .share { min-width: 44px; }
+@media (max-width: 360px) { .root .hero h1 { font-size: 1.8rem; } .root .link { padding-inline: 10px; } }

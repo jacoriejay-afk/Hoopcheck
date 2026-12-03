@@ -107,3 +107,15 @@
 @media (prefers-reduced-motion: reduce) {
   .hc-reels-scroll { scroll-behavior: auto; }
 }
+
+/* Keep playback immersive without trapping small landscape screens or zoomed text. */
+.hc-reels-page { box-sizing: border-box; max-width: 690px; min-width: 0; }
+.hc-reels-top { flex-wrap: wrap; gap: 8px; }
+.hc-reels-top > div { min-width: 0; flex: 1 1 130px; }
+.hc-reels-top h1 { font-size: clamp(24px,4vw,32px); line-height: 1.12; }
+.hc-reels-page .hc-reels-state { padding: clamp(14px,3vw,20px); border-radius: 18px; }
+.hc-reels-page .hc-reels-state h2 { font-size: 18px; line-height: 1.25; }
+.hc-reels-page .hc-reels-state p { font-size: 14px; line-height: 1.45; color: var(--hc-foreground-muted); }
+@media(max-width:600px) { .hc-reels-page .hc-reels-scroll { height: clamp(320px, calc(100dvh - 190px - env(safe-area-inset-bottom,0px)), 700px); min-height: 320px; } }
+@media(max-height:500px) and (orientation:landscape) { .hc-reels-page .hc-reels-scroll { height: max(280px,70dvh); min-height: 280px; } }
+@media(prefers-reduced-motion:reduce) { .hc-reels-page .hc-reels-scroll { scroll-snap-type: y proximity; } }

@@ -482,3 +482,34 @@ html:is(.theme-light,.theme-dark) body main.hc-account-page .hc-account-minimal-
 html:is(.theme-light,.theme-dark) body main.hc-account-page .hc-account-minimal-header__identity { min-width: 0; flex: 1 1 180px; }
 html:is(.theme-light,.theme-dark) body main.hc-account-page .hc-account-minimal-header__copy { min-width: 0; overflow-wrap: anywhere; }
 html:is(.theme-light,.theme-dark) body main.hc-account-page .hc-account-minimal-header__link { min-height: 44px; display: inline-flex; align-items: center; }
+
+/* Web/native parity: consistent controls and reading widths without changing access. */
+html:is(.theme-light,.theme-dark) body main.hc-feed-page .hf5-type-row .hc-feed-reels-tab { flex: 0 0 auto; display: inline-flex; align-items: center; min-height: 44px!important; white-space: nowrap; }
+html:is(.theme-light,.theme-dark) body main.hc-feed-page .hc-feed-segments button,
+html:is(.theme-light,.theme-dark) body main.hc-feed-page .hf5-type-row .hf5-type-chip,
+html:is(.theme-light,.theme-dark) body main.hc-feed-page .hc-feed-editor-heading button,
+html:is(.theme-light,.theme-dark) body main.hc-feed-page .hc-feed-photo-button,
+html:is(.theme-light,.theme-dark) body main.hc-feed-page .hc-feed-post-button { min-height: 44px!important; }
+html:is(.theme-light,.theme-dark) body main.hc-feed-page .hc-feed-composer__editor textarea { min-width: 0; font-size: 16px!important; }
+html:is(.theme-light,.theme-dark) body main.hc-feed-page .hc-feed-stream .hc-feed-shared-actions { flex-wrap: wrap; }
+html:is(.theme-light,.theme-dark) body main.hc-feed-page .hc-feed-stream .hc-feed-post-body { overflow-wrap: anywhere; }
+html:is(.theme-light,.theme-dark) body main.hc-hoopgroups-page .hc-hoopgroups-header h1 { font-size: clamp(24px,4vw,32px)!important; line-height: 1.14; }
+html:is(.theme-light,.theme-dark) body main.hc-hoopgroups-page .hc-hoopgroups-discovery-tabs { display: flex; min-width: 0; gap: 6px; overflow-x: auto; }
+html:is(.theme-light,.theme-dark) body main.hc-hoopgroups-page .hc-hoopgroups-discovery-tabs button { flex: 0 0 auto; min-height: 44px; white-space: nowrap; }
+html:is(.theme-light,.theme-dark) body :is(main.hc-team-entity-profile,main.hc-womens-profile-page,main.hc-coach-entity-profile) :is(.hc-team-profile-nav,.hc-profile-directory-switcher) { min-width: 0; max-width: 100%; overflow-x: auto; }
+html:is(.theme-light,.theme-dark) body :is(main.hc-team-entity-profile,main.hc-womens-profile-page,main.hc-coach-entity-profile) :is(.hc-team-profile-nav,.hc-profile-directory-switcher) :is(a,button) { flex: 0 0 auto; min-height: 44px; white-space: nowrap; }
+html:is(.theme-light,.theme-dark) body :is(main.hc-team-entity-profile,main.hc-womens-profile-page,main.hc-coach-entity-profile) .hc-team-profile-hero h1 { overflow-wrap: anywhere; line-height: 1.12; }
+html:is(.theme-light,.theme-dark) body :is(main.hc-team-entity-profile,main.hc-womens-profile-page) .hc-team-profile-facts dd { min-width: 0; overflow-wrap: anywhere; }
+html:is(.theme-light,.theme-dark) body main.player-profile-page .hc-player-profile-detail { min-width: 0; padding: clamp(12px,2vw,18px); box-shadow: none; }
+html:is(.theme-light,.theme-dark) body main.player-profile-page .hc-player-profile-detail h2 { font-size: clamp(16px,2vw,20px); margin-block: 0 8px; }
+html:is(.theme-light,.theme-dark) body main.player-profile-page .hc-social-handle { overflow-wrap: anywhere; }
+html:is(.theme-light,.theme-dark) body main.hc-membership-page .membership-hero { padding: clamp(16px,3vw,28px)!important; min-height: 0!important; }
+html:is(.theme-light,.theme-dark) body main.hc-membership-page .membership-hero h1 { font-size: clamp(26px,4.5vw,40px)!important; line-height: 1.12; margin-block: 5px 8px; }
+html:is(.theme-light,.theme-dark) body main.hc-membership-page .hc-billing-options { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; min-width: 0; }
+html:is(.theme-light,.theme-dark) body main.hc-membership-page .hc-billing-option { min-width: 0; min-height: 56px; padding: 8px 5px; border-radius: 14px; white-space: normal; overflow-wrap: anywhere; }
+html:is(.theme-light,.theme-dark) body main.hc-membership-page .plans .plan-card { min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: clamp(14px,2vw,22px); border-radius: 18px; }
+html:is(.theme-light,.theme-dark) body main.hc-membership-page .plans .plan-card .plan-button { margin-top: auto; min-height: 48px; white-space: normal; }
+html:is(.theme-light,.theme-dark) body main.hc-membership-page .subscription-legal { font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; }
+@media (max-width: 767px) {
+  html:is(.theme-light,.theme-dark) body main.hc-membership-page .plans { grid-template-columns: minmax(0,1fr)!important; gap: 10px; }
+}

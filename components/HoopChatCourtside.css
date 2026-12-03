@@ -190,3 +190,22 @@
 
 .hc-courtside-quote{align-self:flex-start;min-height:44px;padding:4px 8px;border:0;background:transparent;color:inherit;text-decoration:underline;font-size:12px;cursor:pointer}
 .hc-courtside-quote:disabled{opacity:.5;cursor:default}
+
+/* Native-style inbox and chat controls; preserve custom density and safety actions. */
+.hc-courtside .hc-courtside-top { align-items: center; gap: 10px; }
+.hc-courtside .hc-courtside-top > div:first-child { min-width: 0; flex: 1 1 180px; }
+.hc-courtside .hc-courtside-shell { border-radius: 18px; }
+.hc-courtside .hc-courtside-thread { min-height: 58px; }
+.hc-courtside .hc-courtside-filters button,
+.hc-courtside .hc-courtside-thread-actions :is(button,a),
+.hc-courtside .hc-courtside-top-actions button { min-height: 44px!important; }
+.hc-courtside .hc-courtside-rail-search { padding: 10px 12px 6px; }
+.hc-courtside .hc-courtside-filters { padding: 4px 12px 8px; }
+.hc-courtside .hc-courtside-message { min-width: 0; }
+.hc-courtside .hc-courtside-bottom textarea { font-size: 16px; min-width: 0; }
+@media(max-width:700px) {
+  .hc-courtside .hc-courtside-stage-header { padding: 10px; }
+  .hc-courtside:not(.hc-courtside--compact) .hc-courtside-history { padding: 10px; }
+  .hc-courtside:not(.hc-courtside--classic) .hc-courtside-message { max-width: 88%; }
+  .hc-courtside .hc-courtside-thread-actions { gap: 4px; }
+}

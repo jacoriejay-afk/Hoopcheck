@@ -41,3 +41,15 @@ for(const char of css){if(char==="{")level++;if(char==="}")level--;assert.ok(lev
 assert.equal(level,0,"Unclosed CSS block");
 assert.ok(!/border-radius\s*:\s*[23]px\b/.test(css),"Disallowed tiny card radius");
 console.log("PASS: compact iOS HoopFeed, account, user search, shared HoopChat and simple page-header contracts");
+
+// App-aligned presentation must retain membership purchase gates and the Reels rollout guard.
+const membership = read("app/membership/page.tsx");
+const reelsPage = read("app/reels/page.tsx");
+const reelsViewer = read("app/reels/ReelsViewer.tsx");
+assert.match(membership, /disabled=\{!canBuy \|\| Boolean\(busy\)\}/);
+assert.match(membership, /PLAN_PRICES\.pro\[billingInterval\]/);
+assert.match(membership, /PLAN_PRICES\.premium\[billingInterval\]/);
+assert.match(reelsPage, /NEXT_PUBLIC_HOOPCHECK_REELS_ENABLED !== "true"/);
+assert.match(reelsPage, /HoopReels<span>/);
+assert.match(reelsViewer, /HoopReels<span>/);
+for (const selector of [".hc-feed-reels-tab", ".hc-hoopgroups-discovery-tabs", ".hc-team-profile-facts dd", ".hc-player-profile-detail", ".hc-billing-options", ".subscription-legal"]) assert.ok(css.includes(selector), selector);
