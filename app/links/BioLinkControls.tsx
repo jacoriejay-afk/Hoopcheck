@@ -24,10 +24,10 @@ export function BioLinkControls() {
 
 const tabs = [
   { label: "Home", href: "/", path: "M3 10 12 3l9 7M5.5 9v11h13V9M9.5 20v-6h5v6" },
-  { label: "HoopFeed", href: "/feed", path: "M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M3.5 9h17M3.5 15h17M12 3c6 6 6 12 0 18M12 3c-6 6-6 12 0 18" },
-  { label: "Search", href: "/search", path: "M4 10.5a6.5 6.5 0 1 0 13 0 6.5 6.5 0 1 0-13 0m11.5 5 5 5" },
+  { label: "HoopFeed", href: "/feed", path: "M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M3 12h18M12 3v18M5.6 5.6c5 3.5 5 9.3 0 12.8M18.4 5.6c-5 3.5-5 9.3 0 12.8" },
+  { label: "Search", href: "/search", path: "M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M15.7 8.3l-2 5.4-5.4 2 2-5.4Z" },
   { label: "Alerts", href: "/notifications", path: "M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" },
-  { label: "Account", href: "/login", path: "M8.5 7.5a3.5 3.5 0 1 0 7 0 3.5 3.5 0 1 0-7 0M4.5 21c.4-4.4 3-6.7 7.5-6.7s7.1 2.3 7.5 6.7Z" },
+  { label: "Account", href: "/login", path: "M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M9 9a3 3 0 1 0 6 0 3 3 0 1 0-6 0M5.5 18c.7-3 3-4.5 6.5-4.5s5.8 1.5 6.5 4.5" },
 ];
 export function GuestBioNavigation() {
   const { signedIn } = useAuthState();
