@@ -133,6 +133,26 @@ jobs:
           createdb -h 127.0.0.1 -U postgres hoopcheck_build8_owner_test
           node scripts/check-build8-owner-profile.mjs | psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hoopcheck_build8_owner_test
 
+      - name: Verify final owner RPC compatibility on isolated synthetic PostgreSQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          # PostgreSQL roles are cluster-wide, not database-local. Do not mutate
+          # the shared service cluster used by the subsequent HoopChat fixtures.
+          fixture="$(docker run -d --network none -e POSTGRES_PASSWORD=fixture-only -e POSTGRES_DB=hoopcheck_owner_review_fixture postgres:16)"
+          trap 'docker rm -f "$fixture" >/dev/null' EXIT
+          for attempt in {1..60}; do
+            if docker exec "$fixture" pg_isready -h 127.0.0.1 -U postgres -d hoopcheck_owner_review_fixture >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          docker exec "$fixture" pg_isready -h 127.0.0.1 -U postgres -d hoopcheck_owner_review_fixture
+          docker exec "$fixture" mkdir -p /tmp/hc-owner-fixture/tests /tmp/hc-owner-fixture/candidates
+          docker cp supabase/tests/final_owner_review_reads_isolated.sql "$fixture:/tmp/hc-owner-fixture/tests/"
+          for file in step2_owner_review_snapshot_review_only.sql final_owner_review_reads_review_only.sql final_owner_profile_projection_review_only.sql; do
+            docker cp "supabase/candidates/$file" "$fixture:/tmp/hc-owner-fixture/candidates/"
+          done
+          docker exec "$fixture" psql -X -v ON_ERROR_STOP=1 -U postgres -d hoopcheck_owner_review_fixture -f /tmp/hc-owner-fixture/tests/final_owner_review_reads_isolated.sql
+
       - name: Verify caller-bound HoopChat destinations in disposable PostgreSQL
         env:
           PGPASSWORD: postgres

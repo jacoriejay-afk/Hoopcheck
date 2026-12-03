@@ -48,7 +48,11 @@ async function fixture(browser,theme,allowed=true){
       if(url.pathname==='/auth/v1/user')return json(user);
       if(url.pathname.startsWith('/storage/v1/object/sign/'))return route.fulfill({status:200,contentType:url.pathname.endsWith('.webm')?'video/webm':'image/png',headers:{'access-control-allow-origin':'*'},body:url.pathname.endsWith('.webm')?fs.readFileSync(videoPath):png});
       const table=url.pathname.split('/').pop();
-      if(method==='HEAD'&&['feed_posts','reviews'].includes(table)){
+      if(table==='get_own_review_count'){
+        assert.equal(method,'POST');assert.deepEqual(JSON.parse(body),{p_expected_owner:uid});
+        assert.equal(request.headers().authorization,`Bearer ${token}`);return json({owner_id:uid,count:3});
+      }
+      if(method==='HEAD'&&table==='feed_posts'){
         assert.ok(allowed,'Denied fixture must not query protected activity counts');
         assert.equal(url.searchParams.get('select'),'id');
         assert.equal(url.searchParams.get('author_id'),`eq.${uid}`,'Account counts must stay owner-scoped');

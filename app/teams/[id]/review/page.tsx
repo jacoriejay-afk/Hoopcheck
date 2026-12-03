@@ -13,6 +13,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 
 import { supabase } from "../../../../lib/supabase";
+import { hasOwnReview } from "../../../../lib/own-review-reads";
 import { getHoopCheckEntitlements } from "../../../../lib/membership-tier";
 import { webExactSeasonReviewsEnabled,readVerifiedSeasonChoices,createReviewSessionGuard } from "../../../../lib/career/web-review-season-choices";
 
@@ -134,6 +135,7 @@ export default function TeamReviewPage() {
 
   const [anonymous, setAnonymous] = useState(false);
   const [isPaid, setIsPaid] = useState(false);
+  const [reviewCheckUnavailable,setReviewCheckUnavailable]=useState(false);
 
   const [message, setMessage] =
     useState("");
@@ -153,6 +155,7 @@ export default function TeamReviewPage() {
   useEffect(() => {
     let active=true;
     const controller=new AbortController();
+    setLoading(true);setAlreadyReviewed(false);setReviewCheckUnavailable(false);
     const sessionGuard=createReviewSessionGuard(()=>{
       if(!active)return;
       active=false;controller.abort();
@@ -257,31 +260,16 @@ export default function TeamReviewPage() {
         return;
       }
 
-      const {
-        data: existingReview,
-        error: existingReviewError,
-      } = await supabase
-        .from("reviews")
-        .select("id")
-        .eq(
-          "author_id",
-          user.id
-        )
-        .eq(
-          "team_id",
-          id
-        )
-        .maybeSingle();
-
-      if (existingReviewError) {
-        console.error(
-          "Existing review check error:",
-          existingReviewError
-        );
-      }
-
-      if (existingReview) {
-        setAlreadyReviewed(true);
+      try {
+        const exists=await hasOwnReview(user.id,"team",String(id));
+        if(!active) return;
+        setAlreadyReviewed(exists);
+        setReviewCheckUnavailable(false);
+      } catch {
+        if(!active) return;
+        setReviewCheckUnavailable(true);
+        setLoading(false);
+        return;
       }
 
       setIsPaid(isAdmin || entitlements.canWriteReviews);
@@ -298,6 +286,7 @@ export default function TeamReviewPage() {
     event: FormEvent<HTMLFormElement>
   ) {
     event.preventDefault();
+    if(reviewCheckUnavailable||loading||alreadyReviewed)return;
 
     if(submitting)return;
     setMessage("");
@@ -463,6 +452,10 @@ export default function TeamReviewPage() {
         </section>
       </main>
     );
+  }
+
+  if (reviewCheckUnavailable) {
+    return <main><section className="hero"><h1>Review history unavailable</h1><p>We could not verify whether you already reviewed this team. Refresh and try again.</p><Link className="btn" href={`/teams/${id}`}>Back</Link></section></main>;
   }
 
   if (alreadyReviewed) {

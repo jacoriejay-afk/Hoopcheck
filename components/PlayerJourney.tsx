@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, type FormEvent, type CSSProperties } from "react";
 import Link from "next/link";
 import { supabase } from "../lib/supabase";
+import { readOwnReviews } from "../lib/own-review-reads";
 import PlayerPassportExport from "./PlayerPassportExport";
 import ContractReminderExport from "./ContractReminderExport";
 import TeamLeaguePicker from "./TeamLeaguePicker";
@@ -129,8 +130,8 @@ export default function PlayerJourney({ playerId, isOwnProfile, canManage, playe
     setReviewedTeams({});
     void supabase.auth.getUser().then(async ({data:{user}}) => {
       if(!active || user?.id!==playerId) return;
-      const {data,error} = await supabase.from("reviews").select("team_id,status").eq("author_id",playerId).not("team_id","is",null);
-      if(!active || error) return;
+      const data = await readOwnReviews(playerId);
+      if(!active) return;
       setReviewedTeams(Object.fromEntries((data||[]).filter(row=>row.team_id).map(row=>[String(row.team_id),String(row.status||"submitted")])));
     }).catch(()=>{});
     return ()=>{active=false;};

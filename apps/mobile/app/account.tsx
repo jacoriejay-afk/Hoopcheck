@@ -106,14 +106,16 @@ export default function AccountScreen() {
         const [connections,posts,reviews]=await Promise.allSettled([
           supabase.rpc("get_public_follow_list",{p_mode:"following",p_target_type:null,p_target_id:null,p_user_id:uid}).abortSignal(controller.signal),
           canRead?supabase.from("feed_posts").select("id",{count:"exact",head:true}).eq("author_id",uid!).eq("status","approved").or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`).abortSignal(controller.signal):Promise.resolve(null),
-          role==="player"?supabase.from("reviews").select("id",{count:"exact",head:true}).eq("author_id",uid!).abortSignal(controller.signal):Promise.resolve(null),
+          role==="player"?supabase.rpc("get_own_review_count",{p_expected_owner:uid!}).setHeader("Authorization",`Bearer ${session.data.session.access_token}`).abortSignal(controller.signal):Promise.resolve(null),
         ]);
         const after=await readWithDeadline(()=>supabase.auth.getSession());
-        if(!live||controller.signal.aborted||after.error||after.data.session?.user.id!==uid)return;
+        if(!live||controller.signal.aborted||after.error||!after.data.session||after.data.session.user.id!==uid||after.data.session.access_token!==session.data.session.access_token)return;
         let people:number|null=null,teams:number|null=null;
         if(connections.status==="fulfilled"&&!connections.value.error){try{const rows=visibleConnections(connections.value.data,role!);people=new Set(rows.filter(row=>row.target_type!=="team").map(row=>row.target_id)).size;teams=new Set(rows.filter(row=>row.target_type==="team").map(row=>row.target_id)).size;}catch{/* Unavailable is not zero. */}}
         const count=(result:typeof posts)=>result.status==="fulfilled"&&result.value&&!result.value.error&&typeof result.value.count==="number"&&Number.isSafeInteger(result.value.count)&&result.value.count>=0?result.value.count:null;
-        setStats({owner:uid!,people,teams,posts:count(posts),reviews:count(reviews)});
+        const reviewData=reviews.status==="fulfilled"&&!reviews.value?.error?reviews.value?.data:null;
+        const reviewCount=reviewData&&reviewData.owner_id===uid&&typeof reviewData.count==="number"&&Number.isSafeInteger(reviewData.count)&&reviewData.count>=0?reviewData.count:null;
+        setStats({owner:uid!,people,teams,posts:count(posts),reviews:reviewCount});
       }catch{/* Hide unverified counts. */}finally{clearTimeout(deadline);}
     }
     // Counts do not compete with the visible identity and account tools.
