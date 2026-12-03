@@ -208,3 +208,12 @@ html body header.site-header-global .site-header-brand .hc-logo__official-wordma
     padding-inline: 0 !important;
   }
 }
+
+/* WEB-NATIVE: progressive disclosure for compact mobile navigation. */
+@media (max-width: 767px) {
+  html body header.site-header-global .hc-header-mobile-group { width: 100%; min-width: 0; border-top: 1px solid var(--hc-border); }
+  html body header.site-header-global .hc-header-mobile-group > summary { cursor: pointer; min-height: 44px; padding: 12px 10px; font-weight: 700; font-size: 14px; color: inherit; }
+  html body header.site-header-global .hc-header-mobile-group-links { display: grid; gap: 2px; padding: 0 8px 8px; }
+  html body header.site-header-global .hc-header-mobile-group:not([open]) .hc-header-mobile-group-links { display: none; }
+  html body header.site-header-global .hc-header-mobile-group > summary:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+}

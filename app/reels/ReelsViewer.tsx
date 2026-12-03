@@ -217,7 +217,7 @@ function ScopedReelsViewer({ owner }: { owner: string | null }) {
 
   return <PageShell><main className="hc-reels-page">
     <header className="hc-reels-top">
-      <div><p className="hc-reels-eyebrow">HOOPCHECK™</p><h1>Reels<span>.</span></h1><p>Real basketball. Real moments.</p></div>
+      <div><p className="hc-reels-eyebrow">HOOPCHECK™</p><h1>HoopReels<span>.</span></h1><p>Real basketball. Real moments.</p></div>
       <Link href="/feed" className="hc-reels-back">HoopFeed</Link>
     </header>
     {status === "loading" && <div className="hc-reels-state" role="status">Loading basketball videos…</div>}

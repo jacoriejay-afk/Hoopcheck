@@ -21,3 +21,18 @@ test("bio destinations exist and use native logo/fonts and guest-only nav", () =
   assert.match(css, /var\(--font-display\)/);
   assert.match(css, /var\(--font-sans\)/);
 });
+
+import { getWebTabOwner } from "../lib/web-tab-owner.mjs";
+test("web tab ownership follows the app on nested destinations", () => {
+  const cases = {Home:["/","/dashboard","/team-hub","/live-games","/fan-live"],HoopFeed:["/feed","/fan-feed","/reels","/hoopgroups","/team-hub/groups/123"],Search:["/search","/directory","/teams/123","/womens/leagues/123","/players/123","/coaches/123"],Alerts:["/notifications","/messages/123"],Account:["/account/security","/profile","/membership","/settings"]};
+  for (const [tab, routes] of Object.entries(cases)) for (const route of routes) assert.equal(getWebTabOwner(route), tab, route);
+  for (const route of ["/login","/admin","/team-hub-other","/feedback"]) assert.equal(getWebTabOwner(route), null, route);
+});
+test("link hub keeps primary access and groups secondary destinations", () => {
+  const page = readFileSync(new URL("../app/links/page.tsx", import.meta.url), "utf8");
+  assert.match(page, /signupLink\(params\.utm_source\)/);
+  assert.match(page, /title: "Basketball directories", compact: true/);
+  assert.match(page, /title: "Our story & business", compact: true/);
+  assert.match(page, /<details className=\{styles\.disclosure\}/);
+  assert.match(page, /<GuestBioNavigation \/>/);
+});

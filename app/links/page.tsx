@@ -12,16 +12,18 @@ export const metadata: Metadata = {
 };
 
 const groups = [
-  { title: "Start here", links: [
+  { title: "Start here", compact: false, links: [
     { href: "/", title: "Official website", detail: "Your home for global basketball" },
     { href: "/directory", title: "Explore basketball", detail: "Teams, leagues and people" },
     { href: "/pre-sign", title: "Pre-Sign Check", detail: "Research before you commit" },
     { href: "/membership", title: "Memberships", detail: "Compare available plans" },
   ] },
-  { title: "Around the game", links: [
+  { title: "Around the game", compact: false, links: [
     { href: "/live-games", title: "Live Games", detail: "Scores and schedules" },
     { href: "/feed", title: "HoopFeed™", detail: "Member community · sign-in may be required" },
     { href: "/hoopgroups", title: "HoopGroups", detail: "Community spaces · account and availability may vary" },
+  ] },
+  { title: "Basketball directories", compact: true, links: [
     { href: "/teams", title: "Men’s teams", detail: "Explore the directory" },
     { href: "/womens", title: "Women’s teams", detail: "Explore the directory" },
     { href: "/leagues", title: "Leagues", detail: "Discover competitions" },
@@ -29,7 +31,7 @@ const groups = [
     { href: "/coaches", title: "Coaches", detail: "Research coaches" },
     { href: "/agents", title: "Agents & scouts", detail: "Explore professionals" },
   ] },
-  { title: "Our story & business", links: [
+  { title: "Our story & business", compact: true, links: [
     { href: "/founder", title: "Meet our founder", detail: "The story behind HoopCheck" },
     { href: "/about", title: "About HoopCheck", detail: "Our mission" },
     { href: "/partners", title: "Partnerships", detail: "Work with HoopCheck" },
@@ -43,18 +45,20 @@ export default async function LinksPage({ searchParams }: { searchParams: Promis
     <div className={styles.hero}>
       <div className={styles.actions}><BioLinkControls /></div>
       <Logo variant="full" size={54} title="HoopCheck™" />
-      <p className={styles.eyebrow}>THE GLOBAL BASKETBALL INTELLIGENCE HUB</p>
+      <p className={styles.eyebrow}>OFFICIAL LINKS</p>
       <h1>Know who you’re signing with.</h1>
-      <p className={styles.intro}>Built for players, fans and basketball professionals worldwide.</p>
+      <p className={styles.intro}>Explore global basketball. Connect with the game.</p>
       <Link className={styles.primary} href={signupLink(params.utm_source)}>Create your free account <span aria-hidden="true">↗</span></Link>
       <Link className={styles.signin} href="/login">Already a member? Sign in</Link>
     </div>
-    {groups.map(group => <section className={styles.group} key={group.title} aria-label={group.title}>
-      <h2>{group.title}</h2>
-      <ul>{group.links.map(item => <li key={item.href}><Link className={styles.link} href={item.href}>
-        <span><strong>{item.title}</strong><small>{item.detail}</small></span><span className={styles.arrow} aria-hidden="true">↗</span>
-      </Link></li>)}</ul>
-    </section>)}
+    {groups.map(group => {
+      const links = <ul>{group.links.map(item => <li key={item.href}><Link className={styles.link} href={item.href}>
+        <span><strong>{item.title}</strong><small>{item.detail}</small></span><span className={styles.arrow} aria-hidden="true">›</span>
+      </Link></li>)}</ul>;
+      return group.compact
+        ? <details className={styles.disclosure} key={group.title}><summary>{group.title}</summary>{links}</details>
+        : <section className={styles.group} key={group.title} aria-label={group.title}><h2>{group.title}</h2>{links}</section>;
+    })}
     <p className={styles.end}>Built for the game. · HoopCheck™</p>
     <GuestBioNavigation />
   </main>;

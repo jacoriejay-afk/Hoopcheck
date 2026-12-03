@@ -258,6 +258,11 @@ try {
       const quick = guestPage.getByRole("navigation", { name: "Quick navigation" });
       assert.equal(await quick.getByRole("link").count(), 5);
       assert.equal(await guestPage.locator("nav.bottom-nav").count(), 0);
+      const bioDirectory = guestPage.locator("main details").filter({ has: guestPage.locator("summary", { hasText: "Basketball directories" }) });
+      assert.equal(await bioDirectory.getAttribute("open"), null, "Secondary directory links start collapsed");
+      await bioDirectory.locator("summary").click();
+      await bioDirectory.getByRole("link", { name: /men’s teams/i, exact: false }).first().waitFor({ state: "visible" });
+      await bioDirectory.locator("summary").click();
       const cta = guestPage.getByRole("link", { name: /create your free account/i });
       assert.equal(await cta.getAttribute("href"), "/signup?utm_source=instagram&utm_medium=link_in_bio&utm_campaign=hoopcheck_links");
       assert.ok((await cta.boundingBox()).height >= 44, "Signup touch target");
@@ -280,7 +285,7 @@ try {
         const colors = globalThis.__hoopcheckThemeColorMath;
         const selectors = [
           ".hc-ia-public-home .hc-home-cta",
-          ".hc-ia-public-home .hc-ia-section-heading .eyebrow",
+          ".hc-ia-public-home .hc-ia-section-heading h2",
           ".site-footer .footer-links :is(a, strong, .muted)",
           ".site-footer .footer-bottom > span",
         ];
@@ -309,7 +314,9 @@ try {
         assert.equal(menuColors.icon, menuColors.expected, `Guest ${theme} at ${width}px: menu icon must match header foreground`);
         await menuToggle.click();
         await topNav.getByRole("link", { name: "Explore", exact: true }).waitFor();
-        await topNav.getByRole("link", { name: "Men’s Teams", exact: true }).waitFor();
+        const directoryGroup = topNav.locator(".hc-header-mobile-group").filter({ has: guestPage.locator("summary", { hasText: "Basketball directories" }) });
+        await directoryGroup.locator("summary").click();
+        await directoryGroup.getByRole("link", { name: "Men’s Teams", exact: true }).waitFor();
         await header.getByRole("button", { name: "Close menu" }).click();
         // Chromium's mobile emulator has no physical notch. Set the same CSS
         // inset token as a notched device and check both normal and sticky flow.
@@ -588,7 +595,7 @@ try {
           discoveryHeading: routeName === "feed" ? (() => { const logo = document.querySelector(".hc-header-feed-artwork"); return logo && logo.getBoundingClientRect().width > 0 && getComputedStyle(logo).visibility === "visible" ? "visible" : null; })() : null,
           composerBorder: routeName === "feed" ? getComputedStyle(document.querySelector(".hc-feed-slim-composer")).borderTopWidth : null,
           filterChip: routeName === "feed" ? color(".hf5-type-chip:not(.is-active)") : null,
-          dashboardHeroHeadline: routeName === "dashboard" ? (() => { const element = document.querySelector("main.hc-home3 .hc-home3-greeting-line strong"); return element ? getComputedStyle(element).color : null; })() : null,
+          dashboardHeroHeadline: routeName === "dashboard" ? (() => { const element = document.querySelector("main.hc-home3 .hc-home3-greeting-line h1"); return element ? getComputedStyle(element).color : null; })() : null,
           homePairs: routeName === "dashboard" ? [".hc-home3-greeting", ".hc-home3-section", ".hc-home3-search"].map((selector) => {
             const element = document.querySelector(selector);
             if (!element) return { selector, missing: true };

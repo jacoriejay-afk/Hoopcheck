@@ -25,6 +25,9 @@ export default function SiteHeader() {
   const desktopPrimary = new Set([roleHome.href, "/search", "/directory", "/live-games", "/fan-live"]);
   const isLiveLink = (href: string) => href === "/live-games" || href === "/fan-live";
   const visibleLinks = links.filter(item => item.href !== "/players" || !signedIn || (accountType !== "" && accountType !== "fan"));
+  const directoryPaths = new Set(["/teams", "/womens", "/coaches", "/agents", "/creators", "/leagues", "/players", "/reviews"]);
+  const companyPaths = new Set(["/founder", "/company", "/partners"]);
+  const mobilePrimary = visibleLinks.filter(item => !directoryPaths.has(item.href) && !companyPaths.has(item.href));
   const navigationLink = (item: { href: string; label: string }, extraClass = "") => (
     <Link key={item.href} href={item.href}
       className={`${extraClass} ${active(item.href) ? "is-active" : ""}`.trim()}
@@ -38,7 +41,17 @@ export default function SiteHeader() {
     <button type="button" className="hc-mobile-menu-toggle" aria-label={menuOpen?"Close menu":"Open menu"} aria-expanded={menuOpen} onClick={()=>setMenuOpen(v=>!v)}><span/><span/><span/></button>
     <nav className={menuOpen?"hc-header-nav is-open":"hc-header-nav"} aria-label="Primary navigation">
       <div className="hc-header-links">
-        <div className="hc-header-mobile-links">{visibleLinks.map(item => navigationLink(item))}</div>
+        <div className="hc-header-mobile-links">
+          {mobilePrimary.map(item => navigationLink(item))}
+          <details className="hc-header-mobile-group" key={`directory-${pathname}`}>
+            <summary>Basketball directories</summary>
+            <div className="hc-header-mobile-group-links">{visibleLinks.filter(item => directoryPaths.has(item.href)).map(item => navigationLink(item))}</div>
+          </details>
+          <details className="hc-header-mobile-group" key={`company-${pathname}`}>
+            <summary>Company &amp; partnerships</summary>
+            <div className="hc-header-mobile-group-links">{visibleLinks.filter(item => companyPaths.has(item.href)).map(item => navigationLink(item))}</div>
+          </details>
+        </div>
         <div className="hc-header-desktop-links">
           {visibleLinks.filter(item => desktopPrimary.has(item.href)).map(item =>
             navigationLink(item, isLiveLink(item.href) ? "hc-header-wide-link" : ""))}
