@@ -37,3 +37,18 @@ test("Primary profile actions stay ahead of asynchronously loaded appearance and
   }
   assert.match(account, /accessibilityLabel="Edit profile" onPress=\{\(\)=>router\.push\("\/account\/edit"\)\}/);
 });
+
+
+test("Profile editor organizes role-scoped fields without exposing private visibility controls", () => {
+  const editor = read("../app/account/edit.tsx");
+  let previous = -1;
+  for (const label of ["Profile photo & appearance","About you","Basketball career","Basketball interests","Coaching career","Privacy & visibility"]) {
+    const next = editor.indexOf(">" + label + "</Text>");
+    assert.ok(next > previous, label + " must appear in the organized editor");
+    previous = next;
+  }
+  assert.match(editor, /profile\.account_type === "player" \? <View[^\n]+Basketball career/);
+  assert.match(editor, /profile\.account_type === "coach" \? <View[^\n]+Coaching career/);
+  assert.match(editor, /Privacy & visibility<\/Text>\{privateProfileRole\(profile\.account_type\)/);
+  assert.match(editor, /ProfilePhotoEditor key=\{uid\} userId=\{uid\} enabled=\{!pending && !accountLoading\}/);
+});
