@@ -173,6 +173,37 @@ BEGIN
  END LOOP;
  RAISE NOTICE 'PASS: review-only quota defaults, owner separation, UTC rollover, rollback and privilege denial';
 END $quota_test$;
+\ir ../candidates/player_market_dispatch_quota_forward_review_only.sql
+DO $dispatch_quota_test$
+DECLARE a uuid:='00000000-0000-4000-8000-000000000001'; r text;
+BEGIN
+ PERFORM set_config('test.claims','{"role":"authenticated","is_anonymous":false}',true);
+ PERFORM set_config('test.active','true',true);
+ PERFORM set_config('test.mfa','true',true);
+ PERFORM set_config('test.actor',a::text,true);
+ PERFORM set_config('test.session','00000000-0000-4000-8000-000000000011',true);
+ -- Previous helper test already consumed one of the two fixture job requests.
+ IF jsonb_typeof(public.player_market_execute('{"action":"jobs","position":"","offset":0}')) IS DISTINCT FROM 'array' THEN RAISE EXCEPTION 'Configured dispatcher quota denied'; END IF;
+ BEGIN PERFORM public.player_market_execute('{"action":"jobs","position":"","offset":0}'); RAISE EXCEPTION 'Exhausted quota dispatched'; EXCEPTION WHEN SQLSTATE '54000' THEN NULL; END;
+ BEGIN PERFORM public.player_market_execute('{"action":"jobs","position":"","offset":-1}'); RAISE EXCEPTION 'Malformed request bypassed validation'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+ BEGIN PERFORM public.player_market_execute('{"action":"recruiter_teams"}'); RAISE EXCEPTION 'Wrong role bypassed validation'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ BEGIN PERFORM public.player_market_execute('{"action":"discover","position":"","region":"","offset":0}'); RAISE EXCEPTION 'Unconfigured quota dispatched'; EXCEPTION WHEN SQLSTATE '54000' THEN NULL; END;
+ -- A mutation that fails must roll back its counter reservation.
+ INSERT INTO hoopcheck_player_market.operation_quota_limits VALUES('apply',1);
+ BEGIN PERFORM public.player_market_execute('{"action":"apply","jobId":"00000000-0000-4000-8000-000000000099","shareConsent":true}'); RAISE EXCEPTION 'Unknown vacancy accepted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ IF EXISTS(SELECT FROM hoopcheck_player_market.operation_quota_counters WHERE actor_id=a AND action='apply') THEN RAISE EXCEPTION 'Failed operation consumed quota'; END IF;
+ -- Consent removal must work without configured limits.
+ PERFORM public.player_market_execute('{"action":"set_availability","days":0,"regions":[],"from":null}');
+ PERFORM public.player_market_execute('{"action":"set_alert_preferences","enabled":false,"position":"","country":""}');
+ IF EXISTS(SELECT FROM hoopcheck_player_market.availability WHERE player_id=a) OR NOT EXISTS(SELECT FROM hoopcheck_player_market.alert_preferences WHERE user_id=a AND enabled IS FALSE) THEN RAISE EXCEPTION 'Privacy opt-out failed'; END IF;
+ IF EXISTS(SELECT FROM hoopcheck_player_market.operation_quota_counters WHERE actor_id=a AND action IN ('set_availability','set_alert_preferences')) THEN RAISE EXCEPTION 'Opt-out consumed quota'; END IF;
+ PERFORM set_config('test.active','false',true);
+ BEGIN PERFORM public.player_market_execute('{"action":"set_availability","days":0,"regions":[],"from":null}'); RAISE EXCEPTION 'Inactive account opt-out bypassed identity'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ FOREACH r IN ARRAY ARRAY['anon','authenticated','service_role'] LOOP
+  IF has_function_privilege(r,'public.player_market_execute(jsonb)','EXECUTE') OR has_function_privilege(r,'hoopcheck_player_market.execute_operation(jsonb)','EXECUTE') OR has_function_privilege(r,'hoopcheck_player_market.consume_operation_quota(text)','EXECUTE') THEN RAISE EXCEPTION 'Execution privilege leaked'; END IF;
+ END LOOP;
+ RAISE NOTICE 'PASS: review-only dispatcher quota, failed mutation rollback, role denial and privacy opt-out';
+END $dispatch_quota_test$;
 ROLLBACK;
 DO $$ BEGIN IF to_regnamespace('hoopcheck_player_market') IS NOT NULL OR to_regnamespace('auth') IS NOT NULL THEN RAISE EXCEPTION 'Operation rollback failed'; END IF; END $$;
 \echo PASS: review-only Player Market operation fixture
