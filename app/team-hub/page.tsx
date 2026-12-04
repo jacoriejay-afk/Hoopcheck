@@ -10,12 +10,12 @@ import FanPredictionXp from "../../components/FanPredictionXp";
 import FanBasketballSideSwitch, { useFanBasketballSide } from "../../components/FanBasketballSideSwitch";
 import { useLanguage } from "../../components/LanguageProvider";
 import { teamHubCopy } from "./i18n";
-import { getLiveGameStatusPresentation } from "../../lib/live-game-status";
+import { getLiveGameStatusPresentation, readWithScoreTimestamp } from "../../lib/live-game-status";
 import { formatPregameCountdown } from "../../lib/game-availability";
 import "../fan-feed/fan-feed.css";
 
 type Team = { id:string; name:string; logo_url:string|null; logo_bg?:"transparent"|"light"|"dark"|null; league_name:string|null; country:string|null; city:string|null };
-type Game = { id:string; team_id:string; opponent_team_id:string|null; opponent_name:string; status:string; scheduled_at:string|null; started_at:string|null; ends_at:string|null; home_score:number|null; away_score:number|null; period_label:string|null; league_name:string|null };
+type Game = { id:string; team_id:string; opponent_team_id:string|null; opponent_name:string; status:string; scheduled_at:string|null; started_at:string|null; ends_at:string|null; home_score:number|null; away_score:number|null; period_label:string|null; league_name:string|null; score_updated_at?:string|null };
 
 export default function TeamHubPage(){
   const { language, formatDate, t } = useLanguage();
@@ -63,14 +63,17 @@ export default function TeamHubPage(){
         const fields="id,team_id,opponent_team_id,opponent_name,status,scheduled_at,started_at,ends_at,home_score,away_score,period_label,league_name";
         const statuses=["scheduled","live","in_progress"];
         const cutoff=new Date(Date.now()-4*60*60_000).toISOString();
-        const [homeRows,awayRows]=await Promise.all([
-          supabase.from("fan_live_games").select(fields).in("team_id",followedTeamIds).in("status",statuses).gte("scheduled_at",cutoff).order("scheduled_at",{ascending:true}).limit(100),
-          supabase.from("fan_live_games").select(fields).in("opponent_team_id",followedTeamIds).in("status",statuses).gte("scheduled_at",cutoff).order("scheduled_at",{ascending:true}).limit(100),
-        ]);
+        const readSchedule = (teamColumn: "team_id" | "opponent_team_id") =>
+          readWithScoreTimestamp(includeTimestamp => {
+            const columns = includeTimestamp ? `${fields},score_updated_at` as const : fields;
+            return supabase.from("fan_live_games").select(columns).in(teamColumn,followedTeamIds)
+              .in("status",statuses).gte("scheduled_at",cutoff).order("scheduled_at",{ascending:true}).limit(100).returns<Game[]>();
+          });
+        const [homeRows,awayRows]=await Promise.all([readSchedule("team_id"),readSchedule("opponent_team_id")]);
         if(!current())return;
         if(homeRows.error||awayRows.error){setGames([]);setScheduleAvailable(false);setLoading(false);return;}
         const now=Date.now();
-        const merged=Array.from(new Map([...(homeRows.data||[]),...(awayRows.data||[])].map(row=>[row.id,row as Game])).values())
+        const merged=Array.from(new Map([...(homeRows.data||[]),...(awayRows.data||[])].map(row=>[row.id,row])).values())
           .filter(g=>["live","in_progress"].includes(g.status.toLowerCase())||Boolean(g.scheduled_at&&Date.parse(g.scheduled_at)>=now))
           .sort((a,b)=>Date.parse(a.scheduled_at||"")-Date.parse(b.scheduled_at||""));
         const homeIds=Array.from(new Set(merged.map(g=>g.team_id)));
