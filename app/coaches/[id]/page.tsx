@@ -517,7 +517,8 @@ export default function CoachDetailPage() {
         {accountType !== "fan" && <Link href="/players">Players</Link>}
         <Link href="/search">Global Search</Link>
       </nav>
-<section className="hero">
+<section className="hero hc-remodel-coach-identity">
+        <div className="hc-remodel-coach-emblem" aria-hidden="true">{coach.name.trim().split(/\s+/).slice(0,2).map(part=>part[0]).join("").toUpperCase()}</div>
         <div className="eyebrow">
           Coach Research
         </div>

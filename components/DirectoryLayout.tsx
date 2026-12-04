@@ -38,7 +38,8 @@ export default function DirectoryLayout({ current }: Props) {
     return () => { active = false; };
   }, []);
   return <>
-    <section className="hc-shared-directory-hero">
+    <section className="hc-shared-directory-hero hc-remodel-directory-banner">
+      <div className="hc-remodel-directory-mark" aria-hidden="true"><svg viewBox="0 0 80 80" fill="none"><circle cx="40" cy="40" r="34"/><path d="M6 40h68M40 6v68"/><ellipse cx="40" cy="40" rx="15" ry="34"/></svg></div>
       <p className="eyebrow">{t("directoryKicker")}</p>
       <h1>{t(headerKeys[current].title)}</h1>
       <p className="hc-shared-directory-description">{t(headerKeys[current].description)}</p>

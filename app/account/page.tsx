@@ -443,10 +443,10 @@ export default function AccountPage() {
         <Link href="/profile" className="hc-account-minimal-header__link">View profile</Link>
       </header>
       <nav className="hc-account-simple-nav" aria-label={t("accountSettings")}>
-        <a href="#account-settings">Settings</a>
-        <a href="#profile-editor">Edit details</a>
-        <Link href="/messages">Messages</Link>
-        <button type="button" onClick={()=>{setAppearanceOpen(v=>!v);if(!appearanceOpen)window.location.hash="profile-appearance";}}>Customize</button>
+        <a href="#account-settings"><HoopIcon name="settings" size={24}/>Settings</a>
+        <a href="#profile-editor"><HoopIcon name="edit" size={24}/>Edit details</a>
+        <Link href="/messages"><HoopIcon name="message-square" size={24}/>Messages</Link>
+        <button type="button" aria-expanded={appearanceOpen} onClick={()=>{setAppearanceOpen(v=>!v);if(!appearanceOpen)window.location.hash="profile-appearance";}}><HoopIcon name="user" size={24}/>Customize</button>
       </nav>
       <details className="hc-account-tools">
         <summary>My tools and workspaces</summary>

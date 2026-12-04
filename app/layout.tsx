@@ -74,6 +74,7 @@ import "./hoopcheck-profile-groups-live-accessibility.css";
 import "./hc-social-density-20261122.css";
 import "./hc-site-rhythm-20261122.css";
 import "./hc-ios-glass-refinement.css";
+import "./hc-courtside-remodel.css";
 import { SITE_URL } from "../lib/site-url";
 import { recoveryEntryBootstrap } from "../lib/auth/password-recovery";
 import { normalizeThemePreference, THEME_PREFERENCES, usesDarkPalette } from "../lib/theme-preference";

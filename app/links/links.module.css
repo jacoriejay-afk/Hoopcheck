@@ -52,3 +52,33 @@
 .root .guestNav a:focus-visible { outline-offset: -2px; border-radius: 12px; }
 .root .share { min-width: 44px; }
 @media (max-width: 360px) { .root .hero h1 { font-size: 1.8rem; } .root .link { padding-inline: 10px; } }
+
+/* COURTSIDE REMODEL: a distinct branded landing page, not a list of identical cards. */
+.root { max-width: 740px; padding-top: 20px; }
+.root .hero { isolation: isolate; overflow: hidden; align-items: flex-start; text-align: left; padding: clamp(20px,5vw,34px); gap: 14px; background: #121d32 linear-gradient(140deg,#121d32,#202a3d 60%,#302119); border-radius: 28px; border: 1px solid #4d5360; color: #fff; }
+.root .courtArt { position: absolute; z-index: -1; pointer-events: none; width: min(76%,360px); right: 0; top: 0; color: #ff9d60; opacity: .19; }
+.root .courtArt svg { width:100%; height:auto; stroke:currentColor; stroke-width:1.5; }
+.root .hero h1 { font-size: clamp(2.1rem,8vw,4rem); text-align: left; color:#fff!important; max-width: 12ch; text-transform:none; line-height:1.02; text-wrap:wrap; }
+.root .hero .eyebrow { color:#ffbd91; }
+.root .hero .intro { color:#e1e7ef; max-width:38ch; }
+.root .hero .signin { color:#fff; min-height:44px; display:inline-flex; align-items:center; padding-inline:0; }
+.root .hero .actions { position: relative; }
+.root .hero .share { background:#263347; color:#fff; border-color:#66768b; }
+.root .hero .primary { justify-content:space-between; max-width: 390px; padding:14px 16px; background:#ff782f; color:#15100d!important; }
+.root .hubGrid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-top:16px; align-items:start; }
+.root .group { margin:0; min-width:0; }
+.root .group h2 { font-size:1.05rem; margin:0 0 10px; }
+.root .group ul { display:grid; gap:8px; border:0; background:none; }
+.root .group li { border:0; }
+.root .group li + li { border-top:0; }
+.root .group .link { min-height:74px; border-radius:18px; border:1px solid var(--hc-border); background:var(--hc-surface-raised); padding:12px; justify-content:flex-start; }
+.root .linkIcon { display:grid; place-items:center; width:42px; height:42px; flex:0 0 42px; color:var(--hc-accent-text,var(--hc-foreground)); border-radius:14px; background:var(--hc-surface-soft,var(--hc-surface-raised)); }
+.root .linkCopy { flex:1; min-width:0; overflow-wrap:anywhere; }
+.root .linkCopy strong { font-size: .93rem; }
+.root .linkCopy small { font-size:.75rem; }
+.root .disclosure { margin:0; min-width:0; }
+.root .disclosure .link { justify-content:flex-start; }
+.root .disclosure .linkIcon { width:34px;height:34px;flex-basis:34px; }
+.root .disclosure .linkIcon svg { width:19px;height:19px; }
+@media(max-width:600px) { .root .hubGrid { grid-template-columns:minmax(0,1fr); } .root .hero .actions { margin:-6px -4px 0 0; } .root .group:first-child ul { grid-template-columns:repeat(2,minmax(0,1fr)); } .root .group:first-child .link { flex-direction:column; align-items:flex-start; justify-content:flex-start; min-height:138px; position:relative; gap:8px; } .root .group:first-child .link .arrow { position:absolute;top:12px;right:12px; } }
+@media(forced-colors:active) { .root .hero { background:Canvas; color:CanvasText; } .root .hero h1,.root .hero .eyebrow,.root .hero .intro,.root .hero .signin { color:CanvasText!important; } }

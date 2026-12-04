@@ -36,3 +36,11 @@ test("link hub keeps primary access and groups secondary destinations", () => {
   assert.match(page, /<details className=\{styles\.disclosure\}/);
   assert.match(page, /<GuestBioNavigation \/>/);
 });
+
+test("courtside remodel retains the public brand, guest nav and tracked signup", () => {
+ const page = readFileSync(new URL("../app/links/page.tsx", import.meta.url), "utf8");
+ assert.match(page, /styles\.courtArt/);
+ assert.match(page, /styles\.hubGrid/);
+ assert.match(page, /linkIcons\[item\.href\]/);
+ assert.match(page, /signupLink\(params\.utm_source\)/);
+});

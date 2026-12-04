@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import Logo from "../../components/Logo";
+import { HoopIcon, type HoopIconName } from "../../components/HoopCheckUI";
 import { BioLinkControls, GuestBioNavigation } from "./BioLinkControls";
 import { signupLink } from "./campaign.mjs";
 import styles from "./links.module.css";
@@ -10,6 +11,8 @@ export const metadata: Metadata = {
   description: "Explore HoopCheck, create a free account and research the global basketball world.",
   alternates: { canonical: "/links" },
 };
+
+const linkIcons: Record<string, HoopIconName> = { "/":"basketball", "/directory":"search", "/pre-sign":"clipboard-check", "/membership":"shield-check", "/live-games":"calendar", "/feed":"message-square", "/hoopgroups":"users", "/teams":"basketball", "/womens":"users", "/leagues":"trophy", "/players":"user", "/coaches":"whistle", "/agents":"users", "/founder":"user", "/about":"basketball", "/partners":"users", "/support":"message-square" };
 
 const groups = [
   { title: "Start here", compact: false, links: [
@@ -43,22 +46,23 @@ export default async function LinksPage({ searchParams }: { searchParams: Promis
   const params = await searchParams;
   return <main className={styles.root}>
     <div className={styles.hero}>
+      <div className={styles.courtArt} aria-hidden="true"><svg viewBox="0 0 240 240" fill="none"><circle cx="120" cy="120" r="104"/><ellipse cx="120" cy="120" rx="48" ry="104"/><ellipse cx="120" cy="120" rx="104" ry="48"/><path d="M16 120h208M120 16v208"/></svg></div>
       <div className={styles.actions}><BioLinkControls /></div>
       <Logo variant="full" size={54} title="HoopCheck™" />
-      <p className={styles.eyebrow}>OFFICIAL LINKS</p>
+      <p className={styles.eyebrow}>YOUR GLOBAL COURT · OFFICIAL LINKS</p>
       <h1>Know who you’re signing with.</h1>
       <p className={styles.intro}>Explore global basketball. Connect with the game.</p>
       <Link className={styles.primary} href={signupLink(params.utm_source)}>Create your free account <span aria-hidden="true">↗</span></Link>
       <Link className={styles.signin} href="/login">Already a member? Sign in</Link>
     </div>
-    {groups.map(group => {
+    <div className={styles.hubGrid}>{groups.map(group => {
       const links = <ul>{group.links.map(item => <li key={item.href}><Link className={styles.link} href={item.href}>
-        <span><strong>{item.title}</strong><small>{item.detail}</small></span><span className={styles.arrow} aria-hidden="true">›</span>
+        <span className={styles.linkIcon} aria-hidden="true"><HoopIcon name={linkIcons[item.href] ?? "arrow-up-right"} size={24}/></span><span className={styles.linkCopy}><strong>{item.title}</strong><small>{item.detail}</small></span><span className={styles.arrow} aria-hidden="true">›</span>
       </Link></li>)}</ul>;
       return group.compact
         ? <details className={styles.disclosure} key={group.title}><summary>{group.title}</summary>{links}</details>
         : <section className={styles.group} key={group.title} aria-label={group.title}><h2>{group.title}</h2>{links}</section>;
-    })}
+    })}</div>
     <p className={styles.end}>Built for the game. · HoopCheck™</p>
     <GuestBioNavigation />
   </main>;

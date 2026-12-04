@@ -53,3 +53,25 @@ assert.match(reelsPage, /NEXT_PUBLIC_HOOPCHECK_REELS_ENABLED !== "true"/);
 assert.match(reelsPage, /HoopReels<span>/);
 assert.match(reelsViewer, /HoopReels<span>/);
 for (const selector of [".hc-feed-reels-tab", ".hc-hoopgroups-discovery-tabs", ".hc-team-profile-facts dd", ".hc-player-profile-detail", ".hc-billing-options", ".subscription-legal"]) assert.ok(css.includes(selector), selector);
+
+// Courtside remodel retains existing access and interactive controls.
+const remodel = read("app/hc-courtside-remodel.css");
+assert.ok(layout.indexOf('import "./hc-courtside-remodel.css";') > layout.indexOf('import "./hc-ios-glass-refinement.css";'));
+assert.match(feed, /hc-remodel-feed-controls/);
+assert.match(feed, /if\(!access\)return/);
+assert.match(chat, /hc-remodel-inbox-label/);
+assert.match(read("app/hoopgroups/page.tsx"), /ready && userId && backendReady/);
+assert.match(read("app/live-games/page.tsx"), /if \(!allowed\) return/);
+assert.match(read("app/live-games/page.tsx"), /aria-pressed=\{filter===option.value\}/);
+assert.match(reelsViewer, /hc-remodel-reel-creator/);
+for (const selector of [".hc-remodel-feed-top", ".hc-remodel-chat-banner", ".hc-remodel-groups-banner", ".hc-remodel-reels-banner", ".hc-remodel-game-banner"]) assert.ok(remodel.includes(selector), selector);
+
+// Remodel identity artwork must remain decorative, and account controls must remain reachable.
+assert.match(read("components/SocialProfileHeader.tsx"), /hc-remodel-profile-court/);
+assert.match(read("components/TeamProfileHero.tsx"), /hc-remodel-team-court/);
+assert.match(read("components/DirectoryLayout.tsx"), /item.key !== "players" \|\| showPlayers/);
+assert.match(account, /href="#account-settings"/);
+assert.match(account, /href="#profile-editor"/);
+assert.match(membership, /hc-remodel-plan-premium/);
+assert.match(membership, /accountType !== "fan"/);
+for (const selector of [".hc-remodel-directory-banner", ".hc-remodel-search-banner", ".hc-remodel-profile-court", ".hc-remodel-coach-emblem", ".hc-remodel-plan-symbol"]) assert.ok(remodel.includes(selector), selector);

@@ -574,7 +574,8 @@ export default function Feed(){
 
   return <PageShell><main className="page-shell hc-feed-page" onTouchStart={(event)=>{touchStartY.current=window.scrollY===0?(event.touches[0]?.clientY??null):null;}} onTouchEnd={(event)=>{const start=touchStartY.current;touchStartY.current=null;const end=event.changedTouches[0]?.clientY??0;if(start!==null&&end-start>80&&user&&profile&&!refreshing){void(async()=>{setRefreshing(true);try{await load(user);setNow(Date.now());}catch(error){console.error("HoopFeed refresh failed",error);setMsg("Could not refresh HoopFeed. Please try again.");}finally{setRefreshing(false);}})();}}}><div className="page-container">
     {title}
-
+    <div className="hc-remodel-feed-top"><div><span className="hc-remodel-kicker">YOUR BASKETBALL COMMUNITY</span><p>Courtside conversation</p></div><nav aria-label="Community destinations"><Link href="/hoopgroups"><HoopIcon name="users" size={20}/> Groups</Link><Link href="/messages"><HoopIcon name="message-square" size={20}/> Chat</Link></nav></div>
+    <div className="hc-remodel-feed-controls">
     <div className="hc-feed-organization">
       <div className="hc-feed-segments" role="group" aria-label="HoopFeed segments">
         {SEGMENTS.map(item => <button key={item} type="button" aria-pressed={segment === item} onClick={() => chooseSegment(item)}>
@@ -587,10 +588,11 @@ export default function Feed(){
     </div>
     <div className="hf5-type-row hc-liquid-glass-filter" role="group" aria-label="Filter HoopFeed by post type">{TYPE_FILTERS.map(t=><button type="button" key={t} className={"hf5-type-chip"+(typeFilter===t?" is-active":"")} aria-pressed={typeFilter===t} onClick={()=>{setTypeFilter(t);setVisibleLimit(30);}}>{t}</button>)}{process.env.NEXT_PUBLIC_HOOPCHECK_REELS_ENABLED === "true" && <Link href="/reels" className="hf5-type-chip hc-feed-reels-tab" aria-label="Watch HoopFeed Reels">▶ Reels</Link>}</div>
 
+    </div>
     <HoopFeedPhotoStories key={user.id} uid={user.id}/>
     {!composerExpanded && <button type="button" className="hc-feed-slim-composer" onClick={() => setComposerExpanded(true)} aria-controls="hc-feed-composer-fields">
       <span className="hc-feed-composer__avatar" aria-hidden="true">{profile?.avatar_url ? <img src={profile.avatar_url} alt="" /> : "HC"}</span>
-      <span>Share something…</span>
+      <span>Share something…<small>Post an update, photo or poll</small></span><span className="hc-remodel-compose-icon" aria-hidden="true"><HoopIcon name="edit" size={22}/></span>
     </button>}
     {!composerExpanded && !keyboardOpen && !openComments && <button type="button" className="hc-feed-compose-fab" aria-label="Write a HoopFeed post" onClick={() => {
       setComposerExpanded(true);

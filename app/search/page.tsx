@@ -368,7 +368,7 @@ function SearchContent() {
 
   return (
     <main className="search-page hc-global-search-page">
-      <header className="hc-discovery-heading"><h1>{t("search")}</h1></header>
+      <header className="hc-discovery-heading hc-remodel-search-banner"><div><p className="hc-remodel-kicker">HOOPCHECK</p><h1>{t("search")}</h1><p className="hc-remodel-search-description">{t("browseDirectoriesLabel")}</p></div><svg className="hc-remodel-search-art" viewBox="0 0 80 80" fill="none" aria-hidden="true"><circle cx="35" cy="35" r="25"/><path d="m53 53 17 17"/></svg></header>
       {process.env.NEXT_PUBLIC_HOOPCHECK_INTELLIGENCE_ENABLED === "true" && !query ? <IntelligenceGuide /> : null}
       <div className="hc-live-search">
         <form role="search" className="hc-live-search__form" onSubmit={event => {
