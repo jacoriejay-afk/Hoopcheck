@@ -161,18 +161,19 @@ export async function readGameRoom(client: SupabaseClient, gameId: string, userI
   try {
     validId(gameId); validId(userId);
     const bearer = await gameSessionBearer(client,userId,timer.signal);
-    const [room, controls, globalBlocks] = await Promise.all([
+    const [room, controls, globalBlocksResult] = await Promise.all([
       client.rpc("fan_live_chat_room_open", { p_game_id: gameId }).setHeader("Authorization",bearer).abortSignal(timer.signal),
       client.from("fan_live_chat_user_controls").select("target_user_id,is_blocked,is_muted").eq("user_id", userId).setHeader("Authorization",bearer).abortSignal(timer.signal),
       client.from("user_blocks").select("blocked_id").eq("blocker_id",userId).limit(501).setHeader("Authorization",bearer).abortSignal(timer.signal),
     ]);
-    if (room.error || controls.error || globalBlocks.error || !Array.isArray(globalBlocks.data) || globalBlocks.data.length>500 || globalBlocks.data.some(row=>!uuid.test(row.blocked_id)) || typeof room.data !== "boolean") throw new Error("Chat access could not be verified.");
+    if (room.error || controls.error || globalBlocksResult.error || !Array.isArray(globalBlocksResult.data) || globalBlocksResult.data.length>500 || globalBlocksResult.data.some(row=>!uuid.test(row.blocked_id)) || typeof room.data !== "boolean") throw new Error("Chat access could not be verified.");
     await gameSessionBearer(client,userId,timer.signal,bearer);
     if (!room.data) return { open: false, controls: [] as ChatControl[], messages: [] as ChatMessage[], names: {} as Record<string, string> };
     const result = await client.from("fan_live_chat_messages").select("id,body,created_at,user_id").eq("game_id", gameId).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(200).setHeader("Authorization",bearer).abortSignal(timer.signal);
     if (result.error) throw new Error("Chat history could not load.");
     const blocked = new Set((controls.data ?? []).filter(row => row.is_blocked || row.is_muted).map(row => row.target_user_id));
-    const messages = ((result.data ?? []) as ChatMessage[]).filter(row => !blocked.has(row.user_id) && !globalBlocks.data!.some(block=>block.blocked_id===row.user_id)).reverse();
+    const globalBlocks = new Set(globalBlocksResult.data.map(row=>row.blocked_id));
+    const messages = ((result.data ?? []) as ChatMessage[]).filter(row => !blocked.has(row.user_id) && !globalBlocks.has(row.user_id)).reverse();
     const authorIds = [...new Set(messages.map(row => row.user_id))];
     const names: Record<string, string> = {};
     // Names are optional; missing profile visibility never expands access to the message body.
