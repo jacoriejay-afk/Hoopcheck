@@ -128,3 +128,12 @@ test("chat delivery settles even if the native transport ignores cancellation",a
   assert.equal(reads,stage==="insert"?0:1);
  }
 });
+
+
+test("oversized message is rejected instead of silently truncated; pending draft is preserved",()=>{
+ const pending=new Map(),id="33333333-3333-4333-8333-333333333333";
+ const previous=prepareConversationMessage(pending,thread,viewer,"Existing draft",()=>id);
+ for(const body of [" ","x".repeat(2001)])assert.throws(()=>prepareConversationMessage(pending,thread,viewer,body,()=>assert.fail()),/draft is retained/);
+ assert.equal(pending.get(thread),previous);
+ assert.equal(prepareConversationMessage(new Map(),thread,viewer,"x".repeat(2000),()=>id).body.length,2000);
+});

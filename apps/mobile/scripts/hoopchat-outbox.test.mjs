@@ -18,3 +18,10 @@ test("lost acknowledgement across restart preserves only opaque ID and does not 
  assert.equal(await make().send(client,owner,thread,"different draft",undefined,token,signal,false),"previous_delivered");
  assert.equal(attempts,1);assert.equal(data.size,0);
 });
+
+
+test("durable outbox rejects oversized or empty drafts before touching storage or transport",async()=>{
+ const fail=()=>assert.fail("No storage, lock or network operation allowed");
+ const outbox=createChatOutbox({get:fail,set:fail,remove:fail},fail,fail);
+ for(const body of [" ","x".repeat(2001)])await assert.rejects(outbox.send({},owner,thread,body,undefined,token,new AbortController().signal,false),/draft is retained/);
+});

@@ -27,7 +27,8 @@ export function prepareConversationMessage(
   createId: () => string,
   replyToId?: string,
 ) {
-  const text = body.trim().slice(0, 2000);
+  const text = body.trim();
+  if (!text || text.length > 2000) throw Error("Write a message of up to 2000 characters. Your draft is retained.");
   const previous = pending.get(thread);
   if (replyToId !== undefined && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(replyToId)) throw Error("Invalid reply target.");
   if (previous?.sender_id === viewer && previous.body === text && previous.reply_to_id === replyToId) return previous;

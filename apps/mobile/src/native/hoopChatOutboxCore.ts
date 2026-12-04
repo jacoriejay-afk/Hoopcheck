@@ -24,7 +24,8 @@ export function createChatOutbox(storage:Storage,lock:Lock,createId:()=>string){
   if(signal.aborted||session.error||session.data.session?.user.id!==owner||"Bearer "+session.data.session.access_token!==bearer)throw Error("Account changed.");
  }
  async function send(client:SupabaseClient,owner:string,thread:string,body:string,reply:string|undefined,bearer:string,signal:AbortSignal,structured:boolean){
-  const key=chatOutboxKey(owner,thread),text=body.trim().slice(0,2000);
+  const key=chatOutboxKey(owner,thread),text=body.trim();
+  if(!text||text.length>2000)throw Error("Write a message of up to 2000 characters. Your draft is retained.");
   if(!text||reply!==undefined&&(!structured||!uuid.test(reply)))throw Error("Invalid message.");
   return lock(key,async()=>{
    await check(client,owner,bearer,signal);

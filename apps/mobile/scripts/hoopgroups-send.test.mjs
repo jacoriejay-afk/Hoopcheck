@@ -70,3 +70,15 @@ test("invalid and oversized group bearer credentials fail before reading or inse
   assert.equal(calls,0);
  }
 });
+
+
+test("UUID casing cannot bypass self-reply or retry identifier protections",async()=>{
+ const letterId="abcdefab-1234-4abc-8abc-abcdefabcdef";
+ const previous=prepareGroupSend(null,owner,channel,"Original",()=>letterId);
+ assert.throws(()=>prepareGroupSend(previous,owner,channel,"Changed",()=>letterId.toUpperCase()),/Invalid message ID/);
+ assert.throws(()=>prepareGroupSend(null,owner,channel,"Reply",()=>letterId.toUpperCase(),letterId),/Invalid message ID/);
+ let calls=0;const db={from(){calls++;throw Error("Unexpected transport");}};
+ await assert.rejects(submitGroupSend(db,{...previous,replyTo:letterId.toUpperCase()},"Bearer token",signal()),/Invalid message request/);
+ await assert.rejects(submitGroupSend(db,previous,null,signal()),/Invalid message request/);
+ assert.equal(calls,0);
+});
