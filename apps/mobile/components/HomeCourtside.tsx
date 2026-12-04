@@ -28,7 +28,7 @@ function ArenaHeading({title,cta,onPress}: {title:string;cta?:string;onPress?:()
   return <View style={{ flexDirection:"row",alignItems:"center",gap:8,minHeight:32 }}>
     <View style={{width:3,height:19,borderRadius:3,backgroundColor:theme.accent}} />
     <Text accessibilityRole="header" style={{flex:1,minWidth:0,color:theme.foreground,
-      fontFamily:t.type.ui.fontFamily,fontSize:21,fontWeight:"700",lineHeight:27,letterSpacing:-.5}}>{title === "LIVE & UPCOMING" ? "Live & Upcoming" : title === "FROM HOOPFEED" ? "From HoopFeed" : title}</Text>
+      fontFamily:theme.type.ui.fontFamily,fontSize:21,fontWeight:"700",lineHeight:27,letterSpacing:-.5}}>{title === "LIVE & UPCOMING" ? "Live & Upcoming" : title === "FROM HOOPFEED" ? "From HoopFeed" : title}</Text>
     {cta&&onPress?<Pressable accessibilityRole="link" onPress={onPress} style={{minHeight:44,
       justifyContent:"center",paddingHorizontal:5}}>
       <Text style={{color:theme.accent,fontSize:12,fontWeight:"700"}}>{cta} →</Text>
