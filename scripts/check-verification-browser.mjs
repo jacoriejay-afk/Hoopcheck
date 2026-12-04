@@ -16,7 +16,14 @@ try {
   try {
     const page = await guest.newPage();
     await page.goto(new URL(target, base).href);
-    await page.waitForURL(url => url.pathname === "/login" && url.searchParams.get("returnTo") === "/verification");
+    // A client-side redirect can interrupt the initial document's load event.
+    // Observe the actual committed destination, then wait for the sign-in form,
+    // rather than treating a superseded navigation as a failed authorization.
+    await page.waitForURL(url => url.pathname === "/login" && url.searchParams.get("returnTo") === "/verification", { waitUntil: "commit" });
+    await page.locator('input[type="email"]').first().waitFor({ state: "visible" });
+    const destination = new URL(page.url());
+    assert.equal(destination.pathname, "/login");
+    assert.equal(destination.searchParams.get("returnTo"), "/verification");
     console.log("PASS: signed-out verification returns to the original journey after login");
   } finally {
     await guest.close();
