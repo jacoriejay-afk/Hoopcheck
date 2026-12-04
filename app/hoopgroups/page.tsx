@@ -100,7 +100,9 @@ export default function HoopGroupsPage() {
     if (generation !== loadGeneration.current) return;
     if (!user) { setReady(true); return; }
     setUserId(user.id);
-    const { data: profile } = await supabase.from("profiles").select("account_type").eq("id", user.id).maybeSingle();
+    const header = await withHoopChatDeadline(signal=>verifiedHeader(user.id,signal));
+    const { data: profile, error: profileError } = await withHoopChatDeadline(signal=>supabase.from("profiles").select("account_type").eq("id", user.id).setHeader("Authorization",header).abortSignal(signal).maybeSingle());
+    if(profileError||!profile)throw Error("Community account unavailable.");
     if (generation !== loadGeneration.current) return;
     setAccountRole(profile?.account_type || "");
     if (!enabled) { setReady(true); return; }
@@ -108,7 +110,8 @@ export default function HoopGroupsPage() {
     if(directoryEnabled){
       try{
         directory=await withHoopChatDeadline(async signal=>{
-          const header=await verifiedHeader(user.id,signal),d=directoryInput.current;
+          const d=directoryInput.current;
+          if(await verifiedHeader(user.id,signal)!==header)throw Error("Account changed.");
           const result=await readGroupDirectoryPage(supabase,user.id,header,{query:d.query,mode:d.mode,after:d.stack.at(-1)??null},signal);
           const shared=requestedSlug||d.slug||new URLSearchParams(window.location.search).get("group");
           if(validGroupSlug(shared)&&!result.spaces.some(s=>s.slug===shared)){
@@ -123,17 +126,16 @@ export default function HoopGroupsPage() {
     }
     const [spaceResult, channelResult, memberResult] = directory?[
       {data:directory.spaces,error:null},{data:directory.channels,error:null},{data:directory.joined.map(space_id=>({space_id})),error:null}
-    ]:await Promise.all([
-      supabase.from("hoop_group_spaces").select("id,slug,name,category,description,owner_id,accent_color,icon_key").order("name"),
-      supabase.from("hoop_group_channels").select("id,space_id,slug,name,sort_index").order("sort_index"),
-      supabase.from("hoop_group_members").select("space_id").eq("user_id", user.id),
-    ]);
+    ]:await withHoopChatDeadline(signal=>Promise.all([
+      supabase.from("hoop_group_spaces").select("id,slug,name,category,description,owner_id,accent_color,icon_key").order("name").setHeader("Authorization",header).abortSignal(signal),
+      supabase.from("hoop_group_channels").select("id,space_id,slug,name,sort_index").order("sort_index").setHeader("Authorization",header).abortSignal(signal),
+      supabase.from("hoop_group_members").select("space_id").eq("user_id", user.id).setHeader("Authorization",header).abortSignal(signal),
+    ]));
     if (generation !== loadGeneration.current) return;
     if (spaceResult.error || channelResult.error || memberResult.error) {
       setFeedback("HoopGroups could not load. Please check your connection and try again.");
       setReady(true); return;
     }
-    setBackendReady(true);
     const discovered=(spaceResult.data || []) as Space[];
     const channelRows=(channelResult.data||[]) as Channel[];
     const memberIds=(memberResult.data||[]).map(item=>item.space_id);
@@ -145,6 +147,8 @@ export default function HoopGroupsPage() {
       if(linked){if(!discovered.some(s=>s.id===linked!.space.id))discovered.unshift(linked.space);if(!channelRows.some(c=>c.id===linked!.channel.id))channelRows.unshift(linked.channel);if(!memberIds.includes(linked.space.id))memberIds.push(linked.space.id);}
       else setFeedback("This discussion is no longer available.");
     }
+    if(await withHoopChatDeadline(signal=>verifiedHeader(user.id,signal))!==header||generation!==loadGeneration.current)throw Error("Account changed.");
+    setBackendReady(true);
     setSpaces(discovered);
     // Shared links select a server while retaining the sign-in requirement.
     const shared=requestedSlug||directoryInput.current.slug||new URLSearchParams(window.location.search).get("group");
