@@ -1,4 +1,4 @@
-import { blockNativeAccount, readOutgoingBlocks } from "../src/native/accountBlocking";
+import { blockNativeAccount } from "../src/native/accountBlocking";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, AppState, Platform, Pressable, ScrollView, Share, Text, TextInput, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -19,7 +19,7 @@ import { prepareGroupSend, submitGroupSend, type GroupSend } from "../src/native
 import {GroupAccessPanel} from "./GroupAccessPanel";
 import {readGroupDirectoryPage,type DirectoryMode} from "../src/native/groupDirectoryPage";
 import {resolveGroupChannelLink} from "../src/native/groupAlertLinks";
-import {readGroupChannelAccess} from "../src/native/hoopGroupsChannelAccess";
+import {readGroupChannelAccess,readGroupBlockedIds} from "../src/native/hoopGroupsChannelAccess";
 import { createGroupRefreshQueue } from "../src/native/hoopGroupsRefresh";
 import { readWithDeadline } from "../src/native/readDeadline";
 import { withHoopChatDeadline } from "../src/native/hoopChatLoad";
@@ -322,7 +322,8 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
     let running=false;
     let initial=true;
     let resumePending=false;
-    let socketAllowed=!privateAccessEnabled;
+    // No raw Realtime channel without a verified explicit public classification.
+    let socketAllowed=false;
     let realtime:ReturnType<typeof supabase.channel>|null=null;
     setPostSnapshot(null);setUnreadSnapshot(null);setPostError("");
     const queue=createGroupRefreshQueue(()=>alive&&(AppState.currentState==="active"||AppState.currentState===null),()=>{
@@ -378,7 +379,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
             throw Error("Channel access changed.");
           }
         }
-        const blocked=await readOutgoingBlocks(supabase,userId,controller.signal);
+        const blocked=await readGroupBlockedIds(supabase,userId,"Bearer "+token,controller.signal);
         if(!alive||controller.signal.aborted)return;
         const {data,error:readError}=await supabase.from("hoop_group_posts")
           .select(repliesEnabled?GROUP_POST_REPLY_FIELDS:GROUP_POST_FIELDS)

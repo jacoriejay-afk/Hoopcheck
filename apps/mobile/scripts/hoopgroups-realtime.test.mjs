@@ -28,6 +28,10 @@ test("web and native use channel-scoped invalidation only after verified reads; 
   assert.match(source,/stopRealtime\(\);queue\.dispose\(\)/);
   assert.match(source,/startRealtime\(\);/);
   assert.match(source,/HOOPGROUPS_REALTIME_ENABLED!=="true"/);
+  assert.match(source,/let socketAllowed=false;/);
+  assert.doesNotMatch(source,/socketAllowed=!privateAccessEnabled/);
+  assert.match(source,/socketAllowed=access\.channelVisible&&!access\.private/);
+  assert.match(source,/await readGroupBlockedIds\(supabase,userId,/);
   assert.match(source,/setInterval/);
  }
  assert.match(native,/post\.moderation_status==="approved"\|\|post\.author_id===userId&&post\.moderation_status==="pending"/);

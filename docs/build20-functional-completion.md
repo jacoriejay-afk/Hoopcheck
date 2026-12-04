@@ -113,3 +113,8 @@ See [the eight-workstream implementation readiness and handoff](build20-implemen
 ## Consolidated verification regression reconciliation
 
 - Preserved concurrent Verification Center duplicate-submit locks, provider-specific timeout, owner-bound status readback and ambiguous-write recovery. Updated stale cross-platform static contract assertions to check the new independent AbortController, cancellation cleanup, exact bearer and confirmed saved status, and both synchronous locks. All revised source assertions were checked against the candidate text before committing; fresh full CI still required.
+
+## Community and verification worker completion increment
+
+- Both web and native HoopGroups now require explicit verified public space/channel classification before raw realtime subscription. Older schema/disabled private-access mode retains caller-bound polling instead of assuming public visibility. Private channel transport/publication acceptance remains held. Shared blocked-account reads traverse stable-key pages until an empty result, preserve the exact initiating bearer, reject malformed/duplicate/over-limit responses and retain existing final session revalidation. Tests cover short server caps and the subscription hold.
+- Verification worker now caps all RPC, metadata and error response streams at 1 MiB, retaining the 50 MiB limit only for successful object GETs. The worker remains held and independently approved validation/screening images and actual hosted acceptance are required. No schema writes, flags or new dependencies. Existing privacy and release gates unchanged.

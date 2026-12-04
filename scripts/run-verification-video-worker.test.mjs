@@ -66,9 +66,21 @@ test("actual worker fetch rejects oversized storage response before SDK bufferin
  const transport=t.mock.method(globalThis,"fetch",async()=>new Response("small",{headers:{"content-length":String(50*1024*1024+1)}}));
  await runVerificationWorkerCommand({env,inspect:(_cmd,args)=>imageInfo(args.at(-1)),createAdmin:async(_u,_k,options)=>options.global,worker:async({admin})=>{
   await assert.rejects(admin.fetch(url+"/storage/v1/object/authenticated/native2-verification-staging/fixture"),/unavailable/);
-  const nonDownload=await admin.fetch(url+"/rest/v1/rpc/fixture",{method:"POST"});
-  assert.equal(await nonDownload.text(),"small");
+  await assert.rejects(admin.fetch(url+"/rest/v1/rpc/fixture",{method:"POST"}),/unavailable/);
   assert.equal(transport.mock.callCount(),2);
+  return {state:"idle"};
+ }});
+});
+
+test("worker control responses and storage errors have a separate small byte ceiling",async t=>{
+ const bytes=1024*1024;
+ let count=0;
+ t.mock.method(globalThis,"fetch",async()=>++count===1?new Response("ok"):new Response(new Uint8Array(bytes+1),{status:count===3?503:200}));
+ await runVerificationWorkerCommand({env,inspect:(_cmd,args)=>imageInfo(args.at(-1)),createAdmin:async(_u,_k,options)=>options.global,worker:async({admin})=>{
+  const endpoint=url+"/rest/v1/rpc/fixture";
+  assert.equal(await (await admin.fetch(endpoint,{method:"POST"})).text(),"ok");
+  await assert.rejects((await admin.fetch(endpoint,{method:"POST"})).arrayBuffer(),/unavailable/);
+  await assert.rejects((await admin.fetch(url+"/storage/v1/object/fixture")).arrayBuffer(),/unavailable/);
   return {state:"idle"};
  }});
 });

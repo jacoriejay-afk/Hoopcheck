@@ -8,7 +8,7 @@ import { readGroupUnread,markGroupVisibleRead,type GroupUnread } from "../../app
 import { prepareGroupSend, submitGroupSend, type GroupSend } from "../../apps/mobile/src/native/hoopGroupsSend";
 import {readGroupDirectoryPage,type DirectoryMode} from "../../apps/mobile/src/native/groupDirectoryPage";
 import {groupAlertId,resolveGroupChannelLink} from "../../apps/mobile/src/native/groupAlertLinks";
-import {readGroupChannelAccess} from "../../apps/mobile/src/native/hoopGroupsChannelAccess";
+import {readGroupChannelAccess,readGroupBlockedIds} from "../../apps/mobile/src/native/hoopGroupsChannelAccess";
 import { createGroupRefreshQueue } from "../../apps/mobile/src/native/hoopGroupsRefresh";
 import { withHoopChatDeadline } from "../../apps/mobile/src/native/hoopChatLoad";
 import { setGroupMembership } from "../../apps/mobile/src/native/groupMembership";
@@ -233,7 +233,8 @@ export default function HoopGroupsPage() {
     let running:AbortController|null=null;
     let realtime:ReturnType<typeof supabase.channel>|null=null;
     let pending=false;
-    let socketAllowed=!privateAccessEnabled;
+    // No raw Realtime channel without a verified explicit public classification.
+    let socketAllowed=false;
     const currentChannel=channel.id,currentSpace=channel.space_id;
     const generation=loadGeneration.current;
     const current=()=>active&&generation===loadGeneration.current&&channelRef.current===currentChannel;
@@ -289,8 +290,7 @@ export default function HoopGroupsPage() {
               throw Error("Channel access changed.");
             }
           }
-          const blocks=await supabase.from("user_blocks").select("blocked_id").eq("blocker_id",userId).limit(501).setHeader("Authorization",header).abortSignal(signal);
-          if(blocks.error||!Array.isArray(blocks.data)||blocks.data.length>500)throw Error("Blocked accounts could not be verified.");
+          const blocked=await readGroupBlockedIds(supabase,userId,header,signal);
           if(!current()||signal.aborted)throw Error("Channel changed.");
           const {data,error}=await supabase.from("hoop_group_posts")
             .select(repliesEnabled?GROUP_POST_REPLY_FIELDS:GROUP_POST_FIELDS).eq("channel_id",currentChannel)
@@ -313,7 +313,7 @@ export default function HoopGroupsPage() {
           const after=await verifiedHeader(userId,signal);
           if(after!==header||!current()||signal.aborted)throw Error("Session changed. Refresh messages.");
           if(current()&&!isHidden()&&!signal.aborted)setUnreadSnapshot(counts?{scope,value:counts}:null);
-          return visibleGroupPosts(validateGroupPostRows(data??[],repliesEnabled),userId,new Set(blocks.data.map(row=>row.blocked_id))).reverse();
+          return visibleGroupPosts(validateGroupPostRows(data??[],repliesEnabled),userId,blocked).reverse();
         },undefined,request);
         if(current()&&running===request&&!isHidden()){setPostSnapshot({scope,value:rows});setPostError("");startRealtime();}
       }catch{if(current()&&running===request){stopRealtime();setUnreadSnapshot(null);setPostSnapshot(null);setPostError("Messages or membership could not be verified. Refresh to retry.");}}

@@ -53,7 +53,7 @@ test("Auth changes clear account-specific HoopGroups state and cancel stale resp
   assert.match(page,/scopedGroupValue\(postSnapshot,scope,\[\]\)/);
   assert.match(page,/scopedGroupValue\(draftSnapshot,scope,""\)/);
   assert.match(page,/membership\.data\?\.space_id!==currentSpace/);
-  assert.match(page,/\.from\("user_blocks"\)\.select\("blocked_id"\)\.eq\("blocker_id",userId\)/);
+  assert.match(page,/await readGroupBlockedIds\(supabase,userId,header,signal\)/);
   assert.match(page,/setHeader\("Authorization",header\)\.abortSignal\(signal\)/);
   assert.match(page,/if \(generation === loadGeneration\.current\)/);
 });

@@ -6,6 +6,7 @@ const unavailable=()=>Error("Verification worker configuration unavailable");
 const pinned=/^[a-z0-9][a-z0-9./:_-]*@sha256:[a-f0-9]{64}$/;
 const projectPattern=/^[a-z0-9]{20}$/;
 const MAX_VIDEO_BYTES=50*1024*1024;
+const MAX_CONTROL_BYTES=1024*1024;
 
 // Bound the actual decoded response stream before the SDK buffers a Blob.
 // Content-Length is only an early rejection hint, never proof of size.
@@ -78,10 +79,12 @@ export async function runVerificationWorkerCommand({
     const method=(init?.method??(input instanceof Request?input.method:"GET")).toUpperCase();
     // Successful object downloads must never exceed the media ceiling,
     // regardless of chunking, absent length or incorrect metadata.
-    if(method==="GET"&&requestUrl.pathname.startsWith("/storage/v1/object/")){
+    if(method==="GET"&&response.ok&&requestUrl.pathname.startsWith("/storage/v1/object/")){
      return boundedStorageResponse(response);
     }
-    return response;
+    // All remaining RPC, metadata and error bodies are small control messages.
+    // Apply the same streaming ceiling before an SDK attempts JSON buffering.
+    return boundedStorageResponse(response,MAX_CONTROL_BYTES);
    },
   },
  });
