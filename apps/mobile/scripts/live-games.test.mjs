@@ -196,10 +196,12 @@ test("linked game rejects oversized tokens and discards empty or populated resul
  for(const row of [null,game(1)]){
   let calls=0,reads=0;
   const db=client(async()=>{calls++;return Response.json(row);});
-  db.auth.getSession=async()=>({data:{session:{user:{id:id(30)},access_token:++reads===1?"fixture-account-token":"replacement-token"}},error:null});
+  // Supabase's fetch wrapper may also call getSession. Replace the token only
+  // after the actual game read, not on a particular SDK-internal call count.
+  db.auth.getSession=async()=>{reads++;return {data:{session:{user:{id:id(30)},access_token:calls===0?"fixture-account-token":"replacement-token"}},error:null};};
   await assert.rejects(readLinkedLiveGame(db,id(1),id(30),"x".repeat(16385)),/Verify access again/);
   assert.equal(calls,0);assert.equal(reads,0);
   await assert.rejects(readLinkedLiveGame(db,id(1),id(30),"fixture-account-token"),/session changed/);
-  assert.equal(calls,1);assert.equal(reads,2);
+  assert.equal(calls,1);assert.ok(reads>=2);
  }
 });
