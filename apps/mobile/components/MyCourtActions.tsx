@@ -70,7 +70,7 @@ export function MyCourtActions({ userId, role, feedEnabled }: {
   const choices = courtChoices(role, features);
   const cards = selected.flatMap(id => choices.filter(action => action.id === id));
 
-  return <View style={{ gap: 8 }}>
+  return <View style={{ gap: 10 }}>
     <View style={{ flexDirection: "row", alignItems: "center", minHeight: 44, gap: 9 }}>
       <View style={{ width: 3, height: 19, borderRadius: 3, backgroundColor: theme.accent }} />
       <Text accessibilityRole="header" accessibilityLabel="MY COURT" style={{
@@ -91,15 +91,14 @@ export function MyCourtActions({ userId, role, feedEnabled }: {
         const accent = colors[action.tone][theme.dark ? "dark" : "light"];
         return <View key={action.id} style={{ width: "48%", flexGrow: 1 }}>
           <Pressable accessibilityRole="link" accessibilityLabel={action.label} onPress={() => router.push(action.href)}
-            style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", minHeight: 64,
-              paddingHorizontal: 12, paddingVertical: 10, gap: 10, borderRadius: theme.radius.card,
+            style={({ pressed }) => ({ flexDirection: "column", alignItems: "stretch", minHeight: 88,
+              paddingHorizontal: 12, paddingVertical: 10, gap: 8, borderRadius: 14,
               borderWidth: 1, borderColor: theme.border,
               backgroundColor: theme.surface, opacity: pressed ? .76 : 1,
               transform: [{ scale: pressed ? .98 : 1 }] })}>
-            <Ionicons name={action.icon} size={21} color={accent} />
-            <Text numberOfLines={2} style={{ flex: 1, color: theme.foreground, fontSize: 14,
+            <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}><View style={{width:32,height:32,borderRadius:9,backgroundColor:theme.elevatedSurface,alignItems:"center",justifyContent:"center"}}><Ionicons name={action.icon} size={21} color={accent} /></View><Ionicons name="arrow-up-outline" size={14} color={theme.muted} style={{transform:[{rotate:"45deg"}]}}/></View>
+            <Text numberOfLines={2} style={{ color: theme.foreground, fontSize: 15,
               lineHeight: 19, fontFamily: theme.type.ui.fontFamily, fontWeight: "700" }}>{action.label}</Text>
-            <Ionicons name="chevron-forward" size={13} color={theme.muted} />
           </Pressable>
         </View>;
       })}
