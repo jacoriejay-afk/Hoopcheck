@@ -46,7 +46,7 @@ export async function readSharedFeedPost(client: SupabaseClient, userId: string,
   if (result.error) throw new Error("Shared post unavailable");
   const post = result.data as unknown as FeedPost | null;
   if (!post) return null;
-  if (!validCursor(post) || !uuid.test(post.author_id) || (post.expires_at && (!Number.isFinite(Date.parse(post.expires_at)) || Date.parse(post.expires_at) <= now.getTime()))) return null;
+  if (post.id !== postId || !validCursor(post) || !uuid.test(post.author_id) || (post.expires_at && (!Number.isFinite(Date.parse(post.expires_at)) || Date.parse(post.expires_at) <= now.getTime()))) return null;
   const archive = await client.from("feed_post_archives").select("post_id").eq("user_id", userId).eq("post_id", postId).setHeader("Authorization",header).abortSignal(signal).maybeSingle();
   if (archive.error) throw new Error("Saved feed preferences unavailable");
   return archive.data ? null : { ...post, profiles: Array.isArray(post.profiles) ? post.profiles[0] ?? null : post.profiles };
@@ -76,14 +76,14 @@ export async function readExploreFeedPage(client: SupabaseClient, userId: string
   if (!uuid.test(userId) || (cursor && !validCursor(cursor)) || !exploreFilters.includes(filter) || !["posts","creators"].includes(target)) throw new Error("Invalid Explore request");
   const clean = cleanExploreSearch(search);
   const terms = clean.split(" ").filter(Boolean);
-  const initial = await client.auth.getSession();
-  if (initial.error || initial.data.session?.user.id !== userId) throw new Error("Sign in again to explore");
-  const token = initial.data.session.access_token, header = "Bearer " + token;
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
       (async () => {
+        const initial = await client.auth.getSession();
+        if (controller.signal.aborted || initial.error || initial.data.session?.user.id !== userId || !initial.data.session.access_token) throw new Error("Sign in again to explore");
+        const token = initial.data.session.access_token, header = "Bearer " + token;
         let query = readablePosts(client, now, target === "creators" && terms.length > 0)
           .order("created_at",{ascending:false}).order("id",{ascending:false}).limit(FEED_PAGE_SIZE + 1)
           .setHeader("Authorization",header).abortSignal(controller.signal);
@@ -118,15 +118,15 @@ export async function readExploreFeedPage(client: SupabaseClient, userId: string
 /** Saved library cursor is the bookmark's creation time and post ID, not the post's creation time. */
 export async function readSavedFeedPage(client: SupabaseClient, userId: string, cursor?: FeedCursor, now = new Date()) {
   if (!uuid.test(userId) || (cursor && !validCursor(cursor))) throw new Error("Invalid saved feed request");
-  const initial = await client.auth.getSession();
-  if (initial.error || initial.data.session?.user.id !== userId) throw new Error("Sign in again to view saved posts");
-  const token = initial.data.session.access_token;
-  const header = "Bearer " + token;
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
       (async () => {
+        const initial = await client.auth.getSession();
+        if (controller.signal.aborted || initial.error || initial.data.session?.user.id !== userId || !initial.data.session.access_token) throw new Error("Sign in again to view saved posts");
+        const token = initial.data.session.access_token;
+        const header = "Bearer " + token;
         let query = client.from("feed_post_bookmarks").select("post_id,created_at").eq("user_id", userId)
           .order("created_at", { ascending: false }).order("post_id", { ascending: false }).limit(FEED_PAGE_SIZE + 1)
           .setHeader("Authorization", header).abortSignal(controller.signal);
