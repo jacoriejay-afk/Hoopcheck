@@ -359,10 +359,10 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
     <Button secondary onPress={retry}>Verify access again</Button><Button secondary onPress={() => router.push("/account")}>Your account</Button>
   </View>;
   return <SafeAreaView edges={["top", "left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.background }}>
-    <View style={{paddingHorizontal:16,paddingTop:5,paddingBottom:10,flexDirection:"row",alignItems:"center",gap:8}}><BrandMark size={34}/><CommunityWordmark size={26}/><View style={{flex:1}}/><View style={{width:3,height:24,backgroundColor:theme.accent,borderRadius:2}}/></View>
+    <View style={{paddingHorizontal:16,paddingTop:8,paddingBottom:9,gap:6}}><View style={{flexDirection:"row",alignItems:"center",gap:7}}><BrandMark size={28}/><CommunityWordmark size={24}/><View style={{flex:1}}/><Text style={{color:theme.accent,fontSize:10,fontWeight:"800",letterSpacing:1}}>THE NETWORK</Text></View><View style={{height:2,backgroundColor:theme.foreground}}/></View>
     <GlassSurface navigation style={{
       marginHorizontal: 14, marginBottom: 6, padding: 2,
-      borderRadius: 25, borderWidth: 0, flexDirection: "row", alignItems: "center", gap: 6,
+      borderRadius: 10, borderWidth: 0, flexDirection: "row", alignItems: "center", gap: 6,
     }}>
       <View accessibilityRole="tablist" style={{ flex: 1, flexDirection: "row", gap: 6 }}>
         {[false, true].map(value => <Pressable key={String(value)}
@@ -371,10 +371,10 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
           aria-selected={reels === value} onPress={() => setReels(value)}
           style={({ pressed }) => ({
             flex: 1, minHeight: 44, justifyContent: "center", alignItems: "center",
-            borderRadius: 13, opacity: pressed ? .7 : 1,
-            backgroundColor: reels === value ? theme.accentSurface : "transparent",
+            borderRadius: 8, opacity: pressed ? .7 : 1,
+            backgroundColor: reels === value ? theme.foreground : "transparent",
           })}>
-          <Text style={{ color: reels === value ? theme.accent : theme.foreground,
+          <Text style={{ color: reels === value ? theme.background : theme.foreground,
             fontSize: 15, fontFamily: "HoopCheckDisplay", fontWeight: "700" }}>
             {value ? "REELS" : "POSTS"}
           </Text>
@@ -428,7 +428,7 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
         const options = Array.isArray(post.poll_options) ? post.poll_options.filter((value): value is string => typeof value === "string").slice(0, 6).map(value => value.slice(0, 120)) : [];
         return <View style={reels ? { height, padding: 9 } : undefined}><View testID={`feed-post-${post.id}`} style={{
           padding: reels ? theme.spacing.md : 16, gap: reels ? theme.spacing.sm : 10,
-          backgroundColor: theme.surface, borderWidth: 0, borderBottomWidth: 1, borderColor: theme.border,
+          backgroundColor: theme.surface, borderWidth: 0, borderBottomWidth: 2, borderColor: theme.border,
           borderRadius: reels ? theme.courtside.card.radius : 0,
           borderCurve: "continuous", ...(reels ? { flex: 1 } : {}),
         }}>
