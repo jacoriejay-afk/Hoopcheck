@@ -11,7 +11,7 @@ const signal = new AbortController().signal;
 test("retries only reuse the identifier of the same account's pending draft", () => {
   const pending = new Map();
   let attempts = 0;
-  const createId = () => String(++attempts);
+  const createId = () => `aaaaaaaa-aaaa-4aaa-8aaa-${String(++attempts).padStart(12,"0")}`;
   const first = prepareConversationMessage(pending, thread, viewer, "  Our next game  ", createId);
   assert.equal(first.body, "Our next game");
   assert.equal(prepareConversationMessage(pending, thread, viewer, "Our next game", createId), first);
@@ -136,4 +136,20 @@ test("oversized message is rejected instead of silently truncated; pending draft
  for(const body of [" ","x".repeat(2001)])assert.throws(()=>prepareConversationMessage(pending,thread,viewer,body,()=>assert.fail()),/draft is retained/);
  assert.equal(pending.get(thread),previous);
  assert.equal(prepareConversationMessage(new Map(),thread,viewer,"x".repeat(2000),()=>id).body.length,2000);
+});
+
+
+test("invalid, reused and self-reply IDs never overwrite a pending draft",()=>{
+ const pending=new Map(),a="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",b="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",c="cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+ const first=prepareConversationMessage(pending,thread,viewer,"Original",()=>a);
+ assert.equal(prepareConversationMessage(pending,thread,viewer,"Original",()=>assert.fail()),first);
+ for(const [id,reply] of [["invalid",undefined],[a.toUpperCase(),undefined],[b.toUpperCase(),b]]){
+  assert.throws(()=>prepareConversationMessage(pending,thread,viewer,"Changed",()=>id,reply),/Invalid message ID.*draft is retained/);
+  assert.equal(pending.get(thread),first);
+ }
+ const empty=new Map();
+ assert.throws(()=>prepareConversationMessage(empty,thread,viewer,"Reply",()=>b.toUpperCase(),b),/Invalid message ID/);
+ assert.equal(empty.size,0);
+ const next=prepareConversationMessage(pending,thread,viewer,"Changed",()=>b,c);
+ assert.equal(next.id,b);assert.equal(next.reply_to_id,c);assert.equal(pending.get(thread),next);
 });
