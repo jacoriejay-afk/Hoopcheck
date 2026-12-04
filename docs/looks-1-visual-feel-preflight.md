@@ -39,3 +39,10 @@ Initial preflight status: blocked before presentation edits. The owner subsequen
 - Standard dark surfaces now reuse the existing web neutral surface palette, with the approved black, off-white and orange. Existing persisted theme choices and midnight behavior remain intact. Calculated WCAG contrast for orange on #0A0A0A is 6.35:1, #171717 5.75:1, #242424 4.98:1, and #321D14 5.10:1. These calculations do not establish contrast over dynamic glass, imagery or all screens.
 - Configured 240 ms detail transition and 90 ms press-feedback targets are not measured performance results. OS-specific timing and physical-device smoothness remain unverified.
 - Matched native simulator before/after captures remain absent. The latest simulator list returned no active sessions. All affected routes remain visually unaccepted. No paid resources, production changes, migrations, merges or screenshot fabrication. Keep this PR draft until the screenshot requirement and exact-head tests are satisfied.
+
+
+## Loading presentation follow-up
+
+The candidate now centralizes loader orbit, track, skeleton radius and metadata typography, and uses a 1,200 ms decorative orbit instead of 1,400 ms. Shared skeleton spacing is token-based. Existing load readiness, 300 ms delayed skeleton reveal, foreground suspension, reduced-motion behavior and data requests remain unchanged. Native follow/unfollow and separate Like mutations were searched again and are not present in the reviewed baseline; implementing them is functional scope, not LOOKS-1. No such mutation or feature gate added.
+
+The screenshot gate remains unsatisfied: no connected Expo simulator session, and no authorization for a new billed simulator. This source-only candidate is not visual acceptance, and neither 240 ms transitions nor 1,200 ms orbit establish actual device speed. Record matched simulator pairs for all shared-component consumers and review long text, large counts, accessibility, scroll, photography backgrounds and measured frame pacing before merging.
