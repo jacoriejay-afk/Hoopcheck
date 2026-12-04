@@ -86,7 +86,7 @@ test("Community owner moderation never exposes service keys or grants client UPD
 });
 
 test("role-based discovery matches real group categories and excludes already joined or owned groups", async()=>{
-  const code=ts.transpileModule(read("lib/hoopgroups-discovery.ts"),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+  const code=ts.transpileModule(read("lib/hoopgroups/discovery.ts"),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
   const {groupCategoryForRole,orderGroupsForRole,recommendedGroupIds}=await import("data:text/javascript;base64,"+Buffer.from(code).toString("base64"));
   for(const [role,category] of [["player","players"],["fan","fans"],["coach","coaches"],["agent","agents"],["scout","agents"],["manager",null],["",null]]) assert.equal(groupCategoryForRole(role),category);
   const group=(id,category,owner_id=null)=>({id,category,owner_id,name:id});
