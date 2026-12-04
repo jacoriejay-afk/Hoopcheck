@@ -24,13 +24,13 @@ export const tokens = {
   qrSurface: "#FFFFFF",
   roles: { women: "#E84393", coaches: "#2456C8", leagues: "#1E9E50", players: "#6C3FD4", alerts: "#F5B800" },
   type: {
-    ui: { fontFamily: Platform.select({ ios: "AvenirNext-DemiBold", android: "sans-serif-medium", default: "Arial" }) || "System" },
+    ui: { fontFamily: Platform.select({ ios: "System", android: "sans-serif", default: "system-ui" }) || "System" },
     display: { fontFamily: "HoopCheckDisplay", fontSize: 36, fontWeight: "400" as const, letterSpacing: -.8, lineHeight: 38 },
-    title: { fontFamily: Platform.select({ ios: "AvenirNext-DemiBold", android: "sans-serif-medium", default: "Arial" }) || "System", fontSize: 26, lineHeight: 32 },
-    section: { fontSize: 16, fontWeight: "700" as const, lineHeight: 22 },
-    body: { fontSize: 16, lineHeight: 24 },
-    caption: { fontSize: 12, lineHeight: 17 },
-    fontFamily: Platform.select({ ios: "System", android: "sans-serif", default: "Arial" }),
+    title: { fontFamily: Platform.select({ ios: "System", android: "sans-serif", default: "system-ui" }) || "System", fontSize: 27, lineHeight: 33, fontWeight: "700" as const, letterSpacing: -.7 },
+    section: { fontSize: 17, fontWeight: "700" as const, lineHeight: 23, letterSpacing: -.25 },
+    body: { fontSize: 15, lineHeight: 22 },
+    caption: { fontSize: 12, lineHeight: 18 },
+    fontFamily: Platform.select({ ios: "System", android: "sans-serif", default: "system-ui" }),
   },
 };
 export function getEntryTheme(dark: boolean, midnight = false) {
