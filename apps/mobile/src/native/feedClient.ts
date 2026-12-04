@@ -19,32 +19,56 @@ function validCursor(cursor: FeedCursor) {
 function readablePosts(client: SupabaseClient, now: Date, creatorSearch = false) {
   return client.from("feed_posts").select("id,author_id,body,image_url,image_urls,video_url,post_kind,post_location,poll_options,created_at,expires_at,profiles:profiles!feed_posts_author_id_fkey" + (creatorSearch ? "!inner" : "") + "(display_name,account_type,avatar_url,avatar_moderation_status)").eq("status", "approved").or(`expires_at.is.null,expires_at.gt.${now.toISOString()}`);
 }
+/** Fixed caller identity across multi-query reads; never return partial private state. */
+async function withFeedReadSession<T>(client:SupabaseClient,userId:string,read:(header:string,signal:AbortSignal)=>Promise<T>):Promise<T>{
+  const controller=new AbortController();
+  let timer:ReturnType<typeof setTimeout>|undefined;
+  try{
+    return await Promise.race([
+      (async()=>{
+        const initial=await client.auth.getSession();
+        const session=initial.data.session;
+        if(controller.signal.aborted||initial.error||!session||session.user.id!==userId||!session.access_token)throw Error("Sign in again to read HoopFeed");
+        const token=session.access_token;
+        const value=await read("Bearer "+token,controller.signal);
+        const current=await client.auth.getSession();
+        if(controller.signal.aborted||current.error||current.data.session?.user.id!==userId||current.data.session?.access_token!==token)throw Error("Account changed. Refresh HoopFeed");
+        return value;
+      })(),
+      new Promise<never>((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(Error("HoopFeed did not finish loading"));},12000);}),
+    ]);
+  }finally{clearTimeout(timer);}
+}
 export async function readSharedFeedPost(client: SupabaseClient, userId: string, postId: string, now = new Date()): Promise<FeedPost | null> {
   if (!uuid.test(userId) || !uuid.test(postId)) throw new Error("Invalid shared post");
-  const result = await readablePosts(client, now).eq("id", postId).maybeSingle();
+  return withFeedReadSession(client,userId,async (header,signal) => {
+  const result = await readablePosts(client, now).eq("id", postId).setHeader("Authorization",header).abortSignal(signal).maybeSingle();
   if (result.error) throw new Error("Shared post unavailable");
   const post = result.data as unknown as FeedPost | null;
   if (!post) return null;
   if (!validCursor(post) || !uuid.test(post.author_id) || (post.expires_at && (!Number.isFinite(Date.parse(post.expires_at)) || Date.parse(post.expires_at) <= now.getTime()))) return null;
-  const archive = await client.from("feed_post_archives").select("post_id").eq("user_id", userId).eq("post_id", postId).maybeSingle();
+  const archive = await client.from("feed_post_archives").select("post_id").eq("user_id", userId).eq("post_id", postId).setHeader("Authorization",header).abortSignal(signal).maybeSingle();
   if (archive.error) throw new Error("Saved feed preferences unavailable");
   return archive.data ? null : { ...post, profiles: Array.isArray(post.profiles) ? post.profiles[0] ?? null : post.profiles };
+  });
 }
 export async function readFeedPage(client: SupabaseClient, userId: string, cursor?: FeedCursor, reels = false, now = new Date()) {
   if (!uuid.test(userId) || (cursor && !validCursor(cursor))) throw new Error("Invalid feed request");
-  let query = readablePosts(client, now).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(FEED_PAGE_SIZE + 1);
+  return withFeedReadSession(client,userId,async (header,signal) => {
+  let query = readablePosts(client, now).setHeader("Authorization",header).abortSignal(signal).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(FEED_PAGE_SIZE + 1);
   if (reels) query = query.not("video_url", "is", null);
   if (cursor) query = query.or(`created_at.lt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.lt.${cursor.id})`);
   const result = await query;
-  if (result.error) throw new Error("Feed unavailable");
-  const rows = (result.data ?? []) as unknown as FeedPost[];
-  if (rows.some(row => !validCursor(row) || !uuid.test(row.author_id))) throw new Error("Invalid feed response");
+  if (result.error || !Array.isArray(result.data)) throw new Error("Feed unavailable");
+  const rows = result.data as unknown as FeedPost[];
+  if (rows.length > FEED_PAGE_SIZE + 1 || rows.some(row => !row || !validCursor(row) || !uuid.test(row.author_id)) || new Set(rows.map(row => row.id)).size !== rows.length) throw new Error("Invalid feed response");
   const page = rows.slice(0, FEED_PAGE_SIZE);
-  const archiveResult = page.length ? await client.from("feed_post_archives").select("post_id").eq("user_id", userId).in("post_id", page.map(row => row.id)) : { data: [], error: null };
-  if (archiveResult.error) throw new Error("Saved feed preferences unavailable");
+  const archiveResult = page.length ? await client.from("feed_post_archives").select("post_id").eq("user_id", userId).in("post_id", page.map(row => row.id)).setHeader("Authorization",header).abortSignal(signal) : { data: [], error: null };
+  if (archiveResult.error || !Array.isArray(archiveResult.data) || archiveResult.data.some(row => !uuid.test(row.post_id))) throw new Error("Saved feed preferences unavailable");
   const archived = new Set((archiveResult.data ?? []).map(row => row.post_id));
   const posts = page.filter(row => !archived.has(row.id) && (!row.expires_at || (Number.isFinite(Date.parse(row.expires_at)) && Date.parse(row.expires_at) > now.getTime()))).map(row => ({ ...row, profiles: Array.isArray(row.profiles) ? row.profiles[0] ?? null : row.profiles }));
   return { posts, next: rows.length > FEED_PAGE_SIZE ? { id: page[page.length - 1].id, created_at: page[page.length - 1].created_at } : null };
+  });
 }
 
 /** Search all RLS-visible posts with stable keyset paging and a fixed viewer token. */

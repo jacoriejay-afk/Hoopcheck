@@ -7,6 +7,7 @@ const id = n => `22222222-2222-4222-8222-${String(n).padStart(12, '0')}`;
 const now = new Date('2026-11-18T12:00:00Z');
 const post = n => ({ id: id(n), created_at: `2026-11-17T12:00:${String(59-n).padStart(2,'0')}Z`, author_id: uid, body: 'Fixture', expires_at: null, profiles: [{ display_name: 'Member' }] });
 const client = request => createClient('https://fixture.supabase.co', 'fixture-key', { auth: { persistSession:false,autoRefreshToken:false,detectSessionInUrl:false }, global:{fetch:request} });
+const signedClient=request=>{const db=client(request);db.auth.getSession=async()=>({data:{session:{user:{id:uid},access_token:"fixture-viewer"}},error:null});return db;};
 test('native polls use only moderated canonical fields and require acknowledged publication', async () => {
   let call;const request=async(url,options)=>{call={url,options};return Response.json({allowed:true});};
   await publishFeedPoll('https://api.test','token',' Question? ',[' Home ',' Away '],request);
@@ -21,7 +22,7 @@ test('feed uses approved unexpired rows, deterministic keyset pages and viewer-o
   const calls = [];
   const rows = Array.from({length:21}, (_,i) => post(i));
   rows[1].expires_at = '2026-11-18T11:00:00Z';
-  const db = client(async (input, options) => {
+  const db = signedClient(async (input, options) => {
     const url = new URL(String(input)); calls.push({url,options});
     return Response.json(url.pathname.endsWith('/feed_posts') ? rows : [{post_id:id(0)}]);
   });
@@ -43,15 +44,15 @@ test('feed uses approved unexpired rows, deterministic keyset pages and viewer-o
   assert.ok(calls[0].url.searchParams.getAll('or')[1].includes(`id.lt.${id(19)}`));
 });
 test('invalid cursors and identities fail before querying; unavailable archives fail closed', async () => {
-  let count=0;const db=client(async()=>{count++;return Response.json([]);});
+  let count=0;const db=signedClient(async()=>{count++;return Response.json([]);});
   for(const cursor of [{id:id(1),created_at:'2026-11-18T00:00:00Z),status.eq.hidden'}, {id:'bad',created_at:now.toISOString()}]) await assert.rejects(readFeedPage(db,uid,cursor));
   await assert.rejects(readFeedPage(db,'other'));
   assert.equal(count,0);
-  await assert.rejects(readFeedPage(client(async input=>String(input).includes('archives')?Response.json({message:'denied'},{status:403}):Response.json([post(1)])),uid));
+  await assert.rejects(readFeedPage(signedClient(async input=>String(input).includes('archives')?Response.json({message:'denied'},{status:403}):Response.json([post(1)])),uid));
 });
 test('shared posts and comments preserve exact targets, expiry, own archive and bounded paging',async()=>{
   const calls=[];
-  const db=client(async input=>{const u=new URL(String(input));calls.push(u);return Response.json(u.pathname.endsWith('/feed_posts')?post(1):u.pathname.endsWith('/feed_post_comments')?Array.from({length:51},(_,i)=>({...post(i),parent_id:null})):null);});
+  const db=signedClient(async input=>{const u=new URL(String(input));calls.push(u);return Response.json(u.pathname.endsWith('/feed_posts')?post(1):u.pathname.endsWith('/feed_post_comments')?Array.from({length:51},(_,i)=>({...post(i),parent_id:null})):null);});
   assert.equal((await readSharedFeedPost(db,uid,id(1),now)).id,id(1));
   assert.equal(calls[0].searchParams.get('id'),`eq.${id(1)}`);
   assert.equal(calls[1].searchParams.get('user_id'),`eq.${uid}`);
@@ -60,7 +61,7 @@ test('shared posts and comments preserve exact targets, expiry, own archive and 
   assert.equal(result.comments.length,50);assert.equal(result.more,true);
   assert.equal(calls[2].searchParams.get('post_id'),`eq.${id(1)}`);
   assert.equal(calls[2].searchParams.get('offset'),'50');assert.equal(calls[2].searchParams.get('limit'),'51');
-  const expired=client(async()=>Response.json({...post(1),expires_at:now.toISOString()}));
+  const expired=signedClient(async()=>Response.json({...post(1),expires_at:now.toISOString()}));
   assert.equal(await readSharedFeedPost(expired,uid,id(1),now),null);
 });
 test('posts and replies use existing moderation, strict success and allowlisted published comment',async()=>{
@@ -295,4 +296,19 @@ test("comment reader pins bearer and rejects changed session and invalid pages",
   responseRows=[{...post(1),parent_id:"bad"}];
   await assert.rejects(readFeedComments(db,id(1),0,uid),/Invalid comments/);
   await assert.rejects(readFeedComments(db,id(1),Number.MAX_SAFE_INTEGER,uid),/Invalid comment request/);
+});
+
+test("regular and shared feed reads pin both queries and reject changed sessions",async()=>{
+ let token="first-token",calls=0;
+ const db=signedClient(async(input,options)=>{
+   assert.equal(new Headers(options.headers).get("authorization"),"Bearer first-token");
+   calls++;
+   if(calls===1){token="replacement-token";return Response.json([post(1)]);}
+   return Response.json([]);
+ });
+ db.auth.getSession=async()=>({data:{session:{user:{id:uid},access_token:token}},error:null});
+ await assert.rejects(readFeedPage(db,uid,undefined,false,now),/Account changed/);
+ assert.equal(calls,2);
+ await assert.rejects(readSharedFeedPost(db,id(3),id(1),now),/Sign in again/);
+ assert.equal(calls,2);
 });
