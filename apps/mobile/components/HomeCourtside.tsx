@@ -24,10 +24,10 @@ type HomeData = { scope: string; teams: PublicConnection[] | null; games: Games 
   logos: Record<string, { url: string | null; bg: string | null }>; };
 function ArenaHeading({title,cta,onPress}: {title:string;cta?:string;onPress?:()=>void}) {
   const theme=useEntryTheme();
-  return <View style={{ flexDirection:"row",alignItems:"center",gap:8,minHeight:30 }}>
-    <View style={{width:4,height:24,borderRadius:3,backgroundColor:"#FF7A32"}} />
+  return <View style={{ flexDirection:"row",alignItems:"center",gap:8,minHeight:32 }}>
+    <View style={{width:3,height:19,borderRadius:3,backgroundColor:theme.accent}} />
     <Text accessibilityRole="header" style={{flex:1,minWidth:0,color:theme.foreground,
-      fontFamily:"HoopCheckDisplay",fontSize:24,lineHeight:29,textTransform:"uppercase"}}>{title}</Text>
+      fontFamily:"HoopCheckDisplay",fontSize:21,lineHeight:26}}>{title}</Text>
     {cta&&onPress?<Pressable accessibilityRole="link" onPress={onPress} style={{minHeight:44,
       justifyContent:"center",paddingHorizontal:5}}>
       <Text style={{color:theme.accent,fontSize:12,fontWeight:"700"}}>{cta} →</Text>
@@ -111,15 +111,15 @@ export function HomeCourtside() {
   </View>;
   const tier=account.tier==="premium"?"PREMIUM":account.tier==="pro"?"PRO":"FREE";
   const followTeams=data?.teams??[];
-  return <View style={{gap:16,marginBottom:t.spacing.lg}}>
+  return <View style={{gap:14,marginBottom:t.spacing.lg}}>
     <View style={{backgroundColor:t.entityHero.background,borderRadius:t.radius.hero,overflow:"hidden",borderLeftWidth:4,borderLeftColor:t.button}}>
         <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={{position:"absolute",right:-48,top:-72,width:190,height:190,borderRadius:95,borderWidth:1,borderColor:"rgba(255,255,255,.13)"}} />
-        <View style={{padding:16,gap:12}}>
+        <View style={{padding:14,gap:8}}>
           <Text style={{color:"#FFAB74",fontSize:11,fontWeight:"800",letterSpacing:2}}>YOUR GLOBAL COURT</Text>
           <View style={{flexDirection:"row",justifyContent:"space-between",alignItems:"flex-start",gap:8}}>
             <View style={{flex:1,minWidth:0,gap:3}}>
               <Text accessibilityRole="header" numberOfLines={2} style={{color:t.entityHero.ink,
-                fontFamily:"HoopCheckDisplay",fontSize:28,lineHeight:34}}>
+                fontFamily:"HoopCheckDisplay",fontSize:25,lineHeight:30}}>
                 {account.user.displayName?`Welcome back, ${account.user.displayName}`:"Welcome to HoopCheck"}
               </Text>
               <Text style={{color:t.entityHero.muted,fontSize:14,lineHeight:20}}>Know who you're signing with.</Text>
@@ -134,15 +134,15 @@ export function HomeCourtside() {
             style={{flexDirection:"row",alignItems:"center",minHeight:44,gap:8,
               borderTopWidth:1,borderColor:"rgba(255,255,255,.2)",paddingTop:8}}>
             <Ionicons name="person-circle-outline" color="#FFAD73" size={18} />
-            <Text style={{flex:1,color:t.entityHero.ink,fontSize:13}}>Complete your profile</Text>
-            <Text style={{color:"#FFAB74",fontWeight:"700",fontSize:13}}>Edit profile →</Text>
+            <Text style={{flex:1,color:t.entityHero.ink,fontSize:13}}>Your profile</Text>
+            <Text style={{color:"#FFAB74",fontWeight:"700",fontSize:13}}>Edit →</Text>
           </Pressable>
         </View>
     </View>
     <MyCourtActions key={`${uid}:${role}`} userId={uid!} role={role!} feedEnabled={feedAccess} />
     <ArenaHeading title="My Teams" cta="Find teams" onPress={()=>router.push("/teams")}/>
     {!data?<Skeleton compact rows={1} label="Loading your teams" />:data.teams===null?<Text accessibilityRole="alert"
-      style={{color:t.muted}}>Your teams could not load. Use Refresh courtside to try again.</Text>:followTeams.length===0?
+      style={{color:t.muted}}>Your teams could not load. Use Refresh Home to try again.</Text>:followTeams.length===0?
       <Pressable accessibilityRole="link" onPress={()=>router.push("/teams")} style={{minHeight:55,
         borderRadius:16,backgroundColor:t.surface,borderWidth:1,borderColor:t.border,
         padding:12,justifyContent:"center"}}>
@@ -190,14 +190,14 @@ export function HomeCourtside() {
       </View>
     </View>:null}
     {!data?null:<>
-      <ArenaHeading title="LIVE & UPCOMING" cta="All games" onPress={()=>router.push("/fan-live")}/>
+      <ArenaHeading title="Live & Upcoming" cta="All games" onPress={()=>router.push("/fan-live")}/>
       {!gameAccess?<Text style={{color:t.muted,fontSize:12}}>Game Center requires an eligible membership.</Text>:
         data.games===null?<Text accessibilityRole="alert" style={{color:t.muted}}>Scores could not load.</Text>:
         !previewGames.length?<Text style={{color:t.muted,fontSize:12}}>No live or upcoming games. See Game Center for past results.</Text>:
         previewGames.map((game, index)=><Pressable accessibilityRole="button" key={game.id} style={({pressed})=>({minHeight:44,paddingVertical:8,borderBottomWidth:1,borderColor:t.border,opacity:pressed?.72:1})} onPress={()=>router.push({pathname:"/fan-live",params:{gameId:game.id}})}>
           <Scoreboard game={game} teams={data.games!.teams} nowMs={clockMs} featured={index === 0} active={active}/>
         </Pressable>)}
-      <ArenaHeading title="FROM HOOPFEED" cta="Open" onPress={()=>router.push("/feed")}/>
+      <ArenaHeading title="From HoopFeed" cta="Open" onPress={()=>router.push("/feed")}/>
       {!feedAccess?<Text style={{color:t.muted,fontSize:12}}>Community posts require an eligible membership.</Text>:
         data.posts===null?<Text accessibilityRole="alert" style={{color:t.muted}}>HoopFeed preview could not load.</Text>:
         !data.posts.length?<Pressable accessibilityRole="link" accessibilityLabel="Open HoopFeed to start a discussion"
@@ -212,7 +212,7 @@ export function HomeCourtside() {
           <Text style={{color:t.muted,...t.type.caption}}>{post.profiles?.display_name||"HoopCheck member"} · {new Date(post.created_at).toLocaleDateString()}</Text>
           <Text numberOfLines={3} style={{color:t.foreground,...t.type.body}}>{post.body||(post.video_url?"Watch a community highlight":"View community media")}</Text>
         </Pressable>)}
-      <Button secondary onPress={()=>setRevision(v=>v+1)}>Refresh courtside</Button>
+      <Button secondary onPress={()=>setRevision(v=>v+1)}>Refresh Home</Button>
     </>}
   </View>;
 }
