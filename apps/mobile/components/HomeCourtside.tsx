@@ -78,7 +78,7 @@ export function HomeCourtside() {
           const after = await withHoopChatDeadline(() => supabase.auth.getSession(), 5000);
           if (!active) return null;
           if (controller.signal.aborted) throw Error("Home request timed out");
-          if (after.error || after.data.session?.user.id !== uid || after.data.session.access_token !== token) {
+          if (after.error || !after.data.session || after.data.session.user.id !== uid || after.data.session.access_token !== token) {
             controller.abort();
             throw Error("Home could not be verified");
           }
