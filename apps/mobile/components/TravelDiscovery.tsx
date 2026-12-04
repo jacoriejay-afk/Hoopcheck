@@ -8,6 +8,7 @@ import {NATIVE2_ENABLED} from "../src/lib/native2/contracts";
 import {matchingTravelLabels,travelDirectorySelection,type TravelDirectoryKind} from "../src/native/travelDiscovery";
 import {readTeamFacets,teamDirectoryQuery,TEAM_PAGE_SIZE} from "../src/native/teamDirectory";
 import {readLeagueCountries,leagueDirectoryQuery} from "../src/native/leagueDirectory";
+import {readWithDeadline} from "../src/native/readDeadline";
 
 type Row={id:string;name:string;country:string|null};
 const choices:readonly {key:TravelDirectoryKind;label:string}[]=[
@@ -22,13 +23,13 @@ export function TravelDiscovery({countryCode}:{countryCode:string}){
  function cancel(){if(request.current){request.current.controller.abort();clearTimeout(request.current.timer);request.current=null;}}
  useEffect(()=>()=>{cancel();},[]);
  function begin(){cancel();const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);const current={controller,timer};request.current=current;setBusy(true);setError("");return current;}
- function finish(current:NonNullable<typeof request.current>){clearTimeout(current.timer);if(request.current===current){request.current=null;setBusy(false);}}
+ function finish(current:NonNullable<typeof request.current>){clearTimeout(current.timer);current.controller.abort();if(request.current===current){request.current=null;setBusy(false);}}
  async function choose(next:TravelDirectoryKind){
   if(!NATIVE2_ENABLED.travelMode)return;
   const current=begin();setKind(next);setLabels(null);setLabel("");setRows([]);setOffset(0);setMore(false);setPartial(false);
   const {women,league}=travelDirectorySelection(next);
   try{
-   const result=league?await readLeagueCountries(supabase,current.controller.signal,women):await readTeamFacets(supabase,women,current.controller.signal);
+   const result=await readWithDeadline(()=>league?readLeagueCountries(supabase,current.controller.signal,women):readTeamFacets(supabase,women,current.controller.signal),15000);
    if(request.current!==current)return;
    if(current.controller.signal.aborted)throw Error("Timed out");
    const names=result.countries.map(value=>typeof value==="string"?value:value.country);
@@ -42,7 +43,7 @@ export function TravelDiscovery({countryCode}:{countryCode:string}){
   const {women,league}=travelDirectorySelection(kind);
   try{
    const query=league?leagueDirectoryQuery(supabase,"",start,selected,women):teamDirectoryQuery(supabase,women,"",start,{country:selected,league:""});
-   const result=await query.abortSignal(current.controller.signal);
+   const result=await readWithDeadline(()=>query.abortSignal(current.controller.signal),15000);
    if(request.current!==current)return;
    if(result.error||!Array.isArray(result.data)||current.controller.signal.aborted)throw Error("Directory unavailable");
    const verified:Row[]=result.data.flatMap(row=>typeof row.id==="string"&&typeof row.name==="string"&&row.country===selected?[{id:row.id,name:row.name,country:row.country}]:[]);
