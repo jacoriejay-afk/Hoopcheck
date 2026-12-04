@@ -114,7 +114,7 @@ export default function DashboardScreen() {
                 {label:"Settings",path:"/settings",icon:"settings-outline"},
                 {label:"About HoopCheck",path:"/about",icon:"help-circle-outline"},
               ] as const).map(item=><Pressable key={item.path} accessibilityRole="menuitem"
-                accessibilityLabel={item.label} onPress={()=>{setMenuOpen(false); if(item.label==="HoopChat") router.push({pathname:"/notifications",params:{tab:"chat"}}); else router.push(item.path);}}
+                accessibilityLabel={item.label} onPress={()=>{setMenuOpen(false); router.push(item.path);}}
                 style={({pressed})=>({flexDirection:"row",alignItems:"center",gap:10,minHeight:47,
                   paddingHorizontal:12,borderRadius:12,backgroundColor:pressed?theme.accentSurface:"transparent"})}>
                 <Ionicons name={item.icon} size={19} color={theme.accent}/>
@@ -131,12 +131,12 @@ export default function DashboardScreen() {
             <SectionHeader>HoopGroups</SectionHeader>
             <Pressable accessibilityRole="link" testID="home-hoopgroups" accessibilityLabel="Open HoopGroups communities" onPress={()=>router.push("/hoopgroups")} style={({pressed})=>({minHeight:52,flexDirection:"row",alignItems:"center",gap:10,paddingVertical:8,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border,opacity:pressed?.7:1})}>
               <Ionicons name="people-outline" size={theme.courtside.navigation.iconSize} color={theme.accent}/>
-              <View style={{flex:1}}><Text style={{color:theme.foreground,fontWeight:"700"}}>Independent basketball communities</Text><Text style={{color:theme.muted,fontSize:12}}>{groupsEnabled?"Browse groups and channels":"Group creation and channels are preparing for launch."}</Text></View>
+              <View style={{flex:1}}><Text style={{color:theme.foreground,fontWeight:"700"}}>Your basketball communities</Text><Text style={{color:theme.muted,fontSize:12}}>{groupsEnabled?"Browse groups and channels":"Group creation and channels are preparing for launch."}</Text></View>
               <Ionicons name="chevron-forward" size={17} color={theme.muted}/>
             </Pressable>
           </View>:null}
           <Pressable accessibilityRole="link" accessibilityLabel="Explore basketball directories" onPress={()=>router.push("/search")} style={({pressed})=>({minHeight:52,flexDirection:"row",alignItems:"center",gap:10,paddingVertical:10,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border,opacity:pressed?.7:1})}>
-            <Ionicons name="compass-outline" size={theme.courtside.navigation.iconSize} color={theme.accent}/><View style={{flex:1}}><Text style={{color:theme.foreground,fontWeight:"700"}}>Explore basketball</Text><Text style={{color:theme.muted,fontSize:12}}>Teams, players, leagues and professional network</Text></View><Ionicons name="chevron-forward" size={17} color={theme.muted}/>
+            <Ionicons name="compass-outline" size={theme.courtside.navigation.iconSize} color={theme.accent}/><View style={{flex:1}}><Text style={{color:theme.foreground,fontWeight:"700"}}>Explore basketball</Text><Text style={{color:theme.muted,fontSize:12}}>Teams, players, leagues and more</Text></View><Ionicons name="chevron-forward" size={17} color={theme.muted}/>
           </Pressable>
 
           <Pressable accessibilityRole="button" accessibilityLabel="Account and support" accessibilityState={{expanded:supportExpanded}} onPress={()=>setSupportExpanded(open=>!open)} style={{minHeight:48,flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginTop:8}}><Text style={{color:theme.foreground,fontWeight:"700"}}>Account &amp; support</Text><Ionicons name={supportExpanded?"chevron-up":"chevron-down"} size={18} color={theme.muted}/></Pressable>
@@ -174,7 +174,7 @@ const styles = StyleSheet.create({
   pinnedHeader: { flexShrink: 0, width: "100%", maxWidth: 664, alignSelf: "center", paddingHorizontal: 17, paddingTop: 4, paddingBottom: 4 },
   scrollViewport: { flex: 1 },
   scroll: { flexGrow: 1, padding: 16, paddingTop: 8, paddingBottom: 100 },
-  content: { width: "100%", maxWidth: 640, alignSelf: "center" },
+  content: { width: "100%", maxWidth: 640, alignSelf: "center", gap: 12 },
   title: { fontSize: 32, fontWeight: "900", letterSpacing: -0.7, marginBottom: 16 },
   directories: { gap: 8, marginTop: 6 },
   directory: { minHeight: 70, flexDirection: "row", alignItems: "center", gap: 12, borderWidth: 1, padding: 12 },
