@@ -148,7 +148,7 @@ export default function AccountScreen() {
   return <SafeAreaView edges={["top","left","right","bottom"]} style={{flex:1,backgroundColor:theme.background}}>
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingHorizontal:theme.spacing.lg,paddingTop:theme.spacing.sm,paddingBottom:theme.spacing.xl,gap:theme.spacing.sm,maxWidth:680,width:"100%",alignSelf:"center"}}>
       <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginBottom:1}}>
-        <Text accessibilityRole="header" style={{color:theme.foreground,flex:1,fontSize:30,fontFamily:"HoopCheckDisplay"}}>Your account</Text>
+        <Text accessibilityRole="header" style={{color:theme.foreground,flex:1,fontSize:27,fontWeight:"800",letterSpacing:-.7}}>Your account</Text>
         <View style={{flexDirection:"row",alignItems:"center",gap:4}}>
           <Pressable accessibilityRole="button" accessibilityLabel="Refresh account" onPress={()=>{retry();setAppearanceRevision(value=>value+1);}}
             style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}>
@@ -162,7 +162,7 @@ export default function AccountScreen() {
         </View>
       </View>
       {loading&&!account?<Skeleton profile compact rows={1} label="Checking your HoopCheck account" />:account?<>
-        <View style={{padding:16,gap:12,backgroundColor:theme.surface,borderTopWidth:4,borderTopColor:theme.button,borderRadius:18,borderBottomWidth:1,borderBottomColor:theme.border}}>
+        <View style={{padding:16,gap:12,backgroundColor:theme.surface,borderTopWidth:4,borderTopColor:theme.button,borderRadius:4,borderBottomWidth:1,borderBottomColor:theme.border}}>
           <View style={{gap:13}}>
             <Text style={{color:theme.accent,fontSize:10,fontWeight:"800",letterSpacing:1.8}}>YOUR HOOPCHECK IDENTITY</Text>
             {/* Keep primary actions ahead of asynchronously arriving cover, identity, badge and counts. */}
@@ -185,7 +185,7 @@ export default function AccountScreen() {
             <View style={{flexDirection:"row",alignItems:"center",gap:13}}>
               <ProfileAvatar size={84} name={account.user.displayName || "HoopCheck member"} url={ownIdentity?.avatarUrl ?? null}/>
               <View style={{flex:1,minWidth:0,gap:5}}>
-                <Text numberOfLines={2} style={{color:theme.foreground,fontSize:30,fontFamily:"HoopCheckDisplay"}}>{account.user.displayName || "HoopCheck member"}</Text>
+                <Text numberOfLines={2} style={{color:theme.foreground,fontSize:26,fontWeight:"800",letterSpacing:-.7}}>{account.user.displayName || "HoopCheck member"}</Text>
                 {ownIdentity?.username ? <Text style={{color:theme.muted,fontSize:13}}>@{ownIdentity.username}</Text> : null}
                 <Text style={{color:theme.muted,fontSize:13,textTransform:"capitalize"}}>{role} account</Text>
                 <FoundingMemberBadge key={account.user.id} userId={account.user.id} activeScreen={activeScreen} revision={appearanceRevision}/>
