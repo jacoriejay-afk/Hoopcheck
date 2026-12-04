@@ -1,7 +1,7 @@
 // Device-local search history. Never import unscoped legacy searches into an account.
 type Storage = {getItem(key:string):Promise<string|null>;setItem(key:string,value:string):Promise<void>;removeItem(key:string):Promise<void>;multiRemove(keys:string[]):Promise<void>};
 type Listener=(items:string[])=>void;
-const legacyKeys=["all-directories","teams","womens-teams","leagues","womens-leagues"].map(name=>"hoopcheck:recents:"+name);
+const legacyKeys=["all-directories","teams","womens-teams","leagues","womens-leagues","players","coaches"].map(name=>"hoopcheck:recents:"+name);
 export function normalizeRecentSearches(raw:unknown):string[]{
  if(!Array.isArray(raw))return [];
  const items:string[]=[];

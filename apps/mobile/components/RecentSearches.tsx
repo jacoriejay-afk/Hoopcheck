@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useEntryTheme } from "../src/theme";
 import { useNativeAccount } from "../src/native/useNativeAccount";
@@ -13,7 +13,7 @@ export function useRecentSearches() {
   const [snapshot,setSnapshot]=useState<{owner:string;items:string[]}|null>(null);
   const [failure,setFailure]=useState<{owner:string;message:string}|null>(null);
   const current=useRef(owner);
-  current.current=owner;
+  useLayoutEffect(()=>{current.current=owner;return ()=>{current.current=null;};},[owner]);
   useEffect(()=>{
     if(!owner)return;
     let active=true;

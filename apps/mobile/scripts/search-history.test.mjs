@@ -6,10 +6,10 @@ function fixture(){
  return {data,storage,history:createSearchHistory(storage)};
 }
 test('history is account scoped; legacy unscoped searches are erased, never copied',async()=>{
- const {data,history}=fixture();data.set('hoopcheck:recents:all-directories','["private legacy"]');
+ const {data,history}=fixture();for(const name of ['all-directories','teams','womens-teams','leagues','womens-leagues','players','coaches'])data.set('hoopcheck:recents:'+name,'["private legacy"]');
  await history.remember('a','Paris');await history.remember('b','Baku');
  assert.deepEqual(await history.load('a'),['Paris']);assert.deepEqual(await history.load('b'),['Baku']);
- assert.equal(data.has('hoopcheck:recents:all-directories'),false);
+ for(const name of ['all-directories','teams','womens-teams','leagues','womens-leagues','players','coaches'])assert.equal(data.has('hoopcheck:recents:'+name),false);
 });
 test('individual and clear-all deletion persist, and notify all subscribed directories',async()=>{
  const {data,history,storage}=fixture();let observed=[];
