@@ -66,7 +66,10 @@ try {
           assert.equal(request.user_id, id);
           assert.equal(request.evidence_url, "https://example.test/roster");
           submitted++;
-          return reply(null, 201);
+          // Keep the first write in flight while duplicate form events arrive.
+          await new Promise(resolve=>setTimeout(resolve,250));
+          // Simulate an ambiguous response after the write actually committed.
+          return reply({message:"Fixture response lost after commit"},503);
         }
         assert.equal(url.searchParams.get("user_id"), "eq." + id);
         return reply({ status: submitted ? "pending" : null });
@@ -86,8 +89,16 @@ try {
     await page.getByRole("button", { name: "Retry verification" }).click();
     await page.getByRole("status").filter({ hasText: "Your last saved status is shown" }).waitFor();
     await page.getByRole("textbox", { name: /Proof \/ public basketball link/ }).fill("https://example.test/roster");
-    await page.getByRole("button", { name: "Request Verification" }).click();
+    await page.getByRole("button", { name: "Request Verification" }).evaluate(button=>{
+      const form=button.closest("form");
+      assertForm(form);
+      function assertForm(value){if(!value)throw Error("Missing verification form");}
+      // Dispatch twice synchronously, before React can disable the control.
+      form.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));
+      form.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));
+    });
     await page.getByRole("heading", { name: "Request under review" }).waitFor();
+    await page.getByRole("status").filter({hasText:"Your saved verification request has been confirmed."}).waitFor();
     assert.equal(submitted, 1);
     await page.reload();
     await page.getByRole("heading", { name: "Request under review" }).waitFor();

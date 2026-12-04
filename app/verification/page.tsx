@@ -2,7 +2,7 @@
 import { getEffectiveMembership } from "../../lib/billing/client-membership";
 
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import HoopLoading from "../../components/HoopLoading";
 import { VerifiedBadge } from "../../components/HoopCheckUI";
@@ -29,6 +29,9 @@ export default function VerificationPage() {
   const [message,setMessage]=useState("");
   const [loading,setLoading]=useState(true);
   const [submitting,setSubmitting]=useState(false);
+  // React state is not a synchronous mutual-exclusion guard.
+  const submitLock=useRef(false);
+  const identityLock=useRef(false);
 
   const [loadError,setLoadError]=useState("");
   const [loadedOwner,setLoadedOwner]=useState<string|null>(null);
@@ -45,7 +48,7 @@ export default function VerificationPage() {
         const {data:{user},error:userError}=await supabase.auth.getUser(initialSession.access_token);
         if(!active)return;
         if(userError||!user||user.id!==initialSession.user.id)throw Error("Unable to confirm your account.");
-        const {data:profile,error:profileError}=await supabase.from("profiles").select("account_type,basketball_type,identity_verification_status,coach_verified,player_verified").eq("id",user.id).maybeSingle();
+        const {data:profile,error:profileError}=await supabase.from("profiles").select("account_type,basketball_type,identity_verification_status,coach_verified,player_verified").eq("id",user.id).setHeader("Authorization","Bearer "+initialSession.access_token).abortSignal(controller.signal).maybeSingle();
         if(!active)return;
         if(profileError||!profile)throw Error("Unable to load your verification profile.");
         if(!["player","coach"].includes(profile.account_type || "")){window.location.href="/account";return;}
@@ -55,20 +58,25 @@ export default function VerificationPage() {
         const token=session.access_token;
         let nextIdentity=profile.identity_verification_status || "not_started";
         let identityWarning="";
-        const identityDeadline=setTimeout(()=>controller.abort(),15000);
+        // A provider timeout should not cancel the independent saved-status read.
+        const identityController=new AbortController();
+        const cancelIdentity=()=>identityController.abort();
+        controller.signal.addEventListener("abort",cancelIdentity,{once:true});
+        if(controller.signal.aborted)cancelIdentity();
+        const identityDeadline=setTimeout(cancelIdentity,15000);
         try{
-          const identityRes=await fetch("/api/verification/identity",{headers:{Authorization:"Bearer "+token},cache:"no-store",signal:controller.signal});
+          const identityRes=await fetch("/api/verification/identity",{headers:{Authorization:"Bearer "+token},cache:"no-store",signal:identityController.signal,redirect:"error"});
           const identityBody=await identityRes.json().catch(()=>({}));
           if(identityRes.ok&&["not_started","requires_input","processing","verified","canceled"].includes(identityBody.status))nextIdentity=identityBody.status;
           else identityWarning="Identity status could not be refreshed. Your last saved status is shown.";
         }catch{
           identityWarning="Identity status could not be refreshed. Your last saved status is shown.";
-        }finally{clearTimeout(identityDeadline);}
+        }finally{clearTimeout(identityDeadline);controller.signal.removeEventListener("abort",cancelIdentity);}
         if(!active)return;
         let professionalStatus:string|null=null;
         let eligible=false;
         if(profile.account_type==="player"){
-          const {data,error}=await supabase.from("player_verification_requests").select("status").eq("user_id",user.id).order("created_at",{ascending:false}).limit(1).maybeSingle();
+          const {data,error}=await supabase.from("player_verification_requests").select("status").eq("user_id",user.id).order("created_at",{ascending:false}).limit(1).setHeader("Authorization","Bearer "+token).abortSignal(controller.signal).maybeSingle();
           if(error)throw Error("Unable to load your professional verification request.");
           professionalStatus=data?.status ?? null;
         }else{
@@ -97,6 +105,8 @@ export default function VerificationPage() {
   },[]);
 
   async function startIdentityVerification(){
+    if(identityLock.current||submitLock.current)return;
+    identityLock.current=true;
     setIdentityLoading(true); setMessage("");
     try{
       const {data:{session}}=await supabase.auth.getSession();
@@ -112,42 +122,62 @@ export default function VerificationPage() {
       else setMessage("Identity verification session created. Please try again if the verification window did not open.");
     }catch{
       setMessage("Unable to open secure identity verification. Check your connection and try again.");
-    }finally{setIdentityLoading(false);}
+    }finally{identityLock.current=false;setIdentityLoading(false);}
   }
 
   async function submit(e:React.FormEvent){
-    e.preventDefault(); setMessage(""); setSubmitting(true);
+    e.preventDefault();
+    if(submitLock.current||identityLock.current||status==="pending"||status==="approved")return;
+    submitLock.current=true;setMessage("");setSubmitting(true);
+    let writeAttempted=false;
     try{
-    const {data:{user}}=await supabase.auth.getUser();
-    if(!user){window.location.href="/login?returnTo=%2Fverification";return;}
-    if(user.id!==loadedOwner){setMessage("Account changed. Reload verification.");return;}
     const {data:{session},error:sessionError}=await supabase.auth.getSession();
-    if(sessionError||session?.user.id!==loadedOwner||!session.access_token){setMessage("Account changed. Reload verification.");return;}
+    if(!session&&!sessionError){window.location.href="/login?returnTo=%2Fverification";return;}
+    if(sessionError||session?.user.id!==loadedOwner||!session?.access_token){setMessage("Account changed. Reload verification.");return;}
     const token=session.access_token;
+    const {data:{user},error:userError}=await supabase.auth.getUser(token);
+    if(userError||!user||user.id!==loadedOwner){setMessage("Account changed. Reload verification.");return;}
+    const sameSession=async()=>{
+      const current=await supabase.auth.getSession();
+      return !current.error&&current.data.session?.user.id===user.id&&current.data.session.access_token===token;
+    };
+    const readStatus=()=>supabase.from("player_verification_requests").select("status").eq("user_id",user.id).order("created_at",{ascending:false}).limit(1).setHeader("Authorization","Bearer "+token).maybeSingle();
+    const prior=await readStatus();
+    if(prior.error||!await sameSession()){setLoadError("Unable to confirm your saved verification status. Reload before submitting.");return;}
+    if(prior.data?.status==="pending"||prior.data?.status==="approved"){setStatus(prior.data.status);return;}
     if(accountType!=="player"){setMessage("Coach identity verification is handled through the secure ID + live selfie check above.");setSubmitting(false);return;} if (!teamId && !womensTeamId && !evidenceUrl.trim() && !documentFile) { setMessage("Select your current team or provide proof of professional basketball (a public link or document)."); setSubmitting(false); return; }
     let documentPath: string | null = null;
     if (documentFile) {
       if (documentFile.size > 10 * 1024 * 1024) { setMessage("Document must be 10 MB or smaller."); setSubmitting(false); return; }
       const inspected = await inspectEvidenceFile(documentFile).catch(() => null);
       if (!inspected) { setMessage("Upload a valid PDF, JPG, PNG, or WebP document."); setSubmitting(false); return; }
+      if(!await sameSession()){setLoadError("Account changed. Reload verification before submitting.");return;}
       documentPath = `${user.id}/${crypto.randomUUID()}.${inspected.extension}`;
       const { error: uploadError } = await supabase.storage.from("player-verification-documents").upload(documentPath, documentFile, { upsert: false, contentType: inspected.mime });
       if (uploadError) { setMessage("We could not securely upload that document. Please try again."); setSubmitting(false); return; }
     }
     const {data:{session:beforeSubmit},error:beforeError}=await supabase.auth.getSession();
     if(beforeError||beforeSubmit?.user.id!==loadedOwner||beforeSubmit.access_token!==token){setMessage("Account changed. Reload verification before submitting.");return;}
+    writeAttempted=true;
     const {error}=await supabase.from("player_verification_requests").insert({
       user_id:user.id,team_id:basketballType==="mens" ? (teamId||null) : null,womens_team_id:basketballType==="womens" ? (womensTeamId||null) : null,current_team:team.trim().slice(0,120)||null,
       current_country:country.trim().slice(0,80)||null,
       league:league.trim().slice(0,120)||null,note:note.trim().slice(0,1000)||null,evidence_url:evidenceUrl.trim().slice(0,500)||null,
       document_type: documentFile ? documentType : null, document_path: documentPath, document_uploaded_at: documentPath ? new Date().toISOString() : null
     }).setHeader("Authorization","Bearer "+token);
-    const {data:{session:afterSubmit},error:afterError}=await supabase.auth.getSession();
-    if(afterError||afterSubmit?.user.id!==loadedOwner||afterSubmit.access_token!==token){setMessage("Account changed. Reload verification before retrying.");return;}
-    if(error) setMessage(error.code==="23505"?"You already have a pending verification request.":"Unable to submit your request. Please try again.");
-    else {setStatus("pending");setMessage("Verification request submitted. Our team will review your document and player information manually.");}
-    }catch{setMessage("Unable to confirm your submission. Reload verification before retrying.");}
-    finally{setSubmitting(false);}
+    if(!await sameSession()){setLoadError("Account changed. Reload verification before retrying.");return;}
+    // An insert may have committed despite a lost response. Never perform a
+    // second blind insert or display an optimistic pending state.
+    const saved=await readStatus();
+    if(saved.error||!await sameSession()){setLoadError("Unable to confirm your submission. Reload verification before retrying.");return;}
+    if(saved.data?.status==="pending"||saved.data?.status==="approved"){
+      setStatus(saved.data.status);
+      setMessage("Your saved verification request has been confirmed.");
+    }else{
+      setLoadError(error?"Unable to confirm your submission. Reload verification before retrying.":"The saved request could not be confirmed. Reload verification before retrying.");
+    }
+    }catch{if(writeAttempted)setLoadError("Unable to confirm your submission. Reload verification before retrying.");else setMessage("Unable to prepare your submission. Check your connection and try again.");}
+    finally{submitLock.current=false;setSubmitting(false);}
   }
 
   if(loading)return <main className="page-shell"><div className="page-container"><HoopLoading label="Loading verification center..." /></div></main>;
