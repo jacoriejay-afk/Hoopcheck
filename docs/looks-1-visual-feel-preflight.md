@@ -1,6 +1,6 @@
 # LOOKS-1 — Visual and feel polish: preflight (HOLD)
 
-Base: main at ab3a6d80310d790269118952c603da912f1e448e. PR #1298 is merged; this job builds on that work. This draft contains audit documentation only, not accepted screen changes.
+Base: main at ab3a6d80310d790269118952c603da912f1e448e. PR #1298 is merged; this job builds on that work. This document records the original audit and subsequent source-only candidate changes. No screen has passed the mandatory simulator evidence gate.
 
 ## Requested design contract
 
@@ -29,4 +29,13 @@ Dark-only visual review, black #0A0A0A, off-white #F7F7F5, orange #FF5A1F, women
 - Verify reduced-motion, reduced-transparency and haptics preferences; disabled/busy/error and long text/large numeric counts. Use existing motion and haptics dependencies. Record actual motion duration and responsiveness separately from screenshots, including scrolling and press feedback; screenshots alone do not prove performance.
 - Apply changes in priority order: tokens, glass, typography, then motion. No new design language or dependency. Keep a single PR against main; no merge or production activation.
 
-Status: BLOCKED before presentation edits. Zero accepted screens. No simulator, build, deployment, production or database changes initiated.
+Initial preflight status: blocked before presentation edits. The owner subsequently requested source repairs on this draft, documented below.
+
+
+## Source candidate status — 2026-12-04
+
+- Shared tokens, compact glass navigation, typography, sheet and control geometry, fast detail transitions and shorter reveal/stagger targets are implemented in the draft.
+- Mounted HoopFeed Check and Save controls have immediate visual press feedback and preference-controlled light haptics, with existing pending/authorization and mutation handlers preserved. Source regression fixtures cover disabled state and Reduce Motion. No separate native follow/unfollow or Like action was found in the audited native source; do not invent an action or change data contracts for this job.
+- Standard dark surfaces now reuse the existing web neutral surface palette, with the approved black, off-white and orange. Existing persisted theme choices and midnight behavior remain intact. Calculated WCAG contrast for orange on #0A0A0A is 6.35:1, #171717 5.75:1, #242424 4.98:1, and #321D14 5.10:1. These calculations do not establish contrast over dynamic glass, imagery or all screens.
+- Configured 240 ms detail transition and 90 ms press-feedback targets are not measured performance results. OS-specific timing and physical-device smoothness remain unverified.
+- Matched native simulator before/after captures remain absent. The latest simulator list returned no active sessions. All affected routes remain visually unaccepted. No paid resources, production changes, migrations, merges or screenshot fabrication. Keep this PR draft until the screenshot requirement and exact-head tests are satisfied.
