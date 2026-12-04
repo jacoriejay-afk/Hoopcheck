@@ -18,7 +18,7 @@ const colors = {
   violet: { dark: "#CEB0FF", light: "#7146B6" },
 };
 
-const actionIcons: Record<CourtActionId, ArenaIconName> = { teams:"teams", live:"live", clubgroups:"groups", chat:"chat", feed:"feed", players:"account", leagues:"leagues", hoopgroups:"groups" };
+const actionIcons: Record<CourtActionId, ArenaIconName> = { teams:"teams", live:"live", clubgroups:"groups", chat:"chat", feed:"feed", players:"account", leagues:"leagues", hoopgroups:"groups", verification:"verification", "pre-sign":"pre-sign" };
 
 /**
  * On-device personalization only. Preferences are stored under the verified

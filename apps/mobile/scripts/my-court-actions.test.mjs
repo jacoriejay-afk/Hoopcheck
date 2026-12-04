@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
   courtChoices, defaultCourtActions, normalizeCourtActions, toggleCourtAction,
@@ -50,4 +51,14 @@ test("recovered basketball shortcuts retain verified role and feature boundaries
   assert.deepEqual(normalizeCourtActions(["verification", "pre-sign", "teams"], "fan", eligible), ["teams"]);
   assert.deepEqual(normalizeCourtActions(["verification", "pre-sign", "teams"], "coach", eligible), ["verification", "teams"]);
   assert.deepEqual(normalizeCourtActions(["verification", "pre-sign", "teams"], "player", eligible), ["verification", "pre-sign", "teams"]);
+});
+
+test("every allowlisted My Court shortcut has a real custom Arena glyph",()=>{
+ const component=readFileSync(new URL("../components/MyCourtActions.tsx",import.meta.url),"utf8");
+ const iconSource=readFileSync(new URL("../components/ArenaIcon.tsx",import.meta.url),"utf8");
+ const mapping=component.match(/const actionIcons:[^=]+= \{([^}]+)\}/)?.[1];assert.ok(mapping);
+ const pairs=Object.fromEntries([...mapping.matchAll(/(?:"([^"]+)"|([\w-]+))\s*:\s*"([^"]+)"/g)].map(m=>[m[1]||m[2],m[3]]));
+ const ids=new Set(["player","fan","coach","scout","manager"].flatMap(role=>courtChoices(role,eligible).map(action=>action.id)));
+ assert.deepEqual(new Set(Object.keys(pairs)),ids);
+ for(const glyph of Object.values(pairs))assert.ok(iconSource.includes('    '+glyph+':')||iconSource.includes('    "'+glyph+'":'),"Missing custom glyph "+glyph);
 });
