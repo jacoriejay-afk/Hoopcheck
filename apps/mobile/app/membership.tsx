@@ -2,7 +2,7 @@ import { MembershipExitFeedback } from "../components/MembershipExitFeedback";
 import { MembershipPreview } from "../components/MembershipPreview";
 import { Reveal } from "../components/Motion";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AppState, Platform, ScrollView, Text, View } from "react-native";
+import { AppState, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button, GlassCard } from "../src/primitives";
@@ -26,6 +26,7 @@ export default function MembershipScreen() {
   const theme = useEntryTheme(), store = useStoreKit(), { account, retry } = useNativeAccount();
   const [products, setProducts] = useState<StoreProduct[]>([]), [membership, setMembership] = useState<EffectiveMembership | null>(null);
   const [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [message, setMessage] = useState(""), [error, setError] = useState("");
+  const [billingMonths,setBillingMonths]=useState<1|6|12>(1);
   const [prepared, setPrepared] = useState<PreparedPurchase | null>(null);
   const [playRows, setPlayRows] = useState<PlayCatalogRow[]>([]), [playNotice, setPlayNotice] = useState("");
   const playGeneration = useRef(0), playBusy = useRef(false);
@@ -125,10 +126,10 @@ export default function MembershipScreen() {
   }
   const text = { color: theme.foreground }, muted = { color: theme.muted };
   return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.background }}>
-    <ScrollView contentContainerStyle={{ padding: 24, gap: 18, paddingBottom: 110 }}>
-      <View style={{backgroundColor:theme.entityHero.background,borderRadius:18,borderBottomWidth:4,borderBottomColor:theme.button,padding:20,gap:8}}><Text style={{color:"#FFAB74",fontSize:11,fontWeight:"800",letterSpacing:2}}>HOOPCHECK MEMBERSHIP</Text><Text accessibilityRole="header" style={{...theme.type.display,color:theme.entityHero.ink}}>PLAY WITH CONFIDENCE.</Text><Text style={{color:theme.entityHero.muted,fontSize:14,lineHeight:21}}>Compare plans and manage your membership.</Text></View>
-      <Reveal><GlassCard style={{gap:8}}><Text style={{ ...text, fontSize: 24, fontWeight: "800" }}>{account?.tier === "premium" ? "Premium" : account?.tier === "pro" ? "Pro" : "Membership status"}</Text>
-        <Text style={muted}>{membership ? `${membership.provider === "apple" ? "Apple" : membership.provider === "stripe" ? "Stripe" : "HoopCheck"} · ${membership.status.replaceAll("_", " ")}` : account?.hasPaidMembership ? "Active access verified by HoopCheck" : "Refresh to verify current membership"}</Text>
+    <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 110 }}>
+      <View style={{backgroundColor:theme.entityHero.background,borderRadius:18,borderBottomWidth:4,borderBottomColor:theme.button,padding:20,gap:8}}><Text style={{color:"#FFAB74",fontSize:11,fontWeight:"800",letterSpacing:2}}>HOOPCHECK MEMBERSHIP</Text><Text accessibilityRole="header" style={{...theme.type.display,color:theme.entityHero.ink}}>Your membership</Text><Text style={{color:theme.entityHero.muted,fontSize:14,lineHeight:21}}>Compare plans and manage your membership.</Text></View>
+      <Reveal><GlassCard style={{gap:8}}><Text style={{ ...text, fontSize: 24, fontWeight: "800" }}>{account?.tier === "premium" ? "Premium" : account?.tier === "pro" ? "Pro" : account?.tier === "free" ? "Free" : "Membership status"}</Text>
+        <Text style={muted}>{membership ? `${membership.provider === "apple" ? "Apple" : membership.provider === "stripe" ? "Stripe" : "HoopCheck"} · ${membership.status.replaceAll("_", " ")}` : account?.hasPaidMembership ? "Active access verified by HoopCheck" : account?.tier === "free" && !loading && !error && membership ? "Free membership" : "Refresh to verify current membership"}</Text>
         {membership?.current_period_end ? <Text style={muted}>{membership.cancel_at_period_end ? "Access ends" : "Current period ends"} {new Date(membership.current_period_end).toLocaleDateString()}</Text> : null}
       </GlassCard></Reveal>
       <MembershipPreview />
@@ -147,7 +148,14 @@ export default function MembershipScreen() {
         {playEnabled&&playWorking?<Text accessibilityRole="progressbar" style={muted}>Verifying Google Play test purchase…</Text>:null}
       </GlassCard> : null}
       {account?.user.accountType === "fan" ? <Text style={muted}>No paid fan products are offered. Existing membership access and purchase restoration are preserved.</Text> : null}
-      {!android && !prepared && account?.user.accountType !== "fan" ? products.map(product => <GlassCard key={product.id} style={{ gap: 12, borderLeftWidth: 3, borderLeftColor: appleProduct(product.id)?.plan === "premium" ? theme.button : theme.border }}>
+      {!android && !prepared && account?.user.accountType !== "fan" && products.length>0 ? <View style={{gap:8}}>
+        <Text accessibilityRole="header" style={{...theme.type.section,color:theme.foreground}}>Choose a billing period</Text>
+        <View accessibilityRole="radiogroup" accessibilityLabel="Billing period" style={{flexDirection:"row",gap:6}}>
+          {([1,6,12] as const).map(months=><Pressable key={months} accessibilityRole="radio" accessibilityLabel={periods[months]} accessibilityState={{checked:billingMonths===months}} disabled={busy||loading} onPress={()=>setBillingMonths(months)} style={{flex:1,minHeight:44,borderRadius:12,alignItems:"center",justifyContent:"center",backgroundColor:billingMonths===months?theme.accentSurface:theme.surface,borderWidth:1,borderColor:billingMonths===months?theme.accent:theme.border}}><Text style={{color:theme.foreground,fontWeight:"700"}}>{months===1?"Monthly":months===6?"6 months":"Annual"}</Text></Pressable>)}
+        </View>
+        {!products.some(product=>product.months===billingMonths)?<Text style={muted}>No verified store prices for this period. Choose another period or refresh membership.</Text>:null}
+      </View>:null}
+      {!android && !prepared && account?.user.accountType !== "fan" ? products.filter(product=>product.months===billingMonths).map(product => <GlassCard key={product.id} style={{ gap: 12, borderLeftWidth: 3, borderLeftColor: appleProduct(product.id)?.plan === "premium" ? theme.button : theme.border }}>
         <Text accessibilityRole="header" style={{ ...text, fontSize: 21, fontWeight: "800" }}>{appleProduct(product.id)?.plan === "premium" ? "Premium" : "Pro"} · {periods[product.months]}</Text>
         <Text style={{ ...text, fontSize: 32, fontWeight: "800", fontVariant:["tabular-nums"] }}>{product.displayPrice} / {periods[product.months]}</Text>
         <Text style={muted}>{appleProduct(product.id)?.plan === "premium" ? "Premium membership includes Pro benefits and eligible Premium tools for your account." : "Access HoopFeed, full reviews and eligible member tools for your account."} Existing role, verification and moderation rules apply.</Text>
