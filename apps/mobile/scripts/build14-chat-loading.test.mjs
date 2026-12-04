@@ -63,7 +63,7 @@ test("HoopGroups uses a compact community directory while preserving owner setti
 
 test("HoopGroups resets local state across account changes and scopes private channel content", () => {
   const groups = read("../components/HoopGroupsChannels.tsx");
-  assert.match(groups, /<ScopedHoopGroups key=\{JSON\.stringify\(\[userId,privateAccessEnabled&&\(offline\|\|!verifiedId\)\]\)\}/);
+  assert.match(groups, /<ScopedHoopGroups key=\{JSON\.stringify\(\[userId,privateAccessEnabled&&\(offline\|\|!verifiedId\),inviteSlug,discussionHint,invitationHint\]\)\}/);
   assert.match(groups, /const posts=!offline&&member&&channel&&postSnapshot\?\.channelId===channel\.id\?postSnapshot\.posts:\[\]/);
   assert.match(groups, /const draft=member&&channel&&draftState\?\.channelId===channel\.id\?draftState\.value:""/);
   assert.match(groups, /if\(!alive\|\|controller\.signal\.aborted\)return;/);assert.match(groups, /if\(readError\|\|controller\.signal\.aborted\)throw Error/);
