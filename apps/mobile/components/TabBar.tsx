@@ -72,18 +72,18 @@ export const TabBar = memo(function TabBar() {
   return <View testID="native-tab-bar" onLayout={event => setWidth(event.nativeEvent.layout.width)} style={{
       ...(floating ? { position: "absolute" as const, left: 0, right: 0, bottom: 0, zIndex: 40 } : {}),
       marginHorizontal: 16 + Math.max(insets.left, insets.right),
-      marginBottom: Math.max(9, insets.bottom), borderRadius: 27,
+      marginBottom: Math.max(9, insets.bottom), borderRadius: 22,
       borderCurve: "continuous", overflow: "hidden",
       backgroundColor: nativeGlass ? "transparent" : translucent ? theme.glassFill : theme.surface,
       borderWidth: nativeGlass ? 0 : StyleSheet.hairlineWidth, borderColor: theme.dark ? "rgba(255,255,255,.18)" : "rgba(30,42,70,.14)",
       shadowColor: "#000", shadowOffset: { width: 0, height: 7 },
       shadowOpacity: nativeGlass ? 0 : theme.dark ? .20 : .09, shadowRadius: 10, elevation: 8,
     }}>
-    {nativeGlass ? <GlassView pointerEvents="none" accessible={false} glassEffectStyle="regular" style={[StyleSheet.absoluteFill, { borderRadius: 27 }]} /> :
+    {nativeGlass ? <GlassView pointerEvents="none" accessible={false} glassEffectStyle="regular" style={[StyleSheet.absoluteFill, { borderRadius: 22 }]} /> :
       translucent ? <BlurView pointerEvents="none" accessible={false} intensity={55}
         tint={theme.dark ? "dark" : "light"} style={StyleSheet.absoluteFill} /> : null}
     {index >= 0 && activeWidth > 0 ? <View pointerEvents="none" style={{
-      position: "absolute", left: index * activeWidth + activeWidth * .30, top: 0, height: 3,
+      position: "absolute", left: index * activeWidth + activeWidth * .30, top: 0, height: 2,
       width: activeWidth * .40, borderRadius: 2,
       backgroundColor: theme.accent,
     }} /> : null}
@@ -99,8 +99,8 @@ export const TabBar = memo(function TabBar() {
             paddingVertical: 3, alignItems: "center", justifyContent: "center",
             gap: 3, opacity: pressed ? .82 : 1,
           })}>
-            <View style={{width:46,height:27,borderRadius:9,backgroundColor:selected?theme.accentSurface:"transparent",alignItems:"center",justifyContent:"center"}}><Ionicons name={selected ? tab.active : tab.icon} size={theme.courtside.navigation.iconSize}
-              color={selected ? theme.accent : theme.muted} /></View>
+            <View style={{width:42,maxWidth:"90%",height:29,borderRadius:10,backgroundColor:selected? "#FF5A1F":"transparent",alignItems:"center",justifyContent:"center"}}><Ionicons name={selected ? tab.active : tab.icon} size={theme.courtside.navigation.iconSize}
+              color={selected ? "#171717" : theme.muted} /></View>
             <Text numberOfLines={1} style={{
               fontFamily: theme.type.ui.fontFamily, fontSize: 11,
               letterSpacing: .1, fontWeight: selected ? "700" : "500",
