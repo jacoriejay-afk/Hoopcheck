@@ -4,6 +4,7 @@ import { calculateTrustScoreForModel, selectTrustScoreModel, trustScoreHistoryEn
 import { recordMonthlyTrustScoreSnapshot } from "../../../lib/server/trust-score-monthly-snapshot";
 import { recordLegacyTrustScoreSnapshot } from "../../../lib/server/trust-score-legacy-snapshot";
 import { readTrustAlertRecipients } from "../../../lib/server/trust-alert-recipients";
+import { atomicTrustHistoryEnabled, recordAtomicTrustHistory } from "../../../lib/server/trust-history-atomic";
 import { resolveTrustReviewVerification, readCompleteTrustReviews } from "../../../lib/server/review-trust-verification";
 import { getHoopCheckEntitlements } from "../../../lib/membership-tier";
 import { readTrustViewer } from "../../../lib/server/trust-score-viewer";
@@ -101,6 +102,10 @@ export async function GET(request: Request) {
       if (trustScoreHistoryEnabled(process.env.HOOPCHECK_TRUST_SCORE_HISTORY_ACCEPTED) && singularId && calculated.score !== null && (model === "v2-utc-month" || entityType !== "womens-team")) {
         if (!await stillAuthorized()) return denied();
         try {
+          if (atomicTrustHistoryEnabled(process.env.HOOPCHECK_TRUST_SCORE_ATOMIC_ACCEPTED)) {
+            await recordAtomicTrustHistory(db, model, entityType, id, calculated.score, now);
+            continue;
+          }
           let previousScore: number | null = null;
           if (model === "v2-utc-month") {
             previousScore = await recordMonthlyTrustScoreSnapshot(db, entityType, id, calculated.score, now);

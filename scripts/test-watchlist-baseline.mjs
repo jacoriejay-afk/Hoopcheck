@@ -55,3 +55,21 @@ test("advanced controls are exact-opt-in, schema-scoped and independent of basic
  assert.ok(s.includes('advancedSupported=false;r=await read(trustFields)'));
  assert.ok(s.includes("parseRow(r.data,trustSupported,advancedSupported)"));
 });
+
+test("atomic Trust Score mode uses one service RPC without a legacy fallback",async()=>{
+ const {atomicTrustHistoryEnabled,recordAtomicTrustHistory}=await load("lib/server/trust-history-atomic.ts");
+ for(const flag of [undefined,null,false,true,"false","TRUE","1"," true "])assert.equal(atomicTrustHistoryEnabled(flag),false);
+ assert.equal(atomicTrustHistoryEnabled("true"),true);
+ const id="11111111-1111-4111-8111-111111111111",now=new Date("2026-12-04T23:59:00Z");
+ let calls=0;
+ const db={rpc(name,args){calls++;assert.equal(name,"record_trust_history_atomic");assert.deepEqual(args,{p_model:"v1",p_target_type:"team",p_target_id:id,p_score:72,p_day:"2026-12-04"});return Promise.resolve({data:true,error:null});}};
+ await recordAtomicTrustHistory(db,"v1","team",id,72,now);assert.equal(calls,1);
+ for(const [model,kind,score,date] of [["v1","womens-team",72,now],["bad","team",72,now],["v1","team",101,now],["v1","team",72,new Date("bad")]])await assert.rejects(recordAtomicTrustHistory(db,model,kind,id,score,date));
+ assert.equal(calls,1);
+ for(const result of [{data:null,error:{code:"42501"}},{data:false,error:null},{data:1,error:null}])await assert.rejects(recordAtomicTrustHistory({rpc:async()=>result},"v1","team",id,72,now));
+ for(const path of ["app/api/trust-score/route.ts","app/api/admin/reviews/[reviewId]/route.ts"]){
+  const source=read(path);
+  assert.ok(source.includes("atomicTrustHistoryEnabled(process.env.HOOPCHECK_TRUST_SCORE_ATOMIC_ACCEPTED)"));
+  assert.ok(source.indexOf("await recordAtomicTrustHistory(db")>source.indexOf("trustScoreHistoryEnabled(process.env.HOOPCHECK_TRUST_SCORE_HISTORY_ACCEPTED)"));
+ }
+});

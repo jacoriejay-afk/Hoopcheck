@@ -4,6 +4,7 @@ import { calculateTrustScoreForModel, selectTrustScoreModel, trustScoreHistoryEn
 import { recordMonthlyTrustScoreSnapshot } from "../../../../../lib/server/trust-score-monthly-snapshot";
 import { recordLegacyTrustScoreSnapshot } from "../../../../../lib/server/trust-score-legacy-snapshot";
 import { readTrustAlertRecipients } from "../../../../../lib/server/trust-alert-recipients";
+import { atomicTrustHistoryEnabled, recordAtomicTrustHistory } from "../../../../../lib/server/trust-history-atomic";
 import { resolveTrustReviewVerification, readCompleteTrustReviews } from "../../../../../lib/server/review-trust-verification";
 import { authorizeModeratorRequest } from "../../../../../lib/server/review-moderation";
 
@@ -44,6 +45,10 @@ async function notifyTrustScoreMovement(teamId: string) {
     now,
   }, model);
   if (result.score === null) return;
+  if (atomicTrustHistoryEnabled(process.env.HOOPCHECK_TRUST_SCORE_ATOMIC_ACCEPTED)) {
+    await recordAtomicTrustHistory(db, model, "team", teamId, result.score, now);
+    return;
+  }
 
   let previousScore: number | null = null;
   if (model === "v2-utc-month") {
