@@ -139,8 +139,11 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
     const session=await readWithDeadline(()=>supabase.auth.getSession());
     if(session.error||session.data.session?.user.id!==userId)throw Error("Sign in again.");
     const token=session.data.session.access_token;
+    if(!token||token.length>16384||/\s/.test(token))throw Error("Sign in again.");
     const verified=await readWithDeadline(()=>supabase.auth.getUser(token));
     if(verified.error||verified.data.user?.id!==userId)throw Error("Sign in again.");
+    const latest=await readWithDeadline(()=>supabase.auth.getSession());
+    if(latest.error||latest.data.session?.user.id!==userId||latest.data.session.access_token!==token)throw Error("Sign in again.");
     return token;
   },[userId]);
 
@@ -179,6 +182,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
         const spaces=(a.data||[]) as Space[],channels=(b.data||[]) as Channel[],memberIds=(c.data||[]).map(row=>row.space_id);
         const linked=groupAlertsEnabled&&discussionHint&&(!directoryEnabled||discussionHint!==ignoredDirectoryLink.current.discussion)?await resolveGroupChannelLink(supabase,userId,discussionHint,header,controller.signal):null;
         if(!alive||controller.signal.aborted)return;
+        if(await safetyToken()!==token||!alive||controller.signal.aborted)throw Error("Account changed. Refresh HoopGroups.");
         if(linked){if(!spaces.some(s=>s.id===linked.space.id))spaces.unshift(linked.space);if(!channels.some(c=>c.id===linked.channel.id))channels.unshift(linked.channel);if(!memberIds.includes(linked.space.id))memberIds.push(linked.space.id);setSpaceId(linked.space.id);setChannelId(linked.channel.id);setQuery("");setFilter("discover");}
         else {if(groupAlertsEnabled&&discussionHint&&(!directoryEnabled||discussionHint!==ignoredDirectoryLink.current.discussion))setError("This discussion is no longer available.");setSpaceId(current=>spaces.some(row=>row.id===current)?current:"");}
         setSpaces(spaces);setChannels(channels);setJoined(memberIds);
