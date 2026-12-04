@@ -32,3 +32,12 @@ CI is not device or provider acceptance. Record exact candidate SHA, role/tier, 
 - Curated HoopReels playback uses an explicit default-off native build-time opt-in (EXPO_PUBLIC_HOOPCHECK_CURATED_REELS_ENABLED=true). The existing verified membership/block scope, server acceptance switch, Mux pilot allowlist, signed moderation-cleared HLS source and expiry restrictions remain intact. Creation stays disabled. No provider configuration changes or provider calls.
 - Identity status transport rejects malformed/oversized tokens and mismatched or redirected responses. Existing same-account exact-token and provider status checks remain. This is not verification video activation.
 - Source-level regression fixtures were updated. Real iOS redirect/response URL behavior and full exact-head checks remain required. Do not mark these features functional solely because code or tests are present.
+
+## Repair increment 3 — career, community, verification, scores and push
+
+- Career claims/private Passport history: exact response URL, bounded bearer, cancellation and same-account token replacement checks. Tests retain existing missing-endpoint errors and pending-only claim payload.
+- Verification video: exact first-party staging response, bounded bearer, owner-session pinned pending-request lookup and recheck after camera authentication. No change to held processing/worker activation.
+- HoopGroups: revalidate the initiating bearer after auth and after resolving discussion links; discard stale catalog results before applying to the UI.
+- Live Games: free-player listing preserves provider_source and score_updated_at, with missing-column-only compatibility fallback. Read-only production catalog confirmed these two columns; score_source is not a column in fan_live_games. Do not fabricate fallback scores or modify provider ingestion.
+- Push notifications: install the existing expo-notifications config plugin, default channel hoopchat, no background remote notifications; project ID falls back to app config; initialize Android channel before permission lookup for opted-in users. Independent provider acceptance remains off. Expo SDK 54 docs: https://docs.expo.dev/versions/v54.0.0/sdk/notifications/ . Actual signed entitlements, credential and device delivery still required.
+- Regression tests added; source changes are not release activation or signed-device acceptance. Existing production, Build 19, canonical ledger, and other developer work remain unchanged.
