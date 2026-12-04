@@ -82,3 +82,26 @@ test("structured reply duplicate acknowledgement requires matching private reply
  await assert.rejects(sendConversationMessage(client,message,signal,bearer),/could not be confirmed/);
  assert.deepEqual(calls,["POST","GET","POST","GET","POST","GET"]);
 });
+
+test("late successful insert and duplicate readback are never acknowledged after cancellation", async () => {
+  const message = {id:"33333333-3333-4333-8333-333333333333",request_id:thread,sender_id:viewer,body:"Private message"};
+  for (const stage of ["insert","duplicate"]) {
+    const controller = new AbortController();
+    let reads = 0;
+    const client = {from: () => ({
+      insert: () => ({setHeader: () => ({abortSignal: async () => {
+        if (stage === "insert") {controller.abort();return {error:null};}
+        return {error:{code:"23505"}};
+      }})}),
+      select: () => {
+        reads++;
+        const query = {eq: () => query,setHeader: () => query,abortSignal: () => query,maybeSingle: async () => {
+          controller.abort();return {data:{body:message.body},error:null};
+        }};
+        return query;
+      }
+    })};
+    await assert.rejects(sendConversationMessage(client,message,controller.signal,bearer),/could not be confirmed/);
+    assert.equal(reads,stage==="duplicate"?1:0);
+  }
+});
