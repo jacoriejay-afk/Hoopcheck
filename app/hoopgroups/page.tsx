@@ -96,16 +96,17 @@ export default function HoopGroupsPage() {
     setUserId(""); setAccountRole(""); setSpaces([]); setChannels([]);
     setMemberships([]); setSpaceId(""); setChannelId(""); setPostSnapshot(null);
     setDraftSnapshot(null); setFeedback("");
-    const { data: { user } } = await supabase.auth.getUser();
+    if (!enabled) { setReady(true); return; }
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
     if (generation !== loadGeneration.current) return;
-    if (!user) { setReady(true); return; }
+    if (authError && authError.name !== "AuthSessionMissingError") throw Error("Community access could not be verified.");
+    if (authError || !user) { setReady(true); return; }
     setUserId(user.id);
     const header = await withHoopChatDeadline(signal=>verifiedHeader(user.id,signal));
     const { data: profile, error: profileError } = await withHoopChatDeadline(async signal=>supabase.from("profiles").select("account_type").eq("id", user.id).setHeader("Authorization",header).abortSignal(signal).maybeSingle());
     if(profileError||!profile)throw Error("Community account unavailable.");
     if (generation !== loadGeneration.current) return;
     setAccountRole(profile?.account_type || "");
-    if (!enabled) { setReady(true); return; }
     let directory:Awaited<ReturnType<typeof readGroupDirectoryPage>>|null=null;
     if(directoryEnabled){
       try{
