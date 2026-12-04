@@ -13,3 +13,19 @@ test("group pages retain only validated slugs through sign-in",()=>{
  rememberDestination("/hoopgroups/Bad%20Slug");
  assert.equal(takeDestination(),null);
 });
+
+test("conversation and private group navigation hints survive sign-in without becoming authorization",()=>{
+ const id="A1111111-1111-4111-8111-111111111111";
+ for(const [route,key] of [["/messages","conversation"],["/messages","thread"],["/hoopgroups","invitation"],["/hoopgroups","channel"]]){
+  rememberDestination(route+"?"+key+"="+id+"&access_token=private#private");
+  assert.equal(takeDestination(),route+"?"+key+"="+id.toLowerCase());
+  assert.equal(takeDestination(),null);
+  rememberDestination(route+"?"+key+"=not-a-uuid");
+  assert.equal(takeDestination(),route);
+  rememberDestination(route+"?"+key+"="+id+"&"+key+"="+id);
+  assert.equal(takeDestination(),route);
+ }
+ rememberDestination("/messages?conversation="+id+"&thread="+id);assert.equal(takeDestination(),"/messages");
+ rememberDestination("/hoopgroups?invitation="+id+"&channel="+id);assert.equal(takeDestination(),"/hoopgroups");
+ rememberDestination("/hoopgroups?group=players-network");assert.equal(takeDestination(),"/hoopgroups?group=players-network");
+});
