@@ -99,6 +99,42 @@ BEGIN
  BEGIN PERFORM public.player_market_execute('{"action":"jobs","position":"","offset":0}'::jsonb); RAISE EXCEPTION 'Fan dispatcher accepted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END $$;
 \ir player_market_session_mfa_isolated.sql
+\ir ../candidates/player_market_dispatch_boundary_forward_review_only.sql
+DO $test$
+DECLARE
+ a uuid:='00000000-0000-4000-8000-000000000001';
+ b uuid:='00000000-0000-4000-8000-000000000002';
+ input jsonb;
+ r text;
+BEGIN
+ PERFORM set_config('test.claims','{"role":"authenticated","is_anonymous":false}',true);
+ PERFORM set_config('test.active','true',true);
+ PERFORM set_config('test.mfa','true',true);
+ PERFORM set_config('test.actor',a::text,true);
+ PERFORM set_config('test.session','00000000-0000-4000-8000-000000000011',true);
+ IF jsonb_typeof(public.player_market_execute('{"action":"jobs","position":"","offset":0}'::jsonb)) IS DISTINCT FROM 'array' THEN RAISE EXCEPTION 'Valid player request denied'; END IF;
+ FOREACH input IN ARRAY ARRAY[
+ '{"action":"jobs","position":"","offset":0,"actor":"other"}',
+ '{"action":"jobs","position":""}',
+ '{"action":"jobs","position":"","offset":"0"}',
+ '{"action":"jobs","position":"","offset":10001}',
+ '{"action":"jobs","position":"","offset":0.5}',
+ '{"action":"apply","jobId":"00000000-0000-4000-8000-000000000004","shareConsent":"true"}',
+ '{"action":"set_availability","days":0,"regions":["Europe"],"from":null}',
+ '{"action":"set_availability","days":30,"regions":[],"from":null}'
+ ]::jsonb[] LOOP
+  BEGIN PERFORM public.player_market_execute(input); RAISE EXCEPTION 'Malformed operation accepted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+ END LOOP;
+ BEGIN PERFORM public.player_market_execute('{"action":"recruiter_teams"}'); RAISE EXCEPTION 'Player recruiter access accepted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('test.actor',b::text,true);
+ PERFORM set_config('test.session','00000000-0000-4000-8000-000000000012',true);
+ IF jsonb_array_length(public.player_market_execute('{"action":"recruiter_teams"}'))<>1 THEN RAISE EXCEPTION 'Valid recruiter request denied'; END IF;
+ BEGIN PERFORM public.player_market_execute('{"action":"my_applications"}'); RAISE EXCEPTION 'Recruiter player access accepted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ FOREACH r IN ARRAY ARRAY['anon','authenticated','service_role'] LOOP
+  IF has_function_privilege(r,'public.player_market_execute(jsonb)','EXECUTE') OR has_function_privilege(r,'hoopcheck_player_market.execute_operation(jsonb)','EXECUTE') THEN RAISE EXCEPTION 'Execution privilege leaked'; END IF;
+ END LOOP;
+ RAISE NOTICE 'PASS: review-only forward dispatcher role and input boundaries';
+END $test$;
 ROLLBACK;
 DO $$ BEGIN IF to_regnamespace('hoopcheck_player_market') IS NOT NULL OR to_regnamespace('auth') IS NOT NULL THEN RAISE EXCEPTION 'Operation rollback failed'; END IF; END $$;
 \echo PASS: review-only Player Market operation fixture
