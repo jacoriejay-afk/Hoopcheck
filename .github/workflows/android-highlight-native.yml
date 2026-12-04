@@ -55,4 +55,19 @@ jobs:
         run: npx --no-install expo prebuild --platform android --no-install
       - name: Compile actual Highlight module against pinned Media3 libraries
         working-directory: apps/mobile/android
-        run: ./gradlew :hoopcheck-highlight-renderer:compileDebugKotlin --no-daemon --stacktrace
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            log="$(mktemp)"
+            if ./gradlew :hoopcheck-highlight-renderer:compileDebugKotlin --no-daemon --stacktrace 2>&1 | tee "$log"; then
+              rm -f "$log"
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ] || ! grep -Eq 'Received status code (429|502|503|504) from server' "$log"; then
+              rm -f "$log"
+              exit 1
+            fi
+            rm -f "$log"
+            sleep "$((attempt * 45))"
+          done
+          exit 1
