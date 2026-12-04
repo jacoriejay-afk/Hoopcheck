@@ -92,7 +92,7 @@ function Control({targetType,targetId,targetName}:Props){
       <label><input type="checkbox" checked={state.alert_ratings} onChange={()=>void save("alert_ratings")} disabled={saving||!state.follow}/> New ratings</label>
       <label><input type="checkbox" checked={state.alert_updates} onChange={()=>void save("alert_updates")} disabled={saving||!state.follow}/> Organization updates</label>
       <small>{!state.follow?"Follow this organization first to receive alerts.":count+" basic alert type"+(count===1?"":"s")+" enabled"}</small>
-      {view.trustSupported&&<><label><input type="checkbox" checked={view.row?.alert_trust_score===true} onChange={()=>void save("alert_trust_score")} disabled={saving||!state.follow}/> Trust Score changes</label><small>Preference saved for Trust Score alerts. Delivery requires the history service to be active.</small></>}
+      {view.trustSupported&&<><label><input type="checkbox" checked={view.row?.alert_trust_score===true} onChange={()=>void save("alert_trust_score")} disabled={saving||!state.follow}/> Trust Score changes</label><small>Set your Trust Score alert preference. Delivery requires the history service to be active.</small></>}
       <small>Roster and pay-warning alerts are not available in this release.</small>
     </div>}{message&&<small role="status">{message}</small>}
   </div>;
