@@ -19,6 +19,7 @@ export function PrivateVideoCapture({purpose}:{purpose:PrivateCapturePurpose}){
  const t=useEntryTheme(),router=useRouter(),{account,loading,retry}=useNativeAccount();
  if(loading&&!account)return <View style={{flex:1,padding:20,backgroundColor:t.background}}><Text style={{color:t.foreground}}>Checking account…</Text><Button secondary onPress={retry}>Retry account access</Button></View>;
  if(!account||!privateCaptureAllowed(purpose,account.user.accountType,Platform.OS,nativeCameraEnabled))return <View style={{flex:1,padding:20,gap:12,backgroundColor:t.background}}><Text style={{color:t.foreground}}>Private video capture is unavailable for this account or release.</Text><Button secondary onPress={()=>router.replace("/account")}>Back to account</Button></View>;
+ if(purpose==="highlight"&&!highlightRendererAvailable())return <View style={{flex:1,padding:20,gap:12,backgroundColor:t.background}}><Text accessibilityRole="alert" style={{color:t.foreground}}>Branded highlight export is unavailable on this device. No original video will be recorded for export.</Text><Button secondary onPress={()=>router.replace("/settings")}>Back to settings</Button></View>;
  return <CaptureContent key={account.user.id+":"+purpose} owner={account.user.id} purpose={purpose}/>;
 }
 function CaptureContent({owner,purpose}:{owner:string;purpose:PrivateCapturePurpose}){
