@@ -137,13 +137,29 @@ export async function readSavedFeedPage(client: SupabaseClient, userId: string, 
   } finally { clearTimeout(timer); }
 }
 
-export async function readFeedComments(client: SupabaseClient, postId: string, offset = 0) {
-  if (!uuid.test(postId) || !Number.isSafeInteger(offset) || offset < 0) throw new Error("Invalid comment request");
-  const result = await client.from("feed_post_comments").select("id,author_id,parent_id,body,created_at,profiles:profiles!feed_post_comments_author_id_fkey(display_name,avatar_url,avatar_moderation_status)").eq("post_id", postId).order("created_at").order("id").range(offset, offset + 50);
-  if (result.error) throw new Error("Comments unavailable");
-  const rows = (result.data ?? []) as unknown as FeedComment[];
-  if (rows.some(row => !validCursor(row) || typeof row.body !== "string")) throw new Error("Invalid comments");
-  return { comments: rows.slice(0, 50).map(row => ({ ...row, profiles: Array.isArray(row.profiles) ? row.profiles[0] ?? null : row.profiles })), more: rows.length > 50 };
+/** A comment page must belong to the initiating account and exact session. */
+export async function readFeedComments(client: SupabaseClient, postId: string, offset: number, userId: string) {
+  if (!uuid.test(userId) || !uuid.test(postId) || !Number.isSafeInteger(offset) || offset < 0 || offset > Number.MAX_SAFE_INTEGER - 50) throw Error("Invalid comment request");
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      (async () => {
+        const initial = await client.auth.getSession();
+        const session = initial.data.session;
+        if (controller.signal.aborted || initial.error || !session || session.user.id !== userId || !session.access_token) throw Error("Sign in again to read comments");
+        const token = session.access_token;
+        const result = await client.from("feed_post_comments").select("id,author_id,parent_id,body,created_at,profiles:profiles!feed_post_comments_author_id_fkey(display_name,avatar_url,avatar_moderation_status)").eq("post_id", postId).order("created_at").order("id").range(offset, offset + 50).setHeader("Authorization", "Bearer " + token).abortSignal(controller.signal);
+        if (result.error || !Array.isArray(result.data)) throw Error("Comments unavailable");
+        const rows = result.data as unknown as FeedComment[];
+        if (rows.length > 51 || rows.some(row => !row || !validCursor(row) || !uuid.test(row.author_id) || (row.parent_id !== null && !uuid.test(row.parent_id)) || typeof row.body !== "string") || new Set(rows.map(row=>row.id)).size !== rows.length) throw Error("Invalid comments");
+        const current = await client.auth.getSession();
+        if (controller.signal.aborted || current.error || current.data.session?.user.id !== userId || current.data.session?.access_token !== token) throw Error("Account changed. Refresh comments");
+        return { comments: rows.slice(0, 50).map(row => ({ ...row, profiles: Array.isArray(row.profiles) ? row.profiles[0] ?? null : row.profiles })), more: rows.length > 50 };
+      })(),
+      new Promise<never>((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(Error("Comments did not finish loading")); }, 12000); }),
+    ]);
+  } finally { clearTimeout(timer); }
 }
 export function appendPostLocation(form: FormData, location: string) {
   const value=location.trim();

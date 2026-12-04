@@ -55,7 +55,8 @@ test('shared posts and comments preserve exact targets, expiry, own archive and 
   assert.equal((await readSharedFeedPost(db,uid,id(1),now)).id,id(1));
   assert.equal(calls[0].searchParams.get('id'),`eq.${id(1)}`);
   assert.equal(calls[1].searchParams.get('user_id'),`eq.${uid}`);
-  const result=await readFeedComments(db,id(1),50);
+  db.auth.getSession=async()=>({data:{session:{user:{id:uid},access_token:"fixture-viewer"}},error:null});
+  const result=await readFeedComments(db,id(1),50,uid);
   assert.equal(result.comments.length,50);assert.equal(result.more,true);
   assert.equal(calls[2].searchParams.get('post_id'),`eq.${id(1)}`);
   assert.equal(calls[2].searchParams.get('offset'),'50');assert.equal(calls[2].searchParams.get('limit'),'51');
@@ -272,4 +273,26 @@ test('all moderated mutations use a bounded request and retain exact publication
  assert.equal(calls.length,5);
  for(const call of calls){assert.ok(call.signal instanceof AbortSignal);assert.equal(call.signal.aborted,true);assert.equal(call.redirect,'error');assert.equal(call.headers.Authorization,'Bearer token');}
  for(const call of calls.slice(0,3))assert.equal(call.body.get('publication_id'),publicationId);
+});
+
+test("comment reader pins bearer and rejects changed session and invalid pages",async()=>{
+  let seen=0, currentToken="first-token", switchDuringRead=false;
+  let responseRows=[{...post(1),parent_id:null}];
+  const db=client(async(input,options)=>{
+    seen++; assert.equal(new Headers(options.headers).get("authorization"),"Bearer first-token");
+    if(switchDuringRead)currentToken="replacement-token";
+    return Response.json(responseRows);
+  });
+  db.auth.getSession=async()=>({data:{session:{user:{id:uid},access_token:currentToken}},error:null});
+  assert.equal((await readFeedComments(db,id(1),0,uid)).comments.length,1);
+  await assert.rejects(readFeedComments(db,id(1),0,id(3)),/Sign in again/);
+  assert.equal(seen,1);
+  switchDuringRead=true;
+  await assert.rejects(readFeedComments(db,id(1),0,uid),/Account changed/);
+  switchDuringRead=false;currentToken="first-token";
+  responseRows=[{...post(1),parent_id:null},{...post(1),parent_id:null}];
+  await assert.rejects(readFeedComments(db,id(1),0,uid),/Invalid comments/);
+  responseRows=[{...post(1),parent_id:"bad"}];
+  await assert.rejects(readFeedComments(db,id(1),0,uid),/Invalid comments/);
+  await assert.rejects(readFeedComments(db,id(1),Number.MAX_SAFE_INTEGER,uid),/Invalid comment request/);
 });

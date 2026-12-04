@@ -108,6 +108,13 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
   const [reply, setReply] = useState<{ owner: string; postId: string; id: string; name: string } | null>(null);
   const [autoOpened, setAutoOpened] = useState<string | undefined>(undefined);
   const [openComments, setOpenComments] = useState<Record<string, boolean>>({});
+  const commentEpoch = useRef(0);
+  const commentRequests = useRef(new Map<string, symbol>());
+  useLayoutEffect(() => {
+    commentEpoch.current++; commentRequests.current.clear();
+    setComments({owner:"",values:{}}); setOpenComments({}); setAutoOpened(undefined);
+    return () => { commentEpoch.current++; commentRequests.current.clear(); };
+  }, [uid, canRead, scope, focused]);
   const [visible, setVisible] = useState(new Set<string>());
   const [hiddenReels, setHiddenReels] = useState<{ owner: string; ids: string[] }>({ owner: "", ids: [] });
   useEffect(() => {
@@ -266,15 +273,20 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
     });
   }
   const loadComments = useCallback(async (postId: string, offset = 0) => {
-    if (!uid || !canRead) return;
+    if (!uid || !canRead || !focused) return;
     const owner = uid;
+    const epoch = commentEpoch.current;
+    const requestId = Symbol(postId);
+    commentRequests.current.set(postId, requestId);
+    const isCurrent = () => commentEpoch.current === epoch && commentRequests.current.get(postId) === requestId && viewer.current.uid === owner && viewer.current.scope === scope && viewer.current.canRead;
     setComments(previous => ({ owner, values: { ...(previous.owner === owner ? previous.values : {}), [postId]: { rows: previous.owner === owner && offset ? previous.values[postId]?.rows ?? [] : [], more: false, offset, loading: true, error: "" } } }));
     try {
-      const page = await readFeedComments(supabase, postId, offset);
-      if (viewer.current.uid !== owner || !viewer.current.canRead) return;
+      const page = await readFeedComments(supabase, postId, offset, owner);
+      if (!isCurrent()) return;
       setComments(previous => ({ owner, values: { ...(previous.owner === owner ? previous.values : {}), [postId]: { rows: offset && previous.owner === owner ? [...new Map([...(previous.values[postId]?.rows ?? []), ...page.comments].map(row => [row.id, row])).values()].sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id)) : page.comments, more: page.more, offset, loading: false, error: "" } } }));
-    } catch { if (viewer.current.uid === owner) setComments(previous => ({ owner, values: { ...(previous.owner === owner ? previous.values : {}), [postId]: { rows: previous.owner === owner ? previous.values[postId]?.rows ?? [] : [], more: false, offset, loading: false, error: "Comments could not load. Tap Comments to retry." } } })); }
-  }, [uid, canRead]);
+    } catch { if (isCurrent()) setComments(previous => ({ owner, values: { ...(previous.owner === owner ? previous.values : {}), [postId]: { rows: previous.owner === owner ? previous.values[postId]?.rows ?? [] : [], more: false, offset, loading: false, error: "Comments could not load. Tap Comments to retry." } } })); }
+    finally { if(commentRequests.current.get(postId) === requestId) commentRequests.current.delete(postId); }
+  }, [uid, canRead, focused, scope]);
   useEffect(() => {
     if (params.comments !== "1" || !linkedId || reels || autoOpened === linkedId || rows.scope !== scope || !rows.posts.some(post => post.id === linkedId)) return;
     setAutoOpened(linkedId); setOpenComments(previous => ({ ...previous, [linkedId]: true })); void loadComments(linkedId);
@@ -487,9 +499,9 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
               {([["🔥","Fire"],["🏀","Basketball"],["👏","Applause"],["💯","One hundred"]] as const).map(([emoji,label])=><Pressable key={label} accessibilityRole="button" accessibilityLabel={`Add ${label} emoji to comment`} disabled={!canWrite||Boolean(pending[`comment:${post.id}`])} onPress={()=>setDrafts(previous=>{const values=previous.owner===uid?previous.values:{};const current=values[post.id]??"";const next=current+(current&&!current.endsWith(" ")?" ":"")+emoji;if(next.length>1000)return previous;return {owner:uid!,values:{...values,[post.id]:next}};})} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center",borderRadius:22,backgroundColor:theme.elevatedSurface,opacity:canWrite?1:.45}}><Text style={{fontSize:19}}>{emoji}</Text></Pressable>)}
             </View>
             <TextInput accessibilityLabel="Write a comment" placeholder="Add a comment" placeholderTextColor={theme.muted} value={commentDraft} maxLength={1000} onChangeText={value => setDrafts(previous => ({ owner: uid!, values: { ...(previous.owner === uid ? previous.values : {}), [post.id]: value } }))} style={{ ...textStyle, minHeight: 48, padding: 12, backgroundColor: theme.input, borderWidth: 1, borderColor: theme.border, borderRadius: theme.radius.control }} />
-            <Button secondary disabled={!canWrite || !commentDraft.trim() || Boolean(pending[`comment:${post.id}`])} onPress={() => void action(`comment:${post.id}`, async () => { const published = await moderateFeedText(origin, await token(), "comment", commentDraft, post.id, undefined, replyTarget?.id); setDrafts(previous => previous.owner === uid ? { owner: uid!, values: { ...previous.values, [post.id]: previous.values[post.id] === commentDraft ? "" : previous.values[post.id] } } : previous); if (viewer.current.uid === uid) {
+            <Button secondary disabled={!canWrite || !commentDraft.trim() || Boolean(pending[`comment:${post.id}`])} onPress={() => void action(`comment:${post.id}`, async () => { const epoch = commentEpoch.current; const published = await moderateFeedText(origin, await token(), "comment", commentDraft, post.id, undefined, replyTarget?.id); if (commentEpoch.current !== epoch || viewer.current.scope !== scope || !viewer.current.canRead) return; setDrafts(previous => previous.owner === uid ? { owner: uid!, values: { ...previous.values, [post.id]: previous.values[post.id] === commentDraft ? "" : previous.values[post.id] } } : previous); if (viewer.current.uid === uid) {
               await loadComments(post.id);
-              if (published && published.author_id === uid && viewer.current.uid === uid && viewer.current.canRead) setComments(previous => {
+              if (published && published.author_id === uid && commentEpoch.current === epoch && viewer.current.scope === scope && viewer.current.uid === uid && viewer.current.canRead) setComments(previous => {
                 const current = previous.owner === uid ? previous.values[post.id] : undefined;
                 const rows = [...new Map([...(current?.rows ?? []), { ...published, profiles: { display_name: account.user.displayName } }].map(row => [row.id, row])).values()].sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
                 return { owner: uid!, values: { ...(previous.owner === uid ? previous.values : {}), [post.id]: { rows, more: current?.more ?? false, offset: current?.offset ?? 0, loading: false, error: "" } } };
