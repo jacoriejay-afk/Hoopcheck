@@ -355,7 +355,8 @@ export default function LiveGamesPage() {
 
   return <main className="page-shell hc-live-hub-page">
       <FanBasketballSideSwitch /><div className="page-container">
-    <section aria-label="Courtside pulse" className="hc-live-hub-section">
+    <header className="hc-remodel-game-banner"><div><p className="hc-remodel-kicker">YOUR GAME CENTER</p><h1>Live Games</h1><p>Follow the action around the world.</p></div><Link href="/fan-live" className="hc-remodel-banner-link">Game chat →</Link></header>
+    <section aria-label="Courtside pulse" className="hc-live-hub-section hc-remodel-game-pulse">
       <div className="hc-live-section-heading"><div><p className="eyebrow">COURTSIDE PULSE</p><h2>{live.length} live {live.length === 1 ? "game" : "games"} · {presenceFresh ? `${live.reduce((total, entry) => total + (presenceCounts[entry.game.id] || 0), 0)} fans in live chats` : "Fan activity unavailable"}</h2><p className="muted">LIVE reflects the game provider, not just an open chat. Schedules and conversations update independently.</p></div>
         <button type="button" className="btn dark" disabled={refreshing} onClick={() => void refreshNow()}>{refreshing ? "Checking…" : "Refresh games"}</button></div>
       <p className="muted" role="status">{lastCheckedAt ? "Scores last checked " + lastCheckedAt.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) + " · Individual score freshness depends on the provider." : "Score source not checked yet."}</p>
@@ -377,7 +378,7 @@ export default function LiveGamesPage() {
     <section className="hc-live-hub-filters" aria-label="Browse game conversations">
       <div className="hc-live-hub-filter-tabs">
         {([{value:"live",label:"Live Now"},{value:"upcoming",label:"Upcoming"},{value:"my-teams",label:"My Teams"}] as const).map(option =>
-          <button key={option.value} type="button" className={filter===option.value ? "is-active" : ""} onClick={() => setFilter(option.value)}>{option.label}</button>
+          <button key={option.value} type="button" className={filter===option.value ? "is-active" : ""} aria-pressed={filter===option.value} onClick={() => setFilter(option.value)}>{option.label}</button>
         )}
       </div>
       <div className="hc-live-hub-filter-tools">

@@ -9,7 +9,7 @@ export const metadata:Metadata={
 
 export default function MessagesPage(){
   return <main className="page-shell hc-courtside-page"><div className="page-container">
-    <header className="hc-simple-page-heading hc-messages-heading">
+    <header className="hc-simple-page-heading hc-messages-heading hc-remodel-message-heading">
       <h1>Messages</h1><p>HoopChat conversations and requests in one inbox.</p>
     </header>
     <HoopChatCourtside/>

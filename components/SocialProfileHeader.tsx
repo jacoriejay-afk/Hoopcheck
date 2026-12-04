@@ -35,7 +35,7 @@ export default function SocialProfileHeader({
 
   return (
     <Surface as="section" className="hc-social-profile" aria-labelledby="hc-social-profile-name" data-profile-cover={cover}>
-      <div className="hc-social-cover" aria-hidden="true" />
+      <div className="hc-social-cover" aria-hidden="true"><svg className="hc-remodel-profile-court" viewBox="0 0 300 150" fill="none"><path d="M0 0h300v150H0zM150 0v150M0 30h65v90H0M300 30h-65v90h65"/><circle cx="150" cy="75" r="32"/><path d="M65 42a33 33 0 0 1 0 66M235 42a33 33 0 0 0 0 66"/></svg></div>
       <div className="hc-social-profile-body">
         <div className="hc-social-avatar-row">
           <div className="hc-social-avatar" aria-hidden="true">

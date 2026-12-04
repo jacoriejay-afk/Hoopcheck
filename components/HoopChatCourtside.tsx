@@ -539,7 +539,7 @@ export default function HoopChatCourtside(){
   return <section className={["hc-courtside","hc-courtside--"+appearance.layout,
     "hc-courtside--"+appearance.density,"hc-courtside--"+appearance.scale,
     "hc-courtside--"+appearance.accent].join(" ")} aria-label="HoopChat Courtside messaging">
-    <div className="hc-courtside-top">
+    <div className="hc-courtside-top hc-remodel-chat-banner">
       <div><p className="eyebrow">HOOPCHAT · COURTSIDE</p><h2 className="hc-owner-community-title"><span className="hc-owner-community-icon" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M4 7h24v15H15l-7 6v-6H4Z"/><path d="M10 14h12M10 17h8"/></svg></span>HoopChat<span>.</span></h2>
         <p>Private messages and requests. Contacts must accept before chatting.</p></div>
       <div className="hc-courtside-top-actions">
@@ -558,6 +558,7 @@ export default function HoopChatCourtside(){
     {error&&<p className="hc-courtside-alert" role="alert">{error}</p>}
     <div className="hc-courtside-shell">
       <aside className="hc-courtside-rail" aria-label="Conversation directory">
+        <div className="hc-remodel-inbox-label"><strong>Inbox</strong><span>Conversations &amp; requests</span></div>
         <div className="hc-courtside-rail-search">
           <label htmlFor="hc-courtside-search">Find a conversation</label>
           <input id="hc-courtside-search" type="search" value={search} onChange={event=>setSearch(event.target.value)}

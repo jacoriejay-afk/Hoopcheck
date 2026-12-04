@@ -1,0 +1,228 @@
+/* COURTSIDE REMODEL — public landing, global navigation and signed-in Home.
+   Presentation only; keep existing authorization, query and billing logic. */
+html:is(.theme-light,.theme-dark) body main.hc-courtside-remodel .hc-ia-welcome,
+html:is(.theme-light,.theme-dark) body main.hc-courtside-remodel .hc-d3-hero {
+  position:relative;isolation:isolate;overflow:hidden;
+  background:#111d32 linear-gradient(135deg,#111d32 0%,#233349 65%,#34251d 100%)!important;
+  border:1px solid #586474!important;border-radius:28px!important;
+  color:#fff!important;box-shadow:none!important;
+}
+html:is(.theme-light,.theme-dark) body main.hc-courtside-remodel .hc-ia-welcome::before,
+html:is(.theme-light,.theme-dark) body main.hc-courtside-remodel .hc-d3-hero::before {display:none!important;}
+html:is(.theme-light,.theme-dark) body main.hc-courtside-remodel .hc-ia-welcome {padding:clamp(24px,6vw,42px)!important;min-height:0!important;}
+.hc-courtside-remodel .hc-remodel-court-art {position:absolute;right:0;top:0;width:min(65%,350px);z-index:-1;pointer-events:none;opacity:.25;color:#ff9d60;}
+.hc-remodel-court-art svg,.hc-dashboard-court-art svg {width:100%;height:auto;stroke:currentColor;stroke-width:1.5;}
+html:is(.theme-light,.theme-dark) body main.hc-courtside-remodel :is(.hc-ia-welcome,.hc-d3-hero__copy) h1 {font-size:clamp(34px,8.5vw,68px)!important;line-height:1.02!important;letter-spacing:-.035em;text-transform:none!important;text-wrap:balance;color:#fff!important;max-width:14ch;}
+html:is(.theme-light,.theme-dark) body main.hc-courtside-remodel :is(.hc-ia-welcome h1 span,.hc-d3-hero__copy h1 em) {color:#ffb07d!important;}
+html:is(.theme-light,.theme-dark) body main.hc-courtside-remodel :is(.hc-ia-welcome .eyebrow,.hc-d3-eyebrow) {color:#ffbd91!important;letter-spacing:.13em;}
+html:is(.theme-light,.theme-dark) body main.hc-courtside-remodel :is(.hc-ia-welcome .muted,.hc-d3-hero__sub) {color:#e1e7ef!important;line-height:1.5!important;font-size:14px;}
+html:is(.theme-light,.theme-dark) body main.hc-courtside-remodel .hc-home-cta {background:#ff782f!important;border-color:#ff782f!important;color:#15100d!important;border-radius:16px!important;min-height:48px!important;}
+html:is(.theme-light,.theme-dark) body main.hc-courtside-remodel .hc-home-signin {color:#fff!important;min-height:44px!important;}
+.hc-remodel-search-block {margin-block:16px 10px;}
+.hc-remodel-search-block > p {font-size:13px;font-weight:750;margin:0 0 7px;}
+html:is(.theme-light,.theme-dark) body main.hc-courtside-remodel .hc-public-quick-links {display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important;margin-block:12px;}
+html:is(.theme-light,.theme-dark) body main.hc-courtside-remodel .hc-public-quick-link {position:relative;display:flex!important;flex-direction:column;align-items:flex-start;justify-content:flex-start;min-height:132px!important;padding:14px!important;gap:8px!important;border-radius:20px!important;background:var(--hc-surface-raised)!important;color:var(--hc-foreground)!important;min-width:0;overflow-wrap:anywhere;}
+.hc-remodel-action-icon {display:grid;place-items:center;width:44px;height:44px;border-radius:14px;background:var(--hc-surface-soft,var(--hc-surface-raised));color:var(--hc-accent-text,var(--hc-foreground));}
+.hc-courtside-remodel .hc-public-quick-link > svg {position:absolute;right:12px;top:14px;}
+.hc-courtside-remodel .hc-public-quick-link strong {font-size:15px;}
+.hc-courtside-remodel .hc-public-quick-link small {display:block;font-size:12px;line-height:1.35;color:var(--hc-foreground-muted);}
+html:is(.theme-light,.theme-dark) body main.hc-courtside-remodel .hc-home-category-grid {display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important;}
+html:is(.theme-light,.theme-dark) body main.hc-courtside-remodel .hc-home-category-tile {display:grid!important;grid-template-columns:42px minmax(0,1fr);grid-template-rows:auto auto;align-content:center;align-items:center;gap:4px 10px!important;min-height:86px!important;padding:12px!important;border:1px solid var(--hc-border)!important;border-radius:18px!important;background:var(--hc-surface-raised)!important;color:var(--hc-foreground)!important;text-align:start;transform:none;}
+html:is(.theme-light,.theme-dark) body main.hc-courtside-remodel .hc-home-category-tile .hc-category-tile__hex {grid-row:1/3;width:42px!important;height:42px!important;margin:0!important;}
+html:is(.theme-light,.theme-dark) body main.hc-courtside-remodel .hc-home-category-tile .hc-category-tile__label {color:var(--hc-foreground)!important;font-size:14px!important;white-space:normal!important;overflow-wrap:anywhere;}
+html:is(.theme-light,.theme-dark) body main.hc-courtside-remodel .hc-home-category-tile .hc-category-tile__description {color:var(--hc-foreground-muted)!important;font-size:11px!important;line-height:1.3!important;white-space:normal!important;}
+.hc-courtside-remodel .hc-home-category-tile .hc-category-tile__arrow {display:none!important;}
+.hc-remodel-community {margin-block:20px;}
+.hc-remodel-community-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;}
+.hc-remodel-community-grid > a {display:grid;position:relative;gap:8px;align-content:start;min-width:0;padding:16px;border:1px solid var(--hc-border);border-radius:20px;background:var(--hc-surface-raised);color:var(--hc-foreground);text-decoration:none;}
+.hc-remodel-community-grid > a > svg:first-child {color:var(--hc-accent-text,var(--hc-foreground));}
+.hc-remodel-community-grid > a > svg:last-child {position:absolute;right:12px;top:12px;}
+.hc-remodel-community-grid strong {font-size:15px;overflow-wrap:anywhere;}
+.hc-remodel-community-grid small {font-size:12px;line-height:1.4;color:var(--hc-foreground-muted);}
+html:is(.theme-light,.theme-dark) body main.hc-courtside-dashboard .hc-home3-greeting {position:relative;isolation:isolate;overflow:hidden;padding:24px!important;border-radius:26px!important;border-inline-start:5px solid var(--hc-orange,#ff5a1f)!important;background:var(--hc-surface-raised) linear-gradient(135deg,var(--hc-surface-raised),var(--hc-surface-soft,var(--hc-surface-raised)))!important;min-height:170px;}
+.hc-dashboard-court-art {position:absolute;right:0;top:0;width:min(55%,290px);z-index:-1;pointer-events:none;opacity:.14;color:var(--hc-accent-text,var(--hc-foreground));}
+.hc-courtside-dashboard .hc-home3-greeting-line h1 {font-size:clamp(27px,5vw,42px)!important;max-width:18ch;}
+.hc-dashboard-explore {display:grid;gap:8px;min-width:0;}
+.hc-dashboard-explore > a {display:flex;align-items:center;gap:12px;min-height:68px;padding:12px;border:1px solid var(--hc-border);border-radius:18px;background:var(--hc-surface-raised);color:var(--hc-foreground);text-decoration:none;}
+.hc-dashboard-explore > a > svg {flex-shrink:0;color:var(--hc-accent-text,var(--hc-foreground));}
+.hc-dashboard-explore > a > span {flex:1;min-width:0;}
+.hc-dashboard-explore strong,.hc-dashboard-explore small {display:block;}
+.hc-dashboard-explore small {font-size:12px;color:var(--hc-foreground-muted);line-height:1.4;}
+@media(min-width:1024px) {
+  html:is(.theme-light,.theme-dark) body main.hc-courtside-remodel .hc-home-category-grid {grid-template-columns:repeat(4,minmax(0,1fr))!important;}
+  html:is(.theme-light,.theme-dark) body main.hc-courtside-dashboard .hc-home3-stack {display:grid!important;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px!important;align-items:start;}
+  .hc-courtside-dashboard .hc-home3-stack > :is(.hc-home3-search,.hc-home3-greeting,.hc-home3-footer,.hc-home3-review-nudge) {grid-column:1/-1;}
+}
+@media(max-width:480px) {
+  html:is(.theme-light,.theme-dark) body main.hc-courtside-remodel .hc-home-category-tile {grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto;gap:6px!important;min-height:132px!important;}
+  html:is(.theme-light,.theme-dark) body main.hc-courtside-remodel .hc-home-category-tile .hc-category-tile__hex {grid-row:auto;}
+  .hc-remodel-community-grid {grid-template-columns:minmax(0,1fr);}
+}
+@media(max-width:767px) {
+  html body header.site-header-global .hc-header-mobile-links {gap:6px!important;}
+  html body header.site-header-global .hc-header-mobile-links > a {min-height:44px;padding:12px!important;border-radius:14px!important;background:var(--hc-surface-raised);}
+  html body header.site-header-global .hc-header-mobile-group {border:1px solid var(--hc-border);border-radius:16px;background:var(--hc-surface-raised);}
+}
+@media(forced-colors:active) {
+  html:is(.theme-light,.theme-dark) body main.hc-courtside-remodel :is(.hc-ia-welcome,.hc-d3-hero) {background:Canvas!important;color:CanvasText!important;}
+  html:is(.theme-light,.theme-dark) body main.hc-courtside-remodel :is(.hc-ia-welcome,.hc-d3-hero) :is(h1,h1 span,h1 em,p,a) {color:CanvasText!important;}
+}
+
+/* Social & game-center remodel. Preserve existing live status, gate and moderation paths. */
+.hc-remodel-kicker {display:block;font-size:10px;font-weight:850;letter-spacing:.12em;color:var(--hc-accent-text,var(--hc-foreground));}
+.hc-remodel-feed-top {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:4px 0 12px;padding:8px 0;}
+.hc-remodel-feed-top p {margin:4px 0 0;font-size:clamp(19px,4vw,28px);font-weight:850;line-height:1.15;}
+.hc-remodel-feed-top nav {display:flex;flex-wrap:wrap;gap:6px;}
+.hc-remodel-feed-top nav a {display:flex;align-items:center;gap:6px;min-height:44px;padding:8px 12px;border:1px solid var(--hc-border);border-radius:14px;background:var(--hc-surface-raised);color:var(--hc-foreground);font-size:12px;font-weight:750;text-decoration:none;}
+.hc-remodel-feed-top nav svg {color:var(--hc-accent-text,var(--hc-foreground));}
+.hc-remodel-feed-controls {padding:8px 10px;border:1px solid var(--hc-border);border-radius:20px;background:var(--hc-surface-raised);margin-bottom:10px;min-width:0;}
+html:is(.theme-light,.theme-dark) body main.hc-feed-page .hc-remodel-feed-controls .hc-feed-organization {gap:5px!important;}
+html:is(.theme-light,.theme-dark) body main.hc-feed-page .hc-remodel-feed-controls .hc-feed-segments button[aria-pressed="true"] {border-radius:12px!important;background:var(--hc-surface-soft,var(--hc-surface-raised))!important;}
+html:is(.theme-light,.theme-dark) body main.hc-feed-page .hc-remodel-feed-controls .hf5-type-row {border-bottom:0!important;}
+html:is(.theme-light,.theme-dark) body main.hc-feed-page .hc-feed-slim-composer {min-height:76px!important;padding:12px!important;border-radius:20px!important;gap:12px!important;background:var(--hc-surface-raised)!important;}
+.hc-feed-slim-composer > span:nth-child(2) {flex:1;min-width:0;text-align:start;font-weight:750;}
+.hc-feed-slim-composer > span:nth-child(2) small {display:block;font-weight:400;font-size:11px;color:var(--hc-foreground-muted);margin-top:3px;}
+.hc-remodel-compose-icon {display:grid;place-items:center;flex:0 0 44px;width:44px;height:44px;border-radius:14px;color:var(--hc-accent-text,var(--hc-foreground));background:var(--hc-surface-soft,var(--hc-surface-raised));}
+html:is(.theme-light,.theme-dark) body main.hc-feed-page .hc-feed-stream .hc-feed-shared-card {border:1px solid var(--hc-border)!important;border-radius:20px!important;padding:14px 12px!important;background:var(--hc-surface-raised)!important;margin-bottom:10px;}
+html:is(.theme-light,.theme-dark) body main.hc-feed-page .hc-feed-stream {border-top:0!important;gap:0!important;}
+html:is(.theme-light,.theme-dark) body main.hc-feed-page .hc-feed-stream .hc-feed-shared-card::before {display:none!important;}
+/* Branded feature headers share a deliberate navy/orange treatment. */
+html:is(.theme-light,.theme-dark) body :is(.hc-remodel-chat-banner,.hc-remodel-groups-banner,.hc-remodel-reels-banner,.hc-remodel-game-banner) {
+  padding:clamp(16px,3vw,24px)!important;border:1px solid #586474!important;border-radius:24px!important;
+  background:#111d32 linear-gradient(135deg,#111d32,#233349 70%,#34251d)!important;color:#fff!important;
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;min-width:0;
+}
+html:is(.theme-light,.theme-dark) body :is(.hc-remodel-chat-banner,.hc-remodel-groups-banner,.hc-remodel-reels-banner,.hc-remodel-game-banner) :is(h1,h2,.hc-owner-community-title) {color:#fff!important;font-size:clamp(26px,5vw,36px)!important;line-height:1.12!important;margin:4px 0!important;}
+html:is(.theme-light,.theme-dark) body :is(.hc-remodel-chat-banner,.hc-remodel-groups-banner,.hc-remodel-reels-banner,.hc-remodel-game-banner) :is(.eyebrow,.hc-reels-eyebrow,.hc-remodel-kicker) {color:#ffbd91!important;}
+html:is(.theme-light,.theme-dark) body :is(.hc-remodel-chat-banner,.hc-remodel-groups-banner,.hc-remodel-reels-banner,.hc-remodel-game-banner) p:not(.eyebrow):not(.hc-reels-eyebrow):not(.hc-remodel-kicker) {color:#e1e7ef!important;font-size:13px!important;line-height:1.45;}
+html:is(.theme-light,.theme-dark) body :is(.hc-remodel-chat-banner,.hc-remodel-groups-banner,.hc-remodel-reels-banner,.hc-remodel-game-banner) :is(.btn,.hc-reels-back,.hc-remodel-banner-link,.hc-courtside-top-actions button) {display:inline-flex;align-items:center;justify-content:center;min-height:44px!important;padding:10px 12px;border:1px solid #718096!important;border-radius:14px!important;background:#29394f!important;color:#fff!important;text-decoration:none;font-weight:700;}
+.hc-remodel-inbox-label {padding:14px 14px 0;display:grid;gap:4px;}
+.hc-remodel-inbox-label strong {font-size:18px;line-height:1.2;}
+.hc-remodel-inbox-label span {font-size:12px;color:var(--hc-foreground-muted);}
+.hc-remodel-message-heading {margin-bottom:6px;}
+.hc-courtside-page .hc-courtside .hc-courtside-shell {border-radius:24px;overflow:hidden;}
+.hc-courtside-page .hc-courtside .hc-courtside-thread-list {padding:6px;}
+.hc-courtside-page .hc-courtside .hc-courtside-thread {border-radius:14px;min-height:72px;}
+.hc-courtside-page .hc-courtside .hc-courtside-thread.is-active {background:var(--courtside-accent-faint);border-color:var(--courtside-accent);}
+.hc-remodel-group-discovery {border:1px solid var(--hc-border);border-radius:22px;background:var(--hc-surface-raised);padding:16px!important;margin-block:12px;}
+.hc-remodel-group-discovery > div:first-child strong {font-size:18px;display:block;}
+.hc-remodel-group-discovery > div:first-child span {display:block;font-size:12px;color:var(--hc-foreground-muted);margin-top:4px;}
+.hc-hoopgroups-page .hc-hoopgroups-shell {border-radius:24px;overflow:hidden;}
+.hc-hoopgroups-page .hc-hoopgroups-servers {padding:8px;}
+.hc-hoopgroups-page .hc-hoopgroups-servers button {border-radius:16px!important;}
+.hc-reels-page .hc-remodel-reels-banner {margin-bottom:10px;}
+.hc-reels-page .hc-reels-scroll {border-radius:24px;}
+.hc-reel-caption .hc-remodel-reel-creator {align-items:center;gap:8px;}
+.hc-remodel-reel-avatar {display:grid;place-items:center;width:34px;height:34px;flex:0 0 34px;border-radius:50%;background:#ff782f;color:#15100d;font-weight:850;font-size:12px;}
+.hc-reel-caption .hc-remodel-reel-creator small {overflow-wrap:anywhere;}
+.hc-remodel-game-banner {margin:0 0 12px;}
+.hc-remodel-game-banner p {margin:0;}
+.hc-remodel-game-banner h1 {font-family:var(--font-display),sans-serif;}
+.hc-remodel-game-pulse {padding:16px!important;border:1px solid var(--hc-border)!important;border-radius:20px!important;background:var(--hc-surface-raised)!important;}
+html:is(.theme-light,.theme-dark) body main.hc-live-hub-page .hc-live-hub-filters {border-radius:20px!important;padding:12px!important;background:var(--hc-surface-raised)!important;}
+html:is(.theme-light,.theme-dark) body main.hc-live-hub-page .hc-live-hub-filter-tabs {display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px!important;}
+html:is(.theme-light,.theme-dark) body main.hc-live-hub-page .hc-live-hub-filter-tabs button {min-width:0;white-space:normal!important;border-radius:12px!important;}
+html:is(.theme-light,.theme-dark) body main.hc-live-hub-page .hc-live-hub-card {border-radius:20px!important;}
+@media(max-width:480px) {
+  .hc-remodel-feed-top {gap:6px;}
+  .hc-remodel-feed-top nav {width:100%;}
+  .hc-remodel-feed-top nav a {flex:1;justify-content:center;}
+  .hc-remodel-feed-controls {padding:6px;}
+}
+@media(forced-colors:active) {
+  html:is(.theme-light,.theme-dark) body :is(.hc-remodel-chat-banner,.hc-remodel-groups-banner,.hc-remodel-reels-banner,.hc-remodel-game-banner) {background:Canvas!important;color:CanvasText!important;}
+  html:is(.theme-light,.theme-dark) body :is(.hc-remodel-chat-banner,.hc-remodel-groups-banner,.hc-remodel-reels-banner,.hc-remodel-game-banner) :is(h1,h2,p,a,button) {color:CanvasText!important;background:Canvas!important;}
+}
+
+/* Discovery, professional identity, account and membership — Courtside visual system. */
+html:is(.theme-light,.theme-dark) body :is(.hc-remodel-directory-banner,.hc-remodel-search-banner) {
+ position:relative;isolation:isolate;overflow:hidden;min-width:0;padding:clamp(20px,4vw,32px)!important;
+ border-radius:24px!important;border:1px solid #586474!important;background:#111d32 linear-gradient(135deg,#111d32,#233349 70%,#34251d)!important;color:#fff!important;
+}
+html:is(.theme-light,.theme-dark) body :is(.hc-remodel-directory-banner,.hc-remodel-search-banner) h1 {color:#fff!important;font-size:clamp(27px,5vw,43px)!important;line-height:1.12!important;max-width:18ch;}
+html:is(.theme-light,.theme-dark) body :is(.hc-remodel-directory-banner,.hc-remodel-search-banner) p {color:#e1e7ef!important;}
+html:is(.theme-light,.theme-dark) body :is(.hc-remodel-directory-banner,.hc-remodel-search-banner) :is(.eyebrow,.hc-directory-kicker,.hc-remodel-kicker) {color:#ffbd91!important;}
+.hc-remodel-directory-mark,.hc-remodel-search-art {position:absolute;right:4%;top:5%;width:clamp(90px,22vw,185px);height:auto;color:#ffb07d;opacity:.17;pointer-events:none;z-index:-1;}
+.hc-remodel-directory-mark svg,.hc-remodel-search-art {width:100%;stroke:currentColor;stroke-width:1.4;}
+.hc-remodel-search-art {width:clamp(90px,22vw,185px);}
+.hc-remodel-search-description {font-size:13px;margin-block:4px;}
+html:is(.theme-light,.theme-dark) body main.hc-directory-page .hc-directory-row {min-height:84px!important;padding:14px!important;border:1px solid var(--hc-border)!important;border-radius:18px!important;background:var(--hc-surface-raised)!important;margin-block:5px;}
+html:is(.theme-light,.theme-dark) body main.hc-directory-page .hc-directory-emblem {border-radius:15px!important;}
+html:is(.theme-light,.theme-dark) body main.hc-directory-page .hc-directory-copy strong {font-size:16px!important;line-height:1.25;}
+html:is(.theme-light,.theme-dark) body main.hc-directory-page .hc-directory-copy small {font-size:12px!important;}
+html:is(.theme-light,.theme-dark) body .hc-shared-directory-tile-grid a {min-height:44px;border-radius:12px!important;}
+html:is(.theme-light,.theme-dark) body .hc-shared-directory-tile-grid a[aria-current="page"] {outline:2px solid var(--hc-accent-text,var(--hc-foreground));outline-offset:-2px;}
+html:is(.theme-light,.theme-dark) body main.hc-global-search-page .hc-search-browse > div {display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px!important;}
+html:is(.theme-light,.theme-dark) body main.hc-global-search-page .hc-search-browse > div > a {display:flex!important;flex-wrap:wrap;align-content:space-between;justify-content:space-between;gap:8px;min-height:74px!important;padding:14px!important;border:1px solid var(--hc-border)!important;border-radius:16px!important;background:var(--hc-surface-raised)!important;}
+html:is(.theme-light,.theme-dark) body main.hc-global-search-page .hc-search-browse .hc-directory-tile-label {min-width:0;overflow-wrap:anywhere;}
+.hc-social-cover {position:relative;overflow:hidden;}
+.hc-remodel-profile-court {position:absolute;inset:0;width:100%;height:100%;stroke:#fff;stroke-width:1;opacity:.17;pointer-events:none;}
+html:is(.theme-light,.theme-dark) body :is(main.hc-member-profile-page,main.player-profile-page) .hc-social-profile {border-radius:24px!important;overflow:hidden;}
+html:is(.theme-light,.theme-dark) body :is(main.hc-member-profile-page,main.player-profile-page) .hc-social-cover {min-height:112px!important;}
+html:is(.theme-light,.theme-dark) body :is(main.hc-member-profile-page,main.player-profile-page) .hc-social-profile-body h1 {font-size:clamp(24px,4vw,36px)!important;line-height:1.15!important;overflow-wrap:anywhere;}
+html:is(.theme-light,.theme-dark) body main.hc-member-profile-page .hc-profile-quick-grid {gap:8px!important;}
+html:is(.theme-light,.theme-dark) body main.hc-member-profile-page .hc-profile-quick-link {min-height:72px!important;border-radius:16px!important;}
+.hc-team-look-hero .hc-remodel-team-court {position:absolute;right:0;top:0;width:min(48%,360px);height:auto;opacity:.13;stroke:#ffbd91;stroke-width:1.5;pointer-events:none;z-index:-1;}
+html:is(.theme-light,.theme-dark) body .hc-team-look-hero {border-radius:26px!important;}
+html:is(.theme-light,.theme-dark) body :is(main.hc-team-entity-profile,main.hc-womens-profile-page) .hc-team-profile-overview-grid :is(.hc-team-profile-about,.hc-team-profile-snapshot) {border-radius:20px!important;padding:clamp(14px,2vw,22px)!important;}
+.hc-remodel-coach-identity {position:relative;min-width:0;}
+.hc-remodel-coach-emblem {width:76px;height:76px;display:grid;place-items:center;border-radius:20px;margin-bottom:14px;background:#233349;border:1px solid #64748b;color:#ffbd91;font-size:26px;font-weight:850;}
+html:is(.theme-light,.theme-dark) body main.hc-account-page .hc-account-minimal-header {padding:20px!important;border-radius:24px!important;border:1px solid var(--hc-border)!important;background:var(--hc-surface-raised)!important;}
+html:is(.theme-light,.theme-dark) body main.hc-account-page .hc-account-minimal-header__avatar {width:66px!important;height:66px!important;flex-basis:66px!important;}
+html:is(.theme-light,.theme-dark) body main.hc-account-page .hc-account-simple-nav {display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px!important;margin-block:12px!important;}
+html:is(.theme-light,.theme-dark) body main.hc-account-page .hc-account-simple-nav :is(a,button) {display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:76px!important;padding:8px 4px!important;border:1px solid var(--hc-border)!important;border-radius:16px!important;background:var(--hc-surface-raised)!important;color:var(--hc-foreground)!important;text-align:center;font-size:12px!important;overflow-wrap:anywhere;}
+.hc-account-simple-nav svg {color:var(--hc-accent-text,var(--hc-foreground));}
+html:is(.theme-light,.theme-dark) body main.hc-membership-page .membership-hero {position:relative;isolation:isolate;overflow:hidden;padding:clamp(22px,4vw,38px)!important;border:1px solid #586474!important;border-radius:26px!important;background:#111d32 linear-gradient(135deg,#111d32,#233349 70%,#34251d)!important;color:#fff!important;}
+html:is(.theme-light,.theme-dark) body main.hc-membership-page .membership-hero :is(h1,p,a) {color:#fff!important;}
+html:is(.theme-light,.theme-dark) body main.hc-membership-page .membership-hero .eyebrow {color:#ffbd91!important;}
+.hc-remodel-membership-mark {display:grid;place-items:center;width:76px;height:76px;margin-bottom:14px;border-radius:20px;color:#ffbd91;background:#29394f;border:1px solid #718096;}
+.hc-remodel-plan-symbol {display:grid;place-items:center;width:54px;height:54px;border-radius:16px;background:var(--hc-surface-soft,var(--hc-surface-raised));color:var(--hc-accent-text,var(--hc-foreground));}
+.hc-remodel-plan-premium {background:#302819;color:#ffd78b;border:1px solid #8e7645;}
+html:is(.theme-light,.theme-dark) body main.hc-membership-page .plans .plan-card {border-radius:24px!important;padding:20px!important;gap:10px!important;}
+html:is(.theme-light,.theme-dark) body main.hc-membership-page .plans .plan-card.featured {border:2px solid var(--hc-accent-text,var(--hc-foreground))!important;}
+html:is(.theme-light,.theme-dark) body main.hc-membership-page .hc-billing-options button[aria-pressed="true"] {outline:2px solid var(--hc-accent-text,var(--hc-foreground));outline-offset:-2px;}
+@media(min-width:1024px) { html:is(.theme-light,.theme-dark) body main.hc-global-search-page .hc-search-browse > div {grid-template-columns:repeat(3,minmax(0,1fr));} }
+@media(max-width:380px) { html:is(.theme-light,.theme-dark) body main.hc-account-page .hc-account-simple-nav {grid-template-columns:repeat(2,minmax(0,1fr));} }
+@media(forced-colors:active) { html:is(.theme-light,.theme-dark) body :is(.hc-remodel-directory-banner,.hc-remodel-search-banner,main.hc-membership-page .membership-hero) {background:Canvas!important;color:CanvasText!important;} html:is(.theme-light,.theme-dark) body :is(.hc-remodel-directory-banner,.hc-remodel-search-banner,main.hc-membership-page .membership-hero) :is(h1,p,a,.eyebrow) {color:CanvasText!important;} }
+
+/* Explicit surface/foreground pairing: fallback colors survive gradient-disabled rendering. */
+html.theme-light body main.hc-live-hub-page .hc-remodel-game-banner a.hc-remodel-banner-link,
+html.theme-dark body main.hc-live-hub-page .hc-remodel-game-banner a.hc-remodel-banner-link {color:#fff!important;-webkit-text-fill-color:#fff!important;background:#29394f!important;}
+@media(forced-colors:active) { html:is(.theme-light,.theme-dark) body main.hc-live-hub-page .hc-remodel-game-banner a.hc-remodel-banner-link {color:LinkText!important;-webkit-text-fill-color:LinkText!important;background:Canvas!important;} }
+
+/* In Light Mode, use a genuinely light Courtside palette rather than fighting
+   legacy page-level foreground contracts. Retain the navy hero in Dark/Midnight. */
+html.theme-light body main .hc-remodel-directory-banner.hc-shared-directory-hero,
+html.theme-light body main .hc-remodel-directory-banner.hc-directory-intro,
+html.theme-light body main.hc-global-search-page header.hc-discovery-heading.hc-remodel-search-banner,
+html.theme-light body main.hc-membership-page section.hero.membership-hero,
+html.theme-light body main.hc-live-hub-page header.hc-remodel-game-banner {
+  background:#e9eef5 linear-gradient(135deg,#e9eef5,#f3f5f8 66%,#fce8da)!important;
+  color:#171717!important; border-color:#c5cbd5!important;
+}
+html.theme-light body main .hc-remodel-directory-banner.hc-shared-directory-hero :is(h1,p),
+html.theme-light body main .hc-remodel-directory-banner.hc-directory-intro :is(h1,p),
+html.theme-light body main.hc-global-search-page header.hc-discovery-heading.hc-remodel-search-banner :is(h1,p),
+html.theme-light body main.hc-membership-page section.hero.membership-hero :is(h1,p,a,.eyebrow),
+html.theme-light body main.hc-live-hub-page header.hc-remodel-game-banner :is(h1,p) {
+  color:#171717!important;-webkit-text-fill-color:#171717!important;
+}
+html.theme-light body main .hc-remodel-directory-banner.hc-shared-directory-hero p.eyebrow,
+html.theme-light body main .hc-remodel-directory-banner.hc-directory-intro p.hc-directory-kicker,
+html.theme-light body main.hc-global-search-page header.hc-discovery-heading.hc-remodel-search-banner p.hc-remodel-kicker,
+html.theme-light body main.hc-membership-page section.hero.membership-hero div.eyebrow,
+html.theme-light body main.hc-live-hub-page header.hc-remodel-game-banner p.hc-remodel-kicker {
+  color:#8c3600!important;-webkit-text-fill-color:#8c3600!important;
+}
+html.theme-light body main.hc-live-hub-page header.hc-remodel-game-banner a.hc-remodel-banner-link {
+  background:var(--hc-button-outline-surface)!important;border-color:var(--hc-border)!important;color:var(--hc-button-outline-foreground)!important;-webkit-text-fill-color:var(--hc-button-outline-foreground)!important;
+}
+html.theme-light body main :is(.hc-remodel-directory-mark,.hc-remodel-search-art) {color:#9b4a19;}
+@media(forced-colors:active) {
+  html.theme-light body main .hc-remodel-directory-banner.hc-shared-directory-hero,
+  html.theme-light body main .hc-remodel-directory-banner.hc-directory-intro,
+  html.theme-light body main.hc-global-search-page header.hc-discovery-heading.hc-remodel-search-banner,
+  html.theme-light body main.hc-membership-page section.hero.membership-hero,
+  html.theme-light body main.hc-live-hub-page header.hc-remodel-game-banner {background:Canvas!important;color:CanvasText!important;border-color:CanvasText!important;}
+  html.theme-light body main :is(.hc-remodel-directory-banner,.hc-remodel-search-banner,.membership-hero,.hc-remodel-game-banner) :is(h1,p,a,.eyebrow) {forced-color-adjust:auto;}
+}
