@@ -68,7 +68,7 @@ export default function TeamDetailScreen() {
     async function loadReviews() {
       try {
         const {data:session,error:sessionError}=await readWithDeadline(()=>supabase.auth.getSession());
-        if(sessionError||session.session?.user.id!==owner||!current())throw Error("Account changed");
+        if(sessionError||!session.session||session.session.user.id!==owner||!current())throw Error("Account changed");
         const token=session.session.access_token;
         // RLS remains the source of truth; never cache protected review text.
         const {data,error:queryError}=await supabase.from("reviews")
@@ -77,7 +77,7 @@ export default function TeamDetailScreen() {
           .order("created_at",{ascending:false}).limit(3)
           .setHeader("Authorization","Bearer "+token).abortSignal(controller.signal);
         const after=await readWithDeadline(()=>supabase.auth.getSession());
-        if(queryError||after.error||after.data.session?.user.id!==owner||after.data.session.access_token!==token||!current())throw Error("Review access unavailable");
+        if(queryError||after.error||!after.data.session||after.data.session.user.id!==owner||after.data.session.access_token!==token||!current())throw Error("Review access unavailable");
         setReceipt({scope:reviewScope,rows:(data??[]) as ReviewSummary[],failed:false});
       }catch{
         if(current())setReceipt({scope:reviewScope,rows:[],failed:true});
