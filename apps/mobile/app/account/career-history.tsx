@@ -28,11 +28,11 @@ function Intake({userId}:{userId:string}){
  async function api<T>(path:"claims"|"historical-clubs",options:{query?:URLSearchParams;body?:object}={}){
   const epoch=version.current,controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
   try{
-   const {data:{session}}=await supabase.auth.getSession();
-   if(!active.current||epoch!==version.current||session?.user.id!==userId)throw Error("Your session changed.");
+   const {data:{session},error:sessionError}=await supabase.auth.getSession();
+   if(sessionError||!session?.access_token||!active.current||epoch!==version.current||session?.user.id!==userId)throw Error("Your session changed.");
    const data=await requestCareer<T>(origin,session.access_token,path,{...options,signal:controller.signal});
    const after=await supabase.auth.getSession();
-   if(!active.current||epoch!==version.current||after.data.session?.user.id!==userId)throw Error("Your session changed.");
+   if(after.error||!active.current||epoch!==version.current||after.data.session?.user.id!==userId||after.data.session.access_token!==session.access_token)throw Error("Your session changed.");
    return data;
   }finally{clearTimeout(timer);}
  }
