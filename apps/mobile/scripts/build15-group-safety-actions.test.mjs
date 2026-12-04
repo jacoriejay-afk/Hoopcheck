@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {test} from "node:test";
-import {orderGroupsForRole} from "../../../lib/hoopgroups-discovery.ts";
+import {orderGroupsForRole,recommendedGroupIds} from "../../../lib/hoopgroups-discovery.ts";
 const source=readFileSync(new URL("../components/HoopGroupsChannels.tsx",import.meta.url),"utf8");
 test("report and block require membership, current message and verified fixed bearer",()=>{
   const auth=source.slice(source.indexOf("async function safetyToken()"),source.indexOf("async function report("));
@@ -49,7 +49,7 @@ test("group catalog and linked discussions cannot cross replacement of a verifie
 });
 
 test("native HoopGroups uses shared role discovery for plural community categories",()=>{
-  assert.match(source,/import \{ orderGroupsForRole \} from "\.\.\/\.\.\/\.\.\/lib\/hoopgroups-discovery"/);
+  assert.match(source,/import \{ orderGroupsForRole, recommendedGroupIds \} from "\.\.\/\.\.\/\.\.\/lib\/hoopgroups-discovery"/);
   assert.match(source,/orderGroupsForRole\(spaces,role\)/);
   const groups=["agents","coaches","fans","players","global"].map(category=>({id:category,category,name:category,owner_id:null}));
   for(const [role,category] of [["player","players"],["coach","coaches"],["fan","fans"],["agent","agents"],["scout","agents"]]){
@@ -57,4 +57,19 @@ test("native HoopGroups uses shared role discovery for plural community categori
   }
   assert.deepEqual(orderGroupsForRole(groups,"unknown"),[...groups].sort((a,b)=>a.name.localeCompare(b.name)));
   assert.equal(groups[0].category,"agents");
+});
+
+test("native role recommendations exclude owned and joined groups and preserve server directory mode",()=>{
+  const groups=[
+    {id:"a",category:"players",name:"Eligible",owner_id:"other"},
+    {id:"b",category:"players",name:"Mine",owner_id:"viewer"},
+    {id:"c",category:"players",name:"Joined",owner_id:"other"},
+    {id:"d",category:"coaches",name:"Wrong role",owner_id:"other"},
+  ];
+  assert.deepEqual([...recommendedGroupIds(groups,"player","viewer",["c"])],["a"]);
+  assert.equal(recommendedGroupIds(groups,"unknown","viewer",[]).size,0);
+  assert.match(source,/recommendedGroupIds\(spaces,role,userId,joined\)/);
+  assert.match(source,/filter==="recommended" && !recommendations\.has\(space\.id\)/);
+  assert.match(source,/current\.mode=mode==="discover"\?"all":mode/);
+  assert.match(source,/mode:"discover"\|"recommended"\|"joined"\|"mine"=filter/);
 });
