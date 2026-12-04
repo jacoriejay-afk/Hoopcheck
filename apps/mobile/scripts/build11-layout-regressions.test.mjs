@@ -118,3 +118,10 @@ test("Build 11 loading animations resolve statically with reduced motion enabled
   assert.match(loading,/withRepeat\(withTiming\(1,/);
   assert.match(loading,/accessibilityRole="progressbar"/);
 });
+
+test("native Pre-Sign research steps open supported directory routes",()=>{
+ const screen=read("../app/pre-sign.tsx");
+ assert.match(screen,/accessibilityLabel=\{check.id === "reviews" \? "Find club reviews" : check.link\}/);
+ assert.match(screen,/router.push\(check.href === "\/players" \? "\/players" : check.href === "\/directory" \? "\/search" : "\/teams"\)/);
+ assert.match(screen,/not verification or a guarantee of a safe contract/);
+});
