@@ -63,3 +63,13 @@ test("highlight capture requires both existing local camera and branded export o
   assert.equal(loaded.NATIVE2_ENABLED.arenaCheckIn,false);
  }}
 });
+
+test("Arena and verification video opt-ins are independent and require the proper camera gate",()=>{
+ for(const arena of [undefined,"false","true"]){for(const camera of [undefined,"false","true"]){for(const video of [undefined,"false","true"]){
+  const loaded=load("contracts.ts",()=>{throw Error("unexpected import");},{EXPO_PUBLIC_HOOPCHECK_ARENA_SUBMISSION_ENABLED:arena,EXPO_PUBLIC_HOOPCHECK_NATIVE_CAMERA_ENABLED:camera,EXPO_PUBLIC_HOOPCHECK_VERIFICATION_VIDEO_SUBMISSION_ENABLED:video});
+  assert.equal(loaded.NATIVE2_ENABLED.arenaCheckIn,arena==="true");
+  assert.equal(loaded.NATIVE2_ENABLED.verificationVideo,camera==="true"&&video==="true");
+  assert.equal(loaded.NATIVE2_ENABLED.highlightCamera,false);
+  assert.equal(loaded.NATIVE2_ENABLED.travelMode,false);
+ }}}
+});
