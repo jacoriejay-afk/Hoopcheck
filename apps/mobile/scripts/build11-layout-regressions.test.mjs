@@ -54,9 +54,9 @@ test("Build 11 Account owns its header and groups account, membership, safety, w
 test("Build 11 keeps nav tabs accessible and preserves one floating island with the Courtside active tab treatment",()=>{
   const nav=read("../components/TabBar.tsx");
   assert.match(nav,/isLiquidGlassAvailable\(\)/);
-  assert.match(nav,/marginHorizontal: 9 \+ Math\.max/);
-  assert.match(nav,/borderRadius: 16/);
-  assert.match(nav,/left: index \* activeWidth \+ activeWidth \* \.30, top: 0, height: 2/);
+  assert.match(nav,/marginHorizontal: theme\.courtside\.navigation\.horizontalInset \+ Math\.max/);
+  assert.match(nav,/borderRadius: theme\.glass\.navigationRadius/);
+  assert.match(nav,/left: index \* activeWidth \+ activeWidth \* \.30, top: 0, height: theme\.courtside\.navigation\.indicatorHeight/);
   assert.match(nav,/width: activeWidth \* \.40, borderRadius: 2/);
   assert.match(nav,/pointerEvents="none"/);
   assert.match(nav,/route: "\/feed", label: "HoopFeed", icon: "feed"/);

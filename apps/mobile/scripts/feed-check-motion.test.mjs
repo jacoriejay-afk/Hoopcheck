@@ -13,6 +13,7 @@ const require = createRequire(import.meta.url);
 test('Check motion requires a scoped server-confirmed pulse, never a refresh or Reduce Motion', async () => {
   let reduced = false;
   let celebrations = 0;
+  let presses = 0, haptics = 0, feedback = 0;
   const exports = {};
   const stub = {
     'react-native': { Pressable: 'Pressable', Text: 'Text' },
@@ -26,15 +27,16 @@ test('Check motion requires a scoped server-confirmed pulse, never a refresh or 
         return cell.current;
       },
       useAnimatedStyle(effect) { return effect(); },
-      withTiming(value) { celebrations++; return value; },
+      withTiming(value) { if (value > 1) celebrations++; else feedback++; return value; },
       withSpring(value) { return value; },
       withSequence(...values) { return values.at(-1); },
     },
     '../src/motion/Provider': { useMotionSetting: () => reduced },
-    '../src/motion/config': { motion: { spring: { damping: 18 } } },
+    '../src/motion/config': { motion: { spring: { damping: 18 }, pressFeedback: 90 } },
+    '../src/native/haptics': { useHaptics: () => value => { assert.equal(value, 'check'); haptics++; } },
     '../src/theme': { useEntryTheme: () => ({
       accent: '#DD752A', muted: '#777777', foreground: '#FFFFFF',
-      accentSurface: '#202020', chip: '#333333', radius: { pill: 999 },
+      accentSurface: '#202020', chip: '#333333', radius: { pill: 999 }, spacing: {xs:4,sm:8}, touch: {standard:44}, type: {numbers:{fontVariant:['tabular-nums']}},
     }) },
   };
   const source = readFileSync(new URL('../components/FeedCheckAction.tsx', import.meta.url), 'utf8');
@@ -42,9 +44,9 @@ test('Check motion requires a scoped server-confirmed pulse, never a refresh or 
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
   }).outputText;
   vm.runInNewContext(code, { exports, require: id => stub[id] || require(id) });
-  const view = (checked, pulseKey, count = 1) =>
+  const view = (checked, pulseKey, count = 1, disabled = false) =>
     React.createElement(exports.FeedCheckAction, {
-      checked, pulseKey, count, disabled: false, busy: false, onPress: () => {},
+      checked, pulseKey, count, disabled, busy: false, onPress: () => { presses++; },
     });
   let tree;
   await act(async () => { tree = create(view(true, 0)); });
@@ -62,5 +64,15 @@ test('Check motion requires a scoped server-confirmed pulse, never a refresh or 
   reduced = true;
   await act(async () => tree.update(view(true, 1, 5)));
   assert.equal(celebrations, 1, 'Reduce Motion suppresses a new confirmed receipt');
+  const button = () => tree.root.findByType('Pressable');
+  await act(async () => { button().props.onPressIn(); button().props.onPressOut(); button().props.onPress(); });
+  assert.equal(presses,1); assert.equal(haptics,1); assert.equal(feedback,0,'Reduce Motion suppresses press animation');
+  reduced = false;
+  await act(async () => tree.update(view(true,1,5)));
+  await act(async () => { button().props.onPressIn(); button().props.onPressOut(); button().props.onPress(); });
+  assert.equal(presses,2); assert.equal(haptics,2); assert.equal(feedback,1,'Immediate press response is independent of the server receipt');
+  await act(async () => tree.update(view(true,1,5,true)));
+  await act(async () => { button().props.onPressIn(); button().props.onPress(); });
+  assert.equal(presses,2); assert.equal(haptics,2); assert.equal(feedback,1,'Disabled controls cannot trigger feedback or mutation');
   await act(async () => tree.unmount());
 });

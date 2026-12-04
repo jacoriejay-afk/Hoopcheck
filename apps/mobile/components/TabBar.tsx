@@ -71,23 +71,22 @@ export const TabBar = memo(function TabBar() {
   const floating = ["/dashboard", "/fan-feed", "/reels", "/search", "/teams", "/coaches", "/leagues", "/womens"].includes(path) || (path !== "/womens/leagues" && /^\/(players|teams|leagues|womens)\/[^/]+$/.test(path)) || /^\/womens\/leagues\/[^/]+$/.test(path);
   return <View testID="native-tab-bar" onLayout={event => setWidth(event.nativeEvent.layout.width)} style={{
       ...(floating ? { position: "absolute" as const, left: 0, right: 0, bottom: 0, zIndex: 40 } : {}),
-      marginHorizontal: 9 + Math.max(insets.left, insets.right),
-      marginBottom: Math.max(9, insets.bottom), borderRadius: 16,
+      marginHorizontal: theme.courtside.navigation.horizontalInset + Math.max(insets.left, insets.right),
+      marginBottom: Math.max(theme.courtside.navigation.safeBottom, insets.bottom), borderRadius: theme.glass.navigationRadius,
       borderCurve: "continuous", overflow: "hidden",
       backgroundColor: nativeGlass ? "transparent" : translucent ? theme.glassFill : theme.surface,
-      borderWidth: nativeGlass ? 0 : StyleSheet.hairlineWidth, borderColor: theme.dark ? "rgba(255,255,255,.18)" : "rgba(30,42,70,.14)",
-      shadowColor: "#000", shadowOffset: { width: 0, height: 7 },
-      shadowOpacity: nativeGlass ? 0 : theme.dark ? .20 : .09, shadowRadius: 10, elevation: 8,
+      borderWidth: nativeGlass ? 0 : StyleSheet.hairlineWidth, borderColor: translucent ? theme.glassBorder : theme.border,
+      ...theme.navigationShadow, shadowOpacity: nativeGlass ? 0 : theme.navigationShadow.shadowOpacity,
     }}>
-    {nativeGlass ? <GlassView pointerEvents="none" accessible={false} glassEffectStyle="regular" style={[StyleSheet.absoluteFill, { borderRadius: 16 }]} /> :
-      translucent ? <BlurView pointerEvents="none" accessible={false} intensity={55}
+    {nativeGlass ? <GlassView pointerEvents="none" accessible={false} glassEffectStyle="regular" style={[StyleSheet.absoluteFill, { borderRadius: theme.glass.navigationRadius }]} /> :
+      translucent ? <BlurView pointerEvents="none" accessible={false} intensity={theme.glass.blurIntensity}
         tint={theme.dark ? "dark" : "light"} style={StyleSheet.absoluteFill} /> : null}
     {index >= 0 && activeWidth > 0 ? <View pointerEvents="none" style={{
-      position: "absolute", left: index * activeWidth + activeWidth * .30, top: 0, height: 2,
+      position: "absolute", left: index * activeWidth + activeWidth * .30, top: 0, height: theme.courtside.navigation.indicatorHeight,
       width: activeWidth * .40, borderRadius: 2,
       backgroundColor: theme.accent,
     }} /> : null}
-    <GestureDetector gesture={slide} touchAction="pan-y"><View accessibilityRole="tablist" style={{ flexDirection: "row", paddingVertical: 5 }}>
+    <GestureDetector gesture={slide} touchAction="pan-y"><View accessibilityRole="tablist" style={{ flexDirection: "row", paddingVertical: theme.courtside.navigation.tabPadding }}>
       {tabs.map((tab, i) => {
         const selected = index === i;
         const label = tab.label;
@@ -95,14 +94,14 @@ export const TabBar = memo(function TabBar() {
           accessibilityRole="tab" accessibilityState={{ selected }} accessibilityLabel={label}
           onPress={() => select(tab.route)}
           style={({ pressed }) => ({
-            flex: 1, minWidth: 0, minHeight: 52,
+            flex: 1, minWidth: 0, minHeight: theme.courtside.navigation.tabHeight,
             paddingVertical: 3, alignItems: "center", justifyContent: "center",
-            gap: 2, opacity: pressed ? .72 : 1,
+            gap: theme.courtside.navigation.tabGap, opacity: pressed ? .72 : 1,
           })}>
             <View style={{width:42,maxWidth:"90%",height:29,borderRadius:10,backgroundColor:selected?theme.accentSurface:"transparent",alignItems:"center",justifyContent:"center"}}><ArenaIcon name={tab.icon} size={24} active={selected} color={selected?theme.accent:theme.muted}/></View>
             <Text numberOfLines={1} style={{
-              fontFamily: theme.type.ui.fontFamily, fontSize: 11, lineHeight: 15,
-              letterSpacing: 0, fontWeight: selected ? "700" : "500",
+              fontFamily: theme.type.ui.fontFamily, ...theme.type.navigationLabel,
+              fontWeight: selected ? "700" : "500",
               color: selected ? theme.accent : theme.muted,
             }}>{label}</Text>
         </Pressable>;
