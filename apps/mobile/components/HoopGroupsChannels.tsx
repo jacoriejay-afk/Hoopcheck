@@ -339,7 +339,15 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
         .on("postgres_changes",{event:"INSERT",schema:"public",table:"hoop_group_posts",filter},()=>{if(realtime===subscription)queue.request();})
         .on("postgres_changes",{event:"UPDATE",schema:"public",table:"hoop_group_posts",filter},()=>{if(realtime===subscription)queue.request();});
       realtime=subscription;
-      subscription.subscribe(status=>{if(realtime===subscription&&status==="SUBSCRIBED")queue.request();});
+      subscription.subscribe(status=>{
+        if(realtime!==subscription)return;
+        if(status==="SUBSCRIBED")queue.request();
+        else if(status==="CHANNEL_ERROR"||status==="TIMED_OUT"||status==="CLOSED"){
+          // Drop a dead subscription. The existing verified polling read is
+          // the only path to reconnect, and must recheck membership first.
+          stopRealtime();
+        }
+      });
     }
     async function loadPosts(){
       if(!alive||running||!(AppState.currentState==="active"||AppState.currentState===null))return;

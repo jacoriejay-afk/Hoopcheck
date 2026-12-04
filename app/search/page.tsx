@@ -119,13 +119,14 @@ function SearchContent() {
   const [historyError, setHistoryError] = useState<{userId:string;message:string}|null>(null);
   useEffect(() => {
     if (!userId) return;
-    const key = `hc-search-history:${userId}`;
+    const owner = userId;
+    const key = `hc-search-history:${owner}`;
     function load() {
       try {
         const saved: unknown = JSON.parse(window.localStorage.getItem(key) ?? "[]");
-        setRecent({userId, queries: Array.isArray(saved) ? saved.filter((value): value is string => typeof value === "string").map(value=>value.trim().slice(0,80)).filter(value=>value.length>=2).slice(0,5) : []});
+        setRecent({userId:owner, queries: Array.isArray(saved) ? saved.filter((value): value is string => typeof value === "string").map(value=>value.trim().slice(0,80)).filter(value=>value.length>=2).slice(0,5) : []});
         setHistoryError(null);
-      } catch { setRecent({userId,queries:[]});setHistoryError({userId,message:"Search history could not load."}); }
+      } catch { setRecent({userId:owner,queries:[]});setHistoryError({userId:owner,message:"Search history could not load."}); }
     }
     load();
     const sync = (event:StorageEvent) => {if(event.key===key||event.key===null)load();};
