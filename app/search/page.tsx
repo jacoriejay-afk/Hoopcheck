@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import FanBasketballSideSwitch from "../../components/FanBasketballSideSwitch";
 import Link from "next/link";
+import IntelligenceGuide from "../../components/IntelligenceGuide";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "../../lib/supabase";
 import PlayerContactButton from "../../components/PlayerContactButton";
@@ -222,13 +223,8 @@ function SearchContent() {
               })()
             : Promise.resolve({ data: [], error: null }),
           wantsPlayers && username && page === 1
-            ? supabase.from("profiles")
-                .select("id,display_name,username,avatar_url,country,player_position:position,years_pro,current_country,current_team,player_verified")
-                .eq("username", username)
-                .eq("account_type", "player")
-                .eq("profile_visibility", "public")
-                .neq("moderation_status", "suspended")
-                .maybeSingle()
+            ? supabase.rpc("search_public_players_by_username", { p_username: username, p_country: countryFilter || null, p_limit: 101, p_offset: 0 })
+                .then(result => { const row = (result.data ?? []).find((row: { username: string | null }) => row.username?.toLowerCase() === username.toLowerCase()); return { error: result.error, data: row ? { ...row, player_position: row.position } : null }; })
             : Promise.resolve({ data: null, error: null }),
         ]);
 
@@ -373,6 +369,7 @@ function SearchContent() {
   return (
     <main className="search-page hc-global-search-page">
       <header className="hc-discovery-heading"><h1>{t("search")}</h1></header>
+      {process.env.NEXT_PUBLIC_HOOPCHECK_INTELLIGENCE_ENABLED === "true" && !query ? <IntelligenceGuide /> : null}
       <div className="hc-live-search">
         <form role="search" className="hc-live-search__form" onSubmit={event => {
           event.preventDefault();

@@ -1,0 +1,122 @@
+name: Unsigned iOS Native Verification
+on:
+  push:
+    branches:
+      - "integration/build9-backend-completion-20261121"
+      - "integration/build16-launch-candidate"
+    paths:
+      - "apps/mobile/ios/**"
+      - "apps/mobile/android/**"
+      - "apps/mobile/modules/**"
+      - "apps/mobile/plugins/**"
+      - "apps/mobile/app.config.*"
+      - "apps/mobile/app.json"
+      - "apps/mobile/eas.json"
+      - "apps/mobile/package.json"
+      - "apps/mobile/package-lock.json"
+      - "apps/mobile/metro.config.*"
+      - "apps/mobile/babel.config.*"
+      - "apps/mobile/scripts/verify-ios-permissions.py"
+      - "apps/mobile/scripts/*tar8*"
+      - "apps/mobile/scripts/*tar-compatibility*"
+      - "apps/mobile/scripts/tooling-compatibility.test.mjs"
+      - ".github/workflows/ios-native-compile.yml"
+  pull_request:
+    paths:
+      - "apps/mobile/ios/**"
+      - "apps/mobile/android/**"
+      - "apps/mobile/modules/**"
+      - "apps/mobile/plugins/**"
+      - "apps/mobile/app.config.*"
+      - "apps/mobile/app.json"
+      - "apps/mobile/eas.json"
+      - "apps/mobile/package.json"
+      - "apps/mobile/package-lock.json"
+      - "apps/mobile/metro.config.*"
+      - "apps/mobile/babel.config.*"
+      - "apps/mobile/scripts/verify-ios-permissions.py"
+      - "apps/mobile/scripts/*tar8*"
+      - "apps/mobile/scripts/*tar-compatibility*"
+      - "apps/mobile/scripts/tooling-compatibility.test.mjs"
+      - ".github/workflows/ios-native-compile.yml"
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: "Exact reviewed release commit SHA"
+        required: true
+        type: string
+permissions:
+  contents: read
+# PR updates may cancel older attempts for the same PR; integration pushes must
+# keep each commit's native evidence rather than sharing the empty PR-number key.
+concurrency:
+  group: ios-native-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+jobs:
+  simulator-compile:
+    runs-on: macos-15
+    # Routine native compilation only; full Passport UI acceptance is separate.
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: apps/mobile
+    env:
+      EXPO_NO_TELEMETRY: "1"
+      EXPO_PUBLIC_SUPABASE_URL: https://fixture.supabase.co
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: fixture-publishable-key
+      EXPO_PUBLIC_HOOPCHECK_API_URL: https://api.test
+      SENTRY_DISABLE_AUTO_UPLOAD: "true"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify manually requested release SHA
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - name: Inspect the installed Apple toolchain
+        run: xcodebuild -version
+      - name: Install mobile dependencies
+        run: npm ci --no-audit
+      - name: Verify macOS image binaries and Expo tooling consumers
+        run: node --test scripts/tooling-compatibility.test.mjs
+      - name: Compile the real StoreKit core and exercise product policies
+        run: swift test --package-path modules/hoopcheck-storekit
+      - name: Verify Passport XCTest watchdog fail-closed behavior
+        run: |
+          bash -n scripts/ios-passport-smoke/run.sh
+          python3 -m unittest discover -s scripts/ios-passport-smoke -p 'test_bounded_xctest.py' -v
+      - name: Generate the native simulator project locally
+        run: npx --no-install expo prebuild --platform ios --no-install
+      - name: Verify generated permissions
+        run: python3 scripts/verify-ios-permissions.py
+      # Cache downloaded pod sources only; regenerate and compile the native app at HEAD.
+      - name: Cache CocoaPods downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/CocoaPods
+          key: ${{ runner.os }}-${{ runner.arch }}-pod-downloads-v1-${{ hashFiles('apps/mobile/package-lock.json') }}
+      - name: Install native pods
+        run: pod install --project-directory=ios
+      - name: Compile the simulator app without signing or EAS
+        run: |
+          # CI needs compiled objects, not the IDE symbol index. Avoid unnecessary index writes.
+          df -h /tmp
+          if ! xcodebuild -workspace ios/HoopCheck.xcworkspace -scheme HoopCheck -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/hoopcheck-ios-derived CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO > /tmp/hoopcheck-ios-compile.log 2>&1; then
+            df -h /tmp || true
+            tail -n 160 /tmp/hoopcheck-ios-compile.log
+            exit 1
+          fi
+      - name: Upload compile diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-ios-compile-diagnostics
+          path: /tmp/hoopcheck-ios-compile.log
+          if-no-files-found: ignore

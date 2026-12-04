@@ -159,7 +159,7 @@ a {
 }
 .btn:focus-visible {
   outline: 3px solid rgba(255, 106, 0, 0.35);
-  outline-offset: 3px;
+  outline-offset: -2px;
 }
 .btn:disabled {
   opacity: 0.55;
@@ -1079,7 +1079,7 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 
 /* HoopCheck Phase 3 clickable affordances */
 a, button, select, summary { cursor: pointer; }
-a:focus-visible, button:focus-visible, select:focus-visible { outline: 2px solid var(--orange); outline-offset: 3px; }
+a:focus-visible, button:focus-visible, select:focus-visible { outline: 2px solid var(--orange); outline-offset: -2px; }
 .btn, .card a, .dashboard-card, .result-card, .quick-card { transition: transform .16s ease, border-color .16s ease, box-shadow .16s ease, background .16s ease; }
 .btn:hover, .card a:hover { transform: translateY(-1px); }
 .dashboard-card:hover, .result-card:hover, .quick-card:hover { border-color: rgba(255,106,0,.5); box-shadow: 0 10px 30px rgba(0,0,0,.28); }
@@ -1370,7 +1370,7 @@ html.theme-light .watch-menu button,html.theme-light .notification-button{color:
   .signed-in-bar{min-height:56px}
   .signed-in-bar .mini-brand{max-width:92px;overflow:hidden;text-overflow:ellipsis}
   .page-container{padding-left:14px;padding-right:14px}
-  .page-container input,.page-container textarea,.page-container select,.dashboard-card input,.dashboard-card textarea,.dashboard-card select{max-width:100%;width:100%;min-width:0}
+  .page-container input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]),.page-container textarea,.page-container select,.dashboard-card input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]),.dashboard-card textarea,.dashboard-card select{max-width:100%;width:100%;min-width:0}
   .hero-card{padding:20px 16px!important}
   .hero-card h1{font-size:clamp(30px,10vw,52px)!important;line-height:.98}
   .topbar{min-width:0}
@@ -2326,7 +2326,7 @@ h1, .page-title { line-height: .98; letter-spacing: .015em; }
 h2, h3 { line-height: 1.08; }
 :where(a, button, input, select, textarea, [tabindex]):focus-visible {
   outline: 2px solid var(--orange);
-  outline-offset: 3px;
+  outline-offset: -2px;
 }
 :where(.card, .category-card, .team-card, .league-card, .coach-card,
 .player-card, .review-card, .stat-card, .dashboard-card, .feature-card) {
@@ -2793,7 +2793,7 @@ body { background-color: var(--hc-page-bg); }
   background: radial-gradient(circle at center, #ff6a0016, transparent 54%), repeating-linear-gradient(0deg, transparent 0 39px, #ffffff08 40px), repeating-linear-gradient(90deg, transparent 0 39px, #ffffff08 40px);
 }
 .hc-hero-art::before { content: ""; position: absolute; inset: 12px; border: 1px solid #ff6a0040; pointer-events: none; }
-.hc-court {
+.hc-hero-art > .hc-court {
   width: min(82%, 470px); aspect-ratio: 1 / 1.04; position: relative; overflow: hidden;
   border: 2px solid #ff6a00b0; border-radius: var(--hc-radius-control);
   background: linear-gradient(90deg, transparent 49.7%, #ff6a0080 49.8% 50.2%, transparent 50.3%), linear-gradient(0deg, transparent 49.7%, #ff6a0080 49.8% 50.2%, transparent 50.3%), #ff6a0008;
@@ -2888,7 +2888,7 @@ body { background-color: var(--hc-page-bg); }
   .hc-hero-actions { align-items: stretch; flex-direction: column; }
   .hc-primary-cta, .hc-secondary-cta { width: 100%; }
   .hc-hero-art { min-height: 330px; }
-  .hc-court { width: 78%; }
+  .hc-hero-art > .hc-court { width: 78%; }
   .hc-art-label-top { top: 20px; left: 18px; }
   .hc-art-label-bottom { bottom: 19px; left: 18px; right: 18px; font-size: 8px; }
   .hc-value-strip { padding: 0 12px; }
@@ -4206,7 +4206,7 @@ html.theme-dark .hc-team-profile-hero .hc-team-social-stats :where(strong,small)
    Scoped to interactive elements; preserve existing theme and entitlement behavior. */
 :where(a, button, input, select, textarea, summary, [role="button"], [role="tab"]):focus-visible {
   outline: 2px solid var(--hc-orange, #ff6a00);
-  outline-offset: 3px;
+  outline-offset: -2px;
 }
 :where(button, input, select, textarea) {
   max-width: 100%;
@@ -4222,4 +4222,151 @@ html.theme-dark .hc-team-profile-hero .hc-team-social-stats :where(strong,small)
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
   }
+}
+
+/* Membership: keep small-screen headings and checkout controls clear of mobile chrome. */
+@media (max-width: 700px) {
+  .hc-membership-page .section-heading h2 {
+    font-size: clamp(25px, 7vw, 34px);
+    line-height: 1.16;
+    overflow-wrap: break-word;
+    text-wrap: balance;
+  }
+  .hc-membership-page .membership-section {
+    min-width: 0;
+    padding-bottom: calc(104px + env(safe-area-inset-bottom));
+  }
+  .hc-membership-page .plan-button {
+    min-height: 48px;
+    white-space: normal;
+  }
+}
+
+.hc-membership-page .hc-trial-note {
+  max-width: 760px;
+  margin: 0 auto 18px;
+  padding: 12px 16px;
+  border: 1px solid var(--hc-card-border, #deded8);
+  border-radius: var(--hc-radius-control, 8px);
+  background: var(--hc-surface-raised, #fff);
+  color: var(--hc-text, #171717);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+/* Shared cards: align the actual border edge without extraneous exterior rings.
+   Keep focus visible inside the interactive control, and never clip card popovers. */
+:where(.card, .dashboard-card, .result-card, .quick-card, .player-profile-card, .settings-card, .hero-card) {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  border-radius: var(--hc-radius-card);
+}
+/* The old animated sheen translated beyond a dashboard-card's rounded border. */
+.dashboard-card::after { content: none; }
+
+/* Membership: unify current/featured/standard plans, including mobile and themes. */
+.hc-membership-page :where(.active-card, .plan-card, .hc-trial-note, .hc-membership-value) {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  border-radius: var(--hc-radius-card);
+  background-clip: padding-box;
+}
+.hc-membership-page :where(.active-card, .plan-card) {
+  overflow: hidden;
+  box-shadow: none;
+}
+.hc-membership-page .active-card {
+  border: 1px solid var(--hc-card-border, #deded8);
+  box-shadow: inset 0 3px 0 var(--hc-orange, #ff5a1f);
+}
+.hc-membership-page .plan-card.featured,
+.hc-membership-page .hc-membership-plan.is-current {
+  border: 1px solid var(--hc-orange, #ff5a1f);
+  box-shadow: inset 0 0 0 1px var(--hc-orange, #ff5a1f);
+}
+.hc-membership-page .hc-membership-plan {
+  padding: clamp(18px, 3vw, 28px);
+  min-height: 100%;
+}
+.hc-membership-page .hc-membership-comparison,
+.hc-membership-page .hc-premium-intro {
+  min-width: 0;
+  max-width: 100%;
+}
+.hc-membership-page .hc-membership-loading {
+  width: min(100%, 760px);
+  margin: 0 auto 26px;
+  padding: 24px;
+  min-width: 0;
+  border: 1px solid var(--hc-card-border, #deded8);
+  border-radius: var(--hc-radius-card);
+  background: var(--hc-surface-raised);
+}
+.hc-membership-page .hc-membership-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 10px;
+  margin-top: 20px;
+}
+.hc-membership-page .hc-membership-actions .btn {
+  min-width: 0;
+  max-width: 100%;
+  text-align: center;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.hc-membership-page .hc-membership-actions .hc-cancel-subscription {
+  border-color: var(--hc-card-border, #b4aea7);
+  background: transparent;
+  color: var(--hc-text, #171717);
+  box-shadow: none;
+}
+.hc-membership-page .hc-membership-actions .hc-cancel-subscription:hover {
+  background: rgba(255, 90, 31, .08);
+  color: var(--hc-text, #171717);
+}
+.hc-membership-page :where(a, button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--hc-orange, #ff5a1f);
+  outline-offset: -3px;
+}
+@media (max-width: 700px) {
+  .hc-membership-page .hc-membership-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hc-membership-page .hc-membership-actions .btn {
+    width: 100%;
+    min-height: 48px;
+    white-space: normal;
+  }
+  .hc-membership-page .plan-top {
+    flex-wrap: wrap;
+  }
+}
+
+/* Membership theme parity: use the same surface and typography tokens in both
+   themes. Avoid black-on-dark cards or white labels drawn outside pale panels. */
+.hc-membership-page :is(.active-card, .plan-card, .hc-trial-note, .hc-membership-value, .hc-membership-loading) {
+  background: var(--hc-surface, #fff);
+  color: var(--hc-text, #171717);
+  border-color: var(--hc-divider, #deded8);
+}
+.hc-membership-page .plan-card.featured,
+.hc-membership-page .hc-membership-plan.is-current {
+  border-color: var(--hc-orange, #ff5a1f);
+}
+.hc-membership-page :is(.plan-card h3, .plan-card .price strong, .active-card h2, .hc-membership-value strong) {
+  color: var(--hc-text, #171717);
+}
+.hc-membership-page :is(.plan-description, .plan-card ul, .price span, .active-card p, .active-card .legal-note, .hc-membership-value p, .subscription-legal) {
+  color: var(--hc-text-muted, #666);
+}
+.hc-membership-page .active-card p strong {
+  color: var(--hc-text, #171717);
+}
+.hc-membership-page :is(.active-card .eyebrow, .plan-card .eyebrow) {
+  color: var(--hc-orange, #ff5a1f);
 }

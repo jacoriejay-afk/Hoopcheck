@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
-import { readNotifications, markNotificationsRead, notificationPath, noticeMatches } from '../src/native/notifications.ts';
+import { appendNotificationPage, NOTIFICATION_PAGE_SIZE, readNotifications, markNotificationsRead, notificationPath, noticeMatches, noticeSearchMatches, verifiedAlertSession } from '../src/native/notifications.ts';
 const uid='11111111-1111-4111-8111-111111111111';
 test('alerts read and mark actual read_at fields only for authenticated viewer',async()=>{
   const calls=[];
@@ -18,11 +19,110 @@ test('alerts read and mark actual read_at fields only for authenticated viewer',
 test('alert targets cannot inject routes and filters match mobile website',()=>{
   for(const [type,path]of[['team','/teams/abc'],['coach','/coaches/abc'],['league','/leagues/abc'],['game','/fan-live?gameId=abc']])assert.equal(notificationPath({target_type:type,target_id:'abc'}),path);
   for(const target of ['../account','abc?token=x','https://other.test'])assert.equal(notificationPath({target_type:'team',target_id:target}),null);
-  assert.equal(notificationPath({target_type:'unknown',target_id:'abc'}),null);
+  for (const type of ['unknown', 'constructor', '__proto__', 'toString']) {
+    assert.equal(notificationPath({target_type:type,target_id:'abc'}),null);
+  }
   const notice={target_type:'team',notification_type:'review',read_at:null};
   assert.equal(noticeMatches(notice,'reviews'),true);assert.equal(noticeMatches(notice,'unread'),true);assert.equal(noticeMatches(notice,'clubs'),false);assert.equal(noticeMatches(notice,'games'),false);
 });
 test('denied alert reads and writes report failures without pretending success',async()=>{
   const db=createClient('https://fixture.supabase.co','key',{auth:{persistSession:false,autoRefreshToken:false},global:{fetch:async()=>Response.json({message:'denied'},{status:403})}});
   await assert.rejects(readNotifications(db,uid));await assert.rejects(markNotificationsRead(db,uid));
+});
+
+test('notification history uses viewer-scoped stable timestamp and ID keyset; rejects unsafe cursors',async()=>{
+  const calls=[];
+  const db=createClient('https://fixture.supabase.co','key',{auth:{persistSession:false,autoRefreshToken:false},global:{fetch:async(input)=>{calls.push(new URL(String(input)));return Response.json([]);}}});
+  const before={id:'22222222-2222-4222-8222-222222222222',created_at:'2026-11-24T10:20:30.123456+00:00'};
+  await readNotifications(db,uid,before);
+  assert.equal(calls[0].searchParams.get('user_id'),`eq.${uid}`);
+  assert.equal(calls[0].searchParams.get('limit'),'100');
+  assert.equal(calls[0].searchParams.get('order'),'created_at.desc,id.desc');
+  assert.equal(calls[0].searchParams.get('or'),`(created_at.lt.${before.created_at},and(created_at.eq.${before.created_at},id.lt.${before.id}))`);
+  await assert.rejects(readNotifications(db,uid,{...before,id:'bad,or'}));
+  await assert.rejects(readNotifications(db,uid,{...before,created_at:'2026-11-24T10:20:30Z),id.gt.0'}));
+  assert.equal(calls.length,1);
+});
+test('marking a single alert keeps user scope and preserves other unread alerts',async()=>{
+  const id='22222222-2222-4222-8222-222222222222';
+  const calls=[];
+  const db=createClient('https://fixture.supabase.co','key',{auth:{persistSession:false,autoRefreshToken:false},global:{fetch:async(input)=>{calls.push(new URL(String(input)));return Response.json([{id}]);}}});
+  const now=new Date('2026-11-24T10:20:30Z');
+  assert.deepEqual(await markNotificationsRead(db,uid,now,id),{ids:[id],readAt:now.toISOString()});
+  assert.equal(calls[0].searchParams.get('user_id'),`eq.${uid}`);
+  assert.equal(calls[0].searchParams.get('id'),`eq.${id}`);
+  assert.equal(calls[0].searchParams.get('read_at'),'is.null');
+});
+
+test('alert search matches loaded text and type, combines terms, and treats input literally',()=>{
+  const notice={title:'Team update',body:'New review from a verified player',notification_type:'trust_score'};
+  for(const query of ['', '   ', ' TEAM ', 'verified player', 'team TRUST score']) assert.equal(noticeSearchMatches(notice,query),true);
+  for(const query of ['unknown', 'team unknown', '.*', 'review,or']) assert.equal(noticeSearchMatches(notice,query),false);
+});
+
+test("verified alert session pins caller for read and write, rejects wrong identity and revoked scope",async()=>{
+ const calls=[];const id="22222222-2222-4222-8222-222222222222";
+ const db=createClient("https://fixture.supabase.co","key",{auth:{persistSession:false,autoRefreshToken:false},global:{fetch:async(input,options)=>{calls.push({url:new URL(String(input)),auth:new Headers(options.headers).get("authorization")});return Response.json([{id}]);}}});
+ db.auth.getSession=async()=>({error:null,data:{session:{user:{id:uid},access_token:"fixture-token"}}});
+ db.auth.getUser=async(token)=>{assert.equal(token,"fixture-token");return {error:null,data:{user:{id:uid}}};};
+ const ctrl=new AbortController();const scope=await verifiedAlertSession(db,ctrl.signal,uid);
+ await readNotifications(db,uid,undefined,scope);await markNotificationsRead(db,uid,new Date(),id,scope);
+ assert.ok(calls.every(c=>c.auth==="Bearer fixture-token"&&c.url.searchParams.get("user_id")==="eq."+uid));
+ await assert.rejects(readNotifications(db,id,undefined,scope));ctrl.abort();await assert.rejects(markNotificationsRead(db,uid,new Date(),id,scope));
+ db.auth.getUser=async()=>({error:null,data:{user:{id}}});await assert.rejects(verifiedAlertSession(db,new AbortController().signal,uid));assert.equal(calls.length,2);
+});
+
+test('older notification pages deduplicate and stop if the cursor cannot advance',()=>{
+  const rows=Array.from({length:100},(_,i)=>({id:String(i)}));
+  const older=Array.from({length:100},(_,i)=>({id:String(i+99)}));
+  assert.deepEqual(appendNotificationPage(rows,older),{rows:[...rows,...older.slice(1)],hasMore:true});
+  assert.deepEqual(appendNotificationPage(rows,rows),{rows,hasMore:false});
+  assert.deepEqual(appendNotificationPage(rows,[{id:"100"},{id:"100"}]),{rows:[...rows,{id:"100"}],hasMore:false});
+  assert.deepEqual(appendNotificationPage(rows,[]),{rows,hasMore:false});
+});
+test('late cancellation never returns alert content or a confirmed read marker',async()=>{
+  for(const write of [false,true]){
+    const controller=new AbortController();
+    const db=createClient('https://fixture.supabase.co','key',{auth:{persistSession:false,autoRefreshToken:false},global:{fetch:async()=>{controller.abort();return Response.json([{id:uid}]);}}});
+    const scope={uid,bearer:"Bearer fixture-token",signal:controller.signal};
+    await assert.rejects(write?markNotificationsRead(db,uid,new Date(),uid,scope):readNotifications(db,uid,undefined,scope),/Invalid alert session/);
+  }
+});
+test('web alerts use the same scoped paging and per-notification read contract',()=>{
+  const web=readFileSync(new URL('../../../app/notifications/page.tsx',import.meta.url),'utf8');
+  const native=readFileSync(new URL('../app/notifications.tsx',import.meta.url),'utf8');
+  assert.match(web,/readNotifications\(supabase,uid,cursor,scope\)/);
+  assert.match(web,/appendNotificationPage\(items,older as Notice\[\]\)/);
+  assert.match(web,/markNotificationsRead\(supabase,uid,new Date\(\),notificationId,scope\)/);
+  assert.match(web,/void markRead\(n.id\)/);
+  assert.match(web,/rev!==generation.current\|\|owner.current!==uid/);
+  assert.match(native,/appendNotificationPage\(rows, older\)/);
+});
+
+test("shared alert pages deduplicate overlapping IDs and stop when the cursor cannot advance",()=>{
+ const first=[{id:"a"},{id:"b"}];
+ assert.deepEqual(appendNotificationPage(first,[{id:"b"},{id:"c"},{id:"c"}]),{rows:[...first,{id:"c"}],hasMore:false});
+ const full=Array.from({length:NOTIFICATION_PAGE_SIZE},(_,i)=>({id:"older-"+i}));
+ assert.equal(appendNotificationPage(first,full).hasMore,true);
+ assert.equal(appendNotificationPage(first,[...full.slice(0,-1),{id:"b"}]).hasMore,false);
+ assert.deepEqual(appendNotificationPage(full,full),{rows:full,hasMore:false});
+ assert.deepEqual(appendNotificationPage(first,[]),{rows:first,hasMore:false});
+});
+
+test("old alert completions cannot unlock a new account's operation",()=>{
+ const web=readFileSync(new URL('../../../app/notifications/page.tsx',import.meta.url),'utf8');
+ assert.match(web,/owner\.current=null;setPushPreference\(null\);setPushMessage\(""\);pushLock\.current=null;setPushBusy\(false\);locked\.current=false/);
+ assert.match(web,/finally\{if\(rev===generation\.current\)\{locked\.current=false;setLoadingOlder\(false\);\}\}/);
+ assert.match(web,/finally\{if\(rev===generation\.current\)\{locked\.current=false;setMarking\(false\);\}\}/);
+});
+
+test("push preferences reset at account changes and stale requests cannot unlock current UI",()=>{
+ for(const file of ["../../../app/notifications/page.tsx","../app/notifications.tsx"]){
+ const screen=readFileSync(new URL(file,import.meta.url),"utf8");
+ assert.match(screen,/const pushLock=useRef<number\|null>\(null\)/);
+ assert.match(screen,/pushLock\.current===rev\)return/);
+ assert.match(screen,/pushLock\.current=rev;setPushBusy\(true\)/);
+ assert.match(screen,/finally\{if\(pushLock\.current===rev\)\{pushLock\.current=null;if\(rev===generation\.current\) setPushBusy\(false\);\}\}/);
+ assert.match(screen,/setPushPreference\(null\);setPushMessage\(""\);pushLock\.current=null;setPushBusy\(false\)/);
+ }
 });

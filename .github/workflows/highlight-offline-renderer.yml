@@ -1,0 +1,42 @@
+name: Highlight offline renderer fixtures
+on:
+  pull_request:
+    paths:
+      - 'scripts/highlights/**'
+      - 'apps/mobile/components/BrandLockup.tsx'
+      - '.github/workflows/highlight-offline-renderer.yml'
+permissions:
+  contents: read
+concurrency:
+  group: highlight-renderer-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  synthetic-video:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install distribution FFmpeg for synthetic fixtures only
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Verify local FFmpeg capabilities
+        run: |
+          ffmpeg -version
+          ffprobe -version
+          ffmpeg -hide_banner -decoders > /tmp/highlight-decoders.txt 2>&1
+          ffmpeg -hide_banner -encoders > /tmp/highlight-encoders.txt 2>&1
+          grep -q librsvg /tmp/highlight-decoders.txt
+          grep -q libx264 /tmp/highlight-encoders.txt
+      - name: Check existing official wordmark is unchanged
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          brand = Path("apps/mobile/components/BrandLockup.tsx").read_text()
+          asset = Path("scripts/highlights/highlight-wordmark.svg").read_text()
+          match = re.search(r'viewBox="0 0 1180 305"[\s\S]*?<Path d="([^"]+)" fill=\{color\}',brand)
+          assert match and 'd="' + match.group(1) + '"' in asset
+          PY
+      - name: Render synthetic clips and verify output pixels and audio
+        run: python3 scripts/highlights/test-render-highlight.py -v

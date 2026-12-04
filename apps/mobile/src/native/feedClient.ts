@@ -1,10 +1,12 @@
+import { requirePublicationAck } from "./publicationReceiptCore.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { cleanExploreSearch, exploreFilters, matchesFeedExplore, type ExploreFilter, type ExploreTarget } from "./feedExplore.ts";
 export const FEED_PAGE_SIZE = 20;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isFeedId = (value: string) => uuid.test(value);
 export type FeedCursor = { id: string; created_at: string };
-export type FeedPost = FeedCursor & { author_id: string; body: string | null; image_url: string | null; image_urls: string[] | null; video_url: string | null; post_kind: string; poll_options: string[] | null; expires_at: string | null; profiles: { display_name: string | null; account_type: string | null } | null };
-export type FeedComment = FeedCursor & { author_id: string; body: string; parent_id: string | null; profiles: { display_name: string | null } | null };
+export type FeedPost = FeedCursor & { author_id: string; body: string | null; image_url: string | null; image_urls: string[] | null; video_url: string | null; post_kind: string; post_location?: string | null; poll_options: string[] | null; expires_at: string | null; profiles: { display_name: string | null; account_type: string | null; avatar_url?: string | null; avatar_moderation_status?: string | null } | null };
+export type FeedComment = FeedCursor & { author_id: string; body: string; parent_id: string | null; profiles: { display_name: string | null; avatar_url?: string | null; avatar_moderation_status?: string | null } | null };
 function apiUrl(origin: string, path: string) {
   const url = new URL(origin);
   if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash || url.pathname !== "/") throw new Error("Invalid API origin");
@@ -14,8 +16,8 @@ function apiUrl(origin: string, path: string) {
 function validCursor(cursor: FeedCursor) {
   return uuid.test(cursor.id) && /^\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d\d:\d\d)$/.test(cursor.created_at) && Number.isFinite(Date.parse(cursor.created_at));
 }
-function readablePosts(client: SupabaseClient, now: Date) {
-  return client.from("feed_posts").select("id,author_id,body,image_url,image_urls,video_url,post_kind,poll_options,created_at,expires_at,profiles:profiles!feed_posts_author_id_fkey(display_name,account_type)").eq("status", "approved").or(`expires_at.is.null,expires_at.gt.${now.toISOString()}`);
+function readablePosts(client: SupabaseClient, now: Date, creatorSearch = false) {
+  return client.from("feed_posts").select("id,author_id,body,image_url,image_urls,video_url,post_kind,post_location,poll_options,created_at,expires_at,profiles:profiles!feed_posts_author_id_fkey" + (creatorSearch ? "!inner" : "") + "(display_name,account_type,avatar_url,avatar_moderation_status)").eq("status", "approved").or(`expires_at.is.null,expires_at.gt.${now.toISOString()}`);
 }
 export async function readSharedFeedPost(client: SupabaseClient, userId: string, postId: string, now = new Date()): Promise<FeedPost | null> {
   if (!uuid.test(userId) || !uuid.test(postId)) throw new Error("Invalid shared post");
@@ -44,31 +46,150 @@ export async function readFeedPage(client: SupabaseClient, userId: string, curso
   const posts = page.filter(row => !archived.has(row.id) && (!row.expires_at || (Number.isFinite(Date.parse(row.expires_at)) && Date.parse(row.expires_at) > now.getTime()))).map(row => ({ ...row, profiles: Array.isArray(row.profiles) ? row.profiles[0] ?? null : row.profiles }));
   return { posts, next: rows.length > FEED_PAGE_SIZE ? { id: page[page.length - 1].id, created_at: page[page.length - 1].created_at } : null };
 }
+
+/** Search all RLS-visible posts with stable keyset paging and a fixed viewer token. */
+export async function readExploreFeedPage(client: SupabaseClient, userId: string, filter: ExploreFilter, search: string, target: ExploreTarget, cursor?: FeedCursor, now = new Date()) {
+  if (!uuid.test(userId) || (cursor && !validCursor(cursor)) || !exploreFilters.includes(filter) || !["posts","creators"].includes(target)) throw new Error("Invalid Explore request");
+  const clean = cleanExploreSearch(search);
+  const terms = clean.split(" ").filter(Boolean);
+  const initial = await client.auth.getSession();
+  if (initial.error || initial.data.session?.user.id !== userId) throw new Error("Sign in again to explore");
+  const token = initial.data.session.access_token, header = "Bearer " + token;
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      (async () => {
+        let query = readablePosts(client, now, target === "creators" && terms.length > 0)
+          .order("created_at",{ascending:false}).order("id",{ascending:false}).limit(FEED_PAGE_SIZE + 1)
+          .setHeader("Authorization",header).abortSignal(controller.signal);
+        if (filter === "polls") query = query.eq("post_kind","poll");
+        if (filter === "discussion") query = query.eq("post_kind","discussion");
+        if (filter === "media") query = query.or("image_url.not.is.null,video_url.not.is.null,image_urls.not.is.null");
+        for (const term of terms) query = query.ilike(target === "creators" ? "profiles.display_name" : "body", "%" + term + "%");
+        if (cursor) query = query.or(`created_at.lt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.lt.${cursor.id})`);
+        const result = await query;
+        if (result.error || !Array.isArray(result.data)) throw new Error("Explore unavailable");
+        const rows = result.data as unknown as FeedPost[];
+        if (rows.length > FEED_PAGE_SIZE + 1 || rows.some(row => !validCursor(row) || !uuid.test(row.author_id)) || new Set(rows.map(row=>row.id)).size !== rows.length) throw new Error("Invalid Explore response");
+        const page = rows.slice(0,FEED_PAGE_SIZE);
+        const [archives,blocks] = await Promise.all([
+          page.length ? client.from("feed_post_archives").select("post_id").eq("user_id",userId).in("post_id",page.map(row=>row.id)).setHeader("Authorization",header).abortSignal(controller.signal) : Promise.resolve({data:[],error:null}),
+          client.from("user_blocks").select("blocked_id").eq("blocker_id",userId).limit(501).setHeader("Authorization",header).abortSignal(controller.signal),
+        ]);
+        if (archives.error || blocks.error || !Array.isArray(archives.data) || !Array.isArray(blocks.data) || blocks.data.length > 500 || blocks.data.some(row=>!uuid.test(row.blocked_id))) throw new Error("Explore access could not be verified");
+        const hidden = new Set(archives.data.map(row=>row.post_id)), blocked = new Set(blocks.data.map(row=>row.blocked_id));
+        const posts = page.filter(row=>!hidden.has(row.id)&&!blocked.has(row.author_id)&&(!row.expires_at||(Number.isFinite(Date.parse(row.expires_at))&&Date.parse(row.expires_at)>now.getTime())))
+          .map(row=>({...row,profiles:Array.isArray(row.profiles)?row.profiles[0]??null:row.profiles}))
+          .filter(row=>matchesFeedExplore(row,filter,clean,target));
+        const current = await client.auth.getSession();
+        if (controller.signal.aborted || current.error || current.data.session?.user.id !== userId || current.data.session.access_token !== token) throw new Error("Account changed. Refresh Explore");
+        return {posts,next:rows.length>FEED_PAGE_SIZE?{id:page[page.length-1].id,created_at:page[page.length-1].created_at}:null};
+      })(),
+      new Promise<never>((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(new Error("Explore did not finish loading"));},12000);}),
+    ]);
+  } finally { clearTimeout(timer); }
+}
+
+/** Saved library cursor is the bookmark's creation time and post ID, not the post's creation time. */
+export async function readSavedFeedPage(client: SupabaseClient, userId: string, cursor?: FeedCursor, now = new Date()) {
+  if (!uuid.test(userId) || (cursor && !validCursor(cursor))) throw new Error("Invalid saved feed request");
+  const initial = await client.auth.getSession();
+  if (initial.error || initial.data.session?.user.id !== userId) throw new Error("Sign in again to view saved posts");
+  const token = initial.data.session.access_token;
+  const header = "Bearer " + token;
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      (async () => {
+        let query = client.from("feed_post_bookmarks").select("post_id,created_at").eq("user_id", userId)
+          .order("created_at", { ascending: false }).order("post_id", { ascending: false }).limit(FEED_PAGE_SIZE + 1)
+          .setHeader("Authorization", header).abortSignal(controller.signal);
+        if (cursor) query = query.or(`created_at.lt.${cursor.created_at},and(created_at.eq.${cursor.created_at},post_id.lt.${cursor.id})`);
+        const result = await query;
+        if (result.error) throw new Error("Saved posts unavailable");
+        const bookmarks = (result.data ?? []).map(row => ({ id: row.post_id as string, created_at: row.created_at as string }));
+        if (bookmarks.length > FEED_PAGE_SIZE + 1 || bookmarks.some(row => !validCursor(row)) || new Set(bookmarks.map(row => row.id)).size !== bookmarks.length) throw new Error("Invalid saved post response");
+        const page = bookmarks.slice(0, FEED_PAGE_SIZE);
+        const ids = page.map(row => row.id);
+        let posts: FeedPost[] = [];
+        if (ids.length) {
+          const [visible, archives, blocks] = await Promise.all([
+            readablePosts(client, now).in("id", ids).setHeader("Authorization", header).abortSignal(controller.signal),
+            client.from("feed_post_archives").select("post_id").eq("user_id", userId).in("post_id", ids).setHeader("Authorization", header).abortSignal(controller.signal),
+            client.from("user_blocks").select("blocked_id").eq("blocker_id", userId).limit(501).setHeader("Authorization", header).abortSignal(controller.signal),
+          ]);
+          if (visible.error || archives.error || blocks.error || (blocks.data?.length ?? 0) > 500) throw new Error("Saved post access could not be verified");
+          const hidden = new Set((archives.data ?? []).map(row => row.post_id));
+          const blocked = new Set((blocks.data ?? []).map(row => row.blocked_id));
+          const rows = (visible.data ?? []) as unknown as FeedPost[];
+          if (rows.some(row => !validCursor(row) || !uuid.test(row.author_id) || !ids.includes(row.id))) throw new Error("Invalid saved post response");
+          const byId = new Map(rows.filter(row => !hidden.has(row.id) && !blocked.has(row.author_id) && (!row.expires_at || (Number.isFinite(Date.parse(row.expires_at)) && Date.parse(row.expires_at) > now.getTime()))).map(row => [row.id, { ...row, profiles: Array.isArray(row.profiles) ? row.profiles[0] ?? null : row.profiles }]));
+          posts = ids.flatMap(id => { const post = byId.get(id); return post ? [post] : []; });
+        }
+        const current = await client.auth.getSession();
+        if (controller.signal.aborted || current.error || current.data.session?.user.id !== userId || current.data.session.access_token !== token) throw new Error("Account changed. Refresh saved posts");
+        return { posts, next: bookmarks.length > FEED_PAGE_SIZE ? page[page.length - 1] : null };
+      })(),
+      new Promise<never>((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(new Error("Saved posts did not finish loading")); }, 12000); }),
+    ]);
+  } finally { clearTimeout(timer); }
+}
+
 export async function readFeedComments(client: SupabaseClient, postId: string, offset = 0) {
   if (!uuid.test(postId) || !Number.isSafeInteger(offset) || offset < 0) throw new Error("Invalid comment request");
-  const result = await client.from("feed_post_comments").select("id,author_id,parent_id,body,created_at,profiles:profiles!feed_post_comments_author_id_fkey(display_name)").eq("post_id", postId).order("created_at").order("id").range(offset, offset + 50);
+  const result = await client.from("feed_post_comments").select("id,author_id,parent_id,body,created_at,profiles:profiles!feed_post_comments_author_id_fkey(display_name,avatar_url,avatar_moderation_status)").eq("post_id", postId).order("created_at").order("id").range(offset, offset + 50);
   if (result.error) throw new Error("Comments unavailable");
   const rows = (result.data ?? []) as unknown as FeedComment[];
   if (rows.some(row => !validCursor(row) || typeof row.body !== "string")) throw new Error("Invalid comments");
   return { comments: rows.slice(0, 50).map(row => ({ ...row, profiles: Array.isArray(row.profiles) ? row.profiles[0] ?? null : row.profiles })), more: rows.length > 50 };
 }
-export async function moderateFeedText(origin: string, token: string, kind: "post" | "comment", text: string, postId?: string, request: typeof fetch = fetch, parentId?: string) {
+export function appendPostLocation(form: FormData, location: string) {
+  const value=location.trim();
+  if(value.length>100)throw new Error("Enter a location of up to 100 characters.");
+  if(value)form.append("post_location",value);
+}
+export async function moderateFeedText(origin: string, token: string, kind: "post" | "comment", text: string, postId?: string, request: typeof fetch = fetch, parentId?: string, location = "", publicationId?:string) {
   const target = apiUrl(origin, "/api/hoopfeed/moderate");
   const clean = text.trim();
   if (!token || !clean || clean.length > (kind === "comment" ? 1000 : 2000) || (kind === "comment" && (!postId || !uuid.test(postId)))) throw new Error("Invalid post or comment");
   if (parentId && (kind !== "comment" || !uuid.test(parentId))) throw new Error("Invalid reply target");
-  const form = new FormData(); form.append("kind", kind); form.append("text", clean);
+  const form = new FormData(); form.append("kind", kind); form.append("text", clean); if(publicationId)form.append("publication_id",publicationId);
   if (parentId) form.append("parent_id", parentId);
-  if (kind === "post") { form.append("audience", "community"); form.append("post_kind", "discussion"); }
+  if (kind === "post") { form.append("audience", "community"); form.append("post_kind", "discussion"); appendPostLocation(form,location); }
+  else if(location.trim())throw new Error("Location is only available on posts.");
   else form.append("post_id", postId!);
   const response = await request(target, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form, cache: "no-store", redirect: "error" });
   const result = await response.json().catch(() => null);
   if (!response.ok || result?.allowed !== true) throw new Error(typeof result?.message === "string" ? result.message.slice(0, 300) : "This content could not be published. Your draft is unchanged.");
+  requirePublicationAck(publicationId,result);
   const comment = result?.comment;
   if (kind === "comment" && comment && comment.post_id === postId && validCursor(comment) && uuid.test(comment.author_id) && typeof comment.body === "string") return {
     id: comment.id as string, author_id: comment.author_id as string, body: comment.body as string, created_at: comment.created_at as string,
     parent_id: typeof comment.parent_id === "string" && uuid.test(comment.parent_id) ? comment.parent_id : null, profiles: null,
   } as FeedComment;
+}
+export function validatedPollOptions(input: unknown): string[] {
+  if (!Array.isArray(input) || input.length < 2 || input.length > 4 || input.some(value => typeof value !== "string" || !value.trim() || value.trim().length > 60)) throw new Error("Polls need 2 to 4 answers, each up to 60 characters.");
+  const options = (input as string[]).map(value => value.trim());
+  if (new Set(options.map(value => value.toLowerCase())).size !== options.length) throw new Error("Poll answers must be different.");
+  return options;
+}
+export async function publishFeedPoll(origin: string, token: string, question: string, input: readonly string[], request: typeof fetch = fetch, location = "", publicationId?:string) {
+  const target = apiUrl(origin, "/api/hoopfeed/moderate"); const text = question.trim();
+  const options = validatedPollOptions(input);
+  if (!token || !text || text.length > 2000) throw new Error("Add a poll question of up to 2,000 characters.");
+  const form = new FormData(); form.append("kind", "post"); form.append("text", text); form.append("post_kind", "poll"); form.append("poll_options", JSON.stringify(options)); if(publicationId)form.append("publication_id",publicationId); form.append("audience", "community"); appendPostLocation(form,location);
+  const controller = new AbortController(); const deadline = setTimeout(() => controller.abort(), 15000);
+  try {
+    const response = await request(target, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form, cache: "no-store", redirect: "error", signal: controller.signal });
+    const result = await response.json().catch(() => null);
+    if (!response.ok || result?.allowed !== true) throw new Error(typeof result?.message === "string" ? result.message.slice(0, 300) : "Publication could not be confirmed. Refresh before retrying; your draft is kept.");
+  requirePublicationAck(publicationId,result);
+    // The current post endpoint acknowledges publication with { allowed: true };
+    // unlike comments and reshares, ordinary posts do not return a post ID.
+  } finally { clearTimeout(deadline); }
 }
 export async function authorizedFeedMedia(origin: string, projectOrigin: string, token: string, postId: string, reference: string, signal?: AbortSignal, request: typeof fetch = fetch) {
   const target = apiUrl(origin, "/api/hoopfeed/media");
@@ -86,8 +207,21 @@ export async function readFeedChecks(client: SupabaseClient, ids: string[]) {
   if (ids.length > FEED_PAGE_SIZE + 1 || ids.some(id => !uuid.test(id))) throw new Error("Invalid check request");
   if (!ids.length) return [];
   const result = await client.rpc("get_hoopfeed_check_totals", { post_ids: ids });
-  if (result.error) throw new Error("Checks unavailable");
-  return (result.data ?? []) as { post_id: string; checks_count: number; checked_by_me: boolean }[];
+  if (result.error || !Array.isArray(result.data)) throw new Error("Checks unavailable");
+  // The installed SQL aggregates FROM feed_post_checks, so a post with zero
+  // checks produces no GROUP BY row. Missing rows after a successful RPC mean
+  // zero; RPC failures must never be converted to fake counts.
+  const requested = new Set(ids);
+  const totals = new Map<string, { post_id: string; checks_count: number; checked_by_me: boolean }>();
+  for (const row of result.data) {
+    const count = Number(row?.checks_count);
+    if (!row || !requested.has(row.post_id) || totals.has(row.post_id)
+      || !Number.isSafeInteger(count) || count < 0 || typeof row.checked_by_me !== "boolean") {
+      throw new Error("Invalid Check totals response");
+    }
+    totals.set(row.post_id, { post_id: row.post_id, checks_count: count, checked_by_me: row.checked_by_me });
+  }
+  return ids.map(post_id => totals.get(post_id) ?? { post_id, checks_count: 0, checked_by_me: false });
 }
 export async function toggleFeedCheck(client: SupabaseClient, userId: string, postId: string, currentlyChecked: boolean) {
   if (!uuid.test(userId) || !uuid.test(postId)) throw new Error("Invalid check request");
@@ -116,4 +250,21 @@ export async function readFeedSaved(client: SupabaseClient, userId: string, ids:
   const result = await client.from("feed_post_bookmarks").select("post_id").eq("user_id", userId).in("post_id", ids);
   if (result.error) throw new Error("Saved post state unavailable");
   return (result.data ?? []).map(row => row.post_id as string).filter(id => ids.includes(id));
+}
+
+/** Owner-scoped post deletion. A zero-row response is not a confirmed delete. */
+export async function deleteOwnedFeedPost(client: SupabaseClient, userId: string, postId: string) {
+  if (!uuid.test(userId) || !uuid.test(postId)) throw new Error("Invalid post deletion request");
+  const result = await client.from("feed_posts").delete().eq("id", postId)
+    .eq("author_id", userId).select("id");
+  if (result.error || !Array.isArray(result.data) || result.data.length !== 1 || result.data[0]?.id !== postId)
+    throw new Error("This post could not be deleted. Try refreshing the feed.");
+}
+
+/** Deliver only a post identifier through the authenticated server's recipient authorization. */
+export async function sendFeedShare(origin: string, token: string, postId: string, recipientId: string, signal?: AbortSignal, request: typeof fetch = fetch) {
+  if (!token || !uuid.test(postId) || !uuid.test(recipientId)) throw new Error("Invalid share request");
+  const response = await request(apiUrl(origin, "/api/hoopfeed/share"), { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify({ post_id: postId, recipient_id: recipientId }), cache: "no-store", redirect: "error", signal });
+  const result = await response.json().catch(() => null);
+  if (!response.ok || result?.ok !== true) throw new Error(typeof result?.message === "string" ? result.message.slice(0, 250) : "Share could not be confirmed.");
 }

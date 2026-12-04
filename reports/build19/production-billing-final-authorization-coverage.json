@@ -1,0 +1,12 @@
+{
+  "scope": "Review-only regression coverage; no deployment, provider calls or database changes.",
+  "reviewedHead": "0fb697834ddd701164ddd2fc0fa6f65cb7f3334c",
+  "changes": [
+    "Extend StoreKit suite to exercise real appleRequest authorization for anonymous Auth user, anonymous token claim and anon role, in both membership-read and purchase-catalog modes. Assert rejection before privileged client creation or active-session RPC."
+  ],
+  "pending": [
+    "Both legacy billing endpoint compatibility dispositions remain held pending exact-head fixtures and actual-schema/installed-client acceptance.",
+    "Mobile dependency audit failed on tar 7.5.23 (GHSA-25mm-r35j-6hgm), Expo CLI declares ^7.5.2. Do not blindly override to a new major or bypass audit. Require compatible upstream upgrade or reviewed patch, regenerated lockfile, clean installation, archive extraction compatibility and native CI."
+  ],
+  "remaining": "Two original overlapping paths lack final disposition."
+}

@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
 import { getStripeKeyMode, stripeMatchesDeployment } from "../../../../lib/stripe-key-mode";
+import { canReleaseExpiredTrialSession } from "../../../../lib/stripe-trial-recovery";
+import { isSupportedSubscriptionAccountType } from "../../../../lib/stripe-trial-eligibility";
 import { reconcileAmbassadorEvent, recordAmbassadorInvoice, updateAmbassadorSubscriptionStatus } from "../../../../lib/ambassador/stripe";
 import { createClient } from "@supabase/supabase-js";
 
@@ -30,24 +32,11 @@ function getAdminSupabase() {
 }
 
 function getPlanFromPrice(priceId: string | undefined, metadata?: Record<string,string>): "pro" | "premium" | null {
-  const proPriceId =
-    process.env.STRIPE_PRO_PRICE_ID;
-
-  const premiumPriceId =
-    process.env.STRIPE_PREMIUM_PRICE_ID;
-
-  if (
-    premiumPriceId &&
-    priceId === premiumPriceId
-  ) {
-    return "premium";
-  }
-
-  if (
-    proPriceId &&
-    priceId === proPriceId
-  ) {
-    return "pro";
+  for (const tier of ["premium", "pro"] as const) {
+    const prefix = `STRIPE_${tier.toUpperCase()}`;
+    const configuredIds = ["_PRICE_ID", "_6_MONTH_PRICE_ID", "_YEAR_PRICE_ID"]
+      .map((suffix) => process.env[`${prefix}${suffix}`]);
+    if (priceId && configuredIds.includes(priceId)) return tier;
   }
 
   const metadataPlan = metadata?.plan;
@@ -59,15 +48,15 @@ function getBillingInterval(
   subscriptionMetadata?: Record<string, string>
 ): "month" | "6_month" | "year" {
   if (
-    priceId === process.env.STRIPE_PRO_YEAR_PRICE_ID ||
-    priceId === process.env.STRIPE_PREMIUM_YEAR_PRICE_ID
+    priceId && (priceId === process.env.STRIPE_PRO_YEAR_PRICE_ID ||
+    priceId === process.env.STRIPE_PREMIUM_YEAR_PRICE_ID)
   ) {
     return "year";
   }
 
   if (
-    priceId === process.env.STRIPE_PRO_6_MONTH_PRICE_ID ||
-    priceId === process.env.STRIPE_PREMIUM_6_MONTH_PRICE_ID
+    priceId && (priceId === process.env.STRIPE_PRO_6_MONTH_PRICE_ID ||
+    priceId === process.env.STRIPE_PREMIUM_6_MONTH_PRICE_ID)
   ) {
     return "6_month";
   }
@@ -123,6 +112,23 @@ async function saveSubscription(
   const supabase =
     getAdminSupabase();
 
+  // Subscription and invoice webhooks may arrive before checkout.session.completed.
+  // Never grant a trial membership through those alternate paths before the
+  // signed Checkout event has redeemed the exact bound one-time claim.
+  if (subscription.metadata?.stripe_trial_reserved === "true") {
+    if (subscription.metadata?.user_id !== userId) {
+      throw new Error("Trial subscription owner metadata mismatch.");
+    }
+    const { data: claim, error: claimError } = await supabase
+      .from("stripe_trial_claims")
+      .select("state")
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (claimError || claim?.state !== "redeemed") {
+      throw new Error("Trial subscription cannot synchronize before claim redemption.");
+    }
+  }
+
   const priceId =
     subscription.items.data[0]?.price?.id;
 
@@ -152,7 +158,7 @@ async function saveSubscription(
   if (ownerProfileError || !ownerProfile?.account_type) {
     throw new Error("Cannot synchronize a subscription without its account owner.");
   }
-  if (!["player", "fan", "coach", "agent", "scout", "club_admin", "manager"].includes(ownerProfile.account_type)) {
+  if (!isSupportedSubscriptionAccountType(ownerProfile.account_type)) {
     throw new Error("Subscription owner has an unsupported account role.");
   }
 
@@ -501,6 +507,45 @@ export async function POST(
       }
     }
 
+    // Only a signed Stripe expiration may permanently close a reserved trial.
+    // Re-fetch Stripe's current session and compare the exact database-bound ID;
+    // never trust a checkout owner ID or an expired event snapshot on its own.
+    if (event.type === "checkout.session.expired") {
+      const expiredSession = event.data.object as Stripe.Checkout.Session;
+      if (expiredSession.metadata?.stripe_trial_reserved === "true") {
+        const userId = expiredSession.client_reference_id;
+        if (!userId || expiredSession.metadata?.user_id !== userId) {
+          throw new Error("Expired trial session owner metadata mismatch.");
+        }
+        const supabase = getAdminSupabase();
+        const { data: claim, error: claimError } = await supabase
+          .from("stripe_trial_claims")
+          .select("state, checkout_session_id")
+          .eq("user_id", userId)
+          .maybeSingle();
+        if (claimError) {
+          throw new Error("Unable to verify expired trial reservation.");
+        }
+        if (claim?.state === "reserved" && claim.checkout_session_id === expiredSession.id) {
+          const currentSession = await stripe.checkout.sessions.retrieve(expiredSession.id);
+          if (!canReleaseExpiredTrialSession(
+            currentSession, userId, claim.checkout_session_id, expiredSession.id
+          )) {
+            throw new Error("Stripe has not confirmed this trial Checkout Session expired safely.");
+          }
+          const { data: expired, error: expireError } = await supabase.rpc(
+            "mark_expired_stripe_trial", {
+              p_user_id: userId,
+              p_session_id: expiredSession.id,
+            }
+          );
+          if (expireError || expired !== true) {
+            throw new Error("Unable to close the expired trial reservation.");
+          }
+        }
+      }
+    }
+
     if (
       event.type ===
       "checkout.session.completed"
@@ -544,6 +589,26 @@ export async function POST(
         throw new Error(
           "Checkout session and subscription do not match the same HoopCheck user."
         );
+      }
+
+      // Future trial checkout sessions explicitly mark the reservation.
+      // Only a Stripe-signed completed Checkout event may redeem it.
+      // A missing/mismatched claim fails webhook processing for retry.
+      if (session.metadata?.stripe_trial_reserved === "true") {
+        if (subscription.status !== "trialing" ||
+            subscription.metadata?.stripe_trial_reserved !== "true" ||
+            session.mode !== "subscription") {
+          throw new Error("Trial checkout does not match a trialing subscription.");
+        }
+        const { data: redeemed, error: redemptionError } = await getAdminSupabase().rpc(
+          "redeem_stripe_trial", {
+            p_user_id: userId,
+            p_session_id: session.id,
+          }
+        );
+        if (redemptionError || redeemed !== true) {
+          throw new Error("Unable to redeem the reserved Stripe trial.");
+        }
       }
 
       await saveSubscription(userId, subscription);

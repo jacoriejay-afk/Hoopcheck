@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { native2AuthorizeOwnerMedia } from "../../../../lib/native2/server-media-policy";
+import { native2MediaSessionAllowed } from "../../../../lib/native2/media-session";
 
 export const dynamic = "force-dynamic";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -11,7 +12,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
  * and reviewer authorization integration. Never return service-role credentials.
  */
 export async function POST(request: NextRequest) {
-  const headers = { "Cache-Control": "no-store" };
+  const headers = { "Cache-Control": "private, no-store" };
   if (process.env.NATIVE2_MEDIA_DOWNLOADS_ENABLED !== "true") {
     return NextResponse.json({ error: "Not available" }, { status: 404, headers });
   }
@@ -27,9 +28,10 @@ export async function POST(request: NextRequest) {
   if (!body || typeof body !== "object" || !("assetId" in body) || typeof body.assetId !== "string" || !UUID.test(body.assetId)) {
     return NextResponse.json({ error: "Invalid asset" }, { status: 400, headers });
   }
-  const userClient = createClient(url, publicKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  const userClient = createClient(url, publicKey, { auth: { persistSession: false, autoRefreshToken: false }, global: { headers: { Authorization: `Bearer ${token}` } } });
   const { data: identity, error: authError } = await userClient.auth.getUser(token);
   if (authError || !identity.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers });
+  if (!await native2MediaSessionAllowed(userClient, token, identity.user)) return NextResponse.json({ error: "Unauthorized" }, { status: 403, headers });
   const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data: asset, error } = await admin.from("native2_highlight_assets")
     .select("id,owner_id,private_storage_path,status,watermark_applied,end_card_applied")
@@ -40,6 +42,7 @@ export async function POST(request: NextRequest) {
     recordOwnerId: asset.owner_id, recordId: asset.id, bucket: "native2-highlights",
     objectPath: asset.private_storage_path, now: new Date().toISOString(),
   })) return NextResponse.json({ error: "Not found" }, { status: 404, headers });
+  if (!await native2MediaSessionAllowed(userClient, token, identity.user)) return NextResponse.json({ error: "Unauthorized" }, { status: 403, headers });
   const { data: signed, error: signError } = await admin.storage.from("native2-highlights")
     .createSignedUrl(asset.private_storage_path, 60);
   if (signError || !signed?.signedUrl) return NextResponse.json({ error: "Unavailable" }, { status: 503, headers });

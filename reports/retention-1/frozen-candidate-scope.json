@@ -1,0 +1,367 @@
+{
+  "format": 1,
+  "sourceCandidate": "0339da7e728d968439307e3d5604880d89986c80",
+  "inventoryBlob": "25546bd70821f7933e37918345123f1e42c89642",
+  "sqlCandidates": [
+    {
+      "path": "supabase/candidates/20261121103148_reconcile_scoped_public_player_profile.sql",
+      "blob": "e6f712c9c0b710f93997333312c4c8388a5280a3"
+    },
+    {
+      "path": "supabase/candidates/account_export_fulfillment_review_only.sql",
+      "blob": "ed349e3f019cc2afe44c109d626132f20e99ded7"
+    },
+    {
+      "path": "supabase/candidates/account_export_media_review_only.sql",
+      "blob": "3b9ecc5a1ce40cd0bb03006cee2e55e3de945fee"
+    },
+    {
+      "path": "supabase/candidates/android_play_intent_fulfillment.sql",
+      "blob": "61f81c97be8c91265b2d7b5f424190ceae98f328"
+    },
+    {
+      "path": "supabase/candidates/android_play_lifecycle.sql",
+      "blob": "a077c767525abd411826f3a9fad42442fcbd3520"
+    },
+    {
+      "path": "supabase/candidates/android_play_membership_shadow.sql",
+      "blob": "bbb0cdd37048f28d100132896b8b176e8abd4f25"
+    },
+    {
+      "path": "supabase/candidates/android_play_notification_queue.sql",
+      "blob": "208e9b9c4e37c61fd724e49344483e13d9d289b2"
+    },
+    {
+      "path": "supabase/candidates/android_play_purchase_ledger.sql",
+      "blob": "f36377e23fcc0d3dfb9abfa5c6ebda6fd71b86ce"
+    },
+    {
+      "path": "supabase/candidates/android_play_verification_budget.sql",
+      "blob": "aaff6fc220ebf95818d3a1f566f0598ded5af06d"
+    },
+    {
+      "path": "supabase/candidates/appstore_apple_authorization_vault.sql",
+      "blob": "23c739bffad0f6664837dbd9ea429d819c137044"
+    },
+    {
+      "path": "supabase/candidates/appstore_apple_pending_signup.sql",
+      "blob": "a1210d29436b78d7a7819ce65fad4ae70d6eeafe"
+    },
+    {
+      "path": "supabase/candidates/appstore_apple_signup_vault_gate.sql",
+      "blob": "668ad83833b82dbacfac65f5dba42fea80a1f902"
+    },
+    {
+      "path": "supabase/candidates/appstore_deletion_account_freeze.sql",
+      "blob": "4cb4fe89fcd627fcba8e8355bc50c13cbd732f9b"
+    },
+    {
+      "path": "supabase/candidates/appstore_deletion_apple_revocations.sql",
+      "blob": "8822296a0b731f1938a0cd7f15d645e4cfdfbd2f"
+    },
+    {
+      "path": "supabase/candidates/appstore_deletion_apple_vault_freeze.sql",
+      "blob": "f4ae8c6b7b2cfda01a71a3590ea466331cf46165"
+    },
+    {
+      "path": "supabase/candidates/appstore_deletion_auth_session_revocation_review_only.sql",
+      "blob": "69d154a8812510ce6dfb02a4cf444f7ddf84d526"
+    },
+    {
+      "path": "supabase/candidates/appstore_deletion_completion_delivery.sql",
+      "blob": "a1c02cbb419c755c0d4ef2c254e17c66c6242bb7"
+    },
+    {
+      "path": "supabase/candidates/appstore_deletion_export_cleanup_review_only.sql",
+      "blob": "0280bf0b8698b01428df33152ecc66b8d1e2e780"
+    },
+    {
+      "path": "supabase/candidates/appstore_deletion_private_preferences_cleanup.sql",
+      "blob": "12e48dc0e16315337d0de20e50e46a06681c6b6e"
+    },
+    {
+      "path": "supabase/candidates/appstore_deletion_request_only.sql",
+      "blob": "1a0e42e796ea6d445207803f3360bfc9d2613ce7"
+    },
+    {
+      "path": "supabase/candidates/appstore_deletion_review_cleanup.sql",
+      "blob": "5c510de54a373d5ec2a5509657caabfbfe7e3b34"
+    },
+    {
+      "path": "supabase/candidates/appstore_deletion_review_retention_review_only.sql",
+      "blob": "4ea46fd5f3eb44fcaacf2ca12fe2ac49e42677e1"
+    },
+    {
+      "path": "supabase/candidates/appstore_deletion_worker_state.sql",
+      "blob": "d86bea367d2caf72eeb4c7b26e185b67c92f499c"
+    },
+    {
+      "path": "supabase/candidates/appstore_storekit_entitlement_coverage.sql",
+      "blob": "fa4459e3595c557d797079c4fcfd0511c3e0e71a"
+    },
+    {
+      "path": "supabase/candidates/build16_follower_removal_review_only.sql",
+      "blob": "297ca7cbd2fa7b5a94f7274653231f69db3bbaff"
+    },
+    {
+      "path": "supabase/candidates/build16_historical_club_seasons_review_only.sql",
+      "blob": "e99b713d1da264c16c887c33144243ecbe06b4e8"
+    },
+    {
+      "path": "supabase/candidates/build16_player_review_season_guard_review_only.sql",
+      "blob": "b2ee35f3c310a3471b0ad2daade120464f9983b8"
+    },
+    {
+      "path": "supabase/candidates/build16_player_season_claim_decisions_review_only.sql",
+      "blob": "89a8edcb19a8eb3e43939aeff17608c3902dd27d"
+    },
+    {
+      "path": "supabase/candidates/build16_player_team_season_claims_review_only.sql",
+      "blob": "89bed57cdbfdad45b3003a5f19579b189c51d809"
+    },
+    {
+      "path": "supabase/candidates/build16_private_career_evidence_scan_guard_review_only.sql",
+      "blob": "d69c4b7df512b015983cbc295ffe4ea01de57e7b"
+    },
+    {
+      "path": "supabase/candidates/build16_private_career_evidence_storage_review_only.sql",
+      "blob": "ff5ba721db28fd69a7776ba3023c79f511322ca4"
+    },
+    {
+      "path": "supabase/candidates/build16_private_scouting_notes_review_only.sql",
+      "blob": "7b7002ef42e556bbc003772fd02f9119883c30b2"
+    },
+    {
+      "path": "supabase/candidates/build16_review_credibility_attestation_review_only.sql",
+      "blob": "0dea7ecade032fa0b3d104e84842ec7cfb2e353e"
+    },
+    {
+      "path": "supabase/candidates/build17_private_player_references_review_only.sql",
+      "blob": "838b3e82207b4dfe54b9a27974dbd3fd8a8793f1"
+    },
+    {
+      "path": "supabase/candidates/build8_additive_owner_profile_invoker.sql",
+      "blob": "eaf118ffa84372c60a6d03aded66180ca814abbc"
+    },
+    {
+      "path": "supabase/candidates/build8_public_readonly_rpc_compat.sql",
+      "blob": "ae361398af86fe91ba98091a5fb1723fc9ca60b4"
+    },
+    {
+      "path": "supabase/candidates/build8_scoped_owner_profile_rpc.sql",
+      "blob": "400edbbd53dd26cbd8756ae5030006f9b28cbb48"
+    },
+    {
+      "path": "supabase/candidates/build9_follow_list_block_filter.sql",
+      "blob": "a4c7c4abb98d1799c14220765dbde4ee4e79c65c"
+    },
+    {
+      "path": "supabase/candidates/build9_follow_relationships_prerequisite.sql",
+      "blob": "55d47c089f0032fa0c29a10993e3e09625c899de"
+    },
+    {
+      "path": "supabase/candidates/build9_follow_rpc_stub_reconciliation.sql",
+      "blob": "a850922501b8480fc92603b471a0bd9ca7d8121f"
+    },
+    {
+      "path": "supabase/candidates/build9_legacy_player_privacy_phase1.sql",
+      "blob": "43d935afe006ae3140de540b65b06c65f985d877"
+    },
+    {
+      "path": "supabase/candidates/build9_native_profile_editor_write.sql",
+      "blob": "c1433124b7b4f0df09730e5acff4a43155451dfa"
+    },
+    {
+      "path": "supabase/candidates/build9_public_follow_avatar_mask_review_only.sql",
+      "blob": "74f8f31e842469150c0aa849cace7f235ce7e744"
+    },
+    {
+      "path": "supabase/candidates/hoop_story_video_inspection_review_only.sql",
+      "blob": "c277e62a4fee0a0405127fe9fce58446efae998c"
+    },
+    {
+      "path": "supabase/candidates/hoop_story_video_jobs_review_only.sql",
+      "blob": "5be469fd125a7bacddd947e45da74f323c7ab6f1"
+    },
+    {
+      "path": "supabase/candidates/hoop_story_video_publication_review_only.sql",
+      "blob": "946be2472d7348d72cd3d25e28b4e4e373411860"
+    },
+    {
+      "path": "supabase/candidates/hoop_story_video_review_lifecycle_review_only.sql",
+      "blob": "657d3e10a8e3b26037a8778d5d40f5596a74943e"
+    },
+    {
+      "path": "supabase/candidates/hoop_story_video_transcode_review_only.sql",
+      "blob": "d699b6ebaf4f0d4ae37950b879da9b1071ffee96"
+    },
+    {
+      "path": "supabase/candidates/hoopchat_contact_request_status_only_20261122.sql",
+      "blob": "f931de0480aafe25fe86d41b0d77710ec78cc0ec"
+    },
+    {
+      "path": "supabase/candidates/hoopchat_destination_review_only.sql",
+      "blob": "5c6862935ce364678919a4d21380ace67c5cb9ec"
+    },
+    {
+      "path": "supabase/candidates/hoopchat_structured_replies_pg17_review_only.sql",
+      "blob": "5f1168e4eb16f40dd45a007488563eb5fabe5f53"
+    },
+    {
+      "path": "supabase/candidates/hoopdata_competition_preview_review_only.sql",
+      "blob": "f68b96f37a43244b3d0a7c950733595fa5c9dc60"
+    },
+    {
+      "path": "supabase/candidates/hoopdata_competition_refresh_review_only.sql",
+      "blob": "00443ed80405f2a3fdc3196ca407e3bfe277f9c8"
+    },
+    {
+      "path": "supabase/candidates/hoopdata_competition_snapshots_review_only.sql",
+      "blob": "a26c82ba4721160c540079520b4d5fece179987b"
+    },
+    {
+      "path": "supabase/candidates/hoopdata_fallback_overlay_review_only.sql",
+      "blob": "da223b6f5554dfccf8eb884a5dfa694c3cc6f823"
+    },
+    {
+      "path": "supabase/candidates/hoopdata_game_aliases_review_only.sql",
+      "blob": "9cac882141144a94854218f02f9f0d30abe8d166"
+    },
+    {
+      "path": "supabase/candidates/hoopdata_game_push_lifecycle_review_only.sql",
+      "blob": "9a39cead94b7393a1cc2c9c03f025efa0c79a894"
+    },
+    {
+      "path": "supabase/candidates/hoopdata_game_push_outbox_review_only.sql",
+      "blob": "07100cb7e147d2949ae590c4220e800036dce7f6"
+    },
+    {
+      "path": "supabase/candidates/hoopdata_manager_intake_review_only.sql",
+      "blob": "74cc85758ae0ebd6d4e9d1d729326dbb02ddb857"
+    },
+    {
+      "path": "supabase/candidates/hoopdata_manager_submissions_review_only.sql",
+      "blob": "c63a3bcda42e29b26ccc58568e640908c8d3e0ef"
+    },
+    {
+      "path": "supabase/candidates/hoopdata_owner_coverage_read_review_only.sql",
+      "blob": "d7afe53ae7580244cd63fb750bd79ade36063e65"
+    },
+    {
+      "path": "supabase/candidates/hoopdata_provider_budget_review_only.sql",
+      "blob": "149ce4959c19f67d30c03217a41bd2dfdb8c8f75"
+    },
+    {
+      "path": "supabase/candidates/hoopdata_score_display_review_only.sql",
+      "blob": "cba8ac48a0d34970c819d46dfba43945c250ce15"
+    },
+    {
+      "path": "supabase/candidates/hoopdata_season_import_review_only.sql",
+      "blob": "ba86c42d11b532416d496451ed2842dacfb484f0"
+    },
+    {
+      "path": "supabase/candidates/hoopdata_standings_attestation_review_only.sql",
+      "blob": "d9d012559ae3c799a7edd628a3656077443c30c4"
+    },
+    {
+      "path": "supabase/candidates/hoopdata_standings_read_review_only.sql",
+      "blob": "8335d76a290126450c773fe87403c5a4400d0679"
+    },
+    {
+      "path": "supabase/candidates/hoopdata_sync_retention_review_only.sql",
+      "blob": "a1d483539c8e275e6a07d8ef9a5beea6a1db1ffb"
+    },
+    {
+      "path": "supabase/candidates/hoopfeed_publication_receipts_review_only.sql",
+      "blob": "f5bb80bbc348df9dad9bf3bc084c3cdbdbc596cb"
+    },
+    {
+      "path": "supabase/candidates/hoopgroups_alerts_review_only.sql",
+      "blob": "eaa6a36192770041f95929cfdd3d8e70697cc7e3"
+    },
+    {
+      "path": "supabase/candidates/hoopgroups_channels_v1_review_only.sql",
+      "blob": "c7645518a4340be36f177e8d1069eec9a2dae560"
+    },
+    {
+      "path": "supabase/candidates/hoopgroups_directory_page_review_only.sql",
+      "blob": "dbdb58ddb06c0b54dc94ed70c0a956feecefc5ee"
+    },
+    {
+      "path": "supabase/candidates/hoopgroups_member_page_review_only.sql",
+      "blob": "6b279b36aaa168a09d3a002a8ba2b5610b855cb3"
+    },
+    {
+      "path": "supabase/candidates/hoopgroups_owner_spaces_v2_review_only.sql",
+      "blob": "112456f2594310b3e4d7411e70599907140dcf2f"
+    },
+    {
+      "path": "supabase/candidates/hoopgroups_private_access_review_only.sql",
+      "blob": "ffd2093f8c61a3c7d2fc10026c1cdfa03ed55145"
+    },
+    {
+      "path": "supabase/candidates/hoopgroups_read_state_review_only.sql",
+      "blob": "5799403b4e7f09e9a76b4a1725bac5eceea5cacd"
+    },
+    {
+      "path": "supabase/candidates/hoopgroups_replies_review_only.sql",
+      "blob": "babfdc7e9716457590222086b54a696a870c3a0c"
+    },
+    {
+      "path": "supabase/candidates/live_game_chat_realtime_directory_review_only.sql",
+      "blob": "e2c2b4805054e2eceb3b0d4ff824602e452ac10e"
+    },
+    {
+      "path": "supabase/candidates/post16_global_block_boundary_review_only.sql",
+      "blob": "e286c6b53a7149ba23ab357d0affca4e5b64deaf"
+    },
+    {
+      "path": "supabase/candidates/private_chat_push_review_only.sql",
+      "blob": "770cf078556bcd613567a8aeb0972accf41bf1d6"
+    },
+    {
+      "path": "supabase/candidates/step1_community_photo_stories_review_only.sql",
+      "blob": "bef5991108bef3ce46a1995c7de91e6aca5028cc"
+    },
+    {
+      "path": "supabase/candidates/step1_hoopchat_notifications_review_only.sql",
+      "blob": "ed8853964762fc68d57e17b8d52fd10e29848acc"
+    },
+    {
+      "path": "supabase/candidates/step1_hoopchat_read_sync_review_only.sql",
+      "blob": "7dfc5523c33adb5f574d6cc07f74b7a78639ee15"
+    },
+    {
+      "path": "supabase/candidates/step1_hoopchat_server_inbox_review_only.sql",
+      "blob": "47884ecbe3418c765ba4ecfdf7ea78b557485170"
+    },
+    {
+      "path": "supabase/candidates/step2_notifications_read_marker_grant_review_only.sql",
+      "blob": "b508f79fec5908a2c0e9d6d8b89893c736a662f3"
+    },
+    {
+      "path": "supabase/candidates/step2_owner_review_snapshot_review_only.sql",
+      "blob": "6e00967bd894b2a4e970b8253a25a81ecabe03c4"
+    },
+    {
+      "path": "supabase/candidates/step2_review_author_column_acl_review_only.sql",
+      "blob": "ec6962b6b4c0cdd74861b44929bf45eb8ee7c5e3"
+    },
+    {
+      "path": "supabase/candidates/step2_review_moderation_read_guard_review_only.sql",
+      "blob": "1765e6bb8d1d7389bd99493898cb94251900a4ed"
+    },
+    {
+      "path": "supabase/candidates/step2_review_submission_rate_guard_review_only.sql",
+      "blob": "b886aabccef239072824042e0db325c8ee990e21"
+    },
+    {
+      "path": "supabase/candidates/tests/build9_follow_list_block_regression.sql",
+      "blob": "92ab5f9e28470e6d893795af7070708b8cdcef05"
+    }
+  ],
+  "additionalProviderReview": [
+    "Google Play Publisher / RTDN / PubSub / credential vault"
+  ],
+  "approvalStatus": "PENDING; static file list, not a catalog or legal disposition"
+}

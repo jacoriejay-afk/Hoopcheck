@@ -1,0 +1,58 @@
+name: Android Highlight unsigned native compilation
+on:
+  pull_request:
+    branches: ["integration/build17-development", "qa/hoopcheck-master-acceptance", "main"]
+    paths:
+      - "apps/mobile/modules/hoopcheck-highlight-renderer/**"
+      - "apps/mobile/package.json"
+      - "apps/mobile/package-lock.json"
+      - "apps/mobile/app.config.*"
+      - "apps/mobile/app.json"
+      - "apps/mobile/plugins/**"
+      - ".github/workflows/android-highlight-native.yml"
+permissions:
+  contents: read
+concurrency:
+  group: android-highlight-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  android-highlight-compile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: apps/mobile
+    env:
+      EXPO_NO_TELEMETRY: "1"
+      EXPO_PUBLIC_SUPABASE_URL: https://fixture.supabase.co
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: fixture-publishable-key
+      EXPO_PUBLIC_HOOPCHECK_API_URL: https://api.test
+      SENTRY_DISABLE_AUTO_UPLOAD: "true"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Verify runner Android SDK
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$sdk" && test -d "$sdk/platforms" && test -d "$sdk/build-tools"
+          test -x "$sdk/platform-tools/adb"
+          printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
+          java -version
+      - run: npm ci --no-audit
+      - name: Generate Android project locally
+        run: npx --no-install expo prebuild --platform android --no-install
+      - name: Compile actual Highlight module against pinned Media3 libraries
+        working-directory: apps/mobile/android
+        run: ./gradlew :hoopcheck-highlight-renderer:compileDebugKotlin --no-daemon --stacktrace

@@ -6,6 +6,8 @@ import SocialProfileHeader, { profileCover } from "../../components/SocialProfil
 import OwnProfilePostsGrid from "../../components/OwnProfilePostsGrid";
 import ProfileLatestPost from "../../components/ProfileLatestPost";
 import { getCachedSession, supabase } from "../../lib/supabase";
+import { readOwnProfile } from "../../lib/read-own-profile";
+import { getEffectiveMembership } from "../../lib/billing/client-membership";
 import HoopLoading from "../../components/HoopLoading";
 import { HoopIcon, VerifiedBadge } from "../../components/HoopCheckUI";
 import Surface from "../../components/Surface";
@@ -13,6 +15,8 @@ import HoopPassport from "../../components/HoopPassport";
 import { useLanguage } from "../../components/LanguageProvider";
 import { calculateProfileCompletion } from "../../lib/profile-completion";
 import PlayerProfileCompletionCard from "../../components/PlayerProfileCompletionCard";
+import PlayerJourney from "../../components/PlayerJourney";
+import { getHoopCheckEntitlements } from "../../lib/membership-tier";
 
 function calculatePostingStreak(rows: { activity_date: string }[]) {
   const dates = new Set(rows.map(row => String(row.activity_date).slice(0, 10)));
@@ -32,10 +36,11 @@ export default function ProfilePage() {
   const { t } = useLanguage();
   const [p, setP] = useState<any>(null);
   const [cover, setCover] = useState(profileCover(null));
-  const [profileLayout, setProfileLayout] = useState<"standard" | "compact">("standard");
+  const [profileLayout, setProfileLayout] = useState<"standard" | "compact" | "showcase">("standard");
   const [socialLinks, setSocialLinks] = useState<{ label: string; url: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [postingStreak, setPostingStreak] = useState(0);
+  const [canManageJourney, setCanManageJourney] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
 
@@ -53,7 +58,8 @@ export default function ProfilePage() {
 
       if (!active) return;
       setCover(profileCover(user.user_metadata?.hoopcheck_profile_cover));
-      setProfileLayout(user.user_metadata?.hoopcheck_profile_layout === "compact" ? "compact" : "standard");
+      const savedLayout = user.user_metadata?.hoopcheck_profile_layout;
+      setProfileLayout(savedLayout === "compact" || savedLayout === "showcase" ? savedLayout : "standard");
       const storedLinks = user.user_metadata?.hoopcheck_social_links;
       const safeLinks: { label: string; url: string }[] = [];
       for (const [key, label, domain] of [["instagram", "Instagram", "instagram.com"], ["tiktok", "TikTok", "tiktok.com"], ["youtube", "YouTube", "youtube.com"], ["website", "Website", ""]] as const) {
@@ -68,11 +74,7 @@ export default function ProfilePage() {
       }
       setSocialLinks(safeLinks);
       const result = await Promise.race([
-        supabase
-          .from("profiles")
-          .select("id,display_name,username,first_name,last_name,account_type,bio,position,years_pro,current_country,current_team,height,player_verified,coach_verified,avatar_url,avatar_moderation_status,basketball_type,free_agent,hometown,nationality,interests,favorite_leagues,profile_visibility")
-          .eq("id", user.id)
-          .maybeSingle(),
+        readOwnProfile(user.id, "id,display_name,username,first_name,last_name,account_type,bio,position,years_pro,current_country,current_team,height,player_verified,coach_verified,avatar_url,avatar_moderation_status,basketball_type,free_agent,hometown,nationality,interests,favorite_leagues,profile_visibility"),
         new Promise<any>((resolve) => setTimeout(() => resolve({ data: null, error: new Error("Profile request timed out") }), 8000)),
       ]);
       if (!active) return;
@@ -87,6 +89,21 @@ export default function ProfilePage() {
     })().catch(() => { if (active) { setLoadError(true); setLoading(false); } });
     return () => { active = false; };
   }, [retryKey]);
+
+  // Use provider-aware effective entitlements for Stripe and Apple, not a Stripe-only subscription read.
+  useEffect(() => {
+    let active = true;
+    setCanManageJourney(false);
+    if (p?.id && p.account_type === "player") {
+      void getEffectiveMembership(p.id).then(({ data, error }) => {
+        if (active && !error) setCanManageJourney(getHoopCheckEntitlements({
+          accountType: p.account_type,
+          subscription: data,
+        }).canUseProPassport);
+      }).catch(() => { if (active) setCanManageJourney(false); });
+    }
+    return () => { active = false; };
+  }, [p?.id, p?.account_type]);
 
   if (loading) {
     return (
@@ -133,30 +150,24 @@ export default function ProfilePage() {
         </SocialProfileHeader>
         <nav className="hc-social-profile-nav" aria-label="Profile sections">
           <a href="#profile-about">About</a>
-          <a href="#profile-latest-post">Latest Post</a>
           {p.account_type === "player" && <a href="#profile-posts">Posts</a>}
-          <a href="#career-passport">Career Passport</a>
-          <Link href="/account#profile-appearance">Customize</Link>
-          {p.account_type === "player" && (p.profile_visibility === "public"
-            ? <Link href={"/players/" + encodeURIComponent(p.id)}>{t("profilePublic")}</Link>
-            : <Link href="/account#visibility">{t("editVisibility")}</Link>)}
-          {p.account_type === "player" && <Link href="/account#team-review-checklist">Team review checklist</Link>}
+          <a href="#career-passport">Career</a>
+          <details className="hc-profile-nav-more">
+            <summary>More</summary>
+            <div className="hc-profile-nav-more__links">
+              <a href="#profile-latest-post">Latest Post</a>
+              <Link href="/account#profile-appearance">Customize</Link>
+              {p.account_type === "player" && (p.profile_visibility === "public"
+                ? <Link href={"/players/" + encodeURIComponent(p.id)}>{t("profilePublic")}</Link>
+                : <Link href="/account#visibility">{t("editVisibility")}</Link>)}
+              {p.account_type === "player" && <Link href="/account#team-review-checklist">Team review checklist</Link>}
+            </div>
+          </details>
         </nav>
           {p.account_type === "player" ? <PlayerProfileCompletionCard profile={p} onPublished={() => setP((current: any) => ({ ...current, profile_visibility: "public" }))} /> : profileCompletion < 100 && <div className="hc-profile-completion">
             <div className="hc-profile-completion-copy"><strong>Profile {profileCompletion}% complete</strong><span>— add your {firstMissingField}</span><Link href={"/account#profile-editor-field-" + nextFieldAnchor}>Complete profile <span aria-hidden="true">→</span></Link></div>
             <div className="hc-profile-completion-track" role="progressbar" aria-label={t("profileCompleteness")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={profileCompletion}><span style={{width: profileCompletion + "%"}} /></div>
           </div>}
-        <div id="career-passport" style={{ scrollMarginTop: 96 }}><HoopPassport name={name} accountType={p.account_type||"member"} username={p.username} verified={Boolean(p.player_verified||p.coach_verified)} country={p.current_country} position={p.account_type==="player"?p.position:null} team={p.account_type==="player"?p.current_team:null}/></div>
-        <nav className="hc-profile-action-hub" aria-label="Profile quick links">
-          <Link href="/membership" className="hc-profile-membership-link"><HoopIcon name="star" size={20} /><span>Membership &amp; Perks</span><HoopIcon name="chevron-right" size={18} /></Link>
-          <div className="hc-profile-quick-grid">
-            <Link href="/settings" className="hc-profile-quick-link"><HoopIcon name="settings" size={22} /><span>Settings</span></Link>
-            <Link href="/notifications" className="hc-profile-quick-link"><HoopIcon name="bell" size={22} /><span>Alerts</span></Link>
-            <Link href="/search" className="hc-profile-quick-link"><HoopIcon name="search" size={22} /><span>Search</span></Link>
-            <Link href={p.account_type === "fan" ? "/fan-feed" : p.account_type === "agent" || p.account_type === "scout" ? "/agents-hq" : p.account_type === "coach" ? "/coach-placement" : p.account_type === "manager" || p.account_type === "club_admin" ? "/team-dashboard" : "/pre-sign"} className="hc-profile-quick-link"><HoopIcon name={p.account_type === "player" ? "clipboard-check" : "users"} size={22} /><span>{p.account_type === "fan" ? "Fan HQ" : p.account_type === "agent" || p.account_type === "scout" ? "Agents HQ" : p.account_type === "coach" ? "Coach Placement" : p.account_type === "manager" || p.account_type === "club_admin" ? "Team HQ" : "Pre-Sign"}</span></Link>
-          </div>
-        </nav>
-
         <Surface as="section" className="hc-profile-summary" id="profile-about" aria-label={t("profileOverview")}>
           <dl>
             <div><dt>{t("basketball")}</dt><dd>{p.basketball_type === "womens" ? t("womensBasketball") : p.basketball_type === "mens" ? t("mensBasketball") : t(p.account_type)}</dd></div>
@@ -171,6 +182,28 @@ export default function ProfilePage() {
 
         <div id="profile-latest-post" style={{ scrollMarginTop: 96 }}><ProfileLatestPost userId={p.id} /></div>
         {p.account_type === "player" && <div id="profile-posts"><OwnProfilePostsGrid userId={p.id} /></div>}
+
+        {p.account_type === "player" && <div className="hc-profile-passport-anchor">
+          <PlayerJourney playerId={p.id} isOwnProfile={true} canManage={canManageJourney}
+            playerName={name} verifiedPlayer={p.player_verified === true} />
+        </div>}
+        <div id={p.account_type === "player" ? "identity-passport" : "career-passport"} className="hc-profile-identity-passport">
+          <HoopPassport name={name} accountType={p.account_type||"member"} username={p.username}
+            verified={Boolean(p.player_verified||p.coach_verified)} country={p.current_country}
+            position={p.account_type==="player"?p.position:null} team={p.account_type==="player"?p.current_team:null}/>
+        </div>
+        <nav className="hc-profile-action-hub" aria-label="Profile quick links">
+          <Link href="/membership" className="hc-profile-membership-link"><HoopIcon name="star" size={20} /><span>Membership &amp; Perks</span><HoopIcon name="chevron-right" size={18} /></Link>
+          <div className="hc-profile-quick-grid">
+            <Link href="/settings" className="hc-profile-quick-link"><HoopIcon name="settings" size={22} /><span>Settings</span></Link>
+            <Link href="/notifications" className="hc-profile-quick-link"><HoopIcon name="bell" size={22} /><span>Alerts</span></Link>
+            <Link href="/search" className="hc-profile-quick-link"><HoopIcon name="search" size={22} /><span>Search</span></Link>
+            <Link href="/creator-studio" className="hc-profile-quick-link"><HoopIcon name="users" size={22} /><span>Creator Studio</span></Link>
+            {(p.account_type === "agent" || p.account_type === "scout") && <Link href="/agent-studio" className="hc-profile-quick-link"><HoopIcon name="users" size={22} /><span>Professional Studio</span></Link>}
+            <Link href={p.account_type === "fan" ? "/fan-feed" : p.account_type === "agent" || p.account_type === "scout" ? "/agents-hq" : p.account_type === "coach" ? "/coach-placement" : p.account_type === "manager" || p.account_type === "club_admin" ? "/team-dashboard" : "/pre-sign"} className="hc-profile-quick-link"><HoopIcon name={p.account_type === "player" ? "clipboard-check" : "users"} size={22} /><span>{p.account_type === "fan" ? "Fan HQ" : p.account_type === "agent" || p.account_type === "scout" ? "Agents HQ" : p.account_type === "coach" ? "Coach Placement" : p.account_type === "manager" || p.account_type === "club_admin" ? "Team HQ" : "Pre-Sign"}</span></Link>
+          </div>
+        </nav>
+
 
         <section className="dashboard-card compact-section">
           <p className="eyebrow">{t("account")}</p>
@@ -192,17 +225,7 @@ export default function ProfilePage() {
               await supabase.auth.signOut();
               window.location.replace("/login");
             }}>{t("deactivateAccount")}</button>
-            <button type="button" className="btn hc-danger-button" onClick={async () => {
-              if (!window.confirm("Delete your HoopCheck account permanently? This cannot be undone.")) return;
-              const res = await fetch("/api/account/delete", { method: "POST" });
-              const body = await res.json().catch(() => ({}));
-              if (!res.ok) {
-                window.alert(body.error || "Unable to delete account.");
-                return;
-              }
-              await supabase.auth.signOut();
-              window.location.replace("/");
-            }}>{t("deleteAccount")}</button>
+            <Link className="btn hc-danger-button" href="/privacy-center?request=deletion">{t("deleteAccount")}</Link>
           </div>
         </section>
 

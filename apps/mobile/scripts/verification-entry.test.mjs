@@ -1,0 +1,59 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { canOpenVerification, verificationWebsite, checkVerificationStatus, parseVerificationStatus, verificationStatusEndpoint } from "../src/native/verificationEntry.ts";
+test("verification entry accepts only existing eligible roles and fixed HTTPS destination", () => {
+  assert.equal(canOpenVerification("player"), true);
+  assert.equal(canOpenVerification("coach"), true);
+  for (const role of [null, undefined, "fan", "agent", "manager", "admin", "PLAYER", {}]) assert.equal(canOpenVerification(role), false);
+  assert.equal(verificationWebsite, "https://hoopcheck.online/verification");
+  const url = new URL(verificationWebsite);
+  assert.equal(url.search, ""); assert.equal(url.hash, "");
+});
+test("native verification opens existing browser workflow without forwarding secrets or approving badges", () => {
+  const screen = readFileSync(new URL("../app/account/verification.tsx", import.meta.url), "utf8");
+  assert.match(screen, /WebBrowser\.openBrowserAsync\(verificationWebsite\)/);
+  assert.match(screen, /data\.session\?\.user\.id !== owner/);
+  assert.match(screen, /canOpenVerification\(account\.user\.accountType\)/);
+  const browser = screen.slice(screen.indexOf("async function openVerification()"), screen.indexOf("useEffect(() => { if (active"));
+  assert.doesNotMatch(browser, /access_token|client_secret|\.from\(|\.rpc\(|fetch\(/);
+  assert.match(screen, /checkVerificationStatus\(data\.session\.access_token, controller\.signal\)/);
+  assert.doesNotMatch(screen, /client_secret|\.from\(|\.rpc\(|fetch\(/);
+  const profile = readFileSync(new URL("../app/players/[id].tsx", import.meta.url), "utf8");
+  assert.match(profile, /player\.id === viewerId && accountType === "player" && account\?\.user\.id === viewerId/);
+  const account = readFileSync(new URL("../app/account.tsx", import.meta.url), "utf8");
+  assert.match(account, /title="Verification Center"/);
+});
+
+test("status check is explicit GET on fixed HTTPS endpoint; no new verification session", async () => {
+  const controller = new AbortController();
+  let calls = 0;
+  const result = await checkVerificationStatus("fixture-token", controller.signal, async (url, options) => {
+    calls++;
+    assert.equal(url, verificationStatusEndpoint);
+    assert.equal(url, "https://hoopcheck.online/api/verification/identity");
+    assert.equal(options.method, "GET"); assert.equal(options.redirect, "error");
+    assert.equal(options.cache, "no-store");
+    assert.equal(options.headers.Authorization, "Bearer fixture-token");
+    assert.equal(options.signal, controller.signal);
+    assert.equal(options.body, undefined);
+    return new Response(JSON.stringify({status:"processing",verified:false}));
+  });
+  assert.equal(result,"processing"); assert.equal(calls,1);
+});
+test("identity status rejects unrecognized, inconsistent and unsuccessful replies", async () => {
+  for (const v of [null, {}, {status:"verified",verified:false}, {status:"processing",verified:true}, {status:"constructor",verified:false}, {status:"verified"}]) assert.throws(()=>parseVerificationStatus(v));
+  assert.equal(parseVerificationStatus({status:"verified",verified:true}),"verified");
+  for (const status of [401,403,503]) await assert.rejects(checkVerificationStatus("fixture",new AbortController().signal,async()=>new Response("{}",{status})));
+  const ctrl=new AbortController();ctrl.abort();
+  await assert.rejects(checkVerificationStatus("fixture",ctrl.signal,async()=>{throw Error("unexpected request")}));
+});
+test("late status replies cannot be accepted after cancellation", async () => {
+  const ctrl=new AbortController();
+  await assert.rejects(checkVerificationStatus("fixture",ctrl.signal,async()=>{ctrl.abort();return new Response(JSON.stringify({status:"verified",verified:true}));}));
+});
+
+test("identity status rejects a replaced access token even for the same account", () => {
+  const screen = readFileSync(new URL("../app/account/verification.tsx", import.meta.url), "utf8");
+  assert.match(screen, /after\.data\.session\.access_token !== data\.session\.access_token/);
+});

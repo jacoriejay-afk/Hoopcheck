@@ -1,23 +1,26 @@
-import { Input, Button, Chip, SectionHeader } from "../src/primitives";
-import { useEffect, useState } from "react";
-import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { useRouter } from "expo-router";
+import { revokeNativeChatPushBeforeSignOut } from "../src/native/nativeChatPush";
+import { HomeCourtside } from "../components/HomeCourtside";
+import { RoleHub } from "../components/RoleHub";
+import { useNativeAccount } from "../src/native/useNativeAccount";
+import { GlassSurface } from "../components/GlassSurface";
+import { BrandLogo } from "../components/BrandLogo";
+import { Input, Chip, SectionHeader } from "../src/primitives";
+import { useCallback, useState } from "react";
+import { Platform, Alert, Keyboard, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import Animated, { FadeIn, FadeInUp } from "react-native-reanimated";
+import { motion } from "../src/motion/config";
+import { useMotionSetting } from "../src/motion/Provider";
+import { useFocusEffect, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { supabase } from "../src/lib/supabase";
 import { useEntryTheme } from "../src/theme";
 
-const directories = [
-  { href: "/feed", icon: "basketball-outline", title: "HoopFeed", detail: "Community, comments and Reels" },
-  { href: "/womens", icon: "basketball-outline", title: "Women’s teams", detail: "Explore women’s basketball" },
-  { href: "/teams", icon: "basketball-outline", title: "Teams", detail: "Research professional clubs" },
-  { href: "/leagues", icon: "earth-outline", title: "Leagues", detail: "Explore competitions" },
-  { href: "/players", icon: "people-outline", title: "Players", detail: "Find public player profiles" },
-  { href: "/coaches", icon: "school-outline", title: "Coaches", detail: "Find professional coaches" },
-] as const;
+const menuEntering = FadeInUp.duration(motion.menuReveal).easing(motion.easeOut)
+  .withInitialValues({ opacity: 0, transform: [{ translateY: -6 }] });
 
 const accountLinks = [
-  { path: "/feed", label: "HoopFeed on the web" },
+  { path: "/about", label: "About HoopCheck" },
   { path: "/account", label: "Account settings" },
   { path: "/support", label: "Support" },
   { path: "/terms", label: "Terms of Service" },
@@ -29,49 +32,39 @@ const accountLinks = [
 export default function DashboardScreen() {
   const router = useRouter();
   const theme = useEntryTheme();
+  const { width } = useWindowDimensions();
   const [search, setSearch] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [supportExpanded, setSupportExpanded] = useState(false);
+  const reduced = useMotionSetting();
+  const closeSearch = useCallback(() => { setSearchOpen(false); Keyboard.dismiss(); }, []);
+  useFocusEffect(useCallback(() => () => { closeSearch(); setMenuOpen(false); }, [closeSearch]));
+  const submitSearch = () => { closeSearch(); router.push({ pathname: "/search", params: { q: search } }); };
   const [busy, setBusy] = useState(false);
-  const [email, setEmail] = useState("");
-  const [accountType, setAccountType] = useState("");
-  const [followedTeams, setFollowedTeams] = useState<Array<{ id: string; name: string; country: string | null; league_name: string | null }>>([]);
+  const { account: currentAccount } = useNativeAccount();
+  // Display the verified profile role, not editable auth metadata.
+  const accountType = currentAccount?.user.accountType.replaceAll("_", " ") || "";
 
-  useEffect(() => {
-    let alive = true;
-    supabase.auth.getUser().then(({ data, error }) => {
-      if (!alive || error) return;
-      setEmail(data.user?.email ?? "");
-      const role = data.user?.user_metadata?.account_type;
-      if (typeof role === "string") setAccountType(role.replaceAll("_", " "));
-      const userId = data.user?.id;
-      if (!userId) return;
-      void (async () => {
-        const { data: follows, error: followsError } = await supabase.from("follow_relationships")
-          .select("target_id").eq("follower_id", userId).eq("target_type", "team")
-          .order("created_at", { ascending: false }).limit(12);
-        if (!alive || followsError || !follows?.length) return;
-        const ids = follows.map(row => row.target_id).filter((id): id is string => typeof id === "string");
-        if (!ids.length) return;
-        const { data: teams, error: teamsError } = await supabase.from("teams")
-          .select("id,name,country,league_name").in("id", ids).eq("basketball_type", "mens").eq("active", true);
-        if (!alive || teamsError || !teams) return;
-        const order = new Map(ids.map((id, index) => [id, index]));
-        setFollowedTeams(teams.sort((a, b) => (order.get(a.id) ?? 99) - (order.get(b.id) ?? 99)).slice(0, 3));
-      })();
-    });
-    return () => { alive = false; };
-  }, []);
+  // Avoid an unscoped, mount-only identity request. The account provider
+  // already validates the current session and clears old account data.
+  const identityLabel = currentAccount?.user.displayName || "";
+  const groupsEnabled = process.env.EXPO_PUBLIC_HOOPGROUPS_CHANNELS_ENABLED === "true";
 
-  async function openAccountLink(path: string) {
-    if (path === "/account") { router.push("/account"); return; }
-    try {
-      await Linking.openURL(`https://hoopcheck.online${path}`);
-    } catch {
-      Alert.alert("Unable to open link", "Please try again or visit hoopcheck.online in your browser.");
+  function openAccountLink(path: string) {
+    if (path === "/account" || path === "/about") { router.push(path); return; }
+    if (path === "/support") { router.push("/account/support"); return; }
+    if (path === "/privacy" || path === "/terms") {
+      router.push({ pathname: "/account/policies", params: { kind: path === "/terms" ? "terms" : "privacy" } });
+      return;
     }
+    if (path === "/community-guidelines") { router.push({ pathname: "/legal", params: { document: "community-guidelines" } }); return; }
+    if (path === "/privacy-center") router.push("/account/privacy-center");
   }
 
   async function signOut() {
     setBusy(true);
+    await revokeNativeChatPushBeforeSignOut();
     const { error } = await supabase.auth.signOut();
     setBusy(false);
     if (error) {
@@ -84,64 +77,73 @@ export default function DashboardScreen() {
   const panel = { backgroundColor: theme.surface, borderColor: theme.border, borderRadius: theme.cardRadius };
 
   return (
-    <SafeAreaView edges={["left", "right", "bottom"]} style={[styles.safe, { backgroundColor: theme.background }]}>
-      <ScrollView testID="dashboard-scroll" contentContainerStyle={styles.scroll}>
+    <SafeAreaView edges={["top", "left", "right", "bottom"]} style={[styles.safe, { backgroundColor: theme.background }]}>
+      {/* Keep the glass controls in their own safe-area row, outside the scrolling viewport. */}
+      <View style={[styles.pinnedHeader, { backgroundColor: theme.background }]}>
+          <GlassSurface navigation style={{borderRadius:28,borderWidth:0}}>
+            {searchOpen ? <Animated.View entering={reduced ? undefined : FadeIn.duration(150)} style={{ minHeight:54, paddingHorizontal:8, flexDirection:"row", alignItems:"center", gap:4 }}>
+              <Ionicons name="search-outline" size={21} color={theme.accent} />
+              <Input autoFocus accessibilityLabel="Search basketball directory" placeholder="Search basketball…" value={search} maxLength={100} autoCapitalize="none" autoCorrect={false} returnKeyType="search" onChangeText={setSearch} onSubmitEditing={submitSearch}
+                style={{ flex:1, minWidth:0, paddingHorizontal:4, backgroundColor:"transparent", borderWidth:0, fontSize:14 }} />
+              <Pressable accessibilityRole="button" accessibilityLabel="Show search results" onPress={submitSearch} style={{ width:44, height:44, justifyContent:"center", alignItems:"center" }}><Ionicons name="arrow-forward" size={20} color={theme.accent}/></Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel="Cancel search" onPress={closeSearch} style={{ minHeight:44, minWidth:44, justifyContent:"center", alignItems:"center" }}><Ionicons name="close" size={23} color={theme.foreground}/></Pressable>
+            </Animated.View> : <Animated.View entering={reduced ? undefined : FadeIn.duration(150)} style={{minHeight:54,paddingHorizontal:12,paddingVertical:5,
+              flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8}}>
+              <View style={{ flex:1, minWidth:0 }}>{width < 360 ? <BrandLogo compact onHero={theme.dark} /> : <BrandLogo onHero={theme.dark} />}</View>
+              <Pressable accessibilityRole="button" accessibilityLabel="Search" onPress={()=>{ setMenuOpen(false); setSearchOpen(true); }} style={{ width:44, height:44, justifyContent:"center", alignItems:"center" }}><Ionicons name="search-outline" size={23} color={theme.foreground}/></Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel="Open account menu"
+                accessibilityState={{expanded:menuOpen}} onPress={()=>setMenuOpen(open=>!open)}
+                style={({pressed})=>({width:44,height:44,borderRadius:19,
+                  borderWidth:menuOpen?1:0,borderColor:theme.accent,
+                  backgroundColor:menuOpen?theme.accentSurface:"transparent",
+                  alignItems:"center",justifyContent:"center",opacity:pressed?.72:1})}>
+                <Ionicons name={menuOpen?"close":"menu"} size={25} color={theme.dark?"#FFFFFF":theme.foreground} />
+              </Pressable>
+            </Animated.View>}
+          </GlassSurface>
+          {menuOpen && !searchOpen ? <Animated.View entering={reduced ? undefined : menuEntering}
+            style={{ alignSelf: "flex-end", width: 232, maxWidth: "100%", marginTop: 6 }}>
+            <GlassSurface style={{
+              padding:6,borderRadius:18,borderColor:theme.glassBorder,
+              shadowColor:"#000",shadowOpacity:.3,shadowRadius:14,shadowOffset:{width:0,height:8},
+            }}>
+              {([
+                {label:"My account",path:"/account",icon:"person-circle-outline"},
+                {label:"HoopChat",path:"/messages",icon:"chatbubbles-outline"},
+                {label:"HoopGroups",path:"/hoopgroups",icon:"people-outline"},
+                {label:"Settings",path:"/settings",icon:"settings-outline"},
+                {label:"About HoopCheck",path:"/about",icon:"help-circle-outline"},
+              ] as const).map(item=><Pressable key={item.path} accessibilityRole="menuitem"
+                accessibilityLabel={item.label} onPress={()=>{setMenuOpen(false); if(item.label==="HoopChat") router.push({pathname:"/notifications",params:{tab:"chat"}}); else router.push(item.path);}}
+                style={({pressed})=>({flexDirection:"row",alignItems:"center",gap:10,minHeight:47,
+                  paddingHorizontal:12,borderRadius:12,backgroundColor:pressed?theme.accentSurface:"transparent"})}>
+                <Ionicons name={item.icon} size={19} color={theme.accent}/>
+                <Text style={{color:theme.foreground,fontWeight:"700",fontSize:14}}>{item.label}</Text>
+              </Pressable>)}
+            </GlassSurface>
+          </Animated.View> : null}
+      </View>
+      <ScrollView keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} keyboardShouldPersistTaps="handled" onScrollBeginDrag={()=>setMenuOpen(false)} scrollEnabled={!searchOpen} testID="dashboard-scroll" style={styles.scrollViewport} contentContainerStyle={styles.scroll}>
         <View style={styles.content}>
-          <Text style={{ color: theme.accent, fontSize: 12, fontWeight: "800", letterSpacing: 1.5 }}>THE GLOBAL BASKETBALL INTELLIGENCE HUB</Text>
-          <Text accessibilityRole="header" style={[theme.type.display, { color: theme.foreground, marginVertical: 16 }]}>Know who you’re signing with.</Text>
-          <Text style={{ color: theme.muted, fontSize: 16, lineHeight: 24, marginBottom: 20 }}>Explore teams, coaches, leagues, and real basketball experiences.</Text>
-          <Input accessibilityLabel="Search basketball directory" placeholder="Search teams, leagues, coaches or players" value={search} maxLength={100} onChangeText={setSearch} returnKeyType="search" onSubmitEditing={() => router.push({ pathname: "/search", params: { q: search } })} />
-          <Button style={{ marginTop: 8, marginBottom: 24 }} onPress={() => router.push({ pathname: "/search", params: { q: search } })}>Search</Button>
-          <SectionHeader>Explore basketball</SectionHeader>
-          <View style={styles.directories}>
-            {directories.map(({ href, icon, title, detail }) => (
-              <Pressable key={href} testID={`directory-${title.toLowerCase()}`} onPress={() => router.push(href)} accessibilityRole="link" style={({ pressed }) => [
-                  styles.directory, panel, pressed && { backgroundColor: theme.accentSurface },
-                ]}>
-                  <View style={[styles.icon, { backgroundColor: theme.accentSurface }]}>
-                    <Ionicons name={icon} size={22} color={theme.accent} />
-                  </View>
-                  <View style={styles.directoryCopy}>
-                    <Text style={[styles.rowLabel, { color: theme.foreground }]}>{title}</Text>
-                    <Text style={[styles.detail, { color: theme.muted }]}>{detail}</Text>
-                  </View>
-                  <Ionicons name="chevron-forward" size={18} color={theme.accent} />
-                </Pressable>
-            ))}
-          </View>
-
-          <View style={styles.sectionTitle}><SectionHeader>MY TEAMS</SectionHeader></View>
-          {followedTeams.length ? (
-            <View style={styles.followedList}>
-              {followedTeams.map(team => (
-                <Pressable key={team.id} accessibilityRole="link" onPress={() => router.push({ pathname: "/teams/[id]", params: { id: team.id } })} style={[styles.followedRow, panel]}>
-                  <View style={styles.directoryCopy}>
-                    <Text style={[styles.rowLabel, { color: theme.foreground }]}>{team.name}</Text>
-                    <Text style={[styles.detail, { color: theme.muted }]}>{team.league_name || team.country || "Basketball"}</Text>
-                  </View>
-                  <Ionicons name="chevron-forward" size={18} color={theme.accent} />
-                </Pressable>
-              ))}
-            </View>
-          ) : (
-            <Pressable accessibilityRole="link" onPress={() => router.push("/teams")} style={[styles.followedRow, panel]}>
-              <Text style={[styles.detail, { color: theme.muted, flex: 1 }]}>Find your team →</Text>
+          <HomeCourtside />
+          <RoleHub />
+          {currentAccount ? <View style={{gap:5}}>
+            <SectionHeader>HoopGroups</SectionHeader>
+            <Pressable accessibilityRole="link" testID="home-hoopgroups" accessibilityLabel="Open HoopGroups communities" onPress={()=>router.push("/hoopgroups")} style={({pressed})=>({minHeight:52,flexDirection:"row",alignItems:"center",gap:10,paddingVertical:8,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border,opacity:pressed?.7:1})}>
+              <Ionicons name="people-outline" size={theme.courtside.navigation.iconSize} color={theme.accent}/>
+              <View style={{flex:1}}><Text style={{color:theme.foreground,fontWeight:"700"}}>Independent basketball communities</Text><Text style={{color:theme.muted,fontSize:12}}>{groupsEnabled?"Browse groups and channels":"Group creation and channels are preparing for launch."}</Text></View>
+              <Ionicons name="chevron-forward" size={17} color={theme.muted}/>
             </Pressable>
-          )}
-          <View style={styles.sectionTitle}><SectionHeader>LIVE GAMES</SectionHeader></View>
-          <Pressable accessibilityRole="link" onPress={() => void openAccountLink("/live-games")} style={[styles.followedRow, panel]}>
-            <Ionicons name="basketball-outline" size={22} color={theme.accent} />
-            <View style={styles.directoryCopy}>
-              <Text style={[styles.rowLabel, { color: theme.foreground }]}>Live Games Hub</Text>
-              <Text style={[styles.detail, { color: theme.muted }]}>View schedules and game chat on the website</Text>
-            </View>
-            <Ionicons name="open-outline" size={18} color={theme.accent} />
+          </View>:null}
+          <Pressable accessibilityRole="link" accessibilityLabel="Explore basketball directories" onPress={()=>router.push("/search")} style={({pressed})=>({minHeight:52,flexDirection:"row",alignItems:"center",gap:10,paddingVertical:10,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border,opacity:pressed?.7:1})}>
+            <Ionicons name="compass-outline" size={theme.courtside.navigation.iconSize} color={theme.accent}/><View style={{flex:1}}><Text style={{color:theme.foreground,fontWeight:"700"}}>Explore basketball</Text><Text style={{color:theme.muted,fontSize:12}}>Teams, players, leagues and professional network</Text></View><Ionicons name="chevron-forward" size={17} color={theme.muted}/>
           </Pressable>
-          <View style={styles.sectionTitle}><SectionHeader>Account &amp; support</SectionHeader></View>
-          <View style={[styles.account, panel]}>
-            {email ? (
+
+          <Pressable accessibilityRole="button" accessibilityLabel="Account and support" accessibilityState={{expanded:supportExpanded}} onPress={()=>setSupportExpanded(open=>!open)} style={{minHeight:48,flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginTop:8}}><Text style={{color:theme.foreground,fontWeight:"700"}}>Account &amp; support</Text><Ionicons name={supportExpanded?"chevron-up":"chevron-down"} size={18} color={theme.muted}/></Pressable>
+          {supportExpanded ? <><View style={[styles.account, panel]}>
+            {identityLabel ? (
               <View style={styles.identity}>
-                <Text style={[styles.rowLabel, { color: theme.foreground }]}>{email}</Text>
+                <Text style={[styles.rowLabel, { color: theme.foreground }]}>{identityLabel}</Text>
                 {accountType ? <View style={{ alignSelf: "flex-start" }}><Chip>{accountType}</Chip></View> : null}
               </View>
             ) : null}
@@ -149,18 +151,18 @@ export default function DashboardScreen() {
               <Pressable key={path} accessibilityRole="link" onPress={() => void openAccountLink(path)}
                 style={({ pressed }) => [
                   styles.accountLink,
-                  (index > 0 || Boolean(email)) && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.border },
+                  (index > 0 || Boolean(identityLabel)) && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.border },
                   pressed && { backgroundColor: theme.accentSurface },
                 ]}>
                 <Text style={[styles.linkLabel, { color: theme.foreground }]}>{label}</Text>
-                <Ionicons name="open-outline" size={17} color={theme.accent} />
+                <Ionicons name="chevron-forward" size={17} color={theme.accent} />
               </Pressable>
             ))}
           </View>
           <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy, busy }} onPress={signOut} disabled={busy}
             style={({ pressed }) => [styles.signOut, (pressed || busy) && { opacity: 0.65 }]}>
             <Text style={[styles.rowLabel, { color: theme.accent }]}>{busy ? "Signing out…" : "Sign out"}</Text>
-          </Pressable>
+          </Pressable></>:null}
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -169,26 +171,19 @@ export default function DashboardScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  scroll: { flexGrow: 1, padding: 20 },
+  pinnedHeader: { flexShrink: 0, width: "100%", maxWidth: 664, alignSelf: "center", paddingHorizontal: 17, paddingTop: 4, paddingBottom: 4 },
+  scrollViewport: { flex: 1 },
+  scroll: { flexGrow: 1, padding: 16, paddingTop: 8, paddingBottom: 100 },
   content: { width: "100%", maxWidth: 640, alignSelf: "center" },
-  searchShortcut: { minHeight: 46, borderWidth: 1, borderRadius: 12, flexDirection: "row", alignItems: "center", paddingHorizontal: 14, gap: 10, marginBottom: 16 },
-  searchPlaceholder: { flex: 1, fontSize: 13 },
-  greeting: { marginBottom: 22 },
-  greetingTop: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 },
-  greetingTitle: { fontSize: 19, fontWeight: "800", flexShrink: 1 },
-  tagline: { fontSize: 13, marginTop: 6 },
-  sectionKicker: { fontSize: 11, fontWeight: "900", letterSpacing: 1.1 },
   title: { fontSize: 32, fontWeight: "900", letterSpacing: -0.7, marginBottom: 16 },
-  directories: { gap: 8, marginTop: 12 },
-  followedList: { gap: 8 },
-  followedRow: { minHeight: 60, flexDirection: "row", alignItems: "center", gap: 12, borderWidth: 1, padding: 14 },
+  directories: { gap: 8, marginTop: 6 },
   directory: { minHeight: 70, flexDirection: "row", alignItems: "center", gap: 12, borderWidth: 1, padding: 12 },
   icon: { width: 42, height: 42, borderRadius: 12, alignItems: "center", justifyContent: "center" },
   directoryCopy: { flex: 1 },
   rowLabel: { fontSize: 16, fontWeight: "800" },
   detail: { fontSize: 14, lineHeight: 19, marginTop: 2 },
-  sectionTitle: { fontSize: 21, fontWeight: "800", marginTop: 28, marginBottom: 10 },
-  account: { borderWidth: 1, overflow: "hidden" },
+  sectionTitle: { fontSize: 18, fontWeight: "700", marginTop: 18, marginBottom: 8 },
+  account: { borderWidth: 0, overflow: "hidden" },
   identity: { padding: 14, gap: 4 },
   role: { fontSize: 14, textTransform: "capitalize" },
   accountLink: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 10 },

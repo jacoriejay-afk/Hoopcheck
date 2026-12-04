@@ -36,6 +36,8 @@ import "./hoopcheck-smooth-experience.css";
 import OfflineRuntime from "../components/OfflineRuntime";
 import ThemeProvider from "../components/ThemeProvider";
 import AuthProvider from "../components/AuthProvider";
+import MfaSession from "../components/MfaSession";
+import "./hoopcheck-mfa.css";
 import GlobalBackButton from "../components/GlobalBackButton";
 import LanguageProvider from "../components/LanguageProvider";
 import BottomNav from "../components/BottomNav";
@@ -65,7 +67,16 @@ import "./hoopcheck-page-shell.css";
 import "./hoopcheck-visual-final.css";
 import "./hoopcheck-ui-video-consistency.css";
 import "./hoopcheck-discovery-profile.css";
+import "./hoopcheck-profile-light-unification.css";
+import "./hoopcheck-passport-mobile-spacing.css";
+import "./hoopcheck-career-review.css";
+import "./hoopcheck-profile-groups-live-accessibility.css";
+import "./hc-social-density-20261122.css";
+import "./hc-site-rhythm-20261122.css";
+import "./hc-ios-glass-refinement.css";
 import { SITE_URL } from "../lib/site-url";
+import { recoveryEntryBootstrap } from "../lib/auth/password-recovery";
+import { normalizeThemePreference, THEME_PREFERENCES, usesDarkPalette } from "../lib/theme-preference";
 
 const displayFont = localFont({
   src: "./hoopcheck-display.woff2",
@@ -76,13 +87,13 @@ const displayFont = localFont({
 });
 const sansFont = Inter({ variable: "--font-sans", subsets: ["latin"], display: "swap" });
 const siteUrl = SITE_URL;
-const defaultTitle = "HoopCheck — Know Who You're Signing With";
-const defaultDescription = "Real reviews of basketball teams, coaches, leagues and agents, written by players. Check the team before you sign.";
-const socialImage = "/hoopcheck-logo.svg";
+const defaultTitle = "HoopCheck™ | Basketball Teams, Players & Reviews";
+const defaultDescription = "Discover professional basketball teams, leagues, coaches and players worldwide. Explore live games and firsthand player reviews. Join HoopCheck™ for free.";
+const socialImage = "/icons/hoopcheck-512.png";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
-  title: { default: defaultTitle, template: "%s | HoopCheck" },
+  title: { default: defaultTitle, template: "%s | HoopCheck™" },
   description: defaultDescription,
   applicationName: "HoopCheck",
   keywords: [
@@ -105,7 +116,7 @@ export const metadata: Metadata = {
     images: [socialImage],
   },
   manifest: "/manifest.webmanifest",
-  appleWebApp: { capable: true, title: "HoopCheck", statusBarStyle: "black-translucent" },
+  appleWebApp: { capable: true, title: "HoopCheck", statusBarStyle: "default" },
   icons: {
     icon: [{ url: "/favicon.svg", type: "image/svg+xml", sizes: "any" }],
     apple: [{ url: "/icons/hoopcheck-180.png", sizes: "180x180", type: "image/png" }],
@@ -122,28 +133,35 @@ export const viewport: Viewport = {
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const cookieStore = await cookies();
   const savedLanguage = cookieStore.get("hoopcheck-language")?.value;
-  const rawSavedTheme = cookieStore.get("hoopcheck-theme")?.value;
-  const initialTheme = rawSavedTheme === "dynamic" ? "dark" : rawSavedTheme === "dark" || rawSavedTheme === "light" || rawSavedTheme === "system" ? rawSavedTheme : "system";
+  const initialTheme = normalizeThemePreference(cookieStore.get("hoopcheck-theme")?.value);
+  const initialThemeClasses = initialTheme === "midnight" ? "theme-dark theme-midnight" : usesDarkPalette(initialTheme) ? "theme-dark" : "theme-light";
   const supportedLanguages = ["en", "es", "fr", "de", "tr", "pt", "it", "el", "ar", "ru", "az", "pl", "zh", "ja", "sr", "fi", "he", "lt", "uk"] as const;
   const initialLanguage = supportedLanguages.includes(savedLanguage as (typeof supportedLanguages)[number]) ? savedLanguage as (typeof supportedLanguages)[number] : "en";
   const organizationJsonLd = {
     "@context": "https://schema.org",
     "@type": "Organization",
+    "@id": `${siteUrl}/#organization`,
     name: "HoopCheck",
+    alternateName: "HoopCheck™",
     url: siteUrl,
+    description: defaultDescription,
     logo: new URL(socialImage, siteUrl).toString(),
+    image: new URL(socialImage, siteUrl).toString(),
   };
   const websiteJsonLd = {
     "@context": "https://schema.org",
     "@type": "WebSite",
+    "@id": `${siteUrl}/#website`,
     name: "HoopCheck",
+    alternateName: "HoopCheck™",
     url: siteUrl,
     description: defaultDescription,
+    publisher: { "@id": `${siteUrl}/#organization` },
   };
 
   return (
-    <html lang={initialLanguage} dir={initialLanguage === "ar" ? "rtl" : "ltr"} className={`${displayFont.variable} ${sansFont.variable} ${initialTheme === "dark" ? "theme-dark" : "theme-light"}`} suppressHydrationWarning>
-      <head><Script id="hoopcheck-theme-init" strategy="beforeInteractive">{ `(function(){try{var root=document.documentElement;var m=document.cookie.match(/(?:^|;\\s*)hoopcheck-theme=([^;]+)/);var cookie=m?decodeURIComponent(m[1]):null;var stored=localStorage.getItem("hoopcheck-theme");var pref=stored||cookie||"${initialTheme}";if(pref==="dynamic")pref="dark";if(pref!=="dark"&&pref!=="light"&&pref!=="system")pref="system";var dark=pref==="dark"||(pref==="system"&&window.matchMedia("(prefers-color-scheme: dark)").matches);root.classList.toggle("theme-dark",dark);root.classList.toggle("theme-light",!dark);root.style.colorScheme=dark?"dark":"light";if(stored!==pref)localStorage.setItem("hoopcheck-theme",pref);if(cookie!==pref)document.cookie="hoopcheck-theme="+encodeURIComponent(pref)+"; Path=/; Max-Age=31536000; SameSite=Lax";}catch(e){}})();` }</Script></head>
+    <html lang={initialLanguage} dir={initialLanguage === "ar" ? "rtl" : "ltr"} className={`${displayFont.variable} ${sansFont.variable} ${initialThemeClasses}`} suppressHydrationWarning>
+      <head><script id="hoopcheck-recovery-entry" dangerouslySetInnerHTML={{ __html: recoveryEntryBootstrap }} /><Script id="hoopcheck-theme-init" strategy="beforeInteractive">{ `(function(){try{var root=document.documentElement;var m=document.cookie.match(/(?:^|;\\s*)hoopcheck-theme=([^;]+)/);var cookie=m?decodeURIComponent(m[1]):null;var stored=localStorage.getItem("hoopcheck-theme");var pref=stored||cookie||"${initialTheme}";if(pref==="dynamic")pref="dark";if(!${JSON.stringify(THEME_PREFERENCES)}.includes(pref))pref="system";var dark=pref==="dark"||pref==="midnight"||(pref==="system"&&window.matchMedia("(prefers-color-scheme: dark)").matches);root.classList.toggle("theme-dark",dark);root.classList.toggle("theme-light",!dark);root.classList.toggle("theme-midnight",pref==="midnight");root.style.colorScheme=dark?"dark":"light";if(stored!==pref)localStorage.setItem("hoopcheck-theme",pref);if(cookie!==pref)document.cookie="hoopcheck-theme="+encodeURIComponent(pref)+"; Path=/; Max-Age=31536000; SameSite=Lax";}catch(e){}})();` }</Script></head>
       <body className={sansFont.className}>
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd).replace(/</g, "\\u003c") }} />
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd).replace(/</g, "\\u003c") }} />
@@ -151,12 +169,12 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         <OfflineRuntime />
         <ThemeProvider initialTheme={initialTheme}>
           <AuthProvider>
-            <LanguageProvider initialLanguage={initialLanguage}>
+            <MfaSession><LanguageProvider initialLanguage={initialLanguage}>
               <AnalyticsTracker />
               <SiteHeader />
               <BottomNav />
               <PageShell><GlobalBackButton /><PageTransition>{children}</PageTransition></PageShell>
-            </LanguageProvider>
+            </LanguageProvider></MfaSession>
           </AuthProvider>
         </ThemeProvider>
         <footer className="site-footer">
@@ -175,6 +193,15 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
                 <Link href="/partners">Partnerships</Link>
                 <span className="muted">Account required for member access.</span>
                 <Link href="/membership">Membership</Link>
+              </div>
+              <div>
+                <strong>Basketball directory</strong>
+                <Link href="/teams">Professional basketball teams</Link>
+                <Link href="/womens">Women’s basketball teams</Link>
+                <Link href="/leagues">Basketball leagues</Link>
+                <Link href="/players">Basketball players</Link>
+                <Link href="/coaches">Basketball coaches</Link>
+                <Link href="/live-games">Live basketball games</Link>
               </div>
               <div>
                 <strong>Account</strong>

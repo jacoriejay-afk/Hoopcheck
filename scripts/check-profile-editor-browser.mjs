@@ -18,22 +18,46 @@ try {
   const team={id:tid,name:`${gender==='mens'?'Men':'Women'} QA Club`,country:'QA Country',city:'QA City',league_name:'QA League',basketball_type:gender,active:true,created_at:'2020-01-01T00:00:00Z'};
   let subscription={plan:'pro',status:'active',access_status:'active',current_period_end:null};
   let eligible=false,patches=[];
+  let blocked=[{blocked_id:tid}],blockReads=0,unblocks=0,confirmUnblock=false;
   const context=await browser.newContext({viewport:{width,height:900},serviceWorkers:'block'});
   await context.addCookies([{name:'sb-ci-auth-token',value:'base64-'+Buffer.from(JSON.stringify(session)).toString('base64url'),url:baseURL}]);
-  await context.addInitScript(session=>{localStorage.setItem('sb-ci-auth-token',JSON.stringify(session));localStorage.setItem('hoopcheck-theme','light');localStorage.setItem('hoopcheck-language','en');},session);
+  await context.addInitScript(session=>{localStorage.setItem('sb-ci-auth-token',JSON.stringify(session));if(!localStorage.getItem('hoopcheck-theme'))localStorage.setItem('hoopcheck-theme','light');localStorage.setItem('hoopcheck-language','en');},session);
   const page=await context.newPage();
   await page.route('https://ci.invalid/**',async route=>{
    const req=route.request(),url=new URL(req.url());
-   const headers={'access-control-allow-origin':baseURL,'access-control-allow-methods':'GET,POST,PUT,PATCH,OPTIONS','access-control-allow-headers':req.headers()['access-control-request-headers']||'*','cache-control':'no-store'};
+   const headers={'access-control-allow-origin':baseURL,'access-control-allow-methods':'GET,POST,PUT,PATCH,DELETE,OPTIONS','access-control-allow-headers':req.headers()['access-control-request-headers']||'*','cache-control':'no-store'};
    if(req.method()==='OPTIONS') return route.fulfill({status:204,headers});
    let data=[];
    if(url.pathname==='/auth/v1/user') {
     if(req.method()==='PUT') user.user_metadata={...user.user_metadata,...req.postDataJSON().data};
     data=user;
    }
+   else if(url.pathname.endsWith('/rpc/get_own_profile')) data=profile;
+   else if(url.pathname.endsWith('/rpc/get_own_reviews_page')){
+    assert.equal(req.method(),'POST');assert.equal(req.headers().authorization,`Bearer ${session.access_token}`);
+    assert.deepEqual(req.postDataJSON(),{p_expected_owner:uid,p_after:null});
+    data={owner_id:uid,rows:[]};
+   }
+   else if(url.pathname.endsWith('/rpc/has_own_review')){
+    assert.equal(req.method(),'POST');assert.equal(req.headers().authorization,`Bearer ${session.access_token}`);
+    assert.equal(req.postDataJSON().p_expected_owner,uid);data=false;
+   }
    else if(url.pathname.endsWith('/profiles')){
     if(req.method()==='PATCH'){const patch=req.postDataJSON();patches.push(patch);profile={...profile,...patch};data={id:uid};}
+    else if(url.searchParams.get('id')===`in.(${tid})`)data=[{id:tid,display_name:'Blocked fixture member'}];
     else data=profile;
+   } else if (url.pathname.endsWith('/user_blocks')) {
+    assert.equal(req.headers().authorization,`Bearer ${session.access_token}`);
+    assert.equal(url.searchParams.get('blocker_id'),`eq.${uid}`);
+    if (req.method()==='DELETE') {
+      assert.equal(url.searchParams.get('blocked_id'),`eq.${tid}`);
+      unblocks++;
+      data=confirmUnblock?blocked:[];
+      if (confirmUnblock) blocked=[];
+    } else {
+      blockReads++;
+      data=blocked;
+    }
    } else if(url.pathname.endsWith('/subscriptions'))data=subscription;
    else if(url.pathname.endsWith('/rpc/can_user_review_team'))data=eligible;
    else if(url.pathname.includes('/rpc/get_current_user_admin_role'))data=null;
@@ -43,13 +67,22 @@ try {
    else if(url.pathname.endsWith('/leagues')||url.pathname.endsWith('/womens_leagues'))data=[{id:'33333333-3333-4333-8333-333333333333',name:'QA League',country:'QA Country',basketball_type:gender}];
    await route.fulfill({status:200,headers,contentType:'application/json',body:JSON.stringify(data)});
   });
+  await page.route('**/api/membership', route => route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({owner:uid,subscription:{...subscription,cancel_at_period_end:false,billing_interval:'month',provider:'stripe'}})}));
   await page.goto(`${baseURL}/account`);
   await page.locator('#profile-editor').waitFor();
+  // The compact Account UI stores styling controls within an accessible disclosure.
+  const appearanceSummary=page.locator('.hc-account-tools > summary').filter({hasText:'Profile appearance and social links'});
+  await appearanceSummary.click();
   await page.getByRole('radio',{name:'Violet'}).check();
-  await page.getByRole('button',{name:'Save cover'}).click();
-  await page.getByRole('status').filter({hasText:'Profile cover saved.'}).waitFor();
+  await page.getByRole('radio',{name:/Showcase/}).check();
+  await page.getByRole('textbox',{name:'Instagram'}).fill('https://instagram.com/qa_player');
+  await page.getByRole('button',{name:'Save profile style'}).click();
+  await page.getByRole('status').filter({hasText:'Profile style and links saved.'}).waitFor();
   assert.equal(user.user_metadata.hoopcheck_profile_cover,'violet');
-  assert.equal(await page.locator('.hc-social-profile').getAttribute('data-profile-cover'),'violet');
+  assert.equal(user.user_metadata.hoopcheck_profile_layout,'showcase');
+  assert.equal(user.user_metadata.hoopcheck_social_links?.instagram,'https://instagram.com/qa_player');
+  assert.equal(await page.locator('.hc-account-minimal-header').count(),1,'Account uses a compact identity header');
+  assert.equal(await page.getByRole('radio',{name:'Violet'}).isChecked(),true,'Saved cover is still selected');
   await page.locator('#position').selectOption('PG');
   await page.locator('#player-height').fill('193 cm');
   await page.locator('#current-team .hc-shared-picker-trigger').click();
@@ -91,11 +124,57 @@ try {
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2),false,'No horizontal overflow');
   await page.goto(`${baseURL}/profile`);
   await page.locator('.hc-social-profile[data-profile-cover="violet"]').waitFor();
+  await page.locator('.hc-member-profile-page[data-profile-layout="showcase"]').waitFor();
   assert.equal(await page.locator('.hc-social-profile').getByText(user.email,{exact:false}).count(),0);
   await page.getByRole('navigation',{name:'Profile quick links'}).getByRole('link',{name:'Settings',exact:true}).click();
   await page.waitForURL(`${baseURL}/settings`);
   await page.locator('main.hc-settings-page h1').waitFor();
   assert.match(await page.locator('main.hc-settings-page h1').textContent(), /^settings$/i);
+  if (width===390 && gender==='mens') {
+    const settings=page.getByRole('region',{name:'Blocked accounts'});
+    await settings.locator('summary').waitFor();
+    assert.equal(blockReads,0,'Blocked account data loads only when opened');
+    await settings.locator('summary').click();
+    const unblock=settings.getByRole('button',{name:'Unblock Blocked fixture member'});
+    await unblock.click();
+    await settings.getByRole('button',{name:'Cancel',exact:true}).click();
+    assert.equal(unblocks,0,'Cancel sends no unblock request');
+    await unblock.click();
+    await settings.getByRole('button',{name:'Confirm unblock'}).click();
+    await settings.getByRole('alert').filter({hasText:'Unblock could not be confirmed'}).waitFor();
+    assert.equal(unblocks,1);
+    await settings.getByRole('button',{name:'Refresh blocked accounts'}).click();
+    await unblock.click();
+    confirmUnblock=true;
+    await settings.getByRole('button',{name:'Confirm unblock'}).click();
+    await settings.getByText('No blocked accounts.').waitFor();
+    await settings.getByRole('status').filter({hasText:'Account unblocked.'}).waitFor();
+    assert.equal(unblocks,2);
+    const edits=patches.length;
+    await page.getByRole('button',{name:/Midnight Black/}).click();
+    await page.locator('html.theme-dark.theme-midnight').waitFor();
+    const surface=await page.evaluate(()=>{
+      const probe=document.createElement('span');
+      probe.style.backgroundColor='var(--hc-dark-surface)';
+      document.body.append(probe);
+      const color=getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return color;
+    });
+    assert.equal(surface,'rgb(17, 17, 17)');
+    const response=await page.reload();
+    assert.match(await response.text(),/class="[^"]*theme-dark theme-midnight/);
+    await page.getByRole('button',{name:/Midnight Black/,pressed:true}).waitFor();
+    assert.equal(patches.length,edits,'Selecting the device appearance sends no profile changes');
+    await page.goto(`${baseURL}/account`);
+    await page.getByRole('switch',{name:'Dark Mode',checked:true}).waitFor();
+    assert.equal(await page.locator('html.theme-midnight').count(),1);
+    await page.goBack();
+    await page.waitForURL(`${baseURL}/settings`);
+    await page.getByRole('button',{name:/Light Mode/}).click();
+    await page.locator('html.theme-light').waitFor();
+    assert.equal(await page.locator('html.theme-midnight').count(),0);
+  }
   await page.goBack();
   await page.waitForURL(`${baseURL}/profile`);
   await page.getByRole('navigation',{name:'Profile quick links'}).waitFor();

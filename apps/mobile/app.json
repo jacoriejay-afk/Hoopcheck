@@ -21,14 +21,10 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/hoopcheck-mark.png",
+          "image": "./assets/hoopcheck-mark-light.png",
           "imageWidth": 120,
           "resizeMode": "contain",
-          "backgroundColor": "#F4F4F1",
-          "dark": {
-            "image": "./assets/hoopcheck-mark.png",
-            "backgroundColor": "#000000"
-          }
+          "backgroundColor": "#040404"
         }
       ],
       [
@@ -36,7 +32,24 @@
         {
           "faceIDPermission": "Unlock HoopCheck after five minutes away using Face ID. Normal sign-in is always available."
         }
-      ]
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Choose photos and videos to share on HoopCheck or customize your profile.",
+          "cameraPermission": "Allow HoopCheck to take basketball photos and record videos when you choose to capture media.",
+          "microphonePermission": "Allow HoopCheck to record audio with videos you choose to capture."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow HoopCheck to take basketball photos and record videos when you choose to capture media.",
+          "microphonePermission": "Allow HoopCheck to record audio with videos you choose to capture.",
+          "recordAudioAndroid": true
+        }
+      ],
+      "expo-apple-authentication"
     ],
     "experiments": {
       "typedRoutes": true
@@ -46,7 +59,8 @@
       "bundleIdentifier": "online.hoopcheck.app",
       "associatedDomains": [
         "applinks:hoopcheck.online"
-      ]
+      ],
+      "usesAppleSignIn": true
     },
     "android": {
       "package": "online.hoopcheck.app",

@@ -7,6 +7,8 @@ import { usePathname } from "next/navigation";
 import { useAuthState } from "./AuthProvider";
 import { useLanguage } from "./LanguageProvider";
 
+import { getWebTabOwner } from "../lib/web-tab-owner.mjs";
+
 const items = [
   ["/", "home", "Home"],
   ["/feed", "hoopFeed", "HoopFeed"],
@@ -46,15 +48,14 @@ function TabIcon({ label }: { label: TabLabel }) {
       return (
         <svg {...svgProps}>
           <circle cx="12" cy="12" r="9" />
-          <path d="M3.5 9h17M3.5 15h17" />
-          <path d="M12 3c3 3 4.5 6 4.5 9S15 18 12 21M12 3C9 6 7.5 9 7.5 12S9 18 12 21" />
+          <path d="M3 12h18M12 3v18M5.6 5.6c5 3.5 5 9.3 0 12.8M18.4 5.6c-5 3.5-5 9.3 0 12.8" />
         </svg>
       );
     case "Search":
       return (
         <svg {...svgProps}>
-          <circle cx="10.5" cy="10.5" r="6.5" />
-          <path d="m15.5 15.5 5 5" />
+          <circle cx="12" cy="12" r="9" />
+          <path d="m15.7 8.3-2 5.4-5.4 2 2-5.4Z" />
         </svg>
       );
     case "Alerts":
@@ -67,8 +68,9 @@ function TabIcon({ label }: { label: TabLabel }) {
     case "Account":
       return (
         <svg {...svgProps}>
-          <circle cx="12" cy="7.5" r="3.5" />
-          <path d="M4.5 21c.4-4.4 3-6.7 7.5-6.7s7.1 2.3 7.5 6.7Z" />
+          <circle cx="12" cy="12" r="9" />
+          <circle cx="12" cy="9" r="3" />
+          <path d="M5.5 18c.7-3 3-4.5 6.5-4.5s5.8 1.5 6.5 4.5" />
         </svg>
       );
   }
@@ -96,15 +98,13 @@ export default function BottomNav() {
 
   if (!signedIn || pathname.startsWith("/admin")) return null;
 
+  const activeTab = getWebTabOwner(pathname);
   return (
     <nav className="bottom-nav hc-bottom-tab-bar hc-mobile-tabbar-repair hc-lm2f-bottom-nav hc-liquid-glass-nav" aria-label="Mobile navigation">
       {items.map(([href, translationKey, label]) => {
-        const destination = href === "/feed" && accountType === "fan" ? "/fan-feed" : href;
+        const destination = href === "/" ? "/dashboard" : href === "/feed" && accountType === "fan" ? "/fan-feed" : href;
         const feedResolving = href === "/feed" && accountTypeLoading;
-        const active = pathname === destination || pathname.startsWith(destination + "/")
-          || (href === "/" && pathname === "/dashboard")
-          || (href === "/feed" && pathname === "/feed")
-          || (href === "/profile" && pathname === "/account");
+        const active = activeTab === label;
         return (
           <Link
             key={href}

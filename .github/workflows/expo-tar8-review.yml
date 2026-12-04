@@ -1,0 +1,52 @@
+name: Review Expo tar 8 compatibility
+on:
+  pull_request:
+    paths:
+      - 'apps/mobile/scripts/review-expo-tar8-adapter.mjs'
+      - '.github/workflows/expo-tar8-review.yml'
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Resolve temporary pinned dependency and inspect lock delta
+        run: |
+          set -eu
+          cp package-lock.json /tmp/hoopcheck-original-lock.json
+          npm view tar@8.0.4 version dist.integrity dist.tarball engines dependencies --json
+          npm pkg set overrides.tar=8.0.4
+          npm install --package-lock-only --ignore-scripts --no-audit --registry=https://registry.npmjs.org
+          node --input-type=commonjs -e 'const a=require("/tmp/hoopcheck-original-lock.json").packages,b=require("./package-lock.json").packages;const d=Object.fromEntries([...new Set([...Object.keys(a),...Object.keys(b)])].filter(k=>JSON.stringify(a[k])!==JSON.stringify(b[k])).map(k=>[k,b[k]??null]));console.log("LOCK_DELTA "+JSON.stringify(d));if(b["node_modules/tar"]?.version!=="8.0.4"||Object.entries(b).some(([k,v])=>k.endsWith("/tar")&&v.version!=="8.0.4"))throw Error("Unpatched tar");'
+      - name: Install and run both mandatory security audits in disposable checkout
+        run: |
+          npm ci --ignore-scripts --no-audit
+          npm audit --audit-level=low
+          npm audit --omit=dev --audit-level=low
+      - name: Apply reviewed adapter twice and exercise actual Expo template extraction
+        run: |
+          node scripts/review-expo-tar8-adapter.mjs
+          node scripts/review-expo-tar8-adapter.mjs
+          node --test scripts/expo-tar-extraction.test.mjs
+      - name: Verify native prebuild without signing or provider access
+        env:
+          CI: 'true'
+        run: npx --no-install expo prebuild --platform ios --no-install
+      - name: Preserve generated candidate lockfile for review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: expo-tar8-lock-review
+          path: apps/mobile/package-lock.json
+          retention-days: 3
