@@ -298,3 +298,12 @@ test("predictions reject malformed bearer, MFA-required and revoked sessions bef
  assert.equal((await mod.exports.POST(request("Bearer fixture-token","POST"))).status,401);assert.equal(rpcCalls,2);assert.equal(dbCalls,0);
  active=true;assert.equal((await mod.exports.POST(request("Bearer fixture-token","POST"))).status,400);assert.equal(dbCalls,0);
 });
+
+
+test("game reminders retain pending state when notification preference verification fails",()=>{
+ const source=readFileSync(new URL("../app/api/cron/live-basketball/route.ts",import.meta.url),"utf8");
+ const block=source.slice(source.indexOf("const { data: preferences, error: preferenceError }"),source.indexOf("const { error: markReminderError }"));
+ assert.match(block,/if \(preferenceError \|\| \(preferences && typeof preferences\.notifications_enabled !== "boolean"\)\) \{\s*continue;/);
+ assert.ok(block.indexOf("continue;")<block.indexOf('db.from("notifications").insert('));
+ assert.match(block,/if \(preferences\?\.notifications_enabled !== false\)/);
+});
