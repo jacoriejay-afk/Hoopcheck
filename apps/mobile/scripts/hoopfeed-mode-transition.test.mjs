@@ -32,7 +32,7 @@ test("Legacy Reels cannot read or mount raw storage video while the provider is 
   assert.match(feed, /if \(canRead && !reels\) void load\(\)/);
   const catalog = readFileSync(new URL("../src/native/nativeReelCatalog.ts", import.meta.url), "utf8");
   const viewer = readFileSync(new URL("../components/CuratedReels.tsx", import.meta.url), "utf8");
-  assert.match(catalog, /export const nativeCuratedReelsEnabled = false;/);
+  assert.match(catalog, /export const nativeCuratedReelsEnabled = process\.env\.EXPO_PUBLIC_HOOPCHECK_CURATED_REELS_ENABLED === "true";/);
   assert.match(feed, /\{reels \? \(nativeCuratedReelsEnabled && uid && focused && blocksVerified && hiddenReels\.owner === uid && mutedCreators\.owner === uid \? <CuratedReels/);
   assert.match(feed, /: <View testID="hoopreels-provider-hold"/);
   assert.match(viewer, /if \(!nativeCuratedReelsEnabled\)/);
