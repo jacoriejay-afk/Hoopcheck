@@ -26,7 +26,7 @@ export function TeamDirectoryScreen({ women = false }: { women?: boolean }) {
   const router = useRouter();
   const { read, savedAt } = useCachedRead();
   const { revision } = useNetwork();
-  const { recents, remember } = useRecentSearches(women ? "womens-teams" : "teams");
+  const { recents, remember, remove, clear, error: historyError } = useRecentSearches();
   const requestId = useRef(0);
   const loadingRequest = useRef<number | null>(null);
   const appliedScope = useRef<string | null>(null);
@@ -112,13 +112,13 @@ export function TeamDirectoryScreen({ women = false }: { women?: boolean }) {
           <Text style={styles.womensLinkText}>Browse women’s leagues</Text>
         </Pressable>}
         <View style={styles.searchRow}>
-          <Input onBlur={() => remember(term)} onSubmitEditing={() => remember(term)} value={term} onChangeText={updateTerm} returnKeyType="search" placeholder="Team, country, city or league" placeholderTextColor={theme.muted} style={styles.input} />
+          <Input onSubmitEditing={() => remember(term)} value={term} onChangeText={updateTerm} returnKeyType="search" placeholder="Team, country, city or league" placeholderTextColor={theme.muted} style={styles.input} />
         </View>
         <View style={{flexDirection:"row",alignItems:"center",gap:8}}>
           <Pressable accessibilityRole="button" accessibilityLabel="Filter teams by country and league" onPress={()=>setFilterOpen(true)} style={{flex:1,minHeight:44,justifyContent:"center"}}><Text numberOfLines={2} style={{color:theme.accent,fontWeight:"700"}}>{facet.country ? `${facet.country}${facet.league ? " · "+facet.league : " · All leagues"}` : "Country ▾  ·  League ▾"}</Text></Pressable>
           {facet.country ? <Button secondary onPress={()=>updateFacet(EMPTY_TEAM_FACET)}>Clear</Button> : null}
         </View>
-        {!term ? <RecentSearches items={recents} onSelect={updateTerm} /> : null}
+        {!term ? <RecentSearches items={recents} onSelect={updateTerm} onRemove={remove} onClear={clear} error={historyError} /> : null}
         <Text style={styles.count}>{loading ? "Loading teams…" : `${items.length}${hasMore ? "+" : ""} ${items.length === 1 && !hasMore ? "result" : "results"} shown`}</Text>
       </View>
       {error ? <View style={styles.errorBox}><Text style={styles.error}>{error}</Text><Pressable onPress={refresh}><Text style={styles.retry}>Try again</Text></Pressable></View> : null}

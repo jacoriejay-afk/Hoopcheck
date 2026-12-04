@@ -230,3 +230,6 @@
 .hc-directory-tile-label { overflow-wrap: anywhere; }
 .hc-search-recent li { background-clip: padding-box; }
 html body .hc-global-search-page .hc-live-search__field input { background: transparent !important; }
+
+.hc-search-history-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;}
+.hc-search-history-heading button {color:var(--hc-foreground);font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer;}

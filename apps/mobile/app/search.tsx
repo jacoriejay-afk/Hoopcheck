@@ -42,7 +42,7 @@ export default function SearchScreen() {
   const selectedKind = kind === "players" && !includePlayers ? "all" : kind;
   useEffect(()=>{if (!includePlayers && kind === "players") setKind("all");},[includePlayers,kind]);
   const { offline, revision } = useNetwork();
-  const { recents, remember } = useRecentSearches("all-directories");
+  const { recents, remember, remove, clear, error: historyError } = useRecentSearches();
   useEffect(() => { if (typeof q === "string") setTerm(q); }, [q]);
   useEffect(() => { publicResults.current.clear(); }, [scope, revision, offline]);
   useEffect(() => {
@@ -82,12 +82,12 @@ export default function SearchScreen() {
   return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.background }}>
     <ScrollView keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: theme.spacing.lg, paddingBottom: 100, gap: 16, maxWidth: 700, width: "100%", alignSelf: "center" }}>
       {!term.trim()?<View style={{paddingVertical:10,paddingHorizontal:12,borderLeftWidth:3,borderLeftColor:theme.accent,gap:6}}><Text style={{color:theme.accent,fontSize:10,fontWeight:"800",letterSpacing:1.8}}>THE WORLD OF BASKETBALL</Text><Text style={{color:theme.foreground,fontFamily:theme.type.ui.fontFamily,fontSize:28,lineHeight:34,fontWeight:"700",letterSpacing:-.8}}>Find your next connection.</Text><Text style={{color:theme.muted,fontSize:13,lineHeight:18}}>Discover clubs, talent and competitions.</Text></View>:null}
-      <Input accessibilityLabel="Search basketball directory" placeholder="Team, country, league, coach or @username" value={term} maxLength={100} onChangeText={setTerm} returnKeyType="search" onSubmitEditing={() => remember(term)} onBlur={() => remember(term)} />
+      <Input accessibilityLabel="Search basketball directory" placeholder="Team, country, league, coach or @username" value={term} maxLength={100} onChangeText={setTerm} returnKeyType="search" onSubmitEditing={() => remember(term)} />
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
         {(["all", ...Object.keys(labels).filter(value => value !== "players" || includePlayers)] as (SearchKind | "all")[]).map(value => <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: selectedKind === value }} onPress={() => setKind(value)} style={({ pressed }) => ({ minHeight: theme.courtside.navigation.touchTarget, paddingHorizontal: 12, maxWidth: "100%", justifyContent: "center", borderRadius: theme.radius.pill, backgroundColor: selectedKind === value ? theme.accentSurface : theme.chip, opacity: pressed ? .7 : 1 })}><Text style={{ color: selectedKind === value ? theme.accent : theme.onChip, ...theme.type.caption }}>{value === "all" ? "All" : labels[value]}</Text></Pressable>)}
       </View>
       {process.env.EXPO_PUBLIC_HOOPCHECK_INTELLIGENCE_ENABLED === "true" && !term.trim() ? <IntelligenceGuide /> : null}
-      {!term ? <RecentSearches items={recents} onSelect={setTerm} /> : null}
+      {!term ? <RecentSearches items={recents} onSelect={setTerm} onRemove={remove} onClear={clear} error={historyError} /> : null}
       {!term.trim() ? <View style={{ gap: 7 }}><Text accessibilityRole="header" style={{ fontFamily: theme.type.ui.fontFamily, color: theme.foreground, fontSize: 21, fontWeight:"700",letterSpacing:-.5 }}>EXPLORE</Text><ExploreLinks compact /></View> : null}
       {offline ? <Text accessibilityRole="alert" style={{ color: theme.muted }}>Reconnect to search the directories.</Text> : query.length < 2 ? (term.trim().length > 0 ? <Text style={{ color: theme.muted }}>Enter at least two characters.</Text> : null) : loading ? <Skeleton compact rows={3} label="Searching the basketball directory" /> : failed ? <View><Text accessibilityRole="alert" style={{color:theme.muted}}>Search could not load.</Text><Button secondary onPress={retrySearch}>Retry search</Button></View> : result?.offsets === offsets && result.term === term && result.scope === scope && visibleGroups.every(group => !group.rows.length && !group.failed) ? <Text style={{ color: theme.muted }}>No matching results.</Text> : null}
       {visibleGroups.map(group => <View key={group.kind} style={{ gap: 8 }}>

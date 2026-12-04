@@ -26,7 +26,7 @@ export function LeagueDirectoryScreen({ women = false }: { women?: boolean }) {
   const { read, savedAt } = useCachedRead();
   const { revision } = useNetwork();
   const profileRoute = women ? "/womens/leagues/[id]" : "/leagues/[id]";
-  const { recents, remember } = useRecentSearches(women ? "womens-leagues" : "leagues");
+  const { recents, remember, remove, clear, error: historyError } = useRecentSearches();
   const requestId = useRef(0);
   const [preview, setPreview] = useState<League | null>(null);
   const loadingRequest = useRef<number | null>(null);
@@ -94,10 +94,10 @@ export function LeagueDirectoryScreen({ women = false }: { women?: boolean }) {
           <Text style={styles.openProfile}>{women ? "Browse men’s leagues →" : "Browse women’s leagues →"}</Text>
         </Pressable>
         <View style={styles.searchRow}>
-          <Input onBlur={() => remember(term)} onSubmitEditing={() => remember(term)} value={term} onChangeText={updateTerm} returnKeyType="search" placeholder="League, country or level" placeholderTextColor={theme.muted} style={styles.input} />
+          <Input onSubmitEditing={() => remember(term)} value={term} onChangeText={updateTerm} returnKeyType="search" placeholder="League, country or level" placeholderTextColor={theme.muted} style={styles.input} />
         </View>
         <View style={{flexDirection:"row",alignItems:"center",gap:8}}><Pressable accessibilityRole="button" accessibilityLabel="Filter leagues by country" onPress={()=>setCountryOpen(true)} style={{flex:1,minHeight:44,justifyContent:"center"}}><Text style={{color:theme.accent,fontWeight:"700"}}>{country||"All countries"} ▾</Text></Pressable>{country?<Button secondary onPress={()=>updateCountry("")}>Clear</Button>:null}</View>
-        {!term ? <RecentSearches items={recents} onSelect={updateTerm} /> : null}
+        {!term ? <RecentSearches items={recents} onSelect={updateTerm} onRemove={remove} onClear={clear} error={historyError} /> : null}
         <Text style={styles.count}>{loading ? "Loading leagues…" : error && !items.length ? "League results unavailable" : `${items.length}${hasMore ? "+" : ""} ${items.length === 1 && !hasMore ? "result" : "results"} shown`}</Text>
       </View>
       {error ? <View style={styles.errorBox}><Text style={styles.error}>{error}</Text><Pressable onPress={refresh}><Text style={styles.retry}>Try again</Text></Pressable></View> : null}
