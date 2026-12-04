@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { calculateTrustScoreForModel, selectTrustScoreModel, trustScoreHistoryEnabled, type TrustScoreReview } from "../../../lib/trust-score";
 import { recordMonthlyTrustScoreSnapshot } from "../../../lib/server/trust-score-monthly-snapshot";
 import { recordLegacyTrustScoreSnapshot } from "../../../lib/server/trust-score-legacy-snapshot";
-import { resolveTrustReviewVerification } from "../../../lib/server/review-trust-verification";
+import { resolveTrustReviewVerification, readCompleteTrustReviews } from "../../../lib/server/review-trust-verification";
 import { getHoopCheckEntitlements } from "../../../lib/membership-tier";
 import { readTrustViewer } from "../../../lib/server/trust-score-viewer";
 
@@ -68,15 +68,16 @@ export async function GET(request: Request) {
     const db = createClient(supabaseUrl, serviceRoleKey, {
       auth: { autoRefreshToken: false, persistSession: false },
     });
-    const reviewQuery = entityType === "womens-team"
+    const reviewQuery = () => entityType === "womens-team"
       ? db.from("womens_team_reviews").select("id,womens_team_id,overall_rating,created_at,author_id").eq("status", "approved").in("womens_team_id", ids)
       : entityType === "team"
         ? db.from("reviews").select("id,team_id,coach_id,overall_rating,created_at,author_id").eq("status", "approved").in("team_id", ids)
         : db.from("reviews").select("id,team_id,coach_id,overall_rating,created_at,author_id").eq("status", "approved").in("coach_id", ids);
-    const { data: rows, error } = await reviewQuery;
-    if (error) throw error;
-
-    const reviews = (rows || []) as unknown as ReviewRow[];
+    const reviews = await readCompleteTrustReviews<ReviewRow>((after,limit)=>{
+      let query=reviewQuery().order("id",{ascending:true}).limit(limit);
+      if(after!==null)query=query.gt("id",after);
+      return query as unknown as PromiseLike<{data:ReviewRow[]|null;error:unknown}>;
+    });
     const verifiedByReview = await resolveTrustReviewVerification(db, entityType === "womens-team" ? "women" : "men", reviews);
 
     if (!await stillAuthorized()) return denied();
