@@ -4,7 +4,10 @@ import { Platform, useColorScheme } from "react-native";
 
 // Canonical source: app/hoopcheck-theme-tokens.css and app/styles/liquid-glass.css.
 export const tokens = {
+  brand: { black: "#0A0A0A", offWhite: "#F7F7F5", orange: "#FF5A1F", women: "#E84393" },
   spacing: { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 },
+  touch: { standard: 44, prominent: 48 },
+  glass: { navigationRadius: 24, blurIntensity: 55, backdropIntensity: 24, borderWidth: 1, shadowOffset: 7, shadowRadius: 10, elevation: 8 },
   radius: { control: 10, card: 12, hero: 16, pill: 999 },
   // components/TeamLogo.tsx; directory crest artwork is theme-independent.
   // TeamProfileHero.tsx: solid first gradient stop for native authored hero art.
@@ -13,7 +16,7 @@ export const tokens = {
   // Build 9 Premium Courtside 2.0: shared native presentation primitives.
   // Opt-in tokens; existing screens retain their current styles until reviewed.
   courtside: {
-    navigation: { height: 60, radius: 22, iconSize: 21, touchTarget: 44 },
+    navigation: { height: 60, radius: 24, iconSize: 21, touchTarget: 44, tabHeight: 50, safeBottom: 9, indicatorHeight: 3 },
     card: { radius: 12, compactPadding: 12, featuredPadding: 16 },
     hero: { radius: 14, minHeight: 92 },
     sectionGap: 20,
@@ -30,6 +33,11 @@ export const tokens = {
     section: { fontSize: 16, fontWeight: "700" as const, lineHeight: 22 },
     body: { fontSize: 16, lineHeight: 24 },
     caption: { fontSize: 12, lineHeight: 17 },
+    button: { fontSize: 15, lineHeight: 20, fontWeight: "700" as const },
+    navigationTitle: { fontSize: 24, lineHeight: 30, fontFamily: "HoopCheckDisplay" },
+    navigationLabel: { fontSize: 11, lineHeight: 15, letterSpacing: .1 },
+    sheetTitle: { fontSize: 23, lineHeight: 29, fontWeight: "800" as const },
+    numbers: { fontVariant: ["tabular-nums"] as ("tabular-nums")[] },
     fontFamily: Platform.select({ ios: "System", android: "sans-serif", default: "Arial" }),
   },
 };
@@ -37,10 +45,10 @@ export function getEntryTheme(dark: boolean, midnight = false) {
   midnight = dark && midnight;
   return {
     ...tokens, dark, midnight,
-    background: midnight ? "#000000" : dark ? "#090E15" : "#F5F4F0",
+    background: midnight ? "#000000" : dark ? tokens.brand.black : "#F5F4F0",
     surface: midnight ? "#111111" : dark ? "#141C28" : "#FFFFFF",
     elevatedSurface: midnight ? "#1B1B1B" : dark ? "#1B2633" : "#F0EFEB",
-    foreground: midnight ? "#FFFFFF" : dark ? "#F6F8FF" : "#131B2B",
+    foreground: midnight ? "#FFFFFF" : dark ? tokens.brand.offWhite : "#131B2B",
     muted: midnight ? "#BDBDBD" : dark ? "#BCC9D8" : "#526275",
     border: midnight ? "#373737" : dark ? "#354354" : "#D5D7D5",
     input: midnight ? "#151515" : dark ? "#142034" : "#FFFFFF",
@@ -48,13 +56,14 @@ export function getEntryTheme(dark: boolean, midnight = false) {
     accentSurface: midnight ? "#321D14" : dark ? "#46291E" : "#FFEEE3",
     chip: midnight ? "#242424" : dark ? "#243247" : "#EDF1F8",
     onChip: midnight ? "#F0F0F0" : dark ? "#EBF1F8" : "#3E5064",
-    button: "#FF5A1F", onButton: "#111111", cardRadius: tokens.radius.card,
+    button: tokens.brand.orange, onButton: "#111111", cardRadius: tokens.radius.card,
     error: dark ? "#FFD7D7" : "#171717",
     success: dark ? "#86E3B2" : "#176B46",
     successSurface: dark ? "#193328" : "#DDF7E8",
     errorSurface: dark ? "#351616" : "#F8F8F6",
     glassFill: midnight ? "rgba(15,15,15,0.88)" : dark ? "rgba(19,30,47,0.65)" : "rgba(255,255,255,0.64)",
     glassBorder: midnight ? "rgba(255,255,255,0.24)" : dark ? "rgba(225,235,255,0.23)" : "rgba(255,255,255,0.94)",
+    navigationShadow: { shadowColor: "#000000", shadowOffset: { width: 0, height: tokens.glass.shadowOffset }, shadowRadius: tokens.glass.shadowRadius, shadowOpacity: dark ? .20 : .09, elevation: tokens.glass.elevation },
     shadow: { shadowColor: "#000000", shadowOffset: { width: 0, height: 12 }, shadowRadius: 32, shadowOpacity: dark ? .32 : .12, elevation: 8 },
   };
 }
