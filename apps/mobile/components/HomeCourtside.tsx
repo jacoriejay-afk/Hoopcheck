@@ -28,7 +28,7 @@ function ArenaHeading({title,cta,onPress}: {title:string;cta?:string;onPress?:()
   return <View style={{ flexDirection:"row",alignItems:"center",gap:8,minHeight:32 }}>
     <View style={{width:3,height:19,borderRadius:3,backgroundColor:theme.accent}} />
     <Text accessibilityRole="header" style={{flex:1,minWidth:0,color:theme.foreground,
-      fontFamily:"HoopCheckDisplay",fontSize:21,lineHeight:26}}>{title === "LIVE & UPCOMING" ? "Live & Upcoming" : title === "FROM HOOPFEED" ? "From HoopFeed" : title}</Text>
+      fontFamily:t.type.ui.fontFamily,fontSize:21,fontWeight:"700",lineHeight:27,letterSpacing:-.5}}>{title === "LIVE & UPCOMING" ? "Live & Upcoming" : title === "FROM HOOPFEED" ? "From HoopFeed" : title}</Text>
     {cta&&onPress?<Pressable accessibilityRole="link" onPress={onPress} style={{minHeight:44,
       justifyContent:"center",paddingHorizontal:5}}>
       <Text style={{color:theme.accent,fontSize:12,fontWeight:"700"}}>{cta} →</Text>
@@ -112,21 +112,21 @@ export function HomeCourtside() {
   </View>;
   const tier=account.tier==="premium"?"PREMIUM":account.tier==="pro"?"PRO":"FREE";
   const followTeams=data?.teams??[];
-  return <View style={{gap:18,marginBottom:t.spacing.lg}}>
-    <View style={{gap:12}}>
+  return <View style={{gap:20,marginBottom:8}}>
+    <View style={{gap:10}}>
       <View style={{flexDirection:"row",alignItems:"center",gap:10}}>
         <View style={{flex:1,minWidth:0,gap:2}}>
           <Text style={{color:t.muted,fontSize:11,fontWeight:"800",letterSpacing:1.8}}>THE GLOBAL BASKETBALL NETWORK</Text>
-          <Text accessibilityRole="header" numberOfLines={2} style={{color:t.foreground,fontSize:26,lineHeight:30,fontWeight:"800",letterSpacing:-1}}>{account.user.displayName||"Your court"}</Text>
+          <Text accessibilityRole="header" numberOfLines={2} style={{color:t.foreground,fontFamily:t.type.ui.fontFamily,fontSize:27,lineHeight:33,fontWeight:"700",letterSpacing:-.75}}>{account.user.displayName||"Your court"}</Text>
         </View>
         <Pressable accessibilityRole="link" accessibilityLabel="Edit your profile" onPress={()=>router.push("/account/edit")} style={({pressed})=>({minWidth:48,minHeight:48,borderRadius:24,alignItems:"center",justifyContent:"center",backgroundColor:t.elevatedSurface,opacity:pressed?.7:1})}><Ionicons name="person-circle-outline" size={30} color={t.accent}/></Pressable>
       </View>
-      <Pressable accessibilityRole="link" accessibilityLabel="Explore basketball on HoopCheck" onPress={()=>router.push("/search")} style={({pressed})=>({minHeight:119,backgroundColor:"#FF6B29",overflow:"hidden",borderRadius:14,padding:15,justifyContent:"space-between",opacity:pressed?.88:1})}>
+      <Pressable accessibilityRole="link" accessibilityLabel="Explore basketball on HoopCheck" onPress={()=>router.push("/search")} style={({pressed})=>({minHeight:119,backgroundColor:"#FF6B29",overflow:"hidden",borderRadius:14,padding:16,justifyContent:"space-between",gap:12,opacity:pressed?.88:1})}>
         <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={{position:"absolute",right:-33,top:-46,opacity:.26}}>
           <Svg width={200} height={200} viewBox="0 0 200 200"><Circle cx={100} cy={100} r={88} stroke="#171717" strokeWidth={2} fill="none"/><Ellipse cx={100} cy={100} rx={43} ry={88} stroke="#171717" strokeWidth={2} fill="none"/><Ellipse cx={100} cy={100} rx={88} ry={38} stroke="#171717" strokeWidth={2} fill="none"/><Path d="M12 100H188M100 12V188M35 35L165 165" stroke="#171717" strokeWidth={2} fill="none"/></Svg>
         </View>
         <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:10}}><Text style={{color:"#171717",fontSize:10,fontWeight:"900",letterSpacing:1.6}}>HOOPCHECK / WORLDWIDE</Text><Text accessibilityLabel={`${tier} membership`} style={{color:"#171717",fontSize:10,fontWeight:"900",backgroundColor:"#FFFFFF",paddingHorizontal:8,paddingVertical:4,borderRadius:5}}>{tier}</Text></View>
-        <View style={{flexDirection:"row",alignItems:"flex-end",gap:8}}><View style={{flex:1}}><Text style={{color:"#111111",fontFamily:"HoopCheckDisplay",fontSize:32,lineHeight:35}}>FIND YOUR NEXT MOVE.</Text><Text style={{color:"#21150E",fontSize:12,fontWeight:"700",marginTop:3}}>Explore teams, talent & leagues</Text></View><View style={{width:42,height:42,borderRadius:21,backgroundColor:"#141414",alignItems:"center",justifyContent:"center"}}><Ionicons name="arrow-forward" size={22} color="#FFFFFF"/></View></View>
+        <View style={{flexDirection:"row",alignItems:"flex-end",gap:8}}><View style={{flex:1}}><Text style={{color:"#111111",fontFamily:"HoopCheckDisplay",fontSize:30,lineHeight:34}}>FIND YOUR NEXT MOVE.</Text><Text style={{color:"#21150E",fontSize:13,lineHeight:18,fontWeight:"600",marginTop:4}}>Explore teams, talent & leagues</Text></View><View style={{width:42,height:42,borderRadius:21,backgroundColor:"#141414",alignItems:"center",justifyContent:"center"}}><Ionicons name="arrow-forward" size={22} color="#FFFFFF"/></View></View>
       </Pressable>
     </View>
     <View style={{gap:8,borderTopWidth:2,borderColor:t.foreground,paddingTop:8}}>
