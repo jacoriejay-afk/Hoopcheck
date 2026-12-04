@@ -1,8 +1,11 @@
-/** NATIVE-2 data contracts only. No production writes or permission changes. */
+/** Explicit native release controls. No production writes or permission changes.
+ * Manual Travel Mode may be opted in for a reviewed signed acceptance build only.
+ * The public database independently enforces authenticated owner, active session and MFA.
+ * Never set the acceptance variable in production before the release gate passes. */
 export type Native2Feature = "arenaCheckIn" | "travelMode" | "highlightCamera" | "verificationVideo";
 export const NATIVE2_ENABLED: Readonly<Record<Native2Feature, boolean>> = {
   arenaCheckIn: false,
-  travelMode: false,
+  travelMode: process.env.EXPO_PUBLIC_HOOPCHECK_TRAVEL_MODE_ACCEPTED === "true",
   highlightCamera: false,
   verificationVideo: false,
 };
