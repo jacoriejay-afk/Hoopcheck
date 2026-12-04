@@ -20,7 +20,9 @@ Source inventory checked against `909d718775a6e372e8518eedb0d5e30d6b4a5196` (PR 
 
 **Acceptance:** Disposable actual-schema authenticated player and canonical recruiter roles; deny guest/fan, forged identities, expired/revoked/foreign sessions, unsatisfied MFA, cross-owner access and deleted/frozen accounts. Verify quota concurrency, rollback, consent withdrawal, recruitment approval and all eight tables’ privacy lifecycle. Keep API hold until review.
 
-**State:** OPEN — neither actual implementation completion nor runtime acceptance is asserted by this inventory.
+**State:** PACKAGE READY FOR OWNER AUTHORIZATION — the least-privilege adapter and decision brief are produced and rehearsed; the production change is NOT applied and the HTTP route still hard-holds. A pre-activation blocker (recruiter-profile visibility trigger) is recorded in the brief and must be resolved before application.
+
+**Stage 2 evidence (2026-12-04) — isolated actual-schema rehearsal:** Disposable pinned Postgres container, production baseline restored from the 2026-12-04 dump; adapter `supabase/candidates/player_market_adapter_forward_review_only.sql` (614 lines) applied inside the container only. Drivers: driver-1 41/44 (the 3 non-passes are test-ordering artifacts, each proven by driver-2), driver-2 4/4, driver-3 2/2 (quota concurrency and UTC-day rollover). Denials proven (guest, fan, forged identity, expired/revoked/foreign session, unsatisfied MFA, cross-owner, deleted/frozen); satisfied MFA succeeds; bilateral blocks, quota exhaustion, rollback, and consent withdrawal proven. Brief: `docs/player-market-production-authorization-brief.md`. Production application awaits separate owner authorization.
 
 ### 2. HoopGroups realtime and private communities
 
@@ -30,7 +32,9 @@ Source inventory checked against `909d718775a6e372e8518eedb0d5e30d6b4a5196` (PR 
 
 **Acceptance:** Two members, guest, blocked/former member and group owner; posts, replies, pages, read markers, role changes, reconnect, foreground and cross-channel isolation; no unauthorized payload or DELETE leakage. Real group alerts and signed-device parity.
 
-**State:** OPEN — neither actual implementation completion nor runtime acceptance is asserted by this inventory.
+**State:** POLLING VERIFIED; REALTIME PACKAGE READY FOR OWNER AUTHORIZATION — the group-feed poll works without realtime on both surfaces and is tested; the realtime publication candidate and decision brief are produced; NOT applied to production.
+
+**Stage 2 evidence (2026-12-04) — code + test and isolated rehearsal:** Mobile `apps/mobile/components/HoopGroupsChannels.tsx` polls `loadPosts()` every 25 s; web `app/hoopgroups/page.tsx` polls `readMessages()` every 15 s; both clear the timer on cleanup and resume on foreground/visibility. HoopGroups native tests: exit 0, 29 pass, 0 fail (including `hoopgroups-realtime.test.mjs`). Realtime candidate `supabase/candidates/hoopgroups_realtime_publication_forward_review_only.sql` (92 lines) adds the eight `hoop_group_*` tables to `supabase_realtime` (currently none are published); validated in the disposable rehearsal container (first apply adds all eight, verification passes; re-apply idempotent, verification passes). Brief: `docs/hoopgroups-realtime-authorization-brief.md`. Production application awaits separate owner authorization; the client also requires `HOOPGROUPS_REALTIME_ENABLED` to be "true".
 
 ### 3. Team HQ verified roster openings and career research
 
@@ -80,7 +84,9 @@ Source inventory checked against `909d718775a6e372e8518eedb0d5e30d6b4a5196` (PR 
 
 **Acceptance:** Compare before/after active league/team membership coverage, missing/unlinked teams, wrong-side affiliations, ambiguous identities and logo rights. Stage reviewed forward-only changes with reference counts, redirects and rollback. Re-run strict audit on the resulting snapshot; do not certify unverified competitions.
 
-**State:** OPEN — neither actual implementation completion nor runtime acceptance is asserted by this inventory.
+**State:** AUDIT COMPLETE (READ-ONLY PRODUCTION AUDIT) — strict directory audit run against the freshest production data; report and one forward-only fix candidate staged; the remaining defects are NOT staged and need licensed authoritative sources.
+
+**Stage 2 evidence (2026-12-04) — read-only production audit:** Fresh production schema and directory data from the 2026-12-04 CLI dump, loaded into a disposable container; strict audit (`scripts/audit-directory-quality.mjs --strict`) on the active canonical snapshot (144 leagues, 2404 teams, 247 memberships). Findings: 748 unlinked teams (31%), 38 active memberships referencing inactive teams, 321 duplicate team-name groups, 2 duplicate leagues, 15 leagues with no season, 144 leagues / 2388 teams with no logo, 19 reviewed competitions absent, 7 roster discrepancies; 0 wrong-side affiliations. Women's parity: 41 of 43 active `womens_leagues` have no canonical match and 0 active women's teams hold an active membership. Staged (review-only, NOT applied): `supabase/candidates/directory_inactive_team_memberships_forward_review_only.sql` (deactivates exactly the 38 memberships; validated in a rolled-back rehearsal transaction, 38 -> 0). Not staged: unlinked teams, duplicates, missing seasons/logos, absent competitions, roster discrepancies, women's catalog split (each needs licensed authoritative sources or identity resolution, not inference). Report: `docs/build20-directory-audit-20261204.md`.
 
 ### 8. Performance, reliability and full release parity
 
