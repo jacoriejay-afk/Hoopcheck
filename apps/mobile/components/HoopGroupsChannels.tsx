@@ -25,7 +25,7 @@ import { readWithDeadline } from "../src/native/readDeadline";
 import { withHoopChatDeadline } from "../src/native/hoopChatLoad";
 import { setGroupMembership } from "../src/native/groupMembership";
 import { findInvitedGroup } from "../src/native/deepLinks";
-import { orderGroupsForRole, recommendedGroupIds } from "../../../lib/hoopgroups-discovery";
+import { orderGroupsForRole, recommendedGroupIds } from "../../../lib/hoopgroups/discovery";
 
 type Space = { id:string;slug:string;name:string;category:string;description:string;owner_id:string|null;accent_color:string;icon_key:string };
 type Channel = { id:string;space_id:string;name:string;slug:string;sort_index:number };
