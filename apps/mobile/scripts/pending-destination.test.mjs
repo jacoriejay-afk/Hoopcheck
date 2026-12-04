@@ -29,3 +29,13 @@ test("conversation and private group navigation hints survive sign-in without be
  rememberDestination("/hoopgroups?invitation="+id+"&channel="+id);assert.equal(takeDestination(),"/hoopgroups");
  rememberDestination("/hoopgroups?group=players-network");assert.equal(takeDestination(),"/hoopgroups?group=players-network");
 });
+
+
+test("pre-sign survives authentication; duplicate and malformed resource hints are discarded",()=>{
+ const id="11111111-1111-4111-8111-111111111111",bad="-".repeat(36);
+ rememberDestination("/pre-sign?token=private");assert.equal(takeDestination(),"/pre-sign");
+ for(const [route,key] of [["/feed","post"],["/fan-live","gameId"]]){
+  for(const query of [key+"="+bad,key+"="+id+"&"+key+"="+id]){rememberDestination(route+"?"+query);assert.equal(takeDestination(),route);}
+ }
+ rememberDestination("/hoopgroups?invitation="+id+"&group=players-network");assert.equal(takeDestination(),"/hoopgroups");
+});

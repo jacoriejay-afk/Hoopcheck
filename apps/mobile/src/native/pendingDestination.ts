@@ -7,7 +7,7 @@ export function rememberDestination(path: string) {
   try {
     const url = new URL(path, "https://hoopcheck.online");
     if (url.origin !== "https://hoopcheck.online" || url.username || url.password) return;
-    const root = /^\/(fan-live|notifications|hoopgroups|connections|feed|fan-feed|feed-welcome|reels|account|search|teams|womens|leagues|players|coaches|dashboard|settings|membership|messages|choose-username)$/;
+    const root = /^\/(fan-live|notifications|hoopgroups|connections|feed|fan-feed|feed-welcome|reels|account|search|teams|womens|leagues|players|coaches|dashboard|settings|membership|messages|choose-username|pre-sign)$/;
     const account = /^\/account\/(edit|security|support|career-history|network|owner-hq|ambassador-hq|policies|privacy-center)$/;
     const entity = /^\/(teams|womens|leagues|players|coaches)\/[A-Za-z0-9_-]{1,100}$/;
     const nested = /^\/(?:team-hub\/groups(?:\/[A-Za-z0-9_-]{1,100})?|womens\/leagues\/[A-Za-z0-9_-]{1,100}|teams\/[A-Za-z0-9_-]{1,100}\/review)$/;
@@ -15,11 +15,11 @@ export function rememberDestination(path: string) {
     if (![root,account,entity,nested,groupPage].some(pattern=>pattern.test(url.pathname))) return;
     const query = new URLSearchParams();
     if (["/feed", "/fan-feed"].includes(url.pathname)) {
-      const post = url.searchParams.get("post"); if (post && /^[0-9a-f-]{36}$/i.test(post)) query.set("post", post);
+      const posts=url.searchParams.getAll("post");const post=posts.length===1?conversationLinkId(posts[0]):null;if(post)query.set("post",post);
     }
     if (url.pathname === "/fan-live") {
-      const game = url.searchParams.get("gameId"); if (game && /^[0-9a-f-]{36}$/i.test(game)) query.set("gameId", game);
-      const side=url.searchParams.get("side"); if(side==="mens"||side==="womens")query.set("side",side);
+      const games=url.searchParams.getAll("gameId"),sides=url.searchParams.getAll("side");const game=games.length===1?conversationLinkId(games[0]):null;if(game)query.set("gameId",game);
+      const side=sides.length===1?sides[0]:null; if(side==="mens"||side==="womens")query.set("side",side);
     }
     if (url.pathname === "/messages") {
       const canonical = url.searchParams.getAll("conversation"), legacy = url.searchParams.getAll("thread");
@@ -30,10 +30,10 @@ export function rememberDestination(path: string) {
     if (url.pathname === "/hoopgroups") {
       const invitations = url.searchParams.getAll("invitation"), channels = url.searchParams.getAll("channel");
       const hints = [...invitations, ...channels];
-      const id = hints.length === 1 ? conversationLinkId(hints[0]) : null;
+      const groups = url.searchParams.getAll("group");
+      const id = hints.length === 1 && !groups.length ? conversationLinkId(hints[0]) : null;
       if (id) query.set(invitations.length ? "invitation" : "channel", id);
       else if (!hints.length) {
-        const groups = url.searchParams.getAll("group");
         const group = groups.length === 1 ? groups[0] : null;
         if (group && /^[a-z0-9][a-z0-9-]{0,59}$/.test(group)) query.set("group", group);
       }

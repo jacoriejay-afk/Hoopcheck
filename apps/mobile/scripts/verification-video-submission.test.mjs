@@ -21,3 +21,18 @@ test("verification staging rejects a changed response URL and malformed session 
  for(const response of [{...valid,redirected:true},{...valid,url:"https://other.example/upload"},{...valid,url:""}])await assert.rejects(requestVerificationUpload(input,async()=>response));
  for(const token of ["bad token","x".repeat(16385)])await assert.rejects(requestVerificationUpload({...input,token},async()=>{throw Error("unexpected request");}),/Upload unavailable/);
 });
+
+
+test("cancelled verification reservations settle even when native transport ignores abort",async()=>{
+ for(const stage of ["request","body"]){
+  const controller=new AbortController();let enter,release,requests=0,reads=0;
+  const entered=new Promise(resolve=>{enter=resolve;});
+  const stall=()=>{enter();return new Promise(resolve=>{release=resolve;});};
+  const input={owner,requestId,contentType:"video/mp4",size:123,consent:true,token:"session",signal:controller.signal};
+  const response={ok:true,redirected:false,url:verificationStagingEndpoint,json:async()=>{reads++;return stage==="body"?stall():grant;}};
+  const result=requestVerificationUpload(input,async()=>{requests++;return stage==="request"?stall():response;});
+  await entered;controller.abort();await assert.rejects(result,/Upload unavailable/);
+  release(stage==="request"?response:grant);await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(requests,1);assert.equal(reads,stage==="body"?1:0);
+ }
+});

@@ -77,8 +77,11 @@ export function nativeDestination(path: string): string {
     }
     if (parts.length === 1 && ["account", "teams", "womens", "leagues", "players", "coaches", "dashboard", "settings", "membership", "messages", "feed-welcome", "about", "sign-in", "sign-up", "forgot-password", "choose-username"].includes(parts[0])) return url.pathname;
     if (url.pathname === "/feed" || url.pathname === "/fan-feed") {
-      const post = url.searchParams.get("post") || /^#post-([0-9a-f-]{36})$/i.exec(url.hash)?.[1];
-      return "/feed" + (post && /^[0-9a-f-]{36}$/i.test(post) ? `?post=${post}` : "");
+      const posts=url.searchParams.getAll("post");
+      const fragment=/^#post-(.+)$/i.exec(url.hash)?.[1];
+      const hints=[...posts,...(fragment?[fragment]:[])];
+      const post=hints.length===1?conversationLinkId(hints[0]):null;
+      return "/feed" + (post ? `?post=${post}` : "");
     }
     if (parts.length === 3 && parts[0] === "fan-live" && parts[1] === "room") {
       const id=conversationLinkId(parts[2]);
@@ -86,8 +89,9 @@ export function nativeDestination(path: string): string {
     }
     if (url.pathname === "/fan-live" || url.pathname === "/live-games") {
       const query = new URLSearchParams();
-      const id = url.searchParams.get("gameId"), side = url.searchParams.get("side");
-      if (id && /^[0-9a-f-]{36}$/i.test(id)) query.set("gameId",id);
+      const games=url.searchParams.getAll("gameId"),sides=url.searchParams.getAll("side");
+      const id=games.length===1?conversationLinkId(games[0]):null,side=sides.length===1?sides[0]:null;
+      if (id) query.set("gameId",id);
       if (side === "mens" || side === "womens") query.set("side",side);
       const suffix = query.toString();
       return "/fan-live" + (suffix ? "?" + suffix : "");
@@ -103,8 +107,10 @@ export function nativeDestination(path: string): string {
       return slug?"/hoopgroups/"+encodeURIComponent(slug):"/link-unavailable";
     }
     if (url.pathname === "/hoopgroups") {
-      for(const field of ["invitation","channel"]){const values=url.searchParams.getAll(field);if(values.length===1&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(values[0]))return "/hoopgroups?"+field+"="+values[0].toLowerCase();}
-      const slug = parseGroupInvite(url.searchParams.get("group"));
+      const invitations=url.searchParams.getAll("invitation"),channels=url.searchParams.getAll("channel"),groups=url.searchParams.getAll("group");
+      const hints=[...invitations,...channels];
+      if(hints.length){const id=hints.length===1&&groups.length===0?conversationLinkId(hints[0]):null;return id?"/hoopgroups?"+(invitations.length?"invitation":"channel")+"="+id:"/hoopgroups";}
+      const slug = groups.length===1?parseGroupInvite(groups[0]):null;
       return "/hoopgroups" + (slug ? `?group=${encodeURIComponent(slug)}` : "");
     }
     if (url.pathname === "/search") {
