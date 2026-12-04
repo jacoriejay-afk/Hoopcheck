@@ -209,7 +209,14 @@ export async function GET(request: NextRequest) {
       const endingByProviderId = new Map((previous || []).map(row => [row.provider_game_id, row.ends_at]));
       const confirmedAt = new Date().toISOString();
       for (const row of finalized) {
-        row.ends_at = endingByProviderId.get(row.provider_game_id) || confirmedAt;
+        // A backfilled result can establish FINAL, but not the time the game
+        // ended. Never reopen an expired room merely because we fetched it now.
+        // The existing four-hour unconfirmed room limit remains authoritative.
+        const tipoff = Date.parse(row.scheduled_at);
+        const observed = Date.parse(confirmedAt);
+        const withinOpenWindow = Number.isFinite(tipoff) && observed >= tipoff &&
+          observed < tipoff + 4 * 60 * 60 * 1000;
+        row.ends_at = endingByProviderId.get(row.provider_game_id) || (withinOpenWindow ? confirmedAt : null);
       }
     }
 
