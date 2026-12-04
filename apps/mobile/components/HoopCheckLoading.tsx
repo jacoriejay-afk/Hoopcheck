@@ -23,20 +23,19 @@ export function HoopCheckLoading({ label = "Loading HoopCheck…", compact = fal
     return () => cancelAnimation(phase);
   }, [reduced, foreground, phase]);
   const outer = useAnimatedStyle(() => ({ transform: [{ rotate: `${phase.get() * 360}deg` }] }));
-  const middle = useAnimatedStyle(() => ({ transform: [{ rotate: `${-phase.get() * 720}deg` }] }));
-  const inner = useAnimatedStyle(() => ({ transform: [{ rotate: `${phase.get() * 1080}deg` }] }));
+  
+
   const track = useAnimatedStyle(() => ({ transform: [{ translateX: reduced || !foreground ? 29 : -30 + phase.get() * 118 }] }));
   const size = compact ? 34 : 44;
   return <View accessible accessibilityRole="progressbar" accessibilityLabel={label}
-    accessibilityState={{ busy: true }} style={{ minHeight: compact ? 48 : 110, flexDirection: compact ? "row" : "column", alignItems: "center", justifyContent: "center", gap: compact ? 9 : 10, padding: compact ? 7 : 16 }}>
+    accessibilityState={{ busy: true }} style={{ minHeight: compact ? 48 : 96, flexDirection: compact ? "row" : "column", alignItems: "center", justifyContent: "center", gap: compact ? 9 : 10, padding: compact ? 7 : 16 }}>
     <View accessible={false} importantForAccessibility="no-hide-descendants" pointerEvents="none"
       style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
       <Animated.View style={[{ position: "absolute", width: size, height: size, borderRadius: size / 2, borderWidth: 2, borderColor: t.border, borderTopColor: t.accent }, outer]} />
-      <Animated.View style={[{ position: "absolute", width: size * .72, height: size * .72, borderRadius: size, borderWidth: 1.5, borderColor: "transparent", borderRightColor: t.foreground }, middle]} />
-      {compact ? <BrandMark size={17} /> : <Animated.View style={[{ position: "absolute", width: size * .42, height: size * .42, borderRadius: size, borderWidth: 1.5, borderColor: "transparent", borderBottomColor: t.accent }, inner]} />}
+      <BrandMark size={compact ? 17 : 23} />
     </View>
     <View style={{ flexShrink: 1, maxWidth: "100%", alignItems: compact ? "flex-start" : "center", gap: 5 }}>
-      {!compact ? <View accessible={false} importantForAccessibility="no-hide-descendants" pointerEvents="none"><BrandLockup size={32} animated={foreground && !reduced} /></View> : null}
+      {!compact ? <View accessible={false} importantForAccessibility="no-hide-descendants" pointerEvents="none"><BrandLockup size={32} animated={false} /></View> : null}
       <Text style={{ fontSize: 13, fontWeight: "600", color: t.muted, textAlign: compact ? "left" : "center" }}>{label}</Text>
       {!compact ? <View accessible={false} pointerEvents="none" style={{ width: 88, height: 3, borderRadius: 3, overflow: "hidden", backgroundColor: t.border }}>
         <Animated.View style={[{ width: 30, height: 3, borderRadius: 3, backgroundColor: t.accent }, track]} />
