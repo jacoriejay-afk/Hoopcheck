@@ -77,3 +77,18 @@ test("Account exposes existing basketball destinations without bypassing activat
   assert.match(account, /testID="account-open-settings"[^\n]*router\.push\("\/settings"\)/);
   assert.equal((account.match(/router\.push\("\/settings"\)/g) ?? []).length, 1);
 });
+
+test("browser verification recovers from network errors and never displays a different account's response",()=>{
+ const page=readFileSync(new URL("../../../app/verification/page.tsx",import.meta.url),"utf8");
+ assert.match(page,/finally\{\s*if\(active\)setLoading\(false\)/);
+ assert.match(page,/if\(loadError\)return[\s\S]*Retry verification/);
+ assert.match(page,/setTimeout\(\(\)=>controller\.abort\(\),15000\)/);
+ assert.match(page,/after\?\.user\.id!==user\.id\|\|after\.access_token!==token/);
+ assert.match(page,/session\.user\.id!==loadedOwner/);
+ assert.match(page,/beforeSubmit\?\.user\.id!==loadedOwner\|\|beforeSubmit\.access_token!==token/);
+ assert.match(page,/\.setHeader\("Authorization","Bearer "\+token\)/);
+ assert.match(page,/afterSubmit\?\.user\.id!==loadedOwner\|\|afterSubmit\.access_token!==token/);
+ assert.match(page,/finally\{setIdentityLoading\(false\);\}/);
+ assert.match(page,/finally\{setSubmitting\(false\);\}/);
+ assert.match(page,/<\/form>\} <\/>\}\s*\{message&&<p role="status">/);
+});
