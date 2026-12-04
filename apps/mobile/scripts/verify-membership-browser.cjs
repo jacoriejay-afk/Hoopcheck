@@ -44,14 +44,14 @@ async function verify(browser,theme,role){
  await context.addInitScript(({user,token,exp})=>{localStorage.setItem('sb-fixture-auth-token',JSON.stringify({access_token:token,refresh_token:'fixture',expires_at:exp,expires_in:3600,token_type:'bearer',user}));localStorage.setItem('hoopcheck:device-preferences:v1',JSON.stringify({appLock:false,onboardingDone:true,haptics:false}));},{user,token,exp});
  const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
  try{
-  await page.goto(base+'/account');await page.getByText(role==='player'?'@fixture_player':'@fixture_fan',{exact:true}).waitFor();await page.getByRole('button',{name:'Membership and restore purchases',exact:true}).waitFor();await page.getByRole('button',{name:'Membership and restore purchases',exact:true}).click();
-  await page.getByRole('heading',{name:'PLAY WITH CONFIDENCE.',exact:true}).waitFor(); await page.getByText('HOOPCHECK MEMBERSHIP',{exact:true}).waitFor();await page.getByText('Stripe · active',{exact:true}).waitFor();
+  await page.goto(base+'/account');await page.getByText(role==='player'?'@fixture_player':'@fixture_fan',{exact:true}).waitFor();await page.getByRole('button',{name:'Manage membership',exact:true}).waitFor();await page.getByRole('button',{name:'Manage membership',exact:true}).click();
+  await page.getByRole('heading',{name:'Your membership',exact:true}).waitFor(); await page.getByText('HOOPCHECK MEMBERSHIP',{exact:true}).waitFor();await page.getByText('Stripe · active',{exact:true}).waitFor();
   assert.equal(await page.getByRole('button',{name:'Restore purchases',exact:true}).isDisabled(),true);assert.equal(await page.getByRole('button',{name:'Manage Apple subscription',exact:true}).isDisabled(),true);
   assert.equal(await page.getByRole('button',{name:/^Review (Pro|Premium)/}).count(),0);
   if(role==='fan')await page.getByText('No paid fan products are offered. Existing membership access and purchase restoration are preserved.',{exact:true}).waitFor();
   for(const name of ['Refresh membership','Restore purchases','Manage Apple subscription','Terms of use','Privacy policy']){const button=page.getByRole('button',{name,exact:true});await button.scrollIntoViewIfNeeded();const box=await button.boundingBox();assert.ok(box&&box.height>=48,name+' touch target');}
-  const expected=theme==='dark'?'rgb(9, 14, 21)':'rgb(245, 244, 240)';
-  const fills=await page.getByRole('heading',{name:'PLAY WITH CONFIDENCE.',exact:true}).evaluate(el=>{const values=[];while(el){const value=getComputedStyle(el).backgroundColor;if(value!=='rgba(0, 0, 0, 0)'&&value!=='transparent')values.push(value);el=el.parentElement;}return values;});assert.ok(fills.includes(expected),'Membership screen retains the theme background: '+fills.join(', '));
+  const expected=theme==='dark'?'rgb(16, 20, 28)':'rgb(245, 247, 250)';
+  const fills=await page.getByRole('heading',{name:'Your membership',exact:true}).evaluate(el=>{const values=[];while(el){const value=getComputedStyle(el).backgroundColor;if(value!=='rgba(0, 0, 0, 0)'&&value!=='transparent')values.push(value);el=el.parentElement;}return values;});assert.ok(fills.includes(expected),'Membership screen retains the theme background: '+fills.join(', '));
   assert.equal(calls.some(path=>path.startsWith('/api/mobile/purchases/')||path.startsWith('/api/stripe/')),false,'web/old native module absence must not begin billing');assert.deepEqual(errors,[]);
   await require("./compact-layout.cjs").capture(page, {path:`/tmp/hoopcheck-native-ui/${theme}-membership-${role}.png`,fullPage:true});
   await page.getByRole('button',{name:'Terms of use',exact:true}).click();
