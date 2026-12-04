@@ -1,0 +1,24 @@
+import assert from "node:assert/strict";
+import {test} from "node:test";
+import {runVerificationWorkerCommand} from "./run-verification-video-worker.mjs";
+const ref="abcdefghijklmnopqrst",url="https://"+ref+".supabase.co";
+const jwt=claims=>"e30."+Buffer.from(JSON.stringify(claims)).toString("base64url")+".fixture";
+const validationImage="local/validator@sha256:"+"a".repeat(64),safetyImage="local/safety@sha256:"+"b".repeat(64);
+const env={HOOPCHECK_VERIFICATION_WORKER_ENABLED:"true",HOOPCHECK_VERIFICATION_WORKER_PROJECT_REF:ref,
+ NEXT_PUBLIC_SUPABASE_URL:url,SUPABASE_SERVICE_ROLE_KEY:jwt({role:"service_role",ref}),
+ HOOPCHECK_VERIFICATION_VALIDATOR_IMAGE:validationImage,HOOPCHECK_VERIFICATION_SAFETY_IMAGE:safetyImage};
+test("worker fails before creating client or claiming when opt-in or approved local images are missing",async()=>{
+ let clients=0,workers=0;
+ const base={createAdmin:async()=>{clients++;return {};},worker:async()=>{workers++;return {state:"idle"};},inspect:(_cmd,args)=>JSON.stringify([args.at(-1)])};
+ for(const change of [{HOOPCHECK_VERIFICATION_WORKER_ENABLED:"false"},{NEXT_PUBLIC_SUPABASE_URL:"https://other.example"},{SUPABASE_SERVICE_ROLE_KEY:jwt({role:"authenticated",ref})},{SUPABASE_SERVICE_ROLE_KEY:jwt({role:"service_role",ref:"other"})},{HOOPCHECK_VERIFICATION_SAFETY_IMAGE:"latest"},{HOOPCHECK_VERIFICATION_SAFETY_IMAGE:validationImage},{HOOPCHECK_VERIFICATION_SAFETY_IMAGE:"different@sha256:"+"a".repeat(64)}]){
+  await assert.rejects(runVerificationWorkerCommand({...base,env:{...env,...change}}));
+ }
+ await assert.rejects(runVerificationWorkerCommand({...base,env,inspect:()=>JSON.stringify([])}));
+ assert.equal(clients,0);assert.equal(workers,0);
+});
+test("one invocation verifies both pinned images then processes at most one claim and projects only state",async()=>{
+ const calls=[],admin={};
+ const result=await runVerificationWorkerCommand({env,inspect:(command,args)=>{assert.equal(command,"docker");assert.deepEqual(args.slice(0,3),["image","inspect","--format"]);calls.push(args.at(-1));return JSON.stringify([args.at(-1)]);},createAdmin:async(u,k)=>{assert.equal(u,url);assert.equal(k,env.SUPABASE_SERVICE_ROLE_KEY);calls.push("client");return admin;},worker:async args=>{assert.deepEqual(args,{admin,validationImage,safetyImage,enabled:true});calls.push("worker");return {state:"pending_review",private:"not returned"};}});
+ assert.deepEqual(calls,[validationImage,safetyImage,"client","worker"]);
+ assert.deepEqual(result,{state:"pending_review"});
+});
