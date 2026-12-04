@@ -101,7 +101,21 @@ test("free-player predictions API uses the same bounded period before LIMIT", ()
   assert.match(modeSection, /\.gte\("scheduled_at", since\)\.lte\("scheduled_at", until\)/);
   assert.match(modeSection, /\.limit\(500\)/);
   assert.ok(modeSection.indexOf('.gte("scheduled_at", since)') < modeSection.indexOf(".limit(500)"));
-  assert.match(source, /currentUser\(request, auth\)/, "Keep authenticated user gate");
+  const authSection = source.split("async function currentUser(")[1]?.split("function winner(")[0] || "";
+  assert.match(authSection, /await auth\.auth\.getUser\(token\)/, "Verify bearer identity");
+  assert.match(authSection, /if \(error \|\| !data\?\.user\) return null/);
+  assert.match(authSection, /if \(assuranceForVerifiedUser\(token,\s*data\.user\)\.required\) return null/, "Keep MFA gate");
+  assert.match(authSection, /await viewer\(token\)\.rpc\("confirm_active_account_session"\)/, "Verify the caller's active session");
+  assert.match(authSection, /if\s*\(active\.error \|\| active\.data !== true\) return null/);
+  const getSection = source.split("export async function GET(")[1]?.split("export async function POST(")[0] || "";
+  const postSection = source.split("export async function POST(")[1] || "";
+  for (const section of [getSection, postSection]) {
+    assert.match(section, /await currentUser\(request,\s*auth,\s*viewer\)/, "Keep authenticated user gate");
+    assert.match(section, /if\s*\(!user(?:\s*\|\|\s*!session)?\)\s*return NextResponse\.json\([^\n]+status:\s*401/);
+    assert.ok(section.indexOf("await currentUser(") < section.indexOf('db.from('), "Authorize before privileged reads");
+  }
+  assert.match(postSection, /await viewer\(session\.token\)\.rpc\("confirm_active_account_session"\)/, "Recheck before mutation");
+  assert.ok(postSection.indexOf('viewer(session.token).rpc("confirm_active_account_session")') < postSection.indexOf('.upsert('));
   assert.match(source, /Cache-Control": "private, no-store"/, "Never cache per-user predictions in a public CDN");
 });
 
