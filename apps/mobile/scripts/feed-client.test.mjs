@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createClient } from '@supabase/supabase-js';
-import { readFeedPage, readSavedFeedPage, readSharedFeedPost, readFeedComments, moderateFeedText, publishFeedPoll, validatedPollOptions, authorizedFeedMedia, toggleFeedCheck, readFeedChecks, readFeedSaved, feedAction, deleteOwnedFeedPost, sendFeedShare } from '../src/native/feedClient.ts';
+import { withFeedMutationDeadline, readFeedPage, readSavedFeedPage, readSharedFeedPost, readFeedComments, moderateFeedText, publishFeedPoll, validatedPollOptions, authorizedFeedMedia, toggleFeedCheck, readFeedChecks, readFeedSaved, feedAction, deleteOwnedFeedPost, sendFeedShare } from '../src/native/feedClient.ts';
 const uid = '11111111-1111-4111-8111-111111111111';
 const id = n => `22222222-2222-4222-8222-${String(n).padStart(12, '0')}`;
 const now = new Date('2026-11-18T12:00:00Z');
@@ -243,4 +243,33 @@ test('saved library fails closed for missing sessions, identity switches and blo
  const empty=client(async()=>Response.json([]));let reads=0;
  empty.auth.getSession=async()=>({data:{session:{user:{id:++reads===1?uid:id(99)},access_token:'fixture-owner-token'}},error:null});
  await assert.rejects(readSavedFeedPage(empty,uid,undefined,now),/Account changed/);
+});
+
+test('moderation deadline settles a stalled network or body even when abort is ignored',async()=>{
+ for(const stage of ['fetch','body']){
+  let signal,entered=0;
+  const result=withFeedMutationDeadline(async current=>{
+   signal=current;entered++;
+   const response=stage==='fetch'?await new Promise(()=>{}):{json:()=>new Promise(()=>{})};
+   return response.json();
+  },10);
+  await assert.rejects(result,/could not be confirmed.*Refresh before retrying/);
+  assert.equal(entered,1);
+  assert.equal(signal.aborted,true);
+ }
+});
+test('all moderated mutations use a bounded request and retain exact publication identity',async()=>{
+ const publicationId=id(90),calls=[];
+ const request=async(url,options)=>{calls.push(options);return Response.json({allowed:false,message:'Retry unchanged draft'},{status:409});};
+ const actions=[
+  ()=>moderateFeedText('https://api.test','token','post','Post',undefined,request,undefined,'',publicationId),
+  ()=>moderateFeedText('https://api.test','token','comment','Reply',id(1),request,id(2),'',publicationId),
+  ()=>publishFeedPoll('https://api.test','token','Poll?',['A','B'],request,'',publicationId),
+  ()=>feedAction('https://api.test','token','vote',id(1),1,request),
+  ()=>feedAction('https://api.test','token','bookmark',id(1),true,request)
+ ];
+ for(const action of actions)await assert.rejects(action(),/Retry unchanged draft/);
+ assert.equal(calls.length,5);
+ for(const call of calls){assert.ok(call.signal instanceof AbortSignal);assert.equal(call.signal.aborted,true);assert.equal(call.redirect,'error');assert.equal(call.headers.Authorization,'Bearer token');}
+ for(const call of calls.slice(0,3))assert.equal(call.body.get('publication_id'),publicationId);
 });
