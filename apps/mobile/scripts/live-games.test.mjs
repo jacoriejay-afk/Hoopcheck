@@ -166,3 +166,15 @@ test("game room rejects malformed safety controls or history rather than display
   await assert.rejects(readGameRoom(withSession(db),id(1),id(30)),/could not be verified/);
  }
 });
+
+test("prediction responses reject impossible counts, malformed bearer tokens and null payloads",async()=>{
+ const base={my_pick:null,locked:true,total_picks:3,results:{winner_team_id:id(10),total_picks:3,correct_picks:2,winner_percent:66.67}};
+ assert.deepEqual(await readPrediction("https://api.test","token",id(1),async()=>Response.json(base)),base);
+ for(const bad of [null,{...base,results:{...base.results,correct_picks:4}},{...base,results:{...base.results,total_picks:2}},{...base,my_pick:id(10),total_picks:0,results:null},{...base,my_pick:42}])await assert.rejects(readPrediction("https://api.test","token",id(1),async()=>Response.json(bad)));
+ for(const token of ["", "two tokens", "x".repeat(16385)]){
+  let requests=0;const fetcher=async()=>{requests++;return Response.json(base);};
+  await assert.rejects(readPrediction("https://api.test",token,id(1),fetcher));
+  await assert.rejects(pickGameWinner("https://api.test",token,id(1),id(10),fetcher));
+  assert.equal(requests,0);
+ }
+});

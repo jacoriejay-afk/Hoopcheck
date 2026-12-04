@@ -39,6 +39,7 @@ export async function saveBasketballSide(client: SupabaseClient, userId: string,
     if (result.error || result.data?.preferred_basketball_side !== side) throw new Error("Basketball preference could not be saved.");
   } finally { timer.clear(); }
 }
+function validGameBearer(value:unknown):value is string { return typeof value==="string"&&value.length>0&&value.length<=16384&&!/\s/.test(value); }
 function api(origin: string) {
   const url = new URL(origin);
   if (url.protocol !== "https:" || url.username || url.password || url.pathname !== "/" || url.search || url.hash) throw new Error("Invalid game API origin");
@@ -54,11 +55,11 @@ export async function readLiveGames(client: SupabaseClient, side: "mens" | "wome
     const until = new Date(now.getTime() + GAME_FUTURE_WINDOW_MS).toISOString();
     let games: LiveGame[];
     if (predictionOnly) {
-      if (!predictionOnly.token) throw new Error("Sign in again to view games.");
+      if (!validGameBearer(predictionOnly.token)) throw new Error("Sign in again to view games.");
       const url = api(predictionOnly.origin); url.searchParams.set("mode", "games");
       const response = await request(url.toString(), { headers: { Authorization: `Bearer ${predictionOnly.token}` }, cache: "no-store", redirect: "error", signal: timer.signal });
       const data = await response.json();
-      if (!response.ok || !Array.isArray(data.games) || data.games.length > 500) throw new Error("Games could not load.");
+      if (timer.signal.aborted || !response.ok || !data || !Array.isArray(data.games) || data.games.length > 500) throw new Error("Games could not load.");
       games = data.games;
     } else {
       const readRows = async (selection: string) => {
@@ -166,7 +167,7 @@ export async function readGameRoom(client: SupabaseClient, gameId: string, userI
       client.from("fan_live_chat_user_controls").select("target_user_id,is_blocked,is_muted").eq("user_id", userId).setHeader("Authorization",bearer).abortSignal(timer.signal),
       client.from("user_blocks").select("blocked_id").eq("blocker_id",userId).limit(501).setHeader("Authorization",bearer).abortSignal(timer.signal),
     ]);
-    if (room.error || controls.error || globalBlocksResult.error || !Array.isArray(globalBlocksResult.data) || globalBlocksResult.data.length>500 || globalBlocksResult.data.some(row=>!uuid.test(row.blocked_id)) || typeof room.data !== "boolean") throw new Error("Chat access could not be verified.");
+    if (room.error || controls.error || globalBlocksResult.error || !Array.isArray(globalBlocksResult.data) || globalBlocksResult.data.length>500 || globalBlocksResult.data.some(row=>!row||typeof row.blocked_id!=="string"||!uuid.test(row.blocked_id)) || typeof room.data !== "boolean") throw new Error("Chat access could not be verified.");
     await gameSessionBearer(client,userId,timer.signal,bearer);
     if (!room.data) return { open: false, controls: [] as ChatControl[], messages: [] as ChatMessage[], names: {} as Record<string, string> };
     if (!Array.isArray(controls.data) || controls.data.some(row=>!row||!uuid.test(row.target_user_id)||typeof row.is_blocked!=="boolean"||typeof row.is_muted!=="boolean")) throw Error("Chat safety controls could not be verified.");
@@ -229,13 +230,13 @@ export async function readPrediction(origin: string, token: string, gameId: stri
   const timer = deadline();
   try {
     validId(gameId); const url = api(origin); url.searchParams.set("gameId", gameId);
-    if (!token) throw new Error("Sign in again to view predictions.");
+    if (!validGameBearer(token)) throw new Error("Sign in again to view predictions.");
     const response = await request(url.toString(), { headers: { Authorization: `Bearer ${token}` }, cache: "no-store", redirect: "error", signal: timer.signal });
     const data = await response.json();
     const count = (value: unknown) => Number.isSafeInteger(value) && Number(value) >= 0;
-    if (!response.ok || typeof data.locked !== "boolean" || !count(data.total_picks) || (data.my_pick !== null && !uuid.test(data.my_pick))) throw new Error("Predictions could not be verified.");
+    if (timer.signal.aborted || !response.ok || !data || typeof data!=="object" || typeof data.locked !== "boolean" || !count(data.total_picks) || (data.my_pick !== null && (typeof data.my_pick!=="string" || !uuid.test(data.my_pick))) || (data.my_pick!==null && data.total_picks===0)) throw new Error("Predictions could not be verified.");
     const result = data.results;
-    if (result !== null && (!result || !uuid.test(result.winner_team_id) || !count(result.total_picks) || !count(result.correct_picks) || typeof result.winner_percent !== "number" || result.winner_percent < 0 || result.winner_percent > 100)) throw new Error("Invalid prediction results");
+    if (result !== null && (!result || !uuid.test(result.winner_team_id) || !count(result.total_picks) || !count(result.correct_picks) || result.correct_picks>result.total_picks || result.total_picks!==data.total_picks || typeof result.winner_percent !== "number" || !Number.isFinite(result.winner_percent) || result.winner_percent < 0 || result.winner_percent > 100)) throw new Error("Invalid prediction results");
     return { my_pick: data.my_pick, locked: data.locked, total_picks: data.total_picks, results: result ? { winner_team_id: result.winner_team_id, total_picks: result.total_picks, correct_picks: result.correct_picks, winner_percent: result.winner_percent } : null };
   } finally { timer.clear(); }
 }
@@ -243,10 +244,10 @@ export async function pickGameWinner(origin: string, token: string, gameId: stri
   const timer = deadline();
   try {
     validId(gameId); validId(teamId); const url = api(origin);
-    if (!token) throw new Error("Sign in again before making a prediction.");
+    if (!validGameBearer(token)) throw new Error("Sign in again before making a prediction.");
     const response = await request(url.toString(), { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, cache: "no-store", redirect: "error", signal: timer.signal, body: JSON.stringify({ gameId, pickedTeamId: teamId }) });
     const data = await response.json();
-    if (!response.ok || data.ok !== true || data.picked_team_id !== teamId) throw new Error(response.status === 409 ? "Picks are locked at tip-off." : "Pick could not be confirmed. Try again.");
+    if (timer.signal.aborted || !response.ok || !data || data.ok !== true || data.picked_team_id !== teamId) throw new Error(response.status === 409 ? "Picks are locked at tip-off." : "Pick could not be confirmed. Try again.");
   } finally { timer.clear(); }
 }
 
