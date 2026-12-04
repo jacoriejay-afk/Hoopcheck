@@ -90,7 +90,7 @@ export function MyCourtActions({ userId, role, feedEnabled }: {
       {cards.map(action => {
         const accent = colors[action.tone][theme.dark ? "dark" : "light"];
         return <View key={action.id} style={{ width: "48%", flexGrow: 1 }}>
-          <Pressable accessibilityRole="link" accessibilityLabel={action.label} onPress={() => router.push(action.href)}
+          <Pressable accessibilityRole="link" accessibilityLabel={action.label} onPress={() => action.id === "chat" ? router.push({pathname:"/notifications",params:{tab:"chat"}}) : router.push(action.href)}
             style={({ pressed }) => ({ flexDirection: "column", alignItems: "stretch", minHeight: 88,
               paddingHorizontal: 12, paddingVertical: 10, gap: 8, borderRadius: 14,
               borderWidth: 1, borderColor: theme.border,
