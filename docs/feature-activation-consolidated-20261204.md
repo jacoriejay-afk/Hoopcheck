@@ -63,3 +63,10 @@ Source-only repairs through `85f4f9ff7e86bffac21133bdfc24f6bd7aebd566`:
 - Added source and behavior regression fixtures for navigation, role constraints, recommendation ordering and exclusions. Exact-head CI and signed-device acceptance remain required.
 
 Do not treat these repairs as provider, group-channel, Realtime or feature activation acceptance. The remaining blockers in the above feature-by-feature matrix are still open. No production settings, migration, paid build, OTA publication or store submission changed.
+
+
+## Player Market forward dispatcher review
+
+Prepared `supabase/candidates/player_market_dispatch_boundary_forward_review_only.sql` through `acd311d`. It retains SECURITY INVOKER and the existing actor, adds database-side player/recruiter operation restrictions, exact field allowlists, type and bounded-format checks, and rejects invalid consent or opt-out input before dispatch. Existing operations and public wrapper remain unchanged; no grants or RLS policy changes. Added malformed-input, cross-role and privilege-denial checks to the rollback-only synthetic test. This candidate is not a migration and has not been applied to production.
+
+Actual execution is still blocked: a dedicated narrowly scoped role/policy design, transactional quotas, independent review, current actual-baseline JWT/MFA and revocation/ownership tests, deletion/export and rollback evidence are required. Synthetic privileged-owner tests do not prove caller access. Keep both market release holds unchanged. Supabase database-function guidance: https://supabase.com/docs/guides/database/functions .
