@@ -23,3 +23,12 @@ test("manual discovery remains gated and only reads public directories",()=>{
  assert.doesNotMatch(discovery,/expo-location|\.insert\(|\.upsert\(|\.update\(|\.rpc\(/);
  assert.match(layout,/const inAppArea = \[[^\n]*"pre-sign"\]/);
 });
+
+test("travel discovery settles both country scans and directory pages after a stalled read",()=>{
+ const discovery=read("../components/TravelDiscovery.tsx");
+ assert.match(discovery,/readWithDeadline\(async\(\)=>league\?await readLeagueCountries[^\n]+15000\)/);
+ assert.match(discovery,/readWithDeadline\(\(\)=>query\.abortSignal\(current\.controller\.signal\),15000\)/);
+ assert.match(discovery,/function finish[^\n]+current\.controller\.abort\(\)/);
+ assert.match(discovery,/if\(request\.current!==current\)return;/);
+ assert.match(discovery,/finally\{finish\(current\);\}/);
+});
