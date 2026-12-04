@@ -38,17 +38,20 @@ export default function VerificationPage() {
     const controller=new AbortController();
     async function load(){
       try{
-        const {data:{user},error:userError}=await supabase.auth.getUser();
+        const {data:{session:initialSession},error:initialError}=await supabase.auth.getSession();
         if(!active)return;
-        if(userError)throw Error("Unable to confirm your account.");
-        if(!user){window.location.href="/login";return;}
+        if(initialError)throw Error("Unable to confirm your session.");
+        if(!initialSession){window.location.href="/login?returnTo=%2Fverification";return;}
+        const {data:{user},error:userError}=await supabase.auth.getUser(initialSession.access_token);
+        if(!active)return;
+        if(userError||!user||user.id!==initialSession.user.id)throw Error("Unable to confirm your account.");
         const {data:profile,error:profileError}=await supabase.from("profiles").select("account_type,basketball_type,identity_verification_status,coach_verified,player_verified").eq("id",user.id).maybeSingle();
         if(!active)return;
         if(profileError||!profile)throw Error("Unable to load your verification profile.");
         if(!["player","coach"].includes(profile.account_type || "")){window.location.href="/account";return;}
         const {data:{session},error:sessionError}=await supabase.auth.getSession();
         if(!active)return;
-        if(sessionError||session?.user.id!==user.id||!session.access_token)throw Error("Unable to confirm your session.");
+        if(sessionError||session?.user.id!==user.id||session.access_token!==initialSession.access_token)throw Error("Unable to confirm your session.");
         const token=session.access_token;
         let nextIdentity=profile.identity_verification_status || "not_started";
         let identityWarning="";
@@ -97,7 +100,7 @@ export default function VerificationPage() {
     setIdentityLoading(true); setMessage("");
     try{
       const {data:{session}}=await supabase.auth.getSession();
-      if(!session){window.location.href="/login";return;}
+      if(!session){window.location.href="/login?returnTo=%2Fverification";return;}
       if(session.user.id!==loadedOwner){setMessage("Account changed. Reload verification.");return;}
       const res=await fetch("/api/verification/identity",{method:"POST",headers:{Authorization:"Bearer "+session.access_token},cache:"no-store"});
       const body=await res.json().catch(()=>({}));
@@ -116,7 +119,7 @@ export default function VerificationPage() {
     e.preventDefault(); setMessage(""); setSubmitting(true);
     try{
     const {data:{user}}=await supabase.auth.getUser();
-    if(!user){window.location.href="/login";return;}
+    if(!user){window.location.href="/login?returnTo=%2Fverification";return;}
     if(user.id!==loadedOwner){setMessage("Account changed. Reload verification.");return;}
     const {data:{session},error:sessionError}=await supabase.auth.getSession();
     if(sessionError||session?.user.id!==loadedOwner||!session.access_token){setMessage("Account changed. Reload verification.");return;}
