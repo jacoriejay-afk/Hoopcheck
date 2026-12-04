@@ -2,7 +2,9 @@
 export type Native2Feature = "arenaCheckIn" | "travelMode" | "highlightCamera" | "verificationVideo";
 export const NATIVE2_ENABLED: Readonly<Record<Native2Feature, boolean>> = {
   arenaCheckIn: false,
-  travelMode: false,
+  // Explicit build-time opt-in for manual travel after signed-device acceptance.
+  // Keep the default off; server owner/session/MFA checks remain authoritative.
+  travelMode: process.env.EXPO_PUBLIC_HOOPCHECK_MANUAL_TRAVEL_ENABLED === "true",
   highlightCamera: false,
   verificationVideo: false,
 };
