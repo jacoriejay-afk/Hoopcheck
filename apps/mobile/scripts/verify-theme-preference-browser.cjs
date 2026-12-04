@@ -27,7 +27,7 @@ const uid='11111111-1111-4111-8111-111111111111';
   let el=document.querySelector('[role="radiogroup"][aria-label="Appearance"]');
   while(el){const color=getComputedStyle(el).backgroundColor;if(color!=='rgba(0, 0, 0, 0)'&&color!=='transparent')return color===expected;el=el.parentElement;}
   return false;
- },expected);}
+ },expected).catch(async error=>{console.log('Expected background',expected,'actual ancestor backgrounds',await group.evaluate(el=>{const colors=[];while(el){colors.push(getComputedStyle(el).backgroundColor);el=el.parentElement;}return colors;}));throw error;});}
  async function choose(name,value,color){await page.getByRole('radio',{name,exact:true}).click();await page.locator(`[role="radio"][aria-label="${name}"][aria-checked="true"]`).waitFor({timeout:5000}).catch(async e=>{console.log('RADIOS',await page.locator('[role=radio]').evaluateAll(nodes=>nodes.map(n=>n.outerHTML)));console.log('PREFS',await page.evaluate(()=>localStorage.getItem('hoopcheck:device-preferences:v1')));console.log('BODY',await page.locator('body').innerText());throw e;});await background(color);assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('hoopcheck:device-preferences:v1')).theme),value);}
  await group.waitFor();await background('rgb(10, 10, 10)');
  await choose('Light theme','light','rgb(245, 247, 250)');
