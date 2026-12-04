@@ -54,3 +54,12 @@ test("manual travel requires exact explicit opt-in and leaves other holds unchan
   assert.equal(enabled.NATIVE2_ENABLED.travelMode, true);
   for (const key of ["arenaCheckIn", "highlightCamera", "verificationVideo"]) assert.equal(enabled.NATIVE2_ENABLED[key], false);
 });
+
+test("highlight capture requires both existing local camera and branded export opt-ins",()=>{
+ for(const camera of [undefined,"false","true"]){for(const branded of [undefined,"false","true"]){
+  const loaded=load("contracts.ts",()=>{throw Error("unexpected import");},{EXPO_PUBLIC_HOOPCHECK_NATIVE_CAMERA_ENABLED:camera,EXPO_PUBLIC_HOOPCHECK_HIGHLIGHT_EXPORT_ENABLED:branded});
+  assert.equal(loaded.NATIVE2_ENABLED.highlightCamera,camera==="true"&&branded==="true");
+  assert.equal(loaded.NATIVE2_ENABLED.verificationVideo,false);
+  assert.equal(loaded.NATIVE2_ENABLED.arenaCheckIn,false);
+ }}
+});
