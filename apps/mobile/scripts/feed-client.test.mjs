@@ -364,3 +364,31 @@ test("Checks, bookmarks, polls and deletion pin the initiating caller and reject
    assert.equal(calls,0);
  }
 });
+
+
+test("malformed saved visibility data never reveals unverified posts",async()=>{
+ for(const [table,bad] of [["feed_post_bookmarks",null],["feed_posts",null],["feed_posts",[post(1),post(1)]],["feed_post_archives",null],["feed_post_archives",[{post_id:id(9)}]],["user_blocks",null],["user_blocks",[{blocked_id:"invalid"}]]]){
+  const db=signedClient(async input=>{
+   const name=new URL(String(input)).pathname.split("/").pop();
+   const values={feed_post_bookmarks:[{post_id:id(1),created_at:post(1).created_at}],feed_posts:[post(1)],feed_post_archives:[],user_blocks:[]};
+   return Response.json(name===table?bad:values[name]);
+  });
+  await assert.rejects(readSavedFeedPage(db,uid,undefined,now));
+ }
+});
+test("HoopFeed rejects malformed credentials before transport across reads and writes",async()=>{
+ for(const token of ["","two tokens","x".repeat(16385)]){
+  let calls=0;const request=async()=>{calls++;throw Error("Unexpected request");};
+  const db=client(request);db.auth.getSession=async()=>({data:{session:{user:{id:uid},access_token:token}},error:null});
+  for(const op of [()=>readFeedPage(db,uid),()=>readSavedFeedPage(db,uid),()=>readExploreFeedPage(db,uid,"all","","posts"),()=>readFeedComments(db,id(1),0,uid),()=>moderateFeedText("https://api.test",token,"post","Hello",undefined,request),()=>publishFeedPoll("https://api.test",token,"Question",["A","B"],request),()=>feedAction("https://api.test",token,"bookmark",id(1),true,request),()=>authorizedFeedMedia("https://api.test","https://fixture.supabase.co",token,id(1),"ref",undefined,request),()=>sendFeedShare("https://api.test",token,id(1),id(2),undefined,request)])await assert.rejects(op());
+  assert.equal(calls,0);
+ }
+});
+test("canceled media and share operations cannot acknowledge late responses",async()=>{
+ for(const mode of ["media","share"]){
+  const controller=new AbortController();let calls=0;
+  const run=()=>mode==="media"?authorizedFeedMedia("https://api.test","https://fixture.supabase.co","token",id(1),"ref",controller.signal,request):sendFeedShare("https://api.test","token",id(1),id(2),controller.signal,request);
+  const request=async()=>{calls++;controller.abort();return Response.json({ok:true,url:"https://fixture.supabase.co/storage/v1/object/sign/feed/photo?token=test"});};
+  await assert.rejects(run());await assert.rejects(run());assert.equal(calls,1);
+ }
+});
