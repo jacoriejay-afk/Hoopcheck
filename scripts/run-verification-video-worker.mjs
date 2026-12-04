@@ -10,9 +10,9 @@ const projectPattern=/^[a-z0-9]{20}$/;
 // until the pinned images, screening policy and host have been accepted.
 export async function runVerificationWorkerCommand({
  env=process.env, inspect=execFileSync,
- createAdmin=async(url,key)=>{
+ createAdmin=async(url,key,options)=>{
   const {createClient}=await import("@supabase/supabase-js");
-  return createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+  return createClient(url,key,options);
  },
  worker=runConfiguredVerificationWorkerOnce
 }={}){
@@ -40,7 +40,19 @@ export async function runVerificationWorkerCommand({
    if(!Array.isArray(digests)||!digests.includes(image))throw unavailable();
   }
  }catch{throw unavailable();}
- const admin=await createAdmin(url,key);
+ const admin=await createAdmin(url,key,{
+  auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},
+  global:{
+   async fetch(input,init){
+    const requestUrl=new URL(input instanceof Request?input.url:input);
+    if(requestUrl.origin!==url)throw unavailable();
+    const timeout=AbortSignal.timeout(30000);
+    const callerSignal=init?.signal??(input instanceof Request?input.signal:undefined);
+    const signal=callerSignal?AbortSignal.any([callerSignal,timeout]):timeout;
+    return fetch(input,{...init,redirect:"error",signal});
+   },
+  },
+ });
  const result=await worker({admin,validationImage,safetyImage,enabled:true});
  if(!["idle","pending_review","requires_reconciliation"].includes(result?.state))throw unavailable();
  return {state:result.state};

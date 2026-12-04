@@ -22,3 +22,25 @@ test("one invocation verifies both pinned images then processes at most one clai
  assert.deepEqual(calls,[validationImage,safetyImage,"client","worker"]);
  assert.deepEqual(result,{state:"pending_review"});
 });
+
+test("worker transport stays on the approved project, rejects redirects and preserves cancellation",async t=>{
+ const transport=t.mock.method(globalThis,"fetch",async()=>new Response("ok"));
+ await runVerificationWorkerCommand({
+  env,
+  inspect:(_cmd,args)=>JSON.stringify([args.at(-1)]),
+  createAdmin:async(_url,_key,options)=>options.global,
+  worker:async({admin})=>{
+   await assert.rejects(admin.fetch("https://other.example/storage/v1/object"),/unavailable/);
+   assert.equal(transport.mock.callCount(),0);
+   const controller=new AbortController();
+   const endpoint=url+"/storage/v1/object";
+   await admin.fetch(new Request(endpoint,{signal:controller.signal}),{redirect:"follow"});
+   const [,options]=transport.mock.calls[0].arguments;
+   assert.equal(options.redirect,"error");
+   assert.equal(options.signal.aborted,false);
+   controller.abort();
+   assert.equal(options.signal.aborted,true);
+   return {state:"idle"};
+  },
+ });
+});
