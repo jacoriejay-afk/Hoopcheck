@@ -11,7 +11,7 @@ test("career endpoint is confined to HTTPS origin and fixed path",()=>{
 });
 test("private claim requests use bearer and pending-only payload",async()=>{
  let call;
- const request=async(url,opts)=>{call={url,opts};return new Response(JSON.stringify({id:"claim",status:"pending"}),{status:201});};
+ const request=async(url,opts)=>{call={url,opts};return {ok:true,status:201,redirected:false,url,json:async()=>({id:"claim",status:"pending"})};};
  const body={kind:"claim",id:"club",source:"teams",season:"2023-24"};
  assert.equal((await requestCareer("https://hoopcheck.online","fixture","claims",{body},request)).status,"pending");
  assert.equal(call.opts.headers.Authorization,"Bearer fixture");
@@ -51,4 +51,13 @@ test("private career timeline uses exact historical labels, orders seasons, and 
  assert.equal(rows[0].id,"old");
  assert.equal(careerTimeline([{...old,verification_status:"revoked"}])[0].status,"Verification revoked");
  assert.equal(careerTimeline([{...recent,verification_status:"unknown"}])[0].status,"Verification status unavailable");
+});
+
+test("career claims reject redirected responses, invalid bearers and canceled bodies",async()=>{
+ const origin="https://hoopcheck.online",endpoint=careerRequestUrl(origin,"claims");
+ for(const response of [{ok:true,redirected:true,url:endpoint},{ok:true,redirected:false,url:"https://other.example/api/career/claims"},{ok:true,redirected:false,url:""}])await assert.rejects(requestCareer(origin,"fixture","claims",{},async()=>response));
+ for(const token of ["bad token","x".repeat(16385)])await assert.rejects(requestCareer(origin,token,"claims",{},async()=>{throw Error("unexpected request");}),/Sign in/);
+ const controller=new AbortController();await assert.rejects(requestCareer(origin,"fixture","claims",{signal:controller.signal},async()=>({ok:true,redirected:false,url:endpoint,json:async()=>{controller.abort();return {};}})));
+ assert.throws(()=>careerRequestUrl("https://hoopcheck.online:8443","claims"));
+ const screen=readFileSync(new URL("../app/account/career-history.tsx",import.meta.url),"utf8");assert.match(screen,/after\.data\.session\.access_token!==session\.access_token/);
 });
