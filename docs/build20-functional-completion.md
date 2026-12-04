@@ -72,3 +72,7 @@ See [the eight-workstream implementation readiness and handoff](build20-implemen
 
 - Preserved concurrent Team HQ roster authoring changes. A malformed, duplicate, wrong-team, expired or oversized roster response now fails closed instead of silently discarding rows and showing an empty board. Added explicit page fixtures. Actual roster table authorization/activation remains held.
 - Fixed observed loopback Verification Center browser navigation race (net::ERR_ABORTED) by waiting for the real visible login form and asserting the committed origin, path and return target. All authenticated submission/recovery assertions remain; no CI bypass or production change. Fresh exact-head CI required.
+
+## HoopReels staff moderation hardening
+
+- Moderation now checks the exact verified bearer, confirmed non-anonymous identity, authenticated non-OAuth claims, existing MFA policy, active session, normal moderation status and current staff role. Recheck before the existing atomic hide RPC; the privileged client is created only after those checks. Limit actual request bytes even without a length header, require exact true RPC confirmation. Expanded mocked tests. This does not enable publication, change any SQL, or prove provider/device acceptance; a staff-role change concurrent with the final service RPC still requires actual-schema authorization review.
