@@ -11,15 +11,39 @@ export function careerRequestUrl(origin:string,path:"claims"|"historical-clubs",
  if(query)u.search=query.toString();
  return u.toString();
 }
+// A 2xx response is not proof that a claim was saved. Reject incompatible
+// response shapes before React renders a history or reports a pending claim.
+const record=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==="object"&&!Array.isArray(value);
+const text=(value:unknown):value is string=>typeof value==="string";
+const identifier=(value:unknown):value is string=>text(value)&&value.length>0&&value.length<=128;
+const optionalText=(value:unknown)=>value==null||text(value);
+const clubId=(value:unknown)=>value===null||identifier(value);
+const seasons=(row:Record<string,unknown>)=>Number.isInteger(row.season_start_year)&&Number.isInteger(row.season_end_year);
+function validCareerReply(value:unknown,path:"claims"|"historical-clubs",body?:object):boolean{
+ if(!record(value))return false;
+ if(body){
+  const kind=(body as Record<string,unknown>).kind;
+  return path==="claims"&&(kind==="claim"||kind==="missing_club")&&value.kind===kind&&value.status==="pending"&&identifier(value.id);
+ }
+ if(typeof value.hasMore!=="boolean")return false;
+ if(path==="historical-clubs")return Array.isArray(value.results)&&value.results.length<=30&&value.results.every(row=>
+  record(row)&&identifier(row.id)&&clubId(row.team_id)&&clubId(row.womens_team_id)&&Boolean(row.team_id)!==Boolean(row.womens_team_id)&&
+  text(row.historical_name)&&optionalText(row.historical_league)&&optionalText(row.historical_division)&&optionalText(row.historical_country)&&text(row.club_state));
+ return Array.isArray(value.claims)&&value.claims.length<=100&&Array.isArray(value.missingClubs)&&value.missingClubs.length<=100&&
+  value.claims.every(row=>record(row)&&identifier(row.id)&&clubId(row.team_id)&&clubId(row.womens_team_id)&&seasons(row)&&text(row.verification_status)&&optionalText(row.start_date)&&optionalText(row.end_date)&&
+   (row.historicalClub==null||(record(row.historicalClub)&&optionalText(row.historicalClub.name)&&optionalText(row.historicalClub.league)&&optionalText(row.historicalClub.division)&&optionalText(row.historicalClub.country))))&&
+  value.missingClubs.every(row=>record(row)&&identifier(row.id)&&text(row.historical_name)&&seasons(row)&&text(row.status));
+}
 export async function requestCareer<T>(origin:string,token:string,path:"claims"|"historical-clubs",options:{query?:URLSearchParams;body?:object;signal?:AbortSignal}={},request:typeof fetch=fetch):Promise<T>{
  if(!token||token.length>16384||/\s/.test(token)||options.signal?.aborted)throw Error("Sign in to manage career history.");
  const endpoint=careerRequestUrl(origin,path,options.query);
  const response=await request(endpoint,{method:options.body?"POST":"GET",cache:"no-store",redirect:"error",headers:{Authorization:"Bearer "+token,...(options.body?{"Content-Type":"application/json"}:{})},...(options.body?{body:JSON.stringify(options.body)}:{}),signal:options.signal});
  if(!response.ok){const message=response.status===404?"Career history is not available on this server. Try again later.":response.status===409?"This claim already exists.":response.status===401||response.status===403?"Career history is not available to this session.":response.status===400?"Check your team and season details.":"Career history is unavailable. Try again.";throw Error(message);}
  if(response.redirected||response.url!==endpoint||options.signal?.aborted)throw Error("Career history is not available to this session.");
- const result=await response.json() as T;
+ const result:unknown=await response.json();
  if(options.signal?.aborted)throw Error("Career history is not available to this session.");
- return result;
+ if(!validCareerReply(result,path,options.body))throw Error("Career service returned an unexpected response. Reload before retrying.");
+ return result as T;
 }
 
 export function careerTimeline(rows:readonly Claim[]){
