@@ -58,6 +58,11 @@ jobs:
           export CHROMIUM_PATH="$(node -p 'require("playwright").chromium.executablePath()')"
           node scripts/verify-design-browser.cjs
           node scripts/verify-feed-browser.cjs
+          node scripts/verify-discovery-browser.cjs
+          node scripts/verify-live-games-browser.cjs
+          node scripts/verify-club-groups-browser.cjs
+          node scripts/verify-profile-editor-browser.cjs
+          node scripts/verify-membership-browser.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
