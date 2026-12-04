@@ -76,3 +76,16 @@ test('held sandbox UI contract: review, confirm, pending restoration and verifie
 test('held sandbox UI contract: cancel confirmation and canceled purchase',async()=>{
  const f=fixture({platform:'android',dev:true,playRuntimeEnabled:true,playLaunch:'cancelled'}),tree=await render(f);await click(tree,'Check Google Play catalog');await click(tree,'Review Google Play Pro');await click(tree,'Cancel test purchase');assert.equal(f.calls.filter(c=>c[0]==='playLaunch').length,0);await click(tree,'Review Google Play Pro');await click(tree,'Confirm test purchase');assert.match(words(tree),/Test purchase cancelled/);await act(async()=>tree.unmount());
 });
+
+
+test('billing period selection shows only the selected localized store offer and retains purchase review',async()=>{
+ const six={...product,id:'hoopcheck.pro.6month',months:6,displayPrice:'29,99 €',trialDays:0};
+ const annual={...product,id:'hoopcheck.pro.annual',months:12,displayPrice:'49,99 €',trialDays:0};
+ const f=fixture({eligibility:'unverified',catalogResponses:[{products:[product,six,annual],canPurchase:true,reason:''}]}),tree=await render(f);
+ const select=async label=>{const control=tree.root.findAllByType('Pressable').find(node=>node.props.accessibilityRole==='radio'&&node.props.accessibilityLabel===label);assert.ok(control,'Missing billing period '+label);await act(async()=>control.props.onPress());};
+ assert.match(words(tree),/5,99 €/);assert.doesNotMatch(words(tree),/29,99 €|49,99 €/);
+ await select('6 months');assert.match(words(tree),/29,99 €/);assert.doesNotMatch(words(tree),/5,99 €|49,99 €/);
+ await select('year');assert.match(words(tree),/49,99 €/);assert.doesNotMatch(words(tree),/5,99 €|29,99 €/);
+ await click(tree,'Review Pro');assert.match(words(tree),/49,99 € every year/);assert.equal(f.calls.filter(c=>c[0]==='purchase').length,0);
+ await act(async()=>tree.unmount());
+});
