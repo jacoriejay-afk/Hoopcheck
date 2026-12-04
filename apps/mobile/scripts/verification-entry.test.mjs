@@ -66,3 +66,13 @@ test("verification status rejects redirected or wrong-origin successful response
  for(const token of ["bad token","x".repeat(16385)]) await assert.rejects(checkVerificationStatus(token,signal,async()=>{calls++;return valid;}));
  assert.equal(calls,0);
 });
+
+test("Account exposes existing basketball destinations without bypassing activation gates", () => {
+  const account = readFileSync(new URL("../app/account.tsx", import.meta.url), "utf8");
+  assert.equal((account.match(/title="Verification Center"/g) ?? []).length, 1);
+  assert.match(account, /\(account\.user\.accountType === "player" \|\| account\.user\.accountType === "coach"\) \? <AccountRow[^\n]*title="Verification Center"[^\n]*router\.push\("\/account\/verification"\)/);
+  assert.match(account, /title="HoopGroups"[^\n]*EXPO_PUBLIC_HOOPGROUPS_CHANNELS_ENABLED[^\n]*router\.push\("\/hoopgroups"\)/);
+  assert.match(account, /NATIVE2_ENABLED\.travelMode \? <AccountRow[^\n]*router\.push\("\/account\/travel-mode"\)/);
+  assert.match(account, /account\.user\.accountType === "player" && NATIVE2_ENABLED\.highlightCamera \? <AccountRow[^\n]*router\.push\("\/account\/highlight-camera"\)/);
+  assert.match(account, /title="Settings"[^\n]*router\.push\("\/settings"\)/);
+});
