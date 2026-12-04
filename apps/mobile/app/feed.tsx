@@ -187,7 +187,7 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
     try {
       const [page, shared] = await Promise.all([savedOnly ? readSavedFeedPage(supabase, uid, cursor) : exploring ? readExploreFeedPage(supabase,uid,exploreFilter,exploreSearch,exploreTarget,cursor) : readFeedPage(supabase, uid, cursor, reels), !savedOnly && !exploring && !cursor && linkedId ? readSharedFeedPost(supabase, uid, linkedId) : null]);
       const posts = shared && (!reels || shared.video_url) && !page.posts.some(post => post.id === shared.id) ? [shared, ...page.posts] : page.posts;
-      const [checkResult, savedResult] = await Promise.allSettled([readFeedChecks(supabase, posts.map(post => post.id)), readFeedSaved(supabase, uid, posts.map(post => post.id))]);
+      const [checkResult, savedResult] = await Promise.allSettled([readFeedChecks(supabase, posts.map(post => post.id), uid), readFeedSaved(supabase, uid, posts.map(post => post.id))]);
       const activity = checkResult.status === "fulfilled" ? checkResult.value : [];
       const activityFailed = checkResult.status === "rejected";
       if (current !== generation.current || viewer.current.scope !== scope || !viewer.current.canRead) return;

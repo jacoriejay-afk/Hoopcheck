@@ -16,7 +16,7 @@ export function FeedPoll({ userId, postId, options, enabled }: { userId: string;
   useEffect(() => {
     let active = true;
     if (!enabled) return;
-    void readPollTotals(supabase, postId).then(rows => {
+    void readPollTotals(supabase, postId, userId).then(rows => {
       if (!active) return;
       const next: Record<number, number> = {};
       let selected: number | null = null;

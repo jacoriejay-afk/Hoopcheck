@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createClient } from '@supabase/supabase-js';
-import { withFeedMutationDeadline, readFeedPage, readExploreFeedPage, readSavedFeedPage, readSharedFeedPost, readFeedComments, moderateFeedText, publishFeedPoll, validatedPollOptions, authorizedFeedMedia, toggleFeedCheck, readFeedChecks, readFeedSaved, feedAction, deleteOwnedFeedPost, sendFeedShare } from '../src/native/feedClient.ts';
+import { withFeedMutationDeadline, readFeedPage, readExploreFeedPage, readSavedFeedPage, readSharedFeedPost, readFeedComments, moderateFeedText, publishFeedPoll, validatedPollOptions, authorizedFeedMedia, toggleFeedCheck, readFeedChecks, readPollTotals, readFeedSaved, feedAction, deleteOwnedFeedPost, sendFeedShare } from '../src/native/feedClient.ts';
 const uid = '11111111-1111-4111-8111-111111111111';
 const id = n => `22222222-2222-4222-8222-${String(n).padStart(12, '0')}`;
 const now = new Date('2026-11-18T12:00:00Z');
@@ -91,7 +91,7 @@ test('media accepts only authorized signed URLs from the configured project',asy
 });
 test('checks and bookmarks remain scoped to caller, and counts come from actual RPC',async()=>{
   const calls=[];
-  const db=client(async(input,options)=>{const url=new URL(String(input));calls.push({url,options});return options.method==='DELETE'||options.method==='POST'&&!url.pathname.includes('/rpc/')?new Response(null,{status:204}):Response.json(url.pathname.includes('/rpc/')?[{post_id:id(1),checks_count:3,checked_by_me:false}]:[{post_id:id(1)},{post_id:id(2)}]);});
+  const db=signedClient(async(input,options)=>{const url=new URL(String(input));calls.push({url,options});return options.method==='DELETE'||options.method==='POST'&&!url.pathname.includes('/rpc/')?new Response(null,{status:204}):Response.json(url.pathname.includes('/rpc/')?[{post_id:id(1),checks_count:3,checked_by_me:false}]:[{post_id:id(1)},{post_id:id(2)}]);});
   assert.equal((await toggleFeedCheck(db,uid,id(1),true))[0].checks_count,3);
   assert.equal(calls[0].url.searchParams.get('user_id'),`eq.${uid}`);assert.equal(calls[0].url.searchParams.get('post_id'),`eq.${id(1)}`);
   assert.equal(calls[1].url.pathname,'/rest/v1/rpc/get_hoopfeed_check_totals');
@@ -112,32 +112,32 @@ test('votes and bookmarks use server permission checks and reject invalid inputs
 
 test('a post with zero Checks remains usable after a successful empty aggregate RPC',async()=>{
   const calls=[];
-  const db=client(async(input,options)=>{
+  const db=signedClient(async(input,options)=>{
     const url=new URL(String(input));calls.push({url,options});
     return Response.json([]);
   });
-  assert.deepEqual(await readFeedChecks(db,[id(1),id(2)]),[
+  assert.deepEqual(await readFeedChecks(db,[id(1),id(2)],uid),[
     {post_id:id(1),checks_count:0,checked_by_me:false},
     {post_id:id(2),checks_count:0,checked_by_me:false},
   ]);
   assert.equal(calls.length,1);
   assert.equal(calls[0].url.pathname,'/rest/v1/rpc/get_hoopfeed_check_totals');
   assert.deepEqual(JSON.parse(calls[0].options.body),{post_ids:[id(1),id(2)]});
-  assert.deepEqual(await readFeedChecks(db,[]),[]);
+  assert.deepEqual(await readFeedChecks(db,[],uid),[]);
   assert.equal(calls.length,1,'An empty feed does not query Checks');
 });
 
 test('Check totals preserve real RPC counts and fill only omitted zero-count posts',async()=>{
-  const db=client(async()=>Response.json([{post_id:id(2),checks_count:'3',checked_by_me:true}]));
-  assert.deepEqual(await readFeedChecks(db,[id(1),id(2)]),[
+  const db=signedClient(async()=>Response.json([{post_id:id(2),checks_count:'3',checked_by_me:true}]));
+  assert.deepEqual(await readFeedChecks(db,[id(1),id(2)],uid),[
     {post_id:id(1),checks_count:0,checked_by_me:false},
     {post_id:id(2),checks_count:3,checked_by_me:true},
   ]);
 });
 
 test('failed or malformed Check totals never become invented zero counts',async()=>{
-  const failed=client(async()=>Response.json({message:'Permission denied'},{status:403}));
-  await assert.rejects(readFeedChecks(failed,[id(1)]),/Checks unavailable/);
+  const failed=signedClient(async()=>Response.json({message:'Permission denied'},{status:403}));
+  await assert.rejects(readFeedChecks(failed,[id(1)],uid),/Checks unavailable/);
   for(const rows of [
     null,
     [{post_id:id(1),checks_count:-1,checked_by_me:false}],
@@ -146,14 +146,14 @@ test('failed or malformed Check totals never become invented zero counts',async(
     [{post_id:id(2),checks_count:2,checked_by_me:false}],
     [{post_id:id(1),checks_count:1,checked_by_me:true},{post_id:id(1),checks_count:1,checked_by_me:true}],
   ]) {
-    const db=client(async()=>Response.json(rows));
-    await assert.rejects(readFeedChecks(db,[id(1)]));
+    const db=signedClient(async()=>Response.json(rows));
+    await assert.rejects(readFeedChecks(db,[id(1)],uid));
   }
 });
 
 test('a signed-in owner can delete only their own post and receives a confirmed row', async()=>{
   const calls=[];
-  const db=client(async(input,options)=>{
+  const db=signedClient(async(input,options)=>{
     const url=new URL(String(input));calls.push({url,options});
     return Response.json([{id:id(1)}]);
   });
@@ -167,14 +167,14 @@ test('a signed-in owner can delete only their own post and receives a confirmed 
 });
 
 test('delete never claims success on RLS denial, zero-row response, wrong identity or invalid ids',async()=>{
-  const denied=client(async()=>Response.json({message:'permission denied'},{status:403}));
+  const denied=signedClient(async()=>Response.json({message:'permission denied'},{status:403}));
   await assert.rejects(deleteOwnedFeedPost(denied,uid,id(1)),/could not be deleted/);
-  const missing=client(async()=>Response.json([]));
+  const missing=signedClient(async()=>Response.json([]));
   await assert.rejects(deleteOwnedFeedPost(missing,uid,id(1)),/could not be deleted/);
-  const wrong=client(async()=>Response.json([{id:id(2)}]));
+  const wrong=signedClient(async()=>Response.json([{id:id(2)}]));
   await assert.rejects(deleteOwnedFeedPost(wrong,uid,id(1)),/could not be deleted/);
   let calls=0;
-  const noNetwork=client(async()=>{calls++;return Response.json([]);});
+  const noNetwork=signedClient(async()=>{calls++;return Response.json([]);});
   await assert.rejects(deleteOwnedFeedPost(noNetwork,'bad',id(1)));
   await assert.rejects(deleteOwnedFeedPost(noNetwork,uid,'bad'));
   assert.equal(calls,0);
@@ -335,4 +335,32 @@ test("shared post rejects a response for a different post before archive lookup"
  const db=signedClient(async()=>{calls++;return Response.json(post(2));});
  assert.equal(await readSharedFeedPost(db,uid,id(1),now),null);
  assert.equal(calls,1);
+});
+
+test("Checks, bookmarks, polls and deletion pin the initiating caller and reject a replaced session",async()=>{
+ const operations=[
+   db=>readFeedChecks(db,[id(1)],uid),
+   db=>readFeedSaved(db,uid,[id(1)]),
+   db=>readPollTotals(db,id(1),uid),
+   db=>toggleFeedCheck(db,uid,id(1),true),
+   db=>deleteOwnedFeedPost(db,uid,id(1)),
+ ];
+ for(const operation of operations){
+   let calls=0,token="fixture-viewer";
+   const db=signedClient(async(input,options)=>{
+     calls++; assert.equal(new Headers(options.headers).get("Authorization"),"Bearer fixture-viewer");
+     token="replacement-viewer";
+     const path=new URL(String(input)).pathname;
+     if(path.endsWith("/feed_posts"))return Response.json([{id:id(1)}]);
+     if(options.method==="DELETE")return new Response(null,{status:204});
+     return Response.json([]);
+   });
+   db.auth.getSession=async()=>({data:{session:{user:{id:uid},access_token:token}},error:null});
+   await assert.rejects(operation(db),/Account changed/);
+   assert.ok(calls>=1);
+   calls=0;
+   db.auth.getSession=async()=>({data:{session:{user:{id:id(9)},access_token:"other"}},error:null});
+   await assert.rejects(operation(db),/Sign in again/);
+   assert.equal(calls,0);
+ }
 });

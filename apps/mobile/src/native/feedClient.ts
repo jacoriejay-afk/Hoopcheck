@@ -261,10 +261,13 @@ export async function authorizedFeedMedia(origin: string, projectOrigin: string,
   if (url.protocol !== "https:" || url.origin !== project.origin || !url.pathname.startsWith("/storage/v1/object/sign/") || url.username || url.password) throw new Error("Invalid signed media URL");
   return url.toString();
 }
-export async function readFeedChecks(client: SupabaseClient, ids: string[]) {
-  if (ids.length > FEED_PAGE_SIZE + 1 || ids.some(id => !uuid.test(id))) throw new Error("Invalid check request");
+export async function readFeedChecks(client: SupabaseClient, ids: string[], userId: string) {
+  if (!uuid.test(userId) || ids.length > FEED_PAGE_SIZE + 1 || ids.some(id => !uuid.test(id))) throw new Error("Invalid check request");
   if (!ids.length) return [];
-  const result = await client.rpc("get_hoopfeed_check_totals", { post_ids: ids });
+  return withFeedReadSession(client,userId,(header,signal)=>readPinnedFeedChecks(client,ids,header,signal));
+}
+async function readPinnedFeedChecks(client:SupabaseClient,ids:string[],header:string,signal:AbortSignal){
+  const result = await client.rpc("get_hoopfeed_check_totals", { post_ids: ids }).setHeader("Authorization",header).abortSignal(signal);
   if (result.error || !Array.isArray(result.data)) throw new Error("Checks unavailable");
   // The installed SQL aggregates FROM feed_post_checks, so a post with zero
   // checks produces no GROUP BY row. Missing rows after a successful RPC mean
@@ -283,9 +286,12 @@ export async function readFeedChecks(client: SupabaseClient, ids: string[]) {
 }
 export async function toggleFeedCheck(client: SupabaseClient, userId: string, postId: string, currentlyChecked: boolean) {
   if (!uuid.test(userId) || !uuid.test(postId)) throw new Error("Invalid check request");
-  const result = currentlyChecked ? await client.from("feed_post_checks").delete().eq("post_id", postId).eq("user_id", userId) : await client.from("feed_post_checks").insert({ post_id: postId, user_id: userId });
-  if (result.error) throw new Error("Check could not be confirmed");
-  return readFeedChecks(client, [postId]);
+  return withFeedReadSession(client,userId,async (header,signal)=>{
+    const query = currentlyChecked ? client.from("feed_post_checks").delete().eq("post_id", postId).eq("user_id", userId) : client.from("feed_post_checks").insert({ post_id: postId, user_id: userId });
+    const result = await query.setHeader("Authorization",header).abortSignal(signal);
+    if (result.error) throw new Error("Check could not be confirmed");
+    return readPinnedFeedChecks(client,[postId],header,signal);
+  });
 }
 export async function feedAction(origin: string, token: string, kind: "vote" | "bookmark", postId: string, value: number | boolean, request: typeof fetch = fetch) {
   const target = apiUrl(origin, "/api/hoopfeed/moderate");
@@ -295,27 +301,35 @@ export async function feedAction(origin: string, token: string, kind: "vote" | "
   const { response, result } = await moderatedFeedResponse(target, token, form, request);
   if (!response.ok || result?.allowed !== true) throw new Error(typeof result?.message === "string" ? result.message.slice(0, 300) : "This action could not be confirmed.");
 }
-export async function readPollTotals(client: SupabaseClient, postId: string) {
-  if (!uuid.test(postId)) throw new Error("Invalid poll");
-  const result = await client.rpc("get_hoopfeed_poll_totals", { post_ids: [postId] });
-  if (result.error) throw new Error("Poll unavailable");
-  return (result.data ?? []) as { option_index: number; votes_count: number; voted_by_me: boolean }[];
+export async function readPollTotals(client: SupabaseClient, postId: string, userId: string) {
+  if (!uuid.test(postId)||!uuid.test(userId)) throw new Error("Invalid poll");
+  return withFeedReadSession(client,userId,async(header,signal)=>{
+    const result = await client.rpc("get_hoopfeed_poll_totals", { post_ids: [postId] }).setHeader("Authorization",header).abortSignal(signal);
+    if (result.error || !Array.isArray(result.data)) throw new Error("Poll unavailable");
+    const rows=result.data as { option_index: number; votes_count: number; voted_by_me: boolean }[];
+    if(rows.some(row=>!row||!Number.isInteger(row.option_index)||row.option_index<0||row.option_index>5||!Number.isSafeInteger(Number(row.votes_count))||Number(row.votes_count)<0||typeof row.voted_by_me!=="boolean")||new Set(rows.map(row=>row.option_index)).size!==rows.length||rows.filter(row=>row.voted_by_me).length>1)throw Error("Invalid poll totals");
+    return rows;
+  });
 }
 export async function readFeedSaved(client: SupabaseClient, userId: string, ids: string[]) {
   if (!uuid.test(userId) || ids.length > FEED_PAGE_SIZE + 1 || ids.some(id => !uuid.test(id))) throw new Error("Invalid saved-post request");
   if (!ids.length) return [];
-  const result = await client.from("feed_post_bookmarks").select("post_id").eq("user_id", userId).in("post_id", ids);
-  if (result.error) throw new Error("Saved post state unavailable");
-  return (result.data ?? []).map(row => row.post_id as string).filter(id => ids.includes(id));
+  return withFeedReadSession(client,userId,async(header,signal)=>{
+    const result = await client.from("feed_post_bookmarks").select("post_id").eq("user_id", userId).in("post_id", ids).setHeader("Authorization",header).abortSignal(signal);
+    if (result.error||!Array.isArray(result.data)||result.data.some(row=>!row||!uuid.test(row.post_id))) throw new Error("Saved post state unavailable");
+    return result.data.map(row => row.post_id as string).filter(id => ids.includes(id));
+  });
 }
 
 /** Owner-scoped post deletion. A zero-row response is not a confirmed delete. */
 export async function deleteOwnedFeedPost(client: SupabaseClient, userId: string, postId: string) {
   if (!uuid.test(userId) || !uuid.test(postId)) throw new Error("Invalid post deletion request");
-  const result = await client.from("feed_posts").delete().eq("id", postId)
-    .eq("author_id", userId).select("id");
-  if (result.error || !Array.isArray(result.data) || result.data.length !== 1 || result.data[0]?.id !== postId)
-    throw new Error("This post could not be deleted. Try refreshing the feed.");
+  return withFeedReadSession(client,userId,async(header,signal)=>{
+    const result = await client.from("feed_posts").delete().eq("id", postId)
+      .eq("author_id", userId).select("id").setHeader("Authorization",header).abortSignal(signal);
+    if (result.error || !Array.isArray(result.data) || result.data.length !== 1 || result.data[0]?.id !== postId)
+      throw new Error("This post could not be deleted. Try refreshing the feed.");
+  });
 }
 
 /** Deliver only a post identifier through the authenticated server's recipient authorization. */
