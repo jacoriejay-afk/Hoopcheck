@@ -33,3 +33,14 @@ test("strict offline audit includes each new integrity signal",()=>{
  const audit=readFileSync(new URL("./audit-directory-quality.mjs",import.meta.url),"utf8");
  for(const key of ["unavailableMemberships","duplicateMembershipRows","invalidSideMemberships","invalidTeamSides","invalidLeagueSides"])assert.ok(audit.includes("quality."+key+"||"));
 });
+
+test("a missing competition season cannot make past or undated memberships current",()=>{
+  for(const season of [null,""," "]){
+    const competition={...league("men","mens"),season};
+    const quality=deriveDirectoryQuality([competition],[team("a","mens")],[
+      edge("a","men","2025-26"), edge("a","men",season)
+    ]);
+    assert.deepEqual(quality.coverage[0].clubIds,[]);
+    assert.equal(quality.unlinkedWithCurrentMembership,0);
+  }
+});

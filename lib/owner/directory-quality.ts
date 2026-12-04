@@ -295,8 +295,8 @@ export function deriveDirectoryQuality(leagues:DirectoryLeague[],teams:Directory
     if(!league||!team){unavailableMemberships++;continue;}
     if(!validSide(league.basketball_type)||!validSide(team.basketball_type)){invalidSideMemberships++;continue;}
     if(league.basketball_type!==team.basketball_type){wrongSideMemberships++;continue;}
-    if(!league.season||row.season===league.season)link(row.league_id,row.team_id);
-    if(league.season&&row.season===league.season){
+    if(league.season?.trim()&&row.season===league.season){
+      link(row.league_id,row.team_id);
       if(!currentByTeam.has(team.id))currentByTeam.set(team.id,new Set());
       currentByTeam.get(team.id)!.add(league.id);
     }
