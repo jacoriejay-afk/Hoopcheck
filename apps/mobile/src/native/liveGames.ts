@@ -1,4 +1,4 @@
-import { readOutgoingBlocks } from "./accountBlocking.ts";
+import { readWithDeadline } from "./readDeadline.ts";
 import { upcomingEntityGames, type ScheduleScope } from "./entitySchedule.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { GAME_FUTURE_WINDOW_MS, GAME_PAST_WINDOW_MS } from "./gameFreshness.ts";
@@ -147,28 +147,40 @@ export async function readLinkedLiveGame(client: SupabaseClient, id: string, own
   }
 }
 
+async function gameSessionBearer(client:SupabaseClient,owner:string,signal:AbortSignal,expected?:string) {
+  const {data,error}=await readWithDeadline(()=>client.auth.getSession(),5000);
+  const token=data.session?.access_token;
+  if(signal.aborted||error||data.session?.user.id!==owner||typeof token!=="string"||!token||token.length>16384||/\s/.test(token))throw Error("Game session changed.");
+  const header="Bearer "+token;
+  if(expected!==undefined&&expected!==header)throw Error("Game session changed.");
+  return header;
+}
+
 export async function readGameRoom(client: SupabaseClient, gameId: string, userId: string) {
   const timer = deadline();
   try {
     validId(gameId); validId(userId);
+    const bearer = await gameSessionBearer(client,userId,timer.signal);
     const [room, controls, globalBlocks] = await Promise.all([
-      client.rpc("fan_live_chat_room_open", { p_game_id: gameId }).abortSignal(timer.signal),
-      client.from("fan_live_chat_user_controls").select("target_user_id,is_blocked,is_muted").eq("user_id", userId).abortSignal(timer.signal),
-      readOutgoingBlocks(client,userId,timer.signal),
+      client.rpc("fan_live_chat_room_open", { p_game_id: gameId }).setHeader("Authorization",bearer).abortSignal(timer.signal),
+      client.from("fan_live_chat_user_controls").select("target_user_id,is_blocked,is_muted").eq("user_id", userId).setHeader("Authorization",bearer).abortSignal(timer.signal),
+      client.from("user_blocks").select("blocked_id").eq("blocker_id",userId).limit(501).setHeader("Authorization",bearer).abortSignal(timer.signal),
     ]);
-    if (room.error || controls.error || typeof room.data !== "boolean") throw new Error("Chat access could not be verified.");
+    if (room.error || controls.error || globalBlocks.error || !Array.isArray(globalBlocks.data) || globalBlocks.data.length>500 || globalBlocks.data.some(row=>!uuid.test(row.blocked_id)) || typeof room.data !== "boolean") throw new Error("Chat access could not be verified.");
+    await gameSessionBearer(client,userId,timer.signal,bearer);
     if (!room.data) return { open: false, controls: [] as ChatControl[], messages: [] as ChatMessage[], names: {} as Record<string, string> };
-    const result = await client.from("fan_live_chat_messages").select("id,body,created_at,user_id").eq("game_id", gameId).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(200).abortSignal(timer.signal);
+    const result = await client.from("fan_live_chat_messages").select("id,body,created_at,user_id").eq("game_id", gameId).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(200).setHeader("Authorization",bearer).abortSignal(timer.signal);
     if (result.error) throw new Error("Chat history could not load.");
     const blocked = new Set((controls.data ?? []).filter(row => row.is_blocked || row.is_muted).map(row => row.target_user_id));
-    const messages = ((result.data ?? []) as ChatMessage[]).filter(row => !blocked.has(row.user_id) && !globalBlocks.has(row.user_id)).reverse();
+    const messages = ((result.data ?? []) as ChatMessage[]).filter(row => !blocked.has(row.user_id) && !globalBlocks.data!.some(block=>block.blocked_id===row.user_id)).reverse();
     const authorIds = [...new Set(messages.map(row => row.user_id))];
     const names: Record<string, string> = {};
     // Names are optional; missing profile visibility never expands access to the message body.
     for (let offset = 0; offset < authorIds.length; offset += 50) {
-      const profiles = await client.from("profiles").select("id,display_name").in("id", authorIds.slice(offset, offset + 50)).abortSignal(timer.signal);
+      const profiles = await client.from("profiles").select("id,display_name").in("id", authorIds.slice(offset, offset + 50)).setHeader("Authorization",bearer).abortSignal(timer.signal);
       if (!profiles.error) for (const profile of profiles.data ?? []) if (typeof profile.display_name === "string") names[profile.id] = profile.display_name;
     }
+    await gameSessionBearer(client,userId,timer.signal,bearer);
     return { open: true, controls: (controls.data ?? []) as ChatControl[], messages, names };
   } finally { timer.clear(); }
 }
@@ -178,10 +190,14 @@ export async function sendGameMessage(client: SupabaseClient, gameId: string, us
     validId(gameId); validId(userId);
     const body = text.trim();
     if (!body || body.length > 500) throw new Error("Write a message of up to 500 characters.");
-    const room = await client.rpc("fan_live_chat_room_open", { p_game_id: gameId }).abortSignal(timer.signal);
+    const bearer = await gameSessionBearer(client,userId,timer.signal);
+    const room = await client.rpc("fan_live_chat_room_open", { p_game_id: gameId }).setHeader("Authorization",bearer).abortSignal(timer.signal);
     if (room.error || room.data !== true) throw new Error("This chat room is closed.");
-    const result = await client.from("fan_live_chat_messages").insert({ game_id: gameId, user_id: userId, body }).select("id,body,created_at,user_id").abortSignal(timer.signal).single();
+    await gameSessionBearer(client,userId,timer.signal,bearer);
+    const result = await client.from("fan_live_chat_messages").insert({ game_id: gameId, user_id: userId, body }).select("id,body,created_at,user_id").setHeader("Authorization",bearer).abortSignal(timer.signal).single();
     if (result.error) throw new Error(result.error.message.includes("SLOW_MODE") ? "Wait two seconds between messages. Your draft is retained." : result.error.message.includes("CHAT_CLOSED") ? "This chat room is closed. Your draft is retained." : "Message could not be confirmed. Your draft is retained.");
+    await gameSessionBearer(client,userId,timer.signal,bearer);
+    if (!result.data || result.data.user_id!==userId || result.data.body!==body || !uuid.test(result.data.id)) throw Error("Message could not be confirmed. Your draft is retained.");
     return result.data as ChatMessage;
   } finally { timer.clear(); }
 }
@@ -190,8 +206,10 @@ export async function setGameChatControl(client: SupabaseClient, userId: string,
   try {
     validId(userId); validId(target);
     if (userId === target) throw new Error("Choose another member.");
-    const result = await client.from("fan_live_chat_user_controls").upsert({ user_id: userId, target_user_id: target, is_blocked: blocked, is_muted: muted, updated_at: new Date().toISOString() }, { onConflict: "user_id,target_user_id" }).abortSignal(timer.signal);
+    const bearer = await gameSessionBearer(client,userId,timer.signal);
+    const result = await client.from("fan_live_chat_user_controls").upsert({ user_id: userId, target_user_id: target, is_blocked: blocked, is_muted: muted, updated_at: new Date().toISOString() }, { onConflict: "user_id,target_user_id" }).setHeader("Authorization",bearer).abortSignal(timer.signal);
     if (result.error) throw new Error("Chat controls could not be saved.");
+    await gameSessionBearer(client,userId,timer.signal,bearer);
   } finally { timer.clear(); }
 }
 export async function reportGameMessage(client: SupabaseClient, gameId: string, userId: string, message: ChatMessage, reason: string, details: string) {
@@ -199,8 +217,10 @@ export async function reportGameMessage(client: SupabaseClient, gameId: string, 
   try {
     for (const value of [gameId, userId, message.id, message.user_id]) validId(value);
     if (userId === message.user_id || !["harassment", "spam", "hate", "threat", "other"].includes(reason) || details.length > 500) throw new Error("Invalid message report.");
-    const result = await client.from("fan_live_chat_reports").insert({ game_id: gameId, reporter_id: userId, message_id: message.id, reported_user_id: message.user_id, reason, details: details.trim() || null }).abortSignal(timer.signal);
+    const bearer = await gameSessionBearer(client,userId,timer.signal);
+    const result = await client.from("fan_live_chat_reports").insert({ game_id: gameId, reporter_id: userId, message_id: message.id, reported_user_id: message.user_id, reason, details: details.trim() || null }).setHeader("Authorization",bearer).abortSignal(timer.signal);
     if (result.error) throw new Error(result.error.code === "23505" ? "You have already reported this message." : "Report could not be confirmed. Try again.");
+    await gameSessionBearer(client,userId,timer.signal,bearer);
   } finally { timer.clear(); }
 }
 export async function readPrediction(origin: string, token: string, gameId: string, request: typeof fetch = fetch): Promise<Prediction> {
