@@ -4,6 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useEntryTheme } from "../src/theme";
 import { useNativeAccount } from "../src/native/useNativeAccount";
 import { orderDiscoveryLinks, discoveryPriority } from "../src/native/roleDiscovery";
+import { canBrowsePlayers } from "../src/native/playerProfiles";
 
 const links = [
   { href: "/teams", title: "Teams", detail: "Research teams before you sign", icon: "basketball-outline", color: "button" },
@@ -22,9 +23,14 @@ export function ExploreLinks({ publicOnly = false, compact = false }: { publicOn
   const role = compact && !publicOnly ? account?.user.accountType : undefined;
   const priority = discoveryPriority(role);
   const visibleLinks = orderDiscoveryLinks(links.filter((_, index) => !publicOnly || index < 5), role);
-  return <View style={compact ? { flexDirection: "row", flexWrap: "wrap", gap: 8 } : { gap: theme.spacing.sm }}>
+  const grouped = compact && !publicOnly;
+  const eligibleLinks = visibleLinks.filter(item => !grouped || !account || item.href !== "/players" || canBrowsePlayers(role));
+  const sections = grouped ? [{title:"Basketball directories",items:eligibleLinks.filter(item=>!["/hoopgroups","/fan-live","/feed"].includes(item.href))},{title:"Community & games",items:eligibleLinks.filter(item=>["/hoopgroups","/fan-live","/feed"].includes(item.href))}] : [{title:"",items:eligibleLinks}];
+  const gridStyle = compact ? { flexDirection: "row" as const, flexWrap: "wrap" as const, gap: 8 } : { gap: theme.spacing.sm };
+  return <View style={{gap:12}}>
     {priority.length ? <Text accessibilityRole="header" style={{ width: "100%", color: theme.muted, fontSize: 12, fontWeight: "700" }}>Suggested for your role</Text> : null}
-    {visibleLinks.map((item, index) =>
+    {sections.map(section=><View key={section.title || "all"} style={{gap:8}}>{section.title?<Text accessibilityRole="header" style={{color:theme.foreground,fontFamily:"HoopCheckDisplay",fontSize:19}}>{section.title}</Text>:null}<View style={gridStyle}>
+    {section.items.map((item, index) =>
       <Pressable key={item.href} accessibilityRole="link" accessibilityLabel={item.title}
         testID={`directory-${item.title.toLowerCase()}`} onPress={() => router.push(item.href)}
         style={({ pressed }) => ({
@@ -42,8 +48,8 @@ export function ExploreLinks({ publicOnly = false, compact = false }: { publicOn
           {!compact || (index < priority.length && priority.includes(item.href)) ? <Text style={{ color: theme.muted, fontSize: 12, lineHeight: 17 }}>{item.detail}</Text> : null}
         </View>
         {!compact ? <Ionicons name="chevron-forward" size={17} color={theme.foreground} /> : null}
-      </Pressable>)}
-    {!publicOnly ? ([
+      </Pressable>)}</View></View>)}
+    {!publicOnly ? <View style={{gap:8}}>{grouped?<Text accessibilityRole="header" style={{color:theme.foreground,fontFamily:"HoopCheckDisplay",fontSize:19}}>Professional network & safety</Text>:null}<View style={gridStyle}>{([
       { kind: "agents", title: "Agents & Scouts", detail: "Discover professional showcases", icon: "briefcase-outline" },
       { kind: "creators", title: "Creators", detail: "Discover the basketball creator network", icon: "videocam-outline" },
       { kind: "safety", title: "Player Safety", detail: "Recognize and report suspicious offers", icon: "shield-checkmark-outline" },
@@ -63,6 +69,6 @@ export function ExploreLinks({ publicOnly = false, compact = false }: { publicOn
           {!compact ? <Text style={{ color: theme.muted, fontSize: 12, lineHeight: 17 }}>{item.detail}</Text> : null}
         </View>
         {!compact ? <Ionicons name="chevron-forward" size={17} color={theme.foreground} /> : null}
-      </Pressable>) : null}
+      </Pressable>)}</View></View> : null}
   </View>;
 }
