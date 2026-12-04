@@ -39,3 +39,15 @@ test("My Court edit keeps one to four destinations and preserves chosen order", 
   assert.deepEqual(toggleCourtAction(selected, "feed", "player", free), selected);
   assert.deepEqual(toggleCourtAction(selected, "teams", "player", free), ["live", "chat", "clubgroups"]);
 });
+
+test("recovered basketball shortcuts retain verified role and feature boundaries", () => {
+  for (const role of ["player", "coach", "fan", "agent", "scout", "manager", "club_admin", "unknown"]) {
+    const ids = courtChoices(role, eligible).map(action => action.id);
+    assert.equal(ids.includes("verification"), role === "player" || role === "coach");
+    assert.equal(ids.includes("pre-sign"), role === "player");
+    assert.equal(courtChoices(role, free).some(action => action.id === "hoopgroups"), false);
+  }
+  assert.deepEqual(normalizeCourtActions(["verification", "pre-sign", "teams"], "fan", eligible), ["teams"]);
+  assert.deepEqual(normalizeCourtActions(["verification", "pre-sign", "teams"], "coach", eligible), ["verification", "teams"]);
+  assert.deepEqual(normalizeCourtActions(["verification", "pre-sign", "teams"], "player", eligible), ["verification", "pre-sign", "teams"]);
+});
