@@ -55,7 +55,7 @@ export default function MembershipScreen() {
     setLoading(false);
   }, [store, owner, android]);
   useFocusEffect(useCallback(() => { void load(); return () => { generation.current++; playGeneration.current++; setPrepared(null); setPlayRows([]); setPlayNotice(""); setPlayPrepared(null); playRuntime.invalidate(); }; }, [load,playRuntime]));
-  useLayoutEffect(() => { identity.current++; playGeneration.current++; setPlayRows([]); setPlayNotice(""); setPlayPrepared(null); setPlayNeedsRestore(false); setPrepared(null); setProducts([]); setMembership(null); setMessage(""); setError(""); }, [owner]);
+  useLayoutEffect(() => { identity.current++; generation.current++; playGeneration.current++; setPlayRows([]); setPlayNotice(""); setPlayPrepared(null); setPlayNeedsRestore(false); setPrepared(null); setProducts([]); setMembership(null); setMessage(""); setError(""); setBillingMonths(1); }, [owner]);
   async function act(work: (live: () => boolean) => Promise<void>) {
     if (acting.current) return;
     const capturedIdentity = identity.current;
@@ -129,7 +129,7 @@ export default function MembershipScreen() {
     <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 110 }}>
       <View style={{backgroundColor:theme.entityHero.background,borderRadius:18,borderBottomWidth:4,borderBottomColor:theme.button,padding:20,gap:8}}><Text style={{color:"#FFAB74",fontSize:11,fontWeight:"800",letterSpacing:2}}>HOOPCHECK MEMBERSHIP</Text><Text accessibilityRole="header" style={{...theme.type.display,color:theme.entityHero.ink}}>Your membership</Text><Text style={{color:theme.entityHero.muted,fontSize:14,lineHeight:21}}>Compare plans and manage your membership.</Text></View>
       <Reveal><GlassCard style={{gap:8}}><Text accessibilityRole="header" style={{ ...text, fontSize: 24, fontWeight: "800" }}>{account?.tier === "premium" ? "Premium" : account?.tier === "pro" ? "Pro" : account?.tier === "free" ? "Free" : "Membership status"}</Text>
-        <Text style={muted}>{membership ? `${membership.provider === "apple" ? "Apple" : membership.provider === "stripe" ? "Stripe" : "HoopCheck"} · ${membership.status.replaceAll("_", " ")}` : account?.hasPaidMembership ? "Active access verified by HoopCheck" : account?.tier === "free" && !loading && !error && membership ? "Free membership" : "Refresh to verify current membership"}</Text>
+        <Text style={muted}>{membership ? `${membership.provider === "apple" ? "Apple" : membership.provider === "stripe" ? "Stripe" : "HoopCheck"} · ${membership.status.replaceAll("_", " ")}` : account?.hasPaidMembership ? "Active access verified by HoopCheck" : "Refresh to verify current membership"}</Text>
         {membership?.current_period_end ? <Text style={muted}>{membership.cancel_at_period_end ? "Access ends" : "Current period ends"} {new Date(membership.current_period_end).toLocaleDateString()}</Text> : null}
       </GlassCard></Reveal>
       <MembershipPreview />
