@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
+import Svg, { Circle, Ellipse, Path } from "react-native-svg";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -112,32 +113,39 @@ export function HomeCourtside() {
   const tier=account.tier==="premium"?"PREMIUM":account.tier==="pro"?"PRO":"FREE";
   const followTeams=data?.teams??[];
   return <View style={{gap:14,marginBottom:t.spacing.lg}}>
-    <View style={{backgroundColor:t.entityHero.background,borderRadius:t.radius.hero,overflow:"hidden",borderLeftWidth:4,borderLeftColor:t.button}}>
-        <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={{position:"absolute",right:-48,top:-72,width:190,height:190,borderRadius:95,borderWidth:1,borderColor:"rgba(255,255,255,.13)"}} />
-        <View style={{padding:14,gap:8}}>
-          <Text style={{color:"#FFAB74",fontSize:11,fontWeight:"800",letterSpacing:2}}>YOUR GLOBAL COURT</Text>
-          <View style={{flexDirection:"row",justifyContent:"space-between",alignItems:"flex-start",gap:8}}>
-            <View style={{flex:1,minWidth:0,gap:3}}>
-              <Text accessibilityRole="header" numberOfLines={2} style={{color:t.entityHero.ink,
-                fontFamily:"HoopCheckDisplay",fontSize:25,lineHeight:30}}>
-                {account.user.displayName?`Welcome back, ${account.user.displayName}`:"Welcome to HoopCheck"}
-              </Text>
-              <Text style={{color:t.entityHero.muted,fontSize:14,lineHeight:20}}>Know who you're signing with.</Text>
-            </View>
-            <View accessible accessibilityLabel={`${tier} membership`} style={{backgroundColor:account.tier==="free"?"#263244":"#FF8E37",
-              borderRadius:9,paddingHorizontal:9,paddingVertical:5,borderWidth:1,
-              borderColor:account.tier==="free"?"#536174":"#FFD07A"}}>
-              <Text style={{fontSize:10,fontWeight:"800",color:account.tier==="free"?"#FFFFFF":"#1C1B23"}}>{tier}</Text>
-            </View>
+    <View style={{backgroundColor:"#12171E",borderRadius:20,overflow:"hidden",borderWidth:1,borderColor:"#38404B"}}>
+      <LinearGradient colors={["#10151C","#17232F","#49251C"]} start={{x:0,y:0}} end={{x:1,y:1}} style={StyleSheet.absoluteFill}/>
+      <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={{position:"absolute",right:-60,top:10,opacity:.55}}>
+        <Svg width={220} height={220} viewBox="0 0 220 220">
+          <Circle cx={110} cy={110} r={96} stroke="#F68B4C" strokeWidth={1.5} fill="none"/>
+          <Ellipse cx={110} cy={110} rx={46} ry={96} stroke="#F68B4C" strokeWidth={1} fill="none"/>
+          <Ellipse cx={110} cy={110} rx={96} ry={38} stroke="#F68B4C" strokeWidth={1} fill="none"/>
+          <Path d="M14 110H206M110 14V206M42 42L178 178M42 178L178 42" stroke="#F68B4C" strokeWidth={1} opacity={.6} fill="none"/>
+          <Circle cx={73} cy={78} r={4} fill="#FFB47A"/><Circle cx={144} cy={122} r={4} fill="#FFB47A"/><Circle cx={112} cy={174} r={3} fill="#FFB47A"/>
+        </Svg>
+      </View>
+      <View style={{padding:17,gap:11}}>
+        <View style={{flexDirection:"row",justifyContent:"space-between",alignItems:"center",gap:8}}>
+          <Text style={{color:"#FFAB74",fontSize:10,fontWeight:"800",letterSpacing:1.8}}>YOUR GLOBAL COURT</Text>
+          <View accessible accessibilityLabel={`${tier} membership`} style={{backgroundColor:account.tier==="free"?"#263244":"#FF8E37",borderRadius:6,paddingHorizontal:9,paddingVertical:5,borderWidth:1,borderColor:account.tier==="free"?"#536174":"#FFD07A"}}>
+            <Text style={{fontSize:10,fontWeight:"800",color:account.tier==="free"?"#FFFFFF":"#1C1B23"}}>{tier}</Text>
           </View>
-          <Pressable accessibilityRole="link" onPress={()=>router.push("/account/edit")}
-            style={{flexDirection:"row",alignItems:"center",minHeight:44,gap:8,
-              borderTopWidth:1,borderColor:"rgba(255,255,255,.2)",paddingTop:8}}>
-            <Ionicons name="person-circle-outline" color="#FFAD73" size={18} />
-            <Text style={{flex:1,color:t.entityHero.ink,fontSize:13}}>Your profile</Text>
-            <Text style={{color:"#FFAB74",fontWeight:"700",fontSize:13}}>Edit →</Text>
+        </View>
+        <View style={{maxWidth:"80%",gap:4}}>
+          <Text accessibilityRole="header" style={{color:"#FFFFFF",fontFamily:"HoopCheckDisplay",fontSize:35,lineHeight:39,letterSpacing:-.7}}>THE GAME IS</Text>
+          <Text style={{color:"#FF9458",fontFamily:"HoopCheckDisplay",fontSize:35,lineHeight:39,letterSpacing:-.7}}>GLOBAL.</Text>
+          <Text numberOfLines={2} style={{color:"#F3E9E2",fontSize:13,lineHeight:19}}>{account.user.displayName?`Welcome back, ${account.user.displayName}`:"Welcome to HoopCheck"}</Text>
+        </View>
+        <View style={{flexDirection:"row",alignItems:"center",gap:9,flexWrap:"wrap"}}>
+          <Pressable accessibilityRole="link" accessibilityLabel="Explore basketball on HoopCheck" onPress={()=>router.push("/search")} style={({pressed})=>({minHeight:44,paddingHorizontal:13,backgroundColor:"#FF793B",borderRadius:9,flexDirection:"row",alignItems:"center",gap:7,opacity:pressed?.8:1})}>
+            <Text style={{color:"#131313",fontSize:13,fontWeight:"800"}}>Explore the game</Text><Ionicons name="arrow-forward" size={17} color="#131313"/>
+          </Pressable>
+          <Pressable accessibilityRole="link" accessibilityLabel="Edit your profile" onPress={()=>router.push("/account/edit")} style={{minHeight:44,paddingHorizontal:9,flexDirection:"row",alignItems:"center",gap:5}}>
+            <Ionicons name="person-circle-outline" color="#FFAD73" size={20}/><Text style={{color:"#FFFFFF",fontSize:12,fontWeight:"700"}}>Your profile</Text>
           </Pressable>
         </View>
+      </View>
+      <View style={{height:4,backgroundColor:"#FF7134"}}/>
     </View>
     <MyCourtActions key={`${uid}:${role}`} userId={uid!} role={role!} feedEnabled={feedAccess} />
     <ArenaHeading title="My Teams" cta="Find teams" onPress={()=>router.push("/teams")}/>
