@@ -29,12 +29,12 @@ test("HoopChat starts with inbox and requires explicit, mode-scoped thread selec
 test("Home sections have bounded waits and preserve caller identity checks", () => {
   const home = read("../components/HomeCourtside.tsx");
   assert.match(home, /withHoopChatDeadline\(\(\) => supabase\.auth\.getSession\(\), 5000\)/);
-  assert.match(home, /Promise\.allSettled/);
+  assert.match(home, /async function loadSection/); assert.match(home, /loadSection\("teams"/); assert.match(home, /loadSection\("games"/); assert.match(home, /loadSection\("posts"/);
   assert.match(home, /withHoopChatDeadline\(\(\) => readBasketballSide/);
   assert.match(home, /withHoopChatDeadline\(\(\) => readFeedPage/);
   assert.match(home, /after\.data\.session\?\.user\.id !== uid/);
   assert.match(home, /snapshot\?\.scope===scope/);
-  assert.match(home, /current\?\.scope === scope \? Object\.fromEntries/);
+  assert.match(home, /current\?\.scope === scope \? current : empty/); assert.match(home, /after\.data\.session\.access_token !== token/); assert.match(home, /if \(controller\.signal\.aborted\) throw Error/);
 });
 test("Logo loading uses a named crest fallback without a spinner", () => {
   const art = read("../components/EntityArtwork.tsx");
