@@ -252,8 +252,13 @@ export async function GET(request: NextRequest) {
         const opens = tipoff - GAME_CHAT_OPEN_EARLY_MINUTES * 60 * 1000;
         const closes = game.ends_at ? Date.parse(game.ends_at) + 60 * 60 * 1000 : tipoff + 4 * 60 * 60 * 1000;
         if (!Number.isFinite(tipoff) || now < opens || now >= closes) continue;
-        const { data: preferences } = await db.from("user_preferences").select("notifications_enabled")
+        const { data: preferences, error: preferenceError } = await db.from("user_preferences").select("notifications_enabled")
           .eq("user_id", reminder.user_id).maybeSingle();
+        // A failed preference lookup is not consent. Leave the reminder pending
+        // so the next authorized sync can retry without notifying this account.
+        if (preferenceError || (preferences && typeof preferences.notifications_enabled !== "boolean")) {
+          continue;
+        }
         if (preferences?.notifications_enabled !== false) {
           const { error: notificationError } = await db.from("notifications").insert({
             user_id: reminder.user_id, target_type: "game", target_id: game.id,
