@@ -7,7 +7,10 @@ import { useCachedRead, useNetwork } from "../../src/native/network";
 import { OfflineBanner } from "../../components/OfflineBanner";
 import { Skeleton } from "../../components/Motion";
 import { useEntryTheme, type EntryTheme } from "../../src/theme";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useNativeAccount } from "../../src/native/useNativeAccount";
+import { useActiveScreen } from "../../src/native/useActiveScreen";
+import { readWithDeadline } from "../../src/native/readDeadline";
 import { Pressable, ScrollView, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -30,29 +33,59 @@ export default function TeamDetailScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
 
-  const [reviews, setReviews] = useState<ReviewSummary[]>([]);
-  const [reviewsLoading, setReviewsLoading] = useState(true);
+  const { account } = useNativeAccount();
+  const focused = useActiveScreen();
+  const owner = account?.user.id;
+  const [authRevision, setAuthRevision] = useState(0);
+  const authGeneration = useRef(0);
+  const reviewScope = JSON.stringify([owner, account?.tier, account?.user.accountType, id, revision, refreshId, authRevision]);
+  const [receipt, setReceipt] = useState<{scope:string;rows:ReviewSummary[];failed:boolean}|null>(null);
+  const currentReceipt = !offline && focused && owner && receipt?.scope === reviewScope ? receipt : null;
+  const reviews = currentReceipt?.rows ?? [];
+  const reviewsLoading = Boolean(owner && focused && !offline && !currentReceipt);
+  const reviewsError = currentReceipt?.failed === true;
+
+  useEffect(() => {
+    const {data} = supabase.auth.onAuthStateChange(() => {
+      authGeneration.current++;
+      setReceipt(null);
+      setAuthRevision(value => value + 1);
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
 
   useEffect(() => {
     let alive = true;
+    const generation = authGeneration.current;
+    const controller = new AbortController();
+    setReceipt(null);
+    if (!id || !owner || offline || !focused) return;
+    const current = () => alive && generation === authGeneration.current && !controller.signal.aborted;
+    const deadline = setTimeout(() => {
+      if(current())setReceipt({scope:reviewScope,rows:[],failed:true});
+      controller.abort();
+    },15000);
     async function loadReviews() {
-      setReviewsLoading(true);
-      if (!id || offline) { setReviews([]); setReviewsLoading(false); return; }
-      // RLS is the source of truth for who may read approved reviews.
-      const { data, error: queryError } = await supabase
-        .from("reviews")
-        .select("id,overall_rating,title,body,created_at,player_season,is_anonymous")
-        .eq("team_id", id)
-        .eq("status", "approved")
-        .order("created_at", { ascending: false })
-        .limit(3);
-      if (!alive) return;
-      setReviews(!queryError && data ? data as ReviewSummary[] : []);
-      setReviewsLoading(false);
+      try {
+        const {data:session,error:sessionError}=await readWithDeadline(()=>supabase.auth.getSession());
+        if(sessionError||session.session?.user.id!==owner||!current())throw Error("Account changed");
+        const token=session.session.access_token;
+        // RLS remains the source of truth; never cache protected review text.
+        const {data,error:queryError}=await supabase.from("reviews")
+          .select("id,overall_rating,title,body,created_at,player_season,is_anonymous")
+          .eq("team_id",id).eq("status","approved")
+          .order("created_at",{ascending:false}).limit(3)
+          .setHeader("Authorization","Bearer "+token).abortSignal(controller.signal);
+        const after=await readWithDeadline(()=>supabase.auth.getSession());
+        if(queryError||after.error||after.data.session?.user.id!==owner||after.data.session.access_token!==token||!current())throw Error("Review access unavailable");
+        setReceipt({scope:reviewScope,rows:(data??[]) as ReviewSummary[],failed:false});
+      }catch{
+        if(current())setReceipt({scope:reviewScope,rows:[],failed:true});
+      }finally{clearTimeout(deadline);}
     }
     void loadReviews();
-    return () => { alive = false; };
-  }, [id, revision, refreshId, offline, read]);
+    return () => { alive=false;controller.abort();clearTimeout(deadline); };
+  },[id,owner,offline,focused,reviewScope]);
 
   useEffect(() => {
     let alive = true;
@@ -92,7 +125,7 @@ export default function TeamDetailScreen() {
             <View style={styles.reviewsSection}>
               <Text style={styles.reviewsTitle}>Latest reviews</Text>
               <Text style={styles.reviewsSubtitle}>{offline ? "Reconnect to revalidate review access. Reviews are not saved offline." : "Approved reviews only · access follows your HoopCheck account permissions"}</Text>
-              {reviewsLoading ? <Skeleton review /> : reviews.length ? reviews.map(review => (
+              {reviewsLoading ? <Skeleton review /> : reviewsError ? <Text accessibilityRole="alert" style={styles.reviewsEmpty}>Review access could not be confirmed. Pull to refresh.</Text> : reviews.length ? reviews.map(review => (
                 <GlassCard key={review.id} style={styles.reviewCard}>
                   <View style={styles.reviewTopRow}>
                     <Text style={styles.reviewRating}>{review.overall_rating == null ? "Rating not listed" : `${review.overall_rating}/5 overall`}</Text>
