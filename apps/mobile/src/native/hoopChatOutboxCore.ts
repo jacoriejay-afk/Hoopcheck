@@ -1,6 +1,20 @@
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {sendConversationMessage} from "./hoopChatSend.ts";
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+// Auth and native receipt transport may ignore cancellation. Never acknowledge
+// a late result or discard the persisted retry identifier after cancellation.
+function awaitRecovery<T>(task:()=>PromiseLike<T>,signal:AbortSignal):Promise<T>{
+ return new Promise((resolve,reject)=>{
+  const failure=()=>Error("Delivery verification unavailable.");
+  if(signal.aborted){reject(failure());return;}
+  const abort=()=>reject(failure());
+  signal.addEventListener("abort",abort,{once:true});
+  Promise.resolve().then(()=>{if(signal.aborted)throw failure();return task();}).then(resolve,reject).finally(()=>signal.removeEventListener("abort",abort));
+ });
+}
+function validateBearer(bearer:string,signal:AbortSignal){
+ if(signal.aborted||typeof bearer!=="string"||bearer.length>16391||!/^Bearer \S+$/.test(bearer))throw Error("Delivery verification unavailable.");
+}
 type Storage={get:(key:string)=>Promise<string|null>;set:(key:string,value:string)=>Promise<void>;remove:(key:string)=>Promise<void>};
 type Lock=<T>(key:string,run:()=>Promise<T>)=>Promise<T>;
 export function chatOutboxKey(owner:string,thread:string){
@@ -9,8 +23,8 @@ export function chatOutboxKey(owner:string,thread:string){
 }
 export function createChatOutbox(storage:Storage,lock:Lock,createId:()=>string){
  async function recover(client:SupabaseClient,owner:string,thread:string,id:string,bearer:string,signal:AbortSignal,structured:boolean){
-  if(!uuid.test(id)||signal.aborted||!/^Bearer [^\s]+$/.test(bearer))throw Error("Delivery verification unavailable.");
-  const {data,error}=await client.from("player_contact_messages").select(structured?"id,request_id,sender_id,body,reply_to_id":"id,request_id,sender_id,body").eq("id",id).eq("request_id",thread).eq("sender_id",owner).setHeader("Authorization",bearer).abortSignal(signal).maybeSingle();
+  validateBearer(bearer,signal);if(!uuid.test(id))throw Error("Delivery verification unavailable.");
+  const {data,error}=await awaitRecovery(()=>client.from("player_contact_messages").select(structured?"id,request_id,sender_id,body,reply_to_id":"id,request_id,sender_id,body").eq("id",id).eq("request_id",thread).eq("sender_id",owner).setHeader("Authorization",bearer).abortSignal(signal).maybeSingle(),signal);
   if(error||signal.aborted)throw Error("Delivery verification unavailable.");
   if(data===null)return null;
   const record=data as unknown as Record<string,unknown>;
@@ -20,13 +34,15 @@ export function createChatOutbox(storage:Storage,lock:Lock,createId:()=>string){
   return row;
  }
  async function check(client:SupabaseClient,owner:string,bearer:string,signal:AbortSignal){
-  const session=await client.auth.getSession();
+  validateBearer(bearer,signal);
+  const session=await awaitRecovery(()=>client.auth.getSession(),signal);
   if(signal.aborted||session.error||session.data.session?.user.id!==owner||"Bearer "+session.data.session.access_token!==bearer)throw Error("Account changed.");
  }
  async function send(client:SupabaseClient,owner:string,thread:string,body:string,reply:string|undefined,bearer:string,signal:AbortSignal,structured:boolean){
   const key=chatOutboxKey(owner,thread),text=body.trim();
   if(!text||text.length>2000)throw Error("Write a message of up to 2000 characters. Your draft is retained.");
-  if(!text||reply!==undefined&&(!structured||!uuid.test(reply)))throw Error("Invalid message.");
+  if(reply!==undefined&&(!structured||!uuid.test(reply)))throw Error("Invalid message.");
+  validateBearer(bearer,signal);
   return lock(key,async()=>{
    await check(client,owner,bearer,signal);
    let id=await storage.get(key);
@@ -38,7 +54,7 @@ export function createChatOutbox(storage:Storage,lock:Lock,createId:()=>string){
      return row.body===text&&(!structured||(row.reply_to_id??undefined)===reply)?"sent" as const:"previous_delivered" as const;
     }
    }else{
-    id=createId();if(!uuid.test(id))throw Error("Invalid message identifier.");
+    id=createId();if(!uuid.test(id)||id.toLowerCase()===reply?.toLowerCase())throw Error("Invalid message identifier.");
     await storage.set(key,id);
    }
    // Persist only the id, never the message or reply content. Retrying a
@@ -54,6 +70,7 @@ export function createChatOutbox(storage:Storage,lock:Lock,createId:()=>string){
  }
  async function status(client:SupabaseClient,owner:string,thread:string,bearer:string,signal:AbortSignal,structured:boolean){
   const key=chatOutboxKey(owner,thread);
+  validateBearer(bearer,signal);
   return lock(key,async()=>{
    await check(client,owner,bearer,signal);
    const id=await storage.get(key);if(!id)return "none" as const;
