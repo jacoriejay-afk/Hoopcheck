@@ -41,17 +41,23 @@ export async function GET(request: Request) {
     const catalog = await muxPilotCatalog(process.env, account.user.id);
     if (!catalog.configured || !catalog.assets.length) return reply({ configured: catalog.configured, posts: [] });
     const ids = catalog.assets.map(asset => asset.postId);
+    async function readVisiblePosts() {
     const [posts, blocks, archives] = await Promise.all([
       scoped.from("feed_posts").select("id,author_id,body,created_at,expires_at,post_kind,status,shared_post_id,club_id,womens_club_id,league_id,womens_league_id,profiles:profiles!feed_posts_author_id_fkey(display_name,username,account_type,avatar_url,avatar_moderation_status)")
         .eq("status", "approved").is("shared_post_id", null).in("id", ids).is("expires_at", null).or("post_kind.is.null,post_kind.neq.story"),
       scoped.from("user_blocks").select("blocked_id").eq("blocker_id", account.user.id).limit(501),
       scoped.from("feed_post_archives").select("post_id").eq("user_id", account.user.id).in("post_id", ids),
     ]);
-    if (posts.error || blocks.error || archives.error || !Array.isArray(posts.data) || posts.data.length > ids.length || !Array.isArray(blocks.data) || blocks.data.length > 500 || !Array.isArray(archives.data) || archives.data.length > ids.length || blocks.data.some(row => !row || !validId(row.blocked_id)) || archives.data.some(row => !row || !validId(row.post_id))) return reply({ error: "Reel access could not be verified." }, 503);
+    if (posts.error || blocks.error || archives.error || !Array.isArray(posts.data) || posts.data.length > ids.length || !Array.isArray(blocks.data) || blocks.data.length > 500 || !Array.isArray(archives.data) || archives.data.length > ids.length || blocks.data.some(row => !row || !validId(row.blocked_id)) || archives.data.some(row => !row || !validId(row.post_id))) throw Error("Reel visibility unavailable");
     const blocked = new Set((blocks.data || []).map(row => row.blocked_id));
     const archived = new Set((archives.data || []).map(row => row.post_id));
+    const sourceIds = new Set(ids);
+    if (posts.data.some(post => !post || !validId(post.id) || !validId(post.author_id) || !sourceIds.has(post.id)) ||
+        new Set(posts.data.map(post=>post.id)).size!==posts.data.length) throw Error("Invalid reel visibility response");
+    return posts.data.filter(post => post.status === "approved" && post.shared_post_id === null && post.expires_at === null && post.post_kind !== "story" && !blocked.has(post.author_id) && !archived.has(post.id));
+    }
     const sources = new Map(catalog.assets.map(source => [source.postId, source]));
-    const allowed = posts.data.filter(post => post && validId(post.id) && validId(post.author_id) && sources.has(post.id) && post.status === "approved" && post.shared_post_id === null && post.expires_at === null && post.post_kind !== "story" && !blocked.has(post.author_id) && !archived.has(post.id));
+    const allowed = await readVisiblePosts();
     const teamIds = [...new Set(allowed.map(post => post.club_id).filter(Boolean))];
     const womenIds = [...new Set(allowed.map(post => post.womens_club_id).filter(Boolean))];
     const [teams, women] = await Promise.all([
@@ -60,21 +66,29 @@ export async function GET(request: Request) {
     ]);
     const teamNames = new Map((teams.error ? [] : teams.data || []).map(row => [row.id, row.name]));
     const womenNames = new Map((women.error ? [] : women.data || []).map(row => [row.id, row.name]));
-    const result = allowed.map(post => {
-      const teamId = post.club_id || post.womens_club_id;
-      const name = post.club_id ? teamNames.get(post.club_id) : womenNames.get(post.womens_club_id);
-      return {
-        ...post, image_url: null, image_urls: null, video_url: null, poll_options: null,
-        profiles: Array.isArray(post.profiles) ? post.profiles[0] || null : post.profiles,
-        reel_source: sources.get(post.id),
-        reel_team: teamId && typeof name === "string" && name.trim() ? { id: teamId, name, women: !post.club_id } : null,
-      };
-    });
     if (!await sessionAllowed()) return reply({ error: "Account access could not be verified." }, 403);
     const refreshed = await bootstrap(request);
     if (!refreshed.ok) return reply({ error: "Account access could not be verified." }, refreshed.status);
     const current = await refreshed.json();
     if (current?.user?.id !== account.user.id || current?.entitlements?.canReadHoopFeed !== true) return reply({ error: "Membership required." }, 403);
+    // Re-read visibility after asynchronous enrichment and entitlement checks.
+    // New blocks, archives, moderation removals and lost RLS access must not
+    // inherit a previously prepared signed playback source.
+    const initial = new Map(allowed.map(post=>[post.id,post.author_id]));
+    const latest = (await readVisiblePosts()).filter(post=>initial.get(post.id)===post.author_id);
+    const result = latest.map(post => {
+      const teamId = post.club_id || post.womens_club_id;
+      const name = post.club_id ? teamNames.get(post.club_id) : womenNames.get(post.womens_club_id);
+      return {
+        id:post.id,author_id:post.author_id,body:post.body,created_at:post.created_at,
+        expires_at:post.expires_at,post_kind:post.post_kind,status:post.status,shared_post_id:post.shared_post_id,
+        club_id:post.club_id,womens_club_id:post.womens_club_id,league_id:post.league_id,womens_league_id:post.womens_league_id,
+        image_url: null, image_urls: null, video_url: null, poll_options: null,
+        profiles: Array.isArray(post.profiles) ? post.profiles[0] || null : post.profiles,
+        reel_source: sources.get(post.id),
+        reel_team: teamId && typeof name === "string" && name.trim() ? { id: teamId, name, women: !post.club_id } : null,
+      };
+    });
     return reply({ configured: true, posts: result });
   } catch { return reply({ error: "Reel access could not be verified." }, 503); }
 }

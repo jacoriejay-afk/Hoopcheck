@@ -76,3 +76,7 @@ See [the eight-workstream implementation readiness and handoff](build20-implemen
 ## HoopReels staff moderation hardening
 
 - Moderation now checks the exact verified bearer, confirmed non-anonymous identity, authenticated non-OAuth claims, existing MFA policy, active session, normal moderation status and current staff role. Recheck before the existing atomic hide RPC; the privileged client is created only after those checks. Limit actual request bytes even without a length header, require exact true RPC confirmation. Expanded mocked tests. This does not enable publication, change any SQL, or prove provider/device acceptance; a staff-role change concurrent with the final service RPC still requires actual-schema authorization review.
+
+## HoopReels publication visibility repair
+
+- Recheck caller-scoped approved post visibility, block and archive state after enrichment and fresh entitlement checks before returning signed playback. Deny malformed/duplicate rows, omit unexpectedly returned fields, and do not deliver a newly changed author from a previous source. Regression covers late blocks, archives, moderation removal, author change and malformed response. No new media creation, provider provisioning, actual signed playback or release activation is claimed.
