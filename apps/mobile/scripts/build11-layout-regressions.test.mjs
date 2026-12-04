@@ -59,10 +59,14 @@ test("Build 11 keeps nav tabs accessible and preserves one floating island with 
   assert.match(nav,/left: index \* activeWidth \+ activeWidth \* \.30, top: 0, height: 2/);
   assert.match(nav,/width: activeWidth \* \.40, borderRadius: 2/);
   assert.match(nav,/pointerEvents="none"/);
-  assert.match(nav,/basketball-outline/);
-  assert.match(nav,/person-circle-outline/);
+  assert.match(nav,/icon: "feed"/);
+  assert.match(nav,/icon: "account"/);
   assert.match(nav,/accessibilityRole="tablist"/);
-  assert.match(nav,/backgroundColor:selected\? "#FF5A1F":"transparent"/);
+  assert.match(nav,/backgroundColor:selected\?theme\.accentSurface:"transparent"/);
+  assert.match(nav,/<ArenaIcon name=\{tab\.icon\} size=\{24\} active=\{selected\}/);
+  const glyphs=read("../components/ArenaIcon.tsx");
+  assert.match(glyphs,/viewBox="0 0 24 24"/);
+  for (const name of ["home","feed","search","alerts","account"]) assert.ok(glyphs.includes(name+":"),name+" vector glyph");
   assert.match(nav,/accessibilityState=\{\{ selected \}\}/);
   assert.doesNotMatch(nav,/backgroundColor: theme\.dark \? "rgba\(255,112,39,\.22\)"/);
 });
