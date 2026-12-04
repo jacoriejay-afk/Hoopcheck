@@ -5,6 +5,28 @@ import {runConfiguredVerificationWorkerOnce} from "../lib/native2/verification-v
 const unavailable=()=>Error("Verification worker configuration unavailable");
 const pinned=/^[a-z0-9][a-z0-9./:_-]*@sha256:[a-f0-9]{64}$/;
 const projectPattern=/^[a-z0-9]{20}$/;
+const MAX_VIDEO_BYTES=50*1024*1024;
+
+// Bound the actual decoded response stream before the SDK buffers a Blob.
+// Content-Length is only an early rejection hint, never proof of size.
+export async function boundedStorageResponse(response,maxBytes=MAX_VIDEO_BYTES){
+ if(!Number.isSafeInteger(maxBytes)||maxBytes<1||maxBytes>MAX_VIDEO_BYTES)throw unavailable();
+ const declared=response.headers.get("content-length");
+ if(declared!==null&&(!/^[0-9]+$/.test(declared)||!Number.isSafeInteger(Number(declared))||Number(declared)>maxBytes)){
+  await response.body?.cancel().catch(()=>{});
+  throw unavailable();
+ }
+ if(!response.body)return response;
+ let count=0;
+ const body=response.body.pipeThrough(new TransformStream({
+  transform(chunk,controller){
+   if(!(chunk instanceof Uint8Array)||chunk.byteLength>maxBytes-count)throw unavailable();
+   count+=chunk.byteLength;
+   controller.enqueue(chunk);
+  },
+ }));
+ return new Response(body,{status:response.status,statusText:response.statusText,headers:response.headers});
+}
 
 // Explicit operator invocation only. Do not run on web startup, CI or a cron
 // until the pinned images, screening policy and host have been accepted.
@@ -52,7 +74,14 @@ export async function runVerificationWorkerCommand({
     const timeout=AbortSignal.timeout(30000);
     const callerSignal=init?.signal??(input instanceof Request?input.signal:undefined);
     const signal=callerSignal?AbortSignal.any([callerSignal,timeout]):timeout;
-    return fetch(input,{...init,redirect:"error",signal});
+    const response=await fetch(input,{...init,redirect:"error",signal});
+    const method=(init?.method??(input instanceof Request?input.method:"GET")).toUpperCase();
+    // Successful object downloads must never exceed the media ceiling,
+    // regardless of chunking, absent length or incorrect metadata.
+    if(method==="GET"&&requestUrl.pathname.startsWith("/storage/v1/object/")){
+     return boundedStorageResponse(response);
+    }
+    return response;
    },
   },
  });

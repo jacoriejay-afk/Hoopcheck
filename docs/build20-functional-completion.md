@@ -92,3 +92,7 @@ See [the eight-workstream implementation readiness and handoff](build20-implemen
 ## Directory integrity audit repair
 
 - Quality derivation now reports membership edges referencing entities absent from the supplied snapshot, duplicate membership tuples, invalid basketball classifications and membership edges with invalid sides. Invalid classifications cannot contribute to current roster coverage or current season links. Strict offline audit blocks on these anomalies; an absent active-snapshot reference is not proof of an orphaned database row. Synthetic regression added to existing CI. No changes to live records or claims of global data cleanup. Actual complete snapshot and reviewed corrections remain required.
+
+## Verification worker storage transport ceiling
+
+- Worker project-bound transport now rejects over-limit or malformed Content-Length on object GET responses and caps actual streamed decoded bytes at 50 MiB before the SDK can buffer media. The existing reservation declared-size, digest, validator, scanner and immutable finalization checks remain unchanged. Tests cover absent/underreported length, chunk overflow, exact bound and real worker transport dispatch. Approved scanner and validator images, actual storage behavior and processing acceptance are still required; no worker execution against hosted resources.

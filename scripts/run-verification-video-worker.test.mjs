@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {runVerificationWorkerCommand} from "./run-verification-video-worker.mjs";
+import {runVerificationWorkerCommand,boundedStorageResponse} from "./run-verification-video-worker.mjs";
 const ref="abcdefghijklmnopqrst",url="https://"+ref+".supabase.co";
 const jwt=claims=>"e30."+Buffer.from(JSON.stringify(claims)).toString("base64url")+".fixture";
 const validationImage="local/validator@sha256:"+"a".repeat(64),safetyImage="local/safety@sha256:"+"b".repeat(64);
@@ -47,4 +47,28 @@ test("worker transport stays on the approved project, rejects redirects and pres
    return {state:"idle"};
   },
  });
+});
+
+test("worker bounds actual download bytes even with absent or misleading content length",async()=>{
+ const chunks=parts=>new ReadableStream({start(controller){for(const part of parts)controller.enqueue(new Uint8Array(part));controller.close();}});
+ const valid=await boundedStorageResponse(new Response(chunks([[1,2],[3,4]]),{headers:{"content-type":"video/mp4"}}),4);
+ assert.deepEqual([...new Uint8Array(await valid.arrayBuffer())],[1,2,3,4]);
+ assert.equal(valid.headers.get("content-type"),"video/mp4");
+ for(const length of [null,"1","4"]){
+  const headers=length===null?{}:{"content-length":length};
+  const result=await boundedStorageResponse(new Response(chunks([[1,2],[3,4,5]]),{headers}),4);
+  await assert.rejects(result.blob(),/unavailable/);
+ }
+ for(const length of ["5","invalid","9007199254740993"])await assert.rejects(boundedStorageResponse(new Response("x",{headers:{"content-length":length}}),4),/unavailable/);
+ assert.equal((await boundedStorageResponse(new Response(null,{status:204}),4)).status,204);
+});
+test("actual worker fetch rejects oversized storage response before SDK buffering",async t=>{
+ const transport=t.mock.method(globalThis,"fetch",async()=>new Response("small",{headers:{"content-length":String(50*1024*1024+1)}}));
+ await runVerificationWorkerCommand({env,inspect:(_cmd,args)=>imageInfo(args.at(-1)),createAdmin:async(_u,_k,options)=>options.global,worker:async({admin})=>{
+  await assert.rejects(admin.fetch(url+"/storage/v1/object/authenticated/native2-verification-staging/fixture"),/unavailable/);
+  const nonDownload=await admin.fetch(url+"/rest/v1/rpc/fixture",{method:"POST"});
+  assert.equal(await nonDownload.text(),"small");
+  assert.equal(transport.mock.callCount(),2);
+  return {state:"idle"};
+ }});
 });
