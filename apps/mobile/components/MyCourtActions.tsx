@@ -103,7 +103,7 @@ export function MyCourtActions({ userId, role, feedEnabled }: {
     </View>
     {editing ? <Reveal><View style={{ gap: 8, paddingTop: 4 }}>
       <Text style={{ color: theme.muted, fontSize: 12 }}>
-        Pick up to four shortcuts. Only this device is customized; features still follow your membership.
+        Pick up to four shortcuts, then arrange them in your preferred order. Saved on this device; membership rules still apply.
       </Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 7 }}>
         {choices.map(action => {
@@ -123,6 +123,11 @@ export function MyCourtActions({ userId, role, feedEnabled }: {
           </Pressable>;
         })}
       </View>
+      <Text accessibilityRole="header" style={{...theme.type.caption,color:theme.foreground,fontWeight:"700"}}>Shortcut order</Text>
+      {cards.map((action,index)=><View key={action.id} style={{flexDirection:"row",alignItems:"center",gap:8}}>
+        <Text style={{flex:1,color:theme.foreground,fontSize:14}}>{index+1}. {action.label}</Text>
+        {([-1,1] as const).map(direction=><Pressable key={direction} accessibilityRole="button" accessibilityLabel={`Move ${action.label} ${direction===-1?"earlier":"later"}`} disabled={index+direction<0||index+direction>=cards.length} onPress={()=>{const next=[...selected];const target=index+direction;if(target<0||target>=next.length)return;[next[index],next[target]]=[next[target],next[index]];update(normalizeCourtActions(next,role,features));}} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center",opacity:(index+direction<0||index+direction>=cards.length) ? .3 : 1}}><Ionicons name={direction===-1?"chevron-up":"chevron-down"} size={20} color={theme.accent}/></Pressable>)}
+      </View>)}
       <Pressable accessibilityRole="button" accessibilityLabel="Reset My Court shortcuts"
         onPress={() => update(defaultCourtActions(role, features))}
         style={{ minHeight: 44, alignSelf: "flex-start", justifyContent: "center", paddingHorizontal: 8 }}>
