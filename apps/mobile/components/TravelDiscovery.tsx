@@ -43,7 +43,7 @@ export function TravelDiscovery({countryCode}:{countryCode:string}){
   const {women,league}=travelDirectorySelection(kind);
   try{
    const query=league?leagueDirectoryQuery(supabase,"",start,selected,women):teamDirectoryQuery(supabase,women,"",start,{country:selected,league:""});
-   const result=await readWithDeadline(()=>query.abortSignal(current.controller.signal),15000);
+   const result=await readWithDeadline(async()=>await query.abortSignal(current.controller.signal),15000);
    if(request.current!==current)return;
    if(result.error||!Array.isArray(result.data)||current.controller.signal.aborted)throw Error("Directory unavailable");
    const verified:Row[]=result.data.flatMap(row=>typeof row.id==="string"&&typeof row.name==="string"&&row.country===selected?[{id:row.id,name:row.name,country:row.country}]:[]);
