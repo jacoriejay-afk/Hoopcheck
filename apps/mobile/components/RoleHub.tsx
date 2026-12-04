@@ -54,7 +54,7 @@ export function RoleHub() {
     </View>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:7}}>
       {workspace.links.map(item=><Pressable key={item.href} accessibilityRole="link"
-        accessibilityLabel={item.label} onPress={()=>router.push(item.href)}
+        accessibilityLabel={item.label} onPress={()=>item.href==="/messages"?router.push({pathname:"/notifications",params:{tab:"chat"}}):router.push(item.href)}
         style={({pressed})=>({minHeight:49,paddingHorizontal:13,paddingVertical:9,borderRadius:9,
           borderWidth:1,borderColor:theme.dark?"rgba(255,133,65,.40)":theme.border,
           backgroundColor:theme.surface,flexDirection:"row",alignItems:"center",
