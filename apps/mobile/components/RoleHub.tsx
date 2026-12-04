@@ -46,18 +46,18 @@ export function RoleHub() {
   const { account } = useNativeAccount();
   const workspace = account ? map[account.user.accountType] : null;
   if (!workspace) return null; // Never infer a role from unverified auth metadata.
-  return <View style={{gap:8,marginVertical:10}}>
+  return <View style={{gap:10,marginVertical:10,borderTopWidth:1,borderColor:theme.border,paddingTop:12}}>
     <View style={{flexDirection:"row",alignItems:"center",gap:7}}>
       <View style={{width:3,height:20,borderRadius:2,backgroundColor:"#FF7B36"}}/>
       <Text accessibilityRole="header" style={{color:theme.foreground,
-        fontFamily:"HoopCheckDisplay",fontSize:19,lineHeight:23}}>{workspace.heading}</Text>
+        fontFamily:"HoopCheckDisplay",fontSize:23,lineHeight:27}}>{workspace.heading}</Text>
     </View>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:7}}>
       {workspace.links.map(item=><Pressable key={item.href} accessibilityRole="link"
         accessibilityLabel={item.label} onPress={()=>router.push(item.href)}
-        style={({pressed})=>({minHeight:44,paddingHorizontal:12,paddingVertical:8,borderRadius:13,
+        style={({pressed})=>({minHeight:49,paddingHorizontal:13,paddingVertical:9,borderRadius:9,
           borderWidth:1,borderColor:theme.dark?"rgba(255,133,65,.40)":theme.border,
-          backgroundColor:theme.elevatedSurface,flexDirection:"row",alignItems:"center",
+          backgroundColor:theme.surface,flexDirection:"row",alignItems:"center",
           gap:6,opacity:pressed?.72:1})}>
         <Ionicons name={item.icon} size={17} color={theme.accent}/>
         <Text style={{color:theme.foreground,fontFamily:theme.type.ui.fontFamily,
