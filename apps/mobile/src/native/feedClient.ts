@@ -150,6 +150,31 @@ export function appendPostLocation(form: FormData, location: string) {
   if(value.length>100)throw new Error("Enter a location of up to 100 characters.");
   if(value)form.append("post_location",value);
 }
+/** Bound both the network request and response parsing. A lost acknowledgement
+ * is uncertain, never proof of failure or permission to retry with a new ID. */
+export async function withFeedMutationDeadline<T>(work: (signal: AbortSignal) => Promise<T>, timeoutMs = 15000): Promise<T> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const deadline = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        reject(new Error("HoopFeed action could not be confirmed. Refresh before retrying; your draft is kept."));
+        controller.abort();
+      }, timeoutMs);
+    });
+    return await Promise.race([Promise.resolve().then(() => work(controller.signal)), deadline]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+    controller.abort();
+  }
+}
+async function moderatedFeedResponse(target: string, token: string, form: FormData, request: typeof fetch) {
+  return withFeedMutationDeadline(async signal => {
+    const response = await request(target, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form, cache: "no-store", redirect: "error", signal });
+    const result = await response.json().catch(() => null);
+    return { response, result };
+  });
+}
 export async function moderateFeedText(origin: string, token: string, kind: "post" | "comment", text: string, postId?: string, request: typeof fetch = fetch, parentId?: string, location = "", publicationId?:string) {
   const target = apiUrl(origin, "/api/hoopfeed/moderate");
   const clean = text.trim();
@@ -160,8 +185,7 @@ export async function moderateFeedText(origin: string, token: string, kind: "pos
   if (kind === "post") { form.append("audience", "community"); form.append("post_kind", "discussion"); appendPostLocation(form,location); }
   else if(location.trim())throw new Error("Location is only available on posts.");
   else form.append("post_id", postId!);
-  const response = await request(target, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form, cache: "no-store", redirect: "error" });
-  const result = await response.json().catch(() => null);
+  const { response, result } = await moderatedFeedResponse(target, token, form, request);
   if (!response.ok || result?.allowed !== true) throw new Error(typeof result?.message === "string" ? result.message.slice(0, 300) : "This content could not be published. Your draft is unchanged.");
   requirePublicationAck(publicationId,result);
   const comment = result?.comment;
@@ -181,15 +205,9 @@ export async function publishFeedPoll(origin: string, token: string, question: s
   const options = validatedPollOptions(input);
   if (!token || !text || text.length > 2000) throw new Error("Add a poll question of up to 2,000 characters.");
   const form = new FormData(); form.append("kind", "post"); form.append("text", text); form.append("post_kind", "poll"); form.append("poll_options", JSON.stringify(options)); if(publicationId)form.append("publication_id",publicationId); form.append("audience", "community"); appendPostLocation(form,location);
-  const controller = new AbortController(); const deadline = setTimeout(() => controller.abort(), 15000);
-  try {
-    const response = await request(target, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form, cache: "no-store", redirect: "error", signal: controller.signal });
-    const result = await response.json().catch(() => null);
-    if (!response.ok || result?.allowed !== true) throw new Error(typeof result?.message === "string" ? result.message.slice(0, 300) : "Publication could not be confirmed. Refresh before retrying; your draft is kept.");
+  const { response, result } = await moderatedFeedResponse(target, token, form, request);
+  if (!response.ok || result?.allowed !== true) throw new Error(typeof result?.message === "string" ? result.message.slice(0, 300) : "Publication could not be confirmed. Refresh before retrying; your draft is kept.");
   requirePublicationAck(publicationId,result);
-    // The current post endpoint acknowledges publication with { allowed: true };
-    // unlike comments and reshares, ordinary posts do not return a post ID.
-  } finally { clearTimeout(deadline); }
 }
 export async function authorizedFeedMedia(origin: string, projectOrigin: string, token: string, postId: string, reference: string, signal?: AbortSignal, request: typeof fetch = fetch) {
   const target = apiUrl(origin, "/api/hoopfeed/media");
@@ -234,8 +252,7 @@ export async function feedAction(origin: string, token: string, kind: "vote" | "
   if (!token || !uuid.test(postId) || (kind === "vote" ? !Number.isInteger(value) || Number(value) < 0 || Number(value) > 5 : typeof value !== "boolean")) throw new Error("Invalid feed action");
   const form = new FormData(); form.append("kind", kind); form.append("post_id", postId);
   form.append(kind === "vote" ? "option_index" : "saved", String(value));
-  const response = await request(target, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form, cache: "no-store", redirect: "error" });
-  const result = await response.json().catch(() => null);
+  const { response, result } = await moderatedFeedResponse(target, token, form, request);
   if (!response.ok || result?.allowed !== true) throw new Error(typeof result?.message === "string" ? result.message.slice(0, 300) : "This action could not be confirmed.");
 }
 export async function readPollTotals(client: SupabaseClient, postId: string) {
