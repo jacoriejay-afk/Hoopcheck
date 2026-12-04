@@ -4,7 +4,7 @@ import {createMarketTransport,validMarketResponse} from "../lib/player-market-tr
 const id="00000000-0000-4000-8000-000000000001",other="00000000-0000-4000-8000-000000000002";
 const op={action:"jobs",position:"",offset:0};
 const job={id,team_name:"Fixture",country:"Spain",title:"Guard",position:"PG",description:"Fixture",deadline:"2027-01-01T00:00:00Z"};
-const response=data=>({ok:true,status:200,text:async()=>JSON.stringify({ok:true,data})});
+const response=data=>({ok:true,status:200,redirected:false,url:"https://hoopcheck.online/api/player-market",text:async()=>JSON.stringify({ok:true,data})});
 const session={userId:id,token:"fixture-token"};
 const base={enabled:true,ownerId:id,platform:"web",getSession:async()=>session,fetcher:async()=>response([job])};
 test("release gate and wrong account never send a request",async()=>{
@@ -41,4 +41,21 @@ test("unavailable, aborted, and malformed results do not look successful",async(
  assert.equal((await createMarketTransport(base)(op,controller.signal)).ok,false);
  assert.equal((await createMarketTransport({...base,fetcher:async()=>({ok:false,status:503})})(op)).ok,false);
  assert.equal((await createMarketTransport({...base,fetcher:async()=>response([{...job,private_note:"hidden"}])})(op)).ok,false);
+});
+
+test("transport refuses redirects, wrong origins, missing URLs and whitespace in bearer tokens",async()=>{
+ for(const bad of [{redirected:true},{url:"https://other.example/api/player-market"},{url:""},{url:"https://hoopcheck.online/api/player-market?other=1"}]){
+  assert.equal((await createMarketTransport({...base,fetcher:async()=>({...response([job]),...bad})})(op)).ok,false);
+ }
+ let sends=0;assert.equal((await createMarketTransport({...base,getSession:async()=>({...session,token:"bad token"}),fetcher:async()=>{sends++;return response([job]);}})(op)).ok,false);assert.equal(sends,0);
+});
+test("abort settles stalled session, transport and body reads even when dependency ignores signal",async()=>{
+ for(const stage of ["session","fetch","body"]){
+  const controller=new AbortController();let enter;const started=new Promise(resolve=>{enter=resolve;});const stall=()=>{enter();return new Promise(()=>{});};
+  const request=createMarketTransport({...base,getSession:stage==="session"?stall:base.getSession,fetcher:stage==="fetch"?stall:async()=>({...response([job]),text:stage==="body"?stall:response([job]).text})})(op,controller.signal);
+  await started;controller.abort();assert.equal((await request).ok,false);
+ }
+});
+test("declared oversized response is refused before reading body",async()=>{
+ let reads=0;const result=await createMarketTransport({...base,fetcher:async()=>({...response([job]),headers:new Headers({"content-length":"524289"}),text:async()=>{reads++;return "{}";}})})(op);assert.equal(result.ok,false);assert.equal(reads,0);
 });
