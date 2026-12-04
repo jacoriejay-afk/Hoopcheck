@@ -30,34 +30,87 @@ export default function VerificationPage() {
   const [loading,setLoading]=useState(true);
   const [submitting,setSubmitting]=useState(false);
 
-  useEffect(()=>{(async()=>{
-    const {data:{user}}=await supabase.auth.getUser();
-    if(!user){window.location.href="/login";return;}
-    const {data:profile}=await supabase.from("profiles").select("account_type,basketball_type,identity_verification_status,coach_verified,player_verified").eq("id",user.id).maybeSingle(); if(!["player","coach"].includes(profile?.account_type || "")){window.location.href="/account";return;} setAccountType(profile?.account_type as "player"|"coach"); if(profile?.account_type==="coach"){const {data:sub}=await getEffectiveMembership(user.id);setCoachMembershipEligible(getHoopCheckEntitlements({accountType:profile.account_type,subscription:sub}).canStartCoachIdentityVerification);} setBasketballType(profile?.basketball_type||"mens"); setIdentityStatus(profile?.identity_verification_status || "not_started");
-    const {data:{session}}=await supabase.auth.getSession();
-    if(session?.access_token){
-      const identityRes=await fetch("/api/verification/identity",{headers:{Authorization:"Bearer "+session.access_token}});
-      const identityBody=await identityRes.json().catch(()=>({}));
-      if(identityRes.ok && identityBody.status){setIdentityStatus(identityBody.status);}
+  const [loadError,setLoadError]=useState("");
+
+  useEffect(()=>{
+    let active=true;
+    const controller=new AbortController();
+    async function load(){
+      try{
+        const {data:{user},error:userError}=await supabase.auth.getUser();
+        if(!active)return;
+        if(userError)throw Error("Unable to confirm your account.");
+        if(!user){window.location.href="/login";return;}
+        const {data:profile,error:profileError}=await supabase.from("profiles").select("account_type,basketball_type,identity_verification_status,coach_verified,player_verified").eq("id",user.id).maybeSingle();
+        if(!active)return;
+        if(profileError||!profile)throw Error("Unable to load your verification profile.");
+        if(!["player","coach"].includes(profile.account_type || "")){window.location.href="/account";return;}
+        const {data:{session},error:sessionError}=await supabase.auth.getSession();
+        if(!active)return;
+        if(sessionError||session?.user.id!==user.id||!session.access_token)throw Error("Unable to confirm your session.");
+        const token=session.access_token;
+        let nextIdentity=profile.identity_verification_status || "not_started";
+        let identityWarning="";
+        try{
+          const identityRes=await fetch("/api/verification/identity",{headers:{Authorization:"Bearer "+token},cache:"no-store",signal:controller.signal});
+          const identityBody=await identityRes.json().catch(()=>({}));
+          if(identityRes.ok&&["not_started","requires_input","processing","verified","canceled"].includes(identityBody.status))nextIdentity=identityBody.status;
+          else identityWarning="Identity status could not be refreshed. Your last saved status is shown.";
+        }catch{
+          identityWarning="Identity status could not be refreshed. Your last saved status is shown.";
+        }
+        if(!active)return;
+        let professionalStatus:string|null=null;
+        let eligible=false;
+        if(profile.account_type==="player"){
+          const {data,error}=await supabase.from("player_verification_requests").select("status").eq("user_id",user.id).order("created_at",{ascending:false}).limit(1).maybeSingle();
+          if(error)throw Error("Unable to load your professional verification request.");
+          professionalStatus=data?.status ?? null;
+        }else{
+          const {data:sub}=await getEffectiveMembership(user.id);
+          eligible=getHoopCheckEntitlements({accountType:profile.account_type,subscription:sub}).canStartCoachIdentityVerification;
+          professionalStatus=profile.coach_verified?"approved":null;
+        }
+        const {data:{session:after},error:afterError}=await supabase.auth.getSession();
+        if(!active)return;
+        if(afterError||after?.user.id!==user.id||after.access_token!==token)throw Error("Account changed. Reload verification.");
+        setAccountType(profile.account_type as "player"|"coach");
+        setBasketballType(profile.basketball_type==="womens"?"womens":"mens");
+        setIdentityStatus(nextIdentity);
+        setCoachMembershipEligible(eligible);
+        setStatus(professionalStatus);
+        setMessage(identityWarning);
+      }catch{
+        if(active)setLoadError("Unable to load the Verification Center. Check your connection and try again.");
+      }finally{
+        if(active)setLoading(false);
+      }
     }
-    if(profile?.account_type==="player"){ const {data}=await supabase.from("player_verification_requests").select("status").eq("user_id",user.id).order("created_at",{ascending:false}).limit(1).maybeSingle(); setStatus(data?.status ?? null); } else { setStatus(profile?.coach_verified ? "approved" : null); } setLoading(false);
-  })()},[]);
+    void load();
+    return()=>{active=false;controller.abort();};
+  },[]);
 
   async function startIdentityVerification(){
     setIdentityLoading(true); setMessage("");
-    const {data:{session}}=await supabase.auth.getSession();
-    if(!session){window.location.href="/login";return;}
-    const res=await fetch("/api/verification/identity",{method:"POST",headers:{Authorization:"Bearer "+session.access_token}});
-    const body=await res.json().catch(()=>({}));
-    if(!res.ok){setMessage(body.error||"Unable to start identity verification.");setIdentityLoading(false);return;}
-    if(body.status)setIdentityStatus(body.status);
-    if(body.url)window.location.href=body.url;
-    else setMessage("Identity verification session created. Please try again if the verification window did not open.");
-    setIdentityLoading(false);
+    try{
+      const {data:{session}}=await supabase.auth.getSession();
+      if(!session){window.location.href="/login";return;}
+      const res=await fetch("/api/verification/identity",{method:"POST",headers:{Authorization:"Bearer "+session.access_token},cache:"no-store"});
+      const body=await res.json().catch(()=>({}));
+      const {data:{session:after}}=await supabase.auth.getSession();
+      if(after?.user.id!==session.user.id||after.access_token!==session.access_token){setMessage("Account changed. Reload verification.");return;}
+      if(!res.ok){setMessage(body.error||"Unable to start identity verification.");return;}
+      if(body.status)setIdentityStatus(body.status);
+      if(body.url)window.location.href=body.url;
+      else setMessage("Identity verification session created. Please try again if the verification window did not open.");
+    }catch{
+      setMessage("Unable to open secure identity verification. Check your connection and try again.");
+    }finally{setIdentityLoading(false);}
   }
 
   async function submit(e:React.FormEvent){
     e.preventDefault(); setMessage(""); setSubmitting(true);
+    try{
     const {data:{user}}=await supabase.auth.getUser();
     if(!user){window.location.href="/login";return;}
     if(accountType!=="player"){setMessage("Coach identity verification is handled through the secure ID + live selfie check above.");setSubmitting(false);return;} if (!teamId && !womensTeamId && !evidenceUrl.trim() && !documentFile) { setMessage("Select your current team or provide proof of professional basketball (a public link or document)."); setSubmitting(false); return; }
@@ -78,10 +131,12 @@ export default function VerificationPage() {
     });
     if(error) setMessage(error.code==="23505"?"You already have a pending verification request.":"Unable to submit your request. Please try again.");
     else {setStatus("pending");setMessage("Verification request submitted. Our team will review your document and player information manually.");}
-    setSubmitting(false);
+    }catch{setMessage("Unable to confirm your submission. Reload verification before retrying.");}
+    finally{setSubmitting(false);}
   }
 
   if(loading)return <main className="page-shell"><div className="page-container"><HoopLoading label="Loading verification center..." /></div></main>;
+  if(loadError)return <main className="page-shell"><div className="page-container"><section className="dashboard-card"><p role="alert">{loadError}</p><button type="button" className="btn" onClick={()=>window.location.reload()}>Retry verification</button> <Link href="/account">Back to Account</Link></section></div></main>;
   return <main className="page-shell"><div className="page-container">
     <nav aria-label="Verification links"><Link href="/account" className="btn dark">Account</Link></nav>
     <section className="hero-card"><p className="eyebrow">{accountType==="coach" ? "COACH VERIFICATION" : "PLAYER VERIFICATION"}</p><h1>{accountType==="coach" ? "Get your verified coach badge." : "Get your player badge."}</h1><p className="muted">Verification helps HoopCheck confirm professional basketball identities. Secure identity verification uses a government ID or passport plus a live selfie check.</p></section>
@@ -105,10 +160,10 @@ export default function VerificationPage() {
         <label>Verification document (optional)<input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" onChange={e=>setDocumentFile(e.target.files?.[0]||null)} /></label>
         {documentFile&&<label>Document type<select value={documentType} onChange={e=>setDocumentType(e.target.value as "passport"|"basketball_license"|"national_id"|"other")}><option value="basketball_license">Basketball license</option><option value="passport">Passport</option><option value="national_id">National ID</option><option value="other">Other</option></select></label>}
         <label>Anything else we should know?<textarea value={note} onChange={e=>setNote(e.target.value)} maxLength={1000} rows={5}/></label>
-        {message&&<p role="status">{message}</p>}
         <button className="btn" disabled={submitting}>{submitting?"Submitting...":"Request Verification"}</button>
         <p className="muted">Use the secure identity check above for passports/IDs and face matching. Do not upload identity documents through this fallback form unless HoopCheck support specifically asks you to.</p>
        </form>} </>}
+      {message&&<p role="status">{message}</p>}
     </section>
   </div></main>;
 }
