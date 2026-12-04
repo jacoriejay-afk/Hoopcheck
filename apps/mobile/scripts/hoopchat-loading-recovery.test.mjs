@@ -80,3 +80,7 @@ test("background refresh is fenced by mutations and reconnects with scoped inval
  assert.match(screen,/queue\.dispose\(\)/);
  assert.match(screen,/\.select\("id"\)\.abortSignal\(signal\)/);
 });
+
+test("Private conversation history rechecks the exact token before publishing the page",()=>{
+ assert.match(screen,/const page=await readConversationPage\(supabase,requestId,signal,older,verifiedHeader,structuredReplies\);\s*const latest=await supabase\.auth\.getSession\(\);\s*if\(signal\.aborted\|\|!active\(\)\|\|latest\.error\|\|latest\.data\.session\?\.user\.id!==viewerId\|\|"Bearer "\+latest\.data\.session\.access_token!==verifiedHeader\)throw Error\("Your session changed\."\);\s*return page;/);
+});
