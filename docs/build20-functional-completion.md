@@ -109,3 +109,7 @@ See [the eight-workstream implementation readiness and handoff](build20-implemen
 ## Verification Center submission and saved-status recovery
 
 - Added synchronous mutual exclusion for verification and identity operations, exact caller-token profile/status reads, a separate provider timeout (so provider outages cannot cancel the saved-status query), and a fresh session check before private document upload. Professional request submission checks existing pending/approved status before writing, then independently reads the saved state even after an ambiguous write response. Unconfirmed writes require a reload rather than a blind retry; no optimistic pending state. Existing browser fixture now submits twice synchronously, simulates an error response after commit, and requires one write plus confirmed pending readback. No new storage permissions, hosted changes or activation. Storage-side scanning/orphan cleanup and actual account/device acceptance remain outstanding.
+
+## Consolidated verification regression reconciliation
+
+- Preserved concurrent Verification Center duplicate-submit locks, provider-specific timeout, owner-bound status readback and ambiguous-write recovery. Updated stale cross-platform static contract assertions to check the new independent AbortController, cancellation cleanup, exact bearer and confirmed saved status, and both synchronous locks. All revised source assertions were checked against the candidate text before committing; fresh full CI still required.
