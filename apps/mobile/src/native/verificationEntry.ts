@@ -23,9 +23,9 @@ export function parseVerificationStatus(value: unknown): VerificationStatus {
 // Explicit status synchronization only. The existing server checks session ownership
 // and provider metadata before persisting status. Never create a new session here.
 export async function checkVerificationStatus(token: string, signal: AbortSignal, request: typeof fetch = fetch): Promise<VerificationStatus> {
-  if (!token || signal.aborted) throw Error("Verification check canceled");
+  if (!token || token.length > 16384 || /\s/.test(token) || signal.aborted) throw Error("Verification check canceled");
   const response = await request(verificationStatusEndpoint, { method: "GET", headers: { Authorization: "Bearer " + token }, cache: "no-store", redirect: "error", signal });
-  if (signal.aborted || !response.ok) throw Error("Verification status unavailable");
+  if (signal.aborted || !response.ok || response.redirected || response.url !== verificationStatusEndpoint) throw Error("Verification status unavailable");
   const result = parseVerificationStatus(await response.json());
   if (signal.aborted) throw Error("Verification check canceled");
   return result;
