@@ -30,7 +30,7 @@ async function render(accountType, path, platform = "ios") {
       } },
     },
     'expo-router': { usePathname: () => path, useRouter: () => ({ navigate: route => navigations.push(route) }) },
-    '@expo/vector-icons': { Ionicons: 'Ionicons' },
+    './ArenaIcon': { ArenaIcon: 'ArenaIcon' },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ left: 0, right: 0, bottom: 0 }) },
     'react-native-reanimated': {
       __esModule: true, default: { View: 'AnimatedView' },
@@ -60,6 +60,9 @@ test('tab accessible names match visible labels for fans, other accounts and loa
       for (const tab of tabs) {
         assert.equal(tab.props.accessibilityRole, 'tab');
         assert.equal(tab.props.accessibilityLabel, tab.findByType('Text').props.children);
+        const icon = tab.findByType('ArenaIcon');
+        assert.equal(icon.props.active, tab.props.accessibilityState.selected);
+        assert.equal(icon.props.size, 24);
       }
       const feed = tree.root.findByProps({ testID: 'tab-hoopfeed' });
       assert.equal(feed.props.accessibilityLabel, 'HoopFeed');
@@ -77,6 +80,8 @@ test('fan feed tab retains selected semantics on feed and fan-feed routes', asyn
       const feed = tree.root.findByProps({ testID: 'tab-hoopfeed' });
       assert.equal(feed.props.accessibilityLabel, 'HoopFeed');
       assert.equal(feed.props.accessibilityState.selected, true);
+      assert.equal(feed.findByType('ArenaIcon').props.name, 'feed');
+      assert.equal(feed.findByType('ArenaIcon').props.active, true);
       assert.equal(tree.root.findAllByType('Pressable').filter(tab => tab.props.accessibilityState.selected).length, 1);
     } finally { await act(async () => tree.unmount()); }
   }
