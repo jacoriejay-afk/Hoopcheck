@@ -60,7 +60,8 @@ assert.match(hub,/NEXT_PUBLIC_LIVE_POSTGAME_CHAT_ENABLED === "true"/,"Live hub m
 assert.match(hub,/fan-live\/room/,"Hub must open persisted game-specific chats");
 const cron=read("app/api/cron/live-basketball/route.ts");
 assert.match(cron,/finalStatuses.has\(providerStatus\) \? "final"/,"Final status must come from provider, never a clock");
-assert.match(cron,/endingByProviderId\.get\(row\.provider_game_id\) \|\| confirmedAt/,"Re-polling finals must preserve first confirmed end time");
+assert.match(cron,/endingByProviderId\.get\(row\.provider_game_id\) \|\| \(withinOpenWindow \? confirmedAt : null\)/,"Preserve first observed end; late finals cannot invent a new chat window");
+assert.match(cron,/observed >= tipoff &&\s*observed < tipoff \+ 4 \* 60 \* 60 \* 1000/,"Only an observation within the existing room window may establish its first finish receipt");
 assert.doesNotMatch(cron,/update\(\{\s*status:\s*["']final["']\s*\}\)/,"No fabricated final statuses");
 
 const scoreWorkflow=read(".github/workflows/live-basketball-score-sync.yml");
