@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { calculateTrustScoreForModel, selectTrustScoreModel, trustScoreHistoryEnabled, type TrustScoreReview } from "../../../lib/trust-score";
 import { recordMonthlyTrustScoreSnapshot } from "../../../lib/server/trust-score-monthly-snapshot";
 import { recordLegacyTrustScoreSnapshot } from "../../../lib/server/trust-score-legacy-snapshot";
+import { readTrustAlertRecipients } from "../../../lib/server/trust-alert-recipients";
 import { resolveTrustReviewVerification, readCompleteTrustReviews } from "../../../lib/server/review-trust-verification";
 import { getHoopCheckEntitlements } from "../../../lib/membership-tier";
 import { readTrustViewer } from "../../../lib/server/trust-score-viewer";
@@ -108,24 +109,14 @@ export async function GET(request: Request) {
           }
           // Women\u0027s scores have v2 history, but no supported Follow/notice target yet.
           if (previousScore !== null && entityType !== "womens-team") {
-            const { data: watchers, error: watcherError } = await db.from("user_watchlists").select("user_id")
-              .eq("target_type", entityType).eq("target_id", id).eq("follow", true)
-              .eq("alert_trust_score", true).eq("muted", false);
-            if (watcherError) throw watcherError;
-            const watcherIds = Array.from(new Set((watchers || []).map(row => row.user_id)));
-            if (watcherIds.length) {
-              const { data: preferences, error: preferenceError } = await db.from("user_preferences").select("user_id,notifications_enabled")
-                .in("user_id", watcherIds);
-              if (preferenceError) throw preferenceError;
-              const enabledIds = (preferences || []).filter(row => row.notifications_enabled).map(row => row.user_id);
-              if (enabledIds.length) {
-                const { error: notificationError } = await db.from("notifications").insert(enabledIds.map(userId => ({
-                  user_id: userId, target_type: entityType, target_id: id, notification_type: "trust_score",
-                  title: "Trust Score changed",
-                  body: `HoopCheck Trust Score moved from ${previousScore} to ${calculated.score} in the last 30 days.`,
-                })));
-                if (notificationError) throw notificationError;
-              }
+            const enabledIds = await readTrustAlertRecipients(db, entityType, id);
+            if (enabledIds.length) {
+              const { error: notificationError } = await db.from("notifications").insert(enabledIds.map(userId => ({
+                user_id: userId, target_type: entityType, target_id: id, notification_type: "trust_score",
+                title: "Trust Score changed",
+                body: `HoopCheck Trust Score moved from ${previousScore} to ${calculated.score} in the last 30 days.`,
+              })));
+              if (notificationError) throw notificationError;
             }
           }
         } catch {

@@ -84,3 +84,7 @@ See [the eight-workstream implementation readiness and handoff](build20-implemen
 ## Arena review eligibility repair
 
 - The held admin review queue now narrows displayed evidence to the actual game's scheduled/started/end timestamps and check-in window, requires an enabled issuer mapped to the exact venue and excludes already consumed attestations. Issuer/replay reads are batched across the bounded queue. The transactional review RPC remains authoritative and can reject state changes after a queue read. No issuer, venue or evidence provisioning, migration, release activation or hosted writes were performed. Regression fixtures added; actual schema and real issuer/venue acceptance remain open.
+
+## Trust Score notification recipient completeness
+
+- Both held Trust Score notification producers now share bounded stable-key pagination for opted-in unmuted followers and batched global notification preferences. Short database pages no longer silently truncate recipients; invalid, repeated, foreign or over-limit results fail closed. Existing daily snapshot winner, target restrictions, score calculation and activation guard preserved. Tests exercise short pages, multiple batches, disabled preferences and invalid responses. No hosted changes. Transactional snapshot-to-delivery retry/deduplication, roster/pay-warning producer implementation and actual delivery remain open; a failure after a snapshot insert can still lose that day's notification.

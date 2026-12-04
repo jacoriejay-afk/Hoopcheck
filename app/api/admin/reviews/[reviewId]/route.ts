@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { calculateTrustScoreForModel, selectTrustScoreModel, trustScoreHistoryEnabled } from "../../../../../lib/trust-score";
 import { recordMonthlyTrustScoreSnapshot } from "../../../../../lib/server/trust-score-monthly-snapshot";
 import { recordLegacyTrustScoreSnapshot } from "../../../../../lib/server/trust-score-legacy-snapshot";
+import { readTrustAlertRecipients } from "../../../../../lib/server/trust-alert-recipients";
 import { resolveTrustReviewVerification, readCompleteTrustReviews } from "../../../../../lib/server/review-trust-verification";
 import { authorizeModeratorRequest } from "../../../../../lib/server/review-moderation";
 
@@ -52,16 +53,7 @@ async function notifyTrustScoreMovement(teamId: string) {
   }
   if (previousScore === null) return;
 
-  const { data: watchers, error: watcherError } = await db.from("user_watchlists")
-    .select("user_id").eq("target_type", "team").eq("target_id", teamId)
-    .eq("follow", true).eq("alert_trust_score", true).eq("muted", false);
-  if (watcherError) throw watcherError;
-  const watcherIds = Array.from(new Set((watchers || []).map(row => row.user_id).filter(Boolean)));
-  if (!watcherIds.length) return;
-  const { data: preferences, error: preferenceError } = await db.from("user_preferences")
-    .select("user_id,notifications_enabled").in("user_id", watcherIds);
-  if (preferenceError) throw preferenceError;
-  const recipients = (preferences || []).filter(row => row.notifications_enabled).map(row => row.user_id);
+  const recipients = await readTrustAlertRecipients(db, "team", teamId);
   if (!recipients.length) return;
 
   const direction = result.score > previousScore ? "rose" : "fell";

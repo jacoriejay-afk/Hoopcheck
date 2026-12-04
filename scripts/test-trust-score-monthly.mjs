@@ -5,6 +5,7 @@ import { calculateTrustScore, calculateTrustScoreForModel, selectTrustScoreModel
 import { readCompleteTrustReviews } from "../lib/server/review-trust-verification.ts";
 import { recordLegacyTrustScoreSnapshot } from "../lib/server/trust-score-legacy-snapshot.ts";
 import { recordMonthlyTrustScoreSnapshot } from "../lib/server/trust-score-monthly-snapshot.ts";
+import { readTrustAlertRecipients } from "../lib/server/trust-alert-recipients.ts";
 
 const v2 = "v2-utc-month";
 const now = new Date("2026-10-31T23:59:00Z");
@@ -125,7 +126,7 @@ test("both known Trust Score producers guard the optional history path before da
   const getStart = get.indexOf("if (" + guard);
   const getEnd = get.indexOf("const headers =", getStart);
   assert.ok(getStart > get.indexOf("scores[id] =") && getEnd > getStart);
-  for (const call of ['recordLegacyTrustScoreSnapshot(db', 'recordMonthlyTrustScoreSnapshot(db', 'db.from("user_watchlists")', 'db.from("notifications")']) {
+  for (const call of ['recordLegacyTrustScoreSnapshot(db', 'recordMonthlyTrustScoreSnapshot(db', 'readTrustAlertRecipients(db', 'db.from("notifications")']) {
     const index = get.indexOf(call);
     assert.ok(index > getStart && index < getEnd, call);
   }
@@ -133,7 +134,7 @@ test("both known Trust Score producers guard the optional history path before da
   const adminStart = moderate.indexOf("if (!" + guard + ") return;");
   assert.ok(adminStart > moderate.indexOf("async function notifyTrustScoreMovement("));
   assert.ok(adminStart < moderate.indexOf("const db = createClient", adminStart));
-  for (const call of ['recordLegacyTrustScoreSnapshot(db', 'recordMonthlyTrustScoreSnapshot(db', 'db.from("user_watchlists")', 'db.from("notifications")']) {
+  for (const call of ['recordLegacyTrustScoreSnapshot(db', 'recordMonthlyTrustScoreSnapshot(db', 'readTrustAlertRecipients(db', 'db.from("notifications")']) {
     assert.ok(moderate.indexOf(call) > adminStart, call);
   }
   assert.match(moderate, /await authorizeModeratorRequest\(request\)/);
@@ -183,4 +184,30 @@ test("Trust Score review collection rejects duplicates, unordered rows, incomple
  for(const page of [[one,one],[two,one],[{id:"bad"}],null])await assert.rejects(readCompleteTrustReviews(async()=>({data:page,error:null})));
  let calls=0;await assert.rejects(readCompleteTrustReviews(async()=>++calls===1?{data:[one],error:null}:{data:null,error:{code:"42501"}}));
  let n=0;await assert.rejects(readCompleteTrustReviews(async()=>({data:Array.from({length:200},()=>({id:"00000000-0000-4000-8000-"+String(++n).padStart(12,"0")})),error:null})),/limit exceeded/);
+});
+
+test("trust alert recipients use complete bounded reads and global opt-in",async()=>{
+ const ids=Array.from({length:105},(_,i)=>"11111111-1111-4111-8111-"+String(i+1).padStart(12,"0"));
+ const opted=ids.filter((_,i)=>i%2===0);
+ const calls=[];
+ const db={from(table){
+  const eq={},state={after:null,batch:null};
+  const chain={select(f){assert.equal(f,"user_id");return chain;},eq(k,v){eq[k]=v;return chain;},in(k,v){assert.equal(k,"user_id");assert.ok(v.length<=100);state.batch=v;return chain;},order(k,v){assert.equal(k,"user_id");assert.deepEqual(v,{ascending:true});return chain;},limit(n){assert.equal(n,100);return chain;},gt(k,v){assert.equal(k,"user_id");state.after=v;return chain;},then(resolve){
+   calls.push(table);
+   let rows;
+   if(table==="user_watchlists"){assert.deepEqual(eq,{target_type:"team",target_id:target,follow:true,alert_trust_score:true,muted:false});rows=ids;}
+   else {assert.equal(table,"user_preferences");assert.deepEqual(eq,{notifications_enabled:true});rows=opted.filter(x=>state.batch.includes(x));}
+   return Promise.resolve({data:rows.filter(x=>state.after===null||x>state.after).slice(0,37).map(user_id=>({user_id})),error:null}).then(resolve);
+  }};return chain;
+ }};
+ assert.deepEqual(await readTrustAlertRecipients(db,"team",target),opted);
+ assert.ok(calls.filter(x=>x==="user_watchlists").length>3);
+ assert.ok(calls.filter(x=>x==="user_preferences").length>2);
+ await assert.rejects(readTrustAlertRecipients(db,"womens-team",target));
+});
+test("trust recipient reads fail closed on invalid, duplicate, or unavailable rows",async()=>{
+ for(const response of [{data:null,error:{code:"42501"}},{data:[{user_id:"bad"}],error:null},{data:[{user_id:target},{user_id:target}],error:null}]){
+  const db={from(){const q={select:()=>q,eq:()=>q,order:()=>q,limit:()=>q,gt:()=>q,then:resolve=>Promise.resolve(response).then(resolve)};return q;}};
+  await assert.rejects(readTrustAlertRecipients(db,"team",target));
+ }
 });
