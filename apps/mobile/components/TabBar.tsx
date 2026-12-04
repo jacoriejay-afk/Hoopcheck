@@ -72,7 +72,7 @@ export const TabBar = memo(function TabBar() {
   return <View testID="native-tab-bar" onLayout={event => setWidth(event.nativeEvent.layout.width)} style={{
       ...(floating ? { position: "absolute" as const, left: 0, right: 0, bottom: 0, zIndex: 40 } : {}),
       marginHorizontal: 9 + Math.max(insets.left, insets.right),
-      marginBottom: Math.max(6, insets.bottom), borderRadius: 16,
+      marginBottom: Math.max(9, insets.bottom), borderRadius: 16,
       borderCurve: "continuous", overflow: "hidden",
       backgroundColor: nativeGlass ? "transparent" : translucent ? theme.glassFill : theme.surface,
       borderWidth: nativeGlass ? 0 : StyleSheet.hairlineWidth, borderColor: theme.dark ? "rgba(255,255,255,.18)" : "rgba(30,42,70,.14)",
