@@ -29,13 +29,16 @@ export default function ProfileEditorScreen() {
     let alive = true; setLoading(true); setMessage(""); setProfile(null);
     void readOwnProfile(supabase, uid).then(result => {
       if (!alive) return; setProfile(result);
-      if (!values) setDraft(JSON.stringify(result));
+      // Never overwrite edits entered while the verified profile read was pending.
+      setDraft(current => {
+        try { if (parseProfileDraft(JSON.parse(current))) return current; } catch { /* No valid draft yet. */ }
+        return JSON.stringify(result);
+      });
     }).catch(() => { if (alive) setMessage("Your profile could not be loaded. Try again."); }).finally(() => { if (alive) setLoading(false); });
     void readOwnCover(supabase, uid).then(value => { if (alive) { setCover({ owner: uid, value }); setCoverError(""); } }).catch(() => { if (alive) { setCover(null); setCoverError("Your profile cover could not be loaded. Try again."); } });
     return () => { alive = false; };
-    // Draft edits must not trigger remote reloads. The memory-only store survives auth revalidation.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [uid, active, revision]);
+    // The functional draft setter reads the latest account-scoped value.
+  }, [uid, active, revision, setDraft]);
   function change<K extends keyof EditableProfile>(key: K, value: EditableProfile[K]) { if (values) setDraft(JSON.stringify({ ...values, [key]: value })); }
   async function save(kind: "profile" | "cover") {
     if (!uid || pending || !values || profile?.id !== uid) return;
