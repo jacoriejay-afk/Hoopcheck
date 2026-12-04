@@ -33,11 +33,14 @@ export async function runVerificationWorkerCommand({
   if(parts.length!==3||!parts.every(x=>/^[A-Za-z0-9_-]+$/.test(x)))throw unavailable();
   const claims=JSON.parse(Buffer.from(parts[1],"base64url").toString("utf8"));
   if(claims.role!=="service_role"||claims.ref!==ref)throw unavailable();
+  const ids=new Set();
   for(const image of [validationImage,safetyImage]){
-   const raw=inspect("docker",["image","inspect","--format","{{json .RepoDigests}}",image],
+   const raw=inspect("docker",["image","inspect","--format",'{"id":{{json .Id}},"digests":{{json .RepoDigests}}}',image],
     {encoding:"utf8",timeout:10000,maxBuffer:16384,stdio:["ignore","pipe","pipe"]});
-   const digests=JSON.parse(raw);
-   if(!Array.isArray(digests)||!digests.includes(image))throw unavailable();
+   const {id,digests}=JSON.parse(raw);
+   if(typeof id!=="string"||!/^sha256:[a-f0-9]{64}$/.test(id)||
+      !Array.isArray(digests)||!digests.includes(image)||ids.has(id))throw unavailable();
+   ids.add(id);
   }
  }catch{throw unavailable();}
  const admin=await createAdmin(url,key,{
