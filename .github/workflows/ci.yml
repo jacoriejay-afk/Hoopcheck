@@ -437,6 +437,9 @@ jobs:
       - name: Verify profile editing and team review checklist
         run: node scripts/check-profile-editor-browser.mjs
 
+      - name: Verify Verification Center recovery, submission and readback
+        run: node scripts/check-verification-browser.mjs
+
       - name: Verify player profile completion
         run: node scripts/check-player-completion-browser.mjs
 
