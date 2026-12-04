@@ -1,3 +1,4 @@
+import {awaitAbortable} from "./awaitAbortable.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { canBrowsePlayers, type PlayerViewer } from "./playerProfiles.ts";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -6,12 +7,7 @@ const clean = (value: unknown, max: number) => typeof value === "string" ? value
 export type RosterSpot = { id: string; title: string; description: string | null; season: string | null; expires_at: string | null };
 
 function bounded<T>(request:()=>PromiseLike<T>,signal:AbortSignal):Promise<T>{
-  return new Promise((resolve,reject)=>{
-    if(signal.aborted){reject(Error("Roster research cancelled. Try again."));return;}
-    const cancel=()=>reject(Error("Roster research cancelled. Try again."));
-    signal.addEventListener("abort",cancel,{once:true});
-    Promise.resolve().then(request).then(resolve,reject).finally(()=>signal.removeEventListener("abort",cancel));
-  });
+  return awaitAbortable(request,signal,"Roster research cancelled. Try again.");
 }
 /** Historical opt-in links, not a claim about a player's current club or free-agent status.
  * All requests use the initiating session; profile research never falls back to private owner data. */

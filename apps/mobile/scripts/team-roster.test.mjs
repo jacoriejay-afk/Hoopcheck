@@ -98,3 +98,10 @@ test("native roster distinguishes an empty result from rejected listing rows",as
   assert.equal(result.spots.length,count);assert.equal(result.opportunitiesPartial,partial);
  }
 });
+
+
+test("immediate roster cancellation prevents even a queued auth read",async()=>{
+ const controller=new AbortController();let reads=0;const db={auth:{getSession:async()=>{reads++;throw Error("unexpected auth");}}};
+ const pending=readTeamRoster(db,id(2),{id:id(1),accountType:"player"},new Date(),controller.signal);
+ controller.abort();await assert.rejects(pending,/cancelled/);assert.equal(reads,0);
+});

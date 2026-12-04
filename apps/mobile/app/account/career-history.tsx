@@ -8,6 +8,7 @@ import {useNativeAccount} from "../../src/native/useNativeAccount";
 import {supabase} from "../../src/lib/supabase";
 import {VerifiedClubChanges} from "../../components/VerifiedClubChanges";
 import {nativeCareerClaimsEnabled,requestCareer,careerTimeline,verifiedCareerPassport,type Club,type History} from "../../src/native/careerClaims";
+import {awaitAbortable} from "../../src/native/awaitAbortable";
 import {countryFlag} from "../../src/countryFlag";
 const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online";
 export default function CareerClaimsScreen(){
@@ -24,17 +25,21 @@ function Intake({userId}:{userId:string}){
  const [results,setResults]=useState<Club[]>([]),[searched,setSearched]=useState(false),[more,setMore]=useState(false),[missing,setMissing]=useState(false);
  const [history,setHistory]=useState<History|null>(null),[historyError,setHistoryError]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState("");
  const active=useRef(false),lock=useRef(false),version=useRef(0);
+ const requests=useRef(new Set<AbortController>());
+ const cancelRequests=()=>{for(const controller of requests.current)controller.abort();requests.current.clear();};
  const [sessionInvalidated,setSessionInvalidated]=useState(false);
  async function api<T>(path:"claims"|"historical-clubs",options:{query?:URLSearchParams;body?:object}={}){
   const epoch=version.current,controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
+  requests.current.add(controller);
+  const interrupted=options.body?"Claim confirmation interrupted. Reload saved claims before retrying.":"Career history did not finish loading.";
   try{
-   const {data:{session},error:sessionError}=await supabase.auth.getSession();
+   const {data:{session},error:sessionError}=await awaitAbortable(()=>supabase.auth.getSession(),controller.signal,interrupted);
    if(sessionError||!session?.access_token||!active.current||epoch!==version.current||session?.user.id!==userId)throw Error("Your session changed.");
    const data=await requestCareer<T>(origin,session.access_token,path,{...options,signal:controller.signal});
-   const after=await supabase.auth.getSession();
-   if(after.error||!active.current||epoch!==version.current||after.data.session?.user.id!==userId||after.data.session.access_token!==session.access_token)throw Error("Your session changed.");
+   const after=await awaitAbortable(()=>supabase.auth.getSession(),controller.signal,interrupted);
+   if(controller.signal.aborted||after.error||!active.current||epoch!==version.current||after.data.session?.user.id!==userId||after.data.session.access_token!==session.access_token)throw Error("Your session changed.");
    return data;
-  }finally{clearTimeout(timer);}
+  }finally{clearTimeout(timer);requests.current.delete(controller);}
  }
  async function refresh(){
   try{const data=await api<History>("claims");if(active.current){setHistory(data);setHistoryError("");}}
@@ -43,9 +48,9 @@ function Intake({userId}:{userId:string}){
  useEffect(()=>{
   active.current=true;
   const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{
-   if(session?.user.id!==userId){active.current=false;version.current++;setSessionInvalidated(true);setHistory(null);setResults([]);setSearched(false);setMore(false);setMissing(false);setName("");setSeason("");setCountry("");setCity("");setLeague("");setDivision("");setCategory("mens");setMessage("");setError("");setHistoryError("");setBusy(false);}
+   if(session?.user.id!==userId){active.current=false;version.current++;setSessionInvalidated(true);cancelRequests();setHistory(null);setResults([]);setSearched(false);setMore(false);setMissing(false);setName("");setSeason("");setCountry("");setCity("");setLeague("");setDivision("");setCategory("mens");setMessage("");setError("");setHistoryError("");setBusy(false);}
   });
-  void refresh();return()=>{active.current=false;version.current++;subscription.unsubscribe();};
+  void refresh();return()=>{active.current=false;version.current++;cancelRequests();subscription.unsubscribe();};
  // The parent remounts this component on account changes.
  // eslint-disable-next-line react-hooks/exhaustive-deps
  },[userId]);
