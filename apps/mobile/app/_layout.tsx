@@ -122,7 +122,8 @@ function RootLayout() {
       <StatusBar style={theme.dark ? "light" : "dark"} />
       <Stack
         screenOptions={({ route }) => ({
-          animation: !reduced && detailRoutes.has(route.name) ? "default" : "none",
+          animation: !reduced && detailRoutes.has(route.name) ? "slide_from_right" : "none",
+          animationDuration: reduced ? 0 : motion.screenTransition,
           header: ({ navigation, options, route, back }) => <NativePageHeader title={options.title || route.name} onBack={back ? () => navigation.goBack() : undefined} />,
           headerTransparent: false,
           headerStyle: { backgroundColor: theme.background },

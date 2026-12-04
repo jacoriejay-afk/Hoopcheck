@@ -9,7 +9,7 @@ test("native glass navigation is clear without opaque overlays; content remains 
   assert.match(glass, /backgroundColor: opaque \? theme\.surface : navigation \? "transparent" : theme\.glassFill/);
   assert.match(glass, /glassEffectStyle=\{navigation \? "clear" : "regular"\}/);
   assert.doesNotMatch(glass, /LinearGradient/);
-  assert.match(glass, /borderRadius: navigation \? 24 : theme\.radius\.card/);
+  assert.match(glass, /borderRadius: navigation \? theme\.glass\.navigationRadius : theme\.radius\.card/);
   assert.match(glass, /const opaque = solid \|\| !navigation \|\| reduceTransparency \|\| Platform\.OS !== "ios"/);
   assert.match(glass, /isGlassEffectAPIAvailable\(\) && isLiquidGlassAvailable\(\)/);
   assert.match(glass, /<BlurView pointerEvents="none" accessible=\{false\}/);
@@ -24,7 +24,7 @@ test("bottom navigation uses a legible surface, regular iOS glass and reduced tr
   assert.match(tabs, /AccessibilityInfo\.isReduceTransparencyEnabled\(\)/);
   assert.match(tabs, /const translucent = Platform\.OS === "ios" && !reduceTransparency/);
   assert.match(tabs, /position: "absolute" as const, left: 0, right: 0, bottom: 0/);
-  assert.match(tabs, /marginBottom: Math\.max\(9, insets\.bottom\)/);
+  assert.match(tabs, /marginBottom: Math\.max\(theme\.courtside\.navigation\.safeBottom, insets\.bottom\)/);
   assert.match(tabs, /<GestureDetector gesture=\{slide\} touchAction="pan-y"><View accessibilityRole="tablist"/);
 });
 

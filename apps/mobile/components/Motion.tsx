@@ -18,7 +18,7 @@ function Bone({ style }: { style: ViewStyle }) {
   const progress = useContext(Shimmer);
   const [width, setWidth] = useState(0);
   const shine = useAnimatedStyle(() => ({ transform: [{ translateX: (progress?.get() ?? 0) * (width + motion.shimmerWidth) - motion.shimmerWidth }] }));
-  return <View onLayout={progress ? event => setWidth(event.nativeEvent.layout.width) : undefined} style={[{ backgroundColor: theme.border, borderRadius: 8, overflow: "hidden" }, style]}>
+  return <View onLayout={progress ? event => setWidth(event.nativeEvent.layout.width) : undefined} style={[{ backgroundColor: theme.border, borderRadius: theme.loading.skeletonRadius, overflow: "hidden" }, style]}>
     {progress ? <Animated.View pointerEvents="none" style={[{ position: "absolute", width: motion.shimmerWidth, top: 0, bottom: 0 }, shine]}><LinearGradient colors={["transparent", theme.surface, "transparent"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ flex: 1, opacity: 0.5 }} /></Animated.View> : null}
   </View>;
 }
@@ -44,16 +44,16 @@ export function Skeleton({
     else { cancelAnimation(progress); progress.set(0); }
     return () => cancelAnimation(progress);
   }, [visible, shimmer, foreground, progress]);
-  return <View accessibilityLabel={label} accessibilityRole="progressbar" accessibilityState={{ busy: true }} accessible accessibilityLiveRegion="polite" style={{ padding: profile || compact ? 0 : 16 }}>
+  return <View accessibilityLabel={label} accessibilityRole="progressbar" accessibilityState={{ busy: true }} accessible accessibilityLiveRegion="polite" style={{ padding: profile || compact ? 0 : theme.spacing.lg }}>
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ opacity: visible ? 1 : 0 }}><Shimmer.Provider value={shimmer ? progress : null}>
-      {branded && <View accessible={false} importantForAccessibility="no-hide-descendants" style={{ height: 42, marginBottom: 10, flexDirection: "row", alignItems: "center", gap: 8 }}>
+      {branded && <View accessible={false} importantForAccessibility="no-hide-descendants" style={{ height: 42, marginBottom: theme.spacing.md, flexDirection: "row", alignItems: "center", gap: theme.spacing.sm }}>
         {visible && <BrandMark size={34} animated={foreground && shimmer} />}
-        <Text style={{ color: theme.muted, fontSize: 13 }}>Loading HoopCheck…</Text>
+        <Text style={{ color: theme.muted, ...theme.type.metadata }}>Loading HoopCheck…</Text>
       </View>}
-      {profile && <View style={{ gap: 12, marginBottom: 26 }}><Bone style={{ width: 66, height: 66 }} /><Bone style={{ width: "70%", height: 32 }} /><Bone style={{ width: "45%", height: 18 }} /></View>}
-      {Array.from({ length: rows ?? (review ? 1 : profile ? 2 : 5) }, (_, index) => <View key={index} style={{ flexDirection: "row", gap: 12, padding: compact ? 9 : 14, marginBottom: compact ? 5 : 10, minHeight: compact ? 52 : review ? 120 : 100, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border, borderRadius: 12 }}>
+      {profile && <View style={{ gap: theme.spacing.md, marginBottom: theme.spacing.xl }}><Bone style={{ width: 66, height: 66 }} /><Bone style={{ width: "70%", height: 32 }} /><Bone style={{ width: "45%", height: 18 }} /></View>}
+      {Array.from({ length: rows ?? (review ? 1 : profile ? 2 : 5) }, (_, index) => <View key={index} style={{ flexDirection: "row", gap: theme.spacing.md, padding: compact ? theme.spacing.sm : theme.spacing.lg, marginBottom: compact ? theme.spacing.xs : theme.spacing.sm, minHeight: compact ? 52 : review ? 120 : 100, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border, borderRadius: theme.radius.card }}>
         {!profile && !review && <Bone style={{ width: 44, height: 44 }} />}
-        <View style={{ flex: 1, gap: compact ? 6 : 10 }}><Bone style={{ height: compact ? 13 : 18, width: "72%" }} /><Bone style={{ height: compact ? 11 : 14, width: "90%" }} />{!compact && <Bone style={{ height: 14, width: "40%" }} />}</View>
+        <View style={{ flex: 1, gap: compact ? theme.spacing.xs : theme.spacing.sm }}><Bone style={{ height: compact ? 13 : 18, width: "72%" }} /><Bone style={{ height: compact ? 11 : 14, width: "90%" }} />{!compact && <Bone style={{ height: 14, width: "40%" }} />}</View>
       </View>)}
     </Shimmer.Provider></View>
   </View>;

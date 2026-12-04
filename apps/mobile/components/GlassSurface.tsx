@@ -10,7 +10,7 @@ import { useEntryTheme } from "../src/theme";
  * alternatives. Never blur a long scrolling list item by default.
  */
 export function GlassSurface({
-  children, style, intensity = 45, solid = false, native = true, navigation = false,
+  children, style, intensity, solid = false, native = true, navigation = false,
 }: {
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
@@ -37,15 +37,15 @@ export function GlassSurface({
   const nativeGlass = native && !opaque && Platform.OS === "ios"
     && isGlassEffectAPIAvailable() && isLiquidGlassAvailable();
   return <View style={[{
-    borderRadius: navigation ? 24 : theme.radius.card, borderCurve: "continuous", overflow: "hidden",
+    borderRadius: navigation ? theme.glass.navigationRadius : theme.radius.card, borderCurve: "continuous", overflow: "hidden",
     backgroundColor: opaque ? theme.surface : navigation ? "transparent" : theme.glassFill,
-    borderWidth: 1, borderColor: opaque ? theme.border : theme.glassBorder,
+    borderWidth: theme.glass.borderWidth, borderColor: opaque ? theme.border : theme.glassBorder,
   }, style]}>
     {nativeGlass ? <GlassView pointerEvents="none" accessible={false}
       glassEffectStyle={navigation ? "clear" : "regular"} tintColor={navigation ? undefined : theme.dark ? "#182B43" : "#EAF1FC"}
-      style={[StyleSheet.absoluteFill, { borderRadius: 24 }]} /> :
+      style={[StyleSheet.absoluteFill, { borderRadius: theme.glass.navigationRadius }]} /> :
       !opaque ? <BlurView pointerEvents="none" accessible={false}
-        intensity={intensity} tint={theme.dark ? "dark" : "light"} style={StyleSheet.absoluteFill} /> : null}
+        intensity={intensity ?? theme.glass.blurIntensity} tint={theme.dark ? "dark" : "light"} style={StyleSheet.absoluteFill} /> : null}
     {children}
   </View>;
 }
