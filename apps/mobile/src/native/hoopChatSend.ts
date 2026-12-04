@@ -29,6 +29,7 @@ export async function sendConversationMessage(
   if (signal.aborted) throw new Error("Delivery could not be confirmed.");
   const { error } = await client.from("player_contact_messages").insert(message)
     .setHeader("Authorization", bearer).abortSignal(signal);
+  if (signal.aborted) throw new Error("Delivery could not be confirmed. You can retry the same message.");
   if (!error) return;
   if (error.code === "23505" && !signal.aborted) {
     // A previous attempt may have committed before the network dropped.
@@ -37,7 +38,7 @@ export async function sendConversationMessage(
       .eq("id", message.id).eq("request_id", message.request_id).eq("sender_id", message.sender_id)
       .setHeader("Authorization", bearer).abortSignal(signal).maybeSingle();
     const row: unknown = existing.data;
-    if (!existing.error && row && typeof row === "object" && "body" in row && row.body === message.body && (!message.reply_to_id || ("reply_to_id" in row && row.reply_to_id === message.reply_to_id))) return;
+    if (!signal.aborted && !existing.error && row && typeof row === "object" && "body" in row && row.body === message.body && (!message.reply_to_id || ("reply_to_id" in row && row.reply_to_id === message.reply_to_id))) return;
   }
   throw new Error("Delivery could not be confirmed. You can retry the same message.");
 }
