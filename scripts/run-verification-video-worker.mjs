@@ -1,0 +1,59 @@
+import {execFileSync} from "node:child_process";
+import {pathToFileURL} from "node:url";
+import {runConfiguredVerificationWorkerOnce} from "../lib/native2/verification-video-worker.mjs";
+
+const unavailable=()=>Error("Verification worker configuration unavailable");
+const pinned=/^[a-z0-9][a-z0-9./:_-]*@sha256:[a-f0-9]{64}$/;
+const projectPattern=/^[a-z0-9]{20}$/;
+
+// Explicit operator invocation only. Do not run on web startup, CI or a cron
+// until the pinned images, screening policy and host have been accepted.
+export async function runVerificationWorkerCommand({
+ env=process.env, inspect=execFileSync,
+ createAdmin=async(url,key)=>{
+  const {createClient}=await import("@supabase/supabase-js");
+  return createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+ },
+ worker=runConfiguredVerificationWorkerOnce
+}={}){
+ if(env.HOOPCHECK_VERIFICATION_WORKER_ENABLED!=="true")throw unavailable();
+ const ref=env.HOOPCHECK_VERIFICATION_WORKER_PROJECT_REF;
+ const url=env.NEXT_PUBLIC_SUPABASE_URL;
+ const key=env.SUPABASE_SERVICE_ROLE_KEY;
+ const validationImage=env.HOOPCHECK_VERIFICATION_VALIDATOR_IMAGE;
+ const safetyImage=env.HOOPCHECK_VERIFICATION_SAFETY_IMAGE;
+ if(!projectPattern.test(ref??"")||url!=="https://"+ref+".supabase.co"||
+    typeof key!=="string"||key.length>8192||!pinned.test(validationImage??"")||
+    !pinned.test(safetyImage??"")||validationImage===safetyImage||
+    validationImage.split("@")[1]===safetyImage.split("@")[1])throw unavailable();
+ // A local shape check is not authentication. The server verifies this key.
+ // Keep the legacy service JWT contract required by the existing worker RPCs.
+ try{
+  const parts=key.split(".");
+  if(parts.length!==3||!parts.every(x=>/^[A-Za-z0-9_-]+$/.test(x)))throw unavailable();
+  const claims=JSON.parse(Buffer.from(parts[1],"base64url").toString("utf8"));
+  if(claims.role!=="service_role"||claims.ref!==ref)throw unavailable();
+  for(const image of [validationImage,safetyImage]){
+   const raw=inspect("docker",["image","inspect","--format","{{json .RepoDigests}}",image],
+    {encoding:"utf8",timeout:10000,maxBuffer:16384,stdio:["ignore","pipe","pipe"]});
+   const digests=JSON.parse(raw);
+   if(!Array.isArray(digests)||!digests.includes(image))throw unavailable();
+  }
+ }catch{throw unavailable();}
+ const admin=await createAdmin(url,key);
+ const result=await worker({admin,validationImage,safetyImage,enabled:true});
+ if(!["idle","pending_review","requires_reconciliation"].includes(result?.state))throw unavailable();
+ return {state:result.state};
+}
+
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+ try{
+  const result=await runVerificationWorkerCommand();
+  process.stdout.write(JSON.stringify(result)+"\n");
+  if(result.state==="requires_reconciliation")process.exitCode=2;
+ }catch{
+  // No provider response, raw video, paths, identifiers or credential logs.
+  process.stderr.write("Verification worker unavailable. Check approved host configuration.\n");
+  process.exitCode=1;
+ }
+}
