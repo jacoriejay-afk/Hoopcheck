@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
+import {usePathname,useRouter} from "next/navigation";
 import { supabase } from "../../lib/supabase";
 import { readGroupUnread,markGroupVisibleRead,type GroupUnread } from "../../apps/mobile/src/native/hoopGroupsRead";
 import { prepareGroupSend, submitGroupSend, type GroupSend } from "../../apps/mobile/src/native/hoopGroupsSend";
@@ -47,7 +48,13 @@ const planned = [
   { slug:"womens-hoops", name:"Women’s Hoops", category:"womens", description:"Women’s basketball worldwide." },
 ];
 
+const validGroupSlug=(value:unknown):value is string=>typeof value==="string"&&/^[a-z0-9][a-z0-9-]{0,59}$/.test(value);
+const groupPath=(slug:string)=>"/hoopgroups/"+encodeURIComponent(slug);
 export default function HoopGroupsPage() {
+  const pathname=usePathname()||"/hoopgroups",router=useRouter();
+  const isGroupPage=pathname!=="/hoopgroups"&&pathname!=="/hoopgroups/";
+  const pathSlug=pathname.split("/")[2];
+  const requestedSlug=isGroupPage&&validGroupSlug(pathSlug)?pathSlug:null;
   const [userId, setUserId] = useState("");
   const [accountRole, setAccountRole] = useState("");
   const [spaces, setSpaces] = useState<Space[]>([]);
@@ -103,8 +110,8 @@ export default function HoopGroupsPage() {
         directory=await withHoopChatDeadline(async signal=>{
           const header=await verifiedHeader(user.id,signal),d=directoryInput.current;
           const result=await readGroupDirectoryPage(supabase,user.id,header,{query:d.query,mode:d.mode,after:d.stack.at(-1)??null},signal);
-          const shared=d.slug||new URLSearchParams(window.location.search).get("group");
-          if(shared&&/^[a-z0-9-]{3,60}$/.test(shared)&&!result.spaces.some(s=>s.slug===shared)){
+          const shared=requestedSlug||d.slug||new URLSearchParams(window.location.search).get("group");
+          if(validGroupSlug(shared)&&!result.spaces.some(s=>s.slug===shared)){
             const linked=await readGroupDirectoryPage(supabase,user.id,header,{query:"",mode:"all",after:null,slug:shared},signal);
             result.spaces.unshift(...linked.spaces);result.channels.unshift(...linked.channels);result.joined.push(...linked.joined);
           }
@@ -130,7 +137,7 @@ export default function HoopGroupsPage() {
     const discovered=(spaceResult.data || []) as Space[];
     const channelRows=(channelResult.data||[]) as Channel[];
     const memberIds=(memberResult.data||[]).map(item=>item.space_id);
-    const target=groupAlertsEnabled?groupAlertId(new URLSearchParams(window.location.search).get("channel")):null;
+    const target=groupAlertsEnabled&&!isGroupPage?groupAlertId(new URLSearchParams(window.location.search).get("channel")):null;
     let linked:Awaited<ReturnType<typeof resolveGroupChannelLink>>=null;
     if(target){
       try{linked=await withHoopChatDeadline(async signal=>{const header=await verifiedHeader(user.id,signal);return resolveGroupChannelLink(supabase,user.id,target,header,signal);});}catch{/* Show generic unavailable state. */}
@@ -140,22 +147,23 @@ export default function HoopGroupsPage() {
     }
     setSpaces(discovered);
     // Shared links select a server while retaining the sign-in requirement.
-    const shared=directoryInput.current.slug||new URLSearchParams(window.location.search).get("group");
+    const shared=requestedSlug||directoryInput.current.slug||new URLSearchParams(window.location.search).get("group");
     if(linked){setSpaceId(linked.space.id);setChannelId(linked.channel.id);setDiscoverQuery("");setDiscoverFilter("all");}
     else if(shared) setSpaceId(discovered.find(space=>space.slug===shared)?.id||"");
     setChannels(channelRows);
     setMemberships(memberIds);
     setReady(true);
-  }, [sessionRevision]);
+  }, [sessionRevision,requestedSlug,isGroupPage]);
 
   useEffect(() => {
+    if(isGroupPage){setReturnTo(requestedSlug?groupPath(requestedSlug):"/hoopgroups");return;}
     const params=new URLSearchParams(window.location.search),invite=groupAlertId(params.get("invitation")),discussion=groupAlertId(params.get("channel"));
     if(groupAlertsEnabled&&invite){setInvitationHint(invite);setReturnTo("/hoopgroups?invitation="+invite);return;}
     if(groupAlertsEnabled&&discussion){setReturnTo("/hoopgroups?channel="+discussion);return;}
     const query=params.get("group");
     if(query && /^[a-z0-9-]{3,60}$/.test(query))
       setReturnTo("/hoopgroups?group="+encodeURIComponent(query));
-  },[]);
+  },[isGroupPage,requestedSlug]);
   useEffect(() => {
     const generation = loadGeneration.current + 1;
     void load().catch(() => {
@@ -186,7 +194,8 @@ export default function HoopGroupsPage() {
     const q=discoverQuery.trim().toLocaleLowerCase();
     return directoryEnabled || !q || [space.name,space.description,space.category].some(value=>value.toLocaleLowerCase().includes(q));
   });
-  const selected = visibleSpaces.find(item => item.id === spaceId) || visibleSpaces[0] || null;
+  const selected = isGroupPage ? spaces.find(item=>requestedSlug!==null&&item.slug===requestedSlug)||null : spaces.find(item=>item.id===spaceId)||null;
+  const showDirectory=!isGroupPage&&!selected;
   const availableChannels = channels.filter(item => item.space_id === selected?.id);
   const channel = availableChannels.find(item => item.id === channelId) || availableChannels[0] || null;
   const joined = Boolean(selected && memberships.includes(selected.id));
@@ -207,7 +216,8 @@ export default function HoopGroupsPage() {
   }
   async function shareInvite() {
     if(!selected) return;
-    const url=window.location.origin+"/hoopgroups?group="+encodeURIComponent(selected.slug);
+    if(!validGroupSlug(selected.slug))return;
+    const url=window.location.origin+groupPath(selected.slug);
     try {await navigator.clipboard.writeText(url);setFeedback("Invite link copied. Members must sign in to join.");}
     catch {setFeedback("Copy this invite link: "+url);}
   }
@@ -402,7 +412,7 @@ export default function HoopGroupsPage() {
     {ready && (!enabled || (userId && !backendReady)) ? <section className="dashboard-card hc-hoopgroups-coming-soon" role="status"><p className="eyebrow">COMMUNITY STATUS</p><h2>HoopGroups are not open yet</h2><p className="muted">The independent community database and moderation system have not been activated on HoopCheck. You can explore the planned group categories below, but joining, creating and posting are not available yet.</p>
       <div className="hc-hoopgroups-preview">{planned.map(space=><article key={space.slug}><strong>{space.name}</strong><p>{space.description}</p><small>Coming soon · group discussion and moderated posts</small></article>)}</div></section> : null}
     {ready && userId && backendReady && <>
-      <section className="hc-hoopgroups-discovery hc-remodel-group-discovery" aria-label="Community discovery">
+      {showDirectory&&<><section className="hc-hoopgroups-discovery hc-remodel-group-discovery" aria-label="Community discovery">
         <div><strong>Discover your people</strong><span>Find basketball communities and create your own group.</span></div>
         <label>Search groups<input value={discoverQuery} onChange={event=>setDiscoverQuery(event.target.value)} type="search" maxLength={80} placeholder="Search groups or topics"/></label>
         {directoryEnabled&&<div><button type="button" disabled={busy||postLoading||!!draft.trim()} onClick={()=>navigateDirectory("search")}>Search all communities</button><button type="button" disabled={busy||postLoading||!!draft.trim()||directoryPage<=1} onClick={()=>navigateDirectory("previous")}>Previous page</button><button type="button" disabled={busy||postLoading||!!draft.trim()||!directoryNext} onClick={()=>navigateDirectory("next")}>Next page</button><small role="status">Page {directoryPage}{directoryApplied?` · Search: ${directoryApplied}`:""}</small>{draft.trim()&&<small>Finish or clear the discussion draft before changing directory pages.</small>}</div>}
@@ -411,23 +421,27 @@ export default function HoopGroupsPage() {
         </div>
       </section>
       {discoverFilter==="recommended" && <p className="muted">Suggestions are based only on your account role and groups available in this directory that you have not joined or created. They are not popularity rankings.</p>}
-      <HoopGroupsManage userId={userId} selected={selected} channels={availableChannels}
-        onCreated={async created=>{if(directoryEnabled)directoryInput.current={query:"",mode:"all",stack:[null],slug:created.slug};await load();setDiscoverFilter("all");setDiscoverQuery("");setSpaceId(created.id);setChannelId("");}}
+      </>}
+      {selected&&<header className="hc-group-page-hero" style={{"--hc-group-accent":GROUP_COLORS[selected.accent_color]||GROUP_COLORS.orange} as CSSProperties}>
+        <Link href="/hoopgroups" className="hc-group-back">← All HoopGroups</Link>
+        <div className="hc-group-cover"><span aria-hidden="true">{GROUP_ICONS[selected.icon_key]||"🏀"}</span><small>HOOPGROUPS · BASKETBALL COMMUNITY</small></div>
+        <div className="hc-group-identity"><div><p className="eyebrow">{selected.category} community</p><h2>{selected.name}</h2><p>{selected.description}</p><small>{selected.owner_id===userId?"Your group":joined?"Joined":"Explore group"}</small></div><div className="hc-group-actions"><button type="button" className="btn" disabled={busy} onClick={()=>void (joined?leave():join())}>{joined?"Leave group":"Join group"}</button><button type="button" onClick={()=>void shareInvite()}>Copy invite</button></div></div>
+      </header>}
+      {isGroupPage&&!selected&&<section className="dashboard-card" role="status"><h2>Group unavailable</h2><p>This community may not exist or may require an invitation.</p><Link href="/hoopgroups">Browse HoopGroups</Link></section>}
+      {(showDirectory||selected)&&<HoopGroupsManage userId={userId} selected={selected} channels={availableChannels}
+        onCreated={async created=>{if(!validGroupSlug(created.slug))throw Error("Group address unavailable");router.push(groupPath(created.slug));}}
         onUpdated={updated=>setSpaces(items=>items.map(item=>item.id===updated.id?updated:item))}
         onChannelCreated={created=>{setChannels(items=>[...items,created]);setChannelId(created.id);}}
-        onChannelUpdated={(id,name)=>setChannels(items=>items.map(item=>item.id===id?{...item,name}:item))}/>
-      {privateAccessEnabled&&<HoopGroupsAccessPanel key={userId+":"+(selected?.id||"")} uid={userId} space={selected?.id||null} channel={channel?.id||null} invitationHint={invitationHint} alertsEnabled={groupAlertsEnabled} onChanged={()=>{void load();}}/>}
+        onChannelUpdated={(id,name)=>setChannels(items=>items.map(item=>item.id===id?{...item,name}:item))}/> }
+      {privateAccessEnabled&&(selected||invitationHint)&&<HoopGroupsAccessPanel key={userId+":"+(selected?.id||"")} uid={userId} space={selected?.id||null} channel={channel?.id||null} invitationHint={invitationHint} alertsEnabled={groupAlertsEnabled} onChanged={()=>{void load();}}/>}
       <HoopGroupsOwnerModeration userId={userId} spaceId={selected?.id||""} isOwner={Boolean(selected?.owner_id===userId)}/>
-      {!visibleSpaces.length&&<p role="status" className="hc-hoopgroups-empty">{discoverFilter==="recommended" ? "No role-matched groups found in this directory. Try Discover groups to explore other communities." : "No groups match. Try another search or create a group."}</p>}
-      {visibleSpaces.length>0&&<div className="hc-hoopgroups-shell" style={{"--hc-group-accent":GROUP_COLORS[selected?.accent_color||"orange"]||GROUP_COLORS.orange} as CSSProperties}>
-      <nav className="hc-hoopgroups-servers" aria-label="Discover and select HoopGroups">{visibleSpaces.map(space =>
-        <button key={space.id} type="button" aria-pressed={selected?.id===space.id} onClick={()=>{setSpaceId(space.id);setChannelId("");setFeedback("");}}><strong aria-hidden="true">{GROUP_ICONS[space.icon_key]||"🏀"}</strong><span>{space.name}<small>{space.owner_id===userId?"Your group":memberships.includes(space.id)?"Joined":"Explore group"}</small></span></button>)}</nav>
-      <aside className="hc-hoopgroups-channels"><h2>{selected?.name || "Choose a group"}</h2><p>{selected?.description}</p>
-        {selected&&<div className="hc-hoopgroups-community-meta"><span>{selected.owner_id===userId?"Your group":joined?"Joined":"Discover"}</span><button type="button" onClick={()=>void shareInvite()}>Copy invite</button></div>}
-        <strong>DISCUSSION TOPICS</strong>
+      {showDirectory&&!visibleSpaces.length&&<p role="status" className="hc-hoopgroups-empty">{discoverFilter==="recommended" ? "No role-matched groups found in this directory. Try Discover groups to explore other communities." : "No groups match. Try another search or create a group."}</p>}
+      {showDirectory&&visibleSpaces.length>0&&<section className="hc-group-directory-grid" aria-label="HoopGroups directory">{visibleSpaces.filter(space=>validGroupSlug(space.slug)).map(space=><Link key={space.id} href={groupPath(space.slug)} className="hc-group-directory-card" style={{"--hc-group-accent":GROUP_COLORS[space.accent_color]||GROUP_COLORS.orange} as CSSProperties}><div className="hc-group-directory-cover"><span aria-hidden="true">{GROUP_ICONS[space.icon_key]||"🏀"}</span><small>{space.category}</small></div><div className="hc-group-directory-copy"><strong>{space.name}</strong><p>{space.description}</p><small>{space.owner_id===userId?"Your group":memberships.includes(space.id)?"Joined":"Discover"}</small><span className="hc-group-open">Open group →</span></div></Link>)}</section>}
+      {showDirectory&&feedback&&<p role="status">{feedback}</p>}
+      {selected&&<div className="hc-hoopgroups-shell hc-group-page-shell" style={{"--hc-group-accent":GROUP_COLORS[selected?.accent_color||"orange"]||GROUP_COLORS.orange} as CSSProperties}>
+      <aside className="hc-hoopgroups-channels"><h2>Discussion topics</h2><strong>DISCUSSION TOPICS</strong>
         <nav aria-label="Group discussion topics">{availableChannels.map(item=><button key={item.id} type="button" aria-pressed={channel?.id===item.id} onClick={()=>setChannelId(item.id)}>{item.name}{unread&&unread[item.id]>0?` · ${unread[item.id]} unread`:""}</button>)}</nav>
-        {selected && !joined && <button type="button" className="btn" disabled={busy} onClick={()=>void join()}>Join group</button>}
-        {selected && joined && <button type="button" className="hc-hoopgroups-leave" disabled={busy} onClick={()=>void leave()}>Leave group</button>}
+        {!joined&&<p>Join the group to participate.</p>}
         
       </aside>
       <section className={"hc-hoopgroups-chat "+(chatPrefs.density==="compact"?"is-compact ":"")+(chatPrefs.style==="plain"?"is-plain ":"")+(chatPrefs.scale==="large"?"is-large":"")} aria-label="Community channel"><header><div className="hc-hoopgroups-channel-title"><strong>{channel?.name || "Discussion"}</strong><small>{joined ? "You're a member" : "Join to read and post"} · moderated group discussion</small></div><div className="hc-hoopgroups-chat-tools"><HoopGroupsChatSettings userId={userId} spaceId={selected?.id||""} onChange={setChatPrefs}/><button type="button" className="hc-hoopgroups-refresh" onClick={()=>void refresh()} disabled={!joined || !channel || busy}>Refresh messages</button>{readStateEnabled&&joined&&channel&&<button type="button" disabled={busy||postLoading||Boolean(postError)||!posts.length} onClick={()=>void markVisibleRead()}>Mark loaded messages read</button>}</div></header>

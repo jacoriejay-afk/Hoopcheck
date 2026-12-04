@@ -104,3 +104,15 @@ test("role-based discovery matches real group categories and excludes already jo
   assert.match(page,/setDiscoverQuery\(""\); setDiscoverFilter\("all"\)/);
   assert.match(page,/not popularity rankings/);
 });
+
+test("Individual group routes keep discovery separate and never fall back to another group",()=>{
+ const page=read("app/hoopgroups/page.tsx");
+ assert.match(read("app/hoopgroups/[slug]/page.tsx"),/export \{ default \} from "\.\.\/page"/);
+ assert.ok(page.includes('const showDirectory=!isGroupPage&&!selected'));
+ assert.ok(page.includes('requestedSlug!==null&&item.slug===requestedSlug'));
+ assert.doesNotMatch(page,/visibleSpaces\[0\]/);
+ assert.match(page,/href=\{groupPath\(space.slug\)\}/);
+ assert.match(page,/selected&&<div className="hc-hoopgroups-shell hc-group-page-shell"/);
+ assert.match(page,/groupChannelScope\(userId,channel\?\.id,joined&&backendReady&&ready\)/);
+ assert.match(page,/Group unavailable/);
+});
