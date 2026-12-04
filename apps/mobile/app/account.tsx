@@ -148,7 +148,7 @@ export default function AccountScreen() {
   return <SafeAreaView edges={["top","left","right","bottom"]} style={{flex:1,backgroundColor:theme.background}}>
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingHorizontal:theme.spacing.lg,paddingTop:theme.spacing.sm,paddingBottom:theme.spacing.xl,gap:theme.spacing.md,maxWidth:680,width:"100%",alignSelf:"center"}}>
       <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginBottom:1}}>
-        <Text accessibilityRole="header" style={{color:theme.foreground,flex:1,fontFamily:theme.type.ui.fontFamily,fontSize:27,lineHeight:34,fontWeight:"700",letterSpacing:-.7}}>Your account</Text>
+        <Text accessibilityRole="header" style={{color:theme.foreground,flex:1,fontFamily:theme.type.ui.fontFamily,fontSize:27,lineHeight:34,fontWeight:"700",letterSpacing:-.7}}>My Account</Text>
         <View style={{flexDirection:"row",alignItems:"center",gap:4}}>
           <Pressable accessibilityRole="button" accessibilityLabel="Refresh account" onPress={()=>{retry();setAppearanceRevision(value=>value+1);}}
             style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}>
@@ -162,7 +162,7 @@ export default function AccountScreen() {
         </View>
       </View>
       {loading&&!account?<Skeleton profile compact rows={1} label="Checking your HoopCheck account" />:account?<>
-        <View style={{padding:16,gap:12,backgroundColor:theme.surface,borderTopWidth:4,borderTopColor:theme.button,borderRadius:4,borderBottomWidth:1,borderBottomColor:theme.border}}>
+        <View style={{padding:16,gap:12,backgroundColor:theme.surface,borderTopWidth:4,borderTopColor:theme.button,borderRadius:16,borderBottomWidth:1,borderBottomColor:theme.border}}>
           <View style={{gap:13}}>
             <Text style={{color:theme.accent,fontSize:10,fontWeight:"800",letterSpacing:1.8}}>YOUR HOOPCHECK IDENTITY</Text>
             {/* Keep primary actions ahead of asynchronously arriving cover, identity, badge and counts. */}
@@ -178,7 +178,7 @@ export default function AccountScreen() {
                   flexDirection:"row",gap:7,borderWidth:1,borderColor:theme.glassBorder,
                   opacity:pressed ? .76 : 1})}>
                 <Ionicons name="person-outline" size={17} color={theme.foreground}/>
-                <Text style={{color:theme.foreground,fontSize:13,fontWeight:"800"}}>My profile</Text>
+                <Text style={{color:theme.foreground,fontSize:13,fontWeight:"800"}}>Public profile</Text>
               </Pressable> : null}
             </View>
             {ownCover?<Pressable accessibilityRole="button" accessibilityLabel={`Edit ${ownCover.label} profile appearance`} onPress={()=>router.push("/account/edit")} style={{flexDirection:"row",alignItems:"center",gap:7,minHeight:44}}><View style={{width:24,height:24,borderRadius:8,backgroundColor:ownCover.color}}/><Text style={{color:theme.muted,fontSize:12}}>Profile appearance</Text><Ionicons name="chevron-forward" size={14} color={theme.muted}/></Pressable>:null}
@@ -203,9 +203,22 @@ export default function AccountScreen() {
           {account.workspaces.ambassador ? <AccountRow icon="megaphone-outline" title="Ambassador HQ" onPress={()=>router.push("/account/ambassador-hq")} last/> : null}
         </AccountGroup>
       </> : null}
+      {account && (account.user.accountType === "player" || account.user.accountType === "coach") ? <>
+        <GroupLabel>Verification</GroupLabel>
+        <AccountGroup><AccountRow icon="shield-checkmark-outline" title="Verification Center" detail="Passport, ID and professional verification" onPress={()=>router.push("/account/verification")} last/></AccountGroup>
+      </> : null}
+      {account?.user.accountType === "player" ? <>
+        <GroupLabel>Career & basketball tools</GroupLabel>
+        <AccountGroup>
+          <AccountRow icon="document-text-outline" title="Career Passport · My Journey" detail="Open your player profile and career tools" onPress={()=>router.push({ pathname: "/players/[id]", params: { id: account.user.id } })}/>
+          {nativeCareerClaimsEnabled ? <AccountRow icon="document-text-outline" title="Private career history" detail="Former teams and verification claims" onPress={()=>router.push("/account/career-history")}/> : null}
+          <AccountRow icon="shield-checkmark-outline" title="Pre-Sign Check" detail="Research clubs before signing" onPress={()=>router.push("/pre-sign")}/>
+          <AccountRow icon="star-outline" title="Find a team to review" onPress={()=>router.push("/teams")} last/>
+        </AccountGroup>
+      </> : null}
         <GroupLabel>Connections & communication</GroupLabel>
         <AccountGroup>
-          <AccountRow icon="chatbubble-ellipses-outline" title="HoopChat · messages and requests" detail="Conversations and connections" onPress={()=>router.push({pathname:"/notifications",params:{tab:"chat"}})}/>
+          <AccountRow icon="chatbubble-ellipses-outline" title="HoopChat" detail="Conversations and connections" onPress={()=>router.push({pathname:"/notifications",params:{tab:"chat"}})}/>
           <AccountRow icon="people-outline" title="Connections" onPress={()=>router.push("/connections")} last/>
         </AccountGroup>
         <GroupLabel>Saved & followed</GroupLabel>
@@ -224,7 +237,7 @@ export default function AccountScreen() {
               <Text style={{color:theme.muted,fontSize:11}}>{account.hasPaidMembership?"Active access verified by HoopCheck":"Free access"}</Text>
             </View>
           </View>
-          <AccountRow icon="card-outline" title="Membership and restore purchases" onPress={()=>router.push("/membership")}/>
+          <AccountRow icon="card-outline" title="Manage membership" onPress={()=>router.push("/membership")}/>
           <AccountRow icon="list-outline" title={showBenefits?"Hide membership benefits":"See membership benefits"}
             onPress={()=>setShowBenefits(value=>!value)} last={!showBenefits}/>
           {showBenefits?<View style={{padding:10}}><MembershipPreview /></View>:null}
@@ -240,19 +253,6 @@ export default function AccountScreen() {
         <AccountRow icon="shield-outline" title="Privacy Request Center" onPress={()=>router.push("/account/privacy-center")}/>
         <AccountRow icon="information-circle-outline" title="About HoopCheck" onPress={()=>router.push("/about")} last/>
       </AccountGroup>
-      {account && (account.user.accountType === "player" || account.user.accountType === "coach") ? <>
-        <GroupLabel>Verification</GroupLabel>
-        <AccountGroup><AccountRow icon="shield-checkmark-outline" title="Verification Center" detail="Passport, ID and professional verification" onPress={()=>router.push("/account/verification")} last/></AccountGroup>
-      </> : null}
-      {account?.user.accountType === "player" ? <>
-        <GroupLabel>Career & basketball tools</GroupLabel>
-        <AccountGroup>
-          <AccountRow icon="document-text-outline" title="Career Passport · My Journey" detail="Open your player profile and career tools" onPress={()=>router.push({ pathname: "/players/[id]", params: { id: account.user.id } })}/>
-          {nativeCareerClaimsEnabled ? <AccountRow icon="document-text-outline" title="Private career history" detail="Former teams and verification claims" onPress={()=>router.push("/account/career-history")}/> : null}
-          <AccountRow icon="shield-checkmark-outline" title="Pre-Sign Check" detail="Research clubs before signing" onPress={()=>router.push("/pre-sign")}/>
-          <AccountRow icon="star-outline" title="Find a team to review" onPress={()=>router.push("/teams")} last/>
-        </AccountGroup>
-      </> : null}
       <Pressable accessibilityRole="button" accessibilityLabel="Sign out of this device" disabled={signingOut}
         onPress={()=>void signOut()} style={{minHeight:48,alignItems:"center",justifyContent:"center",marginTop:4}}>
         <Text style={{color:theme.accent,fontWeight:"800"}}>{signingOut?"Signing out…":"Sign out of this device"}</Text>
