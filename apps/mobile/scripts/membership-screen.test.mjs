@@ -89,3 +89,19 @@ test('billing period selection shows only the selected localized store offer and
  await click(tree,'Review Pro');assert.match(words(tree),/49,99 € every year/);assert.equal(f.calls.filter(c=>c[0]==='purchase').length,0);
  await act(async()=>tree.unmount());
 });
+
+test('billing period returns to monthly when verified account changes',async()=>{
+ const annual={...product,id:'hoopcheck.pro.annual',months:12,displayPrice:'49,99 €',trialDays:0};
+ const offers={products:[product,annual],canPurchase:true,reason:''};
+ const f=fixture({catalogResponses:[offers,offers]}),tree=await render(f);
+ const radio=label=>tree.root.findAllByType('Pressable').find(node=>node.props.accessibilityRole==='radio'&&node.props.accessibilityLabel===label);
+ await act(async()=>radio('year').props.onPress());
+ assert.equal(radio('year').props.accessibilityState.checked,true);
+ f.state.security={owner:'22222222-2222-4222-8222-222222222222',phase:'ready'};
+ f.state.account={...f.state.account,user:{...f.state.account.user,id:f.state.security.owner}};
+ await act(async()=>tree.update(React.createElement(f.Screen)));
+ assert.equal(radio('month').props.accessibilityState.checked,true);
+ assert.match(words(tree),/5,99 €/);assert.doesNotMatch(words(tree),/49,99 €/);
+ assert.equal(f.calls.filter(c=>c[0]==='purchase').length,0);
+ await act(async()=>tree.unmount());
+});
