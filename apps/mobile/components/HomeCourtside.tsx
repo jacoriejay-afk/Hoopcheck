@@ -112,40 +112,31 @@ export function HomeCourtside() {
   </View>;
   const tier=account.tier==="premium"?"PREMIUM":account.tier==="pro"?"PRO":"FREE";
   const followTeams=data?.teams??[];
-  return <View style={{gap:14,marginBottom:t.spacing.lg}}>
-    <View style={{backgroundColor:"#12171E",borderRadius:20,overflow:"hidden",borderWidth:1,borderColor:"#38404B"}}>
-      <LinearGradient colors={["#10151C","#17232F","#49251C"]} start={{x:0,y:0}} end={{x:1,y:1}} style={StyleSheet.absoluteFill}/>
-      <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={{position:"absolute",right:-60,top:10,opacity:.55}}>
-        <Svg width={220} height={220} viewBox="0 0 220 220">
-          <Circle cx={110} cy={110} r={96} stroke="#F68B4C" strokeWidth={1.5} fill="none"/>
-          <Ellipse cx={110} cy={110} rx={46} ry={96} stroke="#F68B4C" strokeWidth={1} fill="none"/>
-          <Ellipse cx={110} cy={110} rx={96} ry={38} stroke="#F68B4C" strokeWidth={1} fill="none"/>
-          <Path d="M14 110H206M110 14V206M42 42L178 178M42 178L178 42" stroke="#F68B4C" strokeWidth={1} opacity={.6} fill="none"/>
-          <Circle cx={73} cy={78} r={4} fill="#FFB47A"/><Circle cx={144} cy={122} r={4} fill="#FFB47A"/><Circle cx={112} cy={174} r={3} fill="#FFB47A"/>
-        </Svg>
+  return <View style={{gap:18,marginBottom:t.spacing.lg}}>
+    <View style={{gap:12}}>
+      <View style={{flexDirection:"row",alignItems:"center",gap:10}}>
+        <View style={{flex:1,minWidth:0,gap:2}}>
+          <Text style={{color:t.muted,fontSize:11,fontWeight:"800",letterSpacing:1.8}}>THE GLOBAL BASKETBALL NETWORK</Text>
+          <Text accessibilityRole="header" numberOfLines={2} style={{color:t.foreground,fontSize:26,lineHeight:30,fontWeight:"800",letterSpacing:-1}}>{account.user.displayName||"Your court"}</Text>
+        </View>
+        <Pressable accessibilityRole="link" accessibilityLabel="Edit your profile" onPress={()=>router.push("/account/edit")} style={({pressed})=>({minWidth:48,minHeight:48,borderRadius:24,alignItems:"center",justifyContent:"center",backgroundColor:t.elevatedSurface,opacity:pressed?.7:1})}><Ionicons name="person-circle-outline" size={30} color={t.accent}/></Pressable>
       </View>
-      <View style={{padding:17,gap:11}}>
-        <View style={{flexDirection:"row",justifyContent:"space-between",alignItems:"center",gap:8}}>
-          <Text style={{color:"#FFAB74",fontSize:10,fontWeight:"800",letterSpacing:1.8}}>YOUR GLOBAL COURT</Text>
-          <View accessible accessibilityLabel={`${tier} membership`} style={{backgroundColor:account.tier==="free"?"#263244":"#FF8E37",borderRadius:6,paddingHorizontal:9,paddingVertical:5,borderWidth:1,borderColor:account.tier==="free"?"#536174":"#FFD07A"}}>
-            <Text style={{fontSize:10,fontWeight:"800",color:account.tier==="free"?"#FFFFFF":"#1C1B23"}}>{tier}</Text>
-          </View>
+      <Pressable accessibilityRole="link" accessibilityLabel="Explore basketball on HoopCheck" onPress={()=>router.push("/search")} style={({pressed})=>({minHeight:119,backgroundColor:"#FF6B29",overflow:"hidden",borderRadius:14,padding:15,justifyContent:"space-between",opacity:pressed?.88:1})}>
+        <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={{position:"absolute",right:-33,top:-46,opacity:.26}}>
+          <Svg width={200} height={200} viewBox="0 0 200 200"><Circle cx={100} cy={100} r={88} stroke="#171717" strokeWidth={2} fill="none"/><Ellipse cx={100} cy={100} rx={43} ry={88} stroke="#171717" strokeWidth={2} fill="none"/><Ellipse cx={100} cy={100} rx={88} ry={38} stroke="#171717" strokeWidth={2} fill="none"/><Path d="M12 100H188M100 12V188M35 35L165 165" stroke="#171717" strokeWidth={2} fill="none"/></Svg>
         </View>
-        <View style={{maxWidth:"80%",gap:4}}>
-          <Text accessibilityRole="header" style={{color:"#FFFFFF",fontFamily:"HoopCheckDisplay",fontSize:35,lineHeight:39,letterSpacing:-.7}}>THE GAME IS</Text>
-          <Text style={{color:"#FF9458",fontFamily:"HoopCheckDisplay",fontSize:35,lineHeight:39,letterSpacing:-.7}}>GLOBAL.</Text>
-          <Text numberOfLines={2} style={{color:"#F3E9E2",fontSize:13,lineHeight:19}}>{account.user.displayName?`Welcome back, ${account.user.displayName}`:"Welcome to HoopCheck"}</Text>
-        </View>
-        <View style={{flexDirection:"row",alignItems:"center",gap:9,flexWrap:"wrap"}}>
-          <Pressable accessibilityRole="link" accessibilityLabel="Explore basketball on HoopCheck" onPress={()=>router.push("/search")} style={({pressed})=>({minHeight:44,paddingHorizontal:13,backgroundColor:"#FF793B",borderRadius:9,flexDirection:"row",alignItems:"center",gap:7,opacity:pressed?.8:1})}>
-            <Text style={{color:"#131313",fontSize:13,fontWeight:"800"}}>Explore the game</Text><Ionicons name="arrow-forward" size={17} color="#131313"/>
-          </Pressable>
-          <Pressable accessibilityRole="link" accessibilityLabel="Edit your profile" onPress={()=>router.push("/account/edit")} style={{minHeight:44,paddingHorizontal:9,flexDirection:"row",alignItems:"center",gap:5}}>
-            <Ionicons name="person-circle-outline" color="#FFAD73" size={20}/><Text style={{color:"#FFFFFF",fontSize:12,fontWeight:"700"}}>Your profile</Text>
-          </Pressable>
-        </View>
-      </View>
-      <View style={{height:4,backgroundColor:"#FF7134"}}/>
+        <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:10}}><Text style={{color:"#171717",fontSize:10,fontWeight:"900",letterSpacing:1.6}}>HOOPCHECK / WORLDWIDE</Text><Text accessibilityLabel={`${tier} membership`} style={{color:"#171717",fontSize:10,fontWeight:"900",backgroundColor:"#FFFFFF",paddingHorizontal:8,paddingVertical:4,borderRadius:5}}>{tier}</Text></View>
+        <View style={{flexDirection:"row",alignItems:"flex-end",gap:8}}><View style={{flex:1}}><Text style={{color:"#111111",fontFamily:"HoopCheckDisplay",fontSize:32,lineHeight:35}}>FIND YOUR NEXT MOVE.</Text><Text style={{color:"#21150E",fontSize:12,fontWeight:"700",marginTop:3}}>Explore teams, talent & leagues</Text></View><View style={{width:42,height:42,borderRadius:21,backgroundColor:"#141414",alignItems:"center",justifyContent:"center"}}><Ionicons name="arrow-forward" size={22} color="#FFFFFF"/></View></View>
+      </Pressable>
+    </View>
+    <View style={{gap:8,borderTopWidth:2,borderColor:t.foreground,paddingTop:8}}>
+      <ArenaHeading title="LIVE & UPCOMING" cta="All games" onPress={()=>router.push("/fan-live")}/>
+      {!gameAccess?<Text style={{color:t.muted,fontSize:12}}>Game Center requires an eligible membership.</Text>:
+        !data?<Skeleton compact rows={1} label="Loading games" />:data.games===null?<Text accessibilityRole="alert" style={{color:t.muted}}>Scores could not load.</Text>:
+        !previewGames.length?<Text style={{color:t.muted,fontSize:12}}>No live or upcoming games. See Game Center for past results.</Text>:
+        previewGames.map((game, index)=><Pressable accessibilityRole="button" key={game.id} style={({pressed})=>({minHeight:44,paddingVertical:8,borderBottomWidth:1,borderColor:t.border,opacity:pressed?.72:1})} onPress={()=>router.push({pathname:"/fan-live",params:{gameId:game.id}})}>
+          <Scoreboard game={game} teams={data.games!.teams} nowMs={clockMs} featured={index === 0} active={active}/>
+        </Pressable>)}
     </View>
     <MyCourtActions key={`${uid}:${role}`} userId={uid!} role={role!} feedEnabled={feedAccess} />
     <ArenaHeading title="My Teams" cta="Find teams" onPress={()=>router.push("/teams")}/>
@@ -198,13 +189,6 @@ export function HomeCourtside() {
       </View>
     </View>:null}
     {!data?null:<>
-      <ArenaHeading title="LIVE & UPCOMING" cta="All games" onPress={()=>router.push("/fan-live")}/>
-      {!gameAccess?<Text style={{color:t.muted,fontSize:12}}>Game Center requires an eligible membership.</Text>:
-        data.games===null?<Text accessibilityRole="alert" style={{color:t.muted}}>Scores could not load.</Text>:
-        !previewGames.length?<Text style={{color:t.muted,fontSize:12}}>No live or upcoming games. See Game Center for past results.</Text>:
-        previewGames.map((game, index)=><Pressable accessibilityRole="button" key={game.id} style={({pressed})=>({minHeight:44,paddingVertical:8,borderBottomWidth:1,borderColor:t.border,opacity:pressed?.72:1})} onPress={()=>router.push({pathname:"/fan-live",params:{gameId:game.id}})}>
-          <Scoreboard game={game} teams={data.games!.teams} nowMs={clockMs} featured={index === 0} active={active}/>
-        </Pressable>)}
       <ArenaHeading title="FROM HOOPFEED" cta="Open" onPress={()=>router.push("/feed")}/>
       {!feedAccess?<Text style={{color:t.muted,fontSize:12}}>Community posts require an eligible membership.</Text>:
         data.posts===null?<Text accessibilityRole="alert" style={{color:t.muted}}>HoopFeed preview could not load.</Text>:
