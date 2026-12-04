@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {test} from "node:test";
+import {orderGroupsForRole} from "../../../lib/hoopgroups-discovery.ts";
 const source=readFileSync(new URL("../components/HoopGroupsChannels.tsx",import.meta.url),"utf8");
 test("report and block require membership, current message and verified fixed bearer",()=>{
   const auth=source.slice(source.indexOf("async function safetyToken()"),source.indexOf("async function report("));
@@ -45,4 +46,15 @@ test("group catalog and linked discussions cannot cross replacement of a verifie
  assert.match(auth,/latest\.data\.session\.access_token!==token/);
  const link=source.slice(source.indexOf("const linked=groupAlertsEnabled"),source.indexOf("setSpaces(spaces)"));
  assert.match(link,/await safetyToken\(\)!==token\|\|!alive\|\|controller\.signal\.aborted/);
+});
+
+test("native HoopGroups uses shared role discovery for plural community categories",()=>{
+  assert.match(source,/import \{ orderGroupsForRole \} from "\.\.\/\.\.\/\.\.\/lib\/hoopgroups-discovery"/);
+  assert.match(source,/orderGroupsForRole\(spaces,role\)/);
+  const groups=["agents","coaches","fans","players","global"].map(category=>({id:category,category,name:category,owner_id:null}));
+  for(const [role,category] of [["player","players"],["coach","coaches"],["fan","fans"],["agent","agents"],["scout","agents"]]){
+    assert.equal(orderGroupsForRole(groups,role)[0].category,category);
+  }
+  assert.deepEqual(orderGroupsForRole(groups,"unknown"),[...groups].sort((a,b)=>a.name.localeCompare(b.name)));
+  assert.equal(groups[0].category,"agents");
 });
