@@ -25,3 +25,10 @@ Baseline: main dcc8ba04ae411614528edeebd7ccad276c48b3f0, preserving the installe
 | Notifications and membership | Real delivery and StoreKit sandbox purchase/restore/refund/session isolation; preserve production subscription contracts. |
 
 CI is not device or provider acceptance. Record exact candidate SHA, role/tier, actual connection and observed results per feature; no release or build until remaining blockers resolved and owner authorizes next paid build. Keep existing holds and accepted migrations.
+
+## Repair increment 2 — scoped transport and activation contracts
+
+- Arena check-in rejects oversized bearer values, redirected or mismatched final response URLs. Regression fixtures cover the exact first-party endpoint and consent; Arena's existing read/submission and server gates remain off pending actual venue/attestation and signed-device acceptance.
+- Curated HoopReels playback uses an explicit default-off native build-time opt-in (EXPO_PUBLIC_HOOPCHECK_CURATED_REELS_ENABLED=true). The existing verified membership/block scope, server acceptance switch, Mux pilot allowlist, signed moderation-cleared HLS source and expiry restrictions remain intact. Creation stays disabled. No provider configuration changes or provider calls.
+- Identity status transport rejects malformed/oversized tokens and mismatched or redirected responses. Existing same-account exact-token and provider status checks remain. This is not verification video activation.
+- Source-level regression fixtures were updated. Real iOS redirect/response URL behavior and full exact-head checks remain required. Do not mark these features functional solely because code or tests are present.
