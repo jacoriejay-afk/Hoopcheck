@@ -105,3 +105,26 @@ test("late successful insert and duplicate readback are never acknowledged after
     assert.equal(reads,stage==="duplicate"?1:0);
   }
 });
+
+
+test("invalid chat credentials, identities and bodies never reach the transport",async()=>{
+ const message={id:"33333333-3333-4333-8333-333333333333",request_id:thread,sender_id:viewer,body:"Private message"};
+ let calls=0;const db={from(){calls++;throw Error("Unexpected transport");}};
+ for(const token of ["Bearer ","Bearer two tokens","Bearer "+"x".repeat(16385)])await assert.rejects(sendConversationMessage(db,message,signal,token),/Invalid message request/);
+ for(const patch of [{id:"bad"},{body:" "},{body:"x".repeat(2001)},{reply_to_id:message.id}])await assert.rejects(sendConversationMessage(db,{...message,...patch},signal,bearer),/Invalid message request/);
+ assert.equal(calls,0);
+});
+
+test("chat delivery settles even if the native transport ignores cancellation",async()=>{
+ const message={id:"33333333-3333-4333-8333-333333333333",request_id:thread,sender_id:viewer,body:"Private message"};
+ for(const stage of ["insert","duplicate"]){
+  const controller=new AbortController();let entered,release,reads=0;
+  const started=new Promise(resolve=>{entered=resolve;});
+  const stall=()=>{entered();return new Promise(resolve=>{release=resolve;});};
+  const db={from:()=>({insert:()=>({setHeader:()=>({abortSignal:()=>stage==="insert"?stall():Promise.resolve({error:{code:"23505"}})})}),select:()=>{reads++;const q={eq:()=>q,setHeader:()=>q,abortSignal:()=>q,maybeSingle:()=>stall()};return q;}})};
+  const delivery=sendConversationMessage(db,message,controller.signal,bearer);
+  await started;controller.abort();await assert.rejects(delivery,/could not be confirmed/);
+  release(stage==="insert"?{error:{code:"23505"}}:{data:{body:message.body},error:null});await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(reads,stage==="insert"?0:1);
+ }
+});
