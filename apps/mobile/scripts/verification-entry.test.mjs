@@ -92,3 +92,12 @@ test("browser verification recovers from network errors and never displays a dif
  assert.match(page,/finally\{setSubmitting\(false\);\}/);
  assert.match(page,/<\/form>\} <\/>\}\s*\{message&&<p role="status">/);
 });
+
+test("independent verification browser returns to verification after sign-in",()=>{
+ const page=readFileSync(new URL("../../../app/verification/page.tsx",import.meta.url),"utf8");
+ assert.match(page,/if\(!initialSession\)\{window\.location\.href="\/login\?returnTo=%2Fverification";return;\}/);
+ assert.match(page,/supabase\.auth\.getUser\(initialSession\.access_token\)/);
+ assert.match(page,/user\.id!==initialSession\.user\.id/);
+ assert.match(page,/session\.access_token!==initialSession\.access_token/);
+ assert.doesNotMatch(page,/window\.location\.href="\/login";/);
+});
