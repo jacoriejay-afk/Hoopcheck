@@ -101,7 +101,7 @@ export default function HoopGroupsPage() {
     if (!user) { setReady(true); return; }
     setUserId(user.id);
     const header = await withHoopChatDeadline(signal=>verifiedHeader(user.id,signal));
-    const { data: profile, error: profileError } = await withHoopChatDeadline(signal=>supabase.from("profiles").select("account_type").eq("id", user.id).setHeader("Authorization",header).abortSignal(signal).maybeSingle());
+    const { data: profile, error: profileError } = await withHoopChatDeadline(async signal=>supabase.from("profiles").select("account_type").eq("id", user.id).setHeader("Authorization",header).abortSignal(signal).maybeSingle());
     if(profileError||!profile)throw Error("Community account unavailable.");
     if (generation !== loadGeneration.current) return;
     setAccountRole(profile?.account_type || "");
