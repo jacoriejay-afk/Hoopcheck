@@ -23,3 +23,17 @@ test("Arena refuses redirected, wrong-endpoint and oversized-bearer requests",as
  }
  await assert.rejects(submitArenaCheckIn(venue,true,"x".repeat(8193),signal,async()=>{throw Error("unexpected request")} ),/Check-in unavailable/);
 });
+
+
+test("canceled check-in settles even when request or JSON transport ignores abort; never retries",{timeout:1000},async()=>{
+ for(const stage of ["request","json"]){
+  const controller=new AbortController();let enter,release,calls=0;
+  const started=new Promise(resolve=>{enter=resolve;});
+  const stall=()=>{enter();return new Promise(resolve=>{release=resolve;});};
+  const valid={ok:true,redirected:false,url:arenaCheckInEndpoint,json:async()=>({gameId,venueId,status:"pending"})};
+  const result=submitArenaCheckIn(venue,true,"token",controller.signal,async()=>{calls++;return stage==="request"?stall():{...valid,json:stall};});
+  await started;controller.abort();await assert.rejects(result,/Check-in unavailable/);
+  release(stage==="request"?valid:{gameId,venueId,status:"pending"});
+  await new Promise(resolve=>setImmediate(resolve));assert.equal(calls,1);
+ }
+});
