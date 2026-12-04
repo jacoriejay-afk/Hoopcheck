@@ -12,6 +12,7 @@ import { Skeleton } from "../components/Motion";
 import { useEntryTheme } from "../src/theme";
 import { useNativeAccount } from "../src/native/useNativeAccount";
 import { nativeCareerClaimsEnabled } from "../src/native/careerClaims";
+import { NATIVE2_ENABLED } from "../src/lib/native2/contracts";
 import { supabase } from "../src/lib/supabase";
 import { useActiveScreen } from "../src/native/useActiveScreen";
 import { readWithDeadline } from "../src/native/readDeadline";
@@ -203,6 +204,14 @@ export default function AccountScreen() {
           {account.workspaces.ambassador ? <AccountRow icon="megaphone-outline" title="Ambassador HQ" onPress={()=>router.push("/account/ambassador-hq")} last/> : null}
         </AccountGroup>
       </> : null}
+        <GroupLabel>Basketball tools</GroupLabel>
+        <AccountGroup>
+          {(account.user.accountType === "player" || account.user.accountType === "coach") ? <AccountRow icon="shield-checkmark-outline" title="Verification Center" detail="Passport, ID and professional verification" onPress={()=>router.push("/account/verification")}/> : null}
+          <AccountRow icon="people-outline" title="HoopGroups" detail={process.env.EXPO_PUBLIC_HOOPGROUPS_CHANNELS_ENABLED === "true" ? "Independent basketball communities" : "Community availability and status"} onPress={()=>router.push("/hoopgroups")}/>
+          {NATIVE2_ENABLED.travelMode ? <AccountRow icon="globe-outline" title="Travel Mode" detail="Choose your basketball country manually" onPress={()=>router.push("/account/travel-mode")}/> : null}
+          {account.user.accountType === "player" && NATIVE2_ENABLED.highlightCamera ? <AccountRow icon="videocam-outline" title="Highlight Camera" detail="Record and create branded highlights" onPress={()=>router.push("/account/highlight-camera")}/> : null}
+          <AccountRow icon="settings-outline" title="Settings" detail="Device preferences and account controls" onPress={()=>router.push("/settings")} last/>
+        </AccountGroup>
         <GroupLabel>Connections & communication</GroupLabel>
         <AccountGroup>
           <AccountRow icon="chatbubble-ellipses-outline" title="HoopChat · messages and requests" detail="Conversations and connections" onPress={()=>router.push({pathname:"/notifications",params:{tab:"chat"}})}/>
@@ -240,10 +249,6 @@ export default function AccountScreen() {
         <AccountRow icon="shield-outline" title="Privacy Request Center" onPress={()=>router.push("/account/privacy-center")}/>
         <AccountRow icon="information-circle-outline" title="About HoopCheck" onPress={()=>router.push("/about")} last/>
       </AccountGroup>
-      {account && (account.user.accountType === "player" || account.user.accountType === "coach") ? <>
-        <GroupLabel>Verification</GroupLabel>
-        <AccountGroup><AccountRow icon="shield-checkmark-outline" title="Verification Center" detail="Passport, ID and professional verification" onPress={()=>router.push("/account/verification")} last/></AccountGroup>
-      </> : null}
       {account?.user.accountType === "player" ? <>
         <GroupLabel>Career & basketball tools</GroupLabel>
         <AccountGroup>
