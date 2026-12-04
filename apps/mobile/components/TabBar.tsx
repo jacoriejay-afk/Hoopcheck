@@ -97,10 +97,10 @@ export const TabBar = memo(function TabBar() {
           style={({ pressed }) => ({
             flex: 1, minWidth: 0, minHeight: 50,
             paddingVertical: 3, alignItems: "center", justifyContent: "center",
-            gap: 4, opacity: pressed ? .82 : 1,
+            gap: 3, opacity: pressed ? .82 : 1,
           })}>
-            <Ionicons name={selected ? tab.active : tab.icon} size={theme.courtside.navigation.iconSize}
-              color={selected ? theme.accent : theme.muted} />
+            <View style={{width:46,height:27,borderRadius:9,backgroundColor:selected?theme.accentSurface:"transparent",alignItems:"center",justifyContent:"center"}}><Ionicons name={selected ? tab.active : tab.icon} size={theme.courtside.navigation.iconSize}
+              color={selected ? theme.accent : theme.muted} /></View>
             <Text numberOfLines={1} style={{
               fontFamily: theme.type.ui.fontFamily, fontSize: 11,
               letterSpacing: .1, fontWeight: selected ? "700" : "500",
