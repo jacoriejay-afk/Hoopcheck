@@ -27,17 +27,19 @@ const uid='11111111-1111-4111-8111-111111111111';
   let el=document.querySelector('[role="radiogroup"][aria-label="Appearance"]');
   while(el){const color=getComputedStyle(el).backgroundColor;if(color!=='rgba(0, 0, 0, 0)'&&color!=='transparent')return color===expected;el=el.parentElement;}
   return false;
- },expected);}
+ },expected).catch(async error=>{console.log('Expected background',expected,'actual ancestor backgrounds',await group.evaluate(el=>{const colors=[];while(el){colors.push(getComputedStyle(el).backgroundColor);el=el.parentElement;}return colors;}));throw error;});}
  async function choose(name,value,color){await page.getByRole('radio',{name,exact:true}).click();await page.locator(`[role="radio"][aria-label="${name}"][aria-checked="true"]`).waitFor({timeout:5000}).catch(async e=>{console.log('RADIOS',await page.locator('[role=radio]').evaluateAll(nodes=>nodes.map(n=>n.outerHTML)));console.log('PREFS',await page.evaluate(()=>localStorage.getItem('hoopcheck:device-preferences:v1')));console.log('BODY',await page.locator('body').innerText());throw e;});await background(color);assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('hoopcheck:device-preferences:v1')).theme),value);}
- await group.waitFor();await background('rgb(9, 14, 21)');
- await choose('Light theme','light','rgb(245, 244, 240)');
- await page.reload();await background('rgb(245, 244, 240)');
- await choose('Dark theme','dark','rgb(9, 14, 21)');
- await choose('Use device theme','system','rgb(9, 14, 21)');
- await page.emulateMedia({colorScheme:'light'});await background('rgb(245, 244, 240)');
+ await group.waitFor();await background('rgb(16, 20, 28)');
+ await choose('Light theme','light','rgb(245, 247, 250)');
+ await page.reload();await background('rgb(245, 247, 250)');
+ await choose('Dark theme','dark','rgb(16, 20, 28)');
+ await choose('Midnight Black theme','midnight','rgb(0, 0, 0)');
+ await page.reload();await background('rgb(0, 0, 0)');
+ await choose('Use device theme','system','rgb(16, 20, 28)');
+ await page.emulateMedia({colorScheme:'light'});await background('rgb(245, 247, 250)');
  await page.evaluate(()=>{window.fixtureOriginalSet=Storage.prototype.setItem;Storage.prototype.setItem=function(key,value){if(key==='hoopcheck:device-preferences:v1')throw new Error('Fixture storage failure');return window.fixtureOriginalSet.call(this,key,value);};});
  await page.getByRole('radio',{name:'Dark theme',exact:true}).click();
- await page.getByText('Couldn’t save appearance. Please try again.',{exact:true}).waitFor();await background('rgb(245, 244, 240)');
+ await page.getByText('Couldn’t save appearance. Please try again.',{exact:true}).waitFor();await background('rgb(245, 247, 250)');
  assert.equal(await page.getByRole('radio',{name:'Use device theme',exact:true}).getAttribute('aria-checked'),'true');
  await page.evaluate(()=>{Storage.prototype.setItem=window.fixtureOriginalSet;});
  await page.getByRole('switch',{name:'Haptics',exact:true}).click();
