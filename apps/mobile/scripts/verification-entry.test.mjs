@@ -74,5 +74,6 @@ test("Account exposes existing basketball destinations without bypassing activat
   assert.match(account, /title="HoopGroups"[^\n]*EXPO_PUBLIC_HOOPGROUPS_CHANNELS_ENABLED[^\n]*router\.push\("\/hoopgroups"\)/);
   assert.match(account, /NATIVE2_ENABLED\.travelMode \? <AccountRow[^\n]*router\.push\("\/account\/travel-mode"\)/);
   assert.match(account, /account\.user\.accountType === "player" && NATIVE2_ENABLED\.highlightCamera \? <AccountRow[^\n]*router\.push\("\/account\/highlight-camera"\)/);
-  assert.match(account, /title="Settings"[^\n]*router\.push\("\/settings"\)/);
+  assert.match(account, /testID="account-open-settings"[^\n]*router\.push\("\/settings"\)/);
+  assert.equal((account.match(/router\.push\("\/settings"\)/g) ?? []).length, 1);
 });
