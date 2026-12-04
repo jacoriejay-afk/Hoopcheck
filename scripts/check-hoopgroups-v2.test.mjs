@@ -116,3 +116,17 @@ test("Individual group routes keep discovery separate and never fall back to ano
  assert.match(page,/groupChannelScope\(userId,channel\?\.id,joined&&backendReady&&ready\)/);
  assert.match(page,/Group unavailable/);
 });
+
+
+test("Group catalog uses one verified bearer and checks it before publishing results",()=>{
+ const page=read("app/hoopgroups/page.tsx");
+ const load=page.slice(page.indexOf("const load = useCallback"),page.indexOf("}, [sessionRevision,requestedSlug,isGroupPage])"));
+ assert.match(load,/const header = await withHoopChatDeadline\(signal=>verifiedHeader\(user.id,signal\)\)/);
+ for(const table of ["profiles","hoop_group_spaces","hoop_group_channels","hoop_group_members"]){
+  const line=load.split("\n").find(value=>value.includes('.from("'+table+'")'));
+  assert.ok(line?.includes('.setHeader("Authorization",header).abortSignal(signal)'),table+" must use the initial bearer");
+ }
+ assert.ok(load.includes('if(await verifiedHeader(user.id,signal)!==header)throw Error("Account changed.");'));
+ assert.ok(load.includes('if(await withHoopChatDeadline(signal=>verifiedHeader(user.id,signal))!==header||generation!==loadGeneration.current)throw Error("Account changed.");'));
+ assert.ok(load.indexOf("setBackendReady(true)")>load.lastIndexOf('throw Error("Account changed.")'));
+});
