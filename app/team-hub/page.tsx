@@ -63,13 +63,15 @@ export default function TeamHubPage(){
         const fields="id,team_id,opponent_team_id,opponent_name,status,scheduled_at,started_at,ends_at,home_score,away_score,period_label,league_name";
         const statuses=["scheduled","live","in_progress"];
         const cutoff=new Date(Date.now()-4*60*60_000).toISOString();
-        const readSchedule = (teamColumn: "team_id" | "opponent_team_id") =>
-          readWithScoreTimestamp(includeTimestamp => {
-            const columns = includeTimestamp ? `${fields},score_updated_at` as const : fields;
-            return supabase.from("fan_live_games").select(columns).in(teamColumn,followedTeamIds)
-              .in("status",statuses).gte("scheduled_at",cutoff).order("scheduled_at",{ascending:true}).limit(100).returns<Game[]>();
-          });
-        const [homeRows,awayRows]=await Promise.all([readSchedule("team_id"),readSchedule("opponent_team_id")]);
+        const schedule = (includeTimestamp: boolean) => {
+          const columns = includeTimestamp ? `${fields},score_updated_at` as const : fields;
+          return supabase.from("fan_live_games").select(columns).in("status",statuses)
+            .gte("scheduled_at",cutoff).order("scheduled_at",{ascending:true}).limit(100);
+        };
+        const [homeRows,awayRows]=await Promise.all([
+          readWithScoreTimestamp(include => schedule(include).in("team_id",followedTeamIds).returns<Game[]>()),
+          readWithScoreTimestamp(include => schedule(include).in("opponent_team_id",followedTeamIds).returns<Game[]>()),
+        ]);
         if(!current())return;
         if(homeRows.error||awayRows.error){setGames([]);setScheduleAvailable(false);setLoading(false);return;}
         const now=Date.now();
