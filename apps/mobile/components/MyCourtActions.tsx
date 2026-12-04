@@ -72,11 +72,11 @@ export function MyCourtActions({ userId, role, feedEnabled }: {
 
   return <View style={{ gap: 8 }}>
     <View style={{ flexDirection: "row", alignItems: "center", minHeight: 44, gap: 9 }}>
-      <View style={{ width: 4, height: 23, borderRadius: 3, backgroundColor: theme.accent }} />
+      <View style={{ width: 3, height: 19, borderRadius: 3, backgroundColor: theme.accent }} />
       <Text accessibilityRole="header" style={{
-        flex: 1, minWidth: 0, fontFamily: "HoopCheckDisplay", fontSize: 24,
-        lineHeight: 29, color: theme.foreground,
-      }}>MY COURT</Text>
+        flex: 1, minWidth: 0, fontFamily: "HoopCheckDisplay", fontSize: 21,
+        lineHeight: 26, color: theme.foreground,
+      }}>My Court</Text>
       <Pressable accessibilityRole="button" accessibilityLabel={editing ? "Finish customizing My Court" : "Customize My Court"}
         accessibilityState={{ disabled: !ready }}
         disabled={!ready} onPress={() => setEditing(value => !value)}
@@ -91,12 +91,12 @@ export function MyCourtActions({ userId, role, feedEnabled }: {
         const accent = colors[action.tone][theme.dark ? "dark" : "light"];
         return <View key={action.id} style={{ width: "48%", flexGrow: 1 }}>
           <Pressable accessibilityRole="link" accessibilityLabel={action.label} onPress={() => router.push(action.href)}
-            style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", minHeight: 72,
+            style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", minHeight: 64,
               paddingHorizontal: 12, paddingVertical: 10, gap: 10, borderRadius: theme.radius.card,
-              borderLeftWidth: 3, borderLeftColor: accent,
+              borderWidth: 1, borderColor: theme.border,
               backgroundColor: theme.surface, opacity: pressed ? .76 : 1,
               transform: [{ scale: pressed ? .98 : 1 }] })}>
-            <Ionicons name={action.icon} size={23} color={accent} />
+            <Ionicons name={action.icon} size={21} color={accent} />
             <Text numberOfLines={2} style={{ flex: 1, color: theme.foreground, fontSize: 14,
               lineHeight: 19, fontFamily: theme.type.ui.fontFamily, fontWeight: "700" }}>{action.label}</Text>
             <Ionicons name="chevron-forward" size={13} color={theme.muted} />
