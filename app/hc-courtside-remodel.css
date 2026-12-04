@@ -215,7 +215,7 @@ html.theme-light body main.hc-live-hub-page header.hc-remodel-game-banner p.hc-r
   color:#8c3600!important;-webkit-text-fill-color:#8c3600!important;
 }
 html.theme-light body main.hc-live-hub-page header.hc-remodel-game-banner a.hc-remodel-banner-link {
-  background:#fff!important;border-color:#a9b2c0!important;color:#171717!important;-webkit-text-fill-color:#171717!important;
+  background:var(--hc-button-outline-surface)!important;border-color:var(--hc-border)!important;color:var(--hc-button-outline-foreground)!important;-webkit-text-fill-color:var(--hc-button-outline-foreground)!important;
 }
 html.theme-light body main :is(.hc-remodel-directory-mark,.hc-remodel-search-art) {color:#9b4a19;}
 @media(forced-colors:active) {
