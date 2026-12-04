@@ -49,7 +49,6 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
   const [postMenu, setPostMenu] = useState<{scope:string;id:string}|null>(null);
   const [sharePanel,setSharePanel]=useState<{scope:string;id:string}|null>(null);
   const [mediaMode, setMediaMode] = useState(false);
-  const [mediaSource,setMediaSource]=useState<"camera"|"library">("library");
   const [reels, setReels] = useState(initialReels);
   const [savedMode, setSavedMode] = useState<{ owner: string; enabled: boolean }>({ owner: "", enabled: false });
   const savedOnly = !reels && savedMode.owner === uid && savedMode.enabled;
@@ -90,7 +89,8 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
   const [checkPulses, setCheckPulses] = useState<{ scope: string; values: Record<string, number> }>({ scope: "", values: {} });
   const [saved, setSaved] = useState<Record<string, boolean | undefined>>({});
   const requests = useRef(new Set<string>());
-  const [pending, setPending] = useState<Record<string, boolean>>({});
+  const [pendingByCaller, setPending] = useState<Record<string, boolean>>({});
+  const pending: Record<string, boolean> = Object.fromEntries(Object.entries(pendingByCaller).filter(([requestKey])=>requestKey.startsWith(`${uid}:`)).map(([requestKey,value])=>[requestKey.slice(String(uid).length+1),value]));
   const [draft, setDraft] = useNativeDraft(`feed:post:${uid ?? ""}`, uid);
   const [locationDraft,setLocationDraft]=useState({owner:"",text:"",open:false});
   const location=locationDraft.owner===uid?locationDraft.text:"";
@@ -110,6 +110,13 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
   const [reply, setReply] = useState<{ owner: string; postId: string; id: string; name: string } | null>(null);
   const [autoOpened, setAutoOpened] = useState<string | undefined>(undefined);
   const [openComments, setOpenComments] = useState<Record<string, boolean>>({});
+  const commentEpoch = useRef(0);
+  const commentRequests = useRef(new Map<string, symbol>());
+  useLayoutEffect(() => {
+    commentEpoch.current++; commentRequests.current.clear();
+    setComments({owner:"",values:{}}); setOpenComments({}); setAutoOpened(undefined);
+    return () => { commentEpoch.current++; commentRequests.current.clear(); };
+  }, [uid, canRead, scope, focused]);
   const [visible, setVisible] = useState(new Set<string>());
   const [hiddenReels, setHiddenReels] = useState<{ owner: string; ids: string[] }>({ owner: "", ids: [] });
   useEffect(() => {
@@ -182,7 +189,7 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
     try {
       const [page, shared] = await Promise.all([savedOnly ? readSavedFeedPage(supabase, uid, cursor) : exploring ? readExploreFeedPage(supabase,uid,exploreFilter,exploreSearch,exploreTarget,cursor) : readFeedPage(supabase, uid, cursor, reels), !savedOnly && !exploring && !cursor && linkedId ? readSharedFeedPost(supabase, uid, linkedId) : null]);
       const posts = shared && (!reels || shared.video_url) && !page.posts.some(post => post.id === shared.id) ? [shared, ...page.posts] : page.posts;
-      const [checkResult, savedResult] = await Promise.allSettled([readFeedChecks(supabase, posts.map(post => post.id)), readFeedSaved(supabase, uid, posts.map(post => post.id))]);
+      const [checkResult, savedResult] = await Promise.allSettled([readFeedChecks(supabase, posts.map(post => post.id), uid), readFeedSaved(supabase, uid, posts.map(post => post.id))]);
       const activity = checkResult.status === "fulfilled" ? checkResult.value : [];
       const activityFailed = checkResult.status === "rejected";
       if (current !== generation.current || viewer.current.scope !== scope || !viewer.current.canRead) return;
@@ -235,12 +242,13 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
     return data.session.access_token;
   }
   async function action(key: string, task: () => Promise<void>) {
+    if (!uid || viewer.current.scope !== scope || !viewer.current.canRead) return;
     const requestKey = `${uid}:${key}`;
     if (requests.current.has(requestKey)) return;
-    requests.current.add(requestKey); setPending(value => ({ ...value, [key]: true })); setMessage("");
+    requests.current.add(requestKey); setPending(value => ({ ...value, [requestKey]: true })); setMessage("");
     try { await task(); }
-    catch (failure) { if (viewer.current.uid === uid) setMessage(failure instanceof Error ? failure.message : "The action could not be confirmed. Try again."); }
-    finally { requests.current.delete(requestKey); if (viewer.current.uid === uid) setPending(value => ({ ...value, [key]: false })); }
+    catch (failure) { if (viewer.current.scope === scope && viewer.current.canRead) setMessage(failure instanceof Error ? failure.message : "The action could not be confirmed. Try again."); }
+    finally { requests.current.delete(requestKey); setPending(value => { const next = {...value}; delete next[requestKey]; return next; }); }
   }
   async function publish() {
     if (!canWrite || !draft.trim() || !pollValid) return;
@@ -268,15 +276,20 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
     });
   }
   const loadComments = useCallback(async (postId: string, offset = 0) => {
-    if (!uid || !canRead) return;
+    if (!uid || !canRead || !focused) return;
     const owner = uid;
+    const epoch = commentEpoch.current;
+    const requestId = Symbol(postId);
+    commentRequests.current.set(postId, requestId);
+    const isCurrent = () => commentEpoch.current === epoch && commentRequests.current.get(postId) === requestId && viewer.current.uid === owner && viewer.current.scope === scope && viewer.current.canRead;
     setComments(previous => ({ owner, values: { ...(previous.owner === owner ? previous.values : {}), [postId]: { rows: previous.owner === owner && offset ? previous.values[postId]?.rows ?? [] : [], more: false, offset, loading: true, error: "" } } }));
     try {
-      const page = await readFeedComments(supabase, postId, offset);
-      if (viewer.current.uid !== owner || !viewer.current.canRead) return;
+      const page = await readFeedComments(supabase, postId, offset, owner);
+      if (!isCurrent()) return;
       setComments(previous => ({ owner, values: { ...(previous.owner === owner ? previous.values : {}), [postId]: { rows: offset && previous.owner === owner ? [...new Map([...(previous.values[postId]?.rows ?? []), ...page.comments].map(row => [row.id, row])).values()].sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id)) : page.comments, more: page.more, offset, loading: false, error: "" } } }));
-    } catch { if (viewer.current.uid === owner) setComments(previous => ({ owner, values: { ...(previous.owner === owner ? previous.values : {}), [postId]: { rows: previous.owner === owner ? previous.values[postId]?.rows ?? [] : [], more: false, offset, loading: false, error: "Comments could not load. Tap Comments to retry." } } })); }
-  }, [uid, canRead]);
+    } catch { if (isCurrent()) setComments(previous => ({ owner, values: { ...(previous.owner === owner ? previous.values : {}), [postId]: { rows: previous.owner === owner ? previous.values[postId]?.rows ?? [] : [], more: false, offset, loading: false, error: "Comments could not load. Tap Comments to retry." } } })); }
+    finally { if(commentRequests.current.get(postId) === requestId) commentRequests.current.delete(postId); }
+  }, [uid, canRead, focused, scope]);
   useEffect(() => {
     if (params.comments !== "1" || !linkedId || reels || autoOpened === linkedId || rows.scope !== scope || !rows.posts.some(post => post.id === linkedId)) return;
     setAutoOpened(linkedId); setOpenComments(previous => ({ ...previous, [linkedId]: true })); void loadComments(linkedId);
@@ -360,10 +373,10 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
     <Button secondary onPress={retry}>Verify access again</Button><Button secondary onPress={() => router.push("/account")}>Your account</Button>
   </View>;
   return <SafeAreaView edges={["top", "left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.background }}>
-    <View style={{paddingHorizontal:14,paddingTop:4,paddingBottom:6,flexDirection:"row",alignItems:"center",gap:8}}><BrandMark size={30}/><CommunityWordmark size={23}/></View>
+    <View style={{paddingHorizontal:16,paddingTop:8,paddingBottom:9,gap:6}}><View style={{flexDirection:"row",alignItems:"center",gap:7}}><BrandMark size={28}/><CommunityWordmark size={24}/><View style={{flex:1}}/><Text style={{color:theme.accent,fontSize:10,fontWeight:"800",letterSpacing:1}}>THE NETWORK</Text></View><View style={{height:2,backgroundColor:theme.foreground}}/></View>
     <GlassSurface navigation style={{
       marginHorizontal: 14, marginBottom: 6, padding: 2,
-      borderRadius: 25, borderWidth: 0, flexDirection: "row", alignItems: "center", gap: 6,
+      borderRadius: 10, borderWidth: 0, flexDirection: "row", alignItems: "center", gap: 6,
     }}>
       <View accessibilityRole="tablist" style={{ flex: 1, flexDirection: "row", gap: 6 }}>
         {[false, true].map(value => <Pressable key={String(value)}
@@ -372,10 +385,10 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
           aria-selected={reels === value} onPress={() => setReels(value)}
           style={({ pressed }) => ({
             flex: 1, minHeight: 44, justifyContent: "center", alignItems: "center",
-            borderRadius: 23, opacity: pressed ? .7 : 1,
-            backgroundColor: reels === value ? (theme.dark ? "rgba(255,255,255,.13)" : "rgba(0,0,0,.07)") : "transparent",
+            borderRadius: 8, opacity: pressed ? .7 : 1,
+            backgroundColor: reels === value ? theme.foreground : "transparent",
           })}>
-          <Text style={{ color: reels === value ? theme.accent : theme.foreground,
+          <Text style={{ color: reels === value ? theme.background : theme.foreground,
             fontSize: 15, fontFamily: "HoopCheckDisplay", fontWeight: "700" }}>
             {value ? "REELS" : "POSTS"}
           </Text>
@@ -400,21 +413,22 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
       <Button secondary onPress={() => setReels(false)}>Back to HoopFeed</Button>
     </View>) : <FlatList key={reels ? "reels" : savedOnly ? "saved-posts" : exploring ? "explore-posts" : "posts"} keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} style={{ flex: 1 }} onLayout={event => setHeight(event.nativeEvent.layout.height)} data={displayPosts} keyExtractor={post => post.id} contentContainerStyle={{ padding: 0, paddingTop: 4, paddingBottom: 20, gap: reels ? 0 : 8 }} keyboardShouldPersistTaps="handled" initialNumToRender={reels ? 2 : 4} maxToRenderPerBatch={reels ? 2 : 4} windowSize={reels ? 3 : 5} pagingEnabled={reels} getItemLayout={reels && height > 0 ? (_items, index) => ({ length: height, offset: height * index, index }) : undefined} viewabilityConfig={viewability} onViewableItemsChanged={viewChanged}
       ListHeaderComponent={!reels && !savedOnly && !exploring ? <View style={{ marginBottom: 2, gap: 7 }}>
-        {!composerExpanded ? <View style={{flexDirection:"row",alignItems:"center",gap:4,borderBottomWidth:1,borderColor:theme.border,paddingHorizontal:6}}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Create HoopFeed post" disabled={!canWrite} onPress={()=>{setMessage("");setComposerExpanded(true);setMediaMode(false);}} style={{flex:1,minHeight:44,flexDirection:"row",alignItems:"center",gap:7}}><Ionicons name="create-outline" size={20} color={theme.accent}/><Text numberOfLines={1} style={{color:theme.muted,fontSize:13,flex:1}}>Share a basketball update…</Text></Pressable>
-          {Platform.OS!=="web"?<Pressable accessibilityRole="button" testID="hoopfeed-quick-camera" accessibilityLabel="Open HoopCheck Camera and media composer" disabled={!canWrite||pending.post} onPress={()=>{setMessage("");setMediaSource("camera");setComposerExpanded(true);setMediaMode(true);setPoll(current=>({...current,owner:uid!,enabled:false}));}} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="camera-outline" size={22} color={theme.accent}/></Pressable>:null}
-          <Pressable accessibilityRole="button" accessibilityLabel="Add photo or video to HoopFeed" disabled={!canWrite} onPress={()=>{setMessage("");setMediaSource("library");setComposerExpanded(true);setMediaMode(true);setPoll(current=>({...current,owner:uid!,enabled:false}));}} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="images-outline" size={22} color={theme.accent}/></Pressable>
+        {!composerExpanded ? <View style={{flexDirection:"row",alignItems:"center",gap:4,borderWidth:1,borderColor:theme.border,paddingHorizontal:8,paddingVertical:5,marginHorizontal:12,borderRadius:15,backgroundColor:theme.surface}}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Create HoopFeed post" disabled={!canWrite} onPress={()=>{setMessage("");setComposerExpanded(true);setMediaMode(false);}} style={{flex:1,minHeight:44,flexDirection:"row",alignItems:"center",gap:7}}><View style={{width:32,height:32,borderRadius:10,backgroundColor:canWrite?theme.button:theme.elevatedSurface,justifyContent:"center",alignItems:"center"}}><Ionicons name="create-outline" size={19} color={canWrite?theme.onButton:theme.muted}/></View><Text numberOfLines={1} style={{color:theme.foreground,fontSize:13,fontWeight:"700",flex:1}}>What’s happening on your court?</Text></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Add photo or video to HoopFeed" disabled={!canWrite} onPress={()=>{setMessage("");setComposerExpanded(true);setMediaMode(true);setPoll(current=>({...current,owner:uid!,enabled:false}));}} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="images-outline" size={22} color={theme.accent}/></Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="Create HoopFeed poll" disabled={!canWrite} onPress={()=>{setMessage("");setComposerExpanded(true);setMediaMode(false);setPoll(current=>({owner:uid!,enabled:true,options:current.owner===uid?current.options:["",""]}));}} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="stats-chart-outline" size={20} color={theme.accent}/></Pressable>
-        </View> : <View style={{ gap: 6, padding: 10, borderWidth: 1, borderColor: theme.border, borderRadius: 15, backgroundColor: theme.surface }}>
-          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}><Text style={{ ...textStyle, fontFamily: theme.type.ui.fontFamily, fontSize: 18, fontWeight: "700" }}>Create a post</Text><Pressable accessibilityRole="button" onPress={() => setComposerExpanded(false)} style={touch}><Text style={textStyle}>Close</Text></Pressable></View>
-          <View accessibilityRole="tablist" style={{ flexDirection: "row", gap: 8 }}>{[false, true].map(enabled => <Pressable key={String(enabled)} accessibilityRole="tab" accessibilityState={{ selected: !mediaMode && pollEnabled === enabled }} disabled={pending.post} onPress={() => { setMediaMode(false); setPoll(current => ({ owner: uid!, enabled, options: current.owner === uid ? current.options : ["", ""] })); }} style={[touch, { borderColor: !mediaMode && pollEnabled === enabled ? theme.accent : theme.border }]}><Text style={textStyle}>{enabled ? "Poll" : "Discussion"}</Text></Pressable>)}</View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Photo or video" disabled={pending.post} onPress={() => { setMediaSource("library");setMediaMode(true); setPoll(current => ({ ...current, owner: uid!, enabled: false })); }} style={{...touch,flexDirection:"row",justifyContent:"flex-start",alignItems:"center",gap:7}}><Ionicons name="images-outline" size={20} color={theme.accent}/><Text style={linkStyle}>Photo or video</Text></Pressable>
+        </View> : <View style={{ gap: 8, padding: 12, marginHorizontal:12, borderWidth: 1, borderColor: theme.border, borderRadius: 16, backgroundColor: theme.surface }}>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}><Text style={{ ...textStyle, fontFamily: "HoopCheckDisplay", fontSize: 18 }}>Create a post</Text><Pressable accessibilityRole="button" accessibilityLabel="Close composer" onPress={() => setComposerExpanded(false)} style={touch}><Ionicons name="close-outline" size={22} color={theme.foreground}/></Pressable></View>
+          <View style={{flexDirection:"row",alignItems:"center",gap:8}}>
+            {([["chatbubble-outline","Discussion",false],["stats-chart-outline","Poll",true]] as const).map(([icon,label,enabled])=><Pressable key={label} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected:!mediaMode&&pollEnabled===enabled}} disabled={pending.post} onPress={()=>{setMediaMode(false);setPoll(current=>({owner:uid!,enabled,options:current.owner===uid?current.options:["",""]}));}} style={{flex:1,minHeight:44,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:5,borderRadius:12,backgroundColor:!mediaMode&&pollEnabled===enabled?theme.elevatedSurface:theme.surface}}><Ionicons name={icon} size={19} color={!mediaMode&&pollEnabled===enabled?theme.accent:theme.muted}/><Text style={{color:theme.foreground,fontSize:12,fontWeight:"700"}}>{label}</Text></Pressable>)}
+            <Pressable accessibilityRole="button" accessibilityLabel="Photo or video" accessibilityState={{selected:mediaMode}} disabled={pending.post} onPress={()=>{setMediaMode(true);setPoll(current=>({...current,owner:uid!,enabled:false}));}} style={{flex:1,minHeight:44,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:5,borderRadius:12,backgroundColor:mediaMode?theme.elevatedSurface:theme.surface}}><Ionicons name="images-outline" size={19} color={mediaMode?theme.accent:theme.muted}/><Text style={{color:theme.foreground,fontSize:12,fontWeight:"700"}}>Media</Text></Pressable>
+          </View>
           <TextInput accessibilityLabel="Write a HoopFeed post" multiline maxLength={2000} editable={!pending.post} placeholder={pollEnabled ? "Ask your poll question…" : "Start a post... (ask, share, discuss, update)"} placeholderTextColor={theme.muted} value={draft} onChangeText={setDraft} style={{ ...textStyle, fontSize: 15, lineHeight: 23, minHeight: 66, maxHeight: 180, padding: 12, borderWidth: 1, borderColor: theme.border, borderRadius: theme.radius.control, backgroundColor: theme.input }} />
           <Pressable accessibilityRole="button" accessibilityLabel="Add or edit post location" accessibilityState={{expanded:locationDraft.owner===uid&&locationDraft.open}} disabled={pending.post} onPress={()=>setLocationDraft(current=>({owner:uid!,text:current.owner===uid?current.text:"",open:current.owner!==uid||!current.open}))} style={{...touch,flexDirection:"row",alignItems:"center",justifyContent:"flex-start",gap:6}}><Ionicons name="location-outline" size={20} color={theme.accent}/><Text style={linkStyle}>{location?location:"Add location (optional)"}</Text></Pressable>
           {locationDraft.owner===uid&&locationDraft.open?<View style={{gap:4}}><TextInput accessibilityLabel="Post location" placeholder="City, arena or region" placeholderTextColor={theme.muted} value={location} editable={!pending.post} maxLength={100} onChangeText={text=>setLocationDraft({owner:uid!,text,open:true})} style={{...textStyle,minHeight:44,borderWidth:1,borderColor:theme.border,borderRadius:10,paddingHorizontal:10}}/><Text style={{color:theme.muted,fontSize:11}}>Optional. Visible with your post; never uses GPS. Avoid sharing private addresses.</Text></View>:null}
           {pollEnabled && !mediaMode ? <View style={{ gap: 8 }}><Text style={{ color: theme.muted }}>Add 2–4 different answers, up to 60 characters each. Polls are text only.</Text>{pollOptions.map((option, index) => <View key={index} style={{ flexDirection: "row", gap: 8, alignItems: "center" }}><TextInput accessibilityLabel={`Poll answer ${index + 1}`} value={option} maxLength={60} editable={!pending.post} onChangeText={value => setPoll(current => current.owner === uid ? { ...current, options: current.options.map((item, i) => i === index ? value : item) } : current)} style={{ ...textStyle, flex: 1, minHeight: 48, padding: 12, borderWidth: 1, borderColor: theme.border, borderRadius: theme.radius.control, backgroundColor: theme.input }} />{pollOptions.length > 2 ? <Pressable accessibilityRole="button" accessibilityLabel={`Remove poll answer ${index + 1}`} disabled={pending.post} onPress={() => setPoll(current => current.owner === uid ? { ...current, options: current.options.filter((_, i) => i !== index) } : current)} style={touch}><Text style={linkStyle}>Remove</Text></Pressable> : null}</View>)}{pollOptions.length < 4 ? <Button secondary disabled={pending.post} onPress={() => setPoll(current => current.owner === uid ? { ...current, options: [...current.options, ""] } : current)}>Add poll answer</Button> : null}</View> : null}
           {publicationReceiptsEnabled?<Button secondary disabled={!canWrite||pending["publication-recovery"]} onPress={()=>void recoverPublication()}>Check previous publication / cancel if unfinished</Button>:null}
-          {mediaMode && uid ? <MediaPostComposer key={uid} preferredSource={mediaSource} userId={uid} enabled={canWrite} caption={draft} location={location} token={token} onRefresh={() => load()} onPublished={async () => { closePublishedComposer(draft, location); setDraft(current => current === draft ? "" : current); setLocationDraft(current=>current.owner===uid&&current.text===location?{owner:uid,text:"",open:false}:current); if (viewer.current.scope === scope && viewer.current.canRead) { setMessage("Published after safety checks."); await load(); } }} /> : <Button style={{ minHeight: 44, borderRadius: 999, alignSelf: "flex-end", paddingHorizontal: 24 }} disabled={!canWrite || pending.post || !draft.trim() || !pollValid} onPress={() => void publish()}>{pending.post ? "Checking safety…" : "Post"}</Button>}
+          {mediaMode && uid ? <MediaPostComposer key={uid} libraryOnly userId={uid} enabled={canWrite} caption={draft} location={location} token={token} onRefresh={() => load()} onPublished={async () => { closePublishedComposer(draft, location); setDraft(current => current === draft ? "" : current); setLocationDraft(current=>current.owner===uid&&current.text===location?{owner:uid,text:"",open:false}:current); if (viewer.current.scope === scope && viewer.current.canRead) { setMessage("Published after safety checks."); await load(); } }} /> : <Button style={{ minHeight: 44, borderRadius: 999, alignSelf: "flex-end", paddingHorizontal: 24 }} disabled={!canWrite || pending.post || !draft.trim() || !pollValid} onPress={() => void publish()}>{pending.post ? "Checking safety…" : "Post"}</Button>}
         </View>}
         {!canWrite ? <Text style={{ color: theme.muted, marginTop: 8 }}>Your membership does not include posting.</Text> : null}
       </View> : null}
@@ -429,7 +443,7 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
         const options = Array.isArray(post.poll_options) ? post.poll_options.filter((value): value is string => typeof value === "string").slice(0, 6).map(value => value.slice(0, 120)) : [];
         return <View style={reels ? { height, padding: 9 } : undefined}><View testID={`feed-post-${post.id}`} style={{
           padding: reels ? theme.spacing.md : 16, gap: reels ? theme.spacing.sm : 10,
-          backgroundColor: "transparent", borderWidth: 0, borderBottomWidth: 1, borderColor: theme.border,
+          backgroundColor: theme.surface, borderWidth: 0, borderBottomWidth: 2, borderColor: theme.border,
           borderRadius: reels ? theme.courtside.card.radius : 0,
           borderCurve: "continuous", ...(reels ? { flex: 1 } : {}),
         }}>
@@ -441,7 +455,7 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
           {post.author_id===uid&&postMenu?.scope===scope&&postMenu.id===post.id?<Pressable accessibilityRole="button" accessibilityLabel="Delete your HoopFeed post" disabled={Boolean(pending[`delete:${post.id}`])} onPress={()=>{setPostMenu(null);confirmDelete(post);}} style={{...touch,alignSelf:"flex-end",flexDirection:"row",alignItems:"center",gap:6}}><Ionicons name="trash-outline" size={17} color={theme.accent}/><Text style={linkStyle}>Delete</Text></Pressable>:null}
           {uid&&post.author_id!==uid&&postMenu?.scope===scope&&postMenu.id===post.id?<FeedReport key={`${scope}:${post.id}`} uid={uid} postId={post.id} authorId={post.author_id} active={()=>viewer.current.scope===scope&&viewer.current.canRead}/>:null}
           {typeof post.post_location==="string"&&post.post_location.trim()?<View style={{flexDirection:"row",alignItems:"center",gap:4}}><Ionicons name="location-outline" size={14} color={theme.muted}/><Text numberOfLines={1} style={{color:theme.muted,fontSize:11,flex:1}}>{post.post_location.slice(0,100)}</Text></View>:null}
-          {post.body ? <Text numberOfLines={reels ? 3 : undefined} style={{ ...textStyle, fontSize: 16, lineHeight: 23 }}>{post.body}</Text> : null}
+          {post.body ? <Text numberOfLines={reels ? 3 : undefined} style={{ ...textStyle, fontSize: 16, lineHeight: 24 }}>{post.body}</Text> : null}
           {post.video_url ? <FeedMedia userId={uid!} postId={post.id} reference={post.video_url} video enabled={focused && visible.has(post.id)} preload={reels && focused && post.id === nextReelId} loop={reels} height={reels ? Math.max(120, height - 280) : 220} /> : photos.map(reference => <FeedMedia userId={uid!} key={reference} postId={post.id} reference={reference} enabled={focused && visible.has(post.id)} />)}
           {post.post_kind === "poll" && options.length ? <FeedPoll userId={uid!} postId={post.id} options={options} enabled={canWrite && focused} /> : null}
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4, paddingTop: 6, borderTopWidth: 1, borderColor: theme.border }}>
@@ -478,16 +492,19 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
             {reels && <Pressable accessibilityRole="button" accessibilityLabel="Hide this Reel from your device" onPress={() => void hideReel(post.id)} style={touch}><Text style={{ ...linkStyle, fontSize: 12 }}>Hide</Text></Pressable>}
             {reels && post.author_id !== uid && <Pressable accessibilityRole="button" accessibilityLabel="Hide this creator's Reels on this device" onPress={() => void hideCreator(post.author_id)} style={touch}><Text style={{ ...linkStyle, fontSize: 12 }}>Hide creator</Text></Pressable>}
             {post.author_id !== uid && <Pressable accessibilityRole="button" accessibilityLabel="Block this HoopCheck account" disabled={Boolean(pending[`block:${post.author_id}`])} onPress={() => void blockAccount(post.author_id)} style={touch}><Text style={{ ...linkStyle, fontSize: 12 }}>Block account</Text></Pressable>}
-            <FeedSaveAction accessibilityRole="button" disabled={!canWrite || saved[post.id] === undefined || Boolean(pending[`save:${post.id}`])} onPress={() => void action(`save:${post.id}`, async () => { const value = !saved[post.id]; await feedAction(origin, await token(), "bookmark", post.id, value); if (viewer.current.uid === uid) setSaved(previous => ({ ...previous, [post.id]: value })); })} style={touch}><Text style={{ ...linkStyle, fontSize: 12 }}>{saved[post.id] === undefined ? "Saved status unavailable" : saved[post.id] ? "Saved" : "Save"}</Text></FeedSaveAction>
+            <FeedSaveAction accessibilityRole="button" disabled={!canWrite || saved[post.id] === undefined || Boolean(pending[`save:${post.id}`])} onPress={() => void action(`save:${post.id}`, async () => { const value = !saved[post.id]; await feedAction(origin, await token(), "bookmark", post.id, value); if (viewer.current.scope === scope && viewer.current.canRead) setSaved(previous => ({ ...previous, [post.id]: value })); })} style={touch}><Text style={{ ...linkStyle, fontSize: 12 }}>{saved[post.id] === undefined ? "Saved status unavailable" : saved[post.id] ? "Saved" : "Save"}</Text></FeedSaveAction>
           </View>
           {openComments[post.id] && !reels ? <View style={{ gap: 12 }}>
             {page?.loading ? <Text style={textStyle}>Loading comments…</Text> : page?.error ? <Text accessibilityRole="alert" style={textStyle}>{page.error}</Text> : !page?.rows.length ? <Text style={{ color: theme.muted }}>No comments yet.</Text> : page.rows.map(comment => <View key={comment.id} style={{ paddingLeft: comment.parent_id ? 12 : 0, borderLeftWidth: comment.parent_id ? 2 : 0, borderColor: theme.border }}><View style={{flexDirection:"row",gap:8,alignItems:"flex-start"}}><ProfileAvatar size={28} name={comment.profiles?.display_name||"HoopCheck member"} url={comment.profiles?.avatar_moderation_status==="approved"?comment.profiles.avatar_url:null}/><View style={{flex:1,gap:3}}><Text style={{ ...textStyle, fontWeight: "700" }}>{comment.profiles?.display_name || "HoopCheck member"}</Text><Text style={textStyle}>{comment.body}</Text></View></View><Pressable accessibilityRole="button" accessibilityLabel={`Reply to ${comment.profiles?.display_name || "HoopCheck member"}`} onPress={() => setReply({ owner: uid!, postId: post.id, id: comment.id, name: comment.profiles?.display_name || "HoopCheck member" })} style={touch}><Text style={linkStyle}>Reply</Text></Pressable>{uid&&comment.author_id!==uid?<View style={{gap:4}}><FeedReport key={`${scope}:${comment.id}`} uid={uid} postId={post.id} authorId={comment.author_id} commentId={comment.id} active={()=>viewer.current.scope===scope&&viewer.current.canRead}/><Pressable accessibilityRole="button" accessibilityLabel="Block comment author" disabled={Boolean(pending[`block:${comment.author_id}`])} onPress={()=>void blockAccount(comment.author_id)} style={touch}><Text style={linkStyle}>Block account</Text></Pressable></View>:null}</View>)}
             {page?.more ? <Button secondary disabled={page.loading} onPress={() => void loadComments(post.id, page.offset + 50)}>Load more comments</Button> : null}
             {replyTarget ? <Pressable accessibilityRole="button" onPress={() => setReply(null)} style={touch}><Text style={linkStyle}>Replying to {replyTarget.name} · Cancel reply</Text></Pressable> : null}
+            <View accessibilityLabel="Quick emoji replies" style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
+              {([["🔥","Fire"],["🏀","Basketball"],["👏","Applause"],["💯","One hundred"]] as const).map(([emoji,label])=><Pressable key={label} accessibilityRole="button" accessibilityLabel={`Add ${label} emoji to comment`} disabled={!canWrite||Boolean(pending[`comment:${post.id}`])} onPress={()=>setDrafts(previous=>{const values=previous.owner===uid?previous.values:{};const current=values[post.id]??"";const next=current+(current&&!current.endsWith(" ")?" ":"")+emoji;if(next.length>1000)return previous;return {owner:uid!,values:{...values,[post.id]:next}};})} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center",borderRadius:22,backgroundColor:theme.elevatedSurface,opacity:canWrite?1:.45}}><Text style={{fontSize:19}}>{emoji}</Text></Pressable>)}
+            </View>
             <TextInput accessibilityLabel="Write a comment" placeholder="Add a comment" placeholderTextColor={theme.muted} value={commentDraft} maxLength={1000} onChangeText={value => setDrafts(previous => ({ owner: uid!, values: { ...(previous.owner === uid ? previous.values : {}), [post.id]: value } }))} style={{ ...textStyle, minHeight: 48, padding: 12, backgroundColor: theme.input, borderWidth: 1, borderColor: theme.border, borderRadius: theme.radius.control }} />
-            <Button secondary disabled={!canWrite || !commentDraft.trim() || Boolean(pending[`comment:${post.id}`])} onPress={() => void action(`comment:${post.id}`, async () => { const published = await moderateFeedText(origin, await token(), "comment", commentDraft, post.id, undefined, replyTarget?.id); setDrafts(previous => previous.owner === uid ? { owner: uid!, values: { ...previous.values, [post.id]: previous.values[post.id] === commentDraft ? "" : previous.values[post.id] } } : previous); if (viewer.current.uid === uid) {
+            <Button secondary disabled={!canWrite || !commentDraft.trim() || Boolean(pending[`comment:${post.id}`])} onPress={() => void action(`comment:${post.id}`, async () => { const epoch = commentEpoch.current; const published = await moderateFeedText(origin, await token(), "comment", commentDraft, post.id, undefined, replyTarget?.id); if (commentEpoch.current !== epoch || viewer.current.scope !== scope || !viewer.current.canRead) return; setDrafts(previous => previous.owner === uid ? { owner: uid!, values: { ...previous.values, [post.id]: previous.values[post.id] === commentDraft ? "" : previous.values[post.id] } } : previous); if (viewer.current.uid === uid) {
               await loadComments(post.id);
-              if (published && published.author_id === uid && viewer.current.uid === uid && viewer.current.canRead) setComments(previous => {
+              if (published && published.author_id === uid && commentEpoch.current === epoch && viewer.current.scope === scope && viewer.current.uid === uid && viewer.current.canRead) setComments(previous => {
                 const current = previous.owner === uid ? previous.values[post.id] : undefined;
                 const rows = [...new Map([...(current?.rows ?? []), { ...published, profiles: { display_name: account.user.displayName } }].map(row => [row.id, row])).values()].sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
                 return { owner: uid!, values: { ...(previous.owner === uid ? previous.values : {}), [post.id]: { rows, more: current?.more ?? false, offset: current?.offset ?? 0, loading: false, error: "" } } };

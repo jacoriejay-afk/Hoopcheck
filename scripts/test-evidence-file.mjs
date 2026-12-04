@@ -36,7 +36,7 @@ test('rejects empty, truncated and oversized input', async () => {
   assert.equal(await inspectEvidenceFile(new Blob(['%PDF-1.7',new Uint8Array(MAX_EVIDENCE_BYTES)])), null);
 });
 
-const { safeExternalEvidenceUrl, evidenceDownloadName } = compile('../lib/security/evidence-download.ts');
+const { safeExternalEvidenceUrl, evidenceDownloadName, sameEvidenceSession } = compile('../lib/security/evidence-download.ts');
 test('external proof links must use credential-free HTTPS', () => {
   assert.equal(safeExternalEvidenceUrl('https://example.com/proof'), 'https://example.com/proof');
   for (const url of [null, '/relative', 'http://example.com/proof', 'javascript:alert(1)', 'data:text/html,hi', 'https://trusted.example@other.example/proof', 'https://example.com/'+'x'.repeat(4096)]) assert.equal(safeExternalEvidenceUrl(url), null);
@@ -46,4 +46,11 @@ test('evidence download filenames never preserve arbitrary uploaded names or exe
   assert.equal(evidenceDownloadName('user/a.PDF'), 'hoopcheck-evidence.pdf');
   assert.equal(evidenceDownloadName('user/a.pdf.html'), 'hoopcheck-evidence.bin');
   assert.equal(evidenceDownloadName('user/unknown.svg'), 'hoopcheck-evidence.bin');
+});
+
+test('private evidence download rejects missing and replaced sessions even for the same user', () => {
+  const original = {user:{id:'staff'},access_token:'original'};
+  assert.equal(sameEvidenceSession(original,{...original}),true);
+  for (const changed of [null,{user:{id:'staff'},access_token:'replacement'},{user:{id:'other'},access_token:'original'},{user:{id:'staff'},access_token:''}]) assert.equal(sameEvidenceSession(original,changed),false);
+  assert.equal(sameEvidenceSession(null,null),false);
 });

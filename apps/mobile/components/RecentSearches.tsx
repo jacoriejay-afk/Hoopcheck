@@ -1,27 +1,42 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useEntryTheme } from "../src/theme";
+import { useNativeAccount } from "../src/native/useNativeAccount";
+import { createSearchHistory } from "../src/native/searchHistory";
 
-// Recents are local UI state, never invented popularity/trending metrics.
-export function useRecentSearches(directory: string) {
-  const [recents, setRecents] = useState<string[]>([]);
-  const key = `hoopcheck:recents:${directory}`;
-  useEffect(() => { let active = true; AsyncStorage.getItem(key).then(value => {
-    const parsed: unknown = value ? JSON.parse(value) : [];
-    if (active && Array.isArray(parsed)) setRecents(parsed.filter((item): item is string => typeof item === "string" && item.length <= 80).slice(0, 5));
-  }).catch(() => {}); return () => { active = false; }; }, [key]);
-  function remember(value: string) {
-    const clean = value.trim().slice(0, 80);
-    if (clean.length < 2) return;
-    const next = [clean, ...recents.filter(item => item !== clean)].slice(0, 5);
-    setRecents(next);
-    void AsyncStorage.setItem(key, JSON.stringify(next)).catch(() => {});
+const history=createSearchHistory(AsyncStorage);
+// All native directories share only the current verified account's device-local history.
+export function useRecentSearches() {
+  const {account}=useNativeAccount();
+  const owner=account?.user.id??null;
+  const [snapshot,setSnapshot]=useState<{owner:string;items:string[]}|null>(null);
+  const [failure,setFailure]=useState<{owner:string;message:string}|null>(null);
+  const current=useRef(owner);
+  useLayoutEffect(()=>{current.current=owner;return ()=>{current.current=null;};},[owner]);
+  useEffect(()=>{
+    if(!owner)return;
+    let active=true;
+    const stop=history.subscribe(owner,items=>{if(active&&current.current===owner)setSnapshot({owner,items});});
+    void history.load(owner).catch(()=>{if(active&&current.current===owner)setFailure({owner,message:"Search history could not load. Try again."});});
+    return ()=>{active=false;stop();};
+  },[owner]);
+  function run(action:(id:string)=>Promise<unknown>){
+    if(!owner||current.current!==owner)return;
+    setFailure(null);
+    void action(owner).catch(()=>{if(current.current===owner)setFailure({owner,message:"Search history could not be updated. Try again."});});
   }
-  return { recents, remember };
+  return {recents:owner&&snapshot?.owner===owner?snapshot.items:[],remember:(value:string)=>run(id=>history.remember(id,value)),remove:(value:string)=>run(id=>history.remove(id,value)),clear:()=>run(id=>history.clear(id)),error:owner&&failure?.owner===owner?failure.message:""};
 }
-export function RecentSearches({ items, onSelect }: { items: string[]; onSelect: (value: string) => void }) {
-  const theme = useEntryTheme();
-  if (!items.length) return null;
-  return <View style={{ gap: 4 }}><Text style={{ color: theme.muted, marginTop: 12 }}>Recent searches</Text><View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{items.map(value => <Pressable key={value} accessibilityRole="button" onPress={() => onSelect(value)} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 10, backgroundColor: theme.accentSurface, borderRadius: 12 }}><Text style={{ color: theme.foreground }}>{value}</Text></Pressable>)}</View></View>;
+export function RecentSearches({items,onSelect,onRemove,onClear,error}: {items:string[];onSelect:(value:string)=>void;onRemove:(value:string)=>void;onClear:()=>void;error?:string}) {
+  const theme=useEntryTheme();
+  if(!items.length&&!error)return null;
+  return <View style={{gap:8}}>
+    <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap"}}>
+      <Text accessibilityRole="header" style={{color:theme.muted}}>Recent searches</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel="Clear all search history" onPress={onClear} style={{minHeight:44,justifyContent:"center",paddingHorizontal:8}}><Text style={{color:theme.accent,fontWeight:"700"}}>Clear all</Text></Pressable>
+    </View>
+    {error?<Text accessibilityRole="alert" style={{color:theme.foreground}}>{error}</Text>:null}
+    <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>{items.map(value=><View key={value} style={{flexDirection:"row",maxWidth:"100%",backgroundColor:theme.accentSurface,borderRadius:12,alignItems:"center"}}><Pressable accessibilityRole="button" onPress={()=>onSelect(value)} style={{minHeight:44,justifyContent:"center",paddingHorizontal:10,flexShrink:1}}><Text numberOfLines={1} style={{color:theme.foreground}}>{value}</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel={"Remove search "+value} onPress={()=>onRemove(value)} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center"}}><Text style={{color:theme.muted,fontSize:20}}>×</Text></Pressable></View>)}</View>
+  </View>;
 }

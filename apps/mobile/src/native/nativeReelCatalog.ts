@@ -2,8 +2,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { isReelId, resolveVideoSource, type ReelVideoSource } from "../../../../lib/hoopreels/video-source.ts";
 import { readWithDeadline } from "./readDeadline.ts";
 
-// A review-only native consumer. The UI and provider release remain independently held.
-export const nativeCuratedReelsEnabled = false;
+// Explicit candidate opt-in only. Server catalog acceptance, membership and
+// signed provider verification remain independently authoritative.
+export const nativeCuratedReelsEnabled = process.env.EXPO_PUBLIC_HOOPCHECK_CURATED_REELS_ENABLED === "true";
 const maxRows = 10;
 type Row = Record<string, unknown>;
 export type CuratedNativeReel = { id: string; authorId: string; caption: string | null; createdAt: string; source: ReelVideoSource };

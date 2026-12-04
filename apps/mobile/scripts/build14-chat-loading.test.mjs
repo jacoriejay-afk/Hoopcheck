@@ -29,12 +29,12 @@ test("HoopChat starts with inbox and requires explicit, mode-scoped thread selec
 test("Home sections have bounded waits and preserve caller identity checks", () => {
   const home = read("../components/HomeCourtside.tsx");
   assert.match(home, /withHoopChatDeadline\(\(\) => supabase\.auth\.getSession\(\), 5000\)/);
-  assert.match(home, /Promise\.allSettled/);
+  assert.match(home, /async function loadSection/); assert.match(home, /loadSection\("teams"/); assert.match(home, /loadSection\("games"/); assert.match(home, /loadSection\("posts"/);
   assert.match(home, /withHoopChatDeadline\(\(\) => readBasketballSide/);
   assert.match(home, /withHoopChatDeadline\(\(\) => readFeedPage/);
-  assert.match(home, /after\.data\.session\?\.user\.id !== uid/);
+  assert.match(home, /if \(after\.error \|\| after\.data\.session\?\.user\.id !== uid \|\| after\.data\.session\?\.access_token !== token\) \{\s*controller\.abort\(\);\s*throw Error\("Home could not be verified"\)/);
   assert.match(home, /snapshot\?\.scope===scope/);
-  assert.match(home, /current\?\.scope === scope \? Object\.fromEntries/);
+  assert.match(home, /current\?\.scope === scope \? current : empty/); assert.match(home, /after\.data\.session\?\.access_token !== token/); assert.match(home, /if \(controller\.signal\.aborted\) throw Error/);
 });
 test("Logo loading uses a named crest fallback without a spinner", () => {
   const art = read("../components/EntityArtwork.tsx");
@@ -52,7 +52,9 @@ test("HoopGroups uses a compact community directory while preserving owner setti
   assert.doesNotMatch(groups, /width:160/);
   assert.match(groups, /borderColor:accent\(space\.accent_color\)/);
   assert.match(groups, /managing && selected\?\.owner_id===userId/);
-  assert.match(groups, /setEditing\(false\);setSpaceId\(space\.id\)/);
+  assert.match(groups, /onPress=\{\(\)=>router\.push\(\{pathname:"\/hoopgroups\/\[slug\]",params:\{slug:space\.slug\}\}\)\}/);
+  assert.match(groups, /setSpaceId\(invited\.id\);setChannelId\(""\);setPostSnapshot\(null\);setDraftState\(null\);setEditing\(false\)/);
+  assert.match(groups, /const managing=editing&&editingGroupId===selected\?\.id/);
   assert.match(groups, /Report or block/);
   assert.match(screen, /EXPO_PUBLIC_HOOPGROUPS_CHANNELS_ENABLED === "true"/);
   assert.match(screen, /not enabled in this release yet/);
@@ -61,7 +63,7 @@ test("HoopGroups uses a compact community directory while preserving owner setti
 
 test("HoopGroups resets local state across account changes and scopes private channel content", () => {
   const groups = read("../components/HoopGroupsChannels.tsx");
-  assert.match(groups, /<ScopedHoopGroups key=\{JSON\.stringify\(\[userId,privateAccessEnabled&&\(offline\|\|!verifiedId\)\]\)\}/);
+  assert.match(groups, /<ScopedHoopGroups key=\{JSON\.stringify\(\[userId,privateAccessEnabled&&\(offline\|\|!verifiedId\),inviteSlug,discussionHint,invitationHint\]\)\}/);
   assert.match(groups, /const posts=!offline&&member&&channel&&postSnapshot\?\.channelId===channel\.id\?postSnapshot\.posts:\[\]/);
   assert.match(groups, /const draft=member&&channel&&draftState\?\.channelId===channel\.id\?draftState\.value:""/);
   assert.match(groups, /if\(!alive\|\|controller\.signal\.aborted\)return;/);assert.match(groups, /if\(readError\|\|controller\.signal\.aborted\)throw Error/);

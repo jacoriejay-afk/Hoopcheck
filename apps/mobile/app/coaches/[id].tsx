@@ -6,7 +6,7 @@ import { Button, GlassCard } from "../../src/primitives";
 import { supabase } from "../../src/lib/supabase";
 import { useNetwork } from "../../src/native/network";
 import { Skeleton } from "../../components/Motion";
-import { readReviewAccess, type ReviewAccess } from "../../src/native/reviewAccess";
+import { readReviewAccess, sameReviewSession, type ReviewAccess } from "../../src/native/reviewAccess";
 type Assignment={id:string;team_id:string;role:string|null;season:string|null;start_date:string|null;end_date:string|null};
 type History=Assignment & {teamName:string|null};
 const apiOrigin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online";
@@ -71,7 +71,7 @@ function CoachDetails({id}:{id:string}){
      if(before.error||!before.data.session)throw Error("Sign in required");
      const result=await readReviewAccess(apiOrigin,before.data.session.access_token,id,ctrl.signal,fetch,"coach");
      const after=await supabase.auth.getSession();
-     if(after.error||after.data.session?.user.id!==before.data.session.user.id)throw Error("Account changed");
+     if(after.error||!sameReviewSession(before.data.session,after.data.session)||ctrl.signal.aborted)throw Error("Session changed");
      if(live&&current===generation.current)setReviewAccess(result);
    }catch{if(live&&current===generation.current)setReviewError(true);}finally{clearTimeout(timeout);}})();
    return ()=>{live=false;clearTimeout(timeout);ctrl.abort();};

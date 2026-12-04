@@ -15,7 +15,7 @@ test("Account retains one Settings entry, membership and security actions",()=>{
  const account=read("../app/account.tsx");
  assert.equal((account.match(/router.push\("\/settings"\)/g)||[]).length,1);
  assert.match(account,/testID="account-open-settings"/);
- assert.match(account,/Membership and restore purchases/);
+ assert.match(account,/Manage membership/);
  assert.match(account,/Two-factor authentication/);
  assert.match(account,/Privacy Request Center/);
 });

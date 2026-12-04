@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { GAME_CHAT_OPEN_EARLY_MINUTES } from "../../../../lib/game-availability";
-import { selectFixtureSyncDay } from "../../../../lib/live-score-schedule";
+import { selectFixtureSyncDay, selectReconciliationDay } from "../../../../lib/live-score-schedule";
 import { validatedProviderScore, validateProviderSnapshot, providerTipoff } from "../../../../lib/hoopdata-ingestion";
 import { retryAfterTime } from "../../../../lib/hoopdata-provider-fetch";
 
@@ -57,10 +57,15 @@ export async function GET(request: NextRequest) {
     // Preserve the existing free-tier provider budget: ONE date per trigger.
     // A small number of existing 15-minute slots fetch future fixtures
     // and yesterday's corrected finals; the rest refresh today's scores.
-    const { date: fixtureDate, dayOffset } = selectFixtureSyncDay();
+    const scheduledDay = selectFixtureSyncDay();
+    const recoveryDates = new URL(request.url).searchParams.getAll("reconcile_date");
+    const recovery = recoveryDates.length === 1 ? selectReconciliationDay(recoveryDates[0]) : null;
+    if (recoveryDates.length && !recovery) return NextResponse.json({error:"Choose one valid date in the previous seven Baku calendar days."},{status:400,headers:{"Cache-Control":"no-store"}});
+    const { date: fixtureDate, dayOffset } = recovery ?? scheduledDay;
     // Activation is explicit and separate from deployment. Never increase the legacy
     // schedule until the durable quota ledger has been rehearsed and approved.
     const quotaGuard = process.env.HOOPDATA_QUOTA_GUARD_ENABLED === "true";
+    if (recovery && !quotaGuard) return NextResponse.json({error:"Manual recovery requires the durable provider quota guard."},{status:503,headers:{"Cache-Control":"no-store"}});
     if (quotaGuard) {
       const { data: reserved, error: reservationError } = await db.rpc("hoopdata_reserve_request", { p_pool: "api-sports-basketball" });
       if (reservationError) return NextResponse.json({ error: "Provider quota unavailable." }, { status: 503, headers: { "Cache-Control": "no-store" } });
@@ -204,7 +209,14 @@ export async function GET(request: NextRequest) {
       const endingByProviderId = new Map((previous || []).map(row => [row.provider_game_id, row.ends_at]));
       const confirmedAt = new Date().toISOString();
       for (const row of finalized) {
-        row.ends_at = endingByProviderId.get(row.provider_game_id) || confirmedAt;
+        // A backfilled result can establish FINAL, but not the time the game
+        // ended. Never reopen an expired room merely because we fetched it now.
+        // The existing four-hour unconfirmed room limit remains authoritative.
+        const tipoff = Date.parse(row.scheduled_at);
+        const observed = Date.parse(confirmedAt);
+        const withinOpenWindow = Number.isFinite(tipoff) && observed >= tipoff &&
+          observed < tipoff + 4 * 60 * 60 * 1000;
+        row.ends_at = endingByProviderId.get(row.provider_game_id) || (withinOpenWindow ? confirmedAt : null);
       }
     }
 
@@ -240,8 +252,13 @@ export async function GET(request: NextRequest) {
         const opens = tipoff - GAME_CHAT_OPEN_EARLY_MINUTES * 60 * 1000;
         const closes = game.ends_at ? Date.parse(game.ends_at) + 60 * 60 * 1000 : tipoff + 4 * 60 * 60 * 1000;
         if (!Number.isFinite(tipoff) || now < opens || now >= closes) continue;
-        const { data: preferences } = await db.from("user_preferences").select("notifications_enabled")
+        const { data: preferences, error: preferenceError } = await db.from("user_preferences").select("notifications_enabled")
           .eq("user_id", reminder.user_id).maybeSingle();
+        // A failed preference lookup is not consent. Leave the reminder pending
+        // so the next authorized sync can retry without notifying this account.
+        if (preferenceError || (preferences && typeof preferences.notifications_enabled !== "boolean")) {
+          continue;
+        }
         if (preferences?.notifications_enabled !== false) {
           const { error: notificationError } = await db.from("notifications").insert({
             user_id: reminder.user_id, target_type: "game", target_id: game.id,
@@ -274,6 +291,7 @@ export async function GET(request: NextRequest) {
       ok: true,
       fixtureDate,
       dayOffset,
+      reconciliation: Boolean(recovery),
       providerSnapshotReceivedAt: receivedAt,
       providerGamesForDate: payload.response.length,
       approvedGamesForDate: games.length,

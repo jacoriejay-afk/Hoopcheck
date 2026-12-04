@@ -12,5 +12,6 @@ config.watchFolders = [
   path.resolve(__dirname, "../../lib/pre-sign"),
   path.resolve(__dirname, "../../lib/player-market"),
   path.resolve(__dirname, "../../lib/hoopreels"),
+  path.resolve(__dirname, "../../lib/hoopgroups"),
 ];
 module.exports = config;

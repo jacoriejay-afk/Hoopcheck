@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import Animated, { cubicBezier } from "react-native-reanimated";
 import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
 import { preSignChecks } from "../../../lib/pre-sign/checks";
 import { Button, GlassCard } from "../src/primitives";
 import { motion } from "../src/motion/config";
@@ -14,6 +15,7 @@ type CheckId = (typeof preSignChecks)[number]["id"];
 
 export default function PreSignScreen() {
   const theme = useEntryTheme();
+  const router = useRouter();
   const reduced = useMotionSetting();
   const [reviewed, setReviewed] = useState<CheckId[]>([]);
   const progress = reviewed.length / preSignChecks.length;
@@ -46,6 +48,9 @@ export default function PreSignScreen() {
           <GlassCard key={check.id} style={{ gap: theme.spacing.sm }}>
             <Text accessibilityRole="header" style={{ color: theme.foreground, ...theme.type.section }}>{check.title}</Text>
             <Text style={{ color: theme.muted, ...theme.type.body }}>{check.detail}</Text>
+            <Pressable accessibilityRole="link" accessibilityLabel={check.id === "reviews" ? "Find club reviews" : check.link} onPress={() => router.push(check.href === "/players" ? "/players" : check.href === "/directory" ? "/search" : "/teams")} style={{minHeight:44,flexDirection:"row",alignItems:"center",gap:8}}>
+              <Text style={{color:theme.accent,fontWeight:"700"}}>{check.id === "reviews" ? "Find club reviews" : check.link}</Text><Ionicons name="arrow-forward" size={16} color={theme.accent}/>
+            </Pressable>
             <Pressable
               accessibilityRole="checkbox"
               accessibilityLabel={check.title + " reviewed"}
@@ -62,7 +67,7 @@ export default function PreSignScreen() {
           </GlassCard>
         );
       })}
-      <Text style={{ color: theme.muted, ...theme.type.body }}>This checklist is personal research. Selections are kept while this screen is open.</Text>
+      <Text style={{ color: theme.muted, ...theme.type.body }}>This checklist is personal research, not verification or a guarantee of a safe contract. Selections are kept while this screen is open.</Text>
       <Button secondary disabled={reviewed.length === 0} onPress={() => setReviewed([])}>Reset checklist</Button>
     </ScrollView>
   );

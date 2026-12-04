@@ -19,3 +19,21 @@ test("blocking uses verified bearer and owner-scoped insert, then refreshes bloc
   assert.match(source, /insert\(\{ blocker_id: uid, blocked_id: authorId \}\)\.setHeader/);
   assert.match(source, /setBlocksVersion\(version => version \+ 1\)/);
 });
+
+test("comment requests are scoped to account, navigation and latest request",()=>{
+  assert.match(source,/readFeedComments\(supabase, postId, offset, owner\)/);
+  assert.match(source,/commentEpoch\.current === epoch && commentRequests\.current\.get\(postId\) === requestId/);
+  assert.match(source,/if \(!isCurrent\(\)\) return/);
+  assert.match(source,/commentRequests\.current\.clear\(\)/);
+  assert.match(source,/if \(commentEpoch\.current !== epoch \|\| viewer\.current\.scope !== scope \|\| !viewer\.current\.canRead\) return/);
+});
+
+
+test("HoopFeed pending actions are caller-scoped and stale navigation cannot start or update a mutation",()=>{
+  const source=readFileSync(new URL("../app/feed.tsx",import.meta.url),"utf8");
+  assert.match(source,/requestKey\.startsWith\(\x60\$\{uid\}:\x60\)/);
+  assert.match(source,/if \(!uid \|\| viewer\.current\.scope !== scope \|\| !viewer\.current\.canRead\) return;/);
+  assert.match(source,/setPending\(value => \(\{ \.\.\.value, \[requestKey\]: true \}\)\)/);
+  assert.match(source,/delete next\[requestKey\]/);
+  assert.match(source,/viewer\.current\.scope === scope && viewer\.current\.canRead\) setSaved/);
+});

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readReviewAccess } from '../src/native/reviewAccess.ts';
+import { readReviewAccess, sameReviewSession } from '../src/native/reviewAccess.ts';
 const id = '12345678-1234-1234-1234-123456789abc';
 const review = { id: 'review-1', title: 'Title', body: 'Member-only text', overall_rating: 4, created_at: '2026-11-18' };
 test('review request retains exact target and uses bearer auth with no cache', async () => {
@@ -51,4 +51,20 @@ test('coach reviews use exact coach target and remain gated by server membership
   let called=false;
   await assert.rejects(readReviewAccess('https://sandbox.example','fixture-token',id,undefined,async()=>{called=true;},'invalid'));
   assert.equal(called,false);
+});
+
+test('member review reads reject same-user replaced tokens and missing sessions', () => {
+ const original={user:{id:'player'},access_token:'first'};
+ assert.equal(sameReviewSession(original,{...original}),true);
+ for(const changed of [null,{...original,access_token:'second'},{...original,user:{id:'different'}}]) assert.equal(sameReviewSession(original,changed),false);
+});
+test('review transport rejects malformed tokens and cancelled reads',async()=>{
+ let calls=0;
+ const request=async()=>{calls++;return Response.json({canReadFull:true,canWrite:false,reviews:[review]});};
+ for(const token of ['x'.repeat(8193),'two tokens']) await assert.rejects(readReviewAccess('https://sandbox.example',token,id,undefined,request));
+ const stopped=new AbortController();stopped.abort();
+ await assert.rejects(readReviewAccess('https://sandbox.example','fixture',id,stopped.signal,request));
+ assert.equal(calls,0);
+ const delayed=new AbortController();
+ await assert.rejects(readReviewAccess('https://sandbox.example','fixture',id,delayed.signal,async()=>{delayed.abort();return Response.json({canReadFull:true,canWrite:false,reviews:[review]});}),/cancelled/);
 });

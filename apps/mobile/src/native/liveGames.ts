@@ -1,4 +1,4 @@
-import { readOutgoingBlocks } from "./accountBlocking.ts";
+import { readWithDeadline } from "./readDeadline.ts";
 import { upcomingEntityGames, type ScheduleScope } from "./entitySchedule.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { GAME_FUTURE_WINDOW_MS, GAME_PAST_WINDOW_MS } from "./gameFreshness.ts";
@@ -25,9 +25,13 @@ export async function readBasketballSide(client: SupabaseClient, userId: string)
   const timer = deadline();
   try {
     validId(userId);
-    const result = await client.from("profiles").select("preferred_basketball_side").eq("id", userId).abortSignal(timer.signal).maybeSingle();
-    if (result.error || !result.data) throw new Error("Game preferences could not load.");
-    return result.data.preferred_basketball_side === "womens" ? "womens" as const : "mens" as const;
+    const bearer=await gameSessionBearer(client,userId,timer.signal);
+    const result = await client.from("profiles").select("preferred_basketball_side").eq("id", userId).setHeader("Authorization",bearer).abortSignal(timer.signal).maybeSingle();
+    if (result.error || !result.data || timer.signal.aborted) throw new Error("Game preferences could not load.");
+    await gameSessionBearer(client,userId,timer.signal,bearer);
+    const side=result.data.preferred_basketball_side;
+    if(side!==null&&side!=="mens"&&side!=="womens")throw Error("Game preference could not be verified.");
+    return side === "womens" ? "womens" as const : "mens" as const;
   } finally { timer.clear(); }
 }
 export async function saveBasketballSide(client: SupabaseClient, userId: string, side: "mens" | "womens") {
@@ -35,10 +39,13 @@ export async function saveBasketballSide(client: SupabaseClient, userId: string,
   try {
     validId(userId);
     if (!["mens", "womens"].includes(side)) throw new Error("Invalid basketball side.");
-    const result = await client.from("profiles").update({ preferred_basketball_side: side }).eq("id", userId).select("preferred_basketball_side").abortSignal(timer.signal).single();
-    if (result.error || result.data?.preferred_basketball_side !== side) throw new Error("Basketball preference could not be saved.");
+    const bearer=await gameSessionBearer(client,userId,timer.signal);
+    const result = await client.from("profiles").update({ preferred_basketball_side: side }).eq("id", userId).select("preferred_basketball_side").setHeader("Authorization",bearer).abortSignal(timer.signal).single();
+    if (result.error || result.data?.preferred_basketball_side !== side || timer.signal.aborted) throw new Error("Basketball preference could not be saved.");
+    await gameSessionBearer(client,userId,timer.signal,bearer);
   } finally { timer.clear(); }
 }
+function validGameBearer(value:unknown):value is string { return typeof value==="string"&&value.length>0&&value.length<=16384&&!/\s/.test(value); }
 function api(origin: string) {
   const url = new URL(origin);
   if (url.protocol !== "https:" || url.username || url.password || url.pathname !== "/" || url.search || url.hash) throw new Error("Invalid game API origin");
@@ -54,11 +61,11 @@ export async function readLiveGames(client: SupabaseClient, side: "mens" | "wome
     const until = new Date(now.getTime() + GAME_FUTURE_WINDOW_MS).toISOString();
     let games: LiveGame[];
     if (predictionOnly) {
-      if (!predictionOnly.token) throw new Error("Sign in again to view games.");
+      if (!validGameBearer(predictionOnly.token)) throw new Error("Sign in again to view games.");
       const url = api(predictionOnly.origin); url.searchParams.set("mode", "games");
       const response = await request(url.toString(), { headers: { Authorization: `Bearer ${predictionOnly.token}` }, cache: "no-store", redirect: "error", signal: timer.signal });
       const data = await response.json();
-      if (!response.ok || !Array.isArray(data.games) || data.games.length > 500) throw new Error("Games could not load.");
+      if (timer.signal.aborted || !response.ok || !data || !Array.isArray(data.games) || data.games.length > 500) throw new Error("Games could not load.");
       games = data.games;
     } else {
       const readRows = async (selection: string) => {
@@ -103,6 +110,7 @@ export async function readLiveGames(client: SupabaseClient, side: "mens" | "wome
         for (const team of result.data ?? []) if (ids.includes(team.id)) teams[team.id] = team;
       }
     }
+    if (timer.signal.aborted) throw Error("Games could not load.");
     return { teams, games: matched.filter(game => teams[game.team_id] || teams[game.opponent_team_id || ""]) };
   } finally { timer.clear(); }
 }
@@ -110,11 +118,11 @@ export async function readLiveGames(client: SupabaseClient, side: "mens" | "wome
 export async function readLinkedLiveGame(client: SupabaseClient, id: string, owner: string, token: string) {
   validId(id);
   validId(owner);
-  if (!token || /\s/.test(token)) throw Error("Verify access again.");
+  if (!validGameBearer(token)) throw Error("Verify access again.");
   const timer = deadline();
   const bearer = "Bearer " + token;
   async function verifySession() {
-    const { data, error } = await client.auth.getSession();
+    const { data, error } = await readWithDeadline(()=>client.auth.getSession(),5000);
     if (timer.signal.aborted || error || data.session?.user.id !== owner || data.session.access_token !== token) {
       throw Error("Game session changed.");
     }
@@ -127,6 +135,7 @@ export async function readLinkedLiveGame(client: SupabaseClient, id: string, own
     if (result.error?.code === "42703") result = await read(fields + ",score_updated_at");
     if (result.error?.code === "42703") result = await read(fields);
     if (result.error || timer.signal.aborted) throw Error("Game room unavailable.");
+    await verifySession();
     if (!result.data) return { games: [] as LiveGame[], teams: {} as Record<string, GameTeam> };
     const game = result.data as unknown as LiveGame;
     if (game.id !== id || !uuid.test(game.team_id) || (game.opponent_team_id && !uuid.test(game.opponent_team_id))) {
@@ -147,28 +156,42 @@ export async function readLinkedLiveGame(client: SupabaseClient, id: string, own
   }
 }
 
+async function gameSessionBearer(client:SupabaseClient,owner:string,signal:AbortSignal,expected?:string) {
+  const {data,error}=await readWithDeadline(()=>client.auth.getSession(),5000);
+  const token=data.session?.access_token;
+  if(signal.aborted||error||data.session?.user.id!==owner||typeof token!=="string"||!token||token.length>16384||/\s/.test(token))throw Error("Game session changed.");
+  const header="Bearer "+token;
+  if(expected!==undefined&&expected!==header)throw Error("Game session changed.");
+  return header;
+}
+
 export async function readGameRoom(client: SupabaseClient, gameId: string, userId: string) {
   const timer = deadline();
   try {
     validId(gameId); validId(userId);
-    const [room, controls, globalBlocks] = await Promise.all([
-      client.rpc("fan_live_chat_room_open", { p_game_id: gameId }).abortSignal(timer.signal),
-      client.from("fan_live_chat_user_controls").select("target_user_id,is_blocked,is_muted").eq("user_id", userId).abortSignal(timer.signal),
-      readOutgoingBlocks(client,userId,timer.signal),
+    const bearer = await gameSessionBearer(client,userId,timer.signal);
+    const [room, controls, globalBlocksResult] = await Promise.all([
+      client.rpc("fan_live_chat_room_open", { p_game_id: gameId }).setHeader("Authorization",bearer).abortSignal(timer.signal),
+      client.from("fan_live_chat_user_controls").select("target_user_id,is_blocked,is_muted").eq("user_id", userId).setHeader("Authorization",bearer).abortSignal(timer.signal),
+      client.from("user_blocks").select("blocked_id").eq("blocker_id",userId).limit(501).setHeader("Authorization",bearer).abortSignal(timer.signal),
     ]);
-    if (room.error || controls.error || typeof room.data !== "boolean") throw new Error("Chat access could not be verified.");
+    if (room.error || controls.error || globalBlocksResult.error || !Array.isArray(globalBlocksResult.data) || globalBlocksResult.data.length>500 || globalBlocksResult.data.some(row=>!row||typeof row.blocked_id!=="string"||!uuid.test(row.blocked_id)) || typeof room.data !== "boolean") throw new Error("Chat access could not be verified.");
+    await gameSessionBearer(client,userId,timer.signal,bearer);
     if (!room.data) return { open: false, controls: [] as ChatControl[], messages: [] as ChatMessage[], names: {} as Record<string, string> };
-    const result = await client.from("fan_live_chat_messages").select("id,body,created_at,user_id").eq("game_id", gameId).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(200).abortSignal(timer.signal);
-    if (result.error) throw new Error("Chat history could not load.");
+    if (!Array.isArray(controls.data) || controls.data.some(row=>!row||!uuid.test(row.target_user_id)||typeof row.is_blocked!=="boolean"||typeof row.is_muted!=="boolean")) throw Error("Chat safety controls could not be verified.");
+    const result = await client.from("fan_live_chat_messages").select("id,body,created_at,user_id").eq("game_id", gameId).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(200).setHeader("Authorization",bearer).abortSignal(timer.signal);
+    if (result.error || !Array.isArray(result.data) || result.data.length>200 || result.data.some(row=>!row||!uuid.test(row.id)||!uuid.test(row.user_id)||typeof row.body!=="string"||row.body.length>500||typeof row.created_at!=="string"||!Number.isFinite(Date.parse(row.created_at)))) throw new Error("Chat history could not be verified.");
     const blocked = new Set((controls.data ?? []).filter(row => row.is_blocked || row.is_muted).map(row => row.target_user_id));
+    const globalBlocks = new Set(globalBlocksResult.data.map(row=>row.blocked_id));
     const messages = ((result.data ?? []) as ChatMessage[]).filter(row => !blocked.has(row.user_id) && !globalBlocks.has(row.user_id)).reverse();
     const authorIds = [...new Set(messages.map(row => row.user_id))];
     const names: Record<string, string> = {};
     // Names are optional; missing profile visibility never expands access to the message body.
     for (let offset = 0; offset < authorIds.length; offset += 50) {
-      const profiles = await client.from("profiles").select("id,display_name").in("id", authorIds.slice(offset, offset + 50)).abortSignal(timer.signal);
-      if (!profiles.error) for (const profile of profiles.data ?? []) if (typeof profile.display_name === "string") names[profile.id] = profile.display_name;
+      const profiles = await client.from("profiles").select("id,display_name").in("id", authorIds.slice(offset, offset + 50)).setHeader("Authorization",bearer).abortSignal(timer.signal);
+      if (!profiles.error && Array.isArray(profiles.data)) for (const profile of profiles.data) if (profile&&authorIds.slice(offset,offset+50).includes(profile.id)&&typeof profile.display_name === "string") names[profile.id] = profile.display_name;
     }
+    await gameSessionBearer(client,userId,timer.signal,bearer);
     return { open: true, controls: (controls.data ?? []) as ChatControl[], messages, names };
   } finally { timer.clear(); }
 }
@@ -178,10 +201,14 @@ export async function sendGameMessage(client: SupabaseClient, gameId: string, us
     validId(gameId); validId(userId);
     const body = text.trim();
     if (!body || body.length > 500) throw new Error("Write a message of up to 500 characters.");
-    const room = await client.rpc("fan_live_chat_room_open", { p_game_id: gameId }).abortSignal(timer.signal);
+    const bearer = await gameSessionBearer(client,userId,timer.signal);
+    const room = await client.rpc("fan_live_chat_room_open", { p_game_id: gameId }).setHeader("Authorization",bearer).abortSignal(timer.signal);
     if (room.error || room.data !== true) throw new Error("This chat room is closed.");
-    const result = await client.from("fan_live_chat_messages").insert({ game_id: gameId, user_id: userId, body }).select("id,body,created_at,user_id").abortSignal(timer.signal).single();
+    await gameSessionBearer(client,userId,timer.signal,bearer);
+    const result = await client.from("fan_live_chat_messages").insert({ game_id: gameId, user_id: userId, body }).select("id,body,created_at,user_id").setHeader("Authorization",bearer).abortSignal(timer.signal).single();
     if (result.error) throw new Error(result.error.message.includes("SLOW_MODE") ? "Wait two seconds between messages. Your draft is retained." : result.error.message.includes("CHAT_CLOSED") ? "This chat room is closed. Your draft is retained." : "Message could not be confirmed. Your draft is retained.");
+    await gameSessionBearer(client,userId,timer.signal,bearer);
+    if (!result.data || result.data.user_id!==userId || result.data.body!==body || !uuid.test(result.data.id)) throw Error("Message could not be confirmed. Your draft is retained.");
     return result.data as ChatMessage;
   } finally { timer.clear(); }
 }
@@ -190,8 +217,10 @@ export async function setGameChatControl(client: SupabaseClient, userId: string,
   try {
     validId(userId); validId(target);
     if (userId === target) throw new Error("Choose another member.");
-    const result = await client.from("fan_live_chat_user_controls").upsert({ user_id: userId, target_user_id: target, is_blocked: blocked, is_muted: muted, updated_at: new Date().toISOString() }, { onConflict: "user_id,target_user_id" }).abortSignal(timer.signal);
+    const bearer = await gameSessionBearer(client,userId,timer.signal);
+    const result = await client.from("fan_live_chat_user_controls").upsert({ user_id: userId, target_user_id: target, is_blocked: blocked, is_muted: muted, updated_at: new Date().toISOString() }, { onConflict: "user_id,target_user_id" }).setHeader("Authorization",bearer).abortSignal(timer.signal);
     if (result.error) throw new Error("Chat controls could not be saved.");
+    await gameSessionBearer(client,userId,timer.signal,bearer);
   } finally { timer.clear(); }
 }
 export async function reportGameMessage(client: SupabaseClient, gameId: string, userId: string, message: ChatMessage, reason: string, details: string) {
@@ -199,21 +228,23 @@ export async function reportGameMessage(client: SupabaseClient, gameId: string, 
   try {
     for (const value of [gameId, userId, message.id, message.user_id]) validId(value);
     if (userId === message.user_id || !["harassment", "spam", "hate", "threat", "other"].includes(reason) || details.length > 500) throw new Error("Invalid message report.");
-    const result = await client.from("fan_live_chat_reports").insert({ game_id: gameId, reporter_id: userId, message_id: message.id, reported_user_id: message.user_id, reason, details: details.trim() || null }).abortSignal(timer.signal);
+    const bearer = await gameSessionBearer(client,userId,timer.signal);
+    const result = await client.from("fan_live_chat_reports").insert({ game_id: gameId, reporter_id: userId, message_id: message.id, reported_user_id: message.user_id, reason, details: details.trim() || null }).setHeader("Authorization",bearer).abortSignal(timer.signal);
     if (result.error) throw new Error(result.error.code === "23505" ? "You have already reported this message." : "Report could not be confirmed. Try again.");
+    await gameSessionBearer(client,userId,timer.signal,bearer);
   } finally { timer.clear(); }
 }
 export async function readPrediction(origin: string, token: string, gameId: string, request: typeof fetch = fetch): Promise<Prediction> {
   const timer = deadline();
   try {
     validId(gameId); const url = api(origin); url.searchParams.set("gameId", gameId);
-    if (!token) throw new Error("Sign in again to view predictions.");
+    if (!validGameBearer(token)) throw new Error("Sign in again to view predictions.");
     const response = await request(url.toString(), { headers: { Authorization: `Bearer ${token}` }, cache: "no-store", redirect: "error", signal: timer.signal });
     const data = await response.json();
     const count = (value: unknown) => Number.isSafeInteger(value) && Number(value) >= 0;
-    if (!response.ok || typeof data.locked !== "boolean" || !count(data.total_picks) || (data.my_pick !== null && !uuid.test(data.my_pick))) throw new Error("Predictions could not be verified.");
+    if (timer.signal.aborted || !response.ok || !data || typeof data!=="object" || typeof data.locked !== "boolean" || !count(data.total_picks) || (data.my_pick !== null && (typeof data.my_pick!=="string" || !uuid.test(data.my_pick))) || (data.my_pick!==null && data.total_picks===0)) throw new Error("Predictions could not be verified.");
     const result = data.results;
-    if (result !== null && (!result || !uuid.test(result.winner_team_id) || !count(result.total_picks) || !count(result.correct_picks) || typeof result.winner_percent !== "number" || result.winner_percent < 0 || result.winner_percent > 100)) throw new Error("Invalid prediction results");
+    if (result !== null && (!result || !uuid.test(result.winner_team_id) || !count(result.total_picks) || !count(result.correct_picks) || result.correct_picks>result.total_picks || result.total_picks!==data.total_picks || typeof result.winner_percent !== "number" || !Number.isFinite(result.winner_percent) || result.winner_percent < 0 || result.winner_percent > 100)) throw new Error("Invalid prediction results");
     return { my_pick: data.my_pick, locked: data.locked, total_picks: data.total_picks, results: result ? { winner_team_id: result.winner_team_id, total_picks: result.total_picks, correct_picks: result.correct_picks, winner_percent: result.winner_percent } : null };
   } finally { timer.clear(); }
 }
@@ -221,10 +252,10 @@ export async function pickGameWinner(origin: string, token: string, gameId: stri
   const timer = deadline();
   try {
     validId(gameId); validId(teamId); const url = api(origin);
-    if (!token) throw new Error("Sign in again before making a prediction.");
+    if (!validGameBearer(token)) throw new Error("Sign in again before making a prediction.");
     const response = await request(url.toString(), { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, cache: "no-store", redirect: "error", signal: timer.signal, body: JSON.stringify({ gameId, pickedTeamId: teamId }) });
     const data = await response.json();
-    if (!response.ok || data.ok !== true || data.picked_team_id !== teamId) throw new Error(response.status === 409 ? "Picks are locked at tip-off." : "Pick could not be confirmed. Try again.");
+    if (timer.signal.aborted || !response.ok || !data || data.ok !== true || data.picked_team_id !== teamId) throw new Error(response.status === 409 ? "Picks are locked at tip-off." : "Pick could not be confirmed. Try again.");
   } finally { timer.clear(); }
 }
 

@@ -20,7 +20,7 @@ export default function CoachesScreen() {
   const router = useRouter();
   const { read, savedAt } = useCachedRead();
   const { revision } = useNetwork();
-  const { recents, remember } = useRecentSearches("coaches");
+  const { recents, remember, remove, clear, error: historyError } = useRecentSearches();
   const requestId = useRef(0);
   const [items, setItems] = useState<Coach[]>([]);
   const [term, setTerm] = useState("");
@@ -84,9 +84,9 @@ export default function CoachesScreen() {
         <Text style={styles.title}>Find a coach</Text>
         <Text style={styles.subtitle}>Search available coach records by name or location. Verify a coach’s current role and contract details independently.</Text>
         <View style={styles.searchRow}>
-          <Input onBlur={() => remember(term)} onSubmitEditing={() => remember(term)} value={term} onChangeText={value => { requestId.current++; setTerm(value); setLoading(true); setItems([]); setHasMore(false); }} returnKeyType="search" placeholder="Coach name, country or city" placeholderTextColor={theme.muted} style={styles.input} />
+          <Input onSubmitEditing={() => remember(term)} value={term} onChangeText={value => { requestId.current++; setTerm(value); setLoading(true); setItems([]); setHasMore(false); }} returnKeyType="search" placeholder="Coach name, country or city" placeholderTextColor={theme.muted} style={styles.input} />
         </View>
-        {!term ? <RecentSearches items={recents} onSelect={setTerm} /> : null}
+        {!term ? <RecentSearches items={recents} onSelect={setTerm} onRemove={remove} onClear={clear} error={historyError} /> : null}
         <Text style={styles.count}>{loading ? "Loading coaches…" : `${items.length}${hasMore ? "+" : ""} ${items.length === 1 && !hasMore ? "result" : "results"} shown`}</Text>
       </View>
       {error ? <View style={styles.errorBox}><Text style={styles.error}>{error}</Text><Pressable onPress={() => void load(appliedTerm)}><Text style={styles.retry}>Try again</Text></Pressable></View> : null}

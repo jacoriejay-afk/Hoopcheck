@@ -82,16 +82,16 @@ export function Scoreboard({ game, teams, checkedAtMs, nowMs, featured = false, 
   const visitor = teams[game.opponent_team_id || ""];
   const home = host?.name || "Home team";
   const away = visitor?.name || game.opponent_name || "Opponent";
-  return <View onLayout={featured ? ({ nativeEvent: { layout } }) => setSize(previous => previous.width === layout.width && previous.height === layout.height ? previous : { width: layout.width, height: layout.height }) : undefined} style={{ gap: 8, borderLeftWidth: live && !showBorder ? 3 : 0, borderLeftColor: t.button, padding: featured ? 12 : 4, borderRadius: featured ? 12 : 0, backgroundColor: featured ? t.surface : "transparent" }}>
+  return <View onLayout={featured ? ({ nativeEvent: { layout } }) => setSize(previous => previous.width === layout.width && previous.height === layout.height ? previous : { width: layout.width, height: layout.height }) : undefined} style={{ gap: featured ? 11 : 8, borderLeftWidth: live && !showBorder ? 3 : 0, borderLeftColor: t.button, padding: featured ? 15 : 6, borderRadius: featured ? 12 : 0, backgroundColor: featured ? t.surface : "transparent" }}>
     {showBorder ? <LiveBorder width={size.width} height={size.height} running={active && !reduced} /> : null}
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: t.spacing.sm, alignItems: "center" }}>
-      <View style={{ backgroundColor: live ? t.accentSurface : t.chip, paddingHorizontal: t.spacing.sm, paddingVertical: t.spacing.xs, borderRadius: 5 }}><Text style={{ color: live ? t.accent : t.onChip, ...t.type.caption, fontWeight: "700" }}>{display.warning && state.isLive ? "Awaiting score update" : state.label}{live && display.showPeriod && game.period_label ? ` · ${game.period_label}` : ""}</Text></View>
+      <View style={{ backgroundColor: live ? t.accentSurface : t.chip, paddingHorizontal: t.spacing.sm, paddingVertical: t.spacing.xs, borderRadius: 7 }}><Text style={{ color: live ? t.accent : t.onChip, ...t.type.caption, fontWeight: "700" }}>{display.warning && state.isLive ? "Awaiting score update" : state.label}{live && display.showPeriod && game.period_label ? ` · ${game.period_label}` : ""}</Text></View>
       <Text style={{ color: t.muted, ...t.type.caption }}>{game.scheduled_at && Number.isFinite(Date.parse(game.scheduled_at)) ? new Date(game.scheduled_at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "Tip-off not confirmed"}</Text>
     </View>
     {([{ name: home, score: display.homeScore, logo: host?.logo_url, bg: host?.logo_bg }, { name: away, score: display.awayScore, logo: visitor?.logo_url, bg: visitor?.logo_bg }]).map((team, index) => <View key={index} style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
       <EntityArtwork name={team.name} kind="teams" size={featured ? 40 : 32} logoUrl={team.logo} logoBg={team.bg} />
       <Text style={{ flex: 1, minWidth: 0, color: t.foreground, ...t.type.section }}>{team.name}</Text>
-      <ScoreValue gameId={game.id} name={team.name} score={team.score} live={live} color={t.foreground} fontSize={featured ? t.courtside.typography.score : 26} fontFamily={t.type.ui.fontFamily} />
+      <ScoreValue gameId={game.id} name={team.name} score={team.score} live={live} color={t.foreground} fontSize={featured ? 36 : 28} fontFamily={t.type.ui.fontFamily} />
     </View>)}
     {display.homeScore == null || display.awayScore == null ? <Text style={{ color: t.muted, ...t.type.caption }}>Score not reported</Text> : null}
     {game.status === "live" ? <Text style={{ color: t.muted, ...t.type.caption }}>{providerReceiptLabel(game.score_updated_at, nowMs)}</Text> : null}

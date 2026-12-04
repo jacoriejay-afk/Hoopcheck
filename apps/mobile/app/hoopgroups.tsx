@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { Platform, ScrollView, Text, View } from "react-native";
-import { useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import {groupAlertId} from "../src/native/groupAlertLinks";
 import { parseGroupInvite } from "../src/native/deepLinks";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -27,14 +27,17 @@ export default function HoopGroups() {
       scroll.current?.scrollTo({ y: Math.max(0,y), animated: !reduced });
     });
   }
-  const {group,invitation,channel}=useLocalSearchParams<{group?:string;invitation?:string;channel?:string}>();
-  const inviteSlug = parseGroupInvite(group);
+  const router=useRouter();
+  const {slug,group,invitation,channel}=useLocalSearchParams<{slug?:string;group?:string;invitation?:string;channel?:string}>();
+  const inviteSlug = parseGroupInvite(slug===undefined?group:slug);
+  const invalidDetail=slug!==undefined&&!inviteSlug;
   const enabled = process.env.EXPO_PUBLIC_HOOPGROUPS_CHANNELS_ENABLED === "true";
+  if(invalidDetail)return <SafeAreaView style={{flex:1,backgroundColor:theme.background,padding:16,gap:12}}><Text accessibilityRole="header" style={{color:theme.foreground,fontSize:22,fontWeight:"800"}}>Group unavailable</Text><Text style={{color:theme.muted}}>This group address is not valid.</Text><Text accessibilityRole="button" onPress={()=>router.replace("/hoopgroups")} style={{color:theme.accent,minHeight:44}}>Browse HoopGroups</Text></SafeAreaView>;
   return <SafeAreaView edges={["bottom","left","right"]} style={{flex:1,backgroundColor:theme.background}}>
     <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} contentContainerStyle={{
       paddingHorizontal:theme.spacing.md,paddingTop:theme.spacing.sm,gap:theme.spacing.sm,paddingBottom:theme.spacing.xl,maxWidth:700,width:"100%",alignSelf:"center"}}>
       <View ref={content} collapsable={false} style={{gap:9}}>
-      <View style={{backgroundColor:theme.entityHero.background,padding:18,borderRadius:theme.radius.hero,borderLeftWidth:4,borderLeftColor:theme.button,gap:8}}><Text style={{color:"#FFAB74",fontSize:11,fontWeight:"800",letterSpacing:2}}>THE COMMUNITY</Text><Text accessibilityRole="header" style={{...theme.type.display,color:theme.entityHero.ink}}>FIND YOUR PEOPLE.</Text><Text style={{color:theme.entityHero.muted,fontSize:14,lineHeight:21}}>Discover independent basketball communities and join their discussions.</Text></View>
+      {!inviteSlug&&!groupAlertId(channel)?<View style={{backgroundColor:"#202B36",padding:20,borderRadius:18,borderBottomWidth:4,borderBottomColor:theme.button,gap:8}}><Text style={{color:"#FFAB74",fontSize:11,fontWeight:"800",letterSpacing:2}}>HOOPGROUPS / THE COMMUNITY</Text><Text accessibilityRole="header" style={{...theme.type.display,color:theme.entityHero.ink}}>FIND YOUR PEOPLE.</Text><Text style={{color:theme.entityHero.muted,fontSize:14,lineHeight:21}}>Discover independent basketball communities and join their discussions.</Text></View>:null}
       {enabled ? <HoopGroupsChannels inviteSlug={inviteSlug} invitationHint={groupAlertId(invitation)} discussionHint={groupAlertId(channel)} jumpToPost={jumpToPost} /> : <>
         <View style={{paddingVertical:9,gap:7,borderTopWidth:1,borderColor:theme.border}}>
           <Text accessibilityRole="header" style={{color:theme.foreground,fontFamily:"HoopCheckDisplay",fontSize:18}}>

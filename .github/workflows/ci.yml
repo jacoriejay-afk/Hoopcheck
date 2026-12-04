@@ -105,7 +105,7 @@ jobs:
         run: npm ci
 
       - name: Verify baseline watchlist compatibility and history hold
-        run: node --test scripts/test-watchlist-baseline.mjs
+        run: node --test scripts/test-watchlist-baseline.mjs scripts/test-roster-board.mjs
 
       - name: Verify deletion request entry and fulfillment boundary
         run: node --test scripts/test-privacy-deletion-entry.mjs
@@ -381,6 +381,18 @@ jobs:
           fi
           grep -Fq 'Only the disposable loopback Player Market test database is permitted' /tmp/player-market-wrong-target.log
           psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hoopcheck_player_market_test -f supabase/tests/player_market_operations_isolated.sql
+          createdb -h 127.0.0.1 -U postgres hoopcheck_roster_spots_test
+          psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hoopcheck_roster_spots_test -f supabase/tests/team_roster_spots_forward_isolated.sql
+
+      - name: Rehearse atomic Trust Score snapshot and notifications in isolated PostgreSQL
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          createdb -h 127.0.0.1 -U postgres hoopcheck_trust_atomic_test
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hoopcheck_trust_atomic_test -f supabase/tests/trust_history_atomic_isolated.sql
+          test "$(psql -h 127.0.0.1 -U postgres -d hoopcheck_trust_atomic_test -Atc "select count(*) from pg_tables where schemaname='public'")" = 0
+          dropdb -h 127.0.0.1 -U postgres hoopcheck_trust_atomic_test
 
       - name: Rehearse HOOPDATA provider quotas in isolated PostgreSQL
         env:
@@ -400,6 +412,9 @@ jobs:
 
       - name: Reject ambiguous directory identity writes
         run: node scripts/test-directory-ambiguous-write.mjs
+
+      - name: Verify directory membership integrity and coverage
+        run: node --test scripts/test-directory-membership-integrity.mjs
 
       - name: Lint
         run: npm run lint
@@ -434,6 +449,9 @@ jobs:
 
       - name: Verify profile editing and team review checklist
         run: node scripts/check-profile-editor-browser.mjs
+
+      - name: Verify Verification Center recovery, submission and readback
+        run: node scripts/check-verification-browser.mjs
 
       - name: Verify player profile completion
         run: node scripts/check-player-completion-browser.mjs

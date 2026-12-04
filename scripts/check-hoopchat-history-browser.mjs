@@ -30,6 +30,7 @@ const scopedReads = [];
 // Realtime/focus refreshes must not silently consume a one-shot fixture failure.
 let historyUnavailable = true;
 let blocks = [];
+let peerBlockedOnSelection = false;
 const reports = [], blockWrites = [], messageWrites = [];
 const markerWrites = [];
 const browser = await chromium.launch({
@@ -85,6 +86,7 @@ try {
     }
     if (url.pathname.endsWith("/user_blocks") && query.get("blocker_id") === `eq.${uid}`) {
       data = blocks.filter(row => !query.has("blocked_id") || query.get("blocked_id") === `eq.${row.blocked_id}`);
+      if (peerBlockedOnSelection && query.get("blocked_id") === `eq.${peer}`) data = [{ blocked_id: peer }];
     }
     if (url.pathname.endsWith("/profiles") && query.get("id")?.startsWith("in.")) {
       data = [{ id: peer, display_name: "Fixture Teammate" }, { id: other, display_name: "Fixture Revoked" }];
@@ -105,6 +107,8 @@ try {
   });
   await page.goto(`${baseURL}/messages?thread=${thread}`);
   const history = page.getByRole("log");
+  const inbox = page.getByRole("navigation", { name: "Conversations" });
+  const teammateThread = inbox.getByRole("button", { name: /Fixture Teammate/ });
   const loadOlder = history.getByRole("button", { name: "Load older messages" });
   const retry = history.getByRole("button", { name: "Retry history" });
   await retry.waitFor({ state: "visible" });
@@ -142,7 +146,7 @@ try {
   assert.equal(reports[0].requester_id, uid);
   assert.match(reports[0].description, new RegExp(thread));
   assert.match(reports[0].description, new RegExp(peer));
-  await page.getByRole("button", { name: /Fixture Revoked/ }).click();
+  await inbox.getByRole("button", { name: /Fixture Revoked/ }).click();
   await history.getByText("Conversation unavailable.", { exact: true }).waitFor();
   assert.equal(await history.locator("article").count(), 0);
   assert.ok(!scopedReads.some(read => read.id === `eq.${deniedThread}`));
@@ -152,15 +156,17 @@ try {
   await safety.getByRole("status").filter({ hasText: "Action could not be confirmed" }).waitFor();
   assert.equal(reports.length, 1);
   const beforeBlockedRead = scopedReads.filter(read => read.id === `eq.${thread}`).length;
-  blocks = [{ blocked_id: peer }];
-  await page.getByRole("button", { name: /Fixture Teammate/ }).click();
+  // Model a block that occurs after the inbox response but before history
+  // authorization. Keep the concurrent inbox refresh independent of this race.
+  peerBlockedOnSelection = true;
+  await teammateThread.click();
   await history.getByText(/Check your blocked accounts/).waitFor();
   assert.equal(await history.locator("article").count(), 0);
   assert.equal(scopedReads.filter(read => read.id === `eq.${thread}`).length, beforeBlockedRead, "Blocked selection cannot read new history, including after background refresh");
-  blocks = [];
+  peerBlockedOnSelection = false;
   await safety.getByRole("button", { name: "Block account" }).click();
   await safety.getByRole("button", { name: "Confirm block" }).click();
-  await page.getByRole("button", { name: /Fixture Teammate/ }).waitFor({ state: "hidden" });
+  await teammateThread.waitFor({ state: "hidden" });
   assert.equal(blockWrites.length, 1);
   assert.equal(await page.getByText("Fixture message 1", { exact: true }).count(), 0);
   console.log("PASS web HoopChat pagination, retry, fixed caller, participant revocation, confidential report and confirmed block handling");

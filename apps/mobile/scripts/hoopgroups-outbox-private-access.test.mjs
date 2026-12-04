@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 const source=readFileSync(new URL("../components/HoopGroupsChannels.tsx",import.meta.url),"utf8");
 test("combined group outbox keeps private access fail closed",()=>{
- assert.match(source,/key=\{JSON\.stringify\(\[userId,privateAccessEnabled&&\(offline\|\|!verifiedId\)\]\)\}/);
+ assert.match(source,/key=\{JSON\.stringify\(\[userId,privateAccessEnabled&&\(offline\|\|!verifiedId\),inviteSlug,discussionHint,invitationHint\]\)\}/);
  assert.match(source,/const queueScope = member && channel && userId && \(!privateAccessEnabled\|\|!offline\)/);
  assert.match(source,/queued\.owner===userId && outboxReady===queueScope/);
  assert.match(source,/message\.owner!==userId/);

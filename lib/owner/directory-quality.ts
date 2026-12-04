@@ -266,15 +266,34 @@ function invalidLogo(row:DirectoryIdentity){
   if(value.startsWith("/")&&!value.startsWith("//")&&!value.includes("\\"))return false;
   try{const url=new URL(value);return url.protocol!=="https:"||!!url.username||!!url.password;}catch{return true;}
 }
+/** A source roster and canonical directory must match one-to-one. A club
+ * matching two source entries is ambiguous even if each entry individually
+ * has only one candidate. Matching identities are review leads, not write authority. */
+export function reviewRosterCoverage(clubs:DirectoryTeam[],expected:ClubEvidence[]) {
+  const matches=expected.map(entry=>{
+    const country=normalized(entry.country);
+    const names=new Set([entry.name,...(entry.aliases||[])].map(normalized).filter(Boolean));
+    return clubs.filter(club=>country!==""&&normalized(club.country)===country&&names.has(normalized(club.name)));
+  });
+  const uses=new Map<string,number>();
+  for(const candidates of matches)for(const club of candidates)uses.set(club.id,(uses.get(club.id)||0)+1);
+  return {
+    missing:expected.filter((_,i)=>matches[i].length===0).map(e=>e.name),
+    ambiguous:expected.filter((_,i)=>matches[i].length>1||matches[i].some(club=>(uses.get(club.id)||0)>1)).map(e=>e.name),
+    unexpected:clubs.filter(club=>!uses.has(club.id)).map(club=>club.name),
+  };
+}
 export function deriveDirectoryQuality(leagues:DirectoryLeague[],teams:DirectoryTeam[],memberships:DirectoryMembership[]) {
   const leagueById=unique(leagues),teamById=unique(teams);
   const countryLabels=new Set(teams.map(row=>row.country?.trim()).filter(Boolean));
   const currentByLeague=new Map<string,Set<string>>();
   const currentByTeam=new Map<string,Set<string>>();
-  let wrongSidePrimary=0,unavailablePrimary=0,wrongSideMemberships=0;
+  let wrongSidePrimary=0,unavailablePrimary=0,wrongSideMemberships=0,unavailableMemberships=0,duplicateMembershipRows=0,invalidSideMemberships=0;
+  const validSide=(side:string|null)=>side==="mens"||side==="womens";
+  const membershipKeys=new Set<string>();
   function link(leagueId:string,teamId:string){
     const league=leagueById.get(leagueId),team=teamById.get(teamId);
-    if(!league||!team||!league.basketball_type||league.basketball_type!==team.basketball_type)return;
+    if(!league||!team||!validSide(league.basketball_type)||league.basketball_type!==team.basketball_type)return;
     if(!currentByLeague.has(leagueId))currentByLeague.set(leagueId,new Set());
     currentByLeague.get(leagueId)!.add(teamId);
   }
@@ -285,12 +304,16 @@ export function deriveDirectoryQuality(leagues:DirectoryLeague[],teams:Directory
     else link(team.league_id,team.id);
   }
   for(const row of memberships){
+    const key=JSON.stringify([row.team_id,row.league_id,row.season]);
+    if(membershipKeys.has(key)){duplicateMembershipRows++;continue;}
+    membershipKeys.add(key);
     const league=leagueById.get(row.league_id);
     const team=teamById.get(row.team_id);
-    if(!league||!team)continue;
+    if(!league||!team){unavailableMemberships++;continue;}
+    if(!validSide(league.basketball_type)||!validSide(team.basketball_type)){invalidSideMemberships++;continue;}
     if(league.basketball_type!==team.basketball_type){wrongSideMemberships++;continue;}
-    if(!league.season||row.season===league.season)link(row.league_id,row.team_id);
-    if(league.season&&row.season===league.season){
+    if(league.season?.trim()&&row.season===league.season){
+      link(row.league_id,row.team_id);
       if(!currentByTeam.has(team.id))currentByTeam.set(team.id,new Set());
       currentByTeam.get(team.id)!.add(league.id);
     }
@@ -300,10 +323,7 @@ export function deriveDirectoryQuality(leagues:DirectoryLeague[],teams:Directory
     const clubs=[...ids].flatMap(id=>{const team=teamById.get(id);return team?[team]:[]});
     const evidence=verifiedRosters.find(row=>(row.side||"mens")===league.basketball_type&&[row.name,...(row.leagueAliases||[])].some(name=>normalized(name)===normalized(league.name))&&row.country===league.country&&row.season===league.season);
     const expected=evidence?.clubs||[];
-    const matches=(club:DirectoryTeam,e:ClubEvidence)=>normalized(club.country)===normalized(e.country)&&[e.name,...(e.aliases||[])].some(name=>normalized(name)===normalized(club.name));
-    const missing=expected.filter(e=>!clubs.some(club=>matches(club,e))).map(e=>e.name);
-    const ambiguous=expected.filter(e=>clubs.filter(club=>matches(club,e)).length>1).map(e=>e.name);
-    const unexpected=evidence?clubs.filter(club=>!expected.some(e=>matches(club,e))).map(club=>club.name):[];
+    const {missing,ambiguous,unexpected}=evidence?reviewRosterCoverage(clubs,expected):{missing:[],ambiguous:[],unexpected:[]};
     return {id:league.id,name:league.name,country:league.country,side:league.basketball_type,season:league.season,actual:clubs.length,clubIds:[...ids].sort(),evidence,expected:evidence?expected.length:null,missing,unexpected,ambiguous};
   }).sort((a,b)=>Number(!!b.evidence)-Number(!!a.evidence)||(a.country||"").localeCompare(b.country||"")||a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
   const linkedIdentityIds=new Map<string,string[]>();
@@ -315,7 +335,9 @@ export function deriveDirectoryQuality(leagues:DirectoryLeague[],teams:Directory
     return {id:team.id,name:team.name,country:team.country,side:team.basketball_type,currentMembershipLeagueIds:[...(currentByTeam.get(team.id)||[])],reviewedRosterLeagueIds:candidates.map(row=>row.id),sameNameLinkedIds,reviewedAliasLinkedIds};
   });
   return {countries:countryLabels.size,leagues:leagues.length,teams:teams.length,
-    wrongSidePrimary,unavailablePrimary,wrongSideMemberships,unlinkedWithCurrentMembership:unlinkedReview.filter(row=>row.currentMembershipLeagueIds.length>0).length,
+    wrongSidePrimary,unavailablePrimary,wrongSideMemberships,unavailableMemberships,duplicateMembershipRows,invalidSideMemberships,
+    invalidTeamSides:teams.filter(row=>!validSide(row.basketball_type)).length,invalidLeagueSides:leagues.filter(row=>!validSide(row.basketball_type)).length,
+    unlinkedWithCurrentMembership:unlinkedReview.filter(row=>row.currentMembershipLeagueIds.length>0).length,
     unlinkedWithReviewedRoster:unlinkedReview.filter(row=>row.reviewedRosterLeagueIds.length>0).length,unlinkedWithSameNameLinked:unlinkedReview.filter(row=>row.sameNameLinkedIds.length>0).length,unlinkedWithReviewedAlias:unlinkedReview.filter(row=>row.reviewedAliasLinkedIds.length>0).length,unlinkedReview,
     mensTeams:teams.filter(row=>row.basketball_type==="mens").length,womensTeams:teams.filter(row=>row.basketball_type==="womens").length,
     unlinked:teams.filter(row=>!row.league_id).length,

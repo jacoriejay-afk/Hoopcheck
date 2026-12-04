@@ -32,13 +32,14 @@ test("navigation switches tabs immediately and preserves accessible selection", 
   const tabs = read("../components/TabBar.tsx");
   const theme = read("../src/theme.ts");
   const motion = read("../src/motion/Provider.tsx");
-  assert.match(tabs, /selected \? tab.active : tab.icon/);
+  assert.match(tabs, /<ArenaIcon name=\{tab\.icon\} size=\{24\} active=\{selected\}/);
+  assert.match(read("../components/ArenaIcon.tsx"), /strokeWidth: active \? 2\.2 : 1\.75/);
   assert.doesNotMatch(tabs, /withSequence|withSpring|onPanResponderMove/);
   assert.doesNotMatch(read("../app/_layout.tsx"), /RouteFade/);
   assert.match(tabs, /accessibilityRole="tablist"/);
   assert.match(tabs, /accessibilityState=\{\{ selected \}\}/);
   assert.match(motion, /ReducedMotionConfig/);
-  assert.match(theme, /AvenirNext-DemiBold/);
+  assert.match(theme, /ios: "System", android: "sans-serif", default: "system-ui"/);
   assert.match(theme, /featuredPadding: 16/);
   assert.match(theme, /height: 60/);
 });

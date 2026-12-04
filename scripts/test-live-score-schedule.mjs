@@ -9,7 +9,7 @@ const compiled = ts.transpileModule(source, {
 }).outputText;
 const exports = {};
 new Function("exports", compiled)(exports);
-const { selectFixtureSyncDay } = exports;
+const { selectFixtureSyncDay, selectReconciliationDay } = exports;
 function loadFixtureHelper(name){
   const paths={"../../../lib/fan-prediction-xp":"../lib/fan-prediction-xp.ts","../../../lib/live-game-status":"../lib/live-game-status.ts","../../../../lib/hoopdata-ingestion":"../lib/hoopdata-ingestion.ts"};
   if(!Object.hasOwn(paths,name))throw Error(name);
@@ -56,7 +56,7 @@ test("cron uses one existing authenticated, bounded provider request per invocat
   const handler = readFileSync(new URL("../app/api/cron/live-basketball/route.ts", import.meta.url), "utf8");
   const workflow = readFileSync(new URL("../.github/workflows/live-basketball-score-sync.yml", import.meta.url), "utf8");
   assert.match(handler, /selectFixtureSyncDay\(\)/);
-  assert.match(handler, /const \{ date: fixtureDate, dayOffset \} = selectFixtureSyncDay\(\)/);
+  assert.match(handler, /const \{ date: fixtureDate, dayOffset \} = recovery \?\? scheduledDay/);
   assert.match(handler, /const supplied = request\.headers\.get\("authorization"\)/);
   assert.match(handler, /supplied !== `Bearer \$\{secret\}`/);
   assert.match(handler, /AbortSignal\.timeout\(12000\)/);
@@ -66,6 +66,9 @@ test("cron uses one existing authenticated, bounded provider request per invocat
   assert.match(workflow, /cron: "7,22,37,52 \* \* \* \*"/);
   assert.match(workflow, /LIVE_SCORES_CRON_SECRET/);
   assert.match(workflow, /timeout-minutes: 1/);
+  assert.ok(workflow.includes("if: github.ref == 'refs/heads/main'"),"Production sync must never execute from a candidate branch");
+  assert.ok(workflow.includes(".reconciliation == true and .fixtureDate == $requested"),"Recovery requires a matching date receipt");
+  assert.ok(workflow.includes('--arg requested "$RECONCILE_DATE"'));
 });
 
 test("provider snapshots record receipt times and page through active provider mappings", () => {
@@ -90,7 +93,7 @@ test("production prediction listing bounds dates before the limit and falls back
     limit(value){attempt.push(["limit",value]);return Promise.resolve(attempt[0][1].includes("score_updated_at")?{data:null,error:{code:"42703"}}:{data:[fixture],error:null});}
   };}};
   let verified=false;
-  const auth={auth:{getUser:async value=>{assert.equal(value,token);verified=true;return {data:{user:{id:"fixture-user"}}};}}};
+  const auth={auth:{getUser:async value=>{assert.equal(value,token);verified=true;return {data:{user:{id:"fixture-user"}}};}},rpc:async name=>{assert.equal(name,"confirm_active_account_session");return {data:true,error:null};}};
   process.env.NEXT_PUBLIC_SUPABASE_URL="https://fixture.example";
   process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY="fixture-publishable";
   process.env.SUPABASE_SERVICE_ROLE_KEY="fixture-service";
@@ -98,6 +101,7 @@ test("production prediction listing bounds dates before the limit and falls back
   new Function("require","module","exports",code)(name=>{
     if(name==="next/server")return {NextResponse:{json:(data,init)=>Response.json(data,init)}};
     if(name==="@supabase/supabase-js")return {createClient:(_url,key)=>key==="fixture-service"?db:auth};
+    if(name.endsWith("/mfa-core"))return {assuranceForVerifiedUser:()=>({required:false})};
     return loadFixtureHelper(name);
   },mod,mod.exports);
   const denied=await mod.exports.GET(new Request("https://fixture.example/api/game-predictions?mode=games"));
@@ -106,7 +110,7 @@ test("production prediction listing bounds dates before the limit and falls back
   const result=await mod.exports.GET(new Request("https://fixture.example/api/game-predictions?mode=games",{headers:{Authorization:"Bearer "+token}}));
   assert.equal(result.status,200);assert.equal(result.headers.get("cache-control"),"private, no-store");
   assert.deepEqual(await result.json(),{games:[fixture]});assert.equal(verified,true);
-  assert.equal(calls.length,2);assert.ok(!calls[1][0][1].includes("score_updated_at"));
+  assert.equal(calls.length,3);assert.ok(calls[0][0][1].includes("score_updated_at,provider_source"));assert.ok(calls[1][0][1].includes("score_updated_at"));assert.ok(!calls[1][0][1].includes("provider_source"));assert.ok(!calls[2][0][1].includes("score_updated_at"));
   for(const attempt of calls){
     assert.deepEqual(attempt.map(row=>row[0]),["select","in","gte","lte","order","order","limit"]);
     assert.equal(attempt[2][1],"scheduled_at");assert.equal(attempt[3][1],"scheduled_at");
@@ -177,7 +181,7 @@ test("provider sync requires approved coverage and never links an inactive or cr
     if (name === "next/server") return { NextResponse: Response };
     if (name === "@supabase/supabase-js") return { createClient: () => db };
     if (name.endsWith("game-availability")) return { GAME_CHAT_OPEN_EARLY_MINUTES: 60 };
-    if (name.endsWith("live-score-schedule")) return { selectFixtureSyncDay };
+    if (name.endsWith("live-score-schedule")) return { selectFixtureSyncDay, selectReconciliationDay };
     if (name.endsWith("hoopdata-provider-fetch")) return {};
     return loadFixtureHelper(name);
   }, syncFixture.exports, { env: config }, async () => { fetches++; return Response.json({ response: games }); });
@@ -187,6 +191,11 @@ test("provider sync requires approved coverage and never links an inactive or cr
   assert.equal((await syncFixture.exports.GET(request)).status, 503);
   assert.equal(fetches, 0);
   config.API_SPORTS_APPROVED_BASKETBALL_LEAGUE_IDS = "10";
+  const recoveryDate = new Date(Date.now()-86400000).toISOString().slice(0,10);
+  const recover = date=>new Request("https://fixture.example?reconcile_date="+encodeURIComponent(date),{headers:{Authorization:"Bearer fixture-secret"}});
+  assert.equal((await syncFixture.exports.GET(recover("2026-02-30"))).status,400);
+  assert.equal((await syncFixture.exports.GET(recover(recoveryDate))).status,503);
+  assert.equal(fetches,0,"Recovery must not spend an unreserved provider request");
   const response = await syncFixture.exports.GET(request);
   assert.equal(response.status, 200);
   const receipt = await response.json();
@@ -215,6 +224,7 @@ test("server rejects incomplete, cancelled and expired matchups consistently for
  new Function("require","module","exports",code)(name=>{
    if(name==="next/server")return {NextResponse:{json:(data,init)=>Response.json(data,init)}};
    if(name==="@supabase/supabase-js")return {};
+   if(name.endsWith("/mfa-core"))return {assuranceForVerifiedUser:()=>({required:false})};
    return loadFixtureHelper(name);
  },m,m.exports);
  const home="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",away="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -245,7 +255,8 @@ test("fan XP endpoint authenticates, scopes history to caller and fails closed o
  const mod={exports:{}};
  new Function("require","module","exports",code)(name=>{
    if(name==="next/server")return {NextResponse:{json:(data,init)=>Response.json(data,init)}};
-   if(name==="@supabase/supabase-js")return {createClient:(_url,key)=>key==="fixture-service"?db:{auth:{getUser:async()=>({data:{user:{id:"fan-self"}}})}}};
+   if(name==="@supabase/supabase-js")return {createClient:(_url,key)=>key==="fixture-service"?db:{auth:{getUser:async()=>({data:{user:{id:"fan-self"}}})},rpc:async()=>({data:true,error:null})}};
+   if(name.endsWith("/mfa-core"))return {assuranceForVerifiedUser:()=>({required:false})};
    return loadFixtureHelper(name);
  },mod,mod.exports);
  const url="https://fixture.example/api/game-predictions?mode=fan-xp";
@@ -259,4 +270,40 @@ test("fan XP endpoint authenticates, scopes history to caller and fails closed o
  assert.equal(summary.passport.recent.length,1);assert.equal(summary.passport.recent[0].correct,true);
  assert.equal(summary.passport.milestones.find(m=>m.id==="first-pick").earned,true);
  truncated=true;assert.equal((await mod.exports.GET(request())).status,500);
+});
+
+test("operator reconciliation only permits canonical past dates within seven Baku days",()=>{
+ const now=new Date("2026-12-04T00:30:00+04:00");
+ assert.deepEqual(selectReconciliationDay("2026-11-29",now),{date:"2026-11-29",dayOffset:-5});
+ assert.deepEqual(selectReconciliationDay("2026-11-27",now),{date:"2026-11-27",dayOffset:-7});
+ for(const date of ["2026-11-26","2026-12-04","2026-12-05","2026-11-31","2026-11-9","", "2026-11-29T00:00:00Z"])assert.equal(selectReconciliationDay(date,now),null,date);
+ assert.equal(selectReconciliationDay("2026-11-29",new Date(NaN)),null);
+});
+
+test("predictions reject malformed bearer, MFA-required and revoked sessions before service-role reads or writes",async()=>{
+ const src=readFileSync(new URL("../app/api/game-predictions/route.ts",import.meta.url),"utf8");
+ const code=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+ let active=false,required=false,authCalls=0,rpcCalls=0,dbCalls=0;
+ const mod={exports:{}};
+ new Function("require","module","exports",code)(name=>{
+   if(name==="next/server")return {NextResponse:{json:(data,init)=>Response.json(data,init)}};
+   if(name==="@supabase/supabase-js")return {createClient:(_url,key,options)=>key==="fixture-service"?{from(){dbCalls++;throw Error("Unexpected privileged access")}}:{auth:{getUser:async()=>{authCalls++;return {data:{user:{id:"fixture-user"}}}}},rpc:async name=>{assert.equal(name,"confirm_active_account_session");assert.equal(options.global.headers.Authorization,"Bearer fixture-token");rpcCalls++;return {data:active,error:null}}}};
+   if(name.endsWith("/mfa-core"))return {assuranceForVerifiedUser:()=>({required})};
+   return loadFixtureHelper(name);
+ },mod,mod.exports);
+ const request=(authorization,method="GET")=>new Request("https://fixture.example/api/game-predictions?mode=games",{method,headers:{Authorization:authorization},...(method==="POST"?{body:"{}"}:{})});
+ assert.equal((await mod.exports.GET(request("fixture-token"))).status,401);assert.equal(authCalls,0);
+ required=true;assert.equal((await mod.exports.GET(request("Bearer fixture-token"))).status,401);assert.equal(rpcCalls,0);
+ required=false;assert.equal((await mod.exports.GET(request("Bearer fixture-token"))).status,401);
+ assert.equal((await mod.exports.POST(request("Bearer fixture-token","POST"))).status,401);assert.equal(rpcCalls,2);assert.equal(dbCalls,0);
+ active=true;assert.equal((await mod.exports.POST(request("Bearer fixture-token","POST"))).status,400);assert.equal(dbCalls,0);
+});
+
+
+test("game reminders retain pending state when notification preference verification fails",()=>{
+ const source=readFileSync(new URL("../app/api/cron/live-basketball/route.ts",import.meta.url),"utf8");
+ const block=source.slice(source.indexOf("const { data: preferences, error: preferenceError }"),source.indexOf("const { error: markReminderError }"));
+ assert.match(block,/if \(preferenceError \|\| \(preferences && typeof preferences\.notifications_enabled !== "boolean"\)\) \{\s*continue;/);
+ assert.ok(block.indexOf("continue;")<block.indexOf('db.from("notifications").insert('));
+ assert.match(block,/if \(preferences\?\.notifications_enabled !== false\)/);
 });

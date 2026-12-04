@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import {readFileSync} from "node:fs";
 import { createChatPushReceipts, reconcileChatPush } from "../src/native/chatPushLifecycle.ts";
 
 const denied = { granted: false, canAskAgain: true };
@@ -52,4 +53,16 @@ test("foreground and tap receipts accept only the generic notification hint", ()
   assert.equal(receive("id", { path: "/notifications", message: "private" }), false);
   assert.equal(receive("id", { path: "/notifications" }), true);
   assert.equal(receive("id", { path: "/notifications" }), false);
+});
+
+test("native push build includes the notification plugin without background activation",()=>{
+ const app=JSON.parse(readFileSync(new URL("../app.json",import.meta.url),"utf8"));
+ const plugin=app.expo.plugins.find(entry=>Array.isArray(entry)&&entry[0]==="expo-notifications");
+ assert.deepEqual(plugin,["expo-notifications",{defaultChannel:"hoopchat",enableBackgroundRemoteNotifications:false}]);
+ const source=readFileSync(new URL("../src/native/nativeChatPush.tsx",import.meta.url),"utf8");
+ assert.match(source,/Constants\.easConfig\?\.projectId \?\? Constants\.expoConfig\?\.extra\?\.eas\?\.projectId/);
+ const permission=source.slice(source.indexOf("async permission()"),source.indexOf("async requestPermission()"));
+ assert.ok(permission.indexOf('setNotificationChannelAsync("hoopchat"')>=0);
+ assert.ok(permission.indexOf('setNotificationChannelAsync("hoopchat"')<permission.indexOf("getPermissionsAsync()"));
+ assert.match(source,/EXPO_PUBLIC_HOOPCHECK_CHAT_PUSH_NATIVE_ENABLED === "true" &&\s*process\.env\.EXPO_PUBLIC_HOOPCHECK_CHAT_PUSH_PROVIDER_ACCEPTED === "true"/);
 });

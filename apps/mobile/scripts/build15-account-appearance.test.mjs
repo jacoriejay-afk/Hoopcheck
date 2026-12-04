@@ -21,7 +21,7 @@ test("Preset cover stays private to verified owner and is not added to public RP
   const client = read("../src/native/profileEditor.ts");
   const publicReader = read("../src/native/playerProfiles.ts");
   assert.match(editor, /This does not change your public player profile/);
-  assert.match(editor, /fontFamily: "HoopCheckDisplay"[^\n]+Edit your profile/);
+  assert.match(editor, /\.\.\.theme\.type\.title[^\n]+Edit your profile/);
   assert.match(client, /data\.user\?\.id !== userId/);
   assert.match(client, /return profileCover\(data\.user\.user_metadata\?\.hoopcheck_profile_cover\)/);
   assert.doesNotMatch(publicReader, /hoopcheck_profile_cover|user_metadata/);
@@ -36,4 +36,19 @@ test("Primary profile actions stay ahead of asynchronously loaded appearance and
     assert.ok(account.indexOf(marker) > view, marker + " must not move the primary action row");
   }
   assert.match(account, /accessibilityLabel="Edit profile" onPress=\{\(\)=>router\.push\("\/account\/edit"\)\}/);
+});
+
+
+test("Profile editor organizes role-scoped fields without exposing private visibility controls", () => {
+  const editor = read("../app/account/edit.tsx");
+  let previous = -1;
+  for (const label of ["Profile photo & appearance","About you","Basketball career","Basketball interests","Coaching career","Privacy & visibility"]) {
+    const next = editor.indexOf(">" + label + "</Text>");
+    assert.ok(next > previous, label + " must appear in the organized editor");
+    previous = next;
+  }
+  assert.match(editor, /profile\.account_type === "player" \? <View[^\n]+Basketball career/);
+  assert.match(editor, /profile\.account_type === "coach" \? <View[^\n]+Coaching career/);
+  assert.match(editor, /Privacy & visibility<\/Text>\{privateProfileRole\(profile\.account_type\)/);
+  assert.match(editor, /ProfilePhotoEditor key=\{uid\} userId=\{uid\} enabled=\{!pending && !accountLoading\}/);
 });

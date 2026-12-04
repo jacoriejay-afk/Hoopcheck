@@ -35,3 +35,15 @@ export function selectFixtureSyncDay(now: Date = new Date()): FixtureSyncDay {
   const date = new Date(Date.UTC(year, month - 1, day + dayOffset)).toISOString().slice(0, 10);
   return { date, dayOffset };
 }
+
+
+/** A manual recovery may revisit one of the previous seven Baku calendar days. */
+export function selectReconciliationDay(value: string, now: Date = new Date()): FixtureSyncDay | null {
+  if (!Number.isFinite(now.getTime()) || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const requested = Date.parse(value + "T00:00:00.000Z");
+  if (!Number.isFinite(requested) || new Date(requested).toISOString().slice(0, 10) !== value) return null;
+  const parts = new Intl.DateTimeFormat("en-CA", {timeZone:"Asia/Baku",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(now);
+  const get = (name:string) => Number(parts.find(part=>part.type===name)?.value);
+  const offset = (requested - Date.UTC(get("year"),get("month")-1,get("day"))) / 86400000;
+  return Number.isInteger(offset) && offset >= -7 && offset <= -1 ? {date:value,dayOffset:offset} : null;
+}

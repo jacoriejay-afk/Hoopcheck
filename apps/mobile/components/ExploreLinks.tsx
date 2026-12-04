@@ -4,6 +4,9 @@ import { Ionicons } from "@expo/vector-icons";
 import { useEntryTheme } from "../src/theme";
 import { useNativeAccount } from "../src/native/useNativeAccount";
 import { orderDiscoveryLinks, discoveryPriority } from "../src/native/roleDiscovery";
+import { canBrowsePlayers } from "../src/native/playerProfiles";
+import { ArenaIcon, type ArenaIconName } from "./ArenaIcon";
+const directoryGlyphs: Record<string,ArenaIconName> = {"/teams":"teams","/womens":"groups","/coaches":"account","/leagues":"leagues","/players":"account","/hoopgroups":"groups","/fan-live":"live","/feed":"feed"};
 
 const links = [
   { href: "/teams", title: "Teams", detail: "Research teams before you sign", icon: "basketball-outline", color: "button" },
@@ -22,28 +25,33 @@ export function ExploreLinks({ publicOnly = false, compact = false }: { publicOn
   const role = compact && !publicOnly ? account?.user.accountType : undefined;
   const priority = discoveryPriority(role);
   const visibleLinks = orderDiscoveryLinks(links.filter((_, index) => !publicOnly || index < 5), role);
-  return <View style={compact ? { flexDirection: "row", flexWrap: "wrap", gap: 8 } : { gap: theme.spacing.sm }}>
+  const grouped = compact && !publicOnly;
+  const eligibleLinks = visibleLinks.filter(item => !grouped || !account || item.href !== "/players" || canBrowsePlayers(role));
+  const sections = grouped ? [{title:"Basketball directories",items:eligibleLinks.filter(item=>!["/hoopgroups","/fan-live","/feed"].includes(item.href))},{title:"Community & games",items:eligibleLinks.filter(item=>["/hoopgroups","/fan-live","/feed"].includes(item.href))}] : [{title:"",items:eligibleLinks}];
+  const gridStyle = compact ? { flexDirection: "row" as const, flexWrap: "wrap" as const, gap: 8 } : { gap: theme.spacing.sm };
+  return <View style={{gap:18}}>
     {priority.length ? <Text accessibilityRole="header" style={{ width: "100%", color: theme.muted, fontSize: 12, fontWeight: "700" }}>Suggested for your role</Text> : null}
-    {visibleLinks.map((item, index) =>
+    {sections.map(section=><View key={section.title || "all"} style={{gap:8}}>{section.title?<Text accessibilityRole="header" style={{color:theme.foreground,fontFamily:theme.type.ui.fontFamily,fontSize:19,fontWeight:"700",letterSpacing:-.4}}>{section.title}</Text>:null}<View style={gridStyle}>
+    {section.items.map((item) =>
       <Pressable key={item.href} accessibilityRole="link" accessibilityLabel={item.title}
         testID={`directory-${item.title.toLowerCase()}`} onPress={() => router.push(item.href)}
         style={({ pressed }) => ({
           flexDirection: "row", alignItems: "center",
-          ...(compact ? { width: "48%" as const, flexGrow: 1, minHeight: 64, paddingHorizontal: 8, paddingVertical: 10, gap: 11 }
+          ...(compact ? { width: "48%" as const, flexGrow: 1, minHeight: 76, paddingHorizontal: 10, paddingVertical: 12, gap: 9 }
             : { minHeight: 70, padding: theme.spacing.md, gap: theme.spacing.md }),
-          borderRadius: 0,
-          borderBottomWidth: 1, borderColor: theme.border,
-          backgroundColor: pressed ? theme.accentSurface : "transparent",
+          borderRadius: compact ? 14 : 0,
+          borderWidth: compact ? 1 : 0, borderBottomWidth: 1, borderColor: theme.border,
+          backgroundColor: pressed ? theme.accentSurface : compact ? theme.surface : "transparent",
         })}>
-        <Ionicons name={item.icon} size={compact ? 22 : 25} color={theme.accent} />
+        <View style={{width:compact?34:42,height:compact?34:42,borderRadius:10,backgroundColor:theme.accentSurface,alignItems:"center",justifyContent:"center"}}><ArenaIcon name={directoryGlyphs[item.href]??"search"} size={compact?22:24} color={theme.accent}/></View>
         <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
           <Text numberOfLines={compact ? 2 : undefined} style={{ color: theme.foreground, fontSize: compact ? 14 : undefined,
             fontWeight: compact ? "700" : undefined, ...(!compact ? theme.type.section : {}) }}>{item.title}</Text>
-          {!compact || (index < priority.length && priority.includes(item.href)) ? <Text style={{ color: theme.muted, fontSize: 12, lineHeight: 17 }}>{item.detail}</Text> : null}
+          {!compact || priority.includes(item.href) ? <Text style={{ color: theme.muted, fontSize: 12, lineHeight: 17 }}>{item.detail}</Text> : null}
         </View>
         {!compact ? <Ionicons name="chevron-forward" size={17} color={theme.foreground} /> : null}
-      </Pressable>)}
-    {!publicOnly ? ([
+      </Pressable>)}</View></View>)}
+    {!publicOnly ? <View style={{gap:8}}>{grouped?<Text accessibilityRole="header" style={{color:theme.foreground,fontFamily:"HoopCheckDisplay",fontSize:19}}>Professional network & safety</Text>:null}<View style={gridStyle}>{([
       { kind: "agents", title: "Agents & Scouts", detail: "Discover professional showcases", icon: "briefcase-outline" },
       { kind: "creators", title: "Creators", detail: "Discover the basketball creator network", icon: "videocam-outline" },
       { kind: "safety", title: "Player Safety", detail: "Recognize and report suspicious offers", icon: "shield-checkmark-outline" },
@@ -52,17 +60,17 @@ export function ExploreLinks({ publicOnly = false, compact = false }: { publicOn
         onPress={() => router.push({ pathname: "/account/network", params: { kind: item.kind } })}
         style={({ pressed }) => ({
           flexDirection: "row", alignItems: "center",
-          ...(compact ? { width: "48%" as const, flexGrow: 1, minHeight: 64, paddingHorizontal: 8, paddingVertical: 10, gap: 11 }
+          ...(compact ? { width: "48%" as const, flexGrow: 1, minHeight: 76, paddingHorizontal: 10, paddingVertical: 12, gap: 9 }
             : { minHeight: 70, padding: theme.spacing.md, gap: theme.spacing.md }),
           borderRadius: theme.radius.control, borderCurve: "continuous" as const, borderWidth: 1, borderColor: theme.border,
           backgroundColor: pressed ? theme.accentSurface : theme.surface,
         })}>
-        <Ionicons name={item.icon} size={compact ? 22 : 25} color={theme.accent} />
+        <View style={{width:compact?34:42,height:compact?34:42,borderRadius:10,backgroundColor:theme.accentSurface,alignItems:"center",justifyContent:"center"}}><Ionicons name={item.icon} size={compact ? 20 : 23} color={theme.accent} /></View>
         <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
           <Text numberOfLines={compact ? 2 : undefined} style={{ color: theme.foreground, fontSize: compact ? 14 : undefined, fontWeight: compact ? "700" : undefined, ...(!compact ? theme.type.section : {}) }}>{item.title}</Text>
           {!compact ? <Text style={{ color: theme.muted, fontSize: 12, lineHeight: 17 }}>{item.detail}</Text> : null}
         </View>
         {!compact ? <Ionicons name="chevron-forward" size={17} color={theme.foreground} /> : null}
-      </Pressable>) : null}
+      </Pressable>)}</View></View> : null}
   </View>;
 }

@@ -27,7 +27,7 @@ function PlayerDirectory() {
   const router = useRouter();
   const { read, savedAt } = useCachedRead();
   const { revision } = useNetwork();
-  const { recents, remember } = useRecentSearches("players");
+  const { recents, remember, remove, clear, error: historyError } = useRecentSearches();
   const [matching,setMatching]=useState(false),[criteria,setCriteria]=useState(emptyOpportunityCriteria);
   const [items, setItems] = useState<PlayerCard[]>([]);
   const [term, setTerm] = useState("");
@@ -108,9 +108,9 @@ function PlayerDirectory() {
         <Text style={styles.subtitle}>Explore public profiles of professional basketball players.</Text>
         {PLAYER_MARKET_NAVIGATION_ACCEPTED&&<Button secondary onPress={()=>router.push("/player-market" as "/players")}>Player Market</Button>}
         <View style={styles.searchRow}>
-          <Input onBlur={() => remember(term)} onSubmitEditing={() => remember(term)} value={term} onChangeText={updateTerm} returnKeyType="search" accessibilityLabel="Search public players by username" maxLength={100} placeholder="Enter a username (e.g. @player)" placeholderTextColor={theme.muted} style={styles.input} />
+          <Input onSubmitEditing={() => remember(term)} value={term} onChangeText={updateTerm} returnKeyType="search" accessibilityLabel="Search public players by username" maxLength={100} placeholder="Enter a username (e.g. @player)" placeholderTextColor={theme.muted} style={styles.input} />
         </View>
-        {!term ? <RecentSearches items={recents} onSelect={setTerm} /> : null}
+        {!term ? <RecentSearches items={recents} onSelect={setTerm} onRemove={remove} onClear={clear} error={historyError} /> : null}
         {process.env.EXPO_PUBLIC_HOOPCHECK_OPPORTUNITY_MATCHING_ENABLED==="true"?<View style={{gap:4}}><Button secondary onPress={()=>setMatching(v=>!v)}>{matching?"Disable opportunity matching":"Match available players"}</Button>{matching?<><Input accessibilityLabel="Exact listed position" maxLength={30} value={criteria.position} onChangeText={position=>setCriteria(v=>({...v,position}))} placeholder="Exact listed position"/><Input accessibilityLabel="Minimum professional years" maxLength={2} keyboardType="number-pad" value={criteria.minimumYears} onChangeText={minimumYears=>setCriteria(v=>({...v,minimumYears}))} placeholder="Minimum pro years (0–50)"/><Button secondary onPress={()=>setCriteria(v=>({...v,verifiedOnly:!v.verifiedOnly}))}>{criteria.verifiedOnly?"Verified only: on":"Verified only: off"}</Button><Text style={styles.meta}>{matchExplanation(criteria)}. Self-reported, not a job offer. Filters apply to loaded records only.</Text></>:null}</View>:null}
         <Text style={styles.count}>{!appliedTerm ? "Search by username to view profiles" : loading ? "Searching usernames…" : visibleItems.length + (hasMore ? "+" : "") + " results shown"}</Text>
       </View>

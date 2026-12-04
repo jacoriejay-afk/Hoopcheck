@@ -30,7 +30,7 @@ test('roster uses opt-in history and canonical player projections; private playe
  });
  const result=await readTeamRoster(db,id(2),{id:id(1),accountType:'player'});
  assert.equal(result.players.length,1);assert.equal(result.players[0].name,'Visible player');assert.deepEqual(result.players[0].seasons,['2025–26']);
- assert.deepEqual(result.spots.map(row=>row.title),['Guard opening']);assert.ok(!JSON.stringify(result).includes('DO NOT COPY'));assert.ok(!JSON.stringify(result).includes('PRIVATE'));assert.ok(!JSON.stringify(result).includes('HIDDEN'));assert.ok(!JSON.stringify(result).includes('CLOSED'));assert.ok(!JSON.stringify(result).includes('WRONG CLUB'));
+ assert.equal(result.opportunitiesPartial,true);assert.deepEqual(result.spots.map(row=>row.title),['Guard opening']);assert.ok(!JSON.stringify(result).includes('DO NOT COPY'));assert.ok(!JSON.stringify(result).includes('PRIVATE'));assert.ok(!JSON.stringify(result).includes('HIDDEN'));assert.ok(!JSON.stringify(result).includes('CLOSED'));assert.ok(!JSON.stringify(result).includes('WRONG CLUB'));
  assert.ok(!calls.some(path=>path==='/rest/v1/profiles'||path.endsWith('/is_player_country_public')));
 });
 test('career summaries count distinct returned records without inferring seasons or performance averages',()=>{
@@ -72,5 +72,29 @@ test('roster rejects oversized results and wrong or multiple profile identities'
  for(const profiles of [[{id:id(4)}],[{id:id(3)},{id:id(3)}]]){
  const db=client(async input=>{const path=new URL(String(input)).pathname;if(path.endsWith('/player_career_stops'))return Response.json([{player_id:id(3),seasons:'2026',team_id:id(2),is_public:true}]);if(path.endsWith('/team_roster_spots'))return Response.json([]);if(path.endsWith('/get_public_player_profile'))return Response.json(profiles);throw Error('Unexpected request');});
  const result=await readTeamRoster(db,id(2),viewer);assert.deepEqual(result.players,[]);assert.equal(result.partial,true);
+ }
+});
+
+test("historical roster research works without the unprovisioned opportunities table",async()=>{
+ const paths=[];
+ const db=client(async(input)=>{
+  const path=new URL(String(input)).pathname;paths.push(path);
+  if(path.endsWith('/player_career_stops'))return Response.json([{player_id:id(3),team_name:'Club',seasons:'2025',team_id:id(2),is_public:true}]);
+  if(path.endsWith('/get_public_player_profile'))return Response.json([{id:id(3),display_name:'Visible player',player_verified:true}]);
+  throw Error('Unexpected table '+path);
+ });
+ const result=await readTeamRoster(db,id(2),{id:id(1),accountType:'player'},new Date(),undefined,false);
+ assert.equal(result.players.length,1);assert.equal(result.players[0].name,'Visible player');
+ assert.equal(result.opportunitiesAvailable,false);assert.deepEqual(result.spots,[]);
+ assert.ok(!paths.some(path=>path.endsWith('/team_roster_spots')));
+});
+
+test("native roster distinguishes an empty result from rejected listing rows",async()=>{
+ const viewer={id:id(1),accountType:'player'};
+ const valid={id:id(5),title:'Guard opening',description:null,season:null,expires_at:null,team_id:id(2),status:'open'};
+ for(const [rows,count,partial] of [[[],0,false],[[valid],1,false],[[valid,valid],1,true],[[{...valid,description:42}],0,true],[[{...valid,team_id:id(3)}],0,true]]){
+  const db=client(async input=>Response.json(new URL(String(input)).pathname.endsWith('/team_roster_spots')?rows:[]));
+  const result=await readTeamRoster(db,id(2),viewer);
+  assert.equal(result.spots.length,count);assert.equal(result.opportunitiesPartial,partial);
  }
 });

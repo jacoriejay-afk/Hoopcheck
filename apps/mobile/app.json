@@ -49,7 +49,14 @@
           "recordAudioAndroid": true
         }
       ],
-      "expo-apple-authentication"
+      "expo-apple-authentication",
+      [
+        "expo-notifications",
+        {
+          "defaultChannel": "hoopchat",
+          "enableBackgroundRemoteNotifications": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true
@@ -87,6 +94,14 @@
       "eas": {
         "projectId": "62f822cb-ab9a-42ba-8456-007d2822ef70"
       }
+    },
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/62f822cb-ab9a-42ba-8456-007d2822ef70",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
     }
   }
 }

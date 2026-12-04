@@ -258,7 +258,10 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
         const linked=linkedDestination.current;
         if(linked?.id===requestId&&(linked.owner!==viewerId||!await readLinkedChatThread(supabase,viewerId,requestId,new Set(),verifiedHeader,signal)))throw Error("Conversation unavailable.");
         if(!active())throw Error("Your session changed.");
-        return readConversationPage(supabase,requestId,signal,older,verifiedHeader,structuredReplies);
+        const page=await readConversationPage(supabase,requestId,signal,older,verifiedHeader,structuredReplies);
+        const latest=await supabase.auth.getSession();
+        if(signal.aborted||!active()||latest.error||latest.data.session?.user.id!==viewerId||"Bearer "+latest.data.session.access_token!==verifiedHeader)throw Error("Your session changed.");
+        return page;
       });
       if (!active()) return;
       setThreadPage(previous => {

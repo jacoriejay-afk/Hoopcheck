@@ -38,11 +38,11 @@ test("Build 11 HoopFeed is compact, keeps Posts/Reels and owner-only confirmed d
 
 test("Build 11 Account owns its header and groups account, membership, safety, workspaces", () => {
   const account=read("../app/account.tsx"),layout=read("../app/_layout.tsx");
-  assert.match(account,/Your account/);
+  assert.match(account,/My Account/);
   assert.match(account,/ProfileAvatar/);
   assert.match(account,/MembershipPreview/);
-  assert.match(account,/Membership and restore purchases/);
-  assert.match(account,/HoopChat · messages and requests/);
+  assert.match(account,/Manage membership/);
+  assert.match(account,/title="HoopChat"/);
   assert.match(account,/Two-factor authentication/);
   assert.doesNotMatch(account,/pathname:"\/web"/);
   assert.match(account,/Career Passport · My Journey/);
@@ -51,17 +51,20 @@ test("Build 11 Account owns its header and groups account, membership, safety, w
   assert.match(account,/<Skeleton profile compact/);
 });
 
-test("Build 11 keeps nav tabs accessible and uses one floating island without active icon boxes",()=>{
+test("Build 11 keeps nav tabs accessible and preserves one floating island with the Courtside active tab treatment",()=>{
   const nav=read("../components/TabBar.tsx");
   assert.match(nav,/isLiquidGlassAvailable\(\)/);
-  assert.match(nav,/marginHorizontal: theme\.spacing\.lg \+ Math\.max/);
+  assert.match(nav,/marginHorizontal: theme\.courtside\.navigation\.horizontalInset \+ Math\.max/);
   assert.match(nav,/borderRadius: theme\.glass\.navigationRadius/);
   assert.match(nav,/left: index \* activeWidth \+ activeWidth \* \.30, top: 0, height: theme\.courtside\.navigation\.indicatorHeight/);
   assert.match(nav,/width: activeWidth \* \.40, borderRadius: 2/);
   assert.match(nav,/pointerEvents="none"/);
-  assert.match(nav,/basketball-outline/);
-  assert.match(nav,/person-circle-outline/);
+  assert.match(nav,/route: "\/feed", label: "HoopFeed", icon: "feed"/);
+  assert.match(nav,/route: "\/account", label: "Account", icon: "account"/);
+  assert.match(nav,/<ArenaIcon name=\{tab\.icon\} size=\{24\} active=\{selected\}/);
   assert.match(nav,/accessibilityRole="tablist"/);
+  assert.match(nav,/backgroundColor:selected\?theme\.accentSurface:"transparent"/);
+  assert.match(nav,/accessibilityState=\{\{ selected \}\}/);
   assert.doesNotMatch(nav,/backgroundColor: theme\.dark \? "rgba\(255,112,39,\.22\)"/);
 });
 
@@ -115,4 +118,11 @@ test("Build 11 loading animations resolve statically with reduced motion enabled
   assert.match(loading,/return \(\) => cancelAnimation\(phase\)/);
   assert.match(loading,/withRepeat\(withTiming\(1,/);
   assert.match(loading,/accessibilityRole="progressbar"/);
+});
+
+test("native Pre-Sign research steps open supported directory routes",()=>{
+ const screen=read("../app/pre-sign.tsx");
+ assert.match(screen,/accessibilityLabel=\{check.id === "reviews" \? "Find club reviews" : check.link\}/);
+ assert.match(screen,/router.push\(check.href === "\/players" \? "\/players" : check.href === "\/directory" \? "\/search" : "\/teams"\)/);
+ assert.match(screen,/not verification or a guarantee of a safe contract/);
 });

@@ -25,3 +25,14 @@ test("disabled feature rejects reads and writes before accessing the database",a
  assert.match(ui,/if\(!NATIVE2_ENABLED\.travelMode\)return/);
  assert.doesNotMatch(ui,/expo-location|requestForegroundPermissions|requestBackgroundPermissions/);
 });
+
+test("manual travel can be explicitly configured in a release candidate without opening other native features",()=>{
+ const contractsSource=readFileSync(new URL("../src/lib/native2/contracts.ts",import.meta.url),"utf8");
+ const compiled=ts.transpileModule(contractsSource,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+ for(const flag of [undefined,"false","TRUE","1"," true ","true"]){
+  const exports={};
+  vm.runInNewContext(compiled,{exports,process:{env:{EXPO_PUBLIC_HOOPCHECK_MANUAL_TRAVEL_ENABLED:flag}}});
+  assert.equal(exports.NATIVE2_ENABLED.travelMode,flag==="true");
+  for(const other of ["arenaCheckIn","highlightCamera","verificationVideo"])assert.equal(exports.NATIVE2_ENABLED[other],false);
+ }
+});

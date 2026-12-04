@@ -10,6 +10,8 @@ export const COURT_ACTIONS = [
   { id: "feed", label: "HoopFeed", href: "/feed", icon: "flame-outline", tone: "orange" },
   { id: "players", label: "Find players", href: "/players", icon: "person-outline", tone: "blue" },
   { id: "leagues", label: "Leagues", href: "/leagues", icon: "trophy-outline", tone: "green" },
+  { id: "verification", label: "Verification", href: "/account/verification", icon: "shield-checkmark-outline", tone: "orange" },
+  { id: "pre-sign", label: "Pre-Sign Check", href: "/pre-sign", icon: "clipboard-outline", tone: "green" },
   { id: "hoopgroups", label: "HoopGroups", href: "/hoopgroups", icon: "chatbubbles-outline", tone: "violet" },
 ] as const;
 
@@ -26,8 +28,11 @@ const roleDefaults: Record<string, readonly CourtActionId[]> = {
   club_admin: ["teams", "clubgroups", "chat", "live"],
 };
 
-export function courtChoices(_role: string, features: CourtFeatures) {
+export function courtChoices(role: string, features: CourtFeatures) {
   return COURT_ACTIONS.filter(action =>
+    (action.id !== "players" || ["player", "coach", "agent", "scout", "manager", "club_admin"].includes(role)) &&
+    (action.id !== "verification" || role === "player" || role === "coach") &&
+    (action.id !== "pre-sign" || role === "player") &&
     (action.id !== "feed" || features.feed) &&
     (action.id !== "hoopgroups" || features.hoopgroups)
   );

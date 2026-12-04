@@ -4,17 +4,17 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, Platform, StyleSheet, Keyboard, Pressable, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { usePathname, useRouter } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import { ArenaIcon } from "./ArenaIcon";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useHaptics } from "../src/native/haptics";
 import { useEntryTheme } from "../src/theme";
 
 const tabs = [
-  { route: "/dashboard", label: "Home", icon: "home-outline", active: "home" },
-  { route: "/feed", label: "HoopFeed", icon: "basketball-outline", active: "basketball" },
-  { route: "/search", label: "Search", icon: "compass-outline", active: "compass" },
-  { route: "/notifications", label: "Alerts", icon: "notifications-outline", active: "notifications" },
-  { route: "/account", label: "Account", icon: "person-circle-outline", active: "person-circle" },
+  { route: "/dashboard", label: "Home", icon: "home" },
+  { route: "/feed", label: "HoopFeed", icon: "feed" },
+  { route: "/search", label: "Search", icon: "search" },
+  { route: "/notifications", label: "Alerts", icon: "alerts" },
+  { route: "/account", label: "Account", icon: "account" },
 ] as const;
 export const TabBar = memo(function TabBar() {
   const path = usePathname();
@@ -71,7 +71,7 @@ export const TabBar = memo(function TabBar() {
   const floating = ["/dashboard", "/fan-feed", "/reels", "/search", "/teams", "/coaches", "/leagues", "/womens"].includes(path) || (path !== "/womens/leagues" && /^\/(players|teams|leagues|womens)\/[^/]+$/.test(path)) || /^\/womens\/leagues\/[^/]+$/.test(path);
   return <View testID="native-tab-bar" onLayout={event => setWidth(event.nativeEvent.layout.width)} style={{
       ...(floating ? { position: "absolute" as const, left: 0, right: 0, bottom: 0, zIndex: 40 } : {}),
-      marginHorizontal: theme.spacing.lg + Math.max(insets.left, insets.right),
+      marginHorizontal: theme.courtside.navigation.horizontalInset + Math.max(insets.left, insets.right),
       marginBottom: Math.max(theme.courtside.navigation.safeBottom, insets.bottom), borderRadius: theme.glass.navigationRadius,
       borderCurve: "continuous", overflow: "hidden",
       backgroundColor: nativeGlass ? "transparent" : translucent ? theme.glassFill : theme.surface,
@@ -86,7 +86,7 @@ export const TabBar = memo(function TabBar() {
       width: activeWidth * .40, borderRadius: 2,
       backgroundColor: theme.accent,
     }} /> : null}
-    <GestureDetector gesture={slide} touchAction="pan-y"><View accessibilityRole="tablist" style={{ flexDirection: "row", paddingVertical: theme.spacing.xs }}>
+    <GestureDetector gesture={slide} touchAction="pan-y"><View accessibilityRole="tablist" style={{ flexDirection: "row", paddingVertical: theme.courtside.navigation.tabPadding }}>
       {tabs.map((tab, i) => {
         const selected = index === i;
         const label = tab.label;
@@ -96,10 +96,9 @@ export const TabBar = memo(function TabBar() {
           style={({ pressed }) => ({
             flex: 1, minWidth: 0, minHeight: theme.courtside.navigation.tabHeight,
             paddingVertical: 3, alignItems: "center", justifyContent: "center",
-            gap: theme.spacing.xs, opacity: pressed ? .82 : 1,
+            gap: theme.courtside.navigation.tabGap, opacity: pressed ? .72 : 1,
           })}>
-            <Ionicons name={selected ? tab.active : tab.icon} size={theme.courtside.navigation.iconSize}
-              color={selected ? theme.accent : theme.muted} />
+            <View style={{width:42,maxWidth:"90%",height:29,borderRadius:10,backgroundColor:selected?theme.accentSurface:"transparent",alignItems:"center",justifyContent:"center"}}><ArenaIcon name={tab.icon} size={24} active={selected} color={selected?theme.accent:theme.muted}/></View>
             <Text numberOfLines={1} style={{
               fontFamily: theme.type.ui.fontFamily, ...theme.type.navigationLabel,
               fontWeight: selected ? "700" : "500",

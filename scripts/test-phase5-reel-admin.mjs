@@ -13,23 +13,30 @@ const POST_ID = "11111111-1111-4111-8111-111111111111";
 const TICKET_ID = "22222222-2222-4222-8222-222222222222";
 const REASON = "Independently reviewed the reported video and documented a clear community-rule violation.";
 const requestBody = { postId: POST_ID, ticketId: TICKET_ID, reason: REASON };
+const STAFF_ID = "33333333-3333-4333-8333-333333333333";
+const jwt = claims => "fixture." + Buffer.from(JSON.stringify({role:"authenticated",sub:STAFF_ID,is_anonymous:false,...claims})).toString("base64url") + ".fixture";
 
 function fixture({
-  bearer = "signed-test-session", authenticated = true, moderator = true,
+  bearer = jwt({}), authenticated = true, moderator = true,
   roleError = null, serviceResult = true, serviceError = null,
+  active = true, normal = true, mfa = false, confirmed = true, anonymous = false, revokeLate = false,
   hasEnv = true, payload = requestBody, contentLength, invalidJson = false,
 } = {}) {
   const events = [];
+  let activeChecks=0;
   const publicDb = {
     auth: { getUser: async (token) => {
       events.push(["getUser", token]);
-      return { data: { user: authenticated ? { id: "fixture-moderator" } : null },
+      return { data: { user: authenticated ? { id: STAFF_ID, email_confirmed_at:confirmed?"2026-01-01":null, is_anonymous:anonymous } : null },
         error: authenticated ? null : { code: "expired" } };
     } },
     rpc: async (functionName) => {
+      if(functionName==="confirm_active_account_session"){events.push(["session"]);activeChecks++;return {data:active&&!(revokeLate&&activeChecks>1),error:null};}
       events.push(["role", functionName]);
+      assert.equal(functionName,"is_current_user_admin_or_moderator");
       return { data: moderator, error: roleError };
     },
+    from(table){assert.equal(table,"profiles");return {select(){return this;},eq(key,value){assert.equal(key,"id");assert.equal(value,STAFF_ID);return this;},async maybeSingle(){return {data:{moderation_status:normal?"normal":"suspended"},error:null};}};},
   };
   const staffDb = {
     rpc: async (functionName, args) => {
@@ -40,6 +47,7 @@ function fixture({
   const outputs = {};
   compiled((id) => {
     if (id === "next/server") return { NextResponse };
+    if (id.endsWith("/mfa-core")) return { assuranceForVerifiedUser:()=>({required:mfa}) };
     if (id === "@supabase/supabase-js") return { createClient: (_url, key, options) => {
       events.push(["createClient", key]);
       if (key === "test-publishable") {
@@ -133,7 +141,7 @@ test("verified staff can request one atomic, audited hide with exact actor and t
   assert.equal(calls[0][1], "hide_approved_reel_for_moderation");
   assert.deepEqual(calls[0][2], {
     p_reel_id: POST_ID,
-    p_moderator_id: "fixture-moderator",
+    p_moderator_id: STAFF_ID,
     p_reason: REASON,
     p_support_ticket_id: TICKET_ID,
   });
@@ -150,4 +158,20 @@ test("database failures return a generic service error without leaking details",
   assert.equal(response.status, 503);
   assert.ok(!(await response.text()).includes("internal secret"));
   assert.equal(app.events.filter(event => event[0] === "service").length, 1);
+});
+
+test("MFA, revoked sessions, moderation status and OAuth/anonymous callers fail closed before privileged mutation",async()=>{
+ for(const config of [{active:false},{normal:false},{mfa:true},{revokeLate:true},{bearer:jwt({client_id:"oauth"})},{bearer:jwt({role:"anon"})},{bearer:jwt({is_anonymous:true})},{bearer:"malformed"}]){
+  const app=fixture(config);assert.equal((await app.submit()).status,403);assert.ok(!app.events.some(event=>event[0]==="service"||event[1]==="server-only-service"));
+ }
+ for(const config of [{anonymous:true},{confirmed:false}]){
+  const app=fixture(config);assert.equal((await app.submit()).status,401);assert.ok(!app.events.some(event=>event[0]==="service"||event[1]==="server-only-service"));
+ }
+});
+test("actual body length, not only the declared length, limits moderation requests",async()=>{
+ const app=fixture({payload:{...requestBody,extra:"x".repeat(4096)}});
+ assert.equal((await app.submit()).status,413);assert.ok(!app.events.some(event=>event[0]==="service"));
+});
+test("unexpected database confirmation cannot report success",async()=>{
+ const app=fixture({serviceResult:"true"});assert.equal((await app.submit()).status,409);
 });

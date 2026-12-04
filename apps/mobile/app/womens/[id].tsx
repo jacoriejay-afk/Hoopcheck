@@ -10,7 +10,7 @@ import { Skeleton } from "../../components/Motion";
 import { GlassCard } from "../../src/primitives";
 import { supabase } from "../../src/lib/supabase";
 import { useCachedRead, useNetwork } from "../../src/native/network";
-import { readReviewAccess, type ReviewAccess } from "../../src/native/reviewAccess";
+import { readReviewAccess, sameReviewSession, type ReviewAccess } from "../../src/native/reviewAccess";
 import {nativeExactSeasonReviewsEnabled} from "../../src/native/verifiedReviewSeasons";
 import { useEntryTheme } from "../../src/theme";
 
@@ -61,8 +61,10 @@ export default function WomensTeamScreen() {
         const { data, error } = await supabase.auth.getSession();
         if (error || !data.session) throw new Error("Sign in required");
         const value = await readReviewAccess(origin, data.session.access_token, id, controller.signal);
+        const after = await supabase.auth.getSession();
+        if (after.error || !sameReviewSession(data.session, after.data.session) || controller.signal.aborted) throw new Error("Session changed");
         if (active && generation === authGeneration.current) setAccess({ id, value });
-      } catch { if (active) setAccessError(true); }
+      } catch { if (active && generation === authGeneration.current) setAccessError(true); }
       finally { if (active) setAccessLoading(false); }
     };
     void load();

@@ -1,3 +1,4 @@
+import { conversationLinkId } from "./hoopChatLink.ts";
 import { supportTopic } from "./supportTopic.ts";
 
 let pending: string | null = null;
@@ -10,7 +11,8 @@ export function rememberDestination(path: string) {
     const account = /^\/account\/(edit|security|support|career-history|network|owner-hq|ambassador-hq|policies|privacy-center)$/;
     const entity = /^\/(teams|womens|leagues|players|coaches)\/[A-Za-z0-9_-]{1,100}$/;
     const nested = /^\/(?:team-hub\/groups(?:\/[A-Za-z0-9_-]{1,100})?|womens\/leagues\/[A-Za-z0-9_-]{1,100}|teams\/[A-Za-z0-9_-]{1,100}\/review)$/;
-    if (![root,account,entity,nested].some(pattern=>pattern.test(url.pathname))) return;
+    const groupPage = /^\/hoopgroups\/[a-z0-9][a-z0-9-]{0,59}$/;
+    if (![root,account,entity,nested,groupPage].some(pattern=>pattern.test(url.pathname))) return;
     const query = new URLSearchParams();
     if (["/feed", "/fan-feed"].includes(url.pathname)) {
       const post = url.searchParams.get("post"); if (post && /^[0-9a-f-]{36}$/i.test(post)) query.set("post", post);
@@ -19,8 +21,22 @@ export function rememberDestination(path: string) {
       const game = url.searchParams.get("gameId"); if (game && /^[0-9a-f-]{36}$/i.test(game)) query.set("gameId", game);
       const side=url.searchParams.get("side"); if(side==="mens"||side==="womens")query.set("side",side);
     }
+    if (url.pathname === "/messages") {
+      const canonical = url.searchParams.getAll("conversation"), legacy = url.searchParams.getAll("thread");
+      const ids = [...canonical, ...legacy];
+      const id = ids.length === 1 ? conversationLinkId(ids[0]) : null;
+      if (id) query.set(canonical.length ? "conversation" : "thread", id);
+    }
     if (url.pathname === "/hoopgroups") {
-      const group=url.searchParams.get("group"); if(group&&/^[a-z0-9][a-z0-9-]{0,59}$/.test(group))query.set("group",group);
+      const invitations = url.searchParams.getAll("invitation"), channels = url.searchParams.getAll("channel");
+      const hints = [...invitations, ...channels];
+      const id = hints.length === 1 ? conversationLinkId(hints[0]) : null;
+      if (id) query.set(invitations.length ? "invitation" : "channel", id);
+      else if (!hints.length) {
+        const groups = url.searchParams.getAll("group");
+        const group = groups.length === 1 ? groups[0] : null;
+        if (group && /^[a-z0-9][a-z0-9-]{0,59}$/.test(group)) query.set("group", group);
+      }
     }
     if (url.pathname === "/notifications") {
       const tab=url.searchParams.get("tab"); if(tab==="activity"||tab==="chat"||tab==="requests")query.set("tab",tab);

@@ -21,10 +21,17 @@ test("web and native use channel-scoped invalidation only after verified reads; 
   assert.match(source,/table:"hoop_group_posts",filter\},\(\)=>\{if\(realtime===subscription\)queue\.request\(\);/);
   assert.match(source,/const filter="channel_id=eq\."\+/);
   assert.match(source,/status==="SUBSCRIBED"\)queue\.request\(\)/);
+  assert.match(source,/if\(realtime!==subscription\)return;/);
+  assert.match(source,/status==="CHANNEL_ERROR"\|\|status==="TIMED_OUT"\|\|status==="CLOSED"/);
+  assert.match(source,/status==="CLOSED"\)\{[\s\S]{0,350}stopRealtime\(\);/);
   assert.match(source,/supabase\.removeChannel\(previous\)/);
   assert.match(source,/stopRealtime\(\);queue\.dispose\(\)/);
   assert.match(source,/startRealtime\(\);/);
   assert.match(source,/HOOPGROUPS_REALTIME_ENABLED!=="true"/);
+  assert.match(source,/let socketAllowed=false;/);
+  assert.doesNotMatch(source,/socketAllowed=!privateAccessEnabled/);
+  assert.match(source,/socketAllowed=access\.channelVisible&&!access\.private/);
+  assert.match(source,/await readGroupBlockedIds\(supabase,userId,/);
   assert.match(source,/setInterval/);
  }
  assert.match(native,/post\.moderation_status==="approved"\|\|post\.author_id===userId&&post\.moderation_status==="pending"/);

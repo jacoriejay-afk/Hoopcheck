@@ -18,3 +18,39 @@ test("lost acknowledgement across restart preserves only opaque ID and does not 
  assert.equal(await make().send(client,owner,thread,"different draft",undefined,token,signal,false),"previous_delivered");
  assert.equal(attempts,1);assert.equal(data.size,0);
 });
+
+
+test("durable outbox rejects oversized or empty drafts before touching storage or transport",async()=>{
+ const fail=()=>assert.fail("No storage, lock or network operation allowed");
+ const outbox=createChatOutbox({get:fail,set:fail,remove:fail},fail,fail);
+ for(const body of [" ","x".repeat(2001)])await assert.rejects(outbox.send({},owner,thread,body,undefined,token,new AbortController().signal,false),/draft is retained/);
+});
+
+test("outbox cancellation settles stalled auth or receipt without clearing retry ID",async()=>{
+ for(const stage of ["auth","receipt"]){
+  const key=chatOutboxKey(owner,thread),data=new Map([[key,id]]);
+  const storage={get:async k=>data.get(k)??null,set:async(k,v)=>data.set(k,v),remove:async k=>data.delete(k)};
+  const controller=new AbortController();let entered,release;
+  const started=new Promise(resolve=>{entered=resolve;});
+  const stall=()=>{entered();return new Promise(resolve=>{release=resolve;});};
+  const session={data:{session:{user:{id:owner},access_token:"fixture"}}};
+  const client={auth:{getSession:()=>stage==="auth"?stall():Promise.resolve(session)},from(){const q={select:()=>q,eq:()=>q,setHeader:()=>q,abortSignal:()=>q,maybeSingle:()=>stall()};return q;}};
+  const pending=createChatOutbox(storage,async(k,run)=>run(),()=>assert.fail("ID must be reused")).status(client,owner,thread,token,controller.signal,false);
+  await started;controller.abort();await assert.rejects(pending,/Delivery verification unavailable/);
+  release(stage==="auth"?session:{data:{id,request_id:thread,sender_id:owner,body:"private"},error:null});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(data.get(key),id);
+ }
+});
+
+test("invalid bearer and cancelled calls do not reach lock or storage",async()=>{
+ const fail=()=>assert.fail("No storage, lock or network operation allowed");
+ const outbox=createChatOutbox({get:fail,set:fail,remove:fail},fail,fail);
+ const controller=new AbortController();
+ for(const bearer of [null,"Bearer ","Bearer two tokens","Bearer "+"x".repeat(16385)]){
+  await assert.rejects(outbox.send({},owner,thread,"draft",undefined,bearer,controller.signal,false),/Delivery verification unavailable/);
+  await assert.rejects(outbox.status({},owner,thread,bearer,controller.signal,false),/Delivery verification unavailable/);
+ }
+ controller.abort();
+ await assert.rejects(outbox.status({},owner,thread,token,controller.signal,false),/Delivery verification unavailable/);
+});

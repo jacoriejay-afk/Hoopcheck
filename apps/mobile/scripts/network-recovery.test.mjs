@@ -11,12 +11,13 @@ const code = ts.transpileModule(readFileSync(new URL('../src/native/network.tsx'
   compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
 }).outputText;
 function setup() {
-  const exports = {}, state = { owner: 'a', offline: false, writes: [], listener: null };
+  const exports = {}, state = { owner: 'a', token: 'token-a', offline: false, writes: [], listener: null };
   const stubs = {
     './telemetry': { traceFlow: (_, run) => run() },
+    './readDeadline': { readWithDeadline: async run => run() },
     '@react-native-community/netinfo': { addEventListener: listener => { state.listener = listener; return () => { state.listener = null; }; }, fetch: async () => ({ isConnected: !state.offline }) },
     '../lib/supabase': { supabase: { auth: {
-      getSession: async () => ({ data: { session: state.owner ? { user: { id: state.owner } } : null }, error: null }),
+      getSession: async () => ({ data: { session: state.owner ? { user: { id: state.owner }, access_token: state.token } : null }, error: null }),
       onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
     } } },
     './cache': { clearPublicCache: async () => {}, readCache: async () => ({ savedAt: 1, data: ['old'] }), writeCache: async (...args) => { state.writes.push(args); } },
@@ -58,4 +59,15 @@ test('cache reader rejects a network response after an account switch and retain
     assert.deepEqual(result.data, ['current']);
     assert.deepEqual(state.writes, [['b:teams:page', ['current']]]);
   } finally { await act(async () => tree.unmount()); }
+});
+
+test('public cache rejects a same-owner replacement token before publishing or writing', async () => {
+ const {state,useCachedRead}=setup();let reader,tree;
+ function Consumer(){reader=useCachedRead();return null;}
+ await act(async()=>{tree=create(React.createElement(Consumer));});
+ try{
+  let result;
+  await act(async()=>{result=await reader.read('teams:page',async()=>{state.token='new-token';return {data:['stale'],error:null};});});
+  assert.equal(result.data,null);assert.match(result.error.message,/Account changed/);assert.equal(state.writes.length,0);
+ }finally{await act(async()=>tree.unmount());}
 });

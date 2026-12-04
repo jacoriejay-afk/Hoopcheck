@@ -75,3 +75,21 @@ test("group read and mutation requests pin the verified caller token and seriali
  }
  assert.doesNotMatch(groups,/service_role/);
 });
+
+test("native group pages use a distinct route and fail closed instead of opening the first group",()=>{
+ const groups=read("../components/HoopGroupsChannels.tsx");
+ assert.match(read("../app/hoopgroups/[slug].tsx"),/export \{ default \} from "\.\.\/hoopgroups"/);
+ assert.ok(groups.includes('const showDirectory=!inviteSlug&&!discussionHint&&!selected'));
+ assert.ok(groups.includes('spaces.find(item=>item.slug===inviteSlug)'));
+ assert.doesNotMatch(groups,/filtered\[0\]/);
+ assert.match(groups,/router\.push\(\{pathname:"\/hoopgroups\/\[slug\]",params:\{slug:space\.slug\}\}\)/);
+ assert.match(groups,/Group unavailable/);
+ assert.match(groups,/const member=Boolean\(selected&&joined\.includes\(selected\.id\)\)/);
+});
+
+test("page boundaries remount scoped group state and preserve private invitation discovery",()=>{
+ const groups=read("../components/HoopGroupsChannels.tsx");
+ assert.ok(groups.includes('key={JSON.stringify([userId,privateAccessEnabled&&(offline||!verifiedId),inviteSlug,discussionHint,invitationHint])}'));
+ assert.match(groups,/privateAccessEnabled&&!offline&&userId&&\(showDirectory\|\|selected\|\|invitationHint\)\?<GroupAccessPanel/);
+ assert.match(groups,/Retry communities/);
+});

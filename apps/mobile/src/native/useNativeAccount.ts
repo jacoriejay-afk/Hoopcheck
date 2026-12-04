@@ -55,12 +55,16 @@ function useAccountRequest() {
         if (security.phase !== "ready") throw new Error("Finish security verification first");
         const { data, error: sessionError } = await readWithDeadline(() => supabase.auth.getSession());
         if (sessionError || !data.session || data.session.user.id !== security.owner) throw new Error("Missing session");
-        const result = await requestNativeAccount(origin, data.session.access_token, controller.signal);
-        if (result.user.id !== data.session.user.id) throw new Error("Account identity mismatch");
+        const token = data.session.access_token;
+        if (controller.signal.aborted) throw new Error("Account verification timed out");
+        const result = await readWithDeadline(() => requestNativeAccount(origin, token, controller.signal), 15000);
+        const latest = await readWithDeadline(() => supabase.auth.getSession());
+        if (controller.signal.aborted || latest.error || latest.data.session?.user.id !== security.owner || latest.data.session?.access_token !== token || result.user.id !== data.session.user.id) throw new Error("Account session changed");
         if (active && current === generation.current) setAccount(result);
       } catch (failure) { if (active && current === generation.current) setError(offline ? "Reconnect to verify your account and membership." : failure instanceof NativeAccountEndpointUnavailable ? failure.message : "Your account could not be verified. Try again or sign in again."); }
       finally {
         clearTimeout(deadline);
+        controller.abort();
         if (active && current === generation.current) {
           if (!offline && security.phase === "ready" && security.owner) {
             lastCheck.current = { owner: security.owner, finishedAt: Date.now() };

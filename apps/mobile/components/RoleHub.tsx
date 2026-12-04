@@ -1,4 +1,4 @@
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useNativeAccount } from "../src/native/useNativeAccount";
@@ -45,24 +45,28 @@ export function RoleHub() {
   const router = useRouter();
   const { account } = useNativeAccount();
   const workspace = account ? map[account.user.accountType] : null;
-  if (!workspace) return null; // Never infer a role from unverified auth metadata.
-  return <View style={{gap:8,marginVertical:10}}>
+  if (!workspace || !account) return null; // Never infer a role from unverified auth metadata.
+  const links: Shortcut[] = [...workspace.links];
+  if (account.features.canReadHoopFeed && !links.some(link=>link.href==="/feed")) links.push({label:"HoopFeed",href:"/feed",icon:"chatbubble-ellipses-outline"});
+  if (account.features.canUseLiveGameHub && !links.some(link=>link.href==="/fan-live")) links.push({label:"Live games",href:"/fan-live",icon:"flash-outline"});
+  if (process.env.EXPO_PUBLIC_HOOPGROUPS_CHANNELS_ENABLED === "true") links.push({label:"HoopGroups",href:"/hoopgroups",icon:"people-outline"});
+  return <View style={{gap:10,marginVertical:10,borderTopWidth:1,borderColor:theme.border,paddingTop:12}}>
     <View style={{flexDirection:"row",alignItems:"center",gap:7}}>
       <View style={{width:3,height:20,borderRadius:2,backgroundColor:"#FF7B36"}}/>
       <Text accessibilityRole="header" style={{color:theme.foreground,
-        fontFamily:"HoopCheckDisplay",fontSize:19,lineHeight:23}}>{workspace.heading}</Text>
+        ...theme.type.section}}>{workspace.heading}</Text>
     </View>
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:7}}>
-      {workspace.links.map(item=><Pressable key={item.href} accessibilityRole="link"
-        accessibilityLabel={item.label} onPress={()=>router.push(item.href)}
-        style={({pressed})=>({minHeight:44,paddingHorizontal:12,paddingVertical:8,borderRadius:13,
-          borderWidth:1,borderColor:theme.dark?"rgba(255,133,65,.40)":theme.border,
-          backgroundColor:theme.elevatedSurface,flexDirection:"row",alignItems:"center",
+    <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>
+      {links.map(item=><Pressable key={item.href} accessibilityRole="link"
+        accessibilityLabel={item.label} onPress={()=>item.href==="/messages"?router.push({pathname:"/notifications",params:{tab:"chat"}}):router.push(item.href)}
+        style={({pressed})=>({minHeight:49,width:"48%",paddingHorizontal:10,paddingVertical:9,borderRadius:12,
+          borderWidth:1,borderColor:theme.border,
+          backgroundColor:theme.surface,flexDirection:"row",alignItems:"center",
           gap:6,opacity:pressed?.72:1})}>
         <Ionicons name={item.icon} size={17} color={theme.accent}/>
         <Text style={{color:theme.foreground,fontFamily:theme.type.ui.fontFamily,
-          fontWeight:"700",fontSize:12}}>{item.label}</Text>
+          fontWeight:"700",fontSize:12,flex:1}}>{item.label}</Text>
       </Pressable>)}
-    </ScrollView>
+    </View>
   </View>;
 }

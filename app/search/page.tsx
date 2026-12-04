@@ -116,14 +116,22 @@ function SearchContent() {
   const [settledQuery, setSettledQuery] = useState("");
   const [recent, setRecent] = useState<{ userId: string; queries: string[] } | null>(null);
   const recentQueries = recent?.userId === userId ? recent?.queries ?? [] : [];
+  const [historyError, setHistoryError] = useState<{userId:string;message:string}|null>(null);
   useEffect(() => {
     if (!userId) return;
-    try {
-      const saved: unknown = JSON.parse(window.localStorage.getItem(`hc-search-history:${userId}`) ?? "[]");
-      if (Array.isArray(saved)) {
-        setRecent({ userId, queries: saved.filter((value): value is string => typeof value === "string").slice(0, 5) });
-      }
-    } catch {}
+    const owner = userId;
+    const key = `hc-search-history:${owner}`;
+    function load() {
+      try {
+        const saved: unknown = JSON.parse(window.localStorage.getItem(key) ?? "[]");
+        setRecent({userId:owner, queries: Array.isArray(saved) ? saved.filter((value): value is string => typeof value === "string").map(value=>value.trim().slice(0,80)).filter(value=>value.length>=2).slice(0,5) : []});
+        setHistoryError(null);
+      } catch { setRecent({userId:owner,queries:[]});setHistoryError({userId:owner,message:"Search history could not load."}); }
+    }
+    load();
+    const sync = (event:StorageEvent) => {if(event.key===key||event.key===null)load();};
+    window.addEventListener("storage",sync);
+    return ()=>window.removeEventListener("storage",sync);
   }, [userId]);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -350,13 +358,18 @@ function SearchContent() {
 
   function saveRecent(queries: string[]) {
     if (!userId) return;
-    setRecent({ userId, queries });
-    try { window.localStorage.setItem(`hc-search-history:${userId}`, JSON.stringify(queries)); } catch {}
+    try {
+      const key = `hc-search-history:${userId}`;
+      if (queries.length) window.localStorage.setItem(key, JSON.stringify(queries));
+      else window.localStorage.removeItem(key);
+      setRecent({ userId, queries });
+      setHistoryError(null);
+    } catch { setHistoryError({userId,message:"Search history could not be updated. Try again."}); }
   }
 
   function rememberQuery() {
-    const value = searchInput.trim();
-    if (value) saveRecent([value, ...recentQueries.filter(item => item.toLowerCase() !== value.toLowerCase())].slice(0, 5));
+    const value = searchInput.trim().slice(0,80);
+    if (value.length>=2) saveRecent([value, ...recentQueries.filter(item => item.toLowerCase() !== value.toLowerCase())].slice(0, 5));
   }
 
   function showResults() {
@@ -456,8 +469,11 @@ function SearchContent() {
           </Link>
         </li>)}</ul>
       </section>}
-      {!query && recentQueries.length > 0 && <section className="hc-search-recent">
-        <h2>{language === "es" ? "Búsquedas recientes" : "Recent searches"}</h2>
+      {!query && userId && (recentQueries.length > 0 || historyError?.userId===userId) && <section className="hc-search-recent">
+        <div className="hc-search-history-heading"><h2>{language === "es" ? "Búsquedas recientes" : "Recent searches"}</h2>
+          <button type="button" aria-label={language === "es" ? "Borrar todo el historial de búsqueda" : "Clear all search history"} onClick={()=>saveRecent([])}>{language === "es" ? "Borrar todo" : "Clear all"}</button>
+        </div>
+        {historyError?.userId===userId && <p role="alert">{historyError.message}</p>}
         <ul>{recentQueries.map(item => <li key={item}>
           <button type="button" onClick={() => {
             setSearchInput(item);

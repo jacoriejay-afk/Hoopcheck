@@ -86,7 +86,7 @@ test("Community owner moderation never exposes service keys or grants client UPD
 });
 
 test("role-based discovery matches real group categories and excludes already joined or owned groups", async()=>{
-  const code=ts.transpileModule(read("lib/hoopgroups-discovery.ts"),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+  const code=ts.transpileModule(read("lib/hoopgroups/discovery.ts"),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
   const {groupCategoryForRole,orderGroupsForRole,recommendedGroupIds}=await import("data:text/javascript;base64,"+Buffer.from(code).toString("base64"));
   for(const [role,category] of [["player","players"],["fan","fans"],["coach","coaches"],["agent","agents"],["scout","agents"],["manager",null],["",null]]) assert.equal(groupCategoryForRole(role),category);
   const group=(id,category,owner_id=null)=>({id,category,owner_id,name:id});
@@ -103,4 +103,52 @@ test("role-based discovery matches real group categories and excludes already jo
   assert.match(page,/discoverFilter==="recommended" && !recommendations.has\(space.id\)/);
   assert.match(page,/setDiscoverQuery\(""\); setDiscoverFilter\("all"\)/);
   assert.match(page,/not popularity rankings/);
+});
+
+test("Individual group routes keep discovery separate and never fall back to another group",()=>{
+ const page=read("app/hoopgroups/page.tsx");
+ assert.match(read("app/hoopgroups/[slug]/page.tsx"),/export \{ default \} from "\.\.\/page"/);
+ assert.ok(page.includes('const showDirectory=!isGroupPage&&!selected'));
+ assert.ok(page.includes('requestedSlug!==null&&item.slug===requestedSlug'));
+ assert.doesNotMatch(page,/visibleSpaces\[0\]/);
+ assert.match(page,/href=\{groupPath\(space.slug\)\}/);
+ assert.match(page,/selected&&<div className="hc-hoopgroups-shell hc-group-page-shell"/);
+ assert.match(page,/groupChannelScope\(userId,channel\?\.id,joined&&backendReady&&ready\)/);
+ assert.match(page,/Group unavailable/);
+});
+
+
+test("Group catalog uses one verified bearer and checks it before publishing results",()=>{
+ const page=read("app/hoopgroups/page.tsx");
+ const load=page.slice(page.indexOf("const load = useCallback"),page.indexOf("}, [sessionRevision,requestedSlug,isGroupPage])"));
+ assert.match(load,/const header = await withHoopChatDeadline\(signal=>verifiedHeader\(user.id,signal\)\)/);
+ for(const table of ["profiles","hoop_group_spaces","hoop_group_channels","hoop_group_members"]){
+  const line=load.split("\n").find(value=>value.includes('.from("'+table+'")'));
+  assert.ok(line?.includes('.setHeader("Authorization",header).abortSignal(signal)'),table+" must use the initial bearer");
+ }
+ assert.ok(load.includes('if(await verifiedHeader(user.id,signal)!==header)throw Error("Account changed.");'));
+ assert.ok(load.includes('if(await withHoopChatDeadline(signal=>verifiedHeader(user.id,signal))!==header||generation!==loadGeneration.current)throw Error("Account changed.");'));
+ assert.ok(load.indexOf("setBackendReady(true)")>load.lastIndexOf('throw Error("Account changed.")'));
+});
+
+test("group directory preserves private creation and invitation inbox and distinguishes outages from disabled rollout",()=>{
+ const page=read("app/hoopgroups/page.tsx");
+ assert.match(page,/privateAccessEnabled&&\(showDirectory\|\|selected\|\|invitationHint\)&&<HoopGroupsAccessPanel/);
+ assert.match(page,/ready && !enabled \?/);
+ assert.match(page,/Could not connect to HoopGroups/);
+ assert.match(page,/onClick=\{retryCatalog\}>Retry communities/);
+ assert.match(page,/onChanged=\{retryCatalog\}/);
+});
+
+test("web group owner mutations pin verified session, abort on route changes and validate receipts",()=>{
+ const manager=read("components/HoopGroupsManage.tsx");
+ assert.match(manager,/request\.current\?\.abort\(\)/);
+ assert.match(manager,/if\(busy \|\| request\.current \|\| !userId\) return/);
+ assert.match(manager,/supabase\.auth\.getUser\(token\)/);
+ assert.match(manager,/latest\.data\.session\?\.access_token!==token/);
+ assert.equal((manager.match(/\.setHeader\("Authorization",header\)\.abortSignal\(signal\)/g)||[]).length,4);
+ assert.match(manager,/data\.owner_id!==initialUser\|\|data\.slug!==slug/);
+ assert.match(manager,/data\.id!==selected\.id\|\|data\.owner_id!==initialUser/);
+ assert.match(manager,/data\.space_id!==selected\.id\|\|data\.slug!==slug/);
+ assert.match(manager,/data\.id!==channel\.id/);
 });

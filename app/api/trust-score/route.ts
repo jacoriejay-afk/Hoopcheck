@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { calculateTrustScoreForModel, selectTrustScoreModel, trustScoreHistoryEnabled, type TrustScoreReview } from "../../../lib/trust-score";
 import { recordMonthlyTrustScoreSnapshot } from "../../../lib/server/trust-score-monthly-snapshot";
-import { resolveTrustReviewVerification } from "../../../lib/server/review-trust-verification";
+import { recordLegacyTrustScoreSnapshot } from "../../../lib/server/trust-score-legacy-snapshot";
+import { readTrustAlertRecipients } from "../../../lib/server/trust-alert-recipients";
+import { atomicTrustHistoryEnabled, recordAtomicTrustHistory } from "../../../lib/server/trust-history-atomic";
+import { resolveTrustReviewVerification, readCompleteTrustReviews } from "../../../lib/server/review-trust-verification";
 import { getHoopCheckEntitlements } from "../../../lib/membership-tier";
 import { readTrustViewer } from "../../../lib/server/trust-score-viewer";
 
@@ -67,15 +70,16 @@ export async function GET(request: Request) {
     const db = createClient(supabaseUrl, serviceRoleKey, {
       auth: { autoRefreshToken: false, persistSession: false },
     });
-    const reviewQuery = entityType === "womens-team"
+    const reviewQuery = () => entityType === "womens-team"
       ? db.from("womens_team_reviews").select("id,womens_team_id,overall_rating,created_at,author_id").eq("status", "approved").in("womens_team_id", ids)
       : entityType === "team"
         ? db.from("reviews").select("id,team_id,coach_id,overall_rating,created_at,author_id").eq("status", "approved").in("team_id", ids)
         : db.from("reviews").select("id,team_id,coach_id,overall_rating,created_at,author_id").eq("status", "approved").in("coach_id", ids);
-    const { data: rows, error } = await reviewQuery;
-    if (error) throw error;
-
-    const reviews = (rows || []) as unknown as ReviewRow[];
+    const reviews = await readCompleteTrustReviews<ReviewRow>((after,limit)=>{
+      let query=reviewQuery().order("id",{ascending:true}).limit(limit);
+      if(after!==null)query=query.gt("id",after);
+      return query as unknown as PromiseLike<{data:ReviewRow[]|null;error:unknown}>;
+    });
     const verifiedByReview = await resolveTrustReviewVerification(db, entityType === "womens-team" ? "women" : "men", reviews);
 
     if (!await stillAuthorized()) return denied();
@@ -98,44 +102,26 @@ export async function GET(request: Request) {
       if (trustScoreHistoryEnabled(process.env.HOOPCHECK_TRUST_SCORE_HISTORY_ACCEPTED) && singularId && calculated.score !== null && (model === "v2-utc-month" || entityType !== "womens-team")) {
         if (!await stillAuthorized()) return denied();
         try {
+          if (atomicTrustHistoryEnabled(process.env.HOOPCHECK_TRUST_SCORE_ATOMIC_ACCEPTED)) {
+            await recordAtomicTrustHistory(db, model, entityType, id, calculated.score, now);
+            continue;
+          }
           let previousScore: number | null = null;
           if (model === "v2-utc-month") {
             previousScore = await recordMonthlyTrustScoreSnapshot(db, entityType, id, calculated.score, now);
           } else {
-            const today = now.toISOString().slice(0, 10);
-            const { data: todaySnapshot } = await db.from("trust_score_snapshots")
-              .select("id").eq("target_type", entityType).eq("target_id", id).eq("snapshot_day", today).maybeSingle();
-            if (!todaySnapshot) {
-              const thirtyDaysAgo = new Date(now.getTime() - 30 * 86_400_000).toISOString();
-              const { data: previousSnapshot } = await db.from("trust_score_snapshots")
-                .select("score,created_at").eq("target_type", entityType).eq("target_id", id)
-                .gte("created_at", thirtyDaysAgo).lt("snapshot_day", today)
-                .order("created_at", { ascending: false }).limit(1).maybeSingle();
-              const { error: snapshotError } = await db.from("trust_score_snapshots").insert({
-                target_type: entityType, target_id: id, score: calculated.score, snapshot_day: today,
-              });
-              if (!snapshotError && previousSnapshot && Math.abs(Number(previousSnapshot.score) - calculated.score) > 5) {
-                previousScore = Number(previousSnapshot.score);
-              }
-            }
+            previousScore = await recordLegacyTrustScoreSnapshot(db, entityType, id, calculated.score, now);
           }
           // Women\u0027s scores have v2 history, but no supported Follow/notice target yet.
           if (previousScore !== null && entityType !== "womens-team") {
-            const { data: watchers } = await db.from("user_watchlists").select("user_id")
-              .eq("target_type", entityType).eq("target_id", id).eq("follow", true)
-              .eq("alert_trust_score", true).eq("muted", false);
-            const watcherIds = Array.from(new Set((watchers || []).map(row => row.user_id)));
-            if (watcherIds.length) {
-              const { data: preferences } = await db.from("user_preferences").select("user_id,notifications_enabled")
-                .in("user_id", watcherIds);
-              const enabledIds = (preferences || []).filter(row => row.notifications_enabled).map(row => row.user_id);
-              if (enabledIds.length) {
-                await db.from("notifications").insert(enabledIds.map(userId => ({
-                  user_id: userId, target_type: entityType, target_id: id, notification_type: "trust_score",
-                  title: "Trust Score changed",
-                  body: `HoopCheck Trust Score moved from ${previousScore} to ${calculated.score} in the last 30 days.`,
-                })));
-              }
+            const enabledIds = await readTrustAlertRecipients(db, entityType, id);
+            if (enabledIds.length) {
+              const { error: notificationError } = await db.from("notifications").insert(enabledIds.map(userId => ({
+                user_id: userId, target_type: entityType, target_id: id, notification_type: "trust_score",
+                title: "Trust Score changed",
+                body: `HoopCheck Trust Score moved from ${previousScore} to ${calculated.score} in the last 30 days.`,
+              })));
+              if (notificationError) throw notificationError;
             }
           }
         } catch {

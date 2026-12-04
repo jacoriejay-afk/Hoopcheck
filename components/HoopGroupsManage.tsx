@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { supabase } from "../lib/supabase";
+import {withHoopChatDeadline} from "../apps/mobile/src/native/hoopChatLoad";
 
 export type GroupSpace = {
   id:string; slug:string; name:string; category:string; description:string;
@@ -41,10 +42,12 @@ export default function HoopGroupsManage({userId,selected,channels,onCreated,onU
   const [busy,setBusy]=useState(false);
   const [feedback,setFeedback]=useState("");
   const accountRef=useRef(userId);
-  useEffect(()=>{accountRef.current=userId;setMode("closed");setFeedback("");},[userId,selected?.id]);
+  const request=useRef<AbortController|null>(null);
+  useEffect(()=>{accountRef.current=userId;setMode("closed");setFeedback("");setBusy(false);return()=>{accountRef.current="";request.current?.abort();request.current=null;};},[userId,selected?.id]);
 
   const isOwner=Boolean(selected?.owner_id && selected.owner_id===userId);
   function changeMode(next:Mode) {
+    if(request.current)return;
     setMode(next);setBusy(false);setFeedback("");
     if(next==="edit" && selected) {
       setName(selected.name);setDescription(selected.description);setCategory(selected.category);
@@ -56,36 +59,42 @@ export default function HoopGroupsManage({userId,selected,channels,onCreated,onU
   }
   async function submit(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if(busy || !userId) return;
+    if(busy || request.current || !userId) return;
     if((mode==="edit"||mode==="channel"||mode==="rename")&&!isOwner) return;
     const cleanName=(mode==="channel"||mode==="rename"?channelName:name).trim().replace(/\s+/g," ");
     if(cleanName.length<2 || cleanName.length>(mode==="channel"||mode==="rename"?50:80) ||
        (mode==="create"||mode==="edit") && cleanName.length<3) {
       setFeedback("Use a longer name within the allowed limit.");return;
     }
-    const initialUser=userId;
+    const initialUser=userId,controller=new AbortController();request.current=controller;
+    const current=()=>accountRef.current===initialUser&&request.current===controller&&!controller.signal.aborted;
     setBusy(true);setFeedback("");
     try {
-      const {data:{user}}=await supabase.auth.getUser();
-      if(user?.id!==initialUser || accountRef.current!==initialUser) return;
+      await withHoopChatDeadline(async signal=>{
+      const session=await supabase.auth.getSession();
+      const token=session.data.session?.access_token;
+      if(session.error||session.data.session?.user.id!==initialUser||!token||!current())throw Error("Verify your account.");
+      const header="Bearer "+token;
+      async function verify(){const {data:{user},error}=await supabase.auth.getUser(token);const latest=await supabase.auth.getSession();if(error||user?.id!==initialUser||latest.error||latest.data.session?.access_token!==token||latest.data.session?.user.id!==initialUser||!current()||signal.aborted)throw Error("Account changed. Reopen group settings.");}
+      await verify();
       if(mode==="create") {
         const base=slugify(cleanName)||"court";
         const slug=(base+"-"+crypto.randomUUID().slice(0,8)).slice(0,60);
         const {data,error}=await supabase.from("hoop_group_spaces")
           .insert({slug,name:cleanName,description:description.trim().slice(0,300),category,
             owner_id:initialUser,accent_color:accent,icon_key:icon})
-          .select("id,slug,name,category,description,owner_id,accent_color,icon_key").single();
+          .select("id,slug,name,category,description,owner_id,accent_color,icon_key").setHeader("Authorization",header).abortSignal(signal).single();
         if(error || !data) throw new Error("Could not create this group. You can own up to three groups, and each needs a unique name.");
-        if(accountRef.current!==initialUser) return;
+        await verify();if(data.owner_id!==initialUser||data.slug!==slug)throw Error("Group creation could not be confirmed.");
         await onCreated(data as GroupSpace);
         setMode("closed");
       } else if(mode==="edit" && selected) {
         const {data,error}=await supabase.from("hoop_group_spaces")
           .update({name:cleanName,description:description.trim().slice(0,300),accent_color:accent,icon_key:icon})
           .eq("id",selected.id).eq("owner_id",initialUser)
-          .select("id,slug,name,category,description,owner_id,accent_color,icon_key").single();
+          .select("id,slug,name,category,description,owner_id,accent_color,icon_key").setHeader("Authorization",header).abortSignal(signal).single();
         if(error || !data) throw new Error("Could not save group settings.");
-        if(accountRef.current!==initialUser) return;
+        await verify();if(data.id!==selected.id||data.owner_id!==initialUser)throw Error("Group update could not be confirmed.");
         onUpdated(data as GroupSpace);setMode("closed");
       } else if(mode==="channel" && selected) {
         if(channels.length>=12) throw new Error("This group already has the maximum 12 discussion topics.");
@@ -93,23 +102,24 @@ export default function HoopGroupsManage({userId,selected,channels,onCreated,onU
         if(slug.length<2) throw new Error("Topic name needs at least two letters or numbers.");
         const {data,error}=await supabase.from("hoop_group_channels")
           .insert({space_id:selected.id,name:cleanName,slug,sort_index:channels.length})
-          .select("id,space_id,slug,name,sort_index").single();
+          .select("id,space_id,slug,name,sort_index").setHeader("Authorization",header).abortSignal(signal).single();
         if(error || !data) throw new Error("Topic could not be created. Try a different name.");
-        if(accountRef.current!==initialUser) return;
+        await verify();if(data.space_id!==selected.id||data.slug!==slug)throw Error("Topic creation could not be confirmed.");
         onChannelCreated(data as GroupChannel);setMode("closed");
       } else if(mode==="rename" && selected) {
         const channel=channels.find(item=>item.id===channelId);
         if(!channel) throw new Error("Choose a channel first.");
         const {data,error}=await supabase.from("hoop_group_channels")
           .update({name:cleanName}).eq("id",channel.id).eq("space_id",selected.id)
-          .select("id").single();
+          .select("id").setHeader("Authorization",header).abortSignal(signal).single();
         if(error || !data) throw new Error("Could not rename that topic.");
-        if(accountRef.current!==initialUser) return;
+        await verify();if(data.id!==channel.id)throw Error("Topic update could not be confirmed.");
         onChannelUpdated(channel.id,cleanName);setMode("closed");
       }
+      },undefined,controller);
     } catch(error) {
-      if(accountRef.current===initialUser) setFeedback(error instanceof Error?error.message:"Could not save changes.");
-    } finally {if(accountRef.current===initialUser) setBusy(false);}
+      if(accountRef.current===initialUser&&request.current===controller) setFeedback(error instanceof Error?error.message:"Could not save changes.");
+    } finally {if(request.current===controller){request.current=null;if(accountRef.current===initialUser)setBusy(false);}}
   }
 
   return <section className="hc-groups-management" aria-label="Community creation and settings">

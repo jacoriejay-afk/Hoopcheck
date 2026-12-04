@@ -3,6 +3,7 @@ import NetInfo from "@react-native-community/netinfo";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { supabase } from "../lib/supabase";
 import { clearPublicCache, readCache, writeCache } from "./cache";
+import { readWithDeadline } from "./readDeadline";
 
 const Context = createContext({ offline: false, revision: 0 });
 export function NetworkProvider({ children }: { children: ReactNode }) {
@@ -21,7 +22,7 @@ export function NetworkProvider({ children }: { children: ReactNode }) {
 }
 export const useNetwork = () => useContext(Context);
 export async function requireOnline() {
-  const state = await NetInfo.fetch();
+  const state = await readWithDeadline(() => NetInfo.fetch()).catch(() => { throw new Error("Connection could not be checked. Try again before submitting."); });
   if (state.isConnected === false || state.isInternetReachable === false) throw new Error("You’re offline. Nothing was sent. Reconnect and submit again; your text stays here.");
 }
 
@@ -31,28 +32,30 @@ export function useCachedRead() {
   const read = useCallback(async <T,>(key: string, request: () => PromiseLike<{ data: T | null; error: unknown }>): Promise<{ data: T | null; error: unknown }> => {
     const changedAccount = () => ({ data: null, error: new Error("Account changed. Reload this page to continue.") });
     try {
-      const initial = await supabase.auth.getSession();
+      const initial = await readWithDeadline(() => supabase.auth.getSession());
       if (initial.error) return changedAccount();
       const owner = initial.data.session?.user.id ?? null;
+      const token = initial.data.session?.access_token ?? null;
       const scopedKey = `${owner ?? "anonymous"}:${key}`;
       const sameAccount = async () => {
-        const current = await supabase.auth.getSession();
-        return !current.error && (current.data.session?.user.id ?? null) === owner;
+        const current = await readWithDeadline(() => supabase.auth.getSession());
+        return !current.error && (current.data.session?.user.id ?? null) === owner && (current.data.session?.access_token ?? null) === token;
       };
-      const state = await NetInfo.fetch();
+      const state = await readWithDeadline(() => NetInfo.fetch());
       if (!await sameAccount()) return changedAccount();
       if (state.isConnected === false || state.isInternetReachable === false) {
-        const cached = await readCache<T>(scopedKey);
+        const cached = await readWithDeadline(() => readCache<T>(scopedKey));
         if (!await sameAccount()) return changedAccount();
         setSavedAt(cached?.savedAt ?? null);
         return cached ? { data: cached.data, error: null } : { data: null, error: new Error("No saved data is available. Reconnect to load this page.") };
       }
       const flow = key.includes(":profile:") ? (key.startsWith("teams:") ? "team" : key.startsWith("leagues:") ? "league" : "profile") : "directory";
-      const result = await traceFlow(flow, async () => await request());
+      const result = await readWithDeadline(() => traceFlow(flow, async () => await request()), 15000);
       if (!await sameAccount()) return changedAccount();
       // Persist only a successful, current-session response. An empty result replaces stale data.
       if (!result.error) {
-        await writeCache(scopedKey, result.data);
+        // Cache persistence is optional; a hung storage write must not hide a successful public read.
+        await readWithDeadline(() => writeCache(scopedKey, result.data), 2000).catch(() => {});
         if (!await sameAccount()) return changedAccount();
       }
       setSavedAt(null);

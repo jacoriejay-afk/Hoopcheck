@@ -15,7 +15,7 @@ function bounded<T>(request:()=>PromiseLike<T>,signal:AbortSignal):Promise<T>{
 }
 /** Historical opt-in links, not a claim about a player's current club or free-agent status.
  * All requests use the initiating session; profile research never falls back to private owner data. */
-export async function readTeamRoster(client: SupabaseClient, teamId: string, viewer: PlayerViewer, now = new Date(), signal?: AbortSignal) {
+export async function readTeamRoster(client: SupabaseClient, teamId: string, viewer: PlayerViewer, now = new Date(), signal?: AbortSignal, includeOpportunities = true) {
   if (!isId(teamId) || !isId(viewer.id) || !canBrowsePlayers(viewer.accountType) || !Number.isFinite(now.getTime()) || signal?.aborted) throw Error("Roster research is unavailable for this account.");
   const controller = new AbortController();
   const cancel = () => controller.abort();
@@ -25,7 +25,7 @@ export async function readTeamRoster(client: SupabaseClient, teamId: string, vie
   try {
     const before = await bounded(() => client.auth.getSession(), controller.signal);
     const session = before.data.session;
-    if (before.error || session?.user.id !== viewer.id || !session.access_token || /\s/.test(session.access_token) || controller.signal.aborted) throw Error("Verify roster access again.");
+    if (before.error || session?.user.id !== viewer.id || !session.access_token || session.access_token.length>8192 || /\s/.test(session.access_token) || controller.signal.aborted) throw Error("Verify roster access again.");
     const header = "Bearer " + session.access_token;
     const ensureCurrent = async () => {
       const after = await bounded(() => client.auth.getSession(), controller.signal);
@@ -33,7 +33,7 @@ export async function readTeamRoster(client: SupabaseClient, teamId: string, vie
     };
     const [history, opportunities] = await bounded(() => Promise.all([
       client.from("player_career_stops").select("player_id,team_name,seasons,is_public,team_id").eq("team_id", teamId).eq("is_public", true).order("created_at", { ascending: false }).limit(24).setHeader("Authorization", header).abortSignal(controller.signal),
-      client.from("team_roster_spots").select("id,title,description,season,expires_at,status,team_id").eq("team_id", teamId).eq("status", "open").or(`expires_at.is.null,expires_at.gt.${now.toISOString()}`).order("created_at", { ascending: false }).limit(20).setHeader("Authorization", header).abortSignal(controller.signal),
+      includeOpportunities ? client.from("team_roster_spots").select("id,title,description,season,expires_at,status,team_id").eq("team_id", teamId).eq("status", "open").or(`expires_at.is.null,expires_at.gt.${now.toISOString()}`).order("created_at", { ascending: false }).limit(20).setHeader("Authorization", header).abortSignal(controller.signal) : Promise.resolve({data: [], error: null}),
     ]), controller.signal);
     await ensureCurrent();
     if (history.error || opportunities.error || !Array.isArray(history.data) || !Array.isArray(opportunities.data) || history.data.length > 24 || opportunities.data.length > 20) throw Error("Roster research could not load. Try again.");
@@ -58,16 +58,20 @@ export async function readTeamRoster(client: SupabaseClient, teamId: string, vie
     }
     const spots: RosterSpot[] = [];
     const seen = new Set<string>();
+    let opportunitiesPartial = false;
     // Recheck expiry after profile lookup; an opening that closed while loading is not shown.
     const cutoff = Math.max(now.getTime(), Date.now());
     for (const row of opportunities.data.slice(0,20)) {
-      if (!row || !isId(row.id) || seen.has(row.id) || row.team_id !== teamId || row.status !== "open") continue;
+      if (!row || !isId(row.id) || seen.has(row.id) || row.team_id !== teamId || row.status !== "open") {opportunitiesPartial=true;continue;}
       const title = clean(row.title,160);
-      if (!title || (row.expires_at !== null && (typeof row.expires_at !== "string" || !Number.isFinite(Date.parse(row.expires_at)) || Date.parse(row.expires_at) <= cutoff))) continue;
+      if (!title || title.length<3 || row.title.length>160 ||
+          !(row.description===null||typeof row.description==="string"&&row.description.length<=2000) ||
+          !(row.season===null||typeof row.season==="string"&&row.season.length<=80) ||
+          (row.expires_at !== null && (typeof row.expires_at !== "string" || !Number.isFinite(Date.parse(row.expires_at)) || Date.parse(row.expires_at) <= cutoff))) {opportunitiesPartial=true;continue;}
       seen.add(row.id);
       spots.push({ id: row.id, title, description: clean(row.description,2000), season: clean(row.season,80), expires_at: row.expires_at });
     }
     await ensureCurrent();
-    return { players, spots, partial, limited: history.data.length >= 24 || ids.length >= 12 || opportunities.data.length >= 20 };
+    return { players, spots, opportunitiesAvailable: includeOpportunities, opportunitiesPartial, partial, limited: history.data.length >= 24 || ids.length >= 12 || opportunities.data.length >= 20 };
   } finally { clearTimeout(timer); signal?.removeEventListener("abort", cancel); controller.abort(); }
 }

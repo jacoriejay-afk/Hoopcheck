@@ -1,10 +1,17 @@
 /** NATIVE-2 data contracts only. No production writes or permission changes. */
 export type Native2Feature = "arenaCheckIn" | "travelMode" | "highlightCamera" | "verificationVideo";
 export const NATIVE2_ENABLED: Readonly<Record<Native2Feature, boolean>> = {
-  arenaCheckIn: false,
-  travelMode: false,
-  highlightCamera: false,
-  verificationVideo: false,
+  // Manual attendance remains subject to the existing server venue and consent gates.
+  arenaCheckIn: process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_SUBMISSION_ENABLED === "true",
+  // Explicit build-time opt-in for manual travel after signed-device acceptance.
+  // Keep the default off; server owner/session/MFA checks remain authoritative.
+  travelMode: process.env.EXPO_PUBLIC_HOOPCHECK_MANUAL_TRAVEL_ENABLED === "true",
+  // Local capture and branded export must be approved together; no raw sharing.
+  highlightCamera: process.env.EXPO_PUBLIC_HOOPCHECK_NATIVE_CAMERA_ENABLED === "true" &&
+    process.env.EXPO_PUBLIC_HOOPCHECK_HIGHLIGHT_EXPORT_ENABLED === "true",
+  // Capture is available only when the approved private submission path is configured.
+  verificationVideo: process.env.EXPO_PUBLIC_HOOPCHECK_NATIVE_CAMERA_ENABLED === "true" &&
+    process.env.EXPO_PUBLIC_HOOPCHECK_VERIFICATION_VIDEO_SUBMISSION_ENABLED === "true",
 };
 export type ArenaCheckIn = {
   id: string;
