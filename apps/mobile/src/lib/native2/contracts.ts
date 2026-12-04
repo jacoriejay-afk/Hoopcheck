@@ -5,7 +5,9 @@ export const NATIVE2_ENABLED: Readonly<Record<Native2Feature, boolean>> = {
   // Explicit build-time opt-in for manual travel after signed-device acceptance.
   // Keep the default off; server owner/session/MFA checks remain authoritative.
   travelMode: process.env.EXPO_PUBLIC_HOOPCHECK_MANUAL_TRAVEL_ENABLED === "true",
-  highlightCamera: false,
+  // Local capture and branded export must be approved together; no raw sharing.
+  highlightCamera: process.env.EXPO_PUBLIC_HOOPCHECK_NATIVE_CAMERA_ENABLED === "true" &&
+    process.env.EXPO_PUBLIC_HOOPCHECK_HIGHLIGHT_EXPORT_ENABLED === "true",
   verificationVideo: false,
 };
 export type ArenaCheckIn = {
