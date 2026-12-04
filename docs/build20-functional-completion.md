@@ -80,3 +80,7 @@ See [the eight-workstream implementation readiness and handoff](build20-implemen
 ## HoopReels publication visibility repair
 
 - Recheck caller-scoped approved post visibility, block and archive state after enrichment and fresh entitlement checks before returning signed playback. Deny malformed/duplicate rows, omit unexpectedly returned fields, and do not deliver a newly changed author from a previous source. Regression covers late blocks, archives, moderation removal, author change and malformed response. No new media creation, provider provisioning, actual signed playback or release activation is claimed.
+
+## Arena review eligibility repair
+
+- The held admin review queue now narrows displayed evidence to the actual game's scheduled/started/end timestamps and check-in window, requires an enabled issuer mapped to the exact venue and excludes already consumed attestations. Issuer/replay reads are batched across the bounded queue. The transactional review RPC remains authoritative and can reject state changes after a queue read. No issuer, venue or evidence provisioning, migration, release activation or hosted writes were performed. Regression fixtures added; actual schema and real issuer/venue acceptance remain open.
