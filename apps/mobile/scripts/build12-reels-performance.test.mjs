@@ -32,7 +32,14 @@ test("HoopFeed removes the unnecessary bot strip but preserves posting and Reels
   const feed = read("../app/feed.tsx");
   assert.doesNotMatch(feed, /Meet HoopBot/);
   assert.match(feed, /accessibilityLabel="Create HoopFeed post"/);
-  assert.match(feed, /Share a basketball update/);
+  assert.match(feed, /What’s happening on your court/);
+  assert.doesNotMatch(feed, /hoopfeed-quick-camera|setMediaSource\("camera"\)/);
+  assert.match(feed, /<MediaPostComposer key=\{uid\} libraryOnly/);
+  const composer = read("../components/MediaPostComposer.tsx");
+  assert.match(composer, /!libraryOnly && cameraOpen/);
+  assert.match(composer, /libraryOnly && camera/);
+  assert.match(composer, /choose\("photo"\)/);
+  assert.match(composer, /choose\("video"\)/);
   assert.match(feed, /<MediaPostComposer key=\{uid\}/);
   assert.match(feed, /<FeedPoll/);
   assert.match(feed, /accessibilityLabel="Report this Reel"/);
