@@ -85,8 +85,10 @@ BEGIN
   OR (op IN ('save_job','save_player') AND (p_operation->>'save')::boolean IS FALSE)
   OR (op='set_alert_preferences' AND (p_operation->>'enabled')::boolean IS FALSE)
   OR (op='recruiter_transition' AND p_operation->>'status'='closed')
- ) AND NOT hoopcheck_player_market.consume_operation_quota(op)
- THEN RAISE EXCEPTION 'Operation quota unavailable or exhausted' USING ERRCODE='54000'; END IF;
+ ) THEN
+  IF NOT hoopcheck_player_market.consume_operation_quota(op)
+  THEN RAISE EXCEPTION 'Operation quota unavailable or exhausted' USING ERRCODE='54000'; END IF;
+ END IF;
 
  CASE op
  WHEN 'discover' THEN SELECT coalesce(jsonb_agg(to_jsonb(x)),'[]'::jsonb) INTO out_data FROM hoopcheck_player_market.discover(p_operation->>'position',p_operation->>'region',24,(p_operation->>'offset')::integer) x;
