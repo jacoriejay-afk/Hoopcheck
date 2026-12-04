@@ -50,3 +50,33 @@ test("held HTTP route keeps caller token, verified session, MFA, adult and fresh
  assert.ok(source.indexOf("const current=await authorize(jwt)")<source.indexOf('client.rpc("player_market_execute"'));
  assert.doesNotMatch(source,/SERVICE_ROLE/);
 });
+
+const {MarketBodyError,readMarketRequest,createMarketServerFetch}=await import("../lib/server/player-market-http.mjs");
+test("market request bounds actual UTF-8 bytes and rejects invalid metadata or truncated JSON",async()=>{
+ const body=JSON.stringify({action:"jobs",position:"",offset:0});
+ const req=(parts,headers={})=>({headers:new Headers(headers),body:new ReadableStream({start(c){for(const p of parts)c.enqueue(typeof p==="string"?new TextEncoder().encode(p):p);c.close();}})});
+ const signal=new AbortController().signal;
+ assert.deepEqual(await readMarketRequest(req([body.slice(0,5),body.slice(5)]),signal),JSON.parse(body));
+ for(const length of ["16385","invalid","9007199254740993"])await assert.rejects(readMarketRequest(req([body],{"content-length":length}),signal),MarketBodyError);
+ await assert.rejects(readMarketRequest(req(["x".repeat(16384),"x"],{"content-length":"1"}),signal),e=>e.status===413);
+ await assert.rejects(readMarketRequest(req([new Uint8Array([0xc0,0xaf])]),signal));
+ await assert.rejects(readMarketRequest(req(["{"]),signal));
+ await assert.rejects(readMarketRequest(req([body],{"content-encoding":"gzip"}),signal));
+ const controller=new AbortController();let entered;const started=new Promise(r=>entered=r);
+ const stalled={headers:new Headers(),body:new ReadableStream({pull(){entered();return new Promise(()=>{});}})};
+ const pending=readMarketRequest(stalled,controller.signal);await started;controller.abort();await assert.rejects(pending);
+});
+test("market provider transport restricts origin, redirects, cancellation and actual decoded response bytes",async()=>{
+ const origin="https://fixture.supabase.co";let calls=0;
+ const controller=new AbortController();
+ const fetcher=async(input,init)=>{calls++;assert.equal(init.redirect,"error");assert.equal(init.signal.aborted,false);return new Response("ok");};
+ const scoped=createMarketServerFetch(origin,controller.signal,fetcher);
+ await assert.rejects(scoped("https://other.example/rest/v1/rpc/test"));assert.equal(calls,0);
+ await assert.rejects(scoped(origin+"/rest/v1/rpc/test",{signal:AbortSignal.abort()}));assert.equal(calls,0);
+ assert.equal(await (await scoped(origin+"/rest/v1/rpc/test",{method:"POST",redirect:"follow"})).text(),"ok");assert.equal(calls,1);
+ const large=createMarketServerFetch(origin,controller.signal,async()=>new Response(new Uint8Array(524289),{headers:{"content-length":"1"}}));
+ await assert.rejects((await large(origin+"/rest/v1/rpc/test")).arrayBuffer());
+ const declared=createMarketServerFetch(origin,controller.signal,async()=>new Response("x",{headers:{"content-length":"524289"}}));
+ await assert.rejects(declared(origin+"/rest/v1/rpc/test"));
+ controller.abort();await assert.rejects(scoped(origin+"/rest/v1/rpc/test"));assert.equal(calls,1);
+});
