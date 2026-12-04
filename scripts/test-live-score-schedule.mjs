@@ -9,7 +9,7 @@ const compiled = ts.transpileModule(source, {
 }).outputText;
 const exports = {};
 new Function("exports", compiled)(exports);
-const { selectFixtureSyncDay } = exports;
+const { selectFixtureSyncDay, selectReconciliationDay } = exports;
 function loadFixtureHelper(name){
   const paths={"../../../lib/fan-prediction-xp":"../lib/fan-prediction-xp.ts","../../../lib/live-game-status":"../lib/live-game-status.ts","../../../../lib/hoopdata-ingestion":"../lib/hoopdata-ingestion.ts"};
   if(!Object.hasOwn(paths,name))throw Error(name);
@@ -56,7 +56,7 @@ test("cron uses one existing authenticated, bounded provider request per invocat
   const handler = readFileSync(new URL("../app/api/cron/live-basketball/route.ts", import.meta.url), "utf8");
   const workflow = readFileSync(new URL("../.github/workflows/live-basketball-score-sync.yml", import.meta.url), "utf8");
   assert.match(handler, /selectFixtureSyncDay\(\)/);
-  assert.match(handler, /const \{ date: fixtureDate, dayOffset \} = selectFixtureSyncDay\(\)/);
+  assert.match(handler, /const \{ date: fixtureDate, dayOffset \} = recovery \?\? scheduledDay/);
   assert.match(handler, /const supplied = request\.headers\.get\("authorization"\)/);
   assert.match(handler, /supplied !== `Bearer \$\{secret\}`/);
   assert.match(handler, /AbortSignal\.timeout\(12000\)/);
@@ -177,7 +177,7 @@ test("provider sync requires approved coverage and never links an inactive or cr
     if (name === "next/server") return { NextResponse: Response };
     if (name === "@supabase/supabase-js") return { createClient: () => db };
     if (name.endsWith("game-availability")) return { GAME_CHAT_OPEN_EARLY_MINUTES: 60 };
-    if (name.endsWith("live-score-schedule")) return { selectFixtureSyncDay };
+    if (name.endsWith("live-score-schedule")) return { selectFixtureSyncDay, selectReconciliationDay };
     if (name.endsWith("hoopdata-provider-fetch")) return {};
     return loadFixtureHelper(name);
   }, syncFixture.exports, { env: config }, async () => { fetches++; return Response.json({ response: games }); });
@@ -187,6 +187,11 @@ test("provider sync requires approved coverage and never links an inactive or cr
   assert.equal((await syncFixture.exports.GET(request)).status, 503);
   assert.equal(fetches, 0);
   config.API_SPORTS_APPROVED_BASKETBALL_LEAGUE_IDS = "10";
+  const recoveryDate = new Date(Date.now()-86400000).toISOString().slice(0,10);
+  const recover = date=>new Request("https://fixture.example?reconcile_date="+encodeURIComponent(date),{headers:{Authorization:"Bearer fixture-secret"}});
+  assert.equal((await syncFixture.exports.GET(recover("2026-02-30"))).status,400);
+  assert.equal((await syncFixture.exports.GET(recover(recoveryDate))).status,503);
+  assert.equal(fetches,0,"Recovery must not spend an unreserved provider request");
   const response = await syncFixture.exports.GET(request);
   assert.equal(response.status, 200);
   const receipt = await response.json();
@@ -259,4 +264,12 @@ test("fan XP endpoint authenticates, scopes history to caller and fails closed o
  assert.equal(summary.passport.recent.length,1);assert.equal(summary.passport.recent[0].correct,true);
  assert.equal(summary.passport.milestones.find(m=>m.id==="first-pick").earned,true);
  truncated=true;assert.equal((await mod.exports.GET(request())).status,500);
+});
+
+test("operator reconciliation only permits canonical past dates within seven Baku days",()=>{
+ const now=new Date("2026-12-04T00:30:00+04:00");
+ assert.deepEqual(selectReconciliationDay("2026-11-29",now),{date:"2026-11-29",dayOffset:-5});
+ assert.deepEqual(selectReconciliationDay("2026-11-27",now),{date:"2026-11-27",dayOffset:-7});
+ for(const date of ["2026-11-26","2026-12-04","2026-12-05","2026-11-31","2026-11-9","", "2026-11-29T00:00:00Z"])assert.equal(selectReconciliationDay(date,now),null,date);
+ assert.equal(selectReconciliationDay("2026-11-29",new Date(NaN)),null);
 });

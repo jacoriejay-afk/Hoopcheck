@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { GAME_CHAT_OPEN_EARLY_MINUTES } from "../../../../lib/game-availability";
-import { selectFixtureSyncDay } from "../../../../lib/live-score-schedule";
+import { selectFixtureSyncDay, selectReconciliationDay } from "../../../../lib/live-score-schedule";
 import { validatedProviderScore, validateProviderSnapshot, providerTipoff } from "../../../../lib/hoopdata-ingestion";
 import { retryAfterTime } from "../../../../lib/hoopdata-provider-fetch";
 
@@ -57,10 +57,15 @@ export async function GET(request: NextRequest) {
     // Preserve the existing free-tier provider budget: ONE date per trigger.
     // A small number of existing 15-minute slots fetch future fixtures
     // and yesterday's corrected finals; the rest refresh today's scores.
-    const { date: fixtureDate, dayOffset } = selectFixtureSyncDay();
+    const scheduledDay = selectFixtureSyncDay();
+    const recoveryDates = new URL(request.url).searchParams.getAll("reconcile_date");
+    const recovery = recoveryDates.length === 1 ? selectReconciliationDay(recoveryDates[0]) : null;
+    if (recoveryDates.length && !recovery) return NextResponse.json({error:"Choose one valid date in the previous seven Baku calendar days."},{status:400,headers:{"Cache-Control":"no-store"}});
+    const { date: fixtureDate, dayOffset } = recovery ?? scheduledDay;
     // Activation is explicit and separate from deployment. Never increase the legacy
     // schedule until the durable quota ledger has been rehearsed and approved.
     const quotaGuard = process.env.HOOPDATA_QUOTA_GUARD_ENABLED === "true";
+    if (recovery && !quotaGuard) return NextResponse.json({error:"Manual recovery requires the durable provider quota guard."},{status:503,headers:{"Cache-Control":"no-store"}});
     if (quotaGuard) {
       const { data: reserved, error: reservationError } = await db.rpc("hoopdata_reserve_request", { p_pool: "api-sports-basketball" });
       if (reservationError) return NextResponse.json({ error: "Provider quota unavailable." }, { status: 503, headers: { "Cache-Control": "no-store" } });
@@ -274,6 +279,7 @@ export async function GET(request: NextRequest) {
       ok: true,
       fixtureDate,
       dayOffset,
+      reconciliation: Boolean(recovery),
       providerSnapshotReceivedAt: receivedAt,
       providerGamesForDate: payload.response.length,
       approvedGamesForDate: games.length,

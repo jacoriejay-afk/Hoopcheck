@@ -2,6 +2,11 @@ name: Sync live basketball scores
 
 on:
   workflow_dispatch:
+    inputs:
+      reconcile_date:
+        description: "Optional missed fixture date (YYYY-MM-DD, prior 7 Baku days; quota guard required)"
+        required: false
+        type: string
   schedule:
     # Four runs per hour = 96 scheduled API calls per day, leaving four calls
     # of headroom under the free tier's 100-request daily limit.
@@ -23,6 +28,7 @@ jobs:
     steps:
       - name: Trigger secured live-score sync endpoint
         env:
+          RECONCILE_DATE: ${{ inputs.reconcile_date }}
           LIVE_SCORES_SYNC_URL: https://hoopcheck.online/api/cron/live-basketball
           LIVE_SCORES_CRON_SECRET: ${{ secrets.LIVE_SCORES_CRON_SECRET }}
         run: |
@@ -33,16 +39,22 @@ jobs:
           fi
           body="$(mktemp)"
           trap 'rm -f "$body"' EXIT
+          set --
+          if [ -n "$RECONCILE_DATE" ]; then
+            set -- --get --data-urlencode "reconcile_date=$RECONCILE_DATE"
+          fi
           if ! status="$(curl --silent --show-error --max-time 25 \
             --output "$body" --write-out '%{http_code}' \
             -H "Authorization: Bearer $LIVE_SCORES_CRON_SECRET" \
-            "$LIVE_SCORES_SYNC_URL")"; then
+            "$@" "$LIVE_SCORES_SYNC_URL")"; then
             echo "::error::Live-score sync network failure or timeout."
             exit 1
           fi
           case "$status" in
             200) ;;
             401|403) echo "::error::Live-score sync authorization rejected. Check matching GitHub and production server secrets."; exit 1 ;;
+            400) echo "::error::Invalid reconciliation date; use one of the previous seven Baku days."; exit 1 ;;
+            429) echo "::warning::Provider quota/cooldown blocked this request; do not retry immediately."; exit 1 ;;
             503) echo "::error::Live-score sync production configuration unavailable."; exit 1 ;;
             502) echo "::error::Live-score provider returned an error or invalid response."; exit 1 ;;
             500) echo "::error::Live-score sync failed server-side. Inspect production function logs."; exit 1 ;;
