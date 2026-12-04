@@ -203,18 +203,18 @@ export default function AccountScreen() {
           {account.workspaces.ambassador ? <AccountRow icon="megaphone-outline" title="Ambassador HQ" onPress={()=>router.push("/account/ambassador-hq")} last/> : null}
         </AccountGroup>
       </> : null}
-        <GroupLabel>Personal</GroupLabel>
+        <GroupLabel>Connections & communication</GroupLabel>
         <AccountGroup>
           <AccountRow icon="chatbubble-ellipses-outline" title="HoopChat · messages and requests" detail="Conversations and connections" onPress={()=>router.push({pathname:"/notifications",params:{tab:"chat"}})}/>
           <AccountRow icon="people-outline" title="Connections" onPress={()=>router.push("/connections")} last/>
         </AccountGroup>
-        <GroupLabel>My collection</GroupLabel>
+        <GroupLabel>Saved & followed</GroupLabel>
         <AccountGroup>
           <AccountRow icon="basketball-outline" title="Followed teams" detail="Clubs in your existing follow list" onPress={()=>router.push({pathname:"/connections",params:{collection:"teams"}})}/>
           {canBrowsePlayers(account.user.accountType) ? <AccountRow icon="person-outline" title="Followed players" detail="Visible player profiles you follow" onPress={()=>router.push({pathname:"/connections",params:{collection:"players"}})}/> : null}
           {account.features.canReadHoopFeed ? <AccountRow icon="bookmark-outline" title="Saved posts" detail="Your accessible HoopFeed bookmarks" onPress={()=>router.push({pathname:"/feed",params:{collection:"saved"}})} last/> : null}
         </AccountGroup>
-        <GroupLabel>Membership status</GroupLabel>
+        <GroupLabel>Membership & billing</GroupLabel>
         <AccountGroup>
           <View style={{padding:13,flexDirection:"row",alignItems:"center",gap:12,
             borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:theme.border}}>
@@ -245,10 +245,11 @@ export default function AccountScreen() {
         <AccountGroup><AccountRow icon="shield-checkmark-outline" title="Verification Center" detail="Passport, ID and professional verification" onPress={()=>router.push("/account/verification")} last/></AccountGroup>
       </> : null}
       {account?.user.accountType === "player" ? <>
-        <GroupLabel>Basketball tools</GroupLabel>
+        <GroupLabel>Career & basketball tools</GroupLabel>
         <AccountGroup>
           <AccountRow icon="document-text-outline" title="Career Passport · My Journey" detail="Open your player profile and career tools" onPress={()=>router.push({ pathname: "/players/[id]", params: { id: account.user.id } })}/>
           {nativeCareerClaimsEnabled ? <AccountRow icon="document-text-outline" title="Private career history" detail="Former teams and verification claims" onPress={()=>router.push("/account/career-history")}/> : null}
+          <AccountRow icon="shield-checkmark-outline" title="Pre-Sign Check" detail="Research clubs before signing" onPress={()=>router.push("/pre-sign")}/>
           <AccountRow icon="star-outline" title="Find a team to review" onPress={()=>router.push("/teams")} last/>
         </AccountGroup>
       </> : null}
