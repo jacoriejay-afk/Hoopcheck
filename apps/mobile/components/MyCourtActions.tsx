@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { Reveal } from "./Motion";
+import { ArenaIcon, type ArenaIconName } from "./ArenaIcon";
 import { useEntryTheme } from "../src/theme";
 import {
   courtChoices, defaultCourtActions, normalizeCourtActions, toggleCourtAction,
@@ -16,6 +17,8 @@ const colors = {
   green: { dark: "#84DCB8", light: "#1B7950" },
   violet: { dark: "#CEB0FF", light: "#7146B6" },
 };
+
+const actionIcons: Record<CourtActionId, ArenaIconName> = { teams:"teams", live:"live", clubgroups:"groups", chat:"chat", feed:"feed", players:"account", leagues:"leagues", hoopgroups:"groups" };
 
 /**
  * On-device personalization only. Preferences are stored under the verified
@@ -70,12 +73,12 @@ export function MyCourtActions({ userId, role, feedEnabled }: {
   const choices = courtChoices(role, features);
   const cards = selected.flatMap(id => choices.filter(action => action.id === id));
 
-  return <View style={{ gap: 10 }}>
+  return <View style={{ gap: 6 }}>
     <View style={{ flexDirection: "row", alignItems: "center", minHeight: 44, gap: 9 }}>
       <View style={{ width: 3, height: 19, borderRadius: 3, backgroundColor: theme.accent }} />
       <Text accessibilityRole="header" accessibilityLabel="MY COURT" style={{
-        flex: 1, minWidth: 0, fontFamily: "HoopCheckDisplay", fontSize: 21,
-        lineHeight: 26, color: theme.foreground,
+        flex: 1, minWidth: 0, fontFamily: theme.type.ui.fontFamily, fontSize: 21, fontWeight:"700", letterSpacing:-.5,
+        lineHeight: 27, color: theme.foreground,
       }}>My Court</Text>
       <Pressable accessibilityRole="button" accessibilityLabel={editing ? "Finish customizing My Court" : "Customize My Court"}
         accessibilityState={{ disabled: !ready }}
@@ -86,15 +89,15 @@ export function MyCourtActions({ userId, role, feedEnabled }: {
         <Text style={{ color: theme.accent, fontSize: 12, fontWeight: "800" }}>{editing ? "Done" : "Customize"}</Text>
       </Pressable>
     </View>
-    <View style={{flexDirection:"row",gap:4,alignItems:"stretch",paddingVertical:5}}>
+    <View style={{flexDirection:"row",gap:8,alignItems:"stretch",paddingVertical:2}}>
       {cards.map(action=>{
         const accent=colors[action.tone][theme.dark?"dark":"light"];
         return <Pressable key={action.id} accessibilityRole="link" accessibilityLabel={action.label} onPress={()=>action.id==="chat"?router.push({pathname:"/notifications",params:{tab:"chat"}}):router.push(action.href)}
-          style={({pressed})=>({flex:1,minWidth:0,minHeight:84,alignItems:"center",justifyContent:"flex-start",gap:8,paddingVertical:4,opacity:pressed?.65:1})}>
-          <View style={{width:48,maxWidth:"100%",height:48,borderRadius:16,alignItems:"center",justifyContent:"center",backgroundColor:theme.elevatedSurface,borderWidth:1,borderColor:theme.border}}>
-            <Ionicons name={action.icon} size={24} color={accent}/>
+          style={({pressed})=>({flex:1,minWidth:0,minHeight:77,alignItems:"center",justifyContent:"flex-start",gap:6,paddingVertical:4,opacity:pressed?.65:1})}>
+          <View style={{width:48,maxWidth:"100%",height:48,borderRadius:14,alignItems:"center",justifyContent:"center",backgroundColor:theme.elevatedSurface,borderWidth:1,borderColor:theme.border}}>
+            <ArenaIcon name={actionIcons[action.id]} size={25} color={accent}/>
           </View>
-          <Text style={{color:theme.foreground,fontSize:11,lineHeight:15,textAlign:"center",fontWeight:"700"}}>{action.label}</Text>
+          <Text style={{color:theme.foreground,fontFamily:theme.type.ui.fontFamily,fontSize:12,lineHeight:16,textAlign:"center",fontWeight:"600"}}>{action.label}</Text>
         </Pressable>
       })}
     </View>
