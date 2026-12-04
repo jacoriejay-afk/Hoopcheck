@@ -359,7 +359,7 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
     <Button secondary onPress={retry}>Verify access again</Button><Button secondary onPress={() => router.push("/account")}>Your account</Button>
   </View>;
   return <SafeAreaView edges={["top", "left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.background }}>
-    <View style={{paddingHorizontal:14,paddingTop:4,paddingBottom:6,flexDirection:"row",alignItems:"center",gap:8}}><BrandMark size={30}/><CommunityWordmark size={23}/></View>
+    <View style={{paddingHorizontal:16,paddingTop:5,paddingBottom:10,flexDirection:"row",alignItems:"center",gap:8}}><BrandMark size={34}/><CommunityWordmark size={26}/><View style={{flex:1}}/><View style={{width:3,height:24,backgroundColor:theme.accent,borderRadius:2}}/></View>
     <GlassSurface navigation style={{
       marginHorizontal: 14, marginBottom: 6, padding: 2,
       borderRadius: 25, borderWidth: 0, flexDirection: "row", alignItems: "center", gap: 6,
@@ -371,8 +371,8 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
           aria-selected={reels === value} onPress={() => setReels(value)}
           style={({ pressed }) => ({
             flex: 1, minHeight: 44, justifyContent: "center", alignItems: "center",
-            borderRadius: 23, opacity: pressed ? .7 : 1,
-            backgroundColor: reels === value ? (theme.dark ? "rgba(255,255,255,.13)" : "rgba(0,0,0,.07)") : "transparent",
+            borderRadius: 13, opacity: pressed ? .7 : 1,
+            backgroundColor: reels === value ? theme.accentSurface : "transparent",
           })}>
           <Text style={{ color: reels === value ? theme.accent : theme.foreground,
             fontSize: 15, fontFamily: "HoopCheckDisplay", fontWeight: "700" }}>
@@ -428,7 +428,7 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
         const options = Array.isArray(post.poll_options) ? post.poll_options.filter((value): value is string => typeof value === "string").slice(0, 6).map(value => value.slice(0, 120)) : [];
         return <View style={reels ? { height, padding: 9 } : undefined}><View testID={`feed-post-${post.id}`} style={{
           padding: reels ? theme.spacing.md : 16, gap: reels ? theme.spacing.sm : 10,
-          backgroundColor: "transparent", borderWidth: 0, borderBottomWidth: 1, borderColor: theme.border,
+          backgroundColor: theme.surface, borderWidth: 0, borderBottomWidth: 1, borderColor: theme.border,
           borderRadius: reels ? theme.courtside.card.radius : 0,
           borderCurve: "continuous", ...(reels ? { flex: 1 } : {}),
         }}>
@@ -440,7 +440,7 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
           {post.author_id===uid&&postMenu?.scope===scope&&postMenu.id===post.id?<Pressable accessibilityRole="button" accessibilityLabel="Delete your HoopFeed post" disabled={Boolean(pending[`delete:${post.id}`])} onPress={()=>{setPostMenu(null);confirmDelete(post);}} style={{...touch,alignSelf:"flex-end",flexDirection:"row",alignItems:"center",gap:6}}><Ionicons name="trash-outline" size={17} color={theme.accent}/><Text style={linkStyle}>Delete</Text></Pressable>:null}
           {uid&&post.author_id!==uid&&postMenu?.scope===scope&&postMenu.id===post.id?<FeedReport key={`${scope}:${post.id}`} uid={uid} postId={post.id} authorId={post.author_id} active={()=>viewer.current.scope===scope&&viewer.current.canRead}/>:null}
           {typeof post.post_location==="string"&&post.post_location.trim()?<View style={{flexDirection:"row",alignItems:"center",gap:4}}><Ionicons name="location-outline" size={14} color={theme.muted}/><Text numberOfLines={1} style={{color:theme.muted,fontSize:11,flex:1}}>{post.post_location.slice(0,100)}</Text></View>:null}
-          {post.body ? <Text numberOfLines={reels ? 3 : undefined} style={{ ...textStyle, fontSize: 16, lineHeight: 23 }}>{post.body}</Text> : null}
+          {post.body ? <Text numberOfLines={reels ? 3 : undefined} style={{ ...textStyle, fontSize: 16, lineHeight: 24 }}>{post.body}</Text> : null}
           {post.video_url ? <FeedMedia userId={uid!} postId={post.id} reference={post.video_url} video enabled={focused && visible.has(post.id)} preload={reels && focused && post.id === nextReelId} loop={reels} height={reels ? Math.max(120, height - 280) : 220} /> : photos.map(reference => <FeedMedia userId={uid!} key={reference} postId={post.id} reference={reference} enabled={focused && visible.has(post.id)} />)}
           {post.post_kind === "poll" && options.length ? <FeedPoll userId={uid!} postId={post.id} options={options} enabled={canWrite && focused} /> : null}
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4, paddingTop: 6, borderTopWidth: 1, borderColor: theme.border }}>
