@@ -86,21 +86,16 @@ export function MyCourtActions({ userId, role, feedEnabled }: {
         <Text style={{ color: theme.accent, fontSize: 12, fontWeight: "800" }}>{editing ? "Done" : "Customize"}</Text>
       </Pressable>
     </View>
-    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 7 }}>
-      {cards.map(action => {
-        const accent = colors[action.tone][theme.dark ? "dark" : "light"];
-        return <View key={action.id} style={{ width: "48%", flexGrow: 1 }}>
-          <Pressable accessibilityRole="link" accessibilityLabel={action.label} onPress={() => action.id === "chat" ? router.push({pathname:"/notifications",params:{tab:"chat"}}) : router.push(action.href)}
-            style={({ pressed }) => ({ flexDirection: "column", alignItems: "stretch", minHeight: 88,
-              paddingHorizontal: 12, paddingVertical: 10, gap: 8, borderRadius: 14,
-              borderWidth: 1, borderColor: theme.border,
-              backgroundColor: theme.surface, opacity: pressed ? .76 : 1,
-              transform: [{ scale: pressed ? .98 : 1 }] })}>
-            <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}><View style={{width:32,height:32,borderRadius:9,backgroundColor:theme.elevatedSurface,alignItems:"center",justifyContent:"center"}}><Ionicons name={action.icon} size={21} color={accent} /></View><Ionicons name="arrow-up-outline" size={14} color={theme.muted} style={{transform:[{rotate:"45deg"}]}}/></View>
-            <Text numberOfLines={2} style={{ color: theme.foreground, fontSize: 15,
-              lineHeight: 19, fontFamily: theme.type.ui.fontFamily, fontWeight: "700" }}>{action.label}</Text>
-          </Pressable>
-        </View>;
+    <View style={{flexDirection:"row",gap:4,alignItems:"stretch",paddingVertical:5}}>
+      {cards.map(action=>{
+        const accent=colors[action.tone][theme.dark?"dark":"light"];
+        return <Pressable key={action.id} accessibilityRole="link" accessibilityLabel={action.label} onPress={()=>action.id==="chat"?router.push({pathname:"/notifications",params:{tab:"chat"}}):router.push(action.href)}
+          style={({pressed})=>({flex:1,minWidth:0,minHeight:84,alignItems:"center",justifyContent:"flex-start",gap:8,paddingVertical:4,opacity:pressed?.65:1})}>
+          <View style={{width:48,maxWidth:"100%",height:48,borderRadius:16,alignItems:"center",justifyContent:"center",backgroundColor:theme.elevatedSurface,borderWidth:1,borderColor:theme.border}}>
+            <Ionicons name={action.icon} size={24} color={accent}/>
+          </View>
+          <Text style={{color:theme.foreground,fontSize:11,lineHeight:15,textAlign:"center",fontWeight:"700"}}>{action.label}</Text>
+        </Pressable>
       })}
     </View>
     {editing ? <Reveal><View style={{ gap: 8, paddingTop: 4 }}>
