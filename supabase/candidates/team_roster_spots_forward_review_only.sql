@@ -51,20 +51,23 @@ CREATE POLICY roster_spot_session_gate ON public.team_roster_spots
  );
 CREATE POLICY roster_spot_read ON public.team_roster_spots FOR SELECT TO authenticated
  USING (status='open' AND (expires_at IS NULL OR expires_at>now())
-   AND EXISTS(SELECT 1 FROM public.teams t WHERE t.id=team_id AND t.active IS TRUE));
+   AND EXISTS(SELECT 1 FROM public.teams t WHERE t.id=team_roster_spots.team_id AND t.active IS TRUE));
+CREATE POLICY roster_spot_owner_read ON public.team_roster_spots FOR SELECT TO authenticated
+ USING (created_by=(SELECT auth.uid()) AND EXISTS(SELECT 1 FROM public.profile_claim_requests c
+  WHERE c.entity_type='team' AND c.entity_id=team_roster_spots.team_id AND c.requester_id=(SELECT auth.uid()) AND c.status='approved'));
 CREATE POLICY roster_spot_publish ON public.team_roster_spots FOR INSERT TO authenticated
  WITH CHECK (created_by=(SELECT auth.uid()) AND status='open'
    AND (expires_at IS NULL OR expires_at>now())
-   AND EXISTS(SELECT 1 FROM public.teams t WHERE t.id=team_id AND t.active IS TRUE)
+   AND EXISTS(SELECT 1 FROM public.teams t WHERE t.id=team_roster_spots.team_id AND t.active IS TRUE)
    AND EXISTS(SELECT 1 FROM public.profile_claim_requests c WHERE c.entity_type='team'
-     AND c.entity_id=team_id AND c.requester_id=(SELECT auth.uid()) AND c.status='approved'));
+     AND c.entity_id=team_roster_spots.team_id AND c.requester_id=(SELECT auth.uid()) AND c.status='approved'));
 CREATE POLICY roster_spot_close ON public.team_roster_spots FOR UPDATE TO authenticated
  USING (created_by=(SELECT auth.uid()) AND status='open'
    AND EXISTS(SELECT 1 FROM public.profile_claim_requests c WHERE c.entity_type='team'
-     AND c.entity_id=team_id AND c.requester_id=(SELECT auth.uid()) AND c.status='approved'))
+     AND c.entity_id=team_roster_spots.team_id AND c.requester_id=(SELECT auth.uid()) AND c.status='approved'))
  WITH CHECK (created_by=(SELECT auth.uid()) AND status='closed'
    AND EXISTS(SELECT 1 FROM public.profile_claim_requests c WHERE c.entity_type='team'
-     AND c.entity_id=team_id AND c.requester_id=(SELECT auth.uid()) AND c.status='approved'));
+     AND c.entity_id=team_roster_spots.team_id AND c.requester_id=(SELECT auth.uid()) AND c.status='approved'));
 GRANT SELECT(id,team_id,title,description,season,status,expires_at,created_at),
  INSERT(team_id,created_by,title,description,season,status,expires_at),UPDATE(status)
  ON public.team_roster_spots TO authenticated;
