@@ -46,7 +46,7 @@ const launchFonts = { ...Ionicons.font, HoopCheckDisplay: require("../assets/hoo
 // Peer destinations switch directly. Use the native stack animation for drill-in screens.
 const detailRoutes = new Set([
   "players/[id]", "coaches/[id]", "teams/[id]", "leagues/[id]", "womens/[id]",
-  "womens/leagues/[id]", "team-hub/groups/[teamId]", "account/edit",
+  "womens/leagues/[id]", "team-hub/groups/[teamId]", "hoopgroups/[slug]", "account/edit",
 ]);
 
 function RootLayout() {
@@ -141,6 +141,7 @@ function RootLayout() {
         <Stack.Screen name="messages" options={{ title: "HoopChat" }} />
         <Stack.Screen name="feed-welcome" options={{ title: "HoopFeed Welcome" }} />
         <Stack.Screen name="hoopgroups" options={{ title: "HoopGroups Communities" }} />
+        <Stack.Screen name="hoopgroups/[slug]" options={{ title: "HoopGroup" }} />
         <Stack.Screen name="feed" options={{ headerShown: false }} />
         <Stack.Screen name="fan-feed" options={{ headerShown: false }} />
         <Stack.Screen name="reels" options={{ headerShown: false }} />

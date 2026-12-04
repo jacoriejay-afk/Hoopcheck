@@ -6,3 +6,10 @@ test('post, game and bounded search context survive while unrelated fields and e
  const id='11111111-1111-4111-8111-111111111111';rememberDestination('/feed?post='+id+'&token=private');assert.equal(takeDestination(),'/feed?post='+id);rememberDestination('/fan-live?gameId='+id+'&code=private');assert.equal(takeDestination(),'/fan-live?gameId='+id);rememberDestination('/search?q='+'x'.repeat(200)+'&code=private');assert.equal(takeDestination(),'/search?q='+'x'.repeat(100));
  for(const path of['//other.test/account','https://other.test/account','/auth/callback?code=private','/reset-password?code=private','/membership?'+('x'.repeat(9000))]){rememberDestination(path);assert.equal(takeDestination(),null);}
 });
+
+test("group pages retain only validated slugs through sign-in",()=>{
+ rememberDestination("/hoopgroups/players-network?token=private");
+ assert.equal(takeDestination(),"/hoopgroups/players-network");
+ rememberDestination("/hoopgroups/Bad%20Slug");
+ assert.equal(takeDestination(),null);
+});

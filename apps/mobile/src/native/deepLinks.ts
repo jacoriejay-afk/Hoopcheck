@@ -98,6 +98,10 @@ export function nativeDestination(path: string): string {
     }
     if (url.pathname === "/connections") return "/connections";
     if (url.pathname === "/reels") return "/reels";
+    if (parts.length===2&&parts[0]==="hoopgroups") {
+      const slug=parseGroupInvite(parts[1]);
+      return slug?"/hoopgroups/"+encodeURIComponent(slug):"/link-unavailable";
+    }
     if (url.pathname === "/hoopgroups") {
       for(const field of ["invitation","channel"]){const values=url.searchParams.getAll(field);if(values.length===1&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(values[0]))return "/hoopgroups?"+field+"="+values[0].toLowerCase();}
       const slug = parseGroupInvite(url.searchParams.get("group"));

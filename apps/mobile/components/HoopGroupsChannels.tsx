@@ -1,7 +1,7 @@
 import { blockNativeAccount, readOutgoingBlocks } from "../src/native/accountBlocking";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, AppState, Platform, Pressable, ScrollView, Share, Text, TextInput, View } from "react-native";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { Button, GlassCard } from "../src/primitives";
 import { useEntryTheme } from "../src/theme";
 import { supabase } from "../src/lib/supabase";
@@ -24,7 +24,7 @@ import { createGroupRefreshQueue } from "../src/native/hoopGroupsRefresh";
 import { readWithDeadline } from "../src/native/readDeadline";
 import { withHoopChatDeadline } from "../src/native/hoopChatLoad";
 import { setGroupMembership } from "../src/native/groupMembership";
-import { findInvitedGroup } from "../src/native/deepLinks";
+import { findInvitedGroup, parseGroupInvite } from "../src/native/deepLinks";
 import { orderGroupsForRole, recommendedGroupIds } from "../../../lib/hoopgroups/discovery";
 
 type Space = { id:string;slug:string;name:string;category:string;description:string;owner_id:string|null;accent_color:string;icon_key:string };
@@ -83,7 +83,7 @@ export default function HoopGroupsChannels({inviteSlug = null,invitationHint=nul
   return <ScopedHoopGroups key={JSON.stringify([userId,privateAccessEnabled&&(offline||!verifiedId)])} userId={userId} offline={offline||!verifiedId} role={verifiedRole||cached?.role||""} inviteSlug={inviteSlug} invitationHint={invitationHint} discussionHint={discussionHint} jumpToPost={jumpToPost} />;
 }
 function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discussionHint,jumpToPost}:{userId:string;offline:boolean;role:string;inviteSlug:string|null;invitationHint:string|null;discussionHint:string|null;jumpToPost:(post:View)=>void}) {
-  const theme=useEntryTheme();
+  const theme=useEntryTheme(),router=useRouter();
   const [spaces,setSpaces]=useState<Space[]>([]);
   const [channels,setChannels]=useState<Channel[]>([]);
   const [joined,setJoined]=useState<string[]>([]);
@@ -213,7 +213,9 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
     const needle=query.trim().toLocaleLowerCase();
     return directoryEnabled || !needle || [space.name,space.description,space.category].some(value=>value.toLocaleLowerCase().includes(needle));
   });
-  const selected=filtered.find(item=>item.id===spaceId)||filtered[0];
+  // A requested slug only resolves to an authorized visible row. Never fall back to another group.
+  const selected=inviteSlug?spaces.find(item=>item.slug===inviteSlug):spaces.find(item=>item.id===spaceId);
+  const showDirectory=!inviteSlug&&!discussionHint&&!selected;
   const availableChannels=channels.filter(item=>item.space_id===selected?.id);
   const channel=availableChannels.find(item=>item.id===channelId)||availableChannels[0];
   const member=Boolean(selected&&joined.includes(selected.id));
@@ -438,9 +440,11 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
         .insert({slug,name,description,category:newCategory,owner_id:userId,accent_color:"orange",icon_key:"basketball"}).setHeader("Authorization","Bearer "+token)
         .select("id,slug,name,category,description,owner_id,accent_color,icon_key").single();
       if(createError||!data)throw Error("Group creation was not confirmed. You can own up to three groups.");
+      if(data.slug!==slug||data.owner_id!==userId||!parseGroupInvite(data.slug)||await safetyToken()!==token)throw Error("Group creation could not be confirmed.");
       setSpaces(current=>[...current,data as Space]);setSpaceId(data.id);
       if(directoryEnabled)directoryInput.current={query:"",mode:"all",stack:[null],slug:data.slug};
       setFilter("discover");setQuery("");setCreating(false);setNewName("");setNewDescription("");
+      router.push({pathname:"/hoopgroups/[slug]",params:{slug:data.slug}});
       setRevision(value=>value+1);
     }catch(failure){setError(failure instanceof Error?failure.message:"Could not create group.");}
     finally{mutationLocked.current=false;setBusy(false);}
@@ -506,8 +510,8 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
     finally{mutationLocked.current=false;setBusy(false);}
   }
   async function shareGroup() {
-    if(!selected)return;
-    try { await Share.share({message:`Join ${selected.name} on HoopGroups: https://hoopcheck.online/hoopgroups?group=${encodeURIComponent(selected.slug)}`}); }
+    if(!selected||!parseGroupInvite(selected.slug))return;
+    try { await Share.share({message:`Join ${selected.name} on HoopGroups: https://hoopcheck.online/hoopgroups/${encodeURIComponent(selected.slug)}`}); }
     catch { setError("Could not share the group invitation. Please try again."); }
   }
 
@@ -633,12 +637,13 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
 
   return <View style={{gap:9}}>
     {loading && !spaces.length ? <Skeleton compact rows={3} label="Finding HoopGroups" /> : null}
-    {privateAccessEnabled&&!offline&&userId?<GroupAccessPanel key={userId+":"+(selected?.id||"")} uid={userId} space={selected?.id||null} channel={channel?.id||null} invitationHint={invitationHint} alertsEnabled={groupAlertsEnabled} onChanged={()=>setRevision(v=>v+1)}/>:null}
-    {inviteUnavailable?<Text accessibilityRole="alert" style={{color:theme.muted}}>This invited community is unavailable or you do not have access. You can browse other groups below.</Text>:null}
+    {privateAccessEnabled&&!offline&&userId&&(selected||invitationHint)?<GroupAccessPanel key={userId+":"+(selected?.id||"")} uid={userId} space={selected?.id||null} channel={channel?.id||null} invitationHint={invitationHint} alertsEnabled={groupAlertsEnabled} onChanged={()=>setRevision(v=>v+1)}/>:null}
+    {(!showDirectory&&!selected&&!loading&&!offline)?<GlassCard><Text accessibilityRole="header" style={{color:theme.foreground,fontSize:20,fontWeight:"800"}}>Group unavailable</Text><Text style={{color:theme.muted}}>This community may not exist or may require an invitation.</Text><Button secondary onPress={()=>router.replace("/hoopgroups")}>Browse HoopGroups</Button></GlassCard>:null}
+    {inviteUnavailable?<Text accessibilityRole="alert" style={{color:theme.muted}}>This invited community is unavailable or you do not have access.</Text>:null}
     {error?<Text accessibilityRole="alert" style={{color:theme.accent}}>{error}</Text>:null}
     {offline?<Text accessibilityRole="alert" style={{color:theme.muted}}>Reconnect to see your groups.</Text>:null}
     {!userId&&!loading?<Text style={{color:theme.muted}}>Sign in to discover HoopGroups.</Text>:null}
-    {Boolean(userId)&&!offline?<>
+    {showDirectory&&Boolean(userId)&&!offline?<>
       <TextInput accessibilityLabel="Search HoopGroups" placeholder="Search group names and topics…" placeholderTextColor={theme.muted}
         value={query} maxLength={directoryEnabled?80:100} onChangeText={setQuery}
         style={{minHeight:46,paddingHorizontal:12,color:theme.foreground,backgroundColor:theme.input,
@@ -687,30 +692,34 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
           onPress={()=>void createGroup()}>{busy?"Creating…":"Create group"}</Button>
       </GlassCard>:null}
     </>:null}
-    {Boolean(filtered.length)&&(!offline||(!privateAccessEnabled&&Boolean(outbox)))&&<>
+    {showDirectory&&Boolean(filtered.length)&&!offline&&<>
       <Text accessibilityRole="header" style={{color:theme.foreground,fontSize:17,fontWeight:"900"}}>
         {filter==="recommended"?"Groups for your role":filter==="joined"?"Joined groups":filter==="mine"?"Your groups":"Discover communities"}
       </Text>
-      <View accessibilityLabel="Community directory" style={{gap:0}}>
-        {filtered.map(space=><Pressable key={space.id} accessibilityRole="button"
+      <View accessibilityLabel="Community directory" style={{gap:12}}>
+        {filtered.filter(space=>parseGroupInvite(space.slug)).map(space=><Pressable key={space.id} accessibilityRole="button"
           accessibilityState={{selected:selected?.id===space.id}}
           accessibilityLabel={`Open ${space.name} group`}
-          onPress={()=>{setEditing(false);setSpaceId(space.id);setChannelId("");setDraft("");}}
-          style={{minHeight:62,borderBottomWidth:1,borderColor:theme.border,
-            backgroundColor:selected?.id===space.id?theme.accentSurface:"transparent",padding:8,justifyContent:"center"}}>
+          onPress={()=>router.push({pathname:"/hoopgroups/[slug]",params:{slug:space.slug}})}
+          style={{minHeight:108,borderWidth:1,borderColor:theme.border,borderRadius:18,overflow:"hidden",backgroundColor:theme.surface,padding:14,gap:6,justifyContent:"center"}}>
           <View style={{flexDirection:"row",alignItems:"center",gap:8}}>
             <View style={{width:42,height:42,borderRadius:21,alignItems:"center",justifyContent:"center",borderWidth:2,borderColor:accent(space.accent_color)}}><Text accessibilityLabel={space.icon_key+" group icon"} style={{fontSize:22}}>{emblem(space.icon_key)}</Text></View>
             <Text numberOfLines={2} style={{color:theme.foreground,fontWeight:"800",flex:1}}>{space.name}</Text>
           </View>
+          <Text numberOfLines={2} style={{color:theme.muted,fontSize:13,lineHeight:19}}>{space.description}</Text>
           <Text style={{color:theme.muted,fontSize:11,marginTop:4}}>
             {space.owner_id===userId?"Your group":joined.includes(space.id)?"Joined":"Discover"}
           </Text>
         </Pressable>)}
       </View>
-      <GlassCard style={{gap:10,backgroundColor:"transparent",borderWidth:0,padding:4}}>
+    </>}
+    {selected&&(!offline||(!privateAccessEnabled&&Boolean(outbox)))&&<>
+      <Button secondary onPress={()=>router.replace("/hoopgroups")}>← All HoopGroups</Button>
+      <View style={{minHeight:132,borderRadius:18,overflow:"hidden",backgroundColor:theme.accentSurface,borderBottomWidth:4,borderBottomColor:accent(selected?.accent_color||"orange"),padding:18,justifyContent:"space-between",gap:8}}><Text style={{fontSize:42}} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{emblem(selected.icon_key)}</Text><Text style={{color:theme.foreground,fontSize:11,fontWeight:"900",letterSpacing:1}}>HOOPGROUPS · {selected.category.toUpperCase()}</Text></View>
+      <GlassCard style={{gap:10,padding:14}}>
         <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:10}}>
           <View style={{flex:1,gap:4}}>
-            <Text style={{color:theme.foreground,fontSize:22,fontFamily:"HoopCheckDisplay"}}>{selected?.name}</Text>
+            <Text accessibilityRole="header" style={{color:theme.foreground,fontSize:26,fontFamily:"HoopCheckDisplay"}}>{selected?.name}</Text>
             <Text style={{color:theme.muted,fontSize:12}}>{selected?.description}</Text>
             <View style={{flexDirection:"row",alignItems:"center",gap:8}}>
               <Text style={{fontSize:19}}>{selected?emblem(selected.icon_key):"🏀"}</Text>
@@ -790,7 +799,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
           </View>:null}
         </>:null}
       </GlassCard>
-      {member&&channel?<GlassCard style={{gap:8,backgroundColor:"transparent",borderWidth:0,padding:4}}>
+      {member&&channel?<GlassCard style={{gap:8,padding:14}}>
         <Text style={{color:theme.foreground,fontSize:19,fontFamily:"HoopCheckDisplay"}}># {channel.name}</Text>
         <Text style={{color:theme.muted,fontSize:12}}>Members only · moderated posts · 20-second slow mode</Text>
         <Pressable accessibilityRole="button" accessibilityLabel="Refresh channel messages" disabled={postLoading||busy||offline} onPress={()=>setPostRefresh(value=>value+1)} style={{minHeight:44,justifyContent:"center",alignSelf:"flex-start"}}><Text style={{color:theme.accent,fontWeight:"700"}}>Refresh channel</Text></Pressable>
@@ -829,7 +838,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
         <Button disabled={busy||!draft.trim()||(outbox?outboxReady!==channel.id||Boolean(saved):offline)} onPress={()=>void send()}>{busy?"Saving…":offline?"Queue for approval":"Post for approval"}</Button>
       </GlassCard>:null}
     </>}
-    {!loading&&!filtered.length&&!error?<Text style={{color:theme.muted}}>
+    {showDirectory&&!loading&&!filtered.length&&!error?<Text style={{color:theme.muted}}>
       {filter==="recommended"?"No role-matched groups found here. Try Discover to explore other communities.":filter==="joined"?"You haven’t joined any groups yet.":filter==="mine"?"You haven’t created a group yet.":"No communities match this search."}
     </Text>:null}
   </View>;

@@ -10,7 +10,8 @@ export function rememberDestination(path: string) {
     const account = /^\/account\/(edit|security|support|career-history|network|owner-hq|ambassador-hq|policies|privacy-center)$/;
     const entity = /^\/(teams|womens|leagues|players|coaches)\/[A-Za-z0-9_-]{1,100}$/;
     const nested = /^\/(?:team-hub\/groups(?:\/[A-Za-z0-9_-]{1,100})?|womens\/leagues\/[A-Za-z0-9_-]{1,100}|teams\/[A-Za-z0-9_-]{1,100}\/review)$/;
-    if (![root,account,entity,nested].some(pattern=>pattern.test(url.pathname))) return;
+    const groupPage = /^\/hoopgroups\/[a-z0-9][a-z0-9-]{0,59}$/;
+    if (![root,account,entity,nested,groupPage].some(pattern=>pattern.test(url.pathname))) return;
     const query = new URLSearchParams();
     if (["/feed", "/fan-feed"].includes(url.pathname)) {
       const post = url.searchParams.get("post"); if (post && /^[0-9a-f-]{36}$/i.test(post)) query.set("post", post);
