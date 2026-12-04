@@ -20,7 +20,11 @@ test("private conversation reports and blocking verify the exact participant pai
 });
 test("group and game room reads apply account blocking in addition to existing local controls",()=>{
   const groups=read("../components/HoopGroupsChannels.tsx"),game=read("../src/native/liveGames.ts"),helper=read("../src/native/accountBlocking.ts"),ui=read("../components/GameChat.tsx");
-  assert.match(groups,/readOutgoingBlocks\(supabase,userId,controller\.signal\)/);
+  assert.match(groups,/readGroupBlockedIds\(supabase,userId,"Bearer "\+token,controller\.signal\)/);
+  const groupBlockReader=read("../src/native/hoopGroupsChannelAccess.ts");
+  assert.match(groupBlockReader,/\.eq\("blocker_id",owner\)\.order\("blocked_id",\{ascending:true\}\)\.limit\(100\)\.setHeader\("Authorization",bearer\)/);
+  assert.match(groupBlockReader,/if\(!result\.data\.length\)return ids/);
+  assert.match(groupBlockReader,/ids\.size>=500/);
   assert.match(groups,/filter\(post=>!blocked\.has\(post\.author_id\)\)/);
   assert.match(groups,/from\("hoop_group_reports"\)/);
   assert.match(groups,/blockNativeAccount\(supabase,userId,item\.author_id/);
