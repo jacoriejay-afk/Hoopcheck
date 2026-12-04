@@ -93,7 +93,7 @@ test("production prediction listing bounds dates before the limit and falls back
     limit(value){attempt.push(["limit",value]);return Promise.resolve(attempt[0][1].includes("score_updated_at")?{data:null,error:{code:"42703"}}:{data:[fixture],error:null});}
   };}};
   let verified=false;
-  const auth={auth:{getUser:async value=>{assert.equal(value,token);verified=true;return {data:{user:{id:"fixture-user"}}};}}};
+  const auth={auth:{getUser:async value=>{assert.equal(value,token);verified=true;return {data:{user:{id:"fixture-user"}}};}},rpc:async name=>{assert.equal(name,"confirm_active_account_session");return {data:true,error:null};}};
   process.env.NEXT_PUBLIC_SUPABASE_URL="https://fixture.example";
   process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY="fixture-publishable";
   process.env.SUPABASE_SERVICE_ROLE_KEY="fixture-service";
@@ -101,6 +101,7 @@ test("production prediction listing bounds dates before the limit and falls back
   new Function("require","module","exports",code)(name=>{
     if(name==="next/server")return {NextResponse:{json:(data,init)=>Response.json(data,init)}};
     if(name==="@supabase/supabase-js")return {createClient:(_url,key)=>key==="fixture-service"?db:auth};
+    if(name.endsWith("/mfa-core"))return {assuranceForVerifiedUser:()=>({required:false})};
     return loadFixtureHelper(name);
   },mod,mod.exports);
   const denied=await mod.exports.GET(new Request("https://fixture.example/api/game-predictions?mode=games"));
@@ -223,6 +224,7 @@ test("server rejects incomplete, cancelled and expired matchups consistently for
  new Function("require","module","exports",code)(name=>{
    if(name==="next/server")return {NextResponse:{json:(data,init)=>Response.json(data,init)}};
    if(name==="@supabase/supabase-js")return {};
+   if(name.endsWith("/mfa-core"))return {assuranceForVerifiedUser:()=>({required:false})};
    return loadFixtureHelper(name);
  },m,m.exports);
  const home="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",away="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -253,7 +255,8 @@ test("fan XP endpoint authenticates, scopes history to caller and fails closed o
  const mod={exports:{}};
  new Function("require","module","exports",code)(name=>{
    if(name==="next/server")return {NextResponse:{json:(data,init)=>Response.json(data,init)}};
-   if(name==="@supabase/supabase-js")return {createClient:(_url,key)=>key==="fixture-service"?db:{auth:{getUser:async()=>({data:{user:{id:"fan-self"}}})}}};
+   if(name==="@supabase/supabase-js")return {createClient:(_url,key)=>key==="fixture-service"?db:{auth:{getUser:async()=>({data:{user:{id:"fan-self"}}})},rpc:async()=>({data:true,error:null})}};
+   if(name.endsWith("/mfa-core"))return {assuranceForVerifiedUser:()=>({required:false})};
    return loadFixtureHelper(name);
  },mod,mod.exports);
  const url="https://fixture.example/api/game-predictions?mode=fan-xp";
@@ -275,4 +278,23 @@ test("operator reconciliation only permits canonical past dates within seven Bak
  assert.deepEqual(selectReconciliationDay("2026-11-27",now),{date:"2026-11-27",dayOffset:-7});
  for(const date of ["2026-11-26","2026-12-04","2026-12-05","2026-11-31","2026-11-9","", "2026-11-29T00:00:00Z"])assert.equal(selectReconciliationDay(date,now),null,date);
  assert.equal(selectReconciliationDay("2026-11-29",new Date(NaN)),null);
+});
+
+test("predictions reject malformed bearer, MFA-required and revoked sessions before service-role reads or writes",async()=>{
+ const src=readFileSync(new URL("../app/api/game-predictions/route.ts",import.meta.url),"utf8");
+ const code=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+ let active=false,required=false,authCalls=0,rpcCalls=0,dbCalls=0;
+ const mod={exports:{}};
+ new Function("require","module","exports",code)(name=>{
+   if(name==="next/server")return {NextResponse:{json:(data,init)=>Response.json(data,init)}};
+   if(name==="@supabase/supabase-js")return {createClient:(_url,key,options)=>key==="fixture-service"?{from(){dbCalls++;throw Error("Unexpected privileged access")}}:{auth:{getUser:async()=>{authCalls++;return {data:{user:{id:"fixture-user"}}}}},rpc:async name=>{assert.equal(name,"confirm_active_account_session");assert.equal(options.global.headers.Authorization,"Bearer fixture-token");rpcCalls++;return {data:active,error:null}}}};
+   if(name.endsWith("/mfa-core"))return {assuranceForVerifiedUser:()=>({required})};
+   return loadFixtureHelper(name);
+ },mod,mod.exports);
+ const request=(authorization,method="GET")=>new Request("https://fixture.example/api/game-predictions?mode=games",{method,headers:{Authorization:authorization},...(method==="POST"?{body:"{}"}:{})});
+ assert.equal((await mod.exports.GET(request("fixture-token"))).status,401);assert.equal(authCalls,0);
+ required=true;assert.equal((await mod.exports.GET(request("Bearer fixture-token"))).status,401);assert.equal(rpcCalls,0);
+ required=false;assert.equal((await mod.exports.GET(request("Bearer fixture-token"))).status,401);
+ assert.equal((await mod.exports.POST(request("Bearer fixture-token","POST"))).status,401);assert.equal(rpcCalls,2);assert.equal(dbCalls,0);
+ active=true;assert.equal((await mod.exports.POST(request("Bearer fixture-token","POST"))).status,400);assert.equal(dbCalls,0);
 });

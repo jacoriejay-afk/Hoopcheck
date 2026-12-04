@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { assuranceForVerifiedUser } from "../../../lib/auth/mfa-core";
 import { calculateFanPredictionXp, calculateFanPredictionRank, FAN_XP_WINDOW_DAYS, FAN_RANK_WINDOW_DAYS } from "../../../lib/fan-prediction-xp";
 import { getLiveGameStatusPresentation } from "../../../lib/live-game-status";
 
@@ -24,14 +25,21 @@ function clients() {
   if (!url || !anon || !service) throw new Error("Game predictions are not configured.");
   return {
     auth: createClient(url, anon, { auth: { autoRefreshToken: false, persistSession: false } }),
+    viewer: (token:string) => createClient(url,anon,{global:{headers:{Authorization:"Bearer "+token}},auth:{autoRefreshToken:false,persistSession:false}}),
     db: createClient(url, service, { auth: { autoRefreshToken: false, persistSession: false } }),
   };
 }
-async function currentUser(request: Request, auth: any) {
-  const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") || "";
-  if (!token) return null;
-  const { data } = await auth.auth.getUser(token);
-  return data.user || null;
+async function currentUser(request: Request, auth: any, viewer: ReturnType<typeof clients>["viewer"]) {
+  const token = request.headers.get("authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1] || "";
+  if (!token || token.length > 8192) return null;
+  const { data, error } = await auth.auth.getUser(token);
+  if (error || !data?.user) return null;
+  try {
+    if (assuranceForVerifiedUser(token,data.user).required) return null;
+    const active = await viewer(token).rpc("confirm_active_account_session");
+    if(active.error || active.data !== true) return null;
+    return {user:data.user,token};
+  } catch { return null; }
 }
 function winner(game: any) {
   if (!completeMatchup(game) || !finalStatuses.has(String(game.status).toLowerCase())) return null;
@@ -41,8 +49,9 @@ function winner(game: any) {
 
 export async function GET(request: Request) {
   try {
-    const { auth, db } = clients();
-    const user = await currentUser(request, auth);
+    const { auth, db, viewer } = clients();
+    const session = await currentUser(request, auth, viewer);
+    const user = session?.user;
     if (!user) return NextResponse.json({ error: "Sign in to view predictions." }, { status: 401 });
     const url = new URL(request.url);
     if (url.searchParams.get("mode") === "fan-xp" || url.searchParams.get("mode") === "fan-rank") {
@@ -148,13 +157,15 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const {auth,db}=clients();
-    const user=await currentUser(request,auth);
-    if(!user) return NextResponse.json({error:"Sign in to make a pick."},{status:401});
-    const body=await request.json();
+    const {auth,db,viewer}=clients();
+    const session=await currentUser(request,auth,viewer);
+    const user=session?.user;
+    if(!user || !session) return NextResponse.json({error:"Sign in to make a pick."},{status:401});
+    const body=await request.json().catch(()=>null);
+    if(!body||typeof body!=="object"||Array.isArray(body))return NextResponse.json({error:"Invalid prediction request."},{status:400});
     const gameId=typeof body.gameId==="string"?body.gameId:"";
     const pickedTeamId=typeof body.pickedTeamId==="string"?body.pickedTeamId:"";
-    if(!/^[0-9a-f-]{36}$/i.test(gameId)||!uuid.test(pickedTeamId)) return NextResponse.json({error:"Choose one of the teams."},{status:400});
+    if(!uuid.test(gameId)||!uuid.test(pickedTeamId)) return NextResponse.json({error:"Choose one of the teams."},{status:400});
     const [{data:profile},{data:game,error:gameError}]=await Promise.all([
       db.from("profiles").select("account_type").eq("id",user.id).maybeSingle(),
       db.from("fan_live_games").select("id,team_id,opponent_team_id,status,scheduled_at").eq("id",gameId).maybeSingle(),
@@ -163,6 +174,9 @@ export async function POST(request: Request) {
     if(gameError||!game) return NextResponse.json({error:"Game not found."},{status:404});
     if(!completeMatchup(game)||![game.team_id,game.opponent_team_id].includes(pickedTeamId)) return NextResponse.json({error:"Pick one of the listed teams."},{status:400});
     if(predictionLocked(game)) return NextResponse.json({error:"Picks are closed for this game."},{status:409});
+    const active=await viewer(session.token).rpc("confirm_active_account_session");
+    if(active.error||active.data!==true)return NextResponse.json({error:"Your account session is no longer active."},{status:403});
+    if(predictionLocked(game))return NextResponse.json({error:"Picks are closed for this game."},{status:409});
     const {error}=await db.from("game_winner_picks").upsert({game_id:gameId,user_id:user.id,picked_team_id:pickedTeamId,updated_at:new Date().toISOString()},{onConflict:"game_id,user_id"});
     if(error) throw error;
     return NextResponse.json({ok:true,picked_team_id:pickedTeamId});
