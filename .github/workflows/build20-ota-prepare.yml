@@ -1,0 +1,41 @@
+name: Build 20 OTA dependency preparation
+on:
+  push:
+    branches: ['build20/easy-updates']
+    paths: ['.github/workflows/build20-ota-prepare.yml']
+permissions:
+  contents: write
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/build20/easy-updates'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: build20/easy-updates
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Install SDK-compatible update library and regenerate lock
+        working-directory: apps/mobile
+        run: |
+          npm ci
+          npx --no-install expo install expo-updates --npm
+          npm ci
+          node -e 'const p=require("./package.json"), l=require("./package-lock.json"); if (!p.dependencies["expo-updates"] || p.dependencies["expo-updates"] !== l.packages[""].dependencies["expo-updates"]) process.exit(1)'
+      - name: Save only the two dependency files on the isolated branch
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- apps/mobile/package.json apps/mobile/package-lock.json
+          if ! git diff --cached --quiet; then
+            git commit -m 'Install Expo SDK-compatible OTA dependency with lockfile'
+            git push origin HEAD:refs/heads/build20/easy-updates
+          fi
+      - name: Targeted mobile verification
+        working-directory: apps/mobile
+        run: |
+          npx --no-install expo install --check
+          npm run typecheck
+          npm run test:native
