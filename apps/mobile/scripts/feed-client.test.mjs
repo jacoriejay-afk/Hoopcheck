@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createClient } from '@supabase/supabase-js';
-import { withFeedMutationDeadline, readFeedPage, readSavedFeedPage, readSharedFeedPost, readFeedComments, moderateFeedText, publishFeedPoll, validatedPollOptions, authorizedFeedMedia, toggleFeedCheck, readFeedChecks, readFeedSaved, feedAction, deleteOwnedFeedPost, sendFeedShare } from '../src/native/feedClient.ts';
+import { withFeedMutationDeadline, readFeedPage, readExploreFeedPage, readSavedFeedPage, readSharedFeedPost, readFeedComments, moderateFeedText, publishFeedPoll, validatedPollOptions, authorizedFeedMedia, toggleFeedCheck, readFeedChecks, readFeedSaved, feedAction, deleteOwnedFeedPost, sendFeedShare } from '../src/native/feedClient.ts';
 const uid = '11111111-1111-4111-8111-111111111111';
 const id = n => `22222222-2222-4222-8222-${String(n).padStart(12, '0')}`;
 const now = new Date('2026-11-18T12:00:00Z');
@@ -311,4 +311,28 @@ test("regular and shared feed reads pin both queries and reject changed sessions
  assert.equal(calls,2);
  await assert.rejects(readSharedFeedPost(db,id(3),id(1),now),/Sign in again/);
  assert.equal(calls,2);
+});
+
+test("initial Explore and Saved authentication is bounded and late sessions cannot start reads",async t=>{
+ t.mock.timers.enable({apis:["setTimeout"]});
+ try {
+  for(const mode of ["explore","saved"]){
+   let calls=0,resolveSession;
+   const db=client(async()=>{calls++;return Response.json([]);});
+   db.auth.getSession=()=>new Promise(resolve=>{resolveSession=resolve;});
+   const pending=mode==="explore"?readExploreFeedPage(db,uid,"all","","posts",undefined,now):readSavedFeedPage(db,uid,undefined,now);
+   const rejection=assert.rejects(pending,/did not finish loading/);
+   t.mock.timers.tick(12000);
+   await rejection;
+   resolveSession({data:{session:{user:{id:uid},access_token:"fixture-token"}},error:null});
+   await Promise.resolve();await Promise.resolve();
+   assert.equal(calls,0);
+  }
+ } finally {t.mock.timers.reset();}
+});
+test("shared post rejects a response for a different post before archive lookup",async()=>{
+ let calls=0;
+ const db=signedClient(async()=>{calls++;return Response.json(post(2));});
+ assert.equal(await readSharedFeedPost(db,uid,id(1),now),null);
+ assert.equal(calls,1);
 });
