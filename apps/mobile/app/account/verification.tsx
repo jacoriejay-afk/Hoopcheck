@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import * as WebBrowser from "expo-web-browser";
 import { useRouter } from "expo-router";
@@ -31,6 +31,7 @@ function VerificationContent({ owner, role }: { owner: string; role: string }) {
   const [busy, setBusy] = useState(false), [message, setMessage] = useState("");
   const [status, setStatus] = useState<VerificationStatus | null>(null);
   const [checking, setChecking] = useState(false);
+  const [returnRevision, setReturnRevision] = useState(0);
   const locked = useRef(false), scope = useRef(0);
   const mounted = useRef(true), pendingCheck = useRef<AbortController | null>(null);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
@@ -40,7 +41,7 @@ function VerificationContent({ owner, role }: { owner: string; role: string }) {
     return () => { scope.current++; pendingCheck.current?.abort(); };
   }, [active, owner, role]);
 
-  async function refreshStatus() {
+  const refreshStatus = useCallback(async () => {
     if (!active || locked.current) return;
     locked.current = true; setChecking(true); setStatus(null); setMessage("");
     const current = scope.current;
@@ -60,7 +61,10 @@ function VerificationContent({ owner, role }: { owner: string; role: string }) {
       clearTimeout(timer); pendingCheck.current = null; locked.current = false;
       if (mounted.current) setChecking(false);
     }
-  }
+  }, [active, owner]);
+  // Read back the provider's current state on entry and after a secure
+  // browser return. The same owner/token/scope guards apply to automatic reads.
+  useEffect(() => { if (active) void refreshStatus(); }, [active, refreshStatus, returnRevision]);
   async function openVerification() {
     if (!active || locked.current) return;
     locked.current = true; setBusy(true); setMessage("");
@@ -75,7 +79,7 @@ function VerificationContent({ owner, role }: { owner: string; role: string }) {
       if (scope.current === current) setMessage("Unable to open verification. Check your connection and try again.");
     } finally {
       locked.current = false;
-      if (mounted.current) setBusy(false);
+      if (mounted.current) { setBusy(false); setReturnRevision(value => value + 1); }
     }
   }
   useEffect(() => { if (active && !locked.current) setBusy(false); }, [active]);
@@ -84,7 +88,7 @@ function VerificationContent({ owner, role }: { owner: string; role: string }) {
     <GlassCard>
       <Text style={{ color: t.foreground, fontSize: 20, fontWeight: "700" }}>Identity verification</Text>
       <Text style={{ color: t.muted, lineHeight: 22 }}>Use your government ID or passport and a live selfie through HoopCheck’s existing secure verification provider. Sign in to the same HoopCheck account in the browser. The website checks eligibility and accepts documents. You can check the current identity status here after completing the secure process.</Text>
-      <Text accessibilityLiveRegion="polite" style={{ color: t.foreground, fontWeight: "700" }}>{active && status ? verificationStatusLabel(status) : "Status not checked"}</Text>
+      <Text accessibilityLiveRegion="polite" style={{ color: t.foreground, fontWeight: "700" }}>{active && status ? verificationStatusLabel(status) : checking ? "Checking identity status…" : "Status not checked"}</Text>
       <Button secondary disabled={!active || busy || checking} onPress={() => void refreshStatus()}>{checking ? "Checking status…" : "Check identity verification status"}</Button>
     </GlassCard>
     <GlassCard>
