@@ -11,7 +11,7 @@ export function GlassCard({ style, children, ...props }: ViewProps) {
 }
 export function Button({ children, secondary = false, style, ...props }: PressableProps & { secondary?: boolean }) {
   const t = useEntryTheme();
-  const labelStyle = { color: secondary ? t.foreground : t.onButton, fontSize: 15, letterSpacing: .15, textAlign: "center" as const, flexShrink: 1, fontFamily: t.type.ui.fontFamily, fontWeight: "800" as const };
+  const labelStyle = { color: secondary ? t.foreground : t.onButton, fontSize: 15, lineHeight: 20, letterSpacing: -.1, textAlign: "center" as const, flexShrink: 1, fontFamily: t.type.ui.fontFamily, fontWeight: "700" as const };
   const content = (value: ReactNode) => {
     const parts = Children.toArray(value);
     // JSX such as "Rotate photo {index + 1}" produces an array, even when
@@ -19,7 +19,7 @@ export function Button({ children, secondary = false, style, ...props }: Pressab
     if (parts.every(part => typeof part === "string" || typeof part === "number")) return <Text style={labelStyle}>{value}</Text>;
     return parts.map((part, index) => typeof part === "string" || typeof part === "number" ? <Text key={index} style={labelStyle}>{part}</Text> : part);
   };
-  return <Pressable accessibilityRole="button" accessibilityState={{ disabled: Boolean(props.disabled) }} {...props} style={state => [{ minHeight: 48, paddingVertical: 12, paddingHorizontal: 16, borderRadius: 14, borderCurve: "continuous", borderWidth: 1, borderColor: secondary ? t.border : "#E64C14", borderTopColor: secondary ? t.border : "#FF9D6D", borderBottomWidth: 2, borderBottomColor: secondary ? t.border : "#B73C0F", backgroundColor: secondary ? (state.pressed ? t.accentSurface : t.surface) : (state.pressed ? "#F06A32" : t.button), alignItems: "center", justifyContent: "center", opacity: props.disabled ? .60 : 1 }, typeof style === "function" ? style(state) : style]}>
+  return <Pressable accessibilityRole="button" accessibilityState={{ disabled: Boolean(props.disabled) }} {...props} style={state => [{ minHeight: 48, paddingVertical: 10, paddingHorizontal: 16, borderRadius: 14, borderCurve: "continuous", borderWidth: 1, borderColor: secondary ? t.border : "#E64C14", borderTopColor: secondary ? t.border : "#FF9D6D", borderBottomWidth: 2, borderBottomColor: secondary ? t.border : "#B73C0F", backgroundColor: secondary ? (state.pressed ? t.accentSurface : t.surface) : (state.pressed ? "#F06A32" : t.button), alignItems: "center", justifyContent: "center", opacity: props.disabled ? .60 : 1 }, typeof style === "function" ? style(state) : style]}>
     {state => content(typeof children === "function" ? children(state) : children)}
   </Pressable>;
 }
@@ -33,7 +33,7 @@ export function Chip({ children }: { children: string }) {
 }
 export function SectionHeader({ children }: { children: string }) {
   const t = useEntryTheme();
-  return <Text accessibilityRole="header" style={{ fontFamily: "HoopCheckDisplay", fontWeight: "400", fontSize: 22, lineHeight: 27, letterSpacing: -.3, color: t.foreground }}>{children}</Text>;
+  return <Text accessibilityRole="header" style={{ fontFamily: t.type.ui.fontFamily, fontWeight: "700", fontSize: 21, lineHeight: 27, letterSpacing: -.55, color: t.foreground }}>{children}</Text>;
 }
 
 /** A full-row target with the same tactile feedback in every discovery list. */
