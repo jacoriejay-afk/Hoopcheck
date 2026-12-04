@@ -18,3 +18,16 @@ export function rosterDraft(title:string,season:string,description:string){
 export function canManageRoster(role:unknown,adult:unknown,moderation:unknown,claim:unknown){
  return (role==="manager"||role==="coach"||role==="club_admin")&&adult===true&&moderation==="normal"&&claim===true;
 }
+
+// A partially malformed or duplicated server response is unavailable, not
+// proof that a team has no openings. Never silently drop a broken row.
+export function parseRosterPage(value:unknown,teamId:string,now=Date.now()):Spot[]|null{
+ if(!Array.isArray(value)||value.length>20||!rosterId(teamId)||!Number.isFinite(now))return null;
+ const seen=new Set<string>(),rows:Spot[]=[];
+ for(const item of value){
+  const spot=parseRosterSpot(item,teamId,"open",now);
+  if(!spot||seen.has(spot.id))return null;
+  seen.add(spot.id);rows.push(spot);
+ }
+ return rows;
+}

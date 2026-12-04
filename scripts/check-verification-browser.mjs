@@ -15,13 +15,18 @@ try {
   const guest = await browser.newContext();
   try {
     const page = await guest.newPage();
-    await page.goto(new URL(target, base).href);
-    // A client-side redirect can interrupt the initial document's load event.
-    // Observe the actual committed destination, then wait for the sign-in form,
-    // rather than treating a superseded navigation as a failed authorization.
-    await page.waitForURL(url => url.pathname === "/login" && url.searchParams.get("returnTo") === "/verification", { waitUntil: "commit" });
-    await page.locator('input[type="email"]').first().waitFor({ state: "visible" });
+    // The server or hydrated client may redirect before the first navigation
+    // finishes. Only suppress a superseded navigation, never a real failure.
+    try {
+      await page.goto(new URL(target, base).href, { waitUntil: "commit" });
+    } catch (error) {
+      if (!(error instanceof Error) || !error.message.includes("net::ERR_ABORTED")) throw error;
+    }
+    // A locator retries through navigation; waitForURL may attach to the old
+    // document's aborted navigation even when the correct redirect succeeds.
+    await page.locator('input[type="email"]').first().waitFor({ state: "visible", timeout: 15000 });
     const destination = new URL(page.url());
+    assert.equal(destination.origin, base.origin);
     assert.equal(destination.pathname, "/login");
     assert.equal(destination.searchParams.get("returnTo"), "/verification");
     console.log("PASS: signed-out verification returns to the original journey after login");

@@ -4,7 +4,7 @@ import {supabase} from "../lib/supabase";
 import {useLanguage} from "./LanguageProvider";
 import {useAuthState} from "./AuthProvider";
 import Surface from "./Surface";
-import {rosterFields,rosterId,parseRosterSpot,rosterDraft,canManageRoster,type Spot} from "../lib/roster-board";
+import {rosterFields,rosterId,parseRosterSpot,parseRosterPage,rosterDraft,canManageRoster,type Spot} from "../lib/roster-board";
 type Scope={owner:string;token:string};
 type Snapshot={owner:string;spots:Spot[];canPost:boolean};
 async function verify(owner:string):Promise<Scope>{
@@ -59,9 +59,10 @@ function Board({teamId,teamName,owner}:{teamId:string;teamName:string;owner:stri
     approvedClaim(scope,teamId,c.signal)
    ]);
    await stillCurrent(scope);if(!active())return;
-   if(r.error||!Array.isArray(r.data)||r.data.length>20)throw Error("Unavailable");
-   const parsed=r.data.map(row=>parseRosterSpot(row,teamId,"open")).filter((row):row is Spot=>row!==null);
-   setSnapshot({owner,canPost,spots:[...new Map(parsed.map(row=>[row.id,row])).values()]});setFailed(false);
+   if(r.error)throw Error("Unavailable");
+   const parsed=parseRosterPage(r.data,teamId);
+   if(parsed===null)throw Error("Roster response could not be verified");
+   setSnapshot({owner,canPost,spots:parsed});setFailed(false);
   }catch{if(active()){setSnapshot(null);setFailed(true);}}finally{clearTimeout(timeout);if(pending.current===c)pending.current=null;}})();
   return()=>{clearTimeout(timeout);c.abort();if(pending.current===c)pending.current=null;};
  },[owner,teamId,revision]);

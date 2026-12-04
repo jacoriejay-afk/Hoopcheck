@@ -67,3 +67,8 @@ See [the eight-workstream implementation readiness and handoff](build20-implemen
 ## Team HQ roster board implementation
 
 - Web roster board now binds reads and writes to an exact verified caller session and team, checks approved claim and canonical adult/normal role, scopes and validates returned rows, rejects expired or mismatched listings and confirms saved values. Added owner close workflow, with the database creator/claim/session policies authoritative and no raw creator projection or delete. Session changes cancel and clear stale data/drafts; uncertain writes reload without blind retry. Existing read-only native research remains separate from independently verified current roster. New regression suite in existing CI; actual-schema, signed-role and privacy acceptance remain mandatory; no hosted migration or activation.
+
+## Verification browser and roster response repair
+
+- Preserved concurrent Team HQ roster authoring changes. A malformed, duplicate, wrong-team, expired or oversized roster response now fails closed instead of silently discarding rows and showing an empty board. Added explicit page fixtures. Actual roster table authorization/activation remains held.
+- Fixed observed loopback Verification Center browser navigation race (net::ERR_ABORTED) by waiting for the real visible login form and asserting the committed origin, path and return target. All authenticated submission/recovery assertions remain; no CI bypass or production change. Fresh exact-head CI required.
