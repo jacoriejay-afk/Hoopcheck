@@ -59,3 +59,7 @@ CI is not device or provider acceptance. Record exact candidate SHA, role/tier, 
 ## Remaining implementation handoff
 
 See [the eight-workstream implementation readiness and handoff](build20-implementation-readiness.md) for source inputs, missing implementation prerequisites, acceptance criteria and execution order. This is not a release approval.
+
+## Advanced Watchlist preference implementation (held)
+
+- Added a team-only, default-off advanced preference UI and readback contract for roster openings, payment warnings and advanced mute. Independent preference mutations preserve existing basic notify aggregation, follow state and Trust Score preference; new rows retain database defaults. Compare-and-set checks include all advanced fields, old-schema reads fall back only for missing-column errors. Tests cover malformed, unset flag, unfollowed, missing row, mute/unmute and stale readback. Do not activate until current-schema grants, actual notification routing, mute precedence across all producers and approved data sources are proven. No roster/pay-warning producer or real notification delivery is claimed.
