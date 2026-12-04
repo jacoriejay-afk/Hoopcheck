@@ -1,0 +1,27 @@
+# Build 20 functional completion — single held candidate
+
+Baseline: main dcc8ba04ae411614528edeebd7ccad276c48b3f0, preserving the installed Build 19 source 590c35b56e8ab9da510605f4d6bdc3e74e254694 and later website design changes. Production migration 20261203190748 and accepted database evidence remain unchanged. No new features, production deploy, paid build or blind flag activation.
+
+## First repair: manual Travel Mode
+- Existing screen, country discovery, owner-token binding, opt-out and confirmed readback retained.
+- Production catalog inspected read-only: native2_travel_preferences exists, FORCE RLS is enabled, anon cannot read, authenticated select/insert/update allowed subject to owner/session/MFA policy. This is not runtime acceptance.
+- Replace its permanent client false with exact explicit build-time opt-in EXPO_PUBLIC_HOOPCHECK_MANUAL_TRAVEL_ENABLED=true. All other native2 switches remain hard-held. No EAS setting changed. Test unset/malformed/false and true, existing owner/cross-owner/opt-out and session tests. Signed device with dedicated account, actual save/readback and opt-out, negative role/session tests required before enabling for release.
+- Do not apply old schema candidate #1295 again merely because it is still open.
+
+## Remaining functional acceptance and repair backlog
+| Feature | Verified finding / next concrete gate |
+| --- | --- |
+| HoopFeed | Real signed account post, reply, edit, media, reporting/block and role/entitlement journeys; preserve existing gates. |
+| HoopGroups | Eight production tables and authenticated access RPCs exist; check actual EAS and web switches independently, private/guest/blocked access, group/channel/post/reply/read-marker and realtime acceptance. |
+| HoopChat | Read/unread RPCs exist; check request acceptance, delivery, same-account and cross-owner behavior, push and read markers. |
+| Player Market | Public dispatcher present but authenticated EXECUTE denied; hard backend hold. Review isolated least-privilege execution design and real authorized operation contract; never grant existing invoker blindly or substitute service-role transport. |
+| Arena | Attendance table owner-read only; check-in RPC protected, venue/attestation and authorized review required. Native and server hold must remain pending evidence. |
+| HoopReels | Native hard hold and separate server catalog hold, creation hard-held. Verify signed provider source, rights, moderation, focus/expiry, eligible and blocked account behavior, then release gates separately. |
+| Highlight Camera | Native hard hold; verify branded export, local capture, cleanup and permission handling on signed device. |
+| Verification Video | Native hard hold, private processing and staging tables present; verify configured real validator/safety screening worker, finalization/reviewer consent and retention; no raw upload or mock clearance. |
+| Trust Score / Watchlist | Both snapshot tables present; history and model configuration gated. Verify current score, snapshot, watch preferences, notification deduplication. |
+| Player Passport / Team HQ | Verify real role/entitlement and owner/nonowner read/write/share workflows. Verified roster table team_roster_spots not present; do not invent roster data. |
+| Live Games | Provider credential names and seven infrastructure tables present; verify licensed mapped schedule, scores, freshness and fallback, no synthetic data. |
+| Notifications and membership | Real delivery and StoreKit sandbox purchase/restore/refund/session isolation; preserve production subscription contracts. |
+
+CI is not device or provider acceptance. Record exact candidate SHA, role/tier, actual connection and observed results per feature; no release or build until remaining blockers resolved and owner authorizes next paid build. Keep existing holds and accepted migrations.
