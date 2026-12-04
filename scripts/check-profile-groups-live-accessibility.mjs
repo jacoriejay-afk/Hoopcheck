@@ -18,7 +18,12 @@ assert.match(team, /Club Fan Group/, "A club's official Fan Group must not be na
 assert.doesNotMatch(team, />Explore HoopGroup</, "Do not mislabel club Fan Groups");
 assert.doesNotMatch(groups, /href="\/team-hub\/groups"/, "HoopGroups page must not embed Fan Group navigation");
 assert.match(groups, /HoopGroups are not open yet/, "Never claim uninstalled backend is live");
-assert.match(groups, /\(!enabled \|\| \(userId && !backendReady\)\)/, "Unauthenticated visitors must see unavailability too");
+assert.match(groups, /ready && !enabled \? <section[^\n]*role="status"[^\n]*HoopGroups are not open yet/, "Disabled rollout must be visible to every visitor");
+assert.match(groups, /ready && enabled && !userId && !feedback && <section[^\n]*Sign in to browse community channels/, "Enabled rollout with no session must show sign-in");
+assert.match(groups, /ready&&enabled&&!backendReady&&\(userId\|\|feedback\)&&<section[^\n]*Could not connect to HoopGroups[^\n]*onClick=\{retryCatalog\}/, "Enabled rollout with failed verification must show a retryable outage");
+assert.match(groups, /ready && userId && backendReady && <>/, "Community content must require a verified signed-in catalog");
+assert.match(groups, /if \(!enabled\) \{ setReady\(true\); return; \}\s*const \{ data: \{ user \}, error: authError \} = await supabase\.auth\.getUser\(\);/, "Disabled rollout must not depend on authentication availability");
+assert.match(groups, /if \(generation !== loadGeneration\.current\) return;\s*if \(authError && authError\.name !== "AuthSessionMissingError"\) throw Error\([^\n]+\);\s*if \(authError \|\| !user\) \{ setReady\(true\); return; \}/, "Authentication failures must not be mistaken for an ordinary signed-out session");
 assert.match(groups, /aria-live="polite" aria-relevant="additions text"/, "Community discussion should announce new messages accessibly");
 assert.match(live, /aria-label="Search game chat rooms"/, "Live-room directory needs accessible search");
 assert.match(live, /href=\{"\/fan-live\/room\/"\+encodeURIComponent\(game\.id\)\}/, "Every room entry must open a dedicated game URL");
