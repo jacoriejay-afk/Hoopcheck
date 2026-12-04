@@ -96,3 +96,8 @@ See [the eight-workstream implementation readiness and handoff](build20-implemen
 ## Verification worker storage transport ceiling
 
 - Worker project-bound transport now rejects over-limit or malformed Content-Length on object GET responses and caps actual streamed decoded bytes at 50 MiB before the SDK can buffer media. The existing reservation declared-size, digest, validator, scanner and immutable finalization checks remain unchanged. Tests cover absent/underreported length, chunk overflow, exact bound and real worker transport dispatch. Approved scanner and validator images, actual storage behavior and processing acceptance are still required; no worker execution against hosted resources.
+
+## Player Market HTTP authorization and native roster completeness
+
+- Player Market's held HTTP gateway now checks exact verified token, confirmed identity, canonical active session/MFA/non-OAuth contract, adult and normal profile before the dispatcher; repeats authorization immediately before the call and refuses changed owner or role. Exact JSON media type required. Existing hard database hold and invoker boundary remain intact. No new execution role, table grant, SQL or hosted activation; actual database authorization is still outstanding. Added source contract regression.
+- Native roster opportunity responses now distinguish incomplete/rejected records from a genuinely empty verified result; invalid identifiers, duplicates, wrong-team rows, malformed or expired listings are excluded and the user sees an incomplete-response message. Added regression fixtures. Existing career opt-in and roster holds preserved.

@@ -25,7 +25,7 @@ export async function readTeamRoster(client: SupabaseClient, teamId: string, vie
   try {
     const before = await bounded(() => client.auth.getSession(), controller.signal);
     const session = before.data.session;
-    if (before.error || session?.user.id !== viewer.id || !session.access_token || /\s/.test(session.access_token) || controller.signal.aborted) throw Error("Verify roster access again.");
+    if (before.error || session?.user.id !== viewer.id || !session.access_token || session.access_token.length>8192 || /\s/.test(session.access_token) || controller.signal.aborted) throw Error("Verify roster access again.");
     const header = "Bearer " + session.access_token;
     const ensureCurrent = async () => {
       const after = await bounded(() => client.auth.getSession(), controller.signal);
@@ -58,16 +58,20 @@ export async function readTeamRoster(client: SupabaseClient, teamId: string, vie
     }
     const spots: RosterSpot[] = [];
     const seen = new Set<string>();
+    let opportunitiesPartial = false;
     // Recheck expiry after profile lookup; an opening that closed while loading is not shown.
     const cutoff = Math.max(now.getTime(), Date.now());
     for (const row of opportunities.data.slice(0,20)) {
-      if (!row || !isId(row.id) || seen.has(row.id) || row.team_id !== teamId || row.status !== "open") continue;
+      if (!row || !isId(row.id) || seen.has(row.id) || row.team_id !== teamId || row.status !== "open") {opportunitiesPartial=true;continue;}
       const title = clean(row.title,160);
-      if (!title || (row.expires_at !== null && (typeof row.expires_at !== "string" || !Number.isFinite(Date.parse(row.expires_at)) || Date.parse(row.expires_at) <= cutoff))) continue;
+      if (!title || title.length<3 || row.title.length>160 ||
+          !(row.description===null||typeof row.description==="string"&&row.description.length<=2000) ||
+          !(row.season===null||typeof row.season==="string"&&row.season.length<=80) ||
+          (row.expires_at !== null && (typeof row.expires_at !== "string" || !Number.isFinite(Date.parse(row.expires_at)) || Date.parse(row.expires_at) <= cutoff))) {opportunitiesPartial=true;continue;}
       seen.add(row.id);
       spots.push({ id: row.id, title, description: clean(row.description,2000), season: clean(row.season,80), expires_at: row.expires_at });
     }
     await ensureCurrent();
-    return { players, spots, opportunitiesAvailable: includeOpportunities, partial, limited: history.data.length >= 24 || ids.length >= 12 || opportunities.data.length >= 20 };
+    return { players, spots, opportunitiesAvailable: includeOpportunities, opportunitiesPartial, partial, limited: history.data.length >= 24 || ids.length >= 12 || opportunities.data.length >= 20 };
   } finally { clearTimeout(timer); signal?.removeEventListener("abort", cancel); controller.abort(); }
 }

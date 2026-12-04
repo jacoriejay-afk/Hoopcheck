@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {executeMarketRequest} from "../lib/player-market-api.mjs";
 const id="00000000-0000-4000-8000-000000000001";
 const token="fixture-token";
@@ -41,4 +42,11 @@ test("server refuses unexpected private fields before any Player Market response
  }
  const result=await executeMarketRequest({...base,payload:{action:"my_alert_preferences"},execute:async()=>({data:{enabled:true,position:"PG",country:"Spain",private_note:"hidden"}})});
  assert.equal(result.status,403);assert.doesNotMatch(JSON.stringify(result),/hidden/);
+});
+
+test("held HTTP route keeps caller token, verified session, MFA, adult and fresh role checks before the dispatcher",()=>{
+ const source=readFileSync(new URL("../app/api/player-market/route.ts",import.meta.url),"utf8");
+ for(const fragment of ['MARKET_DATABASE_ACCEPTED:boolean=false','jwt!==token','client.auth.getUser(jwt)','native2MediaSessionAllowed(client,jwt,data.user)','profile.data.is_adult!==true','profile.data.moderation_status!=="normal"','current.owner!==initiating.owner','current.role!==initiating.role','client.rpc("player_market_execute",{p_operation:operation})'])assert.ok(source.includes(fragment),fragment);
+ assert.ok(source.indexOf("const current=await authorize(jwt)")<source.indexOf('client.rpc("player_market_execute"'));
+ assert.doesNotMatch(source,/SERVICE_ROLE/);
 });
