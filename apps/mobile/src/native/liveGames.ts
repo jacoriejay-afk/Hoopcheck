@@ -1,3 +1,4 @@
+import { awaitAbortable } from "./awaitAbortable.ts";
 import { readWithDeadline } from "./readDeadline.ts";
 import { upcomingEntityGames, type ScheduleScope } from "./entitySchedule.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -63,8 +64,8 @@ export async function readLiveGames(client: SupabaseClient, side: "mens" | "wome
     if (predictionOnly) {
       if (!validGameBearer(predictionOnly.token)) throw new Error("Sign in again to view games.");
       const url = api(predictionOnly.origin); url.searchParams.set("mode", "games");
-      const response = await request(url.toString(), { headers: { Authorization: `Bearer ${predictionOnly.token}` }, cache: "no-store", redirect: "error", signal: timer.signal });
-      const data = await response.json();
+      const response = await awaitAbortable(()=>request(url.toString(), { headers: { Authorization: `Bearer ${predictionOnly.token}` }, cache: "no-store", redirect: "error", signal: timer.signal }), timer.signal, "Games could not load.");
+      const data = await awaitAbortable(()=>response.json(), timer.signal, "Games could not load.");
       if (timer.signal.aborted || !response.ok || !data || !Array.isArray(data.games) || data.games.length > 500) throw new Error("Games could not load.");
       games = data.games;
     } else {
@@ -80,7 +81,7 @@ export async function readLiveGames(client: SupabaseClient, side: "mens" | "wome
           query = query.eq("league_name", schedule.name).eq("country", schedule.country);
         }
       } else query = query.in("status", ["scheduled", "live", "final", "finished", "cancelled", "postponed", "abandoned"]).gte("scheduled_at", since).lte("scheduled_at", until);
-      return await query.order("scheduled_at", { ascending: true, nullsFirst: false }).order("id").limit(500).abortSignal(timer.signal);
+      return await awaitAbortable(()=>query.order("scheduled_at", { ascending: true, nullsFirst: false }).order("id").limit(500).abortSignal(timer.signal),timer.signal,"Games could not load.");
       };
       let result = await readRows(fields + ",score_updated_at,provider_source");
       if (result.error?.code === "42703") result = await readRows(fields + ",score_updated_at");
@@ -105,7 +106,7 @@ export async function readLiveGames(client: SupabaseClient, side: "mens" | "wome
       const chunk = ids.slice(offset, offset + 50);
       const requests = [client.from("teams").select("id,name,logo_url,logo_bg").in("id", chunk).eq("basketball_type", side).abortSignal(timer.signal)];
       if (side === "womens") requests.push(client.from("womens_teams").select("id,name,logo_url,logo_bg").in("id", chunk).abortSignal(timer.signal));
-      for (const result of await Promise.all(requests)) {
+      for (const result of await awaitAbortable(()=>Promise.all(requests),timer.signal,"Game teams could not load.")) {
         if (result.error) throw new Error("Game teams could not load.");
         for (const team of result.data ?? []) if (ids.includes(team.id)) teams[team.id] = team;
       }
@@ -239,8 +240,8 @@ export async function readPrediction(origin: string, token: string, gameId: stri
   try {
     validId(gameId); const url = api(origin); url.searchParams.set("gameId", gameId);
     if (!validGameBearer(token)) throw new Error("Sign in again to view predictions.");
-    const response = await request(url.toString(), { headers: { Authorization: `Bearer ${token}` }, cache: "no-store", redirect: "error", signal: timer.signal });
-    const data = await response.json();
+    const response = await awaitAbortable(()=>request(url.toString(), { headers: { Authorization: `Bearer ${token}` }, cache: "no-store", redirect: "error", signal: timer.signal }), timer.signal, "Predictions could not load.");
+    const data = await awaitAbortable(()=>response.json(), timer.signal, "Predictions could not load.");
     const count = (value: unknown) => Number.isSafeInteger(value) && Number(value) >= 0;
     if (timer.signal.aborted || !response.ok || !data || typeof data!=="object" || typeof data.locked !== "boolean" || !count(data.total_picks) || (data.my_pick !== null && (typeof data.my_pick!=="string" || !uuid.test(data.my_pick))) || (data.my_pick!==null && data.total_picks===0)) throw new Error("Predictions could not be verified.");
     const result = data.results;
@@ -253,8 +254,8 @@ export async function pickGameWinner(origin: string, token: string, gameId: stri
   try {
     validId(gameId); validId(teamId); const url = api(origin);
     if (!validGameBearer(token)) throw new Error("Sign in again before making a prediction.");
-    const response = await request(url.toString(), { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, cache: "no-store", redirect: "error", signal: timer.signal, body: JSON.stringify({ gameId, pickedTeamId: teamId }) });
-    const data = await response.json();
+    const response = await awaitAbortable(()=>request(url.toString(), { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, cache: "no-store", redirect: "error", signal: timer.signal, body: JSON.stringify({ gameId, pickedTeamId: teamId }) }), timer.signal, "Pick could not be confirmed. Check your selection before retrying.");
+    const data = await awaitAbortable(()=>response.json(), timer.signal, "Pick could not be confirmed. Check your selection before retrying.");
     if (timer.signal.aborted || !response.ok || !data || data.ok !== true || data.picked_team_id !== teamId) throw new Error(response.status === 409 ? "Picks are locked at tip-off." : "Pick could not be confirmed. Try again.");
   } finally { timer.clear(); }
 }

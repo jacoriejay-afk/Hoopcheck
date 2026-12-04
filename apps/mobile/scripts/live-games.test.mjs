@@ -205,3 +205,19 @@ test("linked game rejects oversized tokens and discards empty or populated resul
   assert.equal(calls,1);assert.ok(reads>=2);
  }
 });
+
+
+test("prediction transport and parsing settle at the deadline even when cancellation is ignored",async(t)=>{
+ t.mock.timers.enable({apis:["setTimeout"]});
+ for(const mode of ["catalog","read","pick"])for(const stage of ["fetch","json"]){
+  let enter,release,calls=0,parsed=0;
+  const entered=new Promise(resolve=>{enter=resolve;});
+  const stall=()=>{enter();return new Promise(resolve=>{release=resolve;});};
+  const request=async()=>{calls++;return stage==="fetch"?stall():{ok:true,json:()=>{parsed++;return stall();}};};
+  const pending=mode==="catalog"?readLiveGames({}, "mens",{origin:"https://api.test",token:"token"},now,request):mode==="read"?readPrediction("https://api.test","token",id(1),request):pickGameWinner("https://api.test","token",id(1),id(10),request);
+  const rejected=assert.rejects(pending,/could not (load|be confirmed)/);
+  await entered;t.mock.timers.tick(15000);await rejected;
+  release(stage==="fetch"?{ok:true,json:()=>{parsed++;return Promise.resolve({});}}:{});
+  await new Promise(resolve=>setImmediate(resolve));assert.equal(calls,1);assert.equal(parsed,stage==="json"?1:0);
+ }
+});
