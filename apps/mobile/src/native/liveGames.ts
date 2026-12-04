@@ -110,6 +110,7 @@ export async function readLiveGames(client: SupabaseClient, side: "mens" | "wome
         for (const team of result.data ?? []) if (ids.includes(team.id)) teams[team.id] = team;
       }
     }
+    if (timer.signal.aborted) throw Error("Games could not load.");
     return { teams, games: matched.filter(game => teams[game.team_id] || teams[game.opponent_team_id || ""]) };
   } finally { timer.clear(); }
 }
@@ -117,11 +118,11 @@ export async function readLiveGames(client: SupabaseClient, side: "mens" | "wome
 export async function readLinkedLiveGame(client: SupabaseClient, id: string, owner: string, token: string) {
   validId(id);
   validId(owner);
-  if (!token || /\s/.test(token)) throw Error("Verify access again.");
+  if (!validGameBearer(token)) throw Error("Verify access again.");
   const timer = deadline();
   const bearer = "Bearer " + token;
   async function verifySession() {
-    const { data, error } = await client.auth.getSession();
+    const { data, error } = await readWithDeadline(()=>client.auth.getSession(),5000);
     if (timer.signal.aborted || error || data.session?.user.id !== owner || data.session.access_token !== token) {
       throw Error("Game session changed.");
     }
@@ -134,6 +135,7 @@ export async function readLinkedLiveGame(client: SupabaseClient, id: string, own
     if (result.error?.code === "42703") result = await read(fields + ",score_updated_at");
     if (result.error?.code === "42703") result = await read(fields);
     if (result.error || timer.signal.aborted) throw Error("Game room unavailable.");
+    await verifySession();
     if (!result.data) return { games: [] as LiveGame[], teams: {} as Record<string, GameTeam> };
     const game = result.data as unknown as LiveGame;
     if (game.id !== id || !uuid.test(game.team_id) || (game.opponent_team_id && !uuid.test(game.opponent_team_id))) {

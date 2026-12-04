@@ -61,3 +61,12 @@ test("cancellation settles ignored aborts during preflight, insert and confirmat
   assert.equal(reads,stage==="confirmation"?2:1);
  }
 });
+
+
+test("invalid and oversized group bearer credentials fail before reading or inserting",async()=>{
+ for(const bearer of ["Bearer ","Bearer two tokens","Bearer "+"x".repeat(16385)]){
+  let calls=0;
+  await assert.rejects(submitGroupSend({from(){calls++;throw Error("Unexpected transport");}},message,bearer,signal()),/Invalid message request/);
+  assert.equal(calls,0);
+ }
+});

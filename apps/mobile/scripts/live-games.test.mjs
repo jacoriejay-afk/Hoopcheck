@@ -190,3 +190,16 @@ test("basketball preferences reject foreign sessions and discard changed-token r
  }
  await assert.rejects(readBasketballSide(withSession(client(async()=>Response.json({preferred_basketball_side:"invalid"}))),id(30)),/could not be verified/);
 });
+
+
+test("linked game rejects oversized tokens and discards empty or populated results after session replacement",async()=>{
+ for(const row of [null,game(1)]){
+  let calls=0,reads=0;
+  const db=client(async()=>{calls++;return Response.json(row);});
+  db.auth.getSession=async()=>({data:{session:{user:{id:id(30)},access_token:++reads===1?"fixture-account-token":"replacement-token"}},error:null});
+  await assert.rejects(readLinkedLiveGame(db,id(1),id(30),"x".repeat(16385)),/Verify access again/);
+  assert.equal(calls,0);assert.equal(reads,0);
+  await assert.rejects(readLinkedLiveGame(db,id(1),id(30),"fixture-account-token"),/session changed/);
+  assert.equal(calls,1);assert.equal(reads,2);
+ }
+});
