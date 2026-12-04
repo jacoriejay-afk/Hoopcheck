@@ -37,13 +37,18 @@ function VerificationContent({ owner, role }: { owner: string; role: string }) {
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useEffect(() => {
     scope.current++;
-    setStatus(null); setMessage("");
-    return () => { scope.current++; pendingCheck.current?.abort(); };
+    setStatus(null); setMessage(""); setChecking(false);
+    return () => {
+      scope.current++;
+      const previous = pendingCheck.current;
+      pendingCheck.current = null;
+      previous?.abort();
+    };
   }, [active, owner, role]);
 
   const refreshStatus = useCallback(async () => {
-    if (!active || locked.current) return;
-    locked.current = true; setChecking(true); setStatus(null); setMessage("");
+    if (!active || locked.current || pendingCheck.current) return;
+    setChecking(true); setStatus(null); setMessage("");
     const current = scope.current;
     const controller = new AbortController();
     pendingCheck.current = controller;
@@ -56,10 +61,16 @@ function VerificationContent({ owner, role }: { owner: string; role: string }) {
       if (after.error || after.data.session?.user.id !== owner || after.data.session.access_token !== data.session.access_token || scope.current !== current || controller.signal.aborted) throw Error("Session changed");
       setStatus(result);
     } catch {
-      if (scope.current === current) setMessage("Unable to confirm identity verification status. Try again or use the verification website.");
+      if (scope.current === current && !controller.signal.aborted && pendingCheck.current === controller) setMessage("Unable to confirm identity verification status. Try again or use the verification website.");
+      else if (scope.current === current && pendingCheck.current === controller) setMessage("Identity status check timed out. Try again.");
     } finally {
-      clearTimeout(timer); pendingCheck.current = null; locked.current = false;
-      if (mounted.current) setChecking(false);
+      clearTimeout(timer);
+      // A canceled read may settle after a new focus has started another one.
+      // Only its own controller can release the current request slot.
+      if (pendingCheck.current === controller) {
+        pendingCheck.current = null;
+        if (mounted.current) setChecking(false);
+      }
     }
   }, [active, owner]);
   // Read back the provider's current state on entry and after a secure
@@ -67,19 +78,28 @@ function VerificationContent({ owner, role }: { owner: string; role: string }) {
   useEffect(() => { if (active) void refreshStatus(); }, [active, refreshStatus, returnRevision]);
   async function openVerification() {
     if (!active || locked.current) return;
-    locked.current = true; setBusy(true); setMessage("");
+    locked.current = true;
+    const previous = pendingCheck.current;
+    pendingCheck.current = null;
+    previous?.abort();
+    setChecking(false); setBusy(true); setMessage("");
     const current = scope.current;
+    let opened = false;
     try {
       const { data, error } = await readWithDeadline(() => supabase.auth.getSession());
       if (error || data.session?.user.id !== owner || scope.current !== current) throw Error("Session changed");
       // The browser authenticates independently. No token, ID, return target,
       // document or Stripe session secret is appended to the fixed HTTPS URL.
       await WebBrowser.openBrowserAsync(verificationWebsite);
+      opened = true;
     } catch {
       if (scope.current === current) setMessage("Unable to open verification. Check your connection and try again.");
     } finally {
       locked.current = false;
-      if (mounted.current) { setBusy(false); setReturnRevision(value => value + 1); }
+      if (mounted.current) {
+        setBusy(false);
+        if (opened) setReturnRevision(value => value + 1);
+      }
     }
   }
   useEffect(() => { if (active && !locked.current) setBusy(false); }, [active]);
@@ -95,7 +115,7 @@ function VerificationContent({ owner, role }: { owner: string; role: string }) {
       <Text style={{ color: t.foreground, fontSize: 20, fontWeight: "700" }}>Professional verification</Text>
       <Text style={{ color: t.muted, lineHeight: 22 }}>{role === "player" ? "Use the verification website to submit eligible professional evidence and check your request status. Career history alone does not establish verification." : "The verification website checks your coach eligibility and verification status."}</Text>
     </GlassCard>
-    <Button disabled={!active || busy || checking} onPress={() => void openVerification()}>{busy ? "Opening secure website…" : "Open secure verification website"}</Button>
+    <Button disabled={!active || busy} onPress={() => void openVerification()}>{busy ? "Opening secure website…" : "Open secure verification website"}</Button>
     <Text style={{ color: t.muted }}>Documents stay within the existing verification workflow. Opening or returning from the website does not mark your profile verified.</Text>
     {message ? <Text accessibilityRole="alert" style={{ color: t.foreground }}>{message}</Text> : null}
     {role === "player" ? <Button secondary onPress={() => router.push({ pathname: "/players/[id]", params: { id: owner } })}>My Career Passport</Button> : null}
