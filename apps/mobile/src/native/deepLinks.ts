@@ -85,6 +85,7 @@ export function nativeDestination(path: string): string {
     }
     if (parts.length === 3 && parts[0] === "fan-live" && parts[1] === "room") {
       const id=conversationLinkId(parts[2]);
+      if(url.searchParams.has("gameId"))return "/fan-live";
       return id?"/fan-live?gameId="+id:"/link-unavailable";
     }
     if (url.pathname === "/fan-live" || url.pathname === "/live-games") {
@@ -104,6 +105,7 @@ export function nativeDestination(path: string): string {
     if (url.pathname === "/reels") return "/reels";
     if (parts.length===2&&parts[0]==="hoopgroups") {
       const slug=parseGroupInvite(parts[1]);
+      if(["group","invitation","channel"].some(key=>url.searchParams.has(key)))return "/hoopgroups";
       return slug?"/hoopgroups/"+encodeURIComponent(slug):"/link-unavailable";
     }
     if (url.pathname === "/hoopgroups") {

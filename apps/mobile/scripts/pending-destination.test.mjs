@@ -39,3 +39,11 @@ test("pre-sign survives authentication; duplicate and malformed resource hints a
  }
  rememberDestination("/hoopgroups?invitation="+id+"&group=players-network");assert.equal(takeDestination(),"/hoopgroups");
 });
+
+
+test("feed fragment navigation survives sign-in without retaining competing hints or credentials",()=>{
+ const id="11111111-1111-4111-8111-111111111111";
+ rememberDestination("/feed?token=private#post-"+id);assert.equal(takeDestination(),"/feed?post="+id);
+ rememberDestination("/feed?post="+id+"#post-"+id);assert.equal(takeDestination(),"/feed");
+ rememberDestination("/feed#post-malformed");assert.equal(takeDestination(),"/feed");
+});

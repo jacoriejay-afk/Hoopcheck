@@ -13,9 +13,13 @@ export function rememberDestination(path: string) {
     const nested = /^\/(?:team-hub\/groups(?:\/[A-Za-z0-9_-]{1,100})?|womens\/leagues\/[A-Za-z0-9_-]{1,100}|teams\/[A-Za-z0-9_-]{1,100}\/review)$/;
     const groupPage = /^\/hoopgroups\/[a-z0-9][a-z0-9-]{0,59}$/;
     if (![root,account,entity,nested,groupPage].some(pattern=>pattern.test(url.pathname))) return;
+    if(groupPage.test(url.pathname)&&["group","invitation","channel"].some(key=>url.searchParams.has(key))){pending="/hoopgroups";return;}
     const query = new URLSearchParams();
     if (["/feed", "/fan-feed"].includes(url.pathname)) {
-      const posts=url.searchParams.getAll("post");const post=posts.length===1?conversationLinkId(posts[0]):null;if(post)query.set("post",post);
+      const posts=url.searchParams.getAll("post");
+      const fragment=/^#post-(.+)$/i.exec(url.hash)?.[1];
+      const hints=[...posts,...(fragment?[fragment]:[])];
+      const post=hints.length===1?conversationLinkId(hints[0]):null;if(post)query.set("post",post);
     }
     if (url.pathname === "/fan-live") {
       const games=url.searchParams.getAll("gameId"),sides=url.searchParams.getAll("side");const game=games.length===1?conversationLinkId(games[0]):null;if(game)query.set("gameId",game);
