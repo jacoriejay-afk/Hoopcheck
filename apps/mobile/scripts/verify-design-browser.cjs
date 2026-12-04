@@ -68,6 +68,9 @@ const uid='11111111-1111-4111-8111-111111111111', team='22222222-2222-4222-8222-
   await page.waitForURL(url=>url.pathname==='/teams');
   await page.getByRole('tab',{name:'Home',exact:true}).click();
   await page.getByRole('link',{name:'Explore basketball directories',exact:true}).filter({visible:true}).waitFor();
+  await page.getByRole('heading',{name:'My Teams',exact:true}).waitFor();
+  await page.evaluate(()=>document.fonts.ready);
+  await require("./compact-layout.cjs").capture(page, {path:`${output}/dashboard-${theme}.png`,fullPage:true});
   console.log(`PASS ${theme}: fresh/restored-auth onboarding dismissal, dashboard scroll and directory/tab input`);
   await page.goto(base+'/account');
   await page.getByRole('button',{name:'Membership and restore purchases',exact:true}).waitFor();
