@@ -76,3 +76,30 @@ Distinct website and native routes /hoopgroups/[slug] with the existing signed-i
 
 ## Group page recovery and private access
 Verified production catalog only: hoop_group_members SELECT is self-only, and the existing hoop_group_member_page wrapper delegates to a private owner-only member_page with bounded pages and redacted private profile names. Preserve the owner roster rather than exposing it to ordinary members; a general member directory needs a separately reviewed privacy-safe projection. Restored directory access to the private creation/invitation panel, separated web transient catalog failures from rollout-disabled messaging, added retry controls, removed the generic web discovery banner on individual pages, and pinned native page state to owner plus validated route hints. No grants, production writes or activation. Previous build failures addressed by #1302 commits through 9b9663df; fresh exact-head tests pending.
+
+
+## Expanded owner-approved recovery inventory — 2026-12-04
+
+Do not equate merged code, visible placeholders, synthetic fixtures, or a successful compile with a functional feature. Preserve previously approved scope. The following additional explicit holds were identified in source; production environment values have not been independently verified for every flag.
+
+| Feature | Verified source boundary | Required before release |
+| --- | --- | --- |
+| Player box scores | courtsideFeatures.playerBoxScores=false | Authoritative licensed player/game identifiers and box score coverage; distinguish missing data from zero. No inferred performance statistics. |
+| Player achievements | courtsideFeatures.playerAchievements=false | Approved achievement provenance, moderation, visibility, and correction workflow. Never generate unverified awards. |
+| Player highlight collection | courtsideFeatures.playerHighlightCollection=false | Authorized media ownership, moderation, private/blocked visibility, playback and deletion; signed device verification. |
+| General group member directory | courtsideFeatures.groupMemberDirectory=false | Reviewed privacy-safe member projection, member authorization, blocks and pagination. Do not widen self-only membership SELECT or owner-only member roster. |
+| Current team roster | courtsideFeatures.teamRoster=false | Authoritative current-club projection with season and verification provenance; no inference from historical career stops. |
+| Historical team roster | teamRosterHistory independently gated; history reads separated from roster opportunity reads | Current baseline and real caller acceptance; historical results must not be labeled current. |
+| Roster opportunities | rosterOpportunities remains candidate-only | Reviewed team_roster_spots prerequisite, club authority, expiry, permissions and verified outcome. |
+| Career statistics | careerStatistics remains candidate-only | Validate owner/public/connected-peer career history and Passport summary. Actual game averages require authoritative stats, not career stop counts. |
+| Android Play billing | Hoopcheck Play native signedSandboxAccepted=false | Signed license-test catalog, localized prices, server verification, acknowledgment, recovery, refund and owner/session isolation. No live purchase or entitlement grant from synthetic evidence. |
+| Verified-season reviews | EXPO_PUBLIC_HOOPCHECK_EXACT_SEASON_REVIEWS_ENABLED exact opt-in | Approved verified season source, player eligibility, genuine JWT, correct team/season, duplicate/denial and legacy compatibility. |
+| Account export and media | ACCOUNT_EXPORT_FULFILLMENT_ENABLED, ACCOUNT_EXPORT_WORKER_ENABLED, ACCOUNT_EXPORT_MEDIA_ENABLED and independent web/native/media-range gates default false in example config | Validate authorized processing, protected download, expiry, deletion, audit and actual fulfillment. |
+| Account deletion | ACCOUNT_DELETION_WORKFLOW_ENABLED and ACCOUNT_DELETION_WORKER_ENABLED default false in example config | Validate request, account freeze, real provider effects, retry/reconciliation, retention and completion; preserve existing user access to deletion instructions. |
+| System shortcuts | EXPO_PUBLIC_HOOPCHECK_SYSTEM_LINKS_ENABLED exact opt-in | Signed iOS native links, user preference, safe routing and sign-in recovery; do not mistake optional platform behavior for universal availability. |
+| Identity verification | professionalVerification=true is only client discovery | Genuine provider flow, callback, verified state, role visibility, reviewer access and failure recovery. |
+| All role HQs | Existing source routes and role gates | End-to-end role/tier matrix for player, fan, coach, agent/scout, team manager, owner, ambassador and creator; verify actual data and permitted mutations. |
+
+Player Market forward dispatcher and configurable quota helper have passed synthetic rollback rehearsal; execution role, actual-baseline JWT, transactional integration/concurrency, approved limits and privacy-reducing operation policy still require review. No production quota defaults, grants or flags changed.
+
+Recovery priority: fix current exact-head CI failures, preserve the existing combined redesign and previous acceptance, batch related fixes to avoid cancelling long-running checks, then close each applicable database and provider prerequisite. Do not claim completion for a held feature. Record exact source, runtime proof or a specific external dependency for every row. New provider costs, migrations, production flag changes, merge, paid signed build and submission remain separate approvals.
