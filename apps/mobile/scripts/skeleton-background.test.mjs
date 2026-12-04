@@ -21,7 +21,7 @@ test('skeleton suspends repeating shimmer in background and removes listener on 
     './BrandLockup': { BrandMark: 'BrandMark' },
     '../src/motion/Provider': { useMotionSetting: () => false },
     '../src/motion/config': { motion: { skeletonDelay: 100, shimmer: 500, shimmerWidth: 20 } },
-    '../src/theme': { useEntryTheme: () => ({ border: '#444', surface: '#111' }) },
+    '../src/theme': { useEntryTheme: () => ({ border: '#444', surface: '#111', loading: { skeletonRadius: 8 }, spacing: { xs:4, sm:8, md:12, lg:16, xl:24 }, radius: {card:12}, type: {metadata:{fontSize:13,lineHeight:18}} }) },
     'react-native-reanimated': { __esModule: true, default: { View: 'AnimatedView' }, cancelAnimation: () => cancellations++, useAnimatedStyle: fn => fn(), useSharedValue: initial => {
       const ref = React.useRef(null);
       if (!ref.current) { let value = initial; ref.current = { get: () => value, set: v => { value = v; } }; }
