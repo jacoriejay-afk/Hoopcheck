@@ -22,7 +22,7 @@ test("related routes select the proper navigation destination", () => {
 
 test("motion is bounded and icon previews use the original asset", () => {
   const loader = read("../components/HoopCheckLoading.tsx"), tab = read("../components/TabBar.tsx"), ui = read("../components/AlternateIcons.tsx"), plugin = read("../plugins/withAlternateIcons.cjs");
-  assert.ok(loader.includes("animated={foreground && !reduced}"));
+  assert.ok(loader.includes("animated={false}") && loader.includes("!reduced && foreground"));
   assert.ok(loader.includes("cancelAnimation(phase)"));
   assert.doesNotMatch(tab, /withSpring|withTiming|AnimatedTabIcon/);
   assert.ok(ui.includes('require("../assets/app-icon.png")'));

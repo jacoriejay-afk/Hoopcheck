@@ -163,7 +163,7 @@ const createStyles = (theme: EntryTheme) => StyleSheet.create({
   safe: { flex: 1, backgroundColor: theme.background },
   header: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 12, backgroundColor: theme.background },
   kicker: { color: theme.accent, fontSize: 11, fontWeight: "900", letterSpacing: 1.5 },
-  title: { color: theme.foreground, fontSize: 32, fontWeight: "400", fontFamily: "HoopCheckDisplay", marginTop: 5 },
+  title: { color: theme.foreground, fontSize: 29, lineHeight: 35, fontWeight: "700", fontFamily: theme.type.ui.fontFamily, letterSpacing: -.7, marginTop: 5 },
   subtitle: { color: theme.muted, fontSize: 14, lineHeight: 20, marginTop: 7 },
   womensLink: { minHeight: 44, alignSelf: "flex-start", justifyContent: "center" },
   womensLinkText: { color: theme.accent, fontWeight: "700", textDecorationLine: "underline" },

@@ -4,17 +4,17 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, Platform, StyleSheet, Keyboard, Pressable, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { usePathname, useRouter } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import { ArenaIcon } from "./ArenaIcon";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useHaptics } from "../src/native/haptics";
 import { useEntryTheme } from "../src/theme";
 
 const tabs = [
-  { route: "/dashboard", label: "Home", icon: "home-outline", active: "home" },
-  { route: "/feed", label: "HoopFeed", icon: "basketball-outline", active: "basketball" },
-  { route: "/search", label: "Search", icon: "compass-outline", active: "compass" },
-  { route: "/notifications", label: "Alerts", icon: "notifications-outline", active: "notifications" },
-  { route: "/account", label: "Account", icon: "person-circle-outline", active: "person-circle" },
+  { route: "/dashboard", label: "Home", icon: "home" },
+  { route: "/feed", label: "HoopFeed", icon: "feed" },
+  { route: "/search", label: "Search", icon: "search" },
+  { route: "/notifications", label: "Alerts", icon: "alerts" },
+  { route: "/account", label: "Account", icon: "account" },
 ] as const;
 export const TabBar = memo(function TabBar() {
   const path = usePathname();
@@ -87,7 +87,7 @@ export const TabBar = memo(function TabBar() {
       width: activeWidth * .40, borderRadius: 2,
       backgroundColor: theme.accent,
     }} /> : null}
-    <GestureDetector gesture={slide} touchAction="pan-y"><View accessibilityRole="tablist" style={{ flexDirection: "row", paddingVertical: 4 }}>
+    <GestureDetector gesture={slide} touchAction="pan-y"><View accessibilityRole="tablist" style={{ flexDirection: "row", paddingVertical: 5 }}>
       {tabs.map((tab, i) => {
         const selected = index === i;
         const label = tab.label;
@@ -95,15 +95,14 @@ export const TabBar = memo(function TabBar() {
           accessibilityRole="tab" accessibilityState={{ selected }} accessibilityLabel={label}
           onPress={() => select(tab.route)}
           style={({ pressed }) => ({
-            flex: 1, minWidth: 0, minHeight: 50,
+            flex: 1, minWidth: 0, minHeight: 52,
             paddingVertical: 3, alignItems: "center", justifyContent: "center",
-            gap: 3, opacity: pressed ? .82 : 1,
+            gap: 2, opacity: pressed ? .72 : 1,
           })}>
-            <View style={{width:42,maxWidth:"90%",height:29,borderRadius:8,backgroundColor:selected? "#FF5A1F":"transparent",alignItems:"center",justifyContent:"center"}}><Ionicons name={selected ? tab.active : tab.icon} size={theme.courtside.navigation.iconSize}
-              color={selected ? "#171717" : theme.muted} /></View>
+            <View style={{width:42,maxWidth:"90%",height:29,borderRadius:10,backgroundColor:selected?theme.accentSurface:"transparent",alignItems:"center",justifyContent:"center"}}><ArenaIcon name={tab.icon} size={24} active={selected} color={selected?theme.accent:theme.muted}/></View>
             <Text numberOfLines={1} style={{
-              fontFamily: theme.type.ui.fontFamily, fontSize: 11,
-              letterSpacing: .1, fontWeight: selected ? "700" : "500",
+              fontFamily: theme.type.ui.fontFamily, fontSize: 11, lineHeight: 15,
+              letterSpacing: 0, fontWeight: selected ? "700" : "500",
               color: selected ? theme.accent : theme.muted,
             }}>{label}</Text>
         </Pressable>;

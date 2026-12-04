@@ -174,7 +174,7 @@ const styles = StyleSheet.create({
   pinnedHeader: { flexShrink: 0, width: "100%", maxWidth: 664, alignSelf: "center", paddingHorizontal: 16, paddingTop: 3, paddingBottom: 4 },
   scrollViewport: { flex: 1 },
   scroll: { flexGrow: 1, padding: 16, paddingTop: 8, paddingBottom: 100 },
-  content: { width: "100%", maxWidth: 640, alignSelf: "center", gap: 16 },
+  content: { width: "100%", maxWidth: 640, alignSelf: "center", gap: 20 },
   title: { fontSize: 32, fontWeight: "900", letterSpacing: -0.7, marginBottom: 16 },
   directories: { gap: 8, marginTop: 6 },
   directory: { minHeight: 70, flexDirection: "row", alignItems: "center", gap: 12, borderWidth: 1, padding: 12 },

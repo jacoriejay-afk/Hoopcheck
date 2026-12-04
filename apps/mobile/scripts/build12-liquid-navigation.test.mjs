@@ -44,5 +44,5 @@ test("Home safe-area header preserves glass controls without overlapping scrolli
   assert.match(home, /accessibilityLabel="Open account menu"/);
   assert.match(home, /item.label==="HoopChat"\) router\.push\(\{pathname:"\/notifications",params:\{tab:"chat"\}\}\)/);
   const account = read("../app/account.tsx");
-  assert.match(account, /title="HoopChat · messages and requests"[^\n]*params:\{tab:"chat"\}/);
+  assert.match(account, /title="HoopChat"[^\n]*params:\{tab:"chat"\}/);
 });

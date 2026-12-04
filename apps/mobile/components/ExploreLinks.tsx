@@ -5,6 +5,8 @@ import { useEntryTheme } from "../src/theme";
 import { useNativeAccount } from "../src/native/useNativeAccount";
 import { orderDiscoveryLinks, discoveryPriority } from "../src/native/roleDiscovery";
 import { canBrowsePlayers } from "../src/native/playerProfiles";
+import { ArenaIcon, type ArenaIconName } from "./ArenaIcon";
+const directoryGlyphs: Record<string,ArenaIconName> = {"/teams":"teams","/womens":"groups","/coaches":"account","/leagues":"leagues","/players":"account","/hoopgroups":"groups","/fan-live":"live","/feed":"feed"};
 
 const links = [
   { href: "/teams", title: "Teams", detail: "Research teams before you sign", icon: "basketball-outline", color: "button" },
@@ -27,9 +29,9 @@ export function ExploreLinks({ publicOnly = false, compact = false }: { publicOn
   const eligibleLinks = visibleLinks.filter(item => !grouped || !account || item.href !== "/players" || canBrowsePlayers(role));
   const sections = grouped ? [{title:"Basketball directories",items:eligibleLinks.filter(item=>!["/hoopgroups","/fan-live","/feed"].includes(item.href))},{title:"Community & games",items:eligibleLinks.filter(item=>["/hoopgroups","/fan-live","/feed"].includes(item.href))}] : [{title:"",items:eligibleLinks}];
   const gridStyle = compact ? { flexDirection: "row" as const, flexWrap: "wrap" as const, gap: 8 } : { gap: theme.spacing.sm };
-  return <View style={{gap:12}}>
+  return <View style={{gap:18}}>
     {priority.length ? <Text accessibilityRole="header" style={{ width: "100%", color: theme.muted, fontSize: 12, fontWeight: "700" }}>Suggested for your role</Text> : null}
-    {sections.map(section=><View key={section.title || "all"} style={{gap:8}}>{section.title?<Text accessibilityRole="header" style={{color:theme.foreground,fontFamily:"HoopCheckDisplay",fontSize:19}}>{section.title}</Text>:null}<View style={gridStyle}>
+    {sections.map(section=><View key={section.title || "all"} style={{gap:8}}>{section.title?<Text accessibilityRole="header" style={{color:theme.foreground,fontFamily:theme.type.ui.fontFamily,fontSize:19,fontWeight:"700",letterSpacing:-.4}}>{section.title}</Text>:null}<View style={gridStyle}>
     {section.items.map((item) =>
       <Pressable key={item.href} accessibilityRole="link" accessibilityLabel={item.title}
         testID={`directory-${item.title.toLowerCase()}`} onPress={() => router.push(item.href)}
@@ -41,7 +43,7 @@ export function ExploreLinks({ publicOnly = false, compact = false }: { publicOn
           borderWidth: compact ? 1 : 0, borderBottomWidth: 1, borderColor: theme.border,
           backgroundColor: pressed ? theme.accentSurface : compact ? theme.surface : "transparent",
         })}>
-        <View style={{width:compact?34:42,height:compact?34:42,borderRadius:10,backgroundColor:theme.accentSurface,alignItems:"center",justifyContent:"center"}}><Ionicons name={item.icon} size={compact ? 20 : 23} color={theme.accent} /></View>
+        <View style={{width:compact?34:42,height:compact?34:42,borderRadius:10,backgroundColor:theme.accentSurface,alignItems:"center",justifyContent:"center"}}><ArenaIcon name={directoryGlyphs[item.href]??"search"} size={compact?22:24} color={theme.accent}/></View>
         <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
           <Text numberOfLines={compact ? 2 : undefined} style={{ color: theme.foreground, fontSize: compact ? 14 : undefined,
             fontWeight: compact ? "700" : undefined, ...(!compact ? theme.type.section : {}) }}>{item.title}</Text>
