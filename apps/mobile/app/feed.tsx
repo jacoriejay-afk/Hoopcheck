@@ -189,11 +189,21 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
     try {
       const [page, shared] = await Promise.all([savedOnly ? readSavedFeedPage(supabase, uid, cursor) : exploring ? readExploreFeedPage(supabase,uid,exploreFilter,exploreSearch,exploreTarget,cursor) : readFeedPage(supabase, uid, cursor, reels), !savedOnly && !exploring && !cursor && linkedId ? readSharedFeedPost(supabase, uid, linkedId) : null]);
       const posts = shared && (!reels || shared.video_url) && !page.posts.some(post => post.id === shared.id) ? [shared, ...page.posts] : page.posts;
-      const [checkResult, savedResult] = await Promise.allSettled([readFeedChecks(supabase, posts.map(post => post.id), uid), readFeedSaved(supabase, uid, posts.map(post => post.id))]);
+      if (current !== generation.current || viewer.current.scope !== scope || !viewer.current.canRead) return;
+      // Normal feed/explore posts are independently authorized. Do not wait
+      // for optional engagement metadata to display them. Saved collections
+      // still wait for verified saved state, and block filtering remains intact.
+      if (!savedOnly) {
+        const incoming = new Set(posts.map(post => post.id));
+        setChecks(previous => cursor ? Object.fromEntries(Object.entries(previous).filter(([id]) => !incoming.has(id))) : {});
+        setSaved(previous => cursor ? Object.fromEntries(Object.entries(previous).filter(([id]) => !incoming.has(id))) : {});
+        setRows(previous => ({ scope, posts: cursor && previous.scope === scope ? [...new Map([...previous.posts, ...posts].map(post => [post.id, post])).values()] : posts }));
+      }
+      const [checkResult, savedResult] = await Promise.allSettled([readWithDeadline(() => readFeedChecks(supabase, posts.map(post => post.id), uid)), readWithDeadline(() => readFeedSaved(supabase, uid, posts.map(post => post.id)))]);
       const activity = checkResult.status === "fulfilled" ? checkResult.value : [];
       const activityFailed = checkResult.status === "rejected";
       if (current !== generation.current || viewer.current.scope !== scope || !viewer.current.canRead) return;
-      setRows(previous => ({ scope, posts: cursor && previous.scope === scope ? [...new Map([...previous.posts, ...posts].map(post => [post.id, post])).values()] : posts }));
+      if (savedOnly) setRows(previous => ({ scope, posts: cursor && previous.scope === scope ? [...new Map([...previous.posts, ...posts].map(post => [post.id, post])).values()] : posts }));
       setNext(page.next);
       setSaved(previous => {
         const result: Record<string, boolean | undefined> = cursor ? { ...previous } : {};
