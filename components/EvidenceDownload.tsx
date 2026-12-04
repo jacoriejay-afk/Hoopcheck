@@ -1,7 +1,7 @@
 "use client";
 import { useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
-import { evidenceDownloadName } from "../lib/security/evidence-download";
+import { evidenceDownloadName, sameEvidenceSession } from "../lib/security/evidence-download";
 
 type Bucket = "player-verification-documents" | "profile-claim-proofs";
 export default function EvidenceDownload({ bucket, path }: { bucket: Bucket; path: string }) {
@@ -14,18 +14,27 @@ export default function EvidenceDownload({ bucket, path }: { bucket: Bucket; pat
     setBusy(true);
     setMessage("");
     try {
-      const { data: { user }, error: userError } = await supabase.auth.getUser();
-      if (userError || !user) throw new Error("Sign in again to access evidence.");
+      const initial = await supabase.auth.getSession();
+      const session = initial.data.session;
+      if (initial.error || !session?.access_token) throw new Error("Sign in again to access evidence.");
+      const { data: { user }, error: userError } = await supabase.auth.getUser(session.access_token);
+      if (userError || user?.id !== session.user.id) throw new Error("Sign in again to access evidence.");
+      const before = await supabase.auth.getSession();
+      if (before.error || !sameEvidenceSession(session, before.data.session)) throw new Error("Your session changed.");
       const { data: role, error: roleError } = await supabase.rpc("is_current_user_admin_or_moderator");
-      if (roleError || !role) throw new Error("Staff access is required.");
+      if (roleError || role !== true) throw new Error("Staff access is required.");
       const name = evidenceDownloadName(path);
       const { data, error } = await supabase.storage.from(bucket).createSignedUrl(path, 60, { download: name });
       if (error || !data?.signedUrl) throw new Error("Evidence is unavailable.");
       const url = new URL(data.signedUrl);
       const origin = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL || "").origin;
       if (url.protocol !== "https:" || url.origin !== origin || url.username || url.password || !url.searchParams.has("download")) throw new Error("Unsafe evidence URL.");
-      const { data: { user: current }, error: currentError } = await supabase.auth.getUser();
-      if (currentError || current?.id !== user.id) throw new Error("Your account changed. Sign in again.");
+      const { data: { user: current }, error: currentError } = await supabase.auth.getUser(session.access_token);
+      if (currentError || current?.id !== session.user.id) throw new Error("Your account changed. Sign in again.");
+      const freshRole = await supabase.rpc("is_current_user_admin_or_moderator");
+      if (freshRole.error || freshRole.data !== true) throw new Error("Staff access is required.");
+      const after = await supabase.auth.getSession();
+      if (after.error || !sameEvidenceSession(session, after.data.session)) throw new Error("Your session changed.");
       const link = document.createElement("a");
       link.href = url.href;
       link.download = name;
