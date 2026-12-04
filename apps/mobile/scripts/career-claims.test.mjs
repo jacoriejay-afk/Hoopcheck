@@ -11,7 +11,7 @@ test("career endpoint is confined to HTTPS origin and fixed path",()=>{
 });
 test("private claim requests use bearer and pending-only payload",async()=>{
  let call;
- const request=async(url,opts)=>{call={url,opts};return {ok:true,status:201,redirected:false,url,json:async()=>({id:"claim",status:"pending"})};};
+ const request=async(url,opts)=>{call={url,opts};return {ok:true,status:201,redirected:false,url,json:async()=>({id:"claim",kind:"claim",status:"pending"})};};
  const body={kind:"claim",id:"club",source:"teams",season:"2023-24"};
  assert.equal((await requestCareer("https://hoopcheck.online","fixture","claims",{body},request)).status,"pending");
  assert.equal(call.opts.headers.Authorization,"Bearer fixture");
@@ -60,4 +60,22 @@ test("career claims reject redirected responses, invalid bearers and canceled bo
  const controller=new AbortController();await assert.rejects(requestCareer(origin,"fixture","claims",{signal:controller.signal},async()=>({ok:true,redirected:false,url:endpoint,json:async()=>{controller.abort();return {};}})));
  assert.throws(()=>careerRequestUrl("https://hoopcheck.online:8443","claims"));
  const screen=readFileSync(new URL("../app/account/career-history.tsx",import.meta.url),"utf8");assert.match(screen,/after\.data\.session\.access_token!==session\.access_token/);
+});
+
+test("career transport rejects malformed successful responses before UI rendering or claim acknowledgement",async()=>{
+ const origin="https://hoopcheck.online";
+ const reply=value=>async(url)=>({ok:true,status:200,redirected:false,url,json:async()=>value});
+ for(const body of [{},{claims:null,missingClubs:[],hasMore:false},{claims:[null],missingClubs:[],hasMore:false},{claims:[],missingClubs:[],hasMore:"false"}]){
+  await assert.rejects(requestCareer(origin,"fixture","claims",{},reply(body)),/unexpected response/);
+ }
+ const history={claims:[],missingClubs:[],hasMore:false};
+ assert.deepEqual(await requestCareer(origin,"fixture","claims",{},reply(history)),history);
+ const row={id:"snapshot",team_id:"club",womens_team_id:null,historical_name:"Club",historical_league:"League",historical_division:null,historical_country:"Portugal",club_state:"active"};
+ const search={results:[row],hasMore:false};
+ assert.deepEqual(await requestCareer(origin,"fixture","historical-clubs",{},reply(search)),search);
+ await assert.rejects(requestCareer(origin,"fixture","historical-clubs",{},reply({results:[{...row,womens_team_id:"other"}],hasMore:false})),/unexpected response/);
+ const options={body:{kind:"claim",id:"club",source:"teams",season:"2023-24"}};
+ for(const value of [{},{id:"claim",kind:"claim",status:"verified"},{id:"claim",kind:"missing_club",status:"pending"}]){
+  await assert.rejects(requestCareer(origin,"fixture","claims",options,reply(value)),/unexpected response/);
+ }
 });
