@@ -48,7 +48,8 @@ function CaptureContent({owner,purpose}:{owner:string;purpose:PrivateCapturePurp
    const {data,error}=await readWithDeadline(()=>supabase.auth.getSession());
    if(error||data.session?.user.id!==owner||!current(epoch))throw Error("Session changed");
    const verified=await readWithDeadline(()=>supabase.auth.getUser(data.session!.access_token));
-   if(verified.error||verified.data.user?.id!==owner||!current(epoch))throw Error("Session changed");
+   const after=await readWithDeadline(()=>supabase.auth.getSession());
+   if(verified.error||verified.data.user?.id!==owner||after.error||after.data.session?.user.id!==owner||after.data.session?.access_token!==data.session!.access_token||!current(epoch))throw Error("Session changed");
    discard();discardBranded();setBranded(null);setConsent(false);setUri(null);setOpen(captureEpoch.current.begin());
   }catch{if(current(epoch))setMessage("Unable to verify account access. Try again.");}
   finally{lock.current=false;if(mounted.current)setBusy(false);}
@@ -103,7 +104,7 @@ function CaptureContent({owner,purpose}:{owner:string;purpose:PrivateCapturePurp
     const session=await readWithDeadline(()=>supabase.auth.getSession());
     if(session.error||session.data.session?.user.id!==owner||session.data.session?.access_token!==token||!alive())throw Error("Session changed");
    };
-   const pending=await supabase.from("player_verification_requests").select("id").eq("user_id",owner).eq("status","pending").limit(2).abortSignal(controller.signal);
+   const pending=await supabase.from("player_verification_requests").select("id").eq("user_id",owner).eq("status","pending").limit(2).setHeader("Authorization","Bearer "+token).abortSignal(controller.signal);
    if(pending.error||pending.data?.length!==1||!alive())throw Error("Pending request unavailable");
    const bytes=await new File(local).arrayBuffer();
    if(bytes.byteLength!==video.size||!alive())throw Error("Recording changed");
