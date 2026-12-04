@@ -80,7 +80,7 @@ export default function DashboardScreen() {
     <SafeAreaView edges={["top", "left", "right", "bottom"]} style={[styles.safe, { backgroundColor: theme.background }]}>
       {/* Keep the glass controls in their own safe-area row, outside the scrolling viewport. */}
       <View style={[styles.pinnedHeader, { backgroundColor: theme.background }]}>
-          <GlassSurface navigation style={{borderRadius:28,borderWidth:0}}>
+          <GlassSurface navigation style={{borderRadius:19,borderWidth:0}}>
             {searchOpen ? <Animated.View entering={reduced ? undefined : FadeIn.duration(150)} style={{ minHeight:54, paddingHorizontal:8, flexDirection:"row", alignItems:"center", gap:4 }}>
               <Ionicons name="search-outline" size={21} color={theme.accent} />
               <Input autoFocus accessibilityLabel="Search basketball directory" placeholder="Search basketball…" value={search} maxLength={100} autoCapitalize="none" autoCorrect={false} returnKeyType="search" onChangeText={setSearch} onSubmitEditing={submitSearch}
@@ -174,7 +174,7 @@ const styles = StyleSheet.create({
   pinnedHeader: { flexShrink: 0, width: "100%", maxWidth: 664, alignSelf: "center", paddingHorizontal: 17, paddingTop: 4, paddingBottom: 4 },
   scrollViewport: { flex: 1 },
   scroll: { flexGrow: 1, padding: 16, paddingTop: 8, paddingBottom: 100 },
-  content: { width: "100%", maxWidth: 640, alignSelf: "center", gap: 12 },
+  content: { width: "100%", maxWidth: 640, alignSelf: "center", gap: 16 },
   title: { fontSize: 32, fontWeight: "900", letterSpacing: -0.7, marginBottom: 16 },
   directories: { gap: 8, marginTop: 6 },
   directory: { minHeight: 70, flexDirection: "row", alignItems: "center", gap: 12, borderWidth: 1, padding: 12 },
