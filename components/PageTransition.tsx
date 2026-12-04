@@ -10,11 +10,14 @@ import { useEffect, useRef } from "react";
 export default function PageTransition({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const frame = useRef<HTMLDivElement>(null);
+  const previousPath = useRef(pathname);
   useEffect(() => {
+    if (previousPath.current === pathname) return;
+    previousPath.current = pathname;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const animation = frame.current?.animate(
-      [{ opacity: .86 }, { opacity: 1 }],
-      { duration: 180, easing: "cubic-bezier(.22,1,.36,1)" },
+      [{ opacity: .94 }, { opacity: 1 }],
+      { duration: 120, easing: "cubic-bezier(.22,1,.36,1)" },
     );
     return () => animation?.cancel();
   }, [pathname]);
