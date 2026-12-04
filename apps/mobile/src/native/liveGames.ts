@@ -169,8 +169,9 @@ export async function readGameRoom(client: SupabaseClient, gameId: string, userI
     if (room.error || controls.error || globalBlocksResult.error || !Array.isArray(globalBlocksResult.data) || globalBlocksResult.data.length>500 || globalBlocksResult.data.some(row=>!uuid.test(row.blocked_id)) || typeof room.data !== "boolean") throw new Error("Chat access could not be verified.");
     await gameSessionBearer(client,userId,timer.signal,bearer);
     if (!room.data) return { open: false, controls: [] as ChatControl[], messages: [] as ChatMessage[], names: {} as Record<string, string> };
+    if (!Array.isArray(controls.data) || controls.data.some(row=>!row||!uuid.test(row.target_user_id)||typeof row.is_blocked!=="boolean"||typeof row.is_muted!=="boolean")) throw Error("Chat safety controls could not be verified.");
     const result = await client.from("fan_live_chat_messages").select("id,body,created_at,user_id").eq("game_id", gameId).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(200).setHeader("Authorization",bearer).abortSignal(timer.signal);
-    if (result.error) throw new Error("Chat history could not load.");
+    if (result.error || !Array.isArray(result.data) || result.data.length>200 || result.data.some(row=>!row||!uuid.test(row.id)||!uuid.test(row.user_id)||typeof row.body!=="string"||row.body.length>500||typeof row.created_at!=="string"||!Number.isFinite(Date.parse(row.created_at)))) throw new Error("Chat history could not be verified.");
     const blocked = new Set((controls.data ?? []).filter(row => row.is_blocked || row.is_muted).map(row => row.target_user_id));
     const globalBlocks = new Set(globalBlocksResult.data.map(row=>row.blocked_id));
     const messages = ((result.data ?? []) as ChatMessage[]).filter(row => !blocked.has(row.user_id) && !globalBlocks.has(row.user_id)).reverse();
@@ -179,7 +180,7 @@ export async function readGameRoom(client: SupabaseClient, gameId: string, userI
     // Names are optional; missing profile visibility never expands access to the message body.
     for (let offset = 0; offset < authorIds.length; offset += 50) {
       const profiles = await client.from("profiles").select("id,display_name").in("id", authorIds.slice(offset, offset + 50)).setHeader("Authorization",bearer).abortSignal(timer.signal);
-      if (!profiles.error) for (const profile of profiles.data ?? []) if (typeof profile.display_name === "string") names[profile.id] = profile.display_name;
+      if (!profiles.error && Array.isArray(profiles.data)) for (const profile of profiles.data) if (profile&&authorIds.slice(offset,offset+50).includes(profile.id)&&typeof profile.display_name === "string") names[profile.id] = profile.display_name;
     }
     await gameSessionBearer(client,userId,timer.signal,bearer);
     return { open: true, controls: (controls.data ?? []) as ChatControl[], messages, names };

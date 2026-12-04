@@ -158,3 +158,11 @@ test("different owner and invalid bearer cannot read or write a game chat",async
  await assert.rejects(reportGameMessage(db,id(1),id(30),{id:id(7),user_id:id(20),body:"Fixture",created_at:now.toISOString()},"spam",""),/session changed/);
  assert.equal(requests,0);
 });
+
+test("game room rejects malformed safety controls or history rather than displaying unverified messages",async()=>{
+ const visible={id:id(5),body:"Fixture",user_id:id(20),created_at:now.toISOString()};
+ for(const [badControls,badMessages] of [[[{target_user_id:id(20),is_muted:null,is_blocked:false}],[visible]],[[],[{...visible,user_id:"invalid"}]],[[],[{...visible,created_at:"invalid"}]]]){
+  const db=client(async input=>{const path=new URL(String(input)).pathname;return Response.json(path.endsWith("/fan_live_chat_room_open")?true:path.endsWith("/fan_live_chat_user_controls")?badControls:path.endsWith("/fan_live_chat_messages")?badMessages:[]);});
+  await assert.rejects(readGameRoom(withSession(db),id(1),id(30)),/could not be verified/);
+ }
+});
