@@ -24,3 +24,14 @@ test('invalid API origin never receives a session token',async()=>{
  for(const origin of ['http://sandbox.example','https://user:pass@sandbox.example','https://sandbox.example/path','https://sandbox.example?x=1'])await assert.rejects(requestNativeAccount(origin,'fixture-token',undefined,fetcher));
  await assert.rejects(requestNativeAccount('https://sandbox.example','',undefined,fetcher));assert.equal(calls,0);
 });
+
+test('bootstrap rejects redirected responses, mismatched URL, malformed tokens and cancelled reads',async()=>{
+ const origin='https://sandbox.example';
+ for(const [url,redirected] of [['https://elsewhere.example/api/mobile/bootstrap',false],[origin+'/api/mobile/bootstrap',true]]){
+   const response=Response.json(input);Object.defineProperties(response,{url:{value:url},redirected:{value:redirected}});
+   await assert.rejects(requestNativeAccount(origin,'fixture-token',undefined,async()=>response),/could not be verified/);
+ }
+ for(const token of ['x'.repeat(8193),'bad token','bad\nheader']) await assert.rejects(requestNativeAccount(origin,token,undefined,async()=>{assert.fail('Invalid token must not be transmitted');}));
+ const controller=new AbortController();
+ await assert.rejects(requestNativeAccount(origin,'fixture-token',controller.signal,async()=>{controller.abort();return Response.json(input);}),/could not be verified/);
+});

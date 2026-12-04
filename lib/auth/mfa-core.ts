@@ -36,6 +36,8 @@ export async function readMfaState(client: MfaClient, owner: string): Promise<Mf
   const token = session.data.session.access_token;
   const verified = await boundedRead(() => client.auth.getUser(token));
   if (verified.error || verified.data.user?.id !== owner) throw new Error("Your session could not be verified. Sign in again.");
+  const current = await boundedRead(() => client.auth.getSession());
+  if (current.error || current.data.session?.user.id !== owner || current.data.session?.access_token !== token) throw new Error("Your account changed. Sign in again.");
   return assuranceForVerifiedUser(token, verified.data.user);
 }
 function ownedMfa<K extends keyof MfaActions>(client: MfaClient, owner: string, name: K, args: MfaActions[K]["args"]): Promise<MfaActions[K]["response"]> {

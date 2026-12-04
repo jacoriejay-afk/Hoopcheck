@@ -47,3 +47,11 @@ test('a verified backup can remove a lost primary without disabling protection',
 test('removing the last supported TOTP cannot strand an unsupported remaining factor',async()=>{
  const f=fixture([verified(factor),{...verified(backup),factor_type:'phone'}]);f.setLevel('aal2');await assert.rejects(removeTotp(f.client,owner,factor,factor,'123456',true),/supported backup/);assert.equal(f.calls.some(call=>call.startsWith('remove:')),false);
 });
+
+test('MFA verification rejects same-owner token replacement and cross-owner switch during Auth lookup',async()=>{
+ for(const replacement of [jwt(owner,'aal2'),jwt(other)]){
+   const initial=jwt(owner,'aal1');let token=initial;
+   const client={auth:{getSession:async()=>({data:{session:{user:{id:owner},access_token:token}}}),getUser:async value=>{assert.equal(value,initial);token=replacement;return {data:{user:{id:owner,factors:[verified(factor)]}}};}}};
+   await assert.rejects(readMfaState(client,owner),/account changed/);
+ }
+});
