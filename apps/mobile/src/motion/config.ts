@@ -12,6 +12,7 @@ export const motion = {
   splashDeadline: 1500,
   skeletonDelay: 300,
   shimmer: 1100,
+  loadingOrbit: 1200,
   shimmerWidth: 64,
   stagger: 16,
   maxStagger: 5,
