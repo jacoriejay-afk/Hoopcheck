@@ -29,7 +29,7 @@ export function TravelDiscovery({countryCode}:{countryCode:string}){
   const current=begin();setKind(next);setLabels(null);setLabel("");setRows([]);setOffset(0);setMore(false);setPartial(false);
   const {women,league}=travelDirectorySelection(next);
   try{
-   const result=await readWithDeadline(()=>league?readLeagueCountries(supabase,current.controller.signal,women):readTeamFacets(supabase,women,current.controller.signal),15000);
+   const result=await readWithDeadline(async()=>league?await readLeagueCountries(supabase,current.controller.signal,women):await readTeamFacets(supabase,women,current.controller.signal),15000);
    if(request.current!==current)return;
    if(current.controller.signal.aborted)throw Error("Timed out");
    const names=result.countries.map(value=>typeof value==="string"?value:value.country);
