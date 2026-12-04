@@ -698,7 +698,6 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
       </Text>
       <View accessibilityLabel="Community directory" style={{gap:12}}>
         {filtered.filter(space=>parseGroupInvite(space.slug)).map(space=><Pressable key={space.id} accessibilityRole="button"
-          accessibilityState={{selected:selected?.id===space.id}}
           accessibilityLabel={`Open ${space.name} group`}
           onPress={()=>router.push({pathname:"/hoopgroups/[slug]",params:{slug:space.slug}})}
           style={{minHeight:108,borderWidth:1,borderColor:theme.border,borderRadius:18,overflow:"hidden",backgroundColor:theme.surface,padding:14,gap:6,justifyContent:"center"}}>
