@@ -171,7 +171,7 @@ export default function HoopGroupsPage() {
   useEffect(() => {
     const generation = loadGeneration.current + 1;
     void load().catch(() => {
-      if (generation === loadGeneration.current) { setReady(true); setBackendReady(false); }
+      if (generation === loadGeneration.current) { setFeedback("Community access could not be verified. Retry to reconnect."); setReady(true); setBackendReady(false); }
     });
     return () => { loadGeneration.current += 1; };
   }, [load]);
@@ -398,8 +398,9 @@ export default function HoopGroupsPage() {
     else {current.stack=[null];current.query=discoverQuery.trim().slice(0,80);current.mode=mode;setDiscoverFilter(mode);}
     current.slug=null;
     const url=new URL(window.location.href);url.searchParams.delete("group");url.searchParams.delete("channel");window.history.replaceState(null,"",url.pathname+url.search+url.hash);
-    setDirectoryNext(null);void load();
+    setDirectoryNext(null);retryCatalog();
   }
+  function retryCatalog(){const generation=loadGeneration.current+1;void load().catch(()=>{if(generation===loadGeneration.current){setFeedback("Community access could not be verified. Retry to reconnect.");setBackendReady(false);setReady(true);}});}
   async function block(post: Post) {
     if (!userId || post.author_id === userId || !window.confirm("Hide this member's messages from your HoopGroups?")) return;
     const generation = loadGeneration.current;
@@ -410,11 +411,12 @@ export default function HoopGroupsPage() {
   }
 
   return <main className="page-shell hc-hoopgroups-page"><div className="page-container">
-    <header className="hc-hoopgroups-header hc-remodel-groups-banner"><div><p className="eyebrow">HOOPCHECK · COMMUNITY</p><h1 className="hc-owner-community-title"><span className="hc-owner-community-icon" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M16 3 28 10v12L16 29 4 22V10Z"/><circle cx="16" cy="11" r="3"/><circle cx="10" cy="20" r="3"/><circle cx="22" cy="20" r="3"/><path d="m14 13-3 4m7-4 3 4m-8 3h6"/></svg></span>HoopGroups</h1><p className="muted">Discover basketball communities and connect with the game.</p></div><Link className="btn" href="/messages">Private HoopChat</Link></header>
+    {!isGroupPage&&!selected&&<header className="hc-hoopgroups-header hc-remodel-groups-banner"><div><p className="eyebrow">HOOPCHECK · COMMUNITY</p><h1 className="hc-owner-community-title"><span className="hc-owner-community-icon" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M16 3 28 10v12L16 29 4 22V10Z"/><circle cx="16" cy="11" r="3"/><circle cx="10" cy="20" r="3"/><circle cx="22" cy="20" r="3"/><path d="m14 13-3 4m7-4 3 4m-8 3h6"/></svg></span>HoopGroups</h1><p className="muted">Discover basketball communities and connect with the game.</p></div><Link className="btn" href="/messages">Private HoopChat</Link></header>}
     {!ready && <p role="status">Loading communities…</p>}
-    {ready && enabled && !userId && <section className="dashboard-card"><h2>Join the conversation</h2><p>Sign in to browse community channels.</p><Link href={"/login?returnTo="+encodeURIComponent(returnTo)} className="btn">Sign in</Link></section>}
-    {ready && (!enabled || (userId && !backendReady)) ? <section className="dashboard-card hc-hoopgroups-coming-soon" role="status"><p className="eyebrow">COMMUNITY STATUS</p><h2>HoopGroups are not open yet</h2><p className="muted">The independent community database and moderation system have not been activated on HoopCheck. You can explore the planned group categories below, but joining, creating and posting are not available yet.</p>
+    {ready && enabled && !userId && !feedback && <section className="dashboard-card"><h2>Join the conversation</h2><p>Sign in to browse community channels.</p><Link href={"/login?returnTo="+encodeURIComponent(returnTo)} className="btn">Sign in</Link></section>}
+    {ready && !enabled ? <section className="dashboard-card hc-hoopgroups-coming-soon" role="status"><p className="eyebrow">COMMUNITY STATUS</p><h2>HoopGroups are not open yet</h2><p className="muted">The independent community database and moderation system have not been activated on HoopCheck. You can explore the planned group categories below, but joining, creating and posting are not available yet.</p>
       <div className="hc-hoopgroups-preview">{planned.map(space=><article key={space.slug}><strong>{space.name}</strong><p>{space.description}</p><small>Coming soon · group discussion and moderated posts</small></article>)}</div></section> : null}
+    {ready&&enabled&&!backendReady&&(userId||feedback)&&<section className="dashboard-card" role="status"><h2>Could not connect to HoopGroups</h2><p>{feedback||"Community access could not be verified."}</p><button type="button" className="btn" onClick={retryCatalog}>Retry communities</button><Link href="/hoopgroups">All HoopGroups</Link></section>}
     {ready && userId && backendReady && <>
       {showDirectory&&<><section className="hc-hoopgroups-discovery hc-remodel-group-discovery" aria-label="Community discovery">
         <div><strong>Discover your people</strong><span>Find basketball communities and create your own group.</span></div>
@@ -437,7 +439,7 @@ export default function HoopGroupsPage() {
         onUpdated={updated=>setSpaces(items=>items.map(item=>item.id===updated.id?updated:item))}
         onChannelCreated={created=>{setChannels(items=>[...items,created]);setChannelId(created.id);}}
         onChannelUpdated={(id,name)=>setChannels(items=>items.map(item=>item.id===id?{...item,name}:item))}/> }
-      {privateAccessEnabled&&(selected||invitationHint)&&<HoopGroupsAccessPanel key={userId+":"+(selected?.id||"")} uid={userId} space={selected?.id||null} channel={channel?.id||null} invitationHint={invitationHint} alertsEnabled={groupAlertsEnabled} onChanged={()=>{void load();}}/>}
+      {privateAccessEnabled&&(showDirectory||selected||invitationHint)&&<HoopGroupsAccessPanel key={userId+":"+(selected?.id||"")} uid={userId} space={selected?.id||null} channel={channel?.id||null} invitationHint={invitationHint} alertsEnabled={groupAlertsEnabled} onChanged={retryCatalog}/>}
       <HoopGroupsOwnerModeration userId={userId} spaceId={selected?.id||""} isOwner={Boolean(selected?.owner_id===userId)}/>
       {showDirectory&&!visibleSpaces.length&&<p role="status" className="hc-hoopgroups-empty">{discoverFilter==="recommended" ? "No role-matched groups found in this directory. Try Discover groups to explore other communities." : "No groups match. Try another search or create a group."}</p>}
       {showDirectory&&visibleSpaces.length>0&&<section className="hc-group-directory-grid" aria-label="HoopGroups directory">{visibleSpaces.filter(space=>validGroupSlug(space.slug)).map(space=><Link key={space.id} href={groupPath(space.slug)} className="hc-group-directory-card" style={{"--hc-group-accent":GROUP_COLORS[space.accent_color]||GROUP_COLORS.orange} as CSSProperties}><div className="hc-group-directory-cover"><span aria-hidden="true">{GROUP_ICONS[space.icon_key]||"🏀"}</span><small>{space.category}</small></div><div className="hc-group-directory-copy"><strong>{space.name}</strong><p>{space.description}</p><small>{space.owner_id===userId?"Your group":memberships.includes(space.id)?"Joined":"Discover"}</small><span className="hc-group-open">Open group →</span></div></Link>)}</section>}

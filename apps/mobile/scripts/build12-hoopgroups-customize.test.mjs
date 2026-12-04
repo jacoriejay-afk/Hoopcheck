@@ -86,3 +86,10 @@ test("native group pages use a distinct route and fail closed instead of opening
  assert.match(groups,/Group unavailable/);
  assert.match(groups,/const member=Boolean\(selected&&joined\.includes\(selected\.id\)\)/);
 });
+
+test("page boundaries remount scoped group state and preserve private invitation discovery",()=>{
+ const groups=read("../components/HoopGroupsChannels.tsx");
+ assert.ok(groups.includes('key={JSON.stringify([userId,privateAccessEnabled&&(offline||!verifiedId),inviteSlug,discussionHint,invitationHint])}'));
+ assert.match(groups,/privateAccessEnabled&&!offline&&userId&&\(showDirectory\|\|selected\|\|invitationHint\)\?<GroupAccessPanel/);
+ assert.match(groups,/Retry communities/);
+});

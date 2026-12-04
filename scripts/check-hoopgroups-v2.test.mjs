@@ -130,3 +130,12 @@ test("Group catalog uses one verified bearer and checks it before publishing res
  assert.ok(load.includes('if(await withHoopChatDeadline(signal=>verifiedHeader(user.id,signal))!==header||generation!==loadGeneration.current)throw Error("Account changed.");'));
  assert.ok(load.indexOf("setBackendReady(true)")>load.lastIndexOf('throw Error("Account changed.")'));
 });
+
+test("group directory preserves private creation and invitation inbox and distinguishes outages from disabled rollout",()=>{
+ const page=read("app/hoopgroups/page.tsx");
+ assert.match(page,/privateAccessEnabled&&\(showDirectory\|\|selected\|\|invitationHint\)&&<HoopGroupsAccessPanel/);
+ assert.match(page,/ready && !enabled \?/);
+ assert.match(page,/Could not connect to HoopGroups/);
+ assert.match(page,/onClick=\{retryCatalog\}>Retry communities/);
+ assert.match(page,/onChanged=\{retryCatalog\}/);
+});

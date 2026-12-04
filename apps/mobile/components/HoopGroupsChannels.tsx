@@ -80,7 +80,7 @@ export default function HoopGroupsChannels({inviteSlug = null,invitationHint=nul
   // live caller and the existing membership/RLS boundary.
   const userId = verifiedId || cached?.id || "";
   // Never carry a previous account's local membership, drafts or requests across identities.
-  return <ScopedHoopGroups key={JSON.stringify([userId,privateAccessEnabled&&(offline||!verifiedId)])} userId={userId} offline={offline||!verifiedId} role={verifiedRole||cached?.role||""} inviteSlug={inviteSlug} invitationHint={invitationHint} discussionHint={discussionHint} jumpToPost={jumpToPost} />;
+  return <ScopedHoopGroups key={JSON.stringify([userId,privateAccessEnabled&&(offline||!verifiedId),inviteSlug,discussionHint,invitationHint])} userId={userId} offline={offline||!verifiedId} role={verifiedRole||cached?.role||""} inviteSlug={inviteSlug} invitationHint={invitationHint} discussionHint={discussionHint} jumpToPost={jumpToPost} />;
 }
 function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discussionHint,jumpToPost}:{userId:string;offline:boolean;role:string;inviteSlug:string|null;invitationHint:string|null;discussionHint:string|null;jumpToPost:(post:View)=>void}) {
   const theme=useEntryTheme(),router=useRouter();
@@ -637,10 +637,10 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
 
   return <View style={{gap:9}}>
     {loading && !spaces.length ? <Skeleton compact rows={3} label="Finding HoopGroups" /> : null}
-    {privateAccessEnabled&&!offline&&userId&&(selected||invitationHint)?<GroupAccessPanel key={userId+":"+(selected?.id||"")} uid={userId} space={selected?.id||null} channel={channel?.id||null} invitationHint={invitationHint} alertsEnabled={groupAlertsEnabled} onChanged={()=>setRevision(v=>v+1)}/>:null}
-    {(!showDirectory&&!selected&&!loading&&!offline)?<GlassCard><Text accessibilityRole="header" style={{color:theme.foreground,fontSize:20,fontWeight:"800"}}>Group unavailable</Text><Text style={{color:theme.muted}}>This community may not exist or may require an invitation.</Text><Button secondary onPress={()=>router.replace("/hoopgroups")}>Browse HoopGroups</Button></GlassCard>:null}
+    {privateAccessEnabled&&!offline&&userId&&(showDirectory||selected||invitationHint)?<GroupAccessPanel key={userId+":"+(selected?.id||"")} uid={userId} space={selected?.id||null} channel={channel?.id||null} invitationHint={invitationHint} alertsEnabled={groupAlertsEnabled} onChanged={()=>setRevision(v=>v+1)}/>:null}
+    {(!showDirectory&&!selected&&!loading&&!offline&&!error)?<GlassCard><Text accessibilityRole="header" style={{color:theme.foreground,fontSize:20,fontWeight:"800"}}>Group unavailable</Text><Text style={{color:theme.muted}}>This community may not exist or may require an invitation.</Text><Button secondary onPress={()=>router.replace("/hoopgroups")}>Browse HoopGroups</Button></GlassCard>:null}
     {inviteUnavailable?<Text accessibilityRole="alert" style={{color:theme.muted}}>This invited community is unavailable or you do not have access.</Text>:null}
-    {error?<Text accessibilityRole="alert" style={{color:theme.accent}}>{error}</Text>:null}
+    {error?<View style={{gap:6}}><Text accessibilityRole="alert" style={{color:theme.accent}}>{error}</Text>{!offline&&userId?<Button secondary disabled={busy||loading} onPress={()=>{setHandledInvite(null);setRevision(v=>v+1);}}>Retry communities</Button>:null}</View>:null}
     {offline?<Text accessibilityRole="alert" style={{color:theme.muted}}>Reconnect to see your groups.</Text>:null}
     {!userId&&!loading?<Text style={{color:theme.muted}}>Sign in to discover HoopGroups.</Text>:null}
     {showDirectory&&Boolean(userId)&&!offline?<>
@@ -838,7 +838,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
         <Button disabled={busy||!draft.trim()||(outbox?outboxReady!==channel.id||Boolean(saved):offline)} onPress={()=>void send()}>{busy?"Saving…":offline?"Queue for approval":"Post for approval"}</Button>
       </GlassCard>:null}
     </>}
-    {showDirectory&&!loading&&!filtered.length&&!error?<Text style={{color:theme.muted}}>
+    {showDirectory&&!loading&&!filtered.length&&!error&&!offline?<Text style={{color:theme.muted}}>
       {filter==="recommended"?"No role-matched groups found here. Try Discover to explore other communities.":filter==="joined"?"You haven’t joined any groups yet.":filter==="mine"?"You haven’t created a group yet.":"No communities match this search."}
     </Text>:null}
   </View>;
