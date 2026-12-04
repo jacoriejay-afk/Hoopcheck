@@ -15,9 +15,9 @@ export function parseArenaCheckIn(value:unknown,venue:ArenaVenue){
  return row.status;
 }
 async function send(body:Record<string,unknown>,token:string,signal:AbortSignal,request:typeof fetch){
- if(!token||/\s/.test(token)||signal.aborted)throw Error("Check-in unavailable");
+ if(!token||token.length>8192||/\s/.test(token)||signal.aborted)throw Error("Check-in unavailable");
  const result=await request(arenaCheckInEndpoint,{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(body),signal,redirect:"error",cache:"no-store"});
- if(!result.ok||signal.aborted)throw Error("Check-in unavailable");
+ if(!result.ok||result.redirected||result.url!==arenaCheckInEndpoint||signal.aborted)throw Error("Check-in unavailable");
  const value:unknown=await result.json();
  if(signal.aborted)throw Error("Check-in unavailable");
  return value;
