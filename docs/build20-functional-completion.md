@@ -88,3 +88,7 @@ See [the eight-workstream implementation readiness and handoff](build20-implemen
 ## Trust Score notification recipient completeness
 
 - Both held Trust Score notification producers now share bounded stable-key pagination for opted-in unmuted followers and batched global notification preferences. Short database pages no longer silently truncate recipients; invalid, repeated, foreign or over-limit results fail closed. Existing daily snapshot winner, target restrictions, score calculation and activation guard preserved. Tests exercise short pages, multiple batches, disabled preferences and invalid responses. No hosted changes. Transactional snapshot-to-delivery retry/deduplication, roster/pay-warning producer implementation and actual delivery remain open; a failure after a snapshot insert can still lose that day's notification.
+
+## Directory integrity audit repair
+
+- Quality derivation now reports membership edges referencing entities absent from the supplied snapshot, duplicate membership tuples, invalid basketball classifications and membership edges with invalid sides. Invalid classifications cannot contribute to current roster coverage or current season links. Strict offline audit blocks on these anomalies; an absent active-snapshot reference is not proof of an orphaned database row. Synthetic regression added to existing CI. No changes to live records or claims of global data cleanup. Actual complete snapshot and reviewed corrections remain required.

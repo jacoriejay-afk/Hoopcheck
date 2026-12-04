@@ -403,6 +403,9 @@ jobs:
       - name: Reject ambiguous directory identity writes
         run: node scripts/test-directory-ambiguous-write.mjs
 
+      - name: Verify directory membership integrity and coverage
+        run: node --test scripts/test-directory-membership-integrity.mjs
+
       - name: Lint
         run: npm run lint
 

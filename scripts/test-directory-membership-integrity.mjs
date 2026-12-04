@@ -1,0 +1,35 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import ts from "typescript";
+const source=readFileSync(new URL("../lib/owner/directory-quality.ts",import.meta.url),"utf8");
+const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+const {deriveDirectoryQuality}=await import("data:text/javascript;base64,"+Buffer.from(code).toString("base64"));
+const common={country:"Example",logo_url:"/example.png"};
+const league=(id,side)=>({...common,id,name:id,basketball_type:side,season:"2026-27"});
+const team=(id,side,league_id=null)=>({...common,id,name:id,basketball_type:side,league_id});
+const edge=(team_id,league_id,season="2026-27")=>({team_id,league_id,season});
+test("missing, duplicate, invalid and opposite-side membership rows cannot inflate coverage",()=>{
+ const leagues=[league("men","mens"),league("women","womens"),league("unknown","other")];
+ const teams=[team("a","mens"),team("b","womens"),team("c","other","unknown"),team("d",null)];
+ const q=deriveDirectoryQuality(leagues,teams,[edge("a","men"),edge("a","men"),edge("missing","men"),edge("a","missing"),edge("b","men"),edge("c","unknown"),edge("d","men"),edge("b","women","2025-26")]);
+ assert.equal(q.unavailableMemberships,2);
+ assert.equal(q.duplicateMembershipRows,1);
+ assert.equal(q.invalidSideMemberships,2);
+ assert.equal(q.wrongSideMemberships,1);
+ assert.equal(q.invalidTeamSides,2);
+ assert.equal(q.invalidLeagueSides,1);
+ assert.equal(q.coverage.find(x=>x.id==="men").actual,1);
+ assert.equal(q.coverage.find(x=>x.id==="women").actual,0);
+ assert.equal(q.coverage.find(x=>x.id==="unknown").actual,0);
+ assert.equal(q.unlinkedWithCurrentMembership,1);
+});
+test("different seasons are not duplicates and a clean current membership counts once",()=>{
+ const q=deriveDirectoryQuality([league("men","mens")],[team("a","mens","men")],[edge("a","men"),edge("a","men","2025-26")]);
+ for(const key of ["unavailableMemberships","duplicateMembershipRows","invalidSideMemberships","wrongSideMemberships","invalidTeamSides","invalidLeagueSides"])assert.equal(q[key],0);
+ assert.equal(q.coverage[0].actual,1);
+});
+test("strict offline audit includes each new integrity signal",()=>{
+ const audit=readFileSync(new URL("./audit-directory-quality.mjs",import.meta.url),"utf8");
+ for(const key of ["unavailableMemberships","duplicateMembershipRows","invalidSideMemberships","invalidTeamSides","invalidLeagueSides"])assert.ok(audit.includes("quality."+key+"||"));
+});
