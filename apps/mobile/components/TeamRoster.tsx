@@ -13,7 +13,7 @@ import { Skeleton } from "./Motion";
 export function TeamRoster({ teamId }: { teamId: string }) {
   const t = useEntryTheme(); const router = useRouter(); const active = useActiveScreen(); const { account, loading, retry } = useNativeAccount();
   const uid = account?.user.id; const role = account?.user.accountType; const allowed = canBrowsePlayers(role);
-  const supported = courtsideFeatures.teamRosterHistory && courtsideFeatures.rosterOpportunities;
+  const supported = courtsideFeatures.teamRosterHistory;
   const [revision, setRevision] = useState(0); const scope = JSON.stringify([teamId,uid,role,revision]);
   const [snapshot, setSnapshot] = useState<{ scope: string; data: Awaited<ReturnType<typeof readTeamRoster>> | null; error: string } | null>(null);
   useEffect(() => {
@@ -21,7 +21,7 @@ export function TeamRoster({ teamId }: { teamId: string }) {
     async function load() {
       if (!supported || !active || !allowed || !uid || !role) return;
       try {
-        const data = await readTeamRoster(supabase, teamId, { id: uid, accountType: role }, new Date(), controller.signal);
+        const data = await readTeamRoster(supabase, teamId, { id: uid, accountType: role }, new Date(), controller.signal, courtsideFeatures.rosterOpportunities);
         if (live && !controller.signal.aborted) setSnapshot({ scope, data, error: "" });
       } catch (error) { if (live) setSnapshot({ scope, data: null, error: error instanceof Error ? error.message : "Roster research could not load." }); }
     }
@@ -34,11 +34,11 @@ export function TeamRoster({ teamId }: { teamId: string }) {
     {!account ? <><Text style={{ color: t.muted }}>Verify your account to view player research.</Text><Button secondary onPress={retry}>Verify roster access</Button></> : !current ? <Skeleton review /> : current.error ? <><Text accessibilityRole="alert" style={{ color: t.muted }}>{current.error}</Text><Button secondary onPress={() => setRevision(value => value + 1)}>Retry roster research</Button></> : current.data ? <>
       <Text style={{ color: t.muted, ...t.type.caption }}>Players below shared career history linked to this club. This is not a verified current roster.</Text>
       {current.data.players.length ? current.data.players.map(player => <PressableCard key={player.id} accessibilityRole="link" onPress={() => router.push({ pathname: "/players/[id]", params: { id: player.id } })}><Text style={{ color: t.foreground, ...t.type.section }}>{player.name}</Text><Text style={{ color: t.muted }}>{[player.position, ...player.seasons].filter(Boolean).join(" · ")}</Text>{player.verified ? <Text style={{ color: t.success }}>Verified professional player</Text> : null}</PressableCard>) : <Text style={{ color: t.muted }}>No visible players with shared team history.</Text>}
-      <SectionHeader>Listed roster opportunities</SectionHeader>
+      {current.data.opportunitiesAvailable ? <><SectionHeader>Listed roster opportunities</SectionHeader>
       <Text style={{ color: t.muted, ...t.type.caption }}>Club-listed openings are not independently verified job offers.</Text>
-      {current.data.spots.length ? current.data.spots.map(spot => <View key={spot.id} style={{ padding: t.spacing.lg, gap: t.spacing.sm, backgroundColor: t.surface, borderRadius: t.radius.card }}><Text style={{ color: t.accent, ...t.type.caption }}>OPEN{spot.season ? ` · ${spot.season}` : ""}</Text><Text style={{ color: t.foreground, ...t.type.section }}>{spot.title}</Text>{spot.description ? <Text style={{ color: t.foreground, ...t.type.body }}>{spot.description}</Text> : null}{spot.expires_at ? <Text style={{ color: t.muted, ...t.type.caption }}>Closes {new Date(spot.expires_at).toLocaleDateString()}</Text> : null}</View>) : <Text style={{ color: t.muted }}>No open roster opportunities listed.</Text>}
+      {current.data.spots.length ? current.data.spots.map(spot => <View key={spot.id} style={{ padding: t.spacing.lg, gap: t.spacing.sm, backgroundColor: t.surface, borderRadius: t.radius.card }}><Text style={{ color: t.accent, ...t.type.caption }}>OPEN{spot.season ? ` · ${spot.season}` : ""}</Text><Text style={{ color: t.foreground, ...t.type.section }}>{spot.title}</Text>{spot.description ? <Text style={{ color: t.foreground, ...t.type.body }}>{spot.description}</Text> : null}{spot.expires_at ? <Text style={{ color: t.muted, ...t.type.caption }}>Closes {new Date(spot.expires_at).toLocaleDateString()}</Text> : null}</View>) : <Text style={{ color: t.muted }}>No open roster opportunities listed.</Text>}</> : <Text style={{ color: t.muted }}>Roster opportunities are not available in this release.</Text>}
       {current.data.partial ? <Text accessibilityRole="alert" style={{ color: t.muted }}>Some player profiles could not be verified.</Text> : null}
-      {current.data.limited ? <Text style={{ color: t.muted, ...t.type.caption }}>This preview is limited to 24 career records, 12 players and 20 opportunities.</Text> : null}
+      {current.data.limited ? <Text style={{ color: t.muted, ...t.type.caption }}>This preview is limited to 24 career records and 12 players{current.data.opportunitiesAvailable ? ", plus 20 opportunities" : ""}.</Text> : null}
       <Button secondary onPress={() => setRevision(value => value + 1)}>Refresh roster research</Button>
     </> : null}
   </View>;
