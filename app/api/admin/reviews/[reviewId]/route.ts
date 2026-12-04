@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { calculateTrustScoreForModel, selectTrustScoreModel, trustScoreHistoryEnabled } from "../../../../../lib/trust-score";
 import { recordMonthlyTrustScoreSnapshot } from "../../../../../lib/server/trust-score-monthly-snapshot";
 import { recordLegacyTrustScoreSnapshot } from "../../../../../lib/server/trust-score-legacy-snapshot";
-import { resolveTrustReviewVerification } from "../../../../../lib/server/review-trust-verification";
+import { resolveTrustReviewVerification, readCompleteTrustReviews } from "../../../../../lib/server/review-trust-verification";
 import { authorizeModeratorRequest } from "../../../../../lib/server/review-moderation";
 
 const reviewStatuses = [
@@ -25,11 +25,12 @@ async function notifyTrustScoreMovement(teamId: string) {
   const db = createClient(url, serviceRoleKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
-  const { data: reviews, error: reviewError } = await db.from("reviews")
-    .select("id,overall_rating,created_at,author_id")
-    .eq("team_id", teamId).eq("status", "approved");
-  if (reviewError) throw reviewError;
-  const rows = reviews || [];
+  const rows = await readCompleteTrustReviews((after,limit)=>{
+    let query=db.from("reviews").select("id,overall_rating,created_at,author_id")
+      .eq("team_id",teamId).eq("status","approved").order("id",{ascending:true}).limit(limit);
+    if(after!==null)query=query.gt("id",after);
+    return query;
+  });
   const verified = await resolveTrustReviewVerification(db, "men", rows);
 
   const ratings = rows.map(row => Number(row.overall_rating)).filter(value => Number.isFinite(value) && value >= 1 && value <= 5);
