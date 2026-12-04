@@ -148,7 +148,7 @@ export default function AccountScreen() {
   return <SafeAreaView edges={["top","left","right","bottom"]} style={{flex:1,backgroundColor:theme.background}}>
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingHorizontal:theme.spacing.lg,paddingTop:theme.spacing.sm,paddingBottom:theme.spacing.xl,gap:theme.spacing.sm,maxWidth:680,width:"100%",alignSelf:"center"}}>
       <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginBottom:1}}>
-        <Text accessibilityRole="header" style={{color:theme.foreground,flex:1,fontSize:30,fontFamily:"HoopCheckDisplay"}}>Your account</Text>
+        <Text accessibilityRole="header" style={{color:theme.foreground,flex:1,fontSize:27,fontWeight:"800",letterSpacing:-.7}}>Your account</Text>
         <View style={{flexDirection:"row",alignItems:"center",gap:4}}>
           <Pressable accessibilityRole="button" accessibilityLabel="Refresh account" onPress={()=>{retry();setAppearanceRevision(value=>value+1);}}
             style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}>
@@ -162,8 +162,9 @@ export default function AccountScreen() {
         </View>
       </View>
       {loading&&!account?<Skeleton profile compact rows={1} label="Checking your HoopCheck account" />:account?<>
-        <View style={{padding:16,gap:12,backgroundColor:theme.surface,borderLeftWidth:4,borderLeftColor:theme.button,borderRadius:theme.radius.hero}}>
+        <View style={{padding:16,gap:12,backgroundColor:theme.surface,borderTopWidth:4,borderTopColor:theme.button,borderRadius:4,borderBottomWidth:1,borderBottomColor:theme.border}}>
           <View style={{gap:13}}>
+            <Text style={{color:theme.accent,fontSize:10,fontWeight:"800",letterSpacing:1.8}}>YOUR HOOPCHECK IDENTITY</Text>
             {/* Keep primary actions ahead of asynchronously arriving cover, identity, badge and counts. */}
             <View style={{flexDirection:"row",gap:9}}>
               <Pressable accessibilityRole="button" accessibilityLabel="Edit profile" onPress={()=>router.push("/account/edit")}
@@ -184,7 +185,7 @@ export default function AccountScreen() {
             <View style={{flexDirection:"row",alignItems:"center",gap:13}}>
               <ProfileAvatar size={84} name={account.user.displayName || "HoopCheck member"} url={ownIdentity?.avatarUrl ?? null}/>
               <View style={{flex:1,minWidth:0,gap:5}}>
-                <Text numberOfLines={2} style={{color:theme.foreground,fontSize:27,fontFamily:"HoopCheckDisplay"}}>{account.user.displayName || "HoopCheck member"}</Text>
+                <Text numberOfLines={2} style={{color:theme.foreground,fontSize:26,fontWeight:"800",letterSpacing:-.7}}>{account.user.displayName || "HoopCheck member"}</Text>
                 {ownIdentity?.username ? <Text style={{color:theme.muted,fontSize:13}}>@{ownIdentity.username}</Text> : null}
                 <Text style={{color:theme.muted,fontSize:13,textTransform:"capitalize"}}>{role} account</Text>
                 <FoundingMemberBadge key={account.user.id} userId={account.user.id} activeScreen={activeScreen} revision={appearanceRevision}/>
@@ -202,18 +203,18 @@ export default function AccountScreen() {
           {account.workspaces.ambassador ? <AccountRow icon="megaphone-outline" title="Ambassador HQ" onPress={()=>router.push("/account/ambassador-hq")} last/> : null}
         </AccountGroup>
       </> : null}
-        <GroupLabel>Personal</GroupLabel>
+        <GroupLabel>Connections & communication</GroupLabel>
         <AccountGroup>
           <AccountRow icon="chatbubble-ellipses-outline" title="HoopChat · messages and requests" detail="Conversations and connections" onPress={()=>router.push({pathname:"/notifications",params:{tab:"chat"}})}/>
           <AccountRow icon="people-outline" title="Connections" onPress={()=>router.push("/connections")} last/>
         </AccountGroup>
-        <GroupLabel>My collection</GroupLabel>
+        <GroupLabel>Saved & followed</GroupLabel>
         <AccountGroup>
           <AccountRow icon="basketball-outline" title="Followed teams" detail="Clubs in your existing follow list" onPress={()=>router.push({pathname:"/connections",params:{collection:"teams"}})}/>
           {canBrowsePlayers(account.user.accountType) ? <AccountRow icon="person-outline" title="Followed players" detail="Visible player profiles you follow" onPress={()=>router.push({pathname:"/connections",params:{collection:"players"}})}/> : null}
           {account.features.canReadHoopFeed ? <AccountRow icon="bookmark-outline" title="Saved posts" detail="Your accessible HoopFeed bookmarks" onPress={()=>router.push({pathname:"/feed",params:{collection:"saved"}})} last/> : null}
         </AccountGroup>
-        <GroupLabel>Membership status</GroupLabel>
+        <GroupLabel>Membership & billing</GroupLabel>
         <AccountGroup>
           <View style={{padding:13,flexDirection:"row",alignItems:"center",gap:12,
             borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:theme.border}}>
@@ -244,10 +245,11 @@ export default function AccountScreen() {
         <AccountGroup><AccountRow icon="shield-checkmark-outline" title="Verification Center" detail="Passport, ID and professional verification" onPress={()=>router.push("/account/verification")} last/></AccountGroup>
       </> : null}
       {account?.user.accountType === "player" ? <>
-        <GroupLabel>Basketball tools</GroupLabel>
+        <GroupLabel>Career & basketball tools</GroupLabel>
         <AccountGroup>
           <AccountRow icon="document-text-outline" title="Career Passport · My Journey" detail="Open your player profile and career tools" onPress={()=>router.push({ pathname: "/players/[id]", params: { id: account.user.id } })}/>
           {nativeCareerClaimsEnabled ? <AccountRow icon="document-text-outline" title="Private career history" detail="Former teams and verification claims" onPress={()=>router.push("/account/career-history")}/> : null}
+          <AccountRow icon="shield-checkmark-outline" title="Pre-Sign Check" detail="Research clubs before signing" onPress={()=>router.push("/pre-sign")}/>
           <AccountRow icon="star-outline" title="Find a team to review" onPress={()=>router.push("/teams")} last/>
         </AccountGroup>
       </> : null}

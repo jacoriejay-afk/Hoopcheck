@@ -70,13 +70,13 @@ export function MyCourtActions({ userId, role, feedEnabled }: {
   const choices = courtChoices(role, features);
   const cards = selected.flatMap(id => choices.filter(action => action.id === id));
 
-  return <View style={{ gap: 8 }}>
+  return <View style={{ gap: 10 }}>
     <View style={{ flexDirection: "row", alignItems: "center", minHeight: 44, gap: 9 }}>
-      <View style={{ width: 4, height: 23, borderRadius: 3, backgroundColor: theme.accent }} />
-      <Text accessibilityRole="header" style={{
-        flex: 1, minWidth: 0, fontFamily: "HoopCheckDisplay", fontSize: 24,
-        lineHeight: 29, color: theme.foreground,
-      }}>MY COURT</Text>
+      <View style={{ width: 3, height: 19, borderRadius: 3, backgroundColor: theme.accent }} />
+      <Text accessibilityRole="header" accessibilityLabel="MY COURT" style={{
+        flex: 1, minWidth: 0, fontFamily: "HoopCheckDisplay", fontSize: 21,
+        lineHeight: 26, color: theme.foreground,
+      }}>My Court</Text>
       <Pressable accessibilityRole="button" accessibilityLabel={editing ? "Finish customizing My Court" : "Customize My Court"}
         accessibilityState={{ disabled: !ready }}
         disabled={!ready} onPress={() => setEditing(value => !value)}
@@ -86,22 +86,16 @@ export function MyCourtActions({ userId, role, feedEnabled }: {
         <Text style={{ color: theme.accent, fontSize: 12, fontWeight: "800" }}>{editing ? "Done" : "Customize"}</Text>
       </Pressable>
     </View>
-    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 7 }}>
-      {cards.map(action => {
-        const accent = colors[action.tone][theme.dark ? "dark" : "light"];
-        return <View key={action.id} style={{ width: "48%", flexGrow: 1 }}>
-          <Pressable accessibilityRole="link" accessibilityLabel={action.label} onPress={() => router.push(action.href)}
-            style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", minHeight: 72,
-              paddingHorizontal: 12, paddingVertical: 10, gap: 10, borderRadius: theme.radius.card,
-              borderLeftWidth: 3, borderLeftColor: accent,
-              backgroundColor: theme.surface, opacity: pressed ? .76 : 1,
-              transform: [{ scale: pressed ? .98 : 1 }] })}>
-            <Ionicons name={action.icon} size={23} color={accent} />
-            <Text numberOfLines={2} style={{ flex: 1, color: theme.foreground, fontSize: 14,
-              lineHeight: 19, fontFamily: theme.type.ui.fontFamily, fontWeight: "700" }}>{action.label}</Text>
-            <Ionicons name="chevron-forward" size={13} color={theme.muted} />
-          </Pressable>
-        </View>;
+    <View style={{flexDirection:"row",gap:4,alignItems:"stretch",paddingVertical:5}}>
+      {cards.map(action=>{
+        const accent=colors[action.tone][theme.dark?"dark":"light"];
+        return <Pressable key={action.id} accessibilityRole="link" accessibilityLabel={action.label} onPress={()=>action.id==="chat"?router.push({pathname:"/notifications",params:{tab:"chat"}}):router.push(action.href)}
+          style={({pressed})=>({flex:1,minWidth:0,minHeight:84,alignItems:"center",justifyContent:"flex-start",gap:8,paddingVertical:4,opacity:pressed?.65:1})}>
+          <View style={{width:48,maxWidth:"100%",height:48,borderRadius:16,alignItems:"center",justifyContent:"center",backgroundColor:theme.elevatedSurface,borderWidth:1,borderColor:theme.border}}>
+            <Ionicons name={action.icon} size={24} color={accent}/>
+          </View>
+          <Text style={{color:theme.foreground,fontSize:11,lineHeight:15,textAlign:"center",fontWeight:"700"}}>{action.label}</Text>
+        </Pressable>
       })}
     </View>
     {editing ? <Reveal><View style={{ gap: 8, paddingTop: 4 }}>

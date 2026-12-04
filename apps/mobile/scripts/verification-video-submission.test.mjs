@@ -10,7 +10,14 @@ test("grant must bind the private staging path to the current owner and reservat
 test("no request without explicit consent, bounded bytes and valid pending request",async()=>{
  const input={owner,requestId,contentType:"video/mp4",size:123,consent:true,token:"session",signal:new AbortController().signal};
  let calls=0;
- const fetcher=async(url,opts)=>{calls++;assert.equal(url,verificationStagingEndpoint);assert.equal(opts.redirect,"error");assert.equal(opts.headers.Authorization,"Bearer session");assert.deepEqual(JSON.parse(opts.body),{requestId,contentType:"video/mp4",size:123,consent:true});return new Response(JSON.stringify(grant));};
+ const fetcher=async(url,opts)=>{calls++;assert.equal(url,verificationStagingEndpoint);assert.equal(opts.redirect,"error");assert.equal(opts.headers.Authorization,"Bearer session");assert.deepEqual(JSON.parse(opts.body),{requestId,contentType:"video/mp4",size:123,consent:true});return {ok:true,redirected:false,url:verificationStagingEndpoint,json:async()=>grant};};
  for(const bad of [{consent:false},{size:0},{size:52428801},{requestId:"bad"}])await assert.rejects(requestVerificationUpload({...input,...bad},fetcher));
  assert.equal(calls,0);await requestVerificationUpload(input,fetcher);assert.equal(calls,1);
+});
+
+test("verification staging rejects a changed response URL and malformed session token",async()=>{
+ const input={owner,requestId,contentType:"video/mp4",size:123,consent:true,token:"session",signal:new AbortController().signal};
+ const valid={ok:true,redirected:false,url:verificationStagingEndpoint,json:async()=>grant};
+ for(const response of [{...valid,redirected:true},{...valid,url:"https://other.example/upload"},{...valid,url:""}])await assert.rejects(requestVerificationUpload(input,async()=>response));
+ for(const token of ["bad token","x".repeat(16385)])await assert.rejects(requestVerificationUpload({...input,token},async()=>{throw Error("unexpected request");}),/Upload unavailable/);
 });

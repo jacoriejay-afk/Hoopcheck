@@ -126,7 +126,8 @@
       "qa/build19-curated-reels-viewer": false,
       "qa/build19-production-preservation": false,
       "qa/build19-highlight-offline-renderer": false,
-      "qa/build19-verification-video-review": false
+      "qa/build19-verification-video-review": false,
+      "fix/consolidated-feature-acceptance-20261204": false
     }
   }
 }

@@ -74,3 +74,17 @@ test('roster rejects oversized results and wrong or multiple profile identities'
  const result=await readTeamRoster(db,id(2),viewer);assert.deepEqual(result.players,[]);assert.equal(result.partial,true);
  }
 });
+
+test("historical roster research works without the unprovisioned opportunities table",async()=>{
+ const paths=[];
+ const db=client(async(input)=>{
+  const path=new URL(String(input)).pathname;paths.push(path);
+  if(path.endsWith('/player_career_stops'))return Response.json([{player_id:id(3),team_name:'Club',seasons:'2025',team_id:id(2),is_public:true}]);
+  if(path.endsWith('/get_public_player_profile'))return Response.json([{id:id(3),display_name:'Visible player',player_verified:true}]);
+  throw Error('Unexpected table '+path);
+ });
+ const result=await readTeamRoster(db,id(2),{id:id(1),accountType:'player'},new Date(),undefined,false);
+ assert.equal(result.players.length,1);assert.equal(result.players[0].name,'Visible player');
+ assert.equal(result.opportunitiesAvailable,false);assert.deepEqual(result.spots,[]);
+ assert.ok(!paths.some(path=>path.endsWith('/team_roster_spots')));
+});

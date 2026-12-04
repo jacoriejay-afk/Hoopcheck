@@ -26,8 +26,9 @@ const roleDefaults: Record<string, readonly CourtActionId[]> = {
   club_admin: ["teams", "clubgroups", "chat", "live"],
 };
 
-export function courtChoices(_role: string, features: CourtFeatures) {
+export function courtChoices(role: string, features: CourtFeatures) {
   return COURT_ACTIONS.filter(action =>
+    (action.id !== "players" || ["player", "coach", "agent", "scout", "manager", "club_admin"].includes(role)) &&
     (action.id !== "feed" || features.feed) &&
     (action.id !== "hoopgroups" || features.hoopgroups)
   );

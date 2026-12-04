@@ -74,3 +74,9 @@ test("highlight preview and explicit share use only the branded receipt and curr
  assert.match(bridge,/await Sharing.shareAsync\(receipt.uri/);
  assert.doesNotMatch(bridge,/\.from\(|\.rpc\(|fetch\(|uploadAsync|uploadToSignedUrl/);
 });
+
+test("highlight recording does not mount when branded export renderer is missing",()=>{
+ const screen=read("../components/PrivateVideoCapture.tsx");
+ const guard=screen.indexOf('if(purpose==="highlight"&&!highlightRendererAvailable())');
+ assert.ok(guard>=0&&guard<screen.indexOf("return <CaptureContent"));
+});

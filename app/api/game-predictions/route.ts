@@ -93,7 +93,8 @@ export async function GET(request: Request) {
         .in("status", ["scheduled","live","final","finished","cancelled","postponed","abandoned"])
         .gte("scheduled_at", since).lte("scheduled_at", until)
         .order("scheduled_at", { ascending: true, nullsFirst: false }).order("id").limit(500);
-      let result = await readRows(fields + ",score_updated_at");
+      let result = await readRows(fields + ",score_updated_at,provider_source");
+      if (result.error?.code === "42703") result = await readRows(fields + ",score_updated_at");
       if (result.error?.code === "42703") result = await readRows(fields);
       if (result.error) throw result.error;
       return NextResponse.json({ games: result.data || [] }, { headers: { "Cache-Control": "private, no-store" } });

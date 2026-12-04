@@ -37,7 +37,7 @@ test("status check is explicit GET on fixed HTTPS endpoint; no new verification 
     assert.equal(options.headers.Authorization, "Bearer fixture-token");
     assert.equal(options.signal, controller.signal);
     assert.equal(options.body, undefined);
-    return new Response(JSON.stringify({status:"processing",verified:false}));
+    return {ok:true,redirected:false,url:verificationStatusEndpoint,json:async()=>({status:"processing",verified:false})};
   });
   assert.equal(result,"processing"); assert.equal(calls,1);
 });
@@ -56,4 +56,13 @@ test("late status replies cannot be accepted after cancellation", async () => {
 test("identity status rejects a replaced access token even for the same account", () => {
   const screen = readFileSync(new URL("../app/account/verification.tsx", import.meta.url), "utf8");
   assert.match(screen, /after\.data\.session\.access_token !== data\.session\.access_token/);
+});
+
+test("verification status rejects redirected or wrong-origin successful responses", async()=>{
+ const signal=new AbortController().signal;
+ const valid={ok:true,redirected:false,url:verificationStatusEndpoint,json:async()=>({status:"verified",verified:true})};
+ for(const response of [{...valid,redirected:true},{...valid,url:"https://other.example/api/verification/identity"},{...valid,url:""}]) await assert.rejects(checkVerificationStatus("fixture",signal,async()=>response));
+ let calls=0;
+ for(const token of ["bad token","x".repeat(16385)]) await assert.rejects(checkVerificationStatus(token,signal,async()=>{calls++;return valid;}));
+ assert.equal(calls,0);
 });

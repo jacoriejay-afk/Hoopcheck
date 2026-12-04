@@ -81,7 +81,7 @@ export function NativeChatPush({ owner }: { owner: string | null }) {
     // notifications. A missing module leaves the app and in-app Alerts usable.
     void import("expo-notifications").then(async notifications => {
       if (scope.aborted) return;
-      const projectId = Constants.easConfig?.projectId;
+      const projectId = Constants.easConfig?.projectId ?? Constants.expoConfig?.extra?.eas?.projectId;
       if (!projectId || !projectPattern.test(projectId)) return;
 
       const isForeground = () => AppState.currentState === "active" || AppState.currentState === null;
@@ -90,13 +90,18 @@ export function NativeChatPush({ owner }: { owner: string | null }) {
           if (signal.aborted || !isForeground()) return;
           await reconcileChatPush({
             preference: s => readChatPushPreference(supabase, ownerId, null, s),
-            permission: notifications.getPermissionsAsync,
-            async requestPermission() {
+            async permission() {
+              // Android 13 requires a channel before permission and token lookup.
+              // The reconciliation helper calls this only after a confirmed opt-in.
               if (platform === "android") {
                 await notifications.setNotificationChannelAsync("hoopchat", {
                   name: "HoopChat", importance: notifications.AndroidImportance.DEFAULT,
                 });
               }
+              if (signal.aborted) return { granted: false, canAskAgain: false };
+              return notifications.getPermissionsAsync();
+            },
+            async requestPermission() {
               if (signal.aborted) return { granted: false, canAskAgain: false };
               return notifications.requestPermissionsAsync({ ios: { allowAlert: true, allowBadge: false, allowSound: false } });
             },

@@ -39,3 +39,10 @@ test("refresh verifies membership and does not restore a stale blocked member sn
   assert.match(source,/if\(resumePending\)\{resumePending=false;void loadPosts\(\);\}/);
   assert.match(source,/async function block\(item:Post\)[\s\S]*?setPostRefresh\(value=>value\+1\)/);
 });
+
+test("group catalog and linked discussions cannot cross replacement of a verified token",()=>{
+ const auth=source.slice(source.indexOf("async function safetyToken()"),source.indexOf("useFocusEffect",source.indexOf("async function safetyToken()")));
+ assert.match(auth,/latest\.data\.session\.access_token!==token/);
+ const link=source.slice(source.indexOf("const linked=groupAlertsEnabled"),source.indexOf("setSpaces(spaces)"));
+ assert.match(link,/await safetyToken\(\)!==token\|\|!alive\|\|controller\.signal\.aborted/);
+});

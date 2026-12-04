@@ -51,17 +51,19 @@ test("Build 11 Account owns its header and groups account, membership, safety, w
   assert.match(account,/<Skeleton profile compact/);
 });
 
-test("Build 11 keeps nav tabs accessible and uses one floating island without active icon boxes",()=>{
+test("Build 11 keeps nav tabs accessible and preserves one floating island with the Courtside active tab treatment",()=>{
   const nav=read("../components/TabBar.tsx");
   assert.match(nav,/isLiquidGlassAvailable\(\)/);
-  assert.match(nav,/marginHorizontal: 16 \+ Math\.max/);
-  assert.match(nav,/borderRadius: 27/);
-  assert.match(nav,/left: index \* activeWidth \+ activeWidth \* \.30, top: 0, height: 3/);
+  assert.match(nav,/marginHorizontal: 9 \+ Math\.max/);
+  assert.match(nav,/borderRadius: 16/);
+  assert.match(nav,/left: index \* activeWidth \+ activeWidth \* \.30, top: 0, height: 2/);
   assert.match(nav,/width: activeWidth \* \.40, borderRadius: 2/);
   assert.match(nav,/pointerEvents="none"/);
   assert.match(nav,/basketball-outline/);
   assert.match(nav,/person-circle-outline/);
   assert.match(nav,/accessibilityRole="tablist"/);
+  assert.match(nav,/backgroundColor:selected\? "#FF5A1F":"transparent"/);
+  assert.match(nav,/accessibilityState=\{\{ selected \}\}/);
   assert.doesNotMatch(nav,/backgroundColor: theme\.dark \? "rgba\(255,112,39,\.22\)"/);
 });
 

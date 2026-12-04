@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { calculateTrustScoreForModel, selectTrustScoreModel, trustScoreHistoryEnabled } from "../../../../../lib/trust-score";
 import { recordMonthlyTrustScoreSnapshot } from "../../../../../lib/server/trust-score-monthly-snapshot";
+import { recordLegacyTrustScoreSnapshot } from "../../../../../lib/server/trust-score-legacy-snapshot";
 import { resolveTrustReviewVerification } from "../../../../../lib/server/review-trust-verification";
 import { authorizeModeratorRequest } from "../../../../../lib/server/review-moderation";
 
@@ -46,20 +47,7 @@ async function notifyTrustScoreMovement(teamId: string) {
   if (model === "v2-utc-month") {
     previousScore = await recordMonthlyTrustScoreSnapshot(db, "team", teamId, result.score, now);
   } else {
-    const today = now.toISOString().slice(0, 10);
-    const cutoff = new Date(now.getTime() - 30 * 86_400_000).toISOString().slice(0, 10);
-    const { data: baseline, error: baselineError } = await db.from("trust_score_snapshots")
-      .select("score,snapshot_day").eq("target_type", "team").eq("target_id", teamId)
-      .gte("snapshot_day", cutoff).lt("snapshot_day", today)
-      .order("snapshot_day", { ascending: true }).limit(1).maybeSingle();
-    if (baselineError) throw baselineError;
-
-    const { data: snapshot, error: snapshotError } = await db.from("trust_score_snapshots")
-      .upsert({ target_type: "team", target_id: teamId, score: result.score, snapshot_day: today },
-        { onConflict: "target_type,target_id,snapshot_day", ignoreDuplicates: true })
-      .select("id").maybeSingle();
-    if (snapshotError) throw snapshotError;
-    if (snapshot && baseline && Math.abs(result.score - Number(baseline.score)) > 5) previousScore = Number(baseline.score);
+    previousScore = await recordLegacyTrustScoreSnapshot(db, "team", teamId, result.score, now);
   }
   if (previousScore === null) return;
 

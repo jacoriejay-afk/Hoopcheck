@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { calculateTrustScore, calculateTrustScoreForModel, selectTrustScoreModel, trustScoreMonthStart, trustScoreHistoryEnabled } from "../lib/trust-score.ts";
+import { recordLegacyTrustScoreSnapshot } from "../lib/server/trust-score-legacy-snapshot.ts";
 import { recordMonthlyTrustScoreSnapshot } from "../lib/server/trust-score-monthly-snapshot.ts";
 
 const v2 = "v2-utc-month";
@@ -123,7 +124,7 @@ test("both known Trust Score producers guard the optional history path before da
   const getStart = get.indexOf("if (" + guard);
   const getEnd = get.indexOf("const headers =", getStart);
   assert.ok(getStart > get.indexOf("scores[id] =") && getEnd > getStart);
-  for (const call of ['db.from("trust_score_snapshots")', 'recordMonthlyTrustScoreSnapshot(db', 'db.from("user_watchlists")', 'db.from("notifications")']) {
+  for (const call of ['recordLegacyTrustScoreSnapshot(db', 'recordMonthlyTrustScoreSnapshot(db', 'db.from("user_watchlists")', 'db.from("notifications")']) {
     const index = get.indexOf(call);
     assert.ok(index > getStart && index < getEnd, call);
   }
@@ -131,7 +132,7 @@ test("both known Trust Score producers guard the optional history path before da
   const adminStart = moderate.indexOf("if (!" + guard + ") return;");
   assert.ok(adminStart > moderate.indexOf("async function notifyTrustScoreMovement("));
   assert.ok(adminStart < moderate.indexOf("const db = createClient", adminStart));
-  for (const call of ['db.from("trust_score_snapshots")', 'recordMonthlyTrustScoreSnapshot(db', 'db.from("user_watchlists")', 'db.from("notifications")']) {
+  for (const call of ['recordLegacyTrustScoreSnapshot(db', 'recordMonthlyTrustScoreSnapshot(db', 'db.from("user_watchlists")', 'db.from("notifications")']) {
     assert.ok(moderate.indexOf(call) > adminStart, call);
   }
   assert.match(moderate, /await authorizeModeratorRequest\(request\)/);
@@ -146,4 +147,22 @@ test("Trust Score uses scoped session and MFA authorization before reviews, opti
   assert.equal(get.split("if (!await stillAuthorized()) return denied();").length-1,3);
   for(const needle of ['auth.getUser(token)','assuranceForVerifiedUser(token, user)','confirm_active_account_session','moderation_status !== "normal"','subscription.error || role.error','"client_id" in claims']) assert.ok(viewer.includes(needle),needle);
   assert.doesNotMatch(viewer,/SERVICE_ROLE_KEY/);
+});
+
+test("legacy history writers use the same UTC-day baseline and only one successful insert can alert",async()=>{
+ for(const [baseline,inserted,score,expected] of [
+ [null,{snapshot_day:"2026-10-31"},72,null],
+ [{score:80,snapshot_day:"2026-10-30"},{snapshot_day:"2026-10-31"},72,80],
+ [{score:80,snapshot_day:"2026-10-30"},null,72,null],
+ [{score:80,snapshot_day:"2026-10-30"},{snapshot_day:"2026-10-31"},75,null]
+ ]){
+  const calls=[];
+  const db={from(table){
+   assert.equal(table,"trust_score_snapshots");
+   const chain={select(fields){calls.push(["select",fields]);return chain;},eq(){return chain;},gte(k,v){assert.equal(k,"snapshot_day");assert.equal(v,"2026-10-01");return chain;},lt(k,v){assert.equal(v,"2026-10-31");return chain;},order(k,v){assert.deepEqual([k,v],["snapshot_day",{ascending:false}]);return chain;},limit(n){assert.equal(n,1);return chain;},maybeSingle:async()=>({data:baseline,error:null})};
+   return {...chain,upsert(value,opts){calls.push(["write",value,opts]);return {select(fields){assert.equal(fields,"snapshot_day");return {maybeSingle:async()=>({data:inserted,error:null})};}};}};
+  }};
+  assert.equal(await recordLegacyTrustScoreSnapshot(db,"team",target,score,now),expected);
+  assert.deepEqual(calls.find(c=>c[0]==="write"),["write",{target_type:"team",target_id:target,score,snapshot_day:"2026-10-31"},{onConflict:"target_type,target_id,snapshot_day",ignoreDuplicates:true}]);
+ }
 });

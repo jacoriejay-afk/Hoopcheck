@@ -1,0 +1,51 @@
+# Build 20 functional completion — single held candidate
+
+Baseline: main dcc8ba04ae411614528edeebd7ccad276c48b3f0, preserving the installed Build 19 source 590c35b56e8ab9da510605f4d6bdc3e74e254694 and later website design changes. Production migration 20261203190748 and accepted database evidence remain unchanged. No new features, production deploy, paid build or blind flag activation.
+
+## First repair: manual Travel Mode
+- Existing screen, country discovery, owner-token binding, opt-out and confirmed readback retained.
+- Production catalog inspected read-only: native2_travel_preferences exists, FORCE RLS is enabled, anon cannot read, authenticated select/insert/update allowed subject to owner/session/MFA policy. This is not runtime acceptance.
+- Replace its permanent client false with exact explicit build-time opt-in EXPO_PUBLIC_HOOPCHECK_MANUAL_TRAVEL_ENABLED=true. All other native2 switches remain hard-held. No EAS setting changed. Test unset/malformed/false and true, existing owner/cross-owner/opt-out and session tests. Signed device with dedicated account, actual save/readback and opt-out, negative role/session tests required before enabling for release.
+- Do not apply old schema candidate #1295 again merely because it is still open.
+
+## Remaining functional acceptance and repair backlog
+| Feature | Verified finding / next concrete gate |
+| --- | --- |
+| HoopFeed | Real signed account post, reply, edit, media, reporting/block and role/entitlement journeys; preserve existing gates. |
+| HoopGroups | Eight production tables and authenticated access RPCs exist; check actual EAS and web switches independently, private/guest/blocked access, group/channel/post/reply/read-marker and realtime acceptance. |
+| HoopChat | Read/unread RPCs exist; check request acceptance, delivery, same-account and cross-owner behavior, push and read markers. |
+| Player Market | Public dispatcher present but authenticated EXECUTE denied; hard backend hold. Review isolated least-privilege execution design and real authorized operation contract; never grant existing invoker blindly or substitute service-role transport. |
+| Arena | Attendance table owner-read only; check-in RPC protected, venue/attestation and authorized review required. Native and server hold must remain pending evidence. |
+| HoopReels | Native hard hold and separate server catalog hold, creation hard-held. Verify signed provider source, rights, moderation, focus/expiry, eligible and blocked account behavior, then release gates separately. |
+| Highlight Camera | Native hard hold; verify branded export, local capture, cleanup and permission handling on signed device. |
+| Verification Video | Native hard hold, private processing and staging tables present; verify configured real validator/safety screening worker, finalization/reviewer consent and retention; no raw upload or mock clearance. |
+| Trust Score / Watchlist | Both snapshot tables present; history and model configuration gated. Verify current score, snapshot, watch preferences, notification deduplication. |
+| Player Passport / Team HQ | Verify real role/entitlement and owner/nonowner read/write/share workflows. Verified roster table team_roster_spots not present; do not invent roster data. |
+| Live Games | Provider credential names and seven infrastructure tables present; verify licensed mapped schedule, scores, freshness and fallback, no synthetic data. |
+| Notifications and membership | Real delivery and StoreKit sandbox purchase/restore/refund/session isolation; preserve production subscription contracts. |
+
+CI is not device or provider acceptance. Record exact candidate SHA, role/tier, actual connection and observed results per feature; no release or build until remaining blockers resolved and owner authorizes next paid build. Keep existing holds and accepted migrations.
+
+## Repair increment 2 — scoped transport and activation contracts
+
+- Arena check-in rejects oversized bearer values, redirected or mismatched final response URLs. Regression fixtures cover the exact first-party endpoint and consent; Arena's existing read/submission and server gates remain off pending actual venue/attestation and signed-device acceptance.
+- Curated HoopReels playback uses an explicit default-off native build-time opt-in (EXPO_PUBLIC_HOOPCHECK_CURATED_REELS_ENABLED=true). The existing verified membership/block scope, server acceptance switch, Mux pilot allowlist, signed moderation-cleared HLS source and expiry restrictions remain intact. Creation stays disabled. No provider configuration changes or provider calls.
+- Identity status transport rejects malformed/oversized tokens and mismatched or redirected responses. Existing same-account exact-token and provider status checks remain. This is not verification video activation.
+- Source-level regression fixtures were updated. Real iOS redirect/response URL behavior and full exact-head checks remain required. Do not mark these features functional solely because code or tests are present.
+
+## Repair increment 3 — career, community, verification, scores and push
+
+- Career claims/private Passport history: exact response URL, bounded bearer, cancellation and same-account token replacement checks. Tests retain existing missing-endpoint errors and pending-only claim payload.
+- Verification video: exact first-party staging response, bounded bearer, owner-session pinned pending-request lookup and recheck after camera authentication. No change to held processing/worker activation.
+- HoopGroups: revalidate the initiating bearer after auth and after resolving discussion links; discard stale catalog results before applying to the UI.
+- Live Games: free-player listing preserves provider_source and score_updated_at, with missing-column-only compatibility fallback. Read-only production catalog confirmed these two columns; score_source is not a column in fan_live_games. Do not fabricate fallback scores or modify provider ingestion.
+- Push notifications: install the existing expo-notifications config plugin, default channel hoopchat, no background remote notifications; project ID falls back to app config; initialize Android channel before permission lookup for opted-in users. Independent provider acceptance remains off. Expo SDK 54 docs: https://docs.expo.dev/versions/v54.0.0/sdk/notifications/ . Actual signed entitlements, credential and device delivery still required.
+- Regression tests added; source changes are not release activation or signed-device acceptance. Existing production, Build 19, canonical ledger, and other developer work remain unchanged.
+
+## Repair increments 4–5 — split supported features and connect the private worker
+
+- Shared career roster history is separately configurable with EXPO_PUBLIC_HOOPCHECK_ROSTER_HISTORY_ENABLED=true. Its reader skips the unprovisioned team_roster_spots table when opportunities are held, and does not imply verified current rosters. The historical fixture flag still covers both paths. No production flag changed.
+- Local Highlight Camera requires both existing native camera and branded-export flags. A missing renderer blocks entry before recording. Arena manual status/submission uses the existing Arena configuration; verification capture requires camera and private-submission opt-ins together. Default remains denied, independent server gates and consent remain mandatory.
+- Added scripts/run-verification-video-worker.mjs and its test to the existing NATIVE-2 gate. Explicit opt-in, expected Supabase project, matching service JWT shape, two distinct locally present digest-pinned validator/safety images and one-claim operation. No scheduled jobs, secrets, new service or provider calls. CLI exit 0 for idle/pending review, 2 for reconciliation, 1 for failure. The CLI's JWT decode is a configuration check only, not server authentication. Actual offline screening capability and provisioning of approved images remain external prerequisites. Never set the worker or staging switches until real processing/review/cleanup acceptance.
+- Player Market catalog: all eight private tables have forced RLS with zero policies, and the dispatcher and private operations deny authenticated execution. Must establish a reviewed least-privilege execution role, actual-schema policy and quota acceptance before activation; do not solve by service-role substitution or broad grants. Existing tests run as privileged fixture owner and are not caller acceptance.
+- Production user_watchlists has all four advanced boolean columns with false defaults. Existing basic follow behavior remains available; advanced UI/notification producer activation remains pending. No additional migration was executed.

@@ -10,5 +10,23 @@ test("new follows opt out and select only baseline fields",()=>{assert.equal(fie
 test("follow transitions preserve all existing preferences",()=>{assert.deepEqual(patchFor(old,"follow"),{follow:false});assert.deepEqual(patchFor({...old,follow:false},"follow"),{follow:true});assert.equal(patchFor({...old,follow:false},"alert_reviews"),null);});
 test("only explicit basic edits change selected alert and notify",()=>{assert.deepEqual(patchFor(old,"alert_reviews"),{alert_reviews:false,notify:false});assert.deepEqual(patchFor(old,"alert_updates"),{alert_updates:true,notify:true});assert.equal(patchFor(old,"alert_trust_score"),null);});
 test("invalid, missing, stale or wrong-row readback does not confirm",()=>{assert.throws(()=>parseRow({...old,notify:null}));assert.deepEqual(parseRow({...old,muted:true}),old);assert.equal(confirmed(null,{follow:false},old),false);assert.equal(confirmed({...old,id:"other",follow:false},{follow:false},old),false);assert.equal(confirmed(old,{follow:false},old),false);assert.equal(confirmed({...old,follow:false},{follow:false},old),true);});
-test("caller pinning, account fences and compare-and-set are present",()=>{const s=read("components/WatchButton.tsx");assert.doesNotMatch(s,/alert_trust_score|alert_roster_spots|alert_pay_warning|\.muted|SERVICE_ROLE/);assert.match(s,/getUser\(s.access_token\)/);assert.match(s,/onAuthStateChange/);assert.match(s,/generation.current\+\+/);assert.equal(s.split('.setHeader("Authorization",scope.bearer)').length-1,3);for(const k of ["follow","notify","alert_reviews","alert_ratings","alert_updates"])assert.ok(s.includes('.eq("'+k+'",old.'+k+')'));assert.match(s,/confirmed\(row,patch,old\)/);assert.match(s,/if\(current\(\)\)recover\(\)/);});
+test("caller pinning, account fences and compare-and-set are present",()=>{const s=read("components/WatchButton.tsx");assert.doesNotMatch(s,/alert_roster_spots|alert_pay_warning|\.muted|SERVICE_ROLE/);assert.match(s,/getUser\(s.access_token\)/);assert.match(s,/onAuthStateChange/);assert.match(s,/generation.current\+\+/);assert.equal(s.split('.setHeader("Authorization",scope.bearer)').length-1,3);for(const k of ["follow","notify","alert_reviews","alert_ratings","alert_updates"])assert.ok(s.includes('.eq("'+k+'",old.'+k+')'));assert.match(s,/confirmed\(row,patch,old\)/);assert.match(s,/if\(current\(\)\)recover\(\)/);});
 test("history flag remains default-off for both Trust Score producers",async()=>{const {trustScoreHistoryEnabled}=await load("lib/trust-score.ts");for(const v of [undefined,null,false,true,"false","TRUE","1"," true "])assert.equal(trustScoreHistoryEnabled(v),false);assert.equal(trustScoreHistoryEnabled("true"),true);const guard="trustScoreHistoryEnabled(process.env.HOOPCHECK_TRUST_SCORE_HISTORY_ACCEPTED)";assert.ok(read("app/api/trust-score/route.ts").includes("if ("+guard));assert.ok(read("app/api/admin/reviews/[reviewId]/route.ts").includes("if (!"+guard+") return;"));});
+
+test("Trust Score preference is opt-in, preserves basic alert choices and remains absent on old schemas",()=>{
+ const row=parseRow({...old,alert_trust_score:false},true);
+ assert.equal(row.alert_trust_score,false);
+ assert.deepEqual(patchFor(row,"alert_trust_score"),{alert_trust_score:true});
+ assert.deepEqual(patchFor({...row,alert_trust_score:true},"alert_trust_score"),{alert_trust_score:false});
+ assert.equal(patchFor({...row,follow:false},"alert_trust_score"),null);
+ assert.equal(patchFor(null,"alert_trust_score"),null);
+ assert.throws(()=>parseRow(old,true));
+ assert.equal(confirmed({...row,alert_trust_score:true},{alert_trust_score:true},row),true);
+ assert.equal(confirmed(row,{alert_trust_score:true},row),false);
+ const s=read("components/WatchButton.tsx");
+ assert.match(s,/r\.error\?\.code==="42703"/);
+ assert.match(s,/targetType==="team"\|\|targetType==="coach"/);
+ assert.match(s,/update\.eq\("alert_trust_score",old\.alert_trust_score\)/);
+ assert.match(s,/latest\.data\.session\.access_token!==scope\.bearer/);
+ assert.match(s,/Delivery requires the history service to be active/);
+});

@@ -17,25 +17,9 @@ const policies = load("policies.ts", (name) => {
   assert.equal(name, "./contracts");
   return contracts;
 });
-test("all four features remain disabled by default", () => {
+test("all four features default to disabled", () => {
   assert.equal(Object.keys(contracts.NATIVE2_ENABLED).length, 4);
   assert.ok(Object.values(contracts.NATIVE2_ENABLED).every(value => value === false));
-});
-test("only exact manual travel acceptance opt-in enables Travel Mode", () => {
-  for (const value of [undefined, "", "false", "1", "TRUE", " true "]) {
-    const candidate = load("contracts.ts", () => { throw Error("unexpected import"); }, { EXPO_PUBLIC_HOOPCHECK_TRAVEL_MODE_ACCEPTED: value });
-    assert.ok(Object.values(candidate.NATIVE2_ENABLED).every(enabled => enabled === false));
-  }
-  const accepted = load("contracts.ts", () => { throw Error("unexpected import"); }, {
-    EXPO_PUBLIC_HOOPCHECK_TRAVEL_MODE_ACCEPTED: "true",
-    EXPO_PUBLIC_HOOPCHECK_ARENA_SUBMISSION_ENABLED: "true",
-    EXPO_PUBLIC_HOOPCHECK_HIGHLIGHT_EXPORT_ENABLED: "true",
-    EXPO_PUBLIC_HOOPCHECK_VERIFICATION_VIDEO_SUBMISSION_ENABLED: "true",
-  });
-  assert.equal(accepted.NATIVE2_ENABLED.travelMode, true);
-  assert.equal(accepted.NATIVE2_ENABLED.arenaCheckIn, false);
-  assert.equal(accepted.NATIVE2_ENABLED.highlightCamera, false);
-  assert.equal(accepted.NATIVE2_ENABLED.verificationVideo, false);
 });
 test("attendance never bypasses chat window or authorization", () => {
   assert.equal(policies.mayOpenAttendanceChat(true, true, true), true);
@@ -59,4 +43,33 @@ test("highlight publishing requires branding, entitlement and moderation", () =>
   assert.equal(policies.mayPublishHighlight({ ...clip, endCardApplied:false }, true, true), false);
   assert.equal(policies.mayPublishHighlight(clip, false, true), false);
   assert.equal(policies.mayPublishHighlight(clip, true, false), false);
+});
+
+test("manual travel requires exact explicit opt-in and leaves other holds unchanged", () => {
+  for (const value of [undefined, "", "false", "TRUE", "1", " true "]) {
+    const loaded = load("contracts.ts", () => { throw Error("unexpected import"); }, { EXPO_PUBLIC_HOOPCHECK_MANUAL_TRAVEL_ENABLED: value });
+    assert.ok(Object.values(loaded.NATIVE2_ENABLED).every(v => v === false));
+  }
+  const enabled = load("contracts.ts", () => { throw Error("unexpected import"); }, { EXPO_PUBLIC_HOOPCHECK_MANUAL_TRAVEL_ENABLED: "true" });
+  assert.equal(enabled.NATIVE2_ENABLED.travelMode, true);
+  for (const key of ["arenaCheckIn", "highlightCamera", "verificationVideo"]) assert.equal(enabled.NATIVE2_ENABLED[key], false);
+});
+
+test("highlight capture requires both existing local camera and branded export opt-ins",()=>{
+ for(const camera of [undefined,"false","true"]){for(const branded of [undefined,"false","true"]){
+  const loaded=load("contracts.ts",()=>{throw Error("unexpected import");},{EXPO_PUBLIC_HOOPCHECK_NATIVE_CAMERA_ENABLED:camera,EXPO_PUBLIC_HOOPCHECK_HIGHLIGHT_EXPORT_ENABLED:branded});
+  assert.equal(loaded.NATIVE2_ENABLED.highlightCamera,camera==="true"&&branded==="true");
+  assert.equal(loaded.NATIVE2_ENABLED.verificationVideo,false);
+  assert.equal(loaded.NATIVE2_ENABLED.arenaCheckIn,false);
+ }}
+});
+
+test("Arena and verification video opt-ins are independent and require the proper camera gate",()=>{
+ for(const arena of [undefined,"false","true"]){for(const camera of [undefined,"false","true"]){for(const video of [undefined,"false","true"]){
+  const loaded=load("contracts.ts",()=>{throw Error("unexpected import");},{EXPO_PUBLIC_HOOPCHECK_ARENA_SUBMISSION_ENABLED:arena,EXPO_PUBLIC_HOOPCHECK_NATIVE_CAMERA_ENABLED:camera,EXPO_PUBLIC_HOOPCHECK_VERIFICATION_VIDEO_SUBMISSION_ENABLED:video});
+  assert.equal(loaded.NATIVE2_ENABLED.arenaCheckIn,arena==="true");
+  assert.equal(loaded.NATIVE2_ENABLED.verificationVideo,camera==="true"&&video==="true");
+  assert.equal(loaded.NATIVE2_ENABLED.highlightCamera,false);
+  assert.equal(loaded.NATIVE2_ENABLED.travelMode,false);
+ }}}
 });

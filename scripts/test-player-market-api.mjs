@@ -31,3 +31,14 @@ test("read results require expected response shapes",async()=>{
  assert.equal((await executeMarketRequest({...ctx,execute:async()=>({data:Array(101).fill({})})})).status,503);
  assert.equal((await executeMarketRequest({...ctx,payload:{action:"my_alert_preferences"},execute:async()=>({data:null})})).status,403);
 });
+
+test("server refuses unexpected private fields before any Player Market response reaches a client",async()=>{
+ const job={id,team_name:"Fixture",country:"Spain",title:"Guard",position:"PG",description:"Fixture",deadline:"2027-01-01T00:00:00Z"};
+ const base={enabled:true,token,payload:{action:"jobs",position:"",offset:0},authenticate:async()=>({authenticated:true,role:"player"})};
+ assert.equal((await executeMarketRequest({...base,execute:async()=>({data:[job]})})).status,200);
+ for(const value of [{...job,email:"private@example.invalid"},{...job,deadline:"invalid"}]){
+  const result=await executeMarketRequest({...base,execute:async()=>({data:[value]})});assert.equal(result.status,503);assert.doesNotMatch(JSON.stringify(result),/private@example/);
+ }
+ const result=await executeMarketRequest({...base,payload:{action:"my_alert_preferences"},execute:async()=>({data:{enabled:true,position:"PG",country:"Spain",private_note:"hidden"}})});
+ assert.equal(result.status,403);assert.doesNotMatch(JSON.stringify(result),/hidden/);
+});

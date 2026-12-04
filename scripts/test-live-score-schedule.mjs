@@ -106,7 +106,7 @@ test("production prediction listing bounds dates before the limit and falls back
   const result=await mod.exports.GET(new Request("https://fixture.example/api/game-predictions?mode=games",{headers:{Authorization:"Bearer "+token}}));
   assert.equal(result.status,200);assert.equal(result.headers.get("cache-control"),"private, no-store");
   assert.deepEqual(await result.json(),{games:[fixture]});assert.equal(verified,true);
-  assert.equal(calls.length,2);assert.ok(!calls[1][0][1].includes("score_updated_at"));
+  assert.equal(calls.length,3);assert.ok(calls[0][0][1].includes("score_updated_at,provider_source"));assert.ok(calls[1][0][1].includes("score_updated_at"));assert.ok(!calls[1][0][1].includes("provider_source"));assert.ok(!calls[2][0][1].includes("score_updated_at"));
   for(const attempt of calls){
     assert.deepEqual(attempt.map(row=>row[0]),["select","in","gte","lte","order","order","limit"]);
     assert.equal(attempt[2][1],"scheduled_at");assert.equal(attempt[3][1],"scheduled_at");

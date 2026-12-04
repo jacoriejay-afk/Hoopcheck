@@ -45,7 +45,7 @@ async function verify(browser,theme,role){
  const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
  try{
   await page.goto(base+'/account');await page.getByText(role==='player'?'@fixture_player':'@fixture_fan',{exact:true}).waitFor();await page.getByRole('button',{name:'Membership and restore purchases',exact:true}).waitFor();await page.getByRole('button',{name:'Membership and restore purchases',exact:true}).click();
-  await page.getByRole('heading',{name:'YOUR ACCESS.',exact:true}).waitFor(); await page.getByText('HOOPCHECK MEMBERSHIP',{exact:true}).waitFor();await page.getByText('Stripe · active',{exact:true}).waitFor();
+  await page.getByRole('heading',{name:'PLAY WITH CONFIDENCE.',exact:true}).waitFor(); await page.getByText('HOOPCHECK MEMBERSHIP',{exact:true}).waitFor();await page.getByText('Stripe · active',{exact:true}).waitFor();
   assert.equal(await page.getByRole('button',{name:'Restore purchases',exact:true}).isDisabled(),true);assert.equal(await page.getByRole('button',{name:'Manage Apple subscription',exact:true}).isDisabled(),true);
   assert.equal(await page.getByRole('button',{name:/^Review (Pro|Premium)/}).count(),0);
   if(role==='fan')await page.getByText('No paid fan products are offered. Existing membership access and purchase restoration are preserved.',{exact:true}).waitFor();

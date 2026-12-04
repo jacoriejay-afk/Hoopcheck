@@ -381,6 +381,8 @@ jobs:
           fi
           grep -Fq 'Only the disposable loopback Player Market test database is permitted' /tmp/player-market-wrong-target.log
           psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hoopcheck_player_market_test -f supabase/tests/player_market_operations_isolated.sql
+          createdb -h 127.0.0.1 -U postgres hoopcheck_roster_spots_test
+          psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hoopcheck_roster_spots_test -f supabase/tests/team_roster_spots_forward_isolated.sql
 
       - name: Rehearse HOOPDATA provider quotas in isolated PostgreSQL
         env:

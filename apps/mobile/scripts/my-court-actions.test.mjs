@@ -14,10 +14,12 @@ test("My Court selects compact role-specific defaults from verified features", (
   assert.deepEqual(defaultCourtActions("scout", free), ["players", "leagues", "chat", "teams"]);
   assert.equal(courtChoices("player", free).some(action => action.id === "feed"), false);
   assert.equal(courtChoices("player", free).some(action => action.id === "hoopgroups"), false);
+  assert.equal(courtChoices("fan", eligible).some(action => action.id === "players"), false);
+  assert.equal(courtChoices("coach", eligible).some(action => action.id === "players"), true);
 });
 
 test("My Court restores only allowlisted, currently enabled actions", () => {
-  assert.deepEqual(normalizeCourtActions(["hoopgroups", "feed", "live", "live", "players", "/admin", "chat"], "fan", free), ["live", "players", "chat"]);
+  assert.deepEqual(normalizeCourtActions(["hoopgroups", "feed", "live", "live", "players", "/admin", "chat"], "fan", free), ["live", "chat"]);
   assert.deepEqual(normalizeCourtActions(["hoopgroups", "feed", "live", "players", "chat"], "player", eligible), ["hoopgroups", "feed", "live", "players"]);
   assert.deepEqual(normalizeCourtActions('["teams"]', "player", free), defaultCourtActions("player", free));
   assert.deepEqual(normalizeCourtActions(["/admin"], "player", free), defaultCourtActions("player", free));

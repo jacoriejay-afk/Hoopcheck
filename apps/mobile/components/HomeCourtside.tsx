@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
+import Svg, { Circle, Ellipse, Path } from "react-native-svg";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -24,10 +25,10 @@ type HomeData = { scope: string; teams: PublicConnection[] | null; games: Games 
   logos: Record<string, { url: string | null; bg: string | null }>; };
 function ArenaHeading({title,cta,onPress}: {title:string;cta?:string;onPress?:()=>void}) {
   const theme=useEntryTheme();
-  return <View style={{ flexDirection:"row",alignItems:"center",gap:8,minHeight:30 }}>
-    <View style={{width:4,height:24,borderRadius:3,backgroundColor:"#FF7A32"}} />
+  return <View style={{ flexDirection:"row",alignItems:"center",gap:8,minHeight:32 }}>
+    <View style={{width:3,height:19,borderRadius:3,backgroundColor:theme.accent}} />
     <Text accessibilityRole="header" style={{flex:1,minWidth:0,color:theme.foreground,
-      fontFamily:"HoopCheckDisplay",fontSize:24,lineHeight:29,textTransform:"uppercase"}}>{title}</Text>
+      fontFamily:"HoopCheckDisplay",fontSize:21,lineHeight:26}}>{title === "LIVE & UPCOMING" ? "Live & Upcoming" : title === "FROM HOOPFEED" ? "From HoopFeed" : title}</Text>
     {cta&&onPress?<Pressable accessibilityRole="link" onPress={onPress} style={{minHeight:44,
       justifyContent:"center",paddingHorizontal:5}}>
       <Text style={{color:theme.accent,fontSize:12,fontWeight:"700"}}>{cta} →</Text>
@@ -111,38 +112,36 @@ export function HomeCourtside() {
   </View>;
   const tier=account.tier==="premium"?"PREMIUM":account.tier==="pro"?"PRO":"FREE";
   const followTeams=data?.teams??[];
-  return <View style={{gap:16,marginBottom:t.spacing.lg}}>
-    <View style={{backgroundColor:t.entityHero.background,borderRadius:t.radius.hero,overflow:"hidden",borderLeftWidth:4,borderLeftColor:t.button}}>
-        <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={{position:"absolute",right:-48,top:-72,width:190,height:190,borderRadius:95,borderWidth:1,borderColor:"rgba(255,255,255,.13)"}} />
-        <View style={{padding:16,gap:12}}>
-          <Text style={{color:"#FFAB74",fontSize:11,fontWeight:"800",letterSpacing:2}}>YOUR GLOBAL COURT</Text>
-          <View style={{flexDirection:"row",justifyContent:"space-between",alignItems:"flex-start",gap:8}}>
-            <View style={{flex:1,minWidth:0,gap:3}}>
-              <Text accessibilityRole="header" numberOfLines={2} style={{color:t.entityHero.ink,
-                fontFamily:"HoopCheckDisplay",fontSize:28,lineHeight:34}}>
-                {account.user.displayName?`Welcome back, ${account.user.displayName}`:"Welcome to HoopCheck"}
-              </Text>
-              <Text style={{color:t.entityHero.muted,fontSize:14,lineHeight:20}}>Know who you're signing with.</Text>
-            </View>
-            <View accessible accessibilityLabel={`${tier} membership`} style={{backgroundColor:account.tier==="free"?"#263244":"#FF8E37",
-              borderRadius:9,paddingHorizontal:9,paddingVertical:5,borderWidth:1,
-              borderColor:account.tier==="free"?"#536174":"#FFD07A"}}>
-              <Text style={{fontSize:10,fontWeight:"800",color:account.tier==="free"?"#FFFFFF":"#1C1B23"}}>{tier}</Text>
-            </View>
-          </View>
-          <Pressable accessibilityRole="link" onPress={()=>router.push("/account/edit")}
-            style={{flexDirection:"row",alignItems:"center",minHeight:44,gap:8,
-              borderTopWidth:1,borderColor:"rgba(255,255,255,.2)",paddingTop:8}}>
-            <Ionicons name="person-circle-outline" color="#FFAD73" size={18} />
-            <Text style={{flex:1,color:t.entityHero.ink,fontSize:13}}>Complete your profile</Text>
-            <Text style={{color:"#FFAB74",fontWeight:"700",fontSize:13}}>Edit profile →</Text>
-          </Pressable>
+  return <View style={{gap:18,marginBottom:t.spacing.lg}}>
+    <View style={{gap:12}}>
+      <View style={{flexDirection:"row",alignItems:"center",gap:10}}>
+        <View style={{flex:1,minWidth:0,gap:2}}>
+          <Text style={{color:t.muted,fontSize:11,fontWeight:"800",letterSpacing:1.8}}>THE GLOBAL BASKETBALL NETWORK</Text>
+          <Text accessibilityRole="header" numberOfLines={2} style={{color:t.foreground,fontSize:26,lineHeight:30,fontWeight:"800",letterSpacing:-1}}>{account.user.displayName||"Your court"}</Text>
         </View>
+        <Pressable accessibilityRole="link" accessibilityLabel="Edit your profile" onPress={()=>router.push("/account/edit")} style={({pressed})=>({minWidth:48,minHeight:48,borderRadius:24,alignItems:"center",justifyContent:"center",backgroundColor:t.elevatedSurface,opacity:pressed?.7:1})}><Ionicons name="person-circle-outline" size={30} color={t.accent}/></Pressable>
+      </View>
+      <Pressable accessibilityRole="link" accessibilityLabel="Explore basketball on HoopCheck" onPress={()=>router.push("/search")} style={({pressed})=>({minHeight:119,backgroundColor:"#FF6B29",overflow:"hidden",borderRadius:14,padding:15,justifyContent:"space-between",opacity:pressed?.88:1})}>
+        <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={{position:"absolute",right:-33,top:-46,opacity:.26}}>
+          <Svg width={200} height={200} viewBox="0 0 200 200"><Circle cx={100} cy={100} r={88} stroke="#171717" strokeWidth={2} fill="none"/><Ellipse cx={100} cy={100} rx={43} ry={88} stroke="#171717" strokeWidth={2} fill="none"/><Ellipse cx={100} cy={100} rx={88} ry={38} stroke="#171717" strokeWidth={2} fill="none"/><Path d="M12 100H188M100 12V188M35 35L165 165" stroke="#171717" strokeWidth={2} fill="none"/></Svg>
+        </View>
+        <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:10}}><Text style={{color:"#171717",fontSize:10,fontWeight:"900",letterSpacing:1.6}}>HOOPCHECK / WORLDWIDE</Text><Text accessibilityLabel={`${tier} membership`} style={{color:"#171717",fontSize:10,fontWeight:"900",backgroundColor:"#FFFFFF",paddingHorizontal:8,paddingVertical:4,borderRadius:5}}>{tier}</Text></View>
+        <View style={{flexDirection:"row",alignItems:"flex-end",gap:8}}><View style={{flex:1}}><Text style={{color:"#111111",fontFamily:"HoopCheckDisplay",fontSize:32,lineHeight:35}}>FIND YOUR NEXT MOVE.</Text><Text style={{color:"#21150E",fontSize:12,fontWeight:"700",marginTop:3}}>Explore teams, talent & leagues</Text></View><View style={{width:42,height:42,borderRadius:21,backgroundColor:"#141414",alignItems:"center",justifyContent:"center"}}><Ionicons name="arrow-forward" size={22} color="#FFFFFF"/></View></View>
+      </Pressable>
+    </View>
+    <View style={{gap:8,borderTopWidth:2,borderColor:t.foreground,paddingTop:8}}>
+      <ArenaHeading title="LIVE & UPCOMING" cta="All games" onPress={()=>router.push("/fan-live")}/>
+      {!gameAccess?<Text style={{color:t.muted,fontSize:12}}>Game Center requires an eligible membership.</Text>:
+        !data?<Skeleton compact rows={1} label="Loading games" />:data.games===null?<Text accessibilityRole="alert" style={{color:t.muted}}>Scores could not load.</Text>:
+        !previewGames.length?<Text style={{color:t.muted,fontSize:12}}>No live or upcoming games. See Game Center for past results.</Text>:
+        previewGames.map((game, index)=><Pressable accessibilityRole="button" key={game.id} style={({pressed})=>({minHeight:44,paddingVertical:8,borderBottomWidth:1,borderColor:t.border,opacity:pressed?.72:1})} onPress={()=>router.push({pathname:"/fan-live",params:{gameId:game.id}})}>
+          <Scoreboard game={game} teams={data.games!.teams} nowMs={clockMs} featured={index === 0} active={active}/>
+        </Pressable>)}
     </View>
     <MyCourtActions key={`${uid}:${role}`} userId={uid!} role={role!} feedEnabled={feedAccess} />
     <ArenaHeading title="My Teams" cta="Find teams" onPress={()=>router.push("/teams")}/>
     {!data?<Skeleton compact rows={1} label="Loading your teams" />:data.teams===null?<Text accessibilityRole="alert"
-      style={{color:t.muted}}>Your teams could not load. Use Refresh courtside to try again.</Text>:followTeams.length===0?
+      style={{color:t.muted}}>Your teams could not load. Use Refresh Home to try again.</Text>:followTeams.length===0?
       <Pressable accessibilityRole="link" onPress={()=>router.push("/teams")} style={{minHeight:55,
         borderRadius:16,backgroundColor:t.surface,borderWidth:1,borderColor:t.border,
         padding:12,justifyContent:"center"}}>
@@ -190,13 +189,6 @@ export function HomeCourtside() {
       </View>
     </View>:null}
     {!data?null:<>
-      <ArenaHeading title="LIVE & UPCOMING" cta="All games" onPress={()=>router.push("/fan-live")}/>
-      {!gameAccess?<Text style={{color:t.muted,fontSize:12}}>Game Center requires an eligible membership.</Text>:
-        data.games===null?<Text accessibilityRole="alert" style={{color:t.muted}}>Scores could not load.</Text>:
-        !previewGames.length?<Text style={{color:t.muted,fontSize:12}}>No live or upcoming games. See Game Center for past results.</Text>:
-        previewGames.map((game, index)=><Pressable accessibilityRole="button" key={game.id} style={({pressed})=>({minHeight:44,paddingVertical:8,borderBottomWidth:1,borderColor:t.border,opacity:pressed?.72:1})} onPress={()=>router.push({pathname:"/fan-live",params:{gameId:game.id}})}>
-          <Scoreboard game={game} teams={data.games!.teams} nowMs={clockMs} featured={index === 0} active={active}/>
-        </Pressable>)}
       <ArenaHeading title="FROM HOOPFEED" cta="Open" onPress={()=>router.push("/feed")}/>
       {!feedAccess?<Text style={{color:t.muted,fontSize:12}}>Community posts require an eligible membership.</Text>:
         data.posts===null?<Text accessibilityRole="alert" style={{color:t.muted}}>HoopFeed preview could not load.</Text>:
@@ -212,7 +204,7 @@ export function HomeCourtside() {
           <Text style={{color:t.muted,...t.type.caption}}>{post.profiles?.display_name||"HoopCheck member"} · {new Date(post.created_at).toLocaleDateString()}</Text>
           <Text numberOfLines={3} style={{color:t.foreground,...t.type.body}}>{post.body||(post.video_url?"Watch a community highlight":"View community media")}</Text>
         </Pressable>)}
-      <Button secondary onPress={()=>setRevision(v=>v+1)}>Refresh courtside</Button>
+      <Button secondary onPress={()=>setRevision(v=>v+1)}>Refresh Home</Button>
     </>}
   </View>;
 }
