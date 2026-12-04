@@ -7,6 +7,7 @@ export const tokens = {
   brand: { black: "#0A0A0A", offWhite: "#F7F7F5", orange: "#FF5A1F", women: "#E84393" },
   spacing: { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 },
   touch: { standard: 44, prominent: 48 },
+  loading: { compactOrbit: 34, orbit: 44, compactHeight: 48, height: 110, trackWidth: 88, trackHeight: 3, trackThumb: 30, skeletonRadius: 8 },
   glass: { navigationRadius: 24, blurIntensity: 55, backdropIntensity: 24, borderWidth: 1, shadowOffset: 7, shadowRadius: 10, elevation: 8 },
   radius: { control: 10, card: 12, hero: 16, pill: 999 },
   // components/TeamLogo.tsx; directory crest artwork is theme-independent.
@@ -33,6 +34,7 @@ export const tokens = {
     section: { fontSize: 16, fontWeight: "700" as const, lineHeight: 22 },
     body: { fontSize: 16, lineHeight: 24 },
     caption: { fontSize: 12, lineHeight: 17 },
+    metadata: { fontSize: 13, lineHeight: 18 },
     button: { fontSize: 15, lineHeight: 20, fontWeight: "700" as const },
     navigationTitle: { fontSize: 24, lineHeight: 30, fontFamily: "HoopCheckDisplay" },
     navigationLabel: { fontSize: 11, lineHeight: 15, letterSpacing: .1 },
