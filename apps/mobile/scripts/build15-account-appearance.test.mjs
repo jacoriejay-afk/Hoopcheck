@@ -21,7 +21,7 @@ test("Preset cover stays private to verified owner and is not added to public RP
   const client = read("../src/native/profileEditor.ts");
   const publicReader = read("../src/native/playerProfiles.ts");
   assert.match(editor, /This does not change your public player profile/);
-  assert.match(editor, /fontFamily: "HoopCheckDisplay"[^\n]+Edit your profile/);
+  assert.match(editor, /\.\.\.theme\.type\.title[^\n]+Edit your profile/);
   assert.match(client, /data\.user\?\.id !== userId/);
   assert.match(client, /return profileCover\(data\.user\.user_metadata\?\.hoopcheck_profile_cover\)/);
   assert.doesNotMatch(publicReader, /hoopcheck_profile_cover|user_metadata/);

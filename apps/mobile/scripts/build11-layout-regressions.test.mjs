@@ -38,11 +38,11 @@ test("Build 11 HoopFeed is compact, keeps Posts/Reels and owner-only confirmed d
 
 test("Build 11 Account owns its header and groups account, membership, safety, workspaces", () => {
   const account=read("../app/account.tsx"),layout=read("../app/_layout.tsx");
-  assert.match(account,/Your account/);
+  assert.match(account,/My Account/);
   assert.match(account,/ProfileAvatar/);
   assert.match(account,/MembershipPreview/);
-  assert.match(account,/Membership and restore purchases/);
-  assert.match(account,/HoopChat · messages and requests/);
+  assert.match(account,/Manage membership/);
+  assert.match(account,/title="HoopChat"/);
   assert.match(account,/Two-factor authentication/);
   assert.doesNotMatch(account,/pathname:"\/web"/);
   assert.match(account,/Career Passport · My Journey/);

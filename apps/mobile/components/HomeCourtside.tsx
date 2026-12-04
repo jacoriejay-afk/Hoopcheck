@@ -21,14 +21,14 @@ import { MyCourtActions } from "./MyCourtActions";
 import { EntityArtwork } from "./EntityArtwork";
 const origin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online";
 type Games = Awaited<ReturnType<typeof readLiveGames>>;
-type HomeData = { scope: string; teams: PublicConnection[] | null; games: Games | null; posts: FeedPost[] | null;
+type HomeData = { scope: string; teams: PublicConnection[] | null | undefined; games: Games | null | undefined; posts: FeedPost[] | null | undefined;
   logos: Record<string, { url: string | null; bg: string | null }>; };
 function ArenaHeading({title,cta,onPress}: {title:string;cta?:string;onPress?:()=>void}) {
   const theme=useEntryTheme();
   return <View style={{ flexDirection:"row",alignItems:"center",gap:8,minHeight:32 }}>
     <View style={{width:3,height:19,borderRadius:3,backgroundColor:theme.accent}} />
     <Text accessibilityRole="header" style={{flex:1,minWidth:0,color:theme.foreground,
-      fontFamily:"HoopCheckDisplay",fontSize:21,lineHeight:26}}>{title === "LIVE & UPCOMING" ? "Live & Upcoming" : title === "FROM HOOPFEED" ? "From HoopFeed" : title}</Text>
+      fontFamily:theme.type.ui.fontFamily,fontSize:21,fontWeight:"700",lineHeight:27,letterSpacing:-.5}}>{title === "LIVE & UPCOMING" ? "Live & Upcoming" : title === "FROM HOOPFEED" ? "From HoopFeed" : title}</Text>
     {cta&&onPress?<Pressable accessibilityRole="link" onPress={onPress} style={{minHeight:44,
       justifyContent:"center",paddingHorizontal:5}}>
       <Text style={{color:theme.accent,fontSize:12,fontWeight:"700"}}>{cta} →</Text>
@@ -67,18 +67,33 @@ export function HomeCourtside() {
         const before = await withHoopChatDeadline(() => supabase.auth.getSession(), 5000);
         if (before.error || before.data.session?.user.id !== uid) throw Error("Session changed");
         const token = before.data.session.access_token;
-        const results = await Promise.allSettled([
-          withHoopChatDeadline(async signal => supabase.rpc("get_public_follow_list", { p_mode: "following", p_target_type: null, p_target_id: null, p_user_id: uid }).abortSignal(signal).then(result => { if (result.error) throw Error("Teams unavailable"); return visibleConnections(result.data, role).filter(row => row.target_type === "team"); }), 7000),
-          gameAccess ? withHoopChatDeadline(() => readBasketballSide(supabase, uid).then(side => readLiveGames(supabase, side, fullGames ? null : { origin, token })), 9000) : Promise.resolve(null),
-          feedAccess ? withHoopChatDeadline(() => readFeedPage(supabase, uid).then(page => page.posts.slice(0, 2)), 7000) : Promise.resolve(null),
+        const empty: HomeData = {scope,teams:undefined,games:undefined,posts:undefined,logos:{}};
+        if (!active || controller.signal.aborted) return;
+        setSnapshot(current => current?.scope === scope ? current : empty);
+        async function loadSection<K extends "teams" | "games" | "posts">(key: K, job: Promise<HomeData[K]>): Promise<HomeData[K]> {
+          let value: HomeData[K];
+          try { value = await job; } catch { value = null; }
+          if (!active) return null;
+          if (controller.signal.aborted) throw Error("Home request timed out");
+          const after = await withHoopChatDeadline(() => supabase.auth.getSession(), 5000);
+          if (!active) return null;
+          if (controller.signal.aborted) throw Error("Home request timed out");
+          if (after.error || after.data.session?.user.id !== uid || after.data.session?.access_token !== token) {
+            controller.abort();
+            throw Error("Home could not be verified");
+          }
+          setSnapshot(current => {
+            const base = current?.scope === scope ? current : empty;
+            return {...base,[key]:value};
+          });
+          return value;
+        }
+        // Each verified section becomes visible independently; artwork never blocks content.
+        const [teams] = await Promise.all([
+          loadSection("teams", withHoopChatDeadline(async signal => supabase.rpc("get_public_follow_list", { p_mode: "following", p_target_type: null, p_target_id: null, p_user_id: uid }).abortSignal(signal).then(result => { if (result.error) throw Error("Teams unavailable"); return visibleConnections(result.data, role).filter(row => row.target_type === "team"); }), 7000)),
+          loadSection("games", gameAccess ? withHoopChatDeadline(() => readBasketballSide(supabase, uid).then(side => readLiveGames(supabase, side, fullGames ? null : { origin, token })), 9000) : Promise.resolve(null)),
+          loadSection("posts", feedAccess ? withHoopChatDeadline(() => readFeedPage(supabase, uid).then(page => page.posts.slice(0, 2)), 7000) : Promise.resolve(null)),
         ]);
-        const teams = results[0].status === "fulfilled" ? results[0].value : null;
-        const after = await withHoopChatDeadline(() => supabase.auth.getSession(), 5000);
-        if (!active) return;
-        if (controller.signal.aborted || after.error || after.data.session?.user.id !== uid) throw Error("Home could not be verified");
-        // Show the trusted page before fetching optional artwork. A slow or
-        // missing logo may never block the rest of Home content.
-        setSnapshot(current => ({ scope, teams, logos: current?.scope === scope ? Object.fromEntries(Object.entries(current.logos).filter(([id]) => teams?.some(team => team.target_id === id))) : {}, games: results[1].status === "fulfilled" ? results[1].value : null, posts: results[2].status === "fulfilled" ? results[2].value : null }));
         const ids = teams?.slice(0, 2).map(item => item.target_id) ?? [];
         if (ids.length) {
           try {
@@ -105,37 +120,34 @@ export function HomeCourtside() {
   const data=account&&snapshot?.scope===scope?snapshot:null;
   const games = data?.games?.games;
   const previewGames = useMemo(() => selectHomePreviewGames(games ?? [], clockMs), [games, clockMs]);
-  if(loading)return <HoopCheckLoading compact label="Loading your court…" />;
+  if(loading&&!account)return <HoopCheckLoading compact label="Loading your court…" />;
   if(!account)return <View style={{gap:t.spacing.sm}}>
     <Text accessibilityRole="alert" style={{color:t.muted}}>{error||"Verify your account to personalize Home."}</Text>
     <Button secondary onPress={retry}>Retry account verification</Button>
   </View>;
   const tier=account.tier==="premium"?"PREMIUM":account.tier==="pro"?"PRO":"FREE";
   const followTeams=data?.teams??[];
-  return <View style={{gap:18,marginBottom:t.spacing.lg}}>
-    <View style={{gap:12}}>
+  return <View style={{gap:20,marginBottom:8}}>
+    <View style={{gap:10}}>
       <View style={{flexDirection:"row",alignItems:"center",gap:10}}>
         <View style={{flex:1,minWidth:0,gap:2}}>
           <Text style={{color:t.muted,fontSize:11,fontWeight:"800",letterSpacing:1.8}}>THE GLOBAL BASKETBALL NETWORK</Text>
-          <Text accessibilityRole="header" numberOfLines={2} style={{color:t.foreground,fontSize:26,lineHeight:30,fontWeight:"800",letterSpacing:-1}}>{account.user.displayName||"Your court"}</Text>
+          <Text accessibilityRole="header" numberOfLines={2} style={{color:t.foreground,fontFamily:t.type.ui.fontFamily,fontSize:27,lineHeight:33,fontWeight:"700",letterSpacing:-.75}}>{account.user.displayName||"Your court"}</Text>
         </View>
         <Pressable accessibilityRole="link" accessibilityLabel="Edit your profile" onPress={()=>router.push("/account/edit")} style={({pressed})=>({minWidth:48,minHeight:48,borderRadius:24,alignItems:"center",justifyContent:"center",backgroundColor:t.elevatedSurface,opacity:pressed?.7:1})}><Ionicons name="person-circle-outline" size={30} color={t.accent}/></Pressable>
       </View>
-      <Pressable accessibilityRole="link" accessibilityLabel="Explore basketball on HoopCheck" onPress={()=>router.push("/search")} style={({pressed})=>({minHeight:119,backgroundColor:"#FF6B29",overflow:"hidden",borderRadius:14,padding:15,justifyContent:"space-between",opacity:pressed?.88:1})}>
+      <Pressable accessibilityRole="link" accessibilityLabel="Explore basketball on HoopCheck" onPress={()=>router.push("/search")} style={({pressed})=>({minHeight:119,backgroundColor:"#FF6B29",overflow:"hidden",borderRadius:14,padding:16,justifyContent:"space-between",gap:12,opacity:pressed?.88:1})}>
         <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={{position:"absolute",right:-33,top:-46,opacity:.26}}>
           <Svg width={200} height={200} viewBox="0 0 200 200"><Circle cx={100} cy={100} r={88} stroke="#171717" strokeWidth={2} fill="none"/><Ellipse cx={100} cy={100} rx={43} ry={88} stroke="#171717" strokeWidth={2} fill="none"/><Ellipse cx={100} cy={100} rx={88} ry={38} stroke="#171717" strokeWidth={2} fill="none"/><Path d="M12 100H188M100 12V188M35 35L165 165" stroke="#171717" strokeWidth={2} fill="none"/></Svg>
         </View>
-        <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:10}}>
-          <Text style={{color:"#171717",fontSize:10,fontWeight:"900",letterSpacing:1.6}}>HOOPCHECK / WORLDWIDE</Text>
-          <Text accessibilityLabel={`${tier} membership`} style={{color:t.foreground,fontSize:10,fontWeight:"900",backgroundColor:t.surface,paddingHorizontal:8,paddingVertical:4,borderRadius:5}}>{tier}</Text>
-        </View>
-        <View style={{flexDirection:"row",alignItems:"flex-end",gap:8}}><View style={{flex:1}}><Text style={{color:"#111111",fontFamily:"HoopCheckDisplay",fontSize:32,lineHeight:35}}>FIND YOUR NEXT MOVE.</Text><Text style={{color:"#21150E",fontSize:12,fontWeight:"700",marginTop:3}}>Explore teams, talent & leagues</Text></View><View style={{width:42,height:42,borderRadius:21,backgroundColor:"#141414",alignItems:"center",justifyContent:"center"}}><Ionicons name="arrow-forward" size={22} color="#FFFFFF"/></View></View>
+        <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:10}}><Text style={{color:"#171717",fontSize:10,fontWeight:"900",letterSpacing:1.6}}>HOOPCHECK / WORLDWIDE</Text><Text accessibilityLabel={`${tier} membership`} style={{color:t.foreground,fontSize:10,fontWeight:"900",backgroundColor:t.surface,paddingHorizontal:8,paddingVertical:4,borderRadius:5}}>{tier}</Text></View>
+        <View style={{flexDirection:"row",alignItems:"flex-end",gap:8}}><View style={{flex:1}}><Text style={{color:"#111111",fontFamily:"HoopCheckDisplay",fontSize:30,lineHeight:34}}>FIND YOUR NEXT MOVE.</Text><Text style={{color:"#21150E",fontSize:13,lineHeight:18,fontWeight:"600",marginTop:4}}>Explore teams, talent & leagues</Text></View><View style={{width:42,height:42,borderRadius:21,backgroundColor:"#141414",alignItems:"center",justifyContent:"center"}}><Ionicons name="arrow-forward" size={22} color="#FFFFFF"/></View></View>
       </Pressable>
     </View>
     <View style={{gap:8,borderTopWidth:2,borderColor:t.foreground,paddingTop:8}}>
       <ArenaHeading title="LIVE & UPCOMING" cta="All games" onPress={()=>router.push("/fan-live")}/>
       {!gameAccess?<Text style={{color:t.muted,fontSize:12}}>Game Center requires an eligible membership.</Text>:
-        !data?<Skeleton compact rows={1} label="Loading games" />:data.games===null?<Text accessibilityRole="alert" style={{color:t.muted}}>Scores could not load.</Text>:
+        !data||data.games===undefined?<Skeleton compact rows={1} label="Loading games" />:data.games===null?<Text accessibilityRole="alert" style={{color:t.muted}}>Scores could not load.</Text>:
         !previewGames.length?<Text style={{color:t.muted,fontSize:12}}>No live or upcoming games. See Game Center for past results.</Text>:
         previewGames.map((game, index)=><Pressable accessibilityRole="button" key={game.id} style={({pressed})=>({minHeight:44,paddingVertical:8,borderBottomWidth:1,borderColor:t.border,opacity:pressed?.72:1})} onPress={()=>router.push({pathname:"/fan-live",params:{gameId:game.id}})}>
           <Scoreboard game={game} teams={data.games!.teams} nowMs={clockMs} featured={index === 0} active={active}/>
@@ -143,7 +155,7 @@ export function HomeCourtside() {
     </View>
     <MyCourtActions key={`${uid}:${role}`} userId={uid!} role={role!} feedEnabled={feedAccess} />
     <ArenaHeading title="My Teams" cta="Find teams" onPress={()=>router.push("/teams")}/>
-    {!data?<Skeleton compact rows={1} label="Loading your teams" />:data.teams===null?<Text accessibilityRole="alert"
+    {!data||data.teams===undefined?<Skeleton compact rows={1} label="Loading your teams" />:data.teams===null?<Text accessibilityRole="alert"
       style={{color:t.muted}}>Your teams could not load. Use Refresh Home to try again.</Text>:followTeams.length===0?
       <Pressable accessibilityRole="link" onPress={()=>router.push("/teams")} style={{minHeight:55,
         borderRadius:16,backgroundColor:t.surface,borderWidth:1,borderColor:t.border,
@@ -194,7 +206,7 @@ export function HomeCourtside() {
     {!data?null:<>
       <ArenaHeading title="FROM HOOPFEED" cta="Open" onPress={()=>router.push("/feed")}/>
       {!feedAccess?<Text style={{color:t.muted,fontSize:12}}>Community posts require an eligible membership.</Text>:
-        data.posts===null?<Text accessibilityRole="alert" style={{color:t.muted}}>HoopFeed preview could not load.</Text>:
+        data.posts===undefined?<Skeleton compact rows={1} label="Loading HoopFeed preview" />:data.posts===null?<Text accessibilityRole="alert" style={{color:t.muted}}>HoopFeed preview could not load.</Text>:
         !data.posts.length?<Pressable accessibilityRole="link" accessibilityLabel="Open HoopFeed to start a discussion"
           onPress={()=>router.push("/feed")} style={{minHeight:48,justifyContent:"center",
             borderRadius:12,borderWidth:1,borderColor:t.border,backgroundColor:t.surface,
