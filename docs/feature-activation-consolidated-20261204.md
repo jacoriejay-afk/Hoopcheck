@@ -52,3 +52,14 @@ Source reviewed at the combined Build 20 baseline `ce0c5cfaf10b43c3df22003e2c88c
 Local acceptance covered web and mobile type checks, theme surface and contrast audits, 759 native tests, 60 Native2 security tests, and 39 Player Market, Watchlist and Trust Score tests. Seven React Native Web browser suites exercised fixture-backed navigation, feed, discovery, Live Games, groups, profile editing and membership. The membership journey covered player and fan roles in light and dark themes, including the verified tier heading, restore safeguards, legal navigation and private-workspace denials. These runs used isolated fixtures rather than live provider or signed-device sessions.
 
 Build 20 remains the single source candidate. Production activation and merge require the applicable checks on the final head, independent review and the runtime evidence above. A signed candidate, provider activation and any paid build or store submission remain separate approvals.
+
+
+## Historical feature recovery — Account, My Court and native HoopGroups
+
+Source-only repairs through `85f4f9ff7e86bffac21133bdfc24f6bd7aebd566`:
+- Account now exposes Verification Center for players/coaches, HoopGroups with explicit availability wording, Settings, and independently gated Travel Mode and player Highlight Camera routes. No new authorization grant.
+- My Court supports role-scoped Verification and player Pre-Sign Check shortcuts; existing defaults, four-shortcut cap and feature gates retained.
+- Native HoopGroups no longer compares singular account roles against plural categories; it uses the existing shared web discovery mapping. Restored the role-recommended filter using viewer-visible rows, excluding owned/joined groups and preserving the existing caller-scoped recommended directory RPC mode.
+- Added source and behavior regression fixtures for navigation, role constraints, recommendation ordering and exclusions. Exact-head CI and signed-device acceptance remain required.
+
+Do not treat these repairs as provider, group-channel, Realtime or feature activation acceptance. The remaining blockers in the above feature-by-feature matrix are still open. No production settings, migration, paid build, OTA publication or store submission changed.
