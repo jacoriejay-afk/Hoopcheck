@@ -68,6 +68,11 @@ test("group read and mutation requests pin the verified caller token and seriali
     assert.match(helper,/latest\.data\.session\.access_token!==token/);
     assert.match(helper,/setHeader\("Authorization",header\)\.abortSignal\(signal\)/);
     assert.match(helper,/await verify\(\);[\s\S]*?return \{spaceId,joined:join\}/);
+  }else if(["createGroup","saveGroup","createChannel"].includes(name)){
+    assert.match(body,/runGroupWrite\(\(token,signal\)=>supabase\.from/);
+    assert.match(body,/setHeader\("Authorization",\s*"Bearer "\+token\)/);
+    assert.match(body,/\.abortSignal\(signal\)\.single\(\)/);
+    assert.match(groups,/confirmGroupMutation\(safetyToken,write,controller\)/);
   }else{
     assert.match(body,/const token=await safetyToken\(\)/);assert.match(body,/setHeader\("Authorization",\s*"Bearer "\+token\)/);
   }

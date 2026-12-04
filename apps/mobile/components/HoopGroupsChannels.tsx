@@ -24,6 +24,7 @@ import { createGroupRefreshQueue } from "../src/native/hoopGroupsRefresh";
 import { readWithDeadline } from "../src/native/readDeadline";
 import { withHoopChatDeadline } from "../src/native/hoopChatLoad";
 import { setGroupMembership } from "../src/native/groupMembership";
+import { confirmGroupMutation, groupCreationSlug } from "../src/native/groupMutation";
 import { findInvitedGroup, parseGroupInvite } from "../src/native/deepLinks";
 import { orderGroupsForRole, recommendedGroupIds } from "../../../lib/hoopgroups/discovery";
 
@@ -109,6 +110,9 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
   const [loading,setLoading]=useState(true);
   const [busy,setBusy]=useState(false);
   const mutationLocked=useRef(false);
+  const groupMutationController=useRef<AbortController|null>(null);
+  const pendingCreation=useRef<{draft:string;slug:string}|null>(null);
+  useFocusEffect(useCallback(()=>()=>groupMutationController.current?.abort(),[]));
   const pendingSend=useRef<GroupSend|null>(null);
   const delivery=useRef<AbortController|null>(null);
   const activeOutbox=useRef<AbortController|null>(null);
@@ -433,6 +437,11 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
     }catch(failure){setError(failure instanceof Error?failure.message:"Join failed.");}
     finally{mutationLocked.current=false;setBusy(false);}
   }
+  async function runGroupWrite<T>(write:(token:string,signal:AbortSignal)=>PromiseLike<T>):Promise<T>{
+    const controller=new AbortController();groupMutationController.current=controller;
+    try{return await confirmGroupMutation(safetyToken,write,controller);}
+    finally{if(groupMutationController.current===controller)groupMutationController.current=null;}
+  }
   async function createGroup() {
     const name=newName.trim();
     const description=newDescription.trim();
@@ -441,15 +450,17 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
     if(mutationLocked.current)return;
     mutationLocked.current=true;setBusy(true);setError("");
     try{
-      const token=await safetyToken();
       const base=name.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g,"")
         .replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"").slice(0,40).replace(/-+$/g,"")||"court";
-      const slug=(base+"-"+Math.random().toString(36).slice(2,10)).slice(0,60);
-      const {data,error:createError}=await supabase.from("hoop_group_spaces")
+      const attempt=groupCreationSlug(pendingCreation.current,JSON.stringify([name,description,newCategory]),()=> (base+"-"+randomUUID().replace(/-/g,"").slice(0,12)).slice(0,60));
+      pendingCreation.current=attempt;
+      const slug=attempt.slug;
+      const {data,error:createError}=await runGroupWrite((token,signal)=>supabase.from("hoop_group_spaces")
         .insert({slug,name,description,category:newCategory,owner_id:userId,accent_color:"orange",icon_key:"basketball"}).setHeader("Authorization","Bearer "+token)
-        .select("id,slug,name,category,description,owner_id,accent_color,icon_key").single();
+        .select("id,slug,name,category,description,owner_id,accent_color,icon_key").abortSignal(signal).single());
       if(createError||!data)throw Error("Group creation was not confirmed. You can own up to three groups.");
-      if(data.slug!==slug||data.owner_id!==userId||!parseGroupInvite(data.slug)||await safetyToken()!==token)throw Error("Group creation could not be confirmed.");
+      if(data.slug!==slug||data.owner_id!==userId||data.name!==name||data.description!==description||data.category!==newCategory||!parseGroupInvite(data.slug))throw Error("Group creation could not be confirmed. Refresh the community before retrying.");
+      pendingCreation.current=null;
       setSpaces(current=>[...current,data as Space]);setSpaceId(data.id);
       if(directoryEnabled)directoryInput.current={query:"",mode:"all",stack:[null],slug:data.slug};
       setFilter("discover");setQuery("");setCreating(false);setNewName("");setNewDescription("");
@@ -477,12 +488,11 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
     if(mutationLocked.current)return;
     mutationLocked.current=true;setBusy(true);setError("");
     try{
-      const token=await safetyToken();
-      const {data,error:updateError}=await supabase.from("hoop_group_spaces")
+      const {data,error:updateError}=await runGroupWrite((token,signal)=>supabase.from("hoop_group_spaces")
         .update({name,description,accent_color:editColor,icon_key:editIcon})
         .eq("id",id).eq("owner_id",userId).setHeader("Authorization","Bearer "+token)
-        .select("id,slug,name,category,description,owner_id,accent_color,icon_key").single();
-      if(updateError || !data || data.id!==id || data.owner_id!==userId)
+        .select("id,slug,name,category,description,owner_id,accent_color,icon_key").abortSignal(signal).single());
+      if(updateError || !data || data.id!==id || data.owner_id!==userId || data.name!==name || data.description!==description || data.accent_color!==editColor || data.icon_key!==editIcon)
         throw Error("Group settings could not be saved.");
       setSpaces(current=>current.map(space=>space.id===id?data as Space:space));
       setEditing(false);
@@ -507,13 +517,12 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
     if(mutationLocked.current)return;
     mutationLocked.current=true;setBusy(true);setError("");
     try{
-      const token=await safetyToken();
       const slug=name.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g,"")
         .replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"").slice(0,40)||"discussion";
-      const {data,error:channelError}=await supabase.from("hoop_group_channels")
+      const {data,error:channelError}=await runGroupWrite((token,signal)=>supabase.from("hoop_group_channels")
         .insert({space_id:selected.id,slug,name,sort_index:availableChannels.length}).setHeader("Authorization","Bearer "+token)
-        .select("id,space_id,name,slug,sort_index").single();
-      if(channelError||!data)throw Error("Could not create a new discussion topic.");
+        .select("id,space_id,name,slug,sort_index").abortSignal(signal).single());
+      if(channelError||!data||data.space_id!==selected.id||data.slug!==slug||data.name!==name||data.sort_index!==availableChannels.length)throw Error("Could not create a new discussion topic.");
       setChannels(current=>[...current,data as Channel]);setChannelId(data.id);setNewChannel("");
     }catch(failure){setError(failure instanceof Error?failure.message:"Topic creation failed.");}
     finally{mutationLocked.current=false;setBusy(false);}
