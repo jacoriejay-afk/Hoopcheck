@@ -135,6 +135,44 @@ BEGIN
  END LOOP;
  RAISE NOTICE 'PASS: review-only forward dispatcher role and input boundaries';
 END $test$;
+\ir ../candidates/player_market_transactional_quota_review_only.sql
+DO $quota_test$
+DECLARE a uuid:='00000000-0000-4000-8000-000000000001'; b uuid:='00000000-0000-4000-8000-000000000002'; d date:=(clock_timestamp() AT TIME ZONE 'UTC')::date; r text;
+BEGIN
+ PERFORM set_config('test.claims','{"role":"authenticated","is_anonymous":false}',true);
+ PERFORM set_config('test.active','true',true);
+ PERFORM set_config('test.mfa','true',true);
+ PERFORM set_config('test.actor',a::text,true);
+ PERFORM set_config('test.session','00000000-0000-4000-8000-000000000011',true);
+ IF hoopcheck_player_market.consume_operation_quota('jobs') THEN RAISE EXCEPTION 'Unconfigured quota accepted'; END IF;
+ -- Synthetic-only limits; never supplied as production defaults.
+ INSERT INTO hoopcheck_player_market.operation_quota_limits VALUES('jobs',2);
+ IF hoopcheck_player_market.consume_operation_quota('discover') THEN RAISE EXCEPTION 'Unconfigured action accepted'; END IF;
+ IF NOT hoopcheck_player_market.consume_operation_quota('jobs') THEN RAISE EXCEPTION 'First quota denied'; END IF;
+ IF NOT hoopcheck_player_market.consume_operation_quota('jobs') THEN RAISE EXCEPTION 'Second quota denied'; END IF;
+ IF hoopcheck_player_market.consume_operation_quota('jobs') THEN RAISE EXCEPTION 'Quota overflow'; END IF;
+ IF (SELECT used FROM hoopcheck_player_market.operation_quota_counters WHERE actor_id=a AND action='jobs') IS DISTINCT FROM 2 THEN RAISE EXCEPTION 'Counter mismatch'; END IF;
+ PERFORM set_config('test.actor',b::text,true);
+ PERFORM set_config('test.session','00000000-0000-4000-8000-000000000012',true);
+ BEGIN
+  IF NOT hoopcheck_player_market.consume_operation_quota('jobs') THEN RAISE EXCEPTION 'Independent actor quota denied'; END IF;
+  RAISE EXCEPTION 'Fixture rollback' USING ERRCODE='P1234';
+ EXCEPTION WHEN SQLSTATE 'P1234' THEN NULL; END;
+ IF EXISTS(SELECT FROM hoopcheck_player_market.operation_quota_counters WHERE actor_id=b) THEN RAISE EXCEPTION 'Quota counter escaped rollback'; END IF;
+ IF NOT hoopcheck_player_market.consume_operation_quota('jobs') THEN RAISE EXCEPTION 'Independent actor denied after rollback'; END IF;
+ PERFORM set_config('test.active','false',true);
+ IF hoopcheck_player_market.consume_operation_quota('jobs') THEN RAISE EXCEPTION 'Inactive session accepted'; END IF;
+ PERFORM set_config('test.active','true',true);
+ PERFORM set_config('test.actor',a::text,true);
+ PERFORM set_config('test.session','00000000-0000-4000-8000-000000000011',true);
+ UPDATE hoopcheck_player_market.operation_quota_counters SET utc_day=d-1 WHERE actor_id=a AND action='jobs';
+ IF NOT hoopcheck_player_market.consume_operation_quota('jobs') THEN RAISE EXCEPTION 'UTC rollover denied'; END IF;
+ IF (SELECT used FROM hoopcheck_player_market.operation_quota_counters WHERE actor_id=a AND action='jobs') IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'UTC rollover counter mismatch'; END IF;
+ FOREACH r IN ARRAY ARRAY['anon','authenticated','service_role'] LOOP
+  IF has_function_privilege(r,'hoopcheck_player_market.consume_operation_quota(text)','EXECUTE') OR has_table_privilege(r,'hoopcheck_player_market.operation_quota_counters','SELECT,INSERT,UPDATE,DELETE') OR has_table_privilege(r,'hoopcheck_player_market.operation_quota_limits','SELECT,INSERT,UPDATE,DELETE') THEN RAISE EXCEPTION 'Quota privilege leaked'; END IF;
+ END LOOP;
+ RAISE NOTICE 'PASS: review-only quota defaults, owner separation, UTC rollover, rollback and privilege denial';
+END $quota_test$;
 ROLLBACK;
 DO $$ BEGIN IF to_regnamespace('hoopcheck_player_market') IS NOT NULL OR to_regnamespace('auth') IS NOT NULL THEN RAISE EXCEPTION 'Operation rollback failed'; END IF; END $$;
 \echo PASS: review-only Player Market operation fixture
