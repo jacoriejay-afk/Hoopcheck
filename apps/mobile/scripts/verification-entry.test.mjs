@@ -123,3 +123,21 @@ test("team review receipts are bound to the current account, team and auth gener
  assert.match(screen,/reviewsError \? <Text accessibilityRole="alert"/);
  assert.match(screen,/controller\.abort\(\);clearTimeout\(deadline\)/);
 });
+
+
+test("identity status settles if fetch or JSON ignores abort", {timeout: 2000}, async () => {
+ for (const stage of ["fetch", "json"]) {
+  const ctrl = new AbortController();
+  let entered, release, parsed = 0;
+  const started = new Promise(resolve => {entered = resolve;});
+  const stall = () => {entered();return new Promise(resolve => {release = resolve;});};
+  const response = {ok:true,redirected:false,url:verificationStatusEndpoint,json:()=>{parsed++;return stage==="json"?stall():Promise.resolve({status:'verified',verified:true});}};
+  const fetcher = async () => stage==="fetch"?stall():response;
+  const result = checkVerificationStatus('fixture-token',ctrl.signal,fetcher);
+  await started;ctrl.abort();
+  await assert.rejects(result, /canceled/);
+  release(stage==="fetch"?response:{status:'verified',verified:true});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(parsed,stage==="fetch"?0:1);
+ }
+});
