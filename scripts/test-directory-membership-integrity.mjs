@@ -4,7 +4,7 @@ import {readFileSync} from "node:fs";
 import ts from "typescript";
 const source=readFileSync(new URL("../lib/owner/directory-quality.ts",import.meta.url),"utf8");
 const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
-const {deriveDirectoryQuality}=await import("data:text/javascript;base64,"+Buffer.from(code).toString("base64"));
+const {deriveDirectoryQuality,reviewRosterCoverage}=await import("data:text/javascript;base64,"+Buffer.from(code).toString("base64"));
 const common={country:"Example",logo_url:"/example.png"};
 const league=(id,side)=>({...common,id,name:id,basketball_type:side,season:"2026-27"});
 const team=(id,side,league_id=null)=>({...common,id,name:id,basketball_type:side,league_id});
@@ -43,4 +43,16 @@ test("a missing competition season cannot make past or undated memberships curre
     assert.deepEqual(quality.coverage[0].clubIds,[]);
     assert.equal(quality.unlinkedWithCurrentMembership,0);
   }
+});
+
+test("reviewed roster coverage flags shared canonical identities in both directions",()=>{
+ const club=(id,name,country="Example")=>({...team(id,"mens","men"),name,country});
+ const expected=[{name:"First",country:"Example",aliases:["Shared"]},{name:"Second",country:"Example",aliases:["Shared"]}];
+ assert.deepEqual(reviewRosterCoverage([club("1","Shared"),club("2","Unrelated")],expected),{missing:[],ambiguous:["First","Second"],unexpected:["Unrelated"]});
+ assert.deepEqual(reviewRosterCoverage([club("1","First"),club("2","Second")],expected),{missing:[],ambiguous:[],unexpected:[]});
+ assert.deepEqual(reviewRosterCoverage([club("1","First"),club("2","First"),club("3","Second")],expected),{missing:[],ambiguous:["First"],unexpected:[]});
+ assert.deepEqual(reviewRosterCoverage([club("1","First",""),club("2","Second","Other")],expected),{missing:["First","Second"],ambiguous:[],unexpected:["First","Second"]});
+ assert.deepEqual(reviewRosterCoverage([club("1","---")],[{name:"...",country:"Example"}]),{missing:["..."],ambiguous:[],unexpected:["---"]});
+ const integrated=deriveDirectoryQuality([{...league("az","mens"),name:"Azerbaijan Basketball League",country:"Azerbaijan"}],[{...club("1","Sumqayit BK","Azerbaijan"),league_id:"az"},{...club("2","Sumgait","Azerbaijan"),league_id:"az"}],[]);
+ assert.ok(integrated.coverage[0].ambiguous.includes("Sumqayit BK"));
 });
