@@ -146,9 +146,9 @@ export default function AccountScreen() {
   const ownIdentity = identity?.owner === account?.user.id ? identity : null;
   const ownCover=cover?.owner===account?.user.id?profileCovers.find(item=>item.id===cover?.value):undefined;
   return <SafeAreaView edges={["top","left","right","bottom"]} style={{flex:1,backgroundColor:theme.background}}>
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingHorizontal:theme.spacing.lg,paddingTop:theme.spacing.sm,paddingBottom:theme.spacing.xl,gap:theme.spacing.sm,maxWidth:680,width:"100%",alignSelf:"center"}}>
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingHorizontal:theme.spacing.lg,paddingTop:theme.spacing.sm,paddingBottom:theme.spacing.xl,gap:theme.spacing.md,maxWidth:680,width:"100%",alignSelf:"center"}}>
       <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginBottom:1}}>
-        <Text accessibilityRole="header" style={{color:theme.foreground,flex:1,fontSize:27,fontWeight:"800",letterSpacing:-.7}}>Your account</Text>
+        <Text accessibilityRole="header" style={{color:theme.foreground,flex:1,fontFamily:theme.type.ui.fontFamily,fontSize:27,lineHeight:34,fontWeight:"700",letterSpacing:-.7}}>Your account</Text>
         <View style={{flexDirection:"row",alignItems:"center",gap:4}}>
           <Pressable accessibilityRole="button" accessibilityLabel="Refresh account" onPress={()=>{retry();setAppearanceRevision(value=>value+1);}}
             style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}>
