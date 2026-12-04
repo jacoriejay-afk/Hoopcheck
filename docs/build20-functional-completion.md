@@ -55,3 +55,7 @@ CI is not device or provider acceptance. Record exact candidate SHA, role/tier, 
 - Web search history captures a non-null account ID for its nested storage listener; fixes the exact-head production-build TypeScript diagnostic, with no change to history storage or privacy.
 - Web and native HoopGroups dispose failed, timed-out or closed realtime subscriptions. Existing verified polling performs the next membership/visibility read before any re-subscription; stale callbacks are ignored. Private channels stay polling-only, and publication/flag acceptance remains held.
 - Existing roster forward-only candidate and isolated fixture, Player Market dispatcher/transactional quota candidates, Arena review candidate and Trust Score/watchlist reconciliation remain review-only. They are not missing source files and must not be replayed as migrations. Runtime least-privilege grants, actual-schema checks, provider configuration, signed-device acceptance and operational rollout are outstanding.
+
+## Remaining implementation handoff
+
+See [the eight-workstream implementation readiness and handoff](build20-implementation-readiness.md) for source inputs, missing implementation prerequisites, acceptance criteria and execution order. This is not a release approval.
