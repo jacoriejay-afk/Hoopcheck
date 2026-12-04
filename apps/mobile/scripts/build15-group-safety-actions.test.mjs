@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {test} from "node:test";
-import {orderGroupsForRole,recommendedGroupIds} from "../../../lib/hoopgroups-discovery.ts";
+import {orderGroupsForRole,recommendedGroupIds} from "../../../lib/hoopgroups/discovery.ts";
 const source=readFileSync(new URL("../components/HoopGroupsChannels.tsx",import.meta.url),"utf8");
 test("report and block require membership, current message and verified fixed bearer",()=>{
   const auth=source.slice(source.indexOf("async function safetyToken()"),source.indexOf("async function report("));
@@ -49,7 +49,7 @@ test("group catalog and linked discussions cannot cross replacement of a verifie
 });
 
 test("native HoopGroups uses shared role discovery for plural community categories",()=>{
-  assert.match(source,/import \{ orderGroupsForRole, recommendedGroupIds \} from "\.\.\/\.\.\/\.\.\/lib\/hoopgroups-discovery"/);
+  assert.match(source,/import \{ orderGroupsForRole, recommendedGroupIds \} from "\.\.\/\.\.\/\.\.\/lib\/hoopgroups\/discovery"/);
   assert.match(source,/orderGroupsForRole\(spaces,role\)/);
   const groups=["agents","coaches","fans","players","global"].map(category=>({id:category,category,name:category,owner_id:null}));
   for(const [role,category] of [["player","players"],["coach","coaches"],["fan","fans"],["agent","agents"],["scout","agents"]]){
@@ -72,4 +72,9 @@ test("native role recommendations exclude owned and joined groups and preserve s
   assert.match(source,/filter==="recommended" && !recommendations\.has\(space\.id\)/);
   assert.match(source,/current\.mode=mode==="discover"\?"all":mode/);
   assert.match(source,/mode:"discover"\|"recommended"\|"joined"\|"mine"=filter/);
+});
+
+test("Metro watches the narrow shared discovery directory",()=>{
+ const metro=readFileSync(new URL("../metro.config.js",import.meta.url),"utf8");
+ assert.match(metro,/path\.resolve\(__dirname, "\.\.\/\.\.\/lib\/hoopgroups"\)/);
 });
