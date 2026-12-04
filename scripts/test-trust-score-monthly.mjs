@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { calculateTrustScore, calculateTrustScoreForModel, selectTrustScoreModel, trustScoreMonthStart, trustScoreHistoryEnabled } from "../lib/trust-score.ts";
+import { readCompleteTrustReviews } from "../lib/server/review-trust-verification.ts";
 import { recordLegacyTrustScoreSnapshot } from "../lib/server/trust-score-legacy-snapshot.ts";
 import { recordMonthlyTrustScoreSnapshot } from "../lib/server/trust-score-monthly-snapshot.ts";
 
@@ -165,4 +166,21 @@ test("legacy history writers use the same UTC-day baseline and only one successf
   assert.equal(await recordLegacyTrustScoreSnapshot(db,"team",target,score,now),expected);
   assert.deepEqual(calls.find(c=>c[0]==="write"),["write",{target_type:"team",target_id:target,score,snapshot_day:"2026-10-31"},{onConflict:"target_type,target_id,snapshot_day",ignoreDuplicates:true}]);
  }
+});
+
+test("Trust Score review pagination never truncates at a server row cap",async()=>{
+ const rows=Array.from({length:237},(_,i)=>({id:"00000000-0000-4000-8000-"+String(i+1).padStart(12,"0")}));
+ const calls=[];
+ const collected=await readCompleteTrustReviews(async(after,limit)=>{
+  calls.push(after);assert.equal(limit,200);
+  return {data:rows.filter(row=>after===null||row.id>after).slice(0,70),error:null};
+ });
+ assert.deepEqual(collected,rows);assert.equal(calls.length,5);
+});
+test("Trust Score review collection rejects duplicates, unordered rows, incomplete reads and excess rows",async()=>{
+ const one={id:"00000000-0000-4000-8000-000000000001"};
+ const two={id:"00000000-0000-4000-8000-000000000002"};
+ for(const page of [[one,one],[two,one],[{id:"bad"}],null])await assert.rejects(readCompleteTrustReviews(async()=>({data:page,error:null})));
+ let calls=0;await assert.rejects(readCompleteTrustReviews(async()=>++calls===1?{data:[one],error:null}:{data:null,error:{code:"42501"}}));
+ let n=0;await assert.rejects(readCompleteTrustReviews(async()=>({data:Array.from({length:200},()=>({id:"00000000-0000-4000-8000-"+String(++n).padStart(12,"0")})),error:null})),/limit exceeded/);
 });
