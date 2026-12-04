@@ -25,7 +25,7 @@ import { readWithDeadline } from "../src/native/readDeadline";
 import { withHoopChatDeadline } from "../src/native/hoopChatLoad";
 import { setGroupMembership } from "../src/native/groupMembership";
 import { findInvitedGroup } from "../src/native/deepLinks";
-import { orderGroupsForRole } from "../../../lib/hoopgroups-discovery";
+import { orderGroupsForRole, recommendedGroupIds } from "../../../lib/hoopgroups-discovery";
 
 type Space = { id:string;slug:string;name:string;category:string;description:string;owner_id:string|null;accent_color:string;icon_key:string };
 type Channel = { id:string;space_id:string;name:string;slug:string;sort_index:number };
@@ -122,7 +122,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
   const ignoredDirectoryLink=useRef<{invite:string|null;discussion:string|null}>({invite:null,discussion:null});
   const directoryInput=useRef<{query:string;mode:DirectoryMode;stack:(string|null)[];slug:string|null}>({query:"",mode:"all",stack:[null],slug:null});
   const [directoryNext,setDirectoryNext]=useState<string|null>(null),[directoryPage,setDirectoryPage]=useState(1),[directoryApplied,setDirectoryApplied]=useState("");
-  const [filter,setFilter]=useState<"discover"|"joined"|"mine">("discover");
+  const [filter,setFilter]=useState<"discover"|"recommended"|"joined"|"mine">("discover");
   const [creating,setCreating]=useState(false);
   const [newName,setNewName]=useState("");
   const [newDescription,setNewDescription]=useState("");
@@ -205,7 +205,9 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
   },[inviteSlug,spaces,loading,error,offline,userId,handledInvite]);
 
   const ordered=useMemo(()=>orderGroupsForRole(spaces,role),[spaces,role]);
+  const recommendations=useMemo(()=>recommendedGroupIds(spaces,role,userId,joined),[spaces,role,userId,joined]);
   const filtered=ordered.filter(space=>{
+    if(filter==="recommended" && !recommendations.has(space.id))return false;
     if(filter==="joined" && !joined.includes(space.id))return false;
     if(filter==="mine" && space.owner_id!==userId)return false;
     const needle=query.trim().toLocaleLowerCase();
@@ -222,7 +224,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
   const replyParent=posts.find(p=>p.id===replyId&&p.moderation_status==="approved");
   function setDraft(value:string) {setDraftState(value&&channel?{channelId:channel.id,value}:null);}
   const managing=editing&&editingGroupId===selected?.id;
-  function navigateDirectory(direction:"search"|"next"|"previous",mode:"discover"|"joined"|"mine"=filter){
+  function navigateDirectory(direction:"search"|"next"|"previous",mode:"discover"|"recommended"|"joined"|"mine"=filter){
     if(!directoryEnabled||offline||loading||busy||mutationLocked.current||draft.trim())return;
     const current=directoryInput.current;
     if(direction==="next"){if(!directoryNext)return;current.stack.push(directoryNext);}
@@ -643,15 +645,15 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
           borderColor:theme.glassBorder,borderWidth:1,borderRadius:14}} />
       {directoryEnabled?<View style={{gap:6}}><Button secondary disabled={loading||busy||!!draft.trim()} onPress={()=>navigateDirectory("search")}>Search all communities</Button><Text style={{color:theme.muted}}>Page {directoryPage}{directoryApplied?` · Search: ${directoryApplied}`:""}</Text><View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}><Button secondary disabled={loading||busy||!!draft.trim()||directoryPage<=1} onPress={()=>navigateDirectory("previous")}>Previous page</Button><Button secondary disabled={loading||busy||!!draft.trim()||!directoryNext} onPress={()=>navigateDirectory("next")}>Next page</Button></View>{draft.trim()?<Text style={{color:theme.muted}}>Finish or clear the discussion draft before changing directory pages.</Text>:null}</View>:null}
       <View accessibilityRole="tablist" style={{flexDirection:"row",gap:6}}>
-        {(["discover","joined","mine"] as const).map(value=><Pressable key={value}
+        {(["discover","recommended","joined","mine"] as const).map(value=><Pressable key={value}
           accessibilityRole="tab" accessibilityState={{selected:filter===value}}
-          accessibilityLabel={value==="discover"?"Discover groups":value==="joined"?"Joined groups":"My groups"}
+          accessibilityLabel={value==="discover"?"Discover groups":value==="recommended"?"Groups for your role":value==="joined"?"Joined groups":"My groups"}
           disabled={directoryEnabled&&(loading||busy||!!draft.trim())} onPress={()=>{if(directoryEnabled)navigateDirectory("search",value);else setFilter(value);}}
           style={{minHeight:44,flex:1,justifyContent:"center",alignItems:"center",borderRadius:12,
             backgroundColor:filter===value?theme.accentSurface:"transparent",
             borderBottomWidth:filter===value?2:0,borderColor:theme.accent}}>
           <Text style={{color:filter===value?theme.accent:theme.foreground,fontWeight:"800",fontSize:12}}>
-            {value==="discover"?"Discover":value==="joined"?"Joined":"My groups"}
+            {value==="discover"?"Discover":value==="recommended"?"For you":value==="joined"?"Joined":"My groups"}
           </Text>
         </Pressable>)}
       </View>
@@ -687,7 +689,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
     </>:null}
     {Boolean(filtered.length)&&(!offline||(!privateAccessEnabled&&Boolean(outbox)))&&<>
       <Text accessibilityRole="header" style={{color:theme.foreground,fontSize:17,fontWeight:"900"}}>
-        {filter==="joined"?"Joined groups":filter==="mine"?"Your groups":"Discover communities"}
+        {filter==="recommended"?"Groups for your role":filter==="joined"?"Joined groups":filter==="mine"?"Your groups":"Discover communities"}
       </Text>
       <View accessibilityLabel="Community directory" style={{gap:0}}>
         {filtered.map(space=><Pressable key={space.id} accessibilityRole="button"
@@ -828,7 +830,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
       </GlassCard>:null}
     </>}
     {!loading&&!filtered.length&&!error?<Text style={{color:theme.muted}}>
-      {filter==="joined"?"You haven’t joined any groups yet.":filter==="mine"?"You haven’t created a group yet.":"No communities match this search."}
+      {filter==="recommended"?"No role-matched groups found here. Try Discover to explore other communities.":filter==="joined"?"You haven’t joined any groups yet.":filter==="mine"?"You haven’t created a group yet.":"No communities match this search."}
     </Text>:null}
   </View>;
 }
