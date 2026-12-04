@@ -73,11 +73,11 @@ const uid='11111111-1111-4111-8111-111111111111', team='22222222-2222-4222-8222-
   await require("./compact-layout.cjs").capture(page, {path:`${output}/dashboard-${theme}.png`,fullPage:true});
   console.log(`PASS ${theme}: fresh/restored-auth onboarding dismissal, dashboard scroll and directory/tab input`);
   await page.goto(base+'/account');
-  await page.getByRole('button',{name:'Membership and restore purchases',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Manage membership',exact:true}).waitFor();
   await require("./compact-layout.cjs").capture(page, {path:`${output}/account-${theme}.png`,fullPage:true});
   assert.equal(await page.getByRole('button',{name:'Owner HQ',exact:true}).count(),0);
   assert.equal(await page.getByRole('button',{name:'Ambassador HQ',exact:true}).count(),0);
-  await page.getByRole('button',{name:'HoopChat · messages and requests',exact:true}).click();
+  await page.getByRole('button',{name:'HoopChat',exact:true}).click();
   await page.waitForURL(url=>url.pathname==='/notifications'&&url.searchParams.get('tab')==='chat');
   await page.goto(base+'/account');
   fail=true; // Home now reads the same follow contract; inject this failure at the intended screen.
