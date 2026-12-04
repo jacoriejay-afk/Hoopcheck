@@ -88,7 +88,8 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
   const [checkPulses, setCheckPulses] = useState<{ scope: string; values: Record<string, number> }>({ scope: "", values: {} });
   const [saved, setSaved] = useState<Record<string, boolean | undefined>>({});
   const requests = useRef(new Set<string>());
-  const [pending, setPending] = useState<Record<string, boolean>>({});
+  const [pendingByCaller, setPending] = useState<Record<string, boolean>>({});
+  const pending: Record<string, boolean> = Object.fromEntries(Object.entries(pendingByCaller).filter(([requestKey])=>requestKey.startsWith(`${uid}:`)).map(([requestKey,value])=>[requestKey.slice(String(uid).length+1),value]));
   const [draft, setDraft] = useNativeDraft(`feed:post:${uid ?? ""}`, uid);
   const [locationDraft,setLocationDraft]=useState({owner:"",text:"",open:false});
   const location=locationDraft.owner===uid?locationDraft.text:"";
@@ -240,12 +241,13 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
     return data.session.access_token;
   }
   async function action(key: string, task: () => Promise<void>) {
+    if (!uid || viewer.current.scope !== scope || !viewer.current.canRead) return;
     const requestKey = `${uid}:${key}`;
     if (requests.current.has(requestKey)) return;
-    requests.current.add(requestKey); setPending(value => ({ ...value, [key]: true })); setMessage("");
+    requests.current.add(requestKey); setPending(value => ({ ...value, [requestKey]: true })); setMessage("");
     try { await task(); }
-    catch (failure) { if (viewer.current.uid === uid) setMessage(failure instanceof Error ? failure.message : "The action could not be confirmed. Try again."); }
-    finally { requests.current.delete(requestKey); if (viewer.current.uid === uid) setPending(value => ({ ...value, [key]: false })); }
+    catch (failure) { if (viewer.current.scope === scope && viewer.current.canRead) setMessage(failure instanceof Error ? failure.message : "The action could not be confirmed. Try again."); }
+    finally { requests.current.delete(requestKey); setPending(value => { const next = {...value}; delete next[requestKey]; return next; }); }
   }
   async function publish() {
     if (!canWrite || !draft.trim() || !pollValid) return;
@@ -489,7 +491,7 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
             {reels && <Pressable accessibilityRole="button" accessibilityLabel="Hide this Reel from your device" onPress={() => void hideReel(post.id)} style={touch}><Text style={{ ...linkStyle, fontSize: 12 }}>Hide</Text></Pressable>}
             {reels && post.author_id !== uid && <Pressable accessibilityRole="button" accessibilityLabel="Hide this creator's Reels on this device" onPress={() => void hideCreator(post.author_id)} style={touch}><Text style={{ ...linkStyle, fontSize: 12 }}>Hide creator</Text></Pressable>}
             {post.author_id !== uid && <Pressable accessibilityRole="button" accessibilityLabel="Block this HoopCheck account" disabled={Boolean(pending[`block:${post.author_id}`])} onPress={() => void blockAccount(post.author_id)} style={touch}><Text style={{ ...linkStyle, fontSize: 12 }}>Block account</Text></Pressable>}
-            <Pressable accessibilityRole="button" disabled={!canWrite || saved[post.id] === undefined || Boolean(pending[`save:${post.id}`])} onPress={() => void action(`save:${post.id}`, async () => { const value = !saved[post.id]; await feedAction(origin, await token(), "bookmark", post.id, value); if (viewer.current.uid === uid) setSaved(previous => ({ ...previous, [post.id]: value })); })} style={touch}><Text style={{ ...linkStyle, fontSize: 12 }}>{saved[post.id] === undefined ? "Saved status unavailable" : saved[post.id] ? "Saved" : "Save"}</Text></Pressable>
+            <Pressable accessibilityRole="button" disabled={!canWrite || saved[post.id] === undefined || Boolean(pending[`save:${post.id}`])} onPress={() => void action(`save:${post.id}`, async () => { const value = !saved[post.id]; await feedAction(origin, await token(), "bookmark", post.id, value); if (viewer.current.scope === scope && viewer.current.canRead) setSaved(previous => ({ ...previous, [post.id]: value })); })} style={touch}><Text style={{ ...linkStyle, fontSize: 12 }}>{saved[post.id] === undefined ? "Saved status unavailable" : saved[post.id] ? "Saved" : "Save"}</Text></Pressable>
           </View>
           {openComments[post.id] && !reels ? <View style={{ gap: 12 }}>
             {page?.loading ? <Text style={textStyle}>Loading comments…</Text> : page?.error ? <Text accessibilityRole="alert" style={textStyle}>{page.error}</Text> : !page?.rows.length ? <Text style={{ color: theme.muted }}>No comments yet.</Text> : page.rows.map(comment => <View key={comment.id} style={{ paddingLeft: comment.parent_id ? 12 : 0, borderLeftWidth: comment.parent_id ? 2 : 0, borderColor: theme.border }}><View style={{flexDirection:"row",gap:8,alignItems:"flex-start"}}><ProfileAvatar size={28} name={comment.profiles?.display_name||"HoopCheck member"} url={comment.profiles?.avatar_moderation_status==="approved"?comment.profiles.avatar_url:null}/><View style={{flex:1,gap:3}}><Text style={{ ...textStyle, fontWeight: "700" }}>{comment.profiles?.display_name || "HoopCheck member"}</Text><Text style={textStyle}>{comment.body}</Text></View></View><Pressable accessibilityRole="button" accessibilityLabel={`Reply to ${comment.profiles?.display_name || "HoopCheck member"}`} onPress={() => setReply({ owner: uid!, postId: post.id, id: comment.id, name: comment.profiles?.display_name || "HoopCheck member" })} style={touch}><Text style={linkStyle}>Reply</Text></Pressable>{uid&&comment.author_id!==uid?<View style={{gap:4}}><FeedReport key={`${scope}:${comment.id}`} uid={uid} postId={post.id} authorId={comment.author_id} commentId={comment.id} active={()=>viewer.current.scope===scope&&viewer.current.canRead}/><Pressable accessibilityRole="button" accessibilityLabel="Block comment author" disabled={Boolean(pending[`block:${comment.author_id}`])} onPress={()=>void blockAccount(comment.author_id)} style={touch}><Text style={linkStyle}>Block account</Text></Pressable></View>:null}</View>)}
