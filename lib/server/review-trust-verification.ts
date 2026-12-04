@@ -38,3 +38,26 @@ export async function resolveTrustReviewVerification(db:SupabaseClient,kind:Kind
  if(verified.size!==rows.length)throw Error("Incomplete review verification.");
  return verified;
 }
+
+// PostgREST can return fewer rows than requested due to a server-side row cap.
+// Keep reading by the stable UUID key until an empty page, never silently
+// calculate an aggregate from a truncated collection. Bound total work.
+export async function readCompleteTrustReviews<T extends {id:string}>(
+ readPage:(after:string|null,limit:number)=>PromiseLike<{data:T[]|null;error:unknown}>,
+):Promise<T[]> {
+ const pageSize=200,maxRows=5000,maxPages=100;
+ const rows:T[]=[];
+ let after:string|null=null;
+ for(let page=0;page<maxPages;page++){
+  const result=await readPage(after,pageSize);
+  if(result.error||!Array.isArray(result.data)||result.data.length>pageSize)throw Error("Trust Score reviews unavailable.");
+  if(result.data.length===0)return rows;
+  for(const row of result.data){
+   if(!row||typeof row.id!=="string"||!uuid.test(row.id)||after!==null&&row.id.toLowerCase()<=after)throw Error("Invalid Trust Score review page.");
+   if(rows.length>=maxRows)throw Error("Trust Score review limit exceeded.");
+   rows.push(row);
+   after=row.id.toLowerCase();
+  }
+ }
+ throw Error("Trust Score review collection incomplete.");
+}
