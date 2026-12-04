@@ -33,3 +33,31 @@ test("denied read or mismatched row cannot acknowledge or submit",async()=>{
  await assert.rejects(submitGroupSend(g.db,message,"Bearer token",signal()),/identity mismatch/);assert.equal(g.count(),0);
  const abort=new AbortController();abort.abort();await assert.rejects(submitGroupSend(g.db,message,"Bearer token",abort.signal));assert.equal(g.count(),0);
 });
+
+test("oversized drafts, duplicate regenerated IDs and self-replies are rejected before transport",()=>{
+ assert.throws(()=>prepareGroupSend(null,owner,channel,"x".repeat(1201),()=>assert.fail()),/Invalid message/);
+ assert.throws(()=>prepareGroupSend(message,owner,channel,"changed",()=>id),/Invalid message ID/);
+ assert.throws(()=>prepareGroupSend(null,owner,channel,"reply",()=>id,id),/Invalid message ID/);
+ assert.equal(prepareGroupSend(null,owner,channel,"x".repeat(1200),()=>id).body.length,1200);
+});
+test("cancellation settles ignored aborts during preflight, insert and confirmation without another write",async()=>{
+ for(const stage of ["preflight","insert","confirmation"]){
+  let reads=0,writes=0,enter,release;
+  const entered=new Promise(resolve=>{enter=resolve;});
+  const stall=()=>{enter();return new Promise(resolve=>{release=resolve;});};
+  const db={from:()=>{
+   const q={select:()=>q,eq:()=>q,setHeader:()=>q,abortSignal:()=>q,
+    maybeSingle:async()=>{reads++;return (stage==="preflight"&&reads===1)||(stage==="confirmation"&&reads===2)?stall():{data:null,error:null};},
+    insert:()=>{writes++;return q;},
+    then:(yes,no)=>(stage==="insert"?stall():Promise.resolve({error:null})).then(yes,no)};
+   return q;
+  }};
+  const controller=new AbortController();
+  const operation=submitGroupSend(db,message,"Bearer token",controller.signal);
+  await entered;controller.abort();
+  await assert.rejects(operation,/Message confirmation cancelled/);
+  release({data:null,error:null});await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(writes,stage==="preflight"?0:1);
+  assert.equal(reads,stage==="confirmation"?2:1);
+ }
+});
