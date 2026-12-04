@@ -30,22 +30,22 @@ export function ExploreLinks({ publicOnly = false, compact = false }: { publicOn
   return <View style={{gap:12}}>
     {priority.length ? <Text accessibilityRole="header" style={{ width: "100%", color: theme.muted, fontSize: 12, fontWeight: "700" }}>Suggested for your role</Text> : null}
     {sections.map(section=><View key={section.title || "all"} style={{gap:8}}>{section.title?<Text accessibilityRole="header" style={{color:theme.foreground,fontFamily:"HoopCheckDisplay",fontSize:19}}>{section.title}</Text>:null}<View style={gridStyle}>
-    {section.items.map((item, index) =>
+    {section.items.map((item) =>
       <Pressable key={item.href} accessibilityRole="link" accessibilityLabel={item.title}
         testID={`directory-${item.title.toLowerCase()}`} onPress={() => router.push(item.href)}
         style={({ pressed }) => ({
           flexDirection: "row", alignItems: "center",
-          ...(compact ? { width: "48%" as const, flexGrow: 1, minHeight: 64, paddingHorizontal: 8, paddingVertical: 10, gap: 11 }
+          ...(compact ? { width: "48%" as const, flexGrow: 1, minHeight: 76, paddingHorizontal: 10, paddingVertical: 12, gap: 9 }
             : { minHeight: 70, padding: theme.spacing.md, gap: theme.spacing.md }),
-          borderRadius: 0,
-          borderBottomWidth: 1, borderColor: theme.border,
-          backgroundColor: pressed ? theme.accentSurface : "transparent",
+          borderRadius: compact ? 14 : 0,
+          borderWidth: compact ? 1 : 0, borderBottomWidth: 1, borderColor: theme.border,
+          backgroundColor: pressed ? theme.accentSurface : compact ? theme.surface : "transparent",
         })}>
-        <Ionicons name={item.icon} size={compact ? 22 : 25} color={theme.accent} />
+        <View style={{width:compact?34:42,height:compact?34:42,borderRadius:10,backgroundColor:theme.accentSurface,alignItems:"center",justifyContent:"center"}}><Ionicons name={item.icon} size={compact ? 20 : 23} color={theme.accent} /></View>
         <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
           <Text numberOfLines={compact ? 2 : undefined} style={{ color: theme.foreground, fontSize: compact ? 14 : undefined,
             fontWeight: compact ? "700" : undefined, ...(!compact ? theme.type.section : {}) }}>{item.title}</Text>
-          {!compact || (index < priority.length && priority.includes(item.href)) ? <Text style={{ color: theme.muted, fontSize: 12, lineHeight: 17 }}>{item.detail}</Text> : null}
+          {!compact || priority.includes(item.href) ? <Text style={{ color: theme.muted, fontSize: 12, lineHeight: 17 }}>{item.detail}</Text> : null}
         </View>
         {!compact ? <Ionicons name="chevron-forward" size={17} color={theme.foreground} /> : null}
       </Pressable>)}</View></View>)}
@@ -58,12 +58,12 @@ export function ExploreLinks({ publicOnly = false, compact = false }: { publicOn
         onPress={() => router.push({ pathname: "/account/network", params: { kind: item.kind } })}
         style={({ pressed }) => ({
           flexDirection: "row", alignItems: "center",
-          ...(compact ? { width: "48%" as const, flexGrow: 1, minHeight: 64, paddingHorizontal: 8, paddingVertical: 10, gap: 11 }
+          ...(compact ? { width: "48%" as const, flexGrow: 1, minHeight: 76, paddingHorizontal: 10, paddingVertical: 12, gap: 9 }
             : { minHeight: 70, padding: theme.spacing.md, gap: theme.spacing.md }),
           borderRadius: theme.radius.control, borderCurve: "continuous" as const, borderWidth: 1, borderColor: theme.border,
           backgroundColor: pressed ? theme.accentSurface : theme.surface,
         })}>
-        <Ionicons name={item.icon} size={compact ? 22 : 25} color={theme.accent} />
+        <View style={{width:compact?34:42,height:compact?34:42,borderRadius:10,backgroundColor:theme.accentSurface,alignItems:"center",justifyContent:"center"}}><Ionicons name={item.icon} size={compact ? 20 : 23} color={theme.accent} /></View>
         <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
           <Text numberOfLines={compact ? 2 : undefined} style={{ color: theme.foreground, fontSize: compact ? 14 : undefined, fontWeight: compact ? "700" : undefined, ...(!compact ? theme.type.section : {}) }}>{item.title}</Text>
           {!compact ? <Text style={{ color: theme.muted, fontSize: 12, lineHeight: 17 }}>{item.detail}</Text> : null}
