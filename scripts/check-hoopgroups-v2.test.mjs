@@ -139,3 +139,16 @@ test("group directory preserves private creation and invitation inbox and distin
  assert.match(page,/onClick=\{retryCatalog\}>Retry communities/);
  assert.match(page,/onChanged=\{retryCatalog\}/);
 });
+
+test("web group owner mutations pin verified session, abort on route changes and validate receipts",()=>{
+ const manager=read("components/HoopGroupsManage.tsx");
+ assert.match(manager,/request\.current\?\.abort\(\)/);
+ assert.match(manager,/if\(busy \|\| request\.current \|\| !userId\) return/);
+ assert.match(manager,/supabase\.auth\.getUser\(token\)/);
+ assert.match(manager,/latest\.data\.session\?\.access_token!==token/);
+ assert.equal((manager.match(/\.setHeader\("Authorization",header\)\.abortSignal\(signal\)/g)||[]).length,4);
+ assert.match(manager,/data\.owner_id!==initialUser\|\|data\.slug!==slug/);
+ assert.match(manager,/data\.id!==selected\.id\|\|data\.owner_id!==initialUser/);
+ assert.match(manager,/data\.space_id!==selected\.id\|\|data\.slug!==slug/);
+ assert.match(manager,/data\.id!==channel\.id/);
+});

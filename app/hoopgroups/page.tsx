@@ -97,7 +97,7 @@ export default function HoopGroupsPage() {
     setMemberships([]); setSpaceId(""); setChannelId(""); setPostSnapshot(null);
     setDraftSnapshot(null); setFeedback("");
     if (!enabled) { setReady(true); return; }
-    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    const { data: { user }, error: authError } = await withHoopChatDeadline(()=>supabase.auth.getUser());
     if (generation !== loadGeneration.current) return;
     if (authError && authError.name !== "AuthSessionMissingError") throw Error("Community access could not be verified.");
     if (authError || !user) { setReady(true); return; }
