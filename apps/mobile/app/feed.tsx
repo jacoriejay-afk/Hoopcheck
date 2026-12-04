@@ -31,6 +31,7 @@ import { useNativeAccount } from "../src/native/useNativeAccount";
 import { useNativeDraft } from "../src/native/drafts";
 import { useNetwork, requireOnline } from "../src/native/network";
 import { readWithDeadline } from "../src/native/readDeadline";
+import { awaitAbortable } from "../src/native/awaitAbortable";
 import { deleteOwnedFeedPost, feedAction, isFeedId, moderateFeedText, publishFeedPoll, readFeedChecks, readFeedComments, readFeedPage, readExploreFeedPage, readSavedFeedPage, readFeedSaved, readSharedFeedPost, toggleFeedCheck, validatedPollOptions, type FeedComment, type FeedCursor, type FeedPost } from "../src/native/feedClient";
 function relativeTime(value: string, now: number) { const time=Date.parse(value); if(!Number.isFinite(time))return "Unknown time";const minutes=Math.max(0,Math.floor((now-time)/60000));if(minutes<1)return "Just now";if(minutes<60)return `${minutes}m ago`;if(minutes<1440)return `${Math.floor(minutes/60)}h ago`;if(minutes<10080)return `${Math.floor(minutes/1440)}d ago`;return new Date(time).toLocaleDateString(); }
 const origin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online";
@@ -149,12 +150,16 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
     setBlockedCreators({ owner: uid, ids: [], ready: false, failed: false });
     async function loadBlocks() {
       try {
-        const { data: session, error: sessionError } = await readWithDeadline(() => supabase.auth.getSession());
+        const unavailable = "Block list unavailable";
+        const { data: session, error: sessionError } = await awaitAbortable(() => supabase.auth.getSession(), controller.signal, unavailable);
         if (sessionError || !session.session || session.session.user.id !== uid || !uid || !alive || controller.signal.aborted) throw new Error("Verify your account");
-        const { data, error } = await supabase.from("user_blocks").select("blocked_id").eq("blocker_id", uid).limit(501)
-          .setHeader("Authorization", `Bearer ${session.session.access_token}`).abortSignal(controller.signal);
-        if (error || !Array.isArray(data) || data.length > 500 || data.some(row => !isFeedId(row.blocked_id))) throw new Error("Block list unavailable");
-        if (alive && !controller.signal.aborted && viewer.current.uid === uid) setBlockedCreators({ owner: uid!, ids: data.map(row => row.blocked_id), ready: true, failed: false });
+        const accessToken = session.session.access_token;
+        const { data, error } = await awaitAbortable(() => supabase.from("user_blocks").select("blocked_id").eq("blocker_id", uid).limit(501)
+          .setHeader("Authorization", `Bearer ${accessToken}`).abortSignal(controller.signal), controller.signal, unavailable);
+        if (error || !Array.isArray(data) || data.length > 500 || data.some(row => !isFeedId(row.blocked_id))) throw new Error(unavailable);
+        const latest = await awaitAbortable(() => supabase.auth.getSession(), controller.signal, unavailable);
+        if (latest.error || latest.data.session?.user.id !== uid || latest.data.session?.access_token !== accessToken) throw new Error("Session changed");
+        if (alive && !controller.signal.aborted && viewer.current.uid === uid && viewer.current.canRead) setBlockedCreators({ owner: uid!, ids: data.map(row => row.blocked_id), ready: true, failed: false });
         else if (alive && viewer.current.uid === uid) setBlockedCreators({ owner: uid!, ids: [], ready: true, failed: true });
       } catch { if (alive && viewer.current.uid === uid) setBlockedCreators({ owner: uid!, ids: [], ready: true, failed: true }); }
       finally { clearTimeout(deadline); }
@@ -419,7 +424,8 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
     {reels ? (nativeCuratedReelsEnabled && uid && focused && blocksVerified && hiddenReels.owner === uid && mutedCreators.owner === uid ? <CuratedReels key={uid} owner={uid} origin={origin} hiddenIds={hiddenReels.ids} excludedAuthors={[...blockedCreators.ids, ...mutedCreators.ids]} onHide={id=>void hideReel(id)} onHideCreator={id=>void hideCreator(id)} onBlock={id=>void blockAccount(id)} onReport={id=>router.push({pathname:"/account/support",params:{reportReel:id}})} onBack={()=>setReels(false)} /> : <View testID="hoopreels-provider-hold" style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 16, padding: 24, paddingBottom: 100, backgroundColor:theme.surface }}>
       <Ionicons name="play-circle-outline" size={64} color={theme.accent} />
       <CommunityWordmark reels size={22} />
-      <Text style={{ color: theme.muted, textAlign: "center" }}>HoopReels is not available yet.</Text>
+      <Text accessibilityLiveRegion="polite" style={{ color: theme.muted, textAlign: "center" }}>{!nativeCuratedReelsEnabled ? "HoopReels is not available yet." : blockedCreators.owner === uid && blockedCreators.failed ? "Reels safety preferences could not be verified. Refresh to retry." : "Checking Reels access and preferences…"}</Text>
+      {nativeCuratedReelsEnabled && blockedCreators.owner === uid && blockedCreators.failed ? <Button secondary onPress={() => setBlocksVersion(version => version + 1)}>Retry Reels access</Button> : null}
       <Button secondary onPress={() => setReels(false)}>Back to HoopFeed</Button>
     </View>) : <FlatList key={reels ? "reels" : savedOnly ? "saved-posts" : exploring ? "explore-posts" : "posts"} keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} style={{ flex: 1 }} onLayout={event => setHeight(event.nativeEvent.layout.height)} data={displayPosts} keyExtractor={post => post.id} contentContainerStyle={{ padding: 0, paddingTop: 4, paddingBottom: 20, gap: reels ? 0 : 8 }} keyboardShouldPersistTaps="handled" initialNumToRender={reels ? 2 : 4} maxToRenderPerBatch={reels ? 2 : 4} windowSize={reels ? 3 : 5} pagingEnabled={reels} getItemLayout={reels && height > 0 ? (_items, index) => ({ length: height, offset: height * index, index }) : undefined} viewabilityConfig={viewability} onViewableItemsChanged={viewChanged}
       ListHeaderComponent={!reels && !savedOnly && !exploring ? <View style={{ marginBottom: 2, gap: 7 }}>
