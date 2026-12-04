@@ -66,6 +66,9 @@ test("cron uses one existing authenticated, bounded provider request per invocat
   assert.match(workflow, /cron: "7,22,37,52 \* \* \* \*"/);
   assert.match(workflow, /LIVE_SCORES_CRON_SECRET/);
   assert.match(workflow, /timeout-minutes: 1/);
+  assert.ok(workflow.includes("if: github.ref == 'refs/heads/main'"),"Production sync must never execute from a candidate branch");
+  assert.ok(workflow.includes(".reconciliation == true and .fixtureDate == $requested"),"Recovery requires a matching date receipt");
+  assert.ok(workflow.includes('--arg requested "$RECONCILE_DATE"'));
 });
 
 test("provider snapshots record receipt times and page through active provider mappings", () => {
