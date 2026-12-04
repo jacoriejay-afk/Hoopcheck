@@ -24,7 +24,8 @@ test("group and game room reads apply account blocking in addition to existing l
   assert.match(groups,/filter\(post=>!blocked\.has\(post\.author_id\)\)/);
   assert.match(groups,/from\("hoop_group_reports"\)/);
   assert.match(groups,/blockNativeAccount\(supabase,userId,item\.author_id/);
-  assert.match(game,/!blocked\.has\(row\.user_id\) && !globalBlocks\.has\(row\.user_id\)/);
+  assert.match(game,/globalBlocks\.error \|\| !Array\.isArray\(globalBlocks\.data\) \|\| globalBlocks\.data\.length>500/);
+  assert.match(game,/!blocked\.has\(row\.user_id\) && !globalBlocks\.data!\.some\(block=>block\.blocked_id===row\.user_id\)/);
   assert.match(ui,/confirmGlobalBlock/);
   assert.match(helper,/\.eq\("blocker_id",uid\)\.limit\(501\)\.setHeader/);
   assert.match(helper,/result\.data\.length>500/);
