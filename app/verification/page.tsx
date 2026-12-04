@@ -31,6 +31,7 @@ export default function VerificationPage() {
   const [submitting,setSubmitting]=useState(false);
 
   const [loadError,setLoadError]=useState("");
+  const [loadedOwner,setLoadedOwner]=useState<string|null>(null);
 
   useEffect(()=>{
     let active=true;
@@ -51,6 +52,7 @@ export default function VerificationPage() {
         const token=session.access_token;
         let nextIdentity=profile.identity_verification_status || "not_started";
         let identityWarning="";
+        const identityDeadline=setTimeout(()=>controller.abort(),15000);
         try{
           const identityRes=await fetch("/api/verification/identity",{headers:{Authorization:"Bearer "+token},cache:"no-store",signal:controller.signal});
           const identityBody=await identityRes.json().catch(()=>({}));
@@ -58,7 +60,7 @@ export default function VerificationPage() {
           else identityWarning="Identity status could not be refreshed. Your last saved status is shown.";
         }catch{
           identityWarning="Identity status could not be refreshed. Your last saved status is shown.";
-        }
+        }finally{clearTimeout(identityDeadline);}
         if(!active)return;
         let professionalStatus:string|null=null;
         let eligible=false;
@@ -74,6 +76,7 @@ export default function VerificationPage() {
         const {data:{session:after},error:afterError}=await supabase.auth.getSession();
         if(!active)return;
         if(afterError||after?.user.id!==user.id||after.access_token!==token)throw Error("Account changed. Reload verification.");
+        setLoadedOwner(user.id);
         setAccountType(profile.account_type as "player"|"coach");
         setBasketballType(profile.basketball_type==="womens"?"womens":"mens");
         setIdentityStatus(nextIdentity);
@@ -95,6 +98,7 @@ export default function VerificationPage() {
     try{
       const {data:{session}}=await supabase.auth.getSession();
       if(!session){window.location.href="/login";return;}
+      if(session.user.id!==loadedOwner){setMessage("Account changed. Reload verification.");return;}
       const res=await fetch("/api/verification/identity",{method:"POST",headers:{Authorization:"Bearer "+session.access_token},cache:"no-store"});
       const body=await res.json().catch(()=>({}));
       const {data:{session:after}}=await supabase.auth.getSession();
@@ -113,6 +117,10 @@ export default function VerificationPage() {
     try{
     const {data:{user}}=await supabase.auth.getUser();
     if(!user){window.location.href="/login";return;}
+    if(user.id!==loadedOwner){setMessage("Account changed. Reload verification.");return;}
+    const {data:{session},error:sessionError}=await supabase.auth.getSession();
+    if(sessionError||session?.user.id!==loadedOwner||!session.access_token){setMessage("Account changed. Reload verification.");return;}
+    const token=session.access_token;
     if(accountType!=="player"){setMessage("Coach identity verification is handled through the secure ID + live selfie check above.");setSubmitting(false);return;} if (!teamId && !womensTeamId && !evidenceUrl.trim() && !documentFile) { setMessage("Select your current team or provide proof of professional basketball (a public link or document)."); setSubmitting(false); return; }
     let documentPath: string | null = null;
     if (documentFile) {
@@ -123,12 +131,16 @@ export default function VerificationPage() {
       const { error: uploadError } = await supabase.storage.from("player-verification-documents").upload(documentPath, documentFile, { upsert: false, contentType: inspected.mime });
       if (uploadError) { setMessage("We could not securely upload that document. Please try again."); setSubmitting(false); return; }
     }
+    const {data:{session:beforeSubmit},error:beforeError}=await supabase.auth.getSession();
+    if(beforeError||beforeSubmit?.user.id!==loadedOwner||beforeSubmit.access_token!==token){setMessage("Account changed. Reload verification before submitting.");return;}
     const {error}=await supabase.from("player_verification_requests").insert({
       user_id:user.id,team_id:basketballType==="mens" ? (teamId||null) : null,womens_team_id:basketballType==="womens" ? (womensTeamId||null) : null,current_team:team.trim().slice(0,120)||null,
       current_country:country.trim().slice(0,80)||null,
       league:league.trim().slice(0,120)||null,note:note.trim().slice(0,1000)||null,evidence_url:evidenceUrl.trim().slice(0,500)||null,
       document_type: documentFile ? documentType : null, document_path: documentPath, document_uploaded_at: documentPath ? new Date().toISOString() : null
-    });
+    }).setHeader("Authorization","Bearer "+token);
+    const {data:{session:afterSubmit},error:afterError}=await supabase.auth.getSession();
+    if(afterError||afterSubmit?.user.id!==loadedOwner||afterSubmit.access_token!==token){setMessage("Account changed. Reload verification before retrying.");return;}
     if(error) setMessage(error.code==="23505"?"You already have a pending verification request.":"Unable to submit your request. Please try again.");
     else {setStatus("pending");setMessage("Verification request submitted. Our team will review your document and player information manually.");}
     }catch{setMessage("Unable to confirm your submission. Reload verification before retrying.");}
