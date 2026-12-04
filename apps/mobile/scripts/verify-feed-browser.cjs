@@ -118,7 +118,7 @@ async function fixture(browser,theme,allowed=true){
     const composer=page.getByRole('textbox',{name:'Write a HoopFeed post'});
     await composer.fill('Fixture draft stays');await page.getByRole('button',{name:'Post',exact:true}).click();
     await page.getByText('Fixture moderation declined; draft retained.',{exact:true}).waitFor();assert.equal(await composer.inputValue(),'Fixture draft stays');
-    await page.getByRole('button',{name:'Post',exact:true}).click();await page.getByText('Published after safety checks.',{exact:true}).waitFor();await composer.waitFor({state:'hidden'});await page.getByRole('button',{name:'Create HoopFeed post',exact:true}).click();await composer.waitFor();assert.equal(await composer.inputValue(),'');await page.getByRole('button',{name:'Close',exact:true}).click();await composer.waitFor({state:'hidden'});
+    await page.getByRole('button',{name:'Post',exact:true}).click();await page.getByText('Published after safety checks.',{exact:true}).waitFor();await composer.waitFor({state:'hidden'});await page.getByRole('button',{name:'Create HoopFeed post',exact:true}).click();await composer.waitFor();assert.equal(await composer.inputValue(),'');await page.getByRole('button',{name:'Close composer',exact:true}).click();await composer.waitFor({state:'hidden'});
     await page.getByRole('button',{name:'Comments',exact:true}).first().click();
     await page.getByText('Original fixture comment',{exact:true}).waitFor();await page.getByRole('button',{name:'Reply to Fixture Member',exact:true}).first().click();
     await page.getByRole('textbox',{name:'Write a comment'}).fill('Fixture reply');await page.getByRole('button',{name:'Comment',exact:true}).click();
