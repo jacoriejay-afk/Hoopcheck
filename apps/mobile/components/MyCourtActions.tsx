@@ -73,7 +73,7 @@ export function MyCourtActions({ userId, role, feedEnabled }: {
   return <View style={{ gap: 8 }}>
     <View style={{ flexDirection: "row", alignItems: "center", minHeight: 44, gap: 9 }}>
       <View style={{ width: 3, height: 19, borderRadius: 3, backgroundColor: theme.accent }} />
-      <Text accessibilityRole="header" style={{
+      <Text accessibilityRole="header" accessibilityLabel="MY COURT" style={{
         flex: 1, minWidth: 0, fontFamily: "HoopCheckDisplay", fontSize: 21,
         lineHeight: 26, color: theme.foreground,
       }}>My Court</Text>
