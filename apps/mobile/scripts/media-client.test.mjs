@@ -104,3 +104,28 @@ test('cancellation after a private video ticket never starts transfer or publica
  }}),/cancelled/);
  assert.equal(transfers,0);assert.deepEqual(calls,['/api/hoopfeed/video-upload','/api/hoopfeed/video-cleanup']);
 });
+
+
+test('stalled photo preparation settles on cancellation without requesting publication',async()=>{
+ const abort=new AbortController();let entered,release,requests=0;
+ const started=new Promise(resolve=>{entered=resolve;});
+ const pending=publishMediaPost('https://api.test','https://fixture.supabase.co',owner,'owner-token','Caption',[photo],null,abort.signal,{...base,photoBody:()=>{entered();return new Promise(resolve=>{release=resolve;});},request:async()=>{requests++;return json({allowed:true});}});
+ await started;abort.abort();await assert.rejects(pending,/cancelled/);
+ release(new Blob(['photo'],{type:'image/jpeg'}));await new Promise(resolve=>setImmediate(resolve));assert.equal(requests,0);
+});
+
+test('cancelled moderation fetch or parsing is unconfirmed and never cleans up a potentially published video',async()=>{
+ for(const stage of ['fetch','json']){
+  const abort=new AbortController();let entered,release,cleanups=0,moderations=0;
+  const started=new Promise(resolve=>{entered=resolve;});
+  const stall=()=>{entered();return new Promise(resolve=>{release=resolve;});};
+  const pending=publishMediaPost('https://api.test','https://fixture.supabase.co',owner,'owner-token','Caption',[],video,abort.signal,{...base,request:async(url)=>{
+   const path=new URL(url).pathname;if(path.endsWith('/video-upload'))return json(ticket);
+   if(path.endsWith('/video-cleanup')){cleanups++;return json({removed:true});}
+   moderations++;return stage==='fetch'?stall():{status:200,json:stall};
+  }});
+  await started;abort.abort();await assert.rejects(pending,PublicationUnconfirmed);
+  release(stage==='fetch'?json({allowed:true}):{allowed:true});await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(cleanups,0);assert.equal(moderations,1);
+ }
+});

@@ -2,6 +2,7 @@ import { requirePublicationAck } from "./publicationReceiptCore.ts";
 import { appendPostLocation } from "./feedClient.ts";
 import type { Photo, Video } from "./mediaTypes.ts";
 import { classifyFeedPublication } from "./publicationResult.ts";
+import { awaitAbortable } from "./awaitAbortable.ts";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function originUrl(origin: string, path: string) {
   const url = new URL(origin);
@@ -23,13 +24,14 @@ export async function publishMediaPost(api: string, project: string, owner: stri
   const request = transport.request ?? fetch;
   const headers = { Authorization: `Bearer ${token}` };
   let uploadPath: string | null = null, moderationStarted = false, definitiveRejection = false;
-  const ensureActive = () => { if (signal.aborted) throw new Error("Media upload was cancelled. Your draft is unchanged."); };
+  const cancelled = "Media upload was cancelled. Your draft is unchanged.";
+  const ensureActive = () => { if (signal.aborted) throw new Error(cancelled); };
   try {
     ensureActive();
     const form = new FormData(); form.append("kind", "post"); form.append("post_kind", "discussion"); form.append("audience", "community"); form.append("text", caption.trim()); appendPostLocation(form,location); if(publicationId)form.append("publication_id",publicationId);
     for (let index = 0; index < photos.length; index++) {
       ensureActive();
-      const body = await transport.photoBody(photos[index]);
+      const body = await awaitAbortable(() => transport.photoBody(photos[index]), signal, cancelled);
       ensureActive();
       form.append(index === 0 ? "image" : "images", body, "photo.jpg");
     }
@@ -47,8 +49,9 @@ export async function publishMediaPost(api: string, project: string, owner: stri
       form.append("video_path", "hoopfeed-private-videos/" + uploadPath); form.append("video_type", video.type);
     }
     ensureActive(); moderationStarted = true;
-    const response = await request(target, { method: "POST", headers, body: form, cache: "no-store", redirect: "error", signal });
-    const result = await response.json().catch(() => null);
+    const response = await awaitAbortable(() => request(target, { method: "POST", headers, body: form, cache: "no-store", redirect: "error", signal }), signal, cancelled);
+    const result = await awaitAbortable(() => response.json().catch(() => null), signal, cancelled);
+    ensureActive();
     const outcome = classifyFeedPublication(response.status, result?.allowed);
     if (outcome === "published") { requirePublicationAck(publicationId,result); return; }
     definitiveRejection = outcome === "rejected";
@@ -60,7 +63,7 @@ export async function publishMediaPost(api: string, project: string, owner: stri
     // referenced objects and only accepts this captured user's upload paths.
     if (uploadPath && (!moderationStarted || definitiveRejection)) {
       const cleanup = new AbortController(); const deadline = setTimeout(() => cleanup.abort(), 10000);
-      try { await request(originUrl(api, "/api/hoopfeed/video-cleanup"), { method: "DELETE", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ path: uploadPath }), redirect: "error", cache: "no-store", signal: cleanup.signal }); } catch { /* Private orphan can be retried/expired server-side; never claim deletion. */ }
+      try { await awaitAbortable(() => request(originUrl(api, "/api/hoopfeed/video-cleanup"), { method: "DELETE", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ path: uploadPath }), redirect: "error", cache: "no-store", signal: cleanup.signal }), cleanup.signal, "Cleanup could not be confirmed."); } catch { /* Private orphan can be retried/expired server-side; never claim deletion. */ }
       finally { clearTimeout(deadline); }
     }
     if (moderationStarted && !definitiveRejection && !(error instanceof PublicationUnconfirmed)) throw new PublicationUnconfirmed("Publication could not be confirmed. Refresh and review your feed before creating another post. Your draft is kept.");
