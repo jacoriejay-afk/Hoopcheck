@@ -13,7 +13,11 @@ export default function MfaSession({ children }: { children: ReactNode }) {
   const retry = useCallback(() => { setSnapshot({ owner: userId, phase: "loading", state: null }); setRevision(value => value + 1); }, [userId]);
   useEffect(() => {
     // Never await Auth methods from inside its state-change callback.
-    const { data } = supabase.auth.onAuthStateChange(() => retry());
+    const { data } = supabase.auth.onAuthStateChange(event => {
+      // Initial verification already runs when userId changes. A freshly
+      // attached listener's INITIAL_SESSION echo must not restart that read.
+      if (event !== "INITIAL_SESSION") retry();
+    });
     const focus = () => { if (document.visibilityState === "visible") retry(); };
     document.addEventListener("visibilitychange", focus);
     return () => { data.subscription.unsubscribe(); document.removeEventListener("visibilitychange", focus); };
