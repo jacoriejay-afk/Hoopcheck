@@ -56,13 +56,18 @@ jobs:
           for i in $(seq 1 30); do curl -fsS "$NATIVE_TEST_URL" >/dev/null && break; sleep 1; done
           curl -fsS "$NATIVE_TEST_URL" >/dev/null
           export CHROMIUM_PATH="$(node -p 'require("playwright").chromium.executablePath()')"
-          node scripts/verify-design-browser.cjs
-          node scripts/verify-feed-browser.cjs
-          node scripts/verify-discovery-browser.cjs
-          node scripts/verify-live-games-browser.cjs
-          node scripts/verify-club-groups-browser.cjs
-          node scripts/verify-profile-editor-browser.cjs
-          node scripts/verify-membership-browser.cjs
+          failed=0
+          for suite in verify-design-browser verify-feed-browser verify-discovery-browser verify-live-games-browser verify-club-groups-browser verify-profile-editor-browser verify-membership-browser; do
+            echo "::group::$suite"
+            if node "scripts/$suite.cjs"; then
+              echo "PASS $suite"
+            else
+              echo "::error::$suite failed"
+              failed=1
+            fi
+            echo "::endgroup::"
+          done
+          exit "$failed"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
