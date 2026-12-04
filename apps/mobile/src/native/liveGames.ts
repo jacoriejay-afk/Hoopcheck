@@ -25,9 +25,13 @@ export async function readBasketballSide(client: SupabaseClient, userId: string)
   const timer = deadline();
   try {
     validId(userId);
-    const result = await client.from("profiles").select("preferred_basketball_side").eq("id", userId).abortSignal(timer.signal).maybeSingle();
-    if (result.error || !result.data) throw new Error("Game preferences could not load.");
-    return result.data.preferred_basketball_side === "womens" ? "womens" as const : "mens" as const;
+    const bearer=await gameSessionBearer(client,userId,timer.signal);
+    const result = await client.from("profiles").select("preferred_basketball_side").eq("id", userId).setHeader("Authorization",bearer).abortSignal(timer.signal).maybeSingle();
+    if (result.error || !result.data || timer.signal.aborted) throw new Error("Game preferences could not load.");
+    await gameSessionBearer(client,userId,timer.signal,bearer);
+    const side=result.data.preferred_basketball_side;
+    if(side!==null&&side!=="mens"&&side!=="womens")throw Error("Game preference could not be verified.");
+    return side === "womens" ? "womens" as const : "mens" as const;
   } finally { timer.clear(); }
 }
 export async function saveBasketballSide(client: SupabaseClient, userId: string, side: "mens" | "womens") {
@@ -35,8 +39,10 @@ export async function saveBasketballSide(client: SupabaseClient, userId: string,
   try {
     validId(userId);
     if (!["mens", "womens"].includes(side)) throw new Error("Invalid basketball side.");
-    const result = await client.from("profiles").update({ preferred_basketball_side: side }).eq("id", userId).select("preferred_basketball_side").abortSignal(timer.signal).single();
-    if (result.error || result.data?.preferred_basketball_side !== side) throw new Error("Basketball preference could not be saved.");
+    const bearer=await gameSessionBearer(client,userId,timer.signal);
+    const result = await client.from("profiles").update({ preferred_basketball_side: side }).eq("id", userId).select("preferred_basketball_side").setHeader("Authorization",bearer).abortSignal(timer.signal).single();
+    if (result.error || result.data?.preferred_basketball_side !== side || timer.signal.aborted) throw new Error("Basketball preference could not be saved.");
+    await gameSessionBearer(client,userId,timer.signal,bearer);
   } finally { timer.clear(); }
 }
 function validGameBearer(value:unknown):value is string { return typeof value==="string"&&value.length>0&&value.length<=16384&&!/\s/.test(value); }

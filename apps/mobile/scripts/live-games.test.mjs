@@ -68,17 +68,18 @@ test('predictions use verified server state and never fabricate lock, counts or 
 
 test('basketball preference reads and explicit saves target only the caller and confirm durable result',async()=>{
   const calls=[];const db=client(async(input,options)=>{calls.push({url:new URL(String(input)),options});return Response.json({preferred_basketball_side:'womens'});});
-  assert.equal(await readBasketballSide(db,id(30)),'womens');await saveBasketballSide(db,id(30),'womens');
+  assert.equal(await readBasketballSide(withSession(db),id(30)),'womens');await saveBasketballSide(db,id(30),'womens');
   for(const call of calls)assert.equal(call.url.searchParams.get('id'),`eq.${id(30)}`);
   assert.equal(calls[0].options.method,'GET');assert.equal(calls[1].options.method,'PATCH');assert.deepEqual(JSON.parse(calls[1].options.body),{preferred_basketball_side:'womens'});
-  await assert.rejects(saveBasketballSide(client(async()=>Response.json(null)),id(30),'womens'));
+  await assert.rejects(saveBasketballSide(withSession(client(async()=>Response.json(null))),id(30),'womens'));
+  for(const call of calls)assert.equal(new Headers(call.options.headers).get('authorization'),'Bearer fixture-account-token');
 });
 
 test('unresponsive game requests abort after the native deadline instead of leaving an infinite loader',async(t)=>{
   t.mock.timers.enable({apis:['setTimeout']});
   let started;const registered=new Promise(resolve=>{started=resolve;});
   const db=client(async(_,options)=>new Promise((resolve,reject)=>{options.signal.addEventListener('abort',()=>reject(new Error('aborted')),{once:true});started();}));
-  const pending=readBasketballSide(db,id(30));await registered;t.mock.timers.tick(15000);await assert.rejects(pending,/could not load/);
+  const pending=readBasketballSide(withSession(db),id(30));await registered;t.mock.timers.tick(15000);await assert.rejects(pending,/could not load/);
 });
 
 test("predictions require both distinct mapped team IDs",()=>{
@@ -177,4 +178,15 @@ test("prediction responses reject impossible counts, malformed bearer tokens and
   await assert.rejects(pickGameWinner("https://api.test",token,id(1),id(10),fetcher));
   assert.equal(requests,0);
  }
+});
+
+test("basketball preferences reject foreign sessions and discard changed-token receipts",async()=>{
+ for(const write of [false,true]){
+  const run=db=>write?saveBasketballSide(db,id(30),"womens"):readBasketballSide(db,id(30));
+  let calls=0;const db=withSession(client(async()=>{calls++;return Response.json({preferred_basketball_side:"womens"});}),id(31));
+  await assert.rejects(run(db),/session changed/);assert.equal(calls,0);
+  let reads=0;db.auth.getSession=async()=>({data:{session:{user:{id:id(30)},access_token:++reads===1?"initial":"replaced"}},error:null});
+  await assert.rejects(run(db),/session changed/);assert.equal(calls,1);
+ }
+ await assert.rejects(readBasketballSide(withSession(client(async()=>Response.json({preferred_basketball_side:"invalid"}))),id(30)),/could not be verified/);
 });
