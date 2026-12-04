@@ -25,6 +25,7 @@ import { readWithDeadline } from "../src/native/readDeadline";
 import { withHoopChatDeadline } from "../src/native/hoopChatLoad";
 import { setGroupMembership } from "../src/native/groupMembership";
 import { findInvitedGroup } from "../src/native/deepLinks";
+import { orderGroupsForRole } from "../../../lib/hoopgroups-discovery";
 
 type Space = { id:string;slug:string;name:string;category:string;description:string;owner_id:string|null;accent_color:string;icon_key:string };
 type Channel = { id:string;space_id:string;name:string;slug:string;sort_index:number };
@@ -203,10 +204,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
     if(invited){setQuery("");setFilter("discover");setSpaceId(invited.id);setChannelId("");setPostSnapshot(null);setDraftState(null);setEditing(false);}
   },[inviteSlug,spaces,loading,error,offline,userId,handledInvite]);
 
-  const ordered=useMemo(()=>spaces.slice().sort((a,b)=>{
-    const priority=(s:Space)=>Number(s.category===role || (role==="scout"&&s.category==="agents"));
-    return priority(b)-priority(a)||a.name.localeCompare(b.name);
-  }),[spaces,role]);
+  const ordered=useMemo(()=>orderGroupsForRole(spaces,role),[spaces,role]);
   const filtered=ordered.filter(space=>{
     if(filter==="joined" && !joined.includes(space.id))return false;
     if(filter==="mine" && space.owner_id!==userId)return false;
