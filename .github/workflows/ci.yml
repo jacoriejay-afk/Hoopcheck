@@ -368,6 +368,9 @@ jobs:
           fi
           grep -Fq 'Only the disposable league-data test database is permitted' /tmp/league-data-wrong-target.log
 
+      - name: Verify Player Market signed HTTP probe guards offline
+        run: node scripts/player-market-signed-http-probe.mjs --self-test
+
       - name: Rehearse private Player Market foundation in synthetic PostgreSQL
         env:
           PGPASSWORD: postgres
