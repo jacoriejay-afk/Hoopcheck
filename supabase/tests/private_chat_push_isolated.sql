@@ -18,6 +18,7 @@ CREATE POLICY hoopchat_notification_visibility ON public.notifications AS RESTRI
 GRANT USAGE ON SCHEMA auth,hoopcheck_security TO authenticated;
 GRANT SELECT,UPDATE ON public.notifications TO authenticated;
 \ir ../candidates/private_chat_push_review_only.sql
+\ir ../candidates/private_chat_push_expo_receipts_review_only.sql
 INSERT INTO auth.users VALUES('11111111-1111-4111-8111-111111111111',now(),NULL,NULL),('22222222-2222-4222-8222-222222222222',now(),NULL,NULL);
 INSERT INTO auth.sessions VALUES('a1111111-1111-4111-8111-111111111111','11111111-1111-4111-8111-111111111111',NULL),('a2222222-2222-4222-8222-222222222222','22222222-2222-4222-8222-222222222222',NULL);
 INSERT INTO public.player_contact_requests VALUES('33333333-3333-4333-8333-333333333333','11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222','accepted');
@@ -82,6 +83,22 @@ DO $f$ DECLARE l jsonb; n uuid; d uuid; f uuid; BEGIN
  IF (SELECT count(*) FROM hoopcheck_push_private.deliveries WHERE state='uncertain' AND notice_id=n AND device_id=d AND fence IS NULL AND lease_until IS NULL AND attempts=2)<>1 THEN RAISE EXCEPTION 'Expired delivery not durably uncertain';END IF;
  IF public.resolve_private_chat_push(n,d,(l->>'fence')::uuid) IS NOT NULL THEN RAISE EXCEPTION 'Expired delivery still resolvable';END IF;
 END $f$;
+-- Second notification exercises durable ticket and receipt handling, not real provider delivery.
+INSERT INTO public.player_contact_messages VALUES('66666666-6666-4666-8666-666666666666','33333333-3333-4333-8333-333333333333','22222222-2222-4222-8222-222222222222','private');
+INSERT INTO public.notifications(id,user_id,target_type,target_id,notification_type,title,body) VALUES('66666666-6666-4666-8666-666666666666','11111111-1111-4111-8111-111111111111','conversation','33333333-3333-4333-8333-333333333333','chat_message','generic','generic');
+DO $DECLARE l jsonb;r jsonb;t uuid:='77777777-7777-4777-8777-777777777777';BEGIN
+ IF NOT public.private_chat_push_provider_ready() THEN RAISE EXCEPTION 'Provider readiness not recognized';END IF;
+ l:=public.claim_private_chat_push();
+ IF l->>'state'<>'leased' THEN RAISE EXCEPTION 'Ticket fixture lease absent';END IF;
+ IF NOT public.finish_private_chat_push_ticket((l->>'notice_id')::uuid,(l->>'device_id')::uuid,(l->>'fence')::uuid,t) THEN RAISE EXCEPTION 'Ticket not recorded';END IF;
+ IF public.claim_private_chat_push()->>'state'<>'idle' OR public.claim_private_chat_push_receipt()->>'state'<>'idle' THEN RAISE EXCEPTION 'Early receipt or replay';END IF;
+ UPDATE hoopcheck_push_private.provider_tickets SET next_check=now()-interval '1 second' WHERE ticket_id=t;
+ r:=public.claim_private_chat_push_receipt();
+ IF r->>'ticket_id'<>t::text OR public.claim_private_chat_push_receipt()->>'state'<>'idle' THEN RAISE EXCEPTION 'Receipt lease failed';END IF;
+ IF public.finish_private_chat_push_receipt(t,gen_random_uuid(),'provider_received') THEN RAISE EXCEPTION 'Wrong receipt fence accepted';END IF;
+ IF NOT public.finish_private_chat_push_receipt(t,(r->>'fence')::uuid,'provider_received') THEN RAISE EXCEPTION 'Receipt not recorded';END IF;
+ IF NOT EXISTS(SELECT 1 FROM hoopcheck_push_private.provider_tickets WHERE ticket_id=t AND state='provider_received') THEN RAISE EXCEPTION 'Receipt outcome absent';END IF;
+END$;
 DELETE FROM auth.sessions WHERE id='a1111111-1111-4111-8111-111111111111';
-DO $$BEGIN IF EXISTS(SELECT FROM hoopcheck_push_private.devices) OR EXISTS(SELECT FROM hoopcheck_push_private.deliveries) THEN RAISE EXCEPTION 'Revoked session left registration';END IF;END$$;
+DO $$BEGIN IF EXISTS(SELECT FROM hoopcheck_push_private.devices) OR EXISTS(SELECT FROM hoopcheck_push_private.deliveries) OR EXISTS(SELECT FROM hoopcheck_push_private.provider_tickets) THEN RAISE EXCEPTION 'Revoked session left registration';END IF;END$$;
 SELECT 'PASS generic private chat push registry, token ownership, block recheck, ambiguous delivery and session revocation';
