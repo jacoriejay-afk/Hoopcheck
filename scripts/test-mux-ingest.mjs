@@ -84,3 +84,25 @@ test("new Mux upload URLs require a reviewed exact hostname and private test set
  for(const value of ["https://"+hostname+".evil.example/x","https://another.mux.com/x","https://"+hostname+"@evil.example/x","http://"+hostname+"/x","https://"+hostname+":8443/x","https://"+hostname+"/","#bad"])await assert.rejects(p(approved,value).create(reservation));
  for(const host of ["*.mux.com","mux.com","api.mux.com","fixture.mux.com.evil.example","fixture.mux.com/","https://fixture.mux.com"])assert.throws(()=>p({...env,HOOPREELS_MUX_REVIEWED_UPLOAD_HOSTS:host},url));
 });
+
+test("direct fixture transfer sends bounded bytes once without forwarding Mux API credentials",async()=>{
+ const bytes=Buffer.from("000000006674797069736f6d","hex"),calls=[];
+ const p=createMuxTestIngest({env,fetcher:async(url,options)=>{
+  calls.push([url,options]);
+  return new Response(null,{status:200});
+ }});
+ const grant={uploadId,uploadUrl:upload.url,expiresInSeconds:600};
+ assert.deepEqual(await p.transferFixture(grant,bytes),{state:"transfer_acknowledged"});
+ assert.equal(calls.length,1);assert.equal(calls[0][0],upload.url);
+ const opts=calls[0][1];
+ assert.equal(opts.method,"PUT");assert.equal(opts.redirect,"error");
+ assert.deepEqual(opts.headers,{"Content-Type":"video/mp4","Content-Length":String(bytes.length)});
+ assert.deepEqual(opts.body,bytes);
+ for(const bad of [{...grant,uploadUrl:"https://attacker.invalid/upload"},{...grant,uploadId:"another_upload"},{...grant,expiresInSeconds:601}])await assert.rejects(p.transferFixture(bad,bytes));
+ await assert.rejects(p.transferFixture(grant,Buffer.alloc(10485761)));
+ assert.equal(calls.length,1);
+ for(const status of [308,401,429,500]){
+  let n=0;const q=createMuxTestIngest({env,fetcher:async()=>{n++;return new Response(null,{status});}});
+  await assert.rejects(q.transferFixture(grant,bytes));assert.equal(n,1);
+ }
+});
