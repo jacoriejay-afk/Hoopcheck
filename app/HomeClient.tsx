@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import "./hoopcheck-brand-home.css";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
-import { getCachedSession } from "../lib/supabase";
+import { getCachedSession, supabase } from "../lib/supabase";
+import HoopLoading from "../components/HoopLoading";
 import CategoryTile, { type CategoryTileKind } from "../components/CategoryTile";
 import SearchBar from "../components/SearchBar";
 import { HoopIcon } from "../components/HoopCheckUI";
@@ -34,11 +35,47 @@ const categories:{label:string;subtitle:string;href:string;category:CategoryTile
  {label:"Alerts",subtitle:"Follow important updates",href:"/notifications",category:"alerts"}
 ];
 
-export default function Home(){
- const router=useRouter();
+export default function Home({ sessionHint = false }: { sessionHint?: boolean }) {
+ const router = useRouter();
+ // A cookie name is only a rendering hint. Never use it to authorize access.
+ const [phase, setPhase] = useState<"checking" | "guest" | "redirecting" | "error">(sessionHint ? "checking" : "guest");
+ const [revision, setRevision] = useState(0);
+ useEffect(() => {
+   let active = true;
+   let eventSeen = false;
+   const settle = (signedIn: boolean) => {
+     if (!active) return;
+     clearTimeout(timer);
+     setPhase(signedIn ? "redirecting" : "guest");
+   };
+   const timer = setTimeout(() => {
+     if (active && !eventSeen && sessionHint) setPhase("error");
+   }, 12000);
+   const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
+     if (!active) return;
+     if (event === "INITIAL_SESSION" || event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "TOKEN_REFRESHED") {
+       eventSeen = true;
+       settle(Boolean(session?.user));
+     }
+   });
+   void getCachedSession().then(({ data, error }) => {
+     if (!active || eventSeen) return;
+     if (error) { clearTimeout(timer); if (sessionHint) setPhase("error"); return; }
+     settle(Boolean(data.session?.user));
+   }).catch(() => { if (active && !eventSeen && sessionHint) { clearTimeout(timer); setPhase("error"); } });
+   return () => { active = false; clearTimeout(timer); listener.subscription.unsubscribe(); };
+ }, [sessionHint, revision]);
+ useEffect(() => {
+   if (phase === "redirecting") router.replace("/dashboard");
+ }, [phase, router]);
+ if (phase === "checking" || phase === "redirecting") return <main className="page-shell"><HoopLoading label="Opening HoopCheck…"/></main>;
+ if (phase === "error") return <main className="page-shell"><div className="page-container"><section className="hero-card"><h1>Session could not be restored</h1><p role="alert">Check your connection and try again.</p><button className="btn" onClick={() => { setPhase("checking"); setRevision(value => value + 1); }}>Try again</button> <Link className="btn dark" href="/login">Sign in</Link> <Link href="/directory">Browse directory</Link></section></div></main>;
+ return <PublicHome/>;
+}
+
+function PublicHome(){
  const isDesktop = useSyncExternalStore(subscribeToDesktopViewport, getDesktopViewport, getServerDesktopViewport);
  const stats = useHomeDirectoryStats();
- useEffect(()=>{getCachedSession().then(({data})=>{if(data.session)router.replace("/dashboard");});},[router]);
  useEffect(()=>{if(window.matchMedia("(prefers-reduced-motion: reduce)").matches)return;const nodes=Array.from(document.querySelectorAll<HTMLElement>(".hc-ia-door,.hc-d3-membership-band"));nodes.forEach((node,index)=>{node.classList.add("hc-d3-reveal");node.style.transitionDelay=`${Math.min(index,4)*.06}s`;});const observer=new IntersectionObserver(entries=>entries.forEach(entry=>{if(entry.isIntersecting){entry.target.classList.add("is-visible");observer.unobserve(entry.target);}}),{threshold:.12});nodes.forEach(node=>observer.observe(node));return()=>observer.disconnect();},[]);
  return <main className="hc-template-home hc-home-redesign hc-ia-home hc-ia-public-home hc-courtside-remodel">
    <div className="hc-d3-desktop-only">{isDesktop && <HomeDesktopIdentity enabled={true} stats={stats}/>}</div>

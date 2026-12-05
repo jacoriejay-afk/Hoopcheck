@@ -10,7 +10,8 @@ type NativeHighlightRenderer={render(inputUri:string,outputUri:string):Promise<u
 const renderer=requireOptionalNativeModule<NativeHighlightRenderer>("HoopcheckHighlightRenderer");
 const unavailable=()=>Error("Branded highlight export unavailable");
 type Scope={owner:string;role:string;purpose:string;consent:boolean;stillCurrent:()=>Promise<boolean>};
-const trustedReceipts=new WeakSet<HighlightRenderReceipt>();
+const trustedReceipts=new WeakMap<HighlightRenderReceipt,string>();
+const sharingReceipts=new WeakSet<HighlightRenderReceipt>();
 
 async function allowed(scope:Scope){
  if(!scope.owner||!highlightExportAllowed({purpose:scope.purpose,role:scope.role,platform:Platform.OS,
@@ -23,17 +24,21 @@ export function highlightRendererAvailable(){
 /** Local-only native renderer bridge. Missing native module support fails
  * closed. stillCurrent must verify exact active owner and session. */
 export async function renderPrivateHighlight(sourceUri:string,scope:Scope):Promise<HighlightRenderReceipt>{
+ const owner=scope.owner;
  await allowed(scope);
+ if(scope.owner!==owner)throw unavailable();
  const video=prepareCameraVideo(sourceUri);
  if(video.type!=="video/mp4"&&video.type!=="video/quicktime")throw unavailable();
  const destination=new File(Paths.cache,"hoopcheck-highlight-"+randomUUID()+".mp4");
  if(destination.exists||!isCameraCacheFile(destination.uri)||sourceUri===destination.uri)throw unavailable();
  try{
   const result=await renderer!.render(sourceUri,destination.uri);
-  const receipt=parseHighlightRenderReceipt(result,sourceUri,destination.uri);
+  // Copy the validated native result so later mutations cannot redirect sharing.
+  const receipt=Object.freeze({...parseHighlightRenderReceipt(result,sourceUri,destination.uri)});
   if(!destination.exists||destination.size!==receipt.sizeBytes)throw unavailable();
   await allowed(scope);
-  trustedReceipts.add(receipt);
+  if(scope.owner!==owner||!destination.exists||destination.size!==receipt.sizeBytes)throw unavailable();
+  trustedReceipts.set(receipt,owner);
   return receipt;
  }catch{discardCameraFile(destination.uri);throw unavailable();}
 }
@@ -41,12 +46,23 @@ export async function renderPrivateHighlight(sourceUri:string,scope:Scope):Promi
 /** Only a receipt from this process can enter explicit system sharing.
  * Never publish, upload or save the unbranded original. */
 export async function sharePrivateHighlight(receipt:HighlightRenderReceipt,scope:Scope){
+ const owner=scope.owner;
+ function assertReceipt(){
+  if(scope.owner!==owner||!trustedReceipts.has(receipt)||trustedReceipts.get(receipt)!==owner||!isCameraCacheFile(receipt.uri)||receipt.uri===receipt.sourceUri)throw unavailable();
+  const file=new File(receipt.uri);
+  if(!file.exists||file.size!==receipt.sizeBytes)throw unavailable();
+ }
  await allowed(scope);
- if(!trustedReceipts.has(receipt)||!isCameraCacheFile(receipt.uri)||receipt.uri===receipt.sourceUri)throw unavailable();
- const file=new File(receipt.uri);
- if(!file.exists||file.size!==receipt.sizeBytes||!await Sharing.isAvailableAsync())throw unavailable();
- await allowed(scope);
- await Sharing.shareAsync(receipt.uri,{mimeType:"video/mp4",UTI:"public.mpeg-4",dialogTitle:"Share HoopCheck highlight"});
+ assertReceipt();
+ if(sharingReceipts.has(receipt))throw unavailable();
+ sharingReceipts.add(receipt);
+ try{
+  if(!await Sharing.isAvailableAsync())throw unavailable();
+  await allowed(scope);
+  // Discard, account changes and file removal can happen during either await.
+  assertReceipt();
+  await Sharing.shareAsync(receipt.uri,{mimeType:"video/mp4",UTI:"public.mpeg-4",dialogTitle:"Share HoopCheck highlight"});
+ }finally{sharingReceipts.delete(receipt);}
 }
 export function discardPrivateHighlight(receipt:HighlightRenderReceipt){
  if(trustedReceipts.delete(receipt))discardCameraFile(receipt.uri);

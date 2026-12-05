@@ -6,6 +6,7 @@ import { Button } from "../src/primitives";
 import { useEntryTheme } from "../src/theme";
 import { capturePhoto, captureVideo, choosePhoto, chooseVideo, MediaPermissionError, photoBody, preparePhoto, movePhoto, uploadVideoFile, type CameraFacing, type Photo, type PhotoCrop, type Video } from "../src/native/mediaSelection";
 import { PublicationUnconfirmed, publishMediaPost } from "../src/native/mediaClient";
+import { awaitAbortable } from "../src/native/awaitAbortable";
 import { FeedVideo } from "./FeedVideo";
 import { CommunityWordmark } from "./BrandLockup";
 import { HoopCheckCamera } from "./HoopCheckCamera";
@@ -62,8 +63,8 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
     const current = generation.current; working.current = true; setBusy(true); setUploading(true); setTransfer(null); setMessage("");
     const abort = new AbortController(); controller.current = abort; const deadline = setTimeout(() => abort.abort(), 120000);
     try {
-      const authorization = await token();
-      if (current !== generation.current) return;
+      const authorization = await awaitAbortable(token, abort.signal, "Media upload was cancelled. Your draft is unchanged.");
+      if (current !== generation.current || abort.signal.aborted || !captureScope.current.enabled) return;
       await sendWithPublicationReceipt(userId,publicationId=>publishMediaPost(process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online", process.env.EXPO_PUBLIC_SUPABASE_URL || "", userId, authorization, caption, photos, video, abort.signal, { photoBody, uploadVideo: (url, headers, clip, signal) => uploadVideoFile(url, headers, clip, signal, fraction => {
         if (current === generation.current && captureScope.current.enabled && !signal.aborted) setTransfer(fraction);
       }) }, location,publicationId));

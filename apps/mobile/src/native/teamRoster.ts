@@ -1,3 +1,4 @@
+import {awaitAbortable} from "./awaitAbortable.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { canBrowsePlayers, type PlayerViewer } from "./playerProfiles.ts";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -6,17 +7,12 @@ const clean = (value: unknown, max: number) => typeof value === "string" ? value
 export type RosterSpot = { id: string; title: string; description: string | null; season: string | null; expires_at: string | null };
 
 function bounded<T>(request:()=>PromiseLike<T>,signal:AbortSignal):Promise<T>{
-  return new Promise((resolve,reject)=>{
-    if(signal.aborted){reject(Error("Roster research cancelled. Try again."));return;}
-    const cancel=()=>reject(Error("Roster research cancelled. Try again."));
-    signal.addEventListener("abort",cancel,{once:true});
-    Promise.resolve().then(request).then(resolve,reject).finally(()=>signal.removeEventListener("abort",cancel));
-  });
+  return awaitAbortable(request,signal,"Roster research cancelled. Try again.");
 }
 /** Historical opt-in links, not a claim about a player's current club or free-agent status.
  * All requests use the initiating session; profile research never falls back to private owner data. */
-export async function readTeamRoster(client: SupabaseClient, teamId: string, viewer: PlayerViewer, now = new Date(), signal?: AbortSignal, includeOpportunities = true) {
-  if (!isId(teamId) || !isId(viewer.id) || !canBrowsePlayers(viewer.accountType) || !Number.isFinite(now.getTime()) || signal?.aborted) throw Error("Roster research is unavailable for this account.");
+export async function readTeamRoster(client: SupabaseClient, teamId: string, viewer: PlayerViewer, now = new Date(), signal?: AbortSignal, includeOpportunities = true, includeHistory = true) {
+  if ((!includeOpportunities && !includeHistory) || !isId(teamId) || !isId(viewer.id) || !canBrowsePlayers(viewer.accountType) || !Number.isFinite(now.getTime()) || signal?.aborted) throw Error("Roster research is unavailable for this account.");
   const controller = new AbortController();
   const cancel = () => controller.abort();
   signal?.addEventListener("abort", cancel, { once: true });
@@ -32,7 +28,7 @@ export async function readTeamRoster(client: SupabaseClient, teamId: string, vie
       if (after.error || after.data.session?.user.id !== viewer.id || after.data.session.access_token !== session.access_token || controller.signal.aborted) throw Error("Roster access changed. Please refresh.");
     };
     const [history, opportunities] = await bounded(() => Promise.all([
-      client.from("player_career_stops").select("player_id,team_name,seasons,is_public,team_id").eq("team_id", teamId).eq("is_public", true).order("created_at", { ascending: false }).limit(24).setHeader("Authorization", header).abortSignal(controller.signal),
+      includeHistory ? client.from("player_career_stops").select("player_id,team_name,seasons,is_public,team_id").eq("team_id", teamId).eq("is_public", true).order("created_at", { ascending: false }).limit(24).setHeader("Authorization", header).abortSignal(controller.signal) : Promise.resolve({data: [], error: null}),
       includeOpportunities ? client.from("team_roster_spots").select("id,title,description,season,expires_at,status,team_id").eq("team_id", teamId).eq("status", "open").or(`expires_at.is.null,expires_at.gt.${now.toISOString()}`).order("created_at", { ascending: false }).limit(20).setHeader("Authorization", header).abortSignal(controller.signal) : Promise.resolve({data: [], error: null}),
     ]), controller.signal);
     await ensureCurrent();
@@ -72,6 +68,6 @@ export async function readTeamRoster(client: SupabaseClient, teamId: string, vie
       spots.push({ id: row.id, title, description: clean(row.description,2000), season: clean(row.season,80), expires_at: row.expires_at });
     }
     await ensureCurrent();
-    return { players, spots, opportunitiesAvailable: includeOpportunities, opportunitiesPartial, partial, limited: history.data.length >= 24 || ids.length >= 12 || opportunities.data.length >= 20 };
+    return { players, spots, historyAvailable: includeHistory, opportunitiesAvailable: includeOpportunities, opportunitiesPartial, partial, limited: history.data.length >= 24 || ids.length >= 12 || opportunities.data.length >= 20 };
   } finally { clearTimeout(timer); signal?.removeEventListener("abort", cancel); controller.abort(); }
 }

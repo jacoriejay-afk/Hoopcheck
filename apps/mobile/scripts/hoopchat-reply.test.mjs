@@ -12,7 +12,7 @@ test("structured reply requires confirmed same-thread source and account scope",
  assert.equal(scopedReplyTarget("alice:b",target,[row]),undefined);
  assert.equal(scopedReplyTarget("alice:a",target,[]),undefined);
  assert.equal(makeReplyTarget("alice:b","b",row,[row]),null);
- const pending=new Map();let n=0;const next=()=>String(++n);
+ const pending=new Map();let n=0;const next=()=>`aaaaaaaa-aaaa-4aaa-8aaa-${String(++n).padStart(12,"0")}`;
  const plain=prepareConversationMessage(pending,"a","alice","hi",next);
  assert.equal("reply_to_id" in plain,false);
  const linked=prepareConversationMessage(pending,"a","alice","hi",next,id);

@@ -1,3 +1,4 @@
+import {awaitAbortable} from "./awaitAbortable.ts";
 import type {SupabaseClient} from "@supabase/supabase-js";
 const uuid=(v:unknown):v is string=>typeof v==="string"&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v);
 const text=(v:unknown,max:number):v is string=>typeof v==="string"&&v.length<=max;
@@ -8,7 +9,7 @@ export type DirectorySpace={id:string;slug:string;name:string;category:string;de
 export type DirectoryChannel={id:string;space_id:string;slug:string;name:string;sort_index:number};
 export async function readGroupDirectoryPage(client:SupabaseClient,owner:string,bearer:string,input:DirectoryInput,signal:AbortSignal){
  if(!uuid(owner)||!/^Bearer [^\s]+$/.test(bearer)||signal.aborted||input.query.length>80||!["all","joined","mine","recommended"].includes(input.mode)||input.after!==null&&!uuid(input.after)||input.slug!=null&&(!/^[a-z0-9-]{3,60}$/.test(input.slug)||input.after!==null||input.query!==""||input.mode!=="all"))throw Error("Invalid directory request.");
- const r=await client.rpc("hoop_group_directory_page",{p_query:input.query,p_mode:input.mode,p_after:input.after,p_slug:input.slug??null}).setHeader("Authorization",bearer).abortSignal(signal);
+ const r=await awaitAbortable(()=>client.rpc("hoop_group_directory_page",{p_query:input.query,p_mode:input.mode,p_after:input.after,p_slug:input.slug??null}).setHeader("Authorization",bearer).abortSignal(signal),signal,"Community directory unavailable.");
  const data:unknown=r.data;
  if(signal.aborted||r.error||!record(data)||!Array.isArray(data.rows)||data.rows.length>50||typeof data.has_more!=="boolean"||data.has_more&&data.rows.length!==50||!Array.isArray(data.channels)||data.channels.length>600)throw Error("Community directory unavailable.");
  const spaces:DirectorySpace[]=[],channels:DirectoryChannel[]=[],joined:string[]=[];
@@ -22,7 +23,7 @@ export async function readGroupDirectoryPage(client:SupabaseClient,owner:string,
   if(!record(c)||!uuid(c.id)||channelIds.has(c.id)||!uuid(c.space_id)||!ids.has(c.space_id)||!text(c.slug,40)||!text(c.name,50)||typeof c.sort_index!=="number"||!Number.isSafeInteger(c.sort_index))throw Error("Invalid community channel.");
   channelIds.add(c.id);channels.push({id:c.id,space_id:c.space_id,slug:c.slug,name:c.name,sort_index:c.sort_index});
  }
- const session=await client.auth.getSession();
+ const session=await awaitAbortable(()=>client.auth.getSession(),signal,"Community directory unavailable.");
  if(signal.aborted||session.error||session.data.session?.user.id!==owner||"Bearer "+session.data.session.access_token!==bearer)throw Error("Account changed.");
  return {spaces,channels,joined,next:data.has_more?spaces[spaces.length-1].id:null};
 }

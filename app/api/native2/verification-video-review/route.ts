@@ -62,6 +62,19 @@ export async function POST(request: Request) {
   const name = asset.private_storage_path.endsWith(".mov") ? "hoopcheck-verification.mov" : "hoopcheck-verification.mp4";
   const signed = await admin.storage.from("native2-verification-videos").createSignedUrl(asset.private_storage_path,60,{download:name});
   if (signed.error || !signed.data?.signedUrl) return fail(503);
+  // Signing is asynchronous. Never disclose the URL if access or evidence
+  // changed while the provider was issuing it. A signed URL already returned
+  // to a reviewer remains usable until expiry; these checks narrow that window.
+  const [latestRequest, latestAsset] = await Promise.all([
+   admin.from("player_verification_requests").select("id,user_id,status").eq("id",requestId).eq("user_id",target.user_id).eq("status","pending").maybeSingle(),
+   admin.from("native2_verification_video_assets").select("id,owner_id,request_id,private_storage_path,expires_at").eq("request_id",requestId).eq("owner_id",target.user_id).maybeSingle(),
+  ]);
+  if (latestRequest.error || latestAsset.error) return fail(503);
+  if (!latestRequest.data || latestRequest.data.id !== requestId || latestRequest.data.user_id !== target.user_id || latestRequest.data.status !== "pending") return fail(404);
+  const freshAsset = latestAsset.data;
+  if (!freshAsset || freshAsset.id !== asset.id || freshAsset.owner_id !== asset.owner_id || freshAsset.request_id !== asset.request_id || freshAsset.private_storage_path !== asset.private_storage_path || freshAsset.expires_at !== asset.expires_at) return fail(404);
+  if (!await allowed()) return fail(403);
+  if (Date.parse(freshAsset.expires_at)-Date.now()<=60000) return fail(404);
   return NextResponse.json({url:signed.data.signedUrl,expiresIn:60},{headers});
  } catch { return fail(503); }
 }

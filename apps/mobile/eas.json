@@ -20,6 +20,16 @@
       "environment": "production",
       "autoIncrement": true,
       "node": "22.23.5"
+    },
+    "build20-hoopgroups-acceptance": {
+      "extends": "preview",
+      "channel": "build20-hoopgroups-acceptance",
+      "environment": "preview",
+      "env": {
+        "EXPO_PUBLIC_HOOPGROUPS_CHANNELS_ENABLED": "true",
+        "EXPO_PUBLIC_HOOPGROUPS_PRIVATE_ACCESS_ENABLED": "true",
+        "EXPO_PUBLIC_HOOPGROUPS_REALTIME_ENABLED": "true"
+      }
     }
   },
   "submit": {

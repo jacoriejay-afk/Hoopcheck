@@ -14,6 +14,9 @@ export function MfaSessionProvider({ userId, children }: { userId: string | null
   const retry = useCallback(() => { setSnapshot({ owner: userId, phase: "loading", state: null, error: "" }); setRevision(value => value + 1); }, [userId]);
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      // The userId effect owns startup verification; INITIAL_SESSION is an
+      // echo from each new subscription, not an additional security change.
+      if (event === "INITIAL_SESSION") return;
       // Keep this callback synchronous: auth work runs in the effect below.
       verified.current = null;
       if (event === "MFA_CHALLENGE_VERIFIED" && session?.user.id === userId) { recordFreshSignIn(userId); setVerifiedRevision(value => value + 1); }

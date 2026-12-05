@@ -26,3 +26,11 @@ test('expired proof and account changes require fresh verification before reveal
  const f=await fixture();await act(async()=>f.requests[0].resolve({...f.verified,expiresAt:Date.now()-1}));await act(async()=>f.state('active'));assert.equal(f.current().phase,'loading');
  await f.rerender('22222222-2222-4222-8222-222222222222');assert.equal(f.current().phase,'loading');assert.equal(f.current().owner,'22222222-2222-4222-8222-222222222222');await act(async()=>f.tree.unmount());
 });
+
+test('initial-session subscription echo does not restart owner verification',async()=>{
+ const f=await fixture();assert.equal(f.requests.length,1);
+ await act(async()=>f.auth('INITIAL_SESSION',{user:{id:owner}}));assert.equal(f.requests.length,1);
+ await act(async()=>f.requests[0].resolve(f.verified));assert.equal(f.current().phase,'ready');
+ await act(async()=>f.auth('INITIAL_SESSION',{user:{id:owner}}));assert.equal(f.current().phase,'ready');assert.equal(f.requests.length,1);
+ await act(async()=>f.auth('SIGNED_OUT',null));assert.equal(f.current().phase,'loading');await act(async()=>f.tree.unmount());
+});

@@ -1,3 +1,4 @@
+import {awaitAbortable} from "./awaitAbortable.ts";
 export class NativeAccountEndpointUnavailable extends Error {
   constructor() { super("Account service is not available on this server. Try again later."); this.name = "NativeAccountEndpointUnavailable"; }
 }
@@ -27,11 +28,13 @@ export async function requestNativeAccount(origin: string, token: string, signal
   const url = new URL(origin);
   if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash || url.pathname !== "/" || !token || token.length > 8192 || /\s/.test(token)) throw new Error("Invalid account request");
   url.pathname = "/api/mobile/bootstrap";
-  const response = await request(url.toString(), { headers: { Authorization: `Bearer ${token}` }, cache: "no-store", redirect: "error", signal });
+  const load = () => request(url.toString(), { headers: { Authorization: `Bearer ${token}` }, cache: "no-store", redirect: "error", signal });
+  const response = signal ? await awaitAbortable(load, signal, "Account response could not be verified") : await load();
   if (signal?.aborted || response.redirected || (response.url && response.url !== url.toString())) throw new Error("Account response could not be verified");
   if (response.status === 404) throw new NativeAccountEndpointUnavailable();
   if (!response.ok) throw new Error("Account access could not be verified");
-  const result = parseNativeAccount(await response.json());
+  const payload = signal ? await awaitAbortable(() => response.json(), signal, "Account response could not be verified") : await response.json();
+  const result = parseNativeAccount(payload);
   if (signal?.aborted) throw new Error("Account verification timed out");
   return result;
 }

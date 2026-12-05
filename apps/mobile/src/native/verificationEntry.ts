@@ -1,3 +1,4 @@
+import {awaitAbortable} from "./awaitAbortable.ts";
 // Only the verified account role is used. This is navigation, not approval.
 export const verificationWebsite = "https://hoopcheck.online/verification";
 export function canOpenVerification(role: unknown): boolean {
@@ -24,9 +25,9 @@ export function parseVerificationStatus(value: unknown): VerificationStatus {
 // and provider metadata before persisting status. Never create a new session here.
 export async function checkVerificationStatus(token: string, signal: AbortSignal, request: typeof fetch = fetch): Promise<VerificationStatus> {
   if (!token || token.length > 16384 || /\s/.test(token) || signal.aborted) throw Error("Verification check canceled");
-  const response = await request(verificationStatusEndpoint, { method: "GET", headers: { Authorization: "Bearer " + token }, cache: "no-store", redirect: "error", signal });
+  const response = await awaitAbortable(() => request(verificationStatusEndpoint, { method: "GET", headers: { Authorization: "Bearer " + token }, cache: "no-store", redirect: "error", signal }), signal, "Verification check canceled");
   if (signal.aborted || !response.ok || response.redirected || response.url !== verificationStatusEndpoint) throw Error("Verification status unavailable");
-  const result = parseVerificationStatus(await response.json());
+  const result = parseVerificationStatus(await awaitAbortable(() => response.json(), signal, "Verification check canceled"));
   if (signal.aborted) throw Error("Verification check canceled");
   return result;
 }

@@ -1,3 +1,4 @@
+import {awaitAbortable} from "./awaitAbortable.ts";
 export type Review = { id: string; title: string | null; body: string | null; overall_rating: number | null; created_at: string };
 export type ReviewAccess = { canReadFull: boolean; canWrite: boolean; reviews: Review[] };
 export async function readReviewAccess(origin: string, token: string, id: string, signal?: AbortSignal, request: typeof fetch = fetch, entityType: "womens-team" | "coach" = "womens-team"): Promise<ReviewAccess> {
@@ -6,9 +7,10 @@ export async function readReviewAccess(origin: string, token: string, id: string
   if (!["womens-team", "coach"].includes(entityType) || !token || token.length > 8192 || /\s/.test(token) || signal?.aborted || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) throw new Error("Invalid review request");
   url.pathname = "/api/review-access";
   url.searchParams.set("entityType", entityType); url.searchParams.set("entityId", id);
-  const response = await request(url.toString(), { headers: { Authorization: `Bearer ${token}` }, cache: "no-store", redirect: "error", signal });
-  if (!response.ok) throw new Error("Review access unavailable");
-  const data = await response.json();
+  const load = () => request(url.toString(), { headers: { Authorization: `Bearer ${token}` }, cache: "no-store", redirect: "error", signal });
+  const response = signal ? await awaitAbortable(load, signal, "Review access cancelled") : await load();
+  if (!response.ok || response.redirected || (response.url && response.url !== url.toString())) throw new Error("Review access unavailable");
+  const data = signal ? await awaitAbortable(() => response.json(), signal, "Review access cancelled") : await response.json();
   if (signal?.aborted) throw new Error("Review access cancelled");
   if (!data || typeof data !== "object" || typeof data.canReadFull !== "boolean" || typeof data.canWrite !== "boolean") throw new Error("Invalid review response");
   const reviews: Review[] = data.canReadFull && Array.isArray(data.reviews) ? data.reviews.filter((r: unknown): r is Review => {

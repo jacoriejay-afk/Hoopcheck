@@ -50,7 +50,7 @@ const gateSource = readFileSync(new URL("../lib/stripe-trial-production-rollout.
 const gateJS = ts.transpileModule(gateSource, {
   compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2022 },
 }).outputText;
-const { canEnableProductionSevenDayTrial: publicGate } =
+const { canEnableProductionSevenDayTrial: publicGate, matchesProductionSevenDayTrialConfiguration: configGate } =
   await import("data:text/javascript;base64," + Buffer.from(gateJS).toString("base64"));
 const validProduction = {
   vercelEnvironment: "production",
@@ -61,7 +61,8 @@ const validProduction = {
   checkoutEnabled: true,
   stripeKeyMatches: true,
 };
-assert.equal(publicGate(validProduction), true, "explicit matching production activation");
+assert.equal(configGate(validProduction), true, "explicit matching production configuration");
+assert.equal(publicGate(validProduction), false, "runtime HOLD overrides matching production flags");
 for (const [name, override] of [
   ["flag absent", { featureEnabled: undefined }],
   ["flag false", { featureEnabled: "false" }],
@@ -73,6 +74,7 @@ for (const [name, override] of [
   ["checkout disabled", { checkoutEnabled: false }],
   ["wrong Stripe key mode", { stripeKeyMatches: false }],
 ]) {
+  assert.equal(configGate({ ...validProduction, ...override }), false, name);
   assert.equal(publicGate({ ...validProduction, ...override }), false,
     "public trial must remain disabled: " + name);
 }

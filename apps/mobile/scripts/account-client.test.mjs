@@ -35,3 +35,21 @@ test('bootstrap rejects redirected responses, mismatched URL, malformed tokens a
  const controller=new AbortController();
  await assert.rejects(requestNativeAccount(origin,'fixture-token',controller.signal,async()=>{controller.abort();return Response.json(input);}),/could not be verified/);
 });
+
+
+test("account bootstrap settles if fetch or JSON ignores abort", {timeout: 2000}, async () => {
+ for (const stage of ["fetch", "json"]) {
+  const ctrl = new AbortController();
+  let entered, release, parsed = 0;
+  const started = new Promise(resolve => {entered = resolve;});
+  const stall = () => {entered();return new Promise(resolve => {release = resolve;});};
+  const response = {ok:true,redirected:false,url:'https://sandbox.example/api/mobile/bootstrap',json:()=>{parsed++;return stage==="json"?stall():Promise.resolve(input);}};
+  const fetcher = async () => stage==="fetch"?stall():response;
+  const result = requestNativeAccount('https://sandbox.example','fixture-token',ctrl.signal,fetcher);
+  await started;ctrl.abort();
+  await assert.rejects(result, /could not be verified/);
+  release(stage==="fetch"?response:input);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(parsed,stage==="fetch"?0:1);
+ }
+});

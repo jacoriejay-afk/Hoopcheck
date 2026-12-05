@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isReelId, resolveVideoSource, type ReelVideoSource } from "../../../../lib/hoopreels/video-source.ts";
 import { readWithDeadline } from "./readDeadline.ts";
+import { awaitAbortable } from "./awaitAbortable.ts";
 
 // Explicit candidate opt-in only. Server catalog acceptance, membership and
 // signed provider verification remain independently authoritative.
@@ -43,7 +44,7 @@ export async function readNativeReelCatalog(client: SupabaseClient, origin: stri
   signal.addEventListener("abort", abort);
   const active = () => !signal.aborted && !controller.signal.aborted && current();
   async function ownerToken() {
-    const session = await client.auth.getSession();
+    const session = await awaitAbortable(() => client.auth.getSession(), controller.signal, "Reels catalog unavailable.");
     const token = session.data.session?.access_token;
     if (!active() || session.error || session.data.session?.user.id !== owner || !token || token.length > 16384 || /\s/.test(token)) throw invalid();
     return token;
@@ -52,9 +53,9 @@ export async function readNativeReelCatalog(client: SupabaseClient, origin: stri
     return await readWithDeadline(async () => {
       const token = await ownerToken();
       if (!active()) throw invalid();
-      const response = await fetcher(url.toString(), { method: "GET", headers: { Authorization: "Bearer " + token, Accept: "application/json" }, cache: "no-store", redirect: "error", signal: controller.signal });
+      const response = await awaitAbortable(() => fetcher(url.toString(), { method: "GET", headers: { Authorization: "Bearer " + token, Accept: "application/json" }, cache: "no-store", redirect: "error", signal: controller.signal }), controller.signal, "Reels catalog unavailable.");
       if (!response.ok || response.redirected || response.url !== url.toString() || !active()) throw invalid();
-      const body: unknown = await response.json();
+      const body: unknown = await awaitAbortable(() => response.json(), controller.signal, "Reels catalog unavailable.");
       if (!active() || await ownerToken() !== token || !active()) throw invalid();
       return parseNativeReelCatalog(body);
     }, 15000);

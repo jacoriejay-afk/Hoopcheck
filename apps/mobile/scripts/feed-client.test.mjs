@@ -392,3 +392,18 @@ test("canceled media and share operations cannot acknowledge late responses",asy
   await assert.rejects(run());await assert.rejects(run());assert.equal(calls,1);
  }
 });
+
+
+test("feed media and share settle if fetch or JSON ignores cancellation",async()=>{
+ for(const mode of ["media","share"])for(const stage of ["fetch","json"]){
+  const controller=new AbortController();let enter,release,calls=0,parsed=0;
+  const entered=new Promise(resolve=>{enter=resolve;});
+  const stall=()=>{enter();return new Promise(resolve=>{release=resolve;});};
+  const request=async()=>{calls++;return stage==="fetch"?stall():{ok:true,json:()=>{parsed++;return stall();}};};
+  const pending=mode==="media"?authorizedFeedMedia("https://api.test","https://fixture.supabase.co","token",id(1),"ref",controller.signal,request):sendFeedShare("https://api.test","token",id(1),id(2),controller.signal,request);
+  const rejected=assert.rejects(pending,/could not be (verified|confirmed)/);
+  await entered;controller.abort();await rejected;
+  release(stage==="fetch"?{ok:true,json:()=>{parsed++;return Promise.resolve({});}}:{});
+  await new Promise(resolve=>setImmediate(resolve));assert.equal(calls,1);assert.equal(parsed,stage==="json"?1:0);
+ }
+});

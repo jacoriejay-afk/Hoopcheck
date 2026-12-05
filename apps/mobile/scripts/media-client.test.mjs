@@ -95,12 +95,55 @@ test('already-cancelled and interrupted photo preparation never start a publicat
   assert.equal(prepared,cancelBefore?0:1);assert.equal(requests,0);
  }
 });
-test('cancellation after a private video ticket never starts transfer or publication, but attempts scoped cleanup',async()=>{
+test('cancellation before a private video ticket is confirmed never starts transfer, publication or cleanup',async()=>{
  const abort=new AbortController(); const calls=[];let transfers=0;
  await assert.rejects(publishMediaPost('https://api.test','https://fixture.supabase.co',owner,'owner-token','Caption',[],video,abort.signal,{...base,uploadVideo:async()=>{transfers++;return {status:200};},request:async(url,init)=>{
   const path=new URL(url).pathname;calls.push(path);
   if(path.endsWith('/video-upload')){abort.abort();return json(ticket);}
   assert.equal(path,'/api/hoopfeed/video-cleanup');assert.equal(init.signal.aborted,false);assert.equal(init.headers.Authorization,'Bearer owner-token');assert.deepEqual(JSON.parse(init.body),{path:ticket.path});return json({removed:true});
  }}),/cancelled/);
- assert.equal(transfers,0);assert.deepEqual(calls,['/api/hoopfeed/video-upload','/api/hoopfeed/video-cleanup']);
+ assert.equal(transfers,0);assert.deepEqual(calls,['/api/hoopfeed/video-upload']);
+});
+
+
+test('stalled photo preparation settles on cancellation without requesting publication',async()=>{
+ const abort=new AbortController();let entered,release,requests=0;
+ const started=new Promise(resolve=>{entered=resolve;});
+ const pending=publishMediaPost('https://api.test','https://fixture.supabase.co',owner,'owner-token','Caption',[photo],null,abort.signal,{...base,photoBody:()=>{entered();return new Promise(resolve=>{release=resolve;});},request:async()=>{requests++;return json({allowed:true});}});
+ await started;abort.abort();await assert.rejects(pending,/cancelled/);
+ release(new Blob(['photo'],{type:'image/jpeg'}));await new Promise(resolve=>setImmediate(resolve));assert.equal(requests,0);
+});
+
+test('cancelled moderation fetch or parsing is unconfirmed and never cleans up a potentially published video',async()=>{
+ for(const stage of ['fetch','json']){
+  const abort=new AbortController();let entered,release,cleanups=0,moderations=0;
+  const started=new Promise(resolve=>{entered=resolve;});
+  const stall=()=>{entered();return new Promise(resolve=>{release=resolve;});};
+  const pending=publishMediaPost('https://api.test','https://fixture.supabase.co',owner,'owner-token','Caption',[],video,abort.signal,{...base,request:async(url)=>{
+   const path=new URL(url).pathname;if(path.endsWith('/video-upload'))return json(ticket);
+   if(path.endsWith('/video-cleanup')){cleanups++;return json({removed:true});}
+   moderations++;return stage==='fetch'?stall():{status:200,json:stall};
+  }});
+  await started;abort.abort();await assert.rejects(pending,PublicationUnconfirmed);
+  release(stage==='fetch'?json({allowed:true}):{allowed:true});await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(cleanups,0);assert.equal(moderations,1);
+ }
+});
+
+
+test('stalled video authorization, ticket parsing and native transfer settle without late publication or racing cleanup',async()=>{
+ for(const stage of ['ticket','ticket-json','transfer']){
+  const abort=new AbortController();let entered,release,transfers=0,moderations=0,cleanups=0;
+  const started=new Promise(resolve=>{entered=resolve;});
+  const stall=()=>{entered();return new Promise(resolve=>{release=resolve;});};
+  const pending=publishMediaPost('https://api.test','https://fixture.supabase.co',owner,'owner-token','Caption',[],video,abort.signal,{...base,uploadVideo:()=>{transfers++;return stall();},request:async(url)=>{
+   const path=new URL(url).pathname;
+   if(path.endsWith('/video-upload'))return stage==='ticket'?stall():stage==='ticket-json'?{ok:true,json:stall}:json(ticket);
+   if(path.endsWith('/video-cleanup')){cleanups++;return json({removed:true});}
+   moderations++;return json({allowed:true});
+  }});
+  await started;abort.abort();await assert.rejects(pending,/cancelled/);
+  release(stage==='ticket'?json(ticket):stage==='ticket-json'?ticket:{status:200});await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(transfers,stage==='transfer'?1:0);assert.equal(moderations,0);assert.equal(cleanups,0);
+ }
 });

@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import {createRequire} from 'node:module';import vm from 'node:vm';import ts from 'typescript';import React from 'react';import {act,create} from 'react-test-renderer';import {courtsideFeatures} from '../src/native/courtsideFeatures.ts';
 globalThis.IS_REACT_ACT_ENVIRONMENT=true;const require=createRequire(import.meta.url);
-test('ordinary builds keep undeployed contracts disabled',()=>{for(const key of ['teamRosterHistory','careerStatistics','playerBoxScores','playerAchievements'])assert.equal(courtsideFeatures[key],false);});
+test('ordinary builds keep undeployed contracts disabled',()=>{for(const key of ['teamRosterHistory','rosterOpportunities','careerStatistics','playerBoxScores','playerAchievements'])assert.equal(courtsideFeatures[key],false);});
 for(const [file,name,props] of [['TeamRoster','TeamRoster',{teamId:'11111111-1111-4111-8111-111111111111'}],['PlayerCareer','PlayerCareer',{playerId:'11111111-1111-4111-8111-111111111111',viewer:{id:'11111111-1111-4111-8111-111111111111',accountType:'player'}}]]){
  test(`${name} disabled state makes no candidate database reads`,async()=>{
   let calls=0;const exports={};
@@ -9,3 +9,15 @@ for(const [file,name,props] of [['TeamRoster','TeamRoster',{teamId:'11111111-111
   let tree;await act(async()=>{tree=create(React.createElement(exports[name],props));});assert.equal(calls,0);assert.equal(tree.root.findAllByType('Skeleton').length,0);await act(async()=>tree.unmount());
  });
 }
+
+test("roster opening flag does not enable other held capabilities",()=>{
+ const source=readFileSync(new URL("../src/native/courtsideFeatures.ts",import.meta.url),"utf8");
+ const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText;
+ for(const value of ["true","false","1",undefined]){
+  const exports={};
+  vm.runInNewContext(code,{exports,process:{env:{EXPO_PUBLIC_HOOPCHECK_ROSTER_OPPORTUNITIES_ENABLED:value}}});
+  const f=exports.courtsideFeatures;
+  assert.equal(f.rosterOpportunities,value==="true");
+  assert.equal(f.teamRosterHistory,false);assert.equal(f.careerStatistics,false);assert.equal(f.teamRoster,false);
+ }
+});

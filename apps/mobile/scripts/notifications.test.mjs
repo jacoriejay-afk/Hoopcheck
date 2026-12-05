@@ -126,3 +126,12 @@ test("push preferences reset at account changes and stale requests cannot unlock
  assert.match(screen,/setPushPreference\(null\);setPushMessage\(""\);pushLock\.current=null;setPushBusy\(false\)/);
  }
 });
+
+test("club-listed roster alert opens its exact team and remains a club notification",()=>{
+ const notice={target_type:"team",target_id:uid,notification_type:"roster_spot",title:"New club-listed opening",body:"A team you follow posted an opportunity.",read_at:null};
+ assert.equal(notificationPath(notice),"/teams/"+uid);
+ assert.equal(noticeMatches(notice,"clubs"),true);
+ assert.equal(noticeMatches(notice,"reviews"),false);
+ assert.equal(noticeSearchMatches(notice,"roster spot"),true);
+ assert.equal(notificationPath({...notice,target_id:"../account"}),null);
+});

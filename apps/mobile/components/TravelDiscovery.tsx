@@ -5,12 +5,12 @@ import {Button,GlassCard} from "../src/primitives";
 import {useEntryTheme} from "../src/theme";
 import {supabase} from "../src/lib/supabase";
 import {NATIVE2_ENABLED} from "../src/lib/native2/contracts";
-import {matchingTravelLabels,travelDirectorySelection,type TravelDirectoryKind} from "../src/native/travelDiscovery";
+import {matchingTravelLabels,travelDirectorySelection,parseTravelDirectoryPage,type TravelDirectoryKind,type TravelDirectoryRow} from "../src/native/travelDiscovery";
 import {readTeamFacets,teamDirectoryQuery,TEAM_PAGE_SIZE} from "../src/native/teamDirectory";
 import {readLeagueCountries,leagueDirectoryQuery} from "../src/native/leagueDirectory";
 import {readWithDeadline} from "../src/native/readDeadline";
 
-type Row={id:string;name:string;country:string|null};
+type Row=TravelDirectoryRow;
 const choices:readonly {key:TravelDirectoryKind;label:string}[]=[
  {key:"mens-teams",label:"Men’s teams"},{key:"womens-teams",label:"Women’s teams"},
  {key:"mens-leagues",label:"Men’s leagues"},{key:"womens-leagues",label:"Women’s leagues"},
@@ -46,8 +46,8 @@ export function TravelDiscovery({countryCode}:{countryCode:string}){
    const result=await readWithDeadline(async()=>await query.abortSignal(current.controller.signal),15000);
    if(request.current!==current)return;
    if(result.error||!Array.isArray(result.data)||current.controller.signal.aborted)throw Error("Directory unavailable");
-   const verified:Row[]=result.data.flatMap(row=>typeof row.id==="string"&&typeof row.name==="string"&&row.country===selected?[{id:row.id,name:row.name,country:row.country}]:[]);
-   setRows(verified.slice(0,TEAM_PAGE_SIZE));setMore(result.data.length>TEAM_PAGE_SIZE);
+   const page=parseTravelDirectoryPage(result.data,selected,TEAM_PAGE_SIZE);
+   setRows(page.rows);setMore(page.hasMore);
   }catch{if(request.current===current)setError("Could not load the selected directory. Try again.");}
   finally{finish(current);}
  }
