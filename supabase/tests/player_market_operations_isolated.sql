@@ -204,6 +204,127 @@ BEGIN
  END LOOP;
  RAISE NOTICE 'PASS: review-only dispatcher quota, failed mutation rollback, role denial and privacy opt-out';
 END $dispatch_quota_test$;
+
+-- Held session recovery regression. Synthetic Auth records, real canonical
+-- session lookup and a non-owner SQL role. NOT signed HTTP or hosted acceptance.
+CREATE SCHEMA hoopcheck_deletion_private;
+CREATE TABLE auth.users(id uuid PRIMARY KEY,role text NOT NULL,banned_until timestamptz);
+INSERT INTO auth.users SELECT id,'authenticated',NULL FROM public.profiles;
+-- Freeze and MFA remain fixture inputs; actual production helpers must be
+-- validated independently before a combined activation package.
+CREATE FUNCTION hoopcheck_deletion_private.caller_not_frozen()
+RETURNS boolean LANGUAGE sql STABLE AS $
+ SELECT nullif(current_setting('test.active',true),'')::boolean
+$;
+CREATE OR REPLACE FUNCTION hoopcheck_deletion_private.active_caller_session()
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $
+ SELECT coalesce(
+  auth.uid() IS NOT NULL AND auth.jwt()->>'role'='authenticated'
+  AND coalesce(auth.jwt()->>'is_anonymous','false')='false'
+  AND NOT (auth.jwt() ? 'client_id')
+  AND hoopcheck_deletion_private.caller_not_frozen()
+  AND EXISTS(SELECT 1 FROM auth.sessions s JOIN auth.users u ON u.id=s.user_id
+    WHERE s.id::text=auth.jwt()->>'session_id' AND s.user_id=auth.uid()
+      AND (s.not_after IS NULL OR s.not_after>now())
+      AND u.role='authenticated' AND (u.banned_until IS NULL OR u.banned_until<=now())),
+  false)
+$;
+REVOKE ALL ON FUNCTION hoopcheck_deletion_private.active_caller_session() FROM public,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION hoopcheck_deletion_private.active_caller_session() TO authenticated;
+CREATE OR REPLACE FUNCTION public.confirm_active_account_session()
+RETURNS boolean LANGUAGE sql SECURITY INVOKER SET search_path='' AS $
+ SELECT hoopcheck_deletion_private.active_caller_session()
+$;
+REVOKE ALL ON FUNCTION public.confirm_active_account_session() FROM public,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.confirm_active_account_session() TO authenticated;
+GRANT USAGE ON SCHEMA hoopcheck_deletion_private,hoopcheck_security TO authenticated;
+\ir ../candidates/player_market_held_session_recovery_review_only.sql
+DO $ BEGIN
+ IF has_function_privilege('authenticated','hoopcheck_player_market.actor()','EXECUTE')
+ OR has_function_privilege('authenticated','public.player_market_execute(jsonb)','EXECUTE')
+ OR has_table_privilege('authenticated','auth.sessions','SELECT')
+ THEN RAISE EXCEPTION 'Held recovery changed permissions'; END IF;
+END $;
+
+-- Explicit fixture-only permissions inside a savepoint, not an activation
+-- design. The role may call actor(), but cannot inspect Auth's private tables.
+SAVEPOINT caller_fixture;
+GRANT USAGE ON SCHEMA auth,hoopcheck_player_market TO authenticated;
+GRANT SELECT ON public.profiles,public.account_deletion_requests TO authenticated;
+GRANT EXECUTE ON FUNCTION hoopcheck_player_market.actor() TO authenticated;
+SET LOCAL ROLE authenticated;
+DO $caller$
+DECLARE a uuid:='00000000-0000-4000-8000-000000000001';
+ b uuid:='00000000-0000-4000-8000-000000000002'; r text;
+BEGIN
+ IF current_user <> 'authenticated' OR has_table_privilege(current_user,'auth.sessions','SELECT')
+ OR has_table_privilege(current_user,'auth.users','SELECT') THEN RAISE EXCEPTION 'Caller role not restricted'; END IF;
+ BEGIN PERFORM 1 FROM auth.sessions; RAISE EXCEPTION 'Direct session read unexpectedly allowed';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('test.claims','{"role":"authenticated","is_anonymous":false}',true);
+ PERFORM set_config('test.active','true',true);
+ PERFORM set_config('test.mfa','true',true);
+ PERFORM set_config('test.actor',a::text,true);
+ PERFORM set_config('test.session','00000000-0000-4000-8000-000000000011',true);
+ IF hoopcheck_player_market.actor() IS DISTINCT FROM a THEN RAISE EXCEPTION 'Restricted player rejected'; END IF;
+ FOREACH r IN ARRAY ARRAY['00000000-0000-4000-8000-000000000012','00000000-0000-4000-8000-000000000099',''] LOOP
+  PERFORM set_config('test.session',r,true);
+  IF hoopcheck_player_market.actor() IS NOT NULL THEN RAISE EXCEPTION 'Foreign or absent session accepted'; END IF;
+ END LOOP;
+ PERFORM set_config('test.session','00000000-0000-4000-8000-000000000011',true);
+ PERFORM set_config('test.mfa','false',true);
+ IF hoopcheck_player_market.actor() IS NOT NULL THEN RAISE EXCEPTION 'MFA bypass'; END IF;
+ PERFORM set_config('test.mfa','true',true);
+ PERFORM set_config('test.active','false',true);
+ IF hoopcheck_player_market.actor() IS NOT NULL THEN RAISE EXCEPTION 'Frozen caller accepted'; END IF;
+ PERFORM set_config('test.active','true',true);
+ FOREACH r IN ARRAY ARRAY['{}','{"role":"anon"}','{"role":"service_role"}','{"role":"authenticated","is_anonymous":true}','{"role":"authenticated","client_id":"fixture"}'] LOOP
+  PERFORM set_config('test.claims',r,true);
+  IF hoopcheck_player_market.actor() IS NOT NULL THEN RAISE EXCEPTION 'Invalid claims accepted'; END IF;
+ END LOOP;
+ PERFORM set_config('test.claims','{"role":"authenticated","is_anonymous":false}',true);
+ PERFORM set_config('test.actor',b::text,true);
+ PERFORM set_config('test.session','00000000-0000-4000-8000-000000000012',true);
+ IF hoopcheck_player_market.actor() IS DISTINCT FROM b THEN RAISE EXCEPTION 'Restricted recruiter rejected'; END IF;
+ PERFORM set_config('test.actor','00000000-0000-4000-8000-000000000005',true);
+ PERFORM set_config('test.session','00000000-0000-4000-8000-000000000015',true);
+ IF hoopcheck_player_market.actor() IS NOT NULL THEN RAISE EXCEPTION 'Fan accepted'; END IF;
+ PERFORM set_config('test.actor',a::text,true);
+ PERFORM set_config('test.session','00000000-0000-4000-8000-000000000011',true);
+END $caller$;
+RESET ROLE;
+UPDATE auth.sessions SET not_after=now()-interval '1 second' WHERE id='00000000-0000-4000-8000-000000000011';
+SET LOCAL ROLE authenticated;
+DO $ BEGIN IF hoopcheck_player_market.actor() IS NOT NULL THEN RAISE EXCEPTION 'Expired session accepted'; END IF; END $;
+RESET ROLE;
+UPDATE auth.sessions SET not_after=NULL WHERE id='00000000-0000-4000-8000-000000000011';
+UPDATE auth.users SET banned_until=now()+interval '1 hour' WHERE id='00000000-0000-4000-8000-000000000001';
+SET LOCAL ROLE authenticated;
+DO $ BEGIN IF hoopcheck_player_market.actor() IS NOT NULL THEN RAISE EXCEPTION 'Banned caller accepted'; END IF; END $;
+RESET ROLE;
+UPDATE auth.users SET banned_until=NULL WHERE id='00000000-0000-4000-8000-000000000001';
+INSERT INTO public.account_deletion_requests VALUES('00000000-0000-4000-8000-000000000001','pending');
+SET LOCAL ROLE authenticated;
+DO $ BEGIN IF hoopcheck_player_market.actor() IS NOT NULL THEN RAISE EXCEPTION 'Deletion pending accepted'; END IF; END $;
+RESET ROLE;
+DELETE FROM public.account_deletion_requests WHERE user_id='00000000-0000-4000-8000-000000000001';
+SET LOCAL ROLE authenticated;
+DO $ BEGIN IF hoopcheck_player_market.actor() IS DISTINCT FROM '00000000-0000-4000-8000-000000000001'::uuid THEN RAISE EXCEPTION 'Caller recovery failed'; END IF; END $;
+RESET ROLE;
+DELETE FROM auth.sessions WHERE id='00000000-0000-4000-8000-000000000011';
+SET LOCAL ROLE authenticated;
+DO $ BEGIN IF hoopcheck_player_market.actor() IS NOT NULL THEN RAISE EXCEPTION 'Revoked session accepted'; END IF; END $;
+RESET ROLE;
+ROLLBACK TO SAVEPOINT caller_fixture;
+RELEASE SAVEPOINT caller_fixture;
+DO $ BEGIN
+ IF has_function_privilege('authenticated','hoopcheck_player_market.actor()','EXECUTE')
+ OR has_function_privilege('authenticated','public.player_market_execute(jsonb)','EXECUTE')
+ OR has_table_privilege('authenticated','auth.sessions','SELECT')
+ THEN RAISE EXCEPTION 'Fixture caller permission escaped'; END IF;
+ RAISE NOTICE 'PASS: held session repair under restricted SQL caller (synthetic claims, not signed HTTP)';
+END $;
+
 ROLLBACK;
-DO $$ BEGIN IF to_regnamespace('hoopcheck_player_market') IS NOT NULL OR to_regnamespace('auth') IS NOT NULL THEN RAISE EXCEPTION 'Operation rollback failed'; END IF; END $$;
+DO $ BEGIN IF to_regnamespace('hoopcheck_player_market') IS NOT NULL OR to_regnamespace('auth') IS NOT NULL THEN RAISE EXCEPTION 'Operation rollback failed'; END IF; END $$;
 \echo PASS: review-only Player Market operation fixture
