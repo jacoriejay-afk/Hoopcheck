@@ -105,3 +105,20 @@ test("immediate roster cancellation prevents even a queued auth read",async()=>{
  const pending=readTeamRoster(db,id(2),{id:id(1),accountType:"player"},new Date(),controller.signal);
  controller.abort();await assert.rejects(pending,/cancelled/);assert.equal(reads,0);
 });
+
+test("club-listed openings can run without enabling career history, statistics or profile discovery",async()=>{
+ const paths=[];
+ const viewer={id:id(1),accountType:"player"};
+ const valid={id:id(5),title:"Guard opening",description:null,season:null,expires_at:null,team_id:id(2),status:"open"};
+ const db=client(async input=>{
+  const path=new URL(String(input)).pathname;paths.push(path);
+  if(path.endsWith("/team_roster_spots"))return Response.json([valid]);
+  throw Error("Unapproved historical or profile read");
+ });
+ const result=await readTeamRoster(db,id(2),viewer,new Date(),undefined,true,false);
+ assert.equal(result.historyAvailable,false);assert.equal(result.opportunitiesAvailable,true);
+ assert.deepEqual(result.players,[]);assert.deepEqual(result.spots.map(row=>row.id),[id(5)]);
+ assert.deepEqual(paths,["/rest/v1/team_roster_spots"]);
+ await assert.rejects(readTeamRoster(db,id(2),viewer,new Date(),undefined,false,false));
+ assert.equal(paths.length,1);
+});

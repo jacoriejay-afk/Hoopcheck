@@ -7,7 +7,7 @@ export const courtsideFeatures = {
   groupMemberDirectory: false,
   teamRoster: false, // Current-club identity projection is still unavailable.
   teamRosterHistory: rosterCandidate || process.env.EXPO_PUBLIC_HOOPCHECK_ROSTER_HISTORY_ENABLED === "true",
-  rosterOpportunities: rosterCandidate,
+  rosterOpportunities: rosterCandidate || process.env.EXPO_PUBLIC_HOOPCHECK_ROSTER_OPPORTUNITIES_ENABLED === "true",
   careerStatistics: rosterCandidate,
   professionalVerification: true,
 } as const;
