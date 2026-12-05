@@ -5,7 +5,7 @@ import {createMuxTestIngest,verifyMuxIngestEvent} from "../lib/hoopreels/mux-ing
 const reservation="00000000-0000-4000-8000-000000000001",tag="hc-test:"+reservation;
 const uploadId="upload_fixture_1",assetId="asset_fixture_1",playbackId="playback_fixture_1";
 const env={HOOPREELS_MUX_TEST_INGEST_ENABLED:"true",MUX_TOKEN_ID:"fixture-id",MUX_TOKEN_SECRET:"fixture-secret"};
-const upload={id:uploadId,status:"waiting",timeout:600,new_asset_settings:{passthrough:tag},url:"https://storage.googleapis.com/video-storage-us-east1-uploads/"+uploadId+"?upload_id=fixture&Signature=fixture"};
+const upload={id:uploadId,status:"waiting",timeout:600,test:true,new_asset_settings:{passthrough:tag,test:true,playback_policies:["signed"]},url:"https://storage.googleapis.com/video-storage-us-east1-uploads/"+uploadId+"?upload_id=fixture&Signature=fixture"};
 const json=data=>Response.json({data});
 test("test ingest is explicit, signed-only and bounded, with no automatic retry",async()=>{
  let calls=0;
@@ -18,7 +18,7 @@ test("test ingest is explicit, signed-only and bounded, with no automatic retry"
  }});
  assert.equal((await p.create(reservation)).uploadId,uploadId);assert.equal(calls,1);
  await assert.rejects(p.create("foreign identifier"));assert.equal(calls,1);
- for(const patch of [{url:"https://attacker.invalid/"+uploadId},{url:upload.url.replace("Signature=fixture","foo=bar")},{id:"wrong_upload"},{new_asset_settings:{passthrough:"wrong"}}]){
+ for(const patch of [{url:"https://attacker.invalid/"+uploadId},{url:upload.url.replace("Signature=fixture","foo=bar")},{id:"wrong_upload"},{new_asset_settings:{passthrough:"wrong"}},{test:false},{new_asset_settings:{...upload.new_asset_settings,test:false}},{new_asset_settings:{...upload.new_asset_settings,playback_policies:["public"]}}]){
   const other=createMuxTestIngest({env,fetcher:async()=>json({...upload,...patch})});
   await assert.rejects(other.create(reservation));
  }
@@ -71,4 +71,16 @@ test("test upload cancellation requires a matching private test reservation and 
  observed=base;ack={...base,status:"waiting"};calls=[];
  await assert.rejects(p.cancel(reservation,uploadId));
  assert.equal(calls.length,2,"Do not retry ambiguous cancellation");
+});
+
+// The hostname here is synthetic, not a claim that Mux uses this name in
+// production. The operator must review the actual provider-returned hostname.
+test("new Mux upload URLs require a reviewed exact hostname and private test settings",async()=>{
+ const hostname="fixture-uploads.mux.com",url="https://"+hostname+"/opaque/upload?token=fixture";
+ const approved={...env,HOOPREELS_MUX_REVIEWED_UPLOAD_HOSTS:hostname};
+ const p=(config,value)=>createMuxTestIngest({env:config,fetcher:async()=>json({...upload,url:value})});
+ assert.equal((await p(approved,url).create(reservation)).uploadUrl,url);
+ await assert.rejects(p(env,url).create(reservation));
+ for(const value of ["https://"+hostname+".evil.example/x","https://another.mux.com/x","https://"+hostname+"@evil.example/x","http://"+hostname+"/x","https://"+hostname+":8443/x","https://"+hostname+"/","#bad"])await assert.rejects(p(approved,value).create(reservation));
+ for(const host of ["*.mux.com","mux.com","api.mux.com","fixture.mux.com.evil.example","fixture.mux.com/","https://fixture.mux.com"])assert.throws(()=>p({...env,HOOPREELS_MUX_REVIEWED_UPLOAD_HOSTS:host},url));
 });
