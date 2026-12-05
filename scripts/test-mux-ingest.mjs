@@ -1,0 +1,50 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {createHmac} from "node:crypto";
+import {createMuxTestIngest,verifyMuxIngestEvent} from "../lib/hoopreels/mux-ingest.mjs";
+const reservation="00000000-0000-4000-8000-000000000001",tag="hc-test:"+reservation;
+const uploadId="upload_fixture_1",assetId="asset_fixture_1",playbackId="playback_fixture_1";
+const env={HOOPREELS_MUX_TEST_INGEST_ENABLED:"true",MUX_TOKEN_ID:"fixture-id",MUX_TOKEN_SECRET:"fixture-secret"};
+const upload={id:uploadId,status:"waiting",timeout:600,new_asset_settings:{passthrough:tag},url:"https://storage.googleapis.com/video-storage-us-east1-uploads/"+uploadId+"?upload_id=fixture&Signature=fixture"};
+const json=data=>Response.json({data});
+test("test ingest is explicit, signed-only and bounded, with no automatic retry",async()=>{
+ let calls=0;
+ assert.throws(()=>createMuxTestIngest({env:{...env,HOOPREELS_MUX_TEST_INGEST_ENABLED:"false"}}));
+ const p=createMuxTestIngest({env,fetcher:async(url,options)=>{
+  calls++;assert.equal(url,"https://api.mux.com/video/v1/uploads");assert.equal(options.method,"POST");assert.equal(options.redirect,"error");
+  const body=JSON.parse(options.body);assert.equal(body.test,true);assert.equal(body.timeout,600);
+  assert.deepEqual(body.new_asset_settings.playback_policies,["signed"]);assert.equal(body.new_asset_settings.passthrough,tag);
+  assert.equal(body.new_asset_settings.master_access,"none");return json(upload);
+ }});
+ assert.equal((await p.create(reservation)).uploadId,uploadId);assert.equal(calls,1);
+ await assert.rejects(p.create("foreign identifier"));assert.equal(calls,1);
+ for(const patch of [{url:"https://attacker.invalid/"+uploadId},{url:upload.url.replace("Signature=fixture","foo=bar")},{id:"wrong_upload"},{new_asset_settings:{passthrough:"wrong"}}]){
+  const other=createMuxTestIngest({env,fetcher:async()=>json({...upload,...patch})});
+  await assert.rejects(other.create(reservation));
+ }
+ let attempts=0;
+ const uncertain=createMuxTestIngest({env,fetcher:async()=>{attempts++;throw Error("network");}});
+ await assert.rejects(uncertain.create(reservation));assert.equal(attempts,1);
+});
+test("provider ready is moderation pending, never public or production playback",async()=>{
+ const base={id:assetId,passthrough:tag,test:true,status:"ready",duration:7,playback_ids:[{id:playbackId,policy:"signed"}]};
+ let asset=base;
+ const p=createMuxTestIngest({env,fetcher:async(url)=>url.endsWith("/"+uploadId)?json({...upload,status:"asset_created",asset_id:assetId}):json(asset)});
+ assert.deepEqual(await p.status(reservation,uploadId),{state:"requires_moderation",assetId,playbackId,duration:7});
+ for(const patch of [{test:false},{passthrough:"wrong"},{duration:11},{playback_ids:[{id:playbackId,policy:"public"}]},{id:"wrong_asset"}]){
+  asset={...base,...patch};await assert.rejects(p.status(reservation,uploadId));
+ }
+ asset={...base,status:"preparing"};assert.deepEqual(await p.status(reservation,uploadId),{state:"processing"});
+});
+test("raw webhook signature, timestamp and size must be valid",()=>{
+ const secret="fixture-secret-not-production",t=1700000000,now=t*1000;
+ const raw=Buffer.from(JSON.stringify({id:reservation,type:"video.asset.ready",data:{id:assetId}}));
+ const sig=createHmac("sha256",secret).update(t+".").update(raw).digest("hex"),header="t="+t+",v1="+sig;
+ assert.equal(verifyMuxIngestEvent(raw,header,secret,now).id,reservation);
+ for(const [body,h,s,n] of [[Buffer.concat([raw,Buffer.from(" ")]),header,secret,now],[raw,header,secret,now+300001],[raw,header,"wrong-secret-long-enough",now],[raw,header+",t="+t,secret,now],[Buffer.alloc(128*1024+1),header,secret,now]])assert.throws(()=>verifyMuxIngestEvent(body,h,s,n));
+});
+test("overlarge and non-success provider responses fail closed",async()=>{
+ for(const response of [()=>new Response("x".repeat(128*1024+1)),()=>new Response("{}",{status:503}),()=>new Response("{}",{headers:{"content-length":"999999"}})]){
+  const p=createMuxTestIngest({env,fetcher:async()=>response()});await assert.rejects(p.create(reservation));
+ }
+});

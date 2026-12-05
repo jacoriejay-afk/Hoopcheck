@@ -122,6 +122,8 @@ jobs:
       - name: Verify production catalog guard offline (no database access)
         run: node scripts/check-build9-production-catalog-guard.mjs
 
+      - name: Verify held Mux test ingest transport and webhook evidence offline
+        run: node --test scripts/test-mux-ingest.mjs
       - name: Verify Build 9 main reconciliation preserves billing, profile and Reel safety
         run: node scripts/check-build9-main-reconciliation.mjs
 
