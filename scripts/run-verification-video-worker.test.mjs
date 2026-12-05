@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {runVerificationWorkerCommand,boundedStorageResponse} from "./run-verification-video-worker.mjs";
+import {runVerificationWorkerCommand,runVerificationWorkerBatch,boundedStorageResponse} from "./run-verification-video-worker.mjs";
 const ref="abcdefghijklmnopqrst",url="https://"+ref+".supabase.co";
 const jwt=claims=>"e30."+Buffer.from(JSON.stringify(claims)).toString("base64url")+".fixture";
 const validationImage="local/validator@sha256:"+"a".repeat(64),safetyImage="local/safety@sha256:"+"b".repeat(64);
@@ -83,4 +83,26 @@ test("worker control responses and storage errors have a separate small byte cei
   await assert.rejects((await admin.fetch(url+"/storage/v1/object/fixture")).arrayBuffer(),/unavailable/);
   return {state:"idle"};
  }});
+});
+
+test("approved verification host drains distinct claims serially and stops on ambiguous outcomes",async()=>{
+ let calls=0,inspections=0,active=false;
+ const options={env:{...env,HOOPCHECK_VERIFICATION_WORKER_MAX_JOBS:"5"},inspect:(_cmd,args)=>{inspections++;return imageInfo(args.at(-1));},createAdmin:async()=>({}),worker:async()=>{
+  assert.equal(active,false);active=true;await Promise.resolve();active=false;
+  return {state:++calls===3?"requires_reconciliation":"pending_review",private:"not exposed"};
+ }};
+ assert.deepEqual(await runVerificationWorkerBatch(options),{state:"requires_reconciliation",processed:2});
+ assert.equal(calls,3);assert.equal(inspections,6);
+ calls=0;
+ assert.deepEqual(await runVerificationWorkerBatch({...options,worker:async()=>{calls++;return {state:"idle"};}}),{state:"idle",processed:0});
+ assert.equal(calls,1);
+ calls=0;
+ assert.deepEqual(await runVerificationWorkerBatch({...options,env:{...env,HOOPCHECK_VERIFICATION_WORKER_MAX_JOBS:"2"},worker:async()=>{calls++;return {state:"pending_review"};}}),{state:"limit_reached",processed:2});
+ assert.equal(calls,2);
+ calls=0;
+ await assert.rejects(runVerificationWorkerBatch({...options,worker:async()=>{calls++;throw Error("uncertain acknowledgement");}}));
+ assert.equal(calls,1);
+ for(const raw of ["0","6","1.5","01","true"," 2",""]){
+  await assert.rejects(runVerificationWorkerBatch({...options,env:{...env,HOOPCHECK_VERIFICATION_WORKER_MAX_JOBS:raw},worker:async()=>{throw Error("must not claim");}}),/configuration unavailable/);
+ }
 });

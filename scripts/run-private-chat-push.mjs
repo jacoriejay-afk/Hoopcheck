@@ -13,7 +13,27 @@ export async function runPrivateChatPush({env=process.env,mode,createClient,fetc
  if(mode==="send"){const ready=await db.rpc("private_chat_push_provider_ready");if(ready.error||ready.data!==true)throw Error("Push worker held");return deliverPrivateChatPush(db,provider);}
  return reconcilePrivateChatPushReceipt(db,provider);
 }
+// Bounded host batch. Only acknowledged, terminal per-job outcomes permit
+// another claim. Receipt polling is separate and never resends a message.
+// Stop on provider backoff, uncertain sends, pending receipts or a lost ACK.
+export async function runPrivateChatPushBatch({env=process.env,mode,...options}={}){
+ const raw=env.HOOPCHECK_PRIVATE_CHAT_PUSH_MAX_JOBS??"1";
+ if(typeof raw!=="string"||! /^(?:[1-9]|1[0-9]|20)$/.test(raw)||!["send","receipt"].includes(mode))throw Error("Push configuration unavailable");
+ const limit=Number(raw);
+ const terminal=mode==="send"?new Set(["sent","cancelled","invalid_token"]):new Set(["provider_received","provider_error","invalid_token"]);
+ let processed=0;
+ for(let i=0;i<limit;i++){
+  const outcome=await runPrivateChatPush({...options,env,mode});
+  if(!terminal.has(outcome))return {outcome,processed};
+  processed++;
+ }
+ return {outcome:"limit_reached",processed};
+}
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
- try{const outcome=await runPrivateChatPush({mode:process.argv[2]});console.log(JSON.stringify({outcome}));}
+ try{
+  const result=process.env.HOOPCHECK_PRIVATE_CHAT_PUSH_MAX_JOBS===undefined?{outcome:await runPrivateChatPush({mode:process.argv[2]})}:await runPrivateChatPushBatch({mode:process.argv[2]});
+  console.log(JSON.stringify(result));
+  if(result.outcome==="uncertain")process.exitCode=2;
+ }
  catch{console.error("Private chat push unavailable. Check accepted worker configuration and redacted evidence.");process.exitCode=1;}
 }

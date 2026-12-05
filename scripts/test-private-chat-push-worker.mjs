@@ -19,7 +19,7 @@ test("revoked recipient, disabled state, invalid token and uncertain delivery",a
 });
 
 import {createExpoPushProvider} from "./expo-private-chat-push-provider.mjs";
-import {runPrivateChatPush} from "./run-private-chat-push.mjs";
+import {runPrivateChatPush,runPrivateChatPushBatch} from "./run-private-chat-push.mjs";
 const ticket="44444444-4444-4444-8444-444444444444";
 test("Expo ticket adapter sends only generic content and persists a real ticket",async()=>{
  const f=mock(),calls=[];
@@ -45,4 +45,41 @@ test("receipt lookup only sends ticket identity, never replays delivery",async()
 });
 test("real runner is default off before network or queue access",async()=>{
  await assert.rejects(runPrivateChatPush({env:{},mode:"send",fetcher:async()=>{throw Error("unexpected network")}}),/held/);
+});
+
+test("host batch processes only acknowledged push jobs and halts on provider backoff or uncertain send",async()=>{
+ const ref="abcdefghijklmnopqrst";
+ const env={HOOPCHECK_PRIVATE_CHAT_PUSH_WORKER_ENABLED:"true",HOOPCHECK_PRIVATE_CHAT_PUSH_PROJECT_REF:ref,NEXT_PUBLIC_SUPABASE_URL:"https://"+ref+".supabase.co",SUPABASE_SERVICE_ROLE_KEY:"e30."+Buffer.from(JSON.stringify({role:"service_role",ref})).toString("base64url")+".fixture",HOOPCHECK_EXPO_PUSH_ACCESS_TOKEN:"fixture-access",HOOPCHECK_PRIVATE_CHAT_PUSH_MAX_JOBS:"5"};
+ let calls=[],claims=0,send=0,ack=true;
+ const createClient=async()=>({async rpc(name,args){
+  calls.push(name);
+  if(name==="private_chat_push_provider_ready")return {data:true};
+  if(name==="claim_private_chat_push"){claims++;return {data:lease};}
+  if(name==="resolve_private_chat_push")return {data:{platform:"ios",token:"ExpoPushToken[fixture_token_123456789]"}};
+  return {data:ack};
+ }});
+ const fetcher=async(url,init)=>{
+  assert.equal(url,"https://exp.host/--/api/v2/push/send");
+  assert.equal(JSON.parse(init.body).data.path,"/notifications");
+  return ++send===2?Response.json({data:{status:"error",details:{error:"MessageRateExceeded"}}}):Response.json({data:{status:"ok",id:ticket}});
+ };
+ assert.deepEqual(await runPrivateChatPushBatch({env,mode:"send",createClient,fetcher}),{outcome:"retry",processed:1});
+ assert.equal(claims,2);assert.equal(send,2);assert.equal(calls.filter(x=>x==="finish_private_chat_push_ticket").length,1);
+ claims=0;
+ assert.deepEqual(await runPrivateChatPushBatch({env,mode:"send",createClient,fetcher:async()=>{throw Error("network");}}),{outcome:"uncertain",processed:0});assert.equal(claims,1);
+ claims=0;ack=false;
+ await assert.rejects(runPrivateChatPushBatch({env,mode:"send",createClient,fetcher}),/do not replay/);assert.equal(claims,1);
+ for(const raw of ["0","21","1.5","01","true"," 2",""])await assert.rejects(runPrivateChatPushBatch({env:{...env,HOOPCHECK_PRIVATE_CHAT_PUSH_MAX_JOBS:raw},mode:"send",createClient:async()=>{throw Error("must not claim");}}),/configuration unavailable/);
+});
+test("receipt batches never send or retry a pending receipt immediately",async()=>{
+ const ref="abcdefghijklmnopqrst";
+ const env={HOOPCHECK_PRIVATE_CHAT_PUSH_WORKER_ENABLED:"true",HOOPCHECK_PRIVATE_CHAT_PUSH_PROJECT_REF:ref,NEXT_PUBLIC_SUPABASE_URL:"https://"+ref+".supabase.co",SUPABASE_SERVICE_ROLE_KEY:"e30."+Buffer.from(JSON.stringify({role:"service_role",ref})).toString("base64url")+".fixture",HOOPCHECK_EXPO_PUSH_ACCESS_TOKEN:"fixture-access",HOOPCHECK_PRIVATE_CHAT_PUSH_MAX_JOBS:"20"};
+ let claims=0,requests=0;
+ const createClient=async()=>({async rpc(name){
+  if(name==="claim_private_chat_push_receipt"){claims++;return {data:{state:"leased",ticket_id:ticket,fence}};}
+  assert.equal(name,"finish_private_chat_push_receipt");return {data:true};
+ }});
+ const fetcher=async(url)=>{requests++;assert.equal(url,"https://exp.host/--/api/v2/push/getReceipts");return Response.json({data:{}});};
+ assert.deepEqual(await runPrivateChatPushBatch({env,mode:"receipt",createClient,fetcher}),{outcome:"pending",processed:0});
+ assert.equal(claims,1);assert.equal(requests,1);
 });
