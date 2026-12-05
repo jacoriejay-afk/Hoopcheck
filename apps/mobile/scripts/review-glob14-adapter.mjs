@@ -33,7 +33,7 @@ patch(require.resolve('test-exclude'), "const glob = promisify(require('glob'));
 // Verify actual installed consumers on every install, not merely the manifest.
 // The temporary fixture exercises the security advisory, sync and async
 // discovery, and legacy callback removal without touching repository files.
-const { globSync } = require('glob');
+const { glob, globSync } = require('glob');
 const rimraf = require('rimraf');
 const TestExclude = require('test-exclude');
 const temporary = mkdtempSync(join(tmpdir(), 'hoopcheck-glob14-'));
@@ -41,7 +41,14 @@ try {
   const cwd = join(temporary, 'root{7,8}');
   mkdirSync(cwd);
   for (const name of ['keep.js','skip.js']) writeFileSync(join(cwd,name), '');
-  assert.deepEqual(globSync('*.js', { cwd, nodir:true, ignore:[join(cwd,'skip.js')] }).sort(), ['keep.js'], 'Absolute ignore must preserve literal braces');
+  // In glob 14 an absolute ignore starts at the explicit root. A raw
+  // caller-supplied pattern containing {7,8} is intentionally expanded;
+  // the advisory concerns the library's interpolation of a literal root.
+  const opts = { cwd, root:cwd, nodir:true };
+  assert.deepEqual(globSync('*.js', opts).sort(), ['keep.js','skip.js'], 'Fixture control must discover both files');
+  const ignored = { ...opts, ignore:['/skip.js'] };
+  assert.deepEqual(globSync('*.js', ignored).sort(), ['keep.js'], 'Absolute ignore must preserve literal braces in root (sync)');
+  assert.deepEqual((await glob('*.js', ignored)).sort(), ['keep.js'], 'Absolute ignore must preserve literal braces in root (async)');
   const exclude = new TestExclude({cwd, include:['**/*.js'], exclude:['**/skip.js'], extension:['.js'], excludeNodeModules:true});
   assert.deepEqual(exclude.globSync().sort(), ['keep.js']);
   assert.deepEqual((await exclude.glob()).sort(), ['keep.js']);
