@@ -30,5 +30,8 @@ export function patchFor(row: Row | null,key: WatchKey): WatchPatch | null {
   return {[key]:next[key],notify:alerts.some(k=>next[k])};
 }
 export function confirmed(row: Row | null,patch: WatchPatch,old: Row | null) {
-  return !!row && (!old || old.id===row.id) && Object.entries(patch).every(([k,v])=>row[k as keyof Row]===v);
+  // Confirm the entire previously selected state, not just the changed keys.
+  // On a new follow, optional fields still use the database defaults.
+  const expected = old ? {...old,...patch} : patch;
+  return !!row && Object.entries(expected).every(([k,v])=>row[k as keyof Row]===v);
 }

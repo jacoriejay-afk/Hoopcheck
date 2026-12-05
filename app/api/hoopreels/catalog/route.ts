@@ -76,6 +76,9 @@ export async function GET(request: Request) {
     // inherit a previously prepared signed playback source.
     const initial = new Map(allowed.map(post=>[post.id,post.author_id]));
     const latest = (await readVisiblePosts()).filter(post=>initial.get(post.id)===post.author_id);
+    // The final visibility read is asynchronous; recheck the session before
+    // returning any previously signed playback URL.
+    if (!await sessionAllowed()) return reply({ error: "Account access could not be verified." }, 403);
     const result = latest.map(post => {
       const teamId = post.club_id || post.womens_club_id;
       const name = post.club_id ? teamNames.get(post.club_id) : womenNames.get(post.womens_club_id);

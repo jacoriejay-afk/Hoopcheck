@@ -27,8 +27,9 @@ export async function POST(request: Request) {
 
   const { data: profile, error: profileError } = await admin.from("profiles").select("account_type,moderation_status").eq("id", user.id).maybeSingle();
   if (profileError || !profile || ["suspended", "banned", "removed"].includes(profile.moderation_status)) return NextResponse.json({ error: "Account profile unavailable" }, { status: 403 });
-  const { data: subscription } = await admin.from("membership_entitlements").select("plan,status,access_status,current_period_end").eq("user_id", user.id).maybeSingle();
-  const { data: adminRoles } = await admin.from("admin_roles").select("role").eq("user_id", user.id);
+  const { data: subscription, error: subscriptionError } = await admin.from("membership_entitlements").select("plan,status,access_status,current_period_end").eq("user_id", user.id).maybeSingle();
+  const { data: adminRoles, error: adminRolesError } = await admin.from("admin_roles").select("role").eq("user_id", user.id);
+  if (subscriptionError || adminRolesError) return NextResponse.json({ error: "Posting access could not be verified" }, { status: 503 });
   const isAdmin = (adminRoles || []).some(row => String(row.role || "").toLowerCase() === "admin");
   const entitlements = getHoopCheckEntitlements({ accountType: profile.account_type, subscription, isAdmin });
   if (!entitlements.canWriteHoopFeed) return NextResponse.json({ error: "HoopFeed posting is unavailable" }, { status: 403 });
@@ -55,5 +56,9 @@ export async function POST(request: Request) {
   if (active.error || active.data !== true) return NextResponse.json({ error: "Account session unavailable" }, { status: 403 });
   const { data, error } = await admin.storage.from("hoopfeed-private-videos").createSignedUploadUrl(path);
   if (error || !data?.token) return NextResponse.json({ error: "Upload unavailable" }, { status: 503 });
+  // Signing is asynchronous. Never disclose a newly minted token if the
+  // initiating session stopped being active during the provider call.
+  const confirmed = await scoped.rpc("confirm_active_account_session");
+  if (confirmed.error || confirmed.data !== true) return NextResponse.json({ error: "Account session unavailable" }, { status: 403 });
   return NextResponse.json({ mode: "private", path, token: data.token, bucket: "hoopfeed-private-videos" }, { headers: { "Cache-Control": "no-store" } });
 }

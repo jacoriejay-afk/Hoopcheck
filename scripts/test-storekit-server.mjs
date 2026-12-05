@@ -118,6 +118,21 @@ test('existing Apple billing blocks another native purchase and is freshly check
 });
 
 
+
+test('a subscription entering billing retry during refresh blocks a new purchase intent',async()=>{
+ const owned={environment:'Sandbox',user_id:owner,original_transaction_id:'10000',verified_at:new Date().toISOString(),status:'expired',current_period_end:new Date(now-86400000).toISOString()};
+ const f=fixture({tables:{apple_memberships:[owned]}});
+ const rpc=f.db.rpc;
+ f.db.rpc=async(name,args)=>{
+  const result=await rpc(name,args);
+  if(name==='apple_record_membership'&&!result.error){owned.status='billing_retry';}
+  return result;
+ };
+ await assert.rejects(service.purchaseIntent(f.db,f.db,owner,{productId:'hoopcheck.pro.annual',signedAppTransaction:'fixture-app'},f.provider),error=>error.code==='apple_already_subscribed');
+ assert.equal(f.counts().readCurrent,1);
+ assert.equal(f.calls.some(call=>call.name==='signature'||call.name==='apple_reserve_trial'),false);
+});
+
 test('a new purchase or refund cannot be acknowledged against an older live Apple API state',async()=>{
  const paid={offerType:undefined,offerDiscountType:undefined,price:4990};
  const f=fixture({observed:{...paid,purchaseDate:now-3600000},current:{...paid,purchaseDate:now-7200000}});

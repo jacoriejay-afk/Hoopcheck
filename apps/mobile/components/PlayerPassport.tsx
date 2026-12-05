@@ -46,6 +46,8 @@ export function PlayerPassport({ player }: { player: PlayerProfile }) {
       // Lazy imports retain a recoverable path on installed clients without these modules.
       let modules: Promise<[typeof import("expo-print"), typeof import("expo-sharing"), typeof import("expo-file-system")]> | undefined;
       const native = () => modules ??= Promise.all([import("expo-print"), import("expo-sharing"), import("expo-file-system")]);
+      // A refreshed or replaced bearer requires an explicitly new export.
+      let exportToken: string | undefined;
       await sharePlayerPassport(pass, owner, {
         platform: Platform.OS,
         current: () => focused.current && mounted.current && generation.current === current && AppState.currentState === "active",
@@ -53,8 +55,12 @@ export function PlayerPassport({ player }: { player: PlayerProfile }) {
           const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 15000);
           try {
             const session = await readWithDeadline(() => supabase.auth.getSession());
-            if (session.error || session.data.session?.user.id !== owner) return null;
-            const verified = await requestNativeAccount(process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online", session.data.session.access_token, controller.signal);
+            const token = session.data.session?.access_token;
+            if (session.error || session.data.session?.user.id !== owner || !token || (exportToken !== undefined && token !== exportToken)) return null;
+            const verified = await requestNativeAccount(process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online", token, controller.signal);
+            const latest = await readWithDeadline(() => supabase.auth.getSession());
+            if (controller.signal.aborted || latest.error || latest.data.session?.user.id !== owner || latest.data.session?.access_token !== token || verified.user.id !== owner || verified.user.accountType !== "player") return null;
+            exportToken = token;
             return verified.user;
           } finally { clearTimeout(timer); }
         },

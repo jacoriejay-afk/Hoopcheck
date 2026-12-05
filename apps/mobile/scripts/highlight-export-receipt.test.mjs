@@ -1,0 +1,77 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {createRequire} from "node:module";
+import vm from "node:vm";
+const require=createRequire(import.meta.url),ts=require("typescript");
+function compile(name,imports,env={}){
+ const code=ts.transpileModule(readFileSync(new URL("../src/native/"+name,import.meta.url),"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+ const exports={};vm.runInNewContext(code,{exports,require:imports,process:{env}});return exports;
+}
+const source="file:///cache/original.mov",owner="11111111-1111-4111-8111-111111111111",other="22222222-2222-4222-8222-222222222222";
+function fixture({enabled=true,platform="ios",rendererAvailable=true}={}){
+ const files=new Map([[source,100]]),shares=[],deleted=[],control={availability:async()=>true,raw:null,renderHook:()=>{}};
+ let serial=0;
+ class File {constructor(...parts){this.uri=parts.join("/");}get exists(){return files.has(this.uri);}get size(){return files.get(this.uri);}}
+ const policy=compile("highlightExportPolicy.ts",()=>{throw Error("unexpected import");},{EXPO_PUBLIC_HOOPCHECK_HIGHLIGHT_EXPORT_ENABLED:enabled?"true":"false"});
+ const renderer={async render(input,output){
+  files.set(output,200);
+  control.raw={uri:output,sourceUri:input,brandRevision:policy.HIGHLIGHT_BRAND_REVISION,watermarkApplied:true,endCardApplied:true,width:720,height:1280,durationSeconds:12,sourceDurationSeconds:10,sizeBytes:200,contentType:"video/mp4"};
+  await control.renderHook();return control.raw;
+ }};
+ const bridge=compile("highlightExport.ts",name=>{
+  if(name==="expo-modules-core")return {requireOptionalNativeModule:()=>rendererAvailable?renderer:null};
+  if(name==="expo-file-system")return {File,Paths:{cache:"file:///cache"}};
+  if(name==="expo-crypto")return {randomUUID:()=>"fixture-"+(++serial)};
+  if(name==="react-native")return {Platform:{OS:platform}};
+  if(name==="expo-sharing")return {isAvailableAsync:()=>control.availability(),shareAsync:async(uri,options)=>{shares.push({uri,options});}};
+  if(name==="./cameraCapture")return {discardCameraFile:uri=>{deleted.push(uri);files.delete(uri);},isCameraCacheFile:uri=>uri.startsWith("file:///cache/"),prepareCameraVideo:uri=>({uri,type:"video/quicktime"})};
+  if(name==="./highlightExportPolicy")return policy;
+  throw Error("unexpected module "+name);
+ });
+ const scope=(extra={})=>({owner,role:"player",purpose:"highlight",consent:true,stillCurrent:async()=>true,...extra});
+ return {bridge,scope,files,shares,deleted,control,render:()=>bridge.renderPrivateHighlight(source,scope())};
+}
+test("verified owner may explicitly share only the branded output; discard clears it",async()=>{
+ const f=fixture(),r=await f.render();await f.bridge.sharePrivateHighlight(r,f.scope());assert.equal(f.shares.length,1);assert.equal(f.shares[0].uri,r.uri);assert.equal(f.shares[0].options.mimeType,"video/mp4");f.bridge.discardPrivateHighlight(r);assert.equal(f.files.has(r.uri),false);assert.equal(f.files.has(source),true);await assert.rejects(f.bridge.sharePrivateHighlight(r,f.scope()));
+});
+test("forged copy and raw original never reach sharing",async()=>{
+ const f=fixture(),r=await f.render();await assert.rejects(f.bridge.sharePrivateHighlight({...r},f.scope()));await assert.rejects(f.bridge.sharePrivateHighlight({...r,uri:source},f.scope()));assert.equal(f.shares.length,0);
+});
+test("receipt cannot be shared by a different account even with an otherwise current session",async()=>{
+ const f=fixture(),r=await f.render();await assert.rejects(f.bridge.sharePrivateHighlight(r,f.scope({owner:other})));assert.equal(f.shares.length,0);
+});
+test("native receipt is copied and frozen, so subsequent mutations cannot redirect export",async()=>{
+ const f=fixture(),r=await f.render(),output=r.uri;f.files.set("file:///cache/unbranded.mp4",200);f.control.raw.uri="file:///cache/unbranded.mp4";assert.equal(r.uri,output);assert.equal(Object.isFrozen(r),true);assert.throws(()=>{r.uri="file:///cache/unbranded.mp4";},TypeError);await f.bridge.sharePrivateHighlight(r,f.scope());assert.equal(f.shares[0].uri,output);
+});
+test("discard during availability check prevents delivery to the share sheet",async()=>{
+ const f=fixture(),r=await f.render();f.control.availability=async()=>{f.bridge.discardPrivateHighlight(r);return true;};await assert.rejects(f.bridge.sharePrivateHighlight(r,f.scope()));assert.equal(f.shares.length,0);
+});
+test("discard during final session verification prevents sharing",async()=>{
+ const f=fixture(),r=await f.render();let checks=0;await assert.rejects(f.bridge.sharePrivateHighlight(r,f.scope({stillCurrent:async()=>{if(++checks===2)f.bridge.discardPrivateHighlight(r);return true;}})));assert.equal(f.shares.length,0);
+});
+test("changed file size during availability check prevents sharing",async()=>{
+ const f=fixture(),r=await f.render();f.control.availability=async()=>{f.files.set(r.uri,201);return true;};await assert.rejects(f.bridge.sharePrivateHighlight(r,f.scope()));assert.equal(f.shares.length,0);
+});
+test("removed output during final render verification never produces a trusted receipt",async()=>{
+ const f=fixture();let checks=0;await assert.rejects(f.bridge.renderPrivateHighlight(source,f.scope({stillCurrent:async()=>{if(++checks===2)f.files.delete(f.control.raw.uri);return true;}})));assert.equal(f.shares.length,0);assert.equal(f.files.has(source),true);
+});
+test("concurrent sharing attempts cannot open duplicate share sheets",async()=>{
+ const f=fixture(),r=await f.render();let unblock;let entered;const ready=new Promise(resolve=>{entered=resolve;});f.control.availability=()=>{entered();return new Promise(resolve=>{unblock=resolve;});};const first=f.bridge.sharePrivateHighlight(r,f.scope());await ready;
+ // Settle the competing call promptly; release both if original behavior also enters availability.
+ f.control.availability=async()=>true;const second=await Promise.allSettled([f.bridge.sharePrivateHighlight(r,f.scope())]);unblock(true);await first;
+ assert.equal(second[0].status,"rejected");assert.equal(f.shares.length,1);
+});
+test("denied current session and unavailable share capability remain fail closed",async()=>{
+ const f=fixture(),r=await f.render();await assert.rejects(f.bridge.sharePrivateHighlight(r,f.scope({stillCurrent:async()=>false})));f.control.availability=async()=>false;await assert.rejects(f.bridge.sharePrivateHighlight(r,f.scope()));assert.equal(f.shares.length,0);
+});
+test("disabled release, missing renderer, wrong role and missing consent cannot render",async()=>{
+ for(const options of [{enabled:false},{rendererAvailable:false},{platform:"web"}]){const f=fixture(options);await assert.rejects(f.render());assert.equal(f.control.raw,null);}
+ const f=fixture();for(const extra of [{role:"fan"},{purpose:"verification"},{consent:false}])await assert.rejects(f.bridge.renderPrivateHighlight(source,f.scope(extra)));assert.equal(f.control.raw,null);
+});
+test("render cancellation cleans output while preserving original",async()=>{
+ const f=fixture();let checks=0;await assert.rejects(f.bridge.renderPrivateHighlight(source,f.scope({stillCurrent:async()=>++checks===1})));assert.equal(f.files.has(source),true);assert.equal(f.files.has(f.control.raw.uri),false);assert.equal(f.deleted.length,1);
+});
+test("owner mutation while rendering does not transfer the receipt",async()=>{
+ const f=fixture(),scope=f.scope();f.control.renderHook=()=>{scope.owner=other;};await assert.rejects(f.bridge.renderPrivateHighlight(source,scope));assert.equal(f.files.has(f.control.raw.uri),false);
+});
