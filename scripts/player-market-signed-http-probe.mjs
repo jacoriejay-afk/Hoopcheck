@@ -15,6 +15,7 @@ function claims(token){
  need(typeof token==="string"&&token.length<8192&&/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token),"Expected a bounded JWT");
  let c;try{c=JSON.parse(Buffer.from(token.split(".")[1],"base64url").toString("utf8"));}catch{throw new Error("Invalid JWT claims");}
  need(c&&c.role==="authenticated"&&UUID.test(c.sub)&&UUID.test(c.session_id)&&c.is_anonymous!==true&&!Object.hasOwn(c,"client_id"),"Unexpected fixture identity");
+ need(Number.isSafeInteger(c.exp)&&c.exp>Math.floor(Date.now()/1000),"Fixture JWT must remain unexpired during session acceptance");
  return c;
 }
 function config(env){
@@ -37,6 +38,11 @@ async function request(url,token,body){
  return {status:r.status,data:await r.json().catch(()=>null)};
 }
 function denied(r){return r.status===401||r.status===403||(r.status===400&&r.data?.code==="42501");}
+// A generic 401 can be caused by an invalid/expired JWT, not the database
+// session guard. Require the actual canonical pre-request rejection.
+function databaseDenied(r){return r.status===403&&r.data?.code==="42501";}
+function sessionRevoked(r){return databaseDenied(r)&&r.data?.message==="Account session is unavailable";}
+function mfaRequired(r){return databaseDenied(r)&&r.data?.hint==="mfa_required";}
 function rows(r){return r.status===200&&Array.isArray(r.data);}
 async function run(env){
  const c=config(env);
@@ -60,7 +66,9 @@ async function run(env){
   ["player recruiter operation",c.tokens.PLAYER_AAL2,teams],
   ["recruiter player operation",c.tokens.RECRUITER,{action:"my_applications"}]
  ]){
-  need(denied(await rpc(token,operation)),"Expected access denial: "+label);
+  const result=await rpc(token,operation);
+  const correct=label==="revoked"?sessionRevoked(result):label==="MFA incomplete"?mfaRequired(result):label==="guest"?denied(result):databaseDenied(result);
+  need(correct,"Expected specific access denial: "+label);
   console.log("PASS denied "+label);
  }
  const malformed=await rpc(c.tokens.PLAYER_AAL2,{...jobs,actor:c.identities.RECRUITER.sub});
@@ -71,14 +79,20 @@ async function run(env){
 function selfTest(){
  const fixture="00000000-0000-4000-8000-000000000001";
  const id=n=>fixture.slice(0,-1)+n;
- const token=(n,aal="aal2")=>"header."+Buffer.from(JSON.stringify({role:"authenticated",sub:id(n),session_id:id(n),aal})).toString("base64url")+".signature";
+ const token=(n,aal="aal2",exp=Math.floor(Date.now()/1000)+3600)=>"header."+Buffer.from(JSON.stringify({role:"authenticated",sub:id(n),session_id:id(n),aal,exp})).toString("base64url")+".signature";
  const e={HOOPCHECK_PM_ACCEPTANCE_MODE:"disposable-loopback",HOOPCHECK_PM_AUTH_URL:AUTH,HOOPCHECK_PM_REST_URL:REST,HOOPCHECK_PM_JOB_ID:id(5),HOOPCHECK_PM_TEAM_ID:id(6),
  HOOPCHECK_PM_PLAYER_AAL2_TOKEN:token(1),HOOPCHECK_PM_PLAYER_AAL1_TOKEN:token(1,"aal1"),HOOPCHECK_PM_RECRUITER_TOKEN:token(2),HOOPCHECK_PM_FAN_TOKEN:token(3),HOOPCHECK_PM_REVOKED_TOKEN:token(4)};
  config(e);
- for(const patch of [{HOOPCHECK_PM_ACCEPTANCE_MODE:""},{HOOPCHECK_PM_AUTH_URL:"https://hoopcheck.online"},{HOOPCHECK_PM_REST_URL:REST+"/"},{VERCEL:"1"},{HOOPCHECK_PM_FAN_TOKEN:token(2)},{HOOPCHECK_PM_PLAYER_AAL1_TOKEN:token(1)},{HOOPCHECK_PM_REVOKED_TOKEN:"invalid"}]){
+ for(const patch of [{HOOPCHECK_PM_ACCEPTANCE_MODE:""},{HOOPCHECK_PM_AUTH_URL:"https://hoopcheck.online"},{HOOPCHECK_PM_REST_URL:REST+"/"},{VERCEL:"1"},{HOOPCHECK_PM_FAN_TOKEN:token(2)},{HOOPCHECK_PM_PLAYER_AAL1_TOKEN:token(1)},{HOOPCHECK_PM_REVOKED_TOKEN:"invalid"},{HOOPCHECK_PM_REVOKED_TOKEN:token(4,"aal2",1)}]){
   let rejected=false;try{config({...e,...patch});}catch{rejected=true;}need(rejected,"Unsafe fixture configuration accepted");
  }
  need(denied({status:403})&&!denied({status:404})&&!denied({status:500})&&!denied({status:200}),"Denial predicate incorrect");
+ need(sessionRevoked({status:403,data:{code:"42501",message:"Account session is unavailable"}}),"Expected revocation evidence rejected");
+ need(mfaRequired({status:403,data:{code:"42501",hint:"mfa_required"}}),"Expected MFA evidence rejected");
+ for(const wrong of [{status:401,data:{code:"PGRST301"}},{status:403,data:{code:"42501",message:"permission denied"}},{status:200,data:false},{status:500}]){
+  need(!sessionRevoked(wrong)&&!mfaRequired(wrong),"Unrelated denial counted as specific session evidence");
+ }
+ need(!databaseDenied({status:403,data:{code:"PGRST301"}}),"Invalid JWT counted as role evidence");
  console.log("PASS offline configuration and denial guards; no HTTP performed");
 }
 try{if(process.argv.includes("--self-test"))selfTest();else await run(process.env);}
