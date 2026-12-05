@@ -20,13 +20,33 @@ CREATE TABLE public.teams(id uuid PRIMARY KEY,active boolean);
 CREATE TABLE public.profile_claim_requests(requester_id uuid,entity_type text,entity_id uuid,status text);
 GRANT USAGE ON SCHEMA auth,hoopcheck_security TO authenticated;
 GRANT SELECT ON public.profiles,public.teams,public.profile_claim_requests TO authenticated;
+-- Model the already deployed narrow caller-bound block proof, including the
+-- own-only raw block policy. The reverse direction must not need a new grant.
+CREATE TABLE public.user_blocks(blocker_id uuid,blocked_id uuid,PRIMARY KEY(blocker_id,blocked_id));
+ALTER TABLE public.user_blocks ENABLE ROW LEVEL SECURITY;
+GRANT SELECT ON public.user_blocks TO authenticated;
+CREATE POLICY fixture_own_blocks ON public.user_blocks FOR SELECT TO authenticated USING (blocker_id=auth.uid());
+CREATE SCHEMA private;
+REVOKE ALL ON SCHEMA private FROM PUBLIC,anon;
+GRANT USAGE ON SCHEMA private TO authenticated;
+CREATE FUNCTION private.hoopfeed_share_sender_unblocked(p_sender_id uuid)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $share_guard$
+  SELECT (SELECT auth.uid()) IS NOT NULL
+    AND p_sender_id IS NOT NULL
+    AND NOT EXISTS (
+      SELECT 1 FROM public.user_blocks b
+      WHERE (b.blocker_id = (SELECT auth.uid()) AND b.blocked_id = p_sender_id)
+         OR (b.blocker_id = p_sender_id AND b.blocked_id = (SELECT auth.uid()))
+    );
+$share_guard$;
+REVOKE ALL ON FUNCTION private.hoopfeed_share_sender_unblocked(uuid) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION private.hoopfeed_share_sender_unblocked(uuid) TO authenticated;
 -- Synthetic canonical auth and claims stubs, not hosted acceptance.
 \ir ../candidates/team_roster_spots_forward_review_only.sql
 -- Build matching notification and opt-in prerequisites in the same disposable
 -- transaction. This is a synthetic contract test, not production acceptance.
 CREATE TABLE public.user_watchlists(user_id uuid,target_type text,target_id uuid,follow boolean,alert_roster_spots boolean,muted boolean,UNIQUE(user_id,target_type,target_id));
 CREATE TABLE public.user_preferences(user_id uuid PRIMARY KEY,notifications_enabled boolean);
-CREATE TABLE public.user_blocks(blocker_id uuid,blocked_id uuid,PRIMARY KEY(blocker_id,blocked_id));
 CREATE TABLE public.account_deletion_requests(user_id uuid,status text);
 CREATE SCHEMA hoopcheck_deletion_private;
 CREATE TABLE hoopcheck_deletion_private.frozen_accounts(owner_id uuid PRIMARY KEY);
@@ -116,6 +136,20 @@ SET LOCAL ROLE authenticated;
 SELECT set_config('test.actor','00000000-0000-4000-8000-000000000001',true);
 INSERT INTO public.team_roster_spots(team_id,created_by,title) VALUES
  ('00000000-0000-4000-8000-000000000011','00000000-0000-4000-8000-000000000001','Private fixture title');
+DO $$ BEGIN
+ PERFORM set_config('test.actor','00000000-0000-4000-8000-000000000007',true);
+ IF NOT EXISTS(SELECT 1 FROM public.user_blocks WHERE blocker_id=auth.uid())
+ OR EXISTS(SELECT id FROM public.team_roster_spots WHERE title='Private fixture title')
+ THEN RAISE EXCEPTION 'Viewer block did not hide listing'; END IF;
+ PERFORM set_config('test.actor','00000000-0000-4000-8000-000000000008',true);
+ IF EXISTS(SELECT 1 FROM public.user_blocks WHERE blocked_id=auth.uid())
+ OR EXISTS(SELECT id FROM public.team_roster_spots WHERE title='Private fixture title')
+ THEN RAISE EXCEPTION 'Publisher block leaked listing or raw block record'; END IF;
+ PERFORM set_config('test.actor','00000000-0000-4000-8000-000000000002',true);
+ IF (SELECT count(id) FROM public.team_roster_spots WHERE title='Private fixture title')<>1
+ THEN RAISE EXCEPTION 'Unblocked player lost access'; END IF;
+ PERFORM set_config('test.actor','00000000-0000-4000-8000-000000000001',true);
+END $$;
 UPDATE public.team_roster_spots SET status='closed' WHERE title='Private fixture title';
 RESET ROLE;
 DO $$ BEGIN
@@ -147,5 +181,5 @@ DO $$ BEGIN
  OR (SELECT count(*) FROM public.notifications)<>2 THEN RAISE EXCEPTION 'Atomic rollback failed'; END IF;
 END $$;
 ROLLBACK;
-DO $$ BEGIN IF to_regclass('public.team_roster_spots') IS NOT NULL OR to_regnamespace('auth') IS NOT NULL OR to_regnamespace('hoopcheck_roster_alert_private') IS NOT NULL THEN RAISE EXCEPTION 'Rollback failed'; END IF; END $$;
+DO $$ BEGIN IF to_regclass('public.team_roster_spots') IS NOT NULL OR to_regnamespace('auth') IS NOT NULL OR to_regnamespace('hoopcheck_roster_alert_private') IS NOT NULL OR to_regnamespace('private') IS NOT NULL THEN RAISE EXCEPTION 'Rollback failed'; END IF; END $$;
 \echo PASS: synthetic roster spots permissions and rollback
