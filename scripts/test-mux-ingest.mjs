@@ -48,3 +48,27 @@ test("overlarge and non-success provider responses fail closed",async()=>{
   const p=createMuxTestIngest({env,fetcher:async()=>response()});await assert.rejects(p.create(reservation));
  }
 });
+
+test("test upload cancellation requires a matching private test reservation and exact provider acknowledgement",async()=>{
+ const base={...upload,test:true,new_asset_settings:{...upload.new_asset_settings,test:true,playback_policies:["signed"]}};
+ let observed=base,ack={...base,status:"cancelled"},calls=[];
+ const p=createMuxTestIngest({env,fetcher:async(url,opts)=>{
+  calls.push([url,opts.method]);return json(opts.method==="PUT"?ack:observed);
+ }});
+ const path="https://api.mux.com/video/v1/uploads/"+uploadId;
+ assert.deepEqual(await p.cancel(reservation,uploadId),{state:"cancelled"});
+ assert.deepEqual(calls,[[path,"GET"],[path+"/cancel","PUT"]]);
+ for(const patch of [{id:"foreign_upload"},{test:false,new_asset_settings:{...base.new_asset_settings,test:false}},
+   {new_asset_settings:{...base.new_asset_settings,passthrough:"foreign"}},
+   {new_asset_settings:{...base.new_asset_settings,playback_policies:["public"]}},
+   {status:"asset_created",asset_id:assetId},{asset_id:assetId}]){
+  observed={...base,...patch};calls=[];await assert.rejects(p.cancel(reservation,uploadId));
+  assert.deepEqual(calls,[[path,"GET"]]);
+ }
+ observed={...base,status:"cancelled"};calls=[];
+ assert.deepEqual(await p.cancel(reservation,uploadId),{state:"cancelled"});
+ assert.deepEqual(calls,[[path,"GET"]]);
+ observed=base;ack={...base,status:"waiting"};calls=[];
+ await assert.rejects(p.cancel(reservation,uploadId));
+ assert.equal(calls.length,2,"Do not retry ambiguous cancellation");
+});
