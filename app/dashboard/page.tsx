@@ -111,22 +111,26 @@ export default function DashboardPage() {
       setEmail(user.email||"");
       setAuthenticatedUserId(user.id);
 
-      const [profileResult, subscriptionResult, followsResult] = await Promise.allSettled([
-        withTimeout(readOwnProfile<Profile>(user.id, "id,display_name,first_name,last_name,bio,position,current_team,current_country,height,free_agent,profile_visibility,nationality,hometown,avatar_url,interests,favorite_leagues,player_verified,account_type"), 8000),
-        withTimeout(getEffectiveMembership(user.id), 8000),
+      // Start optional follows concurrently, but do not wait for them to render the home shell.
+      const followsPending = Promise.allSettled([
         withTimeout(supabase.from("follow_relationships").select("target_id").eq("follower_id",user.id).eq("target_type","team").order("created_at",{ascending:false}).limit(100), 8000)
+      ] as const);
+      const [profileResult, subscriptionResult] = await Promise.allSettled([
+        withTimeout(readOwnProfile<Profile>(user.id, "id,display_name,first_name,last_name,bio,position,current_team,current_country,height,free_agent,profile_visibility,nationality,hometown,avatar_url,interests,favorite_leagues,player_verified,account_type"), 8000),
+        withTimeout(getEffectiveMembership(user.id), 8000)
       ] as const);
       if (!mounted) return;
       // Optional dashboard data must never turn a valid login into an unavailable dashboard.
       const p = profileResult.status === "fulfilled" ? profileResult.value?.data ?? null : null;
       const subscription = subscriptionResult.status === "fulfilled" ? subscriptionResult.value?.data ?? null : null;
-      const follows = followsResult.status === "fulfilled" ? followsResult.value?.data ?? null : null;
       if (profileResult.status === "rejected") console.error("Dashboard profile request failed:", profileResult.reason);
       if (subscriptionResult.status === "rejected") console.error("Dashboard subscription request failed:", subscriptionResult.reason);
-      if (followsResult.status === "rejected") console.error("Dashboard follows request failed:", followsResult.reason);
       setProfile(p as Profile|null);
       const entitlements = getHoopCheckEntitlements({ accountType: p?.account_type, subscription, playerVerified: p?.player_verified === true });
       setMembershipTier(entitlements.tier);
+      // The shortcut must use the same verified entitlement as the tier badge.
+      const canUsePlayerFeed = entitlements.canReadHoopFeed;
+      setHasFeedAccess(canUsePlayerFeed);
       setCanWriteReviews(entitlements.canWriteReviews);
       // A dismissed reminder stays hidden for 30 days on this device.
       // Do not show review prompts to fans or players without write access.
@@ -137,7 +141,6 @@ export default function DashboardPage() {
         } catch { setReviewNudgeVisible(true); }
       } else setReviewNudgeVisible(false);
       setCanViewTrust(entitlements.canViewTrustScore);
-      const followedIds = (follows||[]).map((row:any)=>row.target_id).filter(Boolean);
 
       // Show the dashboard immediately; the remaining panels are best-effort enhancements.
       setLoading(false);
@@ -146,7 +149,18 @@ export default function DashboardPage() {
       setTeamTrust(null);
       setRatedTeams([]);
       setPopularTeams([]);
+      // Feed preview is independent of team lookups and trust-score latency.
+      if (canUsePlayerFeed) {
+        void withTimeout(supabase.from("feed_posts").select("id,body,created_at,expires_at,author_id,profiles(display_name)").eq("status","approved").order("created_at",{ascending:false}).limit(1), 8000)
+          .then(result => { if (mounted && result && !result.error && result.data?.length) setFeedPost(result.data[0] as FeedPost); })
+          .catch(error => console.error("Optional HoopFeed preview unavailable:", error));
+      }
       try {
+      const [followsResult] = await followsPending;
+      if (!mounted) return;
+      if (followsResult.status === "rejected") console.error("Dashboard follows request failed:", followsResult.reason);
+      const follows = followsResult.status === "fulfilled" ? followsResult.value?.data ?? null : null;
+      const followedIds = (follows||[]).map((row:any)=>row.target_id).filter(Boolean);
       let visibleTeamIds: string[] = [];
       if (followedIds.length) {
         const teamResult = basketballSide === "womens"
@@ -201,15 +215,6 @@ export default function DashboardPage() {
 
       } else {
         setTeams([]);
-      }
-
-      const canUsePlayerFeed = entitlements.canReadHoopFeed;
-      setHasFeedAccess(canUsePlayerFeed);
-      if (canUsePlayerFeed) {
-        // HF-5: HoopFeed is one public community — the teaser shows the newest
-        // approved community post, not a followers-only, expiring subset.
-        const {data:posts} = await supabase.from("feed_posts").select("id,body,created_at,expires_at,author_id,profiles(display_name)").eq("status","approved").order("created_at",{ascending:false}).limit(1);
-        if (mounted && posts && posts.length) setFeedPost(posts[0] as FeedPost);
       }
 
       // Only display fixtures tied to a followed team. Never label global games "YOUR LEAGUE".
