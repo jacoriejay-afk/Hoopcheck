@@ -86,7 +86,7 @@ END $f$;
 -- Second notification exercises durable ticket and receipt handling, not real provider delivery.
 INSERT INTO public.player_contact_messages VALUES('66666666-6666-4666-8666-666666666666','33333333-3333-4333-8333-333333333333','22222222-2222-4222-8222-222222222222','private');
 INSERT INTO public.notifications(id,user_id,target_type,target_id,notification_type,title,body) VALUES('66666666-6666-4666-8666-666666666666','11111111-1111-4111-8111-111111111111','conversation','33333333-3333-4333-8333-333333333333','chat_message','generic','generic');
-DO $DECLARE l jsonb;r jsonb;t uuid:='77777777-7777-4777-8777-777777777777';BEGIN
+DO $receipt_fixture$ DECLARE l jsonb;r jsonb;t uuid:='77777777-7777-4777-8777-777777777777';BEGIN
  IF NOT public.private_chat_push_provider_ready() THEN RAISE EXCEPTION 'Provider readiness not recognized';END IF;
  l:=public.claim_private_chat_push();
  IF l->>'state'<>'leased' THEN RAISE EXCEPTION 'Ticket fixture lease absent';END IF;
@@ -98,7 +98,7 @@ DO $DECLARE l jsonb;r jsonb;t uuid:='77777777-7777-4777-8777-777777777777';BEGIN
  IF public.finish_private_chat_push_receipt(t,gen_random_uuid(),'provider_received') THEN RAISE EXCEPTION 'Wrong receipt fence accepted';END IF;
  IF NOT public.finish_private_chat_push_receipt(t,(r->>'fence')::uuid,'provider_received') THEN RAISE EXCEPTION 'Receipt not recorded';END IF;
  IF NOT EXISTS(SELECT 1 FROM hoopcheck_push_private.provider_tickets WHERE ticket_id=t AND state='provider_received') THEN RAISE EXCEPTION 'Receipt outcome absent';END IF;
-END$;
+END $receipt_fixture$;
 DELETE FROM auth.sessions WHERE id='a1111111-1111-4111-8111-111111111111';
 DO $$BEGIN IF EXISTS(SELECT FROM hoopcheck_push_private.devices) OR EXISTS(SELECT FROM hoopcheck_push_private.deliveries) OR EXISTS(SELECT FROM hoopcheck_push_private.provider_tickets) THEN RAISE EXCEPTION 'Revoked session left registration';END IF;END$$;
 SELECT 'PASS generic private chat push registry, token ownership, block recheck, ambiguous delivery and session revocation';
