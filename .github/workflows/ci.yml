@@ -398,6 +398,15 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hoopcheck_reel_ingest_test -f supabase/tests/hoopreels_test_ingest_reservation_isolated.sql
           dropdb -h 127.0.0.1 -U postgres hoopcheck_reel_ingest_test
 
+      - name: Rehearse Arena signed-evidence import boundary in isolated PostgreSQL
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          createdb -h 127.0.0.1 -U postgres hoopcheck_arena_import_test
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hoopcheck_arena_import_test -f supabase/tests/native2_arena_attestation_import_isolated.sql
+          dropdb -h 127.0.0.1 -U postgres hoopcheck_arena_import_test
+
       - name: Rehearse atomic Trust Score snapshot and notifications in isolated PostgreSQL
         env:
           PGPASSWORD: postgres
