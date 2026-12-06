@@ -82,9 +82,14 @@ const impact=read('../supabase/audit-directory-reference-impact-20261125.sql').r
 assert.match(impact,/begin transaction isolation level repeatable read read only;/i);
 assert.match(impact,/rollback;\s*$/i);
 assert.doesNotMatch(impact,/\b(insert|update|delete|alter|drop|truncate|grant|revoke|commit)\b/i);
-assert.equal((impact.match(/join candidates d on/g)||[]).length,22);
+assert.equal((impact.match(/join candidates d on/g)||[]).length,26);
+assert.equal((impact.match(/and d\.target=/g)||[]).length,26);
+assert.match(impact,/from public\.womens_teams where/);
+assert.match(impact,/count\(distinct id\)>1/);
+assert.match(impact,/ns\.nspname::text source_schema/);
+for(const name of ['hoopdata_standings_team_mappings.team_id','player_team_season_claims.team_id','player_team_season_claims.womens_team_id','hoopcheck_player_market.recruiter_authorizations.team_id']) assert.ok(impact.includes(name));
 assert.match(impact,/actual except select \* from expected/);
-console.log('PASS: import preflight denies unlicensed, stale, wrong-side and unreviewed identities; 22 reference checks');
+console.log('PASS: import preflight denies unlicensed, stale, wrong-side and unreviewed identities; 26 reference checks');
 
 for(const name of ['Super League Basketball',"Women's Super League Basketball"]){
  const comp=regional.competitions.find(c=>c.competition===name);
