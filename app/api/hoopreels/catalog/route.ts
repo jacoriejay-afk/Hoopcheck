@@ -10,11 +10,11 @@ const validId = (value: unknown): value is string => typeof value === "string" &
 const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
 
 /** A curated, read-only catalog linked to existing approved feed_posts.
- * No caller-supplied asset IDs or URLs, no service-role signing, no raw storage
+ * No caller-supplied asset IDs or URLs. Server-only manifest read; no raw storage
  * paths. Same authoritative entitlement resolver as native bootstrap.
  */
 export async function GET(request: Request) {
-  if (process.env.HOOPREELS_CATALOG_ACCEPTED !== "true") return reply({ configured: false, posts: [] });
+  if (process.env.HOOPREELS_CATALOG_ACCEPTED !== "true" || process.env.HOOPREELS_DURABLE_PUBLICATION_ENABLED !== "true") return reply({ configured: false, posts: [] });
   const token = /^Bearer ([^\s]+)$/i.exec(request.headers.get("authorization") || "")?.[1];
   if (!token || token.length > 16384) return reply({ error: "Authentication required." }, 401);
   try {
@@ -38,7 +38,24 @@ export async function GET(request: Request) {
       return !active.error && active.data === true && !profile.error && profile.data?.moderation_status === "normal";
     }
     if (!await sessionAllowed()) return reply({ error: "Account access could not be verified." }, 403);
-    const catalog = await muxPilotCatalog(process.env, account.user.id);
+    const serviceKey=process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if(!serviceKey)return reply({error:"Reels unavailable."},503);
+    const manifestClient=createClient(url,serviceKey,{auth:{autoRefreshToken:false,persistSession:false,detectSessionInUrl:false}});
+    // Never fall back to a manually configured environment catalog: all
+    // signed sources must have current durable consent and review evidence.
+    async function readManifest(){
+      const r=await manifestClient.rpc("read_durable_reel_catalog");
+      if(r.error||!Array.isArray(r.data)||r.data.length>10)throw Error("Reel manifest unavailable");
+      const ids=new Set<string>(),assets=new Set<string>(),playbacks=new Set<string>(),jobs=new Set<string>();
+      const providerId=(v:unknown):v is string=>typeof v==="string"&&/^[A-Za-z0-9_-]{8,120}$/.test(v);
+      for(const e of r.data){
+        if(!e||Object.keys(e).length!==5||!validId(e.postId)||!providerId(e.assetId)||!providerId(e.playbackId)||!providerId(e.moderationJobId)||e.reviewed!==true||ids.has(e.postId)||assets.has(e.assetId)||playbacks.has(e.playbackId)||jobs.has(e.moderationJobId))throw Error("Reel manifest unavailable");
+        ids.add(e.postId);assets.add(e.assetId);playbacks.add(e.playbackId);jobs.add(e.moderationJobId);
+      }
+      return r.data.map(e=>({postId:e.postId,assetId:e.assetId,playbackId:e.playbackId,moderationJobId:e.moderationJobId,reviewed:true}));
+    }
+    const manifest=await readManifest();
+    const catalog = await muxPilotCatalog({...process.env,HOOPREELS_MUX_PILOT_ASSETS:JSON.stringify(manifest)}, account.user.id);
     if (!catalog.configured || !catalog.assets.length) return reply({ configured: catalog.configured, posts: [] });
     const ids = catalog.assets.map(asset => asset.postId);
     async function readVisiblePosts() {
@@ -76,10 +93,12 @@ export async function GET(request: Request) {
     // inherit a previously prepared signed playback source.
     const initial = new Map(allowed.map(post=>[post.id,post.author_id]));
     const latest = (await readVisiblePosts()).filter(post=>initial.get(post.id)===post.author_id);
+    const currentManifest=new Map((await readManifest()).map(e=>[e.postId,JSON.stringify(e)]));
+    const stillReviewed=new Set(manifest.filter(e=>currentManifest.get(e.postId)===JSON.stringify(e)).map(e=>e.postId));
     // The final visibility read is asynchronous; recheck the session before
     // returning any previously signed playback URL.
     if (!await sessionAllowed()) return reply({ error: "Account access could not be verified." }, 403);
-    const result = latest.map(post => {
+    const result = latest.filter(post=>stillReviewed.has(post.id)).map(post => {
       const teamId = post.club_id || post.womens_club_id;
       const name = post.club_id ? teamNames.get(post.club_id) : womenNames.get(post.womens_club_id);
       return {

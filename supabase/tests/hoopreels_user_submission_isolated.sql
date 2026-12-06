@@ -19,6 +19,7 @@ CREATE FUNCTION public.confirm_active_account_session() RETURNS boolean LANGUAGE
 CREATE FUNCTION hoopcheck_security.mfa_satisfied() RETURNS boolean LANGUAGE sql STABLE AS $$SELECT current_setting('test.mfa',true)='true'$$;
 CREATE TABLE public.profiles(id uuid PRIMARY KEY,account_type text,is_adult boolean,moderation_status text);
 CREATE TABLE public.account_deletion_requests(user_id uuid,status text);
+CREATE TABLE public.admin_roles(user_id uuid,role text);
 CREATE TABLE public.membership_authorizations(user_id uuid,plan text,status text,access_status text,current_period_end timestamptz);
 CREATE TABLE hoopcheck_deletion_private.frozen_accounts(owner_id uuid);
 CREATE TABLE public.feed_posts(id uuid PRIMARY KEY,author_id uuid,body text,created_at timestamptz,status text,expires_at timestamptz,shared_post_id uuid,post_kind text,video_url text);
@@ -27,6 +28,7 @@ CREATE TABLE storage.objects(id uuid PRIMARY KEY,bucket_id text,name text,versio
 INSERT INTO storage.buckets VALUES('hoopfeed-private-videos',false);
 \ir ../candidates/hoopreels_user_submission_review_only.sql
 \ir ../candidates/hoopreels_reviewed_media_worker_review_only.sql
+\ir ../candidates/hoopreels_durable_publication_review_only.sql
 CREATE FUNCTION public.fixture_id(n integer) RETURNS uuid LANGUAGE sql IMMUTABLE AS $$SELECT ('00000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid$$;
 INSERT INTO public.profiles VALUES(public.fixture_id(1),'player',true,'normal'),(public.fixture_id(2),'player',true,'normal');
 INSERT INTO public.feed_posts VALUES(public.fixture_id(11),public.fixture_id(1),'Fixture',now(),'approved',NULL,NULL,'post','hoopfeed-private-videos/'||public.fixture_id(1)||'/'||public.fixture_id(21)||'.mp4'),
@@ -79,6 +81,8 @@ SELECT set_config('test.role','service_role',true);
 DO $$ BEGIN IF public.claim_reviewed_reel_work(public.fixture_id(12)) IS NOT NULL THEN RAISE EXCEPTION 'Worker default hold bypassed';END IF;END $$;
 RESET ROLE;
 UPDATE hoopcheck_reel_submission_private.config SET worker_enabled=true,lifetime_budget=1;
+INSERT INTO public.profiles VALUES(public.fixture_id(3),'admin',true,'normal');
+INSERT INTO public.admin_roles VALUES(public.fixture_id(3),'admin');
 SET LOCAL ROLE service_role;
 DO $$ DECLARE j jsonb; f uuid; p uuid:=public.fixture_id(12);BEGIN
  j:=public.claim_reviewed_reel_work(p);
@@ -92,17 +96,47 @@ DO $$ DECLARE j jsonb; f uuid; p uuid:=public.fixture_id(12);BEGIN
  THEN RAISE EXCEPTION 'Durable upload receipt failed';END IF;
  IF public.advance_reviewed_reel_work(p,f,'creating','issued','upload_other',NULL)
  THEN RAISE EXCEPTION 'Provider receipt replayed';END IF;
+ IF NOT public.advance_reviewed_reel_work(p,f,'issued','transferring',NULL,NULL)
+ OR NOT public.advance_reviewed_reel_work(p,f,'transferring','transferred',NULL,NULL)
+ OR NOT public.advance_reviewed_reel_work(p,f,'transferred','moderation_creating','asset_fixture','playback_fixture')
+ OR NOT public.advance_reviewed_reel_work(p,f,'moderation_creating','moderation_submitted','moderation_fixture',NULL)
+ OR NOT public.advance_reviewed_reel_work(p,f,'moderation_submitted','human_review',NULL,NULL)
+ THEN RAISE EXCEPTION 'Moderation phase chain failed';END IF;
+ IF public.read_durable_reel_catalog()<>'[]'::jsonb THEN RAISE EXCEPTION 'Default publication hold failed';END IF;
+END $$;
+RESET ROLE;
+UPDATE hoopcheck_reel_submission_private.config SET review_enabled=true,publication_enabled=true;
+SET LOCAL ROLE authenticated;
+SELECT set_config('test.role','authenticated',true);
+DO $$ BEGIN
+ BEGIN PERFORM public.review_reel_submission('queue');RAISE EXCEPTION 'Creator accessed reviewer queue';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
+END $$;
+SELECT set_config('test.owner',public.fixture_id(3)::text,true);
+DO $$ DECLARE q jsonb; f uuid; sha text; a text; p uuid:=public.fixture_id(12);BEGIN
+ q:=public.review_reel_submission('queue');
+ IF jsonb_array_length(q)<>1 OR q->0->>'decision'<>'pending' THEN RAISE EXCEPTION 'Review queue failed';END IF;
+ f:=(q->0->>'fence')::uuid;sha:=q->0->>'source_sha256';a:=q->0->>'asset_id';
+ BEGIN PERFORM public.review_reel_submission('approve',p,f,sha,a,true,false,true);RAISE EXCEPTION 'Incomplete review accepted';EXCEPTION WHEN invalid_parameter_value THEN NULL;END;
+ BEGIN PERFORM public.review_reel_submission('approve',p,f,repeat('b',64),a,true,true,true);RAISE EXCEPTION 'Wrong digest approved';EXCEPTION WHEN serialization_failure THEN NULL;END;
+ IF public.review_reel_submission('approve',p,f,sha,a,true,true,true)->>'decision'<>'approved' THEN RAISE EXCEPTION 'Approval failed';END IF;
+END $$;
+RESET ROLE;
+SET LOCAL ROLE service_role;
+SELECT set_config('test.role','service_role',true);
+DO $$ BEGIN
+ IF jsonb_array_length(public.read_durable_reel_catalog())<>1 OR public.read_durable_reel_catalog()->0->>'postId'<>public.fixture_id(12)::text THEN RAISE EXCEPTION 'Approved manifest unavailable';END IF;
 END $$;
 RESET ROLE;
 SET LOCAL ROLE authenticated;
+SELECT set_config('test.owner',public.fixture_id(2)::text,true);
 SELECT set_config('test.role','authenticated',true);
 DO $$ BEGIN IF public.reel_submission_execute('withdraw',public.fixture_id(12))->>'state'<>'withdrawn' THEN RAISE EXCEPTION 'Worker withdrawal failed';END IF;END $$;
 RESET ROLE;
 SET LOCAL ROLE service_role;
 SELECT set_config('test.role','service_role',true);
 DO $$ BEGIN
- IF public.read_reviewed_reel_work(public.fixture_id(12)) IS NOT NULL
- OR public.advance_reviewed_reel_work(public.fixture_id(12),gen_random_uuid(),'issued','transferring',NULL,NULL)
+ IF public.read_reviewed_reel_work(public.fixture_id(12)) IS NOT NULL OR public.read_durable_reel_catalog()<>'[]'::jsonb
+ OR public.advance_reviewed_reel_work(public.fixture_id(12),gen_random_uuid(),'human_review','creating',NULL,NULL)
  THEN RAISE EXCEPTION 'Withdrawn source allowed';END IF;
 END $$;
 RESET ROLE;
@@ -111,7 +145,7 @@ DO $$ DECLARE f uuid;BEGIN
  PERFORM set_config('test.role','service_role',true);
  IF public.advance_reviewed_reel_work(public.fixture_id(12),f,'issued','transferring',NULL,NULL)
  THEN RAISE EXCEPTION 'Correct fence bypassed withdrawal';END IF;
- IF NOT EXISTS(SELECT FROM hoopcheck_reel_submission_private.work WHERE state='issued' AND upload_id='upload_fixture')
+ IF NOT EXISTS(SELECT FROM hoopcheck_reel_submission_private.work WHERE state='human_review' AND upload_id='upload_fixture')
  THEN RAISE EXCEPTION 'Reconciliation evidence lost';END IF;
 END $$;
 ROLLBACK;
