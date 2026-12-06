@@ -24,7 +24,7 @@ export async function submitGroupSafetyAction(client:SupabaseClient,op:SafetyAct
   :client.from("hoop_group_blocks").insert({blocker_id:op.owner,blocked_id:op.author}).setHeader("Authorization",bearer).abortSignal(signal));
  if(r.error&&r.error.code!=="23505")throw fail();
  await check();
- const receipt=await bound(()=>op.action==="report"
+ const receipt=await bound(async()=>op.action==="report"
   ?client.from("hoop_group_reports").select("post_id,reporter_id").eq("post_id",op.post).eq("reporter_id",op.owner).setHeader("Authorization",bearer).abortSignal(signal).maybeSingle()
   :client.from("hoop_group_blocks").select("blocker_id,blocked_id").eq("blocker_id",op.owner).eq("blocked_id",op.author).setHeader("Authorization",bearer).abortSignal(signal).maybeSingle());
  if(receipt.error||!receipt.data)throw fail();
