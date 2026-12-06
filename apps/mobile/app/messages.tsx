@@ -427,13 +427,13 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
             const unread=syncedCounts?.get(row.id) ?? 0;
             return <Pressable key={row.id} accessibilityRole="button" accessibilityState={{selected:row.id===selectedId}}
               accessibilityLabel={`Open ${name(row)} conversation${unread ? `, ${unread>99?"99+":unread} unread` : ""}`} disabled={sending} onPress={()=>{setSelectedId(row.id);setOpenedMode(mode);setOpenedId(row.id);}}
-              style={{paddingVertical:12,paddingHorizontal:4,minHeight:76,flexDirection:"row",alignItems:"center",borderColor:theme.border,borderBottomWidth:1,gap:10}}>
-              <View style={{width:48,height:48,borderRadius:24,backgroundColor:theme.chip,alignItems:"center",justifyContent:"center"}}><Text style={{color:theme.foreground,fontSize:17,fontWeight:"700"}}>{name(row).slice(0,1).toUpperCase()}</Text></View>
+              style={({pressed})=>({paddingVertical:12,paddingHorizontal:10,minHeight:78,flexDirection:"row",alignItems:"center",borderColor:theme.border,borderBottomWidth:1,gap:12,borderRadius:12,backgroundColor:pressed?theme.accentSurface:"transparent",opacity:sending?.6:1})}>
+              <View style={{width:48,height:48,borderRadius:24,backgroundColor:theme.accentSurface,borderWidth:1,borderColor:theme.border,alignItems:"center",justifyContent:"center"}}><Text style={{color:theme.accent,fontSize:17,fontWeight:"800"}}>{name(row).slice(0,1).toUpperCase()}</Text></View>
               <View style={{flex:1,minWidth:0,gap:3}}>
-              <Text numberOfLines={1} style={{color:theme.foreground,fontSize:16,fontWeight:"800"}}>{name(row)}</Text>
+              <Text numberOfLines={1} style={{color:theme.foreground,fontSize:16,fontWeight:unread>0?"800":"600"}}>{name(row)}</Text>
               <Text style={{color:theme.muted,fontSize:12}}>{row.status==="accepted"?"Connected":row.player_id===userId&&row.status==="pending"?"Incoming request":row.status==="pending"?"Awaiting acceptance":row.status}</Text>
               <Text numberOfLines={1} style={{color:theme.muted,fontSize:12}}>{latest?.body||row.message||"No messages yet"}</Text>
-              </View>{unread>0?<Text style={{color:theme.accent,fontWeight:"800"}}>{unread>99?"99+":unread}</Text>:null}<Ionicons name="chevron-forward" size={17} color={theme.muted}/>
+              </View>{unread>0?<View style={{minWidth:26,minHeight:26,borderRadius:13,paddingHorizontal:6,alignItems:"center",justifyContent:"center",backgroundColor:theme.accentSurface}}><Text style={{color:theme.accent,fontWeight:"800",fontSize:12}}>{unread>99?"99+":unread}</Text></View>:null}<Ionicons name="chevron-forward" size={17} color={theme.muted}/>
             </Pressable>;
           })}
         </View>
@@ -452,10 +452,10 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
           {currentThreadError ? <Text accessibilityRole="alert" style={{color:theme.accent}}>{currentThreadError}</Text> : null}
           {threadScope && selectedRequestId && (currentPage?.hasMore || currentThreadError) ? <Button secondary disabled={historyBusy || loading || offline || sending} onPress={()=>void loadThread(threadScope,selectedRequestId,userId,currentPage?.hasMore?currentPage.rows[currentPage.rows.length-1]:undefined)}>{historyBusy?"Loading history…":currentThreadError?"Retry history":"Load older messages"}</Button> : null}
           {currentPage && !history.length && !historyBusy && !currentThreadError ? <Text style={{color:theme.muted}}>No messages yet.</Text> : null}
-          {history.map(item=><ChatMessageEnter key={item.id} fresh={freshIds.has(item.id)} incoming={item.sender_id!==userId} active={motionActive}><View style={{padding:12,borderRadius:16,borderBottomRightRadius:item.sender_id===userId?4:16,borderBottomLeftRadius:item.sender_id===userId?16:4,backgroundColor:item.sender_id===userId?theme.accentSurface:theme.surface,alignSelf:item.sender_id===userId?"flex-end":"flex-start",maxWidth:"95%",gap:4}}>
+          {history.map(item=><ChatMessageEnter key={item.id} fresh={freshIds.has(item.id)} incoming={item.sender_id!==userId} active={motionActive}><View style={{padding:12,borderRadius:18,borderBottomRightRadius:item.sender_id===userId?5:18,borderBottomLeftRadius:item.sender_id===userId?18:5,borderWidth:1,borderColor:theme.border,backgroundColor:item.sender_id===userId?theme.accentSurface:theme.surface,alignSelf:item.sender_id===userId?"flex-end":"flex-start",maxWidth:"92%",minWidth:0,gap:5}}>
             <Text style={{fontSize:12,fontWeight:"800",color:theme.foreground}}>{item.sender_id===userId?"You":name(selected)}</Text>
             {structuredReplies&&item.reply_to_id?<Text style={{color:theme.muted,fontSize:11}}>Reply to {history.some(row=>row.id===item.reply_to_id)?"a message in this conversation":"an earlier message"}</Text>:null}
-            <Text style={{color:theme.foreground}}>{item.body}</Text>
+            <Text style={{color:theme.foreground,...theme.type.body}}>{item.body}</Text>
             <Text style={{color:theme.muted,fontSize:11}}>{new Date(item.created_at).toLocaleString()}</Text>
             <Pressable accessibilityRole="button" accessibilityLabel={`Quote message from ${item.sender_id===userId?"you":name(selected)}`} disabled={sending||offline} onPress={()=>{
               if(!currentPage||selected.status!=="accepted"||item.request_id!==selected.id||!currentPage.rows.some(row=>row.id===item.id))return;
@@ -474,9 +474,9 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
           {structuredReplies&&replyTarget?.scope===threadScope?<View style={{gap:4}}><Text style={{color:theme.muted}}>{replyId?"Reply linked to a message":"Reply target unavailable"}</Text><Button secondary disabled={sending} onPress={()=>setReplyTarget(null)}>Remove reply link</Button></View>:null}
           <ChatTypingBasketball active={motionActive && Boolean(draft.trim()) && !sending} />
           <TextInput accessibilityLabel="Write private HoopChat message" editable={!sending && !offline} multiline maxLength={2000} value={draft} onChangeText={setDraft} placeholder="Write a message…" placeholderTextColor={theme.muted}
-            style={{minHeight:48,maxHeight:120,textAlignVertical:"top",padding:12,backgroundColor:theme.input,color:theme.foreground,borderWidth:1,borderColor:theme.border,borderRadius:theme.radius.control}} />
+            style={{minHeight:48,maxHeight:120,textAlignVertical:"top",padding:12,backgroundColor:theme.input,color:theme.foreground,borderWidth:1,borderColor:theme.border,borderRadius:18,...theme.type.body}} />
           {durableDelivery?<Button secondary disabled={sending||offline} onPress={()=>void checkDelivery()}>Check previous delivery</Button>:null}
-          <Button disabled={sending||offline||!draft.trim()} onPress={()=>void send()}>{sending?"Sending…":"Send"}</Button>
+          <Button accessibilityState={{disabled:sending||offline||!draft.trim(),busy:sending}} disabled={sending||offline||!draft.trim()} onPress={()=>void send()}>{sending?"Sending…":"Send"}</Button>
         </View>:selected.status==="pending"?<Text style={{color:theme.muted}}>Messaging opens once the player accepts.</Text>:<Text style={{color:theme.muted}}>This request is no longer active.</Text>}
       </View>:null}
     </ScrollView>

@@ -233,3 +233,44 @@ html body .hc-global-search-page .hc-live-search__field input { background: tran
 
 .hc-search-history-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;}
 .hc-search-history-heading button {color:var(--hc-foreground);font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer;}
+
+/* Build 20 discovery: scoped, theme-aware browsing and tactile controls. */
+.hc-global-search-page .hc-search-browse h1 {
+  font-size: clamp(1.65rem, 4vw, 2.4rem);
+  line-height: 1.12;
+  letter-spacing: -.025em;
+}
+.hc-global-search-page .hc-search-browse a {
+  min-height: 82px;
+  border-radius: 18px;
+  border-inline-start: 3px solid var(--hc-accent, #ff5a1f);
+  padding: 14px 12px;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+.hc-global-search-page .hc-search-browse a:active {
+  background: var(--hc-surface-soft);
+}
+.hc-global-search-page .hc-live-search__field {
+  border-radius: 16px;
+  min-height: 54px;
+}
+.hc-global-search-page .hc-live-search__field button { min-width: 44px; }
+.hc-global-search-page .hc-search-recent li a { min-height: 44px; }
+.hc-global-search-page :is(.hc-search-browse a, .hc-search-recent a, .hc-search-recent button, .hc-live-search__field button):focus-visible {
+  outline: 2px solid var(--hc-accent-text, currentColor);
+  outline-offset: -3px;
+}
+@media (min-width: 1024px) {
+  .hc-global-search-page .hc-search-browse > div {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 359px) {
+  .hc-global-search-page .hc-search-browse > div { grid-template-columns: minmax(0, 1fr); }
+}
+@media (hover: hover) {
+  .hc-global-search-page .hc-search-browse a:hover { background: var(--hc-surface-soft); border-color: var(--hc-accent, #ff5a1f); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hc-global-search-page .hc-search-browse a { transition: none; }
+}

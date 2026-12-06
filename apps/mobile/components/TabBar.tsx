@@ -37,7 +37,7 @@ export const TabBar = memo(function TabBar() {
   const theme = useEntryTheme();
   const insets = useSafeAreaInsets();
   const haptic = useHaptics();
-  const pending = useRef<string | null>(null);
+  const pending = useRef<{ route: string; startedAt: number } | null>(null);
   const [width, setWidth] = useState(0);
   const directory = /^\/(teams|players|coaches|leagues|womens)(\/|$)/.test(path);
   // Keep the owning destination highlighted on related screens without changing routes.
@@ -46,10 +46,18 @@ export const TabBar = memo(function TabBar() {
   const index = community ? 1 : /^\/messages(\/|$)/.test(path) ? 3 : path === "/fan-live" ? 0 : account ? 4 : directory ? 2 : tabs.findIndex(tab => path === tab.route || path.startsWith(tab.route + "/"));
   useEffect(() => { pending.current = null; }, [path]);
   const select = useCallback((route: (typeof tabs)[number]["route"]) => {
-    if (route === path || pending.current === route) return;
-    pending.current = route;
-    haptic("tab");
-    router.navigate(route);
+    if (route === path) return;
+    // Suppress double taps without permanently blocking a stalled destination.
+    const now = performance.now();
+    if (pending.current?.route === route && now - pending.current.startedAt < 750) return;
+    pending.current = { route, startedAt: now };
+    try {
+      haptic("tab");
+      router.navigate(route);
+    } catch (error) {
+      pending.current = null;
+      throw error;
+    }
   }, [haptic, path, router]);
   const slide = useMemo(() => Gesture.Pan()
     .enabled(width > 0 && index >= 0)
