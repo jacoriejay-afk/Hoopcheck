@@ -7,7 +7,8 @@ DO $guard$ BEGIN
  THEN RAISE EXCEPTION 'Reel worker baseline drift';END IF;
 END $guard$;
 ALTER TABLE hoopcheck_reel_submission_private.config ADD COLUMN worker_enabled boolean NOT NULL DEFAULT false,
- ADD COLUMN lifetime_budget integer NOT NULL DEFAULT 0 CHECK(lifetime_budget BETWEEN 0 AND 10);
+ ADD COLUMN lifetime_budget integer NOT NULL DEFAULT 0 CHECK(lifetime_budget BETWEEN 0 AND 10),
+ ADD COLUMN lifetime_used integer NOT NULL DEFAULT 0 CHECK(lifetime_used BETWEEN 0 AND 10);
 CREATE TABLE hoopcheck_reel_submission_private.approved_sources(
  post_id uuid PRIMARY KEY REFERENCES public.feed_posts(id) ON DELETE CASCADE,
  approved_sha256 text NOT NULL CHECK(approved_sha256 ~ '^[0-9a-f]{64}$')
@@ -16,6 +17,7 @@ CREATE TABLE hoopcheck_reel_submission_private.approved_sources(
 -- independent retention/erasure integration is required before hosted apply.
 CREATE TABLE hoopcheck_reel_submission_private.work(
  post_id uuid PRIMARY KEY,
+ owner_id uuid NOT NULL,
  fence uuid UNIQUE NOT NULL DEFAULT gen_random_uuid(),
  approved_sha256 text NOT NULL CHECK(approved_sha256 ~ '^[0-9a-f]{64}$'),
  state text NOT NULL CHECK(state IN ('claimed','creating','issued','transferring','transferred','moderation_creating','moderation_submitted','human_review','flagged')),
@@ -64,24 +66,25 @@ BEGIN
  SELECT * INTO cfg FROM hoopcheck_reel_submission_private.config WHERE singleton FOR UPDATE;
  IF NOT FOUND THEN RETURN NULL;END IF;
  IF p_action='claim' THEN
-  IF NOT cfg.worker_enabled OR NOT cfg.enabled OR (SELECT count(*) FROM hoopcheck_reel_submission_private.work)>=cfg.lifetime_budget
+  IF NOT cfg.worker_enabled OR NOT cfg.enabled OR cfg.lifetime_used>=cfg.lifetime_budget
   OR NOT hoopcheck_reel_submission_private.current_source(p_post)
   OR EXISTS(SELECT FROM hoopcheck_reel_submission_private.work WHERE post_id=p_post) THEN RETURN NULL;END IF;
   SELECT approved_sha256 INTO approved FROM hoopcheck_reel_submission_private.approved_sources WHERE post_id=p_post;
-  INSERT INTO hoopcheck_reel_submission_private.work(post_id,state,approved_sha256) VALUES(p_post,'claimed',approved) RETURNING * INTO w;
+  INSERT INTO hoopcheck_reel_submission_private.work(post_id,owner_id,state,approved_sha256) VALUES(p_post,r.owner_id,'claimed',approved) RETURNING * INTO w;
+  UPDATE hoopcheck_reel_submission_private.config SET lifetime_used=lifetime_used+1 WHERE singleton;
   RETURN jsonb_build_object('state','claimed','post_id',p_post,'owner_id',r.owner_id,'fence',w.fence,'source_id',r.source_id,'source_reference',r.source_reference,'source_bytes',r.source_bytes,'approved_sha256',approved);
  END IF;
  SELECT * INTO w FROM hoopcheck_reel_submission_private.work WHERE post_id=p_post FOR UPDATE;
  IF NOT FOUND THEN RETURN NULL;END IF;
  IF p_action='read' THEN
-  IF NOT cfg.worker_enabled OR NOT cfg.enabled OR NOT hoopcheck_reel_submission_private.current_source(p_post) OR NOT EXISTS(SELECT FROM hoopcheck_reel_submission_private.approved_sources WHERE post_id=p_post AND approved_sha256=w.approved_sha256) THEN RETURN NULL;END IF;
+  IF r.owner_id IS DISTINCT FROM w.owner_id OR NOT cfg.worker_enabled OR NOT cfg.enabled OR NOT hoopcheck_reel_submission_private.current_source(p_post) OR NOT EXISTS(SELECT FROM hoopcheck_reel_submission_private.approved_sources WHERE post_id=p_post AND approved_sha256=w.approved_sha256) THEN RETURN NULL;END IF;
   RETURN jsonb_build_object('post_id',p_post,'fence',w.fence,'state',w.state,'upload_id',w.upload_id,'asset_id',w.asset_id,'moderation_id',w.moderation_id);
  END IF;
  IF p_fence IS DISTINCT FROM w.fence OR p_expected IS DISTINCT FROM w.state OR p_next IS NULL THEN RETURN 'false'::jsonb;END IF;
  -- Only transitions that reserve a new external operation need fresh consent.
  -- Receipts are recorded even after consent is revoked, for exact cleanup.
  IF p_next IN ('creating','transferring','moderation_creating') AND
- (NOT cfg.worker_enabled OR NOT cfg.enabled OR NOT hoopcheck_reel_submission_private.current_source(p_post) OR NOT EXISTS(SELECT FROM hoopcheck_reel_submission_private.approved_sources WHERE post_id=p_post AND approved_sha256=w.approved_sha256)) THEN RETURN 'false'::jsonb;END IF;
+ (r.owner_id IS DISTINCT FROM w.owner_id OR NOT cfg.worker_enabled OR NOT cfg.enabled OR NOT hoopcheck_reel_submission_private.current_source(p_post) OR NOT EXISTS(SELECT FROM hoopcheck_reel_submission_private.approved_sources WHERE post_id=p_post AND approved_sha256=w.approved_sha256)) THEN RETURN 'false'::jsonb;END IF;
  IF w.state='claimed' AND p_next='creating' THEN
   IF p_value IS DISTINCT FROM w.approved_sha256 OR p_extra IS NOT NULL THEN RETURN 'false'::jsonb;END IF;
  ELSIF w.state='creating' AND p_next='issued' THEN

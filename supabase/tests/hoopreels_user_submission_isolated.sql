@@ -18,10 +18,15 @@ CREATE FUNCTION public.can_use_unified_hoopfeed() RETURNS boolean LANGUAGE sql S
 CREATE FUNCTION public.confirm_active_account_session() RETURNS boolean LANGUAGE sql STABLE AS $$SELECT current_setting('test.active',true)='true'$$;
 CREATE FUNCTION hoopcheck_security.mfa_satisfied() RETURNS boolean LANGUAGE sql STABLE AS $$SELECT current_setting('test.mfa',true)='true'$$;
 CREATE TABLE public.profiles(id uuid PRIMARY KEY,account_type text,is_adult boolean,moderation_status text);
-CREATE TABLE public.account_deletion_requests(user_id uuid,status text);
+CREATE TABLE public.account_deletion_requests(id uuid PRIMARY KEY,user_id uuid,status text);
 CREATE TABLE public.admin_roles(user_id uuid,role text);
 CREATE TABLE public.membership_authorizations(user_id uuid,plan text,status text,access_status text,current_period_end timestamptz);
-CREATE TABLE hoopcheck_deletion_private.frozen_accounts(owner_id uuid);
+CREATE TABLE hoopcheck_deletion_private.frozen_accounts(owner_id uuid,request_id uuid);
+CREATE TABLE hoopcheck_deletion_private.worker_state(request_id uuid PRIMARY KEY,policy_version text,next_step integer,fence uuid);
+CREATE TABLE hoopcheck_deletion_private.worker_receipts(request_id uuid,step_number integer,receipt text,PRIMARY KEY(request_id,step_number));
+CREATE FUNCTION public.assert_account_deletion_worker(p_request uuid,p_owner uuid,p_fence uuid) RETURNS boolean LANGUAGE sql STABLE AS $f$
+ SELECT EXISTS(SELECT FROM hoopcheck_deletion_private.worker_state w JOIN public.account_deletion_requests r ON r.id=w.request_id WHERE r.id=p_request AND r.user_id=p_owner AND r.status='processing' AND w.fence=p_fence)
+$f$;
 CREATE TABLE public.feed_posts(id uuid PRIMARY KEY,author_id uuid,body text,created_at timestamptz,status text,expires_at timestamptz,shared_post_id uuid,post_kind text,video_url text);
 CREATE TABLE storage.buckets(id text PRIMARY KEY,public boolean);
 CREATE TABLE storage.objects(id uuid PRIMARY KEY,bucket_id text,name text,version text,updated_at timestamptz,metadata jsonb,archived_at timestamptz,is_delete_marker boolean);
@@ -30,6 +35,7 @@ INSERT INTO storage.buckets VALUES('hoopfeed-private-videos',false);
 \ir ../candidates/hoopreels_reviewed_media_worker_review_only.sql
 \ir ../candidates/hoopreels_durable_publication_review_only.sql
 \ir ../candidates/hoopreels_provider_cleanup_review_only.sql
+\ir ../candidates/hoopreels_account_erasure_review_only.sql
 CREATE FUNCTION public.fixture_id(n integer) RETURNS uuid LANGUAGE sql IMMUTABLE AS $$SELECT ('00000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid$$;
 INSERT INTO public.profiles VALUES(public.fixture_id(1),'player',true,'normal'),(public.fixture_id(2),'player',true,'normal');
 INSERT INTO public.feed_posts VALUES(public.fixture_id(11),public.fixture_id(1),'Fixture',now(),'approved',NULL,NULL,'post','hoopfeed-private-videos/'||public.fixture_id(1)||'/'||public.fixture_id(21)||'.mp4'),
@@ -154,6 +160,21 @@ SELECT set_config('test.role','service_role',true);
 DO $$ BEGIN IF public.claim_reel_provider_cleanup(public.fixture_id(12)) IS NOT NULL THEN RAISE EXCEPTION 'Cleanup default hold bypassed';END IF;END $$;
 RESET ROLE;
 UPDATE hoopcheck_reel_submission_private.config SET cleanup_enabled=true;
+INSERT INTO public.account_deletion_requests VALUES(public.fixture_id(41),public.fixture_id(2),'processing');
+INSERT INTO hoopcheck_deletion_private.frozen_accounts VALUES(public.fixture_id(2),public.fixture_id(41));
+INSERT INTO hoopcheck_deletion_private.worker_state VALUES(public.fixture_id(41),'fixture-v1',7,public.fixture_id(42));
+SET LOCAL ROLE service_role;
+DO $$ BEGIN
+ BEGIN PERFORM public.prepare_approved_deletion_reels(public.fixture_id(41),public.fixture_id(2),public.fixture_id(42));RAISE EXCEPTION 'Unapproved erasure allowed';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
+END $$;
+RESET ROLE;
+INSERT INTO hoopcheck_deletion_private.reel_erasure_approvals VALUES(public.fixture_id(41),'fixture-v1',true,false);
+SET LOCAL ROLE service_role;
+DO $$ BEGIN IF public.prepare_approved_deletion_reels(public.fixture_id(41),public.fixture_id(2),public.fixture_id(42))->>'provider_cleanup_required'<>'true' THEN RAISE EXCEPTION 'Pending provider work not detected';END IF;END $$;
+RESET ROLE;
+DO $$ BEGIN
+ BEGIN INSERT INTO hoopcheck_deletion_private.worker_receipts VALUES(public.fixture_id(41),7,'fake');RAISE EXCEPTION 'Unconfirmed provider media checkpoint allowed';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
+END $$;
 DO $$ BEGIN
  IF has_function_privilege('authenticated','public.claim_reel_provider_cleanup(uuid)','EXECUTE') OR has_table_privilege('service_role','hoopcheck_reel_submission_private.cleanup','SELECT') THEN RAISE EXCEPTION 'Cleanup privileges leaked';END IF;
 END $$;
@@ -168,5 +189,31 @@ DO $$ DECLARE j jsonb; f uuid; p uuid:=public.fixture_id(12);BEGIN
 END $$;
 RESET ROLE;
 DO $$ BEGIN IF NOT EXISTS(SELECT FROM hoopcheck_reel_submission_private.cleanup WHERE state='confirmed' AND confirmed_at IS NOT NULL) THEN RAISE EXCEPTION 'Cleanup evidence missing';END IF;END $$;
+INSERT INTO hoopcheck_deletion_private.worker_receipts VALUES(public.fixture_id(41),7,'fixture_media_verified');
+UPDATE hoopcheck_deletion_private.worker_state SET next_step=8 WHERE request_id=public.fixture_id(41);
+DO $$ BEGIN
+ BEGIN INSERT INTO hoopcheck_deletion_private.worker_receipts VALUES(public.fixture_id(41),8,'fake');RAISE EXCEPTION 'Unconfirmed relational checkpoint allowed';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
+END $$;
+SET LOCAL ROLE service_role;
+DO $$ BEGIN
+ BEGIN PERFORM public.scrub_approved_deletion_reels(public.fixture_id(41),public.fixture_id(2),public.fixture_id(42));RAISE EXCEPTION 'Retention hold bypassed';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
+END $$;
+RESET ROLE;
+UPDATE hoopcheck_deletion_private.reel_erasure_approvals SET provider_retention_cleared=true WHERE request_id=public.fixture_id(41);
+SET LOCAL ROLE service_role;
+DO $$ BEGIN
+ IF public.scrub_approved_deletion_reels(public.fixture_id(41),public.fixture_id(2),public.fixture_id(42))->>'removed_jobs'<>'1' THEN RAISE EXCEPTION 'Erasure failed';END IF;
+ IF public.scrub_approved_deletion_reels(public.fixture_id(41),public.fixture_id(2),public.fixture_id(42))->>'removed_jobs'<>'1' THEN RAISE EXCEPTION 'Erasure receipt failed';END IF;
+END $$;
+RESET ROLE;
+INSERT INTO hoopcheck_deletion_private.worker_receipts VALUES(public.fixture_id(41),8,'fixture_data_verified');
+DO $$ BEGIN
+ IF EXISTS(SELECT FROM hoopcheck_reel_submission_private.work WHERE owner_id=public.fixture_id(2))
+ OR EXISTS(SELECT FROM hoopcheck_reel_submission_private.requests WHERE owner_id=public.fixture_id(2))
+ OR (SELECT lifetime_used FROM hoopcheck_reel_submission_private.config)<>1
+ OR NOT EXISTS(SELECT FROM hoopcheck_reel_submission_private.requests WHERE owner_id=public.fixture_id(1))
+ OR NOT EXISTS(SELECT FROM public.feed_posts WHERE id=public.fixture_id(12))
+ THEN RAISE EXCEPTION 'Erasure scope or budget changed';END IF;
+END $$;
 ROLLBACK;
 DO $$ BEGIN IF to_regnamespace('hoopcheck_reel_submission_private') IS NOT NULL OR to_regprocedure('public.reel_submission_execute(text,uuid,boolean)') IS NOT NULL THEN RAISE EXCEPTION 'Rollback failed';END IF;END $$;
