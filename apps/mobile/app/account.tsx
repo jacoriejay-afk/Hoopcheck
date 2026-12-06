@@ -50,7 +50,7 @@ function AccountGroup({ children }: { children: ReactNode }) {
 function GroupLabel({ children }: { children: string }) {
   const t=useEntryTheme();
   return <Text accessibilityRole="header" style={{
-    color:t.muted,fontSize:15,fontFamily:"HoopCheckDisplay",letterSpacing:1.1,
+    color:t.muted,fontSize:13,lineHeight:18,fontWeight:"700",letterSpacing:.3,
     textTransform:"uppercase",marginTop:4,marginBottom:-1,marginHorizontal:3,
   }}>{children}</Text>;
 }
@@ -177,21 +177,21 @@ export default function AccountScreen() {
                 style={({pressed})=>({flex:1,minHeight:44,borderRadius:13,alignItems:"center",justifyContent:"center",flexDirection:"row",gap:7,
                   backgroundColor:theme.button,opacity:pressed?.76:1})}>
                 <Ionicons name="create-outline" size={17} color={theme.onButton}/>
-                <Text style={{color:theme.onButton,fontSize:13,fontWeight:"800"}}>Edit profile</Text>
+                <Text style={{color:theme.onButton,fontSize:13,fontWeight:"800",flexShrink:1,textAlign:"center"}}>Edit profile</Text>
               </Pressable>
               {account.user.accountType === "player" ? <Pressable accessibilityRole="button" accessibilityLabel="View my profile" onPress={()=>router.push({pathname:"/players/[id]",params:{id:account.user.id}})}
                 style={({pressed})=>({flex:1,minHeight:44,borderRadius:13,alignItems:"center",justifyContent:"center",
                   flexDirection:"row",gap:7,borderWidth:1,borderColor:theme.glassBorder,
                   opacity:pressed ? .76 : 1})}>
                 <Ionicons name="person-outline" size={17} color={theme.foreground}/>
-                <Text style={{color:theme.foreground,fontSize:13,fontWeight:"800"}}>Public profile</Text>
+                <Text style={{color:theme.foreground,fontSize:13,fontWeight:"800",flexShrink:1,textAlign:"center"}}>Public profile</Text>
               </Pressable> : null}
             </View>
             {ownCover?<Pressable accessibilityRole="button" accessibilityLabel={`Edit ${ownCover.label} profile appearance`} onPress={()=>router.push("/account/edit")} style={{flexDirection:"row",alignItems:"center",gap:7,minHeight:44}}><View style={{width:24,height:24,borderRadius:8,backgroundColor:ownCover.color}}/><Text style={{color:theme.muted,fontSize:12}}>Profile appearance</Text><Ionicons name="chevron-forward" size={14} color={theme.muted}/></Pressable>:null}
             <View style={{flexDirection:"row",alignItems:"center",gap:13}}>
               <ProfileAvatar size={64} name={account.user.displayName || "HoopCheck member"} url={ownIdentity?.avatarUrl ?? null}/>
               <View style={{flex:1,minWidth:0,gap:5}}>
-                <Text numberOfLines={2} style={{color:theme.foreground,fontSize:21,lineHeight:27,fontWeight:"800",letterSpacing:-.4}}>{account.user.displayName || "HoopCheck member"}</Text>
+                <Text style={{color:theme.foreground,flexShrink:1,fontSize:21,lineHeight:27,fontWeight:"800",letterSpacing:-.4}}>{account.user.displayName || "HoopCheck member"}</Text>
                 {ownIdentity?.username ? <Text style={{color:theme.muted,fontSize:13}}>@{ownIdentity.username}</Text> : null}
                 <Text style={{color:theme.muted,fontSize:13,textTransform:"capitalize"}}>{role} account</Text>
                 <FoundingMemberBadge key={account.user.id} userId={account.user.id} activeScreen={activeScreen} revision={appearanceRevision}/>

@@ -307,3 +307,56 @@ html:is(.theme-light,.theme-dark) body :is(.hc-remodel-chat-banner,.hc-remodel-g
   .hc-account-page .hc-setting-row {flex-wrap:wrap;}
   .hc-account-page .hc-account-minimal-header__link {min-height:44px;display:inline-flex;align-items:center;}
 }
+
+
+/* Own profile: one content section at a time, with compact social navigation.
+   Preserve the user's saved cover/layout and all existing data guards. */
+html:is(.theme-light,.theme-dark) body .hc-global-page-shell main.hc-member-profile-page > .page-container {
+  width:min(100%,760px)!important;max-width:760px!important;margin-inline:auto!important;min-width:0;
+}
+html:is(.theme-light,.theme-dark) body main.hc-member-profile-page .hc-social-profile {
+  border-radius:14px!important;
+}
+html:is(.theme-light,.theme-dark) body :is(main.hc-member-profile-page,main.player-profile-page) .hc-social-profile-body h1 {
+  font-size:clamp(1.25rem,3.4vw,1.625rem)!important;line-height:1.25!important;overflow-wrap:anywhere;
+}
+html:is(.theme-light,.theme-dark) body main.hc-member-profile-page .hc-social-profile-nav {
+  display:flex;gap:4px!important;flex-wrap:wrap;align-items:center;min-width:0;
+}
+html:is(.theme-light,.theme-dark) body main.hc-member-profile-page .hc-social-profile-nav > a {
+  flex:1 1 64px;min-width:0;display:flex;justify-content:center;align-items:center;min-height:44px;
+  text-align:center;white-space:normal;overflow-wrap:anywhere;border-bottom:2px solid transparent!important;
+}
+html:is(.theme-light,.theme-dark) body main.hc-member-profile-page .hc-social-profile-nav > a[aria-current="location"] {
+  border-bottom-color:var(--hc-orange,#ff5a1f)!important;color:var(--hc-accent-text,var(--hc-foreground));font-weight:800;
+}
+main.hc-member-profile-page .hc-profile-tab-content[hidden] {display:none!important;}
+main.hc-member-profile-page .hc-profile-tab-content {min-width:0;}
+main.hc-member-profile-page :is(.hc-profile-account-controls,.hc-profile-latest-disclosure) {
+  border-bottom:1px solid var(--hc-border);margin-block:4px;min-width:0;
+}
+main.hc-member-profile-page :is(.hc-profile-account-controls,.hc-profile-latest-disclosure) > summary {
+  min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;font-size:.875rem;font-weight:700;
+}
+main.hc-member-profile-page :is(.hc-profile-account-controls,.hc-profile-latest-disclosure) > summary::after {
+  content:"›";margin-inline-start:auto;font-size:1.2rem;color:var(--hc-foreground-muted);
+}
+main.hc-member-profile-page :is(.hc-profile-account-controls,.hc-profile-latest-disclosure)[open] > summary::after {content:"⌄";}
+html:is(.theme-light,.theme-dark) body main.hc-member-profile-page .hc-pastel-posts {padding:8px!important;border:0!important;background:transparent!important;}
+html:is(.theme-light,.theme-dark) body main.hc-member-profile-page .hc-pastel-posts__heading {margin-bottom:6px;gap:6px;flex-wrap:wrap;}
+html:is(.theme-light,.theme-dark) body main.hc-member-profile-page .hc-pastel-posts__heading h2 {font-size:1.125rem!important;}
+main.hc-member-profile-page .hc-pastel-posts__grid {grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;}
+main.hc-member-profile-page .hc-pastel-posts__tile p {overflow-wrap:anywhere;font-size:clamp(.75rem,2.4vw,.875rem);line-height:1.4;}
+html:is(.theme-light,.theme-dark) body main.hc-member-profile-page .hc-profile-quick-link {min-height:44px!important;padding:8px!important;border-radius:8px!important;overflow-wrap:anywhere;}
+main.hc-member-profile-page .hc-profile-quick-link svg {width:18px;height:18px;flex:none;}
+main.hc-member-profile-page .hc-profile-quick-grid {grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr));}
+main.hc-member-profile-page .hc-social-stats {gap:6px;min-width:0;}
+main.hc-member-profile-page .hc-social-stats li {min-width:0;overflow-wrap:anywhere;}
+main.hc-member-profile-page .hc-social-stats li strong {font-size:clamp(1rem,3.2vw,1.25rem);}
+main.hc-member-profile-page .hc-social-stats li span {font-size:.8125rem;line-height:1.4;}
+html:is(.theme-light,.theme-dark) body main:is(.hc-member-profile-page,.hc-account-page) .hc-ux2b-completion-card {
+  min-height:0!important;padding:10px!important;margin-block:6px!important;border-radius:10px!important;
+}
+html:is(.theme-light,.theme-dark) body main:is(.hc-member-profile-page,.hc-account-page) .hc-ux2b-completion-heading {gap:8px;min-width:0;}
+html:is(.theme-light,.theme-dark) body main:is(.hc-member-profile-page,.hc-account-page) .hc-ux2b-completion-heading strong {font-size:1rem!important;overflow-wrap:anywhere;}
+html:is(.theme-light,.theme-dark) body main:is(.hc-member-profile-page,.hc-account-page) .hc-ux2b-completion-percent {font-size:1.125rem!important;}
