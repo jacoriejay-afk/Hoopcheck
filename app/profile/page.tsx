@@ -12,6 +12,9 @@ import HoopLoading from "../../components/HoopLoading";
 import { HoopIcon, VerifiedBadge } from "../../components/HoopCheckUI";
 import Surface from "../../components/Surface";
 import HoopPassport from "../../components/HoopPassport";
+import SocialProfileStats from "../../components/SocialProfileStats";
+import ProfileShareButton from "../../components/ProfileShareButton";
+import { clearSensitiveCaches } from "../../lib/clear-sensitive-caches";
 import { useLanguage } from "../../components/LanguageProvider";
 import { calculateProfileCompletion } from "../../lib/profile-completion";
 import PlayerProfileCompletionCard from "../../components/PlayerProfileCompletionCard";
@@ -140,7 +143,7 @@ export default function ProfilePage() {
       <div className="page-container">
         <SocialProfileHeader name={name} handle={p.username} avatarUrl={p.avatar_url} cover={cover}
           badge={(p.player_verified || p.coach_verified) && <VerifiedBadge label={p.player_verified ? "Verified player" : "Verified coach"} />}
-          actions={<Link href="/account#profile-editor" className="btn">{t("editProfile")}</Link>}>
+          actions={<><Link href="/account#profile-editor" className="btn">{t("editProfile")}</Link>{p.account_type === "player" && p.profile_visibility === "public" && <ProfileShareButton path={"/players/" + encodeURIComponent(p.id)} title={name + " on HoopCheck"} />}</>}>
           {p.avatar_url && p.avatar_moderation_status === "pending" && <p className="muted">{t("photoReview")}</p>}
           {p.bio && <p className="hc-social-bio">{p.bio}</p>}
           {socialLinks.length > 0 && <nav aria-label="Social links" className="hc-profile-social-links">
@@ -148,6 +151,7 @@ export default function ProfilePage() {
           </nav>}
           {postingStreak > 0 && <p className="hc-social-streak"><span aria-hidden="true">🔥</span> {postingStreak}-day streak</p>}
         </SocialProfileHeader>
+        <SocialProfileStats userId={p.id} isOwn followTarget={p.account_type === "player" ? { type: "player", id: p.id } : null} />
         <nav className="hc-social-profile-nav" aria-label="Profile sections">
           <a href="#profile-about">About</a>
           {p.account_type === "player" && <a href="#profile-posts">Posts</a>}
@@ -212,6 +216,7 @@ export default function ProfilePage() {
           <div className="actions">
             <button type="button" className="btn dark" onClick={async () => {
               await supabase.auth.signOut();
+              await clearSensitiveCaches();
               window.location.replace("/login");
             }}>{t("signOut")}</button>
             <button type="button" className="btn" onClick={async () => {
@@ -223,6 +228,7 @@ export default function ProfilePage() {
                 return;
               }
               await supabase.auth.signOut();
+              await clearSensitiveCaches();
               window.location.replace("/login");
             }}>{t("deactivateAccount")}</button>
             <Link className="btn hc-danger-button" href="/privacy-center?request=deletion">{t("deleteAccount")}</Link>

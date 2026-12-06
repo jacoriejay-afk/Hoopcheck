@@ -3,11 +3,16 @@
 import HoopFeedPrivateMedia from "./HoopFeedPrivateMedia";
 import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
+import { cursorFilter, cursorForPost, mergePostPage } from "../lib/social-profile-counts.mjs";
+
+const PAGE_SIZE = 12;
 
 type ProfilePost = { id: string; body: string | null; image_url: string | null; video_url: string | null; created_at: string; is_pinned: boolean; pinned_at: string | null };
 export default function OwnProfilePostsGrid({ userId }: { userId: string }) {
   const [posts, setPosts] = useState<ProfilePost[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
   const [pinBusy, setPinBusy] = useState<string | null>(null);
   const [pinError, setPinError] = useState("");
   async function togglePin(post: ProfilePost) {
@@ -35,13 +40,36 @@ export default function OwnProfilePostsGrid({ userId }: { userId: string }) {
       const { data, error } = await supabase.from("feed_posts")
         .select("id,body,image_url,video_url,created_at,is_pinned,pinned_at")
         .eq("author_id", user.id).eq("status", "approved")
-        .order("created_at", { ascending: false }).limit(9);
+        .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(PAGE_SIZE);
       if (!active) return;
-      setPosts(error ? [] : (data || []) as ProfilePost[]);
+      const page = error ? [] : (data || []) as ProfilePost[];
+      setPosts(page);
+      setHasMore(!error && page.length === PAGE_SIZE);
       setLoading(false);
     })().catch(() => { if (active) { setPosts([]); setLoading(false); } });
     return () => { active = false; };
   }, [userId]);
+  async function loadMore() {
+    if (loadingMore || !hasMore) return;
+    const cursor = cursorForPost(posts[posts.length - 1]);
+    const filter = cursorFilter(cursor);
+    if (!filter) { setHasMore(false); return; }
+    setLoadingMore(true);
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user || user.id !== userId) { setHasMore(false); return; }
+      const { data, error } = await supabase.from("feed_posts")
+        .select("id,body,image_url,video_url,created_at,is_pinned,pinned_at")
+        .eq("author_id", user.id).eq("status", "approved")
+        .or(filter)
+        .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(PAGE_SIZE);
+      if (error) { setHasMore(false); return; }
+      const page = (data || []) as ProfilePost[];
+      setPosts(current => mergePostPage(current, page) as ProfilePost[]);
+      setHasMore(page.length === PAGE_SIZE);
+    } catch { setHasMore(false); }
+    finally { setLoadingMore(false); }
+  }
   return (
     <section className="hc-pastel-posts" aria-label="Your recent HoopFeed posts">
       <div className="hc-pastel-posts__heading"><h2>Posts</h2><span>Recent HoopFeed</span></div>
@@ -57,6 +85,7 @@ export default function OwnProfilePostsGrid({ userId }: { userId: string }) {
             {post.video_url && <span className="hc-pastel-posts__video-mark" aria-hidden="true">▶</span>}
           </article>)}
         </div>}
+      {!loading && hasMore && <button type="button" className="btn hc-pastel-posts__more" disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? "Loading…" : "Load more posts"}</button>}
     </section>
   );
 }

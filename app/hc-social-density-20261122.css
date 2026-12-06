@@ -414,3 +414,14 @@ html:is(.theme-light,.theme-dark) body .hc-global-page-shell main:is(
 @media(prefers-reduced-motion:reduce) {
   .hc-feed-page .hc-feed-shared-card,.hc-member-profile-page .hc-profile-quick-link {transition:none!important;}
 }
+
+/* SOCIAL-1: profile statistics row, share action and cursor-paginated grid. */
+.hc-social-stats{display:flex;flex-wrap:wrap;gap:8px 22px;list-style:none;margin:10px 0 2px;padding:0}
+.hc-social-stats li{display:flex;align-items:baseline;gap:6px;min-height:24px}
+.hc-social-stats strong{font-size:16px;line-height:1.1;color:inherit}
+.hc-social-stats span{font-size:12.5px;color:var(--hc-foreground-muted,#8a8a8a)}
+.hc-social-stats a{display:flex;align-items:baseline;gap:6px;color:inherit;text-decoration:none}
+.hc-social-stats a:hover strong{color:var(--hc-orange,#ff5a1f)}
+.hc-social-stats--loading span{color:var(--hc-foreground-muted,#8a8a8a);letter-spacing:2px}
+.hc-pastel-posts__more{margin-top:12px;min-height:44px}
+@media(prefers-reduced-motion:reduce){.hc-social-stats a{transition:none}}

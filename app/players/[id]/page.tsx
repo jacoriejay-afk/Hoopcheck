@@ -13,6 +13,7 @@ import FollowButton from "../../../components/FollowButton";
 import PlayerContactButton from "../../../components/PlayerContactButton";
 import Surface from "../../../components/Surface";
 import SocialProfileHeader from "../../../components/SocialProfileHeader";
+import SocialProfileStats from "../../../components/SocialProfileStats";
 import { VerifiedBadge } from "../../../components/HoopCheckUI";
 import PlayerJourney from "../../../components/PlayerJourney";
 import PlayerProfileCompletionCard from "../../../components/PlayerProfileCompletionCard";
@@ -45,7 +46,6 @@ export default function PlayerProfilePage() {
   const [canManageJourney, setCanManageJourney] = useState(false);
   const [viewerType, setViewerType] = useState("");
   const [connectionAccepted, setConnectionAccepted] = useState(false);
-  const [followers, setFollowers] = useState<number | null>(null);
 
   useEffect(() => {
     async function load() {
@@ -100,12 +100,10 @@ export default function PlayerProfilePage() {
       if(user){
         setIsOwnProfile(user.id===params.id);
         if (user.id === params.id) {
-          const [{ data: ownProfile }, { data: ownSubscription }, { data: count }] = await Promise.all([
+          const [{ data: ownProfile }, { data: ownSubscription }] = await Promise.all([
             readOwnProfile<PlayerProfileCompletionRecord>(user.id, "id,account_type,avatar_url,position,current_team,free_agent,current_country,favorite_leagues,height,bio,hometown,profile_visibility"),
             getEffectiveMembership(user.id),
-            supabase.rpc("get_follow_count", { p_target_type: "player", p_target_id: user.id }),
           ]);
-          setFollowers(count === null ? null : Number(count));
           setOwnCompletionProfile(ownProfile as PlayerProfileCompletionRecord | null);
           const entitlements = getHoopCheckEntitlements({ accountType: ownProfile?.account_type, subscription: ownSubscription });
           setCanManageJourney(entitlements.canUseProPassport);
@@ -160,9 +158,7 @@ export default function PlayerProfilePage() {
             : <><FollowButton targetType="player" targetId={player.id} showCount={false} showNotifications={false} />
               <PlayerContactButton playerId={player.id} /></>}>
           <p className="hc-social-handle">{[player.player_position, player.current_team, (isOwnProfile || countryPublic) && player.current_country].filter(Boolean).join(" · ")}</p>
-          {isOwnProfile && followers !== null && <Link href={`/connections?mode=followers&type=player&id=${player.id}`}>
-            {followers.toLocaleString()} {followers === 1 ? "follower" : "followers"}
-          </Link>}
+          <SocialProfileStats userId={player.id} isOwn={isOwnProfile} followTarget={{ type: "player", id: player.id }} linkFollowers />
         </SocialProfileHeader>
         {isOwnProfile && ownCompletionProfile && <PlayerProfileCompletionCard profile={ownCompletionProfile} />}
 
