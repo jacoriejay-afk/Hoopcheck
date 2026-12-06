@@ -11,7 +11,6 @@ import { readPlayerProfile, type PlayerProfile, type PlayerViewer } from "../../
 import { GlassCard, Button, Chip } from "../../src/primitives";
 import { Ionicons } from "@expo/vector-icons";
 import { ShareSheet } from "../../components/ShareSheet";
-import { SocialProfileStats } from "../../components/SocialProfileStats";
 import { Sheet } from "../../components/Sheet";
 import { BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import { useHaptics } from "../../src/native/haptics";
@@ -185,7 +184,6 @@ function PlayerProfileDetails({ viewer, id }: { viewer: PlayerViewer; id: string
               </View>
               {player.id === viewerId && accountType === "player" ? <Button secondary onPress={() => router.push("/account/edit")}>Edit my profile</Button> : null}
               <ShareSheet title={name} path={`/players/${player.id}`} />
-              <SocialProfileStats userId={player.id} />
               {player.id === viewerId && accountType === "player" && account?.user.id === viewerId && account.user.accountType === "player" ? <Button secondary onPress={() => router.push("/account/verification")}>Verification Center</Button> : null}
               <PlayerPassport player={player} />
               {nativeCareerClaimsEnabled && player.id === viewerId && accountType === "player" && account?.user.id === viewerId && account.user.accountType === "player" ? <Button secondary onPress={() => router.push("/account/career-history")}>Manage my career history</Button> : null}
