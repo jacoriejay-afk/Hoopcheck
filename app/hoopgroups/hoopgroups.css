@@ -133,3 +133,19 @@
 .hc-hoopgroups-page .hc-group-page-shell{grid-template-columns:minmax(180px,240px) minmax(0,1fr)}
 @media(max-width:940px){.hc-group-directory-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:680px){.hc-group-directory-grid,.hc-hoopgroups-page .hc-group-page-shell{grid-template-columns:minmax(0,1fr)}.hc-group-identity{padding:16px}.hc-group-cover{min-height:128px}}
+
+/* Compact touch layout for discussion screens; keep all controls and moderation. */
+@media(max-width:680px){
+ .hc-hoopgroups-page .hc-group-page-shell{min-height:0;border-radius:18px;overflow:clip}
+ .hc-hoopgroups-page .hc-hoopgroups-channels{padding:12px;gap:8px}
+ .hc-hoopgroups-page .hc-hoopgroups-channels nav{display:flex;flex-wrap:nowrap;overflow-x:auto;max-width:100%;overscroll-behavior-inline:contain;scrollbar-width:thin}
+ .hc-hoopgroups-page .hc-hoopgroups-channels nav button{flex:0 0 auto;white-space:nowrap;padding-inline:12px}
+ .hc-hoopgroups-page .hc-hoopgroups-chat{min-height:0}
+ .hc-hoopgroups-page .hc-hoopgroups-chat-tools{justify-content:flex-start;gap:6px}
+ .hc-hoopgroups-page .hc-hoopgroups-messages{min-height:104px;max-height:min(55dvh,460px);gap:8px;padding:10px;overscroll-behavior:contain}
+ .hc-hoopgroups-page .hc-hoopgroups-messages article{border-radius:12px;padding:10px}
+ .hc-hoopgroups-page .hc-hoopgroups-compose{padding:12px;gap:6px}
+ .hc-hoopgroups-page .hc-hoopgroups-compose textarea{box-sizing:border-box;min-height:72px;font-size:16px}
+ .hc-hoopgroups-page .hc-hoopgroups-compose .btn{min-height:44px}
+ .hc-hoopgroups-page .page-container{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+}
