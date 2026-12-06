@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, AppState, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { VideoView, useVideoPlayer } from "expo-video";
 import { Button } from "../src/primitives";
 import { useEntryTheme } from "../src/theme";
 import { supabase } from "../src/lib/supabase";
 import { nativeCuratedReelsEnabled, readNativeReelCatalog, type CuratedNativeReel } from "../src/native/nativeReelCatalog";
-import { eligibleCuratedReels, reelCatalogDeadline } from "../src/native/nativeReelViewer";
+import { eligibleCuratedReels, reelCatalogDeadline, shouldPlaySignedReel } from "../src/native/nativeReelViewer";
 
 type Props = { owner: string; origin: string; hiddenIds: readonly string[]; excludedAuthors: readonly string[];
   onHide: (id: string) => void; onHideCreator: (id: string) => void; onBlock: (id: string) => void; onReport: (id: string) => void; onBack: () => void };
@@ -16,21 +16,34 @@ function SignedReelPlayer({ reel, onFailure }: { reel: CuratedNativeReel; onFail
   const player = useVideoPlayer({ uri: reel.source.hlsUrl, contentType: "hls", useCaching: false }, p => { p.loop = true; p.muted = true; });
   const [playing, setPlaying] = useState(true);
   const [muted, setMuted] = useState(true);
+  const [playbackStatus, setPlaybackStatus] = useState<string>("loading");
+  const theme = useEntryTheme();
+  const { height } = useWindowDimensions();
+  const videoHeight = Math.max(260, Math.min(520, Math.round(height * .56)));
   useEffect(() => {
-    const status = player.addListener("statusChange", event => { if (event.status === "error") onFailure(); });
+    const observe = (value: string) => {
+      setPlaybackStatus(value);
+      if (value === "error") onFailure();
+    };
+    const status = player.addListener("statusChange", event => observe(event.status));
+    observe(player.status);
     const synchronize = () => {
-      if (playing && AppState.currentState === "active" && Date.now() < reel.source.expiresAt - 90_000) player.play();
+      if (shouldPlaySignedReel(playing, AppState.currentState, reel.source.expiresAt, Date.now())) player.play();
       else player.pause();
     };
     synchronize();
     const app = AppState.addEventListener("change", synchronize);
     return () => { app.remove(); status.remove(); try { player.pause(); } catch { /* native release may already have completed */ } };
   }, [player, playing, reel.source.expiresAt, onFailure]);
-  return <View style={{ gap: 8 }}>
-    <VideoView accessibilityLabel="HoopReels signed video" player={player} style={{ width: "100%", height: 340 }} contentFit="contain" nativeControls={false} allowsFullscreen={false} allowsPictureInPicture={false} />
-    <View style={{ flexDirection: "row", gap: 8 }}>
-      <Button secondary onPress={() => setPlaying(value => !value)}>{playing ? "Pause" : "Play"}</Button>
-      <Button secondary onPress={() => {
+  return <View style={{ gap: 10 }}>
+    <View style={{ borderRadius: 18, overflow: "hidden", backgroundColor: "#0A0A0A" }}>
+      <VideoView accessibilityLabel="HoopReels signed video" player={player} style={{ width: "100%", height: videoHeight }} contentFit="contain" nativeControls={false} allowsFullscreen={false} allowsPictureInPicture={false} />
+      {playbackStatus === "loading" || playbackStatus === "idle" ? <View pointerEvents="none" accessibilityLiveRegion="polite" style={{ position: "absolute", left: 0, right: 0, bottom: 20, alignItems: "center", gap: 6 }}><ActivityIndicator color="#F7F7F5" /><Text style={{color:"#F7F7F5", backgroundColor:"#171717", paddingHorizontal:10, paddingVertical:5, borderRadius:8}}>Loading video…</Text></View> : null}
+    </View>
+    <Text accessibilityLiveRegion="polite" style={{ color: theme.muted, fontSize: 12 }}>{!playing ? "Paused" : playbackStatus === "readyToPlay" ? "Ready to play" : "Preparing playback"}</Text>
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+      <Button secondary style={{flexGrow:1,minWidth:100}} onPress={() => setPlaying(value => !value)}>{playing ? "Pause" : "Play"}</Button>
+      <Button secondary style={{flexGrow:1,minWidth:100}} onPress={() => {
         // Expo VideoPlayer is an imperative native shared object, not React state.
         // eslint-disable-next-line react-hooks/immutability
         player.muted = !muted;
@@ -87,14 +100,16 @@ export function CuratedReels({ owner, origin, hiddenIds, excludedAuthors, onHide
   const index = Math.max(0, posts.findIndex(post => post.id === selected));
   const reel = posts[index];
   return <ScrollView testID="hoopreels-curated-viewer" style={{ flex: 1, backgroundColor: theme.surface }} contentContainerStyle={{ padding: 16, gap: 12 }}>
-    <Text style={{ color: theme.foreground, fontWeight: "700", fontSize: 20 }}>HoopReels</Text>
+    <View style={{gap:4}}><Text style={{color:theme.accent,fontSize:11,fontWeight:"800",letterSpacing:1.2}}>HOOPCHECK VIDEO</Text><Text accessibilityRole="header" style={{ color: theme.foreground, fontWeight: "800", fontSize: 26 }}>HoopReels</Text></View>
     {reel ? <>
-      <Text style={{ color: theme.muted }}>{index + 1} of {posts.length}</Text>
+      <View style={{flexDirection:"row",alignItems:"center",gap:10}}><Text accessibilityLiveRegion="polite" style={{ color: theme.muted, fontWeight:"700" }}>{index + 1} of {posts.length}</Text><View accessible={false} style={{flex:1,height:4,borderRadius:4,backgroundColor:theme.chip,overflow:"hidden"}}><View style={{width:`${((index+1)/posts.length)*100}%`,height:4,backgroundColor:theme.accent}}/></View></View>
       <SignedReelPlayer key={reel.id + ":" + reel.source.expiresAt} reel={reel} onFailure={fail} />
       {reel.caption ? <Text style={{ color: theme.foreground }}>{reel.caption}</Text> : null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-        <Button secondary disabled={index === 0} onPress={() => setSelected(posts[index - 1]?.id ?? null)}>Previous</Button>
-        <Button secondary disabled={index >= posts.length - 1} onPress={() => setSelected(posts[index + 1]?.id ?? null)}>Next</Button>
+        <Button secondary style={{flexGrow:1,minWidth:110}} disabled={index === 0} onPress={() => setSelected(posts[index - 1]?.id ?? null)}>Previous</Button>
+        <Button secondary style={{flexGrow:1,minWidth:110}} disabled={index >= posts.length - 1} onPress={() => setSelected(posts[index + 1]?.id ?? null)}>Next</Button>
+      </View>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
         <Button secondary onPress={() => onReport(reel.id)}>Report</Button>
         <Button secondary onPress={() => onHide(reel.id)}>Hide Reel</Button>
         {reel.authorId !== owner ? <><Button secondary onPress={() => onHideCreator(reel.authorId)}>Hide creator</Button><Button secondary onPress={() => onBlock(reel.authorId)}>Block account</Button></> : null}

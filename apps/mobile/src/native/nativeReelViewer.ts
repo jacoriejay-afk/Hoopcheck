@@ -14,3 +14,8 @@ export function eligibleCuratedReels(posts: readonly CuratedNativeReel[], hidden
   const excluded = new Set(excludedAuthors.map(id => id.toLowerCase()));
   return posts.filter(post => !hiddenIds.has(post.id.toLowerCase()) && !excluded.has(post.authorId.toLowerCase()) && post.source.expiresAt > now + safetyBuffer);
 }
+
+/** Playback remains foreground-only and stops before a signed grant expires. */
+export function shouldPlaySignedReel(requested: boolean, appState: string | null, expiresAt: number, now: number): boolean {
+  return requested && appState === "active" && Number.isFinite(expiresAt) && Number.isFinite(now) && expiresAt > now + safetyBuffer;
+}

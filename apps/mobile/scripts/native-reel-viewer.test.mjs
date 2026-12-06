@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { eligibleCuratedReels, reelCatalogDeadline } from "../src/native/nativeReelViewer.ts";
+import { eligibleCuratedReels, reelCatalogDeadline, shouldPlaySignedReel } from "../src/native/nativeReelViewer.ts";
 const now=1000000;
 const row=(id,authorId,expiresAt=now+600000)=>({id,authorId,source:{expiresAt}});
 test("viewer excludes hidden and blocked creators without exposing expired streams",()=>{
@@ -32,4 +32,19 @@ test("Metro can resolve shared signed source validation and mute remains user co
  assert.match(metro,/path\.resolve\(__dirname, "\.\.\/\.\.\/lib\/hoopreels"\)/);
  assert.match(viewer,/p\.muted = true/);
  assert.match(viewer,/player\.muted = !muted;\s*setMuted\(!muted\);/);
+});
+
+test("playback requires requested foreground state and a valid unexpired grant",()=>{
+ assert.equal(shouldPlaySignedReel(true,"active",now+90001,now),true);
+ for(const state of ["background","inactive",null]) assert.equal(shouldPlaySignedReel(true,state,now+600000,now),false);
+ assert.equal(shouldPlaySignedReel(false,"active",now+600000,now),false);
+ for(const expiry of [now+90000,now,NaN,Infinity]) assert.equal(shouldPlaySignedReel(true,"active",expiry,now),false);
+});
+test("viewer reports initial and subsequent player status without adding a second player",()=>{
+ const viewer=readFileSync(new URL("../components/CuratedReels.tsx",import.meta.url),"utf8");
+ assert.match(viewer,/observe\(player.status\)/);
+ assert.match(viewer,/statusChange/);
+ assert.match(viewer,/Loading video…/);
+ assert.match(viewer,/shouldPlaySignedReel\(playing, AppState.currentState, reel.source.expiresAt, Date.now\(\)\)/);
+ assert.equal((viewer.match(/useVideoPlayer\(/g)||[]).length,1);
 });
