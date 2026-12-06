@@ -108,12 +108,12 @@ test("horizontal slide navigates one tab while vertical scrolling does not captu
   } finally {await act(async()=>tree.unmount());}
 });
 
-test("scrolling input and account routes reserve navigation space while other primary tabs float", async () => {
+test("directory lists, scrolling input and account routes reserve navigation space while other primary tabs float", async () => {
   for (const path of ["/dashboard", "/feed", "/search", "/notifications", "/account", "/teams", "/coaches", "/leagues", "/womens", "/players", "/teams/example", "/players/example", "/womens/leagues/example", "/teams/example/review", "/womens/leagues"]) {
     const { tree } = await render("player", path);
     try {
       const style = tree.root.findByProps({testID:"native-tab-bar"}).props.style;
-      if (["/feed", "/notifications", "/account", "/teams/example/review", "/womens/leagues", "/players"].includes(path)) assert.notEqual(style.position, "absolute");
+      if (["/feed", "/notifications", "/account", "/teams/example/review", "/womens/leagues", "/players", "/teams", "/coaches", "/leagues", "/womens"].includes(path)) assert.notEqual(style.position, "absolute");
       else {
         assert.equal(style.position, "absolute");
         assert.equal(style.bottom, 0);
@@ -133,10 +133,11 @@ test("directory screens retain Search selection and safe bottom clearance", asyn
       assert.equal(tree.root.findAllByType("Pressable").filter(tab => tab.props.accessibilityState.selected).length, 1);
     } finally { await act(async () => tree.unmount()); }
   }
-  for (const file of ["../components/TeamDirectoryScreen.tsx", "../app/coaches.tsx", "../components/LeagueDirectoryScreen.tsx"]) {
+  for (const file of ["../components/TeamDirectoryScreen.tsx", "../app/coaches.tsx", "../components/LeagueDirectoryScreen.tsx", "../app/players.tsx"]) {
     const screen = readFileSync(new URL(file, import.meta.url), "utf8");
     assert.match(screen, /edges=\{\["left", "right", "bottom"\]\}/);
-    assert.match(screen, /paddingBottom: 100/);
+    assert.match(screen, /paddingBottom:\s*12/);
+    assert.match(screen, /ListHeaderComponent=\{<>/);
     assert.match(screen, /contentContainerStyle=\{styles\.list\}/);
   }
 });
