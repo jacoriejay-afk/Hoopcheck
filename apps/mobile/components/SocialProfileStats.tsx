@@ -14,18 +14,19 @@ export function SocialProfileStats({ userId }: { userId: string }) {
   useEffect(() => {
     let active = true;
     (async () => {
-      const [posts, followers] = await Promise.allSettled([
-        supabase.from("feed_posts").select("id", { count: "exact", head: true }).eq("author_id", userId).eq("status", "approved"),
-        supabase.rpc("get_follow_count", { p_target_type: "player", p_target_id: userId }),
-      ]);
-      if (!active) return;
       const out: { label: string; value: number }[] = [];
-      if (posts.status === "fulfilled" && !posts.value.error && typeof posts.value.count === "number") out.push({ label: "POSTS", value: posts.value.count });
-      if (followers.status === "fulfilled" && !followers.value.error && followers.value.data !== null && followers.value.data !== undefined) {
-        const value = Number(followers.value.data);
-        if (Number.isFinite(value)) out.push({ label: "FOLLOWERS", value });
-      }
-      setStats(out);
+      try {
+        const postsRes = await supabase.from("feed_posts").select("id", { count: "exact", head: true }).eq("author_id", userId).eq("status", "approved");
+        if (!postsRes.error && typeof postsRes.count === "number") out.push({ label: "POSTS", value: postsRes.count });
+      } catch { /* Posts count unavailable; omit it. */ }
+      try {
+        const followersRes = await supabase.rpc("get_follow_count", { p_target_type: "player", p_target_id: userId });
+        if (!followersRes.error && followersRes.data !== null && followersRes.data !== undefined) {
+          const value = Number(followersRes.data);
+          if (Number.isFinite(value)) out.push({ label: "FOLLOWERS", value });
+        }
+      } catch { /* Follower count unavailable or profile private; omit it. */ }
+      if (active) setStats(out);
     })().catch(() => { if (active) setStats([]); });
     return () => { active = false; };
   }, [userId]);

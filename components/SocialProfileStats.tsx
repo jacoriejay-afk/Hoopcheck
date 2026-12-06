@@ -27,21 +27,29 @@ export default function SocialProfileStats({ userId, followTarget = null, isOwn 
   useEffect(() => {
     let active = true;
     (async () => {
-      const [postsResult, followersResult, followingResult] = await Promise.allSettled([
-        supabase.from("feed_posts").select("id", { count: "exact", head: true }).eq("author_id", userId).eq("status", "approved"),
-        followTarget
-          ? supabase.rpc("get_follow_count", { p_target_type: followTarget.type, p_target_id: followTarget.id })
-          : Promise.resolve({ data: null, error: new Error("no follow target") }),
-        isOwn
-          ? supabase.from("follow_relationships").select("id", { count: "exact", head: true }).eq("follower_id", userId)
-          : Promise.resolve({ data: null, error: new Error("not own profile"), count: null }),
-      ]);
-      if (!active) return;
-      const posts = postsResult.status === "fulfilled" && !postsResult.value.error && typeof postsResult.value.count === "number" ? postsResult.value.count : null;
-      const followersRaw = followersResult.status === "fulfilled" && !followersResult.value.error ? followersResult.value.data : null;
-      const followers = followersRaw === null || followersRaw === undefined ? null : Number(followersRaw);
-      const following = followingResult.status === "fulfilled" && !followingResult.value.error && typeof followingResult.value.count === "number" ? followingResult.value.count : null;
-      setResults({ posts, followers: Number.isFinite(followers as number) ? followers : null, following });
+      let posts: number | null = null;
+      let followers: number | null = null;
+      let following: number | null = null;
+      try {
+        const postsRes = await supabase.from("feed_posts").select("id", { count: "exact", head: true }).eq("author_id", userId).eq("status", "approved");
+        if (!postsRes.error && typeof postsRes.count === "number") posts = postsRes.count;
+      } catch { /* Posts count unavailable; omit it. */ }
+      if (followTarget) {
+        try {
+          const followersRes = await supabase.rpc("get_follow_count", { p_target_type: followTarget.type, p_target_id: followTarget.id });
+          if (!followersRes.error && followersRes.data !== null && followersRes.data !== undefined) {
+            const value = Number(followersRes.data);
+            if (Number.isFinite(value)) followers = value;
+          }
+        } catch { /* Follower count unavailable or profile private; omit it. */ }
+      }
+      if (isOwn) {
+        try {
+          const followingRes = await supabase.from("follow_relationships").select("id", { count: "exact", head: true }).eq("follower_id", userId);
+          if (!followingRes.error && typeof followingRes.count === "number") following = followingRes.count;
+        } catch { /* Following count unavailable; omit it. */ }
+      }
+      if (active) setResults({ posts, followers, following });
     })().catch(() => { if (active) setResults({ posts: null, followers: null, following: null }); });
     return () => { active = false; };
   }, [userId, followTarget?.type, followTarget?.id, isOwn]);
