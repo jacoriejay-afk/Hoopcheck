@@ -19,3 +19,8 @@ export function eligibleCuratedReels(posts: readonly CuratedNativeReel[], hidden
 export function shouldPlaySignedReel(requested: boolean, appState: string | null, expiresAt: number, now: number): boolean {
   return requested && appState === "active" && Number.isFinite(expiresAt) && Number.isFinite(now) && expiresAt > now + safetyBuffer;
 }
+
+/** Only a normal expiry or refreshed token can start a fresh foreground authorization. */
+export function shouldRenewReelCatalog(reason: string, live: boolean, aborted: boolean, appState: string | null): boolean {
+  return live && !aborted && appState === "active" && (reason === "deadline" || reason === "token-refresh");
+}

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { eligibleCuratedReels, reelCatalogDeadline, shouldPlaySignedReel } from "../src/native/nativeReelViewer.ts";
+import { eligibleCuratedReels, reelCatalogDeadline, shouldPlaySignedReel, shouldRenewReelCatalog } from "../src/native/nativeReelViewer.ts";
 const now=1000000;
 const row=(id,authorId,expiresAt=now+600000)=>({id,authorId,source:{expiresAt}});
 test("viewer excludes hidden and blocked creators without exposing expired streams",()=>{
@@ -47,4 +47,18 @@ test("viewer reports initial and subsequent player status without adding a secon
  assert.match(viewer,/Loading video…/);
  assert.match(viewer,/shouldPlaySignedReel\(playing, AppState.currentState, reel.source.expiresAt, Date.now\(\)\)/);
  assert.equal((viewer.match(/useVideoPlayer\(/g)||[]).length,1);
+});
+
+test("catalog renewal is limited to a live foreground grant and normal refresh events",()=>{
+ for(const reason of ["deadline","token-refresh"]){
+  assert.equal(shouldRenewReelCatalog(reason,true,false,"active"),true);
+  assert.equal(shouldRenewReelCatalog(reason,false,false,"active"),false);
+  assert.equal(shouldRenewReelCatalog(reason,true,true,"active"),false);
+  assert.equal(shouldRenewReelCatalog(reason,true,false,"background"),false);
+ }
+ for(const reason of ["signed-out","user-updated","error","signed-in"])assert.equal(shouldRenewReelCatalog(reason,true,false,"active"),false);
+ const viewer=readFileSync(new URL("../components/CuratedReels.tsx",import.meta.url),"utf8");
+ assert.match(viewer,/expiry = setTimeout\(\(\) => renew\("deadline"\), deadline - now\)/);
+ assert.match(viewer,/event === "TOKEN_REFRESHED"/);
+ assert.match(viewer,/controller\.abort\(\); clearTimeout\(expiry\);\s*setState\(\{ kind: "loading" \}\);\s*setRevision/);
 });
