@@ -99,7 +99,12 @@ export function TeamDirectoryScreen({ women = false }: { women?: boolean }) {
 
   return (
     <SafeAreaView edges={["left", "right", "bottom"]} style={styles.safe}>
-      <OfflineBanner savedAt={savedAt} />
+        <FlatList
+          style={{flex:1}}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          ListHeaderComponent={<>
+<OfflineBanner savedAt={savedAt} />
       <View style={styles.header}>
         <Text style={styles.kicker}>DIRECTORY</Text>
         <Text style={styles.title}>Find a team</Text>
@@ -122,9 +127,7 @@ export function TeamDirectoryScreen({ women = false }: { women?: boolean }) {
         <Text style={styles.count}>{loading ? "Loading teams…" : `${items.length}${hasMore ? "+" : ""} ${items.length === 1 && !hasMore ? "result" : "results"} shown`}</Text>
       </View>
       {error ? <View style={styles.errorBox}><Text style={styles.error}>{error}</Text><Pressable onPress={refresh}><Text style={styles.retry}>Try again</Text></Pressable></View> : null}
-      {loading && items.length === 0 ? <Skeleton /> : (
-        <FlatList
-          keyboardShouldPersistTaps="handled"
+          </>}
           data={items}
           keyExtractor={item => item.id}
           contentContainerStyle={styles.list}
@@ -143,12 +146,11 @@ export function TeamDirectoryScreen({ women = false }: { women?: boolean }) {
             </Pressable>
             </Reveal>
           )}
-          ListEmptyComponent={<View style={styles.empty}><Text style={styles.emptyTitle}>No teams found</Text><Text style={styles.emptyText}>Try a shorter name or another country.</Text></View>}
-          ListFooterComponent={hasMore ? <Button onPress={() => void nextPage()} style={styles.more}>{loading ? <ActivityIndicator color={theme.onButton} /> : <Text style={styles.moreText}>Load more teams</Text>}</Button> : <Text style={styles.footer}>Team data can change. Confirm contract details directly before signing.</Text>}
+          ListEmptyComponent={loading ? <Skeleton /> : (<View style={styles.empty}><Text style={styles.emptyTitle}>No teams found</Text><Text style={styles.emptyText}>Try a shorter name or another country.</Text></View>)}
+          ListFooterComponent={(loading && items.length === 0) ? null : hasMore ? <Button onPress={() => void nextPage()} style={styles.more}>{loading ? <ActivityIndicator color={theme.onButton} /> : <Text style={styles.moreText}>Load more teams</Text>}</Button> : <Text style={styles.footer}>Team data can change. Confirm contract details directly before signing.</Text>}
           onEndReachedThreshold={0.5}
           onEndReached={() => { if (hasMore && !loading) void nextPage(); }}
         />
-      )}
       {filterOpen ? <TeamDirectoryFilters key={String(women)} women={women} value={facet} onClose={()=>setFilterOpen(false)} onApply={updateFacet} /> : null}
       <Sheet open={Boolean(preview)} onClose={() => setPreview(null)} title={preview?.name ?? "Team preview"}>
         <Text style={{ color: theme.muted }}>{[preview?.city, preview?.country, preview?.league_name].filter(Boolean).join(" · ") || "Location and league not listed"}</Text>
@@ -161,22 +163,22 @@ export function TeamDirectoryScreen({ women = false }: { women?: boolean }) {
 
 const createStyles = (theme: EntryTheme) => StyleSheet.create({
   safe: { flex: 1, backgroundColor: theme.background },
-  header: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 12, backgroundColor: theme.background },
+  header: { paddingHorizontal: 4, paddingTop: 6, paddingBottom: 8, backgroundColor: theme.background },
   kicker: { color: theme.accent, fontSize: 11, fontWeight: "900", letterSpacing: 1.5 },
-  title: { color: theme.foreground, fontSize: 29, lineHeight: 35, fontWeight: "700", fontFamily: theme.type.ui.fontFamily, letterSpacing: -.7, marginTop: 5 },
-  subtitle: { color: theme.muted, fontSize: 14, lineHeight: 20, marginTop: 7 },
+  title: { color: theme.foreground, fontSize: 24, lineHeight: 29, fontWeight: "700", fontFamily: theme.type.ui.fontFamily, letterSpacing: -.7, marginTop: 5 },
+  subtitle: { color: theme.muted, fontSize: 14, lineHeight: 18, marginTop: 4 },
   womensLink: { minHeight: 44, alignSelf: "flex-start", justifyContent: "center" },
   womensLinkText: { color: theme.accent, fontWeight: "700", textDecorationLine: "underline" },
-  searchRow: { flexDirection: "row", gap: 8, marginTop: 18 },
+  searchRow: { flexDirection: "row", gap: 8, marginTop: 8 },
   input: { flex: 1, minWidth: 0, height: 48, backgroundColor: theme.input, borderRadius: theme.radius.control, paddingHorizontal: 12, color: theme.foreground, fontSize: 14 },
   searchButton: { backgroundColor: theme.button, borderRadius: 13, alignItems: "center", justifyContent: "center", paddingHorizontal: 15 },
   searchButtonText: { color: theme.onButton, fontWeight: "900" },
-  count: { color: theme.muted, fontSize: 12, marginTop: 12 },
-  list: { padding: 12, paddingBottom: 100, gap: 3 },
-  card: { flexDirection: "row", alignItems: "center", backgroundColor: "transparent", borderRadius: 0, paddingVertical: 13, paddingHorizontal: 5, borderBottomWidth: 1, borderColor: theme.border, gap: 12 },
+  count: { color: theme.muted, fontSize: 12, marginTop: 6 },
+  list: { padding: 12, paddingBottom: 12, gap: 4 },
+  card: { flexDirection: "row", alignItems: "center", backgroundColor: theme.surface, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 8, borderWidth: StyleSheet.hairlineWidth, borderColor: theme.border, gap: 12 },
   logo: { width: 44, height: 44, borderRadius: 12, backgroundColor: theme.surface, alignItems: "center", justifyContent: "center" },
   logoText: { color: theme.foreground, fontSize: 19, fontWeight: "900" },
-  cardBody: { flex: 1 },
+  cardBody: { flex: 1, minWidth: 0 },
   teamName: { color: theme.foreground, fontSize: 17, fontWeight: "800" },
   meta: { color: theme.muted, fontSize: 12, marginTop: 4 },
   league: { color: theme.muted, fontSize: 12, fontWeight: "700", marginTop: 5 },

@@ -1,3 +1,4 @@
+import { NativeWatchButton } from "../../components/NativeWatchButton";
 import { useEffect, useRef, useState } from "react";
 import { RefreshControl, ScrollView, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -81,6 +82,7 @@ function CoachDetails({id}:{id:string}){
    <Text style={{color:t.accent,fontWeight:"800"}}>COACH PROFILE</Text>
    <Text accessibilityRole="header" style={{color:t.foreground,fontFamily:"HoopCheckDisplay",fontSize:30}}>{coach.name}</Text>
    <Text style={{color:t.muted}}>{[coach.city,coach.country].filter(Boolean).join(", ")||"Location not listed"}</Text>
+   <NativeWatchButton targetType="coach" targetId={coach.id}/>
    <GlassCard style={{gap:9}}><Text style={{color:t.foreground,fontWeight:"800",fontSize:18}}>Current team</Text>
    {team?<><Text style={{color:t.foreground}}>{team.name}</Text>{team.league_name?<Text style={{color:t.muted}}>{team.league_name}</Text>:null}
    {team.basketball_type==="mens"?<Button secondary onPress={()=>router.push({pathname:"/teams/[id]",params:{id:team.id}})}>View team</Button>:null}</>:<Text style={{color:t.muted}}>{teamError?"Team details unavailable. Refresh to try again.":coach.current_team_id?"Current team details not listed.":"Current team not listed."}</Text>}

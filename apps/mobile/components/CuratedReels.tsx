@@ -5,7 +5,7 @@ import { Button } from "../src/primitives";
 import { useEntryTheme } from "../src/theme";
 import { supabase } from "../src/lib/supabase";
 import { nativeCuratedReelsEnabled, readNativeReelCatalog, type CuratedNativeReel } from "../src/native/nativeReelCatalog";
-import { eligibleCuratedReels, reelCatalogDeadline, shouldPlaySignedReel } from "../src/native/nativeReelViewer";
+import { eligibleCuratedReels, reelCatalogDeadline, shouldPlaySignedReel, shouldRenewReelCatalog } from "../src/native/nativeReelViewer";
 
 type Props = { owner: string; origin: string; hiddenIds: readonly string[]; excludedAuthors: readonly string[];
   onHide: (id: string) => void; onHideCreator: (id: string) => void; onBlock: (id: string) => void; onReport: (id: string) => void; onBack: () => void };
@@ -79,8 +79,21 @@ export function CuratedReels({ owner, origin, hiddenIds, excludedAuthors, onHide
       controller.abort(); clearTimeout(expiry);
       if (live) { setSelected(null); setState({ kind: "error" }); }
     };
+    // Discard signed sources before reauthorization. Keep only the selected ID,
+    // never the expired playback URL; a fresh catalog must independently allow it.
+    const renew = (reason: "deadline" | "token-refresh") => {
+      if (!shouldRenewReelCatalog(reason, live, controller.signal.aborted, AppState.currentState)) return;
+      controller.abort(); clearTimeout(expiry);
+      setState({ kind: "loading" });
+      setRevision(value => value + 1);
+    };
     // Auth callbacks remain synchronous; signed URLs never enter persistent state.
-    const auth = supabase.auth.onAuthStateChange(event => { if (event !== "INITIAL_SESSION") invalidate(); });
+    const auth = supabase.auth.onAuthStateChange(event => {
+      if (event === "INITIAL_SESSION") return;
+      if (event === "TOKEN_REFRESHED" && shouldRenewReelCatalog("token-refresh", live, controller.signal.aborted, AppState.currentState)) {
+        renew("token-refresh");
+      } else invalidate();
+    });
     const app = AppState.addEventListener("change", value => { if (value !== "active") invalidate(); });
     const active = () => live && !controller.signal.aborted && AppState.currentState === "active";
     setState({ kind: "loading" });
@@ -90,7 +103,7 @@ export function CuratedReels({ owner, origin, hiddenIds, excludedAuthors, onHide
       const now = Date.now(), deadline = reelCatalogDeadline(catalog.posts, now);
       if (deadline <= now) { invalidate(); return; }
       setState({ kind: "ready", posts: catalog.posts, deadline });
-      expiry = setTimeout(invalidate, deadline - now);
+      expiry = setTimeout(() => renew("deadline"), deadline - now);
     }).catch(() => { if (active()) invalidate(); });
     return () => { live = false; controller.abort(); clearTimeout(expiry); auth.data.subscription.unsubscribe(); app.remove(); };
   }, [owner, origin, revision]);

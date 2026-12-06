@@ -69,3 +69,25 @@ test("verified scope confirms the account before trusting a token", () => {
 });
 
 test("private list and removal require fresh session and no cache",()=>{assert.match(page,/VerifiedAccountBoundary/);assert.match(page,/await assertCurrentScope\(scope\)/);assert.match(page,/result\?\.deleted!==true/);assert.match(route,/Cache-Control":"private, no-store"/);assert.match(scope,/assertCurrentScope/);});
+
+test("native follow route validates target, owner and preserves preferences",()=>{
+ const post=route.slice(route.indexOf("export async function POST"),route.indexOf("export async function PATCH"));
+ assert.match(post,/userClient\(request\)/);assert.match(post,/isWatchlistTargetType\(targetType\)/);assert.match(post,/eq\("active",true\)/);
+ assert.match(post,/update\(\{follow:true\}\)/);assert.match(post,/eq\("user_id", auth.userId\)/);assert.match(post,/user_id:auth.userId/);
+ assert.match(post,/!entry\.follow/);
+});
+
+test("women's team watchlist links resolve to the verified canonical side",()=>{
+ assert.equal(list.watchlistTargetPath("team","t-1","womens"),"/womens/t-1");
+ assert.match(route,/from\("womens_teams"\).*eq\("active",true\)/);
+ assert.match(route,/targetSide:side/);
+ assert.match(page,/watchlistTargetPath\(entry.targetType, entry.targetId,entry.targetSide\)/);
+});
+
+test("watchlist preserves actual mute state without inventing unsupported fields",()=>{
+ const base={id:"w-1",target_type:"team",target_id:"t-1"};
+ assert.equal(list.parseWatchlistListRow({...base,muted:true})?.muted,true);
+ assert.equal(list.parseWatchlistListRow({...base,muted:false})?.muted,false);
+ assert.equal(list.parseWatchlistListRow(base)?.muted,undefined);
+ assert.match(route,/key === "muted"/);
+});

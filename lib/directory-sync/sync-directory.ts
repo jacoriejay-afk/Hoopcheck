@@ -48,11 +48,19 @@ export async function syncNormalizedDirectory(
   let existing:any=null;
   if(clean(r.externalId)){const q=await supabase.from("teams").select("id,league_id,league_name").eq("source_id",sourceId).eq("external_id",clean(r.externalId)).eq("basketball_type","mens").limit(2).maybeSingle();if(q.error)throw q.error;existing=q.data;}
   if(!existing){
-    let q= supabase.from("teams").select("id,name,city,basketball_type,league_id,league_name").ilike("name",literalName(name)).eq("country",clean(r.country)).eq("basketball_type","mens").limit(2);
-    q=clean(r.city)?q.eq("city",clean(r.city)):q.is("city",null);
+    const q= supabase.from("teams").select("id,name,city,basketball_type,league_id,league_name").ilike("name",literalName(name)).eq("country",clean(r.country)).eq("basketball_type","mens").limit(2);
+    // Check all same-name/country candidates, including unknown-city rows.
+    // A city change or missing city is not evidence that this is a new club.
     const match=await q.maybeSingle();
     if(match.error)throw match.error;
-    existing=match.data;
+    if(match.data){
+      const candidate=match.data;
+      const incomingCity=clean(r.city)?.normalize("NFC").toLowerCase();
+      const storedCity=clean(candidate.city)?.normalize("NFC").toLowerCase();
+      if(!incomingCity||!storedCity||incomingCity!==storedCity)throw Error("Directory identity requires manual review: missing or conflicting city");
+      if(clean(r.externalId))throw Error("Directory identity requires manual review: unmatched provider identity");
+      existing=candidate;
+    }
   }
   // An existing primary can coexist with an international membership. Never
   // replace it from this generic provider import; explicit owner review is needed.

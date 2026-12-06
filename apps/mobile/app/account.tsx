@@ -233,6 +233,7 @@ export default function AccountScreen() {
         </AccountGroup>
         <GroupLabel>Saved & followed</GroupLabel>
         <AccountGroup>
+          <AccountRow icon="bookmark-outline" title="Watchlist" detail="Manage followed teams, coaches and leagues" onPress={()=>router.push("/account/watchlist" as "/account/travel-mode")}/>
           <AccountRow icon="basketball-outline" title="Followed teams" detail="Clubs in your existing follow list" onPress={()=>router.push({pathname:"/connections",params:{collection:"teams"}})}/>
           {canBrowsePlayers(account.user.accountType) ? <AccountRow icon="person-outline" title="Followed players" detail="Visible player profiles you follow" onPress={()=>router.push({pathname:"/connections",params:{collection:"players"}})}/> : null}
           {account.features.canReadHoopFeed ? <AccountRow icon="bookmark-outline" title="Saved posts" detail="Your accessible HoopFeed bookmarks" onPress={()=>router.push({pathname:"/feed",params:{collection:"saved"}})} last/> : null}

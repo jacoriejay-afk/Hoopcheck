@@ -1,3 +1,4 @@
+import { NativeWatchButton } from "../../components/NativeWatchButton";
 import { TeamTrustIndex } from "../../components/TeamTrustIndex";
 import { EntitySchedule } from "../../components/EntitySchedule";
 import { TeamRoster } from "../../components/TeamRoster";
@@ -113,6 +114,7 @@ export default function TeamDetailScreen() {
         ) : (
           <>
             <EntityHero logoUrl={team.logo_url} logoBg={team.logo_bg} name={team.name} country={team.country} kind="teams" label="TEAM PROFILE" path={`/teams/${team.id}`} location={[team.city, team.country].filter(Boolean).join(", ") || "Location not listed"} />
+          <NativeWatchButton targetType="team" targetId={team.id} />
           <EntitySchedule scope={{ kind: "team", id: team.id }} side="mens" refresh={refreshId} />
             <GlassCard style={styles.card}>
               <Text style={styles.label}>LEAGUE</Text><Text style={styles.value}>{team.league_name || "Not listed"}</Text>

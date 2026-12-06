@@ -54,7 +54,7 @@ export default function CoachesScreen() {
     const rows = (data ?? []) as Coach[];
     setHasMore(rows.length > PAGE_SIZE);
     const page = rows.slice(0, PAGE_SIZE);
-    setItems(append ? current => [...current, ...page] : page);
+    setItems(current => [...new Map([...(append ? current : []), ...page].map(row => [row.id, row])).values()]);
     setOffset(start);
     setLoading(false);
     setRefreshing(false);
@@ -78,7 +78,12 @@ export default function CoachesScreen() {
 
   return (
     <SafeAreaView edges={["left", "right", "bottom"]} style={styles.safe}>
-      <OfflineBanner savedAt={savedAt} />
+        <FlatList
+          style={{flex:1}}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          ListHeaderComponent={<>
+<OfflineBanner savedAt={savedAt} />
       <View style={styles.header}>
         <Text style={styles.kicker}>COACH DIRECTORY</Text>
         <Text style={styles.title}>Find a coach</Text>
@@ -90,9 +95,7 @@ export default function CoachesScreen() {
         <Text style={styles.count}>{loading ? "Loading coaches…" : `${items.length}${hasMore ? "+" : ""} ${items.length === 1 && !hasMore ? "result" : "results"} shown`}</Text>
       </View>
       {error ? <View style={styles.errorBox}><Text style={styles.error}>{error}</Text><Pressable onPress={() => void load(appliedTerm)}><Text style={styles.retry}>Try again</Text></Pressable></View> : null}
-      {loading && items.length === 0 ? <Skeleton /> : (
-        <FlatList
-          keyboardShouldPersistTaps="handled"
+          </>}
           data={items}
           keyExtractor={item => item.id}
           contentContainerStyle={styles.list}
@@ -109,33 +112,32 @@ export default function CoachesScreen() {
             </GlassCard></Pressable>
             </Reveal>
           )}
-          ListEmptyComponent={<View style={styles.empty}><Text style={styles.emptyTitle}>{error?"Coach directory unavailable":appliedTerm?"No matching coaches":"No coach records available yet"}</Text><Text style={styles.emptyText}>{error?"Retry when you are connected.":appliedTerm?"Try another name or location.":"No sample or invented coaches are shown."}</Text></View>}
-          ListFooterComponent={hasMore ? <Button onPress={() => void nextPage()} style={styles.more}>{loading ? <ActivityIndicator color={theme.onButton} /> : <Text style={styles.moreText}>Load more coaches</Text>}</Button> : <Text style={styles.footer}>Directory listings are not endorsements. Confirm current employment, references, and contract terms before making a decision.</Text>}
+          ListEmptyComponent={loading ? <Skeleton /> : (<View style={styles.empty}><Text style={styles.emptyTitle}>{error?"Coach directory unavailable":appliedTerm?"No matching coaches":"No coach records available yet"}</Text><Text style={styles.emptyText}>{error?"Retry when you are connected.":appliedTerm?"Try another name or location.":"No sample or invented coaches are shown."}</Text></View>)}
+          ListFooterComponent={(loading && items.length === 0) ? null : hasMore ? <Button onPress={() => void nextPage()} style={styles.more}>{loading ? <ActivityIndicator color={theme.onButton} /> : <Text style={styles.moreText}>Load more coaches</Text>}</Button> : <Text style={styles.footer}>Directory listings are not endorsements. Confirm current employment, references, and contract terms before making a decision.</Text>}
           onEndReachedThreshold={0.5}
           onEndReached={() => { if (hasMore && !loading) void nextPage(); }}
         />
-      )}
     </SafeAreaView>
   );
 }
 
 const createStyles = (theme: EntryTheme) => StyleSheet.create({
   safe: { flex: 1, backgroundColor: theme.background },
-  header: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 12, backgroundColor: theme.background },
+  header: { paddingHorizontal: 4, paddingTop: 6, paddingBottom: 8, backgroundColor: theme.background },
   back: { color: theme.accent, fontSize: 15, fontWeight: "700", marginBottom: 18 },
   kicker: { color: theme.accent, fontSize: 11, fontWeight: "900", letterSpacing: 1.5 },
-  title: { color: theme.foreground, fontSize: 28, fontWeight: "400", fontFamily: "HoopCheckDisplay", marginTop: 5 },
-  subtitle: { color: theme.muted, fontSize: 14, lineHeight: 20, marginTop: 7 },
-  searchRow: { flexDirection: "row", gap: 8, marginTop: 18 },
+  title: { color: theme.foreground, fontSize: 24, fontWeight: "400", fontFamily: "HoopCheckDisplay", marginTop: 5 },
+  subtitle: { color: theme.muted, fontSize: 14, lineHeight: 18, marginTop: 4 },
+  searchRow: { flexDirection: "row", gap: 8, marginTop: 8 },
   input: { flex: 1, minWidth: 0, height: 48, backgroundColor: theme.input, borderRadius: theme.radius.control, paddingHorizontal: 12, color: theme.foreground, fontSize: 14 },
   searchButton: { backgroundColor: theme.surface, borderRadius: 10, alignItems: "center", justifyContent: "center", paddingHorizontal: 15 },
   searchButtonText: { color: theme.foreground, fontWeight: "900" },
-  count: { color: theme.muted, fontSize: 12, marginTop: 12 },
-  list: { padding: 10, paddingBottom: 100, gap: 2 },
-  card: { flexDirection: "row", alignItems: "center", backgroundColor: "transparent", borderRadius: 0, padding: 9, borderBottomWidth: 1, borderColor: theme.border, gap: 10 },
+  count: { color: theme.muted, fontSize: 12, marginTop: 6 },
+  list: { padding: 10, paddingBottom: 12, gap: 4 },
+  card: { flexDirection: "row", alignItems: "center", backgroundColor: theme.surface, borderRadius: 12, padding: 10, borderWidth: StyleSheet.hairlineWidth, borderColor: theme.border, gap: 10 },
   avatar: { width: 44, height: 44, borderRadius: 12, backgroundColor: theme.chip, alignItems: "center", justifyContent: "center" },
   avatarText: { color: theme.onChip, fontSize: 19, fontWeight: "900" },
-  cardBody: { flex: 1 },
+  cardBody: { flex: 1, minWidth: 0 },
   coachName: { color: theme.foreground, fontSize: 16, fontWeight: "900" },
   meta: { color: theme.muted, fontSize: 13, marginTop: 4 },
   website: { color: theme.accent, fontSize: 12, marginTop: 5 },

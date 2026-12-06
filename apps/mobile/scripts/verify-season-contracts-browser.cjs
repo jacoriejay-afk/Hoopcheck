@@ -12,6 +12,7 @@ async function verify(browser,theme){
   const json=(data,status=200)=>route.fulfill({status,contentType:'application/json',headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*'},body:JSON.stringify(data)});
   if(req.method()==='OPTIONS')return json({});calls.push(u.pathname);
   if(u.hostname==='api.test'&&u.pathname==='/api/mobile/bootstrap')return json({user:{id:uid,displayName:'Season member',accountType:'player'},entitlements:{tier:'free',hasPaidMembership:false,canReadHoopFeed:false,canWriteHoopFeed:false,canUseLiveGameHub:false,canUseLiveGameChat:false,canSwitchBasketballSide:false,canUseFanGroups:false}});
+  if(u.hostname==='api.test'&&u.pathname==='/api/watchlist'){assert.equal(req.method(),'GET');assert.equal(req.headers().authorization,'Bearer '+token);assert.ok((u.searchParams.get('targetType')==='league'&&u.searchParams.get('targetId')===league)||(u.searchParams.get('targetType')==='team'&&u.searchParams.get('targetId')===current));return json({entries:[]});}
   if(u.hostname==='api.test'&&u.pathname==='/api/trust-score'){
    assert.equal(req.method(),'GET');assert.equal(req.headers().authorization,'Bearer '+token);
    assert.equal(u.searchParams.get('entityType'),'team');assert.equal(u.searchParams.get('entityIds'),current);assert.equal(u.searchParams.has('entityId'),false);

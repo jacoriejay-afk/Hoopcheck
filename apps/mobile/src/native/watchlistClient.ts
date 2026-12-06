@@ -1,0 +1,64 @@
+import {awaitAbortable} from "./awaitAbortable.ts";
+const uuid=(v:unknown):v is string=>typeof v==="string"&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v);
+const record=(v:unknown):v is Record<string,unknown>=>Boolean(v&&typeof v==="object"&&!Array.isArray(v));
+export const alertKeys=["alert_reviews","alert_ratings","alert_updates","alert_trust_score","alert_roster_spots","alert_pay_warning"] as const;
+export type AlertKey=typeof alertKeys[number];
+export type WatchEntry={id:string;targetType:"team"|"coach"|"league";targetId:string;targetName:string|null;targetSide?:"mens"|"womens"|null;notify:boolean;follow:boolean;muted?:boolean;createdAt:string;alerts:Record<AlertKey,boolean>};
+function parseEntry(v:unknown):WatchEntry {
+ if(!record(v)||!uuid(v.id)||!uuid(v.targetId)||!["team","coach","league"].includes(String(v.targetType))||typeof v.notify!=="boolean"||typeof v.follow!=="boolean"||typeof v.createdAt!=="string"||!record(v.alerts))throw Error("Invalid watchlist entry");
+ if(v.targetSide!==undefined&&v.targetSide!==null&&v.targetSide!=="mens"&&v.targetSide!=="womens")throw Error("Invalid target side");
+ if(v.muted!==undefined&&typeof v.muted!=="boolean")throw Error("Invalid mute preference");
+ const alerts=v.alerts;
+ if(!alertKeys.every(k=>typeof alerts[k]==="boolean"))throw Error("Invalid watchlist preferences");
+ return {id:v.id,targetId:v.targetId,targetType:v.targetType as WatchEntry["targetType"],targetName:typeof v.targetName==="string"?v.targetName:null,...(v.targetSide===undefined?{}:{targetSide:v.targetSide as WatchEntry["targetSide"]}),notify:v.notify,follow:v.follow,...(typeof v.muted==="boolean"?{muted:v.muted}:{}),createdAt:v.createdAt,alerts:Object.fromEntries(alertKeys.map(k=>[k,alerts[k]])) as WatchEntry["alerts"]};
+}
+export function parseWatchlist(v:unknown):WatchEntry[]{
+ if(!record(v)||!Array.isArray(v.entries)||v.entries.length>1000)throw Error("Invalid watchlist response");
+ const entries=v.entries.map(parseEntry);
+ if(new Set(entries.map(e=>e.id)).size!==entries.length)throw Error("Duplicate watchlist entry");
+ return entries;
+}
+export type WatchTargetType=WatchEntry["targetType"];
+export type WatchAction={kind:"read"}|{kind:"read-target";targetType:WatchTargetType;targetId:string}|{kind:"follow-target";targetType:WatchTargetType;targetId:string}|{kind:"remove";id:string}|{kind:"update";id:string;key:AlertKey|"notify"|"follow"|"muted";value:boolean};
+export async function requestWatchlist(origin:string,token:string,action:WatchAction,signal:AbortSignal,fetcher:typeof fetch=fetch):Promise<WatchEntry[]> {
+ const url=new URL(origin);
+ if(url.protocol!=="https:"||url.username||url.password||url.pathname!=="/"||url.search||url.hash||!token||token.length>8192||/\s/.test(token)||signal.aborted)throw Error("Invalid watchlist request");
+ url.pathname="/api/watchlist";
+ const options:RequestInit={headers:{Authorization:"Bearer "+token},cache:"no-store",redirect:"error",signal};
+ if(action.kind==="read-target"||action.kind==="follow-target"){
+  if(!uuid(action.targetId)||!["team","coach","league"].includes(action.targetType))throw Error("Invalid target");
+  if(action.kind==="read-target"){url.searchParams.set("targetType",action.targetType);url.searchParams.set("targetId",action.targetId);}
+  else{options.method="POST";options.headers={...options.headers,"Content-Type":"application/json"};options.body=JSON.stringify({targetType:action.targetType,targetId:action.targetId});}
+ }else if(action.kind!=="read"){
+  if(!uuid(action.id))throw Error("Invalid watchlist entry");
+  if(action.kind==="remove"){options.method="DELETE";url.searchParams.set("id",action.id);}
+  else{
+   if(![...alertKeys,"notify","follow","muted"].includes(action.key)||typeof action.value!=="boolean")throw Error("Invalid preference");
+   options.method="PATCH";options.headers={...options.headers,"Content-Type":"application/json"};options.body=JSON.stringify({id:action.id,patch:{[action.key]:action.value}});
+  }
+ }
+ const response=await awaitAbortable(()=>fetcher(url.toString(),options),signal,"Watchlist request cancelled");
+ if(!response.ok||response.redirected||(response.url&&response.url!==url.toString()))throw Error("Watchlist request unavailable");
+ const body:unknown=await awaitAbortable(()=>response.json(),signal,"Watchlist request cancelled");
+ if(action.kind==="read")return parseWatchlist(body);
+ if(action.kind==="read-target"){
+  const rows=parseWatchlist(body);
+  if(rows.length>1||rows.some(e=>e.targetType!==action.targetType||e.targetId!==action.targetId))throw Error("Target lookup not confirmed");
+  return rows;
+ }
+ if(action.kind==="follow-target"){
+  if(!record(body))throw Error("Follow not confirmed");
+  const entry=parseEntry(body.entry);
+  if(entry.targetType!==action.targetType||entry.targetId!==action.targetId||!entry.follow)throw Error("Follow not confirmed");
+  return [entry];
+ }
+ if(action.kind==="remove"){
+  if(!record(body)||body.deleted!==true)throw Error("Removal not confirmed");
+  return [];
+ }
+ if(!record(body))throw Error("Preference not confirmed");
+ const entry=parseEntry(body.entry);
+ const value=action.key==="notify"?entry.notify:action.key==="follow"?entry.follow:action.key==="muted"?entry.muted:entry.alerts[action.key];
+ if(entry.id!==action.id||value!==action.value)throw Error("Preference not confirmed");
+ return [entry];
+}

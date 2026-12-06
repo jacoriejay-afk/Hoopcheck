@@ -27,6 +27,7 @@ const matches=[
     requests.push({path:url.pathname,method,params:url.searchParams});
     if(url.hostname==="api.test"){
       if(url.pathname==="/api/mobile/bootstrap")return json({user:{id:uid,displayName:"Schedule Member",accountType:"fan"},entitlements:{tier:"premium",hasPaidMembership:true,canReadHoopFeed:true,canWriteHoopFeed:true,canUseLiveGameHub:true,canUseLiveGameChat:true,canSwitchBasketballSide:true,canUseFanGroups:true}});
+      if(url.pathname==="/api/watchlist"){assert.equal(method,"GET");assert.equal(request.headers().authorization,"Bearer "+token);assert.ok((url.searchParams.get("targetType")==="team"&&[men[0].id,women[0].id].includes(url.searchParams.get("targetId")))||(url.searchParams.get("targetType")==="league"&&url.searchParams.get("targetId")===ml));return json({entries:[]});}
       if(url.pathname.includes("review"))return json({canReadFull:false,canWrite:false,reviews:[]});
       return json({},404);
     }

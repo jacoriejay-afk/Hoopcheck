@@ -14,10 +14,10 @@ export function watchlistTargetTable(targetType: WatchlistTargetType): "teams" |
   return "teams";
 }
 
-export function watchlistTargetPath(targetType: WatchlistTargetType, targetId: string): string {
+export function watchlistTargetPath(targetType: WatchlistTargetType, targetId: string, targetSide?: "mens" | "womens" | null): string {
   if (targetType === "coach") return "/coaches/" + targetId;
   if (targetType === "league") return "/leagues/" + targetId;
-  return "/teams/" + targetId;
+  return (targetSide === "womens" ? "/womens/" : "/teams/") + targetId;
 }
 
 export type WatchlistAlertKey =
@@ -47,6 +47,7 @@ export type WatchlistListRow = {
   targetId: string;
   notify: boolean;
   follow: boolean;
+  muted?: boolean;
   createdAt: string;
   alerts: Record<WatchlistAlertKey, boolean>;
 };
@@ -70,6 +71,7 @@ export function parseWatchlistListRow(row: unknown): WatchlistListRow | null {
     targetId: value.target_id,
     notify: value.notify !== false,
     follow: value.follow === true,
+    ...(typeof value.muted === "boolean" ? {muted:value.muted} : {}),
     createdAt: typeof value.created_at === "string" ? value.created_at : "",
     alerts,
   };

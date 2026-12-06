@@ -16,6 +16,7 @@ type WatchlistEntry = {
   targetType: "team" | "coach" | "league";
   targetId: string;
   targetName: string | null;
+  targetSide?: "mens" | "womens" | null;
   notify: boolean;
   follow: boolean;
   createdAt: string;
@@ -70,7 +71,7 @@ function PrivatePage() {
         const e=entry as Record<string,unknown>;
         return ![e.id,e.targetId].every(v=>typeof v==="string"&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v)) ||
           !["team","coach","league"].includes(String(e.targetType)) || typeof e.follow!=="boolean" || typeof e.notify!=="boolean" ||
-          !(e.targetName===null||typeof e.targetName==="string") || typeof e.createdAt!=="string";
+          !(e.targetName===null||typeof e.targetName==="string") || !(e.targetSide===undefined||e.targetSide===null||e.targetSide==="mens"||e.targetSide==="womens") || typeof e.createdAt!=="string";
       }) || new Set(body.entries.map((e:WatchlistEntry)=>e.id)).size !== body.entries.length) throw new Error("Invalid watchlist");
       const list = body.entries as WatchlistEntry[];
       setEntries(list);
@@ -148,7 +149,7 @@ function PrivatePage() {
           {entries.map((entry) => (
             <li key={entry.id}>
               <div>
-                <a href={watchlistTargetPath(entry.targetType, entry.targetId)}>{entry.targetName ?? entry.targetId}</a>
+                {entry.targetName&&(entry.targetType!=="team"||entry.targetSide)?<a href={watchlistTargetPath(entry.targetType, entry.targetId,entry.targetSide)}>{entry.targetName}</a>:<span>{entry.targetName ?? entry.targetId}</span>}
                 <span> {entry.targetType}</span>
               </div>
               <WatchButton targetType={entry.targetType} targetId={entry.targetId} targetName={entry.targetName ?? entry.targetId} />
