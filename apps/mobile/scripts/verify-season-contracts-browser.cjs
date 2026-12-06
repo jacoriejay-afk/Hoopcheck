@@ -45,6 +45,9 @@ async function verify(browser,theme){
    }
    if(table==='player_team_affiliations'){assert.equal(u.searchParams.get('user_id'),'eq.'+uid);assert.equal(u.searchParams.get('verified'),'eq.true');return json([{id:id(9),user_id:uid,team_id:current,relationship:'current',verified:true,start_date:'2026-01-01',end_date:null}]);}
    if(table==='get_public_player_profile')return json([{id:uid,display_name:'Owner Player',player_position:'PG',player_verified:true,years_pro:3,current_team:'Current Club',bio:'Profile reported'}]);
+  if(table==='get_follow_count'){assert.equal(req.method(),'POST');assert.deepEqual(req.postDataJSON(),{p_target_type:'player',p_target_id:uid});assert.equal(req.headers().authorization,'Bearer '+token);return json(3);}
+  if(table==='feed_posts'){assert.equal(req.method(),'HEAD');assert.equal(u.searchParams.get('select'),'id');assert.equal(u.searchParams.get('author_id'),'eq.'+uid);assert.equal(u.searchParams.get('status'),'eq.approved');assert.ok((req.headers().prefer??'').includes('count=exact'));assert.ok(/^\(expires_at\.is\.null,expires_at\.gt\./.test(u.searchParams.get('or')??''));return route.fulfill({status:200,headers:{'access-control-allow-origin':'*','access-control-expose-headers':'content-range','content-range':'0-4/5'}});}
+  if(table==='follow_relationships'){assert.equal(req.method(),'HEAD');assert.equal(u.searchParams.get('select'),'id');assert.equal(u.searchParams.get('follower_id'),'eq.'+uid);assert.ok((req.headers().prefer??'').includes('count=exact'));return route.fulfill({status:200,headers:{'access-control-allow-origin':'*','access-control-expose-headers':'content-range','content-range':'0-1/2'}});}
   }
   throw Error('Unexpected default-build query '+u.origin+u.pathname);
  });

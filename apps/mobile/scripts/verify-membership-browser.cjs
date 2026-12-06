@@ -27,6 +27,13 @@ async function verify(browser,theme,role){
     assert.deepEqual(route.request().postDataJSON(),{p_expected_owner:uid});
     assert.equal(route.request().headers().authorization,`Bearer ${token}`);
     return json({owner_id:uid,count:3});
+  if(url.hostname==='fixture.supabase.co'&&url.pathname==='/rest/v1/rpc/get_follow_count'){
+    assert.equal(role,'player','Only player accounts query follower counts');
+    assert.equal(route.request().method(),'POST');
+    assert.deepEqual(route.request().postDataJSON(),{p_target_type:'player',p_target_id:uid});
+    assert.equal(route.request().headers().authorization,'Bearer '+token);
+    return json(3);
+  }
   }
   if(url.hostname==='fixture.supabase.co'&&url.pathname==='/rest/v1/feed_posts'){
     assert.equal(route.request().method(),'HEAD','Account activity requests counts only');
@@ -86,6 +93,7 @@ async function verify(browser,theme,role){
   assert.equal(calls.includes('/api/mobile/workspaces'),false,'Direct navigation must not fetch a workspace without a verified grant');
   assert.equal(calls.includes('/rest/v1/reviews'),false,'Direct author-column review reads must stay removed');
   if(role==='fan')assert.equal(calls.includes('/rest/v1/rpc/get_own_review_count'),false,'Fans must not request owner review counts');
+  if(role==='fan')assert.equal(calls.includes('/rest/v1/rpc/get_follow_count'),false,'Fans must not request follower counts');
   assert.deepEqual(errors,[]);
  }finally{await context.close();}
 }
