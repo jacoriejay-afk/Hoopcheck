@@ -216,7 +216,7 @@ export default function HoopGroupsPage() {
   const replyId=scopedGroupValue(replySnapshot,scope,"");
   const replyParent=posts.find(p=>p.id===replyId&&p.moderation_status==="approved");
   function setDraft(value:string){if(scope)setDraftSnapshot({scope,value});}
-  useEffect(() => { channelRef.current = channel?.id || ""; return ()=>{safetyRequest.current?.abort();safetyRequest.current=null;}; }, [channel?.id]);
+  useEffect(() => { channelRef.current = channel?.id || ""; return ()=>{if(safetyRequest.current){safetyRequest.current.abort();safetyRequest.current=null;setBusy(false);}}; }, [channel?.id]);
   async function verifiedHeader(uid:string,signal:AbortSignal){
     const {data:{session},error}=await supabase.auth.getSession();
     if(error||session?.user.id!==uid||!session.access_token||!/^[^\s]{1,16384}$/.test(session.access_token)||signal.aborted)throw Error("Verify your account.");
