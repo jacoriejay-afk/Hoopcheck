@@ -7,6 +7,8 @@ import {useEntryTheme} from "../../src/theme";
 import {useNativeAccount} from "../../src/native/useNativeAccount";
 import {supabase} from "../../src/lib/supabase";
 import {VerifiedClubChanges} from "../../components/VerifiedClubChanges";
+import {VerifiedClubRoster} from "../../components/VerifiedClubRoster";
+import {nativeVerifiedRosterEnabled} from "../../src/native/verifiedClubRoster";
 import {nativeCareerClaimsEnabled,requestCareer,careerTimeline,verifiedCareerPassport,type Club,type History} from "../../src/native/careerClaims";
 import {awaitAbortable} from "../../src/native/awaitAbortable";
 import {countryFlag} from "../../src/countryFlag";
@@ -15,7 +17,7 @@ export default function CareerClaimsScreen(){
  const t=useEntryTheme(),{account,loading}=useNativeAccount();
  return <SafeAreaView edges={["left","right","bottom"]} style={{flex:1,backgroundColor:t.background}}>
   <Stack.Screen options={{title:"Career history"}}/>
-  {!nativeCareerClaimsEnabled?<Text style={{color:t.muted,padding:16}}>Career claims are not available yet.</Text>:loading&&!account?<Text style={{color:t.muted,padding:16}}>Checking account…</Text>:account?.user.accountType==="player"?<Intake key={account.user.id} userId={account.user.id}/>:<Text style={{color:t.muted,padding:16}}>Career history is available to signed-in players.</Text>}
+  {loading&&!account?<Text style={{color:t.muted,padding:16}}>Checking account…</Text>:account?.user.accountType!=="player"?<Text style={{color:t.muted,padding:16}}>Career history is available to signed-in players.</Text>:nativeCareerClaimsEnabled?<Intake key={account.user.id} userId={account.user.id}/>:nativeVerifiedRosterEnabled?<ScrollView contentContainerStyle={{padding:16,paddingBottom:100}}><VerifiedClubRoster/></ScrollView>:<Text style={{color:t.muted,padding:16}}>Career claims are not available yet.</Text>}
  </SafeAreaView>;
 }
 function Intake({userId}:{userId:string}){
@@ -67,6 +69,7 @@ function Intake({userId}:{userId:string}){
  const passport=history?verifiedCareerPassport(history.claims,history.hasMore):null;
  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:16,paddingBottom:110,gap:14,maxWidth:680,width:"100%",alignSelf:"center"}}>
   <Text accessibilityRole="header" style={{color:t.foreground,fontSize:26,fontWeight:"900"}}>Your playing history</Text>
+  <VerifiedClubRoster/>
   <Text style={{color:t.muted}}>Search by the club name and season you played, including renamed, relegated or archived clubs. Claims are private and require separate verification.</Text>
   <View style={{flexDirection:"row",gap:8}}><Button secondary={category!=="mens"} disabled={busy} onPress={()=>{setCategory("mens");reset();}}>Men’s</Button><Button secondary={category!=="womens"} disabled={busy} onPress={()=>{setCategory("womens");reset();}}>Women’s</Button></View>
   {field("Team name at the time",name,v=>{setName(v);reset();},160)}

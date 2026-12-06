@@ -1,6 +1,7 @@
 import { TeamTrustIndex } from "../../components/TeamTrustIndex";
 import { EntitySchedule } from "../../components/EntitySchedule";
 import { TeamRoster } from "../../components/TeamRoster";
+import { VerifiedClubRoster } from "../../components/VerifiedClubRoster";
 import { EntityHero } from "../../components/EntityHero";
 import { GlassCard, Button } from "../../src/primitives";
 import { useCachedRead, useNetwork } from "../../src/native/network";
@@ -121,6 +122,7 @@ export default function TeamDetailScreen() {
             <Pressable onPress={() => router.push({ pathname: "/teams/[id]/review", params: { id: team.id, teamName: team.name } })} style={[styles.button, styles.reviewButton]}><Text style={styles.buttonText}>Write a team review</Text></Pressable>
             <View style={{ gap: theme.spacing.md, marginTop: theme.spacing.xl }}><Button secondary onPress={() => router.push({ pathname: "/team-hub/groups/[teamId]", params: { teamId: team.id } })}>Club fan group</Button></View>
             <TeamTrustIndex key={team.id} id={team.id} entity="team" refresh={refreshId} />
+            <VerifiedClubRoster key={"verified:"+team.id} teamId={team.id} />
             <TeamRoster key={team.id} teamId={team.id} />
             <View style={styles.reviewsSection}>
               <Text style={styles.reviewsTitle}>Latest reviews</Text>
