@@ -47,6 +47,7 @@ export type WatchlistListRow = {
   targetId: string;
   notify: boolean;
   follow: boolean;
+  muted?: boolean;
   createdAt: string;
   alerts: Record<WatchlistAlertKey, boolean>;
 };
@@ -70,6 +71,7 @@ export function parseWatchlistListRow(row: unknown): WatchlistListRow | null {
     targetId: value.target_id,
     notify: value.notify !== false,
     follow: value.follow === true,
+    ...(typeof value.muted === "boolean" ? {muted:value.muted} : {}),
     createdAt: typeof value.created_at === "string" ? value.created_at : "",
     alerts,
   };

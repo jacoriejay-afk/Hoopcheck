@@ -42,3 +42,15 @@ test("women's canonical team side is retained and invalid side rejected",()=>{
  assert.deepEqual(parseWatchlist({entries:[womens]}),[womens]);
  assert.throws(()=>parseWatchlist({entries:[{...row,targetSide:"unknown"}]}));
 });
+
+test("advanced mute is a confirmed preference and older responses remain compatible",async()=>{
+ const signal=new AbortController().signal, origin="https://hoopcheck.online";
+ const muted={...row,muted:true};
+ assert.deepEqual(parseWatchlist({entries:[muted]}),[muted]);
+ assert.throws(()=>parseWatchlist({entries:[{...row,muted:"true"}]}));
+ const action={kind:"update",id,key:"muted",value:true};
+ const saved=await requestWatchlist(origin,"token",action,signal,async(url,opts)=>{assert.deepEqual(JSON.parse(opts.body),{id,patch:{muted:true}});return Response.json({entry:muted})});
+ assert.equal(saved[0].muted,true);
+ await assert.rejects(requestWatchlist(origin,"token",action,signal,async()=>Response.json({entry:row})));
+ await assert.rejects(requestWatchlist(origin,"token",action,signal,async()=>Response.json({entry:{...muted,muted:false}})));
+});

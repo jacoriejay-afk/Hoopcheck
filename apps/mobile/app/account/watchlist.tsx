@@ -21,6 +21,17 @@ function WatchlistContent({owner}:{owner:string}){
  const [entries,setEntries]=useState<WatchEntry[]|null>(null),[message,setMessage]=useState(""),[busy,setBusy]=useState(false),[revision,setRevision]=useState(0);
  const epoch=useRef(0),pending=useRef<AbortController|null>(null),mounted=useRef(false);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
+ // Invalidate visible private rows and abort any mutation when the verified session changes.
+ useEffect(()=>{
+  const {data}=supabase.auth.onAuthStateChange((event,session)=>{
+   if(event==="SIGNED_OUT"||event==="USER_UPDATED"||event==="TOKEN_REFRESHED"||(event==="SIGNED_IN"&&session?.user.id!==owner)){
+    epoch.current++;pending.current?.abort();pending.current=null;
+    setEntries(null);setMessage("");setBusy(false);
+    if(session?.user.id===owner)setRevision(v=>v+1);
+   }
+  });
+  return()=>data.subscription.unsubscribe();
+ },[owner]);
  async function run(action:Extract<Parameters<typeof requestWatchlist>[2],{kind:"read"|"update"|"remove"}>){
   if(!active||pending.current)return;
   const generation=epoch.current,controller=new AbortController();pending.current=controller;
@@ -67,7 +78,8 @@ function WatchlistContent({owner}:{owner:string}){
    {entry.targetName&&(entry.targetType!=="team"||entry.targetSide)?<Button secondary onPress={()=>open(entry)}>Open profile</Button>:null}
    <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}><Text style={{color:t.foreground}}>Follow</Text><Switch accessibilityLabel="Follow" disabled={busy} value={entry.follow} onValueChange={value=>void run({kind:"update",id:entry.id,key:"follow",value})}/></View>
    <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}><Text style={{color:t.foreground}}>Notifications</Text><Switch accessibilityLabel="Notifications" disabled={busy} value={entry.notify} onValueChange={value=>void run({kind:"update",id:entry.id,key:"notify",value})}/></View>
-   {alertKeys.map(key=><View key={key} style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}><Text style={{color:t.foreground}}>{labels[key]}</Text><Switch accessibilityLabel={labels[key]} disabled={busy} value={entry.alerts[key]} onValueChange={value=>void run({kind:"update",id:entry.id,key,value})}/></View>)}
+   {alertKeys.map(key=><View key={key} style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}><Text style={{color:t.foreground}}>{labels[key]}</Text><Switch accessibilityLabel={labels[key]} disabled={busy||!entry.follow} value={entry.alerts[key]} onValueChange={value=>void run({kind:"update",id:entry.id,key,value})}/></View>)}
+   {entry.targetType==="team"&&typeof entry.muted==="boolean"?<View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}><Text style={{color:t.foreground}}>Pause advanced alerts</Text><Switch accessibilityLabel="Pause advanced alerts" disabled={busy||!entry.follow} value={entry.muted} onValueChange={value=>void run({kind:"update",id:entry.id,key:"muted",value})}/></View>:null}
    <Button secondary disabled={busy} onPress={()=>Alert.alert("Remove from watchlist?","This removes the saved entry and its alert preferences.",[{text:"Cancel",style:"cancel"},{text:"Remove",style:"destructive",onPress:()=>void run({kind:"remove",id:entry.id})}])}>Remove</Button>
   </GlassCard>)}
  </ScrollView>;
