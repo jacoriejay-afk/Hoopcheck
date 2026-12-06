@@ -1,3 +1,4 @@
+import { NativeWatchButton } from "../../components/NativeWatchButton";
 import { LeagueStandings } from "../../components/LeagueStandings";
 import { EntitySchedule } from "../../components/EntitySchedule";
 import { LeagueClubs } from "../../components/EntityCompetition";
@@ -79,6 +80,7 @@ export default function LeagueDetailScreen() {
         ) : (
           <>
             <EntityHero name={league.name} country={league.country} kind="leagues" label="LEAGUE PROFILE" path={`/leagues/${league.id}`} />
+          <NativeWatchButton targetType="league" targetId={league.id} />
           <EntitySchedule scope={{ kind: "league", name: league.name, country: league.country }} side="mens" refresh={refreshId} />
             <View style={{marginTop:12,flexDirection:"row",alignItems:"center",gap:12}}>
               <DirectoryCrest name={league.name} kind="leagues" logoUrl={league.logo_url} size={70}/>

@@ -1,0 +1,56 @@
+import {useEffect,useRef,useState} from "react";
+import {Text,View} from "react-native";
+import {useRouter} from "expo-router";
+import {Button} from "../src/primitives";
+import {useEntryTheme} from "../src/theme";
+import {useNativeAccount} from "../src/native/useNativeAccount";
+import {useActiveScreen} from "../src/native/useActiveScreen";
+import {useNetwork} from "../src/native/network";
+import {supabase} from "../src/lib/supabase";
+import {readWithDeadline} from "../src/native/readDeadline";
+import {awaitAbortable} from "../src/native/awaitAbortable";
+import {requestWatchlist,type WatchTargetType,type WatchEntry,type WatchAction} from "../src/native/watchlistClient";
+const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online";
+export function NativeWatchButton({targetType,targetId}:{targetType:WatchTargetType;targetId:string}){
+ const {account}=useNativeAccount();
+ const active=useActiveScreen(),{offline}=useNetwork();
+ if(!account||!active||offline)return null;
+ return <FollowControl key={JSON.stringify([account.user.id,targetType,targetId])} owner={account.user.id} targetType={targetType} targetId={targetId}/>;
+}
+function FollowControl({owner,targetType,targetId}:{owner:string;targetType:WatchTargetType;targetId:string}){
+ const t=useEntryTheme(),router=useRouter();
+ const [entry,setEntry]=useState<WatchEntry|null>(null),[ready,setReady]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
+ const pending=useRef<AbortController|null>(null),generation=useRef(0);
+ async function run(action:WatchAction){
+  if(pending.current)return;
+  const epoch=generation.current,c=new AbortController();pending.current=c;
+  const timer=setTimeout(()=>c.abort(),15000);
+  const current=()=>generation.current===epoch&&!c.signal.aborted;
+  setBusy(true);setMessage("");
+  const session=()=>awaitAbortable(()=>readWithDeadline(()=>supabase.auth.getSession()),c.signal,"Watchlist session unavailable");
+  try{
+   const before=await session(),token=before.data.session?.access_token;
+   if(!current()||before.error||before.data.session?.user.id!==owner||!token)throw Error("Session changed");
+   const result=await requestWatchlist(origin,token,action,c.signal);
+   const after=await session();
+   if(!current()||after.error||after.data.session?.user.id!==owner||after.data.session?.access_token!==token)throw Error("Session changed");
+   setEntry(result[0]??null);setReady(true);
+  }catch{if(generation.current===epoch){setEntry(null);setReady(false);setMessage("Follow status unavailable. Reload before retrying.");}}
+  finally{clearTimeout(timer);if(pending.current===c){pending.current=null;if(generation.current===epoch)setBusy(false);}}
+ }
+ const reload=()=>void run({kind:"read-target",targetType,targetId});
+ useEffect(()=>{
+  generation.current++;reload();
+  const {data}=supabase.auth.onAuthStateChange((event)=>{
+   if(event==="SIGNED_OUT"||event==="USER_UPDATED"||event==="TOKEN_REFRESHED"||event==="SIGNED_IN"){
+    generation.current++;pending.current?.abort();pending.current=null;setEntry(null);setReady(false);setBusy(false);
+   }
+  });
+  return()=>{generation.current++;pending.current?.abort();pending.current=null;data.subscription.unsubscribe();};
+ },[owner,targetType,targetId]);
+ return <View style={{gap:6}}>
+  <Button secondary disabled={busy} onPress={()=>{if(!ready){reload();return;}if(entry?.follow){void run({kind:"update",id:entry.id,key:"follow",value:false});return;}void run({kind:"follow-target",targetType,targetId});}}>{busy?"Checking follow settings…":!ready?"Load follow settings":entry?.follow?"Following · Unfollow":"Follow"}</Button>
+  {ready&&entry?.follow?<Button secondary onPress={()=>router.push("/account/watchlist")}>Manage watchlist</Button>:null}
+  {message?<Text accessibilityRole="alert" style={{color:t.muted}}>{message}</Text>:null}
+ </View>;
+}

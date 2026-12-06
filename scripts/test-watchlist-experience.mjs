@@ -69,3 +69,10 @@ test("verified scope confirms the account before trusting a token", () => {
 });
 
 test("private list and removal require fresh session and no cache",()=>{assert.match(page,/VerifiedAccountBoundary/);assert.match(page,/await assertCurrentScope\(scope\)/);assert.match(page,/result\?\.deleted!==true/);assert.match(route,/Cache-Control":"private, no-store"/);assert.match(scope,/assertCurrentScope/);});
+
+test("native follow route validates target, owner and preserves preferences",()=>{
+ const post=route.slice(route.indexOf("export async function POST"),route.indexOf("export async function PATCH"));
+ assert.match(post,/userClient\(request\)/);assert.match(post,/isWatchlistTargetType\(targetType\)/);assert.match(post,/eq\("active",true\)/);
+ assert.match(post,/update\(\{follow:true\}\)/);assert.match(post,/eq\("user_id", auth.userId\)/);assert.match(post,/user_id:auth.userId/);
+ assert.match(post,/!entry\.follow/);
+});

@@ -6,12 +6,14 @@ import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import {
   isWatchlistAlertKey,
+  isWatchlistTargetType,
   parseWatchlistListRow,
   watchlistTargetTable,
   type WatchlistListRow,
 } from "../../../lib/watchlist-list";
 
 export const dynamic = "force-dynamic";
+const uuid=(value:unknown):value is string=>typeof value==="string"&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
 const headers={"Cache-Control":"private, no-store"};
 const WATCHLIST_FIELDS =
   "id,user_id,target_type,target_id,notify,follow,created_at,alert_reviews,alert_ratings,alert_updates,muted,alert_trust_score,alert_roster_spots,alert_pay_warning";
@@ -50,11 +52,14 @@ export async function GET(request: Request) {
   if (serviceNotConfigured()) return fail(503, "Watchlist service is not configured.");
   const auth = await userClient(request);
   if (!auth) return fail(401, "Sign in required.");
-  const rows = await auth.client
-    .from("user_watchlists")
-    .select(WATCHLIST_FIELDS)
-    .eq("user_id", auth.userId)
-    .order("created_at", { ascending: false });
+  const params=new URL(request.url).searchParams;
+  const targetType=params.get("targetType"), targetId=params.get("targetId");
+  let query=auth.client.from("user_watchlists").select(WATCHLIST_FIELDS).eq("user_id", auth.userId);
+  if(targetType!==null||targetId!==null){
+    if(!isWatchlistTargetType(targetType)||!uuid(targetId))return fail(400,"Invalid target.");
+    query=query.eq("target_type",targetType).eq("target_id",targetId);
+  }
+  const rows = await query.order("created_at", { ascending: false });
   if (rows.error) return fail(503, "Watchlist is unavailable.");
   const entries: WatchlistListRow[] = [];
   for (const row of rows.data ?? []) {
@@ -83,6 +88,34 @@ export async function GET(request: Request) {
       targetName: names.get(entry.targetType + ":" + entry.targetId) ?? null,
     })),
   },{headers});
+}
+
+// A native profile can follow an existing directory target without resetting its alerts.
+export async function POST(request: Request) {
+  if (serviceNotConfigured()) return fail(503, "Watchlist service is not configured.");
+  const auth=await userClient(request);
+  if(!auth)return fail(401,"Sign in required.");
+  const body:unknown=await request.json().catch(()=>null);
+  if(!body||typeof body!=="object"||Array.isArray(body))return fail(400,"Invalid request.");
+  const {targetType,targetId}=body as Record<string,unknown>;
+  if(!isWatchlistTargetType(targetType)||!uuid(targetId))return fail(400,"Invalid target.");
+  let targetQuery=auth.client.from(watchlistTargetTable(targetType)).select("id,name").eq("id",targetId).eq("active",true);
+  if(targetType!=="coach")targetQuery=targetQuery.eq("basketball_type","mens");
+  const target=await targetQuery.maybeSingle();
+  if(target.error)return fail(503,"Directory unavailable.");
+  if(!target.data)return fail(404,"Directory target not found.");
+  const existing=await auth.client.from("user_watchlists").select(WATCHLIST_FIELDS)
+    .eq("user_id", auth.userId).eq("target_type",targetType).eq("target_id",targetId).maybeSingle();
+  if(existing.error)return fail(503,"Watchlist is unavailable.");
+  const saved=existing.data
+    ?await auth.client.from("user_watchlists").update({follow:true}).eq("id",existing.data.id)
+      .eq("user_id", auth.userId).eq("target_type",targetType).eq("target_id",targetId).select(WATCHLIST_FIELDS).maybeSingle()
+    :await auth.client.from("user_watchlists").insert({user_id:auth.userId,target_type:targetType,target_id:targetId,
+      follow:true,notify:false,alert_reviews:false,alert_ratings:false,alert_updates:false}).select(WATCHLIST_FIELDS).maybeSingle();
+  if(saved.error||!saved.data)return fail(503,"Follow not confirmed. Refresh before retrying.");
+  const entry=parseWatchlistListRow(saved.data);
+  if(!entry||entry.targetType!==targetType||entry.targetId!==targetId||!entry.follow)return fail(503,"Follow not confirmed.");
+  return NextResponse.json({entry:{...entry,targetName:target.data.name}},{headers});
 }
 
 export async function PATCH(request: Request) {

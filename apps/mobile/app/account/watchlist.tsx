@@ -21,7 +21,7 @@ function WatchlistContent({owner}:{owner:string}){
  const [entries,setEntries]=useState<WatchEntry[]|null>(null),[message,setMessage]=useState(""),[busy,setBusy]=useState(false),[revision,setRevision]=useState(0);
  const epoch=useRef(0),pending=useRef<AbortController|null>(null),mounted=useRef(false);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
- async function run(action:Parameters<typeof requestWatchlist>[2]){
+ async function run(action:Extract<Parameters<typeof requestWatchlist>[2],{kind:"read"|"update"|"remove"}>){
   if(!active||pending.current)return;
   const generation=epoch.current,controller=new AbortController();pending.current=controller;
   const deadline=setTimeout(()=>controller.abort(),15000);

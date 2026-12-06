@@ -22,3 +22,17 @@ test("watchlist uses bearer and bounded HTTPS origin; mutation requires matching
  await assert.rejects(requestWatchlist("https://hoopcheck.online","token",{kind:"remove",id},signal,async()=>Response.json({deleted:false})));
  assert.deepEqual(await requestWatchlist("https://hoopcheck.online","token",{kind:"remove",id},signal,async()=>Response.json({deleted:true})),[]);
 });
+
+test("profile follow validates target-specific reads and POST receipt",async()=>{
+ const signal=new AbortController().signal,origin="https://hoopcheck.online";
+ const lookup={kind:"read-target",targetType:"team",targetId:id};
+ const follow={...lookup,kind:"follow-target"};
+ const calls=[];
+ const found=await requestWatchlist(origin,"token",lookup,signal,async(url,opts)=>{calls.push([url,opts]);return Response.json({entries:[row]})});
+ assert.equal(found[0].targetId,id);assert.equal(new URL(calls[0][0]).searchParams.get("targetId"),id);
+ const saved=await requestWatchlist(origin,"token",follow,signal,async(url,opts)=>{assert.equal(opts.method,"POST");assert.deepEqual(JSON.parse(opts.body),{targetType:"team",targetId:id});return Response.json({entry:row})});
+ assert.equal(saved[0].follow,true);
+ await assert.rejects(requestWatchlist(origin,"token",follow,signal,async()=>Response.json({entry:{...row,follow:false}})));
+ await assert.rejects(requestWatchlist(origin,"token",lookup,signal,async()=>Response.json({entries:[{...row,targetType:"coach"}]})));
+ await assert.rejects(requestWatchlist(origin,"token",{...follow,targetId:"bad"},signal,async()=>{throw Error("must not fetch")}));
+});
