@@ -7,6 +7,7 @@ import { PlayerProfileReadiness } from "../../components/PlayerProfileReadiness"
 import { nativeCareerClaimsEnabled } from "../../src/native/careerClaims";
 import { PlayerAccess } from "../../components/PlayerAccess";
 import { ProfileAvatar } from "../../components/ProfileAvatar";
+import { NativePlayerSocialStats } from "../../components/NativePlayerSocialStats";
 import { readPlayerProfile, type PlayerProfile, type PlayerViewer } from "../../src/native/playerProfiles";
 import { GlassCard, Button, Chip } from "../../src/primitives";
 import { Ionicons } from "@expo/vector-icons";
@@ -176,6 +177,7 @@ function PlayerProfileDetails({ viewer, id }: { viewer: PlayerViewer; id: string
                   </View>
                 </View>
               </View>
+              {activeScreen&&!offline&&account?.user.id===viewerId&&player.id===id?<NativePlayerSocialStats key={JSON.stringify([viewerId,accountType,id,refreshId,revision,account.features.canReadHoopFeed])} viewerId={viewerId} profileId={id} canReadPosts={account.features.canReadHoopFeed}/>:null}
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: theme.spacing.sm, marginVertical: theme.spacing.sm }}>
                  {player.position ? <Chip>{player.position}</Chip> : null}
               </View>
