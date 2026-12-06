@@ -4,7 +4,7 @@ import { useEntryTheme } from "./theme";
 
 export function GlassCard({ style, children, ...props }: ViewProps) {
   const t = useEntryTheme();
-  const frame = [{ borderRadius: t.courtside.card.radius, borderCurve: "continuous" as const, borderWidth: 1, borderColor: t.border, overflow: "hidden" as const, padding: t.spacing.lg, backgroundColor: t.surface }, style];
+  const frame = [{ borderRadius: t.courtside.card.radius, borderCurve: "continuous" as const, borderWidth: 1, borderColor: t.border, overflow: "hidden" as const, padding: t.spacing.md, minWidth: 0, backgroundColor: t.surface }, style];
   return <View {...props} style={frame}>
     {children}
   </View>;
@@ -19,7 +19,7 @@ export function Button({ children, secondary = false, style, accessibilityState,
     if (parts.every(part => typeof part === "string" || typeof part === "number")) return <Text style={labelStyle}>{value}</Text>;
     return parts.map((part, index) => typeof part === "string" || typeof part === "number" ? <Text key={index} style={labelStyle}>{part}</Text> : part);
   };
-  return <Pressable accessibilityRole="button" {...props} accessibilityState={{ ...accessibilityState, disabled: Boolean(props.disabled ?? accessibilityState?.disabled) }} style={state => [{ minHeight: t.touch.prominent, paddingVertical: t.spacing.md, paddingHorizontal: t.spacing.lg, borderRadius: t.courtside.hero.radius, borderCurve: "continuous", borderWidth: 1, borderColor: secondary ? (state.pressed && !props.disabled ? t.accent : t.border) : t.button, backgroundColor: secondary ? (state.pressed && !props.disabled ? t.accentSurface : t.surface) : t.button, alignItems: "center", justifyContent: "center", opacity: props.disabled ? .60 : state.pressed ? .85 : 1 }, typeof style === "function" ? style(state) : style]}>
+  return <Pressable accessibilityRole="button" {...props} accessibilityState={{ ...accessibilityState, disabled: Boolean(props.disabled ?? accessibilityState?.disabled) }} style={state => [{ minHeight: t.touch.prominent, paddingVertical: t.spacing.sm, paddingHorizontal: t.spacing.md, borderRadius: t.courtside.hero.radius, borderCurve: "continuous", borderWidth: 1, borderColor: secondary ? (state.pressed && !props.disabled ? t.accent : t.border) : t.button, backgroundColor: secondary ? (state.pressed && !props.disabled ? t.accentSurface : t.surface) : t.button, alignItems: "center", justifyContent: "center", opacity: props.disabled ? .60 : state.pressed ? .85 : 1 }, typeof style === "function" ? style(state) : style]}>
     {state => content(typeof children === "function" ? children(state) : children)}
   </Pressable>;
 }

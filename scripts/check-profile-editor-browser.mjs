@@ -69,7 +69,12 @@ try {
   });
   await page.route('**/api/membership', route => route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({owner:uid,subscription:{...subscription,cancel_at_period_end:false,billing_interval:'month',provider:'stripe'}})}));
   await page.goto(`${baseURL}/account`);
+  await page.locator('.hc-account-minimal-header').waitFor();
+  assert.equal(await page.locator('.hc-account-panel[open]').count(),0,'Account initially shows compact navigation, not the full editor/settings stack');
+  await page.locator('.hc-account-simple-nav a[href="#profile-editor"]').click();
   await page.locator('#profile-editor').waitFor();
+  assert.equal(await page.locator('#profile-editor').isVisible(),true,'Editor deep link opens its disclosure');
+  assert.equal(await page.locator('#account-settings').isVisible(),false,'Unrelated settings remain collapsed');
   // The compact Account UI stores styling controls within an accessible disclosure.
   const appearanceSummary=page.locator('.hc-account-tools > summary').filter({hasText:'Profile appearance and social links'});
   await appearanceSummary.click();
