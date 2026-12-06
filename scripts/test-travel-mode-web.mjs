@@ -60,3 +60,5 @@ test("mobile and web read and write the same table the same way", () => {
   assert.ok(page.includes("travelPreferenceRow"));
   assert.ok(page.includes("parseTravelPreference"));
 });
+
+test("web travel fences private state and confirms exact owner and saved preference",()=>{assert.match(page,/VerifiedAccountBoundary/);assert.match(page,/await assertCurrentScope\(scope\)/);assert.match(page,/savedRow\.data\?\.user_id !== scope\.owner/);assert.match(page,/parsed\.countryCode !== expected\.country_code/);assert.match(page,/<Link href="\/leagues">/);});

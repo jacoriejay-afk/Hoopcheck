@@ -67,3 +67,5 @@ test("verified scope confirms the account before trusting a token", () => {
   assert.ok(scope.includes("Account verification failed"));
   assert.ok(scope.includes(`"Bearer "`));
 });
+
+test("private list and removal require fresh session and no cache",()=>{assert.match(page,/VerifiedAccountBoundary/);assert.match(page,/await assertCurrentScope\(scope\)/);assert.match(page,/result\?\.deleted!==true/);assert.match(route,/Cache-Control":"private, no-store"/);assert.match(scope,/assertCurrentScope/);});

@@ -7,7 +7,8 @@
 // the table directly; the route pins every read and write to the caller.
 import { useEffect, useRef, useState } from "react";
 import WatchButton from "../../components/WatchButton";
-import { verified, type VerifiedScope } from "../../lib/verified-scope";
+import { verified, assertCurrentScope, type VerifiedScope } from "../../lib/verified-scope";
+import VerifiedAccountBoundary from "../../components/VerifiedAccountBoundary";
 import { watchlistTargetPath } from "../../lib/watchlist-list";
 
 type WatchlistEntry = {
@@ -27,6 +28,9 @@ type View =
   | { kind: "ready" };
 
 export default function WatchlistPage() {
+  return <VerifiedAccountBoundary><PrivatePage /></VerifiedAccountBoundary>;
+}
+function PrivatePage() {
   const [view, setView] = useState<View>({ kind: "loading" });
   const [entries, setEntries] = useState<WatchlistEntry[]>([]);
   const [removing, setRemoving] = useState<string | null>(null);
@@ -40,7 +44,7 @@ export default function WatchlistPage() {
     pendingRef.current = controller;
     setView({ kind: "loading" });
     setMessage("");
-    const timeout = window.setTimeout(() => controller.abort(), 15000);
+    const timeout = window.setTimeout(() => { if (pendingRef.current === controller) { controller.abort(); setView({kind:"error",message:"Watchlist is unavailable."}); } }, 15000);
     try {
       const scope = await verified();
       if (controller.signal.aborted) return;
@@ -52,21 +56,30 @@ export default function WatchlistPage() {
       scopeRef.current = scope;
       const response = await fetch("/api/watchlist", {
         headers: { Authorization: scope.bearer },
-        signal: controller.signal,
+        signal: controller.signal, redirect:"error", cache:"no-store",
       });
       const body = await response.json().catch(() => null);
+      await assertCurrentScope(scope);
       if (controller.signal.aborted) return;
       if (!response.ok) {
         setView({ kind: "error", message: typeof body?.error === "string" ? body.error : "Watchlist is unavailable." });
         return;
       }
-      const list = Array.isArray(body?.entries) ? (body.entries as WatchlistEntry[]) : [];
+      if (!Array.isArray(body?.entries) || body.entries.length > 1000 || body.entries.some((entry:unknown)=>{
+        if(!entry || typeof entry !== "object" || Array.isArray(entry)) return true;
+        const e=entry as Record<string,unknown>;
+        return ![e.id,e.targetId].every(v=>typeof v==="string"&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v)) ||
+          !["team","coach","league"].includes(String(e.targetType)) || typeof e.follow!=="boolean" || typeof e.notify!=="boolean" ||
+          !(e.targetName===null||typeof e.targetName==="string") || typeof e.createdAt!=="string";
+      }) || new Set(body.entries.map((e:WatchlistEntry)=>e.id)).size !== body.entries.length) throw new Error("Invalid watchlist");
+      const list = body.entries as WatchlistEntry[];
       setEntries(list);
       setView({ kind: "ready" });
     } catch {
       if (!controller.signal.aborted) setView({ kind: "error", message: "Watchlist is unavailable." });
     } finally {
       window.clearTimeout(timeout);
+      if(pendingRef.current===controller) pendingRef.current=null;
     }
   }
 
@@ -75,29 +88,43 @@ export default function WatchlistPage() {
     return () => {
       pendingRef.current?.abort();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function remove(entryId: string) {
     const scope = scopeRef.current;
-    if (!scope || removing) return;
+    if (!scope || removing || pendingRef.current) return;
+    const controller = new AbortController();
+    pendingRef.current = controller;
+    const timeout=window.setTimeout(()=>controller.abort(),15000);
     setRemoving(entryId);
     setMessage("");
     try {
+      await assertCurrentScope(scope);
+      if(controller.signal.aborted)return;
       const response = await fetch("/api/watchlist?id=" + encodeURIComponent(entryId), {
         method: "DELETE",
         headers: { Authorization: scope.bearer },
+        signal:controller.signal, redirect:"error", cache:"no-store",
       });
+      await assertCurrentScope(scope);
+      if(controller.signal.aborted)throw new Error("Removal unconfirmed");
       if (!response.ok) {
         const body = await response.json().catch(() => null);
         setMessage(typeof body?.error === "string" ? body.error : "Could not remove this entry.");
         return;
       }
+      const result=await response.json();
+      await assertCurrentScope(scope);
+      if(controller.signal.aborted||result?.deleted!==true)throw new Error("Removal unconfirmed");
       setEntries((current) => current.filter((entry) => entry.id !== entryId));
     } catch {
-      setMessage("Could not remove this entry.");
+      if(pendingRef.current===controller){
+        setEntries([]);
+        setView({kind:"error",message:"Removal not confirmed. Reload before retrying."});
+      }
     } finally {
-      setRemoving(null);
+      window.clearTimeout(timeout);
+      if(pendingRef.current===controller){pendingRef.current=null;setRemoving(null);}
     }
   }
 
@@ -125,7 +152,7 @@ export default function WatchlistPage() {
                 <span> {entry.targetType}</span>
               </div>
               <WatchButton targetType={entry.targetType} targetId={entry.targetId} targetName={entry.targetName ?? entry.targetId} />
-              <button type="button" disabled={removing === entry.id} onClick={() => void remove(entry.id)}>
+              <button type="button" disabled={removing !== null} onClick={() => void remove(entry.id)}>
                 {removing === entry.id ? "Removing..." : "Remove"}
               </button>
             </li>

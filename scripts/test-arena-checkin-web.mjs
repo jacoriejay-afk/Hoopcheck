@@ -68,3 +68,5 @@ test("server keeps venue verification, consent and the 503 gate", () => {
   assert.ok(route.includes("consent"));
   assert.ok(route.includes("SUPABASE_SERVICE_ROLE_KEY"));
 });
+
+test("Arena consent and response are bound to the initiating game and session",()=>{assert.match(page,/VerifiedAccountBoundary/);assert.match(page,/await assertCurrentScope\(scope\)/);assert.match(page,/venue\.gameId !== gameId\.trim\(\)/);assert.match(page,/result\.data\?\.gameId === payload\.gameId/);assert.match(page,/setConsent\(false\)/);assert.match(page,/redirect:"error"/);});

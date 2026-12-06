@@ -11,11 +11,13 @@ import {
   type WatchlistListRow,
 } from "../../../lib/watchlist-list";
 
+export const dynamic = "force-dynamic";
+const headers={"Cache-Control":"private, no-store"};
 const WATCHLIST_FIELDS =
   "id,user_id,target_type,target_id,notify,follow,created_at,alert_reviews,alert_ratings,alert_updates,muted,alert_trust_score,alert_roster_spots,alert_pay_warning";
 
 function fail(status: number, message: string) {
-  return NextResponse.json({ error: message }, { status });
+  return NextResponse.json({ error: message }, { status, headers });
 }
 
 function serviceNotConfigured(): boolean {
@@ -80,7 +82,7 @@ export async function GET(request: Request) {
       ...entry,
       targetName: names.get(entry.targetType + ":" + entry.targetId) ?? null,
     })),
-  });
+  },{headers});
 }
 
 export async function PATCH(request: Request) {
@@ -115,7 +117,7 @@ export async function PATCH(request: Request) {
   if (!updated.data) return fail(404, "Watchlist entry not found.");
   const parsed = parseWatchlistListRow(updated.data);
   if (!parsed) return fail(503, "Watchlist is unavailable.");
-  return NextResponse.json({ entry: parsed });
+  return NextResponse.json({ entry: parsed },{headers});
 }
 
 export async function DELETE(request: Request) {
@@ -132,5 +134,5 @@ export async function DELETE(request: Request) {
     .select("id");
   if (removed.error) return fail(503, "Watchlist is unavailable.");
   if (!removed.data || removed.data.length === 0) return fail(404, "Watchlist entry not found.");
-  return NextResponse.json({ deleted: true });
+  return NextResponse.json({ deleted: true },{headers});
 }

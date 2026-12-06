@@ -9,16 +9,21 @@
 import { useEffect, useRef, useState } from "react";
 import {
   arenaCheckinPayload,
+  isUuid,
   arenaVenueLookupPayload,
   parseArenaStatus,
   type ArenaCheckinStatus,
 } from "../../lib/arena-checkin";
-import { verified, type VerifiedScope } from "../../lib/verified-scope";
+import { verified, assertCurrentScope, type VerifiedScope } from "../../lib/verified-scope";
+import VerifiedAccountBoundary from "../../components/VerifiedAccountBoundary";
 
-type Venue = { venueId: string; venueName: string };
+type Venue = { gameId: string; venueId: string; venueName: string };
 
 export default function ArenaCheckinPage() {
-  const [signedIn, setSignedIn] = useState(true);
+  return <VerifiedAccountBoundary><PrivatePage /></VerifiedAccountBoundary>;
+}
+function PrivatePage() {
+  const [signedIn, setSignedIn] = useState(false);
   const [gameId, setGameId] = useState("");
   const [venue, setVenue] = useState<Venue | null>(null);
   const [consent, setConsent] = useState(false);
@@ -26,32 +31,49 @@ export default function ArenaCheckinPage() {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const scopeRef = useRef<VerifiedScope | null>(null);
+  const pendingRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
+    let mounted = true;
     void (async () => {
       try {
         const scope = await verified();
+        if (!mounted) return;
         scopeRef.current = scope;
         setSignedIn(scope !== null);
       } catch {
-        setSignedIn(false);
+        if (mounted) setSignedIn(false);
       }
     })();
+    return () => { mounted = false; scopeRef.current = null; pendingRef.current?.abort(); };
   }, []);
 
   async function post(body: Record<string, unknown>): Promise<{ ok: boolean; status: number; data: Record<string, unknown> | null }> {
     const scope = scopeRef.current;
-    if (!scope) throw new Error("Sign in required.");
-    const response = await fetch("/api/native2/arena-checkin", {
-      method: "POST",
-      headers: { Authorization: scope.bearer, "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    const data = await response.json().catch(() => null);
-    return { ok: response.ok, status: response.status, data: data && typeof data === "object" ? (data as Record<string, unknown>) : null };
+    if (!scope || pendingRef.current) throw new Error("Sign in required.");
+    const controller = new AbortController();
+    pendingRef.current = controller;
+    const timeout = window.setTimeout(() => controller.abort(),15000);
+    try {
+      await assertCurrentScope(scope);
+      if (controller.signal.aborted) throw new Error("Request cancelled.");
+      const response = await fetch("/api/native2/arena-checkin", {
+        method: "POST",
+        headers: { Authorization: scope.bearer, "Content-Type": "application/json" },
+        body: JSON.stringify(body), signal:controller.signal, redirect:"error", cache:"no-store",
+      });
+      const data = await response.json().catch(() => null);
+      await assertCurrentScope(scope);
+      if (controller.signal.aborted || scopeRef.current !== scope) throw new Error("Request cancelled.");
+      return { ok: response.ok, status: response.status, data: data && typeof data === "object" && !Array.isArray(data) ? (data as Record<string, unknown>) : null };
+    } finally {
+      window.clearTimeout(timeout);
+      if (pendingRef.current === controller) pendingRef.current = null;
+    }
   }
 
   async function findVenue() {
+    if (busy || pendingRef.current) return;
     const payload = arenaVenueLookupPayload(gameId);
     if (!payload) {
       setMessage("Enter a valid game id.");
@@ -60,6 +82,7 @@ export default function ArenaCheckinPage() {
     setBusy(true);
     setMessage("");
     setVenue(null);
+    setConsent(false);
     setStatus(null);
     try {
       const result = await post(payload);
@@ -69,8 +92,8 @@ export default function ArenaCheckinPage() {
         else setMessage(typeof result.data?.error === "string" ? result.data.error : "Venue lookup failed.");
         return;
       }
-      if (typeof result.data?.venueId === "string" && typeof result.data?.venueName === "string") {
-        setVenue({ venueId: result.data.venueId, venueName: result.data.venueName });
+      if (result.data?.gameId === payload.gameId && typeof result.data?.venueId === "string" && isUuid(result.data.venueId) && typeof result.data.venueName === "string" && result.data.venueName.trim() && result.data.venueName.length <= 160) {
+        setVenue({ gameId:payload.gameId, venueId: result.data.venueId, venueName: result.data.venueName });
         setMessage("Venue verified for this game.");
       } else {
         setMessage("Venue lookup failed.");
@@ -83,7 +106,8 @@ export default function ArenaCheckinPage() {
   }
 
   async function checkIn() {
-    if (!venue) {
+    if (busy || pendingRef.current) return;
+    if (!venue || venue.gameId !== gameId.trim()) {
       setMessage("Find the venue for this game first.");
       return;
     }
@@ -102,7 +126,7 @@ export default function ArenaCheckinPage() {
         else setMessage(typeof result.data?.error === "string" ? result.data.error : "Check-in failed.");
         return;
       }
-      const parsed = parseArenaStatus(result.data?.status);
+      const parsed = result.data?.gameId === payload.gameId && result.data?.venueId === payload.venueId ? parseArenaStatus(result.data?.status) : null;
       if (!parsed) {
         setMessage("Check-in failed.");
         return;
@@ -110,7 +134,9 @@ export default function ArenaCheckinPage() {
       setStatus(parsed);
       setMessage("Check-in recorded: " + parsed + ".");
     } catch {
-      setMessage("Check-in failed.");
+      setConsent(false);
+      setVenue(null);
+      setMessage("Check-in not confirmed. Review your attendance status before retrying.");
     } finally {
       setBusy(false);
     }
@@ -125,7 +151,7 @@ export default function ArenaCheckinPage() {
         <div>
           <label>
             Game id
-            <input type="text" value={gameId} onChange={(event) => setGameId(event.target.value)} />
+            <input type="text" value={gameId} disabled={busy} onChange={(event) => { setGameId(event.target.value); setVenue(null); setConsent(false); setStatus(null); setMessage(""); }} />
           </label>
           <button type="button" disabled={busy} onClick={() => void findVenue()}>Find venue</button>
           {venue && (
@@ -133,10 +159,10 @@ export default function ArenaCheckinPage() {
               <p>Venue: {venue.venueName}</p>
               <p>Venue id: {venue.venueId}</p>
               <label>
-                <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
+                <input type="checkbox" checked={consent} disabled={busy} onChange={(event) => setConsent(event.target.checked)} />
                 I confirm I am at this venue and consent to this check-in being recorded.
               </label>
-              <button type="button" disabled={busy || !consent} onClick={() => void checkIn()}>
+              <button type="button" disabled={busy || !consent || status !== null} onClick={() => void checkIn()}>
                 {busy ? "Checking in..." : "Check in"}
               </button>
             </div>

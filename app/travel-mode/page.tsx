@@ -6,15 +6,16 @@
 // user_id, under the verified scope. Saving while disabled clears the
 // saved country, exactly as on mobile. This is a private preference.
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { supabase } from "../../lib/supabase";
 import {
   isCountryCode,
-  normalizeCountryCode,
   parseTravelPreference,
   travelPreferenceRow,
   type TravelPreference,
 } from "../../lib/travel-mode";
-import { verified, type VerifiedScope } from "../../lib/verified-scope";
+import { verified, assertCurrentScope, type VerifiedScope } from "../../lib/verified-scope";
+import VerifiedAccountBoundary from "../../components/VerifiedAccountBoundary";
 
 type View =
   | { kind: "loading" }
@@ -25,6 +26,9 @@ type View =
 const FIELDS = "user_id,enabled,country_code,selection_mode";
 
 export default function TravelModePage() {
+  return <VerifiedAccountBoundary><PrivatePage /></VerifiedAccountBoundary>;
+}
+function PrivatePage() {
   const [view, setView] = useState<View>({ kind: "loading" });
   const [enabled, setEnabled] = useState(false);
   const [country, setCountry] = useState("");
@@ -40,7 +44,7 @@ export default function TravelModePage() {
     pendingRef.current = controller;
     setView({ kind: "loading" });
     setMessage("");
-    const timeout = window.setTimeout(() => controller.abort(), 15000);
+    const timeout = window.setTimeout(() => { if (pendingRef.current === controller) { controller.abort(); setView({kind:"error",message:"Travel preference is unavailable."}); } }, 15000);
     try {
       const scope = await verified();
       if (controller.signal.aborted) return;
@@ -58,8 +62,11 @@ export default function TravelModePage() {
         .abortSignal(controller.signal)
         .maybeSingle();
       if (controller.signal.aborted) return;
-      if (read.error) throw new Error("Travel preference is unavailable.");
+      await assertCurrentScope(scope);
+      if (controller.signal.aborted) return;
+      if (read.error || (read.data !== null && read.data?.user_id !== scope.owner)) throw new Error("Travel preference is unavailable.");
       const parsed = parseTravelPreference(read.data);
+      if (read.data !== null && (!parsed || (parsed.enabled ? !parsed.countryCode || parsed.countryCode !== read.data.country_code : parsed.countryCode !== null))) throw new Error("Travel preference is unavailable.");
       if (parsed) {
         setEnabled(parsed.enabled);
         setCountry(parsed.countryCode ?? "");
@@ -71,9 +78,10 @@ export default function TravelModePage() {
       }
       setView({ kind: "ready" });
     } catch {
-      if (!controller.signal.aborted) setView({ kind: "error", message: "Travel preference is unavailable." });
+      if (pendingRef.current === controller) setView({ kind: "error", message: "Travel preference is unavailable." });
     } finally {
       window.clearTimeout(timeout);
+      if (pendingRef.current === controller) pendingRef.current = null;
     }
   }
 
@@ -82,36 +90,47 @@ export default function TravelModePage() {
     return () => {
       pendingRef.current?.abort();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function save() {
     const scope = scopeRef.current;
-    if (!scope || busy) return;
+    if (!scope || busy || pendingRef.current) return;
     if (enabled && !isCountryCode(country)) {
       setMessage("Enter a two-letter country code, for example US.");
       return;
     }
+    const controller = new AbortController();
+    pendingRef.current = controller;
+    const timeout = window.setTimeout(() => controller.abort(),15000);
     setBusy(true);
     setMessage("");
     try {
+      await assertCurrentScope(scope);
+      if (controller.signal.aborted) return;
+      const expected = travelPreferenceRow(scope.owner, enabled, country, new Date().toISOString());
       const savedRow = await supabase
         .from("native2_travel_preferences")
-        .upsert(travelPreferenceRow(scope.owner, enabled, country, new Date().toISOString()), { onConflict: "user_id" })
+        .upsert(expected, { onConflict: "user_id" })
         .setHeader("Authorization", scope.bearer)
+        .abortSignal(controller.signal)
         .select(FIELDS)
         .single();
-      if (savedRow.error) throw new Error("Travel preference could not be saved.");
+      await assertCurrentScope(scope);
+      if (controller.signal.aborted || savedRow.error || savedRow.data?.user_id !== scope.owner) throw new Error("Travel preference could not be saved.");
       const parsed = parseTravelPreference(savedRow.data);
-      if (!parsed) throw new Error("Travel preference could not be saved.");
+      if (!parsed || parsed.enabled !== expected.enabled || parsed.countryCode !== expected.country_code || savedRow.data.country_code !== expected.country_code) throw new Error("Travel preference could not be saved.");
       setSaved(parsed);
       setEnabled(parsed.enabled);
       setCountry(parsed.countryCode ?? "");
       setMessage("Travel preference saved.");
     } catch {
-      setMessage("Travel preference could not be saved.");
+      if (pendingRef.current === controller) {
+        setSaved(null);
+        setView({kind:"error",message:"Save not confirmed. Reload before retrying."});
+      }
     } finally {
-      setBusy(false);
+      window.clearTimeout(timeout);
+      if (pendingRef.current === controller) { pendingRef.current = null; setBusy(false); }
     }
   }
 
@@ -141,11 +160,11 @@ export default function TravelModePage() {
           <button type="button" disabled={busy || (enabled && !isCountryCode(country))} onClick={() => void save()}>
             {busy ? "Saving..." : "Save travel preference"}
           </button>
-          <button type="button" onClick={() => void load()}>Reload preferences</button>
+          <button type="button" disabled={busy} onClick={() => void load()}>Reload preferences</button>
           {saved && (
             <p>Saved: Travel Mode {saved.enabled ? "on" : "off"}{saved.countryCode ? ", country " + saved.countryCode : ", no country saved"}.</p>
           )}
-          <p>Browse the <a href="/leagues">leagues directory</a> for the saved country.</p>
+          <p>Browse the <Link href="/leagues">leagues directory</Link> for the saved country.</p>
         </div>
       )}
       {message && <p role="alert">{message}</p>}
