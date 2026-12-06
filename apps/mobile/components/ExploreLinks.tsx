@@ -36,16 +36,16 @@ export function ExploreLinks({ publicOnly = false, compact = false }: { publicOn
       <Pressable key={item.href} accessibilityRole="link" accessibilityLabel={item.title}
         testID={`directory-${item.title.toLowerCase()}`} onPress={() => router.push(item.href)}
         style={({ pressed }) => ({
-          flexDirection: "row", alignItems: "center",
-          ...(compact ? { width: "48%" as const, flexGrow: 1, minHeight: 76, paddingHorizontal: 10, paddingVertical: 12, gap: 9 }
+          flexDirection: compact ? "column" : "row", alignItems: compact ? "stretch" : "center",
+          ...(compact ? { width: "48%" as const, flexGrow: 1, minHeight: 112, paddingHorizontal: 12, paddingVertical: 12, gap: 9 }
             : { minHeight: 70, padding: theme.spacing.md, gap: theme.spacing.md }),
-          borderRadius: compact ? 14 : 0,
-          borderWidth: compact ? 1 : 0, borderBottomWidth: 1, borderColor: theme.border,
+          borderRadius: compact ? 18 : 0,
+          borderWidth: compact ? 1 : 0, borderBottomWidth: 1, borderColor: compact && pressed ? theme.accent : theme.border,
           backgroundColor: pressed ? theme.accentSurface : compact ? theme.surface : "transparent",
         })}>
-        <View style={{width:compact?34:42,height:compact?34:42,borderRadius:10,backgroundColor:theme.accentSurface,alignItems:"center",justifyContent:"center"}}><ArenaIcon name={directoryGlyphs[item.href]??"search"} size={compact?22:24} color={theme.accent}/></View>
+        <View style={{width:compact?38:42,height:compact?38:42,borderRadius:12,backgroundColor:theme.accentSurface,alignItems:"center",justifyContent:"center"}}><ArenaIcon name={directoryGlyphs[item.href]??"search"} size={compact?24:24} color={item.href==="/womens"&&compact?theme.brand.women:theme.accent}/></View>
         <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
-          <Text numberOfLines={compact ? 2 : undefined} style={{ color: theme.foreground, fontSize: compact ? 14 : undefined,
+          <Text numberOfLines={compact ? 2 : undefined} style={{ color: theme.foreground, fontSize: compact ? 15 : undefined,
             fontWeight: compact ? "700" : undefined, ...(!compact ? theme.type.section : {}) }}>{item.title}</Text>
           {!compact || priority.includes(item.href) ? <Text style={{ color: theme.muted, fontSize: 12, lineHeight: 17 }}>{item.detail}</Text> : null}
         </View>

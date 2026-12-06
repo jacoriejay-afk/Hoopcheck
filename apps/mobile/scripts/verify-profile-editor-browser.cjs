@@ -22,6 +22,7 @@ async function verify(browser,theme,role='player'){
    }
    if(url.pathname==='/rest/v1/rpc/get_public_follow_list'){assert.equal(method,'POST');assert.deepEqual(request.postDataJSON(),{p_mode:'following',p_target_type:null,p_target_id:null,p_user_id:uid});return json([]);}
    if(url.pathname==='/rest/v1/rpc/get_own_review_count'){assert.equal(role,'player');assert.equal(method,'POST');assert.deepEqual(request.postDataJSON(),{p_expected_owner:uid});assert.equal(request.headers().authorization,`Bearer ${token}`);return json({owner_id:uid,count:3});}
+   if(url.pathname==='/rest/v1/rpc/get_follow_count'){assert.equal(role,'player');assert.equal(method,'POST');assert.deepEqual(request.postDataJSON(),{p_target_type:'player',p_target_id:uid});assert.equal(request.headers().authorization,`Bearer ${token}`);return json(3);}
    if(url.pathname==='/rest/v1/feed_posts'){
     assert.equal(method,'HEAD');assert.equal(role,'player');assert.equal(url.searchParams.get('author_id'),'eq.'+uid);assert.equal(url.searchParams.get('select'),'id');
     return route.fulfill({status:200,headers:{'access-control-allow-origin':'*','access-control-expose-headers':'content-range','content-range':'*/0'}});

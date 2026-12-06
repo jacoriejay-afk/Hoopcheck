@@ -209,3 +209,23 @@
   .hc-courtside:not(.hc-courtside--classic) .hc-courtside-message { max-width: 88%; }
   .hc-courtside .hc-courtside-thread-actions { gap: 4px; }
 }
+
+/* Build 20: tactile inbox rows, readable bubbles and an accessible composer. */
+.hc-courtside .hc-courtside-thread { align-items: center; gap: 12px; min-height: 72px; }
+.hc-courtside .hc-courtside-avatar { width: 44px; height: 44px; flex-basis: 44px; border-radius: 50%; font-size: 14px; }
+.hc-courtside .hc-courtside-thread-copy strong { font-size: 14px; }
+.hc-courtside .hc-courtside-thread-copy > span { font-size: 12px; }
+.hc-courtside .hc-courtside-thread-indicators > strong { min-width: 24px; min-height: 24px; display: grid; place-items: center; box-sizing: border-box; }
+.hc-courtside:not(.hc-courtside--large) .hc-courtside-message p { font-size: 15px; line-height: 1.5; }
+.hc-courtside:not(.hc-courtside--classic):not(.hc-courtside--compact) .hc-courtside-message { padding: 12px 15px; }
+.hc-courtside .hc-courtside-compose textarea { border-radius: 18px; line-height: 1.5; }
+.hc-courtside .hc-courtside-compose button[type="submit"]:disabled { opacity: .55; cursor: default; }
+.hc-courtside .hc-courtside-thread:active { background: var(--courtside-accent-faint); }
+@media (max-width: 700px) {
+  .hc-courtside .hc-courtside-thread { flex-basis: min(78vw, 240px); }
+  .hc-courtside .hc-courtside-compose > div > span { flex: 1 1 140px; overflow-wrap: anywhere; }
+  .hc-courtside .hc-courtside-compose button[type="submit"] { min-height: 48px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hc-courtside .hc-courtside-thread { transition: none; }
+}

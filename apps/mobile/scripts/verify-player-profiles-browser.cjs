@@ -19,10 +19,33 @@ async function verify(browser,theme,role='player'){
    if(url.pathname.endsWith('/search_public_players_by_username'))return json([card]);
    if(url.pathname.endsWith('/get_public_player_profile')){const body=request.postDataJSON();return json(body.p_user_id===privateId?[]:[{...card,id:body.p_user_id,player_position:'PG',current_country:'Hidden exact location',bio:'Public fixture biography'}]);}
    if(url.pathname.endsWith('/is_player_country_public'))return json(countryPublic);
+  if(url.pathname.endsWith('/get_follow_count')){
+    const body=request.postDataJSON();
+    assert.equal(request.method(),'POST');
+    assert.equal(body.p_target_type,'player');
+    assert.ok(body.p_target_id===target||body.p_target_id===uid,'Follower counts are only read for the visible or own profile');
+    return json(12);
+  }
    if(url.pathname==='/rest/v1/player_career_stops'){assert.equal(url.searchParams.get('player_id'),'eq.'+uid);assert.equal(request.headers().authorization,'Bearer '+token);assert.equal(url.searchParams.has('is_public'),false);return json([{id:'44444444-4444-4444-8444-444444444441',team_name:'Fixture Club',country:'Spain',seasons:'2025–26',position:'PG',is_public:true},{id:'44444444-4444-4444-8444-444444444442',team_name:'Fixture Club',country:'Spain',seasons:'2026–27',position:'PG',is_public:false}]);}
    if(url.pathname==='/rest/v1/player_team_affiliations'){assert.equal(url.searchParams.get('user_id'),'eq.'+uid);assert.equal(url.searchParams.get('verified'),'eq.true');return json([]);}
    if(url.pathname==='/rest/v1/player_contact_requests'){assert.equal(url.searchParams.get('player_id'),'eq.'+target);assert.equal(url.searchParams.get('requester_id'),'eq.'+uid);assert.equal(url.searchParams.get('status'),'eq.accepted');return json(null);}
-   throw Error('Raw profile query is forbidden in this fixture: '+url.pathname);
+   if(url.pathname==='/rest/v1/feed_posts'){
+    assert.equal(request.method(),'HEAD');
+    assert.equal(url.searchParams.get('select'),'id');
+    assert.ok(url.searchParams.get('author_id')==='eq.'+target||url.searchParams.get('author_id')==='eq.'+uid,'Post counts are only read for the visible or own profile');
+    assert.equal(url.searchParams.get('status'),'eq.approved');
+    assert.ok((request.headers().prefer??'').includes('count=exact'));
+    assert.ok(/^\(expires_at\.is\.null,expires_at\.gt\./.test(url.searchParams.get('or')??''));
+    return route.fulfill({status:200,headers:{'access-control-allow-origin':'*','access-control-expose-headers':'content-range','content-range':'0-4/5'}});
+  }
+  if(url.pathname==='/rest/v1/follow_relationships'){
+    assert.equal(request.method(),'HEAD');
+    assert.equal(url.searchParams.get('select'),'id');
+    assert.equal(url.searchParams.get('follower_id'),'eq.'+uid);
+    assert.ok((request.headers().prefer??'').includes('count=exact'));
+    return route.fulfill({status:200,headers:{'access-control-allow-origin':'*','access-control-expose-headers':'content-range','content-range':'0-1/2'}});
+  }
+  throw Error('Raw profile query is forbidden in this fixture: '+url.pathname);
   }
   throw Error(`Unexpected external player fixture request ${url.origin}${url.pathname}`);
  });

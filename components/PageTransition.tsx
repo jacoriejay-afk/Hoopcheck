@@ -15,11 +15,14 @@ export default function PageTransition({ children }: { children: React.ReactNode
     if (previousPath.current === pathname) return;
     previousPath.current = pathname;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const animation = frame.current?.animate(
+    const node = frame.current;
+    // Navigation must remain usable without the Web Animations API.
+    if (!node || typeof node.animate !== "function") return;
+    const animation = node.animate(
       [{ opacity: .94 }, { opacity: 1 }],
       { duration: 120, easing: "cubic-bezier(.22,1,.36,1)" },
     );
-    return () => animation?.cancel();
+    return () => animation.cancel();
   }, [pathname]);
 
   return (

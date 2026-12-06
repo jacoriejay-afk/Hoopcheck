@@ -4,6 +4,7 @@ import { supabase } from "../lib/supabase";
 import { useMfaSession } from "./mfa";
 import { useNetwork } from "./network";
 import { readWithDeadline } from "./readDeadline";
+import { awaitAbortable } from "./awaitAbortable";
 import { requestNativeAccount, NativeAccountEndpointUnavailable, type NativeAccount } from "./accountClient";
 const focusFreshnessMs = 15_000;
 const origin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online";
@@ -58,20 +59,24 @@ function useAccountRequest() {
     lastCheck.current = null;
     const controller = new AbortController();
     const deadline = setTimeout(() => controller.abort(), 15000);
+    // All account reads share the same cancellation boundary, including
+    // secure-storage calls that cannot themselves be interrupted.
+    const readAccount = <T>(read: () => PromiseLike<T>, milliseconds = 10000) =>
+      awaitAbortable(() => readWithDeadline(read, milliseconds), controller.signal, "Account verification timed out");
     setAccount(null); setError(""); setLoading(true);
     const load = async () => {
       try {
         if (offline) throw new Error("Offline");
         if (security.phase !== "ready") throw new Error("Finish security verification first");
-        const { data, error: sessionError } = await readWithDeadline(() => supabase.auth.getSession());
+        const { data, error: sessionError } = await readAccount(() => supabase.auth.getSession());
         if (sessionError || !data.session || data.session.user.id !== security.owner) throw new Error("Missing session");
         const token = data.session.access_token;
         if (controller.signal.aborted) throw new Error("Account verification timed out");
-        const result = await readWithDeadline(() => requestNativeAccount(origin, token, controller.signal), 15000);
-        const latest = await readWithDeadline(() => supabase.auth.getSession());
+        const result = await readAccount(() => requestNativeAccount(origin, token, controller.signal), 15000);
+        const latest = await readAccount(() => supabase.auth.getSession());
         if (controller.signal.aborted || latest.error || latest.data.session?.user.id !== security.owner || latest.data.session?.access_token !== token || result.user.id !== data.session.user.id) throw new Error("Account session changed");
         if (active && current === generation.current) setAccount(result);
-      } catch (failure) { if (active && current === generation.current) setError(offline ? "Reconnect to verify your account and membership." : failure instanceof NativeAccountEndpointUnavailable ? failure.message : "Your account could not be verified. Try again or sign in again."); }
+      } catch (failure) { if (active && current === generation.current) setError(offline ? "Reconnect to verify your account and membership." : controller.signal.aborted ? "Account verification timed out. Retry when your connection is stable." : failure instanceof NativeAccountEndpointUnavailable ? failure.message : "Your account could not be verified. Try again or sign in again."); }
       finally {
         if (pending.current === requestIdentity) pending.current = null;
         clearTimeout(deadline);
