@@ -45,7 +45,7 @@ BEGIN
  WHERE w.request_id=p_request AND r.user_id=p_owner AND w.fence=p_fence FOR UPDATE OF r,w;
  IF NOT FOUND OR NOT coalesce(public.assert_account_deletion_worker(p_request,p_owner,p_fence),false)
  OR NOT EXISTS(SELECT FROM hoopcheck_deletion_private.frozen_accounts WHERE request_id=p_request AND owner_id=p_owner)
- OR pos IS DISTINCT FROM CASE WHEN p_action='prepare' THEN 7 ELSE 8 END
+ OR pos IS DISTINCT FROM (CASE WHEN p_action='prepare' THEN 7 ELSE 8 END)
  THEN RAISE EXCEPTION 'Frozen deletion lease required' USING ERRCODE='42501';END IF;
  IF p_action='scrub' THEN
   SELECT * INTO old FROM hoopcheck_deletion_private.reel_erasure_receipts WHERE request_id=p_request;
