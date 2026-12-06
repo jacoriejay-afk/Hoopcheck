@@ -52,6 +52,9 @@ async function fixture(browser,theme,allowed=true){
         assert.equal(method,'POST');assert.deepEqual(JSON.parse(body),{p_expected_owner:uid});
         assert.equal(request.headers().authorization,`Bearer ${token}`);return json({owner_id:uid,count:3});
       }
+      if(table==='get_follow_count'){
+        assert.equal(method,'POST');assert.deepEqual(JSON.parse(body),{p_target_type:'player',p_target_id:uid});assert.equal(request.headers().authorization,`Bearer ${token}`);return json(3);
+      }
       if(method==='HEAD'&&table==='feed_posts'){
         assert.ok(allowed,'Denied fixture must not query protected activity counts');
         assert.equal(url.searchParams.get('select'),'id');
