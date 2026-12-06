@@ -15,6 +15,7 @@ import { ProfileAvatar } from "../components/ProfileAvatar";
 import { FeedMedia } from "../components/FeedMedia";
 import { CuratedReels } from "../components/CuratedReels";
 import { nativeCuratedReelsEnabled } from "../src/native/nativeReelCatalog";
+import { nativeReelSubmissionsEnabled } from "../src/native/reelSubmissions";
 import { FeedSharePanel } from "../components/FeedSharePanel";
 import { MediaPostComposer } from "../components/MediaPostComposer";
 import { FeedPoll } from "../components/FeedPoll";
@@ -410,6 +411,7 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
         </Pressable>)}
       </View>
     </GlassSurface>
+    {reels&&nativeReelSubmissionsEnabled&&account.user.accountType==="player"?<View style={{paddingHorizontal:14,paddingVertical:4}}><Button secondary onPress={()=>router.push("/account/reel-submissions")}>My Reel submissions</Button></View>:null}
     {!reels && <View accessibilityRole="tablist" style={{flexDirection:"row",gap:6,paddingHorizontal:14,paddingBottom:4}}>{(["all","saved","explore"] as const).map(value => { const selected = value === "explore" ? exploring : value === "saved" ? savedOnly : !savedOnly && !exploring; return <Pressable key={value} testID={`feed-tab-${value}`} accessibilityRole="tab" accessibilityState={{selected}} onPress={()=>{setSavedMode({owner:uid!,enabled:value==="saved"});setExplore(current=>({owner:uid!,active:value==="explore",search:current.owner===uid?current.search:"",applied:current.owner===uid?current.applied:"",filter:current.owner===uid?current.filter:"all",target:current.owner===uid?current.target:"posts"}));}} style={{flex:1,minHeight:44,paddingHorizontal:6,alignItems:"center",justifyContent:"center",borderRadius:0,borderBottomWidth:selected?3:1,borderColor:selected?theme.accent:theme.border}}><Text style={{color:selected?theme.accent:theme.foreground,fontWeight:"700",textAlign:"center"}}>{value==="saved"?"Saved posts":value==="explore"?"Explore":"All posts"}</Text></Pressable>;})}</View>}
     {photoStoriesEnabled && !reels && !savedOnly && !exploring && uid && focused && blocksVerified ? <View style={{paddingHorizontal:14,paddingVertical:4}}><Button secondary onPress={()=>setStoryOwner(uid)}>Photo Stories</Button></View> : null}
     {photoStoriesEnabled && uid && storyOwner===uid && focused && canRead && blocksVerified && !reels ? <PhotoStories key={uid} uid={uid} canWrite={canWrite} blockedIds={blockedCreators.ids} onClose={()=>setStoryOwner(null)} onBlock={async id=>{await blockAccount(id);}} /> : null}

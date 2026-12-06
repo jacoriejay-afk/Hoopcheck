@@ -35,7 +35,8 @@ DO $$ BEGIN IF has_table_privilege('authenticated','hoopcheck_reel_submission_pr
 SET LOCAL ROLE authenticated;
 SELECT set_config('test.owner',public.fixture_id(1)::text,true),set_config('test.role','authenticated',true),set_config('test.paid','true',true),set_config('test.active','true',true),set_config('test.mfa','true',true);
 DO $$ BEGIN
- BEGIN PERFORM public.reel_submission_execute('list');RAISE EXCEPTION 'Hold bypassed';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
+ IF public.reel_submission_execute('list')<>'[]'::jsonb THEN RAISE EXCEPTION 'Held intake exposed eligible sources';END IF;
+ BEGIN PERFORM public.reel_submission_execute('submit',public.fixture_id(11),true);RAISE EXCEPTION 'Hold bypassed';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
 END $$;
 RESET ROLE;
 UPDATE hoopcheck_reel_submission_private.config SET enabled=true;
@@ -49,6 +50,7 @@ DO $$ DECLARE r jsonb;BEGIN
  IF public.reel_submission_execute('submit',public.fixture_id(11),true)->>'state'<>'pending_review' THEN RAISE EXCEPTION 'Submission failed';END IF;
  BEGIN PERFORM public.reel_submission_execute('submit',public.fixture_id(11),true);RAISE EXCEPTION 'Duplicate accepted';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
  PERFORM set_config('test.paid','false',true);
+ IF public.reel_submission_execute('list')->0->>'state'<>'pending_review' THEN RAISE EXCEPTION 'Expired member cannot find own request';END IF;
  IF public.reel_submission_execute('withdraw',public.fixture_id(11))->>'state'<>'withdrawn' THEN RAISE EXCEPTION 'Withdrawal failed';END IF;
  PERFORM set_config('test.paid','true',true);
  BEGIN PERFORM public.reel_submission_execute('submit',public.fixture_id(11),true);RAISE EXCEPTION 'Withdrawn submission replayed';EXCEPTION WHEN insufficient_privilege THEN NULL;END;

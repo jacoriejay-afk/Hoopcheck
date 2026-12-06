@@ -54,7 +54,7 @@ $f$;
 REVOKE ALL ON FUNCTION hoopcheck_reel_submission_private.source(uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
 CREATE FUNCTION hoopcheck_reel_submission_private.execute(p_action text,p_post uuid,p_consent boolean)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
-DECLARE caller uuid:=auth.uid(); src record; result jsonb;
+DECLARE caller uuid:=auth.uid(); src record; result jsonb; intake_enabled boolean;
 BEGIN
  IF caller IS NULL OR auth.jwt()->>'role' IS DISTINCT FROM 'authenticated'
  OR coalesce(auth.jwt()->>'is_anonymous','false')<>'false' OR auth.jwt() ? 'client_id'
@@ -74,19 +74,20 @@ BEGIN
   IF NOT FOUND THEN RAISE EXCEPTION 'Withdrawal unavailable' USING ERRCODE='42501';END IF;
   RETURN jsonb_build_object('post_id',p_post,'state','withdrawn');
  END IF;
- PERFORM 1 FROM hoopcheck_reel_submission_private.config WHERE singleton AND enabled FOR SHARE;
- IF NOT FOUND OR public.can_use_unified_hoopfeed() IS DISTINCT FROM true THEN RAISE EXCEPTION 'Reel intake held' USING ERRCODE='42501';END IF;
+ SELECT enabled INTO intake_enabled FROM hoopcheck_reel_submission_private.config WHERE singleton FOR SHARE;
+ intake_enabled:=coalesce(intake_enabled,false) AND public.can_use_unified_hoopfeed() IS TRUE;
  IF p_action='list' THEN
   SELECT coalesce(jsonb_agg(to_jsonb(q)),'[]'::jsonb) INTO result FROM (
    SELECT p.id AS post_id,left(coalesce(p.body,''),160) AS caption,p.created_at,
     coalesce(r.state,'eligible') AS state
    FROM public.feed_posts p LEFT JOIN hoopcheck_reel_submission_private.requests r ON r.post_id=p.id AND r.owner_id=caller
-   WHERE p.author_id=caller AND (r.post_id IS NOT NULL OR EXISTS(SELECT FROM hoopcheck_reel_submission_private.source(caller,p.id)))
+   WHERE p.author_id=caller AND (r.post_id IS NOT NULL OR (intake_enabled AND EXISTS(SELECT FROM hoopcheck_reel_submission_private.source(caller,p.id))))
    ORDER BY p.created_at DESC,p.id LIMIT 51
   ) q;
   IF jsonb_array_length(result)>50 THEN RAISE EXCEPTION 'Reel list exceeds bound';END IF;
   RETURN result;
  END IF;
+ IF NOT intake_enabled THEN RAISE EXCEPTION 'Reel intake held' USING ERRCODE='42501';END IF;
  IF EXISTS(SELECT FROM hoopcheck_reel_submission_private.requests WHERE post_id=p_post)
  OR (SELECT count(*) FROM hoopcheck_reel_submission_private.requests WHERE owner_id=caller AND state='pending_review')>=3
  OR (SELECT count(*) FROM hoopcheck_reel_submission_private.requests WHERE owner_id=caller AND created_at>clock_timestamp()-interval '24 hours')>=3
