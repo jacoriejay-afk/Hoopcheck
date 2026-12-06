@@ -35,3 +35,16 @@ test("older deep link requires exact accepted participant and unchanged bearer",
  await assert.rejects(readLinkedChatThread(db(row,viewer,"rotated").client,viewer,id,new Set(),"Bearer token",new AbortController().signal));
  const c=new AbortController();await assert.rejects(readLinkedChatThread(db(row,viewer,"token",()=>c.abort()).client,viewer,id,new Set(),"Bearer token",c.signal));
 });
+
+
+test("feed, game and private group links discard malformed or competing resource hints",()=>{
+ const bad="-".repeat(36);
+ assert.equal(nativeDestination("/feed?post="+bad),"/feed");
+ assert.equal(nativeDestination("/feed?post="+id+"&post="+peer),"/feed");
+ assert.equal(nativeDestination("/feed?post="+id+"#post-"+peer),"/feed");
+ assert.equal(nativeDestination("/feed#post-"+id),"/feed?post="+id);
+ assert.equal(nativeDestination("/fan-live?gameId="+bad),"/fan-live");
+ assert.equal(nativeDestination("/fan-live?gameId="+id+"&gameId="+peer+"&side=womens"),"/fan-live?side=womens");
+ for(const hints of ["invitation="+id+"&channel="+peer,"invitation="+id+"&group=players-network","channel="+id+"&channel="+peer,"group=one&group=two"])assert.equal(nativeDestination("/hoopgroups?"+hints),"/hoopgroups");
+ assert.equal(nativeDestination("/hoopgroups?channel="+id),"/hoopgroups?channel="+id);
+});

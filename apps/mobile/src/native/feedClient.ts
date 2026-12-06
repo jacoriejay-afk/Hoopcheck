@@ -1,3 +1,4 @@
+import { awaitAbortable } from "./awaitAbortable.ts";
 import { requirePublicationAck } from "./publicationReceiptCore.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cleanExploreSearch, exploreFilters, matchesFeedExplore, type ExploreFilter, type ExploreTarget } from "./feedExplore.ts";
@@ -257,13 +258,16 @@ export async function authorizedFeedMedia(origin: string, projectOrigin: string,
   const project = new URL(projectOrigin);
   if (project.protocol !== "https:" || project.username || project.password || project.search || project.hash || project.pathname !== "/") throw new Error("Invalid storage origin");
   if (!validFeedToken(token) || signal?.aborted || !uuid.test(postId) || !reference || reference.length > 2048) throw new Error("Invalid media request");
-  const response = await request(target, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ post_id: postId, media_url: reference }), cache: "no-store", redirect: "error", signal });
-  if (signal?.aborted || response.redirected || !response.ok) throw new Error("Media access could not be verified");
-  const result = await response.json();
-  if (signal?.aborted || typeof result?.url !== "string") throw new Error("Media access could not be verified");
+  const run = async (activeSignal: AbortSignal) => {
+  const response = await awaitAbortable(()=>request(target, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ post_id: postId, media_url: reference }), cache: "no-store", redirect: "error", signal: activeSignal }), activeSignal, "Media access could not be verified");
+  if (activeSignal.aborted || response.redirected || !response.ok) throw new Error("Media access could not be verified");
+  const result = await awaitAbortable(()=>response.json(), activeSignal, "Media access could not be verified");
+  if (activeSignal.aborted || typeof result?.url !== "string") throw new Error("Media access could not be verified");
   const url = new URL(result.url);
   if (url.protocol !== "https:" || url.origin !== project.origin || !url.pathname.startsWith("/storage/v1/object/sign/") || url.username || url.password) throw new Error("Invalid signed media URL");
   return url.toString();
+  };
+  return signal ? run(signal) : withFeedMutationDeadline(run);
 }
 export async function readFeedChecks(client: SupabaseClient, ids: string[], userId: string) {
   if (!uuid.test(userId) || ids.length > FEED_PAGE_SIZE + 1 || ids.some(id => !uuid.test(id))) throw new Error("Invalid check request");
@@ -339,7 +343,10 @@ export async function deleteOwnedFeedPost(client: SupabaseClient, userId: string
 /** Deliver only a post identifier through the authenticated server's recipient authorization. */
 export async function sendFeedShare(origin: string, token: string, postId: string, recipientId: string, signal?: AbortSignal, request: typeof fetch = fetch) {
   if (!validFeedToken(token) || signal?.aborted || !uuid.test(postId) || !uuid.test(recipientId)) throw new Error("Invalid share request");
-  const response = await request(apiUrl(origin, "/api/hoopfeed/share"), { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify({ post_id: postId, recipient_id: recipientId }), cache: "no-store", redirect: "error", signal });
-  const result = await response.json().catch(() => null);
-  if (signal?.aborted || response.redirected || !response.ok || result?.ok !== true) throw new Error(typeof result?.message === "string" ? result.message.slice(0, 250) : "Share could not be confirmed.");
+  const run = async (activeSignal: AbortSignal) => {
+  const response = await awaitAbortable(()=>request(apiUrl(origin, "/api/hoopfeed/share"), { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify({ post_id: postId, recipient_id: recipientId }), cache: "no-store", redirect: "error", signal: activeSignal }), activeSignal, "Share could not be confirmed. Check the conversation before retrying.");
+  const result = await awaitAbortable(()=>response.json().catch(() => null), activeSignal, "Share could not be confirmed. Check the conversation before retrying.");
+  if (activeSignal.aborted || response.redirected || !response.ok || result?.ok !== true) throw new Error(typeof result?.message === "string" ? result.message.slice(0, 250) : "Share could not be confirmed.");
+  };
+  return signal ? run(signal) : withFeedMutationDeadline(run);
 }

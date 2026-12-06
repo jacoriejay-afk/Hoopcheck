@@ -104,20 +104,36 @@ export async function GET(request: NextRequest) {
     // Only reviewed active mappings can assign a provider fixture to a club.
     // A matching name and country are insufficient evidence of identity.
     const byProviderId = new Map<number, string>();
-    for (let offset = 0; offset < 10000; offset += 500) {
-      const { data, error } = await db.from("fan_live_team_provider_map")
-        .select("team_id,provider_team_id").eq("active", true)
+    // Use the actual returned page size, not the requested size: a lower
+    // PostgREST row cap must not silently hide reviewed team mappings.
+    // Count and ordering guards reject incomplete, unstable or repeated pages.
+    let expectedMappings: number | null = null;
+    for (let offset = 0, pages = 0; pages <= 10000; pages++) {
+      const { data, error, count } = await db.from("fan_live_team_provider_map")
+        .select("team_id,provider_team_id", { count: "exact" }).eq("active", true)
         .order("provider_team_id").range(offset, offset + 499);
       if (error) throw error;
-      for (const mapping of data || []) {
+      if (!Array.isArray(data) || typeof count !== "number" ||
+          !Number.isSafeInteger(count) || count < 0 || count > 10000 ||
+          (expectedMappings !== null && expectedMappings !== count) ||
+          data.length > 500 || offset + data.length > count) {
+        throw Error("Incomplete or changed provider mapping inventory");
+      }
+      expectedMappings = count;
+      for (const mapping of data) {
         const providerId = Number(mapping.provider_team_id);
-        if (!Number.isSafeInteger(providerId) || providerId <= 0 || byProviderId.has(providerId)) {
+        if (!Number.isSafeInteger(providerId) || providerId <= 0 || byProviderId.has(providerId) ||
+            typeof mapping.team_id !== "string" || !mapping.team_id) {
           throw Error("Invalid or duplicate provider team mapping");
         }
         byProviderId.set(providerId, mapping.team_id);
       }
-      if ((data || []).length < 500) break;
-      if (offset === 9500) throw Error("Mapping page limit reached");
+      offset += data.length;
+      if (offset === expectedMappings) break;
+      if (data.length === 0 || pages === 10000) throw Error("Incomplete provider mapping inventory");
+    }
+    if (expectedMappings === null || byProviderId.size !== expectedMappings) {
+      throw Error("Provider mapping inventory not confirmed");
     }
 
     const countryOf = (game: ProviderGame) => {

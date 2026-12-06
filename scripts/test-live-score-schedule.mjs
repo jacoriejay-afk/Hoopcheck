@@ -159,11 +159,17 @@ test("provider sync requires approved coverage and never links an inactive or cr
   };
   const writes = [];
   let fetches = 0;
+  let mappingPageCap = 1, mappingCountDelta = 0, emptyMappingPage = false;
   const db = { from(table) {
     return {
       select() { return this; }, or() { return this; }, order() { return this; }, is() { return this; },
       eq(key, value) { assert.equal(table, "fan_live_team_provider_map"); assert.equal(key, "active"); assert.equal(value, true); return this; },
-      range: async () => ({ data: data[table].filter(row => row.active), error: null }),
+      range: async (start, end) => {
+        const active = data[table].filter(row => row.active);
+        const count = active.length + mappingCountDelta;
+        const page = emptyMappingPage && start > 0 ? [] : active.slice(start, Math.min(end + 1, start + mappingPageCap));
+        return { data: page, error: null, count };
+      },
       limit: async () => ({ data: data[table], error: null }),
       insert: async () => { throw Error("Provider sync cannot create mappings"); },
       upsert: async rows => { writes.push(...rows); return { error: null }; },
@@ -207,6 +213,18 @@ test("provider sync requires approved coverage and never links an inactive or cr
   assert.equal(writes[0].home_score, 0);
   assert.equal(writes[0].scheduled_at, "2026-11-24T10:00:00.000Z");
   assert.equal(writes[2].away_score, null);
+
+  // A short server page is not end-of-inventory: the mapped rival is
+  // on page two even though the request asked for 500 records.
+  assert.equal(writes[1].opponent_team_id, "reviewed");
+  emptyMappingPage = true;
+  assert.equal((await syncFixture.exports.GET(request)).status, 500);
+  assert.equal(writes.length, 4, "Incomplete mapping inventory must not publish scores");
+  emptyMappingPage = false;
+  mappingCountDelta = 1;
+  assert.equal((await syncFixture.exports.GET(request)).status, 500);
+  assert.equal(writes.length, 4, "Unconfirmed count must not publish scores");
+  mappingCountDelta = 0;
 
   games = [games[0], games[0]];
   assert.equal((await syncFixture.exports.GET(request)).status, 502);

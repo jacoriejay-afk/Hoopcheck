@@ -6,7 +6,7 @@ const req="11111111-1111-4111-8111-111111111111";
 const id="22222222-2222-4222-8222-222222222222";
 const row={id,request_id:req,sender_id:id,body:"hello",created_at:"2026-11-25T00:00:00.123456+00:00"};
 test("conversation pages remain scoped to a single request with stable validated cursor",async()=>{
- const calls=[];const db=createClient("https://fixture.supabase.co","key",{auth:{persistSession:false,autoRefreshToken:false},global:{fetch:async(input)=>{calls.push(new URL(String(input)));return Response.json([row,{...row,request_id:"other"}]);}}});
+ const calls=[];const db=createClient("https://fixture.supabase.co","key",{auth:{persistSession:false,autoRefreshToken:false},global:{fetch:async(input)=>{calls.push(new URL(String(input)));return Response.json([row]);}}});
  const signal=new AbortController().signal;
  assert.deepEqual(await readConversationPage(db,req,signal),[row]);
  assert.deepEqual(await readConversationPage(db,req,signal,row),[row]);

@@ -5,6 +5,9 @@ on:
       - 'supabase/candidates/private_chat_push_review_only.sql'
       - 'supabase/tests/private_chat_push_isolated.sql'
       - 'scripts/private-chat-push-worker.mjs'
+      - 'scripts/expo-private-chat-push-provider.mjs'
+      - 'scripts/run-private-chat-push.mjs'
+      - 'supabase/candidates/private_chat_push_expo_receipts_review_only.sql'
       - 'scripts/test-private-chat-push-worker.mjs'
       - '.github/workflows/private-chat-push-fixture.yml'
 permissions:

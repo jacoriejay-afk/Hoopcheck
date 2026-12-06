@@ -30,9 +30,11 @@ export function prepareConversationMessage(
   const text = body.trim();
   if (!text || text.length > 2000) throw Error("Write a message of up to 2000 characters. Your draft is retained.");
   const previous = pending.get(thread);
-  if (replyToId !== undefined && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(replyToId)) throw Error("Invalid reply target.");
+  if (replyToId !== undefined && !uuid.test(replyToId)) throw Error("Invalid reply target.");
   if (previous?.sender_id === viewer && previous.body === text && previous.reply_to_id === replyToId) return previous;
-  const message = { id: createId(), request_id: thread, sender_id: viewer, body: text, ...(replyToId !== undefined ? {reply_to_id:replyToId} : {}) };
+  const id = createId();
+  if (!uuid.test(id) || id.toLowerCase() === replyToId?.toLowerCase() || id.toLowerCase() === previous?.id.toLowerCase()) throw Error("Invalid message ID. Your draft is retained.");
+  const message = { id, request_id: thread, sender_id: viewer, body: text, ...(replyToId !== undefined ? {reply_to_id:replyToId} : {}) };
   pending.set(thread, message);
   return message;
 }

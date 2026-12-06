@@ -20,9 +20,25 @@ export async function readConversationPage(client: SupabaseClient, requestId: st
   const {data,error} = await query.abortSignal(signal);
   if (signal.aborted) throw Error("Conversation history check expired.");
   if (error) throw Error("Conversation history could not be loaded. Try again.");
-  const rows: unknown = data ?? [];
+  // A partial/malformed result is not a verified history page. Dropping rows
+  // silently changes pagination boundaries and can advance read state past them.
+  const rows: unknown = data;
   if (!Array.isArray(rows) || rows.length > CHAT_HISTORY_PAGE_SIZE) throw Error("Invalid conversation history.");
-  return rows.filter((row): row is ContactMessage => Boolean(row && typeof row === "object" && row.request_id === requestId && typeof row.id === "string" && uuid.test(row.id) && typeof row.sender_id === "string" && uuid.test(row.sender_id) && typeof row.body === "string" && typeof row.created_at === "string" && timestamp.test(row.created_at) && Number.isFinite(Date.parse(row.created_at)) && (!structuredReplies || row.reply_to_id === null || (typeof row.reply_to_id === "string" && uuid.test(row.reply_to_id)))));
+  const seen = new Set<string>();
+  const page: ContactMessage[] = [];
+  for (const row of rows) {
+    if (!row || typeof row !== "object" || Array.isArray(row) || row.request_id !== requestId ||
+        typeof row.id !== "string" || !uuid.test(row.id) || seen.has(row.id.toLowerCase()) ||
+        typeof row.sender_id !== "string" || !uuid.test(row.sender_id) || typeof row.body !== "string" ||
+        typeof row.created_at !== "string" || !timestamp.test(row.created_at) || !Number.isFinite(Date.parse(row.created_at)) ||
+        (structuredReplies && row.reply_to_id !== null && (typeof row.reply_to_id !== "string" || !uuid.test(row.reply_to_id) || row.reply_to_id.toLowerCase() === row.id.toLowerCase()))) {
+      throw Error("Invalid conversation history.");
+    }
+    seen.add(row.id.toLowerCase());
+    page.push({id:row.id, request_id:row.request_id, sender_id:row.sender_id, body:row.body, created_at:row.created_at,
+      ...(structuredReplies ? {reply_to_id:row.reply_to_id} : {})});
+  }
+  return page;
 }
 export function appendConversationPage(previous: ContactMessage[], older: ContactMessage[]): ContactMessage[] {
   const seen = new Set(previous.map(row=>row.id));

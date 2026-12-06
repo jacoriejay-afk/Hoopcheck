@@ -12,13 +12,28 @@ export function parseVerificationUploadGrant(value: unknown, owner: string, cont
       typeof grant.token !== "string" || !/^[A-Za-z0-9._-]{1,8192}$/.test(grant.token)) throw Error("Invalid upload grant");
   return {path: grant.path as string, token: grant.token};
 }
+// Cancellation settles the caller even when native transport ignores abort.
+// A reservation may still have committed; never automatically retry it.
+export function awaitVerificationOperation<T>(operation:()=>PromiseLike<T>,signal:AbortSignal):Promise<T>{
+ return new Promise((resolve,reject)=>{
+  if(signal.aborted){reject(Error("Upload unavailable"));return;}
+  const cancel=()=>{signal.removeEventListener("abort",cancel);reject(Error("Upload unavailable"));};
+  signal.addEventListener("abort",cancel,{once:true});
+  Promise.resolve().then(()=>{
+   if(signal.aborted)throw Error("Upload unavailable");
+   return operation();
+  }).then(value=>{
+   if(signal.aborted)reject(Error("Upload unavailable"));else resolve(value);
+  },reject).finally(()=>signal.removeEventListener("abort",cancel));
+ });
+}
 export async function requestVerificationUpload(input: {owner:string;requestId:string;contentType:VideoType;size:number;consent:boolean;token:string;signal:AbortSignal}, request:typeof fetch=fetch) {
   if (input.consent !== true || !UUID.test(input.owner) || !UUID.test(input.requestId) ||
       !["video/mp4","video/quicktime"].includes(input.contentType) || !Number.isSafeInteger(input.size) ||
       input.size < 1 || input.size > 50*1024*1024 || !input.token || input.token.length > 16384 || /\s/.test(input.token) || input.signal.aborted) throw Error("Upload unavailable");
-  const response = await request(verificationStagingEndpoint,{method:"POST",headers:{Authorization:"Bearer "+input.token,"Content-Type":"application/json"},body:JSON.stringify({requestId:input.requestId,contentType:input.contentType,size:input.size,consent:true}),signal:input.signal,redirect:"error",cache:"no-store"});
+  const response = await awaitVerificationOperation(()=>request(verificationStagingEndpoint,{method:"POST",headers:{Authorization:"Bearer "+input.token,"Content-Type":"application/json"},body:JSON.stringify({requestId:input.requestId,contentType:input.contentType,size:input.size,consent:true}),signal:input.signal,redirect:"error",cache:"no-store"}),input.signal);
   if (!response.ok || response.redirected || response.url !== verificationStagingEndpoint || input.signal.aborted) throw Error("Upload unavailable");
-  const grant = parseVerificationUploadGrant(await response.json(),input.owner,input.contentType);
+  const grant = parseVerificationUploadGrant(await awaitVerificationOperation(()=>response.json(),input.signal),input.owner,input.contentType);
   if (input.signal.aborted) throw Error("Upload unavailable");
   return grant;
 }

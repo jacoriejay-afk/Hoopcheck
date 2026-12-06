@@ -5,6 +5,7 @@ import Link from "next/link";
 import { supabase } from "../../lib/supabase";
 import HoopLoading from "../../components/HoopLoading";
 import TeamOfficialPrivateImage from "../../components/TeamOfficialPrivateImage";
+import VerifiedClubRoster from "../../components/VerifiedClubRoster";
 
 type Team = { id: string; name: string; country: string | null; city: string | null };
 type Claim = { id: string; entity_id: string; status: "pending" | "approved" | "rejected"; created_at: string };
@@ -158,6 +159,7 @@ export default function TeamDashboardPage() {
       </section>
     </>}
 
+    {approvedCount>0&&teamId&&<VerifiedClubRoster kind="club" teamId={teamId}/>}
     {!approvedCount ? <section className="dashboard-card" style={{ marginTop: 18 }}>
       <h2>{pendingCount ? "Your claim is under review" : "Represent a basketball team?"}</h2>
       <p className="muted">{pendingCount ? "HoopCheck is reviewing your organization evidence. Team publishing unlocks after approval." : "Find your club in the directory and submit an official team profile claim. Once approved, you can publish official FanFeed updates."}</p>

@@ -1,0 +1,39 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {createReelCleanupProvider,runReelCleanup} from "../lib/hoopreels/provider-cleanup.mjs";
+import {run} from "./run-reel-provider-cleanup.mjs";
+const postId="11111111-1111-4111-8111-111111111111",fence="22222222-2222-4222-8222-222222222222";
+const j={post_id:postId,fence,upload_id:"upload_fixture",asset_id:"asset_fixture",reason:"withdrawn"};
+const env={HOOPREELS_PROVIDER_CLEANUP_ENABLED:"true",HOOPREELS_REVIEWED_MEDIA_PROVIDER_APPROVED:"true",MUX_TOKEN_ID:"fixture",MUX_TOKEN_SECRET:"fixture"};
+const json=data=>Response.json({data});
+const upload={id:j.upload_id,status:"asset_created",asset_id:j.asset_id,new_asset_settings:{passthrough:"hc-reel:"+postId}};
+const asset={id:j.asset_id,passthrough:"hc-reel:"+postId};
+test("disabled host is inert; verified asset deletion is followed by absence readback",async()=>{
+ assert.equal(await run({env:{},createClient:()=>{throw Error("unexpected")}}),"held");
+ const calls=[],responses=[json(upload),json(asset),new Response(null,{status:204}),new Response(null,{status:404})];
+ const p=createReelCleanupProvider({env,fetcher:async(url,opts)=>{calls.push([url,opts.method]);assert.equal(opts.redirect,"error");return responses.shift();}});
+ assert.equal(await p.remove(j),true);
+ assert.deepEqual(calls.map(x=>x[1]),["GET","GET","DELETE","GET"]);
+ assert.equal(calls[2][0],"https://api.mux.com/video/v1/assets/asset_fixture");
+});
+test("foreign/test/ambiguous media never receives destructive request",async()=>{
+ for(const [u,a] of [[{...upload,asset_id:"foreign_asset"},asset],[upload,{...asset,test:true}],[upload,{...asset,passthrough:"foreign"}]]){
+  const responses=[json(u),json(a)],calls=[];
+  const p=createReelCleanupProvider({env,fetcher:async(_url,opts)=>{calls.push(opts.method);return responses.shift();}});
+  await assert.rejects(p.remove(j));assert.ok(calls.every(x=>x==="GET"));
+ }
+});
+test("waiting upload may be cancelled only after matching ownership and receipt",async()=>{
+ const u={...upload,status:"waiting",asset_id:null},responses=[json(u),json({...u,status:"cancelled"})],calls=[];
+ const p=createReelCleanupProvider({env,fetcher:async(url,opts)=>{calls.push([url,opts.method]);return responses.shift();}});
+ assert.equal(await p.remove({...j,asset_id:null}),true);
+ assert.deepEqual(calls.map(x=>x[1]),["GET","PUT"]);assert.match(calls[1][0],/\/cancel$/);
+});
+test("claim is consumed before external work; failed removal never confirms or retries",async()=>{
+ for(const success of [true,false]){
+  const calls=[],client={rpc:async(name,args)=>{calls.push([name,args]);return {data:name==="claim_reel_provider_cleanup"?j:true};}};
+  const p={remove:async()=>{if(!success)throw Error("lost");return true;}};
+  if(success)assert.equal(await runReelCleanup({client,postId,provider:p}),"confirmed");else await assert.rejects(runReelCleanup({client,postId,provider:p}));
+  assert.equal(calls.length,success?2:1);if(success)assert.equal(calls[1][1].p_fence,fence);
+ }
+});

@@ -11,8 +11,9 @@ test("group invitation hints reject injection and cannot select invisible groups
 });
 test("native invitation route selects only an authorized visible group and preserves membership checks",()=>{
  const read=p=>readFileSync(new URL(p,import.meta.url),"utf8");
- const link=read("../src/native/deepLinks.ts"),screen=read("../app/hoopgroups.tsx"),component=read("../components/HoopGroupsChannels.tsx");
- assert.match(link,/parseGroupInvite\(url\.searchParams\.get\("group"\)\)/);
+ const screen=read("../app/hoopgroups.tsx"),component=read("../components/HoopGroupsChannels.tsx");
+ assert.equal(nativeDestination("/hoopgroups?group=players-court"),"/hoopgroups?group=players-court");
+ assert.equal(nativeDestination("/hoopgroups?group=players-court&group=global-hoops"),"/hoopgroups");
  assert.match(screen,/<HoopGroupsChannels inviteSlug=\{inviteSlug\}/);
  assert.match(component,/findInvitedGroup\(spaces,inviteSlug\)/);
  assert.match(component,/const member=Boolean\(selected&&joined\.includes\(selected\.id\)\)/);
@@ -38,4 +39,16 @@ test("coach and support screens have canonical native routes and safe sign-in re
  assert.equal(nativeDestination("/coaches/coach-123"),"/coaches/coach-123");
  assert.equal(nativeDestination("/account/support?topic=scam&token=secret"),"/account/support?topic=scam");
  rememberDestination("/account/support?topic=scam&token=secret");assert.equal(takeDestination(),"/account/support?topic=scam");
+});
+
+
+test("group page and game room paths reject competing resource hints before navigation",()=>{
+ const id="11111111-1111-4111-8111-111111111111";
+ assert.equal(nativeDestination("/hoopgroups/players-court?token=private"),"/hoopgroups/players-court");
+ for(const key of ["group","invitation","channel"]){
+  const input="/hoopgroups/players-court?"+key+"="+id;
+  assert.equal(nativeDestination(input),"/hoopgroups");rememberDestination(input);assert.equal(takeDestination(),"/hoopgroups");
+ }
+ assert.equal(nativeDestination("/fan-live/room/"+id),"/fan-live?gameId="+id);
+ assert.equal(nativeDestination("/fan-live/room/"+id+"?gameId="+id),"/fan-live");
 });

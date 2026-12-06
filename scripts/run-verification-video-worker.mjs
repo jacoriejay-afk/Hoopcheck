@@ -93,9 +93,26 @@ export async function runVerificationWorkerCommand({
  return {state:result.state};
 }
 
+// Finite queue drain for the approved dedicated host. Each call rechecks
+// configuration and leases a fresh job. An ambiguous job halts the batch;
+// neither a failed claim nor an unconfirmed finalization is retried.
+export async function runVerificationWorkerBatch({env=process.env,...options}={}){
+ const raw=env.HOOPCHECK_VERIFICATION_WORKER_MAX_JOBS??"1";
+ if(typeof raw!=="string"||! /^[1-5]$/.test(raw))throw unavailable();
+ const limit=Number(raw);
+ let processed=0;
+ for(let i=0;i<limit;i++){
+  const {state}=await runVerificationWorkerCommand({...options,env});
+  if(state==="idle")return {state,processed};
+  if(state==="requires_reconciliation")return {state,processed};
+  processed++;
+ }
+ return {state:"limit_reached",processed};
+}
+
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  try{
-  const result=await runVerificationWorkerCommand();
+  const result=process.env.HOOPCHECK_VERIFICATION_WORKER_MAX_JOBS===undefined?await runVerificationWorkerCommand():await runVerificationWorkerBatch();
   process.stdout.write(JSON.stringify(result)+"\n");
   if(result.state==="requires_reconciliation")process.exitCode=2;
  }catch{

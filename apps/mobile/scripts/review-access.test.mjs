@@ -68,3 +68,27 @@ test('review transport rejects malformed tokens and cancelled reads',async()=>{
  const delayed=new AbortController();
  await assert.rejects(readReviewAccess('https://sandbox.example','fixture',id,delayed.signal,async()=>{delayed.abort();return Response.json({canReadFull:true,canWrite:false,reviews:[review]});}),/cancelled/);
 });
+
+
+test("member review read settles if fetch or JSON ignores abort", {timeout: 2000}, async () => {
+ for (const stage of ["fetch", "json"]) {
+  const ctrl = new AbortController();
+  let entered, release, parsed = 0;
+  const started = new Promise(resolve => {entered = resolve;});
+  const stall = () => {entered();return new Promise(resolve => {release = resolve;});};
+  const response = {ok:true,redirected:false,url:'',json:()=>{parsed++;return stage==="json"?stall():Promise.resolve({canReadFull:true,canWrite:false,reviews:[review]});}};
+  const fetcher = async () => stage==="fetch"?stall():response;
+  const result = readReviewAccess('https://sandbox.example','fixture-token',id,ctrl.signal,fetcher);
+  await started;ctrl.abort();
+  await assert.rejects(result, /cancelled/);
+  release(stage==="fetch"?response:{canReadFull:true,canWrite:false,reviews:[review]});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(parsed,stage==="fetch"?0:1);
+ }
+});
+
+test('review access rejects redirected and mismatched response URLs before reading private content',async()=>{
+ for(const response of [{redirected:true,url:''},{redirected:false,url:'https://elsewhere.example/api/review-access'}]) {
+  await assert.rejects(readReviewAccess('https://sandbox.example','fixture-token',id,undefined,async()=>({ok:true,...response,json:()=>assert.fail('Unverified response parsed')})),/unavailable/);
+ }
+});

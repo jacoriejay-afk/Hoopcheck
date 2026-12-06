@@ -1,10 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import ts from "typescript";
+import {careerRequestUrl,requestCareer,careerTimeline} from "../src/native/careerClaims.ts";
 const source=readFileSync(new URL("../src/native/careerClaims.ts",import.meta.url),"utf8");
-const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
-const {careerRequestUrl,requestCareer,careerTimeline}=await import("data:text/javascript;base64,"+Buffer.from(js).toString("base64"));
 test("career endpoint is confined to HTTPS origin and fixed path",()=>{
  assert.equal(careerRequestUrl("https://hoopcheck.online","claims"),"https://hoopcheck.online/api/career/claims");
  for(const origin of ["http://hoopcheck.online","https://a:b@hoopcheck.online","https://hoopcheck.online/path","https://hoopcheck.online/?q=1","https://hoopcheck.online/#hash"])assert.throws(()=>careerRequestUrl(origin,"claims"));
@@ -78,4 +76,29 @@ test("career transport rejects malformed successful responses before UI renderin
  for(const value of [{},{id:"claim",kind:"claim",status:"verified"},{id:"claim",kind:"missing_club",status:"pending"}]){
   await assert.rejects(requestCareer(origin,"fixture","claims",options,reply(value)),/unexpected response/);
  }
+});
+
+
+test("career transport and JSON parsing settle on cancellation without retrying an uncertain claim", {timeout:2000}, async()=>{
+ const origin="https://hoopcheck.online";
+ for(const stage of ["fetch","json"]){
+  const controller=new AbortController();let entered,release,calls=0,parses=0;
+  const started=new Promise(resolve=>{entered=resolve;});
+  const stall=()=>{entered();return new Promise(resolve=>{release=resolve;});};
+  const response=url=>({ok:true,status:201,redirected:false,url,json:()=>{parses++;return stage==="json"?stall():Promise.resolve({id:"claim",kind:"claim",status:"pending"});}});
+  const pending=requestCareer(origin,"fixture","claims",{body:{kind:"claim"},signal:controller.signal},async url=>{calls++;return stage==="fetch"?stall():response(url);});
+  await started;controller.abort();await assert.rejects(pending,/Reload saved claims/);
+  release(stage==="fetch"?response(careerRequestUrl(origin,"claims")):{id:"claim",kind:"claim",status:"pending"});
+  await new Promise(resolve=>setImmediate(resolve));assert.equal(calls,1);assert.equal(parses,stage==="json"?1:0);
+ }
+});
+test("career cancellation before the queued transport starts prevents a write",async()=>{
+ const controller=new AbortController();let calls=0;
+ const pending=requestCareer("https://hoopcheck.online","fixture","claims",{body:{kind:"claim"},signal:controller.signal},async()=>{calls++;throw Error("unexpected write");});
+ controller.abort();await assert.rejects(pending,/Reload saved claims/);assert.equal(calls,0);
+});
+test("career screen bounds both auth checks and cancels on unmount or account change",()=>{
+ const screen=readFileSync(new URL("../app/account/career-history.tsx",import.meta.url),"utf8");
+ assert.equal((screen.match(/await awaitAbortable\(\(\)=>supabase\.auth\.getSession\(\)/g)||[]).length,2);
+ assert.match(screen,/setSessionInvalidated\(true\);cancelRequests\(\)/);assert.match(screen,/cancelRequests\(\);subscription\.unsubscribe\(\)/);
 });

@@ -1,0 +1,52 @@
+import {useEffect,useRef,useState} from "react";
+import {ScrollView,Text,View} from "react-native";
+import {Stack} from "expo-router";
+import {SafeAreaView} from "react-native-safe-area-context";
+import {Button} from "../../src/primitives";
+import {useEntryTheme} from "../../src/theme";
+import {useNativeAccount} from "../../src/native/useNativeAccount";
+import {useActiveScreen} from "../../src/native/useActiveScreen";
+import {supabase} from "../../src/lib/supabase";
+import {nativeReelSubmissionsEnabled,requestReelSubmissions,type ReelSubmission,type ReelSubmissionAction} from "../../src/native/reelSubmissions";
+export default function ReelSubmissions(){
+ const t=useEntryTheme(),{account}=useNativeAccount(),active=useActiveScreen();
+ return <SafeAreaView edges={["left","right","bottom"]} style={{flex:1,backgroundColor:t.background}}>
+ <Stack.Screen options={{title:"My Reel submissions"}}/>
+ {nativeReelSubmissionsEnabled&&active&&account?.user.accountType==="player"?<Panel key={account.user.id} owner={account.user.id}/>:<Text style={{padding:16,color:t.muted}}>Reel submissions are unavailable.</Text>}
+ </SafeAreaView>;
+}
+function Panel({owner}:{owner:string}){
+ const t=useEntryTheme(),[rows,setRows]=useState<ReelSubmission[]|null>(null),[consent,setConsent]=useState(false),[message,setMessage]=useState(""),[busy,setBusy]=useState(false);
+ const pending=useRef<AbortController|null>(null),alive=useRef(false);
+ useEffect(()=>{
+  alive.current=true;
+  const {data:{subscription}}=supabase.auth.onAuthStateChange(event=>{
+   if(event==="INITIAL_SESSION")return;pending.current?.abort();pending.current=null;
+   setRows(null);setConsent(false);setBusy(false);setMessage("Session changed. Refresh access.");
+  });
+  return()=>{alive.current=false;pending.current?.abort();pending.current=null;subscription.unsubscribe();};
+ },[]);
+ async function run(op:ReelSubmissionAction){
+  if(!alive.current||pending.current||op.action==="submit"&&!consent)return;
+  const c=new AbortController();pending.current=c;setBusy(true);setRows(null);setMessage("");
+  const timer=setTimeout(()=>c.abort(),15000);
+  try{
+   const data=await requestReelSubmissions(supabase,owner,op,c.signal);
+   if(alive.current&&pending.current===c&&!c.signal.aborted){setRows(data);if(op.action!=="list")setConsent(false);setMessage(op.action==="submit"?"Submitted for review. Not published.":op.action==="withdraw"?"Submission withdrawn.":"");}
+  }catch{if(alive.current&&pending.current===c){setRows(null);setConsent(false);setMessage("Request not confirmed. Refresh before retrying.");}}
+  finally{clearTimeout(timer);if(pending.current===c){pending.current=null;if(alive.current)setBusy(false);}}
+ }
+ return <ScrollView contentContainerStyle={{padding:16,paddingBottom:100,gap:12}}>
+ <Text accessibilityRole="header" style={{color:t.foreground,fontSize:24,fontWeight:"800"}}>Submit to HoopReels</Text>
+ <Text style={{color:t.muted}}>Choose one of your approved permanent HoopFeed videos. This requests review, not publication. Only submit media and audio you have permission to share.</Text>
+ <Button secondary disabled={busy} onPress={()=>setConsent(v=>!v)}>{consent?"Consent confirmed · tap to undo":"Confirm media rights and processing consent"}</Button>
+ <Text style={{color:t.muted}}>I confirm I have the necessary rights and consent to video processing and moderation by HoopCheck and its approved video provider.</Text>
+ <Button disabled={busy} onPress={()=>void run({action:"list"})}>{busy?"Checking…":"Load my videos"}</Button>
+ {message?<Text accessibilityLiveRegion="polite" style={{color:t.foreground}}>{message}</Text>:null}
+ {rows?.length===0?<Text style={{color:t.muted}}>No eligible videos or submissions. Create a video post in HoopFeed first.</Text>:null}
+ {rows?.map(r=><View key={r.post_id} style={{gap:8,padding:12,borderWidth:1,borderColor:t.border,borderRadius:12}}>
+ <Text style={{color:t.foreground,fontWeight:"700"}}>{r.caption||"Video post"}</Text><Text style={{color:t.muted}}>{new Date(r.created_at).toLocaleDateString()} · {r.state.replaceAll("_"," ")}</Text>
+ {r.state==="eligible"?<Button disabled={busy||!consent} onPress={()=>void run({action:"submit",postId:r.post_id,consent:true})}>Submit for review</Button>:r.state==="pending_review"?<Button secondary disabled={busy} onPress={()=>void run({action:"withdraw",postId:r.post_id})}>Withdraw submission</Button>:null}
+ </View>)}
+ </ScrollView>;
+}

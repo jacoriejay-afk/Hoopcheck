@@ -13,11 +13,13 @@ function useAccountRequest() {
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
   const generation = useRef(0);
+  const pending = useRef<{ owner: string; generation: number } | null>(null);
   const lastCheck = useRef<{ owner: string; finishedAt: number } | null>(null);
   const { offline, revision } = useNetwork();
   const security = useMfaSession();
   const retry = useCallback(() => {
     generation.current++;
+    pending.current = null;
     lastCheck.current = null;
     setAccount(null);
     setRefresh(value => value + 1);
@@ -28,10 +30,16 @@ function useAccountRequest() {
       && Date.now() - checked.finishedAt >= focusFreshnessMs) retry();
   }, [offline, retry, security.owner, security.phase]);
   useEffect(() => {
-    const listener = AppState.addEventListener("change", state => { if (state === "active") retry(); });
-    const refreshTimer = setInterval(() => { if (AppState.currentState === "active") retry(); }, 15 * 60 * 1000);
+    const refreshIfIdle = () => {
+      // A foreground notification during the same verified owner's startup
+      // must not cancel and restart the account bootstrap already in progress.
+      if (pending.current?.owner === security.owner && pending.current.generation === generation.current) return;
+      if (!offline && security.phase === "ready" && security.owner) retry();
+    };
+    const listener = AppState.addEventListener("change", state => { if (state === "active") refreshIfIdle(); });
+    const refreshTimer = setInterval(() => { if (AppState.currentState === "active") refreshIfIdle(); }, 15 * 60 * 1000);
     return () => { listener.remove(); clearInterval(refreshTimer); };
-  }, [retry]);
+  }, [retry, offline, security.owner, security.phase]);
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
       // Token refreshes and initial session broadcasts are not account changes.
@@ -45,6 +53,8 @@ function useAccountRequest() {
   useEffect(() => {
     let active = true;
     const current = generation.current;
+    const requestIdentity = !offline && security.phase === "ready" && security.owner ? { owner: security.owner, generation: current } : null;
+    pending.current = requestIdentity;
     lastCheck.current = null;
     const controller = new AbortController();
     const deadline = setTimeout(() => controller.abort(), 15000);
@@ -63,6 +73,7 @@ function useAccountRequest() {
         if (active && current === generation.current) setAccount(result);
       } catch (failure) { if (active && current === generation.current) setError(offline ? "Reconnect to verify your account and membership." : failure instanceof NativeAccountEndpointUnavailable ? failure.message : "Your account could not be verified. Try again or sign in again."); }
       finally {
+        if (pending.current === requestIdentity) pending.current = null;
         clearTimeout(deadline);
         controller.abort();
         if (active && current === generation.current) {
@@ -74,7 +85,7 @@ function useAccountRequest() {
       }
     };
     void load();
-    return () => { active = false; clearTimeout(deadline); controller.abort(); };
+    return () => { active = false; if (pending.current === requestIdentity) pending.current = null; clearTimeout(deadline); controller.abort(); };
   }, [offline, revision, refresh, security.phase, security.owner]);
   // The security owner can change before the account request effect runs.
   // Never render the previous account's entitlements or private workspace grants.

@@ -7,14 +7,17 @@ import {useEntryTheme} from "../../src/theme";
 import {useNativeAccount} from "../../src/native/useNativeAccount";
 import {supabase} from "../../src/lib/supabase";
 import {VerifiedClubChanges} from "../../components/VerifiedClubChanges";
+import {VerifiedClubRoster} from "../../components/VerifiedClubRoster";
+import {nativeVerifiedRosterEnabled} from "../../src/native/verifiedClubRoster";
 import {nativeCareerClaimsEnabled,requestCareer,careerTimeline,verifiedCareerPassport,type Club,type History} from "../../src/native/careerClaims";
+import {awaitAbortable} from "../../src/native/awaitAbortable";
 import {countryFlag} from "../../src/countryFlag";
 const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online";
 export default function CareerClaimsScreen(){
  const t=useEntryTheme(),{account,loading}=useNativeAccount();
  return <SafeAreaView edges={["left","right","bottom"]} style={{flex:1,backgroundColor:t.background}}>
   <Stack.Screen options={{title:"Career history"}}/>
-  {!nativeCareerClaimsEnabled?<Text style={{color:t.muted,padding:16}}>Career claims are not available yet.</Text>:loading&&!account?<Text style={{color:t.muted,padding:16}}>Checking account…</Text>:account?.user.accountType==="player"?<Intake key={account.user.id} userId={account.user.id}/>:<Text style={{color:t.muted,padding:16}}>Career history is available to signed-in players.</Text>}
+  {loading&&!account?<Text style={{color:t.muted,padding:16}}>Checking account…</Text>:account?.user.accountType!=="player"?<Text style={{color:t.muted,padding:16}}>Career history is available to signed-in players.</Text>:!nativeCareerClaimsEnabled?(nativeVerifiedRosterEnabled?<ScrollView contentContainerStyle={{padding:16,paddingBottom:100}}><VerifiedClubRoster/></ScrollView>:<Text style={{color:t.muted,padding:16}}>Career claims are not available yet.</Text>):<Intake key={account.user.id} userId={account.user.id}/>}
  </SafeAreaView>;
 }
 function Intake({userId}:{userId:string}){
@@ -24,17 +27,21 @@ function Intake({userId}:{userId:string}){
  const [results,setResults]=useState<Club[]>([]),[searched,setSearched]=useState(false),[more,setMore]=useState(false),[missing,setMissing]=useState(false);
  const [history,setHistory]=useState<History|null>(null),[historyError,setHistoryError]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState("");
  const active=useRef(false),lock=useRef(false),version=useRef(0);
+ const requests=useRef(new Set<AbortController>());
+ const cancelRequests=()=>{for(const controller of requests.current)controller.abort();requests.current.clear();};
  const [sessionInvalidated,setSessionInvalidated]=useState(false);
  async function api<T>(path:"claims"|"historical-clubs",options:{query?:URLSearchParams;body?:object}={}){
   const epoch=version.current,controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
+  requests.current.add(controller);
+  const interrupted=options.body?"Claim confirmation interrupted. Reload saved claims before retrying.":"Career history did not finish loading.";
   try{
-   const {data:{session},error:sessionError}=await supabase.auth.getSession();
+   const {data:{session},error:sessionError}=await awaitAbortable(()=>supabase.auth.getSession(),controller.signal,interrupted);
    if(sessionError||!session?.access_token||!active.current||epoch!==version.current||session?.user.id!==userId)throw Error("Your session changed.");
    const data=await requestCareer<T>(origin,session.access_token,path,{...options,signal:controller.signal});
-   const after=await supabase.auth.getSession();
-   if(after.error||!active.current||epoch!==version.current||after.data.session?.user.id!==userId||after.data.session.access_token!==session.access_token)throw Error("Your session changed.");
+   const after=await awaitAbortable(()=>supabase.auth.getSession(),controller.signal,interrupted);
+   if(controller.signal.aborted||after.error||!active.current||epoch!==version.current||after.data.session?.user.id!==userId||after.data.session.access_token!==session.access_token)throw Error("Your session changed.");
    return data;
-  }finally{clearTimeout(timer);}
+  }finally{clearTimeout(timer);requests.current.delete(controller);}
  }
  async function refresh(){
   try{const data=await api<History>("claims");if(active.current){setHistory(data);setHistoryError("");}}
@@ -43,9 +50,9 @@ function Intake({userId}:{userId:string}){
  useEffect(()=>{
   active.current=true;
   const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{
-   if(session?.user.id!==userId){active.current=false;version.current++;setSessionInvalidated(true);setHistory(null);setResults([]);setSearched(false);setMore(false);setMissing(false);setName("");setSeason("");setCountry("");setCity("");setLeague("");setDivision("");setCategory("mens");setMessage("");setError("");setHistoryError("");setBusy(false);}
+   if(session?.user.id!==userId){active.current=false;version.current++;setSessionInvalidated(true);cancelRequests();setHistory(null);setResults([]);setSearched(false);setMore(false);setMissing(false);setName("");setSeason("");setCountry("");setCity("");setLeague("");setDivision("");setCategory("mens");setMessage("");setError("");setHistoryError("");setBusy(false);}
   });
-  void refresh();return()=>{active.current=false;version.current++;subscription.unsubscribe();};
+  void refresh();return()=>{active.current=false;version.current++;cancelRequests();subscription.unsubscribe();};
  // The parent remounts this component on account changes.
  // eslint-disable-next-line react-hooks/exhaustive-deps
  },[userId]);
@@ -62,6 +69,7 @@ function Intake({userId}:{userId:string}){
  const passport=history?verifiedCareerPassport(history.claims,history.hasMore):null;
  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:16,paddingBottom:110,gap:14,maxWidth:680,width:"100%",alignSelf:"center"}}>
   <Text accessibilityRole="header" style={{color:t.foreground,fontSize:26,fontWeight:"900"}}>Your playing history</Text>
+  <VerifiedClubRoster/>
   <Text style={{color:t.muted}}>Search by the club name and season you played, including renamed, relegated or archived clubs. Claims are private and require separate verification.</Text>
   <View style={{flexDirection:"row",gap:8}}><Button secondary={category!=="mens"} disabled={busy} onPress={()=>{setCategory("mens");reset();}}>Men’s</Button><Button secondary={category!=="womens"} disabled={busy} onPress={()=>{setCategory("womens");reset();}}>Women’s</Button></View>
   {field("Team name at the time",name,v=>{setName(v);reset();},160)}

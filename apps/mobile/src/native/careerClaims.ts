@@ -1,3 +1,4 @@
+import {awaitAbortable} from "./awaitAbortable.ts";
 export const nativeCareerClaimsEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_CAREER_CLAIMS_ENABLED==="true";
 export type Club={id:string;team_id:string|null;womens_team_id:string|null;historical_name:string;historical_league:string;historical_division:string|null;historical_country:string;club_state:string};
 export type HistoricalClubLabel={name:string;league:string;division:string|null;country:string};
@@ -37,10 +38,12 @@ function validCareerReply(value:unknown,path:"claims"|"historical-clubs",body?:o
 export async function requestCareer<T>(origin:string,token:string,path:"claims"|"historical-clubs",options:{query?:URLSearchParams;body?:object;signal?:AbortSignal}={},request:typeof fetch=fetch):Promise<T>{
  if(!token||token.length>16384||/\s/.test(token)||options.signal?.aborted)throw Error("Sign in to manage career history.");
  const endpoint=careerRequestUrl(origin,path,options.query);
- const response=await request(endpoint,{method:options.body?"POST":"GET",cache:"no-store",redirect:"error",headers:{Authorization:"Bearer "+token,...(options.body?{"Content-Type":"application/json"}:{})},...(options.body?{body:JSON.stringify(options.body)}:{}),signal:options.signal});
+ const signal=options.signal??new AbortController().signal;
+ const cancelled=options.body?"Claim confirmation interrupted. Reload saved claims before retrying.":"Career history is not available to this session.";
+ const response=await awaitAbortable(()=>request(endpoint,{method:options.body?"POST":"GET",cache:"no-store",redirect:"error",headers:{Authorization:"Bearer "+token,...(options.body?{"Content-Type":"application/json"}:{})},...(options.body?{body:JSON.stringify(options.body)}:{}),signal}),signal,cancelled);
  if(!response.ok){const message=response.status===404?"Career history is not available on this server. Try again later.":response.status===409?"This claim already exists.":response.status===401||response.status===403?"Career history is not available to this session.":response.status===400?"Check your team and season details.":"Career history is unavailable. Try again.";throw Error(message);}
  if(response.redirected||response.url!==endpoint||options.signal?.aborted)throw Error("Career history is not available to this session.");
- const result:unknown=await response.json();
+ const result:unknown=await awaitAbortable(()=>response.json(),signal,cancelled);
  if(options.signal?.aborted)throw Error("Career history is not available to this session.");
  if(!validCareerReply(result,path,options.body))throw Error("Career service returned an unexpected response. Reload before retrying.");
  return result as T;

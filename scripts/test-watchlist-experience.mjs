@@ -1,0 +1,71 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import ts from "typescript";
+const read = (p) => readFileSync(new URL(".." + p, import.meta.url), "utf8");
+const load = async (p) => import("data:text/javascript;base64," + Buffer.from(ts.transpileModule(read(p), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText).toString("base64"));
+const list = await load("/lib/watchlist-list.ts");
+const route = read("/app/api/watchlist/route.ts");
+const page = read("/app/watchlist/page.tsx");
+const scope = read("/lib/verified-scope.ts");
+
+test("target type maps to its directory table and page path", () => {
+  assert.equal(list.isWatchlistTargetType("team"), true);
+  assert.equal(list.isWatchlistTargetType("coach"), true);
+  assert.equal(list.isWatchlistTargetType("league"), true);
+  assert.equal(list.isWatchlistTargetType("player"), false);
+  assert.equal(list.isWatchlistTargetType(""), false);
+  assert.equal(list.watchlistTargetTable("team"), "teams");
+  assert.equal(list.watchlistTargetTable("coach"), "coaches");
+  assert.equal(list.watchlistTargetTable("league"), "leagues");
+  assert.equal(list.watchlistTargetPath("team", "t-1"), "/teams/t-1");
+  assert.equal(list.watchlistTargetPath("coach", "c-1"), "/coaches/c-1");
+  assert.equal(list.watchlistTargetPath("league", "l-1"), "/leagues/l-1");
+});
+
+test("row parser keeps valid rows and rejects the rest", () => {
+  const row = list.parseWatchlistListRow({ id: "w-1", target_type: "team", target_id: "t-1", notify: true, follow: true, created_at: "2026-01-01T00:00:00.000Z", alert_reviews: true });
+  assert.equal(row?.id, "w-1");
+  assert.equal(row?.targetType, "team");
+  assert.equal(row?.alerts.alert_reviews, true);
+  assert.equal(row?.alerts.alert_ratings, false);
+  assert.equal(row?.notify, true);
+  assert.equal(list.parseWatchlistListRow({ id: "w-2", target_type: "player", target_id: "p-1" }), null);
+  assert.equal(list.parseWatchlistListRow({ target_type: "team", target_id: "t-1" }), null);
+  assert.equal(list.parseWatchlistListRow(null), null);
+  assert.equal(list.isWatchlistAlertKey("alert_trust_score"), true);
+  assert.equal(list.isWatchlistAlertKey("notify"), false);
+});
+
+test("watchlist route is pinned to the caller and uses no service role", () => {
+  assert.ok(route.includes(`from("user_watchlists")`));
+  assert.ok(route.includes("auth.getUser"));
+  assert.ok(route.includes(`.eq("user_id", auth.userId)`));
+  assert.ok(route.includes(`.order("created_at"`));
+  assert.ok(route.includes("watchlistTargetTable"));
+  assert.equal(route.includes("SUPABASE_SERVICE_ROLE_KEY"), false);
+  assert.equal(route.includes("service_role"), false);
+  assert.ok(route.includes("Sign in required."));
+  assert.ok(route.includes("Watchlist service is not configured."));
+});
+
+test("watchlist page lists entries, reuses WatchButton and removes", () => {
+  assert.ok(page.includes("/api/watchlist"));
+  assert.ok(page.includes("WatchButton"));
+  assert.ok(page.includes("targetType={entry.targetType}"));
+  assert.ok(page.includes("targetId={entry.targetId}"));
+  assert.ok(page.includes("targetName={entry.targetName"));
+  assert.ok(page.includes("watchlistTargetPath"));
+  assert.ok(page.includes("Remove"));
+  assert.ok(page.includes("Your watchlist is empty"));
+  assert.equal(page.includes("SUPABASE_SERVICE_ROLE_KEY"), false);
+});
+
+test("verified scope confirms the account before trusting a token", () => {
+  assert.ok(scope.includes("auth.getSession"));
+  assert.ok(scope.includes("auth.getUser"));
+  assert.ok(scope.includes("Account verification failed"));
+  assert.ok(scope.includes(`"Bearer "`));
+});
+
+test("private list and removal require fresh session and no cache",()=>{assert.match(page,/VerifiedAccountBoundary/);assert.match(page,/await assertCurrentScope\(scope\)/);assert.match(page,/result\?\.deleted!==true/);assert.match(route,/Cache-Control":"private, no-store"/);assert.match(scope,/assertCurrentScope/);});

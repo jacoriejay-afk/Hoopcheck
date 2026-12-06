@@ -33,3 +33,18 @@ test("reject redirects, canceled reads and account scope changes",async()=>{
  let current=true;
  await assert.rejects(readNativeReelCatalog(client(),origin,owner,new AbortController().signal,()=>current,async()=>{current=false;return response();},true));
 });
+
+
+test("catalog cancellation promptly settles at session, request, JSON and final session stages",{timeout:1000},async()=>{
+ for(const stage of ["session","request","json","recheck"]){
+  const controller=new AbortController();let enter,release,reads=0,calls=0;
+  const started=new Promise(resolve=>{enter=resolve;});
+  const stall=()=>{enter();return new Promise(resolve=>{release=resolve;});};
+  const session={error:null,data:{session:{user:{id:owner},access_token:"same"}}};
+  const db={auth:{getSession:async()=>{reads++;return stage==="session"||stage==="recheck"&&reads===2?stall():session;}}};
+  const result=readNativeReelCatalog(db,origin,owner,controller.signal,()=>true,async()=>{calls++;return stage==="request"?stall():stage==="json"?response({json:stall}):response();},true);
+  await started;controller.abort();await assert.rejects(result,/Reels catalog unavailable/);
+  release(stage==="request"?response():stage==="json"?{configured:true,posts:[row()]}:session);
+  await new Promise(resolve=>setImmediate(resolve));assert.equal(calls,stage==="session"?0:1);assert.equal(reads,stage==="recheck"?2:1);
+ }
+});

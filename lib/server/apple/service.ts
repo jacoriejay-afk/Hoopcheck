@@ -103,7 +103,7 @@ export async function purchaseIntent(scoped:SupabaseClient,db:SupabaseClient,use
   const refreshed=await db.from("apple_memberships").select("status,current_period_end").eq("user_id",user).eq("environment",services.environment).limit(21);
   if(refreshed.error || (refreshed.data?.length??0)>20)throw new AppleBillingError("apple_refresh",503,"Apple memberships need verification.");
   for(const membership of refreshed.data??[]){
-    if(["active","trialing"].includes(membership.status) && Date.parse(membership.current_period_end)>Date.now()) throw new AppleBillingError("apple_already_subscribed",409,"Manage your existing Apple membership to change plans.");
+    if(membership.status==="billing_retry" || ["active","trialing"].includes(membership.status) && Date.parse(membership.current_period_end)>Date.now()) throw new AppleBillingError("apple_already_subscribed",409,"Manage your existing Apple membership to change plans.");
   }
   let allowIntroductoryOffer=false,introductorySignature:string|null=null;
   let trialEligibility:"eligible"|"ineligible"|"unverified"="ineligible";
