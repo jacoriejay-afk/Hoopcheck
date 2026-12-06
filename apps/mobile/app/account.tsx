@@ -216,7 +216,7 @@ export default function AccountScreen() {
         <GroupLabel>Career & basketball tools</GroupLabel>
         <AccountGroup>
           <AccountRow icon="document-text-outline" title="Career Passport · My Journey" detail="Open your player profile and career tools" onPress={()=>router.push({ pathname: "/players/[id]", params: { id: account.user.id } })}/>
-          {(nativeCareerClaimsEnabled||nativeVerifiedRosterEnabled) ? <AccountRow icon="document-text-outline" title="Private career history" detail="Verified affiliations and career records" onPress={()=>router.push("/account/career-history")}/> : null}
+          {nativeCareerClaimsEnabled ? <AccountRow icon="document-text-outline" title="Private career history" detail="Verified affiliations and career records" onPress={()=>router.push("/account/career-history")}/> : nativeVerifiedRosterEnabled ? <AccountRow icon="document-text-outline" title="My verified affiliations" detail="Roster sharing and private disputes" onPress={()=>router.push("/account/career-history")}/> : null}
           <AccountRow icon="shield-checkmark-outline" title="Pre-Sign Check" detail="Research clubs before signing" onPress={()=>router.push("/pre-sign")}/>
           <AccountRow icon="star-outline" title="Find a team to review" onPress={()=>router.push("/teams")} last/>
         </AccountGroup>

@@ -8,7 +8,7 @@ const disabled = () => ({ configured: false, assets: [] as ReelVideoSource[] });
 export const MUX_PILOT_LIMIT = 10;
 type Entry = { postId: string; assetId: string; playbackId: string; moderationJobId: string; reviewed: true };
 const validEntry = (v: unknown): v is Entry => {
-  if (!v || typeof v !== "object") return false;
+  if (!v || typeof v !== "object" || Array.isArray(v) || Object.keys(v).length !== 5) return false;
   const e = v as Record<string, unknown>;
   return isReelId(e.postId) && validId(e.assetId) && validId(e.playbackId) && validId(e.moderationJobId) && e.reviewed === true;
 };
@@ -37,7 +37,7 @@ export async function muxPilotCatalog(env: NodeJS.ProcessEnv, viewer: string, fe
     }
     async function read(path: string) {
       const response = await fetcher("https://api.mux.com" + path, { headers: { Authorization: authorization, Accept: "application/json" }, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(5000) });
-      if (!response.ok) throw Error("Provider verification unavailable");
+      if (!response.ok || response.redirected) throw Error("Provider verification unavailable");
       return (await response.json()).data;
     }
     // Read existing provider receipts only; never start billable jobs on playback.
@@ -45,9 +45,14 @@ export async function muxPilotCatalog(env: NodeJS.ProcessEnv, viewer: string, fe
     const assets = await Promise.all(entries.map(async e => {
       try {
         const [asset, job] = await Promise.all([read("/video/v1/assets/" + e.assetId), read("/robots/v1/jobs/moderate/" + e.moderationJobId)]);
-        if (asset?.id !== e.assetId || asset.status !== "ready" || !Array.isArray(asset.playback_ids) ||
-            !asset.playback_ids.some((p: {id?:string;policy?:string}) => p.id === e.playbackId && p.policy === "signed") ||
-            asset.playback_ids.some((p: {policy?:string}) => p.policy !== "signed")) return null;
+        // An operator-reviewed production asset must be bound to the exact
+        // approved feed post, not a test reservation or unrelated asset.
+        // Mux may omit the test field for ordinary assets.
+        if (asset?.id !== e.assetId || asset.status !== "ready" ||
+            (asset.test !== undefined && asset.test !== false) ||
+            asset.passthrough !== "hc-reel:" + e.postId ||
+            !Array.isArray(asset.playback_ids) || asset.playback_ids.length !== 1 ||
+            asset.playback_ids[0]?.id !== e.playbackId || asset.playback_ids[0]?.policy !== "signed") return null;
         if (job?.id !== e.moderationJobId || job.workflow !== "moderate" || job.status !== "completed" ||
             job.parameters?.asset_id !== e.assetId || job.parameters?.on_flagged?.action !== "delete_playback_ids" ||
             job.outputs?.exceeds_threshold !== false) return null;

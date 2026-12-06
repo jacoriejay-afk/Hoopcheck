@@ -17,7 +17,7 @@ export default function CareerClaimsScreen(){
  const t=useEntryTheme(),{account,loading}=useNativeAccount();
  return <SafeAreaView edges={["left","right","bottom"]} style={{flex:1,backgroundColor:t.background}}>
   <Stack.Screen options={{title:"Career history"}}/>
-  {loading&&!account?<Text style={{color:t.muted,padding:16}}>Checking account…</Text>:account?.user.accountType!=="player"?<Text style={{color:t.muted,padding:16}}>Career history is available to signed-in players.</Text>:nativeCareerClaimsEnabled?<Intake key={account.user.id} userId={account.user.id}/>:nativeVerifiedRosterEnabled?<ScrollView contentContainerStyle={{padding:16,paddingBottom:100}}><VerifiedClubRoster/></ScrollView>:<Text style={{color:t.muted,padding:16}}>Career claims are not available yet.</Text>}
+  {loading&&!account?<Text style={{color:t.muted,padding:16}}>Checking account…</Text>:account?.user.accountType!=="player"?<Text style={{color:t.muted,padding:16}}>Career history is available to signed-in players.</Text>:!nativeCareerClaimsEnabled?(nativeVerifiedRosterEnabled?<ScrollView contentContainerStyle={{padding:16,paddingBottom:100}}><VerifiedClubRoster/></ScrollView>:<Text style={{color:t.muted,padding:16}}>Career claims are not available yet.</Text>):<Intake key={account.user.id} userId={account.user.id}/>}
  </SafeAreaView>;
 }
 function Intake({userId}:{userId:string}){
