@@ -69,3 +69,14 @@ const undated=fake(table=>table==='teams'?[oldClub]:table==='leagues'?[{id:'cont
 await syncNormalizedDirectory(undated.db,'source','teams',{...base,teams:[{name:'Club',country:'Spain',externalId:'club-key',leagueExternalId:'continental-key'}]});
 assert.ok(!undated.writes.some(([kind,table])=>table==='team_league_memberships'));
 console.log('PASS: sparse provider records preserve primary links; secondary membership writes require season, preserve history and reject unresolved new teams');
+
+// A missing/different city or a new provider ID must not create or relink a same-name club.
+for(const row of [{name:'Club',country:'Spain'},{name:'Club',country:'Spain',city:'Madrid'},{name:'Club',country:'Spain',city:'Barcelona',externalId:'new-provider-id'}]){
+ const db=fake((table,filters)=>table==='teams'&&filters.some(([k])=>k==='name')?[{id:'existing',city:'Barcelona'}]:[]);
+ await assert.rejects(syncNormalizedDirectory(db.db,'source','teams',{...base,teams:[row]}),/manual review/);
+ assert.equal(db.writes.length,0);
+}
+const sameCity=fake((table,filters)=>table==='teams'&&filters.some(([k])=>k==='name')?[{id:'existing',city:'Barcelona'}]:[]);
+await syncNormalizedDirectory(sameCity.db,'source','teams',{...base,teams:[{name:'Club',country:'Spain',city:'Barcelona'}]});
+assert.deepEqual(sameCity.writes,[['update','teams'],['insert','directory_change_log']]);
+console.log('PASS: city and provider identity collisions held for review');
