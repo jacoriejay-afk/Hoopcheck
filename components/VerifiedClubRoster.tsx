@@ -5,14 +5,14 @@ import {verified,assertCurrentScope} from "../lib/verified-scope";
 import VerifiedAccountBoundary from "./VerifiedAccountBoundary";
 const enabled=process.env.NEXT_PUBLIC_HOOPCHECK_VERIFIED_ROSTER_ENABLED==="true";
 type Props={kind:"player"|"club"|"admin";teamId?:string};
-type Entry={affiliation_id:string;team_id?:string;team_name?:string;relationship?:string;verified?:boolean;shared?:boolean;dispute_status?:string;player_name?:string;dispute_id?:string;reason?:string};
+type Entry={affiliation_id:string;team_id?:string;team_name?:string;relationship?:string;verified?:boolean;shared?:boolean;dispute_status?:string;player_name?:string;dispute_id?:string;owner_id?:string;reason?:string};
 const uuid=(v:unknown):v is string=>typeof v==="string"&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v);
 const text=(v:unknown,max:number):v is string=>typeof v==="string"&&v.trim().length>0&&v.length<=max;
 function valid(value:unknown,kind:Props["kind"]):value is Entry[]{
  if(!Array.isArray(value)||value.length>(kind==="admin"?100:200))return false;
  return value.every(e=>e&&typeof e==="object"&&uuid(e.affiliation_id)&&(
  kind==="club"?text(e.player_name,120):
- kind==="admin"?uuid(e.dispute_id)&&text(e.team_name,200)&&text(e.reason,1000):
+ kind==="admin"?uuid(e.dispute_id)&&uuid(e.owner_id)&&text(e.team_name,200)&&text(e.reason,1000):
  uuid(e.team_id)&&text(e.team_name,200)&&["current","former"].includes(e.relationship)&&typeof e.verified==="boolean"&&typeof e.shared==="boolean"&&["none","pending","upheld","rejected"].includes(e.dispute_status)));
 }
 export default function VerifiedClubRoster(props:Props){
@@ -68,7 +68,7 @@ function Panel({kind,teamId}:Props){
    <button type="button" className="btn" disabled={busy||(!row.shared&&(!row.verified||row.relationship!=="current"||row.dispute_status==="pending"))} onClick={()=>void run(row.shared?"unshare":"share",row.affiliation_id)}>{row.shared?"Withdraw sharing":"Share with verified club"}</button>
    {row.verified&&row.dispute_status!=="pending"&&<><label>Private dispute reason<textarea value={reasons[row.affiliation_id]??""} maxLength={1000} onChange={e=>setReasons(x=>({...x,[row.affiliation_id]:e.target.value}))}/></label>
    <button type="button" className="btn" disabled={busy||(reasons[row.affiliation_id]??"").trim().length<10} onClick={()=>void run("dispute",row.affiliation_id,(reasons[row.affiliation_id]??"").trim())}>Submit dispute</button></>}</>}
-   {kind==="admin"&&<><p style={{whiteSpace:"pre-wrap"}}>{row.reason}</p><button type="button" className="btn" disabled={busy} onClick={()=>void run("uphold",row.dispute_id)}>Uphold after correction</button> <button type="button" className="btn dark" disabled={busy} onClick={()=>void run("reject",row.dispute_id)}>Reject</button></>}
+   {kind==="admin"&&<><p className="muted">Player: {row.owner_id} · Affiliation: {row.affiliation_id}</p><p style={{whiteSpace:"pre-wrap"}}>{row.reason}</p><button type="button" className="btn" disabled={busy} onClick={()=>void run("uphold",row.dispute_id)}>Uphold after correction</button> <button type="button" className="btn dark" disabled={busy} onClick={()=>void run("reject",row.dispute_id)}>Reject</button></>}
   </article>)}
  </section>;
 }

@@ -31,6 +31,7 @@ CREATE TABLE hoopcheck_club_roster_private.disputes(
  status text NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','upheld','rejected')),
  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
  reviewed_at timestamptz,
+ reviewer_id uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
  CHECK((status='pending')=(reviewed_at IS NULL))
 );
 CREATE UNIQUE INDEX roster_disputes_pending_once ON hoopcheck_club_roster_private.disputes(affiliation_id) WHERE status='pending';
@@ -48,7 +49,7 @@ REVOKE ALL ON ALL TABLES IN SCHEMA hoopcheck_club_roster_private FROM PUBLIC,ano
 -- No dynamic SQL, caller-supplied owner, raw evidence URL or manager write.
 CREATE FUNCTION hoopcheck_club_roster_private.execute(p_action text,p_id uuid,p_reason text)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
-DECLARE caller uuid:=auth.uid(); actor_role text; a public.player_team_affiliations%ROWTYPE;
+DECLARE caller uuid:=auth.uid(); actor_role text; v_affiliation public.player_team_affiliations%ROWTYPE;
 DECLARE d hoopcheck_club_roster_private.disputes%ROWTYPE; result jsonb; new_id uuid;
 BEGIN
  IF caller IS NULL OR auth.jwt()->>'role' IS DISTINCT FROM 'authenticated'
@@ -59,7 +60,7 @@ BEGIN
  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(caller::text,17001));
  SELECT account_type INTO actor_role FROM public.profiles
  WHERE id=caller AND is_adult IS TRUE AND moderation_status='normal';
- IF NOT FOUND OR EXISTS(SELECT FROM public.account_deletion_requests WHERE user_id=caller AND status IN ('pending','processing','failed','completed'))
+ IF NOT FOUND OR actor_role IS NULL OR EXISTS(SELECT FROM public.account_deletion_requests WHERE user_id=caller AND status IN ('pending','processing','failed','completed'))
  OR EXISTS(SELECT FROM hoopcheck_deletion_private.frozen_accounts WHERE owner_id=caller)
  THEN RAISE EXCEPTION 'Roster access denied' USING ERRCODE='42501'; END IF;
  PERFORM 1 FROM hoopcheck_club_roster_private.config WHERE singleton AND enabled FOR SHARE;
@@ -107,7 +108,7 @@ BEGIN
  END IF;
  IF p_action='queue' THEN
   SELECT coalesce(jsonb_agg(to_jsonb(q)),'[]'::jsonb) INTO result FROM (
-   SELECT x.id AS dispute_id,x.affiliation_id,t.name AS team_name,x.reason
+   SELECT x.id AS dispute_id,x.affiliation_id,x.owner_id,t.name AS team_name,x.reason
    FROM hoopcheck_club_roster_private.disputes x JOIN public.teams t ON t.id=x.team_id
    WHERE x.status='pending' AND x.owner_id<>caller
    AND NOT EXISTS(SELECT FROM hoopcheck_deletion_private.frozen_accounts f WHERE f.owner_id=x.owner_id)
@@ -121,46 +122,46 @@ BEGIN
   IF NOT FOUND OR d.owner_id=caller THEN RAISE EXCEPTION 'Roster access denied' USING ERRCODE='42501'; END IF;
   -- Do not take a second owner lock while holding the caller lock. The
   -- existing pending record and canonical affiliation are serialized by row.
-  SELECT * INTO a FROM public.player_team_affiliations WHERE id=d.affiliation_id FOR UPDATE;
-  IF NOT FOUND OR a.user_id<>d.owner_id OR a.team_id<>d.team_id
+  SELECT * INTO v_affiliation FROM public.player_team_affiliations WHERE id=d.affiliation_id FOR UPDATE;
+  IF NOT FOUND OR v_affiliation.user_id<>d.owner_id OR v_affiliation.team_id<>d.team_id
   OR EXISTS(SELECT FROM hoopcheck_deletion_private.frozen_accounts WHERE owner_id=d.owner_id)
   OR EXISTS(SELECT FROM public.account_deletion_requests WHERE user_id=d.owner_id AND status IN ('pending','processing','failed','completed'))
   THEN RAISE EXCEPTION 'Roster access denied' USING ERRCODE='42501'; END IF;
   -- Uphold only after an independently authorized canonical correction.
   -- No operation here can change verified affiliation/identity status.
-  IF p_action='uphold' AND a.verified IS TRUE THEN RAISE EXCEPTION 'Correct canonical affiliation first' USING ERRCODE='22023'; END IF;
-  UPDATE hoopcheck_club_roster_private.disputes SET status=CASE WHEN p_action='uphold' THEN 'upheld' ELSE 'rejected' END,reviewed_at=clock_timestamp()
+  IF p_action='uphold' AND v_affiliation.verified IS TRUE THEN RAISE EXCEPTION 'Correct canonical affiliation first' USING ERRCODE='22023'; END IF;
+  UPDATE hoopcheck_club_roster_private.disputes SET status=CASE WHEN p_action='uphold' THEN 'upheld' ELSE 'rejected' END,reviewed_at=clock_timestamp(),reviewer_id=caller
   WHERE id=d.id AND status='pending';
   IF NOT FOUND THEN RAISE EXCEPTION 'Roster decision changed' USING ERRCODE='40001'; END IF;
   RETURN jsonb_build_object('id',d.id,'status',CASE WHEN p_action='uphold' THEN 'upheld' ELSE 'rejected' END);
  END IF;
- SELECT * INTO a FROM public.player_team_affiliations WHERE id=p_id AND user_id=caller FOR UPDATE;
+ SELECT * INTO v_affiliation FROM public.player_team_affiliations WHERE id=p_id AND user_id=caller FOR UPDATE;
  IF NOT FOUND THEN RAISE EXCEPTION 'Roster access denied' USING ERRCODE='42501'; END IF;
  IF p_action='unshare' THEN
-  DELETE FROM hoopcheck_club_roster_private.consent WHERE affiliation_id=a.id AND owner_id=caller;
-  RETURN jsonb_build_object('id',a.id,'shared',false);
+  DELETE FROM hoopcheck_club_roster_private.consent WHERE affiliation_id=v_affiliation.id AND owner_id=caller;
+  RETURN jsonb_build_object('id',v_affiliation.id,'shared',false);
  END IF;
- IF a.verified IS DISTINCT FROM true OR NOT EXISTS(SELECT FROM public.profiles WHERE id=caller AND player_verified IS TRUE)
+ IF v_affiliation.verified IS DISTINCT FROM true OR NOT EXISTS(SELECT FROM public.profiles WHERE id=caller AND player_verified IS TRUE)
  THEN RAISE EXCEPTION 'Roster access denied' USING ERRCODE='42501'; END IF;
  IF p_action='share' THEN
-  IF a.relationship<>'current' OR (a.start_date IS NOT NULL AND a.start_date>current_date)
-  OR (a.end_date IS NOT NULL AND a.end_date<current_date)
-  OR NOT EXISTS(SELECT FROM public.teams WHERE id=a.team_id AND active IS TRUE)
-  OR EXISTS(SELECT FROM hoopcheck_club_roster_private.disputes WHERE affiliation_id=a.id AND status='pending')
+  IF v_affiliation.relationship<>'current' OR (v_affiliation.start_date IS NOT NULL AND v_affiliation.start_date>current_date)
+  OR (v_affiliation.end_date IS NOT NULL AND v_affiliation.end_date<current_date)
+  OR NOT EXISTS(SELECT FROM public.teams WHERE id=v_affiliation.team_id AND active IS TRUE)
+  OR EXISTS(SELECT FROM hoopcheck_club_roster_private.disputes WHERE affiliation_id=v_affiliation.id AND status='pending')
   THEN RAISE EXCEPTION 'Roster access denied' USING ERRCODE='42501'; END IF;
-  INSERT INTO hoopcheck_club_roster_private.consent(affiliation_id,owner_id,team_id) VALUES(a.id,caller,a.team_id)
+  INSERT INTO hoopcheck_club_roster_private.consent(affiliation_id,owner_id,team_id) VALUES(v_affiliation.id,caller,v_affiliation.team_id)
   ON CONFLICT(affiliation_id) DO UPDATE SET owner_id=excluded.owner_id,team_id=excluded.team_id,consented_at=clock_timestamp();
-  RETURN jsonb_build_object('id',a.id,'shared',true);
+  RETURN jsonb_build_object('id',v_affiliation.id,'shared',true);
  END IF;
  -- A dispute immediately removes roster sharing, without editing canonical
  -- verification, and cannot be created by a club or a different player.
- IF a.relationship NOT IN ('current','former') OR
- EXISTS(SELECT FROM hoopcheck_club_roster_private.disputes WHERE affiliation_id=a.id AND status='pending')
+ IF v_affiliation.relationship NOT IN ('current','former') OR
+ EXISTS(SELECT FROM hoopcheck_club_roster_private.disputes WHERE affiliation_id=v_affiliation.id AND status='pending')
  OR (SELECT count(*) FROM hoopcheck_club_roster_private.disputes WHERE owner_id=caller AND created_at>clock_timestamp()-interval '24 hours')>=3
  THEN RAISE EXCEPTION 'Roster dispute unavailable' USING ERRCODE='42501'; END IF;
- DELETE FROM hoopcheck_club_roster_private.consent WHERE affiliation_id=a.id AND owner_id=caller;
+ DELETE FROM hoopcheck_club_roster_private.consent WHERE affiliation_id=v_affiliation.id AND owner_id=caller;
  INSERT INTO hoopcheck_club_roster_private.disputes(affiliation_id,owner_id,team_id,reason)
- VALUES(a.id,caller,a.team_id,btrim(p_reason)) RETURNING id INTO new_id;
+ VALUES(v_affiliation.id,caller,v_affiliation.team_id,btrim(p_reason)) RETURNING id INTO new_id;
  RETURN jsonb_build_object('id',new_id,'status','pending');
 END $f$;
 REVOKE ALL ON FUNCTION hoopcheck_club_roster_private.execute(text,uuid,text) FROM PUBLIC,anon,authenticated,service_role;

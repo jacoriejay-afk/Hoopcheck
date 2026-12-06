@@ -68,7 +68,8 @@ DO $$ DECLARE r jsonb; dispute uuid; BEGIN
  IF public.club_roster_execute('club',public.fixture_id(11))<>'[]'::jsonb THEN RAISE EXCEPTION 'Disputed roster leaked';END IF;
  BEGIN PERFORM public.club_roster_execute('queue');RAISE EXCEPTION 'Manager saw confidential queue';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
  PERFORM set_config('test.actor',public.fixture_id(4)::text,true);
- IF jsonb_array_length(public.club_roster_execute('queue'))<>1 THEN RAISE EXCEPTION 'Admin queue missing';END IF;
+ r:=public.club_roster_execute('queue');
+ IF jsonb_array_length(r)<>1 OR r->0->>'owner_id' IS DISTINCT FROM public.fixture_id(1)::text THEN RAISE EXCEPTION 'Admin queue missing';END IF;
  BEGIN PERFORM public.club_roster_execute('uphold',dispute);RAISE EXCEPTION 'False canonical correction';EXCEPTION WHEN invalid_parameter_value THEN NULL;END;
  IF public.club_roster_execute('reject',dispute)->>'status'<>'rejected' THEN RAISE EXCEPTION 'Admin decision failed';END IF;
  PERFORM set_config('test.actor',public.fixture_id(1)::text,true);
@@ -81,6 +82,7 @@ DO $$ DECLARE r jsonb; dispute uuid; BEGIN
  PERFORM set_config('test.mfa','true',true);
 END $$;
 RESET ROLE;
+DO $$ BEGIN IF NOT EXISTS(SELECT FROM hoopcheck_club_roster_private.disputes WHERE status='rejected' AND reviewer_id=public.fixture_id(4)) THEN RAISE EXCEPTION 'Missing decision audit';END IF;END $$;
 INSERT INTO public.user_blocks VALUES(public.fixture_id(1),public.fixture_id(2));
 SET LOCAL ROLE authenticated;
 SELECT set_config('test.actor',public.fixture_id(2)::text,true);
