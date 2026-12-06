@@ -14,10 +14,10 @@ export function watchlistTargetTable(targetType: WatchlistTargetType): "teams" |
   return "teams";
 }
 
-export function watchlistTargetPath(targetType: WatchlistTargetType, targetId: string): string {
+export function watchlistTargetPath(targetType: WatchlistTargetType, targetId: string, targetSide?: "mens" | "womens" | null): string {
   if (targetType === "coach") return "/coaches/" + targetId;
   if (targetType === "league") return "/leagues/" + targetId;
-  return "/teams/" + targetId;
+  return (targetSide === "womens" ? "/womens/" : "/teams/") + targetId;
 }
 
 export type WatchlistAlertKey =

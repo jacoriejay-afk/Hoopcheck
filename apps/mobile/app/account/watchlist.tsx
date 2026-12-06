@@ -37,7 +37,7 @@ function WatchlistContent({owner}:{owner:string}){
    if(!current()||after.error||after.data.session?.user.id!==owner||after.data.session?.access_token!==token)throw Error("Session changed");
    if(action.kind==="read")setEntries(result);
    else if(action.kind==="remove")setEntries(old=>old?.filter(e=>e.id!==action.id)??null);
-   else setEntries(old=>old?.map(e=>e.id===action.id?{...result[0],targetName:e.targetName}:e)??null);
+   else setEntries(old=>old?.map(e=>e.id===action.id?{...result[0],targetName:e.targetName,targetSide:e.targetSide}:e)??null);
   }catch{
    if(mounted.current&&epoch.current===generation){setEntries(null);setMessage(action.kind==="read"?"Unable to load your watchlist.":"Change not confirmed. Reload before retrying.");}
   }finally{
@@ -51,7 +51,7 @@ function WatchlistContent({owner}:{owner:string}){
   return()=>{epoch.current++;pending.current?.abort();};
  },[active,owner,revision]);
  function open(entry:WatchEntry){
-  if(entry.targetType==="team")router.push({pathname:"/teams/[id]",params:{id:entry.targetId}});
+  if(entry.targetType==="team")router.push({pathname:entry.targetSide==="womens"?"/womens/[id]":"/teams/[id]",params:{id:entry.targetId}});
   else if(entry.targetType==="coach")router.push({pathname:"/coaches/[id]",params:{id:entry.targetId}});
   else router.push({pathname:"/leagues/[id]",params:{id:entry.targetId}});
  }
@@ -64,7 +64,7 @@ function WatchlistContent({owner}:{owner:string}){
   {active&&entries?.map(entry=><GlassCard key={entry.id}>
    <Text style={{color:t.foreground,fontSize:18,fontWeight:"800"}}>{entry.targetName||"Directory entry"}</Text>
    <Text style={{color:t.muted}}>{entry.targetType}</Text>
-   <Button secondary onPress={()=>open(entry)}>Open profile</Button>
+   {entry.targetName&&(entry.targetType!=="team"||entry.targetSide)?<Button secondary onPress={()=>open(entry)}>Open profile</Button>:null}
    <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}><Text style={{color:t.foreground}}>Follow</Text><Switch accessibilityLabel="Follow" disabled={busy} value={entry.follow} onValueChange={value=>void run({kind:"update",id:entry.id,key:"follow",value})}/></View>
    <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}><Text style={{color:t.foreground}}>Notifications</Text><Switch accessibilityLabel="Notifications" disabled={busy} value={entry.notify} onValueChange={value=>void run({kind:"update",id:entry.id,key:"notify",value})}/></View>
    {alertKeys.map(key=><View key={key} style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}><Text style={{color:t.foreground}}>{labels[key]}</Text><Switch accessibilityLabel={labels[key]} disabled={busy} value={entry.alerts[key]} onValueChange={value=>void run({kind:"update",id:entry.id,key,value})}/></View>)}

@@ -9,7 +9,10 @@ import { useCachedRead, useNetwork } from "../../src/native/network";
 import { OfflineBanner } from "../../components/OfflineBanner";
 import { Skeleton } from "../../components/Motion";
 import { useEntryTheme, type EntryTheme } from "../../src/theme";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useNativeAccount } from "../../src/native/useNativeAccount";
+import { useActiveScreen } from "../../src/native/useActiveScreen";
+import { readWithDeadline } from "../../src/native/readDeadline";
 import { ScrollView, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -31,29 +34,45 @@ export default function LeagueDetailScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
 
-  const [reviews, setReviews] = useState<ReviewSummary[]>([]);
-  const [reviewsLoading, setReviewsLoading] = useState(true);
+  const {account}=useNativeAccount();
+  const focused=useActiveScreen(),owner=account?.user.id;
+  const generation=useRef(0);
+  const [authRevision,setAuthRevision]=useState(0);
+  const scope=JSON.stringify([owner,account?.tier,account?.user.accountType,id,revision,refreshId,authRevision]);
+  const [receipt,setReceipt]=useState<{scope:string;rows:ReviewSummary[];failed:boolean}|null>(null);
+  const currentReceipt=!offline&&focused&&owner&&receipt?.scope===scope?receipt:null;
+  const reviews=currentReceipt?.rows??[];
+  const reviewsLoading=Boolean(owner&&focused&&!offline&&!currentReceipt);
+  const reviewsError=currentReceipt?.failed===true;
 
-  useEffect(() => {
-    let alive = true;
-    async function loadReviews() {
-      setReviewsLoading(true);
-      if (!id || offline) { setReviews([]); setReviewsLoading(false); return; }
-      // RLS is the source of truth for who may read approved reviews.
-      const { data, error: queryError } = await supabase
-        .from("reviews")
-        .select("id,overall_rating,title,body,created_at,player_season,is_anonymous")
-        .eq("league_id", id)
-        .eq("status", "approved")
-        .order("created_at", { ascending: false })
-        .limit(3);
-      if (!alive) return;
-      setReviews(!queryError && data ? data as ReviewSummary[] : []);
-      setReviewsLoading(false);
+  useEffect(()=>{
+    const {data}=supabase.auth.onAuthStateChange(()=>{generation.current++;setReceipt(null);setAuthRevision(v=>v+1);});
+    return()=>data.subscription.unsubscribe();
+  },[]);
+  useEffect(()=>{
+    let alive=true;
+    const epoch=generation.current,controller=new AbortController();
+    setReceipt(null);
+    if(!id||!owner||offline||!focused)return;
+    const current=()=>alive&&generation.current===epoch&&!controller.signal.aborted;
+    const deadline=setTimeout(()=>{if(current())setReceipt({scope,rows:[],failed:true});controller.abort();},15000);
+    async function loadReviews(){
+      try{
+        const before=await readWithDeadline(()=>supabase.auth.getSession());
+        const token=before.data.session?.access_token;
+        if(before.error||before.data.session?.user.id!==owner||!token||!current())throw Error("Session changed");
+        const result=await supabase.from("reviews").select("id,overall_rating,title,body,created_at,player_season,is_anonymous")
+          .eq("league_id",id).eq("status","approved").order("created_at",{ascending:false}).limit(3)
+          .setHeader("Authorization","Bearer "+token).abortSignal(controller.signal);
+        const after=await readWithDeadline(()=>supabase.auth.getSession());
+        if(result.error||after.error||after.data.session?.user.id!==owner||after.data.session?.access_token!==token||!current())throw Error("Review access unavailable");
+        setReceipt({scope,rows:(result.data??[]) as ReviewSummary[],failed:false});
+      }catch{if(current())setReceipt({scope,rows:[],failed:true});}
+      finally{clearTimeout(deadline);}
     }
     void loadReviews();
-    return () => { alive = false; };
-  }, [id, revision, refreshId, offline, read]);
+    return()=>{alive=false;controller.abort();clearTimeout(deadline);};
+  },[id,owner,offline,focused,scope]);
 
   useEffect(() => {
     let alive = true;
@@ -99,7 +118,7 @@ export default function LeagueDetailScreen() {
             <View style={styles.reviewsSection}>
               <Text style={styles.reviewsTitle}>Latest reviews</Text>
               <Text style={styles.reviewsSubtitle}>{offline ? "Reconnect to revalidate review access. Reviews are not saved offline." : "Approved reviews only · access follows your HoopCheck account permissions"}</Text>
-              {reviewsLoading ? <Skeleton review /> : reviews.length ? reviews.map(review => (
+              {reviewsLoading ? <Skeleton review /> : reviewsError ? <Text accessibilityRole="alert" style={styles.reviewsEmpty}>Review access could not be confirmed. Pull to refresh.</Text> : reviews.length ? reviews.map(review => (
                 <GlassCard key={review.id} style={styles.reviewCard}>
                   <View style={styles.reviewTopRow}>
                     <Text style={styles.reviewRating}>{review.overall_rating == null ? "Rating not listed" : `${review.overall_rating}/5 overall`}</Text>

@@ -36,3 +36,9 @@ test("profile follow validates target-specific reads and POST receipt",async()=>
  await assert.rejects(requestWatchlist(origin,"token",lookup,signal,async()=>Response.json({entries:[{...row,targetType:"coach"}]})));
  await assert.rejects(requestWatchlist(origin,"token",{...follow,targetId:"bad"},signal,async()=>{throw Error("must not fetch")}));
 });
+
+test("women's canonical team side is retained and invalid side rejected",()=>{
+ const womens={...row,targetSide:"womens"};
+ assert.deepEqual(parseWatchlist({entries:[womens]}),[womens]);
+ assert.throws(()=>parseWatchlist({entries:[{...row,targetSide:"unknown"}]}));
+});

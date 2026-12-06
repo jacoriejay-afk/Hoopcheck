@@ -69,23 +69,24 @@ export async function GET(request: Request) {
 
   // Resolve target names from the public directory tables. A missing
   // target (deleted team, coach or league) keeps a null name.
-  const names = new Map<string, string>();
+  const names = new Map<string, {name:string;side:"mens"|"womens"|null}>();
   for (const targetType of ["team", "coach", "league"] as const) {
     const ids = entries.filter((entry) => entry.targetType === targetType).map((entry) => entry.targetId);
     if (ids.length === 0) continue;
-    const found = await auth.client.from(watchlistTargetTable(targetType)).select("id,name").in("id", ids);
+    const found = await auth.client.from(watchlistTargetTable(targetType)).select(targetType==="team"?"id,name,basketball_type":"id,name").in("id", ids);
     if (found.error) continue;
     for (const item of found.data ?? []) {
-      const record = item as { id?: unknown; name?: unknown };
+      const record = item as unknown as { id?: unknown; name?: unknown; basketball_type?: unknown };
       if (typeof record.id === "string" && typeof record.name === "string") {
-        names.set(targetType + ":" + record.id, record.name);
+        names.set(targetType + ":" + record.id, {name:record.name,side:record.basketball_type==="womens"?"womens":record.basketball_type==="mens"?"mens":null});
       }
     }
   }
   return NextResponse.json({
     entries: entries.map((entry) => ({
       ...entry,
-      targetName: names.get(entry.targetType + ":" + entry.targetId) ?? null,
+      targetName: names.get(entry.targetType + ":" + entry.targetId)?.name ?? null,
+      targetSide: names.get(entry.targetType + ":" + entry.targetId)?.side ?? null,
     })),
   },{headers});
 }
@@ -99,11 +100,21 @@ export async function POST(request: Request) {
   if(!body||typeof body!=="object"||Array.isArray(body))return fail(400,"Invalid request.");
   const {targetType,targetId}=body as Record<string,unknown>;
   if(!isWatchlistTargetType(targetType)||!uuid(targetId))return fail(400,"Invalid target.");
-  let targetQuery=auth.client.from(watchlistTargetTable(targetType)).select("id,name").eq("id",targetId).eq("active",true);
-  if(targetType!=="coach")targetQuery=targetQuery.eq("basketball_type","mens");
+  let targetQuery=auth.client.from(watchlistTargetTable(targetType)).select(targetType==="team"?"id,name,basketball_type":"id,name").eq("id",targetId).eq("active",true);
+  if(targetType==="league")targetQuery=targetQuery.eq("basketball_type","mens");
   const target=await targetQuery.maybeSingle();
   if(target.error)return fail(503,"Directory unavailable.");
   if(!target.data)return fail(404,"Directory target not found.");
+  const directory=target.data as unknown as {id:string;name:string;basketball_type?:unknown};
+  const side=directory.basketball_type==="womens"?"womens":directory.basketball_type==="mens"?"mens":null;
+  if(targetType==="team"){
+    if(!side)return fail(404,"Directory target not found.");
+    if(side==="womens"){
+      const mirror=await auth.client.from("womens_teams").select("id").eq("id",targetId).eq("active",true).maybeSingle();
+      if(mirror.error)return fail(503,"Directory unavailable.");
+      if(!mirror.data)return fail(404,"Directory target not found.");
+    }
+  }
   const existing=await auth.client.from("user_watchlists").select(WATCHLIST_FIELDS)
     .eq("user_id", auth.userId).eq("target_type",targetType).eq("target_id",targetId).maybeSingle();
   if(existing.error)return fail(503,"Watchlist is unavailable.");
@@ -115,7 +126,7 @@ export async function POST(request: Request) {
   if(saved.error||!saved.data)return fail(503,"Follow not confirmed. Refresh before retrying.");
   const entry=parseWatchlistListRow(saved.data);
   if(!entry||entry.targetType!==targetType||entry.targetId!==targetId||!entry.follow)return fail(503,"Follow not confirmed.");
-  return NextResponse.json({entry:{...entry,targetName:target.data.name}},{headers});
+  return NextResponse.json({entry:{...entry,targetName:directory.name,targetSide:side}},{headers});
 }
 
 export async function PATCH(request: Request) {

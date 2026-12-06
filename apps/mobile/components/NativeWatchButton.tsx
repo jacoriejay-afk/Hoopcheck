@@ -21,6 +21,7 @@ function FollowControl({owner,targetType,targetId}:{owner:string;targetType:Watc
  const t=useEntryTheme(),router=useRouter();
  const [entry,setEntry]=useState<WatchEntry|null>(null),[ready,setReady]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
  const pending=useRef<AbortController|null>(null),generation=useRef(0);
+ const [authRevision,setAuthRevision]=useState(0);
  async function run(action:WatchAction){
   if(pending.current)return;
   const epoch=generation.current,c=new AbortController();pending.current=c;
@@ -40,14 +41,15 @@ function FollowControl({owner,targetType,targetId}:{owner:string;targetType:Watc
  }
  const reload=()=>void run({kind:"read-target",targetType,targetId});
  useEffect(()=>{
-  generation.current++;reload();
-  const {data}=supabase.auth.onAuthStateChange((event)=>{
-   if(event==="SIGNED_OUT"||event==="USER_UPDATED"||event==="TOKEN_REFRESHED"||event==="SIGNED_IN"){
+  const {data}=supabase.auth.onAuthStateChange((event,session)=>{
+   if(event==="SIGNED_OUT"||event==="USER_UPDATED"||event==="TOKEN_REFRESHED"||(event==="SIGNED_IN"&&session?.user.id!==owner)){
     generation.current++;pending.current?.abort();pending.current=null;setEntry(null);setReady(false);setBusy(false);
+    if(session?.user.id===owner)setAuthRevision(v=>v+1);
    }
   });
   return()=>{generation.current++;pending.current?.abort();pending.current=null;data.subscription.unsubscribe();};
  },[owner,targetType,targetId]);
+ useEffect(()=>{reload();},[owner,targetType,targetId,authRevision]);
  return <View style={{gap:6}}>
   <Button secondary disabled={busy} onPress={()=>{if(!ready){reload();return;}if(entry?.follow){void run({kind:"update",id:entry.id,key:"follow",value:false});return;}void run({kind:"follow-target",targetType,targetId});}}>{busy?"Checking follow settings…":!ready?"Load follow settings":entry?.follow?"Following · Unfollow":"Follow"}</Button>
   {ready&&entry?.follow?<Button secondary onPress={()=>router.push("/account/watchlist")}>Manage watchlist</Button>:null}

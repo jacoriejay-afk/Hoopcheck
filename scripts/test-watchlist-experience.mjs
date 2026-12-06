@@ -76,3 +76,10 @@ test("native follow route validates target, owner and preserves preferences",()=
  assert.match(post,/update\(\{follow:true\}\)/);assert.match(post,/eq\("user_id", auth.userId\)/);assert.match(post,/user_id:auth.userId/);
  assert.match(post,/!entry\.follow/);
 });
+
+test("women's team watchlist links resolve to the verified canonical side",()=>{
+ assert.equal(list.watchlistTargetPath("team","t-1","womens"),"/womens/t-1");
+ assert.match(route,/from\("womens_teams"\).*eq\("active",true\)/);
+ assert.match(route,/targetSide:side/);
+ assert.match(page,/watchlistTargetPath\(entry.targetType, entry.targetId,entry.targetSide\)/);
+});

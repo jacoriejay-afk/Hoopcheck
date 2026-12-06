@@ -3,12 +3,13 @@ const uuid=(v:unknown):v is string=>typeof v==="string"&&/^[0-9a-f]{8}(?:-[0-9a-
 const record=(v:unknown):v is Record<string,unknown>=>Boolean(v&&typeof v==="object"&&!Array.isArray(v));
 export const alertKeys=["alert_reviews","alert_ratings","alert_updates","alert_trust_score","alert_roster_spots","alert_pay_warning"] as const;
 export type AlertKey=typeof alertKeys[number];
-export type WatchEntry={id:string;targetType:"team"|"coach"|"league";targetId:string;targetName:string|null;notify:boolean;follow:boolean;createdAt:string;alerts:Record<AlertKey,boolean>};
+export type WatchEntry={id:string;targetType:"team"|"coach"|"league";targetId:string;targetName:string|null;targetSide?:"mens"|"womens"|null;notify:boolean;follow:boolean;createdAt:string;alerts:Record<AlertKey,boolean>};
 function parseEntry(v:unknown):WatchEntry {
  if(!record(v)||!uuid(v.id)||!uuid(v.targetId)||!["team","coach","league"].includes(String(v.targetType))||typeof v.notify!=="boolean"||typeof v.follow!=="boolean"||typeof v.createdAt!=="string"||!record(v.alerts))throw Error("Invalid watchlist entry");
+ if(v.targetSide!==undefined&&v.targetSide!==null&&v.targetSide!=="mens"&&v.targetSide!=="womens")throw Error("Invalid target side");
  const alerts=v.alerts;
  if(!alertKeys.every(k=>typeof alerts[k]==="boolean"))throw Error("Invalid watchlist preferences");
- return {id:v.id,targetId:v.targetId,targetType:v.targetType as WatchEntry["targetType"],targetName:typeof v.targetName==="string"?v.targetName:null,notify:v.notify,follow:v.follow,createdAt:v.createdAt,alerts:Object.fromEntries(alertKeys.map(k=>[k,alerts[k]])) as WatchEntry["alerts"]};
+ return {id:v.id,targetId:v.targetId,targetType:v.targetType as WatchEntry["targetType"],targetName:typeof v.targetName==="string"?v.targetName:null,...(v.targetSide===undefined?{}:{targetSide:v.targetSide as WatchEntry["targetSide"]}),notify:v.notify,follow:v.follow,createdAt:v.createdAt,alerts:Object.fromEntries(alertKeys.map(k=>[k,alerts[k]])) as WatchEntry["alerts"]};
 }
 export function parseWatchlist(v:unknown):WatchEntry[]{
  if(!record(v)||!Array.isArray(v.entries)||v.entries.length>1000)throw Error("Invalid watchlist response");
@@ -36,7 +37,7 @@ export async function requestWatchlist(origin:string,token:string,action:WatchAc
   }
  }
  const response=await awaitAbortable(()=>fetcher(url.toString(),options),signal,"Watchlist request cancelled");
- if(!response.ok)throw Error("Watchlist request unavailable");
+ if(!response.ok||response.redirected||(response.url&&response.url!==url.toString()))throw Error("Watchlist request unavailable");
  const body:unknown=await awaitAbortable(()=>response.json(),signal,"Watchlist request cancelled");
  if(action.kind==="read")return parseWatchlist(body);
  if(action.kind==="read-target"){
