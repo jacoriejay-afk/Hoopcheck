@@ -17,6 +17,7 @@ const uid='11111111-1111-4111-8111-111111111111', team='22222222-2222-4222-8222-
    const url=new URL(route.request().url());if(url.origin===new URL(base).origin)return route.continue();
    const json=(body,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
    if(url.hostname==='api.test' && url.pathname==='/api/mobile/bootstrap')return json({user:{id:uid,displayName:'Design Member',accountType:'fan'},entitlements:{tier:'free',hasPaidMembership:false,canReadHoopFeed:false,canWriteHoopFeed:false,canUseLiveGameHub:false,canUseLiveGameChat:false,canSwitchBasketballSide:false,canUseFanGroups:true}});
+   if(url.hostname==='api.test'&&url.pathname==='/api/watchlist'){assert.equal(route.request().method(),'GET');assert.match(route.request().headers().authorization||'',/^Bearer /);assert.equal(url.searchParams.get('targetType'),'team');assert.equal(url.searchParams.get('targetId'),team);return json({entries:[]});}
    if(url.hostname==='fixture.supabase.co') {
     if(url.pathname==='/auth/v1/user')return json(user);
     if(url.pathname==='/rest/v1/rpc/get_public_follow_list'){

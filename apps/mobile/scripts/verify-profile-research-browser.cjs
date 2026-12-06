@@ -8,11 +8,18 @@ async function verify(browser,theme,role){
  const context=await browser.newContext({viewport:require('./compact-layout.cjs').viewport,colorScheme:theme});await context.routeWebSocket('**/*',socket=>socket.close());
  const exp=Math.floor(Date.now()/1000)+3600,user={id:uid,aud:'authenticated',role:'authenticated',email:'fixture@example.test',factors:[]};
  const token=Buffer.from('{"alg":"HS256"}').toString('base64url')+'.'+Buffer.from(JSON.stringify({sub:uid,exp,role:'authenticated',aal:'aal1'})).toString('base64url')+'.fixture';
- const calls=[],errors=[];
+ const calls=[],errors=[];let followed=false;const watchId=id(8);
  await context.route('**/*',async route=>{
   const req=route.request(),url=new URL(req.url());if(url.origin===new URL(base).origin)return route.continue();
   const json=data=>route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*'},body:JSON.stringify(data)});
   if(req.method()==='OPTIONS')return json({});calls.push(url.pathname);
+  if(url.hostname==='api.test'&&url.pathname==='/api/watchlist'){
+   assert.equal(req.headers().authorization,'Bearer '+token);
+   const row={id:watchId,targetType:'team',targetId:team,targetName:'Research Club',targetSide:'mens',notify:false,follow:followed,createdAt:'2026-12-06',alerts:Object.fromEntries(['alert_reviews','alert_ratings','alert_updates','alert_trust_score','alert_roster_spots','alert_pay_warning'].map(k=>[k,false]))};
+   if(req.method()==='GET'){assert.equal(url.searchParams.get('targetType'),'team');assert.equal(url.searchParams.get('targetId'),team);return json({entries:followed?[row]:[]});}
+   if(req.method()==='POST'){assert.deepEqual(req.postDataJSON(),{targetType:'team',targetId:team});followed=true;return json({entry:{...row,follow:true}});}
+   assert.equal(req.method(),'PATCH');assert.deepEqual(req.postDataJSON(),{id:watchId,patch:{follow:false}});followed=false;return json({entry:{...row,follow:false}});
+  }
   if(url.hostname==='api.test'&&url.pathname==='/api/trust-score'){
    assert.equal(req.method(),'GET');assert.equal(req.headers().authorization,`Bearer ${token}`);
    assert.equal(url.searchParams.get('entityType'),'team');assert.equal(url.searchParams.get('entityIds'),team);assert.equal(url.searchParams.has('entityId'),false);
@@ -48,6 +55,8 @@ async function verify(browser,theme,role){
  try{
   await page.goto(base+'/teams/'+team);await page.getByRole('heading',{name:'Research Club',exact:true}).waitFor();
   await page.getByText('Trust Index access follows your HoopCheck membership.',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Follow',exact:true}).click();await page.getByRole('button',{name:'Following · Unfollow',exact:true}).waitFor();assert.equal(followed,true);
+  await page.getByRole('button',{name:'Following · Unfollow',exact:true}).click();await page.getByRole('button',{name:'Follow',exact:true}).waitFor();assert.equal(followed,false);
   if(role==='player'){
    await page.getByText('Visible career player',{exact:true}).scrollIntoViewIfNeeded();await page.getByText('Import guard opening',{exact:true}).waitFor();
    assert.equal(await page.getByText('PRIVATE',{exact:true}).count(),0);assert.equal(await page.getByText('HIDDEN LOCATION',{exact:true}).count(),0);
