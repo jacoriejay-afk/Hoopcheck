@@ -50,14 +50,14 @@ BEGIN
  IF p_action='queue' THEN
   IF p_post IS NOT NULL OR p_fence IS NOT NULL OR p_sha IS NOT NULL OR p_asset IS NOT NULL THEN RAISE EXCEPTION 'Invalid review' USING ERRCODE='22023';END IF;
   SELECT coalesce(jsonb_agg(to_jsonb(q)),'[]'::jsonb) INTO result FROM (
-   SELECT w.post_id,w.fence,w.approved_sha256 AS source_sha256,w.asset_id,
+   SELECT job.post_id,job.fence,job.approved_sha256 AS source_sha256,job.asset_id,
     coalesce(d.decision,'pending') AS decision,(d.revoked_at IS NOT NULL) AS revoked
-   FROM hoopcheck_reel_submission_private.work w JOIN hoopcheck_reel_submission_private.requests r ON r.post_id=w.post_id
-   LEFT JOIN hoopcheck_reel_submission_private.reviews d ON d.post_id=w.post_id
+   FROM hoopcheck_reel_submission_private.work job JOIN hoopcheck_reel_submission_private.requests r ON r.post_id=job.post_id
+   LEFT JOIN hoopcheck_reel_submission_private.reviews d ON d.post_id=job.post_id
    WHERE r.owner_id<>caller AND (d.post_id IS NOT NULL OR
     (EXISTS(SELECT FROM hoopcheck_reel_submission_private.config WHERE singleton AND review_enabled)
-     AND hoopcheck_reel_submission_private.reviewable(w.post_id)))
-   ORDER BY w.post_id LIMIT 11) q;
+     AND hoopcheck_reel_submission_private.reviewable(job.post_id)))
+   ORDER BY job.post_id LIMIT 11) q;
   IF jsonb_array_length(result)>10 THEN RAISE EXCEPTION 'Review bound exceeded';END IF;
   RETURN result;
  END IF;

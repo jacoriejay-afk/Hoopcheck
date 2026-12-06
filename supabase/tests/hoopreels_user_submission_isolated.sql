@@ -29,6 +29,7 @@ INSERT INTO storage.buckets VALUES('hoopfeed-private-videos',false);
 \ir ../candidates/hoopreels_user_submission_review_only.sql
 \ir ../candidates/hoopreels_reviewed_media_worker_review_only.sql
 \ir ../candidates/hoopreels_durable_publication_review_only.sql
+\ir ../candidates/hoopreels_provider_cleanup_review_only.sql
 CREATE FUNCTION public.fixture_id(n integer) RETURNS uuid LANGUAGE sql IMMUTABLE AS $$SELECT ('00000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid$$;
 INSERT INTO public.profiles VALUES(public.fixture_id(1),'player',true,'normal'),(public.fixture_id(2),'player',true,'normal');
 INSERT INTO public.feed_posts VALUES(public.fixture_id(11),public.fixture_id(1),'Fixture',now(),'approved',NULL,NULL,'post','hoopfeed-private-videos/'||public.fixture_id(1)||'/'||public.fixture_id(21)||'.mp4'),
@@ -148,5 +149,24 @@ DO $$ DECLARE f uuid;BEGIN
  IF NOT EXISTS(SELECT FROM hoopcheck_reel_submission_private.work WHERE state='human_review' AND upload_id='upload_fixture')
  THEN RAISE EXCEPTION 'Reconciliation evidence lost';END IF;
 END $$;
+SET LOCAL ROLE service_role;
+SELECT set_config('test.role','service_role',true);
+DO $$ BEGIN IF public.claim_reel_provider_cleanup(public.fixture_id(12)) IS NOT NULL THEN RAISE EXCEPTION 'Cleanup default hold bypassed';END IF;END $$;
+RESET ROLE;
+UPDATE hoopcheck_reel_submission_private.config SET cleanup_enabled=true;
+DO $$ BEGIN
+ IF has_function_privilege('authenticated','public.claim_reel_provider_cleanup(uuid)','EXECUTE') OR has_table_privilege('service_role','hoopcheck_reel_submission_private.cleanup','SELECT') THEN RAISE EXCEPTION 'Cleanup privileges leaked';END IF;
+END $$;
+SET LOCAL ROLE service_role;
+DO $$ DECLARE j jsonb; f uuid; p uuid:=public.fixture_id(12);BEGIN
+ j:=public.claim_reel_provider_cleanup(p);
+ IF j IS NULL OR j->>'reason'<>'withdrawn' OR j->>'asset_id'<>'asset_fixture' THEN RAISE EXCEPTION 'Withdrawal cleanup unavailable';END IF;
+ f:=(j->>'fence')::uuid;
+ IF public.claim_reel_provider_cleanup(p) IS NOT NULL OR public.confirm_reel_provider_cleanup(p,gen_random_uuid()) THEN RAISE EXCEPTION 'Cleanup duplicate or fence bypass';END IF;
+ IF NOT public.confirm_reel_provider_cleanup(p,f) THEN RAISE EXCEPTION 'Cleanup confirmation failed';END IF;
+ IF public.confirm_reel_provider_cleanup(p,f) THEN RAISE EXCEPTION 'Cleanup confirmation replayed';END IF;
+END $$;
+RESET ROLE;
+DO $$ BEGIN IF NOT EXISTS(SELECT FROM hoopcheck_reel_submission_private.cleanup WHERE state='confirmed' AND confirmed_at IS NOT NULL) THEN RAISE EXCEPTION 'Cleanup evidence missing';END IF;END $$;
 ROLLBACK;
 DO $$ BEGIN IF to_regnamespace('hoopcheck_reel_submission_private') IS NOT NULL OR to_regprocedure('public.reel_submission_execute(text,uuid,boolean)') IS NOT NULL THEN RAISE EXCEPTION 'Rollback failed';END IF;END $$;
