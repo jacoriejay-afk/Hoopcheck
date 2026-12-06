@@ -48,8 +48,11 @@ export const TabBar = memo(function TabBar() {
   const select = useCallback((route: (typeof tabs)[number]["route"]) => {
     if (route === path) return;
     // Suppress double taps without permanently blocking a stalled destination.
-    const now = performance.now();
-    if (pending.current?.route === route && now - pending.current.startedAt < 750) return;
+    const now = typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now();
+    if (pending.current?.route === route) {
+      const elapsed = now - pending.current.startedAt;
+      if (elapsed >= 0 && elapsed < 750) return;
+    }
     pending.current = { route, startedAt: now };
     try {
       haptic("tab");

@@ -9,10 +9,10 @@ const web = readFileSync(new URL('../components/PageTransition.tsx', import.meta
 const selectBody = native.match(/const select = useCallback\(\(route: .*?\) => \{([\s\S]*?)\n  \}, \[haptic, path, router\]\);/)?.[1];
 const transitionBody = web.match(/useEffect\(\(\) => \{([\s\S]*?)\n  \}, \[pathname\]\);/)?.[1];
 assert.ok(selectBody && transitionBody, 'Component callback source must be present');
-function nativeFixture() {
+function nativeFixture(withPerformance = true) {
   let now = 1000, fail = false;
   const calls = [], taps = [], pending = { current: null };
-  const context = { path: '/dashboard', pending, performance: { now: () => now }, haptic: x => taps.push(x), router: { navigate(route) { if (fail) throw Error('navigation failed'); calls.push(route); } } };
+  const context = { path: '/dashboard', pending, ...(withPerformance ? { performance: { now: () => now } } : {}), Date: { now: () => now }, haptic: x => taps.push(x), router: { navigate(route) { if (fail) throw Error('navigation failed'); calls.push(route); } } };
   const select = vm.runInNewContext(`(route) => {${selectBody}}`, context);
   return { select, calls, taps, pending, setTime: x => { now = x; }, setFail: x => { fail = x; } };
 }
@@ -21,6 +21,8 @@ test('duplicate taps are suppressed', () => { const f = nativeFixture(); f.selec
 test('stalled destination is retryable at 750 ms', () => { const f = nativeFixture(); f.select('/feed'); f.setTime(1750); f.select('/feed'); assert.deepEqual(f.calls, ['/feed','/feed']); });
 test('a different destination remains responsive', () => { const f = nativeFixture(); f.select('/feed'); f.select('/search'); assert.deepEqual(f.calls, ['/feed','/search']); });
 test('synchronous navigation error clears pending state', () => { const f = nativeFixture(); f.setFail(true); assert.throws(() => f.select('/feed'), /navigation failed/); assert.equal(f.pending.current, null); f.setFail(false); f.select('/feed'); assert.deepEqual(f.calls,['/feed']); });
+test('missing performance clock uses bounded Date.now fallback', () => { const f = nativeFixture(false); f.select('/feed'); f.setTime(1100); f.select('/feed'); assert.equal(f.calls.length, 1); f.setTime(1750); f.select('/feed'); assert.equal(f.calls.length, 2); });
+test('wall clock rollback cannot permanently block navigation', () => { const f = nativeFixture(false); f.select('/feed'); f.setTime(900); f.select('/feed'); assert.equal(f.calls.length, 2); });
 function transition({node = null, reduced = false, previous = '/old'} = {}) {
   const previousPath = {current: previous};
   const cleanup = vm.runInNewContext(`(() => {${transitionBody}})()`, {pathname:'/new', previousPath, frame:{current:node}, window:{matchMedia:()=>({matches:reduced})}});
