@@ -19,12 +19,12 @@ export async function readGroupChannelAccess(client:SupabaseClient,space:string,
 
 /** Complete bounded keyset traversal. A short server-capped page is not
  * evidence of completion. Every read uses the caller's initiating bearer. */
-export async function readGroupBlockedIds(client:SupabaseClient,owner:string,bearer:string,signal:AbortSignal):Promise<Set<string>>{
- if(!uuid.test(owner)||!/^Bearer [^\s]{1,16384}$/.test(bearer)||signal.aborted)throw Error("Blocked accounts could not be verified.");
+export async function readGroupBlockedIds(client:SupabaseClient,owner:string,bearer:string,signal:AbortSignal,table:"user_blocks"|"hoop_group_blocks"="user_blocks"):Promise<Set<string>>{
+ if(!["user_blocks","hoop_group_blocks"].includes(table)||!uuid.test(owner)||!/^Bearer [^\s]{1,16384}$/.test(bearer)||signal.aborted)throw Error("Blocked accounts could not be verified.");
  const ids=new Set<string>();let after:string|null=null;
  for(let page=0;page<=500;page++){
   if(signal.aborted)throw Error("Blocked accounts could not be verified.");
-  let query=client.from("user_blocks").select("blocked_id").eq("blocker_id",owner).order("blocked_id",{ascending:true}).limit(100).setHeader("Authorization",bearer).abortSignal(signal);
+  let query=client.from(table).select("blocked_id").eq("blocker_id",owner).order("blocked_id",{ascending:true}).limit(100).setHeader("Authorization",bearer).abortSignal(signal);
   if(after!==null)query=query.gt("blocked_id",after);
   const result=await awaitAbortable(()=>query,signal,"Blocked accounts could not be verified.");
   if(result.error||signal.aborted||!Array.isArray(result.data)||result.data.length>100)throw Error("Blocked accounts could not be verified.");

@@ -31,8 +31,10 @@ test("web and native use channel-scoped invalidation only after verified reads; 
   assert.match(source,/let socketAllowed=false;/);
   assert.doesNotMatch(source,/socketAllowed=!privateAccessEnabled/);
   assert.match(source,/socketAllowed=access\.channelVisible&&!access\.private/);
-  assert.match(source,/await readGroupBlockedIds\(supabase,userId,/);
+  assert.match(source,/readGroupBlockedIds\(supabase,userId,/);
   assert.match(source,/setInterval/);
  }
+ assert.match(web,/readGroupBlockedIds\(supabase,userId,header,signal,"hoop_group_blocks"\)/);
+ assert.match(web,/const \[blocked,groupBlocked,latestMembership\]=await Promise\.all/);
  assert.match(native,/post\.moderation_status==="approved"\|\|post\.author_id===userId&&post\.moderation_status==="pending"/);
 });

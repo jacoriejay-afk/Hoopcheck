@@ -11,6 +11,7 @@ import {groupAlertId,resolveGroupChannelLink} from "../../apps/mobile/src/native
 import {readGroupChannelAccess,readGroupBlockedIds} from "../../apps/mobile/src/native/hoopGroupsChannelAccess";
 import { createGroupRefreshQueue } from "../../apps/mobile/src/native/hoopGroupsRefresh";
 import { withHoopChatDeadline } from "../../apps/mobile/src/native/hoopChatLoad";
+import { submitGroupSafetyAction } from "../../apps/mobile/src/native/hoopGroupsSafety";
 import { setGroupMembership } from "../../apps/mobile/src/native/groupMembership";
 import { groupChannelScope, scopedGroupValue, visibleGroupPosts } from "../../lib/hoopgroups-channel-scope";
 import HoopGroupsManage, { GROUP_COLORS, GROUP_ICONS, type GroupSpace, type GroupChannel } from "../../components/HoopGroupsManage";
@@ -72,6 +73,8 @@ export default function HoopGroupsPage() {
   const sendingPost=useRef(false);
   const pendingSend=useRef<GroupSend|null>(null);
   const membershipMutation=useRef(false);
+  const safetyRequest=useRef<AbortController|null>(null);
+  useEffect(()=>()=>{safetyRequest.current?.abort();safetyRequest.current=null;},[]);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [ready, setReady] = useState(false);
@@ -90,6 +93,7 @@ export default function HoopGroupsPage() {
   const load = useCallback(async () => {
     // A session transition invalidates every outstanding account-specific read.
     const generation = ++loadGeneration.current;
+    safetyRequest.current?.abort();safetyRequest.current=null;
     setDirectoryNext(null);
     pendingSend.current=null;sendingPost.current=false;setUnreadSnapshot(null);setReplySnapshot(null);
     setReady(false); setBackendReady(false); setBusy(false);
@@ -181,6 +185,7 @@ export default function HoopGroupsPage() {
       if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
       // Never await a Supabase request inside the auth callback.
       loadGeneration.current += 1;
+      safetyRequest.current?.abort();safetyRequest.current=null;
       pendingSend.current=null;sendingPost.current=false;setUnreadSnapshot(null);setReplySnapshot(null);setReady(false); setBackendReady(false); setUserId(""); setPostSnapshot(null);
       setMemberships([]); setDraftSnapshot(null); setAccountRole(""); setSpaces([]); setChannels([]);
       setSpaceId(""); setChannelId(""); setFeedback(""); setBusy(false);
@@ -209,14 +214,15 @@ export default function HoopGroupsPage() {
   const unread=scopedGroupValue<GroupUnread|null>(unreadSnapshot,scope,null);
   const draft = scopedGroupValue(draftSnapshot,scope,"");
   const replyId=scopedGroupValue(replySnapshot,scope,"");
-  const replyParent=posts.find(p=>p.id===replyId&&p.moderation_status==="approved");
+  const approvedPostsById=useMemo(()=>new Map(posts.filter(p=>p.moderation_status==="approved").map(p=>[p.id,p])),[posts]);
+  const replyParent=approvedPostsById.get(replyId);
   function setDraft(value:string){if(scope)setDraftSnapshot({scope,value});}
-  useEffect(() => { channelRef.current = channel?.id || ""; }, [channel?.id]);
+  useEffect(() => { channelRef.current = channel?.id || ""; return ()=>{if(safetyRequest.current){safetyRequest.current.abort();safetyRequest.current=null;setBusy(false);}}; }, [channel?.id]);
   async function verifiedHeader(uid:string,signal:AbortSignal){
     const {data:{session},error}=await supabase.auth.getSession();
-    if(error||session?.user.id!==uid||signal.aborted)throw Error("Verify your account.");
+    if(error||session?.user.id!==uid||!session.access_token||!/^[^\s]{1,16384}$/.test(session.access_token)||signal.aborted)throw Error("Verify your account.");
     const {data:{user},error:authError}=await supabase.auth.getUser(session.access_token);
-    if(authError||user?.id!==uid||signal.aborted)throw Error("Verify your account.");
+    if(authError||user?.id!==uid||user.is_anonymous===true||signal.aborted)throw Error("Verify your account.");
     return "Bearer "+session.access_token;
   }
   async function shareInvite() {
@@ -290,14 +296,22 @@ export default function HoopGroupsPage() {
               throw Error("Channel access changed.");
             }
           }
-          const blocked=await readGroupBlockedIds(supabase,userId,header,signal);
-          if(!current()||signal.aborted)throw Error("Channel changed.");
-          const {data,error}=await supabase.from("hoop_group_posts")
+          const postsRead=supabase.from("hoop_group_posts")
             .select(repliesEnabled?GROUP_POST_REPLY_FIELDS:GROUP_POST_FIELDS).eq("channel_id",currentChannel)
             .order("created_at",{ascending:false}).order("id",{ascending:false}).limit(100).setHeader("Authorization",header).abortSignal(signal);
-          if(error||signal.aborted)throw Error("Could not load group discussion posts.");
-          let counts:GroupUnread|null=null;
-          if(readStateEnabled){try{counts=await readGroupUnread(supabase,currentSpace,header,signal);}catch{/* Do not fabricate unread counts. */}}
+          const [{data,error},counts]=await Promise.all([
+            postsRead,
+            readStateEnabled?readGroupUnread(supabase,currentSpace,header,signal).catch(()=>null):Promise.resolve(null),
+          ]);
+          if(error||!Array.isArray(data)||!current()||signal.aborted)throw Error("Could not load group discussion posts.");
+          // Read both block lists after loading the posts; never cache a block ACL.
+          const [blocked,groupBlocked,latestMembership]=await Promise.all([
+            readGroupBlockedIds(supabase,userId,header,signal),
+            readGroupBlockedIds(supabase,userId,header,signal,"hoop_group_blocks"),
+            supabase.from("hoop_group_members").select("space_id").eq("space_id",currentSpace).eq("user_id",userId).setHeader("Authorization",header).abortSignal(signal).maybeSingle(),
+          ]);
+          if(!current()||signal.aborted||latestMembership.error||latestMembership.data?.space_id!==currentSpace)throw Error("Group membership changed.");
+          for(const id of groupBlocked)blocked.add(id);
           if(privateAccessEnabled){
             const access=await readGroupChannelAccess(supabase,currentSpace,currentChannel,header,signal);
             if(!current()||signal.aborted)throw Error("Channel changed.");
@@ -391,13 +405,29 @@ export default function HoopGroupsPage() {
     }catch{if(current())setFeedback("Post could not be confirmed. Retry the unchanged draft to reconcile the same message.");}
     finally{if(generation===loadGeneration.current){sendingPost.current=false;setBusy(false);}}
   }
-  async function report(post: Post) {
-    const reason = window.prompt("Why are you reporting this message? (3–350 characters)")?.trim();
-    if (!reason || reason.length < 3 || reason.length > 350 || !userId) return;
-    const generation = loadGeneration.current;
-    const {error}=await supabase.from("hoop_group_reports").insert({post_id:post.id,reporter_id:userId,reason});
-    if (generation !== loadGeneration.current) return;
-    setFeedback(error ? "Report could not be submitted or was already filed." : "Report submitted for review.");
+  async function safetyAction(post:Post,action:"report"|"block",reason?:string){
+    if(!scope||!joined||!channel||!userId||busy||postLoading||postError||safetyRequest.current||post.author_id===userId||post.moderation_status!=="approved"||!posts.some(p=>p.id===post.id&&p.author_id===post.author_id))return;
+    const generation=loadGeneration.current,activeChannel=channel.id,activeSpace=channel.space_id;
+    const request=new AbortController();safetyRequest.current=request;setBusy(true);setFeedback("");
+    const current=()=>generation===loadGeneration.current&&channelRef.current===activeChannel&&safetyRequest.current===request;
+    try{
+      await withHoopChatDeadline(async signal=>{
+        const header=await verifiedHeader(userId,signal);
+        await submitGroupSafetyAction(supabase,{owner:userId,space:activeSpace,channel:activeChannel,post:post.id,author:post.author_id,action,reason},header,signal,async()=>current()&&await verifiedHeader(userId,signal)===header);
+      },undefined,request);
+      if(!current())return;
+      if(action==="block"){
+        setPostSnapshot(previous=>previous?.scope===scope?{scope,value:previous.value.filter(item=>item.author_id!==post.author_id)}:previous);
+        setPostRevision(value=>value+1);
+      }
+      setFeedback(action==="report"?"Report submitted for review.":"Member blocked.");
+    }catch{if(current())setFeedback("Action could not be confirmed. Refresh before retrying.");}
+    finally{if(safetyRequest.current===request){safetyRequest.current=null;if(generation===loadGeneration.current)setBusy(false);}}
+  }
+  async function report(post:Post){
+    if(busy||safetyRequest.current)return;
+    const reason=window.prompt("Why are you reporting this message? (3–350 characters)")?.trim();
+    if(reason&&reason.length>=3&&reason.length<=350)await safetyAction(post,"report",reason);
   }
   function navigateDirectory(direction:"search"|"next"|"previous",mode:DirectoryMode=discoverFilter){
     if(!directoryEnabled||!ready||busy||sendingPost.current||membershipMutation.current||draft.trim())return;
@@ -410,17 +440,13 @@ export default function HoopGroupsPage() {
     setDirectoryNext(null);retryCatalog();
   }
   function retryCatalog(){const generation=loadGeneration.current+1;void load().catch(()=>{if(generation===loadGeneration.current){setFeedback("Community access could not be verified. Retry to reconnect.");setBackendReady(false);setReady(true);}});}
-  async function block(post: Post) {
-    if (!userId || post.author_id === userId || !window.confirm("Hide this member's messages from your HoopGroups?")) return;
-    const generation = loadGeneration.current;
-    const {error}=await supabase.from("hoop_group_blocks").insert({blocker_id:userId,blocked_id:post.author_id});
-    if (generation !== loadGeneration.current) return;
-    if (error) setFeedback("Could not block this member.");
-    else {setPostSnapshot(previous=>previous?.scope===scope?{scope,value:previous.value.filter(item=>item.author_id!==post.author_id)}:previous);setPostRevision(value=>value+1);}
+  async function block(post:Post){
+    if(busy||safetyRequest.current||!userId||post.author_id===userId||!window.confirm("Hide this member's messages from your HoopGroups?"))return;
+    await safetyAction(post,"block");
   }
 
-  return <main className="page-shell hc-hoopgroups-page"><div className="page-container">
-    {!isGroupPage&&!selected&&<header className="hc-hoopgroups-header hc-remodel-groups-banner"><div><p className="eyebrow">HOOPCHECK · COMMUNITY</p><h1 className="hc-owner-community-title"><span className="hc-owner-community-icon" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M16 3 28 10v12L16 29 4 22V10Z"/><circle cx="16" cy="11" r="3"/><circle cx="10" cy="20" r="3"/><circle cx="22" cy="20" r="3"/><path d="m14 13-3 4m7-4 3 4m-8 3h6"/></svg></span>HoopGroups</h1><p className="muted">Discover basketball communities and connect with the game.</p></div><Link className="btn" href="/messages">Private HoopChat</Link></header>}
+  return <main className="page-shell hc-hoopgroups-page hc-groups-v3"><div className="page-container">
+    {!isGroupPage&&!selected&&<header className="hc-hoopgroups-header hc-remodel-groups-banner"><div><p className="eyebrow">HOOPCHECK / THE COMMUNITY</p><h1 className="hc-owner-community-title"><span className="hc-owner-community-icon" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M16 3 28 10v12L16 29 4 22V10Z"/><circle cx="16" cy="11" r="3"/><circle cx="10" cy="20" r="3"/><circle cx="22" cy="20" r="3"/><path d="m14 13-3 4m7-4 3 4m-8 3h6"/></svg></span>HoopGroups</h1><p className="muted">Your game. Your people. Your community.</p></div><Link className="btn" href="/messages">Private HoopChat</Link></header>}
     {!ready && <p role="status">Loading communities…</p>}
     {ready && enabled && !userId && !feedback && <section className="dashboard-card"><h2>Join the conversation</h2><p>Sign in to browse community channels.</p><Link href={"/login?returnTo="+encodeURIComponent(returnTo)} className="btn">Sign in</Link></section>}
     {ready && !enabled ? <section className="dashboard-card hc-hoopgroups-coming-soon" role="status"><p className="eyebrow">COMMUNITY STATUS</p><h2>HoopGroups are not open yet</h2><p className="muted">The independent community database and moderation system have not been activated on HoopCheck. You can explore the planned group categories below, but joining, creating and posting are not available yet.</p>
@@ -428,7 +454,7 @@ export default function HoopGroupsPage() {
     {ready&&enabled&&!backendReady&&(userId||feedback)&&<section className="dashboard-card" role="status"><h2>Could not connect to HoopGroups</h2><p>{feedback||"Community access could not be verified."}</p><button type="button" className="btn" onClick={retryCatalog}>Retry communities</button><Link href="/hoopgroups">All HoopGroups</Link></section>}
     {ready && userId && backendReady && <>
       {showDirectory&&<><section className="hc-hoopgroups-discovery hc-remodel-group-discovery" aria-label="Community discovery">
-        <div><strong>Discover your people</strong><span>Find basketball communities and create your own group.</span></div>
+        <div><strong>Explore the courts</strong><span>Find your people, join a discussion or start a community.</span></div>
         <label>Search groups<input value={discoverQuery} onChange={event=>setDiscoverQuery(event.target.value)} type="search" maxLength={80} placeholder="Search groups or topics"/></label>
         {directoryEnabled&&<div><button type="button" disabled={busy||postLoading||!!draft.trim()} onClick={()=>navigateDirectory("search")}>Search all communities</button><button type="button" disabled={busy||postLoading||!!draft.trim()||directoryPage<=1} onClick={()=>navigateDirectory("previous")}>Previous page</button><button type="button" disabled={busy||postLoading||!!draft.trim()||!directoryNext} onClick={()=>navigateDirectory("next")}>Next page</button><small role="status">Page {directoryPage}{directoryApplied?` · Search: ${directoryApplied}`:""}</small>{draft.trim()&&<small>Finish or clear the discussion draft before changing directory pages.</small>}</div>}
         <div className="hc-hoopgroups-discovery-tabs" role="group" aria-label="Show communities">
@@ -439,8 +465,8 @@ export default function HoopGroupsPage() {
       </>}
       {selected&&<header className="hc-group-page-hero" style={{"--hc-group-accent":GROUP_COLORS[selected.accent_color]||GROUP_COLORS.orange} as CSSProperties}>
         <Link href="/hoopgroups" className="hc-group-back">← All HoopGroups</Link>
-        <div className="hc-group-cover"><span aria-hidden="true">{GROUP_ICONS[selected.icon_key]||"🏀"}</span><small>HOOPGROUPS · BASKETBALL COMMUNITY</small></div>
-        <div className="hc-group-identity"><div><p className="eyebrow">{selected.category} community</p><h2>{selected.name}</h2><p>{selected.description}</p><small>{selected.owner_id===userId?"Your group":joined?"Joined":"Explore group"}</small></div><div className="hc-group-actions"><button type="button" className="btn" disabled={busy} onClick={()=>void (joined?leave():join())}>{joined?"Leave group":"Join group"}</button><button type="button" onClick={()=>void shareInvite()}>Copy invite</button></div></div>
+        <div className="hc-group-cover"><span aria-hidden="true">{GROUP_ICONS[selected.icon_key]||"🏀"}</span><div><small>HOOPGROUPS / {selected.category} community</small><h1>{selected.name}</h1></div></div>
+        <div className="hc-group-identity"><div><p>{selected.description}</p><div className="hc-group-meta"><span className="hc-group-membership">{selected.owner_id===userId?"Your group":joined?"Joined":"Explore group"}</span><span>{availableChannels.length} {availableChannels.length===1?"topic":"topics"}</span></div></div><div className="hc-group-actions"><button type="button" className={joined?"hc-group-secondary":"btn"} disabled={busy} onClick={()=>void (joined?leave():join())}>{joined?"Leave group":"Join group"}</button><button type="button" onClick={()=>void shareInvite()}>Copy invite</button></div></div>
       </header>}
       {isGroupPage&&!selected&&<section className="dashboard-card" role="status"><h2>Group unavailable</h2><p>This community may not exist or may require an invitation.</p><Link href="/hoopgroups">Browse HoopGroups</Link></section>}
       {(showDirectory||selected)&&<HoopGroupsManage userId={userId} selected={selected} channels={availableChannels}
@@ -451,18 +477,18 @@ export default function HoopGroupsPage() {
       {privateAccessEnabled&&(showDirectory||selected||invitationHint)&&<HoopGroupsAccessPanel key={userId+":"+(selected?.id||"")} uid={userId} space={selected?.id||null} channel={channel?.id||null} invitationHint={invitationHint} alertsEnabled={groupAlertsEnabled} onChanged={retryCatalog}/>}
       <HoopGroupsOwnerModeration userId={userId} spaceId={selected?.id||""} isOwner={Boolean(selected?.owner_id===userId)}/>
       {showDirectory&&!visibleSpaces.length&&<p role="status" className="hc-hoopgroups-empty">{discoverFilter==="recommended" ? "No role-matched groups found in this directory. Try Discover groups to explore other communities." : "No groups match. Try another search or create a group."}</p>}
-      {showDirectory&&visibleSpaces.length>0&&<section className="hc-group-directory-grid" aria-label="HoopGroups directory">{visibleSpaces.filter(space=>validGroupSlug(space.slug)).map(space=><Link key={space.id} href={groupPath(space.slug)} className="hc-group-directory-card" style={{"--hc-group-accent":GROUP_COLORS[space.accent_color]||GROUP_COLORS.orange} as CSSProperties}><div className="hc-group-directory-cover"><span aria-hidden="true">{GROUP_ICONS[space.icon_key]||"🏀"}</span><small>{space.category}</small></div><div className="hc-group-directory-copy"><strong>{space.name}</strong><p>{space.description}</p><small>{space.owner_id===userId?"Your group":memberships.includes(space.id)?"Joined":"Discover"}</small><span className="hc-group-open">Open group →</span></div></Link>)}</section>}
+      {showDirectory&&visibleSpaces.length>0&&<section className="hc-group-directory-grid" aria-label="HoopGroups directory">{visibleSpaces.filter(space=>validGroupSlug(space.slug)).map(space=><Link key={space.id} href={groupPath(space.slug)} className="hc-group-directory-card" style={{"--hc-group-accent":GROUP_COLORS[space.accent_color]||GROUP_COLORS.orange} as CSSProperties}><div className="hc-group-directory-cover"><span aria-hidden="true">{GROUP_ICONS[space.icon_key]||"🏀"}</span><small>{space.category}</small></div><div className="hc-group-directory-copy"><strong>{space.name}</strong><p>{space.description}</p><small>{space.owner_id===userId?"Your group":memberships.includes(space.id)?"Joined":"Discover"}</small><span className="hc-group-open" aria-hidden="true">Open group →</span></div></Link>)}</section>}
       {showDirectory&&feedback&&<p role="status">{feedback}</p>}
       {selected&&<div className="hc-hoopgroups-shell hc-group-page-shell" style={{"--hc-group-accent":GROUP_COLORS[selected?.accent_color||"orange"]||GROUP_COLORS.orange} as CSSProperties}>
-      <aside className="hc-hoopgroups-channels"><h2>Discussion topics</h2><strong>DISCUSSION TOPICS</strong>
-        <nav aria-label="Group discussion topics">{availableChannels.map(item=><button key={item.id} type="button" aria-pressed={channel?.id===item.id} onClick={()=>setChannelId(item.id)}>{item.name}{unread&&unread[item.id]>0?` · ${unread[item.id]} unread`:""}</button>)}</nav>
+      <aside className="hc-hoopgroups-channels"><div className="hc-group-section-label"><h2>DISCUSSION TOPICS</h2><span>{availableChannels.length}</span></div>
+        <nav aria-label="Group discussion topics">{availableChannels.map(item=><button key={item.id} type="button" aria-pressed={channel?.id===item.id} onClick={()=>setChannelId(item.id)}><span aria-hidden="true" className="hc-topic-hash">#</span><span>{item.name}</span>{unread&&unread[item.id]>0?<small aria-label={`${unread[item.id]} unread`}>{unread[item.id]}</small>:null}</button>)}</nav>
         {!joined&&<p>Join the group to participate.</p>}
         
       </aside>
-      <section className={"hc-hoopgroups-chat "+(chatPrefs.density==="compact"?"is-compact ":"")+(chatPrefs.style==="plain"?"is-plain ":"")+(chatPrefs.scale==="large"?"is-large":"")} aria-label="Community channel"><header><div className="hc-hoopgroups-channel-title"><strong>{channel?.name || "Discussion"}</strong><small>{joined ? "You're a member" : "Join to read and post"} · moderated group discussion</small></div><div className="hc-hoopgroups-chat-tools"><HoopGroupsChatSettings userId={userId} spaceId={selected?.id||""} onChange={setChatPrefs}/><button type="button" className="hc-hoopgroups-refresh" onClick={()=>void refresh()} disabled={!joined || !channel || busy}>Refresh messages</button>{readStateEnabled&&joined&&channel&&<button type="button" disabled={busy||postLoading||Boolean(postError)||!posts.length} onClick={()=>void markVisibleRead()}>Mark loaded messages read</button>}</div></header>
-        <div className="hc-hoopgroups-messages" role="log" aria-label="Community discussion" aria-live="polite" aria-relevant="additions text">{joined ? posts.length ? posts.map(post => <article key={post.id} id={"group-post-"+post.id}><div className="hc-hoopgroups-post-head"><span className="hc-hoopgroups-post-avatar" aria-hidden="true">{post.author_id===userId?"YOU":post.author_id.slice(0,2).toUpperCase()}</span><div><strong>{post.author_id===userId?"You":"Community member"}</strong><small>{new Date(post.created_at).toLocaleString()}</small></div></div>{repliesEnabled&&post.was_reply&&(()=>{const parent=posts.find(p=>p.id===post.reply_to_id&&p.moderation_status==="approved");return parent?<button type="button" onClick={()=>document.getElementById("group-post-"+parent.id)?.scrollIntoView({block:"nearest"})}>Reply to: {parent.body.slice(0,100)}</button>:<small>Original message unavailable</small>;})()}<p>{post.body}</p>{repliesEnabled&&post.moderation_status==="approved"&&<button type="button" disabled={busy} onClick={()=>setReplySnapshot({scope,value:post.id})}>Reply</button>}{post.moderation_status!=="approved" ? <small>Pending moderation · visible to you</small> : post.author_id!==userId && <div className="actions"><button type="button" onClick={()=>void report(post)}>Report</button><button type="button" onClick={()=>void block(post)}>Block member</button></div>}</article>) : <p>{postError|| (postLoading?"Loading discussion…":"No approved discussion posts yet.")}</p> : <p>Join this group to see community posts.</p>}</div>
+      <section className={"hc-hoopgroups-chat "+(chatPrefs.density==="compact"?"is-compact ":"")+(chatPrefs.style==="plain"?"is-plain ":"")+(chatPrefs.scale==="large"?"is-large":"")} aria-label="Community channel"><header><div className="hc-hoopgroups-channel-title"><strong>{channel?`# ${channel.name}`:"Discussion"}</strong><small>{joined?"Member discussion · Posts reviewed":"Join to read and post"}</small></div><div className="hc-hoopgroups-chat-tools"><HoopGroupsChatSettings userId={userId} spaceId={selected?.id||""} onChange={setChatPrefs}/><button type="button" className="hc-hoopgroups-refresh" aria-label="Refresh messages" title="Refresh messages" onClick={()=>void refresh()} disabled={!joined || !channel || busy || postLoading}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.5 7a7 7 0 0 1 11.5 1l2 4M4 12l2 4a7 7 0 0 0 11.5 1"/></svg><span>{postLoading?"Loading":"Refresh"}</span></button>{readStateEnabled&&joined&&channel&&<button type="button" disabled={busy||postLoading||Boolean(postError)||!posts.length} onClick={()=>void markVisibleRead()}>Mark loaded messages read</button>}</div></header>
+        <div className="hc-hoopgroups-messages" role="log" aria-label="Community discussion" aria-live="polite" aria-relevant="additions text">{joined ? posts.length ? posts.map(post => <article className={post.author_id===userId?"hc-group-message is-own":"hc-group-message"} key={post.id} id={"group-post-"+post.id}><div className="hc-hoopgroups-post-head"><span className="hc-hoopgroups-post-avatar" aria-hidden="true">{post.author_id===userId?"YOU":"HC"}</span><div><strong>{post.author_id===userId?"You":"Community member"}</strong><small>{new Date(post.created_at).toLocaleString()}</small></div></div>{repliesEnabled&&post.was_reply&&(()=>{const parent=post.reply_to_id?approvedPostsById.get(post.reply_to_id):undefined;return parent?<button type="button" onClick={()=>document.getElementById("group-post-"+parent.id)?.scrollIntoView({block:"nearest"})}>Reply to: {parent.body.slice(0,100)}</button>:<small>Original message unavailable</small>;})()}<p>{post.body}</p>{repliesEnabled&&post.moderation_status==="approved"&&<button type="button" disabled={busy} onClick={()=>setReplySnapshot({scope,value:post.id})}>Reply</button>}{post.moderation_status!=="approved" ? <small className="hc-group-pending">Pending review · Only you can see this</small> : post.author_id!==userId && <div className="actions"><button type="button" disabled={busy||postLoading||Boolean(postError)} onClick={()=>void report(post)}>Report</button><button type="button" disabled={busy||postLoading||Boolean(postError)} onClick={()=>void block(post)}>Block member</button></div>}</article>) : <p>{postError|| (postLoading?"Loading discussion…":"No approved discussion posts yet.")}</p> : <p>Join this group to see community posts.</p>}</div>
         {feedback && <p role="status">{feedback}</p>}
-        {joined && channel && <form className="hc-hoopgroups-compose" onSubmit={event=>{event.preventDefault();void send();}}><label htmlFor="hc-group-post">Post in {selected?.name || "HoopGroups"} · {channel.name}</label>{repliesEnabled&&replyId&&<div><small>{replyParent?"Replying to: "+replyParent.body.slice(0,120):"Original message unavailable"}</small><button type="button" disabled={busy} onClick={()=>setReplySnapshot(null)}>Clear reply</button></div>}<textarea id="hc-group-post" value={draft} maxLength={1200} rows={3} onChange={event=>setDraft(event.target.value)} placeholder="Share a basketball discussion… (review required)" /><button type="submit" className="btn" disabled={busy || !draft.trim()}>Post for approval</button></form>}
+        {joined && channel && <form className="hc-hoopgroups-compose" onSubmit={event=>{event.preventDefault();void send();}}><label htmlFor="hc-group-post">Join the discussion <span className="hc-group-compose-topic"># {channel.name}</span></label>{repliesEnabled&&replyId&&<div><small>{replyParent?"Replying to: "+replyParent.body.slice(0,120):"Original message unavailable"}</small><button type="button" disabled={busy} onClick={()=>setReplySnapshot(null)}>Clear reply</button></div>}<textarea id="hc-group-post" value={draft} maxLength={1200} rows={3} onChange={event=>setDraft(event.target.value)} placeholder="What’s on your mind?" /><div className="hc-group-compose-footer"><small>Reviewed before publication · {draft.length}/1200</small><button type="submit" className="btn" disabled={busy || !draft.trim()}>Post for approval</button></div></form>}
       </section>
     </div>}</>}
   </div></main>;

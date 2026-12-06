@@ -123,7 +123,7 @@ export default function HoopGroupsManage({userId,selected,channels,onCreated,onU
   }
 
   return <section className="hc-groups-management" aria-label="Community creation and settings">
-    <div className="hc-groups-management-actions">
+    <div className={"hc-groups-management-actions"+(selected?" is-group-detail":"")}>
       <button type="button" onClick={()=>changeMode(mode==="create"?"closed":"create")} aria-expanded={mode==="create"}>+ Create group</button>
       {isOwner&&<><button type="button" onClick={()=>changeMode(mode==="edit"?"closed":"edit")} aria-expanded={mode==="edit"}>Group settings</button>
         <button type="button" onClick={()=>changeMode(mode==="channel"?"closed":"channel")} aria-expanded={mode==="channel"}>+ Add topic</button>

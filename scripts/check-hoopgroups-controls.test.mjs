@@ -53,7 +53,8 @@ test("Auth changes clear account-specific HoopGroups state and cancel stale resp
   assert.match(page,/scopedGroupValue\(postSnapshot,scope,\[\]\)/);
   assert.match(page,/scopedGroupValue\(draftSnapshot,scope,""\)/);
   assert.match(page,/membership\.data\?\.space_id!==currentSpace/);
-  assert.match(page,/await readGroupBlockedIds\(supabase,userId,header,signal\)/);
+  assert.match(page,/readGroupBlockedIds\(supabase,userId,header,signal\)/);
+  assert.match(page,/readGroupBlockedIds\(supabase,userId,header,signal,"hoop_group_blocks"\)/);
   assert.match(page,/setHeader\("Authorization",header\)\.abortSignal\(signal\)/);
   assert.match(page,/if \(generation === loadGeneration\.current\)/);
 });
@@ -68,4 +69,14 @@ test("Private channel messages and drafts cannot appear under another member or 
  assert.equal(scopedGroupValue({scope:a,value:"private draft"},b,""),"");
  const rows=[{author_id:"alice",moderation_status:"pending"},{author_id:"bob",moderation_status:"pending"},{author_id:"bob",moderation_status:"approved"},{author_id:"blocked",moderation_status:"approved"},{author_id:"alice",moderation_status:"rejected"}];
  assert.deepEqual(visibleGroupPosts(rows,"alice",new Set(["blocked"])),[rows[0],rows[2]]);
+});
+
+test("HoopGroups redesign keeps real group identity, topic access and reviewed composer",()=>{
+ const page=read("app/hoopgroups/page.tsx"),css=read("app/hoopgroups/hoopgroups.css"),native=read("apps/mobile/components/HoopGroupsChannels.tsx");
+ assert.equal((page.match(/<h2>DISCUSSION TOPICS<\/h2>/g)||[]).length,1);
+ assert.match(page,/\{selected.name\}<\/h1>/);
+ assert.match(page,/hc-group-compose-footer/);assert.match(page,/Post for approval/);
+ assert.match(page,/approvedPostsById\.get/);assert.match(css,/prefers-reduced-motion:reduce/);
+ assert.match(native,/Reviewed before publication/);assert.match(native,/maxLength=\{1200\}/);
+ assert.match(native,/disabled=\{busy\|\|!draft\.trim\(\)/);
 });
