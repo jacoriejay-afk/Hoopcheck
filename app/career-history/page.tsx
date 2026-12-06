@@ -3,6 +3,7 @@ import {useEffect,useState} from "react";
 import Link from "next/link";
 import CareerClaimIntake,{careerIntakeEnabled} from "../../components/CareerClaimIntake";
 import {supabase} from "../../lib/supabase";
+import VerifiedClubRoster from "../../components/VerifiedClubRoster";
 export default function CareerHistoryPage(){
  const [state,setState]=useState<{id:string;category:"mens"|"womens"}|null>(null),[message,setMessage]=useState("Loading career history…");
  useEffect(()=>{
@@ -23,5 +24,5 @@ export default function CareerHistoryPage(){
   }catch{if(active)setMessage("Career history is unavailable. Try again later.");}})();
   return()=>{active=false;subscription.unsubscribe();};
  },[]);
- return <main className="page-shell"><div className="page-container"><Link href="/account">Back to account</Link><h1>Career history</h1>{!careerIntakeEnabled?<p>Career claims are not available yet.</p>:state?<CareerClaimIntake key={state.id} userId={state.id} initialCategory={state.category}/>:<p role="status">{message}</p>}</div></main>;
+ return <main className="page-shell"><div className="page-container"><Link href="/account">Back to account</Link><h1>Career history</h1><VerifiedClubRoster kind="player"/>{!careerIntakeEnabled?<p>Career claims are not available yet.</p>:state?<CareerClaimIntake key={state.id} userId={state.id} initialCategory={state.category}/>:<p role="status">{message}</p>}</div></main>;
 }

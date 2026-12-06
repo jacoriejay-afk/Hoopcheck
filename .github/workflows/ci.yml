@@ -419,6 +419,15 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hoopcheck_pay_alert_test -f supabase/tests/pay_watchlist_notifications_isolated.sql
           dropdb -h 127.0.0.1 -U postgres hoopcheck_pay_alert_test
 
+      - name: Rehearse consented verified club roster and disputes in isolated PostgreSQL
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          createdb -h 127.0.0.1 -U postgres hoopcheck_verified_roster_test
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hoopcheck_verified_roster_test -f supabase/tests/team_hq_verified_roster_isolated.sql
+          dropdb -h 127.0.0.1 -U postgres hoopcheck_verified_roster_test
+
       - name: Rehearse atomic Trust Score snapshot and notifications in isolated PostgreSQL
         env:
           PGPASSWORD: postgres
