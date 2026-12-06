@@ -1,0 +1,19 @@
+// Explicit one-operation host entry point; no scheduler or automatic retry.
+import {pathToFileURL} from "node:url";
+import {createReviewedReelProvider,downloadReviewedReel,runReviewedReelUpload,advanceReviewedReelModeration} from "../lib/hoopreels/reviewed-media-worker.mjs";
+export async function run({env=process.env,mode,postId,createClient,providerFactory=createReviewedReelProvider}={}){
+ if(env.HOOPREELS_REVIEWED_MEDIA_WORKER_ENABLED!=="true"||env.HOOPREELS_REVIEWED_MEDIA_PROVIDER_APPROVED!=="true")return "held";
+ if(!["upload","moderation"].includes(mode)||typeof postId!=="string"||! /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(postId))throw Error("Invalid worker configuration");
+ const origin=env.NEXT_PUBLIC_SUPABASE_URL,key=env.SUPABASE_SERVICE_ROLE_KEY;
+ if(typeof origin!=="string"||origin!==env.HOOPCHECK_APPROVED_REEL_MEDIA_PROJECT_URL||! /^https:\/\/[a-z0-9]{20}\.supabase\.co\/?$/.test(origin)||typeof key!=="string"||!key||/\s/.test(key))throw Error("Invalid worker configuration");
+ const provider=providerFactory({env});
+ const factory=createClient??(await import("@supabase/supabase-js")).createClient;
+ const client=factory(origin,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+ const bucket=await client.storage.getBucket("hoopfeed-private-videos");
+ if(bucket.error||bucket.data?.public!==false)throw Error("Private bucket unavailable");
+ return mode==="upload"?runReviewedReelUpload({client,postId,provider,download:j=>downloadReviewedReel(j,env)}):advanceReviewedReelModeration({client,postId,provider});
+}
+if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
+ try{console.log("reel_worker: "+await run({mode:process.argv[2],postId:process.argv[3]}));}
+ catch{console.error("reel_worker: requires reconciliation");process.exitCode=2;}
+}
