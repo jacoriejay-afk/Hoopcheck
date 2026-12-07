@@ -415,6 +415,39 @@ export default function AccountPage() {
     if (!ok) setCountryPublic(!checked);
   }
 
+  // Preserve every existing deep link, including completion fields and review
+  // eligibility. Reveal the containing disclosure before scrolling, including
+  // the first authenticated render and repeat clicks on the same hash.
+  useEffect(() => {
+    if (loading || loadError) return;
+    const reveal = (hash: string) => {
+      if (!hash.startsWith("#")) return;
+      let id: string;
+      try { id = decodeURIComponent(hash.slice(1)); } catch { return; }
+      const target = document.getElementById(id);
+      if (!target || !target.closest("main.hc-account-page")) return;
+      let section = target.closest("details");
+      while (section) {
+        section.open = true;
+        section = section.parentElement?.closest("details") ?? null;
+      }
+      target.scrollIntoView({ block: "start", behavior: "instant" });
+    };
+    const onHash = () => reveal(window.location.hash);
+    const onClick = (event: MouseEvent) => {
+      const link = event.target instanceof Element ? event.target.closest("a[href^='#']") : null;
+      if (link?.closest("main.hc-account-page")) reveal(link.getAttribute("href") || "");
+    };
+    const frame = requestAnimationFrame(onHash);
+    window.addEventListener("hashchange", onHash);
+    document.addEventListener("click", onClick);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("hashchange", onHash);
+      document.removeEventListener("click", onClick);
+    };
+  }, [loading, loadError, userId]);
+
   if (loading) return <main className="page-shell hc-account-page"><div className="page-container"><HoopLoading label={t("loadingAccount")} /></div></main>;
 
   if (loadError) return (
@@ -437,7 +470,7 @@ export default function AccountPage() {
       <header className="hc-account-minimal-header">
         <div className="hc-account-minimal-header__identity">
           <span className="hc-account-minimal-header__avatar">{avatarUrl?<img src={avatarUrl} alt="" />:(displayName||profile.username||"HC").slice(0,1).toUpperCase()}</span>
-          <span className="hc-account-minimal-header__copy"><h1>Account</h1><small>{t("accountPreferences")} · {displayName||profile.username||t("yourAccount")}{profile.username?" · @"+profile.username:""}</small></span>
+          <span className="hc-account-minimal-header__copy"><h1>{profile.display_name||profile.username||t("yourAccount")}</h1><small>{profile.username?"@"+profile.username+" · ":""}{t(profile.account_type)}</small></span>
         </div>
         <FoundingMemberBadge key={userId} userId={userId} />
         <Link href="/profile" className="hc-account-minimal-header__link">View profile</Link>
@@ -459,6 +492,7 @@ export default function AccountPage() {
       </details>
       {profile.account_type === "player" ? <PlayerProfileCompletionCard key={JSON.stringify(profile)} profile={{ ...profile, id: userId }} onPublished={() => { setSettingsVisibility("public"); setProfile(current => ({ ...current, profile_visibility: "public" })); }} /> : (() => { const completion = calculateProfileCompletion({ ...profile, display_name: displayName, bio, avatar_url: avatarUrl, hometown, nationality, interests, favorite_leagues: favoriteLeagues }); const next = completion.nextMissing; return completion.percentage < 100 && next ? <section className="dashboard-card hc-account-profile-completion" style={{marginTop:12}}><strong>Profile {completion.percentage}% complete</strong><p className="muted">Add your {next.label} next.</p><a className="btn" href={"/account#" + (next.key === "avatar_url" ? "profile-editor-field-avatar_url" : "profile-editor-field-" + next.key)}>{next.key === "avatar_url" ? "Add photo" : "Complete profile"}</a></section> : null; })()}
       {(profile as any).moderation_status === "warned" || (profile as any).moderation_status === "flagged" ? <section className="dashboard-card" style={{marginBottom:16,border:"1px solid var(--orange)"}}><strong>{(profile as any).moderation_status === "warned" ? t("accountWarning") : t("profileFlagged")}</strong><p className="muted">{(profile as any).moderation_note || t("supportGuidance")}</p><Link href="/support" className="btn dark">{t("contactSupport")}</Link></section> : null}
+      <details className="hc-account-panel"><summary><SettingsGlyph name="shield"/><span>{t("accountSettings")}</span></summary>
       <section id="account-settings" className="hc-settings" aria-label={t("accountSettings")}>
         <SettingsGroup title="Profile & account">
           <SettingsRow icon="user" label={t("editProfile")} value={t("editDetails")} href="#profile-editor" />
@@ -504,9 +538,10 @@ export default function AccountPage() {
         </SettingsGroup>
         {settingsMessage && <ThemeToast className="hc-settings-message">{settingsMessage}</ThemeToast>}
       </section>
+      </details>
       {passwordModal && <div className="hc-modal-backdrop" role="presentation" onClick={e=>{if(e.target===e.currentTarget)setPasswordModal(false)}}><section className="hc-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="hc-password-title"><button type="button" className="hc-modal-close" aria-label={t("close")} onClick={()=>setPasswordModal(false)}>×</button><p className="eyebrow">{t("security")}</p><h2 id="hc-password-title">{t("changePassword")}</h2><label htmlFor="hc-new-password">{t("newPassword")}</label><input id="hc-new-password" type="password" autoComplete="new-password" minLength={8} value={newPassword} onChange={e=>setNewPassword(e.target.value)} placeholder={t("atLeast8CharactersPlaceholder")}/>{passwordMessage && <p role="alert">{passwordMessage}</p>}<button type="button" className="btn" onClick={submitPasswordChange}>{t("updatePassword")}</button></section></div>}
-      <section className="grid" style={{marginTop:32}}>
-        <div className="dashboard-card">
+      <details className="hc-account-panel"><summary><SettingsGlyph name="user"/><span>{t("editProfile")}</span></summary>
+        <div className="dashboard-card hc-account-editor-content">
           <p className="eyebrow">{t("profileSection")}</p>
           {profile.account_type === "player" && <>
             {avatarUrl && <img src={avatarUrl} alt={t("profileSection")} style={{width:112,height:112,borderRadius:"50%",objectFit:"cover",border:"3px solid var(--orange)",display:"block"}} />}
@@ -584,7 +619,9 @@ export default function AccountPage() {
           </Surface>
           {profile.account_type === "player" && <PlayerReviewChecklist userId={userId} basketballType={profile.basketball_type || "mens"} teamId={reviewTeamId} onTeamChange={setReviewTeamId} emailConfirmed={emailConfirmed} isAdmin={!!adminRole} />}
         </div>
-        <div className="dashboard-card">
+      </details>
+      <details className="hc-account-panel"><summary><SettingsGlyph name="crown"/><span>{t("membership")}</span></summary>
+        <div className="dashboard-card hc-account-membership-content">
           {membershipError ? <p role="alert">{membershipError}</p> : null}
           <p className="eyebrow">{t("membership")}</p><h2>{subscription?.plan === "premium" ? "HoopCheck " + t("premium") : subscription?.plan === "pro" ? "HoopCheck " + t("pro") : t("free") + " " + t("membership")}</h2><p className="muted">{t("status")}: {t(subscription?.status ?? "inactive")}</p>
           {subscription?.current_period_end && <p className="muted">{t("currentPeriodEnds")} {new Date(subscription.current_period_end).toLocaleDateString()}</p>}
@@ -592,14 +629,16 @@ export default function AccountPage() {
           {entitlements.canUseRecruitingNetwork && <div className="card" style={{marginTop:16,border:"1px solid var(--orange)"}}><p className="eyebrow">{t("premiumPlayerFeature")}</p><h3 style={{marginBottom:8}}><HoopIcon name="basketball" size={20} /> {t("getRecruitedComingSoon")}</h3><p className="muted">{t("recruitingFeatureDescription")}</p><p className="muted" style={{fontSize:12,marginBottom:0}}>{t("recruitingNetworkDescription")}</p></div>}
           <div className="account-actions hc-account-membership-actions" style={{display:"flex",gap:12,flexWrap:"wrap",marginTop:12}}><Link href="/membership#manage-subscription" className="btn">{t("manageSubscription")}</Link>{subscription?.plan && subscription.status === "active" && !subscription.cancel_at_period_end && <Link href="/membership#manage-subscription" className="btn dark">{t("upgradeSubscription")}</Link>}</div>
         </div>
-      </section>
-      <section className="dashboard-card" style={{marginTop:24}}><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:16,flexWrap:"wrap"}}><div><p className="eyebrow">{t("privacy")}</p><h2>{t("managePersonalData")}</h2><p className="muted">{t("privacyRequestDescription")}</p></div><Link href="/privacy-center" className="btn">{t("privacyRequestCenter")}</Link></div></section>
+      </details>
+      <section className="dashboard-card hc-account-privacy-row" style={{marginTop:24}}><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:16,flexWrap:"wrap"}}><div><p className="eyebrow">{t("privacy")}</p><h2>{t("managePersonalData")}</h2><p className="muted">{t("privacyRequestDescription")}</p></div><Link href="/privacy-center" className="btn">{t("privacyRequestCenter")}</Link></div></section>
 
       <section className="dashboard-card hc-account-public-profile" style={{marginTop:24}}><div className="hc-account-section-copy"><p className="eyebrow">{t("publicProfile")}</p><h2>{profile.account_type === "fan" ? "Your fan profile" : t("seeHowPlayersSeeYou")}</h2><p className="muted">{profile.account_type === "fan" ? "Manage your profile details and how your fan account is presented." : settingsVisibility === "public" ? t("previewPublicProfile") : t("profileNotPublicDescription")}</p></div><div className="actions hc-account-public-actions">{profile.account_type === "player" && (settingsVisibility === "public" ? <Link href={userId ? `/players/${encodeURIComponent(userId)}` : "/profile"} className="btn">{t("profilePublic")} <HoopIcon name="arrow-up-right" size={16} /></Link> : <a href="#profile-editor" className="btn">{t("editVisibility")}</a>)}<a href="#profile-editor" className="btn dark">{t("editProfile")}</a></div></section>\n\n      {profile.account_type !== "fan" && (
+      <details className="hc-account-panel"><summary><SettingsGlyph name="star"/><span>{t("myReviews")}</span></summary>
       <section id="edit-profile" style={{marginTop:32}}><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:16,marginBottom:18}}><div><p className="eyebrow">{t("reviewHistory")}</p><h2>{t("myReviews")}</h2></div><Link href="/search" className="btn">{t("findAnother")}</Link></div>
       {!reviews.length ? <div className="dashboard-card"><h2>{t("noReviewsYet")}</h2><p>{t("shareExperience")}</p></div> :
         <div style={{display:"grid",gap:16}}>{reviews.map(review => { const targetId=review.coach_id??review.team_id??review.league_id??""; const target=targets[targetId]; const href=review.coach_id?"/coaches/"+targetId:review.team_id?"/teams/"+targetId:"/leagues/"+targetId; return <article key={review.id} className="dashboard-card"><div style={{display:"flex",justifyContent:"space-between",gap:16,flexWrap:"wrap"}}><div><span className="card-kicker">{review.coach_id?t("coach").toUpperCase():review.team_id?t("team").toUpperCase():t("leagues").toUpperCase()}</span><h2>{target?.name??t("directoryEntry")}</h2></div><strong>{t(review.status).toUpperCase()}</strong></div>{review.title&&<h3>{review.title}</h3>}<p>{review.body}</p><p className="muted">{t("overall")}: {review.overall_rating}/5 · {new Date(review.created_at).toLocaleDateString()}</p><Link href={href} className="btn dark">{t("viewProfile")}</Link></article>; })}</div>}
       </section>
+      </details>
 
       )}
     </div></main>

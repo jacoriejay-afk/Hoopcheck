@@ -69,7 +69,12 @@ try {
   });
   await page.route('**/api/membership', route => route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({owner:uid,subscription:{...subscription,cancel_at_period_end:false,billing_interval:'month',provider:'stripe'}})}));
   await page.goto(`${baseURL}/account`);
+  await page.locator('.hc-account-minimal-header').waitFor();
+  assert.equal(await page.locator('.hc-account-panel[open]').count(),0,'Account initially shows compact navigation, not the full editor/settings stack');
+  await page.locator('.hc-account-simple-nav a[href="#profile-editor"]').click();
   await page.locator('#profile-editor').waitFor();
+  assert.equal(await page.locator('#profile-editor').isVisible(),true,'Editor deep link opens its disclosure');
+  assert.equal(await page.locator('#account-settings').isVisible(),false,'Unrelated settings remain collapsed');
   // The compact Account UI stores styling controls within an accessible disclosure.
   const appearanceSummary=page.locator('.hc-account-tools > summary').filter({hasText:'Profile appearance and social links'});
   await appearanceSummary.click();
@@ -126,6 +131,19 @@ try {
   await page.locator('.hc-social-profile[data-profile-cover="violet"]').waitFor();
   await page.locator('.hc-member-profile-page[data-profile-layout="showcase"]').waitFor();
   assert.equal(await page.locator('.hc-social-profile').getByText(user.email,{exact:false}).count(),0);
+  const sectionNav=page.getByRole('navigation',{name:'Profile sections'});
+  await sectionNav.getByRole('link',{name:'Posts',exact:true}).waitFor();
+  await page.waitForFunction(()=>document.querySelector('.hc-social-profile-nav a[href="#profile-posts"]')?.getAttribute('aria-current')==='location');
+  assert.equal(await page.locator('#profile-about').isVisible(),false,'Posts are the default social view');
+  await sectionNav.getByRole('link',{name:'About',exact:true}).click();
+  await page.locator('#profile-about').waitFor();
+  assert.equal(await page.locator('#profile-posts').isVisible(),false,'Only selected profile content is visible');
+  await sectionNav.getByRole('link',{name:'Career',exact:true}).click();
+  await page.locator('#career-passport').waitFor();
+  assert.equal(await page.locator('#profile-about').isVisible(),false,'Career has its own panel');
+  await page.goto(`${baseURL}/profile`);
+  await page.locator('.hc-social-profile').waitFor();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2),false,'Profile fits the viewport');
   await page.getByRole('navigation',{name:'Profile quick links'}).getByRole('link',{name:'Settings',exact:true}).click();
   await page.waitForURL(`${baseURL}/settings`);
   await page.locator('main.hc-settings-page h1').waitFor();
@@ -166,7 +184,7 @@ try {
     assert.match(await response.text(),/class="[^"]*theme-dark theme-midnight/);
     await page.getByRole('button',{name:/Midnight Black/,pressed:true}).waitFor();
     assert.equal(patches.length,edits,'Selecting the device appearance sends no profile changes');
-    await page.goto(`${baseURL}/account`);
+    await page.goto(`${baseURL}/account#account-settings`);
     await page.getByRole('switch',{name:'Dark Mode',checked:true}).waitFor();
     assert.equal(await page.locator('html.theme-midnight').count(),1);
     await page.goBack();
