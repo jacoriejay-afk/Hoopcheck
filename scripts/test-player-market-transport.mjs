@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {createMarketTransport,validMarketResponse} from "../lib/player-market-transport.mjs";
 const id="00000000-0000-4000-8000-000000000001",other="00000000-0000-4000-8000-000000000002";
 const op={action:"jobs",position:"",offset:0};
-const job={id,team_name:"Fixture",country:"Spain",title:"Guard",position:"PG",description:"Fixture",deadline:"2027-01-01T00:00:00Z"};
+const job={id,team_name:"Fixture",country:"Spain",title:"Guard",position:"PG",description:"Fixture",deadline:"2027-01-01T00:00:00Z", recruiter_username:"recruiter", recruiter_display_name:"Recruiter Name", recruiter_role:"manager"};
 const response=data=>({ok:true,status:200,redirected:false,url:"https://hoopcheck.online/api/player-market",text:async()=>JSON.stringify({ok:true,data})});
 const session={userId:id,token:"fixture-token"};
 const base={enabled:true,ownerId:id,platform:"web",getSession:async()=>session,fetcher:async()=>response([job])};
@@ -64,4 +64,11 @@ test("publish opt-in responses accept only the RPC null result",()=>{
  assert.equal(validMarketResponse("set_publish_opt_in",true),false);
  assert.equal(validMarketResponse("set_publish_opt_in",false),false);
  assert.equal(validMarketResponse("set_publish_opt_in",undefined),false);
+});
+test("jobs rows carry the live recruiter card fields", ()=>{
+  assert.equal(validMarketResponse("jobs", [job]), true);
+  assert.equal(validMarketResponse("jobs", [{...job, recruiter_username:null, recruiter_display_name:null, recruiter_role:null}]), true);
+  const legacy={id, team_name:"Fixture", country:"Spain", title:"Guard", position:"PG", description:"Fixture", deadline:"2027-01-01T00:00:00Z"};
+  assert.equal(validMarketResponse("jobs", [legacy]), false);
+  assert.equal(validMarketResponse("jobs", [{...job, recruiter_role:42}]), false);
 });
