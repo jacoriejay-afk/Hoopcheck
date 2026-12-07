@@ -59,3 +59,9 @@ test("abort settles stalled session, transport and body reads even when dependen
 test("declared oversized response is refused before reading body",async()=>{
  let reads=0;const result=await createMarketTransport({...base,fetcher:async()=>({...response([job]),headers:new Headers({"content-length":"524289"}),text:async()=>{reads++;return "{}";}})})(op);assert.equal(result.ok,false);assert.equal(reads,0);
 });
+test("publish opt-in responses accept only the RPC null result",()=>{
+ assert.equal(validMarketResponse("set_publish_opt_in",null),true);
+ assert.equal(validMarketResponse("set_publish_opt_in",true),false);
+ assert.equal(validMarketResponse("set_publish_opt_in",false),false);
+ assert.equal(validMarketResponse("set_publish_opt_in",undefined),false);
+});

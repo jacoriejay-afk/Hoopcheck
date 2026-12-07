@@ -37,3 +37,14 @@ test("alert controls remain player-only and explicit",()=>{
  assert.equal(marketMutationSucceeded("dismiss_alert",false),false);
  assert.equal(marketMutationSucceeded("dismiss_alert",true),true);
 });
+test("recruiter publish opt-in is recruiter-only and explicit",()=>{
+ assert.deepEqual(parseMarketOperation({action:"set_publish_opt_in",publish:true}),{action:"set_publish_opt_in",publish:true});
+ assert.deepEqual(parseMarketOperation({action:"set_publish_opt_in",publish:false}),{action:"set_publish_opt_in",publish:false});
+ for(const input of [{action:"set_publish_opt_in"},{action:"set_publish_opt_in",publish:"true"},{action:"set_publish_opt_in",publish:1},{action:"set_publish_opt_in",publish:null},{action:"set_publish_opt_in",publish:true,userId:id},{action:"set_publish_opt_in",publish:true,playerId:id}])assert.equal(parseMarketOperation(input),null);
+ for(const role of ["coach","agent","scout","manager"])assert.equal(marketRoleAllows(role,"set_publish_opt_in"),true);
+ assert.equal(marketRoleAllows("player","set_publish_opt_in"),false);
+ assert.equal(marketRoleAllows("fan","set_publish_opt_in"),false);
+ assert.equal(marketMutationSucceeded("set_publish_opt_in",null),true);
+ assert.equal(marketMutationSucceeded("set_publish_opt_in",true),false);
+ assert.equal(marketMutationSucceeded("set_publish_opt_in",undefined),false);
+});
