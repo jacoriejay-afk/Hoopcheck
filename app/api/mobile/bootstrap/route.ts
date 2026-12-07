@@ -16,7 +16,7 @@ function failure(reference: string, stage: string, code: FailureCode, status: nu
 }
 export async function GET(request: Request) {
   const reference = crypto.randomUUID();
-  const match = /^Bearer ([^\\s]+)$/i.exec(request.headers.get("authorization") || "");
+  const match = /^Bearer ([^\s]+)$/i.exec(request.headers.get("authorization") || "");
   if (!match || match[1].length > 16384) return failure(reference, "authorization", "AUTH_REQUIRED", 401);
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
