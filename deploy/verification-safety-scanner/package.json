@@ -1,0 +1,11 @@
+{
+  "name": "hoopcheck-verification-safety-scanner",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "CANDIDATE - NOT APPROVED. Safety-screening entrypoint for the HoopCheck verification center worker.",
+  "dependencies": {
+    "@tensorflow/tfjs-node": "4.22.0",
+    "nsfwjs": "4.4.0"
+  }
+}
