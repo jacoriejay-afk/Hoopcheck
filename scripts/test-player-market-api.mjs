@@ -34,7 +34,7 @@ test("read results require expected response shapes",async()=>{
 });
 
 test("server refuses unexpected private fields before any Player Market response reaches a client",async()=>{
- const job={id,team_name:"Fixture",country:"Spain",title:"Guard",position:"PG",description:"Fixture",deadline:"2027-01-01T00:00:00Z"};
+ const job={id,team_name:"Fixture",country:"Spain",title:"Guard",position:"PG",description:"Fixture",deadline:"2027-01-01T00:00:00Z", recruiter_username:"recruiter", recruiter_display_name:"Recruiter Name", recruiter_role:"manager"};
  const base={enabled:true,token,payload:{action:"jobs",position:"",offset:0},authenticate:async()=>({authenticated:true,role:"player"})};
  assert.equal((await executeMarketRequest({...base,execute:async()=>({data:[job]})})).status,200);
  for(const value of [{...job,email:"private@example.invalid"},{...job,deadline:"invalid"}]){
