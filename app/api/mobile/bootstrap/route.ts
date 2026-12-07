@@ -19,7 +19,7 @@ export async function GET(request: Request) {
   const match = /^Bearer ([^\s]+)$/i.exec(request.headers.get("authorization") || "");
   if (!match || match[1].length > 16384) return failure(reference, "authorization", "AUTH_REQUIRED", 401);
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !key) return failure(reference, "configuration", "ACCOUNT_SERVICE_UNAVAILABLE", 503);
   try {
     const scoped = createClient(url, key, { global: { headers: { Authorization: `Bearer ${match[1]}` } }, auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false } });
