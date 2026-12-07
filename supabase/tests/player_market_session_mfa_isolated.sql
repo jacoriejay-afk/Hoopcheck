@@ -60,7 +60,7 @@ BEGIN
  PERFORM set_config('test.actor','00000000-0000-4000-8000-000000000005',true);
  PERFORM set_config('test.session','00000000-0000-4000-8000-000000000015',true);
  IF hoopcheck_player_market.actor() IS NOT NULL THEN RAISE EXCEPTION 'Fan accepted'; END IF;
- FOREACH r IN ARRAY ARRAY['anon','authenticated','service_role'] LOOP
+ FOREACH r IN ARRAY ARRAY['anon','service_role'] LOOP
   IF has_function_privilege(r,'hoopcheck_player_market.actor()','EXECUTE') OR has_function_privilege(r,'public.player_market_execute(jsonb)','EXECUTE') THEN RAISE EXCEPTION 'Execution grant leaked'; END IF;
  END LOOP;
  RAISE NOTICE 'PASS: Player Market session/MFA, JWT, role, deletion and execution-denial controls (synthetic)';

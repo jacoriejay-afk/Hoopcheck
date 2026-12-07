@@ -44,9 +44,9 @@ test("server refuses unexpected private fields before any Player Market response
  assert.equal(result.status,403);assert.doesNotMatch(JSON.stringify(result),/hidden/);
 });
 
-test("held HTTP route keeps caller token, verified session, MFA, adult and fresh role checks before the dispatcher",()=>{
+test("enabled HTTP route keeps caller token, verified session, MFA, adult and fresh role checks before the dispatcher",()=>{
  const source=readFileSync(new URL("../app/api/player-market/route.ts",import.meta.url),"utf8");
- for(const fragment of ['MARKET_DATABASE_ACCEPTED:boolean=false','jwt!==token','client.auth.getUser(jwt)','native2MediaSessionAllowed(client,jwt,data.user)','profile.data.is_adult!==true','profile.data.moderation_status!=="normal"','current.owner!==initiating.owner','current.role!==initiating.role','client.rpc("player_market_execute",{p_operation:operation})'])assert.ok(source.includes(fragment),fragment);
+ for(const fragment of ['MARKET_DATABASE_ACCEPTED:boolean=true','jwt!==token','client.auth.getUser(jwt)','native2MediaSessionAllowed(client,jwt,data.user)','profile.data.is_adult!==true','profile.data.moderation_status!=="normal"','current.owner!==initiating.owner','current.role!==initiating.role','client.rpc("player_market_execute",{p_operation:operation})'])assert.ok(source.includes(fragment),fragment);
  assert.ok(source.indexOf("const current=await authorize(jwt)")<source.indexOf('client.rpc("player_market_execute"'));
  assert.doesNotMatch(source,/SERVICE_ROLE/);
 });
