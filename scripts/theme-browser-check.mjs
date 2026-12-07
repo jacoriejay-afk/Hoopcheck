@@ -916,8 +916,13 @@ try {
         navigationError = error instanceof Error ? error.message : String(error);
       }
       if (requestedPath === "/account") {
-        const expectedAccountHeading = testLanguage === "es" ? "PREFERENCIAS DE LA CUENTA" : "ACCOUNT PREFERENCES";
-        await page.waitForFunction((expected) => document.body.innerText.toLocaleUpperCase().includes(expected), expectedAccountHeading, { timeout: 15000 });
+        // Build 20 replaces the old preferences title with the member identity.
+        // Assert the compact header contract rather than a heading that no longer exists.
+        await page.waitForFunction(
+          (expected) => document.querySelector("main.hc-account-page .hc-account-minimal-header h1")?.textContent?.trim() === expected,
+          profile.display_name,
+          { timeout: 15000 },
+        );
       }
       if (requestedPath === "/search") {
         await page.locator("main:visible").getByRole("combobox").waitFor({ state: "visible", timeout: 15000 });
