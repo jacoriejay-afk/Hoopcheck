@@ -3,8 +3,10 @@ export class NativeAccountEndpointUnavailable extends Error {
   constructor() { super("Account service is not available on this server. Try again later."); this.name = "NativeAccountEndpointUnavailable"; }
 }
 export class NativeAccountEndpointError extends Error {
-  constructor(readonly code: string, readonly reference?: string) {
-    const messages: Record<string, string> = {
+  readonly code: string;
+  readonly reference?: string;
+  constructor(code: string, reference?: string) {
+    super(`${({
       AUTH_REQUIRED: "Your sign-in session is missing. Sign in again.",
       SESSION_EXPIRED: "Your sign-in session has expired. Sign in again.",
       ACCOUNT_PROFILE_MISSING: "Your account setup is incomplete. Contact HoopCheck support if this is unexpected.",
@@ -12,9 +14,10 @@ export class NativeAccountEndpointError extends Error {
       ACCOUNT_ENTITLEMENTS_UNAVAILABLE: "HoopCheck could not load your membership details. Try again shortly.",
       ACCOUNT_ROLE_UNAVAILABLE: "HoopCheck could not verify your account permissions. Try again shortly.",
       ACCOUNT_SERVICE_UNAVAILABLE: "HoopCheck account services are temporarily unavailable. Try again shortly.",
-    };
-    super(`${messages[code] || "Your account could not be verified. Try again or sign in again."}${reference ? ` (Reference: ${reference})` : ""}`);
+    } as Record<string,string>)[code] || "Your account could not be verified. Try again or sign in again."}${reference ? ` (Reference: ${reference})` : ""}`);
     this.name = "NativeAccountEndpointError";
+    this.code = code;
+    this.reference = reference;
   }
 }
 export type NativeAccount = {
