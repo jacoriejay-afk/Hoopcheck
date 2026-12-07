@@ -80,3 +80,16 @@ test("market provider transport restricts origin, redirects, cancellation and ac
  await assert.rejects(declared(origin+"/rest/v1/rpc/test"));
  controller.abort();await assert.rejects(scoped(origin+"/rest/v1/rpc/test"));assert.equal(calls,1);
 });
+test("recruiter publish opt-in succeeds for an authorized recruiter and is denied otherwise",async()=>{
+ let calls=0;
+ const base={enabled:true,token,authenticate:async jwt=>{assert.equal(jwt,token);return {authenticated:true,role:"coach"};},execute:async (jwt,op)=>{calls++;assert.equal(jwt,token);return {data:null,error:null};}};
+ assert.deepEqual((await executeMarketRequest({...base,payload:{action:"set_publish_opt_in",publish:true}})).body,{ok:true,data:null});
+ assert.deepEqual((await executeMarketRequest({...base,payload:{action:"set_publish_opt_in",publish:false}})).body,{ok:true,data:null});
+ assert.equal(calls,2);
+ assert.equal((await executeMarketRequest({...base,authenticate:async()=>null,payload:{action:"set_publish_opt_in",publish:true}})).status,401);
+ assert.equal((await executeMarketRequest({...base,authenticate:async()=>({authenticated:true,role:"player"}),payload:{action:"set_publish_opt_in",publish:true}})).status,403);
+ assert.equal((await executeMarketRequest({...base,payload:{action:"set_publish_opt_in"}})).status,400);
+ assert.equal((await executeMarketRequest({...base,payload:{action:"set_publish_opt_in",publish:"true"}})).status,400);
+ assert.equal((await executeMarketRequest({...base,payload:{action:"set_publish_opt_in",publish:true},execute:async()=>{calls++;return {data:null,error:"Unavailable"};}})).status,503);
+ assert.equal(calls,3);
+});
