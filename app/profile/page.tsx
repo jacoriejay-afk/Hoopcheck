@@ -35,6 +35,14 @@ function calculatePostingStreak(rows: { activity_date: string }[]) {
   return count;
 }
 
+type ProfileSection = "about" | "posts" | "career";
+function sectionForHash(hash: string, player: boolean): ProfileSection {
+  if (hash === "#profile-about") return "about";
+  if (hash === "#career-passport" || hash === "#identity-passport") return "career";
+  if (hash === "#profile-latest-post" || hash === "#profile-posts") return "posts";
+  return player ? "posts" : "about";
+}
+
 export default function ProfilePage() {
   const { t } = useLanguage();
   const [p, setP] = useState<any>(null);
@@ -46,6 +54,29 @@ export default function ProfilePage() {
   const [canManageJourney, setCanManageJourney] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
+  const [section, setSection] = useState<ProfileSection>("about");
+  useEffect(() => {
+    if (!p?.id || loading) return;
+    const sync = () => {
+      const hash = window.location.hash;
+      setSection(sectionForHash(hash, p.account_type === "player"));
+      if (hash === "#profile-latest-post") {
+        const latest = document.getElementById("profile-latest-post");
+        if (latest instanceof HTMLDetailsElement) latest.open = true;
+      }
+    };
+    sync();
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
+  }, [p?.id, p?.account_type, loading]);
+  useEffect(() => {
+    if (section !== "posts" || window.location.hash !== "#profile-latest-post") return;
+    const latest = document.getElementById("profile-latest-post");
+    if (latest instanceof HTMLDetailsElement) latest.open = true;
+  }, [section]);
+  function openSection(next: ProfileSection) {
+    setSection(next);
+  }
 
   useEffect(() => {
     let active = true;
@@ -153,13 +184,13 @@ export default function ProfilePage() {
         </SocialProfileHeader>
         <SocialProfileStats userId={p.id} isOwn followTarget={p.account_type === "player" ? { type: "player", id: p.id } : null} />
         <nav className="hc-social-profile-nav" aria-label="Profile sections">
-          <a href="#profile-about">About</a>
-          {p.account_type === "player" && <a href="#profile-posts">Posts</a>}
-          <a href="#career-passport">Career</a>
+          {p.account_type === "player" && <a href="#profile-posts" aria-current={section === "posts" ? "location" : undefined} onClick={() => openSection("posts")}>Posts</a>}
+          <a href="#profile-about" aria-current={section === "about" ? "location" : undefined} onClick={() => openSection("about")}>About</a>
+          <a href="#career-passport" aria-current={section === "career" ? "location" : undefined} onClick={() => openSection("career")}>Career</a>
           <details className="hc-profile-nav-more">
             <summary>More</summary>
             <div className="hc-profile-nav-more__links">
-              <a href="#profile-latest-post">Latest Post</a>
+              <a href="#profile-latest-post" onClick={event => { openSection("posts"); event.currentTarget.closest("details")?.removeAttribute("open"); }}>Latest Post</a>
               <Link href="/account#profile-appearance">Customize</Link>
               {p.account_type === "player" && (p.profile_visibility === "public"
                 ? <Link href={"/players/" + encodeURIComponent(p.id)}>{t("profilePublic")}</Link>
@@ -172,6 +203,7 @@ export default function ProfilePage() {
             <div className="hc-profile-completion-copy"><strong>Profile {profileCompletion}% complete</strong><span>— add your {firstMissingField}</span><Link href={"/account#profile-editor-field-" + nextFieldAnchor}>Complete profile <span aria-hidden="true">→</span></Link></div>
             <div className="hc-profile-completion-track" role="progressbar" aria-label={t("profileCompleteness")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={profileCompletion}><span style={{width: profileCompletion + "%"}} /></div>
           </div>}
+        <div className="hc-profile-tab-content" hidden={section !== "about"}>
         <Surface as="section" className="hc-profile-summary" id="profile-about" aria-label={t("profileOverview")}>
           <dl>
             <div><dt>{t("basketball")}</dt><dd>{p.basketball_type === "womens" ? t("womensBasketball") : p.basketball_type === "mens" ? t("mensBasketball") : t(p.account_type)}</dd></div>
@@ -184,8 +216,14 @@ export default function ProfilePage() {
           {p.favorite_leagues && <p><strong>{t("favoriteLeagues")}</strong> {p.favorite_leagues}</p>}
         </Surface>
 
-        <div id="profile-latest-post" style={{ scrollMarginTop: 96 }}><ProfileLatestPost userId={p.id} /></div>
-        {p.account_type === "player" && <div id="profile-posts"><OwnProfilePostsGrid userId={p.id} /></div>}
+        </div>
+        <div className="hc-profile-tab-content" hidden={section !== "posts"}>
+        {section === "posts" && <><details id="profile-latest-post" className="hc-profile-latest-disclosure">
+          <summary>Latest post</summary><ProfileLatestPost userId={p.id} />
+        </details>
+        {p.account_type === "player" && <div id="profile-posts"><OwnProfilePostsGrid userId={p.id} /></div>}</>}
+        </div>
+        <div className="hc-profile-tab-content" hidden={section !== "career"}>
 
         {p.account_type === "player" && <div className="hc-profile-passport-anchor">
           <PlayerJourney playerId={p.id} isOwnProfile={true} canManage={canManageJourney}
@@ -195,6 +233,7 @@ export default function ProfilePage() {
           <HoopPassport name={name} accountType={p.account_type||"member"} username={p.username}
             verified={Boolean(p.player_verified||p.coach_verified)} country={p.current_country}
             position={p.account_type==="player"?p.position:null} team={p.account_type==="player"?p.current_team:null}/>
+        </div>
         </div>
         <nav className="hc-profile-action-hub" aria-label="Profile quick links">
           <Link href="/membership" className="hc-profile-membership-link"><HoopIcon name="star" size={20} /><span>Membership &amp; Perks</span><HoopIcon name="chevron-right" size={18} /></Link>
@@ -209,9 +248,9 @@ export default function ProfilePage() {
         </nav>
 
 
-        <section className="dashboard-card compact-section">
-          <p className="eyebrow">{t("account")}</p>
-          <h2>{t("accountControls")}</h2>
+        <details className="hc-profile-account-controls">
+          <summary>{t("accountControls")}</summary>
+          <section className="dashboard-card compact-section">
           <p className="muted">{t("hideProfileOrDelete")}</p>
           <div className="actions">
             <button type="button" className="btn dark" onClick={async () => {
@@ -234,7 +273,7 @@ export default function ProfilePage() {
             <Link className="btn hc-danger-button" href="/privacy-center?request=deletion">{t("deleteAccount")}</Link>
           </div>
         </section>
-
+        </details>
 
       </div>
     </main>
