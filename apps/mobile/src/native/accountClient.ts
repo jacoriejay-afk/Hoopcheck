@@ -32,6 +32,32 @@ export type NativeAccount = {
 export function sessionBelongsToAccount(session: { user?: { id?: string } } | null | undefined, owner: string): boolean {
   return Boolean(session && session.user?.id === owner);
 }
+
+type BootstrapSession = { access_token: string; user: { id: string } };
+type BootstrapSessionRead = { data: { session: BootstrapSession | null }; error: unknown };
+// Exercise the complete bootstrap/session sequence independently of React. The
+// hook supplies its abortable, deadline-bound reads; tests can simulate refresh.
+export async function loadNativeAccountForSession(
+  owner: string,
+  signal: AbortSignal,
+  getSession: () => Promise<BootstrapSessionRead>,
+  request: (token: string) => Promise<NativeAccount>,
+): Promise<NativeAccount> {
+  const initial = await getSession();
+  if (initial.error || !initial.data.session || initial.data.session.user.id !== owner) {
+    throw new Error("Missing session");
+  }
+  if (signal.aborted) throw new Error("Account verification timed out");
+  const result = await request(initial.data.session.access_token);
+  const latest = await getSession();
+  if (signal.aborted || latest.error
+    || !sessionBelongsToAccount(latest.data.session, owner)
+    || result.user.id !== initial.data.session.user.id) {
+    throw new Error("Account session changed");
+  }
+  return result;
+}
+
 export function parseNativeAccount(input: unknown): NativeAccount {
   if (!input || typeof input !== "object") throw new Error("Invalid account response");
   const data = input as Record<string, unknown>;
