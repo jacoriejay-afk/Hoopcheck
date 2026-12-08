@@ -27,6 +27,11 @@ export type NativeAccount = {
   workspaces?: { owner: boolean; ambassador: boolean };
   features: { canReadHoopFeed: boolean; canWriteHoopFeed: boolean; canUseLiveGameHub: boolean; canUseLiveGameChat: boolean; canSwitchBasketballSide: boolean; canUseFanGroups: boolean };
 };
+// Session ownership is stable across Supabase access-token refreshes. Never use
+// access-token equality as an account-identity check after an async request.
+export function sessionBelongsToAccount(session: { user?: { id?: string } } | null | undefined, owner: string): boolean {
+  return Boolean(session && session.user?.id === owner);
+}
 export function parseNativeAccount(input: unknown): NativeAccount {
   if (!input || typeof input !== "object") throw new Error("Invalid account response");
   const data = input as Record<string, unknown>;
@@ -44,7 +49,7 @@ export function parseNativeAccount(input: unknown): NativeAccount {
 }
 export async function requestNativeAccount(origin: string, token: string, signal?: AbortSignal, request: typeof fetch = fetch) {
   const url = new URL(origin);
-  if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash || url.pathname !== "/" || !token || token.length > 8192 || /\s/.test(token)) throw new Error("Invalid account request");
+  if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash || url.pathname !== "/" || !token || token.length > 8192 || /\\s/.test(token)) throw new Error("Invalid account request");
   url.pathname = "/api/mobile/bootstrap";
   const load = () => request(url.toString(), { headers: { Authorization: `Bearer ${token}` }, cache: "no-store", redirect: "error", signal });
   const response = signal ? await awaitAbortable(load, signal, "Account response could not be verified") : await load();
