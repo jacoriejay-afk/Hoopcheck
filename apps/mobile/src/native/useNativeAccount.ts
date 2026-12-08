@@ -5,7 +5,7 @@ import { useMfaSession } from "./mfa";
 import { useNetwork } from "./network";
 import { readWithDeadline } from "./readDeadline";
 import { awaitAbortable } from "./awaitAbortable";
-import { requestNativeAccount, NativeAccountEndpointUnavailable, NativeAccountEndpointError, type NativeAccount } from "./accountClient";
+import { requestNativeAccount, NativeAccountEndpointUnavailable, NativeAccountEndpointError, sessionBelongsToAccount, type NativeAccount } from "./accountClient";
 const focusFreshnessMs = 15_000;
 const origin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online";
 function useAccountRequest() {
@@ -74,7 +74,10 @@ function useAccountRequest() {
         if (controller.signal.aborted) throw new Error("Account verification timed out");
         const result = await readAccount(() => requestNativeAccount(origin, token, controller.signal), 15000);
         const latest = await readAccount(() => supabase.auth.getSession());
-        if (controller.signal.aborted || latest.error || latest.data.session?.user.id !== security.owner || latest.data.session?.access_token !== token || result.user.id !== data.session.user.id) throw new Error("Account session changed");
+        // Supabase may rotate access_token while the bootstrap request is in
+        // flight. The bearer token used for that request is valid for that
+        // request; verify stable user ownership, not token-string equality.
+        if (controller.signal.aborted || latest.error || !sessionBelongsToAccount(latest.data.session, security.owner) || result.user.id !== data.session.user.id) throw new Error("Account session changed");
         if (active && current === generation.current) setAccount(result);
       } catch (failure) {
         if (active && current === generation.current) {
