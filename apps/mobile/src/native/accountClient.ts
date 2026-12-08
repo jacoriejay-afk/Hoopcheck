@@ -41,18 +41,50 @@ export async function loadNativeAccountForSession(
   owner: string,
   signal: AbortSignal,
   getSession: () => Promise<BootstrapSessionRead>,
+  refreshSession: () => Promise<BootstrapSessionRead>,
   request: (token: string) => Promise<NativeAccount>,
 ): Promise<NativeAccount> {
   const initial = await getSession();
-  if (initial.error || !initial.data.session || initial.data.session.user.id !== owner) {
+  const initialSession = initial.data.session;
+  if (initial.error || !initialSession || initialSession.user.id !== owner || !initialSession.access_token) {
     throw new Error("Missing session");
   }
   if (signal.aborted) throw new Error("Account verification timed out");
-  const result = await request(initial.data.session.access_token);
+
+  let result: NativeAccount;
+  try {
+    result = await request(initialSession.access_token);
+  } catch (failure) {
+    // A 401 from bootstrap may mean the stored access token expired before the
+    // mobile SDK completed its own refresh. Refresh once, only for this exact
+    // server error, and never retry with a different account or the same token.
+    if (!(failure instanceof NativeAccountEndpointError) || failure.code !== "SESSION_EXPIRED") {
+      throw failure;
+    }
+    if (signal.aborted) throw new Error("Account verification timed out");
+
+    let refreshed: BootstrapSessionRead;
+    try {
+      refreshed = await refreshSession();
+    } catch {
+      throw failure;
+    }
+    const refreshedSession = refreshed.data.session;
+    if (signal.aborted) throw new Error("Account verification timed out");
+    if (refreshed.error || !refreshedSession
+      || !sessionBelongsToAccount(refreshedSession, owner)
+      || !refreshedSession.access_token
+      || refreshedSession.access_token === initialSession.access_token) {
+      throw failure;
+    }
+    // Exactly one retry. A second 401 is surfaced; this cannot loop or sign out.
+    result = await request(refreshedSession.access_token);
+  }
+
   const latest = await getSession();
   if (signal.aborted || latest.error
     || !sessionBelongsToAccount(latest.data.session, owner)
-    || result.user.id !== initial.data.session.user.id) {
+    || result.user.id !== owner) {
     throw new Error("Account session changed");
   }
   return result;
