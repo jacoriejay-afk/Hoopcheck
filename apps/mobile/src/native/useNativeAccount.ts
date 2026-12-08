@@ -68,10 +68,12 @@ function useAccountRequest() {
       try {
         if (offline) throw new Error("Offline");
         if (security.phase !== "ready") throw new Error("Finish security verification first");
+        const owner = security.owner;
+        if (!owner) throw new Error("Finish security verification first");
         // Validate the whole initial-session -> bearer request -> refreshed-session
         // sequence. Supabase may rotate the token while preserving this owner.
         const result = await loadNativeAccountForSession(
-          security.owner,
+          owner,
           controller.signal,
           () => readAccount(() => supabase.auth.getSession()),
           token => readAccount(() => requestNativeAccount(origin, token, controller.signal), 15000),
