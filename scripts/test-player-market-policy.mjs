@@ -37,3 +37,11 @@ test("applications require consent, ownership, active job and duplicate/block ch
   assert.equal(canApply({...job,deadline:past},player,ctx,now),false);
   assert.equal(canApply(job,{...player,active:false},ctx,now),false);
 });
+
+test("release readiness stays closed while native Market transport is disabled", async()=>{
+  const {readFile}=await import("node:fs/promises");
+  const release=await readFile(new URL("../lib/player-market/player-market-release.ts",import.meta.url),"utf8");
+  const transport=await readFile(new URL("../apps/mobile/src/native/playerMarketTransport.ts",import.meta.url),"utf8");
+  assert.match(release,/PLAYER_MARKET_NAVIGATION_ACCEPTED:boolean\s*=\s*false/);
+  assert.match(transport,/MARKET_CLIENT_ACCEPTED:boolean\s*=\s*false/);
+});
