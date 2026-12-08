@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { NativeAccountEndpointError, parseNativeAccount, requestNativeAccount } from '../src/native/accountClient.ts';
+import { NativeAccountEndpointError, parseNativeAccount, requestNativeAccount, sessionBelongsToAccount } from '../src/native/accountClient.ts';
 const input = {user:{id:'11111111-1111-4111-8111-111111111111',displayName:'Fixture',accountType:'player',email:'private@example.test'},entitlements:{tier:'pro',hasPaidMembership:true,canReadHoopFeed:true,canWriteHoopFeed:false,canUseLiveGameHub:true,canUseLiveGameChat:true,canSwitchBasketballSide:false,canUseFanGroups:false}};
 test('native account projects only verified contract fields',()=>{
  const account=parseNativeAccount(input);
@@ -10,6 +10,16 @@ test('native account projects only verified contract fields',()=>{
 });
 test('malformed permissions cannot grant native feature access',()=>{
  for(const value of [null,{}, {...input,user:{...input.user,id:'../other'}}, {...input,entitlements:{...input.entitlements,tier:'owner'}}, {...input,entitlements:{...input.entitlements,canReadHoopFeed:'true'}}]) assert.throws(()=>parseNativeAccount(value));
+});
+test('session token rotation for the same user does not invalidate account ownership',()=>{
+ const owner='11111111-1111-4111-8111-111111111111';
+ const beforeRefresh={access_token:'old-access-token',user:{id:owner}};
+ const afterRefresh={access_token:'rotated-access-token',user:{id:owner}};
+ assert.notEqual(beforeRefresh.access_token,afterRefresh.access_token);
+ assert.equal(sessionBelongsToAccount(afterRefresh,owner),true);
+ assert.equal(sessionBelongsToAccount({access_token:'other-token',user:{id:'22222222-2222-4222-8222-222222222222'}},owner),false);
+ assert.equal(sessionBelongsToAccount(null,owner),false);
+ assert.equal(sessionBelongsToAccount(undefined,owner),false);
 });
 test('native account fetch uses authenticated no-store request and fails closed',async()=>{
  let call;
@@ -51,7 +61,7 @@ test('bootstrap rejects redirected responses, mismatched URL, malformed tokens a
    const response=Response.json(input);Object.defineProperties(response,{url:{value:url},redirected:{value:redirected}});
    await assert.rejects(requestNativeAccount(origin,'fixture-token',undefined,async()=>response),/could not be verified/);
  }
- for(const token of ['x'.repeat(8193),'bad token','bad\nheader']) await assert.rejects(requestNativeAccount(origin,token,undefined,async()=>{assert.fail('Invalid token must not be transmitted');}));
+ for(const token of ['x'.repeat(8193),'bad token','bad\\nheader']) await assert.rejects(requestNativeAccount(origin,token,undefined,async()=>{assert.fail('Invalid token must not be transmitted');}));
  const controller=new AbortController();
  await assert.rejects(requestNativeAccount(origin,'fixture-token',controller.signal,async()=>{controller.abort();return Response.json(input);}),/could not be verified/);
 });
