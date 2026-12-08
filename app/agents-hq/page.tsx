@@ -18,12 +18,31 @@ export default function AgentsHQPage() {
     let active = true;
     void (async () => {
       try {
-        const { data: { user }, error: authError } = await supabase.auth.getUser();
+        const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
         if (!active) return;
-        if (authError) throw authError;
-        if (!user) { window.location.replace("/login?returnTo=/agents-hq"); return; }
+        if (sessionError) throw sessionError;
+        const initialSession = sessionData.session;
+        if (!initialSession) { window.location.replace("/login?returnTo=/agents-hq"); return; }
+        const owner = initialSession.user.id;
+        let { data: auth, error: authError } = await supabase.auth.getUser(initialSession.access_token);
+        if (authError) {
+          // Recover once from a stale access token, but never let a refresh
+          // silently switch the workspace to a different signed-in account.
+          const refreshed = await supabase.auth.refreshSession();
+          if (!active) return;
+          const refreshedSession = refreshed.data.session;
+          if (refreshed.error || !refreshedSession
+            || refreshedSession.user.id !== owner
+            || refreshedSession.access_token === initialSession.access_token) throw authError;
+          const retried = await supabase.auth.getUser(refreshedSession.access_token);
+          auth = retried.data;
+          authError = retried.error;
+        }
+        if (!active) return;
+        if (authError || !auth.user || auth.user.id !== owner) throw authError || new Error("Account identity changed");
+        const user = auth.user;
         const { data, error: profileError } = await supabase.from("profiles")
-          .select("account_type").eq("id", user.id).maybeSingle();
+          .select("account_type").eq("id", owner).maybeSingle();
         if (!active) return;
         if (profileError) throw profileError;
         if (data?.account_type !== "agent" && data?.account_type !== "scout") {

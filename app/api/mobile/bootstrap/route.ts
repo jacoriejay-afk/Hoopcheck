@@ -3,16 +3,63 @@ import { createClient } from "@supabase/supabase-js";
 import { mobileWorkspaceAccess } from "../../../../lib/ambassador/mobile-access";
 import { getHoopCheckEntitlements } from "../../../../lib/membership-tier";
 export const dynamic = "force-dynamic";
-type FailureCode = "AUTH_REQUIRED" | "SESSION_EXPIRED" | "ACCOUNT_PROFILE_MISSING" | "ACCOUNT_PROFILE_UNAVAILABLE" | "ACCOUNT_ENTITLEMENTS_UNAVAILABLE" | "ACCOUNT_ROLE_UNAVAILABLE" | "ACCOUNT_SERVICE_UNAVAILABLE";
+type FailureCode = "AUTH_REQUIRED" | "AUTH_INVALID" | "SESSION_EXPIRED" | "ACCOUNT_PROFILE_MISSING" | "ACCOUNT_PROFILE_UNAVAILABLE" | "ACCOUNT_ENTITLEMENTS_UNAVAILABLE" | "ACCOUNT_ROLE_UNAVAILABLE" | "ACCOUNT_SERVICE_UNAVAILABLE";
 function reply(body: unknown, status = 200) {
   return NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
 }
-function failure(reference: string, stage: string, code: FailureCode, status: number, databaseCode?: unknown) {
-  // Log only a request reference, fixed stage/code, and database error code.
-  // Never log bearer tokens, user IDs, profile data, or raw database messages.
+function failure(
+  reference: string,
+  stage: string,
+  code: FailureCode,
+  status: number,
+  databaseCode?: unknown,
+  diagnostics: Record<string, string | number | boolean | null | undefined> = {},
+) {
+  // Log only allowlisted, non-identifying diagnostics. Never log bearer tokens,
+  // user IDs, profile data, JWT claims beyond coarse classifications, or messages.
   const safeDatabaseCode = typeof databaseCode === "string" && /^[A-Z0-9_]{1,16}$/.test(databaseCode) ? databaseCode : undefined;
-  console.error("[mobile-bootstrap]", JSON.stringify({ reference, stage, code, ...(safeDatabaseCode ? { databaseCode: safeDatabaseCode } : {}) }));
+  console.error("[mobile-bootstrap]", JSON.stringify({
+    reference, stage, code,
+    ...(safeDatabaseCode ? { databaseCode: safeDatabaseCode } : {}),
+    ...diagnostics,
+  }));
   return reply({ error: code, code, reference }, status);
+}
+function safeTokenDiagnostics(token: string, supabaseUrl: string) {
+  try {
+    const encodedPayload = token.split(".")[1];
+    if (!encodedPayload) return { tokenJwtShape: false };
+    const claims = JSON.parse(Buffer.from(encodedPayload, "base64url").toString("utf8")) as {
+      iss?: unknown; exp?: unknown; aud?: unknown; role?: unknown;
+    };
+    const issuer = typeof claims.iss === "string" ? new URL(claims.iss) : null;
+    const project = new URL(supabaseUrl);
+    const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+    return {
+      tokenJwtShape: true,
+      tokenIssuerMatchesProject: Boolean(issuer && issuer.origin === project.origin
+        && (issuer.pathname.endsWith("/") ? issuer.pathname.slice(0, -1) : issuer.pathname) === "/auth/v1"),
+      tokenExpired: typeof claims.exp === "number" ? claims.exp <= Math.floor(Date.now() / 1000) : null,
+      tokenAudience: audiences.includes("authenticated") ? "authenticated"
+        : audiences.includes("anon") ? "anon" : "other",
+      tokenRole: claims.role === "authenticated" ? "authenticated"
+        : claims.role === "anon" ? "anon" : "other",
+    };
+  } catch {
+    return { tokenJwtShape: false };
+  }
+}
+function safeAuthErrorDiagnostics(error: unknown) {
+  if (!error || typeof error !== "object") return {};
+  const value = error as { name?: unknown; status?: unknown; code?: unknown };
+  const safeName = typeof value.name === "string" && /^[A-Za-z0-9_.-]{1,48}$/.test(value.name) ? value.name : undefined;
+  const safeCode = typeof value.code === "string" && /^[A-Za-z0-9_.-]{1,48}$/.test(value.code) ? value.code : undefined;
+  const safeStatus = typeof value.status === "number" && Number.isFinite(value.status) ? value.status : undefined;
+  return {
+    ...(safeName ? { authErrorName: safeName } : {}),
+    ...(safeCode ? { authErrorCode: safeCode } : {}),
+    ...(safeStatus !== undefined ? { authErrorStatus: safeStatus } : {}),
+  };
 }
 export async function GET(request: Request) {
   const reference = crypto.randomUUID();
@@ -24,7 +71,22 @@ export async function GET(request: Request) {
   try {
     const scoped = createClient(url, key, { global: { headers: { Authorization: `Bearer ${match[1]}` } }, auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false } });
     const { data: auth, error: authError } = await scoped.auth.getUser(match[1]);
-    if (authError || !auth.user) return failure(reference, "authentication", "SESSION_EXPIRED", 401, authError?.code);
+    if (authError || !auth.user) {
+      const tokenDiagnostics = safeTokenDiagnostics(match[1], url);
+      // Refresh only when the presented JWT's expiry is confirmed. A bad
+      // signature, wrong project issuer/audience, revoked session, or malformed
+      // token is not an expiry and must not be disguised as one.
+      const code: FailureCode = tokenDiagnostics.tokenExpired === true
+        && tokenDiagnostics.tokenIssuerMatchesProject === true
+        && tokenDiagnostics.tokenAudience === "authenticated"
+        && tokenDiagnostics.tokenRole === "authenticated"
+        ? "SESSION_EXPIRED"
+        : "AUTH_INVALID";
+      return failure(reference, "authentication", code, 401, authError?.code, {
+        ...tokenDiagnostics,
+        ...safeAuthErrorDiagnostics(authError),
+      });
+    }
     const [profile, subscription, role] = await Promise.all([
       scoped.from("profiles").select("account_type,display_name,player_verified").eq("id", auth.user.id).maybeSingle(),
       scoped.from("membership_entitlements").select("plan,status,access_status,current_period_end").eq("user_id", auth.user.id).maybeSingle(),

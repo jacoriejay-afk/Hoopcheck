@@ -108,9 +108,22 @@ test("Build 11 does not flash Account loading on harmless token refresh",()=>{
   assert.doesNotMatch(provider, /onAuthStateChange\(retry\)/);
   assert.match(provider, /loadNativeAccountForSession/);
   const accountClient=read("../src/native/accountClient.ts");
-  assert.ok(accountClient.includes("result.user.id !== initial.data.session.user.id"));
+  assert.ok(accountClient.includes("result.user.id !== owner"));
+  assert.ok(accountClient.includes("refreshSession: () => Promise<BootstrapSessionRead>"));
+  assert.ok(accountClient.includes("refreshedSession.access_token === initialSession.access_token"));
   assert.ok(accountClient.includes("sessionBelongsToAccount(latest.data.session, owner)"));
   assert.match(provider, /security\.phase !== "ready"/);
+});
+
+test("Agents HQ recovers one expired browser token without changing account identity",()=>{
+  const page=read("../../../app/agents-hq/page.tsx");
+  assert.match(page,/supabase\.auth\.getSession\(\)/);
+  assert.match(page,/supabase\.auth\.getUser\(initialSession\.access_token\)/);
+  assert.match(page,/supabase\.auth\.refreshSession\(\)/);
+  assert.match(page,/refreshedSession\.user\.id !== owner/);
+  assert.match(page,/refreshedSession\.access_token === initialSession\.access_token/);
+  assert.match(page,/supabase\.auth\.getUser\(refreshedSession\.access_token\)/);
+  assert.match(page,/auth\.user\.id !== owner/);
 });
 
 test("Build 11 loading animations resolve statically with reduced motion enabled",()=>{

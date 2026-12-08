@@ -32,6 +32,7 @@ test('native account fetch uses authenticated no-store request and fails closed'
 test('known bootstrap failures expose safe actionable messages and correlation references',async()=>{
  const reference='11111111-1111-4111-8111-111111111111';
  const cases=[
+  ['AUTH_INVALID','Please sign in again.',401],
   ['SESSION_EXPIRED','Sign in again.',401],
   ['ACCOUNT_PROFILE_MISSING','account setup is incomplete',409],
   ['ACCOUNT_ENTITLEMENTS_UNAVAILABLE','membership details',503],
@@ -82,20 +83,56 @@ test("account bootstrap settles if fetch or JSON ignores abort", {timeout: 2000}
  }
 });
 
-test('in-flight bootstrap accepts same-user Supabase token rotation end to end', async () => {
+test('expired bootstrap refreshes the same Supabase user once and retries with the rotated token', async () => {
  const owner='11111111-1111-4111-8111-111111111111';
  const initial={access_token:'old-access-token',user:{id:owner}};
  const refreshed={access_token:'rotated-access-token',user:{id:owner}};
- let activeSession=initial, reads=0, sentToken;
+ let activeSession=initial, reads=0, refreshes=0, sentTokens=[];
  const controller=new AbortController();
  const account=await loadNativeAccountForSession(owner,controller.signal,
   async()=>({data:{session:++reads===1?initial:activeSession},error:null}),
-  async token=>{sentToken=token;activeSession=refreshed;return parseNativeAccount(input);}
+  async()=>{refreshes++;activeSession=refreshed;return {data:{session:refreshed},error:null};},
+  async token=>{sentTokens.push(token);if(sentTokens.length===1)throw new NativeAccountEndpointError('SESSION_EXPIRED');return parseNativeAccount(input);}
  );
- assert.equal(sentToken,'old-access-token');
+ assert.deepEqual(sentTokens,['old-access-token','rotated-access-token']);
+ assert.equal(refreshes,1);
  assert.equal(reads,2);
- assert.notEqual(initial.access_token,refreshed.access_token);
  assert.equal(account.user.id,owner);
+});
+test('expired bootstrap does not refresh or retry when the server reports another error', async () => {
+ const owner='11111111-1111-4111-8111-111111111111';
+ const session={access_token:'current-token',user:{id:owner}};
+ let refreshes=0, requests=0;
+ await assert.rejects(loadNativeAccountForSession(owner,new AbortController().signal,
+  async()=>({data:{session},error:null}),
+  async()=>{refreshes++;return {data:{session},error:null};},
+  async()=>{requests++;throw new NativeAccountEndpointError('ACCOUNT_SERVICE_UNAVAILABLE');}
+ ));
+ assert.equal(refreshes,0);
+ assert.equal(requests,1);
+});
+test('expired bootstrap rejects refresh for a different user and never sends that token', async () => {
+ const owner='11111111-1111-4111-8111-111111111111';
+ const other='22222222-2222-4222-8222-222222222222';
+ const initial={access_token:'old-access-token',user:{id:owner}};
+ let requests=0;
+ await assert.rejects(loadNativeAccountForSession(owner,new AbortController().signal,
+  async()=>({data:{session:initial},error:null}),
+  async()=>({data:{session:{access_token:'other-user-token',user:{id:other}}},error:null}),
+  async()=>{requests++;throw new NativeAccountEndpointError('SESSION_EXPIRED');}
+ ),/sign-in session has expired/i);
+ assert.equal(requests,1);
+});
+test('expired bootstrap does not retry when refresh returns the same token', async () => {
+ const owner='11111111-1111-4111-8111-111111111111';
+ const initial={access_token:'old-access-token',user:{id:owner}};
+ let requests=0;
+ await assert.rejects(loadNativeAccountForSession(owner,new AbortController().signal,
+  async()=>({data:{session:initial},error:null}),
+  async()=>({data:{session:initial},error:null}),
+  async()=>{requests++;throw new NativeAccountEndpointError('SESSION_EXPIRED');}
+ ),/sign-in session has expired/i);
+ assert.equal(requests,1);
 });
 test('in-flight bootstrap rejects if the active Supabase user changes before completion', async () => {
  const owner='11111111-1111-4111-8111-111111111111';
@@ -105,6 +142,7 @@ test('in-flight bootstrap rejects if the active Supabase user changes before com
  const controller=new AbortController();
  await assert.rejects(loadNativeAccountForSession(owner,controller.signal,
   async()=>({data:{session:++reads===1?initial:activeSession},error:null}),
+  async()=>({data:{session:initial},error:null}),
   async()=>{activeSession={access_token:'other-user-token',user:{id:other}};return parseNativeAccount(input);}
  ),/Account session changed/);
  assert.equal(reads,2);
@@ -115,6 +153,26 @@ test('in-flight bootstrap rejects a server account response for a different user
  const controller=new AbortController();
  await assert.rejects(loadNativeAccountForSession(owner,controller.signal,
   async()=>({data:{session:initial},error:null}),
+  async()=>({data:{session:initial},error:null}),
   async()=>parseNativeAccount({...input,user:{...input.user,id:'22222222-2222-4222-8222-222222222222'}})
  ),/Account session changed/);
+});
+
+test('invalid authentication responses never trigger a refresh retry', async () => {
+ const owner='11111111-1111-4111-8111-111111111111';
+ const session={access_token:'current-token',user:{id:owner}};
+ let refreshes=0, requests=0;
+ await assert.rejects(loadNativeAccountForSession(owner,new AbortController().signal,
+  async()=>({data:{session},error:null}),
+  async()=>{refreshes++;return {data:{session},error:null};},
+  async()=>{requests++;throw new NativeAccountEndpointError('AUTH_INVALID');}
+ ),/could not validate this sign-in session/i);
+ assert.equal(refreshes,0);
+ assert.equal(requests,1);
+});
+test('an unclassified HTTP 401 defaults to invalid authentication, not token expiry', async () => {
+ await assert.rejects(
+  requestNativeAccount('https://sandbox.example','fixture-token',undefined,async()=>new Response('{}',{status:401})),
+  error=>error instanceof NativeAccountEndpointError && error.code==='AUTH_INVALID'
+ );
 });
