@@ -5,7 +5,7 @@ import { useMfaSession } from "./mfa";
 import { useNetwork } from "./network";
 import { readWithDeadline } from "./readDeadline";
 import { awaitAbortable } from "./awaitAbortable";
-import { requestNativeAccount, NativeAccountEndpointUnavailable, type NativeAccount } from "./accountClient";
+import { requestNativeAccount, NativeAccountEndpointUnavailable, NativeAccountEndpointError, type NativeAccount } from "./accountClient";
 const focusFreshnessMs = 15_000;
 const origin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online";
 function useAccountRequest() {
@@ -76,8 +76,15 @@ function useAccountRequest() {
         const latest = await readAccount(() => supabase.auth.getSession());
         if (controller.signal.aborted || latest.error || latest.data.session?.user.id !== security.owner || latest.data.session?.access_token !== token || result.user.id !== data.session.user.id) throw new Error("Account session changed");
         if (active && current === generation.current) setAccount(result);
-      } catch (failure) { if (active && current === generation.current) setError(offline ? "Reconnect to verify your account and membership." : controller.signal.aborted ? "Account verification timed out. Retry when your connection is stable." : failure instanceof NativeAccountEndpointUnavailable ? failure.message : "Your account could not be verified. Try again or sign in again."); }
-      finally {
+      } catch (failure) {
+        if (active && current === generation.current) {
+          const message = offline ? "Reconnect to verify your account and membership."
+            : controller.signal.aborted ? "Account verification timed out. Retry when your connection is stable."
+            : failure instanceof NativeAccountEndpointUnavailable || failure instanceof NativeAccountEndpointError ? failure.message
+            : "Your account could not be verified. Try again or sign in again.";
+          setError(message);
+        }
+      } finally {
         if (pending.current === requestIdentity) pending.current = null;
         clearTimeout(deadline);
         controller.abort();

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseNativeAccount, requestNativeAccount } from '../src/native/accountClient.ts';
+import { NativeAccountEndpointError, parseNativeAccount, requestNativeAccount } from '../src/native/accountClient.ts';
 const input = {user:{id:'11111111-1111-4111-8111-111111111111',displayName:'Fixture',accountType:'player',email:'private@example.test'},entitlements:{tier:'pro',hasPaidMembership:true,canReadHoopFeed:true,canWriteHoopFeed:false,canUseLiveGameHub:true,canUseLiveGameChat:true,canSwitchBasketballSide:false,canUseFanGroups:false}};
 test('native account projects only verified contract fields',()=>{
  const account=parseNativeAccount(input);
@@ -19,12 +19,32 @@ test('native account fetch uses authenticated no-store request and fails closed'
  assert.equal(account.features.canUseLiveGameHub,true);
  for(const status of [401,403,404,503]) await assert.rejects(requestNativeAccount('https://sandbox.example','fixture-token',undefined,async()=>new Response('{}',{status})));
 });
+test('known bootstrap failures expose safe actionable messages and correlation references',async()=>{
+ const reference='11111111-1111-4111-8111-111111111111';
+ const cases=[
+  ['SESSION_EXPIRED','Sign in again.',401],
+  ['ACCOUNT_PROFILE_MISSING','account setup is incomplete',409],
+  ['ACCOUNT_ENTITLEMENTS_UNAVAILABLE','membership details',503],
+  ['ACCOUNT_ROLE_UNAVAILABLE','permissions',503],
+ ];
+ for(const [code,phrase,status] of cases){
+  await assert.rejects(
+   requestNativeAccount('https://sandbox.example','fixture-token',undefined,async()=>Response.json({code,reference},{status})),
+   error=>error instanceof NativeAccountEndpointError && error.code===code && error.reference===reference && error.message.includes(phrase)
+  );
+ }
+});
+test('unknown server errors use a safe fallback and never display raw payload details',async()=>{
+ await assert.rejects(
+  requestNativeAccount('https://sandbox.example','fixture-token',undefined,async()=>Response.json({code:'DB_PASSWORD=secret',reference:'not-a-reference',detail:'private'}, {status:503})),
+  error=>error instanceof NativeAccountEndpointError && !error.message.includes('secret') && !error.message.includes('private')
+ );
+});
 test('invalid API origin never receives a session token',async()=>{
  let calls=0;const fetcher=async()=>{calls++;return Response.json(input);};
  for(const origin of ['http://sandbox.example','https://user:pass@sandbox.example','https://sandbox.example/path','https://sandbox.example?x=1'])await assert.rejects(requestNativeAccount(origin,'fixture-token',undefined,fetcher));
  await assert.rejects(requestNativeAccount('https://sandbox.example','',undefined,fetcher));assert.equal(calls,0);
 });
-
 test('bootstrap rejects redirected responses, mismatched URL, malformed tokens and cancelled reads',async()=>{
  const origin='https://sandbox.example';
  for(const [url,redirected] of [['https://elsewhere.example/api/mobile/bootstrap',false],[origin+'/api/mobile/bootstrap',true]]){
@@ -35,8 +55,6 @@ test('bootstrap rejects redirected responses, mismatched URL, malformed tokens a
  const controller=new AbortController();
  await assert.rejects(requestNativeAccount(origin,'fixture-token',controller.signal,async()=>{controller.abort();return Response.json(input);}),/could not be verified/);
 });
-
-
 test("account bootstrap settles if fetch or JSON ignores abort", {timeout: 2000}, async () => {
  for (const stage of ["fetch", "json"]) {
   const ctrl = new AbortController();
