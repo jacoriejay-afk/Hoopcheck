@@ -141,6 +141,7 @@ test('in-flight bootstrap rejects if the active Supabase user changes before com
  const controller=new AbortController();
  await assert.rejects(loadNativeAccountForSession(owner,controller.signal,
   async()=>({data:{session:++reads===1?initial:activeSession},error:null}),
+  async()=>({data:{session:initial},error:null}),
   async()=>{activeSession={access_token:'other-user-token',user:{id:other}};return parseNativeAccount(input);}
  ),/Account session changed/);
  assert.equal(reads,2);
