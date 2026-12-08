@@ -45,3 +45,17 @@ test("release readiness stays closed while native Market transport is disabled",
   assert.match(release,/PLAYER_MARKET_NAVIGATION_ACCEPTED:boolean\s*=\s*false/);
   assert.match(transport,/MARKET_CLIENT_ACCEPTED:boolean\s*=\s*false/);
 });
+
+test("web and native Market screens and directory links all honor the shared release gate",async()=>{
+  const {readFile}=await import("node:fs/promises");
+  const surfaces=[
+    ["../app/player-market/page.tsx",/if\s*\(!PLAYER_MARKET_NAVIGATION_ACCEPTED\)/],
+    ["../apps/mobile/app/player-market.tsx",/if\s*\(!PLAYER_MARKET_NAVIGATION_ACCEPTED\)/],
+    ["../app/players/page.tsx",/PLAYER_MARKET_NAVIGATION_ACCEPTED\s*&&\s*<Link/],
+    ["../apps/mobile/app/players.tsx",/PLAYER_MARKET_NAVIGATION_ACCEPTED\s*&&/],
+  ];
+  for(const [path,gate] of surfaces){
+    const source=await readFile(new URL(path,import.meta.url),"utf8");
+    assert.match(source,gate,`${path} must respect the shared Market release gate`);
+  }
+});
