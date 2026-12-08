@@ -32,6 +32,7 @@ test('native account fetch uses authenticated no-store request and fails closed'
 test('known bootstrap failures expose safe actionable messages and correlation references',async()=>{
  const reference='11111111-1111-4111-8111-111111111111';
  const cases=[
+  ['AUTH_INVALID','Please sign in again.',401],
   ['SESSION_EXPIRED','Sign in again.',401],
   ['ACCOUNT_PROFILE_MISSING','account setup is incomplete',409],
   ['ACCOUNT_ENTITLEMENTS_UNAVAILABLE','membership details',503],
@@ -155,4 +156,23 @@ test('in-flight bootstrap rejects a server account response for a different user
   async()=>({data:{session:initial},error:null}),
   async()=>parseNativeAccount({...input,user:{...input.user,id:'22222222-2222-4222-8222-222222222222'}})
  ),/Account session changed/);
+});
+
+test('invalid authentication responses never trigger a refresh retry', async () => {
+ const owner='11111111-1111-4111-8111-111111111111';
+ const session={access_token:'current-token',user:{id:owner}};
+ let refreshes=0, requests=0;
+ await assert.rejects(loadNativeAccountForSession(owner,new AbortController().signal,
+  async()=>({data:{session},error:null}),
+  async()=>{refreshes++;return {data:{session},error:null};},
+  async()=>{requests++;throw new NativeAccountEndpointError('AUTH_INVALID');}
+ ),/could not validate this sign-in session/i);
+ assert.equal(refreshes,0);
+ assert.equal(requests,1);
+});
+test('an unclassified HTTP 401 defaults to invalid authentication, not token expiry', async () => {
+ await assert.rejects(
+  requestNativeAccount('https://sandbox.example','fixture-token',undefined,async()=>new Response('{}',{status:401})),
+  error=>error instanceof NativeAccountEndpointError && error.code==='AUTH_INVALID'
+ );
 });
