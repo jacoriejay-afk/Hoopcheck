@@ -8,6 +8,7 @@ export class NativeAccountEndpointError extends Error {
   constructor(code: string, reference?: string) {
     super(`${({
       AUTH_REQUIRED: "Your sign-in session is missing. Sign in again.",
+      AUTH_INVALID: "HoopCheck could not validate this sign-in session. Please sign in again.",
       SESSION_EXPIRED: "Your sign-in session has expired. Sign in again.",
       ACCOUNT_PROFILE_MISSING: "Your account setup is incomplete. Contact HoopCheck support if this is unexpected.",
       ACCOUNT_PROFILE_UNAVAILABLE: "HoopCheck could not load your profile. Try again shortly.",
@@ -116,7 +117,7 @@ export async function requestNativeAccount(origin: string, token: string, signal
   if (!response.ok) {
     let payload: Record<string, unknown> = {};
     try { payload = await response.json() as Record<string, unknown>; } catch { /* Keep the generic safe fallback. */ }
-    const code = typeof payload.code === "string" ? payload.code : response.status === 401 ? "SESSION_EXPIRED" : "ACCOUNT_SERVICE_UNAVAILABLE";
+    const code = typeof payload.code === "string" ? payload.code : response.status === 401 ? "AUTH_INVALID" : "ACCOUNT_SERVICE_UNAVAILABLE";
     const reference = typeof payload.reference === "string" && /^[0-9a-f-]{36}$/i.test(payload.reference) ? payload.reference : undefined;
     throw new NativeAccountEndpointError(code, reference);
   }
