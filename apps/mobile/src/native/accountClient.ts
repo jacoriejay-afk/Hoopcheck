@@ -49,7 +49,7 @@ export function parseNativeAccount(input: unknown): NativeAccount {
 }
 export async function requestNativeAccount(origin: string, token: string, signal?: AbortSignal, request: typeof fetch = fetch) {
   const url = new URL(origin);
-  if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash || url.pathname !== "/" || !token || token.length > 8192 || /\\s/.test(token)) throw new Error("Invalid account request");
+  if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash || url.pathname !== "/" || !token || token.length > 8192 || /\s/.test(token)) throw new Error("Invalid account request");
   url.pathname = "/api/mobile/bootstrap";
   const load = () => request(url.toString(), { headers: { Authorization: `Bearer ${token}` }, cache: "no-store", redirect: "error", signal });
   const response = signal ? await awaitAbortable(load, signal, "Account response could not be verified") : await load();
