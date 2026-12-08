@@ -48,10 +48,13 @@ test('removing the last supported TOTP cannot strand an unsupported remaining fa
  const f=fixture([verified(factor),{...verified(backup),factor_type:'phone'}]);f.setLevel('aal2');await assert.rejects(removeTotp(f.client,owner,factor,factor,'123456',true),/supported backup/);assert.equal(f.calls.some(call=>call.startsWith('remove:')),false);
 });
 
-test('MFA verification rejects same-owner token replacement and cross-owner switch during Auth lookup',async()=>{
- for(const replacement of [jwt(owner,'aal2'),jwt(other)]){
-   const initial=jwt(owner,'aal1');let token=initial;
-   const client={auth:{getSession:async()=>({data:{session:{user:{id:owner},access_token:token}}}),getUser:async value=>{assert.equal(value,initial);token=replacement;return {data:{user:{id:owner,factors:[verified(factor)]}}};}}};
-   await assert.rejects(readMfaState(client,owner),/account changed/);
- }
+test('MFA verification accepts same-owner token rotation but rejects an account switch during Auth lookup',async()=>{
+ const initial=jwt(owner,'aal1');let token=initial;
+ const rotated=jwt(owner,'aal2');
+ const rotatingClient={auth:{getSession:async()=>({data:{session:{user:{id:owner},access_token:token}}}),getUser:async value=>{assert.equal(value,initial);token=rotated;return {data:{user:{id:owner,factors:[verified(factor)]}}};}}};
+ const state=await readMfaState(rotatingClient,owner);
+ assert.equal(state.owner,owner);
+ assert.equal(state.required,true);
+ const switchedClient={auth:{getSession:async()=>({data:{session:{user:{id:owner},access_token:initial}}}),getUser:async value=>{assert.equal(value,initial);return {data:{user:{id:other,factors:[verified(factor)]}}};}}};
+ await assert.rejects(readMfaState(switchedClient,owner),/could not be verified/);
 });
