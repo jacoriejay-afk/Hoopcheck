@@ -37,7 +37,9 @@ export async function readMfaState(client: MfaClient, owner: string): Promise<Mf
   const verified = await boundedRead(() => client.auth.getUser(token));
   if (verified.error || verified.data.user?.id !== owner) throw new Error("Your session could not be verified. Sign in again.");
   const current = await boundedRead(() => client.auth.getSession());
-  if (current.error || current.data.session?.user.id !== owner || current.data.session?.access_token !== token) throw new Error("Your account changed. Sign in again.");
+  // A normal refresh may replace the JWT while the same owner remains signed in.
+  // Keep the owner fence; do not treat token rotation as an account switch.
+  if (current.error || current.data.session?.user.id !== owner || !current.data.session?.access_token) throw new Error("Your account changed. Sign in again.");
   return assuranceForVerifiedUser(token, verified.data.user);
 }
 function ownedMfa<K extends keyof MfaActions>(client: MfaClient, owner: string, name: K, args: MfaActions[K]["args"]): Promise<MfaActions[K]["response"]> {
@@ -97,7 +99,9 @@ export async function revokeOtherSessions(client: MfaClient, owner: string, proj
   const assurance = assuranceForVerifiedUser(token, verified.data.user);
   if (assurance.required) throw new Error("Verify your authenticator before signing out other sessions.");
   const current = await boundedRead(() => client.auth.getSession());
-  if (current.error || current.data.session?.user.id !== owner || current.data.session.access_token !== token) throw new Error("Your account changed. Refresh security settings.");
+  // Confirm the owner is still signed in, while allowing Supabase to rotate
+  // the access token during the security check.
+  if (current.error || current.data.session?.user.id !== owner || !current.data.session?.access_token) throw new Error("Your account changed. Refresh security settings.");
   url.pathname = "/auth/v1/logout";
   url.searchParams.set("scope", "others");
   const controller = new AbortController();
