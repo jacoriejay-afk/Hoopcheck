@@ -76,6 +76,7 @@ function useAccountRequest() {
           owner,
           controller.signal,
           () => readAccount(() => supabase.auth.getSession()),
+          () => readAccount(() => supabase.auth.refreshSession()),
           token => readAccount(() => requestNativeAccount(origin, token, controller.signal), 15000),
         );
         if (active && current === generation.current) setAccount(result);
