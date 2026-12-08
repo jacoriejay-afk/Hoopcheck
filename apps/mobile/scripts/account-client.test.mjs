@@ -61,7 +61,7 @@ test('bootstrap rejects redirected responses, mismatched URL, malformed tokens a
    const response=Response.json(input);Object.defineProperties(response,{url:{value:url},redirected:{value:redirected}});
    await assert.rejects(requestNativeAccount(origin,'fixture-token',undefined,async()=>response),/could not be verified/);
  }
- for(const token of ['x'.repeat(8193),'bad token','bad\\nheader']) await assert.rejects(requestNativeAccount(origin,token,undefined,async()=>{assert.fail('Invalid token must not be transmitted');}));
+ for(const token of ['x'.repeat(8193),'bad token','bad\nheader']) await assert.rejects(requestNativeAccount(origin,token,undefined,async()=>{assert.fail('Invalid token must not be transmitted');}));
  const controller=new AbortController();
  await assert.rejects(requestNativeAccount(origin,'fixture-token',controller.signal,async()=>{controller.abort();return Response.json(input);}),/could not be verified/);
 });
