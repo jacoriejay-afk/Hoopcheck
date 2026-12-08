@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { mobileWorkspaceAccess } from "../../../../lib/ambassador/mobile-access";
 import { getHoopCheckEntitlements } from "../../../../lib/membership-tier";
 export const dynamic = "force-dynamic";
-type FailureCode = "AUTH_REQUIRED" | "SESSION_EXPIRED" | "ACCOUNT_PROFILE_MISSING" | "ACCOUNT_PROFILE_UNAVAILABLE" | "ACCOUNT_ENTITLEMENTS_UNAVAILABLE" | "ACCOUNT_ROLE_UNAVAILABLE" | "ACCOUNT_SERVICE_UNAVAILABLE";
+type FailureCode = "AUTH_REQUIRED" | "AUTH_INVALID" | "SESSION_EXPIRED" | "ACCOUNT_PROFILE_MISSING" | "ACCOUNT_PROFILE_UNAVAILABLE" | "ACCOUNT_ENTITLEMENTS_UNAVAILABLE" | "ACCOUNT_ROLE_UNAVAILABLE" | "ACCOUNT_SERVICE_UNAVAILABLE";
 function reply(body: unknown, status = 200) {
   return NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
 }
@@ -72,8 +72,15 @@ export async function GET(request: Request) {
     const scoped = createClient(url, key, { global: { headers: { Authorization: `Bearer ${match[1]}` } }, auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false } });
     const { data: auth, error: authError } = await scoped.auth.getUser(match[1]);
     if (authError || !auth.user) {
-      return failure(reference, "authentication", "SESSION_EXPIRED", 401, authError?.code, {
-        ...safeTokenDiagnostics(match[1], url),
+      const tokenDiagnostics = safeTokenDiagnostics(match[1], url);
+      // Refresh only when the presented JWT's expiry is confirmed. A bad
+      // signature, wrong project issuer/audience, revoked session, or malformed
+      // token is not an expiry and must not be disguised as one.
+      const code: FailureCode = tokenDiagnostics.tokenExpired === true
+        ? "SESSION_EXPIRED"
+        : "AUTH_INVALID";
+      return failure(reference, "authentication", code, 401, authError?.code, {
+        ...tokenDiagnostics,
         ...safeAuthErrorDiagnostics(authError),
       });
     }
