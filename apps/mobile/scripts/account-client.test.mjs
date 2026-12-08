@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { NativeAccountEndpointError, parseNativeAccount, requestNativeAccount } from '../src/native/accountClient.ts';
+import { NativeAccountEndpointError, loadNativeAccountForSession, parseNativeAccount, requestNativeAccount, sessionBelongsToAccount } from '../src/native/accountClient.ts';
 const input = {user:{id:'11111111-1111-4111-8111-111111111111',displayName:'Fixture',accountType:'player',email:'private@example.test'},entitlements:{tier:'pro',hasPaidMembership:true,canReadHoopFeed:true,canWriteHoopFeed:false,canUseLiveGameHub:true,canUseLiveGameChat:true,canSwitchBasketballSide:false,canUseFanGroups:false}};
 test('native account projects only verified contract fields',()=>{
  const account=parseNativeAccount(input);
@@ -10,6 +10,16 @@ test('native account projects only verified contract fields',()=>{
 });
 test('malformed permissions cannot grant native feature access',()=>{
  for(const value of [null,{}, {...input,user:{...input.user,id:'../other'}}, {...input,entitlements:{...input.entitlements,tier:'owner'}}, {...input,entitlements:{...input.entitlements,canReadHoopFeed:'true'}}]) assert.throws(()=>parseNativeAccount(value));
+});
+test('session token rotation for the same user does not invalidate account ownership',()=>{
+ const owner='11111111-1111-4111-8111-111111111111';
+ const beforeRefresh={access_token:'old-access-token',user:{id:owner}};
+ const afterRefresh={access_token:'rotated-access-token',user:{id:owner}};
+ assert.notEqual(beforeRefresh.access_token,afterRefresh.access_token);
+ assert.equal(sessionBelongsToAccount(afterRefresh,owner),true);
+ assert.equal(sessionBelongsToAccount({access_token:'other-token',user:{id:'22222222-2222-4222-8222-222222222222'}},owner),false);
+ assert.equal(sessionBelongsToAccount(null,owner),false);
+ assert.equal(sessionBelongsToAccount(undefined,owner),false);
 });
 test('native account fetch uses authenticated no-store request and fails closed',async()=>{
  let call;
@@ -70,4 +80,41 @@ test("account bootstrap settles if fetch or JSON ignores abort", {timeout: 2000}
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(parsed,stage==="fetch"?0:1);
  }
+});
+
+test('in-flight bootstrap accepts same-user Supabase token rotation end to end', async () => {
+ const owner='11111111-1111-4111-8111-111111111111';
+ const initial={access_token:'old-access-token',user:{id:owner}};
+ const refreshed={access_token:'rotated-access-token',user:{id:owner}};
+ let activeSession=initial, reads=0, sentToken;
+ const controller=new AbortController();
+ const account=await loadNativeAccountForSession(owner,controller.signal,
+  async()=>({data:{session:++reads===1?initial:activeSession},error:null}),
+  async token=>{sentToken=token;activeSession=refreshed;return parseNativeAccount(input);}
+ );
+ assert.equal(sentToken,'old-access-token');
+ assert.equal(reads,2);
+ assert.notEqual(initial.access_token,refreshed.access_token);
+ assert.equal(account.user.id,owner);
+});
+test('in-flight bootstrap rejects if the active Supabase user changes before completion', async () => {
+ const owner='11111111-1111-4111-8111-111111111111';
+ const other='22222222-2222-4222-8222-222222222222';
+ const initial={access_token:'old-access-token',user:{id:owner}};
+ let activeSession=initial, reads=0;
+ const controller=new AbortController();
+ await assert.rejects(loadNativeAccountForSession(owner,controller.signal,
+  async()=>({data:{session:++reads===1?initial:activeSession},error:null}),
+  async()=>{activeSession={access_token:'other-user-token',user:{id:other}};return parseNativeAccount(input);}
+ ),/Account session changed/);
+ assert.equal(reads,2);
+});
+test('in-flight bootstrap rejects a server account response for a different user', async () => {
+ const owner='11111111-1111-4111-8111-111111111111';
+ const initial={access_token:'old-access-token',user:{id:owner}};
+ const controller=new AbortController();
+ await assert.rejects(loadNativeAccountForSession(owner,controller.signal,
+  async()=>({data:{session:initial},error:null}),
+  async()=>parseNativeAccount({...input,user:{...input.user,id:'22222222-2222-4222-8222-222222222222'}})
+ ),/Account session changed/);
 });

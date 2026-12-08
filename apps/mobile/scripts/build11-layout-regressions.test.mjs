@@ -106,7 +106,10 @@ test("Build 11 does not flash Account loading on harmless token refresh",()=>{
   assert.match(provider, /event === "USER_UPDATED"/);
   assert.match(provider, /event === "SIGNED_IN" && nextId !== security\.owner/);
   assert.doesNotMatch(provider, /onAuthStateChange\(retry\)/);
-  assert.match(provider, /result\.user\.id !== data\.session\.user\.id/);
+  assert.match(provider, /loadNativeAccountForSession/);
+  const accountClient=read("../src/native/accountClient.ts");
+  assert.ok(accountClient.includes("result.user.id !== initial.data.session.user.id"));
+  assert.ok(accountClient.includes("sessionBelongsToAccount(latest.data.session, owner)"));
   assert.match(provider, /security\.phase !== "ready"/);
 });
 
