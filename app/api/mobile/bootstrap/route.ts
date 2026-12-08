@@ -38,7 +38,7 @@ function safeTokenDiagnostics(token: string, supabaseUrl: string) {
     return {
       tokenJwtShape: true,
       tokenIssuerMatchesProject: Boolean(issuer && issuer.origin === project.origin
-        && issuer.pathname.replace(/\\/$/, "") === "/auth/v1"),
+        && (issuer.pathname.endsWith("/") ? issuer.pathname.slice(0, -1) : issuer.pathname) === "/auth/v1"),
       tokenExpired: typeof claims.exp === "number" ? claims.exp <= Math.floor(Date.now() / 1000) : null,
       tokenAudience: audiences.includes("authenticated") ? "authenticated"
         : audiences.includes("anon") ? "anon" : "other",
