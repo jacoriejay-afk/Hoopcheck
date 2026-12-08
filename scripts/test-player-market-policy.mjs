@@ -59,3 +59,10 @@ test("web and native Market screens and directory links all honor the shared rel
     assert.match(source,gate,`${path} must respect the shared Market release gate`);
   }
 });
+
+test("backend Player Market API remains hard-held regardless of environment flags",async()=>{
+  const {readFile}=await import("node:fs/promises");
+  const route=await readFile(new URL("../app/api/player-market/route.ts",import.meta.url),"utf8");
+  assert.match(route,/MARKET_DATABASE_ACCEPTED:boolean\\s*=\\s*false/);
+  assert.match(route,/const enabled=MARKET_DATABASE_ACCEPTED&&process\\.env\\.PLAYER_MARKET_ENABLED===\"true\"/);
+});
