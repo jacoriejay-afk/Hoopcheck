@@ -5,7 +5,7 @@ import { useMfaSession } from "./mfa";
 import { useNetwork } from "./network";
 import { readWithDeadline } from "./readDeadline";
 import { awaitAbortable } from "./awaitAbortable";
-import { requestNativeAccount, NativeAccountEndpointUnavailable, NativeAccountEndpointError, sessionBelongsToAccount, type NativeAccount } from "./accountClient";
+import { requestNativeAccount, loadNativeAccountForSession, NativeAccountEndpointUnavailable, NativeAccountEndpointError, type NativeAccount } from "./accountClient";
 const focusFreshnessMs = 15_000;
 const origin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online";
 function useAccountRequest() {
@@ -68,16 +68,14 @@ function useAccountRequest() {
       try {
         if (offline) throw new Error("Offline");
         if (security.phase !== "ready") throw new Error("Finish security verification first");
-        const { data, error: sessionError } = await readAccount(() => supabase.auth.getSession());
-        if (sessionError || !data.session || data.session.user.id !== security.owner) throw new Error("Missing session");
-        const token = data.session.access_token;
-        if (controller.signal.aborted) throw new Error("Account verification timed out");
-        const result = await readAccount(() => requestNativeAccount(origin, token, controller.signal), 15000);
-        const latest = await readAccount(() => supabase.auth.getSession());
-        // Supabase may rotate access_token while the bootstrap request is in
-        // flight. The bearer token used for that request is valid for that
-        // request; verify stable user ownership, not token-string equality.
-        if (controller.signal.aborted || latest.error || !sessionBelongsToAccount(latest.data.session, security.owner) || result.user.id !== data.session.user.id) throw new Error("Account session changed");
+        // Validate the whole initial-session -> bearer request -> refreshed-session
+        // sequence. Supabase may rotate the token while preserving this owner.
+        const result = await loadNativeAccountForSession(
+          security.owner,
+          controller.signal,
+          () => readAccount(() => supabase.auth.getSession()),
+          token => readAccount(() => requestNativeAccount(origin, token, controller.signal), 15000),
+        );
         if (active && current === generation.current) setAccount(result);
       } catch (failure) {
         if (active && current === generation.current) {
