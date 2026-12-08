@@ -77,6 +77,9 @@ export async function GET(request: Request) {
       // signature, wrong project issuer/audience, revoked session, or malformed
       // token is not an expiry and must not be disguised as one.
       const code: FailureCode = tokenDiagnostics.tokenExpired === true
+        && tokenDiagnostics.tokenIssuerMatchesProject === true
+        && tokenDiagnostics.tokenAudience === "authenticated"
+        && tokenDiagnostics.tokenRole === "authenticated"
         ? "SESSION_EXPIRED"
         : "AUTH_INVALID";
       return failure(reference, "authentication", code, 401, authError?.code, {
