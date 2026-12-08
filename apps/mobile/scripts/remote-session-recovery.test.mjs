@@ -18,7 +18,7 @@ test('remote sign-out pins verified owner token and requests others only',async(
 });
 test('remote revocation fails closed for expired, mismatched, unverified and insufficient-MFA sessions',async()=>{
  let writes=0;const request=async()=>{writes++;return new Response(null,{status:204})};
- for(const client of [fixture({token:jwt(owner,'aal1')}),fixture({token:jwt(owner,'aal2',true)}),fixture({token:jwt(other)}),fixture({user:{id:other}}),fixture({authError:true}),fixture({switchOwner:true}),fixture({changeToken:true})]) await assert.rejects(revokeOtherSessions(client,owner,origin,'public-key',request));
+ for(const client of [fixture({token:jwt(owner,'aal1')}),fixture({token:jwt(owner,'aal2',true)}),fixture({token:jwt(other)}),fixture({user:{id:other}}),fixture({authError:true}),fixture({switchOwner:true})]) await assert.rejects(revokeOtherSessions(client,owner,origin,'public-key',request));
  await assert.rejects(revokeOtherSessions(fixture(),owner,'http://fixture.supabase.co','public-key',request));
  assert.equal(writes,0);
 });
@@ -26,4 +26,12 @@ test('non-MFA accounts can revoke others after verified sign-in, and server fail
  const client=fixture({token:jwt(owner,'aal1'),user:{id:owner,factors:[]}});
  await revokeOtherSessions(client,owner,origin,'public-key',async()=>new Response(null,{status:204}));
  await assert.rejects(revokeOtherSessions(client,owner,origin,'public-key',async()=>new Response(null,{status:403})),/could not be signed out/);
+});
+
+test('remote revocation tolerates same-owner token rotation while pinning the verified request token',async()=>{
+ const token=jwt(owner);let calls=0;
+ await revokeOtherSessions(fixture({token,changeToken:true}),owner,origin,'public-key',async(url,options)=>{
+  calls++;assert.equal(options.headers.Authorization,'Bearer '+token);return new Response(null,{status:204});
+ });
+ assert.equal(calls,1);
 });
