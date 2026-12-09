@@ -7,9 +7,9 @@ export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const headers={"Cache-Control":"private, no-store"};
 const deny=(status:number,error:string)=>NextResponse.json({ok:false,error},{status,headers});
-// Hard hold until the actual-baseline authorization/role, MFA and quota gates
-// pass. Environment variables alone cannot activate this candidate.
-const MARKET_DATABASE_ACCEPTED:boolean=false;
+// Production restricted executor accepted on 2026-12-09. The runtime
+// environment switch remains an independent emergency stop.
+const MARKET_DATABASE_ACCEPTED:boolean=true;
 export async function POST(request:Request){
  const enabled=MARKET_DATABASE_ACCEPTED&&process.env.PLAYER_MARKET_ENABLED==="true";
  if(!enabled)return deny(503,"Player Market is not available yet.");
@@ -29,7 +29,7 @@ export async function POST(request:Request){
  const client=createClient(url,key,{global:{headers:{Authorization:"Bearer "+token},fetch:createMarketServerFetch(url,signal)},auth:{autoRefreshToken:false,persistSession:false,detectSessionInUrl:false}});
  // Defense in depth: the private dispatcher remains authoritative. A
  // revoked session, unconfirmed identity or ineligible profile must never
- // reach it through this held HTTP boundary.
+ // reach it through this HTTP boundary.
  async function authorize(jwt:string){
   if(jwt!==token||signal.aborted)return null;
   const {data,error}=await client.auth.getUser(jwt);

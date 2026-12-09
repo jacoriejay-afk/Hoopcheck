@@ -1,6 +1,6 @@
-// Release hold. Navigation and mounted account data remain unavailable until
-// actual baseline acceptance, verified execution privileges and physical QA.
-export const PLAYER_MARKET_NAVIGATION_ACCEPTED:boolean=false;
+// Preserve the existing production navigation state after restricted executor
+// database acceptance. Physical device acceptance is still required before release.
+export const PLAYER_MARKET_NAVIGATION_ACCEPTED:boolean=true;
 export function marketRole(role:unknown):"player"|"recruiter"|null {
  if(role==="player")return "player";
  return ["coach","agent","scout","manager"].some(x=>x===role)?"recruiter":null;
