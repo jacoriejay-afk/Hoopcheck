@@ -3,9 +3,10 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useNativeAccount } from "../src/native/useNativeAccount";
 import { useEntryTheme } from "../src/theme";
+import {nativeArenaSelfEnabled} from "../src/native/arenaSelfCheckIn";
 
 type Destination = "/account" | "/teams" | "/players" | "/fan-live" | "/messages" |
-  "/feed" | "/leagues" | "/team-hub/groups" | "/hoopgroups" | "/account/verification" | "/pre-sign";
+  "/feed" | "/leagues" | "/team-hub/groups" | "/hoopgroups" | "/account/verification" | "/pre-sign" | "/account/attendance";
 type Shortcut = { label: string; href: Destination; icon: "person-outline" | "basketball-outline" |
   "chatbubble-ellipses-outline" | "people-outline" | "flash-outline" | "search-outline" | "shield-checkmark-outline" };
 const map: Record<string, { heading: string; links: Shortcut[] }> = {
@@ -49,6 +50,7 @@ export function RoleHub() {
   const links: Shortcut[] = [...workspace.links];
   if (account.features.canReadHoopFeed && !links.some(link=>link.href==="/feed")) links.push({label:"HoopFeed",href:"/feed",icon:"chatbubble-ellipses-outline"});
   if (account.features.canUseLiveGameHub && !links.some(link=>link.href==="/fan-live")) links.push({label:"Live games",href:"/fan-live",icon:"flash-outline"});
+  if (nativeArenaSelfEnabled && account.features.canUseLiveGameHub && ["player","fan"].includes(account.user.accountType)) links.push({label:"My attendance",href:"/account/attendance",icon:"basketball-outline"});
   if (process.env.EXPO_PUBLIC_HOOPGROUPS_CHANNELS_ENABLED === "true") links.push({label:"HoopGroups",href:"/hoopgroups",icon:"people-outline"});
   return <View style={{gap:10,marginVertical:10,borderTopWidth:1,borderColor:theme.border,paddingTop:12}}>
     <View style={{flexDirection:"row",alignItems:"center",gap:7}}>
