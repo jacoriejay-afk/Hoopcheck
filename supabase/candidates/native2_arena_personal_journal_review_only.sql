@@ -40,7 +40,7 @@ BEGIN
  OR auth.jwt()->>'role' IS DISTINCT FROM 'authenticated' OR NEW.consent IS DISTINCT FROM true
  THEN RAISE EXCEPTION 'Personal check-in unavailable' USING ERRCODE='42501'; END IF;
  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(NEW.owner_id::text,17001));
- IF NOT hoopcheck_deletion_private.active_caller_session() OR NOT hoopcheck_security.mfa_satisfied()
+ IF hoopcheck_deletion_private.active_caller_session() IS DISTINCT FROM true OR hoopcheck_security.mfa_satisfied() IS DISTINCT FROM true
  OR NOT EXISTS(SELECT 1 FROM public.profiles p WHERE p.id=NEW.owner_id AND p.moderation_status='normal' AND p.account_type IN ('player','fan'))
  OR NOT EXISTS(SELECT 1 FROM public.membership_entitlements m WHERE m.user_id=NEW.owner_id AND m.plan IN ('pro','premium') AND m.status IN ('active','trialing') AND (m.current_period_end IS NULL OR m.current_period_end>pg_catalog.clock_timestamp()))
  THEN RAISE EXCEPTION 'Personal check-in unavailable' USING ERRCODE='42501'; END IF;
