@@ -33,7 +33,8 @@ export async function POST(request:Request){
    scoped.from("membership_entitlements").select("plan,status,access_status,current_period_end").eq("user_id",user.id).maybeSingle()
   ]);
   if(profile.error||subscription.error)return fail(503);
-  if(!["player","fan"].includes(profile.data?.account_type??"")||!getHoopCheckEntitlements({accountType:profile.data?.account_type,subscription:subscription.data}).canUseLiveGameHub)return fail(403);
+  const entitlements=getHoopCheckEntitlements({accountType:profile.data?.account_type,subscription:subscription.data});
+  if(!["player","fan"].includes(profile.data?.account_type??"")||!entitlements.canUseLiveGameHub)return fail(403);
   if(submit){
    const game=await scoped.from("fan_live_games").select("id").eq("id",gameId!).maybeSingle();
    if(game.error)return fail(503);
@@ -79,7 +80,7 @@ export async function POST(request:Request){
    const games=fixtures&&!fixtures.error&&Array.isArray(fixtures.data)?await summaries(fixtures.data):[];
    const metadata=new Map(games.map(g=>[g.gameId,g]));
    if(!await native2MediaSessionAllowed(scoped,token,user))return fail(403);
-   return NextResponse.json({mode:"self_reported",attendance:result.data.map(r=>({gameId:r.game_id,recordedAt:r.recorded_at,status:"self_reported",game:metadata.get(r.game_id)??null}))},{headers});
+   return NextResponse.json({mode:"self_reported",canShareToHoopFeed:entitlements.canWriteHoopFeed===true,attendance:result.data.map(r=>({gameId:r.game_id,recordedAt:r.recorded_at,status:"self_reported",game:metadata.get(r.game_id)??null}))},{headers});
   }
   const result=await admin.rpc("request_native2_arena_self_checkin",{p_owner:user.id,p_game:gameId});
   if(result.error)return fail(503);
