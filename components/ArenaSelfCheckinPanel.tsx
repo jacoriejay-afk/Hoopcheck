@@ -2,7 +2,7 @@
 import {useEffect,useRef,useState} from "react";
 import {verified,assertCurrentScope} from "../lib/verified-scope";
 import {isUuid} from "../lib/arena-checkin";
-type Attendance={gameId:string;recordedAt:string;status:"self_reported"};
+type Attendance={gameId:string;recordedAt:string;status:"self_reported";gameLabel?:string};
 const enabled=process.env.NEXT_PUBLIC_HOOPCHECK_ARENA_SELF_CHECKIN_ENABLED==="true";
 function parseHistory(value:unknown):Attendance[]{
  if(!value||typeof value!=="object"||Array.isArray(value))throw Error("History unavailable");
@@ -11,7 +11,10 @@ function parseHistory(value:unknown):Attendance[]{
  const seen=new Set<string>();
  return row.attendance.map(item=>{
   if(!item||typeof item!=="object"||Array.isArray(item)||typeof item.gameId!=="string"||!isUuid(item.gameId)||typeof item.recordedAt!=="string"||!Number.isFinite(Date.parse(item.recordedAt))||item.status!=="self_reported"||seen.has(item.gameId.toLowerCase()))throw Error("History unavailable");
-  seen.add(item.gameId.toLowerCase());return {gameId:item.gameId.toLowerCase(),recordedAt:item.recordedAt,status:"self_reported"};
+  seen.add(item.gameId.toLowerCase());
+  const g=item.game;
+  const label=g&&typeof g==="object"&&g.gameId===item.gameId&&typeof g.homeName==="string"&&g.homeName.length<=200&&typeof g.awayName==="string"&&g.awayName.length<=200?g.homeName+" vs "+g.awayName:undefined;
+  return {gameId:item.gameId.toLowerCase(),recordedAt:item.recordedAt,status:"self_reported",...(label?{gameLabel:label}:{})};
  });
 }
 function bounded<T>(task:()=>PromiseLike<T>,signal:AbortSignal):Promise<T>{
@@ -75,6 +78,6 @@ function SelfPanel({gameId}:{gameId:string}){
   </div>:null}
   <button className="rounded-xl border border-current px-4 py-2 disabled:opacity-50" type="button" disabled={busy} onClick={()=>void run("history")}>View latest attendance history</button>
   {message&&<p role="status">{message}</p>}
-  {history!==null&&<div><h3 className="font-semibold">Latest 50 self-reported games</h3>{history.length===0?<p>No recorded attendance.</p>:<ul>{history.map(item=><li key={item.gameId}>{item.gameId===gameId?"This game":item.gameId} · {new Date(item.recordedAt).toLocaleDateString()} · Unverified</li>)}</ul>}</div>}
+  {history!==null&&<div><h3 className="font-semibold">Latest 50 self-reported games</h3>{history.length===0?<p>No recorded attendance.</p>:<ul>{history.map(item=><li key={item.gameId}>{item.gameLabel??(item.gameId===gameId?"This game":"Game details unavailable")} · {new Date(item.recordedAt).toLocaleDateString()} · Unverified</li>)}</ul>}</div>}
  </section>;
 }
