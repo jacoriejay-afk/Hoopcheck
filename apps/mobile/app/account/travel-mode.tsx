@@ -12,7 +12,7 @@ import {TravelDiscovery} from "../../components/TravelDiscovery";
 
 export default function TravelModeScreen(){
  const t=useEntryTheme(),router=useRouter(),{account,loading,retry}=useNativeAccount();
- if(!NATIVE2_ENABLED.travelMode)return <View style={{flex:1,padding:t.spacing.lg,gap:t.spacing.md,backgroundColor:t.background}}><Text style={{...t.type.ui,...t.type.body,color:t.foreground}}>Travel Mode is not available yet.</Text><Button secondary onPress={()=>router.replace("/settings")}>Back to settings</Button></View>;
+ if(!NATIVE2_ENABLED.travelMode)return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:t.spacing.lg}}><GlassCard style={{gap:t.spacing.md}}><Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Travel Mode is not available yet.</Text><Text style={{...t.type.body,color:t.muted}}>Manual country preferences will appear here when this feature is available.</Text><Button secondary onPress={()=>router.replace("/settings")}>Back to settings</Button></GlassCard></ScrollView>;
  if(!account)return <View style={{flex:1,padding:t.spacing.lg,gap:t.spacing.md,backgroundColor:t.background}}><Text style={{...t.type.ui,...t.type.body,color:t.foreground}}>{loading?"Checking your account…":"Verify access first."}</Text><Button secondary onPress={retry}>Retry account access</Button></View>;
  return <TravelContent key={account.user.id} owner={account.user.id}/>;
 }
