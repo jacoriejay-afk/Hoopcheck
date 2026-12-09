@@ -10,3 +10,7 @@ Explicit outstanding work: PR #1319 overlaps Verification Center. The previously
 ## Session integration follow-up
 
 Reconciled Verification Center presentation with a stricter session-continuity correction. Verified same-session JWT rotation is accepted, replacement sessions and missing-ID rotation are rejected, and fresh assurance is required before and after the status call. Unchanged verified legacy tokens retain existing exact-token behavior; remote session revocation remains exact-token fenced. Added six behavioral tests and updated obsolete group-read and verification source assertions. No account reset, sign-out, production change or PR #1319 modification. New integrated CI and physical-device acceptance remain required.
+
+## Search and Trust Score follow-up
+
+Integrated ordinary public-player search RPC parity, exact handle handling, six-group lookahead paging, role-safe cache keys and abort-aware search. Updated SDK/browser fixtures. Both trust snapshot writers validate target UUID, canonical calendar day and insert receipt; historical score models and alert threshold unchanged. These are candidate corrections, not production/schema/provider acceptance. Remaining: full filter and role parity, media cancellation, Team HQ scope, held market authorization, actual provider/database and device acceptance. No feature flags changed.

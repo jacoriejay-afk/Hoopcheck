@@ -211,3 +211,14 @@ test("trust recipient reads fail closed on invalid, duplicate, or unavailable ro
   await assert.rejects(readTrustAlertRecipients(db,"team",target));
  }
 });
+
+test("both snapshot models reject noncanonical calendar receipts and invalid target IDs before writes",async()=>{
+ for(const writer of [recordLegacyTrustScoreSnapshot,recordMonthlyTrustScoreSnapshot]){
+  await assert.rejects(writer({from(){throw Error("unexpected database access");}},"team","not-a-uuid",72,now),/Invalid/);
+  for(const snapshot_day of ["2026-10-15junk","2026-10-1","2026-10-00"]){
+   const {db,calls}=fixture({baseline:{...prior,snapshot_day}});
+   await assert.rejects(writer(db,"team",target,72,now));
+   assert.equal(calls.some(c=>c[0]==="write"),false);
+  }
+ }
+});
