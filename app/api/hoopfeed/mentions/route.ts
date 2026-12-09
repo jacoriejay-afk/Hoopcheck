@@ -43,8 +43,8 @@ export async function GET(request:Request) {
   if(result.error||!Array.isArray(result.data)||result.data.length>20)return unavailable();
   const candidates=visibleMentionCandidates(result.data,prefix,uid,[],[],null);
   const ids=candidates.map(row=>row.id);
-  const deletion=await db.from("account_deletion_requests").select("user_id").in("user_id",[uid,...ids]).in("status",["pending","processing","failed","completed"]);
-  if(deletion.error||!Array.isArray(deletion.data))return unavailable();
+  const deletion=await db.from("account_deletion_requests").select("user_id").in("user_id",[uid,...ids]).in("status",["pending","processing","failed","completed"]).limit(101);
+  if(deletion.error||!Array.isArray(deletion.data)||deletion.data.length>100||deletion.data.some(row=>![uid,...ids].includes(row.user_id)))return unavailable();
   const deleting=deletion.data.map(row=>row.user_id);
   if(deleting.includes(uid))return reply({ok:false,message:"HoopFeed posting access required."},403);
   if(!ids.length)return reply({ok:true,suggestions:[]});
@@ -53,6 +53,7 @@ export async function GET(request:Request) {
    db.from("user_blocks").select("blocker_id,blocked_id").or(`and(blocker_id.eq.${uid},blocked_id.in.(${ids.join(",")})),and(blocked_id.eq.${uid},blocker_id.in.(${ids.join(",")}))`).limit(41)
   ]);
   if(follow.error||blocks.error||!Array.isArray(follow.data)||!Array.isArray(blocks.data)||follow.data.length>20||blocks.data.length>40)return unavailable();
+  if(follow.data.some(row=>!ids.includes(row.target_id))||blocks.data.some(row=>!((row.blocker_id===uid&&ids.includes(row.blocked_id))||(row.blocked_id===uid&&ids.includes(row.blocker_id)))))return unavailable();
   const allowed=follow.data.map(row=>row.target_id);
   const excluded=blocks.data.map(row=>row.blocker_id===uid?row.blocked_id:row.blocker_id);
   // Only followed public players, no self, no bilateral blocks or pending deletion.
