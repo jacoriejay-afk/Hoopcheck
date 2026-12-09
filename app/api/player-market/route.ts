@@ -9,7 +9,7 @@ const headers={"Cache-Control":"private, no-store"};
 const deny=(status:number,error:string)=>NextResponse.json({ok:false,error},{status,headers});
 // Hard hold until the actual-baseline authorization/role, MFA and quota gates
 // pass. Environment variables alone cannot activate this candidate.
-const MARKET_DATABASE_ACCEPTED:boolean=true;
+const MARKET_DATABASE_ACCEPTED:boolean=false;
 export async function POST(request:Request){
  const enabled=MARKET_DATABASE_ACCEPTED&&process.env.PLAYER_MARKET_ENABLED==="true";
  if(!enabled)return deny(503,"Player Market is not available yet.");
