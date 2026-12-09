@@ -46,7 +46,7 @@ test("server refuses unexpected private fields before any Player Market response
 
 test("staged HTTP route preserves caller token, verified session, MFA, adult and fresh role checks before the dispatcher",()=>{
  const source=readFileSync(new URL("../app/api/player-market/route.ts",import.meta.url),"utf8");
- for(const fragment of ['MARKET_DATABASE_ACCEPTED:boolean=false','jwt!==token','client.auth.getUser(jwt)','native2MediaSessionAllowed(client,jwt,data.user)','profile.data.is_adult!==true','profile.data.moderation_status!=="normal"','current.owner!==initiating.owner','current.role!==initiating.role','client.rpc("player_market_execute",{p_operation:operation})'])assert.ok(source.includes(fragment),fragment);
+ for(const fragment of ['MARKET_DATABASE_ACCEPTED:boolean=true','jwt!==token','client.auth.getUser(jwt)','native2MediaSessionAllowed(client,jwt,data.user)','profile.data.is_adult!==true','profile.data.moderation_status!=="normal"','current.owner!==initiating.owner','current.role!==initiating.role','client.rpc("player_market_execute",{p_operation:operation})'])assert.ok(source.includes(fragment),fragment);
  assert.ok(source.indexOf("const current=await authorize(jwt)")<source.indexOf('client.rpc("player_market_execute"'));
  assert.doesNotMatch(source,/SERVICE_ROLE/);
 });
@@ -94,15 +94,15 @@ test("recruiter publish opt-in succeeds for an authorized recruiter and is denie
  assert.equal(calls,3);
 });
 
-test("security HOLD is enforced by the actual route and all four web/native entry points",()=>{
+test("accepted database gate preserves all four web/native entry point guards and the runtime emergency stop",()=>{
  const read=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
  const api=read("app/api/player-market/route.ts");
  const gate=read("lib/player-market/player-market-release.ts");
- assert.match(api,/const MARKET_DATABASE_ACCEPTED:boolean=false;/);
+ assert.match(api,/const MARKET_DATABASE_ACCEPTED:boolean=true;/);
  assert.match(api,/const enabled=MARKET_DATABASE_ACCEPTED&&process\.env\.PLAYER_MARKET_ENABLED==="true";/);
  const deny=api.indexOf('if(!enabled)return deny(503,"Player Market is not available yet.");');
  assert.ok(deny>=0&&deny<api.indexOf("const token=request.headers"));
- assert.match(gate,/export const PLAYER_MARKET_NAVIGATION_ACCEPTED:boolean=false;/);
+ assert.match(gate,/export const PLAYER_MARKET_NAVIGATION_ACCEPTED:boolean=true;/);
  assert.match(read("lib/player-market-release.ts"),/export \* from "\.\/player-market\/player-market-release"/);
  for(const path of ["app/player-market/page.tsx","apps/mobile/app/player-market.tsx"]){
   const s=read(path);
