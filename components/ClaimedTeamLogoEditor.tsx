@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
 
+const SCOPED=process.env.NEXT_PUBLIC_TEAM_HQ_DIRECTORY_ACCEPTED==="true";
 type Props = { teamId: string; teamName: string; teamTable?: "teams" | "womens_teams"; onSaved?: (logoUrl: string, logoBg: "transparent" | "light" | "dark") => void };
 
 export default function ClaimedTeamLogoEditor({ teamId, teamName, teamTable = "teams", onSaved }: Props) {
@@ -26,16 +27,17 @@ export default function ClaimedTeamLogoEditor({ teamId, teamName, teamTable = "t
         setClaimChecked(true);
       }
       if (!session?.user) { if (active) setAllowed(false); return; }
-      const { data, error } = await supabase.from("profile_claim_requests").select("id")
-        .eq("requester_id", session.user.id).eq("entity_type", "team").eq("entity_id", teamId)
-        .eq("status", "approved").limit(1);
+      if(teamTable==="womens_teams"&&!SCOPED){if(active){setAllowed(false);setClaimed(false);}return;}
+      let query=supabase.from("profile_claim_requests").select("id").eq("requester_id",session.user.id).eq("entity_type","team").eq("entity_id",teamId).eq("status","approved").setHeader("Authorization","Bearer "+session.access_token);
+      if(SCOPED)query=query.eq("team_directory",teamTable==="teams"?"men":"women");
+      const {data,error}=await query.limit(1);
       if (active) setAllowed(!error && Boolean(data?.length));
     })();
     return () => { active = false; };
   }, [teamId, teamTable]);
 
   async function save() {
-    if (!file || busy) return;
+    if (!file || busy || !allowed || (teamTable==="womens_teams"&&!SCOPED)) return;
     if (![ "image/png", "image/jpeg", "image/webp", "image/svg+xml" ].includes(file.type)) { setMessage("Choose a PNG, SVG, JPG, or WebP image."); return; }
     if (file.size < 1024 || file.size > 5 * 1024 * 1024) { setMessage("Logo must be between 1 KB and 5 MB."); return; }
     setBusy(true); setMessage("");

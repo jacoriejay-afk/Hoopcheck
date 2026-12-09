@@ -8,7 +8,8 @@ import TeamOfficialPrivateImage from "../../components/TeamOfficialPrivateImage"
 import VerifiedClubRoster from "../../components/VerifiedClubRoster";
 
 type Team = { id: string; name: string; country: string | null; city: string | null };
-type Claim = { id: string; entity_id: string; status: "pending" | "approved" | "rejected"; created_at: string };
+const DIRECTORY_ACCEPTED=process.env.NEXT_PUBLIC_TEAM_HQ_DIRECTORY_ACCEPTED==="true";
+type Claim = { team_directory?:"men"|"women"; id: string; entity_id: string; status: "pending" | "approved" | "rejected"; created_at: string };
 type GroupPulse = { memberCount: number | null; pendingRequests: number | null; openReports: number | null; latestPost: string | null };
 type Post = { id: string; team_id: string; author_id: string; body: string; image_url: string | null; created_at: string; status: string };
 
@@ -26,11 +27,11 @@ export default function TeamDashboardPage() {
   const [message, setMessage] = useState("");
 
   const load = useCallback(async (uid: string) => {
-    const { data: claimRows, error } = await supabase.from("profile_claim_requests")
-      .select("id,entity_id,status,created_at").eq("requester_id", uid).eq("entity_type", "team")
-      .order("created_at", { ascending: false }).limit(100);
+    let query=supabase.from("profile_claim_requests").select("id,entity_id,status,created_at"+(DIRECTORY_ACCEPTED?",team_directory":"")).eq("requester_id",uid).eq("entity_type","team");
+    if(DIRECTORY_ACCEPTED)query=query.eq("team_directory","men");
+    const {data:claimRows,error}=await query.order("created_at",{ascending:false}).limit(100);
     if (error) { setMessage("Your team claim status could not be loaded."); return; }
-    const rows = (claimRows || []) as Claim[];
+    const rows = (claimRows || []) as unknown as Claim[];
     setClaims(rows);
     let approvedIds = Array.from(new Set(rows.filter(c => c.status === "approved").map(c => c.entity_id)));
     if(process.env.NEXT_PUBLIC_TEAM_HQ_CAPABILITIES_ACCEPTED==="true"){

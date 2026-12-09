@@ -7,7 +7,10 @@ import EvidenceDownload from "../../../components/EvidenceDownload";
 import HoopLoading from "../../../components/HoopLoading";
 import Logo from "../../../components/Logo";
 
+import {claimKey,claimProfilePath,mayApproveClaim} from "../../../lib/team-hq/claim-directory.mjs";
+const SCOPED=process.env.NEXT_PUBLIC_TEAM_HQ_DIRECTORY_ACCEPTED==="true";
 type Claim = {
+  team_directory?:"men"|"women"|null;
   id:string;entity_type:"team"|"coach";entity_id:string;requester_id:string;organization_email:string|null;
   verification_method:"official_email"|"document";proof_document_path:string|null;status:"pending"|"approved"|"rejected";
   admin_note:string|null;reviewed_by:string|null;reviewed_at:string|null;created_at:string;
@@ -27,20 +30,23 @@ export default function AdminClaimsPage() {
     const {data:role,error:roleError}=await supabase.rpc("is_current_user_admin_or_moderator");
     if(roleError||!role){window.location.href="/dashboard";return;}
     const {data,error}=await supabase.from("profile_claim_requests")
-      .select("id,entity_type,entity_id,requester_id,organization_email,verification_method,proof_document_path,status,admin_note,reviewed_by,reviewed_at,created_at")
+      .select("id,entity_type,entity_id,requester_id,organization_email,verification_method,proof_document_path,status,admin_note,reviewed_by,reviewed_at,created_at"+(SCOPED?",team_directory":""))
       .order("created_at",{ascending:false}).limit(300);
     if(error){setMessage("Claim queue could not be loaded. Check the database migration and admin permissions.");setLoading(false);return;}
-    const rows=(data||[]) as Claim[];
+    const rows=(data||[]) as unknown as Claim[];
     setClaims(rows);
     setNotes(Object.fromEntries(rows.map(row=>[row.id,row.admin_note||""])));
-    const teamIds=Array.from(new Set(rows.filter(row=>row.entity_type==="team").map(row=>row.entity_id)));
+    const teamIds=Array.from(new Set(rows.filter(row=>claimKey(row.entity_type,row.entity_id,row.team_directory,SCOPED)?.startsWith("men:")).map(row=>row.entity_id)));
+    const womensIds=Array.from(new Set(rows.filter(row=>claimKey(row.entity_type,row.entity_id,row.team_directory,SCOPED)?.startsWith("women:")).map(row=>row.entity_id)));
     const coachIds=Array.from(new Set(rows.filter(row=>row.entity_type==="coach").map(row=>row.entity_id)));
-    const [teamResult,coachResult]=await Promise.all([
+    const [teamResult,womensResult,coachResult]=await Promise.all([
       teamIds.length?supabase.from("teams").select("id,name").in("id",teamIds):Promise.resolve({data:[] as Entity[]}),
+      womensIds.length?supabase.from("womens_teams").select("id,name").in("id",womensIds):Promise.resolve({data:[] as Entity[]}),
       coachIds.length?supabase.from("coaches").select("id,name").in("id",coachIds):Promise.resolve({data:[] as Entity[]}),
     ]);
     const entityNames:Record<string,string>={};
-    for(const row of teamResult.data||[]) entityNames["team:"+row.id]=row.name;
+    for(const row of teamResult.data||[]) entityNames["men:"+row.id]=row.name;
+    for(const row of womensResult.data||[]) entityNames["women:"+row.id]=row.name;
     for(const row of coachResult.data||[]) entityNames["coach:"+row.id]=row.name;
     setNames(entityNames);
     setLoading(false);
@@ -49,13 +55,14 @@ export default function AdminClaimsPage() {
   useEffect(()=>{void load();},[]);
 
   async function decide(claim:Claim,status:"approved"|"rejected") {
-    if(busyId) return;
+    if(busyId||claim.status!=="pending"||!claimKey(claim.entity_type,claim.entity_id,claim.team_directory,SCOPED)) return;
+    if(status==="approved"&&!mayApproveClaim(claim,SCOPED)){setMessage("This directory is not approved for Team HQ activation.");return;}
     if(status==="rejected"&&!notes[claim.id]?.trim()&&!window.confirm("Reject this claim without an admin note?")) return;
     setBusyId(claim.id);setMessage("");
     const {data:{user}}=await supabase.auth.getUser();
     const {error}=await supabase.from("profile_claim_requests").update({
       status,admin_note:notes[claim.id]?.trim()||null,reviewed_by:user?.id||null,reviewed_at:new Date().toISOString()
-    }).eq("id",claim.id);
+    }).eq("id",claim.id).eq("status","pending").select("id,status").single();
     if(error) setMessage("Claim decision failed. "+error.message);
     else setMessage(status==="approved"?"Claim approved.":"Claim rejected.");
     setBusyId(null);
@@ -70,11 +77,11 @@ export default function AdminClaimsPage() {
     <div className="hc-claim-admin-summary"><strong>{claims.filter(row=>row.status==="pending").length}</strong><span>Pending claims</span><strong>{claims.filter(row=>row.status==="approved").length}</strong><span>Approved</span><strong>{claims.filter(row=>row.status==="rejected").length}</strong><span>Rejected</span></div>
     <section className="hc-claim-admin-list">
       {claims.map(claim=><article className="dashboard-card hc-claim-admin-card" key={claim.id}>
-        <div className="hc-claim-admin-card__top"><div><span className={"hc-claim-admin-status is-"+claim.status}>{claim.status}</span><h2>{names[claim.entity_type+":"+claim.entity_id]||"Unknown organization profile"}</h2><p className="muted">{claim.entity_type.toUpperCase()} · Submitted {new Date(claim.created_at).toLocaleString()}</p></div><Link href={claim.entity_type==="team"?"/teams/"+claim.entity_id:"/coaches/"+claim.entity_id} className="hc-claim-admin-open">Open profile →</Link></div>
+        <div className="hc-claim-admin-card__top"><div><span className={"hc-claim-admin-status is-"+claim.status}>{claim.status}</span><h2>{names[claimKey(claim.entity_type,claim.entity_id,claim.team_directory,SCOPED)??""]||"Unknown organization profile"}</h2><p className="muted">{claim.entity_type==="team"?(claim.team_directory==="women"?"WOMEN’S TEAM":claim.team_directory==="men"||!SCOPED?"MEN’S TEAM":"UNRESOLVED TEAM"):"COACH"} · Submitted {new Date(claim.created_at).toLocaleString()}</p></div>{claimProfilePath(claim.entity_type,claim.entity_id,claim.team_directory,SCOPED)&&<Link href={claimProfilePath(claim.entity_type,claim.entity_id,claim.team_directory,SCOPED)!} className="hc-claim-admin-open">Open profile →</Link>}</div>
         <p><strong>Verification method:</strong> {claim.organization_email && claim.proof_document_path ? "Official organization email + documentary proof" : claim.organization_email ? "Email only — insufficient for team claims" : "Document only — insufficient for team claims"}</p>
         {claim.organization_email&&<p><strong>Organization email:</strong> {claim.organization_email}</p>}
         {claim.proof_document_path && <p><EvidenceDownload bucket="profile-claim-proofs" path={claim.proof_document_path} /></p>}
-        {claim.status==="pending"?<><label className="hc-claim-admin-note">Admin note<textarea value={notes[claim.id]||""} onChange={event=>setNotes(current=>({...current,[claim.id]:event.target.value}))} rows={2} maxLength={1000} placeholder="Reason, domain check, or decision notes…"/></label><div className="hc-claim-admin-actions"><button type="button" className="btn" disabled={busyId===claim.id} onClick={()=>void decide(claim,"approved")}>{busyId===claim.id?"Saving…":"Approve Claim"}</button><button type="button" className="btn dark" disabled={busyId===claim.id} onClick={()=>void decide(claim,"rejected")}>Reject Claim</button></div></>:<p className="muted">Reviewed {claim.reviewed_at?new Date(claim.reviewed_at).toLocaleString():"—"}{claim.admin_note?" · "+claim.admin_note:""}</p>}
+        {claim.status==="pending"?<><label className="hc-claim-admin-note">Admin note<textarea value={notes[claim.id]||""} onChange={event=>setNotes(current=>({...current,[claim.id]:event.target.value}))} rows={2} maxLength={1000} placeholder="Reason, domain check, or decision notes…"/></label><div className="hc-claim-admin-actions"><button type="button" className="btn" disabled={busyId===claim.id||!mayApproveClaim(claim,SCOPED)} onClick={()=>void decide(claim,"approved")}>{busyId===claim.id?"Saving…":mayApproveClaim(claim,SCOPED)?"Approve Claim":"Approval held"}</button><button type="button" className="btn dark" disabled={busyId===claim.id} onClick={()=>void decide(claim,"rejected")}>Reject Claim</button></div></>:<p className="muted">Reviewed {claim.reviewed_at?new Date(claim.reviewed_at).toLocaleString():"—"}{claim.admin_note?" · "+claim.admin_note:""}</p>}
       </article>)}
       {!claims.length&&<div className="dashboard-card"><h2>No profile claims yet</h2><p className="muted">Submitted team and coach claim requests will appear here.</p></div>}
     </section>
