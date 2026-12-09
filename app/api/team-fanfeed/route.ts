@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { randomUUID } from "crypto";
+import { teamFanfeedMode } from "../../../lib/team-hq/team-fanfeed-mode.mjs";
 
 export const runtime = "nodejs";
 
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
-const STAFF_ACCEPTED=process.env.TEAM_HQ_CAPABILITIES_ACCEPTED==="true";
+const MODE=teamFanfeedMode(process.env.NEXT_PUBLIC_TEAM_HQ_DIRECTORY_ACCEPTED,process.env.TEAM_HQ_CAPABILITIES_ACCEPTED);
+const STAFF_ACCEPTED=MODE==="scoped";
 
 function adminClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -36,6 +38,8 @@ async function moderate(body: string, imageDataUrl?: string) {
 }
 
 export async function POST(request: Request) {
+  // A partially activated directory must never fall back to the ID-only service writer.
+  if (MODE==="held") return NextResponse.json({allowed:false,message:"Club posting is temporarily unavailable."},{status:503});
   let uploadedPath: string | null = null;
   let db: ReturnType<typeof adminClient> | null = null;
   try {
