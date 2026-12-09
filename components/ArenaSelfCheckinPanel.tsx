@@ -2,8 +2,10 @@
 import {useEffect,useRef,useState} from "react";
 import {verified,assertCurrentScope} from "../lib/verified-scope";
 import {isUuid} from "../lib/arena-checkin";
+import TeamLogo from "./TeamLogo";
+import {arenaPublicLogo} from "../apps/mobile/src/native/arenaLogo";
 import {ARENA_SHARE_KEY,arenaAttendanceDraft,createArenaShareHandoff} from "../apps/mobile/src/native/arenaShareDraft";
-type Attendance={gameId:string;recordedAt:string;status:"self_reported";gameLabel?:string};
+type Attendance={gameId:string;recordedAt:string;status:"self_reported";gameLabel?:string;homeName?:string;awayName?:string;homeLogoUrl?:string|null;awayLogoUrl?:string|null};
 const enabled=process.env.NEXT_PUBLIC_HOOPCHECK_ARENA_SELF_CHECKIN_ENABLED==="true";
 function stageArenaShare(owner:string,draft:string){
  const handoff=createArenaShareHandoff(owner,draft,Date.now());
@@ -21,7 +23,8 @@ function parseHistory(value:unknown):Attendance[]{
   seen.add(item.gameId.toLowerCase());
   const g=item.game;
   const label=g&&typeof g==="object"&&g.gameId===item.gameId&&typeof g.homeName==="string"&&g.homeName.length<=200&&typeof g.awayName==="string"&&g.awayName.length<=200?g.homeName+" vs "+g.awayName:undefined;
-  return {gameId:item.gameId.toLowerCase(),recordedAt:item.recordedAt,status:"self_reported",...(label?{gameLabel:label}:{})};
+  const homeLogo=label?arenaPublicLogo(g?.homeLogoUrl,process.env.NEXT_PUBLIC_SUPABASE_URL):null,awayLogo=label?arenaPublicLogo(g?.awayLogoUrl,process.env.NEXT_PUBLIC_SUPABASE_URL):null;
+  return {gameId:item.gameId.toLowerCase(),recordedAt:item.recordedAt,status:"self_reported",...(label?{gameLabel:label}:{}),...(homeLogo||awayLogo?{homeName:g.homeName,awayName:g.awayName,homeLogoUrl:homeLogo,awayLogoUrl:awayLogo}:{})};
  });
 }
 function bounded<T>(task:()=>PromiseLike<T>,signal:AbortSignal):Promise<T>{
@@ -102,6 +105,6 @@ function SelfPanel({gameId,historyOnly,expectedOwner}:{gameId:string;historyOnly
   </div>:null}
   <button className="rounded-xl border border-current px-4 py-2 disabled:opacity-50" type="button" disabled={busy} onClick={()=>void run("history")}>View latest attendance history</button>
   {message&&<p role="status">{message}</p>}
-  {history!==null&&<div><h3 className="font-semibold">{history.length} self-reported games in the latest 50 records · Not verified attendance</h3>{history.length===0?<p>No recorded attendance.</p>:<ul>{history.map(item=><li key={item.gameId}>{item.gameLabel??(item.gameId===gameId?"This game":"Game details unavailable")} · {new Date(item.recordedAt).toLocaleDateString()} · Unverified{canShare&&<button type="button" className="ml-2 rounded-lg border border-current px-2 py-1" disabled={busy} onClick={()=>void share(item)}>Prepare HoopFeed post · Unverified</button>}</li>)}</ul>}</div>}
+  {history!==null&&<div><h3 className="font-semibold">{history.length} self-reported games in the latest 50 records · Not verified attendance</h3>{history.length===0?<p>No recorded attendance.</p>:<ul>{history.map(item=><li key={item.gameId}>{item.homeName&&item.awayName&&<span className="inline-flex items-center gap-1 mr-2"><TeamLogo name={item.homeName} logoUrl={item.homeLogoUrl} size={24}/><TeamLogo name={item.awayName} logoUrl={item.awayLogoUrl} size={24}/></span>}{item.gameLabel??(item.gameId===gameId?"This game":"Game details unavailable")} · {new Date(item.recordedAt).toLocaleDateString()} · Unverified{canShare&&<button type="button" className="ml-2 rounded-lg border border-current px-2 py-1" disabled={busy} onClick={()=>void share(item)}>Prepare HoopFeed post · Unverified</button>}</li>)}</ul>}</div>}
  </section>;
 }
