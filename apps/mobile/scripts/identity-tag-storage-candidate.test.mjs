@@ -1,0 +1,32 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+const read=name=>readFileSync(new URL("../../../docs/sql/"+name,import.meta.url),"utf8");
+const sql=read("build24-identity-tags-candidate.sql"),rollback=read("build24-identity-tags-rollback.sql");
+test("identity tag candidate remains service-only, reference-only and consent-based",()=>{
+ assert.match(sql,/enable row level security/);
+ assert.match(sql,/revoke all on public.hoopfeed_identity_tags from public,anon,authenticated,service_role/);
+ assert.match(sql,/primary key\(post_id,tagged_id,kind,media_index\)/);
+ assert.match(sql,/state text not null default 'pending'/);
+ assert.match(sql,/p_actor<>tag.tagged_id/);
+ assert.match(sql,/existing_state='removed' then 'unavailable'/);
+ assert.match(sql,/p_actor not in\(tag.author_id,tag.tagged_id\)/);
+ assert.match(sql,/p_actor in\(t.author_id,t.tagged_id\)/);
+ assert.doesNotMatch(sql,/security definer/i);
+ assert.equal((sql.match(/grant execute on function [^;]+ to service_role;/g)||[]).length,4);
+ assert.equal((sql.match(/revoke all on function [^;]+ from public,anon,authenticated;/g)||[]).length,4);
+ assert.doesNotMatch(sql,/grant (?:select|execute)[^;]+ to (?:anon|authenticated|public)\b/i);
+});
+test("candidate references existing eligibility, approved originals and atomic limits",()=>{
+ for(const relation of ["membership_entitlements","follow_relationships","user_blocks","account_deletion_requests","feed_post_archives"])assert.ok(sql.includes("public."+relation));
+ assert.match(sql,/row_post.status is distinct from 'approved'/);
+ assert.match(sql,/row_post.shared_post_id is not null/);
+ assert.match(sql,/row_post.post_kind='story'/);
+ assert.match(sql,/pg_advisory_xact_lock/);
+ assert.match(sql,/created_at>=now\(\)-interval '1 minute'/);
+ assert.match(sql,/row_post.video_url/);
+ assert.match(sql,/row_post.image_urls/);
+ assert.match(sql,/references public.feed_posts\(id\) on delete cascade/);
+ assert.doesNotMatch(rollback,/drop [^;]+ cascade/i);
+ for(const name of ["hoopfeed_tag_list_candidate","hoopfeed_tag_decide_candidate","hoopfeed_tag_create_candidate","hoopfeed_tag_pair_eligible","hoopfeed_identity_tags"])assert.ok(rollback.includes(name));
+});
