@@ -46,9 +46,11 @@ export async function POST(request:Request){
    const teams=new Map<string,string>();
    if(ids.length){
     for(const table of ["teams","womens_teams"] as const){
-     const result=await scoped.from(table).select("id,name").in("id",ids);
-     if(result.error||!Array.isArray(result.data))continue;
-     for(const t of result.data)if(typeof t.id==="string"&&typeof t.name==="string"&&!teams.has(t.id))teams.set(t.id,t.name);
+     for(let i=0;i<ids.length;i+=50){
+      const result=await scoped.from(table).select("id,name").in("id",ids.slice(i,i+50));
+      if(result.error||!Array.isArray(result.data))continue;
+      for(const t of result.data)if(typeof t.id==="string"&&typeof t.name==="string"&&!teams.has(t.id))teams.set(t.id,t.name);
+     }
     }
    }
    return games.map(g=>arenaGameSummary(g,teams)).filter(g=>g!==null);
