@@ -37,3 +37,10 @@ jobs:
         run: python3 -m unittest discover -s scripts/arena-pilot -p 'test_pilot.py' -v
       - name: Execute rollback-only pilot against private synthetic PostgreSQL
         run: python3 scripts/arena-pilot/run_pg_rehearsal.py
+      - name: Rehearse production-catalog enrollment constraints (targeted synthetic fixture only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          fixture=scripts/arena-pilot/catalog_enrollment_fixture.sql
+          test "$(git hash-object "$fixture")" = "5c31a88a183bb5d518343e6d258577e1c1deeeba"
+          python3 scripts/arena-pilot/run_pg_rehearsal.py --schema "$fixture" --sha256 "$(sha256sum "$fixture" | cut -d ' ' -f 1)"
