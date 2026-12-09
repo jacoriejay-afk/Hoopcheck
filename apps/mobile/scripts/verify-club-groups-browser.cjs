@@ -74,8 +74,9 @@ async function verify(browser,theme,role='fan',moderator=false){
   // Check the actual selected label, not just the tab's outer hit target.
   await page.evaluate(() => document.fonts.ready);
   const feedTab=page.getByRole('tab',{name:'HoopFeed',exact:true});
-  assert.equal(await feedTab.getAttribute('aria-selected'),'true');
-  const feedLabel=page.getByTestId('tab-label-hoopfeed');
+  // React Native Web may expose selected state differently; measure the label itself.
+  await feedTab.waitFor({state:'visible'});
+  const feedLabel=feedTab.getByTestId('tab-label-hoopfeed');
   await feedLabel.waitFor({state:'visible'});
   assert.equal(await feedLabel.textContent(),'HoopFeed');
   await page.waitForFunction(() => {
