@@ -47,3 +47,10 @@ test("native self surface is independent of verified feature flag",()=>{
  assert.match(source,/NATIVE2_ENABLED\.arenaCheckIn && active && uid/);
  assert.match(panel,/Unverified/);assert.doesNotMatch(panel,/NATIVE2_ENABLED\.arenaCheckIn/);
 });
+
+test("history matchup label is bound to the same game and never upgrades attendance",()=>{
+ const gameDetails={gameId:game,homeName:"Home club",awayName:"Away club",status:"verified"};
+ const enriched=parseSelfHistory({mode:"self_reported",attendance:[{...row,game:gameDetails}]});
+ assert.deepEqual(enriched,[{...row,gameLabel:"Home club vs Away club"}]);
+ assert.deepEqual(parseSelfHistory({mode:"self_reported",attendance:[{...row,game:{...gameDetails,gameId:other}}]}),[row]);
+});
