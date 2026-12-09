@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { matchesFeedExplore, exploreFilters, cleanExploreSearch, splitFeedTopics } from "../src/native/feedExplore.ts";
+import { matchesFeedExplore, exploreFilters, cleanExploreSearch, splitFeedTopics, splitFeedSocialText } from "../src/native/feedExplore.ts";
 const post = {body:"Overseas basketball #training",post_kind:"discussion",profiles:{display_name:"Fixture Creator"},image_url:null,image_urls:null,video_url:null};
 test("Explore searches loaded text and creator names, not private metadata",()=>{
   assert.deepEqual(exploreFilters,["all","discussion","media","polls"]);
@@ -112,4 +112,23 @@ test("tapping a topic reuses authorized account-scoped Explore rather than addin
  assert.match(handler,/setSavedMode\(\{owner:uid,enabled:false\}\)/);
  assert.match(handler,/setExplore\(\{owner:uid,active:true,search,applied:search,filter:"all",target:"posts"\}\)/);
  assert.match(feed,/onPress=\{\(\)=>openTopic\(part.text\)\}/);
+});
+
+test("textual mentions follow the username contract without turning emails or oversized names into links",()=>{
+ const body="Great run @hooper_23! #GameDay @abc @ab email@hooper.com @"+ "a".repeat(21)+" /@route_name";
+ const parts=splitFeedSocialText(body);
+ assert.equal(parts.map(part=>part.text).join(""),body);
+ assert.deepEqual(parts.filter(part=>part.kind==="mention").map(part=>part.text),["@hooper_23","@abc"]);
+ assert.deepEqual(parts.filter(part=>part.kind==="topic").map(part=>part.text),["#GameDay"]);
+});
+test("mention navigation is role-gated and uses existing directory search, not a guessed identity",()=>{
+ const feed=readFileSync(new URL("../app/feed.tsx",import.meta.url),"utf8");
+ const handler=feed.slice(feed.indexOf("function openMention("),feed.indexOf("function socialText("));
+ assert.match(handler,/canBrowsePlayers\(account\?\.user\.accountType\)/);
+ assert.match(handler,/viewer.current.scope !== scope/);
+ assert.match(handler,/!blocksVerified/);
+ assert.match(handler,/router.push\(\{pathname:"\/search",params:\{q:mention\}\}\)/);
+ assert.doesNotMatch(handler,/\.from\(|\.rpc\(|notification/);
+ assert.match(feed,/socialText\(post.body\)/);
+ assert.match(feed,/socialText\(comment.body\)/);
 });
