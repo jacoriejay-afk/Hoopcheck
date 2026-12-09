@@ -14,3 +14,23 @@ import gateAssert from "node:assert/strict";
 import {readFileSync as readGateFile} from "node:fs";
 gateTest("FanFeed cannot use the legacy writer under partial directory acceptance",()=>{gateAssert.equal(teamFanfeedMode("true","false"),"held");gateAssert.equal(teamFanfeedMode("false","true"),"held");gateAssert.equal(teamFanfeedMode("true",undefined),"held");gateAssert.equal(teamFanfeedMode(undefined,"true"),"held");gateAssert.equal(teamFanfeedMode(undefined,undefined),"legacy");gateAssert.equal(teamFanfeedMode("false","false"),"legacy");gateAssert.equal(teamFanfeedMode("true","true"),"scoped");});
 gateTest("FanFeed holds partial activation before any privileged work",()=>{const route=readGateFile(new URL("../app/api/team-fanfeed/route.ts",import.meta.url),"utf8");gateAssert.match(route,/const STAFF_ACCEPTED=MODE==="scoped"/);gateAssert.ok(route.indexOf('if (MODE==="held")')>=0);gateAssert.ok(route.indexOf('if (MODE==="held")')<route.indexOf("db = adminClient()"));gateAssert.match(route,/team_hq_can_manage_men/);gateAssert.match(route,/team_hq_publish_moderated_update/);});
+
+import {mayModerateLegacyFanGroup} from "../lib/team-hq/fan-group-moderation.mjs";
+test("scoped activation never inherits a legacy club-admin mutation grant",()=>{
+ const base={scoped:true,isPlatformAdmin:false,isPlatformModerator:false,hasPlatformAppointment:false};
+ assert.equal(mayModerateLegacyFanGroup({...base,explicitType:"club_admin"}),false);
+ assert.equal(mayModerateLegacyFanGroup({...base,explicitType:"staff"}),false);
+ assert.equal(mayModerateLegacyFanGroup({...base,explicitType:"club_admin",scoped:false}),true);
+ assert.equal(mayModerateLegacyFanGroup({...base,explicitType:"fan_co_moderator"}),true);
+ assert.equal(mayModerateLegacyFanGroup({...base,explicitType:"platform"}),true);
+ assert.equal(mayModerateLegacyFanGroup({...base,isPlatformAdmin:true}),true);
+ assert.equal(mayModerateLegacyFanGroup({...base,isPlatformModerator:true,hasPlatformAppointment:true}),true);
+ assert.equal(mayModerateLegacyFanGroup({...base,isPlatformModerator:true}),false);
+});
+test("co-moderator appointment cannot overwrite a concurrent protected grant",()=>{
+ const route=readFileSync("app/api/fan-groups/route.ts","utf8");
+ assert.match(route,/onConflict: "team_id,user_id", ignoreDuplicates: true/);
+ assert.match(route,/appointment\?\.moderator_type !== "fan_co_moderator"/);
+ assert.match(route,/SCOPED_HQ = process\.env\.NEXT_PUBLIC_TEAM_HQ_DIRECTORY_ACCEPTED === "true" \|\| process\.env\.TEAM_HQ_CAPABILITIES_ACCEPTED === "true"/);
+ assert.match(route,/const isModerator = mayModerateLegacyFanGroup/);
+});

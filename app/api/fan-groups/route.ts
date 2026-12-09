@@ -3,10 +3,12 @@ import { createClient } from "@supabase/supabase-js";
 import { randomUUID } from "crypto";
 import { inspectEvidenceFile } from "../../../lib/security/evidence-file";
 import { getHoopCheckEntitlements } from "../../../lib/membership-tier";
+import { mayModerateLegacyFanGroup } from "../../../lib/team-hq/fan-group-moderation.mjs";
 
 export const runtime = "nodejs";
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 const MAX_TEXT = 2000;
+const SCOPED_HQ = process.env.NEXT_PUBLIC_TEAM_HQ_DIRECTORY_ACCEPTED === "true" || process.env.TEAM_HQ_CAPABILITIES_ACCEPTED === "true";
 
 function adminClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -77,7 +79,7 @@ export async function POST(request: Request) {
     if (groupError) throw groupError;
     if (!group) return NextResponse.json({ ok: false, message: "This team's Fan Group is not available." }, { status: 404 });
 
-    const { data: explicitMod, error: explicitModError } = await db.from("team_fan_group_moderators").select("id").eq("team_id", teamId).eq("user_id", user.id).maybeSingle();
+    const { data: explicitMod, error: explicitModError } = await db.from("team_fan_group_moderators").select("id,moderator_type").eq("team_id", teamId).eq("user_id", user.id).maybeSingle();
     const { data: platformMod, error: platformModError } = await db.from("team_fan_group_moderators").select("id").eq("team_id", teamId).eq("moderator_type", "platform").maybeSingle();
     if (explicitModError) throw explicitModError;
     if (platformModError) throw platformModError;
@@ -89,7 +91,9 @@ export async function POST(request: Request) {
     const isPlatformAdmin = (platformRoles || []).some((r: any) => String(r.role || "").trim().toLowerCase() === "admin");
     const isPlatformModerator = isPlatformAdmin || (platformRoles || []).some((r: any) => String(r.role || "").trim().toLowerCase() === "moderator");
     // Team moderation requires an explicit appointment or authorized platform role.
-    const isModerator = Boolean(explicitMod || isPlatformAdmin || (platformMod && isPlatformModerator));
+    // Do not authorize club-derived moderation through a legacy service-role write
+    // once either scoped Team HQ gate is enabled. Delegated transactional writes remain held.
+    const isModerator = mayModerateLegacyFanGroup({ scoped: SCOPED_HQ, explicitType: explicitMod?.moderator_type, isPlatformAdmin, isPlatformModerator, hasPlatformAppointment: Boolean(platformMod) });
     const { data: membership, error: membershipError } = await db.from("team_fan_group_members").select("user_id").eq("team_id", teamId).eq("user_id", user.id).maybeSingle();
     if (membershipError) throw membershipError;
     const isMember = Boolean(membership);
@@ -228,8 +232,15 @@ export async function POST(request: Request) {
           .select("user_id").eq("team_id", teamId).eq("user_id", memberId).maybeSingle();
         if (membershipError) throw membershipError;
         if (target?.account_type !== "fan" || !member) return NextResponse.json({ ok: false, message: "Only current fan members can become co-moderators." }, { status: 400 });
-        const { error } = await db.from("team_fan_group_moderators").upsert({ team_id: teamId, user_id: memberId, moderator_type: "fan_co_moderator" }, { onConflict: "team_id,user_id" });
+        // ON CONFLICT DO NOTHING preserves club and platform grants even if a
+        // different appointment is created concurrently. Confirm the actual saved role.
+        const { error } = await db.from("team_fan_group_moderators").upsert({ team_id: teamId, user_id: memberId, moderator_type: "fan_co_moderator" }, { onConflict: "team_id,user_id", ignoreDuplicates: true });
         if (error) throw error;
+        const { data: appointment, error: appointmentError } = await db.from("team_fan_group_moderators")
+          .select("moderator_type").eq("team_id", teamId).eq("user_id", memberId).maybeSingle();
+        if (appointmentError) throw appointmentError;
+        if (appointment?.moderator_type !== "fan_co_moderator")
+          return NextResponse.json({ ok: false, message: "An existing moderator appointment was preserved. No co-moderator change was made." }, { status: 409 });
       } else {
         const { error } = await db.from("team_fan_group_moderators").delete().eq("team_id", teamId).eq("user_id", memberId).eq("moderator_type", "fan_co_moderator");
         if (error) throw error;
