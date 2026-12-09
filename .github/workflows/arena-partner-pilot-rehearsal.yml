@@ -33,5 +33,7 @@ jobs:
           fi
           test -x "$bindir"
           dirname "$bindir" >> "$GITHUB_PATH"
+      - name: Run 31 offline pilot regressions
+        run: python3 -m unittest discover -s scripts/arena-pilot -p 'test_pilot.py' -v
       - name: Execute rollback-only pilot against private synthetic PostgreSQL
         run: python3 scripts/arena-pilot/run_pg_rehearsal.py
