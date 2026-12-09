@@ -2,7 +2,7 @@ import {awaitAbortable} from "./awaitAbortable.ts";
 export const nativeArenaSelfEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_SELF_CHECKIN_ENABLED==="true";
 export const arenaSelfEndpoint="https://hoopcheck.online/api/native2/arena-self-checkin";
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-export type SelfAttendance={gameId:string;recordedAt:string;status:"self_reported"};
+export type SelfAttendance={gameId:string;recordedAt:string;status:"self_reported";gameLabel?:string};
 function object(value:unknown):Record<string,unknown>{
  if(!value||typeof value!=="object"||Array.isArray(value))throw Error("Self check-in unavailable");
  return value as Record<string,unknown>;
@@ -20,7 +20,9 @@ export function parseSelfHistory(value:unknown):SelfAttendance[]{
   const r=object(item);
   if(typeof r.gameId!=="string"||!uuid.test(r.gameId)||typeof r.recordedAt!=="string"||!Number.isFinite(Date.parse(r.recordedAt))||r.status!=="self_reported"||seen.has(r.gameId.toLowerCase()))throw Error("Attendance history unavailable");
   seen.add(r.gameId.toLowerCase());
-  return {gameId:r.gameId.toLowerCase(),recordedAt:r.recordedAt,status:"self_reported"};
+  const g=r.game&&typeof r.game==="object"&&!Array.isArray(r.game)?r.game as Record<string,unknown>:null;
+  const label=g&&g.gameId===r.gameId&&typeof g.homeName==="string"&&g.homeName.length<=200&&typeof g.awayName==="string"&&g.awayName.length<=200?g.homeName+" vs "+g.awayName:undefined;
+  return {gameId:r.gameId.toLowerCase(),recordedAt:r.recordedAt,status:"self_reported",...(label?{gameLabel:label}:{})};
  });
 }
 async function send(body:Record<string,unknown>,token:string,signal:AbortSignal,request:typeof fetch){
