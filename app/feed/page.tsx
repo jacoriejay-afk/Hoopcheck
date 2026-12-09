@@ -142,14 +142,21 @@ export default function Feed(){
 
   const access=getHoopCheckEntitlements({accountType:profile?.account_type,subscription,isAdmin:adminRole==="admin"}).canReadHoopFeed;
   const attendanceCanWrite=getHoopCheckEntitlements({accountType:profile?.account_type,subscription,isAdmin:adminRole==="admin"}).canWriteHoopFeed;
+  const attendanceDraftLatest=useRef({owner:"",blocked:true});
+  attendanceDraftLatest.current={owner:user?.id??"",blocked:!attendanceHandoff||!attendanceCanWrite||posting||Boolean(body.trim()||photos.length||video||tag||location.trim()||composerMode!=="post")};
+  const attendanceImportPending=useRef(false);
+
   async function importAttendanceDraft(){
-    if(!attendanceHandoff||!user?.id||!attendanceCanWrite||publication.current!=="idle"||posting||body.trim()||photos.length||video||tag||location.trim()||composerMode!=="post"){
+    if(attendanceImportPending.current)return;
+    if(!user?.id||attendanceDraftLatest.current.blocked||publication.current!=="idle"){
       setMsg("Finish or clear the existing draft before importing your attendance post.");return;
     }
+    attendanceImportPending.current=true;
     try{
       const scope=await verified();
       if(!scope||scope.owner!==user.id)throw Error("Session changed");
       await assertCurrentScope(scope);
+      if(attendanceDraftLatest.current.owner!==scope.owner||attendanceDraftLatest.current.blocked||publication.current!=="idle"){setMsg("Finish or clear your existing draft first.");return;}
       const raw=sessionStorage.getItem(ARENA_SHARE_KEY);
       const draft=readArenaShareHandoff(raw,scope.owner,Date.now());
       sessionStorage.removeItem(ARENA_SHARE_KEY);setAttendanceHandoff(false);
@@ -158,6 +165,7 @@ export default function Feed(){
       setBody(draft);setComposerExpanded(true);setMsg("Attendance draft loaded. Review and publish it as an unverified, self-reported post.");
       if(window.location.hash==="#arena-share")window.history.replaceState(null,"",window.location.pathname+window.location.search);
     }catch{setMsg("Attendance draft unavailable or expired. Return to your private attendance history.");}
+    finally{attendanceImportPending.current=false;}
   }
 
   const isAdmin=adminRole==="admin";
