@@ -6,6 +6,7 @@ import { useNativeAccount } from "../src/native/useNativeAccount";
 import { orderDiscoveryLinks, discoveryPriority } from "../src/native/roleDiscovery";
 import { canBrowsePlayers } from "../src/native/playerProfiles";
 import { ArenaIcon, type ArenaIconName } from "./ArenaIcon";
+import { HoopWorld } from "./HoopWorld";
 const directoryGlyphs: Record<string,ArenaIconName> = {"/teams":"teams","/womens":"groups","/coaches":"account","/leagues":"leagues","/players":"account","/hoopgroups":"groups","/fan-live":"live","/feed":"feed"};
 
 const links = [
@@ -30,6 +31,7 @@ export function ExploreLinks({ publicOnly = false, compact = false }: { publicOn
   const sections = grouped ? [{title:"Basketball directories",items:eligibleLinks.filter(item=>!["/hoopgroups","/fan-live","/feed"].includes(item.href))},{title:"Community & games",items:eligibleLinks.filter(item=>["/hoopgroups","/fan-live","/feed"].includes(item.href))}] : [{title:"",items:eligibleLinks}];
   const gridStyle = compact ? { flexDirection: "row" as const, flexWrap: "wrap" as const, gap: 8 } : { gap: theme.spacing.sm };
   return <View style={{gap:18}}>
+    {grouped && account ? <HoopWorld /> : null}
     {priority.length ? <Text accessibilityRole="header" style={{ width: "100%", color: theme.muted, fontSize: 12, fontWeight: "700" }}>Suggested for your role</Text> : null}
     {sections.map(section=><View key={section.title || "all"} style={{gap:8}}>{section.title?<Text accessibilityRole="header" style={{color:theme.foreground,fontFamily:theme.type.ui.fontFamily,fontSize:19,fontWeight:"700",letterSpacing:-.4}}>{section.title}</Text>:null}<View style={gridStyle}>
     {section.items.map((item) =>
