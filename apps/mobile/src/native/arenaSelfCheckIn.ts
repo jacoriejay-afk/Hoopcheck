@@ -1,8 +1,9 @@
 import {awaitAbortable} from "./awaitAbortable.ts";
+import {arenaPublicLogo} from "./arenaLogo.ts";
 export const nativeArenaSelfEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_SELF_CHECKIN_ENABLED==="true";
 export const arenaSelfEndpoint="https://hoopcheck.online/api/native2/arena-self-checkin";
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-export type SelfAttendance={gameId:string;recordedAt:string;status:"self_reported";gameLabel?:string};
+export type SelfAttendance={gameId:string;recordedAt:string;status:"self_reported";gameLabel?:string;homeName?:string;awayName?:string;homeLogoUrl?:string|null;awayLogoUrl?:string|null};
 function object(value:unknown):Record<string,unknown>{
  if(!value||typeof value!=="object"||Array.isArray(value))throw Error("Self check-in unavailable");
  return value as Record<string,unknown>;
@@ -22,7 +23,8 @@ export function parseSelfHistory(value:unknown):SelfAttendance[]{
   seen.add(r.gameId.toLowerCase());
   const g=r.game&&typeof r.game==="object"&&!Array.isArray(r.game)?r.game as Record<string,unknown>:null;
   const label=g&&g.gameId===r.gameId&&typeof g.homeName==="string"&&g.homeName.length<=200&&typeof g.awayName==="string"&&g.awayName.length<=200?g.homeName+" vs "+g.awayName:undefined;
-  return {gameId:r.gameId.toLowerCase(),recordedAt:r.recordedAt,status:"self_reported",...(label?{gameLabel:label}:{})};
+  const homeLogo=label?arenaPublicLogo(g?.homeLogoUrl,process.env.EXPO_PUBLIC_SUPABASE_URL):null,awayLogo=label?arenaPublicLogo(g?.awayLogoUrl,process.env.EXPO_PUBLIC_SUPABASE_URL):null;
+  return {gameId:r.gameId.toLowerCase(),recordedAt:r.recordedAt,status:"self_reported",...(label?{gameLabel:label}:{}) ,...(homeLogo||awayLogo?{homeName:g!.homeName as string,awayName:g!.awayName as string,homeLogoUrl:homeLogo,awayLogoUrl:awayLogo}:{})};
  });
 }
 async function send(body:Record<string,unknown>,token:string,signal:AbortSignal,request:typeof fetch){
