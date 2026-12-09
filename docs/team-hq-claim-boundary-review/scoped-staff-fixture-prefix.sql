@@ -1,0 +1,20 @@
+\set ON_ERROR_STOP on
+DO $$ BEGIN IF current_database()<>'hoopcheck_scoped_staff_fixture' OR inet_server_addr() IS NOT NULL THEN RAISE EXCEPTION 'Isolated Unix-socket fixture only'; END IF; END $$;
+CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; CREATE ROLE service_role NOLOGIN;
+CREATE SCHEMA auth; CREATE SCHEMA private; CREATE SCHEMA hoopcheck_security;
+CREATE TABLE auth.users(id uuid PRIMARY KEY,email text,email_confirmed_at timestamptz);
+CREATE TABLE public.profiles(id uuid PRIMARY KEY,account_type text,is_adult boolean,moderation_status text);
+CREATE TABLE public.account_deletion_requests(user_id uuid,status text);
+CREATE TABLE public.teams(id uuid PRIMARY KEY,active boolean,basketball_type text);
+CREATE TABLE public.womens_teams(id uuid PRIMARY KEY,active boolean);
+CREATE TABLE public.profile_claim_requests(id uuid PRIMARY KEY,entity_type text,team_directory text,entity_id uuid,requester_id uuid,status text);
+CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('fixture.actor',true),'')::uuid $$;
+CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT '{"role":"authenticated","is_anonymous":false}'::jsonb $$;
+CREATE FUNCTION public.confirm_active_account_session() RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT current_setting('fixture.session',true)='yes' $$;
+CREATE FUNCTION hoopcheck_security.mfa_satisfied() RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT current_setting('fixture.mfa',true)='yes' $$;
+INSERT INTO auth.users VALUES ('11111111-1111-4111-8111-111111111111','men@example.com',now()),('22222222-2222-4222-8222-222222222222','women@example.com',now()),('33333333-3333-4333-8333-333333333333','staff@example.com',now());
+INSERT INTO public.profiles SELECT id,'manager',true,'normal' FROM auth.users;
+INSERT INTO public.teams VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true,'mens');
+INSERT INTO public.womens_teams VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+-- Synthetic approvals only. Real women's approval hold remains untouched.
+INSERT INTO public.profile_claim_requests VALUES ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','team','men','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','11111111-1111-4111-8111-111111111111','approved'),('cccccccc-cccc-4ccc-8ccc-cccccccccccc','team','women','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','22222222-2222-4222-8222-222222222222','approved');

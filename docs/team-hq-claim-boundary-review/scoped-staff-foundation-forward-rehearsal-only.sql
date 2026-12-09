@@ -130,4 +130,38 @@ CREATE FUNCTION private.team_hq_scoped_claim_departed() RETURNS trigger
 CREATE TRIGGER team_hq_scoped_claim_departed AFTER UPDATE OF status ON public.profile_claim_requests FOR EACH ROW EXECUTE FUNCTION private.team_hq_scoped_claim_departed();
 REVOKE ALL ON FUNCTION private.team_hq_scoped_eligible(uuid),private.team_hq_scoped_actor(),private.team_hq_scoped_owner(text,uuid,uuid),private.team_hq_scoped_invite(text,uuid,text),private.team_hq_scoped_accept(uuid),private.team_hq_scoped_revoke(text,uuid,uuid),private.team_hq_scoped_claim_departed() FROM PUBLIC,anon,authenticated,service_role;
 -- No grants, no public RPC, no approved-claim gate change, no live migration.
+-- Internal-only dispatcher: no application role can execute this candidate.
+CREATE FUNCTION private.team_hq_scoped_execute(p_operation jsonb) RETURNS jsonb
+ LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $fn$
+ DECLARE a uuid:=private.team_hq_scoped_actor(); op text; keys text[]; expected text[]; d text; club uuid; c uuid; result jsonb;
+ BEGIN
+ IF jsonb_typeof(p_operation) IS DISTINCT FROM 'object' THEN RAISE EXCEPTION 'Invalid operation' USING ERRCODE='22023'; END IF;
+ op:=p_operation->>'action';
+ expected:=CASE op WHEN 'list_clubs' THEN ARRAY['action'] WHEN 'list_staff' THEN ARRAY['action','clubId','directory'] WHEN 'invite' THEN ARRAY['action','clubId','directory','email'] WHEN 'accept' THEN ARRAY['action','invitationId'] WHEN 'revoke' THEN ARRAY['action','clubId','directory','userId'] ELSE NULL END;
+ SELECT array_agg(k ORDER BY k) INTO keys FROM jsonb_object_keys(p_operation) k;
+ IF expected IS NULL OR keys IS DISTINCT FROM expected OR EXISTS(SELECT FROM jsonb_each(p_operation) e WHERE jsonb_typeof(e.value)<>'string') THEN RAISE EXCEPTION 'Invalid operation' USING ERRCODE='22023'; END IF;
+ IF op='list_clubs' THEN
+ SELECT coalesce(jsonb_agg(to_jsonb(q)),'[]'::jsonb) INTO result FROM (
+ SELECT entity_id AS "clubId", team_directory AS directory FROM public.profile_claim_requests x
+ WHERE x.requester_id=a AND x.entity_type='team' AND private.team_hq_scoped_owner(x.team_directory,x.entity_id,a)=x.id
+ ORDER BY x.team_directory,x.entity_id LIMIT 100) q;
+ RETURN result;
+ END IF;
+ IF op='accept' THEN
+ c:=private.team_hq_scoped_accept((p_operation->>'invitationId')::uuid);
+ SELECT jsonb_build_object('clubId',entity_id,'directory',team_directory) INTO result FROM public.profile_claim_requests WHERE id=c;
+ RETURN result;
+ END IF;
+ d:=p_operation->>'directory'; club:=(p_operation->>'clubId')::uuid;
+ IF d NOT IN ('men','women') THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+ IF op='invite' THEN RETURN jsonb_build_object('invitationId',private.team_hq_scoped_invite(d,club,p_operation->>'email')); END IF;
+ IF op='revoke' THEN RETURN to_jsonb(private.team_hq_scoped_revoke(d,club,(p_operation->>'userId')::uuid)); END IF;
+ c:=private.team_hq_scoped_owner(d,club,a);
+ IF c IS NULL THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+ PERFORM 1 FROM public.profile_claim_requests WHERE id=c FOR UPDATE;
+ IF private.team_hq_scoped_owner(d,club,a) IS DISTINCT FROM c THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+ RETURN jsonb_build_object('staff',coalesce((SELECT jsonb_agg(to_jsonb(q)) FROM (SELECT user_id AS "userId",accepted_at AS "acceptedAt" FROM private.team_hq_scoped_grants WHERE claim_id=c AND revoked_at IS NULL ORDER BY accepted_at DESC,user_id LIMIT 100) q),'[]'::jsonb),
+ 'invitations',coalesce((SELECT jsonb_agg(to_jsonb(q)) FROM (SELECT id AS "invitationId",invitee_email AS email,expires_at AS "expiresAt" FROM private.team_hq_scoped_invitations WHERE claim_id=c AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>now() ORDER BY created_at DESC,id LIMIT 100) q),'[]'::jsonb));
+ END $fn$;
+REVOKE ALL ON FUNCTION private.team_hq_scoped_execute(jsonb) FROM PUBLIC,anon,authenticated,service_role;
 ROLLBACK;

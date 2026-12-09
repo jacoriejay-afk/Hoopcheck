@@ -1,0 +1,30 @@
+DO $test$
+DECLARE club uuid:='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'; men uuid:='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'; women uuid:='cccccccc-cccc-4ccc-8ccc-cccccccccccc'; staff uuid:='33333333-3333-4333-8333-333333333333'; m uuid; w uuid; receipt jsonb;
+BEGIN
+ PERFORM set_config('fixture.session','yes',true); PERFORM set_config('fixture.mfa','yes',true);
+ PERFORM set_config('fixture.actor','11111111-1111-4111-8111-111111111111',true);
+ receipt:=private.team_hq_scoped_execute('{"action":"list_clubs"}');
+ IF receipt<>jsonb_build_array(jsonb_build_object('clubId',club,'directory','men')) THEN RAISE EXCEPTION 'Men list scope failed'; END IF;
+ BEGIN PERFORM private.team_hq_scoped_invite('women',club,'staff@example.com'); RAISE EXCEPTION 'Cross-directory invitation allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ m:=(private.team_hq_scoped_execute(jsonb_build_object('action','invite','clubId',club,'directory','men','email','staff@example.com'))->>'invitationId')::uuid;
+ BEGIN PERFORM private.team_hq_scoped_invite('men',club,'staff@example.com'); RAISE EXCEPTION 'Duplicate invitation allowed'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+ PERFORM set_config('fixture.actor','22222222-2222-4222-8222-222222222222',true);
+ w:=private.team_hq_scoped_invite('women',club,'staff@example.com');
+ BEGIN PERFORM private.team_hq_scoped_accept(m); RAISE EXCEPTION 'Wrong email allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.actor',staff::text,true);
+ receipt:=private.team_hq_scoped_execute(jsonb_build_object('action','accept','invitationId',m));
+ IF receipt<>jsonb_build_object('clubId',club,'directory','men') THEN RAISE EXCEPTION 'Wrong men receipt'; END IF;
+ IF private.team_hq_scoped_accept(w)<>women THEN RAISE EXCEPTION 'Wrong women receipt'; END IF;
+ BEGIN PERFORM private.team_hq_scoped_accept(w); RAISE EXCEPTION 'Replay allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.actor','11111111-1111-4111-8111-111111111111',true);
+ IF private.team_hq_scoped_revoke('men',club,staff) IS NOT TRUE THEN RAISE EXCEPTION 'Revoke failed'; END IF;
+ IF NOT EXISTS(SELECT FROM private.team_hq_scoped_grants WHERE claim_id=men AND user_id=staff AND revoked_at IS NOT NULL) OR NOT EXISTS(SELECT FROM private.team_hq_scoped_grants WHERE claim_id=women AND user_id=staff AND revoked_at IS NULL) THEN RAISE EXCEPTION 'Cross-directory revocation'; END IF;
+ UPDATE public.profile_claim_requests SET status='rejected' WHERE id=women;
+ IF EXISTS(SELECT FROM private.team_hq_scoped_grants WHERE claim_id=women AND revoked_at IS NULL) THEN RAISE EXCEPTION 'Claim withdrawal failed'; END IF;
+ PERFORM set_config('fixture.mfa','no',true);
+ BEGIN PERFORM private.team_hq_scoped_execute('{"action":"list_clubs"}'); RAISE EXCEPTION 'MFA bypass'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ IF EXISTS(SELECT FROM (VALUES('anon'),('authenticated'),('service_role')) r(role) WHERE has_function_privilege(r.role,'private.team_hq_scoped_execute(jsonb)','EXECUTE') OR has_table_privilege(r.role,'private.team_hq_scoped_grants','SELECT,INSERT,UPDATE,DELETE')) THEN RAISE EXCEPTION 'ACL leak'; END IF;
+ RAISE NOTICE 'Scoped staff synthetic fixture PASS';
+END $test$;
+ROLLBACK;
+DO $$ BEGIN IF to_regclass('private.team_hq_scoped_grants') IS NOT NULL OR to_regprocedure('private.team_hq_scoped_execute(jsonb)') IS NOT NULL THEN RAISE EXCEPTION 'Rollback leaked objects'; END IF; END $$;
