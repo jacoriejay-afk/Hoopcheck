@@ -16,6 +16,7 @@ import {
 } from "../../lib/arena-checkin";
 import { verified, assertCurrentScope, type VerifiedScope } from "../../lib/verified-scope";
 import VerifiedAccountBoundary from "../../components/VerifiedAccountBoundary";
+import ArenaSelfCheckinPanel from "../../components/ArenaSelfCheckinPanel";
 
 type Venue = { gameId: string; venueId: string; venueName: string };
 
@@ -145,7 +146,7 @@ function PrivatePage() {
   return (
     <main>
       <h1>Arena Check-in</h1>
-      <p>Check in at a verified arena. The venue is verified by the server for your game; this page sends no location.</p>
+      <p>Record your game attendance. Verified attendance requires a confirmed venue and authorized review. This page sends no location.</p>
       {!signedIn && <p>Sign in to check in at an arena.</p>}
       {signedIn && (
         <div>
@@ -153,6 +154,8 @@ function PrivatePage() {
             Game id
             <input type="text" value={gameId} disabled={busy} onChange={(event) => { setGameId(event.target.value); setVenue(null); setConsent(false); setStatus(null); setMessage(""); }} />
           </label>
+          <ArenaSelfCheckinPanel gameId={gameId}/>
+          <h2>Verified Check-in</h2>
           <button type="button" disabled={busy} onClick={() => void findVenue()}>Find venue</button>
           {venue && (
             <div>
