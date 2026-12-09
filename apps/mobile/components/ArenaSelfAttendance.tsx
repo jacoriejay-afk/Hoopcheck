@@ -4,6 +4,7 @@ import {useRouter} from "expo-router";
 import {useNativeArenaFeedDraft} from "../src/native/drafts";
 import {arenaAttendanceDraft} from "../src/native/arenaShareDraft";
 import {Button} from "../src/primitives";
+import {DirectoryCrest} from "./DirectoryIdentity";
 import {useEntryTheme} from "../src/theme";
 import {useActiveScreen} from "../src/native/useActiveScreen";
 import {useNativeAccount} from "../src/native/useNativeAccount";
@@ -76,6 +77,6 @@ export function ArenaSelfAttendance({owner,gameId,historyOnly=false}:{owner:stri
   {!historyOnly&&!value.recorded&&!value.uncertain?<><Button secondary disabled={busy} onPress={()=>setState(old=>({...old,scope,consent:!value.consent}))}>{value.consent?"Consent confirmed — tap to revoke":"I confirm I attended this game"}</Button>
    <Button disabled={busy||!value.consent} onPress={()=>void run("submit")}>{busy?"Working…":"Record my attendance"}</Button></>:null}
   <Button secondary disabled={busy} onPress={()=>void run("history")}>View latest attendance history</Button>
-  {value.history!==null?<View style={{gap:4}}><Text style={{color:t.muted}}>{value.history.length} self-reported games in the latest 50 records · Not verified attendance</Text>{value.history.length===0?<Text style={{color:t.muted}}>No recorded attendance.</Text>:value.history.map(item=><View key={item.gameId} style={{gap:4}}><Text style={{color:t.foreground}}>{item.gameLabel??(item.gameId===gameId.toLowerCase()?"This game":"Game details unavailable")} · {new Date(item.recordedAt).toLocaleDateString()} · Unverified</Text>{account?.features.canWriteHoopFeed?<Button secondary disabled={busy} onPress={()=>void share(item)}>Prepare HoopFeed post · Unverified</Button>:null}</View>)}</View>:null}
+  {value.history!==null?<View style={{gap:4}}><Text style={{color:t.muted}}>{value.history.length} self-reported games in the latest 50 records · Not verified attendance</Text>{value.history.length===0?<Text style={{color:t.muted}}>No recorded attendance.</Text>:value.history.map(item=><View key={item.gameId} style={{gap:4}}>{item.homeName&&item.awayName?<View style={{flexDirection:"row",gap:6}}><DirectoryCrest name={item.homeName} logoUrl={item.homeLogoUrl} size={24}/><DirectoryCrest name={item.awayName} logoUrl={item.awayLogoUrl} size={24}/></View>:null}<Text style={{color:t.foreground}}>{item.gameLabel??(item.gameId===gameId.toLowerCase()?"This game":"Game details unavailable")} · {new Date(item.recordedAt).toLocaleDateString()} · Unverified</Text>{account?.features.canWriteHoopFeed?<Button secondary disabled={busy} onPress={()=>void share(item)}>Prepare HoopFeed post · Unverified</Button>:null}</View>)}</View>:null}
  </View>;
 }
