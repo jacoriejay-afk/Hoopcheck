@@ -1,7 +1,7 @@
 import type { FeedPost } from "./feedClient";
 export const exploreFilters = ["all", "discussion", "media", "polls"] as const;
 export type ExploreFilter = typeof exploreFilters[number];
-export type ExploreTarget = "posts" | "creators";
+export type ExploreTarget = "posts" | "creators" | "mine";
 /** Permit international text but exclude PostgREST/LIKE control characters. */
 export function cleanExploreSearch(value: string): string {
   return value.slice(0,100).replace(/[^\p{L}\p{M}\p{N} #\x27-]/gu," ").replace(/\s+/g," ").trim();
@@ -48,9 +48,29 @@ export function matchesFeedExplore(post: FeedPost, filter: ExploreFilter, search
   if (filter === "polls" && post.post_kind !== "poll") return false;
   if (filter === "discussion" && (post.post_kind !== "discussion" || hasMedia)) return false;
   const terms = search.trim().slice(0, 100).toLowerCase().split(/\s+/).filter(Boolean);
-  const fields = (target === "posts" ? [post.body] : target === "creators" ? [post.profiles?.display_name] : [post.body, post.profiles?.display_name]).filter((value): value is string => typeof value === "string").join(" ").toLowerCase();
+  const fields = (target === "posts" || target === "mine" ? [post.body] : target === "creators" ? [post.profiles?.display_name] : [post.body, post.profiles?.display_name]).filter((value): value is string => typeof value === "string").join(" ").toLowerCase();
   const topics = terms.some(term=>term.startsWith("#")) && target !== "creators"
     ? new Set(splitFeedTopics(post.body ?? "").filter(part=>part.topic).map(part=>part.text.toLowerCase()))
     : null;
   return terms.every(term => topics && term.startsWith("#") ? topics.has(term) : fields.includes(term));
+}
+
+/** HoopPulse describes only the already authorized, loaded page(s), not global activity.
+ * Repeated tokens in one post count once; posts with only one occurrence are omitted. */
+export function loadedFeedTopics(posts: readonly Pick<FeedPost,"id"|"body">[], limit=6): {topic:string;count:number}[] {
+ const counts=new Map<string,{topic:string;count:number}>(), seenPosts=new Set<string>();
+ for(const post of posts){
+  if(seenPosts.has(post.id))continue;
+  seenPosts.add(post.id);
+  const seen=new Set<string>();
+  for(const part of splitFeedTopics(post.body??"")){
+   if(!part.topic)continue;
+   const key=part.text.toLowerCase();
+   if(seen.has(key))continue;
+   seen.add(key);
+   const current=counts.get(key);
+   counts.set(key,{topic:current?.topic??part.text,count:(current?.count??0)+1});
+  }
+ }
+ return [...counts.values()].filter(row=>row.count>1).sort((a,b)=>b.count-a.count||a.topic.localeCompare(b.topic)).slice(0,Math.max(0,Math.min(12,Math.floor(limit))));
 }
