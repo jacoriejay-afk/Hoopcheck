@@ -130,6 +130,27 @@ CREATE FUNCTION private.team_hq_scoped_claim_departed() RETURNS trigger
 CREATE TRIGGER team_hq_scoped_claim_departed AFTER UPDATE OF status ON public.profile_claim_requests FOR EACH ROW EXECUTE FUNCTION private.team_hq_scoped_claim_departed();
 REVOKE ALL ON FUNCTION private.team_hq_scoped_eligible(uuid),private.team_hq_scoped_actor(),private.team_hq_scoped_owner(text,uuid,uuid),private.team_hq_scoped_invite(text,uuid,text),private.team_hq_scoped_accept(uuid),private.team_hq_scoped_revoke(text,uuid,uuid),private.team_hq_scoped_claim_departed() FROM PUBLIC,anon,authenticated,service_role;
 -- No grants, no public RPC, no approved-claim gate change, no live migration.
+-- Internal transaction fence for subsequent roster, reply and moderation writers.
+-- Returns the exact claim identity, not an unscoped club ID. Call in the same
+-- transaction as the protected write; never cache or return this as a grant.
+CREATE FUNCTION private.team_hq_scoped_lock_grant(p_directory text,p_club uuid) RETURNS uuid
+ LANGUAGE plpgsql VOLATILE SECURITY INVOKER SET search_path='' AS $fn$
+ DECLARE a uuid:=private.team_hq_scoped_actor(); c public.profile_claim_requests%ROWTYPE;
+ BEGIN
+ IF p_directory IS NULL OR p_directory NOT IN ('men','women') OR p_club IS NULL THEN
+  RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501';
+ END IF;
+ SELECT * INTO c FROM public.profile_claim_requests
+ WHERE entity_type='team' AND team_directory=p_directory AND entity_id=p_club AND status='approved'
+ FOR UPDATE;
+ IF NOT FOUND OR private.team_hq_scoped_actor() IS DISTINCT FROM a
+ OR private.team_hq_scoped_owner(p_directory,p_club,c.requester_id) IS DISTINCT FROM c.id
+ OR (a<>c.requester_id AND NOT EXISTS(SELECT FROM private.team_hq_scoped_grants g WHERE g.claim_id=c.id AND g.user_id=a AND g.revoked_at IS NULL))
+ THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+ RETURN c.id;
+ END $fn$;
+REVOKE ALL ON FUNCTION private.team_hq_scoped_lock_grant(text,uuid) FROM PUBLIC,anon,authenticated,service_role;
+
 -- Internal-only dispatcher: no application role can execute this candidate.
 CREATE FUNCTION private.team_hq_scoped_execute(p_operation jsonb) RETURNS jsonb
  LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $fn$
