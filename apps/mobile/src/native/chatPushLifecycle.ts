@@ -19,8 +19,22 @@ export async function reconcileChatPush(registration: Registration, prompt: bool
   if (signal.aborted) return;
   if (prompt && !permission.granted && permission.canAskAgain) permission = await registration.requestPermission();
   if (signal.aborted) return;
-  const token = permission.granted ? await registration.token() : null;
-  if (!signal.aborted) await registration.sync(token, signal);
+  if (!permission.granted) {
+    await registration.sync(null, signal);
+    return;
+  }
+  // The OS prompt and token request can outlive the original opt-in.
+  const beforeToken = await registration.preference(signal);
+  if (signal.aborted) return;
+  if (!beforeToken) {
+    await registration.sync(null, signal);
+    return;
+  }
+  const token = await registration.token();
+  if (signal.aborted) return;
+  const stillEnabled = await registration.preference(signal);
+  if (signal.aborted) return;
+  await registration.sync(stillEnabled ? token : null, signal);
 }
 
 export function createChatPushReceipts() {
