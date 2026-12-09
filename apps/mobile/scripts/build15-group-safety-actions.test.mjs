@@ -34,7 +34,7 @@ test("channel refresh is bounded, foreground scoped, session verified and preser
 });
 
 test("refresh verifies membership and does not restore a stale blocked member snapshot",()=>{
-  assert.match(source,/const membership=await supabase\.from\("hoop_group_members"\)\.select\("space_id"\)\s*\.eq\("space_id",channel!\.space_id\)\.eq\("user_id",userId\)/);
+  assert.match(source,/const membership=await read\(\(\)=>supabase\.from\("hoop_group_members"\)\.select\("space_id"\)\s*\.eq\("space_id",channel!\.space_id\)\.eq\("user_id",userId\)/);
   assert.match(source,/if\(membership\.data\?\.space_id!==channel!\.space_id\)\{\s*stopRealtime\(\);setJoined\(current=>current\.filter\(id=>id!==channel!\.space_id\)\);setPostSnapshot\(null\);setUnreadSnapshot\(null\);setDraftState\(null\);setReplySnapshot\(null\);pendingSend\.current=null;[\s\S]*?return;/);
   assert.match(source,/if\(state==="active"\)\{if\(running\)resumePending=true;else void loadPosts\(\);\}/);
   assert.match(source,/if\(resumePending\)\{resumePending=false;void loadPosts\(\);\}/);
@@ -77,4 +77,11 @@ test("native role recommendations exclude owned and joined groups and preserve s
 test("Metro watches the narrow shared discovery directory",()=>{
  const metro=readFileSync(new URL("../metro.config.js",import.meta.url),"utf8");
  assert.match(metro,/path\.resolve\(__dirname, "\.\.\/\.\.\/lib\/hoopgroups"\)/);
+});
+
+test("foreground channel reads settle even when the upstream request ignores cancellation",()=>{
+ assert.match(source,/awaitAbortable\(task,controller\.signal,"Channel read canceled"\)/);
+ assert.match(source,/const token=await read\(\(\)=>safetyToken\(\)\)/);
+ assert.match(source,/const current=await read\(\(\)=>safetyToken\(\)\)/);
+ assert.match(source,/refreshAfterCancel=controller\.signal\.aborted&&resumePending/);
 });
