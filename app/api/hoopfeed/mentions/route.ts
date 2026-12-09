@@ -41,7 +41,7 @@ export async function GET(request:Request) {
   // Never search raw profiles using a privileged key.
   const result=await viewer.rpc("search_public_players_by_username",{p_username:prefix,p_country:null,p_limit:20,p_offset:0});
   if(result.error||!Array.isArray(result.data)||result.data.length>20)return unavailable();
-  const candidates=visibleMentionCandidates(result.data,prefix,uid,[],[],[]);
+  const candidates=visibleMentionCandidates(result.data,prefix,uid,[],[],null);
   const ids=candidates.map(row=>row.id);
   const deletion=await db.from("account_deletion_requests").select("user_id").in("user_id",[uid,...ids]).in("status",["pending","processing","failed","completed"]);
   if(deletion.error||!Array.isArray(deletion.data))return unavailable();
