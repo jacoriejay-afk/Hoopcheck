@@ -5,6 +5,12 @@ import {isUuid} from "../lib/arena-checkin";
 import {ARENA_SHARE_KEY,arenaAttendanceDraft,createArenaShareHandoff} from "../apps/mobile/src/native/arenaShareDraft";
 type Attendance={gameId:string;recordedAt:string;status:"self_reported";gameLabel?:string};
 const enabled=process.env.NEXT_PUBLIC_HOOPCHECK_ARENA_SELF_CHECKIN_ENABLED==="true";
+function stageArenaShare(owner:string,draft:string){
+ const handoff=createArenaShareHandoff(owner,draft,Date.now());
+ if(!handoff)throw Error("Draft unavailable");
+ sessionStorage.setItem(ARENA_SHARE_KEY,JSON.stringify(handoff));
+ window.location.assign("/feed#arena-share");
+}
 function parseHistory(value:unknown):Attendance[]{
  if(!value||typeof value!=="object"||Array.isArray(value))throw Error("History unavailable");
  const row=value as Record<string,unknown>;
@@ -82,10 +88,7 @@ function SelfPanel({gameId,historyOnly,expectedOwner}:{gameId:string;historyOnly
    if(!scope||scope.owner!==owner||(expectedOwner&&scope.owner!==expectedOwner))throw Error("Session changed");
    await bounded(()=>assertCurrentScope(scope),signal);
    if(signal.aborted||request.current!==controller)throw Error("Cancelled");
-   const handoff=createArenaShareHandoff(owner,draft,Date.now());
-   if(!handoff)throw Error("Draft unavailable");
-   sessionStorage.setItem(ARENA_SHARE_KEY,JSON.stringify(handoff));
-   window.location.assign("/feed#arena-share");
+   stageArenaShare(owner,draft);
   }catch{if(request.current===controller)setMessage("Unable to prepare an attendance draft.");}
   finally{window.clearTimeout(timer);if(request.current===controller){request.current=null;setBusy(false);}}
  }
