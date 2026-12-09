@@ -21,3 +21,6 @@ Read-only production dependency scan found only the public wrapper referencing t
 
 ## Application release-hold correction
 The reviewed baseline still had MARKET_DATABASE_ACCEPTED=true and PLAYER_MARKET_NAVIGATION_ACCEPTED=true, inconsistent with the held authorization decision. Restored both hard gates to false in this isolated candidate; environment configuration cannot reopen the route and the four web/native entry points remain held. Added source regression coverage and kept all existing conditional authentication/adapter tests. This is a deliberate temporary release containment, not completed Player Market functionality. No change to #1321, main, Vercel environment, production deployment or database. Fresh CI required; database containment remains independently necessary because application gating alone cannot remove direct RPC grants.
+
+## QA coverage correction
+The shared Player Market changes triggered web CI but not Mobile App Checks. Expanded native PR path filters and enabled the existing fixture-only full-route audit for #1321/#1322. No new EAS build or production deployment. Review the resulting native check and screenshot artifact on the exact new commit; do not inherit the old native pass as new-head acceptance. See docs/phase19-acceptance-register-20261209.md.
