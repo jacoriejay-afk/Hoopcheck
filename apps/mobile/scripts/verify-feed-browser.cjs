@@ -127,7 +127,7 @@ async function fixture(browser,theme,allowed=true){
     await page.getByRole('textbox',{name:'Write a comment'}).fill('Fixture reply');await page.getByRole('button',{name:'Comment',exact:true}).click();
     await page.getByText('Fixture reply',{exact:true}).waitFor();
     await page.getByRole('button',{name:'Check post, 0 Checks',exact:true}).first().click();await page.getByRole('button',{name:'Remove Check, 1 Checks',exact:true}).first().waitFor();
-    await page.getByRole('button',{name:'Save',exact:true}).first().click();await page.getByRole('button',{name:'Saved',exact:true}).first().waitFor();
+    await page.getByRole('button',{name:'Save post',exact:true}).first().click();await page.getByRole('button',{name:'Remove saved post',exact:true}).first().waitFor();if(!saved)throw Error('Bookmark write was not confirmed by fixture');
     await page.getByRole('button',{name:'Share',exact:true}).first().click();
     await page.getByRole('heading',{name:'Share post',exact:true}).waitFor();
     await page.getByRole('button',{name:'Share link',exact:true}).click();
