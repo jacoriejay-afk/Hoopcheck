@@ -3,7 +3,7 @@ import {AppState,Platform,ScrollView,Text,View} from "react-native";
 import {File} from "expo-file-system";
 import {highlightRendererAvailable,renderPrivateHighlight,sharePrivateHighlight,discardPrivateHighlight} from "../src/native/highlightExport";
 import type {HighlightRenderReceipt} from "../src/native/highlightExportPolicy";
-import {nativeVerificationSubmissionEnabled,requestVerificationUpload,verificationStagingBucket} from "../src/native/verificationVideoSubmission";
+import {nativeVerificationSubmissionEnabled,requestVerificationUpload,verificationStagingBucket,awaitVerificationOperation} from "../src/native/verificationVideoSubmission";
 import {useFocusEffect,useRouter} from "expo-router";
 import {Button,GlassCard} from "../src/primitives";
 import {useEntryTheme} from "../src/theme";
@@ -93,28 +93,29 @@ function CaptureContent({owner,purpose}:{owner:string;purpose:PrivateCapturePurp
   const controller=new AbortController();uploadAbort.current=controller;
   const timer=setTimeout(()=>controller.abort(),120000);
   const alive=()=>current(epoch)&&!controller.signal.aborted;
+  const operation=<T,>(task:()=>PromiseLike<T>)=>awaitVerificationOperation(task,controller.signal);
   try{
    const video=prepareCameraVideo(local);
    if(video.type!=="video/mp4"&&video.type!=="video/quicktime")throw Error("Unsupported verification video format");
-   const initial=await readWithDeadline(()=>supabase.auth.getSession());
+   const initial=await operation(()=>readWithDeadline(()=>supabase.auth.getSession()));
    const token=initial.data.session?.access_token;
    if(initial.error||initial.data.session?.user.id!==owner||!token||!alive())throw Error("Session changed");
-   const verified=await readWithDeadline(()=>supabase.auth.getUser(token));
+   const verified=await operation(()=>readWithDeadline(()=>supabase.auth.getUser(token)));
    if(verified.error||verified.data.user?.id!==owner||!alive())throw Error("Session changed");
    const sameSession=async()=>{
-    const session=await readWithDeadline(()=>supabase.auth.getSession());
+    const session=await operation(()=>readWithDeadline(()=>supabase.auth.getSession()));
     if(session.error||session.data.session?.user.id!==owner||session.data.session?.access_token!==token||!alive())throw Error("Session changed");
    };
-   const pending=await supabase.from("player_verification_requests").select("id").eq("user_id",owner).eq("status","pending").limit(2).setHeader("Authorization","Bearer "+token).abortSignal(controller.signal);
+   const pending=await operation(()=>supabase.from("player_verification_requests").select("id").eq("user_id",owner).eq("status","pending").limit(2).setHeader("Authorization","Bearer "+token).abortSignal(controller.signal));
    if(pending.error||pending.data?.length!==1||!alive())throw Error("Pending request unavailable");
-   const bytes=await new File(local).arrayBuffer();
+   const bytes=await operation(()=>new File(local).arrayBuffer());
    if(bytes.byteLength!==video.size||!alive())throw Error("Recording changed");
    await sameSession();
    // Once a reservation is attempted, never retry blindly with the same clip.
    attempted.current=true;setUploadAttempted(true);
    const grant=await requestVerificationUpload({owner,requestId:pending.data[0].id,contentType:video.type,size:video.size,consent:true,token,signal:controller.signal});
    await sameSession();
-   const result=await supabase.storage.from(verificationStagingBucket).uploadToSignedUrl(grant.path,grant.token,bytes,{contentType:video.type,upsert:false});
+   const result=await operation(()=>supabase.storage.from(verificationStagingBucket).uploadToSignedUrl(grant.path,grant.token,bytes,{contentType:video.type,upsert:false}));
    if(result.error||result.data?.path!==grant.path)throw Error("Upload unavailable");
    await sameSession();
    discard();setUri(null);setConsent(false);setSubmitted(true);setMessage("Video uploaded privately for processing. Verification has not been approved.");

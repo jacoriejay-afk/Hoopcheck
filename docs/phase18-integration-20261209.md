@@ -14,3 +14,7 @@ Reconciled Verification Center presentation with a stricter session-continuity c
 ## Search and Trust Score follow-up
 
 Integrated ordinary public-player search RPC parity, exact handle handling, six-group lookahead paging, role-safe cache keys and abort-aware search. Updated SDK/browser fixtures. Both trust snapshot writers validate target UUID, canonical calendar day and insert receipt; historical score models and alert threshold unchanged. These are candidate corrections, not production/schema/provider acceptance. Remaining: full filter and role parity, media cancellation, Team HQ scope, held market authorization, actual provider/database and device acceptance. No feature flags changed.
+
+## Private video cancellation
+
+Reconciled the existing private video cancellation helper with the Phase 16 screen design. The verification submission's session reads, pending-request read, file read, and signed upload now settle on cancellation even if transport does not cooperate. The reservation is still one attempt; a canceled upload may have reached storage and must be reconciled, never automatically retried. Feature flags and highlight render/share behavior unchanged. Real device and provider tests remain outstanding. New CI required.
