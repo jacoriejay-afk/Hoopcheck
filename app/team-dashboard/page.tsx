@@ -32,7 +32,12 @@ export default function TeamDashboardPage() {
     if (error) { setMessage("Your team claim status could not be loaded."); return; }
     const rows = (claimRows || []) as Claim[];
     setClaims(rows);
-    const approvedIds = Array.from(new Set(rows.filter(c => c.status === "approved").map(c => c.entity_id)));
+    let approvedIds = Array.from(new Set(rows.filter(c => c.status === "approved").map(c => c.entity_id)));
+    if(process.env.NEXT_PUBLIC_TEAM_HQ_CAPABILITIES_ACCEPTED==="true"){
+      const {data,error}=await supabase.rpc("team_hq_delegated_clubs");
+      if(error||!Array.isArray(data)){setTeams([]);setPosts([]);setTeamId("");setMessage("Club authorization unavailable.");return;}
+      approvedIds=Array.from(new Set(data.map((x:{club_id:string})=>x.club_id).filter((x:unknown):x is string=>typeof x==="string"&&/^[0-9a-f-]{36}$/i.test(x))));
+    }
     if (!approvedIds.length) { setTeams([]); setPosts([]); setTeamId(""); return; }
     const { data: teamRows } = await supabase.from("teams").select("id,name,country,city").in("id", approvedIds).order("name");
     const list = (teamRows || []) as Team[];
