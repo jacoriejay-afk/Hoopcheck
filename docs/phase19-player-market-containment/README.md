@@ -1,0 +1,9 @@
+# Phase 19: staged Player Market containment
+
+Production catalog inspection 2026-12-09: ledger 223, latest 20261205002356. 12 forced-RLS market tables; 37 policies; 30 internal functions and public entry wrapper; authenticated schema usage and all 31 EXECUTE grants; 4 SECURITY DEFINER functions; two broad shared SELECT policies. Historical held-boundary recovery intentionally rejects this state. No evidence of actual data access is asserted.
+
+Forward removes only market object privileges for PUBLIC, anon, authenticated and the two named shared market policies. No application data, existing function bodies, owner grants, unrelated policies, auth sessions, feature flags or migration ledger changed. Exact ACL guards and effective permissions checks fail closed. Rollback recreates the unsafe original permissions: REHEARSAL ONLY, not for automatic production use. Fresh preflight, actual isolated schema-copy behavioral rehearsal and explicit separate owner authorization required before production. No automatic production execution; these files are outside migrations.
+
+Synthetic PostgreSQL 17 rehearsal on separate test project (53 migrations, no target tables): FAILED: INVALID_ARGUMENT: Error code: INVALID_ARGUMENT; Error: RuntimeException: Error calling MCP tool: [TextContent(type='text', text='{"error":{"name":"HttpException","message":"Failed to run sql query: ERROR:  P0001: Exact ACL snapshot mismatch\\nCONTEXT:  PL/pgSQL function inline_code_block line 3 at RAISE\\n"}}', annotations=None, meta=None)]
+Cleanup catalog: {"market_absent":true,"deletion_absent":true,"blocks_absent":true,"wrapper_absent":true,"migration_count":53}
+Synthetic objects match ACL/signatures and policy count, not real function bodies or full policy definitions. Cannot substitute for production-schema copy or behavioral proof. Team HQ, providers, physical iPhone acceptance and Build 24 remain held.
