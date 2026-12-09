@@ -61,7 +61,7 @@ test("Build 11 keeps nav tabs accessible and preserves one floating island with 
   assert.match(nav,/pointerEvents="none"/);
   assert.match(nav,/route: "\/feed", label: "HoopFeed", icon: "feed"/);
   assert.match(nav,/route: "\/account", label: "Account", icon: "account"/);
-  assert.match(nav,/<ArenaIcon name=\{tab\.icon\} size=\{24\} active=\{selected\}/);
+  assert.match(nav,/<ArenaIcon name=\{tab\.icon\} size=\{theme\.courtside\.navigation\.iconSize\} active=\{selected\}/);
   assert.match(nav,/accessibilityRole="tablist"/);
   assert.match(nav,/backgroundColor:selected\?theme\.accentSurface:"transparent"/);
   assert.match(nav,/accessibilityState=\{\{ selected \}\}/);
