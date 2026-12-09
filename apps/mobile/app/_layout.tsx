@@ -138,7 +138,7 @@ function RootLayout() {
           headerStyle: { backgroundColor: theme.background },
           headerTintColor: theme.accent,
           headerShadowVisible: false,
-          headerTitleStyle: { fontFamily: "HoopCheckDisplay", fontSize: 21, color: theme.foreground },
+          headerTitleStyle: { fontFamily: theme.type.navigationTitle.fontFamily, fontSize: theme.type.navigationTitle.fontSize, color: theme.foreground },
           contentStyle: { backgroundColor: theme.background },
         })}
       >

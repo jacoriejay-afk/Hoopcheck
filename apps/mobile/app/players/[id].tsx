@@ -171,7 +171,7 @@ function PlayerProfileDetails({ viewer, id }: { viewer: PlayerViewer; id: string
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 13 }}>
                   <ProfileAvatar url={player.avatar_url} name={name} size={compactHero ? 72 : 100} />
                   <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
-                    <Text accessibilityRole="header" numberOfLines={2} style={{ fontFamily: "HoopCheckDisplay", fontSize: compactHero ? 27 : 34, color: theme.foreground }}>{name}</Text>
+                    <Text accessibilityRole="header" style={{ ...theme.type.display, fontSize: compactHero ? 27 : 34, lineHeight: compactHero ? 31 : 38, color: theme.foreground, flexShrink: 1 }}>{name}</Text>
                     <Text style={{ color: theme.muted, fontSize: 13 }}>Professional player</Text>
                     {player.player_verified ? <View style={{ flexDirection: "row", gap: 5, alignItems: "center" }}><Ionicons name="checkmark-circle" size={16} color={theme.success} /><Text style={{ color: theme.success, fontSize: 12, fontWeight: "700" }}>VERIFIED</Text></View> : null}
                   </View>

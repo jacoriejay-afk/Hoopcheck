@@ -111,8 +111,8 @@ export const TabBar = memo(function TabBar() {
             gap: theme.courtside.navigation.tabGap, opacity: pressed ? .72 : 1,
           })}>
             <View style={{width:42,maxWidth:"90%",height:29,borderRadius:10,backgroundColor:selected?theme.accentSurface:"transparent",alignItems:"center",justifyContent:"center"}}><ArenaIcon name={tab.icon} size={24} active={selected} color={selected?theme.accent:theme.muted}/></View>
-            <Text numberOfLines={1} style={{
-              fontFamily: theme.type.ui.fontFamily, ...theme.type.navigationLabel,
+            <Text style={{
+              fontFamily: theme.type.ui.fontFamily, ...theme.type.navigationLabel, textAlign: "center", maxWidth: "100%", flexShrink: 1,
               fontWeight: selected ? "700" : "500",
               color: selected ? theme.accent : theme.muted,
             }}>{label}</Text>
