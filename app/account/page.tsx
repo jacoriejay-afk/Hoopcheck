@@ -26,6 +26,8 @@ import PlayerProfileCompletionCard from "../../components/PlayerProfileCompletio
 import PlayerReviewChecklist from "../../components/PlayerReviewChecklist";
 import TeamLeaguePicker from "../../components/TeamLeaguePicker";
 import { getHoopCheckEntitlements } from "../../lib/membership-tier";
+import VerifiedAccountBoundary from "../../components/VerifiedAccountBoundary";
+import ArenaSelfCheckinPanel from "../../components/ArenaSelfCheckinPanel";
 
 type Subscription = {
   plan: "pro" | "premium" | null;
@@ -504,6 +506,7 @@ export default function AccountPage() {
           {process.env.NEXT_PUBLIC_HOOPCHECK_REEL_SUBMISSIONS_ENABLED==="true"&&<SettingsRow icon="file" label="My Reel submissions" value="Submit approved videos for review" href="/reel-submissions" />}
           <SettingsRow icon="star" label="Team reviews" value="Check eligibility when ready" href="#team-review-checklist" />
         </SettingsGroup>}
+        {process.env.NEXT_PUBLIC_HOOPCHECK_ARENA_SELF_CHECKIN_ENABLED==="true"&&userId&&entitlements.canUseLiveGameHub&&["player","fan"].includes(profile.account_type)&&<VerifiedAccountBoundary><ArenaSelfCheckinPanel key={userId} gameId="" historyOnly expectedOwner={userId}/></VerifiedAccountBoundary>}
         <SettingsGroup title="Security & membership">
           <SettingsRow icon="shield" label="Two-factor authentication" value="Authenticator and recovery" href="/account/security" />
           <SettingsRow icon="lock" label={t("changePassword")} value={t("updatePassword")} onClick={() => { setPasswordMessage(""); setPasswordModal(true); }} />
