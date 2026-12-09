@@ -13,6 +13,7 @@ export function splitFeedTopics(body: string): {text: string; topic: boolean}[] 
   const pattern = /(^|[^\p{L}\p{M}\p{N}_#@])(#(?:[\p{L}\p{N}][\p{L}\p{M}\p{N}]{0,62}))(?![\p{L}\p{M}\p{N}_#])/gu;
   let offset = 0;
   for (const match of body.matchAll(pattern)) {
+    if (match[2].length > 100) continue;
     const start = match.index! + match[1].length;
     if (start > offset) parts.push({text:body.slice(offset,start),topic:false});
     parts.push({text:match[2],topic:true});
