@@ -38,7 +38,7 @@ export function IdentityTagPanel({owner,origin,postId,attachments,canCreate,bloc
  const action=(row:IdentityTag,kind:"accept"|"remove")=>void execute({action:kind,post_id:row.post_id,tagged_id:row.tagged_id,kind:row.kind,media_index:row.media_index});
  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:16,gap:12}}>
   <Text accessibilityRole="header" style={{color:theme.foreground,fontSize:23,fontWeight:"800"}}>{postId?"Post tags":"Tag requests & tagged posts"}</Text>
-  <Text style={{color:theme.muted}}>Tags are private to participants until accepted. Post access never changes.</Text>
+  <Text style={{color:theme.muted}}>Requests and accepted tags in this panel are private to participants. Post access never changes.</Text>
   <Button secondary onPress={onClose}>Close</Button>
   {canCreate&&postId?<View style={{gap:8}}>
    <Text style={{color:theme.foreground,fontWeight:"700"}}>Tag a player</Text>
