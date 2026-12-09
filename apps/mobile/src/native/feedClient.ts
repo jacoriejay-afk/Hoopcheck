@@ -77,7 +77,7 @@ export async function readFeedPage(client: SupabaseClient, userId: string, curso
 
 /** Search all RLS-visible posts with stable keyset paging and a fixed viewer token. */
 export async function readExploreFeedPage(client: SupabaseClient, userId: string, filter: ExploreFilter, search: string, target: ExploreTarget, cursor?: FeedCursor, now = new Date()) {
-  if (!uuid.test(userId) || (cursor && !validCursor(cursor)) || !exploreFilters.includes(filter) || !["posts","creators"].includes(target)) throw new Error("Invalid Explore request");
+  if (!uuid.test(userId) || (cursor && !validCursor(cursor)) || !exploreFilters.includes(filter) || !["posts","creators","mine"].includes(target)) throw new Error("Invalid Explore request");
   const clean = cleanExploreSearch(search);
   const terms = clean.split(" ").filter(Boolean);
   const controller = new AbortController();
@@ -91,6 +91,7 @@ export async function readExploreFeedPage(client: SupabaseClient, userId: string
         let query = readablePosts(client, now, target === "creators" && terms.length > 0)
           .order("created_at",{ascending:false}).order("id",{ascending:false}).limit(FEED_PAGE_SIZE + 1)
           .setHeader("Authorization",header).abortSignal(controller.signal);
+        if (target === "mine") query = query.eq("author_id",userId).neq("post_kind","story");
         if (filter === "polls") query = query.eq("post_kind","poll");
         if (filter === "discussion") query = query.eq("post_kind","discussion");
         if (filter === "media") query = query.or("image_url.not.is.null,video_url.not.is.null,image_urls.not.is.null");
@@ -109,7 +110,7 @@ export async function readExploreFeedPage(client: SupabaseClient, userId: string
         const hidden = new Set(archives.data.map(row=>row.post_id)), blocked = new Set(blocks.data.map(row=>row.blocked_id));
         const posts = page.filter(row=>!hidden.has(row.id)&&!blocked.has(row.author_id)&&(!row.expires_at||(Number.isFinite(Date.parse(row.expires_at))&&Date.parse(row.expires_at)>now.getTime())))
           .map(row=>({...row,profiles:Array.isArray(row.profiles)?row.profiles[0]??null:row.profiles}))
-          .filter(row=>matchesFeedExplore(row,filter,clean,target));
+          .filter(row=>(target!=="mine" || (row.author_id===userId&&row.post_kind!=="story"))&&matchesFeedExplore(row,filter,clean,target));
         const current = await client.auth.getSession();
         if (controller.signal.aborted || current.error || current.data.session?.user.id !== userId || current.data.session.access_token !== token) throw new Error("Account changed. Refresh Explore");
         return {posts,next:rows.length>FEED_PAGE_SIZE?{id:page[page.length-1].id,created_at:page[page.length-1].created_at}:null};

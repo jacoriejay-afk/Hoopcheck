@@ -62,3 +62,13 @@ test("catalog renewal is limited to a live foreground grant and normal refresh e
  assert.match(viewer,/event === "TOKEN_REFRESHED"/);
  assert.match(viewer,/controller\.abort\(\); clearTimeout\(expiry\);\s*setState\(\{ kind: "loading" \}\);\s*setRevision/);
 });
+
+test("social Reel controls use only the selected authorized catalog and real player state",()=>{
+ const viewer=readFileSync(new URL("../components/CuratedReels.tsx",import.meta.url),"utf8");
+ assert.match(viewer,/accessibilityLabel=\{playing\?"Pause Reel":"Play Reel"\}/);
+ assert.match(viewer,/onPress=\{\(\) => setPlaying\(value => !value\)\}/);
+ assert.match(viewer,/accessibilityLabel="Next Reel"/);
+ assert.match(viewer,/disabled=\{index>=posts.length-1\}/);
+ assert.match(viewer,/setSelected\(posts\[index\+1\]\?\.id\?\?null\)/);
+ assert.match(viewer,/eligibleCuratedReels\(state.posts, hiddenIds, excludedAuthors, now\)/);
+});
