@@ -185,4 +185,71 @@ CREATE FUNCTION private.team_hq_scoped_execute(p_operation jsonb) RETURNS jsonb
  'invitations',coalesce((SELECT jsonb_agg(to_jsonb(q)) FROM (SELECT id AS "invitationId",invitee_email AS email,expires_at AS "expiresAt" FROM private.team_hq_scoped_invitations WHERE claim_id=c AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>now() ORDER BY created_at DESC,id LIMIT 100) q),'[]'::jsonb));
  END $fn$;
 REVOKE ALL ON FUNCTION private.team_hq_scoped_execute(jsonb) FROM PUBLIC,anon,authenticated,service_role;
+-- Claim-scoped roster opening writer. Internal only; public visibility,
+-- historical retention, moderation and cutover are separate release gates.
+CREATE TABLE private.team_hq_scoped_roster_openings (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ claim_id uuid NOT NULL REFERENCES public.profile_claim_requests(id) ON DELETE CASCADE,
+ created_by uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+ title text NOT NULL CHECK(char_length(btrim(title)) BETWEEN 3 AND 160),
+ season text CHECK(char_length(season)<=80),
+ description text CHECK(char_length(description)<=2000),
+ status text NOT NULL DEFAULT 'open' CHECK(status IN ('open','closed')),
+ created_at timestamptz NOT NULL DEFAULT now(),
+ closed_at timestamptz,
+ CHECK((status='closed')=(closed_at IS NOT NULL))
+);
+CREATE INDEX team_hq_scoped_roster_claim_idx ON private.team_hq_scoped_roster_openings(claim_id,status,created_at);
+ALTER TABLE private.team_hq_scoped_roster_openings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE private.team_hq_scoped_roster_openings FORCE ROW LEVEL SECURITY;
+REVOKE ALL ON private.team_hq_scoped_roster_openings FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE FUNCTION private.team_hq_scoped_roster_create(p_directory text,p_club uuid,p_title text,p_season text,p_description text) RETURNS jsonb
+ LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $fn$
+ DECLARE a uuid:=private.team_hq_scoped_actor(); c uuid; r private.team_hq_scoped_roster_openings%ROWTYPE;
+ BEGIN
+ c:=private.team_hq_scoped_lock_grant(p_directory,p_club);
+ IF p_title IS NULL OR char_length(btrim(p_title)) NOT BETWEEN 3 AND 160 OR char_length(p_season)>80 OR char_length(p_description)>2000 THEN
+ RAISE EXCEPTION 'Invalid roster opening' USING ERRCODE='22023'; END IF;
+ IF (SELECT count(*) FROM private.team_hq_scoped_roster_openings WHERE claim_id=c AND status='open')>=100 THEN RAISE EXCEPTION 'Roster opening limit reached' USING ERRCODE='22023'; END IF;
+ INSERT INTO private.team_hq_scoped_roster_openings(claim_id,created_by,title,season,description)
+ VALUES(c,a,btrim(p_title),nullif(btrim(p_season),''),nullif(btrim(p_description),'')) RETURNING * INTO r;
+ RETURN jsonb_build_object('id',r.id,'clubId',p_club,'directory',p_directory,'title',r.title,'season',r.season,'description',r.description,'status',r.status,'createdAt',r.created_at);
+ END $fn$;
+
+CREATE FUNCTION private.team_hq_scoped_roster_close(p_directory text,p_club uuid,p_opening uuid) RETURNS jsonb
+ LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $fn$
+ DECLARE a uuid:=private.team_hq_scoped_actor(); c uuid; r private.team_hq_scoped_roster_openings%ROWTYPE;
+ BEGIN
+ c:=private.team_hq_scoped_lock_grant(p_directory,p_club);
+ -- Preserve the existing creator-only closing rule; never close another
+ -- directory's opening, even if both clubs have the same external UUID.
+ UPDATE private.team_hq_scoped_roster_openings SET status='closed',closed_at=clock_timestamp()
+ WHERE id=p_opening AND claim_id=c AND created_by=a AND status='open' RETURNING * INTO r;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+ RETURN jsonb_build_object('id',r.id,'clubId',p_club,'directory',p_directory,'status',r.status);
+ END $fn$;
+
+CREATE FUNCTION private.team_hq_scoped_roster_list(p_directory text,p_club uuid) RETURNS jsonb
+ LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $fn$
+ DECLARE c uuid; result jsonb;
+ BEGIN
+ c:=private.team_hq_scoped_lock_grant(p_directory,p_club);
+ SELECT coalesce(jsonb_agg(to_jsonb(q)),'[]'::jsonb) INTO result FROM (
+ SELECT id,p_club AS "clubId",p_directory AS directory,title,season,description,status,created_at AS "createdAt"
+ FROM private.team_hq_scoped_roster_openings WHERE claim_id=c ORDER BY created_at DESC,id LIMIT 100) q;
+ RETURN result;
+ END $fn$;
+
+-- Withdrawal closes existing openings permanently; reapproval does not reopen.
+CREATE FUNCTION private.team_hq_scoped_roster_claim_departed() RETURNS trigger
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
+ BEGIN
+ IF OLD.entity_type='team' AND OLD.status='approved' AND NEW.status IS DISTINCT FROM 'approved' THEN
+ UPDATE private.team_hq_scoped_roster_openings SET status='closed',closed_at=clock_timestamp() WHERE claim_id=OLD.id AND status='open';
+ END IF;
+ RETURN NULL;
+ END $fn$;
+CREATE TRIGGER team_hq_scoped_roster_claim_departed AFTER UPDATE OF status ON public.profile_claim_requests FOR EACH ROW EXECUTE FUNCTION private.team_hq_scoped_roster_claim_departed();
+REVOKE ALL ON FUNCTION private.team_hq_scoped_roster_create(text,uuid,text,text,text),private.team_hq_scoped_roster_close(text,uuid,uuid),private.team_hq_scoped_roster_list(text,uuid),private.team_hq_scoped_roster_claim_departed() FROM PUBLIC,anon,authenticated,service_role;
 ROLLBACK;

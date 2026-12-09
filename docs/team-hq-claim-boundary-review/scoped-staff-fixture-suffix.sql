@@ -1,5 +1,5 @@
 DO $test$
-DECLARE club uuid:='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'; men uuid:='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'; women uuid:='cccccccc-cccc-4ccc-8ccc-cccccccccccc'; staff uuid:='33333333-3333-4333-8333-333333333333'; m uuid; w uuid; receipt jsonb;
+DECLARE club uuid:='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'; men uuid:='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'; women uuid:='cccccccc-cccc-4ccc-8ccc-cccccccccccc'; staff uuid:='33333333-3333-4333-8333-333333333333'; m uuid; w uuid; receipt jsonb; mr uuid; wr uuid;
 BEGIN
  PERFORM set_config('fixture.session','yes',true); PERFORM set_config('fixture.mfa','yes',true);
  PERFORM set_config('fixture.actor','11111111-1111-4111-8111-111111111111',true);
@@ -18,6 +18,13 @@ BEGIN
  BEGIN PERFORM private.team_hq_scoped_accept(w); RAISE EXCEPTION 'Replay allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  IF private.team_hq_scoped_lock_grant('men',club) IS DISTINCT FROM men OR private.team_hq_scoped_lock_grant('women',club) IS DISTINCT FROM women THEN RAISE EXCEPTION 'Staff grant scope failed'; END IF;
  BEGIN PERFORM private.team_hq_scoped_lock_grant('unknown',club); RAISE EXCEPTION 'Invalid scope accepted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ mr:=(private.team_hq_scoped_roster_create('men',club,'Guard opening','2027',NULL)->>'id')::uuid;
+ wr:=(private.team_hq_scoped_roster_create('women',club,'Forward opening','2027',NULL)->>'id')::uuid;
+ IF jsonb_array_length(private.team_hq_scoped_roster_list('men',club))<>1 OR (private.team_hq_scoped_roster_list('men',club)->0->>'id')::uuid IS DISTINCT FROM mr THEN RAISE EXCEPTION 'Men roster scope leaked'; END IF;
+ IF (private.team_hq_scoped_roster_list('women',club)->0->>'id')::uuid IS DISTINCT FROM wr THEN RAISE EXCEPTION 'Women roster scope leaked'; END IF;
+ BEGIN PERFORM private.team_hq_scoped_roster_close('women',club,mr); RAISE EXCEPTION 'Cross-directory close allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ IF private.team_hq_scoped_roster_close('men',club,mr)->>'status'<>'closed' THEN RAISE EXCEPTION 'Close not confirmed'; END IF;
+ BEGIN PERFORM private.team_hq_scoped_roster_create('men',club,'x',NULL,NULL); RAISE EXCEPTION 'Invalid title accepted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
  PERFORM set_config('fixture.actor','11111111-1111-4111-8111-111111111111',true);
  IF private.team_hq_scoped_lock_grant('men',club) IS DISTINCT FROM men THEN RAISE EXCEPTION 'Owner grant failed'; END IF;
  BEGIN PERFORM private.team_hq_scoped_lock_grant('women',club); RAISE EXCEPTION 'Other directory owner grant allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
@@ -35,12 +42,13 @@ BEGIN
  UPDATE public.profile_claim_requests SET status='rejected' WHERE id=women;
  IF EXISTS(SELECT FROM private.team_hq_scoped_grants WHERE claim_id=women AND revoked_at IS NULL) THEN RAISE EXCEPTION 'Claim withdrawal failed'; END IF;
  BEGIN PERFORM private.team_hq_scoped_lock_grant('women',club); RAISE EXCEPTION 'Rejected claim grant accepted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ IF NOT EXISTS(SELECT FROM private.team_hq_scoped_roster_openings WHERE id=wr AND claim_id=women AND status='closed') THEN RAISE EXCEPTION 'Claim withdrawal did not close opening'; END IF;
  UPDATE public.profile_claim_requests SET status='approved' WHERE id=women;
  BEGIN PERFORM private.team_hq_scoped_lock_grant('women',club); RAISE EXCEPTION 'Reapproved claim resurrected staff'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  PERFORM set_config('fixture.mfa','no',true);
  BEGIN PERFORM private.team_hq_scoped_execute('{"action":"list_clubs"}'); RAISE EXCEPTION 'MFA bypass'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
- IF EXISTS(SELECT FROM (VALUES('anon'),('authenticated'),('service_role')) r(role) WHERE has_function_privilege(r.role,'private.team_hq_scoped_execute(jsonb)','EXECUTE') OR has_function_privilege(r.role,'private.team_hq_scoped_lock_grant(text,uuid)','EXECUTE') OR has_table_privilege(r.role,'private.team_hq_scoped_grants','SELECT,INSERT,UPDATE,DELETE')) THEN RAISE EXCEPTION 'ACL leak'; END IF;
+ IF EXISTS(SELECT FROM (VALUES('anon'),('authenticated'),('service_role')) r(role) WHERE has_function_privilege(r.role,'private.team_hq_scoped_execute(jsonb)','EXECUTE') OR has_function_privilege(r.role,'private.team_hq_scoped_lock_grant(text,uuid)','EXECUTE') OR has_function_privilege(r.role,'private.team_hq_scoped_roster_create(text,uuid,text,text,text)','EXECUTE') OR has_table_privilege(r.role,'private.team_hq_scoped_roster_openings','SELECT,INSERT,UPDATE,DELETE') OR has_table_privilege(r.role,'private.team_hq_scoped_grants','SELECT,INSERT,UPDATE,DELETE')) THEN RAISE EXCEPTION 'ACL leak'; END IF;
  RAISE NOTICE 'Scoped staff synthetic fixture PASS';
 END $test$;
 ROLLBACK;
-DO $$ BEGIN IF to_regclass('private.team_hq_scoped_grants') IS NOT NULL OR to_regprocedure('private.team_hq_scoped_execute(jsonb)') IS NOT NULL OR to_regprocedure('private.team_hq_scoped_lock_grant(text,uuid)') IS NOT NULL THEN RAISE EXCEPTION 'Rollback leaked objects'; END IF; END $$;
+DO $$ BEGIN IF to_regclass('private.team_hq_scoped_grants') IS NOT NULL OR to_regprocedure('private.team_hq_scoped_execute(jsonb)') IS NOT NULL OR to_regprocedure('private.team_hq_scoped_lock_grant(text,uuid)') IS NOT NULL OR to_regclass('private.team_hq_scoped_roster_openings') IS NOT NULL THEN RAISE EXCEPTION 'Rollback leaked objects'; END IF; END $$;
