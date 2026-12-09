@@ -61,6 +61,8 @@ export default function FanBasketballSideSwitch({ lockedHint = false }: { locked
   const [side, setSide] = useState<BasketballSide>("mens");
   const pathname = usePathname();
   const router = useRouter();
+  // A directory URL describes the displayed side, independently of the saved preference.
+  const displayedSide: BasketballSide = pathname === "/womens" || pathname.startsWith("/womens/") ? "womens" : pathname === "/teams" || pathname.startsWith("/teams/") ? "mens" : side;
   const [isFan, setIsFan] = useState(false);
   const [canSwitch, setCanSwitch] = useState(false);
   const [ready, setReady] = useState(false);
@@ -126,8 +128,8 @@ export default function FanBasketballSideSwitch({ lockedHint = false }: { locked
   return (
     <div className="hc-fan-side-switch-wrap" aria-label={sideLabel}>
       <div className="hc-fan-side-switch" role="group" aria-label={sideLabel}>
-        <button type="button" aria-pressed={side === "mens"} className={side === "mens" ? "is-active is-mens" : ""} onClick={() => void choose("mens")}>{mensLabel}</button>
-        <button type="button" aria-pressed={side === "womens"} className={side === "womens" ? "is-active is-womens" : ""} onClick={() => void choose("womens")}>{womensLabel}</button>
+        <button type="button" aria-pressed={displayedSide === "mens"} className={displayedSide === "mens" ? "is-active is-mens" : ""} onClick={() => void choose("mens")}>{mensLabel}</button>
+        <button type="button" aria-pressed={displayedSide === "womens"} className={displayedSide === "womens" ? "is-active is-womens" : ""} onClick={() => void choose("womens")}>{womensLabel}</button>
       </div>
     </div>
   );

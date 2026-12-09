@@ -1017,7 +1017,25 @@ try {
       }, { requestedPath, navigationError });
       const expectedPage = theme === "dark" ? "rgb(0, 0, 0)" : "rgb(244, 244, 241)";
       const errors = [];
+      if (requestedPath === "/directory") {
+        const directory = page.locator("main.hc-directory-page");
+        await directory.locator(".hc-directory-row").first().waitFor({state:"visible"});
+        const layout = await directory.evaluate(root => {
+          const rows = Array.from(root.querySelectorAll(".hc-directory-row"));
+          const list = root.querySelector(".hc-directory-list");
+          const labels = rows.map(row => row.querySelector(".hc-directory-copy strong"));
+          return { viewport: innerWidth, columns: getComputedStyle(list).gridTemplateColumns.split(/\s+/).length,
+            labels: labels.map(label => ({ text:label.textContent, breakWord:getComputedStyle(label).wordBreak,
+              overflow:getComputedStyle(label).overflowWrap, clipped:label.scrollWidth>label.clientWidth+1 })),
+            overflow:root.scrollWidth>root.clientWidth+2 };
+        });
+        if(layout.viewport<=480 && (layout.columns!==1||layout.overflow||layout.labels.some(label=>label.clipped||label.breakWord==="break-all"||label.overflow==="anywhere"))) errors.push("directory mobile readable layout: "+JSON.stringify(layout));
+      }
       if (requestedPath.startsWith("/womens/")) {
+        const switcher=page.locator(".hc-fan-side-switch");
+        if(await switcher.count()) {
+          assert.equal(await switcher.locator("button").nth(1).getAttribute("aria-pressed"),"true","women's profile must show women's directory selected");
+        }
         await page.getByRole("tab", { name: "Fan Group" }).click();
         await page.locator("main.hc-womens-profile-page .hc-team-fan-group-entry").waitFor({ state: "visible", timeout: 15000 });
         const fanGroupEntry = (await page.locator("main.hc-womens-profile-page .hc-team-fan-group-entry").innerText()).trim();
@@ -1139,6 +1157,17 @@ try {
       if (requestedPath === "/teams" || requestedPath === "/search?q=Baku") {
         await page.locator(".hc-team-logo--image").first().waitFor({ state: "visible", timeout: 15000 });
         await page.locator(".hc-team-logo--fallback").first().waitFor({ state: "visible", timeout: 15000 });
+      }
+      // Interactive checks scroll the browser; sticky headers otherwise appear
+      // midway down a full-page screenshot. Preserve a true initial viewport.
+      await page.evaluate(() => {
+        if(document.activeElement instanceof HTMLElement) document.activeElement.blur();
+        window.scrollTo({top:0,left:0,behavior:"instant"});
+      });
+      await page.waitForFunction(() => window.scrollY <= 1);
+      if(requestedPath==="/live-games"){
+        const nav=await page.locator(".site-header-global").evaluate(element=>({top:element.getBoundingClientRect().top,bottom:element.getBoundingClientRect().bottom,viewport:innerHeight}));
+        if(nav.top < -1 || nav.top > 80 || nav.bottom > nav.viewport) errors.push("Live Games initial viewport header: "+JSON.stringify(nav));
       }
       await page.screenshot({
         path: `${artifactsDir}/routes/${requestedPath.replace(/[^a-z0-9-]+/gi, "_")}-${theme}-${testLanguage}-mobile.png`,
