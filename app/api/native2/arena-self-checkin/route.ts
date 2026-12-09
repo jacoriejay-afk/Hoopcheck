@@ -3,7 +3,8 @@ import {createClient} from "@supabase/supabase-js";
 import {native2MediaSessionAllowed} from "../../../../lib/native2/media-session";
 import {getHoopCheckEntitlements} from "../../../../lib/membership-tier";
 import {readJsonBody,RequestBodyError} from "../../../../lib/server/read-json-body";
-import {ARENA_FIXTURE_FIELDS,arenaGameWindowOpen,arenaGameSummary,arenaTeamIds} from "../../../../lib/native2/arena-self-fixtures";
+import {ARENA_FIXTURE_FIELDS,arenaGameWindowOpen,arenaGameSummary,arenaTeamIds,type ArenaTeamDisplay} from "../../../../lib/native2/arena-self-fixtures";
+import {arenaPublicLogo} from "../../../../apps/mobile/src/native/arenaLogo";
 export const dynamic="force-dynamic";
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const headers={"Cache-Control":"private, no-store"};
@@ -44,13 +45,13 @@ export async function POST(request:Request){
   // bearer. Never use service credentials to broaden fixture/team visibility.
   async function summaries(games:unknown[]){
    const ids=arenaTeamIds(games);
-   const teams=new Map<string,string>();
+   const teams=new Map<string,ArenaTeamDisplay>();
    if(ids.length){
     for(const table of ["teams","womens_teams"] as const){
      for(let i=0;i<ids.length;i+=50){
-      const result=await scoped.from(table).select("id,name").in("id",ids.slice(i,i+50));
+      const result=await scoped.from(table).select("id,name,logo_url").in("id",ids.slice(i,i+50));
       if(result.error||!Array.isArray(result.data))continue;
-      for(const t of result.data)if(typeof t.id==="string"&&typeof t.name==="string"&&!teams.has(t.id))teams.set(t.id,t.name);
+      for(const t of result.data)if(typeof t.id==="string"&&typeof t.name==="string"&&!teams.has(t.id))teams.set(t.id,{name:t.name,logoUrl:arenaPublicLogo(t.logo_url,url)});
      }
     }
    }
