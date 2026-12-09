@@ -2,12 +2,19 @@
 
 import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
+import {useAuthState} from "./AuthProvider";
 
-type ResponseRow = { id:string; body:string; created_at:string; responder_id:string };
+type ResponseRow = { id:string; body:string; created_at:string };
 
-export default function OfficialReviewResponse({reviewId,entityType,entityId,entityName}:{
-  reviewId:string;entityType:"team"|"coach";entityId:string;entityName:string;
-}) {
+type Props={reviewId:string;entityType:"team"|"coach";entityId:string;entityName:string};
+export default function OfficialReviewResponse(props:Props){
+ const {userId}=useAuthState();
+ if(process.env.NEXT_PUBLIC_TEAM_HQ_CAPABILITIES_ACCEPTED!=="true"||!userId)return null;
+ return <ResponsePanel key={userId+":"+props.reviewId} {...props} owner={userId}/>;
+}
+function ResponsePanel({reviewId,entityType,entityId,entityName,owner}:Props&{owner:string}) {
+/*
+*/
   const [response,setResponse] = useState<ResponseRow|null>(null);
   const [canRespond,setCanRespond] = useState(false);
   const [draft,setDraft] = useState("");
@@ -18,25 +25,25 @@ export default function OfficialReviewResponse({reviewId,entityType,entityId,ent
   useEffect(()=>{
     let active=true;
     void (async()=>{
-      const {data:existing}=await supabase.from("review_official_responses").select("id,body,created_at,responder_id").eq("review_id",reviewId).maybeSingle();
+      const {data:existing}=await supabase.from("review_official_responses").select("id,body,created_at").eq("review_id",reviewId).maybeSingle();
       if(active&&existing)setResponse(existing as ResponseRow);
       const {data:{session}}=await supabase.auth.getSession();
-      if(!session?.user||existing)return;
-      const {data:claim}=await supabase.from("profile_claim_requests").select("id").eq("requester_id",session.user.id).eq("entity_type",entityType).eq("entity_id",entityId).eq("status","approved").maybeSingle();
-      if(active)setCanRespond(Boolean(claim));
+      if(session?.user.id!==owner||existing)return;
+      const {data:claim,error}=await supabase.rpc("team_hq_can_respond",{p_type:entityType,p_entity:entityId}).setHeader("Authorization","Bearer "+session.access_token);
+      if(active)setCanRespond(!error&&claim===true);
     })();
     return ()=>{active=false;};
-  },[reviewId,entityId,entityType]);
+  },[reviewId,entityId,entityType,owner]);
 
   async function submit() {
     const body=draft.trim();
     if(!body||body.length>2000||busy)return;
     setBusy(true);setMessage("");
     const {data:{session}}=await supabase.auth.getSession();
-    if(!session?.user){setMessage("Sign in with the approved organization account to respond.");setBusy(false);return;}
+    if(session?.user.id!==owner){setMessage("Sign in with the approved organization account to respond.");setBusy(false);return;}
     const {data,error}=await supabase.from("review_official_responses").insert({
       review_id:reviewId,entity_type:entityType,entity_id:entityId,responder_id:session.user.id,body
-    }).select("id,body,created_at,responder_id").single();
+    }).setHeader("Authorization","Bearer "+session.access_token).select("id,body,created_at").single();
     if(error)setMessage(error.code==="23505"?"An official response has already been posted under this review.":"Unable to post the official response. Please try again.");
     else {setResponse(data as ResponseRow);setDraft("");setOpen(false);}
     setBusy(false);

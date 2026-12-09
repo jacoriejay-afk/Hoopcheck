@@ -21,14 +21,15 @@ async function stillCurrent(scope:Scope){
 async function approvedClaim(scope:Scope,teamId:string,signal:AbortSignal){
  const header="Bearer "+scope.token;
  const [claim,profile]=await Promise.all([
-  supabase.from("profile_claim_requests").select("id").eq("requester_id",scope.owner).eq("entity_type","team").eq("entity_id",teamId).eq("status","approved").limit(1).setHeader("Authorization",header).abortSignal(signal).maybeSingle(),
+  supabase.rpc("team_hq_can_manage_men",{p_club:teamId}).setHeader("Authorization",header).abortSignal(signal),
   supabase.from("profiles").select("account_type,is_adult,moderation_status").eq("id",scope.owner).setHeader("Authorization",header).abortSignal(signal).maybeSingle()
  ]);
  if(claim.error||profile.error||signal.aborted)return false;
- return canManageRoster(profile.data?.account_type,profile.data?.is_adult,profile.data?.moderation_status,Boolean(claim.data?.id));
+ return canManageRoster(profile.data?.account_type,profile.data?.is_adult,profile.data?.moderation_status,claim.data===true);
 }
 export default function TeamRosterSpots(props:{teamId:string;teamName:string}){
  const {userId}=useAuthState();
+ if(process.env.NEXT_PUBLIC_TEAM_HQ_CAPABILITIES_ACCEPTED!=="true")return null;
  return <Board key={props.teamId+":"+(userId??"guest")} {...props} owner={userId}/>;
 }
 function Board({teamId,teamName,owner}:{teamId:string;teamName:string;owner:string|null}){
