@@ -288,6 +288,8 @@ ALTER POLICY "pm_saved_players_delete" ON hoopcheck_player_market."saved_players
 ALTER POLICY "pm_saved_players_insert" ON hoopcheck_player_market."saved_players" TO hoopcheck_market_executor WITH CHECK ((user_id = hoopcheck_player_market.caller_uid()));
 ALTER POLICY "pm_saved_players_select" ON hoopcheck_player_market."saved_players" TO hoopcheck_market_executor USING ((user_id = hoopcheck_player_market.caller_uid()));
 ALTER POLICY "pm_saved_players_update" ON hoopcheck_player_market."saved_players" TO hoopcheck_market_executor USING ((user_id = hoopcheck_player_market.caller_uid())) WITH CHECK ((user_id = hoopcheck_player_market.caller_uid()));
+ALTER TABLE hoopcheck_player_market.operation_quota_limits DROP CONSTRAINT operation_quota_limits_action_check;
+ALTER TABLE hoopcheck_player_market.operation_quota_limits ADD CONSTRAINT operation_quota_limits_action_check CHECK ((action = ANY (ARRAY['discover'::text, 'jobs'::text, 'my_applications'::text, 'set_availability'::text, 'apply'::text, 'withdraw'::text, 'save_job'::text, 'save_player'::text, 'recruiter_teams'::text, 'recruiter_jobs'::text, 'recruiter_applicants'::text, 'draft_job'::text, 'close_job'::text, 'recruiter_transition'::text, 'my_alert_preferences'::text, 'set_alert_preferences'::text, 'my_matching_alerts'::text, 'dismiss_alert'::text, 'set_publish_opt_in'::text])));
 INSERT INTO hoopcheck_player_market.operation_quota_limits(action,max_per_day) VALUES('set_publish_opt_in',50);
 ALTER FUNCTION public.player_market_execute(jsonb) SECURITY DEFINER;
 GRANT CREATE ON SCHEMA public TO hoopcheck_market_executor;

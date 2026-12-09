@@ -151,7 +151,8 @@
       "fix/consolidated-feature-acceptance-20261204": false,
       "qa/phase16-native-design-20261209": false,
       "qa/phase18-consolidated-20261209": false,
-      "qa/phase19-market-containment-20261209": false
+      "qa/phase19-market-containment-20261209": false,
+      "qa/player-market-restricted-executor-20261209": false
     }
   }
 }

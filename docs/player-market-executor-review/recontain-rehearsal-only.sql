@@ -303,6 +303,11 @@ DROP FUNCTION hoopcheck_player_market.caller_session_ok();
 DROP FUNCTION hoopcheck_player_market.caller_uid();
 -- Preserve committed quota counters if the feature has ever been used.
 DELETE FROM hoopcheck_player_market.operation_quota_limits WHERE action='set_publish_opt_in' AND NOT EXISTS(SELECT 1 FROM hoopcheck_player_market.operation_quota_counters WHERE action='set_publish_opt_in');
+-- Restore the original quota action constraint only when no committed opt-in counters exist.
+DO $quota$ BEGIN IF NOT EXISTS(SELECT 1 FROM hoopcheck_player_market.operation_quota_limits WHERE action='set_publish_opt_in') THEN
+ALTER TABLE hoopcheck_player_market.operation_quota_limits DROP CONSTRAINT operation_quota_limits_action_check;
+ALTER TABLE hoopcheck_player_market.operation_quota_limits ADD CONSTRAINT operation_quota_limits_action_check CHECK ((action = ANY (ARRAY['discover'::text, 'jobs'::text, 'my_applications'::text, 'set_availability'::text, 'apply'::text, 'withdraw'::text, 'save_job'::text, 'save_player'::text, 'recruiter_teams'::text, 'recruiter_jobs'::text, 'recruiter_applicants'::text, 'draft_job'::text, 'close_job'::text, 'recruiter_transition'::text, 'my_alert_preferences'::text, 'set_alert_preferences'::text, 'my_matching_alerts'::text, 'dismiss_alert'::text])));
+END IF; END $quota$;
 DROP ROLE hoopcheck_market_executor;
 DO $guard$ BEGIN
 IF current_user<>'postgres' OR (SELECT count(*) FROM pg_policies WHERE schemaname='hoopcheck_player_market')<>37 OR EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='hoopcheck_player_market' AND c.relkind IN ('r','p','v','m','f','S') AND (c.relkind<>'r' OR NOT c.relrowsecurity OR NOT c.relforcerowsecurity OR pg_get_userbyid(c.relowner)<>'postgres')) OR EXISTS(SELECT 1 FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='hoopcheck_player_market' AND a.attacl IS NOT NULL) OR EXISTS(SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE (n.nspname='hoopcheck_player_market' OR (n.nspname='public' AND p.proname='player_market_execute')) AND (p.prokind<>'f' OR pg_get_userbyid(p.proowner)<>'postgres')) THEN RAISE EXCEPTION 'Object topology drift'; END IF;
