@@ -122,7 +122,7 @@ as $
    and public.hoopfeed_tag_pair_eligible(t.author_id,t.tagged_id)
    and not exists(select 1 from public.feed_post_archives a where a.post_id=t.post_id and a.user_id=p_actor)
  order by t.created_at desc,t.post_id,t.tagged_id,t.kind,t.media_index limit 50;
-$;
+$$;
 revoke all on function public.hoopfeed_tag_list_candidate(uuid,uuid) from public,anon,authenticated;
 grant execute on function public.hoopfeed_tag_list_candidate(uuid,uuid) to service_role;
 commit;
