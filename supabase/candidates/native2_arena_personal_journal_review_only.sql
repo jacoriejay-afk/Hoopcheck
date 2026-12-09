@@ -1,0 +1,86 @@
+-- REVIEW ONLY: isolated Personal Check-in candidate, never a production migration.
+-- Requires independent approval of retention/export/deletion integration, private schema
+-- exclusion from the Data API, membership, concurrency and complete rollback.
+BEGIN;
+CREATE SCHEMA hoopcheck_arena_personal;
+REVOKE ALL ON SCHEMA hoopcheck_arena_personal FROM PUBLIC,anon,authenticated,service_role;
+GRANT USAGE ON SCHEMA hoopcheck_arena_personal TO authenticated;
+
+CREATE TABLE hoopcheck_arena_personal.entries(
+ id uuid PRIMARY KEY DEFAULT pg_catalog.gen_random_uuid(),
+ owner_id uuid NOT NULL DEFAULT auth.uid() REFERENCES public.profiles(id) ON DELETE CASCADE,
+ attended_on date NOT NULL,
+ game_label text NOT NULL DEFAULT '',
+ venue_label text NOT NULL DEFAULT '',
+ recorded_at timestamptz NOT NULL DEFAULT pg_catalog.clock_timestamp(),
+ consent boolean NOT NULL CHECK(consent IS TRUE),
+ CHECK(pg_catalog.char_length(game_label)<=120 AND game_label=pg_catalog.btrim(game_label) AND game_label !~ '[[:cntrl:]]'),
+ CHECK(pg_catalog.char_length(venue_label)<=120 AND venue_label=pg_catalog.btrim(venue_label) AND venue_label !~ '[[:cntrl:]]')
+);
+CREATE UNIQUE INDEX arena_personal_entries_identity_idx ON hoopcheck_arena_personal.entries(owner_id,attended_on,pg_catalog.lower(game_label),pg_catalog.lower(venue_label));
+CREATE INDEX arena_personal_entries_history_idx ON hoopcheck_arena_personal.entries(owner_id,recorded_at DESC,id);
+ALTER TABLE hoopcheck_arena_personal.entries ENABLE ROW LEVEL SECURITY;
+ALTER TABLE hoopcheck_arena_personal.entries FORCE ROW LEVEL SECURITY;
+REVOKE ALL ON hoopcheck_arena_personal.entries FROM PUBLIC,anon,authenticated,service_role;
+GRANT SELECT ON hoopcheck_arena_personal.entries TO authenticated;
+GRANT INSERT(attended_on,game_label,venue_label,consent) ON hoopcheck_arena_personal.entries TO authenticated;
+CREATE POLICY arena_personal_owner_read ON hoopcheck_arena_personal.entries FOR SELECT TO authenticated
+ USING (owner_id=(SELECT auth.uid()) AND (SELECT hoopcheck_deletion_private.active_caller_session()) AND (SELECT hoopcheck_security.mfa_satisfied()));
+CREATE POLICY arena_personal_owner_insert ON hoopcheck_arena_personal.entries FOR INSERT TO authenticated
+ WITH CHECK (owner_id=(SELECT auth.uid()) AND (SELECT hoopcheck_deletion_private.active_caller_session()) AND (SELECT hoopcheck_security.mfa_satisfied()));
+
+-- A caller-bound, invoker trigger protects every insert, not just the application route.
+-- Serialize against the existing account-deletion freeze lock before checking session state.
+-- No new grants on account deletion records or frozen_accounts.
+CREATE FUNCTION hoopcheck_arena_personal.guard_insert() RETURNS trigger
+ LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $f$
+DECLARE today date; t timestamptz;
+BEGIN
+ IF auth.uid() IS NULL OR NEW.owner_id IS DISTINCT FROM auth.uid()
+ OR auth.jwt()->>'role' IS DISTINCT FROM 'authenticated' OR NEW.consent IS DISTINCT FROM true
+ THEN RAISE EXCEPTION 'Personal check-in unavailable' USING ERRCODE='42501'; END IF;
+ PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(NEW.owner_id::text,17001));
+ IF NOT hoopcheck_deletion_private.active_caller_session() OR NOT hoopcheck_security.mfa_satisfied()
+ OR NOT EXISTS(SELECT 1 FROM public.profiles p WHERE p.id=NEW.owner_id AND p.moderation_status='normal' AND p.account_type IN ('player','fan'))
+ OR NOT EXISTS(SELECT 1 FROM public.membership_entitlements m WHERE m.user_id=NEW.owner_id AND m.plan IN ('pro','premium') AND m.status IN ('active','trialing') AND (m.current_period_end IS NULL OR m.current_period_end>pg_catalog.clock_timestamp()))
+ THEN RAISE EXCEPTION 'Personal check-in unavailable' USING ERRCODE='42501'; END IF;
+ t:=pg_catalog.clock_timestamp(); today:=(t AT TIME ZONE 'UTC')::date;
+ IF NEW.attended_on IS NULL OR NEW.attended_on NOT BETWEEN today-30 AND today+1
+ THEN RAISE EXCEPTION 'Personal check-in date unavailable' USING ERRCODE='22023'; END IF;
+ NEW.recorded_at:=t;
+ IF EXISTS(SELECT 1 FROM hoopcheck_arena_personal.entries e WHERE e.owner_id=NEW.owner_id AND e.attended_on=NEW.attended_on AND pg_catalog.lower(e.game_label)=pg_catalog.lower(NEW.game_label) AND pg_catalog.lower(e.venue_label)=pg_catalog.lower(NEW.venue_label)) THEN RETURN NEW; END IF;
+ IF (SELECT pg_catalog.count(*) FROM hoopcheck_arena_personal.entries e WHERE e.owner_id=NEW.owner_id AND e.recorded_at>=t-interval '24 hours')>=12 THEN
+ RAISE EXCEPTION 'Personal check-in rate limited' USING ERRCODE='54000'; END IF;
+ RETURN NEW;
+END $f$;
+REVOKE ALL ON FUNCTION hoopcheck_arena_personal.guard_insert() FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION hoopcheck_arena_personal.guard_insert() TO authenticated;
+CREATE TRIGGER arena_personal_guard BEFORE INSERT ON hoopcheck_arena_personal.entries FOR EACH ROW EXECUTE FUNCTION hoopcheck_arena_personal.guard_insert();
+
+CREATE FUNCTION public.request_native2_arena_personal_checkin(p_attended_on date,p_game_label text,p_venue_label text,p_consent boolean)
+ RETURNS uuid LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $f$
+DECLARE v_id uuid; g text:=pg_catalog.btrim(coalesce(p_game_label,'')); v text:=pg_catalog.btrim(coalesce(p_venue_label,''));
+BEGIN
+ IF p_consent IS DISTINCT FROM true OR p_attended_on IS NULL OR pg_catalog.char_length(g)>120 OR pg_catalog.char_length(v)>120 OR g ~ '[[:cntrl:]]' OR v ~ '[[:cntrl:]]' THEN RAISE EXCEPTION 'Invalid personal check-in' USING ERRCODE='22023'; END IF;
+ INSERT INTO hoopcheck_arena_personal.entries(attended_on,game_label,venue_label,consent) VALUES(p_attended_on,g,v,true)
+ ON CONFLICT DO NOTHING RETURNING id INTO v_id;
+ IF v_id IS NULL THEN
+ SELECT id INTO v_id FROM hoopcheck_arena_personal.entries WHERE owner_id=auth.uid() AND attended_on=p_attended_on AND pg_catalog.lower(game_label)=pg_catalog.lower(g) AND pg_catalog.lower(venue_label)=pg_catalog.lower(v);
+ END IF;
+ RETURN v_id;
+END $f$;
+REVOKE ALL ON FUNCTION public.request_native2_arena_personal_checkin(date,text,text,boolean) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.request_native2_arena_personal_checkin(date,text,text,boolean) TO authenticated;
+CREATE FUNCTION public.list_native2_arena_personal_checkins()
+ RETURNS TABLE(id uuid,attended_on date,game_label text,venue_label text,recorded_at timestamptz)
+ LANGUAGE sql SECURITY INVOKER SET search_path='' AS $f$
+ SELECT e.id,e.attended_on,e.game_label,e.venue_label,e.recorded_at
+ FROM hoopcheck_arena_personal.entries e WHERE e.owner_id=auth.uid()
+ ORDER BY e.recorded_at DESC,e.id LIMIT 50
+$f$;
+REVOKE ALL ON FUNCTION public.list_native2_arena_personal_checkins() FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.list_native2_arena_personal_checkins() TO authenticated;
+COMMIT;
+-- No canonical fixture reference, verified flag, GPS, badges or social publication.
+-- Individual deletion, export, and retention lifecycle require further implementation.
+-- Rollback only on an empty disposable database; never destroy live personal records.
