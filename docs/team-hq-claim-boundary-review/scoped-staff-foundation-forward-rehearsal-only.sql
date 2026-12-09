@@ -1,0 +1,133 @@
+-- Review-only replacement foundation; requires the combined candidate.
+-- No API grants. No legacy consumer may use these tables until the coordinated cutover.
+BEGIN;
+SET LOCAL lock_timeout='5s';
+SET LOCAL statement_timeout='60s';
+DO $guard$ BEGIN
+ IF current_user<>'postgres'
+ OR to_regnamespace('private') IS NULL
+ OR NOT EXISTS(SELECT FROM pg_attribute WHERE attrelid='public.profile_claim_requests'::regclass AND attname='team_directory' AND NOT attisdropped)
+ OR to_regclass('private.team_hq_scoped_invitations') IS NOT NULL
+ OR to_regclass('private.team_hq_scoped_grants') IS NOT NULL
+ THEN RAISE EXCEPTION 'Scoped foundation prerequisite changed'; END IF;
+END $guard$;
+
+-- The immutable claim ID is the scope anchor. A men's and women's claim
+-- with the same club UUID can never share staff grants or invitations.
+CREATE TABLE private.team_hq_scoped_invitations (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ claim_id uuid NOT NULL REFERENCES public.profile_claim_requests(id) ON DELETE CASCADE,
+ invitee_email text NOT NULL CHECK(char_length(invitee_email) BETWEEN 3 AND 254 AND invitee_email=lower(btrim(invitee_email))),
+ created_at timestamptz NOT NULL DEFAULT now(),
+ expires_at timestamptz NOT NULL DEFAULT (now()+interval '7 days'),
+ accepted_by uuid REFERENCES auth.users(id) ON DELETE CASCADE,
+ accepted_at timestamptz,
+ revoked_at timestamptz,
+ CHECK(expires_at>created_at AND expires_at<=created_at+interval '7 days'),
+ CHECK((accepted_by IS NULL)=(accepted_at IS NULL))
+);
+CREATE INDEX team_hq_scoped_invite_claim_idx ON private.team_hq_scoped_invitations(claim_id,created_at);
+CREATE TABLE private.team_hq_scoped_grants (
+ claim_id uuid NOT NULL REFERENCES public.profile_claim_requests(id) ON DELETE CASCADE,
+ user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+ accepted_at timestamptz NOT NULL DEFAULT now(),
+ revoked_at timestamptz,
+ PRIMARY KEY(claim_id,user_id)
+);
+ALTER TABLE private.team_hq_scoped_invitations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE private.team_hq_scoped_invitations FORCE ROW LEVEL SECURITY;
+ALTER TABLE private.team_hq_scoped_grants ENABLE ROW LEVEL SECURITY;
+ALTER TABLE private.team_hq_scoped_grants FORCE ROW LEVEL SECURITY;
+REVOKE ALL ON private.team_hq_scoped_invitations,private.team_hq_scoped_grants FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE FUNCTION private.team_hq_scoped_eligible(p_actor uuid) RETURNS boolean
+ LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $fn$
+ SELECT p_actor IS NOT NULL
+ AND EXISTS(SELECT FROM public.profiles p WHERE p.id=p_actor AND p.account_type IN ('coach','manager') AND p.is_adult IS TRUE AND p.moderation_status='normal')
+ AND NOT EXISTS(SELECT FROM public.account_deletion_requests d WHERE d.user_id=p_actor AND d.status IN ('pending','processing','failed','completed'))
+$fn$;
+CREATE FUNCTION private.team_hq_scoped_actor() RETURNS uuid
+ LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path='' AS $fn$
+ BEGIN
+ IF auth.uid() IS NULL OR auth.jwt()->>'role' IS DISTINCT FROM 'authenticated'
+ OR coalesce(auth.jwt()->>'is_anonymous','false')<>'false' OR auth.jwt() ? 'client_id'
+ OR public.confirm_active_account_session() IS NOT TRUE OR hoopcheck_security.mfa_satisfied() IS NOT TRUE
+ OR private.team_hq_scoped_eligible(auth.uid()) IS NOT TRUE
+ THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+ RETURN auth.uid();
+ END $fn$;
+
+CREATE FUNCTION private.team_hq_scoped_owner(p_directory text,p_club uuid,p_actor uuid) RETURNS uuid
+ LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $fn$
+ SELECT c.id FROM public.profile_claim_requests c
+ WHERE c.entity_type='team' AND c.team_directory=p_directory AND c.entity_id=p_club
+ AND c.requester_id=p_actor AND c.status='approved'
+ AND private.team_hq_scoped_eligible(p_actor) IS TRUE
+ AND CASE p_directory
+ WHEN 'men' THEN EXISTS(SELECT FROM public.teams t WHERE t.id=p_club AND t.active IS TRUE AND t.basketball_type='mens')
+ WHEN 'women' THEN EXISTS(SELECT FROM public.womens_teams t WHERE t.id=p_club AND t.active IS TRUE)
+ ELSE false END
+$fn$;
+
+-- Each writer locks the claim before any invitation/grant row. Claim status
+-- updates lock the same row and trigger revocation in that transaction.
+CREATE FUNCTION private.team_hq_scoped_invite(p_directory text,p_club uuid,p_email text) RETURNS uuid
+ LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $fn$
+ DECLARE a uuid:=private.team_hq_scoped_actor(); c uuid; v uuid; e text:=lower(btrim(p_email));
+ BEGIN
+ IF e IS NULL OR char_length(e)>254 OR e !~ '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$' THEN RAISE EXCEPTION 'Invalid invitation' USING ERRCODE='22023'; END IF;
+ c:=private.team_hq_scoped_owner(p_directory,p_club,a);
+ IF c IS NULL THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+ PERFORM 1 FROM public.profile_claim_requests WHERE id=c FOR UPDATE;
+ IF private.team_hq_scoped_owner(p_directory,p_club,a) IS DISTINCT FROM c THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+ IF (SELECT count(*) FROM private.team_hq_scoped_invitations WHERE claim_id=c AND created_at>now()-interval '24 hours')>=20
+ OR EXISTS(SELECT FROM private.team_hq_scoped_invitations WHERE claim_id=c AND invitee_email=e AND revoked_at IS NULL AND accepted_at IS NULL AND expires_at>now())
+ THEN RAISE EXCEPTION 'Invitation unavailable' USING ERRCODE='22023'; END IF;
+ INSERT INTO private.team_hq_scoped_invitations(claim_id,invitee_email) VALUES(c,e) RETURNING id INTO v;
+ RETURN v;
+ END $fn$;
+
+CREATE FUNCTION private.team_hq_scoped_accept(p_invitation uuid) RETURNS uuid
+ LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $fn$
+ DECLARE a uuid:=private.team_hq_scoped_actor(); c public.profile_claim_requests%ROWTYPE; v private.team_hq_scoped_invitations%ROWTYPE; e text;
+ BEGIN
+ SELECT * INTO v FROM private.team_hq_scoped_invitations WHERE id=p_invitation;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+ SELECT * INTO c FROM public.profile_claim_requests WHERE id=v.claim_id FOR UPDATE;
+ IF NOT FOUND OR a=c.requester_id OR private.team_hq_scoped_owner(c.team_directory,c.entity_id,c.requester_id) IS DISTINCT FROM c.id THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+ SELECT * INTO v FROM private.team_hq_scoped_invitations WHERE id=p_invitation AND claim_id=c.id FOR UPDATE;
+ SELECT lower(btrim(email)) INTO e FROM auth.users WHERE id=a AND email_confirmed_at IS NOT NULL;
+ IF v.id IS NULL OR v.revoked_at IS NOT NULL OR v.accepted_at IS NOT NULL OR v.expires_at<=clock_timestamp() OR e IS NULL OR e<>v.invitee_email THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+ INSERT INTO private.team_hq_scoped_grants(claim_id,user_id) VALUES(c.id,a)
+ ON CONFLICT(claim_id,user_id) DO UPDATE SET accepted_at=now(),revoked_at=NULL;
+ UPDATE private.team_hq_scoped_invitations SET accepted_at=now(),accepted_by=a WHERE id=v.id;
+ RETURN c.id;
+ END $fn$;
+
+CREATE FUNCTION private.team_hq_scoped_revoke(p_directory text,p_club uuid,p_target uuid) RETURNS boolean
+ LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $fn$
+ DECLARE a uuid:=private.team_hq_scoped_actor(); c uuid; e text;
+ BEGIN
+ c:=private.team_hq_scoped_owner(p_directory,p_club,a);
+ IF c IS NULL OR p_target IS NULL OR a=p_target THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+ PERFORM 1 FROM public.profile_claim_requests WHERE id=c FOR UPDATE;
+ IF private.team_hq_scoped_owner(p_directory,p_club,a) IS DISTINCT FROM c THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+ SELECT lower(btrim(email)) INTO e FROM auth.users WHERE id=p_target;
+ UPDATE private.team_hq_scoped_grants SET revoked_at=clock_timestamp() WHERE claim_id=c AND user_id=p_target AND revoked_at IS NULL;
+ UPDATE private.team_hq_scoped_invitations SET revoked_at=clock_timestamp() WHERE claim_id=c AND revoked_at IS NULL AND (accepted_by=p_target OR (accepted_at IS NULL AND invitee_email=e));
+ RETURN true;
+ END $fn$;
+
+CREATE FUNCTION private.team_hq_scoped_claim_departed() RETURNS trigger
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
+ BEGIN
+ IF OLD.entity_type='team' AND OLD.status='approved' AND NEW.status IS DISTINCT FROM 'approved' THEN
+ UPDATE private.team_hq_scoped_grants SET revoked_at=clock_timestamp() WHERE claim_id=OLD.id AND revoked_at IS NULL;
+ UPDATE private.team_hq_scoped_invitations SET revoked_at=clock_timestamp() WHERE claim_id=OLD.id AND revoked_at IS NULL;
+ END IF;
+ RETURN NULL;
+ END $fn$;
+CREATE TRIGGER team_hq_scoped_claim_departed AFTER UPDATE OF status ON public.profile_claim_requests FOR EACH ROW EXECUTE FUNCTION private.team_hq_scoped_claim_departed();
+REVOKE ALL ON FUNCTION private.team_hq_scoped_eligible(uuid),private.team_hq_scoped_actor(),private.team_hq_scoped_owner(text,uuid,uuid),private.team_hq_scoped_invite(text,uuid,text),private.team_hq_scoped_accept(uuid),private.team_hq_scoped_revoke(text,uuid,uuid),private.team_hq_scoped_claim_departed() FROM PUBLIC,anon,authenticated,service_role;
+-- No grants, no public RPC, no approved-claim gate change, no live migration.
+ROLLBACK;

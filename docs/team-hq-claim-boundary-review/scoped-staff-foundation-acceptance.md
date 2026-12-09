@@ -1,0 +1,7 @@
+# Directory-scoped staff foundation — review candidate only
+
+This is a proposed replacement storage/authorization boundary, not a second live staff system. The existing men's staff records and functions are unchanged. The new private grant/invite records are anchored to the immutable claim ID rather than the shared club UUID. The current combined candidate's women's approval hold is unchanged. The new functions are not callable by any application role.
+
+Before any cutover: reconcile existing men's records against exact approved claim IDs; build a single caller-bound dispatcher with explicit directory and audited operations; retain legacy behavior until the transactional cutover; implement audit retention/deletion, grant resolution for every capability, and full group/post/review/roster scoping. Do not enable women's claims until all consumers and rollback are verified. No live deployment is authorized by this file.
+
+Required isolated SQL acceptance: same UUID in both directories with separate approved fixture claims; invitation creation/acceptance by exact verified email; wrong owner, wrong directory, wrong email, anonymous, deleted, moderated and MFA/session denial; cross-directory revocation isolation; expiry/replay/duplicate/rate-limit; simultaneous claim withdrawal and invitation acceptance; claim deletion and reapproval; ACL/owner/search_path checks; forward and rollback fingerprints; migration of existing grants with audit and deletion lifecycle. SQL has not been executed; no physical-device or full production-schema evidence.
