@@ -1,0 +1,110 @@
+-- REVIEW CANDIDATE ONLY. Not an executable migration in the deployment ledger.
+-- No client grants, no notification delivery, no production execution.
+-- Rehearse on an isolated production-schema copy before creating a migration.
+begin;
+create table public.hoopfeed_identity_tags (
+ post_id uuid not null references public.feed_posts(id) on delete cascade,
+ author_id uuid not null references public.profiles(id) on delete cascade,
+ tagged_id uuid not null references public.profiles(id) on delete cascade,
+ kind text not null check (kind in ('post','photo','video')),
+ media_index integer not null default 0,
+ state text not null default 'pending' check (state in ('pending','accepted','removed')),
+ created_at timestamptz not null default now(),
+ updated_at timestamptz not null default now(),
+ primary key(post_id,tagged_id,kind,media_index),
+ check(author_id<>tagged_id),
+ check((kind='photo' and media_index between 1 and 4) or (kind in ('post','video') and media_index=0))
+);
+create index hoopfeed_identity_tags_target_idx on public.hoopfeed_identity_tags(tagged_id,state,created_at desc);
+create index hoopfeed_identity_tags_author_rate_idx on public.hoopfeed_identity_tags(author_id,created_at desc);
+alter table public.hoopfeed_identity_tags enable row level security;
+revoke all on public.hoopfeed_identity_tags from public,anon,authenticated,service_role;
+grant select,insert,update on public.hoopfeed_identity_tags to service_role;
+
+-- A separate server endpoint must verify the real caller JWT and current
+-- session before using these service-only RPCs. IDs are never trusted from
+-- arbitrary client requests. This conservative candidate permits only mutual,
+-- public, active paid players; it does not expand any existing feed audience.
+create function public.hoopfeed_tag_pair_eligible(p_author uuid,p_target uuid)
+returns boolean language sql stable security invoker set search_path=''
+as $$
+ select p_author is not null and p_target is not null and p_author<>p_target
+ and (select count(*)=2 from public.profiles p
+      where p.id in(p_author,p_target) and p.account_type='player'
+        and p.profile_visibility='public' and p.moderation_status is distinct from 'suspended')
+ and (select count(distinct m.user_id)=2 from public.membership_entitlements m
+      where m.user_id in(p_author,p_target) and m.plan in('pro','premium')
+        and m.status in('active','trialing')
+        and coalesce(m.access_status,'active') in('active','trialing','pro','premium')
+        and (m.current_period_end is null or m.current_period_end>now()))
+ and exists(select 1 from public.follow_relationships f where f.follower_id=p_author and f.target_id=p_target and f.target_type='player')
+ and exists(select 1 from public.follow_relationships f where f.follower_id=p_target and f.target_id=p_author and f.target_type='player')
+ and not exists(select 1 from public.user_blocks b where (b.blocker_id=p_author and b.blocked_id=p_target) or (b.blocker_id=p_target and b.blocked_id=p_author))
+ and not exists(select 1 from public.account_deletion_requests d where d.user_id in(p_author,p_target) and d.status in('pending','processing','failed','completed'));
+$$;
+revoke all on function public.hoopfeed_tag_pair_eligible(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.hoopfeed_tag_pair_eligible(uuid,uuid) to service_role;
+
+-- Existing moderated publication is required. No publication, editing or media
+-- authorization is performed here. Original permanent posts only, no reshares.
+create function public.hoopfeed_tag_create_candidate(p_post uuid,p_author uuid,p_target uuid,p_kind text,p_index integer)
+returns text language plpgsql security invoker set search_path=''
+as $$
+declare row_post public.feed_posts%rowtype; existing_state text;
+begin
+ if p_post is null or p_author is null or p_target is null or p_kind is null or p_index is null
+ or not ((p_kind='photo' and p_index between 1 and 4) or (p_kind in('post','video') and p_index=0)) then return 'unavailable'; end if;
+ perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_author::text, 38261));
+ select * into row_post from public.feed_posts where id=p_post and author_id=p_author for update;
+ if not found or row_post.status is distinct from 'approved' or row_post.expires_at is not null
+ or row_post.shared_post_id is not null or row_post.post_kind is null or row_post.post_kind='story'
+ or not public.hoopfeed_tag_pair_eligible(p_author,p_target) then return 'unavailable'; end if;
+ if p_kind='video' and nullif(row_post.video_url,'') is null then return 'unavailable'; end if;
+ if p_kind='photo' and not (
+  case when jsonb_typeof(to_jsonb(row_post.image_urls))='array' then
+    coalesce(length(to_jsonb(row_post.image_urls)->>(p_index-1)),0)>0
+  else p_index=1 and nullif(row_post.image_url,'') is not null end
+ ) then return 'unavailable'; end if;
+ select state into existing_state from public.hoopfeed_identity_tags
+ where post_id=p_post and tagged_id=p_target and kind=p_kind and media_index=p_index;
+ if found then return case when existing_state='removed' then 'unavailable' else 'duplicate' end; end if;
+ if (select count(*) from public.hoopfeed_identity_tags where post_id=p_post)>=10
+ or (select count(*) from public.hoopfeed_identity_tags where author_id=p_author and created_at>=now()-interval '1 minute')>=5 then return 'rate_limited'; end if;
+ insert into public.hoopfeed_identity_tags(post_id,author_id,tagged_id,kind,media_index)
+ values(p_post,p_author,p_target,p_kind,p_index);
+ return 'pending';
+end;
+$$;
+revoke all on function public.hoopfeed_tag_create_candidate(uuid,uuid,uuid,text,integer) from public,anon,authenticated;
+grant execute on function public.hoopfeed_tag_create_candidate(uuid,uuid,uuid,text,integer) to service_role;
+
+-- Only the tagged account may accept. Either participant may permanently
+-- remove a tag even after membership loss. Removed rows are tombstones.
+create function public.hoopfeed_tag_decide_candidate(p_post uuid,p_actor uuid,p_target uuid,p_kind text,p_index integer,p_action text)
+returns text language plpgsql security invoker set search_path=''
+as $$
+declare tag public.hoopfeed_identity_tags%rowtype;
+begin
+ if p_actor is null or p_action is null or p_action not in('accept','remove') then return 'unavailable'; end if;
+ -- Maintain lock order: post then tag, matching create.
+ perform 1 from public.feed_posts where id=p_post for update;
+ if not found then return 'unavailable'; end if;
+ select * into tag from public.hoopfeed_identity_tags where post_id=p_post and tagged_id=p_target and kind=p_kind and media_index=p_index for update;
+ if not found or p_actor not in(tag.author_id,tag.tagged_id) then return 'unavailable'; end if;
+ if p_action='remove' then
+  update public.hoopfeed_identity_tags set state='removed',updated_at=now()
+   where post_id=p_post and tagged_id=p_target and kind=p_kind and media_index=p_index and state<>'removed';
+  return 'removed';
+ end if;
+ if p_actor<>tag.tagged_id or tag.state='removed' or not public.hoopfeed_tag_pair_eligible(tag.author_id,tag.tagged_id)
+ or not exists(select 1 from public.feed_posts p where p.id=p_post and p.author_id=tag.author_id and p.status='approved'
+     and p.expires_at is null and p.shared_post_id is null and p.post_kind<>'story') then return 'unavailable'; end if;
+ if tag.state='accepted' then return 'duplicate'; end if;
+ update public.hoopfeed_identity_tags set state='accepted',updated_at=now()
+ where post_id=p_post and tagged_id=p_target and kind=p_kind and media_index=p_index and state='pending';
+ return 'accepted';
+end;
+$$;
+revoke all on function public.hoopfeed_tag_decide_candidate(uuid,uuid,uuid,text,integer,text) from public,anon,authenticated;
+grant execute on function public.hoopfeed_tag_decide_candidate(uuid,uuid,uuid,text,integer,text) to service_role;
+commit;
