@@ -143,7 +143,9 @@ export default function Feed(){
   const access=getHoopCheckEntitlements({accountType:profile?.account_type,subscription,isAdmin:adminRole==="admin"}).canReadHoopFeed;
   const attendanceCanWrite=getHoopCheckEntitlements({accountType:profile?.account_type,subscription,isAdmin:adminRole==="admin"}).canWriteHoopFeed;
   const attendanceDraftLatest=useRef({owner:"",blocked:true});
-  attendanceDraftLatest.current={owner:user?.id??"",blocked:!attendanceHandoff||!attendanceCanWrite||posting||Boolean(body.trim()||photos.length||video||tag||location.trim()||composerMode!=="post")};
+  useEffect(()=>{
+    attendanceDraftLatest.current={owner:user?.id??"",blocked:!attendanceHandoff||!attendanceCanWrite||posting||Boolean(body.trim()||photos.length||video||tag||location.trim()||composerMode!=="post")};
+  },[user?.id,attendanceHandoff,attendanceCanWrite,posting,body,photos.length,video,tag,location,composerMode]);
   const attendanceImportPending=useRef(false);
 
   async function importAttendanceDraft(){
