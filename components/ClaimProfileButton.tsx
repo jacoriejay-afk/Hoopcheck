@@ -4,10 +4,20 @@ import { inspectEvidenceFile } from "../lib/security/evidence-file";
 import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
 
-type ClaimProfileButtonProps = { entityType:"team"|"coach"; entityId:string; entityName:string };
+import {claimDirectory} from "../lib/team-hq/claim-directory.mjs";
+import {verified,assertCurrentScope} from "../lib/verified-scope";
+import {useAuthState} from "./AuthProvider";
+type ClaimProfileButtonProps = { entityType:"team"|"coach"; entityId:string; entityName:string; directory?:"men"|"women" };
+const SCOPED=process.env.NEXT_PUBLIC_TEAM_HQ_DIRECTORY_ACCEPTED==="true";
 const FREE_EMAIL_DOMAINS = new Set(["gmail.com","yahoo.com","outlook.com","hotmail.com","icloud.com","aol.com","proton.me","protonmail.com","live.com"]);
 
-export default function ClaimProfileButton({entityType,entityId,entityName}:ClaimProfileButtonProps) {
+export default function ClaimProfileButton(props:ClaimProfileButtonProps){
+ const {userId}=useAuthState();
+ const scope=claimDirectory(props.entityType,props.directory,SCOPED);
+ if(scope===undefined||!userId)return null;
+ return <ClaimForm key={userId+":"+props.entityType+":"+props.entityId+":"+String(scope)} {...props} owner={userId} scopedDirectory={scope}/>;
+}
+function ClaimForm({entityType,entityId,entityName,owner,scopedDirectory}:ClaimProfileButtonProps&{owner:string;scopedDirectory:"men"|"women"|null}) {
   const [open,setOpen] = useState(false);
   const [eligible,setEligible] = useState(false);
   const [eligibilityChecked,setEligibilityChecked] = useState(false);
@@ -20,20 +30,20 @@ export default function ClaimProfileButton({entityType,entityId,entityName}:Clai
     let active = true;
     void (async () => {
       const { data: { session } } = await supabase.auth.getSession();
-      if (!session?.user) { if (active) setEligibilityChecked(true); return; }
-      const { data } = await supabase.from("profiles").select("account_type").eq("id", session.user.id).maybeSingle();
+      if (session?.user.id!==owner) { if (active) setEligibilityChecked(true); return; }
+      const { data } = await supabase.from("profiles").select("account_type,is_adult,moderation_status").eq("id", session.user.id).setHeader("Authorization","Bearer "+session.access_token).maybeSingle();
       if (active) {
-        setEligible(data?.account_type === "coach" || data?.account_type === "manager");
+        setEligible(data?.is_adult===true&&data.moderation_status==="normal"&&(data.account_type==="coach"||data.account_type==="manager"));
         setEligibilityChecked(true);
       }
     })();
     return () => { active = false; };
-  }, []);
+  }, [owner]);
 
   async function submit() {
     if (busy) return;
-    const {data:{session}} = await supabase.auth.getSession();
-    if (!session?.user) { window.location.href="/login"; return; }
+    const scope=await verified().catch(()=>null);
+    if(!scope||scope.owner!==owner){setMessage("Verify your account before submitting a claim.");return;}
     const normalizedEmail = email.trim().toLowerCase();
     if (normalizedEmail) {
       const domain=normalizedEmail.split("@")[1];
@@ -54,19 +64,22 @@ export default function ClaimProfileButton({entityType,entityId,entityName}:Clai
     setBusy(true); setMessage("");
     let proofDocumentPath:string|null=null;
     if (file) {
-      proofDocumentPath=session.user.id+"/"+crypto.randomUUID()+"."+inspected.extension;
+      proofDocumentPath=owner+"/"+crypto.randomUUID()+"."+inspected.extension;
+      try{await assertCurrentScope(scope);}catch{setMessage("Account changed. Reopen the claim form.");setBusy(false);return;}
       const {error:uploadError}=await supabase.storage.from("profile-claim-proofs").upload(proofDocumentPath,file,{upsert:false,contentType:inspected.mime});
       if(uploadError) { setMessage("Document upload failed. Check the file and try again."); setBusy(false); return; }
     }
+    try{await assertCurrentScope(scope);}catch{setMessage("Account changed. Claim not submitted.");setBusy(false);return;}
     const {error}=await supabase.from("profile_claim_requests").insert({
-      entity_type:entityType, entity_id:entityId, requester_id:session.user.id,
+      ...(SCOPED?{team_directory:scopedDirectory}:{}),
+      entity_type:entityType, entity_id:entityId, requester_id:owner,
       organization_email:normalizedEmail || null,
       verification_method:"document",
       proof_document_path:proofDocumentPath, status:"pending"
-    });
+    }).setHeader("Authorization",scope.bearer);
     if(error) setMessage(error.code==="23505" ? "A claim request for this profile is already pending." : "Unable to submit the claim. Please try again.");
     else {
-      setMessage("Claim submitted. HoopCheck admins will review the evidence.");
+      setMessage(scopedDirectory==="women"?"Claim submitted for review. Women’s Team HQ approval is not enabled yet.":"Claim submitted. HoopCheck admins will review the evidence.");
       setOpen(false); setEmail(""); setFile(null);
     }
     setBusy(false);

@@ -1,0 +1,68 @@
+import {useEffect,useRef,useState} from "react";
+import {Alert,ScrollView,Text,View} from "react-native";
+import {useRouter} from "expo-router";
+import {Button,GlassCard,Input} from "../../src/primitives";
+import {useEntryTheme} from "../../src/theme";
+import {useNativeAccount} from "../../src/native/useNativeAccount";
+import {useActiveScreen} from "../../src/native/useActiveScreen";
+import {supabase} from "../../src/lib/supabase";
+import {requestStaff,type StaffOperation,type Club,type StaffData} from "../../../../lib/team-hq/staff-client.mjs";
+
+const ENABLED=process.env.EXPO_PUBLIC_TEAM_HQ_STAFF_ACCEPTED==="true";
+const EMPTY:StaffData={staff:[],invitations:[]};
+export default function TeamHQStaffScreen(){
+ const t=useEntryTheme(),router=useRouter(),{account,loading,retry}=useNativeAccount();
+ if(!ENABLED)return <View style={{flex:1,padding:t.spacing.lg,backgroundColor:t.background,gap:t.spacing.md}}><Text style={{...t.type.section,color:t.foreground}}>Club staff is not available yet.</Text><Button secondary onPress={()=>router.replace("/account")}>Back to account</Button></View>;
+ if(!account)return <View style={{flex:1,padding:t.spacing.lg,backgroundColor:t.background,gap:t.spacing.md}}><Text style={{...t.type.body,color:t.foreground}}>{loading?"Checking account…":"Verify account access first."}</Text><Button secondary onPress={retry}>Retry</Button></View>;
+ if(!["coach","manager"].includes(account.user.accountType))return <View style={{flex:1,padding:t.spacing.lg,backgroundColor:t.background}}><Text style={{...t.type.body,color:t.foreground}}>Eligible organization accounts only.</Text></View>;
+ return <StaffContent key={account.user.id} owner={account.user.id}/>;
+}
+function StaffContent({owner}:{owner:string}){
+ const t=useEntryTheme(),active=useActiveScreen();
+ const [clubs,setClubs]=useState<Club[]>([]),[club,setClub]=useState(""),[data,setData]=useState<StaffData>(EMPTY);
+ const [email,setEmail]=useState(""),[invite,setInvite]=useState(""),[created,setCreated]=useState(""),[message,setMessage]=useState(""),[busy,setBusy]=useState(false);
+ const pending=useRef<AbortController|null>(null),mounted=useRef(false),visible=useRef(false);
+ useEffect(()=>{
+  mounted.current=true;visible.current=active;
+  const clear=()=>{pending.current?.abort();pending.current=null;setClubs([]);setClub("");setData(EMPTY);setEmail("");setInvite("");setCreated("");setMessage("");setBusy(false);};
+  if(!active)clear();
+  const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{if(!session||session.user.id!==owner||event==="SIGNED_OUT"||event==="USER_UPDATED"){visible.current=false;clear();}});
+  return()=>{mounted.current=false;visible.current=false;pending.current?.abort();pending.current=null;subscription.unsubscribe();};
+ },[owner,active]);
+ async function run(operation:StaffOperation){
+  if(!active||!visible.current||pending.current)return;
+  const c=new AbortController();pending.current=c;setBusy(true);setMessage("");setCreated("");
+  if(operation.action==="list_clubs"){setClubs([]);setClub("");setData(EMPTY);}
+  if(operation.action==="list_staff")setData(EMPTY);
+  try{
+   const result=await requestStaff({enabled:ENABLED,ownerId:owner,operation,signal:c.signal,
+    getSession:async()=>{const {data:{session},error}=await supabase.auth.getSession();return !error&&session?{userId:session.user.id,token:session.access_token}:null;},
+    rpc:(op,token,signal)=>supabase.rpc("team_hq_staff_execute",{p_operation:op}).setHeader("Authorization","Bearer "+token).abortSignal(signal)});
+   if(c.signal.aborted||!visible.current||!mounted.current)return;
+   if(operation.action==="list_clubs")setClubs(result as Club[]);
+   else if(operation.action==="list_staff")setData(result as StaffData);
+   else if(operation.action==="invite"){setCreated((result as {invitationId:string}).invitationId);setEmail("");setData(EMPTY);setMessage("Invitation created. Share its ID privately with the intended verified email address.");}
+   else if(operation.action==="accept"){setInvite("");setMessage("Invitation accepted. Other staff capabilities require separate release acceptance.");}
+   else{setData(EMPTY);setMessage("Staff access revoked. Refresh staff list.");}
+  }catch{if(mounted.current&&visible.current&&!c.signal.aborted){setData(EMPTY);setMessage("Request could not be confirmed. Refresh before retrying.");}}
+  finally{if(pending.current===c){pending.current=null;if(mounted.current)setBusy(false);}}
+ }
+ const scope={clubId:club,directory:"men" as const};
+ const copy={...t.type.body,color:t.foreground};
+ return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:t.spacing.lg,paddingBottom:120,gap:t.spacing.lg}}>
+ <Text accessibilityRole="header" style={{...t.type.title,color:t.foreground}}>Club staff</Text>
+ <Text style={{...t.type.body,color:t.muted}}>Verified staff invitations for eligible men's clubs. Staff administration requires an approved owner claim.</Text>
+ {active?<><GlassCard style={{gap:t.spacing.md}}>
+ <Button disabled={busy} onPress={()=>void run({action:"list_clubs"})}>Load approved clubs</Button>
+ {clubs.map(x=><Button key={x.clubId} secondary disabled={busy} onPress={()=>{setClub(x.clubId);setData(EMPTY);setCreated("");}}>{(x.clubId===club?"Selected: ":"Club: ")+x.clubId}</Button>)}
+ {club?<><Button secondary disabled={busy} onPress={()=>void run({action:"list_staff",...scope})}>Refresh staff list</Button>
+ <Input accessibilityLabel="Organization staff email" autoCapitalize="none" autoCorrect={false} keyboardType="email-address" maxLength={254} value={email} editable={!busy} onChangeText={setEmail}/>
+ <Button disabled={busy||!email.trim()} onPress={()=>void run({action:"invite",...scope,email:email.trim()})}>Create invitation</Button>
+ {created?<Text selectable style={copy}>{created}</Text>:null}
+ <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Current staff</Text>
+ {data.staff.map(s=><View key={s.userId} style={{gap:t.spacing.sm}}><Text style={copy}>{s.userId} · {new Date(s.acceptedAt).toLocaleDateString()}</Text><Button secondary disabled={busy} onPress={()=>Alert.alert("Revoke staff access?","This removes the staff grant.",[{text:"Cancel",style:"cancel"},{text:"Revoke",style:"destructive",onPress:()=>void run({action:"revoke",...scope,userId:s.userId})}])}>Revoke</Button></View>)}
+ <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Pending invitations</Text>
+ {data.invitations.map(i=><Text selectable key={i.invitationId} style={copy}>{i.email} · {new Date(i.expiresAt).toLocaleDateString()} · {i.invitationId}</Text>)}</>:null}
+ </GlassCard><GlassCard style={{gap:t.spacing.md}}><Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Accept an invitation</Text><Input accessibilityLabel="Invitation ID" autoCapitalize="none" autoCorrect={false} maxLength={36} editable={!busy} value={invite} onChangeText={setInvite}/><Button disabled={busy||!invite.trim()} onPress={()=>void run({action:"accept",invitationId:invite.trim()})}>Accept verified invitation</Button></GlassCard></>:null}
+ {busy?<Text accessibilityLiveRegion="polite" style={copy}>Checking staff authorization…</Text>:null}{message?<Text accessibilityLiveRegion="polite" style={copy}>{message}</Text>:null}</ScrollView>;
+}

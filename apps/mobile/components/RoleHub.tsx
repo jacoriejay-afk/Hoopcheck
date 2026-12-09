@@ -5,7 +5,7 @@ import { useNativeAccount } from "../src/native/useNativeAccount";
 import { useEntryTheme } from "../src/theme";
 
 type Destination = "/account" | "/teams" | "/players" | "/fan-live" | "/messages" |
-  "/feed" | "/leagues" | "/team-hub/groups" | "/hoopgroups" | "/account/verification" | "/pre-sign";
+  "/feed" | "/leagues" | "/team-hub/groups" | "/hoopgroups" | "/account/verification" | "/pre-sign" | "/account/team-hq-staff";
 type Shortcut = { label: string; href: Destination; icon: "person-outline" | "basketball-outline" |
   "chatbubble-ellipses-outline" | "people-outline" | "flash-outline" | "search-outline" | "shield-checkmark-outline" };
 const map: Record<string, { heading: string; links: Shortcut[] }> = {
@@ -47,6 +47,7 @@ export function RoleHub() {
   const workspace = account ? map[account.user.accountType] : null;
   if (!workspace || !account) return null; // Never infer a role from unverified auth metadata.
   const links: Shortcut[] = [...workspace.links];
+  if (process.env.EXPO_PUBLIC_TEAM_HQ_STAFF_ACCEPTED === "true" && ["coach","manager"].includes(account.user.accountType)) links.push({label:"Club staff",href:"/account/team-hq-staff",icon:"people-outline"});
   if (account.features.canReadHoopFeed && !links.some(link=>link.href==="/feed")) links.push({label:"HoopFeed",href:"/feed",icon:"chatbubble-ellipses-outline"});
   if (account.features.canUseLiveGameHub && !links.some(link=>link.href==="/fan-live")) links.push({label:"Live games",href:"/fan-live",icon:"flash-outline"});
   if (process.env.EXPO_PUBLIC_HOOPGROUPS_CHANNELS_ENABLED === "true") links.push({label:"HoopGroups",href:"/hoopgroups",icon:"people-outline"});

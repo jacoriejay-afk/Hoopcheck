@@ -5,6 +5,7 @@ import { randomUUID } from "crypto";
 export const runtime = "nodejs";
 
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+const STAFF_ACCEPTED=process.env.TEAM_HQ_CAPABILITIES_ACCEPTED==="true";
 
 function adminClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -39,7 +40,7 @@ export async function POST(request: Request) {
   let db: ReturnType<typeof adminClient> | null = null;
   try {
     const token = (request.headers.get("authorization") || "").match(/^Bearer\s+(\S+)$/i)?.[1];
-    if (!token) return NextResponse.json({ allowed: false, message: "Sign in is required." }, { status: 401 });
+    if (!token || token.length>8192) return NextResponse.json({ allowed: false, message: "Sign in is required." }, { status: 401 });
     db = adminClient();
     const { data: userData, error: userError } = await db.auth.getUser(token);
     const user = userData?.user;
@@ -58,9 +59,13 @@ export async function POST(request: Request) {
     if (image !== null && (!(image instanceof File) || !["image/jpeg","image/png","image/webp"].includes(image.type) || image.size > MAX_IMAGE_BYTES))
       return NextResponse.json({ allowed: false, message: "Choose a JPG, PNG, or WebP image up to 4 MB." }, { status: 400 });
 
-    const { data: claim } = await db.from("profile_claim_requests").select("id")
-      .eq("entity_type", "team").eq("entity_id", teamId).eq("requester_id", user.id).eq("status", "approved").maybeSingle();
-    if (!claim) return NextResponse.json({ allowed: false, message: "An approved claim for this team is required." }, { status: 403 });
+    const caller=STAFF_ACCEPTED?createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY||"",{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{headers:{Authorization:"Bearer "+token}}}):null;
+    async function authorized(){
+      if(caller){const check=await caller.rpc("team_hq_can_manage_men",{p_club:teamId});return !check.error&&check.data===true;}
+      const {data:claim,error}=await db!.from("profile_claim_requests").select("id").eq("entity_type","team").eq("entity_id",teamId).eq("requester_id",user!.id).eq("status","approved").maybeSingle();
+      return !error&&!!claim;
+    }
+    if(!await authorized())return NextResponse.json({allowed:false,message:"An approved club grant is required."},{status:403});
 
     let imageDataUrl: string | undefined;
     let bytes: Buffer | undefined;
@@ -82,9 +87,13 @@ export async function POST(request: Request) {
       imageUrl = "hoopfeed-private-images/" + uploadedPath;
     }
 
-    const { data: post, error } = await db.from("team_fanfeed_posts")
-      .insert({ team_id: teamId, author_id: user.id, body, image_url: imageUrl, status: "published" })
-      .select("id,team_id,body,image_url,created_at,status").single();
+    if(!await authorized()){
+      if(uploadedPath){await db.storage.from("hoopfeed-private-images").remove([uploadedPath]);uploadedPath=null;}
+      return NextResponse.json({allowed:false,message:"Club authorization changed."},{status:403});
+    }
+    const {data:post,error}=STAFF_ACCEPTED
+      ? await db.rpc("team_hq_publish_moderated_update",{p_actor:user.id,p_team:teamId,p_body:body,p_image:imageUrl})
+      : await db.from("team_fanfeed_posts").insert({team_id:teamId,author_id:user.id,body,image_url:imageUrl,status:"published"}).select("id,team_id,body,image_url,created_at,status").single();
     if (error || !post) {
       if (uploadedPath) await db.storage.from("hoopfeed-private-images").remove([uploadedPath]);
       uploadedPath = null;
