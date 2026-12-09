@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { matchesFeedExplore, exploreFilters, cleanExploreSearch } from "../src/native/feedExplore.ts";
+import { matchesFeedExplore, exploreFilters, cleanExploreSearch, splitFeedTopics } from "../src/native/feedExplore.ts";
 const post = {body:"Overseas basketball #training",post_kind:"discussion",profiles:{display_name:"Fixture Creator"},image_url:null,image_urls:null,video_url:null};
 test("Explore searches loaded text and creator names, not private metadata",()=>{
   assert.deepEqual(exploreFilters,["all","discussion","media","polls"]);
@@ -91,4 +91,25 @@ test("server Explore rejects wrong session and failed access verification",async
  const {db,calls}=fixture();
  await assert.rejects(readExploreFeedPage(db,other,"all","","posts",undefined,now),/Sign in again/);
  assert.equal(calls.length,0);
+});
+
+test("topic segments preserve text and match complete international hashtags",()=>{
+ const body="🏀 #GameDay, #İstanbul #篮球 #game-day #a_b email@#notatag";
+ const parts=splitFeedTopics(body);
+ assert.equal(parts.map(part=>part.text).join(""),body);
+ assert.deepEqual(parts.filter(part=>part.topic).map(part=>part.text),["#GameDay","#İstanbul","#篮球","#game"]);
+ assert.equal(matchesFeedExplore({...post,body:"#GameDayExtra"},"all","#GameDay","posts"),false);
+ assert.equal(matchesFeedExplore({...post,body:"Let's go #GameDay!"},"all","#gameday","posts"),true);
+ assert.equal(matchesFeedExplore({...post,body:"x#GameDay"},"all","#GameDay","posts"),false);
+ assert.equal(splitFeedTopics("#"+"𐐀".repeat(60)).some(part=>part.topic),false);
+});
+test("tapping a topic reuses authorized account-scoped Explore rather than adding a read path",()=>{
+ const feed=readFileSync(new URL("../app/feed.tsx",import.meta.url),"utf8");
+ const handler=feed.slice(feed.indexOf("function openTopic("),feed.indexOf("const textStyle"));
+ assert.match(handler,/!blocksVerified/);
+ assert.match(handler,/viewer.current.scope !== scope/);
+ assert.match(handler,/viewer.current.uid !== uid/);
+ assert.match(handler,/setSavedMode\(\{owner:uid,enabled:false\}\)/);
+ assert.match(handler,/setExplore\(\{owner:uid,active:true,search,applied:search,filter:"all",target:"posts"\}\)/);
+ assert.match(feed,/onPress=\{\(\)=>openTopic\(part.text\)\}/);
 });
