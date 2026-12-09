@@ -107,4 +107,22 @@ end;
 $$;
 revoke all on function public.hoopfeed_tag_decide_candidate(uuid,uuid,uuid,text,integer,text) from public,anon,authenticated;
 grant execute on function public.hoopfeed_tag_decide_candidate(uuid,uuid,uuid,text,integer,text) to service_role;
+-- Return references only to a verified participant. The future HTTP adapter
+-- must additionally check the caller's actual feed_posts RLS and archive
+-- state before disclosing any reference. No third-party profile listing yet.
+create function public.hoopfeed_tag_list_candidate(p_actor uuid,p_post uuid default null)
+returns table(post_id uuid,author_id uuid,tagged_id uuid,kind text,media_index integer,state text,created_at timestamptz)
+language sql stable security invoker set search_path=''
+as $
+ select t.post_id,t.author_id,t.tagged_id,t.kind,t.media_index,t.state,t.created_at
+ from public.hoopfeed_identity_tags t join public.feed_posts p on p.id=t.post_id and p.author_id=t.author_id
+ where p_actor in(t.author_id,t.tagged_id) and t.state in('pending','accepted')
+   and (p_post is null or t.post_id=p_post)
+   and p.status='approved' and p.expires_at is null and p.shared_post_id is null and p.post_kind<>'story'
+   and public.hoopfeed_tag_pair_eligible(t.author_id,t.tagged_id)
+   and not exists(select 1 from public.feed_post_archives a where a.post_id=t.post_id and a.user_id=p_actor)
+ order by t.created_at desc,t.post_id,t.tagged_id,t.kind,t.media_index limit 50;
+$;
+revoke all on function public.hoopfeed_tag_list_candidate(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.hoopfeed_tag_list_candidate(uuid,uuid) to service_role;
 commit;
