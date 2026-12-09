@@ -56,6 +56,6 @@ export function ArenaSelfAttendance({owner,gameId}:{owner:string;gameId:string})
   {!value.recorded&&!value.uncertain?<><Button secondary disabled={busy} onPress={()=>setState(old=>({...old,scope,consent:!value.consent}))}>{value.consent?"Consent confirmed — tap to revoke":"I confirm I attended this game"}</Button>
    <Button disabled={busy||!value.consent} onPress={()=>void run("submit")}>{busy?"Working…":"Record my attendance"}</Button></>:null}
   <Button secondary disabled={busy} onPress={()=>void run("history")}>View latest attendance history</Button>
-  {value.history!==null?<View style={{gap:4}}><Text style={{color:t.muted}}>Latest 50 self-reported games</Text>{value.history.length===0?<Text style={{color:t.muted}}>No recorded attendance.</Text>:value.history.map(item=><Text key={item.gameId} style={{color:t.foreground}}>{item.gameId===gameId.toLowerCase()?"This game":item.gameId} · {new Date(item.recordedAt).toLocaleDateString()} · Unverified</Text>)}</View>:null}
+  {value.history!==null?<View style={{gap:4}}><Text style={{color:t.muted}}>Latest 50 self-reported games</Text>{value.history.length===0?<Text style={{color:t.muted}}>No recorded attendance.</Text>:value.history.map(item=><Text key={item.gameId} style={{color:t.foreground}}>{item.gameLabel??(item.gameId===gameId.toLowerCase()?"This game":"Game details unavailable")} · {new Date(item.recordedAt).toLocaleDateString()} · Unverified</Text>)}</View>:null}
  </View>;
 }
