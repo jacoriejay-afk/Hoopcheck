@@ -127,6 +127,7 @@ export default function TeamDashboardPage() {
       <p className="eyebrow">HOOPCHECK · TEAM PARTNERSHIPS</p>
       <h1>Team HQ</h1>
       <p className="muted">Manage your claimed team profile and publish official updates for supporters.</p>
+      {process.env.NEXT_PUBLIC_TEAM_HQ_STAFF_ACCEPTED==="true"&&<Link className="btn" href="/team-dashboard/staff">Manage club staff</Link>}
     </section>
     {message && <p className="hc-claim-message" role="status">{message}</p>}
     {approvedCount > 0 && <>
