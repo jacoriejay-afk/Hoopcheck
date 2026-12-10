@@ -361,6 +361,45 @@ BEGIN
 END $post_reports$;
 ROLLBACK TO SAVEPOINT post_report_fixture;
 RELEASE SAVEPOINT post_report_fixture;
+SAVEPOINT comment_report_fixture;
+DO $comment_reports$
+DECLARE club uuid:='99999999-9999-4999-8999-999999999999'; fan uuid:='44444444-4444-4444-8444-444444444444'; co uuid:='55555555-5555-4555-8555-555555555555'; parent uuid:='10000000-0000-4000-8000-000000000003'; legacy_comment uuid:='20000000-0000-4000-8000-000000000002'; g uuid; approved_id uuid; comment_id uuid; rejected_id uuid; r jsonb;
+BEGIN
+ SELECT id INTO STRICT g FROM private.fan_group_scoped_identity WHERE women_team_id=club;
+ SELECT id INTO STRICT approved_id FROM private.fan_group_scoped_submissions WHERE group_id=g AND body='Fixture post';
+ SELECT id INTO STRICT comment_id FROM private.fan_group_scoped_submissions WHERE group_id=g AND body='Publication comment fixture';
+ SELECT id INTO STRICT rejected_id FROM private.fan_group_scoped_submissions WHERE group_id=g AND body='Fixture comment';
+ PERFORM set_config('fixture.session','yes',true);
+ PERFORM set_config('fixture.mfa','yes',true);
+ PERFORM set_config('fixture.unblocked','yes',true);
+ PERFORM set_config('fixture.actor',fan::text,true);
+ BEGIN PERFORM public.fan_group_scoped_report_comment('women',club,g,parent,legacy_comment,'spam'); RAISE EXCEPTION 'Nonmember comment report'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM private.fan_group_scoped_membership('women',club,'join');
+ r:=public.fan_group_scoped_report_comment('women',club,g,parent,legacy_comment,'spam');
+ IF r->>'status'<>'recorded' OR (r->>'commentId')::uuid IS DISTINCT FROM legacy_comment OR public.fan_group_scoped_report_comment('women',club,g,parent,legacy_comment,'spam') IS DISTINCT FROM r THEN RAISE EXCEPTION 'Legacy comment report mismatch'; END IF;
+ BEGIN PERFORM public.fan_group_scoped_report_comment('women',club,g,parent,comment_id,'spam'); RAISE EXCEPTION 'Self comment report'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.actor',co::text,true);
+ BEGIN PERFORM public.fan_group_scoped_report_comment('women',club,g,approved_id,comment_id,'spam'); RAISE EXCEPTION 'Wrong parent report'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ BEGIN PERFORM public.fan_group_scoped_report_comment('women',club,g,parent,rejected_id,'spam'); RAISE EXCEPTION 'Rejected comment report'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.unblocked','no',true);
+ BEGIN PERFORM public.fan_group_scoped_report_comment('women',club,g,parent,comment_id,'spam'); RAISE EXCEPTION 'Blocked comment report'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.unblocked','yes',true);
+ r:=public.fan_group_scoped_report_comment('women',club,g,parent,comment_id,'harassment');
+ IF (r->>'userId')::uuid IS DISTINCT FROM co OR (r->>'commentId')::uuid IS DISTINCT FROM comment_id THEN RAISE EXCEPTION 'Scoped comment report mismatch'; END IF;
+ PERFORM public.fan_group_scoped_report_post('women',club,g,approved_id,'spam');
+ IF private.fan_group_scoped_report_count(co)<>2 THEN RAISE EXCEPTION 'Shared report count mismatch'; END IF;
+ IF NOT EXISTS(SELECT FROM private.fan_group_scoped_read_comments WHERE id=comment_id AND group_id=g) THEN RAISE EXCEPTION 'Report automatically removed comment'; END IF;
+ BEGIN
+  INSERT INTO private.fan_group_scoped_comment_reports(group_id,reporter_id,post_id,target_id,scoped_target_id,reason) VALUES(g,fan,parent,approved_id,approved_id,'spam');
+  RAISE EXCEPTION 'Post accepted as comment report';
+ EXCEPTION WHEN foreign_key_violation THEN NULL; END;
+ DELETE FROM private.fan_group_scoped_publications WHERE submission_id=comment_id;
+ IF EXISTS(SELECT FROM private.fan_group_scoped_comment_reports WHERE scoped_target_id=comment_id) THEN RAISE EXCEPTION 'Comment report survived erasure'; END IF;
+ IF EXISTS(SELECT FROM (VALUES('anon'),('authenticated'),('service_role')) x(name) WHERE has_table_privilege(x.name,'private.fan_group_scoped_comment_reports','SELECT,INSERT,UPDATE,DELETE') OR has_function_privilege(x.name,'private.fan_group_scoped_report_comment(text,uuid,uuid,uuid,uuid,text)','EXECUTE') OR has_function_privilege(x.name,'public.fan_group_scoped_report_comment(text,uuid,uuid,uuid,uuid,text)','EXECUTE') OR has_function_privilege(x.name,'private.fan_group_scoped_report_count(uuid)','EXECUTE')) THEN RAISE EXCEPTION 'Comment report ACL leak'; END IF;
+ RAISE NOTICE 'Comment report visibility, exact parent, shared quota count, typed target, erasure and ACL passed';
+END $comment_reports$;
+ROLLBACK TO SAVEPOINT comment_report_fixture;
+RELEASE SAVEPOINT comment_report_fixture;
 DO $media$ DECLARE g uuid; rel text; BEGIN
  SELECT id INTO STRICT g FROM private.fan_group_scoped_identity WHERE women_team_id='99999999-9999-4999-8999-999999999999';
  IF NOT EXISTS(SELECT FROM private.fan_group_scoped_media_plan WHERE group_id=g AND disposition='verify_object' AND proposed_path='women/'||g||'/55555555-5555-4555-8555-555555555555/10000000-0000-4000-8000-000000000003.png')
@@ -500,3 +539,5 @@ DO $$ BEGIN IF to_regclass('private.fan_group_scoped_read_posts') IS NOT NULL OR
 DO $$ BEGIN IF to_regprocedure('private.fan_group_scoped_comment_parent(uuid,uuid,uuid,boolean)') IS NOT NULL THEN RAISE EXCEPTION 'Parent helper rollback leaked'; END IF; END $$;
 
 DO $$ BEGIN IF to_regclass('private.fan_group_scoped_post_reports') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_report_post(text,uuid,uuid,uuid,text)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_report_post(text,uuid,uuid,uuid,text)') IS NOT NULL THEN RAISE EXCEPTION 'Post report rollback leaked'; END IF; END $$;
+
+DO $$ BEGIN IF to_regclass('private.fan_group_scoped_comment_reports') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_report_comment(text,uuid,uuid,uuid,uuid,text)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_report_comment(text,uuid,uuid,uuid,uuid,text)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_report_count(uuid)') IS NOT NULL THEN RAISE EXCEPTION 'Comment report rollback leaked'; END IF; END $$;

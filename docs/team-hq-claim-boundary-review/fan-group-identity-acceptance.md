@@ -72,3 +72,7 @@ History denies both sources when legacy/scoped post IDs collide, excludes confli
 ## Visible post reporting (review-only)
 
 The private report queue accepts current member reports for visible, non-self legacy or scoped posts. Exact source identity, duplicate suppression, a provisional 12-per-hour actor quota and categorical reasons are enforced. No automatic hiding or moderator disclosure; source erasure cascades these provisional records. Review policy, comment reports, report UI, removal, preservation/retention and real-schema/concurrency tests remain held. No grants or activation.
+
+## Visible comment reporting (review-only)
+
+Comment reports require a visible exact parent and comment, current membership and non-self target. Typed source foreign keys bind legacy and scoped reports to group, content kind and parent. The provisional actor quota is shared across post and comment reporting; no automatic removal, application grants or activation. Moderator queue, decisions, removal, UI, retention and real-schema/concurrent acceptance remain outstanding.
