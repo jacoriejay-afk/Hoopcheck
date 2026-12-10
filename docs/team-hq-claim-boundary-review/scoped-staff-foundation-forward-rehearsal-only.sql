@@ -252,4 +252,53 @@ CREATE FUNCTION private.team_hq_scoped_roster_claim_departed() RETURNS trigger
  END $fn$;
 CREATE TRIGGER team_hq_scoped_roster_claim_departed AFTER UPDATE OF status ON public.profile_claim_requests FOR EACH ROW EXECUTE FUNCTION private.team_hq_scoped_roster_claim_departed();
 REVOKE ALL ON FUNCTION private.team_hq_scoped_roster_create(text,uuid,text,text,text),private.team_hq_scoped_roster_close(text,uuid,uuid),private.team_hq_scoped_roster_list(text,uuid),private.team_hq_scoped_roster_claim_departed() FROM PUBLIC,anon,authenticated,service_role;
+-- Private, pending-only official reply submission. The target tables have
+-- independent review IDs; enforce the chosen directory with separate FKs.
+-- No publish/read endpoint, no application role grants, no moderation bypass.
+CREATE TABLE private.team_hq_scoped_review_replies (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ claim_id uuid NOT NULL REFERENCES public.profile_claim_requests(id) ON DELETE CASCADE,
+ responder_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+ men_review_id uuid UNIQUE REFERENCES public.reviews(id) ON DELETE CASCADE,
+ women_review_id uuid UNIQUE REFERENCES public.womens_team_reviews(id) ON DELETE CASCADE,
+ body text NOT NULL CHECK(char_length(btrim(body)) BETWEEN 1 AND 2000),
+ state text NOT NULL DEFAULT 'pending' CHECK(state IN ('pending','withdrawn')),
+ created_at timestamptz NOT NULL DEFAULT now(),
+ CHECK((men_review_id IS NULL)<>(women_review_id IS NULL))
+);
+ALTER TABLE private.team_hq_scoped_review_replies ENABLE ROW LEVEL SECURITY;
+ALTER TABLE private.team_hq_scoped_review_replies FORCE ROW LEVEL SECURITY;
+REVOKE ALL ON private.team_hq_scoped_review_replies FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE FUNCTION private.team_hq_scoped_reply_submit(p_directory text,p_club uuid,p_review uuid,p_body text) RETURNS jsonb
+ LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $fn$
+ DECLARE a uuid:=private.team_hq_scoped_actor(); c uuid; r uuid;
+ BEGIN
+ c:=private.team_hq_scoped_lock_grant(p_directory,p_club);
+ IF p_review IS NULL OR p_body IS NULL OR char_length(btrim(p_body)) NOT BETWEEN 1 AND 2000 THEN
+ RAISE EXCEPTION 'Invalid reply' USING ERRCODE='22023'; END IF;
+ -- Lock and validate the target review before insertion. Membership/RLS
+ -- visibility must additionally be proven by the eventual caller-bound entry.
+ IF p_directory='men' THEN
+  PERFORM 1 FROM public.reviews WHERE id=p_review AND team_id=p_club AND status='approved' FOR SHARE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+  INSERT INTO private.team_hq_scoped_review_replies(claim_id,responder_id,men_review_id,body) VALUES(c,a,p_review,btrim(p_body)) RETURNING id INTO r;
+ ELSE
+  PERFORM 1 FROM public.womens_team_reviews WHERE id=p_review AND womens_team_id=p_club AND status='approved' FOR SHARE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+  INSERT INTO private.team_hq_scoped_review_replies(claim_id,responder_id,women_review_id,body) VALUES(c,a,p_review,btrim(p_body)) RETURNING id INTO r;
+ END IF;
+ RETURN jsonb_build_object('id',r,'directory',p_directory,'clubId',p_club,'reviewId',p_review,'state','pending');
+ END $fn$;
+
+CREATE FUNCTION private.team_hq_scoped_reply_claim_departed() RETURNS trigger
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
+ BEGIN
+ IF OLD.entity_type='team' AND OLD.status='approved' AND NEW.status IS DISTINCT FROM 'approved' THEN
+ UPDATE private.team_hq_scoped_review_replies SET state='withdrawn' WHERE claim_id=OLD.id AND state='pending';
+ END IF;
+ RETURN NULL;
+ END $fn$;
+CREATE TRIGGER team_hq_scoped_reply_claim_departed AFTER UPDATE OF status ON public.profile_claim_requests FOR EACH ROW EXECUTE FUNCTION private.team_hq_scoped_reply_claim_departed();
+REVOKE ALL ON FUNCTION private.team_hq_scoped_reply_submit(text,uuid,uuid,text),private.team_hq_scoped_reply_claim_departed() FROM PUBLIC,anon,authenticated,service_role;
 ROLLBACK;

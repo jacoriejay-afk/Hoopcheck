@@ -18,3 +18,8 @@ INSERT INTO public.teams VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true,'me
 INSERT INTO public.womens_teams VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
 -- Synthetic approvals only. Real women's approval hold remains untouched.
 INSERT INTO public.profile_claim_requests VALUES ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','team','men','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','11111111-1111-4111-8111-111111111111','approved'),('cccccccc-cccc-4ccc-8ccc-cccccccccccc','team','women','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','22222222-2222-4222-8222-222222222222','approved');
+
+CREATE TABLE public.reviews(id uuid PRIMARY KEY,team_id uuid,status text);
+CREATE TABLE public.womens_team_reviews(id uuid PRIMARY KEY,womens_team_id uuid,status text);
+INSERT INTO public.reviews VALUES ('dddddddd-dddd-4ddd-8ddd-dddddddddddd','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','approved'),('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','pending'),('ffffffff-ffff-4fff-8fff-ffffffffffff','99999999-9999-4999-8999-999999999999','approved');
+INSERT INTO public.womens_team_reviews VALUES ('dddddddd-dddd-4ddd-8ddd-dddddddddddd','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','approved');
