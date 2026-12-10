@@ -112,3 +112,7 @@ The server-only adapter verifies a private fixed bucket, immutable scoped path, 
 ## Atomic photo submission and durable provider attempt (review-only)
 
 Caption and attachment reservation share a database transaction. A prior text request cannot become a photo request, digest retries cannot change bytes, and the trusted worker consumes one attempt only. The durable record remains for reconciliation after content erasure. The current publication fence is deliberately retained; actual provider review, authenticated media preview, delivery, physical cleanup and real-schema/device acceptance remain required. No grants or activation.
+
+## Scoped photo upload route candidate
+
+The separately disabled server route authenticates the bearer, bounds multipart bytes, checks file signature and submits an atomic caption/photo reservation. A caller-bound proof is rechecked before each trusted worker operation; exact scope, immutable digest and one-shot state prevent replay writes. The server adapter moderates bytes and verifies storage readback. The receipt is staged, not published. No grants, bucket creation, actual provider operation, device UI or publication activation. The route requires both release flags plus independently accepted database and provider permissions.
