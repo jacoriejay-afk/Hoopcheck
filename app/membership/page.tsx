@@ -13,6 +13,7 @@ import { readDeadline } from "../../lib/billing/client-membership-core";
 import { getEffectiveMembership } from "../../lib/billing/client-membership";
 import type { EffectiveMembership } from "../../lib/billing/membership";
 import { supabase } from "../../lib/supabase";
+import { classifyMembershipAuth, membershipAuthDiagnostic } from "../../lib/auth/membership-session";
 type Plan = "pro" | "premium";
 type BillingInterval = "month" | "6_month" | "year";
 type StripeBilling = { plan: Plan | null; status: string; current_period_end: string | null; cancel_at_period_end: boolean; stripe_subscription_id: string | null; stripe_customer_id: string | null };
@@ -35,8 +36,14 @@ function MembershipContent() {
     try {
       await Promise.race([(async () => {
         const { data: { user }, error: authError } = await supabase.auth.getUser();
-        if (authError) throw Error("Your sign-in could not be verified. Try again.");
-        if (!user) return;
+        if (current !== generation.current || controller.signal.aborted) return;
+        const decision = classifyMembershipAuth(user, authError);
+        if (decision === "signed-out") return;
+        if (decision === "expired") {
+          setMessage("Your sign-in session has expired. Sign in to continue.");
+          return;
+        }
+        if (decision !== "verified" || !user) throw Error(`Your sign-in could not be verified. Try again. (Reference: ${membershipAuthDiagnostic(authError)})`);
         const [profile, effective, stripe, apple] = await Promise.all([
           supabase.from("profiles").select("account_type").eq("id", user.id).abortSignal(controller.signal).maybeSingle(),
           getEffectiveMembership(user.id),
