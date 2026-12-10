@@ -1,3 +1,17 @@
+DO $media$ DECLARE g uuid; rel text; BEGIN
+ SELECT id INTO STRICT g FROM private.fan_group_scoped_identity WHERE women_team_id='99999999-9999-4999-8999-999999999999';
+ IF NOT EXISTS(SELECT FROM private.fan_group_scoped_media_plan WHERE group_id=g AND disposition='verify_object' AND proposed_path='women/'||g||'/55555555-5555-4555-8555-555555555555/10000000-0000-4000-8000-000000000003.png')
+ OR (SELECT count(*) FROM private.fan_group_scoped_media_plan)<>1
+ OR (SELECT count(*) FROM private.fan_group_media_migration_coverage WHERE disposition='held_group')<>1
+ OR (SELECT count(*) FROM private.fan_group_scoped_notification_plan)<>1
+ OR NOT EXISTS(SELECT FROM private.fan_group_scoped_notification_plan WHERE group_id=g AND legacy_id='60000000-0000-4000-8000-000000000002')
+ OR (SELECT count(*) FROM private.fan_group_notification_migration_coverage WHERE disposition='held_group')<>1
+ THEN RAISE EXCEPTION 'Media/notification scope isolation failed'; END IF;
+ FOREACH rel IN ARRAY ARRAY['fan_group_scoped_media_plan','fan_group_scoped_notification_plan','fan_group_media_migration_coverage','fan_group_notification_migration_coverage'] LOOP
+ IF EXISTS(SELECT FROM (VALUES('anon'),('authenticated'),('service_role')) r(name) WHERE has_table_privilege(r.name,'private.'||rel,'SELECT,INSERT,UPDATE,DELETE')) THEN RAISE EXCEPTION 'Media/notification ACL leak'; END IF;
+ END LOOP;
+ RAISE NOTICE 'Scoped media path, ambiguous media hold and historical notification mapping passed';
+END $media$;
 DO $content$ DECLARE g uuid; rel text; BEGIN
  SELECT id INTO STRICT g FROM private.fan_group_scoped_identity WHERE women_team_id='99999999-9999-4999-8999-999999999999';
  IF (SELECT count(*) FROM private.fan_group_scoped_post_map WHERE group_id=g)<>1
@@ -104,3 +118,4 @@ DO $$ BEGIN
 END $$;
 DO $$ BEGIN IF to_regclass('private.fan_group_content_migration_coverage') IS NOT NULL OR to_regclass('private.fan_group_scoped_post_map') IS NOT NULL OR to_regclass('private.fan_group_scoped_comment_map') IS NOT NULL OR to_regclass('private.fan_group_scoped_report_map') IS NOT NULL OR to_regclass('private.fan_group_scoped_request_map') IS NOT NULL OR to_regclass('private.fan_group_scoped_moderator_review') IS NOT NULL OR (SELECT count(*) FROM public.team_fan_group_comments)<>2 OR (SELECT count(*) FROM public.team_fan_group_reports)<>3 OR (SELECT count(*) FROM public.team_fan_group_join_requests)<>2 OR (SELECT count(*) FROM public.team_fan_group_moderators)<>2 THEN RAISE EXCEPTION 'Content mapping rollback leaked'; END IF; END $$;
 DO $$ BEGIN IF to_regclass('private.fan_group_scoped_co_moderators') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_claim_departed()') IS NOT NULL OR EXISTS(SELECT FROM pg_trigger WHERE tgname='fan_group_scoped_claim_departed' AND tgrelid='public.profile_claim_requests'::regclass) THEN RAISE EXCEPTION 'Co-moderator rollback leaked'; END IF; END $$;
+DO $$ BEGIN IF to_regclass('private.fan_group_scoped_media_plan') IS NOT NULL OR to_regclass('private.fan_group_scoped_notification_plan') IS NOT NULL OR to_regclass('private.fan_group_media_migration_coverage') IS NOT NULL OR to_regclass('private.fan_group_notification_migration_coverage') IS NOT NULL OR (SELECT count(*) FROM public.notifications)<>3 THEN RAISE EXCEPTION 'Media/notification rollback leaked'; END IF; END $$;
