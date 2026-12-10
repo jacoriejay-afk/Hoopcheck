@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'supabase/candidates/arena_quota_cleanup_review_only.sql'
+      - 'supabase/candidates/arena_quota_cleanup_rollback_review_only.sql'
       - 'supabase/tests/arena_quota_cleanup_isolated.sql'
       - '.github/workflows/arena-quota-cleanup.yml'
 permissions:

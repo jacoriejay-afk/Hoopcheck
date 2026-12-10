@@ -22,6 +22,8 @@ INSERT INTO public.native2_arena_self_quota VALUES
 INSERT INTO hoopcheck_arena_personal.quota_receipts SELECT user_id,submissions FROM public.native2_arena_self_quota;
 INSERT INTO public.native2_arena_self_checkins SELECT user_id FROM public.native2_arena_self_quota;
 INSERT INTO hoopcheck_arena_personal.entries SELECT user_id FROM public.native2_arena_self_quota;
+CREATE TEMP TABLE legacy_cleanup_acl AS
+ SELECT proacl,proowner FROM pg_proc WHERE oid='public.purge_native2_arena_self_quota()'::regprocedure;
 \ir ../candidates/arena_quota_cleanup_review_only.sql
 DO $test$ BEGIN
  IF has_function_privilege('authenticated','public.run_arena_quota_cleanup(integer)','EXECUTE')
@@ -54,3 +56,18 @@ DO $test$ BEGIN
 END $test$;
 UPDATE hoopcheck_arena_maintenance.policy SET enabled=false;
 \echo PASS: default-off quota cleanup, restricted ACL, bounded batches, expired-only deletion, repeatability and history preservation
+
+\ir ../candidates/arena_quota_cleanup_rollback_review_only.sql
+DO $rollback_test$ BEGIN
+ IF to_regnamespace('hoopcheck_arena_maintenance') IS NOT NULL
+ OR to_regprocedure('public.run_arena_quota_cleanup(integer)') IS NOT NULL
+ OR NOT EXISTS(SELECT 1 FROM pg_proc p CROSS JOIN legacy_cleanup_acl b
+ WHERE p.oid='public.purge_native2_arena_self_quota()'::regprocedure
+ AND p.proacl IS NOT DISTINCT FROM b.proacl AND p.proowner=b.proowner)
+ OR (SELECT count(*) FROM public.native2_arena_self_quota)<>1
+ OR (SELECT count(*) FROM hoopcheck_arena_personal.quota_receipts)<>1
+ OR (SELECT count(*) FROM public.native2_arena_self_checkins)<>3
+ OR (SELECT count(*) FROM hoopcheck_arena_personal.entries)<>3
+ THEN RAISE EXCEPTION 'Quota maintenance rollback differs from approved predecessor'; END IF;
+END $rollback_test$;
+\echo PASS: quota maintenance rollback restored exact legacy ACL and preserved records

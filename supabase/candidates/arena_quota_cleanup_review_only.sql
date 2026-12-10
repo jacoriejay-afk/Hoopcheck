@@ -2,6 +2,22 @@
 -- No history, venue evidence, replay reservations, or export copies are modified.
 -- Do not install a live schedule until the policy and actual schema are accepted.
 BEGIN;
+-- The predecessor candidate has exactly owner EXECUTE and service_role EXECUTE.
+-- Refuse drift rather than guessing what privilege rollback must restore.
+DO $acl$ DECLARE proc record;
+BEGIN
+ SELECT p.proowner,p.proacl INTO STRICT proc FROM pg_catalog.pg_proc p
+ WHERE p.oid=pg_catalog.to_regprocedure('public.purge_native2_arena_self_quota()');
+ IF proc.proacl IS NULL OR NOT EXISTS(
+ SELECT 1 FROM pg_catalog.aclexplode(proc.proacl) a
+ WHERE a.grantee='service_role'::regrole AND a.grantor=proc.proowner
+ AND a.privilege_type='EXECUTE' AND NOT a.is_grantable)
+ OR EXISTS(SELECT 1 FROM pg_catalog.aclexplode(proc.proacl) a
+ WHERE NOT ((a.grantee=proc.proowner AND a.grantor=proc.proowner AND a.privilege_type='EXECUTE')
+ OR (a.grantee='service_role'::regrole AND a.grantor=proc.proowner AND a.privilege_type='EXECUTE' AND NOT a.is_grantable)))
+ THEN RAISE EXCEPTION 'Legacy cleanup ACL drift'; END IF;
+ IF current_user::regrole::oid<>proc.proowner THEN RAISE EXCEPTION 'Legacy cleanup owner required'; END IF;
+END $acl$;
 CREATE SCHEMA hoopcheck_arena_maintenance;
 REVOKE ALL ON SCHEMA hoopcheck_arena_maintenance FROM PUBLIC,anon,authenticated,service_role;
 GRANT USAGE ON SCHEMA hoopcheck_arena_maintenance TO service_role;
