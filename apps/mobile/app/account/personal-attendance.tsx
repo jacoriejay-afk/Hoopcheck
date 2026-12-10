@@ -1,0 +1,76 @@
+import {useEffect,useRef,useState} from "react";
+import {ScrollView,Text,TextInput,View} from "react-native";
+import {Stack} from "expo-router";
+import {useEntryTheme} from "../../src/theme";
+import {useNativeAccount} from "../../src/native/useNativeAccount";
+import {useActiveScreen} from "../../src/native/useActiveScreen";
+import {supabase} from "../../src/lib/supabase";
+import {Button} from "../../src/primitives";
+import {readWithDeadline} from "../../src/native/readDeadline";
+import {awaitAbortable} from "../../src/native/awaitAbortable";
+const enabled=process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_PERSONAL_CHECKIN_ENABLED==="true";
+const endpoint="https://hoopcheck.online/api/native2/arena-personal-checkin";
+type Entry={id:string;attendedOn:string;gameLabel:string;venueLabel:string;recordedAt:string};
+export default function PersonalAttendance(){
+ const {account}=useNativeAccount(),active=useActiveScreen(),t=useEntryTheme();
+ return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:16,gap:12}}>
+  <Stack.Screen options={{title:"Personal Check-in"}}/>
+  <Text accessibilityRole="header" style={{color:t.foreground,fontSize:24,fontWeight:"800"}}>Personal Check-in</Text>
+  <Text style={{color:t.muted}}>Private, unverified attendance. No listed game or GPS required. Does not affect Trust Scores or badges.</Text>
+  {enabled&&active&&account?<Journal key={account.user.id} owner={account.user.id} canWrite={account.features.canUseLiveGameHub&&["player","fan"].includes(account.user.accountType)}/>:<Text style={{color:t.muted}}>Personal attendance is unavailable.</Text>}
+ </ScrollView>;
+}
+function Journal({owner,canWrite}:{owner:string;canWrite:boolean}){
+ const t=useEntryTheme();
+ const [day,setDay]=useState(""),[game,setGame]=useState(""),[venue,setVenue]=useState(""),[consent,setConsent]=useState(false);
+ const [entries,setEntries]=useState<Entry[]>([]),[busy,setBusy]=useState(false),[message,setMessage]=useState(""),[uncertain,setUncertain]=useState(false);
+ const pending=useRef<AbortController|null>(null);
+ useEffect(()=>()=>{pending.current?.abort();pending.current=null;},[]);
+ async function request(action:"history"|"record"){
+  if(pending.current||action==="record"&&(!canWrite||!consent||uncertain||!/^\d{4}-\d{2}-\d{2}$/.test(day)))return;
+  const controller=new AbortController();pending.current=controller;setBusy(true);setMessage("");
+  const timer=setTimeout(()=>controller.abort(),15000);
+  const current=()=>pending.current===controller;
+  let attempted=false;
+  try{
+   const initial=await readWithDeadline(()=>supabase.auth.getSession()),token=initial.data.session?.access_token;
+   if(initial.error||initial.data.session?.user.id!==owner||!token||token.length>8192||/\s/.test(token)||!current()||controller.signal.aborted)throw Error("Session changed");
+   attempted=action==="record";
+   const response=await awaitAbortable(()=>fetch(endpoint,{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(action==="history"?{action}:{action,attendedOn:day,gameLabel:game.trim(),venueLabel:venue.trim(),consent:true}),cache:"no-store",redirect:"error",signal:controller.signal}),controller.signal,"Personal check-in unavailable");
+   if(!response.ok||response.redirected||response.url!==endpoint)throw Error("Unavailable");
+   const data=await awaitAbortable(()=>response.json(),controller.signal,"Personal check-in unavailable");
+   const confirmed=await readWithDeadline(()=>supabase.auth.getSession());
+   if(confirmed.error||confirmed.data.session?.user.id!==owner||confirmed.data.session?.access_token!==token||!current()||controller.signal.aborted||data?.mode!=="personal_unverified")throw Error("Session changed");
+   if(action==="history"){
+    if(!Array.isArray(data.entries)||data.entries.length>50)throw Error("Invalid history");
+    setEntries(data.entries);setUncertain(false);setMessage("Private attendance history refreshed.");
+   }else{
+    if(typeof data.id!=="string")throw Error("Invalid receipt");
+    setConsent(false);setGame("");setVenue("");setMessage("Personal attendance saved — unverified. Refresh history to view it.");
+   }
+  }catch{
+   if(current()){
+    if(attempted){setUncertain(true);setConsent(false);setMessage("Save not confirmed. Refresh history before retrying.");}
+    else{setEntries([]);setMessage("Could not load private history.");}
+   }
+  }finally{clearTimeout(timer);if(current()){pending.current=null;setBusy(false);}}
+ }
+ const inputStyle={borderWidth:1,borderColor:t.border,borderRadius:10,padding:12,color:t.foreground};
+ return <View style={{gap:12}}>
+  {canWrite?<View style={{gap:8}}>
+   <Text style={{color:t.foreground}}>Attendance date (YYYY-MM-DD)</Text>
+   <TextInput accessibilityLabel="Attendance date" value={day} onChangeText={setDay} maxLength={10} editable={!busy} placeholder="YYYY-MM-DD" placeholderTextColor={t.muted} style={inputStyle}/>
+   <TextInput accessibilityLabel="Game or teams, optional" value={game} onChangeText={setGame} maxLength={120} editable={!busy} placeholder="Game or teams (optional)" placeholderTextColor={t.muted} style={inputStyle}/>
+   <TextInput accessibilityLabel="Arena, optional" value={venue} onChangeText={setVenue} maxLength={120} editable={!busy} placeholder="Arena (optional)" placeholderTextColor={t.muted} style={inputStyle}/>
+   <Button secondary disabled={busy} onPress={()=>setConsent(v=>!v)}>{consent?"Consent confirmed — tap to revoke":"I attended and consent to private recording"}</Button>
+   <Button disabled={busy||uncertain||!consent||!/^\d{4}-\d{2}-\d{2}$/.test(day)} onPress={()=>void request("record")}>Save personal attendance</Button>
+  </View>:<Text style={{color:t.muted}}>New check-ins require an eligible player or fan membership.</Text>}
+  <Button secondary disabled={busy} onPress={()=>void request("history")}>Refresh private history</Button>
+  {entries.map(e=><View key={e.id} style={{borderWidth:1,borderColor:t.border,borderRadius:10,padding:12,gap:4}}>
+   <Text style={{color:t.foreground,fontWeight:"700"}}>{e.gameLabel||"Personal attendance"}</Text>
+   <Text style={{color:t.muted}}>{e.attendedOn}{e.venueLabel?" · "+e.venueLabel:""}</Text>
+   <Text style={{color:t.muted}}>Self-reported · Unverified</Text>
+  </View>)}
+  {message?<Text accessibilityLiveRegion="polite" style={{color:t.muted}}>{message}</Text>:null}
+ </View>;
+}
