@@ -120,3 +120,7 @@ The separately disabled server route authenticates the bearer, bounds multipart 
 ## Scoped post pinning (review-only)
 
 Current exact owners and platform admins can pin one visible post per independent group, replace it or unpin its target. A separate member-only projection preserves chronological history. Typed foreign keys, blocking and deletion checks, removal-trigger cleanup, stale-unpin protection and revoked RPC grants are rehearsed. No legacy writes, automatic pin migration, client controls or activation. Real-schema, concurrency and device acceptance remain held.
+
+## Native photo staging preview
+
+The iOS/Android composer uses existing local image preparation, bounded photo metadata, caller-bound staged receipts and an HTTPS API origin. It never claims publication, locks ambiguous attempts, invalidates late picker results on account change, and discards temporary prepared images without deleting the source. Default-off; native typecheck, actual device/provider acceptance, durable retry reconciliation and publication/read access remain required.
