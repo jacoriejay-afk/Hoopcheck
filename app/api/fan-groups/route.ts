@@ -79,6 +79,26 @@ export async function POST(request: Request) {
     if (groupError) throw groupError;
     if (!group) return NextResponse.json({ ok: false, message: "This team's Fan Group is not available." }, { status: 404 });
 
+    if (process.env.TEAM_HQ_TRANSACTIONAL_GROUP_MODERATION_ACCEPTED==="true" && (action==="pin_post" || action==="remove_post")) {
+      if (process.env.NEXT_PUBLIC_TEAM_HQ_DIRECTORY_ACCEPTED!=="true" || process.env.TEAM_HQ_CAPABILITIES_ACCEPTED!=="true")
+        return NextResponse.json({ok:false,message:"Group moderation is temporarily unavailable."},{status:503});
+      const postId=String(form.get("post_id") || "");
+      const publicKey=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+      if (!publicKey) throw Error("Missing caller configuration.");
+      const caller=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,publicKey,{auth:{persistSession:false,autoRefreshToken:false},global:{headers:{Authorization:"Bearer "+token}}});
+      const operation=action==="pin_post"?"pin":"remove";
+      const result=await caller.rpc("team_hq_moderate_group_post",{p_club:teamId,p_post:postId,p_action:operation});
+      const receipt=result.data;
+      if (result.error || receipt?.postId!==postId || receipt.clubId!==teamId || receipt.action!==operation || !["men","women"].includes(receipt.directory))
+        return NextResponse.json({ok:false,message:"Group moderation could not be confirmed."},{status:403});
+      if (operation==="remove" && typeof receipt.removedImage==="string" && receipt.removedImage.startsWith(teamId+"/") &&
+          /^[a-f0-9-]{36}\/[a-f0-9-]{36}\/[a-f0-9-]{36}\.(jpg|png|webp)$/i.test(receipt.removedImage)) {
+        const {error}=await db.storage.from("fan-group-images").remove([receipt.removedImage]);
+        if (error) console.error("Fan Group image cleanup failed",{postId});
+      }
+      return NextResponse.json({ok:true});
+    }
+
     const { data: explicitMod, error: explicitModError } = await db.from("team_fan_group_moderators").select("id,moderator_type").eq("team_id", teamId).eq("user_id", user.id).maybeSingle();
     const { data: platformMod, error: platformModError } = await db.from("team_fan_group_moderators").select("id").eq("team_id", teamId).eq("moderator_type", "platform").maybeSingle();
     if (explicitModError) throw explicitModError;

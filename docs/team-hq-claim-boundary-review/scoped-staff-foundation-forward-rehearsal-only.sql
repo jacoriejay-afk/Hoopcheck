@@ -321,7 +321,7 @@ REVOKE ALL ON FUNCTION private.team_hq_scoped_reply_submit(text,uuid,uuid,text),
 -- It remains held until independent group identity migration is accepted.
 CREATE TABLE private.team_hq_scoped_moderation_log (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
- claim_id uuid NOT NULL REFERENCES public.profile_claim_requests(id) ON DELETE CASCADE,
+ claim_id uuid REFERENCES public.profile_claim_requests(id) ON DELETE CASCADE,
  actor_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
  post_id uuid NOT NULL REFERENCES public.team_fan_group_posts(id) ON DELETE CASCADE,
  action text NOT NULL CHECK(action IN ('pin','remove')),
@@ -333,9 +333,24 @@ REVOKE ALL ON private.team_hq_scoped_moderation_log FROM PUBLIC,anon,authenticat
 
 CREATE FUNCTION private.team_hq_scoped_moderate_post(p_directory text,p_club uuid,p_post uuid,p_action text) RETURNS jsonb
  LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $fn$
- DECLARE a uuid:=private.team_hq_scoped_actor(); c uuid;
+ DECLARE a uuid:=auth.uid(); c uuid; image_path text;
  BEGIN
- c:=private.team_hq_scoped_lock_grant(p_directory,p_club);
+ IF a IS NULL OR auth.jwt()->>'role' IS DISTINCT FROM 'authenticated'
+ OR coalesce(auth.jwt()->>'is_anonymous','false')<>'false' OR auth.jwt() ? 'client_id'
+ OR public.confirm_active_account_session() IS NOT TRUE OR hoopcheck_security.mfa_satisfied() IS NOT TRUE THEN
+  RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501';
+ END IF;
+ -- Lock the appointment used for authorization so revocation serializes with the mutation.
+ PERFORM 1 FROM public.team_fan_group_moderators m WHERE m.team_id=p_club AND m.user_id=a
+ AND m.moderator_type IN ('platform','fan_co_moderator') FOR SHARE;
+ IF NOT FOUND THEN
+  PERFORM 1 FROM public.admin_roles r WHERE r.user_id=a AND r.role='admin' FOR SHARE;
+  IF NOT FOUND THEN
+   PERFORM 1 FROM public.admin_roles r JOIN public.team_fan_group_moderators m ON m.team_id=p_club AND m.moderator_type='platform'
+   WHERE r.user_id=a AND r.role='moderator' FOR SHARE OF r,m;
+   IF NOT FOUND THEN c:=private.team_hq_scoped_lock_grant(p_directory,p_club); END IF;
+  END IF;
+ END IF;
  IF p_post IS NULL OR p_action IS NULL OR p_action NOT IN ('pin','remove') THEN RAISE EXCEPTION 'Invalid moderation request' USING ERRCODE='22023'; END IF;
  -- Resolve the actual backing row. Do not assume that a women's UUID
  -- identifies a women's group when the mirror insert encountered a conflict.
@@ -345,7 +360,7 @@ CREATE FUNCTION private.team_hq_scoped_moderate_post(p_directory text,p_club uui
  IF NOT FOUND THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
  PERFORM 1 FROM public.team_fan_groups g WHERE g.team_id=p_club FOR UPDATE;
  IF NOT FOUND THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
- PERFORM 1 FROM public.team_fan_group_posts p WHERE p.id=p_post AND p.team_id=p_club AND p.status='published' FOR UPDATE;
+ SELECT p.image_url INTO image_path FROM public.team_fan_group_posts p WHERE p.id=p_post AND p.team_id=p_club AND p.status='published' FOR UPDATE;
  IF NOT FOUND THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
  IF p_action='pin' THEN
   UPDATE public.team_fan_group_posts SET is_pinned=false WHERE team_id=p_club AND status='published' AND is_pinned AND id<>p_post;
@@ -354,7 +369,7 @@ CREATE FUNCTION private.team_hq_scoped_moderate_post(p_directory text,p_club uui
   UPDATE public.team_fan_group_posts SET status='removed',is_pinned=false WHERE id=p_post AND team_id=p_club AND status='published';
  END IF;
  INSERT INTO private.team_hq_scoped_moderation_log(claim_id,actor_id,post_id,action) VALUES(c,a,p_post,p_action);
- RETURN jsonb_build_object('postId',p_post,'clubId',p_club,'directory',p_directory,'action',p_action);
+ RETURN jsonb_build_object('postId',p_post,'clubId',p_club,'directory',p_directory,'action',p_action,'removedImage',CASE WHEN p_action='remove' THEN image_path END);
  END $fn$;
 REVOKE ALL ON FUNCTION private.team_hq_scoped_moderate_post(text,uuid,uuid,text) FROM PUBLIC,anon,authenticated,service_role;
 -- Review-only versioned RPC contract. Neither layer receives an application
@@ -390,4 +405,19 @@ CREATE FUNCTION private.team_hq_scoped_reply_authorized(text,uuid,uuid,text) RET
  SELECT private.team_hq_scoped_reply_submit($1,$2,$3,$4)
 $fn$;
 REVOKE ALL ON FUNCTION public.team_hq_scoped_reply(text,uuid,uuid,text),private.team_hq_scoped_reply_authorized(text,uuid,uuid,text) FROM PUBLIC,anon,authenticated,service_role;
+CREATE FUNCTION private.team_hq_group_post_authorized(p_club uuid,p_post uuid,p_action text) RETURNS jsonb
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
+ DECLARE d text;
+ BEGIN
+ SELECT CASE WHEN basketball_type='mens' AND source IS DISTINCT FROM 'womens_teams_mirror' THEN 'men'
+             WHEN basketball_type='womens' AND source='womens_teams_mirror' THEN 'women' END INTO d
+ FROM public.teams WHERE id=p_club AND active IS TRUE;
+ IF d IS NULL THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+ RETURN private.team_hq_scoped_moderate_post(d,p_club,p_post,p_action);
+ END $fn$;
+CREATE FUNCTION public.team_hq_moderate_group_post(p_club uuid,p_post uuid,p_action text) RETURNS jsonb
+ LANGUAGE sql SECURITY INVOKER SET search_path='' AS $fn$
+ SELECT private.team_hq_group_post_authorized(p_club,p_post,p_action)
+$fn$;
+REVOKE ALL ON FUNCTION public.team_hq_moderate_group_post(uuid,uuid,text),private.team_hq_group_post_authorized(uuid,uuid,text) FROM PUBLIC,anon,authenticated,service_role;
 ROLLBACK;

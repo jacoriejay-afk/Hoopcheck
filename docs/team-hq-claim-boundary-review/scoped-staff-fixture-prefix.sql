@@ -38,3 +38,7 @@ ALTER TABLE public.reviews ADD COLUMN author_id uuid DEFAULT '44444444-4444-4444
 ALTER TABLE public.womens_team_reviews ADD COLUMN author_id uuid DEFAULT '44444444-4444-4444-8444-444444444444';
 CREATE FUNCTION private.is_active_subscriber() RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT current_setting('fixture.subscriber',true)='yes' $$;
 CREATE FUNCTION private.hoopfeed_share_sender_unblocked(uuid) RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT $1 IS NOT NULL AND current_setting('fixture.unblocked',true)='yes' $$;
+
+CREATE TABLE public.admin_roles(user_id uuid,role text);
+CREATE TABLE public.team_fan_group_moderators(team_id uuid,user_id uuid,moderator_type text);
+ALTER TABLE public.team_fan_group_posts ADD COLUMN image_url text;
