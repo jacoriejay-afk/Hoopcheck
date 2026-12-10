@@ -89,6 +89,36 @@ DO $archive$ BEGIN
  IF EXISTS(SELECT 1 FROM public.hoopfeed_tag_list_candidate('00000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000010')) THEN RAISE EXCEPTION 'Archived post returned'; END IF;
 END $archive$;
 RESET ROLE;
+-- Exercise ordinary feed updates without granting access to the tag table.
+GRANT SELECT,UPDATE ON public.feed_posts TO authenticated;
+SET ROLE authenticated;
+DO $media$
+DECLARE p uuid:='00000000-0000-0000-0000-000000000010'; v uuid:='00000000-0000-0000-0000-000000000011'; before_rev uuid; next_rev uuid;
+BEGIN
+ SELECT identity_tag_media_revision INTO before_rev FROM public.feed_posts WHERE id=p;
+ UPDATE public.feed_posts SET identity_tag_media_revision=pg_catalog.gen_random_uuid() WHERE id=p;
+ IF (SELECT identity_tag_media_revision FROM public.feed_posts WHERE id=p) IS DISTINCT FROM before_rev THEN RAISE EXCEPTION 'Caller forged media revision'; END IF;
+ UPDATE public.feed_posts SET image_urls='["photo2","photo1"]'::jsonb WHERE id=p;
+ SELECT identity_tag_media_revision INTO next_rev FROM public.feed_posts WHERE id=p;
+ IF next_rev=before_rev THEN RAISE EXCEPTION 'Media reorder did not invalidate consent'; END IF;
+ UPDATE public.feed_posts SET image_urls='["photo1","photo2"]'::jsonb,identity_tag_media_revision=before_rev WHERE id=p;
+ IF (SELECT identity_tag_media_revision FROM public.feed_posts WHERE id=p) IN (before_rev,next_rev) THEN RAISE EXCEPTION 'Restoration resurrected revision'; END IF;
+ UPDATE public.feed_posts SET video_url='video2' WHERE id=v;
+ UPDATE public.feed_posts SET video_url='video1' WHERE id=v;
+END $media$;
+RESET ROLE;
+DELETE FROM public.feed_post_archives;
+SET ROLE service_role;
+DO $stale$
+DECLARE a uuid:='00000000-0000-0000-0000-000000000001'; b uuid:='00000000-0000-0000-0000-000000000002'; p uuid:='00000000-0000-0000-0000-000000000010'; v uuid:='00000000-0000-0000-0000-000000000011';
+BEGIN
+ IF EXISTS(SELECT 1 FROM public.hoopfeed_tag_list_candidate(b,null) WHERE post_id IN(p,v)) THEN RAISE EXCEPTION 'Replaced attachments disclosed'; END IF;
+ IF public.hoopfeed_tag_decide_candidate(p,b,b,'photo',2,'accept') IS DISTINCT FROM 'unavailable' THEN RAISE EXCEPTION 'Stale consent accepted'; END IF;
+ IF public.hoopfeed_tag_create_candidate(p,a,b,'photo',2) IS DISTINCT FROM 'unavailable' THEN RAISE EXCEPTION 'Stale tag silently re-created'; END IF;
+ IF public.hoopfeed_tag_decide_candidate(v,b,b,'video',0,'accept') IS DISTINCT FROM 'unavailable' THEN RAISE EXCEPTION 'Replaced video accepted'; END IF;
+END $stale$;
+RESET ROLE;
+REVOKE SELECT,UPDATE ON public.feed_posts FROM authenticated;
 UPDATE public.membership_entitlements SET access_status='expired' WHERE user_id='00000000-0000-0000-0000-000000000002';
 SET ROLE service_role;
 DO $membership$ BEGIN
@@ -98,6 +128,6 @@ END $membership$;
 RESET ROLE;
 \ir ../../docs/sql/build24-identity-tags-rollback.sql
 DO $rollback$ BEGIN
- IF to_regclass('public.hoopfeed_identity_tags') IS NOT NULL OR to_regprocedure('public.hoopfeed_tag_pair_eligible(uuid,uuid)') IS NOT NULL OR to_regprocedure('public.hoopfeed_tag_create_candidate(uuid,uuid,uuid,text,integer)') IS NOT NULL OR to_regprocedure('public.hoopfeed_tag_decide_candidate(uuid,uuid,uuid,text,integer,text)') IS NOT NULL OR to_regprocedure('public.hoopfeed_tag_list_candidate(uuid,uuid)') IS NOT NULL OR (SELECT count(*) FROM public.feed_posts)<>5 THEN RAISE EXCEPTION 'Rollback integrity failed'; END IF;
+ IF to_regclass('public.hoopfeed_identity_tags') IS NOT NULL OR to_regprocedure('public.hoopfeed_tag_pair_eligible(uuid,uuid)') IS NOT NULL OR to_regprocedure('public.hoopfeed_tag_create_candidate(uuid,uuid,uuid,text,integer)') IS NOT NULL OR to_regprocedure('public.hoopfeed_tag_decide_candidate(uuid,uuid,uuid,text,integer,text)') IS NOT NULL OR to_regprocedure('public.hoopfeed_tag_list_candidate(uuid,uuid)') IS NOT NULL OR to_regprocedure('public.hoopfeed_tag_media_revision_guard()') IS NOT NULL OR EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='public.feed_posts'::regclass AND attname='identity_tag_media_revision' AND NOT attisdropped) OR EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='public.feed_posts'::regclass AND tgname='zz_identity_tag_media_revision_guard') OR (SELECT count(*) FROM public.feed_posts)<>5 THEN RAISE EXCEPTION 'Rollback integrity failed'; END IF;
 END $rollback$;
 \echo 'PASS: isolated tag consent, authorization, duplicate, media, block, archive, membership and rollback'
