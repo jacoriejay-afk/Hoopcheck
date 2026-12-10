@@ -49,4 +49,3 @@ DROP TABLE private.team_hq_scoped_roster_openings;
 DROP TABLE private.team_hq_scoped_grants;
 DROP TABLE private.team_hq_scoped_invitations;
 ROLLBACK;
-
