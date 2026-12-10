@@ -1,3 +1,20 @@
+DO $content$ DECLARE g uuid; rel text; BEGIN
+ SELECT id INTO STRICT g FROM private.fan_group_scoped_identity WHERE women_team_id='99999999-9999-4999-8999-999999999999';
+ IF (SELECT count(*) FROM private.fan_group_scoped_post_map WHERE group_id=g)<>1
+ OR (SELECT count(*) FROM private.fan_group_scoped_comment_map WHERE group_id=g)<>1
+ OR (SELECT count(*) FROM private.fan_group_scoped_report_map WHERE group_id=g)<>1
+ OR (SELECT count(*) FROM private.fan_group_scoped_request_map WHERE group_id=g)<>1
+ OR (SELECT count(*) FROM private.fan_group_scoped_moderator_review WHERE group_id=g)<>1
+ OR (SELECT count(*) FROM private.fan_group_content_migration_coverage WHERE disposition='held_scope_mismatch')<>1
+ OR (SELECT count(*) FROM private.fan_group_content_migration_coverage WHERE disposition='held_group')<>6
+ OR (SELECT count(*) FROM private.fan_group_content_migration_coverage WHERE disposition='review_appointment')<>1
+ OR EXISTS(SELECT FROM private.fan_group_content_migration_coverage WHERE group_id IS NOT NULL AND group_id<>g)
+ THEN RAISE EXCEPTION 'Content mapping isolation failed'; END IF;
+ FOREACH rel IN ARRAY ARRAY['fan_group_scoped_post_map','fan_group_scoped_comment_map','fan_group_scoped_report_map','fan_group_scoped_request_map','fan_group_scoped_moderator_review','fan_group_content_migration_coverage'] LOOP
+ IF EXISTS(SELECT FROM (VALUES('anon'),('authenticated'),('service_role')) r(name) WHERE has_table_privilege(r.name,'private.'||rel,'SELECT,INSERT,UPDATE,DELETE')) THEN RAISE EXCEPTION 'Mapping ACL leak'; END IF;
+ END LOOP;
+ RAISE NOTICE 'Content identity coverage, mismatched report hold and moderator review mapping passed';
+END $content$;
 DO $tests$
 DECLARE club uuid:='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'; mirror uuid:='99999999-9999-4999-8999-999999999999'; fan uuid:='44444444-4444-4444-8444-444444444444'; fan2 uuid:='55555555-5555-4555-8555-555555555555'; men_owner uuid:='11111111-1111-4111-8111-111111111111'; women_owner uuid:='22222222-2222-4222-8222-222222222222'; gm uuid; gw uuid; gx uuid;
 BEGIN
@@ -56,3 +73,4 @@ ROLLBACK;
 DO $$ BEGIN
  IF to_regclass('private.fan_group_scoped_identity') IS NOT NULL OR to_regclass('private.fan_group_legacy_review') IS NOT NULL OR to_regclass('private.fan_group_scoped_members') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_membership(text,uuid,text,uuid)') IS NOT NULL OR (SELECT count(*) FROM public.team_fan_group_members)<>2 THEN RAISE EXCEPTION 'Group candidate rollback leaked'; END IF;
 END $$;
+DO $$ BEGIN IF to_regclass('private.fan_group_content_migration_coverage') IS NOT NULL OR to_regclass('private.fan_group_scoped_post_map') IS NOT NULL OR to_regclass('private.fan_group_scoped_comment_map') IS NOT NULL OR to_regclass('private.fan_group_scoped_report_map') IS NOT NULL OR to_regclass('private.fan_group_scoped_request_map') IS NOT NULL OR to_regclass('private.fan_group_scoped_moderator_review') IS NOT NULL OR (SELECT count(*) FROM public.team_fan_group_comments)<>2 OR (SELECT count(*) FROM public.team_fan_group_reports)<>3 OR (SELECT count(*) FROM public.team_fan_group_join_requests)<>2 OR (SELECT count(*) FROM public.team_fan_group_moderators)<>2 THEN RAISE EXCEPTION 'Content mapping rollback leaked'; END IF; END $$;
