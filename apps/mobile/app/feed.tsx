@@ -45,7 +45,7 @@ type CommentPage = { rows: FeedComment[]; more: boolean; offset: number; loading
 export function FeedScreen({ initialReels = false }: { initialReels?: boolean }) {
   const theme = useEntryTheme();
   const router = useRouter();
-  const params = useLocalSearchParams<{ post?: string; comments?: string; collection?: string }>();
+  const params = useLocalSearchParams<{ post?: string; comments?: string; collection?: string; tags?: string }>();
   const linkedId = typeof params.post === "string" && isFeedId(params.post) ? params.post : undefined;
   const { account, loading: accountLoading, error: accountError, retry, refreshOnFocus } = useNativeAccount();
   const { offline } = useNetwork();
@@ -55,7 +55,8 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
   const [composerExpanded, setComposerExpanded] = useState(false);
   const [postMenu, setPostMenu] = useState<{scope:string;id:string}|null>(null);
   const [sharePanel,setSharePanel]=useState<{scope:string;id:string}|null>(null);
-  const [tagPanel,setTagPanel]=useState<{scope:string;postId?:string}|null>(null);
+  const [tagPanel,setTagPanel]=useState<{scope:string;postId?:string;initialTab?:"requests"|"tagged"}|null>(null);
+  const tagEntryConsumed=useRef(false);
   const [mediaMode, setMediaMode] = useState(false);
   const [reels, setReels] = useState(initialReels);
   const [savedMode, setSavedMode] = useState<{ owner: string; enabled: boolean }>({ owner: "", enabled: false });
@@ -335,6 +336,12 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
   const tagAccess=useRef(false);
   useLayoutEffect(()=>{tagAccess.current=tagVisible;return()=>{tagAccess.current=false;};},[tagVisible]);
   useEffect(()=>setTagPanel(null),[scope,focused]);
+  useEffect(()=>{
+    if(params.tags!=="accepted"){tagEntryConsumed.current=false;return;}
+    if(tagEntryConsumed.current||linkedId||initialReels||reels||!identityTagsEnabled||!mentionLookupEnabled||!uid||account?.user.accountType!=="player"||!focused||!canRead||!blocksVerified)return;
+    tagEntryConsumed.current=true;
+    setTagPanel({scope,initialTab:"tagged"});
+  },[params.tags,linkedId,initialReels,reels,uid,account?.user.accountType,focused,canRead,blocksVerified,scope]);
   const shareAccess = useRef<{scope:string;id:string}|null>(null);
   useLayoutEffect(() => { shareAccess.current = sharePost ? {scope,id:sharePost.id} : null; }, [scope, sharePost]);
   useEffect(() => { setSharePanel(null); setPostMenu(null); }, [scope, focused]);
@@ -572,7 +579,7 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
       }}
       ListFooterComponent={next ? <View style={{ padding: 16 }}><Button secondary disabled={loading} onPress={() => void load(next)}>{loading ? "Loading…" : "Load more"}</Button></View> : null}
     />}
-    {uid && tagVisible && tagPanel?<Modal key={scope+(tagPanel.postId??"inbox")} visible animationType="slide" onRequestClose={()=>setTagPanel(null)}><SafeAreaView style={{flex:1,backgroundColor:theme.background}}><IdentityTagPanel owner={uid} origin={origin} postId={tagPanel.postId} canCreate={Boolean(tagPost&&canWrite)} blockedIds={blockedCreators.ids} attachments={[{kind:"post",media_index:0,label:"Post"},...(tagPost?.video_url?[{kind:"video" as const,media_index:0,label:"Video"}]:[]),...(tagPost?(Array.isArray(tagPost.image_urls)&&tagPost.image_urls.length?tagPost.image_urls:tagPost.image_url?[tagPost.image_url]:[]).slice(0,4).flatMap((item,index)=>typeof item==="string"&&item?[{kind:"photo" as const,media_index:index+1,label:"Photo "+(index+1)}]:[]):[])]} active={()=>tagAccess.current&&viewer.current.scope===scope&&viewer.current.uid===uid&&viewer.current.canRead} onClose={()=>setTagPanel(null)} onPost={id=>{setTagPanel(null);router.push({pathname:"/feed",params:{post:id}});}} onProfile={id=>{setTagPanel(null);router.push({pathname:"/players/[id]",params:{id}});}}/></SafeAreaView></Modal>:null}
+    {uid && tagVisible && tagPanel?<Modal key={scope+(tagPanel.postId??"inbox")} visible animationType="slide" onRequestClose={()=>setTagPanel(null)}><SafeAreaView style={{flex:1,backgroundColor:theme.background}}><IdentityTagPanel owner={uid} origin={origin} postId={tagPanel.postId} initialTab={tagPanel.initialTab} canCreate={Boolean(tagPost&&canWrite)} blockedIds={blockedCreators.ids} attachments={[{kind:"post",media_index:0,label:"Post"},...(tagPost?.video_url?[{kind:"video" as const,media_index:0,label:"Video"}]:[]),...(tagPost?(Array.isArray(tagPost.image_urls)&&tagPost.image_urls.length?tagPost.image_urls:tagPost.image_url?[tagPost.image_url]:[]).slice(0,4).flatMap((item,index)=>typeof item==="string"&&item?[{kind:"photo" as const,media_index:index+1,label:"Photo "+(index+1)}]:[]):[])]} active={()=>tagAccess.current&&viewer.current.scope===scope&&viewer.current.uid===uid&&viewer.current.canRead} onClose={()=>setTagPanel(null)} onPost={id=>{setTagPanel(null);router.push({pathname:"/feed",params:{post:id}});}} onProfile={id=>{setTagPanel(null);router.push({pathname:"/players/[id]",params:{id}});}}/></SafeAreaView></Modal>:null}
     {uid && sharePost ? <Modal key={scope+sharePost.id} visible transparent animationType="fade" onRequestClose={()=>setSharePanel(null)}>
       <KeyboardAvoidingView behavior={Platform.OS==="ios"?"padding":undefined} style={{flex:1,justifyContent:"flex-end",backgroundColor:"rgba(0,0,0,.48)"}}>
         <Pressable accessibilityRole="button" accessibilityLabel="Dismiss sharing" onPress={()=>setSharePanel(null)} style={{flex:1}}/>
