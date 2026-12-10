@@ -30,21 +30,21 @@ export function Input({ style, onFocus, onBlur, ...props }: TextInputProps) {
   return <TextInput keyboardAppearance={t.dark ? "dark" : "light"} placeholderTextColor={t.muted} selectionColor={t.accent} {...props}
     onFocus={event => { setFocused(true); onFocus?.(event); }}
     onBlur={event => { setFocused(false); onBlur?.(event); }}
-    style={[{ minHeight: t.touch.prominent, paddingHorizontal: t.spacing.lg, borderWidth: 1, borderColor: focused && editable ? t.accent : t.border, borderRadius: t.courtside.hero.radius, borderCurve: "continuous", color: t.foreground, backgroundColor: t.input, ...t.type.body }, style]} />;
+    style={[{ minHeight: t.touch.prominent, paddingHorizontal: t.spacing.lg, borderWidth: 1, borderColor: focused && editable ? t.accent : t.border, borderRadius: t.courtside.hero.radius, borderCurve: "continuous", color: t.foreground, backgroundColor: t.input, ...t.type.body, fontFamily: t.type.ui.fontFamily }, style]} />;
 }
 export function Chip({ children }: { children: string }) {
   const t = useEntryTheme();
-  return <View style={{ backgroundColor: t.chip, borderRadius: t.radius.pill, paddingHorizontal: t.spacing.sm, paddingVertical: 5 }}><Text style={{ ...t.type.caption, color: t.onChip }}>{children}</Text></View>;
+  return <View style={{ backgroundColor: t.chip, borderRadius: t.radius.pill, paddingHorizontal: t.spacing.sm, paddingVertical: 5 }}><Text style={{ ...t.type.caption, fontFamily: t.type.ui.fontFamily, color: t.onChip }}>{children}</Text></View>;
 }
 export function SectionHeader({ children }: { children: string }) {
   const t = useEntryTheme();
-  return <Text accessibilityRole="header" style={{ fontFamily: t.type.ui.fontFamily, ...t.type.section, letterSpacing: -.55, color: t.foreground }}>{children}</Text>;
+  return <Text accessibilityRole="header" style={{ fontFamily: t.type.ui.fontFamily, ...t.type.section, color: t.foreground }}>{children}</Text>;
 }
 
 /** A full-row target with the same tactile feedback in every discovery list. */
-export function PressableCard({ children, style, ...props }: PressableProps) {
+export function PressableCard({ children, style, accessibilityState, ...props }: PressableProps) {
   const t = useEntryTheme();
-  return <Pressable accessibilityRole="button" {...props} style={state => [{ minHeight: t.touch.standard, opacity: props.disabled ? .60 : state.pressed ? .85 : 1 }, typeof style === "function" ? style(state) : style]}>
+  return <Pressable accessibilityRole="button" {...props} accessibilityState={{ ...accessibilityState, disabled: Boolean(props.disabled ?? accessibilityState?.disabled) }} style={state => [{ minHeight: t.touch.standard, opacity: props.disabled ? .60 : state.pressed ? .85 : 1 }, typeof style === "function" ? style(state) : style]}>
     {state => <GlassCard style={{ padding: t.spacing.md, gap: t.spacing.sm }}>{typeof children === "function" ? children(state) : children}</GlassCard>}
   </Pressable>;
 }

@@ -37,7 +37,7 @@ export default function SearchScreen() {
   const query = cleanDirectorySearch(term);
   const searchKey = JSON.stringify([scope,term]);
   const offsets = pageState.key === searchKey ? pageState.offsets : EMPTY_OFFSETS;
-  const resultKey = JSON.stringify([query, offsets]);
+  const resultKey = JSON.stringify([term, offsets]);
   const retrySearch = () => { publicResults.current.delete(resultKey); setRetryId(value => value + 1); };
   const selectedKind = kind === "players" && !includePlayers ? "all" : kind;
   useEffect(()=>{if (!includePlayers && kind === "players") setKind("all");},[includePlayers,kind]);
@@ -58,7 +58,7 @@ export default function SearchScreen() {
     const controller = new AbortController();
     setLoading(true); setFailed(false);
     const timer = setTimeout(() => {
-      void searchDirectory(supabase, query, includePlayers, offsets, controller.signal).then(groups => {
+      void searchDirectory(supabase, term, includePlayers, offsets, controller.signal).then(groups => {
         if (controller.signal.aborted) return;
         // Player visibility stays server-verified. Only public directory results are reusable.
         if (!includePlayers && groups.every(group => !group.failed)) {
@@ -105,10 +105,10 @@ export default function SearchScreen() {
             {path ? <Text accessible={false} style={{color:theme.accent,fontSize:20}}>›</Text> : null}
           </GlassCard></Pressable>;
         })}
-        {!group.failed && ((offsets[group.kind] ?? 0)>0 || group.rows.length===6) ? <View style={{flexDirection:"row",gap:8,alignItems:"center",flexWrap:"wrap"}}>
+        {!group.failed && ((offsets[group.kind] ?? 0)>0 || group.hasMore) ? <View style={{flexDirection:"row",gap:8,alignItems:"center",flexWrap:"wrap"}}>
           {(offsets[group.kind] ?? 0)>0 ? <Button secondary disabled={loading} onPress={()=>changePage(group.kind,(offsets[group.kind]??0)-6)}>Previous</Button> : null}
           <Text style={{color:theme.muted}}>Page {Math.floor((offsets[group.kind]??0)/6)+1}</Text>
-          {group.rows.length===6 ? <Button secondary disabled={loading} onPress={()=>changePage(group.kind,(offsets[group.kind]??0)+6)}>Next results</Button> : null}
+          {group.hasMore ? <Button secondary disabled={loading} onPress={()=>changePage(group.kind,(offsets[group.kind]??0)+6)}>Next results</Button> : null}
         </View> : null}
       </View>)}
     </ScrollView>

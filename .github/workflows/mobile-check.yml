@@ -143,6 +143,22 @@ jobs:
           python3 scripts/serve-native-fixture.py /tmp/hoopcheck-default-web 8098 > /tmp/hoopcheck-default-browser.log 2>&1 &
           node scripts/verify-season-contracts-browser.cjs
 
+      - name: Capture Phase 16 full route evidence (fixture only)
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'qa/phase16-native-design-20261209'
+        env:
+          NATIVE_TEST_URL: http://127.0.0.1:8092
+          CHROMIUM_PATH: /usr/bin/google-chrome
+          DESIGN_SCREENSHOTS: /tmp/hoopcheck-route-audit
+        run: node scripts/capture-design-audit.cjs
+
+      - name: Upload Phase 16 route evidence
+        if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'qa/phase16-native-design-20261209'
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase16-full-route-evidence
+          path: /tmp/hoopcheck-route-audit
+          if-no-files-found: warn
+
       - name: Upload deployed-contract browser screenshots
         if: always()
         uses: actions/upload-artifact@v4
