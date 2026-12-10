@@ -28,6 +28,6 @@ export async function GET(request:Request){
   const v=await proof();
   const result=await readScopedPhoto({admin,reservation:{directory,groupId,submissionId,mediaId:v.mediaId,authorId:v.authorId,mime:v.mime,byteCount:v.byteCount},viewerId,sha256:v.sha256,guards:{assertReadable:async()=>{const current=await proof();return Object.keys(v).every(k=>current[k]===v[k]);}}});
   if(request.signal.aborted)return fail();
-  return new Response(new Uint8Array(result.bytes),{status:200,headers:{"Content-Type":result.mime,"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; sandbox"}});
+  return new Response(new Uint8Array(result.bytes),{status:200,headers:{"Content-Type":result.mime,"Content-Length":String(result.bytes.length),"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; sandbox"}});
  }catch{return fail();}
 }
