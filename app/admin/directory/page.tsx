@@ -165,13 +165,13 @@ export default function AdminDirectoryPage() {
           <StatCard
             label={t("activeTeams")}
             value={counts.teams}
-            accent="#f5b36a"
+            accent="#FF9A63"
           />
 
           <StatCard
             label={t("activeLeagues")}
             value={counts.leagues}
-            accent="#ff6a00"
+            accent="#E6511C"
           />
         </section>
 
