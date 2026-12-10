@@ -9,12 +9,12 @@ test("identity tag candidate remains service-only, reference-only and consent-ba
  assert.match(sql,/primary key\(post_id,tagged_id,kind,media_index\)/);
  assert.match(sql,/state text not null default 'pending'/);
  assert.match(sql,/p_actor<>tag.tagged_id/);
- assert.match(sql,/existing_state='removed' or existing_revision is distinct from row_post.identity_tag_media_revision then 'unavailable'/);
+ assert.match(sql,/existing_state='removed' or existing_revision is distinct from row_post.identity_tag_media_revision or existing_storage is distinct from current_storage then 'unavailable'/);
  assert.match(sql,/p_actor not in\(tag.author_id,tag.tagged_id\)/);
  assert.match(sql,/p_actor in\(t.author_id,t.tagged_id\)/);
  assert.doesNotMatch(sql,/security definer/i);
- assert.equal((sql.match(/grant execute on function [^;]+ to service_role;/g)||[]).length,4);
- assert.equal((sql.match(/revoke all on function [^;]+ from public,anon,authenticated;/g)||[]).length,4);
+ assert.equal((sql.match(/grant execute on function [^;]+ to service_role;/g)||[]).length,5);
+ assert.equal((sql.match(/revoke all on function [^;]+ from public,anon,authenticated;/g)||[]).length,5);
  assert.doesNotMatch(sql,/grant (?:select|execute)[^;]+ to (?:anon|authenticated|public)\b/i);
 });
 test("candidate references existing eligibility, approved originals and atomic limits",()=>{
@@ -51,4 +51,17 @@ test("attachment revisions invalidate consent without privileged trigger escalat
  assert.match(sql,/p.identity_tag_media_revision=t.media_revision/);
  assert.match(rollback,/drop trigger zz_identity_tag_media_revision_guard on public.feed_posts/);
  assert.match(rollback,/alter table public.feed_posts drop column identity_tag_media_revision/);
+});
+
+test("tag consent is bound to actual storage identity and object version",()=>{
+ assert.match(sql,/storage_identity jsonb not null/);
+ assert.match(sql,/from storage.objects o where o.bucket_id=bucket and o.name=object_name/);
+ assert.match(sql,/nullif\(o.version,''\) is not null/);
+ assert.match(sql,/jsonb_build_array\(o.id,o.version,extract\(epoch from o.updated_at\)\)/);
+ assert.match(sql,/if current_storage is null then return 'unavailable'/);
+ assert.match(sql,/public.hoopfeed_tag_storage_identity\(p\)=tag.storage_identity/);
+ assert.match(sql,/public.hoopfeed_tag_storage_identity\(p\)=t.storage_identity/);
+ assert.match(sql,/revoke all on function public.hoopfeed_tag_storage_identity\(public.feed_posts\) from public,anon,authenticated/);
+ assert.match(rollback,/drop function public.hoopfeed_tag_storage_identity\(public.feed_posts\)/);
+ assert.doesNotMatch(rollback,/(?:drop|delete from|alter table) storage\./i);
 });
