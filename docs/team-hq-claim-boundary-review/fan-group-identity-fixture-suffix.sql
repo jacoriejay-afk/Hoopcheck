@@ -672,6 +672,7 @@ END $pin$;
 ROLLBACK TO SAVEPOINT pin_fixture;
 RELEASE SAVEPOINT pin_fixture;
 SAVEPOINT video_attempt_fixture;
+DO $$ BEGIN PERFORM set_config('fixture.role','authenticated',true); BEGIN PERFORM public.fan_group_scoped_video_work(gen_random_uuid()); RAISE EXCEPTION 'Member invoked video worker lease'; EXCEPTION WHEN insufficient_privilege THEN NULL; END; IF EXISTS(SELECT FROM (VALUES('anon'),('authenticated'),('service_role')) x(name) WHERE has_function_privilege(x.name,'public.fan_group_scoped_video_work(uuid)','EXECUTE')) THEN RAISE EXCEPTION 'Video worker lease ACL leak'; END IF; END $$;
 DO $video_attempt$
 DECLARE club uuid:='99999999-9999-4999-8999-999999999999'; co uuid:='55555555-5555-4555-8555-555555555555'; owner_id uuid:='22222222-2222-4222-8222-222222222222'; g uuid; req uuid:=gen_random_uuid(); plain uuid:=gen_random_uuid(); q uuid; m uuid; r jsonb; h text:=repeat('a',64);
 BEGIN
@@ -863,3 +864,5 @@ DO $$ BEGIN IF to_regclass('private.fan_group_scoped_verified_photos') IS NOT NU
 DO $$ BEGIN IF to_regprocedure('public.fan_group_scoped_pin_queue(text,uuid,timestamptz,uuid)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_change_pin(text,uuid,uuid,uuid,text,timestamptz)') IS NOT NULL THEN RAISE EXCEPTION 'Pin management rollback leaked'; END IF; END $$;
 
 DO $$ BEGIN IF to_regclass('private.fan_group_scoped_video_attempts') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_submit_video(text,uuid,uuid,uuid,text,bigint,text)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_video_advance(uuid,uuid,uuid,uuid,text,text,text,text,text)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_video_review_guard()') IS NOT NULL THEN RAISE EXCEPTION 'Video rollback leaked'; END IF; END $$;
+
+DO $$ BEGIN IF to_regprocedure('public.fan_group_scoped_video_work(uuid)') IS NOT NULL THEN RAISE EXCEPTION 'Video worker lease rollback leaked'; END IF; END $$;

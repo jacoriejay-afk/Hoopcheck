@@ -100,3 +100,23 @@ BEGIN
 END $fn$;
 CREATE TRIGGER scoped_video_review_guard BEFORE INSERT ON private.fan_group_scoped_submission_decisions FOR EACH ROW EXECUTE FUNCTION private.fan_group_scoped_video_review_guard();
 REVOKE ALL ON FUNCTION public.fan_group_scoped_submit_video(text,uuid,uuid,uuid,text,bigint,text),public.fan_group_scoped_video_advance(uuid,uuid,uuid,uuid,text,text,text,text,text),private.fan_group_scoped_video_review_guard() FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE FUNCTION public.fan_group_scoped_video_work(p_media uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
+DECLARE v private.fan_group_scoped_video_attempts%ROWTYPE;
+BEGIN
+ IF auth.jwt()->>'role' IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+ SELECT x.* INTO v FROM private.fan_group_scoped_video_attempts x
+ JOIN private.fan_group_scoped_media_reservations r ON r.media_id=x.media_id AND r.submission_id=x.submission_id AND r.group_id=x.group_id AND r.author_id=x.author_id AND r.directory=x.directory AND r.mime='video/mp4' AND r.byte_count=x.byte_count
+ JOIN private.fan_group_scoped_identity i ON i.id=x.group_id AND i.migration_state IN ('mapped','new')
+ JOIN private.fan_group_scoped_members m ON m.group_id=x.group_id AND m.user_id=x.author_id
+ JOIN public.profiles u ON u.id=x.author_id AND u.account_type='fan' AND u.moderation_status='normal'
+ WHERE x.media_id=p_media
+ AND ((x.directory='men' AND EXISTS(SELECT FROM public.teams z WHERE z.id=i.men_team_id AND z.active IS TRUE AND z.basketball_type='mens' AND z.source IS DISTINCT FROM 'womens_teams_mirror'))
+ OR (x.directory='women' AND EXISTS(SELECT FROM public.womens_teams z WHERE z.id=i.women_team_id AND z.active IS TRUE)))
+ AND NOT EXISTS(SELECT FROM public.account_deletion_requests z WHERE z.user_id=x.author_id AND z.status IN ('pending','processing','failed','completed'))
+ AND NOT EXISTS(SELECT FROM private.fan_group_scoped_submission_decisions z WHERE z.submission_id=x.submission_id);
+ IF NOT FOUND THEN RETURN NULL; END IF;
+ RETURN jsonb_build_object('mediaId',v.media_id,'submissionId',v.submission_id,'groupId',v.group_id,'authorId',v.author_id,'directory',v.directory,'byteCount',v.byte_count,'sha256',v.sha256,'state',v.state,'uploadId',v.upload_id,'assetId',v.asset_id,'playbackId',v.playback_id,'moderationId',v.moderation_id);
+END $fn$;
+REVOKE ALL ON FUNCTION public.fan_group_scoped_video_work(uuid) FROM PUBLIC,anon,authenticated,service_role;

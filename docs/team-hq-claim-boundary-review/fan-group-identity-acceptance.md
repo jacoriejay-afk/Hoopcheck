@@ -140,3 +140,7 @@ Web and native moderation panels use bounded, cursor-based published-post lists,
 ## Scoped video attempt boundary (review-only)
 
 Atomic MP4 caption and reservation bind exact actor, group, byte count and immutable SHA-256. A separately restricted worker advances one-shot compare-and-set upload/moderation states, retaining provider identities on source erasure for cleanup reconciliation. Videos remain blocked from approval/publication until actual inspected source upload, group-specific provider adapter, human review and authorized playback are accepted. No provider calls, grants, routes or activation. Provisional 50 MiB cap; device and production-schema acceptance remain held.
+
+## Dedicated group video provider worker
+
+A separate group-scoped Mux adapter uses distinct media IDs and release flags. The dedicated-host worker validates the exact live reservation, immutable bytes, MP4 inspection, provisional 60-second/1080p limits, one-shot CAS before provider calls, signed-only asset identity and moderation receipts. Tests use injected fixtures. The result is human review or flagged, never publication. A lost provider write remains fenced. No client transfer route, live provider calls, grants, human review, signing/playback, cleanup worker or activation.
