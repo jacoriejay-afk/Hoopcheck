@@ -32,14 +32,16 @@ export default function ScopedFanGroupPhotoComposer({membership}:{membership:Gro
   if(!enabled||!active.current||!membership.member||owner.current!==membership.userId||pending.current||picking.current||uncertain||!photo||!validScopedPhotoFile(photo)||!validSubmissionText(caption))return;
   let requestId:string;try{requestId=Crypto.randomUUID();}catch{setMessage("Secure request creation unavailable.");return;}
   const c=new AbortController();pending.current=c;setBusy(true);setMessage("");
-  try{await requestScopedPhoto({enabled,membership,requestId,caption,file:photo,signal:c.signal,getSession:async()=>{const {data,error}=await supabase.auth.getSession();return !error&&data.session?{userId:data.session.user.id,token:data.session.access_token}:null;},send:async({directory,clubId,groupId,requestId,caption,file,token,signal})=>{
+  try{await requestScopedPhoto({enabled,membership,requestId,caption,file:photo,signal:c.signal,getSession:async()=>{const {data,error}=await supabase.auth.getSession();return !error&&data.session?{userId:data.session.user.id,token:data.session.access_token}:null;},send:async({directory,clubId,groupId,requestId,caption,file,signal})=>{
     const target=new URL(process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online");
     if(target.protocol!=="https:"||target.username||target.password||target.search||target.hash||target.pathname!=="/")throw Error("Invalid media service");
     target.pathname="/api/fan-groups/scoped-photo";
-    const body=await photoBody(file);if(signal.aborted)throw Error("Cancelled");
+    const body=await photoBody(file);if(signal.aborted||!active.current||owner.current!==membership.userId||selected.current?.photo!==file)throw Error("Cancelled");
+    const latest=await supabase.auth.getSession();if(signal.aborted||latest.error||latest.data.session?.user.id!==membership.userId||!active.current||owner.current!==membership.userId||selected.current?.photo!==file)throw Error("Session changed");
+    const currentToken=latest.data.session.access_token;if(!currentToken||currentToken.length>8192||/\s/.test(currentToken))throw Error("Session unavailable");
     const form=new FormData();form.append("directory",directory);form.append("clubId",clubId);form.append("groupId",groupId);form.append("requestId",requestId);form.append("caption",caption);form.append("photo",body,"photo.jpg");
-    const response=await fetch(target.toString(),{method:"POST",headers:{Authorization:"Bearer "+token},body:form,signal,redirect:"error",cache:"no-store"});
-    if(response.status!==201)throw Error("Photo not confirmed");return response.json();
+    const response=await fetch(target.toString(),{method:"POST",headers:{Authorization:"Bearer "+currentToken},body:form,signal,redirect:"error",cache:"no-store"});
+    if(response.status!==201||response.url!==target.toString()||response.redirected===true)throw Error("Photo not confirmed");return response.json();
    }});
    if(pending.current===c&&!c.signal.aborted){clearPhoto();setPhoto(null);setCaption("");setMessage("Photo staged for review. Not published.");}
   }catch{if(pending.current===c&&!c.signal.aborted){setUncertain(true);setMessage("Photo upload not confirmed. Do not submit again until the previous attempt is reconciled.");}}
