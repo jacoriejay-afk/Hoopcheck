@@ -48,10 +48,25 @@ test('removing the last supported TOTP cannot strand an unsupported remaining fa
  const f=fixture([verified(factor),{...verified(backup),factor_type:'phone'}]);f.setLevel('aal2');await assert.rejects(removeTotp(f.client,owner,factor,factor,'123456',true),/supported backup/);assert.equal(f.calls.some(call=>call.startsWith('remove:')),false);
 });
 
-test('MFA verification rejects same-owner token replacement and cross-owner switch during Auth lookup',async()=>{
- for(const replacement of [jwt(owner,'aal2'),jwt(other)]){
-   const initial=jwt(owner,'aal1');let token=initial;
-   const client={auth:{getSession:async()=>({data:{session:{user:{id:owner},access_token:token}}}),getUser:async value=>{assert.equal(value,initial);token=replacement;return {data:{user:{id:owner,factors:[verified(factor)]}}};}}};
-   await assert.rejects(readMfaState(client,owner),/account changed/);
+test('MFA read re-verifies a replacement token and uses its assurance, not the previous AAL',async()=>{
+ for(const [initialAal, nextAal] of [['aal1','aal2'],['aal2','aal1']]){
+   const initial=jwt(owner,initialAal), replacement=jwt(owner,nextAal);let token=initial;
+   const calls=[];
+   const client={auth:{getSession:async()=>({data:{session:{user:{id:owner},access_token:token}}}),getUser:async value=>{calls.push(value);token=replacement;return {data:{user:{id:owner,factors:[verified(factor)]}}};}}};
+   const state=await readMfaState(client,owner);
+   assert.deepEqual(calls,[initial,replacement]);assert.equal(state.level,nextAal);assert.equal(state.required,nextAal==='aal1');
+ }
+});
+test('MFA read denies account switching, rejected replacement tokens and repeated rotation',async()=>{
+ const initial=jwt(owner,'aal2'), replacement=jwt(owner,'aal1'), another=jwt(owner,'aal1',Math.floor(Date.now()/1000)+7200);
+ for(const mode of ['switch','rejected','repeat']){
+   let token=initial,id=owner,reads=0;
+   const client={auth:{getSession:async()=>({data:{session:{user:{id},access_token:token}}}),getUser:async value=>{
+     reads++;
+     if(reads===1){token=replacement;if(mode==='switch')id=other;}
+     else if(mode==='repeat')token=another;
+     return {data:{user:{id:owner,factors:[verified(factor)]}},error:mode==='rejected'&&value===replacement?Error('rejected'):null};
+   }}};
+   await assert.rejects(readMfaState(client,owner));assert.equal(reads,mode==='switch'?1:2);
  }
 });

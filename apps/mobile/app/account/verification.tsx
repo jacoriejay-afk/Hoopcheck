@@ -55,10 +55,17 @@ function VerificationContent({ owner, role }: { owner: string; role: string }) {
     const timer = setTimeout(() => controller.abort(), 15000);
     try {
       const { data, error } = await readWithDeadline(() => supabase.auth.getSession());
-      if (error || data.session?.user.id !== owner || scope.current !== current || controller.signal.aborted) throw Error("Session changed");
-      const result = await checkVerificationStatus(data.session.access_token, controller.signal);
+      if (error || data.session?.user.id !== owner || !data.session.access_token || scope.current !== current || controller.signal.aborted) throw Error("Session changed");
+      let result = await checkVerificationStatus(data.session.access_token, controller.signal);
       const after = await readWithDeadline(() => supabase.auth.getSession());
-      if (after.error || after.data.session?.user.id !== owner || after.data.session.access_token !== data.session.access_token || scope.current !== current || controller.signal.aborted) throw Error("Session changed");
+      if (after.error || after.data.session?.user.id !== owner || !after.data.session.access_token || scope.current !== current || controller.signal.aborted) throw Error("Session changed");
+      if (after.data.session.access_token !== data.session.access_token) {
+        // One fresh server read for the replacement token; never publish an
+        // old response under a new session, even when the owner is unchanged.
+        result = await checkVerificationStatus(after.data.session.access_token, controller.signal);
+        const latest = await readWithDeadline(() => supabase.auth.getSession());
+        if (latest.error || latest.data.session?.user.id !== owner || latest.data.session.access_token !== after.data.session.access_token || scope.current !== current || controller.signal.aborted) throw Error("Session changed");
+      }
       setStatus(result);
     } catch {
       if (scope.current === current && !controller.signal.aborted && pendingCheck.current === controller) setMessage("Unable to confirm identity verification status. Try again or use the verification website.");

@@ -31,14 +31,25 @@ async function boundedRead<T>(read: () => PromiseLike<T>) {
   finally { clearTimeout(timer!); }
 }
 export async function readMfaState(client: MfaClient, owner: string): Promise<MfaState> {
-  const session = await boundedRead(() => client.auth.getSession());
-  if (session.error || session.data.session?.user.id !== owner) throw new Error("Your account changed. Sign in again.");
-  const token = session.data.session.access_token;
-  const verified = await boundedRead(() => client.auth.getUser(token));
-  if (verified.error || verified.data.user?.id !== owner) throw new Error("Your session could not be verified. Sign in again.");
-  const current = await boundedRead(() => client.auth.getSession());
-  if (current.error || current.data.session?.user.id !== owner || current.data.session?.access_token !== token) throw new Error("Your account changed. Sign in again.");
-  return assuranceForVerifiedUser(token, verified.data.user);
+  // Retry the read once if Auth rotates the token. Never reuse assurance
+  // derived from the previous JWT: a replacement can carry a different AAL.
+  let session = await boundedRead(() => client.auth.getSession());
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (session.error || session.data.session?.user.id !== owner || !session.data.session.access_token) throw new Error("Your account changed. Sign in again.");
+    const token = session.data.session.access_token;
+    const verified = await boundedRead(() => client.auth.getUser(token));
+    const current = await boundedRead(() => client.auth.getSession());
+    if (current.error || current.data.session?.user.id !== owner || !current.data.session.access_token) throw new Error("Your account changed. Sign in again.");
+    if (current.data.session.access_token !== token) {
+      // Only the replacement token may determine the current assurance.
+      // A second replacement fails closed rather than looping.
+      session = current;
+      continue;
+    }
+    if (verified.error || verified.data.user?.id !== owner) throw new Error("Your session could not be verified. Sign in again.");
+    return assuranceForVerifiedUser(token, verified.data.user);
+  }
+  throw new Error("Your security session changed during verification. Try again.");
 }
 function ownedMfa<K extends keyof MfaActions>(client: MfaClient, owner: string, name: K, args: MfaActions[K]["args"]): Promise<MfaActions[K]["response"]> {
   const execute = (client.auth as unknown as Record<symbol, unknown>)[Symbol.for("hoopcheck.owned-mfa")];

@@ -41,7 +41,7 @@
     "test:player-market": "node --test scripts/test-player-market-policy.mjs scripts/test-player-market-request.mjs scripts/test-player-market-api.mjs scripts/test-player-market-transport.mjs",
     "test:auth-captcha": "node --test scripts/test-auth-captcha-token.mjs",
     "test:native-captcha-handoff": "node --test scripts/test-native-captcha-handoff.mjs",
-    "prebuild": "node --test scripts/test-identity-status-session.mjs",
+    "prebuild": "node --test scripts/test-identity-status-session.mjs scripts/test-membership-session.mjs",
     "test:social1": "node --test scripts/test-social1-profile-counts.mjs"
   },
   "dependencies": {
