@@ -56,23 +56,25 @@ export default function Notifications() {
     try {
       if (offline) throw new Error("Reconnect to view alerts.");
       await requireOnline();
-      const {uid,items,tagCount}=await withAlertDeadline(async signal=>{
+      const {uid,items}=await withAlertDeadline(async signal=>{
         const scope=await verifiedAlertSession(supabase,signal);
         if(current!==generation.current||!focused.current)throw Error("Account session changed.");
         if(process.env.EXPO_PUBLIC_HOOPGROUPS_ALERTS_ENABLED==="true")await refreshGroupAlerts(supabase,scope);
         if(current!==generation.current||!focused.current)throw Error("Account session changed.");
-        const items=await readNotifications(supabase,scope.uid,undefined,scope);
-        let tagCount:number|null=null;
-        if(identityTagsEnabled&&mentionLookupEnabled){
-          try{
-            const result=await identityTagRequest(supabase,tagOrigin,scope.uid,signal);
-            tagCount=result.tags.filter(row=>row.tagged_id===scope.uid&&row.state==="pending").length;
-          }catch{/* Optional tag alerts must not expose cached state or break existing alerts. */}
-        }
-        return {uid:scope.uid,items,tagCount};
+        return {uid:scope.uid,items:await readNotifications(supabase,scope.uid,undefined,scope)};
       });
       if (current !== generation.current||!focused.current) return;
-      owner.current = uid; setRows(items); setHasMore(items.length === NOTIFICATION_PAGE_SIZE);setTagAlert(tagCount===null?null:{owner:uid,count:tagCount});
+      owner.current = uid; setRows(items); setHasMore(items.length === NOTIFICATION_PAGE_SIZE);
+      if(identityTagsEnabled&&mentionLookupEnabled){
+        void withAlertDeadline(async signal=>{
+          const result=await identityTagRequest(supabase,tagOrigin,uid,signal);
+          return result.tags.filter(row=>row.tagged_id===uid&&row.state==="pending").length;
+        }).then(count=>{
+          if(current===generation.current&&focused.current&&owner.current===uid)setTagAlert({owner:uid,count});
+        }).catch(()=>{
+          if(current===generation.current&&owner.current===uid)setTagAlert(null);
+        });
+      }
     } catch (failure) {
       if (current === generation.current) { setFailed(true); setError(failure instanceof Error ? failure.message : "Alerts could not load. Try again."); }
     } finally { if (current === generation.current) setLoading(false); }
