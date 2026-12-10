@@ -9,7 +9,7 @@ test("identity tag candidate remains service-only, reference-only and consent-ba
  assert.match(sql,/primary key\(post_id,tagged_id,kind,media_index\)/);
  assert.match(sql,/state text not null default 'pending'/);
  assert.match(sql,/p_actor<>tag.tagged_id/);
- assert.match(sql,/existing_state='removed' then 'unavailable'/);
+ assert.match(sql,/existing_state='removed' or existing_revision is distinct from row_post.identity_tag_media_revision then 'unavailable'/);
  assert.match(sql,/p_actor not in\(tag.author_id,tag.tagged_id\)/);
  assert.match(sql,/p_actor in\(t.author_id,t.tagged_id\)/);
  assert.doesNotMatch(sql,/security definer/i);
@@ -39,4 +39,16 @@ test("candidate matches production authorization and JSONB legacy media boundari
  assert.match(sql,/jsonb_typeof\(row_post\.image_urls->\(p_index-1\)\)='string'/);
  assert.match(sql,/else p_index=1 and nullif\(row_post\.image_url,''\) is not null end/);
  assert.match(sql,/if p_kind='photo' and not coalesce\(\(/);
+});
+
+test("attachment revisions invalidate consent without privileged trigger escalation",()=>{
+ assert.match(sql,/before insert or update on public.feed_posts/);
+ assert.match(sql,/returns trigger language plpgsql security invoker set search_path=''/);
+ assert.match(sql,/revoke all on function public.hoopfeed_tag_media_revision_guard\(\) from public,anon,authenticated,service_role/);
+ assert.match(sql,/new.identity_tag_media_revision:=old.identity_tag_media_revision/);
+ assert.match(sql,/\(new.image_url,new.image_urls,new.video_url\) is distinct from \(old.image_url,old.image_urls,old.video_url\)/);
+ assert.match(sql,/p.identity_tag_media_revision=tag.media_revision/);
+ assert.match(sql,/p.identity_tag_media_revision=t.media_revision/);
+ assert.match(rollback,/drop trigger zz_identity_tag_media_revision_guard on public.feed_posts/);
+ assert.match(rollback,/alter table public.feed_posts drop column identity_tag_media_revision/);
 });
