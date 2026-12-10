@@ -20,7 +20,7 @@ BEGIN
  EXECUTE format('ALTER TABLE hoopcheck_export_private.policy DROP CONSTRAINT %I',old_constraint);
 END $guard$;
 ALTER TABLE hoopcheck_export_private.policy ADD CONSTRAINT account_export_scope_attendance_check
- CHECK(NOT enabled OR (scope_version IN ('owned-records-v1','owned-records-v2-attendance') AND download_ttl IS NOT NULL AND max_attempts IS NOT NULL AND retry_delay IS NOT NULL AND request_interval IS NOT NULL AND max_rows IS NOT NULL));
+ CHECK(NOT enabled OR (scope_version IS NOT NULL AND scope_version IN ('owned-records-v1','owned-records-v2-attendance') AND download_ttl IS NOT NULL AND max_attempts IS NOT NULL AND retry_delay IS NOT NULL AND request_interval IS NOT NULL AND max_rows IS NOT NULL));
 CREATE OR REPLACE FUNCTION hoopcheck_export_private.work_one() RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
 DECLARE pol hoopcheck_export_private.policy%ROWTYPE; j hoopcheck_export_private.jobs%ROWTYPE; n bigint; expired_id uuid;
 BEGIN
