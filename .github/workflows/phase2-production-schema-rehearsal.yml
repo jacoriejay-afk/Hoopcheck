@@ -1,0 +1,148 @@
+name: Phase 2 read-only production schema rehearsal
+on:
+  push:
+    branches:
+      - qa/phase2-storage-provider-20261210
+    paths:
+      - '.github/workflows/phase2-production-schema-rehearsal.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: phase2-production-schema-rehearsal
+  cancel-in-progress: false
+jobs:
+  schema:
+    if: github.repository == 'jacoriejay-afk/Hoopcheck' && github.ref == 'refs/heads/qa/phase2-storage-provider-20261210'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: phase2-schema-export
+    steps:
+      - name: Credential preflight and schema-only capture (no artifacts)
+        shell: bash
+        env:
+          HOOPCHECK_SCHEMA_EXPORT_DATABASE_URL: ${{ secrets.HOOPCHECK_SCHEMA_EXPORT_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          umask 077
+          if [ -z "${HOOPCHECK_SCHEMA_EXPORT_DATABASE_URL:-}" ]; then
+            echo 'BLOCKED: dedicated phase2-schema-export environment credential is not configured.'
+            exit 1
+          fi
+          work="$RUNNER_TEMP/phase2-schema-private"
+          mkdir -m 700 "$work"
+          export HC_SCHEMA_DIR="$work"
+          docker pull postgres:17 >"$work/pull.log" 2>&1 || { echo 'BLOCKED: PostgreSQL client image unavailable'; exit 1; }
+          # Do not print the URL, raw schema, SQL output, or connection errors.
+          python3 - <<'PY'
+          import os, pathlib, re, subprocess, urllib.parse, sys
+          work=pathlib.Path(os.environ["HC_SCHEMA_DIR"])
+          ref="ucbdceaieyenljcwlhnj"
+          try:
+              u=urllib.parse.urlsplit(os.environ["HOOPCHECK_SCHEMA_EXPORT_DATABASE_URL"])
+              user=urllib.parse.unquote(u.username or "")
+              password=urllib.parse.unquote(u.password or "")
+              host=u.hostname or ""
+              direct=host==f"db.{ref}.supabase.co"
+              pooler=bool(re.fullmatch(r"aws-[0-9]+-[a-z0-9-]+\.pooler\.supabase\.com",host)) and user.endswith("."+ref)
+              if u.scheme not in ("postgres","postgresql") or not (direct or pooler) or u.port!=5432 or u.path!="/postgres" or not user or not password or u.fragment:
+                  raise ValueError("target")
+              if set(urllib.parse.parse_qs(u.query))-{"sslmode"}:
+                  raise ValueError("options")
+          except Exception:
+              print("BLOCKED: connection must be the verified HoopCheck direct or session-pooler database on port 5432.")
+              sys.exit(1)
+          # No URL or password is placed in command-line arguments. The client
+          # is restricted to a read-only transaction and short lock timeouts.
+          env={k:v for k,v in os.environ.items() if not k.startswith("PG") and k!="HOOPCHECK_SCHEMA_EXPORT_DATABASE_URL"}
+          env.update(PGHOST=host,PGPORT="5432",PGDATABASE="postgres",PGUSER=user,PGPASSWORD=password,PGSSLMODE="verify-full",PGSSLROOTCERT="system",PGCONNECT_TIMEOUT="10",PGOPTIONS="-c default_transaction_read_only=on -c lock_timeout=5000 -c statement_timeout=60000")
+          flags=["PGHOST","PGPORT","PGDATABASE","PGUSER","PGPASSWORD","PGSSLMODE","PGSSLROOTCERT","PGCONNECT_TIMEOUT","PGOPTIONS"]
+          base=["docker","run","--rm","--network","host","--user",f"{os.getuid()}:{os.getgid()}"]
+          for flag in flags: base+=["-e",flag]
+          base+=["-v",str(work)+":/capture","postgres:17"]
+          def run(args, output, label):
+              with open(work/output,"wb") as out,open(work/"private-client-errors.log","ab") as err:
+                  result=subprocess.run(base+args,env=env,stdout=out,stderr=err,timeout=240)
+              if result.returncode:
+                  print("BLOCKED: "+label+" failed; details suppressed because logs are public.")
+                  sys.exit(1)
+          run(["psql","-X","-w","-At","-v","ON_ERROR_STOP=1","-c","SELECT current_setting('transaction_read_only'),count(*) FROM supabase_migrations.schema_migrations;"],"source-check.txt","read-only source verification")
+          source=(work/"source-check.txt").read_text().strip().split("|")
+          if len(source)!=2 or source[0]!="on" or not source[1].isdigit() or int(source[1])<223:
+              print("BLOCKED: source is not the expected production migration baseline in read-only mode.")
+              sys.exit(1)
+          print("PASS: verified read-only HoopCheck production connection and migration baseline.")
+          run(["pg_dump","-w","--schema-only","--format=custom","--lock-wait-timeout=5s","--file=/capture/production-schema.dump"],"dump-stdout.txt","schema-only export")
+          run(["pg_restore","--list","/capture/production-schema.dump"],"toc.txt","archive validation")
+          toc=(work/"toc.txt").read_text()
+          if re.search(r"(?m)^\d+;\s+\d+\s+\d+\s+(?:TABLE DATA|SEQUENCE SET|BLOBS?|BLOB COMMENTS|LARGE OBJECT DATA)\b",toc):
+              print("BLOCKED: archive unexpectedly contains data entries.")
+              sys.exit(1)
+          assert (work/"production-schema.dump").stat().st_size>0
+          print("PASS: data-free schema archive captured and validated; no schema content published.")
+          PY
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: d9fcea2aef1896964b4feffb9f62eeb5728025e9
+          persist-credentials: false
+      - name: Isolated restore and exact forward/rollback rehearsal
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          repo="$GITHUB_WORKSPACE"
+          work="$RUNNER_TEMP/phase2-schema-private"
+          cd "$work"
+          unset SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY SUPABASE_ANON_KEY DATABASE_URL PGHOST PGSERVICE PGDATABASE PGUSER PGPASSWORD PGOPTIONS
+          mkdir -p bin
+          curl -fsSL --retry 2 https://github.com/supabase/cli/releases/download/v2.122.1/supabase_2.122.1_linux_amd64.tar.gz -o cli.tar.gz
+          echo '3e54b98e5ead7be0a3b0753526833d4cc9a55304e4d57da0d72f1efc342738ea  cli.tar.gz' | sha256sum -c -
+          tar -xzf cli.tar.gz -C bin supabase
+          export PATH="$work/bin:$PATH"
+          trap 'supabase stop --no-backup >"$work/stop.log" 2>&1 || true' EXIT
+          supabase init >"$work/init.log" 2>&1
+          supabase start -x studio,edge-runtime,logflare,vector,realtime,imgproxy,mailpit,supavisor,postgres-meta >"$work/start.log" 2>&1 || { echo 'BLOCKED: disposable local Supabase unavailable'; exit 1; }
+          # The local DB container must be the only Supabase database on this
+          # fresh GitHub runner. Disconnect all networks before any restored
+          # function or trigger can run. No production secret is in this step.
+          mapfile -t dbs < <(docker ps --format '{{.Names}}' | grep '^supabase_db_')
+          if [ "${#dbs[@]}" -ne 1 ]; then echo 'BLOCKED: local database identity ambiguous'; exit 1; fi
+          db="${dbs[0]}"
+          mapfile -t nets < <(docker inspect --format '{{range $k,$v := .NetworkSettings.Networks}}{{println $k}}{{end}}' "$db" | sed '/^$/d')
+          for net in "${nets[@]}"; do docker network disconnect -f "$net" "$db" >"$work/network.log" 2>&1; done
+          test "$(docker inspect --format '{{len .NetworkSettings.Networks}}' "$db")" = 0
+          echo 'PASS: disposable database disconnected from networks before restore.'
+          local_sql() { docker exec -i -e PGPASSWORD=postgres "$db" psql -X -w -h 127.0.0.1 -U postgres -d "$1" -v ON_ERROR_STOP=1 "${@:2}"; }
+          private_step() {
+            label="$1"; shift
+            if ! "$@" >"$work/private-restore.log" 2>&1; then
+              echo "BLOCKED: $label failed; schema and raw errors withheld from public logs."
+              exit 1
+            fi
+          }
+          private_step 'isolated database creation' local_sql postgres -c 'CREATE DATABASE phase2_restore TEMPLATE template0;'
+          private_step 'empty public schema preparation' local_sql phase2_restore -c 'DROP SCHEMA public;'
+          docker cp "$work/production-schema.dump" "$db:/tmp/phase2-production-schema.dump" >/dev/null
+          private_step 'full schema restore (ownership and ACLs preserved)' docker exec -e PGPASSWORD=postgres "$db" pg_restore -w -h 127.0.0.1 -U postgres -d phase2_restore --exit-on-error --single-transaction /tmp/phase2-production-schema.dump
+          echo 'PASS: complete schema-only archive restored in isolated database.'
+          # Verify the scope and actual catalog ACLs before any candidate DDL.
+          private_step 'restored schema contract' local_sql phase2_restore -c "DO \$gate\$ BEGIN IF to_regclass('public.feed_posts') IS NULL OR to_regclass('public.membership_authorizations') IS NULL OR to_regclass('storage.objects') IS NULL OR to_regclass('auth.sessions') IS NULL OR to_regclass('public.hoopfeed_identity_tags') IS NOT NULL OR NOT has_table_privilege('service_role','storage.objects','SELECT') OR (SELECT rolbypassrls FROM pg_roles WHERE rolname='service_role') IS DISTINCT FROM true THEN RAISE EXCEPTION 'Schema contract mismatch'; END IF; END \$gate\$;"
+          dump_local() {
+            docker exec -e PGPASSWORD=postgres "$db" pg_dump -w -h 127.0.0.1 -U postgres -d phase2_restore --schema-only >"$work/$1.sql" 2>"$work/private-dump-errors.log"
+            # pg_dump emits randomized restrict markers; they are not schema.
+            sed -i '/^\\restrict /d;/^\\unrestrict /d' "$work/$1.sql"
+          }
+          if ! dump_local before; then echo 'BLOCKED: baseline schema snapshot failed'; exit 1; fi
+          if ! local_sql phase2_restore <"$repo/docs/sql/build24-identity-tags-candidate.sql" >"$work/private-forward.log" 2>&1; then echo 'BLOCKED: candidate forward application failed'; exit 1; fi
+          private_step 'forward ACL assertions' local_sql phase2_restore -c "DO \$gate\$ BEGIN IF to_regclass('public.hoopfeed_identity_tags') IS NULL OR has_table_privilege('authenticated','public.hoopfeed_identity_tags','SELECT') OR has_table_privilege('anon','public.hoopfeed_identity_tags','INSERT') OR has_function_privilege('authenticated','public.hoopfeed_tag_create_candidate(uuid,uuid,uuid,text,integer)','EXECUTE') OR NOT has_function_privilege('service_role','public.hoopfeed_tag_create_candidate(uuid,uuid,uuid,text,integer)','EXECUTE') THEN RAISE EXCEPTION 'Candidate ACL mismatch'; END IF; END \$gate\$;"
+          echo 'PASS: candidate forward schema application and ACL assertions.'
+          if ! local_sql phase2_restore <"$repo/docs/sql/build24-identity-tags-rollback.sql" >"$work/private-rollback.log" 2>&1; then echo 'BLOCKED: candidate rollback failed'; exit 1; fi
+          if ! dump_local after; then echo 'BLOCKED: rollback schema snapshot failed'; exit 1; fi
+          if ! cmp -s "$work/before.sql" "$work/after.sql"; then echo 'BLOCKED: exact schema rollback comparison failed'; exit 1; fi
+          echo 'PASS: exact restored-schema rollback comparison.'
+          echo 'NOTE: authenticated functional/runtime acceptance and production-vs-restore catalog reconciliation still require separate evidence; do not mark Phase 2 accepted from this job alone.'
+      - name: Remove all ephemeral database material
+        if: always()
+        shell: bash
+        run: |
+          rm -rf "$RUNNER_TEMP/phase2-schema-private"
