@@ -59,6 +59,26 @@ DO $acl$ BEGIN
  THEN RAISE EXCEPTION 'Client privilege leak'; END IF;
 END $acl$;
 SET ROLE service_role;
+DO $urls$
+DECLARE p public.feed_posts%rowtype; ref text; expected jsonb; canonical text:='https://ucbdceaieyenljcwlhnj.supabase.co/storage/v1/object/public/';
+BEGIN
+ SELECT * INTO p FROM public.feed_posts WHERE id='00000000-0000-0000-0000-000000000013';
+ ref:=p.image_url;
+ expected:=public.hoopfeed_tag_storage_identity(p);
+ IF expected IS NULL THEN RAISE EXCEPTION 'Fixture object identity missing'; END IF;
+ p.image_url:=canonical||ref;
+ IF public.hoopfeed_tag_storage_identity(p) IS DISTINCT FROM expected THEN RAISE EXCEPTION 'Canonical legacy URL mismatch'; END IF;
+ p.image_url:='https://foreign.example/storage/v1/object/public/'||ref;
+ IF public.hoopfeed_tag_storage_identity(p) IS NOT NULL THEN RAISE EXCEPTION 'Foreign origin accepted'; END IF;
+ p.image_url:=canonical||ref||'?token=fixture';
+ IF public.hoopfeed_tag_storage_identity(p) IS NOT NULL THEN RAISE EXCEPTION 'Query-bearing media accepted'; END IF;
+ p.image_url:=canonical||ref||'#fragment';
+ IF public.hoopfeed_tag_storage_identity(p) IS NOT NULL THEN RAISE EXCEPTION 'Fragment-bearing media accepted'; END IF;
+ p.image_url:=canonical||'hoopfeed-private-images/'||substr(ref,length('feed-images/')+1);
+ IF public.hoopfeed_tag_storage_identity(p) IS NOT NULL THEN RAISE EXCEPTION 'Absolute private media accepted'; END IF;
+ p.image_url:='feed-images/00000000-0000-0000-0000-000000000002/00000000-0000-0000-0000-000000000103.jpg';
+ IF public.hoopfeed_tag_storage_identity(p) IS NOT NULL THEN RAISE EXCEPTION 'Cross-owner media accepted'; END IF;
+END $urls$;
 DO $test$
 DECLARE a uuid:='00000000-0000-0000-0000-000000000001'; b uuid:='00000000-0000-0000-0000-000000000002'; c uuid:='00000000-0000-0000-0000-000000000003';
  p uuid:='00000000-0000-0000-0000-000000000010'; v uuid:='00000000-0000-0000-0000-000000000011'; bad uuid:='00000000-0000-0000-0000-000000000012';
