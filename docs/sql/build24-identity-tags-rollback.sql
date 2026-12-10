@@ -5,4 +5,7 @@ drop function public.hoopfeed_tag_decide_candidate(uuid,uuid,uuid,text,integer,t
 drop function public.hoopfeed_tag_create_candidate(uuid,uuid,uuid,text,integer);
 drop function public.hoopfeed_tag_pair_eligible(uuid,uuid);
 drop table public.hoopfeed_identity_tags;
+drop trigger zz_identity_tag_media_revision_guard on public.feed_posts;
+drop function public.hoopfeed_tag_media_revision_guard();
+alter table public.feed_posts drop column identity_tag_media_revision;
 commit;
