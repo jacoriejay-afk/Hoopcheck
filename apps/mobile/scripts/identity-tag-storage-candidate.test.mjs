@@ -18,7 +18,7 @@ test("identity tag candidate remains service-only, reference-only and consent-ba
  assert.doesNotMatch(sql,/grant (?:select|execute)[^;]+ to (?:anon|authenticated|public)\b/i);
 });
 test("candidate references existing eligibility, approved originals and atomic limits",()=>{
- for(const relation of ["membership_entitlements","follow_relationships","user_blocks","account_deletion_requests","feed_post_archives"])assert.ok(sql.includes("public."+relation));
+ for(const relation of ["membership_authorizations","follow_relationships","user_blocks","account_deletion_requests","feed_post_archives"])assert.ok(sql.includes("public."+relation));
  assert.match(sql,/row_post.status is distinct from 'approved'/);
  assert.match(sql,/row_post.shared_post_id is not null/);
  assert.match(sql,/row_post.post_kind='story'/);
@@ -29,4 +29,14 @@ test("candidate references existing eligibility, approved originals and atomic l
  assert.match(sql,/references public.feed_posts\(id\) on delete cascade/);
  assert.doesNotMatch(rollback,/drop [^;]+ cascade/i);
  for(const name of ["hoopfeed_tag_list_candidate","hoopfeed_tag_decide_candidate","hoopfeed_tag_create_candidate","hoopfeed_tag_pair_eligible","hoopfeed_identity_tags"])assert.ok(rollback.includes(name));
+});
+
+test("candidate matches production authorization and JSONB legacy media boundaries",()=>{
+ assert.match(sql,/public\.membership_authorizations m/);
+ assert.doesNotMatch(sql,/public\.membership_entitlements m/);
+ assert.match(sql,/p\.moderation_status='normal'/);
+ assert.match(sql,/jsonb_array_length\(row_post\.image_urls\)>0/);
+ assert.match(sql,/jsonb_typeof\(row_post\.image_urls->\(p_index-1\)\)='string'/);
+ assert.match(sql,/else p_index=1 and nullif\(row_post\.image_url,''\) is not null end/);
+ assert.match(sql,/if p_kind='photo' and not coalesce\(\(/);
 });
