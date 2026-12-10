@@ -104,7 +104,9 @@ BEGIN
  PERFORM set_config('fixture.actor',other_owner::text,true);
  BEGIN PERFORM public.fan_group_scoped_review_decide('women',club,g,post_id,'approved_for_publication'); RAISE EXCEPTION 'Other club owner approved'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  PERFORM set_config('fixture.actor',owner_id::text,true);
- r:=public.fan_group_scoped_review_queue('women',club,g,20);
+ r:=public.fan_group_scoped_review_queue_for_club('women',club,20);
+ IF r IS DISTINCT FROM public.fan_group_scoped_review_queue('women',club,g,20) THEN RAISE EXCEPTION 'Club queue mismatch'; END IF;
+ IF EXISTS(SELECT FROM (VALUES('anon'),('authenticated'),('service_role')) a(name) WHERE has_function_privilege(a.name,'private.fan_group_scoped_review_queue_for_club(text,uuid,integer)','EXECUTE') OR has_function_privilege(a.name,'public.fan_group_scoped_review_queue_for_club(text,uuid,integer)','EXECUTE')) THEN RAISE EXCEPTION 'Club queue ACL leak'; END IF;
  IF jsonb_array_length(r->'submissions')<>12 OR (r->>'userId')::uuid<>owner_id THEN RAISE EXCEPTION 'Review queue scope mismatch'; END IF;
  r:=public.fan_group_scoped_review_decide('women',club,g,post_id,'approved_for_publication');
  IF r->>'decision'<>'approved_for_publication' OR (r->>'published')::boolean IS NOT FALSE THEN RAISE EXCEPTION 'Approval published unexpectedly'; END IF;
@@ -255,3 +257,5 @@ DO $$ BEGIN IF to_regprocedure('private.fan_group_scoped_history_group(text,uuid
 DO $$ BEGIN IF to_regclass('private.fan_group_scoped_submissions') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_submit_text(text,uuid,uuid,text,uuid,uuid,text)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_submit_text(text,uuid,uuid,text,uuid,uuid,text)') IS NOT NULL THEN RAISE EXCEPTION 'Submission rollback leaked'; END IF; END $$;
 
 DO $$ BEGIN IF to_regclass('private.fan_group_scoped_submission_decisions') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_review_actor(text,uuid,uuid)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_review_queue(text,uuid,uuid,integer)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_review_queue(text,uuid,uuid,integer)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_review_decide(text,uuid,uuid,uuid,text)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_review_decide(text,uuid,uuid,uuid,text)') IS NOT NULL THEN RAISE EXCEPTION 'Moderation rollback leaked'; END IF; END $$;
+
+DO $$ BEGIN IF to_regprocedure('public.fan_group_scoped_review_queue_for_club(text,uuid,integer)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_review_queue_for_club(text,uuid,integer)') IS NOT NULL THEN RAISE EXCEPTION 'Club queue rollback leaked'; END IF; END $$;

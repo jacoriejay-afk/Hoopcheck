@@ -44,3 +44,7 @@ Web/native text submission requires membership, history and separate submission 
 ## Pending submission review (review-only)
 
 The bounded queue and immutable approval/rejection decisions are restricted to current exact club claim owners or platform admins; ordinary fans, legacy moderators and delegated/co-moderator content grants are not authorized in this increment. Approval records eligibility for a later publication step, not publication. No legacy writes or application grants. Full moderator interface, co-moderator policy, publication-time authorization/parent/block checks, privacy/erasure lifecycle, concurrency and actual-schema acceptance remain mandatory.
+
+## Moderator review interface candidate
+
+Web and native can request a bounded review queue by exact club; the server resolves independent group identity and checks current owner/admin authorization without requiring a fan membership. Decisions bind to the returned group and submission, never imply publication, and are not available through legacy routes. Separate default-off review flag; no new grants. Co-moderator content authority, actual publication, lifecycle/erasure and real-schema/device acceptance remain held.

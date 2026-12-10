@@ -109,3 +109,20 @@ RETURNS jsonb LANGUAGE sql SECURITY INVOKER SET search_path='' AS $fn$
  SELECT private.fan_group_scoped_review_decide($1,$2,$3,$4,$5)
 $fn$;
 REVOKE ALL ON FUNCTION private.fan_group_scoped_review_actor(text,uuid,uuid),private.fan_group_scoped_review_queue(text,uuid,uuid,integer),private.fan_group_scoped_review_decide(text,uuid,uuid,uuid,text),public.fan_group_scoped_review_queue(text,uuid,uuid,integer),public.fan_group_scoped_review_decide(text,uuid,uuid,uuid,text) FROM PUBLIC,anon,authenticated,service_role;
+
+-- Resolve the independent group on the server; club owners need not join as fans.
+CREATE FUNCTION private.fan_group_scoped_review_queue_for_club(p_directory text,p_club uuid,p_limit integer)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
+DECLARE g uuid;
+BEGIN
+ SELECT id INTO g FROM private.fan_group_scoped_identity
+ WHERE migration_state IN ('mapped','new')
+ AND ((p_directory='men' AND men_team_id=p_club) OR (p_directory='women' AND women_team_id=p_club));
+ IF g IS NULL THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+ RETURN private.fan_group_scoped_review_queue(p_directory,p_club,g,p_limit);
+END $fn$;
+CREATE FUNCTION public.fan_group_scoped_review_queue_for_club(p_directory text,p_club uuid,p_limit integer)
+RETURNS jsonb LANGUAGE sql SECURITY INVOKER SET search_path='' AS $fn$
+ SELECT private.fan_group_scoped_review_queue_for_club($1,$2,$3)
+$fn$;
+REVOKE ALL ON FUNCTION private.fan_group_scoped_review_queue_for_club(text,uuid,integer),public.fan_group_scoped_review_queue_for_club(text,uuid,integer) FROM PUBLIC,anon,authenticated,service_role;
