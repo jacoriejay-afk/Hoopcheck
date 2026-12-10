@@ -1,4 +1,15 @@
-# Player Market v3.3 — jobs visibility correction (RE-VERIFICATION REQUIRED)
+# Player Market v3.3 — live-catalog reconciliation (2026-12-10)
+
+**HOLD — review-only, no execution against production.** Stage-2 read-only inspection now confirms 34 functions and 37 policies. Live `job_visible(uuid,uuid)` omits publish opt-in, and the executor-only `pm_opportunities_select` policy also omits it. Both already require verified vacancy, moderation approval and eligibility. The earlier stage-1 description omitted the two policy predicates; it is corrected below. Do not apply the historical package.
+
+A new `player_market_v33_live_catalog_roundtrip_rehearsal_only.sql` uses exact catalog hashes from stage 2 to add only the publishable predicate to the two live definitions, preserves the executor-only ACL and policy owner branch, tests forward definition identity, restores the exact original definitions and ends with ROLLBACK. The hashes and candidate are unexecuted against a restored schema. It rejects any database other than the named local Phase 19 acceptance database over a Unix socket. It is not an activation or behavioral-test package.
+
+Required next acceptance: independently reviewed current schema-only restore, exact catalog round-trip, full authenticated executor behavior (unpublished, opted-in, owner draft, expired authorization, verified/moderated vacancy, blocked viewer, deleted account, wrong role, pagination and concurrency), full rollback comparison, then separate review of SB-1 against the same baseline. No production migrations, grants, flags or rollout are authorized.
+
+---
+
+## Historical stage-1 record (superseded by stage 2 above)
+
 
 Status: **development frozen — do not apply.** The forward/rollback SQL in
 this directory is the 2026-12-07 review-only package, preserved verbatim
