@@ -73,11 +73,37 @@ DO $mapping$ BEGIN
  THEN RAISE EXCEPTION 'Legacy group/membership coverage mismatch'; END IF;
 END $mapping$;
 
+-- A co-moderator is an explicit, membership-bound appointment, not a
+-- migrated legacy grant. The exact issuing claim is retained for revocation.
+CREATE TABLE private.fan_group_scoped_co_moderators(
+ group_id uuid NOT NULL,
+ user_id uuid NOT NULL,
+ appointed_by uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+ claim_id uuid REFERENCES public.profile_claim_requests(id) ON DELETE CASCADE,
+ appointed_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(group_id,user_id),
+ FOREIGN KEY(group_id,user_id) REFERENCES private.fan_group_scoped_members(group_id,user_id) ON DELETE CASCADE,
+ CHECK(user_id<>appointed_by)
+);
+ALTER TABLE private.fan_group_scoped_co_moderators ENABLE ROW LEVEL SECURITY;
+ALTER TABLE private.fan_group_scoped_co_moderators FORCE ROW LEVEL SECURITY;
+REVOKE ALL ON private.fan_group_scoped_co_moderators FROM PUBLIC,anon,authenticated,service_role;
+CREATE FUNCTION private.fan_group_scoped_claim_departed() RETURNS trigger
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
+ BEGIN
+ IF OLD.status='approved' AND (NEW.status IS DISTINCT FROM OLD.status OR NEW.requester_id IS DISTINCT FROM OLD.requester_id OR NEW.entity_id IS DISTINCT FROM OLD.entity_id OR NEW.team_directory IS DISTINCT FROM OLD.team_directory OR NEW.entity_type IS DISTINCT FROM OLD.entity_type) THEN
+ DELETE FROM private.fan_group_scoped_co_moderators WHERE claim_id=OLD.id;
+ END IF;
+ RETURN NULL;
+ END $fn$;
+REVOKE ALL ON FUNCTION private.fan_group_scoped_claim_departed() FROM PUBLIC,anon,authenticated,service_role;
+CREATE TRIGGER fan_group_scoped_claim_departed AFTER UPDATE ON public.profile_claim_requests FOR EACH ROW EXECUTE FUNCTION private.fan_group_scoped_claim_departed();
+
 -- Internal only. Session and identity checks are independent of any supplied
 -- target ID. All mutations serialize on the exact directory's group row.
 CREATE FUNCTION private.fan_group_scoped_membership(p_directory text,p_club uuid,p_action text,p_target uuid DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $fn$
-DECLARE a uuid:=auth.uid(); g uuid; state text; kind text; affected integer;
+DECLARE a uuid:=auth.uid(); g uuid; state text; kind text; affected integer; issuing_claim uuid; is_admin boolean; appointment record;
 BEGIN
  IF a IS NULL OR auth.jwt()->>'role' IS DISTINCT FROM 'authenticated'
  OR coalesce(auth.jwt()->>'is_anonymous','false')<>'false' OR auth.jwt() ? 'client_id'
@@ -87,9 +113,9 @@ BEGIN
  IF NOT FOUND OR EXISTS(SELECT FROM public.account_deletion_requests WHERE user_id=a AND status IN ('pending','processing','failed','completed'))
  THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
  IF p_club IS NULL OR p_directory IS NULL OR p_directory NOT IN ('men','women')
- OR p_action IS NULL OR p_action NOT IN ('join','leave','remove_member')
+ OR p_action IS NULL OR p_action NOT IN ('join','leave','remove_member','appoint_co_moderator','remove_co_moderator')
  OR (p_action IN ('join','leave') AND p_target IS NOT NULL)
- OR (p_action='remove_member' AND (p_target IS NULL OR p_target=a))
+ OR (p_action IN ('remove_member','appoint_co_moderator','remove_co_moderator') AND (p_target IS NULL OR p_target=a))
  THEN RAISE EXCEPTION 'Invalid membership operation' USING ERRCODE='22023'; END IF;
  IF p_directory='men' THEN
   PERFORM 1 FROM public.teams WHERE id=p_club AND active IS TRUE AND basketball_type='mens' AND source IS DISTINCT FROM 'womens_teams_mirror' FOR SHARE;
@@ -109,18 +135,56 @@ BEGIN
    DELETE FROM private.fan_group_scoped_members WHERE group_id=g AND user_id=a;
   END IF;
  ELSE
-  -- Legacy moderator records deliberately confer no scoped permission.
-  -- Fan co-moderator migration and delegated member-removal policy remain
-  -- review gates. This candidate uses platform admins or the exact claim owner.
+  -- Authority is either a current platform admin or an exact approved
+  -- club owner. Staff grants and legacy moderator rows confer no authority.
   PERFORM 1 FROM public.admin_roles WHERE user_id=a AND role='admin' FOR SHARE;
-  IF NOT FOUND THEN
-   IF private.team_hq_scoped_owner(p_directory,p_club,a) IS NULL THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
-   PERFORM private.team_hq_scoped_lock_grant(p_directory,p_club);
-   IF private.team_hq_scoped_owner(p_directory,p_club,a) IS NULL THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+  is_admin:=FOUND;
+  IF NOT is_admin THEN
+   issuing_claim:=private.team_hq_scoped_owner(p_directory,p_club,a);
+   IF issuing_claim IS NOT NULL THEN
+    PERFORM private.team_hq_scoped_lock_grant(p_directory,p_club);
+    IF private.team_hq_scoped_owner(p_directory,p_club,a) IS DISTINCT FROM issuing_claim THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+   END IF;
   END IF;
-  DELETE FROM private.fan_group_scoped_members WHERE group_id=g AND user_id=p_target;
-  GET DIAGNOSTICS affected=ROW_COUNT;
-  IF affected<>1 THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+  IF p_action IN ('appoint_co_moderator','remove_co_moderator') THEN
+   IF NOT is_admin AND issuing_claim IS NULL THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+   IF p_action='appoint_co_moderator' THEN
+    PERFORM 1 FROM private.fan_group_scoped_members m JOIN public.profiles p ON p.id=m.user_id
+    WHERE m.group_id=g AND m.user_id=p_target AND p.account_type='fan' AND p.moderation_status='normal'
+    AND NOT EXISTS(SELECT FROM public.account_deletion_requests d WHERE d.user_id=p.id AND d.status IN ('pending','processing','failed','completed'))
+    AND NOT EXISTS(SELECT FROM public.admin_roles r WHERE r.user_id=p.id AND r.role IN ('admin','moderator')) FOR SHARE OF m,p;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+    INSERT INTO private.fan_group_scoped_co_moderators(group_id,user_id,appointed_by,claim_id)
+    VALUES(g,p_target,a,issuing_claim) ON CONFLICT DO NOTHING;
+    IF NOT EXISTS(SELECT FROM private.fan_group_scoped_co_moderators WHERE group_id=g AND user_id=p_target AND appointed_by=a AND claim_id IS NOT DISTINCT FROM issuing_claim)
+    THEN RAISE EXCEPTION 'Existing appointment requires review' USING ERRCODE='42501'; END IF;
+   ELSE
+    DELETE FROM private.fan_group_scoped_co_moderators WHERE group_id=g AND user_id=p_target AND (is_admin OR claim_id=issuing_claim);
+    IF NOT FOUND THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+   END IF;
+  ELSE
+   -- A co-moderator may remove only ordinary members, never a peer or
+   -- platform role. Revalidate the issuing claim/admin on every use.
+   IF NOT is_admin AND issuing_claim IS NULL THEN
+    IF kind IS DISTINCT FROM 'fan' THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+    SELECT cm.claim_id,cm.appointed_by INTO appointment FROM private.fan_group_scoped_co_moderators cm
+    WHERE cm.group_id=g AND cm.user_id=a FOR SHARE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+    IF appointment.claim_id IS NULL THEN
+     PERFORM 1 FROM public.admin_roles WHERE user_id=appointment.appointed_by AND role='admin' FOR SHARE;
+     IF NOT FOUND THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+    ELSE
+     PERFORM 1 FROM public.profile_claim_requests WHERE id=appointment.claim_id FOR SHARE;
+     IF private.team_hq_scoped_owner(p_directory,p_club,appointment.appointed_by) IS DISTINCT FROM appointment.claim_id THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+    END IF;
+    IF EXISTS(SELECT FROM private.fan_group_scoped_co_moderators WHERE group_id=g AND user_id=p_target)
+    OR EXISTS(SELECT FROM public.admin_roles WHERE user_id=p_target AND role IN ('admin','moderator'))
+    THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+   END IF;
+   DELETE FROM private.fan_group_scoped_members WHERE group_id=g AND user_id=p_target;
+   GET DIAGNOSTICS affected=ROW_COUNT;
+   IF affected<>1 THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+  END IF;
  END IF;
  RETURN jsonb_build_object('groupId',g,'directory',p_directory,'clubId',p_club,'action',p_action,'userId',coalesce(p_target,a));
 END $fn$;

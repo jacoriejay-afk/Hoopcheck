@@ -12,3 +12,7 @@ Before release: complete the migration of posts/comments/reports/requests, moder
 ## Content and moderator reconciliation extension
 
 The new content mapping rehearsal preserves original post, comment, report and request IDs, links child records to the exact mapped post/group, and maps legacy moderator IDs for **review only**. It stores references, not duplicate user content, images, or active privileges. All source records remain in the legacy tables. Ambiguous group records and mismatched report scopes are held in a private coverage view, not silently omitted or reassigned. New application grants remain absent. The synthetic fixture tests mapping, coverage, ACL and rollback. Full typed content cutover, active moderator grants, new group creation, retention, concurrent writes, media, notifications, and web/native reader/writer conversion remain mandatory.
+
+## Fresh scoped moderator appointments
+
+Current exact claim owners and platform admins can appoint or remove eligible fan members as co-moderators. The candidate grants no authority from legacy moderator rows. Co-moderators can remove ordinary members only, cannot remove peers or appoint/revoke roles, and must revalidate the issuing claim/admin for each use. Leaving or being removed cascades the appointment; claim withdrawal or material claim identity changes revoke it without resurrection on reapproval. Legacy appointment review, platform moderator delegation, scoped content moderation, lifecycle/concurrency acceptance and client cutover are still required. No application grants are added.

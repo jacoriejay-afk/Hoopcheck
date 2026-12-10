@@ -52,6 +52,35 @@ BEGIN
  PERFORM private.fan_group_scoped_membership('women',club,'remove_member',fan);
  IF NOT EXISTS(SELECT FROM private.fan_group_scoped_members WHERE group_id=gm AND user_id=fan)
  OR EXISTS(SELECT FROM private.fan_group_scoped_members WHERE group_id=gw AND user_id=fan) THEN RAISE EXCEPTION 'Removal crossed scope'; END IF;
+ -- Exercise fresh owner appointments, cross-directory denial, peer protection,
+ -- scoped removal, leave cascade and claim withdrawal/reapproval.
+ PERFORM set_config('fixture.actor',fan::text,true);
+ PERFORM private.fan_group_scoped_membership('women',club,'join');
+ PERFORM set_config('fixture.actor',fan2::text,true);
+ PERFORM private.fan_group_scoped_membership('women',club,'join');
+ PERFORM set_config('fixture.actor',men_owner::text,true);
+ BEGIN PERFORM private.fan_group_scoped_membership('women',club,'appoint_co_moderator',fan); RAISE EXCEPTION 'Cross-directory appointment'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.actor',women_owner::text,true);
+ PERFORM private.fan_group_scoped_membership('women',club,'appoint_co_moderator',fan);
+ PERFORM private.fan_group_scoped_membership('women',club,'appoint_co_moderator',fan);
+ PERFORM private.fan_group_scoped_membership('women',club,'appoint_co_moderator',fan2);
+ PERFORM set_config('fixture.actor',fan::text,true);
+ BEGIN PERFORM private.fan_group_scoped_membership('women',club,'remove_member',fan2); RAISE EXCEPTION 'Peer removal allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ BEGIN PERFORM private.fan_group_scoped_membership('women',club,'remove_co_moderator',fan2); RAISE EXCEPTION 'Co-moderator revoked peer'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.actor',women_owner::text,true);
+ PERFORM private.fan_group_scoped_membership('women',club,'remove_co_moderator',fan2);
+ PERFORM set_config('fixture.actor',fan::text,true);
+ PERFORM private.fan_group_scoped_membership('women',club,'remove_member',fan2);
+ IF EXISTS(SELECT FROM private.fan_group_scoped_members WHERE group_id=gw AND user_id=fan2) OR NOT EXISTS(SELECT FROM private.fan_group_scoped_members WHERE group_id=gx AND user_id=fan2) THEN RAISE EXCEPTION 'Co-moderator removal crossed group'; END IF;
+ PERFORM private.fan_group_scoped_membership('women',club,'leave');
+ IF EXISTS(SELECT FROM private.fan_group_scoped_co_moderators WHERE group_id=gw AND user_id=fan) THEN RAISE EXCEPTION 'Appointment survived leave'; END IF;
+ PERFORM private.fan_group_scoped_membership('women',club,'join');
+ PERFORM set_config('fixture.actor',women_owner::text,true);
+ PERFORM private.fan_group_scoped_membership('women',club,'appoint_co_moderator',fan);
+ UPDATE public.profile_claim_requests SET status='rejected' WHERE team_directory='women' AND entity_id=club;
+ UPDATE public.profile_claim_requests SET status='approved' WHERE team_directory='women' AND entity_id=club;
+ IF EXISTS(SELECT FROM private.fan_group_scoped_co_moderators WHERE group_id=gw AND user_id=fan) THEN RAISE EXCEPTION 'Appointment survived withdrawal'; END IF;
+ IF EXISTS(SELECT FROM (VALUES('anon'),('authenticated'),('service_role')) r(name) WHERE has_table_privilege(r.name,'private.fan_group_scoped_co_moderators','SELECT,INSERT,UPDATE,DELETE') OR has_function_privilege(r.name,'private.fan_group_scoped_claim_departed()','EXECUTE')) THEN RAISE EXCEPTION 'Co-moderator ACL leak'; END IF;
  PERFORM set_config('fixture.actor',fan::text,true);
  PERFORM set_config('fixture.mfa','no',true);
  BEGIN PERFORM private.fan_group_scoped_membership('women',club,'join'); RAISE EXCEPTION 'MFA bypass'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
@@ -74,3 +103,4 @@ DO $$ BEGIN
  IF to_regclass('private.fan_group_scoped_identity') IS NOT NULL OR to_regclass('private.fan_group_legacy_review') IS NOT NULL OR to_regclass('private.fan_group_scoped_members') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_membership(text,uuid,text,uuid)') IS NOT NULL OR (SELECT count(*) FROM public.team_fan_group_members)<>2 THEN RAISE EXCEPTION 'Group candidate rollback leaked'; END IF;
 END $$;
 DO $$ BEGIN IF to_regclass('private.fan_group_content_migration_coverage') IS NOT NULL OR to_regclass('private.fan_group_scoped_post_map') IS NOT NULL OR to_regclass('private.fan_group_scoped_comment_map') IS NOT NULL OR to_regclass('private.fan_group_scoped_report_map') IS NOT NULL OR to_regclass('private.fan_group_scoped_request_map') IS NOT NULL OR to_regclass('private.fan_group_scoped_moderator_review') IS NOT NULL OR (SELECT count(*) FROM public.team_fan_group_comments)<>2 OR (SELECT count(*) FROM public.team_fan_group_reports)<>3 OR (SELECT count(*) FROM public.team_fan_group_join_requests)<>2 OR (SELECT count(*) FROM public.team_fan_group_moderators)<>2 THEN RAISE EXCEPTION 'Content mapping rollback leaked'; END IF; END $$;
+DO $$ BEGIN IF to_regclass('private.fan_group_scoped_co_moderators') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_claim_departed()') IS NOT NULL OR EXISTS(SELECT FROM pg_trigger WHERE tgname='fan_group_scoped_claim_departed' AND tgrelid='public.profile_claim_requests'::regclass) THEN RAISE EXCEPTION 'Co-moderator rollback leaked'; END IF; END $$;
