@@ -7,7 +7,7 @@ import {nativeArenaSelfEnabled} from "../src/native/arenaSelfCheckIn";
 import {nativeArenaClubEnabled} from "../src/native/arenaClubSetup";
 
 type Destination = "/account" | "/teams" | "/players" | "/fan-live" | "/messages" |
-  "/feed" | "/leagues" | "/team-hub/groups" | "/hoopgroups" | "/account/verification" | "/pre-sign" | "/account/attendance" | "/account/arena-club-setup";
+  "/feed" | "/leagues" | "/team-hub/groups" | "/hoopgroups" | "/account/verification" | "/pre-sign" | "/account/attendance" | "/account/arena-club-setup" | "/account/attendance-privacy";
 type Shortcut = { label: string; href: Destination; icon: "person-outline" | "basketball-outline" |
   "chatbubble-ellipses-outline" | "people-outline" | "flash-outline" | "search-outline" | "shield-checkmark-outline" };
 const map: Record<string, { heading: string; links: Shortcut[] }> = {
@@ -52,6 +52,7 @@ export function RoleHub() {
   if (account.features.canReadHoopFeed && !links.some(link=>link.href==="/feed")) links.push({label:"HoopFeed",href:"/feed",icon:"chatbubble-ellipses-outline"});
   if (account.features.canUseLiveGameHub && !links.some(link=>link.href==="/fan-live")) links.push({label:"Live games",href:"/fan-live",icon:"flash-outline"});
   if (nativeArenaSelfEnabled && account.features.canUseLiveGameHub && ["player","fan"].includes(account.user.accountType)) links.push({label:"My attendance",href:"/account/attendance",icon:"basketball-outline"});
+  if (process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_SELF_PRIVACY_ENABLED==="true") links.push({label:"Attendance privacy",href:"/account/attendance-privacy",icon:"shield-checkmark-outline"});
   if (nativeArenaClubEnabled && ["coach","manager","club_admin","admin"].includes(account.user.accountType)) links.push({label:"Arena club setup",href:"/account/arena-club-setup",icon:"basketball-outline"});
   if (process.env.EXPO_PUBLIC_HOOPGROUPS_CHANNELS_ENABLED === "true") links.push({label:"HoopGroups",href:"/hoopgroups",icon:"people-outline"});
   return <View style={{gap:10,marginVertical:10,borderTopWidth:1,borderColor:theme.border,paddingTop:12}}>
