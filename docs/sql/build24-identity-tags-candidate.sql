@@ -76,6 +76,10 @@ create function public.hoopfeed_tag_storage_identity(p_post public.feed_posts)
 returns jsonb language plpgsql stable security invoker set search_path=''
 as $storage$
 declare item record; bucket text; object_name text; object_identity jsonb; result jsonb:='[]'::jsonb;
+ reference text;
+ -- Pin the verified HoopCheck project origin for this review candidate.
+ -- A different deployment must explicitly review its own canonical origin.
+ legacy_prefix constant text:='https://ucbdceaieyenljcwlhnj.supabase.co/storage/v1/object/public/';
 begin
  if p_post.author_id is null or jsonb_typeof(p_post.image_urls) is distinct from 'array' then return null; end if;
  if jsonb_array_length(p_post.image_urls)>4 then return null; end if;
@@ -86,10 +90,15 @@ begin
   order by pos
  loop
   if jsonb_typeof(item.ref) is distinct from 'string' then return null; end if;
-  -- Bucket-relative references only. An arbitrary absolute URL must not
-  -- be associated with an unrelated local object that happens to match.
-  bucket:=split_part(item.ref #>> '{}','/',1);
-  object_name:=substr(item.ref #>> '{}',length(bucket)+2);
+  -- Match only the exact canonical project origin and legacy public buckets.
+  -- No external fetch, arbitrary host, signed URL or private absolute URL.
+  reference:=item.ref #>> '{}';
+  if left(reference,length(legacy_prefix))=legacy_prefix then
+   reference:=substr(reference,length(legacy_prefix)+1);
+   if split_part(reference,'/',1) not in ('feed-images','feed-videos') then return null; end if;
+  end if;
+  bucket:=split_part(reference,'/',1);
+  object_name:=substr(reference,length(bucket)+2);
   if item.kind='image' then
    if bucket not in ('feed-images','hoopfeed-private-images') or object_name !~ ('^'||p_post.author_id::text||'/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}[.](jpg|jpeg|png|webp)$') then return null; end if;
   else
