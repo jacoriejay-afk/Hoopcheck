@@ -9,8 +9,9 @@ type Props = { teamId: string; teamName: string; teamTable?: "teams" | "womens_t
 
 export default function ClaimedTeamLogoEditor(props: Props) {
   const teamTable = props.teamTable ?? "teams";
-  // Intake is not approval. Never mount the legacy lookup/editor for women's
-  // teams while their approval and downstream authorization remain held.
+  // Mounting is not authorization: for women's teams the content layer below
+  // still requires the scoped directory acceptance flag and an approved claim
+  // before the editor enables, so it stays inert while the gates are off.
   if (!mayUseClaimedLogoEditor(teamTable)) return null;
   return <ClaimedLogoContent key={teamTable + ":" + props.teamId} {...props} teamTable={teamTable} />;
 }
