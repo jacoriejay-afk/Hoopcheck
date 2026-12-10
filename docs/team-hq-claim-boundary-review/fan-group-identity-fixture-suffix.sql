@@ -439,11 +439,19 @@ BEGIN
  BEGIN PERFORM public.fan_group_scoped_report_queue('women',club,g,20); RAISE EXCEPTION 'Co moderator gained report authority'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  PERFORM set_config('fixture.actor',owner_id::text,true);
  r:=public.fan_group_scoped_report_queue('women',club,g,20);
+ r:=public.fan_group_scoped_report_queue_for_club('women',club,'pending',20);
+ IF jsonb_array_length(r->'reports')<>2 OR r->>'mode'<>'pending'
+ OR EXISTS(SELECT FROM jsonb_array_elements(r->'reports') j WHERE j ? 'reporterId' OR j ? 'reporter_id' OR NOT(j ? 'body'))
+ THEN RAISE EXCEPTION 'Client report queue privacy or preview mismatch'; END IF;
+
  IF jsonb_array_length(r->'reports')<>2 OR EXISTS(SELECT FROM jsonb_array_elements(r->'reports') j WHERE j ? 'reporterId' OR j ? 'reporter_id') THEN RAISE EXCEPTION 'Report queue privacy or count mismatch'; END IF;
  r:=public.fan_group_scoped_report_decide('women',club,g,'post',post_report,'dismissed');
  IF r->>'decision'<>'dismissed' OR (r->>'removed')::boolean IS NOT FALSE OR public.fan_group_scoped_report_decide('women',club,g,'post',post_report,'dismissed') IS DISTINCT FROM r THEN RAISE EXCEPTION 'Report decision receipt mismatch'; END IF;
  BEGIN PERFORM public.fan_group_scoped_report_decide('women',club,g,'post',post_report,'escalated_for_removal'); RAISE EXCEPTION 'Conflicting decision accepted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
  PERFORM public.fan_group_scoped_report_decide('women',club,g,'comment',comment_report,'escalated_for_removal');
+ r:=public.fan_group_scoped_report_queue_for_club('women',club,'escalated',20);
+ IF jsonb_array_length(r->'reports')<>1 OR (r->'reports'->0->>'reportId')::uuid IS DISTINCT FROM comment_report THEN RAISE EXCEPTION 'Escalated queue mismatch'; END IF;
+
  IF jsonb_array_length(public.fan_group_scoped_report_queue('women',club,g,20)->'reports')<>0 OR NOT EXISTS(SELECT FROM private.fan_group_scoped_read_comments WHERE id=legacy_comment AND group_id=g) THEN RAISE EXCEPTION 'Resolved queue or premature removal mismatch'; END IF;
  PERFORM set_config('fixture.mfa','no',true);
  BEGIN PERFORM public.fan_group_scoped_report_queue('women',club,g,20); RAISE EXCEPTION 'MFA bypass'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
@@ -495,6 +503,8 @@ BEGIN
  PERFORM public.fan_group_scoped_report_decide('women',club,g,'post',report_post,'escalated_for_removal');
  PERFORM public.fan_group_scoped_report_decide('women',club,g,'comment',report_comment,'escalated_for_removal');
  r:=private.fan_group_scoped_remove_reported('women',club,g,'post',report_post);
+ IF public.fan_group_scoped_remove_reported('women',club,g,'post',report_post) IS DISTINCT FROM (r||jsonb_build_object('reportId',report_post)) THEN RAISE EXCEPTION 'Client removal receipt mismatch'; END IF;
+
  IF r->>'status'<>'removed' OR (r->>'targetId')::uuid IS DISTINCT FROM approved_id OR private.fan_group_scoped_remove_reported('women',club,g,'post',report_post) IS DISTINCT FROM r THEN RAISE EXCEPTION 'Removal receipt mismatch'; END IF;
  PERFORM private.fan_group_scoped_remove_reported('women',club,g,'comment',report_comment);
  IF EXISTS(SELECT FROM private.fan_group_scoped_read_posts WHERE id=approved_id) OR EXISTS(SELECT FROM private.fan_group_scoped_read_comments WHERE id=legacy_comment) THEN RAISE EXCEPTION 'Removed content still visible'; END IF;
@@ -655,3 +665,5 @@ DO $$ BEGIN IF to_regclass('private.fan_group_scoped_comment_reports') IS NOT NU
 DO $$ BEGIN IF to_regclass('private.fan_group_scoped_report_decisions') IS NOT NULL OR to_regclass('private.fan_group_scoped_reviewable_reports') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_report_reviewer(text,uuid,uuid)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_report_queue(text,uuid,uuid,integer)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_report_queue(text,uuid,uuid,integer)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_report_decide(text,uuid,uuid,text,uuid,text)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_report_decide(text,uuid,uuid,text,uuid,text)') IS NOT NULL THEN RAISE EXCEPTION 'Report review rollback leaked'; END IF; END $$;
 
 DO $$ BEGIN IF to_regclass('private.fan_group_scoped_removals') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_remove_reported(text,uuid,uuid,text,uuid)') IS NOT NULL THEN RAISE EXCEPTION 'Removal rollback leaked'; END IF; END $$;
+
+DO $$ BEGIN IF to_regprocedure('public.fan_group_scoped_report_queue_for_club(text,uuid,text,integer)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_remove_reported(text,uuid,uuid,text,uuid)') IS NOT NULL THEN RAISE EXCEPTION 'Report client rollback leaked'; END IF; END $$;

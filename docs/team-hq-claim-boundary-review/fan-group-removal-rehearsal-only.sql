@@ -224,3 +224,37 @@ BEGIN
  RETURN jsonb_build_object('directory',p_directory,'clubId',p_club,'groupId',g,'userId',a,'submissions',rows);
 END $fn$;
 REVOKE ALL ON FUNCTION public.fan_group_scoped_publication_queue_for_club(text,uuid,integer) FROM PUBLIC,anon,authenticated,service_role;
+
+-- Review-only moderator client boundary. No application grants.
+CREATE FUNCTION public.fan_group_scoped_report_queue_for_club(p_directory text,p_club uuid,p_mode text,p_limit integer)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
+DECLARE g uuid; a uuid; rows jsonb;
+BEGIN
+ IF p_mode IS NULL OR p_mode NOT IN ('pending','escalated') OR p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 20 THEN RAISE EXCEPTION 'Invalid page' USING ERRCODE='22023'; END IF;
+ SELECT id INTO g FROM private.fan_group_scoped_identity WHERE migration_state IN ('mapped','new')
+ AND ((p_directory='men' AND men_team_id=p_club) OR (p_directory='women' AND women_team_id=p_club));
+ IF g IS NULL THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+ a:=private.fan_group_scoped_report_reviewer(p_directory,p_club,g);
+ SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x."createdAt",x."reportId",x.kind),'[]'::jsonb) INTO rows FROM (
+ SELECT r.report_id AS "reportId",r.kind,r.target_id AS "targetId",r.parent_id AS "parentPostId",r.reason,r.created_at AS "createdAt",content.body
+ FROM private.fan_group_scoped_reviewable_reports r
+ LEFT JOIN private.fan_group_scoped_report_decisions d ON d.kind=r.kind AND d.report_id=r.report_id
+ JOIN LATERAL (
+ SELECT p.body FROM private.fan_group_scoped_read_posts p WHERE r.kind='post' AND p.group_id=r.group_id AND p.id=r.target_id
+ UNION ALL
+ SELECT c.body FROM private.fan_group_scoped_read_comments c WHERE r.kind='comment' AND c.group_id=r.group_id AND c.id=r.target_id AND c.post_id=r.parent_id
+ ) content ON true
+ WHERE r.group_id=g AND r.author_id<>a AND r.reporter_id<>a
+ AND NOT EXISTS(SELECT FROM public.account_deletion_requests z WHERE z.user_id IN(r.author_id,r.reporter_id) AND z.status IN ('pending','processing','failed','completed'))
+ AND ((p_mode='pending' AND d.report_id IS NULL) OR (p_mode='escalated' AND d.decision='escalated_for_removal' AND d.reviewer_id=a))
+ ORDER BY r.created_at,r.report_id,r.kind LIMIT p_limit
+ ) x;
+ RETURN jsonb_build_object('directory',p_directory,'clubId',p_club,'groupId',g,'userId',a,'mode',p_mode,'reports',rows);
+END $fn$;
+CREATE OR REPLACE FUNCTION public.fan_group_scoped_report_decide(p_directory text,p_club uuid,p_group uuid,p_kind text,p_report uuid,p_decision text)
+RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path='' AS $fn$ SELECT private.fan_group_scoped_report_decide($1,$2,$3,$4,$5,$6) $fn$;
+CREATE FUNCTION public.fan_group_scoped_remove_reported(p_directory text,p_club uuid,p_group uuid,p_kind text,p_report uuid)
+RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path='' AS $fn$
+ SELECT private.fan_group_scoped_remove_reported($1,$2,$3,$4,$5)||jsonb_build_object('reportId',$5)
+$fn$;
+REVOKE ALL ON FUNCTION public.fan_group_scoped_report_queue_for_club(text,uuid,text,integer),public.fan_group_scoped_report_decide(text,uuid,uuid,text,uuid,text),public.fan_group_scoped_remove_reported(text,uuid,uuid,text,uuid) FROM PUBLIC,anon,authenticated,service_role;

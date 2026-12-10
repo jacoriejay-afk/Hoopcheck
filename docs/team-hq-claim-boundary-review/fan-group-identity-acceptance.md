@@ -88,3 +88,7 @@ An exact current owner/admin who recorded an escalation can hide the exact repor
 ## Report composer preview
 
 Web and native visible non-self posts/comments mount a separate default-off reason picker. Receipts must match exact actor, directory, club, group, parent and target. Unconfirmed attempts can retry the same reason; sign-out, account changes and unmount cancel requests. Reports never imply removal. RPC grants, report reviewer/removal interfaces, real device/production-schema acceptance and retention remain held.
+
+## Report moderation client preview
+
+A separate default-off pending/escalated queue provides content previews without reporter identity. Current owner/admin decisions and an explicit removal confirmation use exact scoped receipts. Escalation is not removal; the removal flag is independent. No grants, production activation, legacy cutover or retention approval.
