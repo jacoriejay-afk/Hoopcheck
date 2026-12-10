@@ -96,3 +96,7 @@ A separate default-off pending/escalated queue provides content previews without
 ## Reply notification intent (review-only)
 
 New published comments may record one private intent for the exact parent author, only for current eligible same-group members, excluding self, blocked pairs and deletion-pending recipients. No payload copy or provider delivery. Source publication and recipient deletion cascade. The synthetic fixture covers exact recipient, retry, ACL and rollback. Future delivery requires current visibility, author and recipient eligibility, notification preferences and erasure checks. Other group notification types, delivery, production-equivalent and physical-device acceptance remain held.
+
+## Scoped media reservation and cleanup (review-only)
+
+Private caller-owned post reservations bind exact group, author and post, with provisional 4 MiB image/50 MiB video limits and four reservations per hour. Reserved media cannot publish until actual provider moderation and playback are accepted. Deleting a reservation creates a private cleanup locator, not an erasure receipt. Actual uploads, media moderation, signing, playback, provider cleanup, retention, full account deletion and device acceptance remain held. No application grants or activation.

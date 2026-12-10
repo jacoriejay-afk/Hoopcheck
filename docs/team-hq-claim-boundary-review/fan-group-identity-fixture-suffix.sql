@@ -526,6 +526,35 @@ BEGIN
 END $removal$;
 ROLLBACK TO SAVEPOINT removal_fixture;
 RELEASE SAVEPOINT removal_fixture;
+SAVEPOINT media_reservation_fixture;
+DO $media_reservation$
+DECLARE club uuid:='99999999-9999-4999-8999-999999999999'; fan uuid:='44444444-4444-4444-8444-444444444444'; co uuid:='55555555-5555-4555-8555-555555555555'; owner_id uuid:='22222222-2222-4222-8222-222222222222'; g uuid; q uuid; media uuid; r jsonb;
+BEGIN
+ SELECT id INTO STRICT g FROM private.fan_group_scoped_identity WHERE women_team_id=club;
+ SELECT s.id INTO q FROM private.fan_group_scoped_submissions s WHERE s.group_id=g AND s.author_id=fan AND s.body='Fixture quota' AND NOT EXISTS(SELECT FROM private.fan_group_scoped_submission_decisions d WHERE d.submission_id=s.id) LIMIT 1;
+ IF q IS NULL THEN RAISE EXCEPTION 'Missing media fixture'; END IF;
+ PERFORM set_config('fixture.session','yes',true);
+ PERFORM set_config('fixture.mfa','yes',true);
+ PERFORM set_config('fixture.unblocked','yes',true);
+ PERFORM set_config('fixture.actor',fan::text,true);
+ PERFORM private.fan_group_scoped_membership('women',club,'join');
+ r:=private.fan_group_scoped_reserve_media('women',club,g,q,'image/png',1000);
+ media:=(r->>'mediaId')::uuid;
+ IF r->>'status'<>'reserved' OR private.fan_group_scoped_reserve_media('women',club,g,q,'image/png',1000) IS DISTINCT FROM r THEN RAISE EXCEPTION 'Media retry mismatch'; END IF;
+ BEGIN PERFORM private.fan_group_scoped_reserve_media('women',club,g,q,'video/mp4',1000); RAISE EXCEPTION 'Media type changed'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+ BEGIN PERFORM private.fan_group_scoped_reserve_media('women',club,g,q,'image/png',4194305); RAISE EXCEPTION 'Oversized image accepted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+ PERFORM set_config('fixture.actor',co::text,true);
+ BEGIN PERFORM private.fan_group_scoped_reserve_media('women',club,g,q,'image/png',1000); RAISE EXCEPTION 'Foreign owner reservation'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.actor',owner_id::text,true);
+ PERFORM private.fan_group_scoped_review_decide('women',club,g,q,'approved_for_publication');
+ BEGIN PERFORM private.fan_group_scoped_publish_text('women',club,g,q); RAISE EXCEPTION 'Unverified media published'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ DELETE FROM private.fan_group_scoped_submissions WHERE id=q;
+ IF EXISTS(SELECT FROM private.fan_group_scoped_media_reservations WHERE media_id=media) OR NOT EXISTS(SELECT FROM private.fan_group_scoped_media_cleanup WHERE media_id=media AND author_id=fan) THEN RAISE EXCEPTION 'Media cleanup locator lost'; END IF;
+ IF EXISTS(SELECT FROM (VALUES('anon'),('authenticated'),('service_role')) x(name) WHERE has_table_privilege(x.name,'private.fan_group_scoped_media_cleanup','SELECT,INSERT,UPDATE,DELETE') OR has_table_privilege(x.name,'private.fan_group_scoped_media_reservations','SELECT,INSERT,UPDATE,DELETE') OR has_function_privilege(x.name,'private.fan_group_scoped_reserve_media(text,uuid,uuid,uuid,text,bigint)','EXECUTE')) THEN RAISE EXCEPTION 'Media ACL leak'; END IF;
+ RAISE NOTICE 'Media reservation, publication fence, cleanup inventory and ACL rehearsal passed';
+END $media_reservation$;
+ROLLBACK TO SAVEPOINT media_reservation_fixture;
+RELEASE SAVEPOINT media_reservation_fixture;
 DO $media$ DECLARE g uuid; rel text; BEGIN
  SELECT id INTO STRICT g FROM private.fan_group_scoped_identity WHERE women_team_id='99999999-9999-4999-8999-999999999999';
  IF NOT EXISTS(SELECT FROM private.fan_group_scoped_media_plan WHERE group_id=g AND disposition='verify_object' AND proposed_path='women/'||g||'/55555555-5555-4555-8555-555555555555/10000000-0000-4000-8000-000000000003.png')
@@ -675,3 +704,5 @@ DO $$ BEGIN IF to_regclass('private.fan_group_scoped_removals') IS NOT NULL OR t
 DO $$ BEGIN IF to_regprocedure('public.fan_group_scoped_report_queue_for_club(text,uuid,text,integer)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_remove_reported(text,uuid,uuid,text,uuid)') IS NOT NULL THEN RAISE EXCEPTION 'Report client rollback leaked'; END IF; END $$;
 
 DO $$ BEGIN IF to_regclass('private.fan_group_scoped_reply_intents') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_record_reply_intent()') IS NOT NULL THEN RAISE EXCEPTION 'Reply intent rollback leaked'; END IF; END $$;
+
+DO $$ BEGIN IF to_regclass('private.fan_group_scoped_media_reservations') IS NOT NULL OR to_regclass('private.fan_group_scoped_media_cleanup') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_reserve_media(text,uuid,uuid,uuid,text,bigint)') IS NOT NULL THEN RAISE EXCEPTION 'Media reservation rollback leaked'; END IF; END $$;
