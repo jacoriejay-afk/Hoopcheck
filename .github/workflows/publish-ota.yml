@@ -1,7 +1,7 @@
 name: Publish Account Verification OTA
 
 # Manually dispatched, one-purpose workflow: publishes the authorized
-# account-verification OTA from commit a69df3e9 to the production channel.
+# account-verification OTA from commit 156143b0 to the production channel.
 # Fingerprint-gated: aborts unless the iOS runtime fingerprint equals the
 # owner-authorized value for the installed Build 20 runtime.
 
@@ -15,7 +15,7 @@ jobs:
       - name: Check out the exact authorized commit
         uses: actions/checkout@v4
         with:
-          ref: a69df3e9a23c525ee3209281e834b1bc1d35b01a
+          ref: 156143b013149b61f33fbea54119d12ea030e652
 
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -40,4 +40,4 @@ jobs:
         working-directory: apps/mobile
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-        run: npx -y eas-cli@latest update --channel production --platform ios --message "Account verification fix (a69df3e9). rollback group 668380c5-1014-496e-859e-03891ccb9a8a"
+        run: npx -y eas-cli@latest update --channel production --platform ios --message "MFA session-rotation fix (156143b0). rollback group 668380c5-1014-496e-859e-03891ccb9a8a"
