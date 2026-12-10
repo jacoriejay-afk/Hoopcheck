@@ -1,0 +1,44 @@
+name: Arena personal journal concurrent acceptance
+
+on:
+  pull_request:
+    paths:
+      - 'supabase/candidates/native2_arena_personal_journal_review_only.sql'
+      - 'supabase/tests/native2_arena_personal_journal_isolated.sql'
+      - 'supabase/tests/arena_personal_concurrency.py'
+      - '.github/workflows/arena-personal-concurrency.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  isolated-races:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: arena-fixture-only
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Run disposable race acceptance
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v psql >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends postgresql-client
+          fi
+          python3 supabase/tests/arena_personal_concurrency.py
