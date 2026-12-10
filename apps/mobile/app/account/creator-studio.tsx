@@ -41,11 +41,11 @@ function CreatorStudioContent({owner}:{owner:string}){
 
   async function verifiedToken(signal:AbortSignal):Promise<string>{
     const before=await awaitAbortable(()=>readWithDeadline(()=>supabase.auth.getSession()),signal,"Studio session unavailable");
-    const token=<redacted>;
-    if(before.error||!token||before.data.session?.user.id!==owner)throw Error("Session changed");
-    const verified=await awaitAbortable(()=>readWithDeadline(()=>supabase.auth.getUser(token)),signal,"Studio session unavailable");
+    const session=before.data.session;
+    if(before.error||!session?.access_token||session.user.id!==owner)throw Error("Session changed");
+    const verified=await awaitAbortable(()=>readWithDeadline(()=>supabase.auth.getUser(session.access_token)),signal,"Studio session unavailable");
     if(verified.error||verified.data.user?.id!==owner)throw Error("Account changed");
-    return token;
+    return session.access_token;
   }
   async function confirmToken(signal:AbortSignal,token:string){
     const after=await awaitAbortable(()=>readWithDeadline(()=>supabase.auth.getSession()),signal,"Studio session unavailable");
