@@ -53,9 +53,11 @@ test("late status replies cannot be accepted after cancellation", async () => {
   await assert.rejects(checkVerificationStatus("fixture",ctrl.signal,async()=>{ctrl.abort();return new Response(JSON.stringify({status:"verified",verified:true}));}));
 });
 
-test("identity status rejects a replaced access token even for the same account", () => {
+test("identity status accepts same-owner token rotation but rejects account changes", () => {
   const screen = readFileSync(new URL("../app/account/verification.tsx", import.meta.url), "utf8");
-  assert.match(screen, /after\.data\.session\.access_token !== data\.session\.access_token/);
+  assert.match(screen, /after\.data\.session\?\.user\.id !== owner/);
+  assert.match(screen, /!after\.data\.session\.access_token/);
+  assert.doesNotMatch(screen, /after\.data\.session\.access_token !== data\.session\.access_token/);
 });
 
 test("verification status rejects redirected or wrong-origin successful responses", async()=>{
