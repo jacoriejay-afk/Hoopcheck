@@ -15,8 +15,16 @@ BEGIN
  THEN RAISE EXCEPTION 'Attendance export prerequisites or active jobs'; END IF;
  SELECT conname INTO STRICT old_constraint FROM pg_catalog.pg_constraint
  WHERE conrelid='hoopcheck_export_private.policy'::regclass AND contype='c'
- AND pg_get_constraintdef(oid) LIKE '%owned-records-v1%'
- AND pg_get_constraintdef(oid) NOT LIKE '%owned-records-v2-attendance%';
+ AND conname='policy_check'
+ AND pg_get_constraintdef(oid) = 'CHECK (((NOT enabled) OR ((scope_version = ''owned-records-v1''::text) AND (download_ttl IS NOT NULL) AND (max_attempts IS NOT NULL) AND (retry_delay IS NOT NULL) AND (request_interval IS NOT NULL) AND (max_rows IS NOT NULL))))';
+ -- Exact reviewed production baseline, not merely a matching scope label.
+ IF NOT EXISTS(SELECT 1 FROM pg_catalog.pg_proc p
+ WHERE p.oid=to_regprocedure('hoopcheck_export_private.work_one()')
+ AND md5(p.prosrc)='85bfd192b00f649ab02b9d24479fa869'
+ AND pg_get_userbyid(p.proowner)='postgres' AND p.prosecdef
+ AND p.proconfig=ARRAY['search_path=""']
+ AND p.proacl=ARRAY['postgres=X/postgres'::aclitem,'service_role=X/postgres'::aclitem])
+ THEN RAISE EXCEPTION 'Export worker baseline drift'; END IF;
  EXECUTE format('ALTER TABLE hoopcheck_export_private.policy DROP CONSTRAINT %I',old_constraint);
 END $guard$;
 ALTER TABLE hoopcheck_export_private.policy ADD CONSTRAINT account_export_scope_attendance_check
