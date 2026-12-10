@@ -54,6 +54,29 @@ BEGIN
  BEGIN PERFORM public.fan_group_scoped_submit_text('women',club,g,'comment',parent,gen_random_uuid(),'Blocked author'); RAISE EXCEPTION 'Blocked parent write'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  PERFORM set_config('fixture.unblocked','yes',true);
  PERFORM public.fan_group_scoped_submit_text('women',club,g,'comment',parent,gen_random_uuid(),'Fixture comment');
+ -- The queue must reject even an incorrectly scoped privileged insert.
+ BEGIN
+  INSERT INTO private.fan_group_scoped_submissions(group_id,author_id,request_id,kind,parent_post_id,body)
+  VALUES(g,fan,gen_random_uuid(),'comment','10000000-0000-4000-8000-000000000001','Wrong parent');
+  RAISE EXCEPTION 'Cross-group queue FK missing';
+ EXCEPTION WHEN foreign_key_violation THEN NULL; END;
+ -- Exercise parent-map erasure inside a subtransaction; preserve the
+ -- historical fixture and the queued record for downstream quota checks.
+ BEGIN
+  DELETE FROM private.fan_group_scoped_post_map WHERE legacy_id=parent AND group_id=g;
+  IF EXISTS(SELECT FROM private.fan_group_scoped_submissions WHERE parent_post_id=parent AND group_id=g)
+  THEN RAISE EXCEPTION 'Pending comments survived parent-map erasure'; END IF;
+  RAISE EXCEPTION USING ERRCODE='P0002',MESSAGE='Restore fixture after erasure check';
+ EXCEPTION WHEN SQLSTATE 'P0002' THEN NULL; END;
+ IF NOT EXISTS(SELECT FROM private.fan_group_scoped_submissions WHERE parent_post_id=parent AND group_id=g)
+ THEN RAISE EXCEPTION 'Erasure fixture did not roll back'; END IF;
+ PERFORM set_config('fixture.session','no',true);
+ BEGIN PERFORM public.fan_group_scoped_submit_text('women',club,g,'post',NULL,req,'Fixture post'); RAISE EXCEPTION 'Revoked session replay'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.session','yes',true);
+ INSERT INTO public.account_deletion_requests VALUES(fan,'pending');
+ BEGIN PERFORM public.fan_group_scoped_submit_text('women',club,g,'post',NULL,req,'Fixture post'); RAISE EXCEPTION 'Deletion-pending replay'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ DELETE FROM public.account_deletion_requests WHERE user_id=fan AND status='pending';
+
  PERFORM set_config('fixture.mfa','no',true);
  BEGIN PERFORM public.fan_group_scoped_submit_text('women',club,g,'post',NULL,gen_random_uuid(),'MFA bypass'); RAISE EXCEPTION 'MFA bypass accepted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  PERFORM set_config('fixture.mfa','yes',true);

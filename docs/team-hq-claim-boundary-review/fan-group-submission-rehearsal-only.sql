@@ -17,7 +17,9 @@ CREATE TABLE private.fan_group_scoped_submissions(
  status text NOT NULL DEFAULT 'pending' CHECK(status='pending'),
  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
  UNIQUE(group_id,author_id,request_id),
- CHECK((kind='comment')=(parent_post_id IS NOT NULL))
+ CHECK((kind='comment')=(parent_post_id IS NOT NULL)),
+ -- A comment cannot outlive its exact mapped parent, including erasure.
+ FOREIGN KEY(parent_post_id,group_id) REFERENCES private.fan_group_scoped_post_map(legacy_id,group_id) ON DELETE CASCADE
 );
 CREATE INDEX fan_group_scoped_submissions_actor_time_idx ON private.fan_group_scoped_submissions(group_id,author_id,created_at DESC);
 ALTER TABLE private.fan_group_scoped_submissions ENABLE ROW LEVEL SECURITY;
