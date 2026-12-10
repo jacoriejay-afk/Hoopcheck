@@ -1,0 +1,32 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {requestScopedHistory} from "../lib/team-hq/scoped-group-history.mjs";
+const userId="11111111-1111-4111-8111-111111111111",other="22222222-2222-4222-8222-222222222222",clubId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",groupId="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",postId="cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+const scope={directory:"women",clubId},membership={...scope,groupId,userId,member:true},base={...scope,groupId,userId},row={id:postId,authorId:other,body:"Fixture text",createdAt:"2026-12-10T12:00:00.123456+00:00"};
+const response={...base,posts:[row]};
+const run=(changes={})=>requestScopedHistory({enabled:true,scope,userId,membership,kind:"posts",getSession:async()=>({userId,token:"fixture"}),rpc:async()=>({data:response,error:null}),...changes});
+test("posts retain original microsecond cursor and exact directory/group RPC parameters",async()=>{
+ const p=await run({limit:1,rpc:async(name,args,token)=>{assert.equal(name,"fan_group_scoped_history_posts");assert.equal(token,"fixture");assert.deepEqual(args,{p_directory:"women",p_club:clubId,p_group:groupId,p_limit:1,p_before_at:null,p_before_id:null});return {data:response,error:null};}});
+ assert.deepEqual(p,{rows:[row],nextCursor:{createdAt:row.createdAt,id:row.id}});
+ assert.deepEqual(await run({cursor:p.nextCursor,rpc:async(name,args)=>{assert.equal(args.p_before_at,row.createdAt);assert.equal(args.p_before_id,row.id);return {data:{...base,posts:[]},error:null};}}),{rows:[],nextCursor:null});
+});
+test("comments bind the parent post, use forward cursor, never use legacy route",async()=>{
+ const cursor={createdAt:row.createdAt,id:other};
+ await run({kind:"comments",postId,cursor,rpc:async(name,args)=>{assert.equal(name,"fan_group_scoped_history_comments");assert.deepEqual(args,{p_directory:"women",p_club:clubId,p_group:groupId,p_limit:20,p_post:postId,p_after_at:cursor.createdAt,p_after_id:cursor.id});return {data:{...base,postId,comments:[row]},error:null};}});
+ await assert.rejects(run({kind:"comments",postId,rpc:async()=>({data:{...base,postId:other,comments:[]},error:null})}));
+});
+test("disabled, nonmember, wrong scope, invalid limits and cursors never invoke RPC",async()=>{
+ let calls=0;
+ for(const input of [{enabled:false},{membership:{...membership,member:false}},{membership:{...membership,directory:"men"}},{limit:51},{kind:"comments"},{cursor:{id:other,createdAt:"invalid"}}])await assert.rejects(run({...input,rpc:async()=>{calls++;return {data:response,error:null};}}));
+ assert.equal(calls,0);
+});
+test("reject cross-directory and foreign group receipts, unexpected fields and duplicate rows",async()=>{
+ for(const data of [{...response,directory:"men"},{...response,groupId:other},{...response,userId:other},{...response,posts:[{...row,imageUrl:"private"}]},{...response,posts:[row,row]},{...response,posts:[{...row,createdAt:"infinity"}]}])await assert.rejects(run({rpc:async()=>({data,error:null})}));
+ await assert.rejects(run({cursor:{createdAt:row.createdAt,id:row.id}}));
+});
+test("same-owner token rotation works; account change, missing token and cancellation fail closed",async()=>{
+ let calls=0;assert.deepEqual((await run({getSession:async()=>({userId,token:"token"+(++calls)})})).rows,[row]);
+ calls=0;await assert.rejects(run({getSession:async()=>({userId:++calls===1?userId:other,token:"fixture"})}));
+ calls=0;await assert.rejects(run({getSession:async()=>({userId,token:++calls===1?"fixture":""})}));
+ const c=new AbortController();await assert.rejects(run({signal:c.signal,rpc:async()=>{c.abort();return {data:response,error:null};}}));
+});
