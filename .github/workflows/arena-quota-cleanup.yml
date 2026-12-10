@@ -1,0 +1,39 @@
+name: Arena quota cleanup isolated rehearsal
+on:
+  pull_request:
+    paths:
+      - 'supabase/candidates/arena_quota_cleanup_review_only.sql'
+      - 'supabase/tests/arena_quota_cleanup_isolated.sql'
+      - '.github/workflows/arena-quota-cleanup.yml'
+permissions:
+  contents: read
+jobs:
+  disposable-fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: disposable-fixture-only
+          POSTGRES_DB: hoopcheck_arena_quota_cleanup_test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres -d hoopcheck_arena_quota_cleanup_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Rehearse bounded expired quota maintenance
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
+          PGUSER: postgres
+          PGPASSWORD: disposable-fixture-only
+          PGDATABASE: hoopcheck_arena_quota_cleanup_test
+        run: psql -X -v ON_ERROR_STOP=1 -f supabase/tests/arena_quota_cleanup_isolated.sql
