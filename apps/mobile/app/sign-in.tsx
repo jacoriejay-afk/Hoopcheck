@@ -85,7 +85,7 @@ export default function SignInScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <LinearGradient colors={["#061225", "#162B47", "#301A2A"]} start={{ x:0, y:0 }}
+      <LinearGradient colors={[theme.background, theme.elevatedSurface, theme.accentSurface]} start={{ x:0, y:0 }}
         end={{ x:1, y:1 }} style={StyleSheet.absoluteFill}/>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <ScrollView keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled"
@@ -95,27 +95,27 @@ export default function SignInScreen() {
             <Text style={styles.brandTagline}>YOUR COURT. YOUR CREDENTIALS.</Text>
           </Animated.View>
           <Animated.View style={[styles.container, formMotion]}>
-            <LinearGradient colors={["rgba(43,65,96,.86)", "rgba(17,29,48,.97)"]}
+            <LinearGradient colors={[theme.elevatedSurface, theme.background]}
               start={{x:0,y:0}} end={{x:1,y:1}}
-              style={[StyleSheet.absoluteFill, {borderRadius:22}]}/>
+              style={[StyleSheet.absoluteFill, {borderRadius:theme.radius.hero}]}/>
             <View style={styles.edge} pointerEvents="none"/>
             <Text accessibilityRole="header" style={styles.title}>Welcome back</Text>
             <Text style={styles.subtitle}>Sign in to your HoopCheck account.</Text>
             <Text style={styles.label}>Email</Text>
             <View style={styles.field}>
-              <Ionicons name="mail-outline" size={20} color="#FFAE80"/>
+              <Ionicons name="mail-outline" size={20} color={theme.accentSoft}/>
               <Input autoCapitalize="none" autoComplete="email" keyboardType="email-address"
                 value={email} onChangeText={setEmail} placeholder="you@example.com"
-                placeholderTextColor="#9DACBF" style={styles.input} accessibilityLabel="Email"/>
+                placeholderTextColor={theme.muted} style={styles.input} accessibilityLabel="Email"/>
             </View>
             <View style={styles.passwordHeader}>
               <Text style={styles.label}>Password</Text>
               <Link href="/forgot-password" style={styles.link}>Forgot password?</Link>
             </View>
             <View style={styles.field}>
-              <Ionicons name="lock-closed-outline" size={20} color="#FFAE80"/>
+              <Ionicons name="lock-closed-outline" size={20} color={theme.accentSoft}/>
               <Input value={password} onChangeText={setPassword}
-                placeholder="Your password" placeholderTextColor="#9DACBF"
+                placeholder="Your password" placeholderTextColor={theme.muted}
                 secureTextEntry={!showPassword} autoComplete="password"
                 style={styles.input} accessibilityLabel="Password"/>
               <Pressable accessibilityRole="button"
@@ -123,7 +123,7 @@ export default function SignInScreen() {
                 onPress={() => setShowPassword(v => !v)}
                 style={styles.eye}>
                 <Ionicons name={showPassword ? "eye-off-outline" : "eye-outline"}
-                  size={21} color="#D0DEEE"/>
+                  size={21} color={theme.foreground}/>
               </Pressable>
             </View>
             <Button onPress={signIn} disabled={busy} style={({pressed}) => [
@@ -135,7 +135,7 @@ export default function SignInScreen() {
               <Text style={styles.dividerText}>OR</Text><View style={styles.line}/></View>
             <Button secondary accessibilityLabel="Continue with Google"
               onPress={signInWithGoogle} disabled={busy} style={styles.googleButton}>
-              <Ionicons name="logo-google" size={18} color="#FFFFFF"/>
+              <Ionicons name="logo-google" size={18} color={theme.foreground}/>
               <Text style={styles.googleText}>Continue with Google</Text>
             </Button>
             <AppleSignIn disabled={busy} onBusyChange={updateBusy} />
@@ -151,35 +151,35 @@ export default function SignInScreen() {
   );
 }
 
-const createStyles = (_theme: EntryTheme) => StyleSheet.create({
-  safeArea: { flex:1, backgroundColor:"#071426" }, flex:{flex:1},
+const createStyles = (theme: EntryTheme) => StyleSheet.create({
+  safeArea: { flex:1, backgroundColor:theme.background }, flex:{flex:1},
   scroll: { flexGrow:1, justifyContent:"center", paddingHorizontal:18, paddingTop:25, paddingBottom:26 },
   brand: { alignItems:"center", marginTop:12, marginBottom:18, gap:10 },
-  brandTagline: { fontSize:10, letterSpacing:1.6, color:"#E3EDF9", fontWeight:"700", textAlign:"center" },
-  container: { borderRadius:22, borderWidth:1, borderColor:"rgba(132,176,239,.48)",
+  brandTagline: { fontSize:10, letterSpacing:1.6, color:theme.foreground, fontWeight:"700", textAlign:"center" },
+  container: { borderRadius:theme.radius.hero, borderWidth:1, borderColor:theme.border,
     paddingHorizontal:17, paddingVertical:20, overflow:"hidden" },
-  edge: { position:"absolute",left:19,right:19,top:0,height:3,borderRadius:4,backgroundColor:"#FF762D" },
-  title: { color:"#FFFFFF", fontSize:26, lineHeight:32, fontWeight:"700", fontFamily:Platform.select({ios:"AvenirNext-DemiBold",android:"sans-serif-medium",default:"Arial"}) },
-  subtitle: { color:"#BFD1E6", fontSize:13, lineHeight:19, marginTop:3, marginBottom:10 },
-  label: { color:"#EFF4FC", fontSize:13, fontWeight:"700", marginBottom:7, marginTop:13 },
-  field: { minHeight:50, borderWidth:1, borderColor:"rgba(157,189,229,.36)",
-    borderRadius:14, backgroundColor:"rgba(9,19,36,.72)", paddingLeft:13, paddingRight:4,
+  edge: { position:"absolute",left:19,right:19,top:0,height:3,borderRadius:4,backgroundColor:theme.accent },
+  title: { color:theme.foreground, fontSize:26, lineHeight:32, fontWeight:"700", fontFamily:theme.type.display.fontFamily },
+  subtitle: { color:theme.muted, fontSize:13, lineHeight:19, marginTop:3, marginBottom:10 },
+  label: { color:theme.foreground, fontSize:13, fontWeight:"700", marginBottom:7, marginTop:13 },
+  field: { minHeight:50, borderWidth:1, borderColor:theme.border,
+    borderRadius:14, backgroundColor:theme.input, paddingLeft:13, paddingRight:4,
     flexDirection:"row", alignItems:"center", gap:8 },
   input: { flex:1, minWidth:0, borderWidth:0, minHeight:48, paddingHorizontal:0,
-    backgroundColor:"transparent", color:"#FFFFFF", fontSize:15 },
+    backgroundColor:"transparent", color:theme.foreground, fontSize:15 },
   passwordHeader: { flexDirection:"row", alignItems:"center", justifyContent:"space-between" },
   eye: { width:44, height:48, justifyContent:"center", alignItems:"center" },
-  link: { color:"#FFAB78", fontWeight:"700", fontSize:12 },
-  button: { minHeight:52, borderRadius:14, backgroundColor:"#FF6A25",
-    borderColor:"#FF8B41", alignItems:"center",justifyContent:"center", marginTop:22 },
+  link: { color:theme.accentText, fontWeight:"700", fontSize:12 },
+  button: { minHeight:52, borderRadius:14, backgroundColor:theme.button,
+    borderColor:theme.accent, alignItems:"center",justifyContent:"center", marginTop:22 },
   buttonDim:{opacity:.7},
-  buttonText:{color:"#FFFFFF",fontSize:16,fontWeight:"800"},
+  buttonText:{color:theme.onButton,fontSize:16,fontWeight:"800"},
   dividerRow:{ flexDirection:"row",alignItems:"center",gap:12,marginTop:18,marginBottom:6 },
-  line:{ flex:1,height:1,backgroundColor:"rgba(215,227,248,.2)" },
-  dividerText:{color:"#9DACBF",fontSize:11,fontWeight:"700",letterSpacing:1.2},
-  googleButton:{minHeight:52,marginTop:6,borderRadius:14,backgroundColor:"rgba(255,255,255,.075)",
-    borderColor:"rgba(178,201,239,.4)",flexDirection:"row",gap:11},
-  googleText:{color:"#FFFFFF",fontWeight:"700",fontSize:14},
-  signupPrompt:{color:"#C0D0E4",textAlign:"center",marginTop:20,fontSize:13},
-  backLink:{color:"#C5D8ED",textAlign:"center",fontWeight:"700",fontSize:12,marginTop:19},
+  line:{ flex:1,height:1,backgroundColor:theme.border },
+  dividerText:{color:theme.muted,fontSize:11,fontWeight:"700",letterSpacing:1.2},
+  googleButton:{minHeight:52,marginTop:6,borderRadius:14,backgroundColor:theme.surface,
+    borderColor:theme.border,flexDirection:"row",gap:11},
+  googleText:{color:theme.foreground,fontWeight:"700",fontSize:14},
+  signupPrompt:{color:theme.muted,textAlign:"center",marginTop:20,fontSize:13},
+  backLink:{color:theme.muted,textAlign:"center",fontWeight:"700",fontSize:12,marginTop:19},
 });
