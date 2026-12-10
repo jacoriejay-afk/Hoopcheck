@@ -2,7 +2,7 @@
 // account-deletion effect boundary; never register a live worker here.
 import type {SupabaseClient} from "@supabase/supabase-js";
 import type {DeletionEffects,DeletionLease} from "./account-deletion-orchestrator";
-import {eraseApprovedVenueAttendance} from "./account-deletion-arena";
+import {eraseApprovedVenueAttendance} from "./account-deletion-arena.ts";
 const enabled=()=>process.env.ACCOUNT_DELETION_WORKER_ENABLED==="true"&&process.env.ACCOUNT_DELETION_ARENA_ERASURE_ENABLED==="true"&&process.env.ACCOUNT_DELETION_ARENA_VENUE_ERASURE_ENABLED==="true";
 const step="remove_or_anonymize_user_data" as const;
 const verifyStep="verify_erasure" as const;
