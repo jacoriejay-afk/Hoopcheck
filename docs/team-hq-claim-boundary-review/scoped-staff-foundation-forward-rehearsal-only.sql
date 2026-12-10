@@ -441,7 +441,9 @@ REVOKE ALL ON FUNCTION public.team_hq_moderate_group_post(uuid,uuid,text),privat
 -- for FanFeed authorization. Same rules as the rest of this candidate:
 -- internal functions only, every application grant revoked, rehearsal-only.
 ALTER TABLE private.team_hq_scoped_roster_openings ADD COLUMN expires_at timestamptz;
-ALTER TABLE private.team_hq_scoped_roster_openings ADD CONSTRAINT team_hq_scoped_roster_expiry_check CHECK(expires_at IS NULL OR expires_at>created_at);
+-- No created_at ordering constraint on expires_at: an expiry in the past is
+-- meaningful (the opening is simply no longer publicly listed), and the
+-- public read path filters on expires_at>now().
 CREATE INDEX team_hq_scoped_roster_public_idx ON private.team_hq_scoped_roster_openings(claim_id,expires_at) WHERE status='open';
 
 CREATE FUNCTION private.team_hq_scoped_roster_set_expiry(p_directory text,p_club uuid,p_opening uuid,p_expires_at timestamptz) RETURNS jsonb
