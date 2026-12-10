@@ -303,6 +303,17 @@ BEGIN
  INSERT INTO public.user_blocks(blocker_id,blocked_id) VALUES(fan,co);
  BEGIN PERFORM private.fan_group_scoped_publish_text('women',club,g,child); RAISE EXCEPTION 'Blocked new parent published'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  DELETE FROM public.user_blocks WHERE blocker_id=fan AND blocked_id=co;
+ -- The earlier publication scenario left the parent author outside this
+ -- group. Prove that publication while the recipient is absent emits no
+ -- alert, then roll back just that attempt and test current membership.
+ BEGIN
+  PERFORM private.fan_group_scoped_publish_text('women',club,g,child);
+  IF EXISTS(SELECT FROM private.fan_group_scoped_reply_intents WHERE submission_id=child) THEN RAISE EXCEPTION 'Former member received reply intent'; END IF;
+  RAISE EXCEPTION USING ERRCODE='P0002',MESSAGE='Restore absent recipient publication fixture';
+ EXCEPTION WHEN SQLSTATE 'P0002' THEN NULL; END;
+ PERFORM set_config('fixture.actor',fan::text,true);
+ PERFORM private.fan_group_scoped_membership('women',club,'join');
+ PERFORM set_config('fixture.actor',owner_id::text,true);
  PERFORM private.fan_group_scoped_publish_text('women',club,g,child);
  IF (SELECT count(*) FROM private.fan_group_scoped_reply_intents WHERE submission_id=child AND group_id=g AND recipient_id=fan)<>1 THEN RAISE EXCEPTION 'Exact reply recipient intent missing'; END IF;
  PERFORM private.fan_group_scoped_publish_text('women',club,g,child);
