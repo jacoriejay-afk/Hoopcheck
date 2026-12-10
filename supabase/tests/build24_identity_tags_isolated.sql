@@ -89,6 +89,12 @@ DO $archive$ BEGIN
  IF EXISTS(SELECT 1 FROM public.hoopfeed_tag_list_candidate('00000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000010')) THEN RAISE EXCEPTION 'Archived post returned'; END IF;
 END $archive$;
 RESET ROLE;
+DELETE FROM public.feed_post_archives;
+SET ROLE service_role;
+DO $accepted$ BEGIN
+ IF public.hoopfeed_tag_decide_candidate('00000000-0000-0000-0000-000000000010','00000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000002','photo',2,'accept') IS DISTINCT FROM 'accepted' THEN RAISE EXCEPTION 'Pre-edit photo consent failed'; END IF;
+END $accepted$;
+RESET ROLE;
 -- Exercise ordinary feed updates without granting access to the tag table.
 GRANT SELECT,UPDATE ON public.feed_posts TO authenticated;
 SET ROLE authenticated;
