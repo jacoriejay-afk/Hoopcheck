@@ -40,4 +40,4 @@ jobs:
         working-directory: apps/mobile
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-        run: npx -y eas-cli@latest update --channel production --platform ios --message "Account verification fix (a69df3e9). Rollback group: 668380c5-1014-496e-859e-03891ccb9a8a"
+        run: npx -y eas-cli@latest update --channel production --platform ios --message "Account verification fix (a69df3e9). rollback group 668380c5-1014-496e-859e-03891ccb9a8a"
