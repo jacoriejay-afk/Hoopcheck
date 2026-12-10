@@ -65,13 +65,24 @@ function MembershipContent() {
     return () => { data.subscription.unsubscribe(); invalidate(); };
   }, [invalidate]);
   useEffect(() => {
-    void loadSubscription();
     if (searchParams.get("canceled") === "true") setMessage("Checkout was canceled. No subscription was confirmed.");
-    if (searchParams.get("success") !== "true") return;
+    if (searchParams.get("success") !== "true") { void loadSubscription(); return; }
     setMessage("Checkout completed. Confirming membership with the billing provider…");
-    let attempts = 0;
-    const timer = setInterval(() => { void loadSubscription(); if (++attempts >= 6) { clearInterval(timer); setMessage("Refresh to check your verified membership. Checkout completion alone does not confirm access."); } }, 2000);
-    return () => clearInterval(timer);
+    // Do not invalidate an in-flight verification every two seconds. Allow
+    // each bounded read to settle before scheduling the next provider check.
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const poll = async (attempt: number) => {
+      await loadSubscription();
+      if (stopped) return;
+      if (attempt >= 6) {
+        setMessage("Refresh to check your verified membership. Checkout completion alone does not confirm access.");
+        return;
+      }
+      timer = setTimeout(() => { void poll(attempt + 1); }, 2000);
+    };
+    void poll(1);
+    return () => { stopped = true; clearTimeout(timer); };
   }, [loadSubscription, searchParams, authRevision]);
   async function billingAction(action: string, path: string, body?: Record<string, unknown>) {
     if (acting.current || loading || !userId) return;
