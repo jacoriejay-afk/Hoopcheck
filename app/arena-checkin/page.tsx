@@ -178,6 +178,7 @@ function PrivatePage() {
   return (
     <main>
       <h1>Arena Check-in</h1>
+      {process.env.NEXT_PUBLIC_HOOPCHECK_ARENA_PERSONAL_CHECKIN_ENABLED==="true"&&signedIn&&<a className="btn" href="/arena-personal">Personal Check-in — unlisted games</a>}
       <p>Record your game attendance. Verified attendance requires a confirmed venue and authorized review. This page sends no location.</p>
       {!signedIn && <p>Sign in to check in at an arena.</p>}
       {signedIn && (
