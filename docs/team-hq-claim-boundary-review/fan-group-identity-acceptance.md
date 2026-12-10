@@ -116,3 +116,7 @@ Caption and attachment reservation share a database transaction. A prior text re
 ## Scoped photo upload route candidate
 
 The separately disabled server route authenticates the bearer, bounds multipart bytes, checks file signature and submits an atomic caption/photo reservation. A caller-bound proof is rechecked before each trusted worker operation; exact scope, immutable digest and one-shot state prevent replay writes. The server adapter moderates bytes and verifies storage readback. The receipt is staged, not published. No grants, bucket creation, actual provider operation, device UI or publication activation. The route requires both release flags plus independently accepted database and provider permissions.
+
+## Scoped post pinning (review-only)
+
+Current exact owners and platform admins can pin one visible post per independent group, replace it or unpin its target. A separate member-only projection preserves chronological history. Typed foreign keys, blocking and deletion checks, removal-trigger cleanup, stale-unpin protection and revoked RPC grants are rehearsed. No legacy writes, automatic pin migration, client controls or activation. Real-schema, concurrency and device acceptance remain held.

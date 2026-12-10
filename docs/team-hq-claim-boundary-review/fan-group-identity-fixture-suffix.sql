@@ -610,6 +610,51 @@ BEGIN
 END $atomic_photo$;
 ROLLBACK TO SAVEPOINT atomic_photo_fixture;
 RELEASE SAVEPOINT atomic_photo_fixture;
+SAVEPOINT pin_fixture;
+DO $pin$
+DECLARE club uuid:='99999999-9999-4999-8999-999999999999'; fan uuid:='44444444-4444-4444-8444-444444444444'; co uuid:='55555555-5555-4555-8555-555555555555'; owner_id uuid:='22222222-2222-4222-8222-222222222222'; other_owner uuid:='11111111-1111-4111-8111-111111111111'; legacy uuid:='10000000-0000-4000-8000-000000000003'; g uuid; fresh uuid; report uuid; ts timestamptz; before_page jsonb;
+BEGIN
+ SELECT id INTO STRICT g FROM private.fan_group_scoped_identity WHERE women_team_id=club;
+ SELECT id INTO STRICT fresh FROM private.fan_group_scoped_submissions WHERE group_id=g AND body='Fixture post';
+ PERFORM set_config('fixture.session','yes',true);
+ PERFORM set_config('fixture.mfa','yes',true);
+ PERFORM set_config('fixture.unblocked','yes',true);
+ PERFORM set_config('fixture.actor',fan::text,true);
+ PERFORM private.fan_group_scoped_membership('women',club,'join');
+ BEGIN PERFORM public.fan_group_scoped_set_pin('women',club,g,fresh,'pin'); RAISE EXCEPTION 'Fan pinned'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.actor',other_owner::text,true);
+ BEGIN PERFORM public.fan_group_scoped_set_pin('women',club,g,fresh,'pin'); RAISE EXCEPTION 'Foreign owner pinned'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.actor',co::text,true);
+ before_page:=public.fan_group_scoped_history_posts('women',club,g,20);
+ report:=(public.fan_group_scoped_report_post('women',club,g,fresh,'spam')->>'reportId')::uuid;
+ PERFORM set_config('fixture.actor',owner_id::text,true);
+ PERFORM public.fan_group_scoped_set_pin('women',club,g,legacy,'pin');
+ SELECT pinned_at INTO STRICT ts FROM private.fan_group_scoped_pins WHERE group_id=g;
+ PERFORM public.fan_group_scoped_set_pin('women',club,g,legacy,'pin');
+ IF (SELECT pinned_at FROM private.fan_group_scoped_pins WHERE group_id=g) IS DISTINCT FROM ts THEN RAISE EXCEPTION 'Pin retry changed timestamp'; END IF;
+ PERFORM public.fan_group_scoped_set_pin('women',club,g,fresh,'pin');
+ PERFORM public.fan_group_scoped_set_pin('women',club,g,legacy,'unpin');
+ IF NOT EXISTS(SELECT FROM private.fan_group_scoped_pins WHERE group_id=g AND target_id=fresh) THEN RAISE EXCEPTION 'Stale unpin cleared new pin'; END IF;
+ PERFORM set_config('fixture.actor',co::text,true);
+ IF (public.fan_group_scoped_get_pin('women',club,g)->'post'->>'id')::uuid IS DISTINCT FROM fresh OR public.fan_group_scoped_history_posts('women',club,g,20) IS DISTINCT FROM before_page THEN RAISE EXCEPTION 'Pin visibility or chronology mismatch'; END IF;
+ PERFORM set_config('fixture.unblocked','no',true);
+ IF public.fan_group_scoped_get_pin('women',club,g)->'post' IS DISTINCT FROM 'null'::jsonb THEN RAISE EXCEPTION 'Blocked pin visible'; END IF;
+ PERFORM set_config('fixture.unblocked','yes',true);
+ PERFORM set_config('fixture.actor',owner_id::text,true);
+ PERFORM public.fan_group_scoped_set_pin('women',club,g,fresh,'unpin');
+ IF EXISTS(SELECT FROM private.fan_group_scoped_pins WHERE group_id=g) THEN RAISE EXCEPTION 'Unpin failed'; END IF;
+ PERFORM public.fan_group_scoped_set_pin('women',club,g,fresh,'pin');
+ PERFORM public.fan_group_scoped_report_decide('women',club,g,'post',report,'escalated_for_removal');
+ PERFORM private.fan_group_scoped_remove_reported('women',club,g,'post',report);
+ IF EXISTS(SELECT FROM private.fan_group_scoped_pins WHERE group_id=g) THEN RAISE EXCEPTION 'Removal failed to clear pin'; END IF;
+ BEGIN PERFORM public.fan_group_scoped_set_pin('women',club,g,fresh,'pin'); RAISE EXCEPTION 'Removed post pinned'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.actor',co::text,true);
+ IF public.fan_group_scoped_get_pin('women',club,g)->'post' IS DISTINCT FROM 'null'::jsonb THEN RAISE EXCEPTION 'Removed pin readable'; END IF;
+ IF EXISTS(SELECT FROM (VALUES('anon'),('authenticated'),('service_role')) x(name) WHERE has_table_privilege(x.name,'private.fan_group_scoped_pins','SELECT,INSERT,UPDATE,DELETE') OR has_function_privilege(x.name,'private.fan_group_scoped_clear_removed_pin()','EXECUTE') OR has_function_privilege(x.name,'public.fan_group_scoped_set_pin(text,uuid,uuid,uuid,text)','EXECUTE') OR has_function_privilege(x.name,'public.fan_group_scoped_get_pin(text,uuid,uuid)','EXECUTE') OR has_function_privilege(x.name,'private.fan_group_scoped_set_pin(text,uuid,uuid,uuid,text)','EXECUTE') OR has_function_privilege(x.name,'private.fan_group_scoped_get_pin(text,uuid,uuid)','EXECUTE')) THEN RAISE EXCEPTION 'Pin ACL leak'; END IF;
+ RAISE NOTICE 'Scoped pin replacement, retry, stale unpin, chronological history, block, removal and ACL checks passed';
+END $pin$;
+ROLLBACK TO SAVEPOINT pin_fixture;
+RELEASE SAVEPOINT pin_fixture;
 DO $media$ DECLARE g uuid; rel text; BEGIN
  SELECT id INTO STRICT g FROM private.fan_group_scoped_identity WHERE women_team_id='99999999-9999-4999-8999-999999999999';
  IF NOT EXISTS(SELECT FROM private.fan_group_scoped_media_plan WHERE group_id=g AND disposition='verify_object' AND proposed_path='women/'||g||'/55555555-5555-4555-8555-555555555555/10000000-0000-4000-8000-000000000003.png')
@@ -765,3 +810,4 @@ DO $$ BEGIN IF to_regclass('private.fan_group_scoped_media_reservations') IS NOT
 DO $$ BEGIN IF to_regclass('private.fan_group_scoped_inbox_reads') IS NOT NULL OR to_regclass('private.fan_group_scoped_inbox_events') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_inbox(text,uuid,uuid,integer)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_mark_inbox_read(text,uuid,uuid,uuid,text)') IS NOT NULL THEN RAISE EXCEPTION 'Inbox rollback leaked'; END IF; END $$;
 
 DO $$ BEGIN IF to_regclass('private.fan_group_scoped_photo_attempts') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_photo_worker(uuid,uuid,uuid,uuid,text,text)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_submit_photo(text,uuid,uuid,uuid,text,text,bigint,text)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_assert_photo_upload(text,uuid,uuid,uuid,uuid,text,text)') IS NOT NULL THEN RAISE EXCEPTION 'Photo attempt rollback leaked'; END IF; END $$;
+DO $$ BEGIN IF to_regclass('private.fan_group_scoped_pins') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_clear_removed_pin()') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_set_pin(text,uuid,uuid,uuid,text)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_get_pin(text,uuid,uuid)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_set_pin(text,uuid,uuid,uuid,text)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_get_pin(text,uuid,uuid)') IS NOT NULL THEN RAISE EXCEPTION 'Pin rollback leaked'; END IF; END $$;
