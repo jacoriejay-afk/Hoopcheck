@@ -19,6 +19,8 @@ import HoopFeedPhotoStories from "../../components/HoopFeedPhotoStories";
 import { compareFeedPosts, entityHref, loadFeedWorld, SEGMENTS, type EntityTag, type FeedSort, type FeedWorld, type Segment, type TaggedPost } from "../../lib/hoopfeed-organization";
 import { publicationStorageKey,resolvePublication,requirePublicationAck,recoveryMessage } from "../../apps/mobile/src/native/publicationReceiptCore";
 import { classifyFeedPublication } from "../../apps/mobile/src/native/publicationResult";
+import {ARENA_SHARE_KEY,readArenaShareHandoff} from "../../apps/mobile/src/native/arenaShareDraft";
+import {verified,assertCurrentScope} from "../../lib/verified-scope";
 import "./feed-organization.css";
 import "../hoopfeed-shared.css";
 import "./feed-camera-picker.css";
@@ -99,6 +101,21 @@ export default function Feed(){
   const [msg,setMsg]=useState(""); const [refreshing,setRefreshing]=useState(false); const [mediaPickerOpen,setMediaPickerOpen]=useState(false); const [loading,setLoading]=useState(true); const [posting,setPosting]=useState(false); const [now,setNow]=useState(0); const pendingChecksRef = useRef<Set<string>>(new Set()); const textareaRef = useRef<HTMLTextAreaElement|null>(null); const touchStartY = useRef<number|null>(null);
   const publication = useRef<"idle" | "sending" | "unconfirmed">("idle");
   const [publicationUnconfirmed, setPublicationUnconfirmed] = useState(false);
+  const [attendanceHandoff,setAttendanceHandoff]=useState(false);
+  const attendanceImportOwner=useRef<string|null>(null);
+  useEffect(()=>{
+    if(process.env.NEXT_PUBLIC_HOOPCHECK_ARENA_SELF_CHECKIN_ENABLED!=="true")return;
+    setAttendanceHandoff(window.location.hash==="#arena-share");
+    const {data}=supabase.auth.onAuthStateChange((event,session)=>{
+      if(attendanceImportOwner.current&&session?.user.id!==attendanceImportOwner.current){
+        attendanceImportOwner.current=null;setBody("");setComposerExpanded(false);
+        try{sessionStorage.removeItem(ARENA_SHARE_KEY);}catch{}
+      }
+      if(event==="SIGNED_OUT"){setAttendanceHandoff(false);try{sessionStorage.removeItem(ARENA_SHARE_KEY);}catch{}}
+    });
+    return()=>data.subscription.unsubscribe();
+  },[]);
+
   const following = new Set(followingIds);
   const segmentPosts = {
     All: posts,
@@ -124,6 +141,35 @@ export default function Feed(){
   });
 
   const access=getHoopCheckEntitlements({accountType:profile?.account_type,subscription,isAdmin:adminRole==="admin"}).canReadHoopFeed;
+  const attendanceCanWrite=getHoopCheckEntitlements({accountType:profile?.account_type,subscription,isAdmin:adminRole==="admin"}).canWriteHoopFeed;
+  const attendanceDraftLatest=useRef({owner:"",blocked:true});
+  useEffect(()=>{
+    attendanceDraftLatest.current={owner:user?.id??"",blocked:!attendanceHandoff||!attendanceCanWrite||posting||Boolean(body.trim()||photos.length||video||tag||location.trim()||composerMode!=="post")};
+  },[user?.id,attendanceHandoff,attendanceCanWrite,posting,body,photos.length,video,tag,location,composerMode]);
+  const attendanceImportPending=useRef(false);
+
+  async function importAttendanceDraft(){
+    if(attendanceImportPending.current)return;
+    if(!user?.id||attendanceDraftLatest.current.blocked||publication.current!=="idle"){
+      setMsg("Finish or clear the existing draft before importing your attendance post.");return;
+    }
+    attendanceImportPending.current=true;
+    try{
+      const scope=await verified();
+      if(!scope||scope.owner!==user.id)throw Error("Session changed");
+      await assertCurrentScope(scope);
+      if(attendanceDraftLatest.current.owner!==scope.owner||attendanceDraftLatest.current.blocked||publication.current!=="idle"){setMsg("Finish or clear your existing draft first.");return;}
+      const raw=sessionStorage.getItem(ARENA_SHARE_KEY);
+      const draft=readArenaShareHandoff(raw,scope.owner,Date.now());
+      sessionStorage.removeItem(ARENA_SHARE_KEY);setAttendanceHandoff(false);
+      if(!draft)throw Error("Draft expired");
+      attendanceImportOwner.current=scope.owner;
+      setBody(draft);setComposerExpanded(true);setMsg("Attendance draft loaded. Review and publish it as an unverified, self-reported post.");
+      if(window.location.hash==="#arena-share")window.history.replaceState(null,"",window.location.pathname+window.location.search);
+    }catch{setMsg("Attendance draft unavailable or expired. Return to your private attendance history.");}
+    finally{attendanceImportPending.current=false;}
+  }
+
   const isAdmin=adminRole==="admin";
 
   async function load(currentUser:any){
@@ -590,6 +636,8 @@ export default function Feed(){
 
     </div>
     <HoopFeedPhotoStories key={user.id} uid={user.id}/>
+    {attendanceHandoff&&attendanceCanWrite&&<div className="card"><p>Prepare your self-reported attendance as a normal HoopFeed post. Nothing is published automatically.</p><button type="button" className="btn" disabled={posting} onClick={()=>void importAttendanceDraft()}>Load attendance draft</button></div>}
+
     {!composerExpanded && <button type="button" className="hc-feed-slim-composer" onClick={() => setComposerExpanded(true)} aria-controls="hc-feed-composer-fields">
       <span className="hc-feed-composer__avatar" aria-hidden="true">{profile?.avatar_url ? <img src={profile.avatar_url} alt="" /> : "HC"}</span>
       <span>Share something…<small>Post an update, photo or poll</small></span><span className="hc-remodel-compose-icon" aria-hidden="true"><HoopIcon name="edit" size={22}/></span>

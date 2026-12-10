@@ -9,6 +9,8 @@ import { Button } from "../src/primitives";
 import { GameChat } from "../components/GameChat";
 import { GamePrediction } from "../components/GamePrediction";
 import { ArenaAttendance } from "../components/ArenaAttendance";
+import { ArenaSelfAttendance } from "../components/ArenaSelfAttendance";
+import { nativeArenaSelfEnabled } from "../src/native/arenaSelfCheckIn";
 import { NATIVE2_ENABLED } from "../src/lib/native2/contracts";
 import { useNativeAccount } from "../src/native/useNativeAccount";
 import { useActiveScreen } from "../src/native/useActiveScreen";
@@ -198,6 +200,7 @@ export default function LiveGames() {
     {game ? <View style={{ flex: 1, paddingHorizontal: 12, paddingBottom: 12, gap: 8 }}>
       <GlassSurface solid style={{ padding: 0, borderRadius: theme.radius.hero, borderWidth: 0 }}><Scoreboard game={game} teams={data?.teams || {}} checkedAtMs={checkedAtMs ?? undefined} nowMs={clockMs} featured active={active} /></GlassSurface>
       <View accessibilityRole="tablist" style={{ flexDirection: "row", gap: 20 }}>{(["chat", "predictions"] as const).map(value => <Pressable key={value} accessibilityRole="tab" aria-selected={panel === value} accessibilityState={{ selected: panel === value }} onPress={() => setPanel(value)} style={{ flex:1,minHeight: 44, justifyContent: "center",borderBottomWidth:panel===value?3:1,borderColor:panel===value?theme.accent:theme.border }}><Text style={{ color: panel === value ? theme.accent : theme.foreground, fontWeight: "800" }}>{value === "chat" ? "Chat" : "Predictions"}</Text></Pressable>)}</View>
+      {nativeArenaSelfEnabled && active && uid && account.features.canUseLiveGameHub ? <ArenaSelfAttendance key={"self:"+uid+":"+game.id} owner={uid} gameId={game.id}/> : null}
       {NATIVE2_ENABLED.arenaCheckIn && active && uid && account.features.canUseLiveGameHub ? <ArenaAttendance key={uid+":"+game.id} owner={uid} gameId={game.id}/> : null}
       {panel === "chat" ? <GameChat key={`${uid}:${game.id}`} gameId={game.id} userId={uid!} enabled={chatEnabled} /> : <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 24 }}><GamePrediction key={`${uid}:${game.id}`} game={game} userId={uid!} homeName={data?.teams[game.team_id]?.name || "Home team"} awayName={data?.teams[game.opponent_team_id || ""]?.name || game.opponent_name} active={active} /></ScrollView>}
     </View> : <SectionList sections={sections} stickySectionHeadersEnabled={false} renderSectionHeader={({ section }) => <Text accessibilityRole="header" style={{ fontFamily:"HoopCheckDisplay",fontSize:21,lineHeight:27,color:theme.foreground,paddingVertical:theme.spacing.md,borderTopWidth:1,borderColor:theme.border }}>{section.title} · {section.chatting} chatting</Text>}
