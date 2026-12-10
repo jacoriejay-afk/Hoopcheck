@@ -148,3 +148,5 @@ A separate group-scoped Mux adapter uses distinct media IDs and release flags. T
 ## Private video source authorization
 
 Default-off authenticated endpoint binds a source upload token to the exact immutable digest reservation and a separate durable one-shot issuance fence. Requires a private MP4-only size-limited bucket. No provider URL is accepted from the caller. Ticket issuance is not transfer, inspection, moderation or publication. No live storage or grants; source download integration, composer, provider reconciliation after token expiry, physical cleanup and acceptance remain held.
+
+The dedicated source-processing entry point checks issued-ticket readiness before and after a bounded private source download, verifies exact SHA-256 and size, then invokes the existing one-shot inspected Mux worker. No scheduled worker, live bucket, provider calls or acceptance is implied.

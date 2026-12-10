@@ -693,6 +693,7 @@ BEGIN
  BEGIN PERFORM public.fan_group_scoped_video_source_ticket(m,g,co,q,h,'begin'); RAISE EXCEPTION 'Fan source worker invocation'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  PERFORM set_config('fixture.role','service_role',true);
  IF public.fan_group_scoped_video_source_ticket(m,g,co,q,h,'issued') IS NOT FALSE OR public.fan_group_scoped_video_source_ticket(m,g,co,q,h,'begin') IS NOT TRUE OR public.fan_group_scoped_video_source_ticket(m,g,co,q,h,'begin') IS NOT FALSE OR public.fan_group_scoped_video_source_ticket(m,g,co,q,h,'issued') IS NOT TRUE OR public.fan_group_scoped_video_source_ticket(m,g,co,q,h,'issued') IS NOT FALSE THEN RAISE EXCEPTION 'Source ticket fence failed'; END IF;
+ IF public.fan_group_scoped_video_source_ready(m) IS NOT TRUE THEN RAISE EXCEPTION 'Source readiness missing'; END IF;
  PERFORM set_config('fixture.role','authenticated',true);
  IF public.fan_group_scoped_video_source_proof('women',club,g,q,m,h,'issued') IS NOT TRUE OR public.fan_group_scoped_video_source_proof('women',club,g,q,m,repeat('b',64),'issued') IS NOT FALSE THEN RAISE EXCEPTION 'Source proof binding failed'; END IF;
  IF EXISTS(SELECT FROM (VALUES('anon'),('authenticated'),('service_role')) x(name) WHERE has_function_privilege(x.name,'public.fan_group_scoped_video_source_proof(text,uuid,uuid,uuid,uuid,text,text)','EXECUTE') OR has_function_privilege(x.name,'public.fan_group_scoped_video_source_ticket(uuid,uuid,uuid,uuid,text,text)','EXECUTE')) THEN RAISE EXCEPTION 'Video source ACL leak'; END IF;
@@ -876,3 +877,5 @@ DO $$ BEGIN IF to_regclass('private.fan_group_scoped_video_attempts') IS NOT NUL
 DO $$ BEGIN IF to_regprocedure('public.fan_group_scoped_video_work(uuid)') IS NOT NULL THEN RAISE EXCEPTION 'Video worker lease rollback leaked'; END IF; END $$;
 
 DO $$ BEGIN IF to_regprocedure('public.fan_group_scoped_video_source_proof(text,uuid,uuid,uuid,uuid,text,text)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_video_source_ticket(uuid,uuid,uuid,uuid,text,text)') IS NOT NULL THEN RAISE EXCEPTION 'Video source ticket rollback leaked'; END IF; END $$;
+
+DO $$ BEGIN IF to_regprocedure('public.fan_group_scoped_video_source_ready(uuid)') IS NOT NULL THEN RAISE EXCEPTION 'Source readiness rollback leaked'; END IF; END $$;

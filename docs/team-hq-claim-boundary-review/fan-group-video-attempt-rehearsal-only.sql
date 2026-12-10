@@ -154,3 +154,13 @@ BEGIN
  RETURN FOUND;
 END $fn$;
 REVOKE ALL ON FUNCTION public.fan_group_scoped_video_source_proof(text,uuid,uuid,uuid,uuid,text,text),public.fan_group_scoped_video_source_ticket(uuid,uuid,uuid,uuid,text,text) FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE FUNCTION public.fan_group_scoped_video_source_ready(p_media uuid)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
+DECLARE v jsonb;
+BEGIN
+ IF auth.jwt()->>'role' IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+ v:=public.fan_group_scoped_video_work(p_media);
+ RETURN v IS NOT NULL AND v->>'state'='reserved' AND EXISTS(SELECT FROM private.fan_group_scoped_video_attempts WHERE media_id=p_media AND source_ticket_state='issued' AND state='reserved');
+END $fn$;
+REVOKE ALL ON FUNCTION public.fan_group_scoped_video_source_ready(uuid) FROM PUBLIC,anon,authenticated,service_role;
