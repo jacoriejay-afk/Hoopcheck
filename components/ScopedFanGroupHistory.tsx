@@ -1,5 +1,6 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
+import ScopedFanGroupComposer from "./ScopedFanGroupComposer";
 import {supabase} from "../lib/supabase";
 import type {GroupMembership} from "../lib/team-hq/scoped-group-membership.mjs";
 import {requestScopedHistory,type GroupHistoryCursor,type GroupHistoryRow} from "../lib/team-hq/scoped-group-history.mjs";
@@ -26,6 +27,7 @@ export default function ScopedFanGroupHistory({membership}:{membership:GroupMemb
  return <section aria-label="Fan group conversation history"><h3>{postId?"Comments":"Group conversation"}</h3>
  <div className="hc-fan-group-actions"><button type="button" className="btn" disabled={busy} onClick={()=>void load(postId,null)}>{loaded?"Refresh":postId?"Load comments":"Load posts"}</button>{postId&&<button type="button" className="btn" onClick={()=>void load(undefined,null)}>Back to posts</button>}</div>
  <p role="status">{busy?"Loading…":error?"History could not be confirmed. Retry.":loaded&&rows.length===0?"No text messages on this page.":""}</p>
+ {loaded&&<ScopedFanGroupComposer key={postId??"posts"} membership={membership} postId={postId}/>}
  {rows.map(row=><article key={row.id}><p>{row.authorId===userId?"You":"Member"} · <time dateTime={row.createdAt}>{new Date(row.createdAt).toLocaleString()}</time></p><p style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{row.body}</p>{!postId&&<button type="button" className="btn" disabled={busy} onClick={()=>void load(row.id,null)}>View comments</button>}</article>)}
  {cursor&&<button type="button" className="btn" disabled={busy} onClick={()=>void load(postId,cursor)}>Next page</button>}</section>;
 }

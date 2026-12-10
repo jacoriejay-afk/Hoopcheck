@@ -36,3 +36,7 @@ Web and native membership panels mount a separately default-off read-only text p
 ## Text submission queue (review-only)
 
 Caller-bound posts and comments enter a private pending queue with idempotent request IDs, member/session/MFA checks, exact group/parent binding, actor/group locking and a provisional 12-per-hour limit. No legacy content writes, publication, notification, media or client grants. Text-only single-line submissions are the current rehearsal scope. Moderator review/publication, retention and full account-erasure integration, committed-shape migration/rollback, client UI and production schema/concurrency tests remain mandatory. The queue is not a live group system.
+
+## Text composer preview
+
+Web/native text submission requires membership, history and separate submission flags. Pending receipts are never presented as published posts. Ambiguous responses can retry the exact draft/request ID while the composer remains mounted; cross-navigation and durable retry recovery remain unaccepted. All database grants remain revoked. Moderation, publication, complete retention/erasure and actual-schema/device acceptance are still required.
