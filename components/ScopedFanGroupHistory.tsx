@@ -1,5 +1,6 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
+import ScopedFanGroupPhotoView from "./ScopedFanGroupPhotoView";
 import ScopedFanGroupComposer from "./ScopedFanGroupComposer";
 import ScopedFanGroupReport from "./ScopedFanGroupReport";
 import {supabase} from "../lib/supabase";
@@ -29,6 +30,6 @@ export default function ScopedFanGroupHistory({membership}:{membership:GroupMemb
  <div className="hc-fan-group-actions"><button type="button" className="btn" disabled={busy} onClick={()=>void load(postId,null)}>{loaded?"Refresh":postId?"Load comments":"Load posts"}</button>{postId&&<button type="button" className="btn" onClick={()=>void load(undefined,null)}>Back to posts</button>}</div>
  <p role="status">{busy?"Loading…":error?"History could not be confirmed. Retry.":loaded&&rows.length===0?"No text messages on this page.":""}</p>
  {loaded&&<ScopedFanGroupComposer key={postId??"posts"} membership={membership} postId={postId}/>}
- {rows.map(row=><article key={row.id}><p>{row.authorId===userId?"You":"Member"} · <time dateTime={row.createdAt}>{new Date(row.createdAt).toLocaleString()}</time></p><p style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{row.body}</p><ScopedFanGroupReport key={membership.userId+":"+membership.groupId+":"+(postId??"posts")+":"+row.id} membership={membership} postId={postId??row.id} commentId={postId?row.id:undefined} authorId={row.authorId}/>{!postId&&<button type="button" className="btn" disabled={busy} onClick={()=>void load(row.id,null)}>View comments</button>}</article>)}
+ {rows.map(row=><article key={row.id}><p>{row.authorId===userId?"You":"Member"} · <time dateTime={row.createdAt}>{new Date(row.createdAt).toLocaleString()}</time></p><p style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{row.body}</p>{!postId&&<ScopedFanGroupPhotoView directory={directory} clubId={clubId} userId={userId} groupId={membership.groupId} submissionId={row.id} mode="member"/>}<ScopedFanGroupReport key={membership.userId+":"+membership.groupId+":"+(postId??"posts")+":"+row.id} membership={membership} postId={postId??row.id} commentId={postId?row.id:undefined} authorId={row.authorId}/>{!postId&&<button type="button" className="btn" disabled={busy} onClick={()=>void load(row.id,null)}>View comments</button>}</article>)}
  {cursor&&<button type="button" className="btn" disabled={busy} onClick={()=>void load(postId,cursor)}>Next page</button>}</section>;
 }

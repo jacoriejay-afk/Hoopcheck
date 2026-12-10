@@ -12,3 +12,12 @@ test("web composer is default off and refuses ambiguous retry",()=>{const source
 test("native photo composer uses local selection, staged receipts and default-off gates",()=>{const source=readFileSync(new URL("../apps/mobile/components/ScopedFanGroupPhotoComposer.tsx",import.meta.url),"utf8");for(const fragment of ["EXPO_PUBLIC_FAN_GROUP_SCOPED_PHOTO_ACCEPTED","preparePhoto(asset)","photoBody(file)","setUncertain(true)","generation.current","Not published.","redirect:\"error\""])assert.ok(source.includes(fragment),fragment);});
 
 test("native photo upload rechecks current session and exact response URL",()=>{const source=readFileSync(new URL("../apps/mobile/components/ScopedFanGroupPhotoComposer.tsx",import.meta.url),"utf8");for(const fragment of ["latest.data.session?.user.id!==membership.userId","selected.current?.photo!==file","response.url!==target.toString()","response.redirected===true","Authorization:\"Bearer \"+currentToken"])assert.ok(source.includes(fragment),fragment);});
+
+test("photo read verifies exact URL, current user and response MIME",async()=>{
+ const {requestScopedPhotoRead}=await import("../lib/team-hq/scoped-group-photo-read.mjs");
+ const input={enabled:true,origin:"https://hoopcheck.online",scope:{directory:"women",clubId},userId,groupId,submissionId,mode:"member",getSession:async()=>({userId,token:"fixture"})};
+ const request=async(url,options)=>{assert.equal(options.redirect,"error");assert.equal(options.headers.Authorization,"Bearer fixture");return {status:200,url,redirected:false,headers:new Headers({"content-type":"image/png","content-length":"12"}),arrayBuffer:async()=>new Uint8Array(12).buffer};};
+ assert.match(await requestScopedPhotoRead({...input,request}),/^data:image\/png;base64,/);
+ await assert.rejects(requestScopedPhotoRead({...input,request:async(url,options)=>({...await request(url,options),redirected:true})}));
+ let calls=0;await assert.rejects(requestScopedPhotoRead({...input,request,getSession:async()=>({userId:++calls===1?userId:clubId,token:"fixture"})}));
+});
