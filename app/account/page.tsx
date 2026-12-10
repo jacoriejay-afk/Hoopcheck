@@ -526,6 +526,7 @@ export default function AccountPage() {
           <SettingsToggle icon="activity" label={t("hoopFeedActivity")} checked={notificationPreferences.hoopfeed_activity} onChange={v=>changeNotification("hoopfeed_activity",v)} />
         </SettingsGroup>
         <SettingsGroup title="Privacy & visibility">
+          {process.env.NEXT_PUBLIC_HOOPCHECK_ARENA_SELF_PRIVACY_ENABLED==="true"&&<SettingsRow icon="shield" label="Attendance privacy" value="Export or remove your self-reported attendance" href="/account/attendance-privacy" />}
           <SettingsToggle icon="map-pin" label={t("showCountryOnFeed")} checked={countryPublic} onChange={changeCountryVisibility} />
           {profile.account_type !== "fan" && <div className="hc-setting-row"><SettingsGlyph name="eye"/><div className="hc-setting-copy"><strong>{t("whoCanSeeProfile")}</strong><small>{settingsVisibility === "public" ? t("public") : t("playersOnly")}</small></div><select aria-label={t("whoCanSeeProfile")} className="hc-setting-select" value={settingsVisibility} onChange={e=>changeVisibility(e.target.value as "public"|"players_only")}><option value="public">{t("public")}</option><option value="players_only">{t("playersOnly")}</option></select></div>}
         </SettingsGroup>
