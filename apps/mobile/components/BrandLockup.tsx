@@ -35,7 +35,7 @@ export function BrandMark({ size = 48, animated = false, ink, monochrome = false
       <Path d="M353 756 C337 662 391 595 451 619 C526 622 565 714 636 756" fill="none" stroke={ink ?? theme.foreground} strokeWidth={14} strokeLinecap="round" />
     </Svg></Animated.View>
     <Animated.View pointerEvents="none" style={[{ position: "absolute", top: 0, left: 0, width: size, height: size }, takeoff]}>
-      <Svg width={size} height={size} viewBox="190 240 720 750"><Path d="M891 486 781 793 510 971 743 760 790 630 635 766 671 668Z" fill={monochrome ? (ink ?? theme.foreground) : "#FF6A00"} /></Svg>
+      <Svg width={size} height={size} viewBox="190 240 720 750"><Path d="M891 486 781 793 510 971 743 760 790 630 635 766 671 668Z" fill={monochrome ? (ink ?? theme.foreground) : "#FF5A1F"} /></Svg>
     </Animated.View>
   </View>;
 }
