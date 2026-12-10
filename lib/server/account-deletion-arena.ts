@@ -22,3 +22,18 @@ export async function eraseApprovedUnverifiedAttendance(admin:SupabaseClient,lea
  await boundary();
  return {confirmed:true as const,receipt:"arena_unverified_erasure_verified",fullStep8Complete:false as const};
 }
+
+ // Separate venue gate: an unverified receipt is never sufficient for venue erasure.
+export async function eraseApprovedVenueAttendance(admin:SupabaseClient,lease:DeletionLease,assertFrozen:(lease:DeletionLease)=>Promise<void>){
+ if(!uuid.test(lease.requestId)||!uuid.test(lease.ownerId)||!uuid.test(lease.fence)||!lease.policyVersion)throw Error("Deletion scope invalid.");
+ const args={p_request:lease.requestId,p_owner:lease.ownerId,p_fence:lease.fence};
+ const enabled=()=>process.env.ACCOUNT_DELETION_WORKER_ENABLED==="true"&&process.env.ACCOUNT_DELETION_ARENA_ERASURE_ENABLED==="true"&&process.env.ACCOUNT_DELETION_ARENA_VENUE_ERASURE_ENABLED==="true";
+ const boundary=async()=>{if(!enabled())throw Error("Venue erasure disabled.");await assertFrozen(lease);const r=await admin.rpc("assert_account_deletion_worker",args);if(r.error||r.data!==true||!enabled())throw Error("Deletion lease unavailable.");};
+ await boundary();
+ await eraseApprovedUnverifiedAttendance(admin,lease,assertFrozen);
+ await boundary();
+ const result=await admin.rpc("erase_approved_deletion_arena_venue",args);
+ if(result.error||result.data?.ok!==true||result.data.replay_registry_preserved!==true||!["removed_checkins","removed_attestations","removed_decisions","cleared_reviewer_links"].every(key=>count(result.data[key])))throw Error("Venue erasure not confirmed.");
+ await boundary();
+ return {confirmed:true as const,receipt:"arena_attendance_erasure_verified",fullStep8Complete:false as const};
+}
