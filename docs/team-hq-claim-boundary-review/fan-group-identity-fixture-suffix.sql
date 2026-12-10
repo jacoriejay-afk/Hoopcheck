@@ -393,6 +393,24 @@ BEGIN
   INSERT INTO private.fan_group_scoped_comment_reports(group_id,reporter_id,post_id,target_id,scoped_target_id,reason) VALUES(g,fan,parent,approved_id,approved_id,'spam');
   RAISE EXCEPTION 'Post accepted as comment report';
  EXCEPTION WHEN foreign_key_violation THEN NULL; END;
+ -- Exercise the independent post-report foreign key directly. The endpoint
+ -- checks are insufficient if a privileged writer can misbind a target.
+ BEGIN
+  INSERT INTO private.fan_group_scoped_post_reports(group_id,reporter_id,target_id,scoped_target_id,reason)
+  VALUES(g,fan,comment_id,comment_id,'spam');
+  RAISE EXCEPTION 'Comment accepted as post report';
+ EXCEPTION WHEN foreign_key_violation THEN NULL; END;
+ BEGIN
+  INSERT INTO private.fan_group_scoped_post_reports(group_id,reporter_id,target_id,scoped_target_id,reason)
+  SELECT id,fan,approved_id,approved_id,'spam' FROM private.fan_group_scoped_identity WHERE men_team_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  IF NOT FOUND THEN RAISE EXCEPTION 'Missing cross-directory group fixture'; END IF;
+  RAISE EXCEPTION 'Cross-group scoped post report accepted';
+ EXCEPTION WHEN foreign_key_violation THEN NULL; END;
+ BEGIN
+  INSERT INTO private.fan_group_scoped_comment_reports(group_id,reporter_id,post_id,target_id,scoped_target_id,reason)
+  VALUES(g,fan,approved_id,comment_id,comment_id,'spam');
+  RAISE EXCEPTION 'Wrong parent accepted by independent comment report FK';
+ EXCEPTION WHEN foreign_key_violation THEN NULL; END;
  DELETE FROM private.fan_group_scoped_publications WHERE submission_id=comment_id;
  IF EXISTS(SELECT FROM private.fan_group_scoped_comment_reports WHERE scoped_target_id=comment_id) THEN RAISE EXCEPTION 'Comment report survived erasure'; END IF;
  IF EXISTS(SELECT FROM (VALUES('anon'),('authenticated'),('service_role')) x(name) WHERE has_table_privilege(x.name,'private.fan_group_scoped_comment_reports','SELECT,INSERT,UPDATE,DELETE') OR has_function_privilege(x.name,'private.fan_group_scoped_report_comment(text,uuid,uuid,uuid,uuid,text)','EXECUTE') OR has_function_privilege(x.name,'public.fan_group_scoped_report_comment(text,uuid,uuid,uuid,uuid,text)','EXECUTE') OR has_function_privilege(x.name,'private.fan_group_scoped_report_count(uuid)','EXECUTE')) THEN RAISE EXCEPTION 'Comment report ACL leak'; END IF;
