@@ -30,6 +30,7 @@ create table public.hoopfeed_identity_tags (
  kind text not null check (kind in ('post','photo','video')),
  media_index integer not null default 0,
  media_revision uuid not null,
+ storage_identity jsonb not null,
  state text not null default 'pending' check (state in ('pending','accepted','removed')),
  created_at timestamptz not null default now(),
  updated_at timestamptz not null default now(),
@@ -67,12 +68,51 @@ $$;
 revoke all on function public.hoopfeed_tag_pair_eligible(uuid,uuid) from public,anon,authenticated;
 grant execute on function public.hoopfeed_tag_pair_eligible(uuid,uuid) to service_role;
 
+-- Capture provider object identity as well as the post revision. A client can
+-- overwrite a legacy image at the same path. Fail closed for unrecognized
+-- references, missing storage rows or absent provider versions. This reads
+-- metadata only, never object bytes, and does not grant access to storage.
+create function public.hoopfeed_tag_storage_identity(p_post public.feed_posts)
+returns jsonb language plpgsql stable security invoker set search_path=''
+as $storage$
+declare item record; bucket text; object_name text; object_identity jsonb; result jsonb:='[]'::jsonb;
+begin
+ if p_post.author_id is null or jsonb_typeof(p_post.image_urls) is distinct from 'array' then return null; end if;
+ if jsonb_array_length(p_post.image_urls)>4 then return null; end if;
+ for item in
+  select value as ref,'image'::text as kind,ordinality as pos from jsonb_array_elements(p_post.image_urls) with ordinality
+  union all select to_jsonb(p_post.image_url),'image',0 where p_post.image_url is not null
+  union all select to_jsonb(p_post.video_url),'video',5 where p_post.video_url is not null
+  order by pos
+ loop
+  if jsonb_typeof(item.ref) is distinct from 'string' then return null; end if;
+  -- Bucket-relative references only. An arbitrary absolute URL must not
+  -- be associated with an unrelated local object that happens to match.
+  bucket:=split_part(item.ref #>> '{}','/',1);
+  object_name:=substr(item.ref #>> '{}',length(bucket)+2);
+  if item.kind='image' then
+   if bucket not in ('feed-images','hoopfeed-private-images') or object_name !~ ('^'||p_post.author_id::text||'/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}[.](jpg|jpeg|png|webp)$') then return null; end if;
+  else
+   if bucket not in ('feed-videos','hoopfeed-private-videos') or object_name !~ ('^'||p_post.author_id::text||'/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}[.](mp4|webm|mov)$') then return null; end if;
+  end if;
+  select jsonb_build_array(o.id,o.version,extract(epoch from o.updated_at)) into object_identity
+  from storage.objects o where o.bucket_id=bucket and o.name=object_name
+    and nullif(o.version,'') is not null and o.updated_at is not null;
+  if not found or object_identity is null then return null; end if;
+  result:=result||jsonb_build_array(object_identity);
+ end loop;
+ return result;
+end;
+$storage$;
+revoke all on function public.hoopfeed_tag_storage_identity(public.feed_posts) from public,anon,authenticated;
+grant execute on function public.hoopfeed_tag_storage_identity(public.feed_posts) to service_role;
+
 -- Existing moderated publication is required. No publication, editing or media
 -- authorization is performed here. Original permanent posts only, no reshares.
 create function public.hoopfeed_tag_create_candidate(p_post uuid,p_author uuid,p_target uuid,p_kind text,p_index integer)
 returns text language plpgsql security invoker set search_path=''
 as $$
-declare row_post public.feed_posts%rowtype; existing_state text; existing_revision uuid;
+declare row_post public.feed_posts%rowtype; existing_state text; existing_revision uuid; current_storage jsonb; existing_storage jsonb;
 begin
  if p_post is null or p_author is null or p_target is null or p_kind is null or p_index is null
  or not ((p_kind='photo' and p_index between 1 and 4) or (p_kind in('post','video') and p_index=0)) then return 'unavailable'; end if;
@@ -89,13 +129,15 @@ begin
     else p_index=1 and nullif(row_post.image_url,'') is not null end
   else false end
  ),false) then return 'unavailable'; end if;
- select state,media_revision into existing_state,existing_revision from public.hoopfeed_identity_tags
+ current_storage:=public.hoopfeed_tag_storage_identity(row_post);
+ if current_storage is null then return 'unavailable'; end if;
+ select state,media_revision,storage_identity into existing_state,existing_revision,existing_storage from public.hoopfeed_identity_tags
  where post_id=p_post and tagged_id=p_target and kind=p_kind and media_index=p_index;
- if found then return case when existing_state='removed' or existing_revision is distinct from row_post.identity_tag_media_revision then 'unavailable' else 'duplicate' end; end if;
+ if found then return case when existing_state='removed' or existing_revision is distinct from row_post.identity_tag_media_revision or existing_storage is distinct from current_storage then 'unavailable' else 'duplicate' end; end if;
  if (select count(*) from public.hoopfeed_identity_tags where post_id=p_post)>=10
  or (select count(*) from public.hoopfeed_identity_tags where author_id=p_author and created_at>=now()-interval '1 minute')>=5 then return 'rate_limited'; end if;
- insert into public.hoopfeed_identity_tags(post_id,author_id,tagged_id,kind,media_index,media_revision)
- values(p_post,p_author,p_target,p_kind,p_index,row_post.identity_tag_media_revision);
+ insert into public.hoopfeed_identity_tags(post_id,author_id,tagged_id,kind,media_index,media_revision,storage_identity)
+ values(p_post,p_author,p_target,p_kind,p_index,row_post.identity_tag_media_revision,current_storage);
  return 'pending';
 end;
 $$;
@@ -122,7 +164,7 @@ begin
  end if;
  if p_actor<>tag.tagged_id or tag.state='removed' or not public.hoopfeed_tag_pair_eligible(tag.author_id,tag.tagged_id)
  or not exists(select 1 from public.feed_posts p where p.id=p_post and p.author_id=tag.author_id and p.status='approved'
-     and p.expires_at is null and p.shared_post_id is null and p.post_kind<>'story' and p.identity_tag_media_revision=tag.media_revision) then return 'unavailable'; end if;
+     and p.expires_at is null and p.shared_post_id is null and p.post_kind<>'story' and p.identity_tag_media_revision=tag.media_revision and public.hoopfeed_tag_storage_identity(p)=tag.storage_identity) then return 'unavailable'; end if;
  if tag.state='accepted' then return 'duplicate'; end if;
  update public.hoopfeed_identity_tags set state='accepted',updated_at=now()
  where post_id=p_post and tagged_id=p_target and kind=p_kind and media_index=p_index and state='pending';
@@ -144,6 +186,7 @@ as $$
    and (p_post is null or t.post_id=p_post)
    and p.status='approved' and p.expires_at is null and p.shared_post_id is null and p.post_kind<>'story'
    and p.identity_tag_media_revision=t.media_revision
+   and public.hoopfeed_tag_storage_identity(p)=t.storage_identity
    and public.hoopfeed_tag_pair_eligible(t.author_id,t.tagged_id)
    and not exists(select 1 from public.feed_post_archives a where a.post_id=t.post_id and a.user_id=p_actor)
  order by t.created_at desc,t.post_id,t.tagged_id,t.kind,t.media_index limit 50;
