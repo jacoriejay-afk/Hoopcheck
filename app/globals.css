@@ -17,8 +17,8 @@
 
   /* Backward-compatible aliases for existing component styles. */
   --orange: var(--brand-orange);
-  --orange-light: #FF7848;
-  --orange-dark: #E64A16;
+  --orange-light: #FF9A63; /* canonical soft orange (= accentSoft token) */
+  --orange-dark: #E6511C; /* canonical deep orange (= --hc-accent-deep token) */
   --black: var(--ink);
   --black-soft: #0A0A0A;
   --charcoal: #111111;
@@ -2304,8 +2304,8 @@ main > .nav{display:none!important}
   --display-font: Impact, Haettenschweiler, "Arial Narrow Bold", "Arial Black", sans-serif;
   --body-font: Inter, "Segoe UI", Arial, Helvetica, sans-serif;
   --orange: var(--brand-orange);
-  --orange-light: #ff8a1f;
-  --orange-dark: #d94f00;
+  --orange-light: #FF9A63; /* canonical soft orange (= accentSoft token) */
+  --orange-dark: #E6511C; /* canonical deep orange (= --hc-accent-deep token) */
 
   --surface-raised: #171717;
   --surface-muted: #202020;
@@ -4370,3 +4370,4 @@ html.theme-dark .hc-team-profile-hero .hc-team-social-stats :where(strong,small)
 .hc-membership-page :is(.active-card .eyebrow, .plan-card .eyebrow) {
   color: var(--hc-orange, #ff5a1f);
 }
+
