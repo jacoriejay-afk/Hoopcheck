@@ -41,7 +41,7 @@ export async function POST(request:Request){
   const result=await scoped.rpc("account_export_job",{p_action:body.action,p_job:body.job,p_after:after}).abortSignal(deadline);
   if(result.error||deadline.aborted)return fail(result.error?.code==="42501"?403:503);
   const data=result.data;
-  if(!data||typeof data!=="object"||Array.isArray(data)||typeof data.id!=="string"||!uuid.test(data.id)||data.scope!=="owned-records-v1"||data.complete!==false||!Number.isSafeInteger(data.row_count)||data.row_count<0||data.row_count>1000000)return fail(503);
+  if(!data||typeof data!=="object"||Array.isArray(data)||typeof data.id!=="string"||!uuid.test(data.id)||(data.scope!=="owned-records-v1"&&data.scope!=="owned-records-v2-attendance")||data.complete!==false||!Number.isSafeInteger(data.row_count)||data.row_count<0||data.row_count>1000000)return fail(503);
   if(body.action!=="request"&&data.id!==body.job)return fail(503);
   if(body.action==="download"){
    if(!Array.isArray(data.rows)||data.rows.length!==Math.min(50,data.row_count-after)||data.rows.some((r:unknown,i:number)=>!r||typeof r!=="object"||!("ordinal" in r)||r.ordinal!==after+i+1)||data.next_after!==(after+data.rows.length<data.row_count?after+data.rows.length:null)||typeof data.expires_at!=="string"||!Number.isFinite(Date.parse(data.expires_at))||Date.parse(data.expires_at)<=Date.now())return fail(503);

@@ -127,7 +127,7 @@ function PrivatePage() {
       }
       if (result.data?.gameId === payload.gameId && typeof result.data?.venueId === "string" && isUuid(result.data.venueId) && typeof result.data.venueName === "string" && result.data.venueName.trim() && result.data.venueName.length <= 160) {
         setVenue({ gameId:payload.gameId, venueId: result.data.venueId, venueName: result.data.venueName });
-        setMessage("Venue verified for this game.");
+        setMessage("Venue confirmed for this game. Attendance is not verified yet.");
       } else {
         setMessage("Venue lookup failed.");
       }
@@ -176,14 +176,34 @@ function PrivatePage() {
   }
 
   return (
-    <main>
-      <h1>Arena Check-in</h1>
-      {(process.env.NEXT_PUBLIC_HOOPCHECK_ARENA_PERSONAL_CHECKIN_ENABLED==="true"||process.env.NEXT_PUBLIC_HOOPCHECK_ARENA_PERSONAL_PRIVACY_ENABLED==="true")&&signedIn&&<a className="btn" href="/arena-personal">Personal Check-in &amp; privacy</a>}
-      <p>Record your game attendance. Verified attendance requires a confirmed venue and authorized review. This page sends no location.</p>
+    <main className="mx-auto max-w-2xl space-y-4 p-4">
+      <header className="space-y-2">
+        <p className="text-xs font-bold uppercase tracking-widest opacity-70">Game day · Attendance</p>
+        <h1 className="text-2xl font-bold">Arena Check-in</h1>
+        <p>Choose how to record your attendance. Only approved venue evidence can produce verified attendance. This page sends no location.</p>
+      </header>
+      {signedIn&&<nav aria-label="Attendance modes" className="grid gap-3 sm:grid-cols-3">
+        <article className="space-y-2 rounded-xl border border-current/20 p-3">
+          <h2 className="font-bold">Personal Check-in</h2>
+          <p className="text-sm">Unlisted game · Private · Unverified</p>
+          {(process.env.NEXT_PUBLIC_HOOPCHECK_ARENA_PERSONAL_CHECKIN_ENABLED==="true"||process.env.NEXT_PUBLIC_HOOPCHECK_ARENA_PERSONAL_PRIVACY_ENABLED==="true")?<a className="btn" href="/arena-personal">Personal Check-in &amp; privacy</a>:<p className="text-sm opacity-70">Not enabled</p>}
+        </article>
+        <article className="space-y-2 rounded-xl border border-current/20 p-3">
+          <h2 className="font-bold">Self Check-in</h2>
+          <p className="text-sm">Listed game · Private · Unverified</p>
+          {selfEnabled?<a className="btn" href="#listed-attendance">Choose a listed game</a>:<p className="text-sm opacity-70">Not enabled</p>}
+        </article>
+        <article className="space-y-2 rounded-xl border border-current/20 p-3">
+          <h2 className="font-bold">Verified Check-in</h2>
+          <p className="text-sm">Authorized venue · Evidence required</p>
+          <a className="btn" href="#verified-attendance">Check venue availability</a>
+        </article>
+      </nav>}
+      {signedIn&&process.env.NEXT_PUBLIC_HOOPCHECK_ARENA_SELF_PRIVACY_ENABLED==="true"&&<a className="btn" href="/account/attendance-privacy">Listed-game attendance privacy</a>}
       {!signedIn && <p>Sign in to check in at an arena.</p>}
       {signedIn && (
         <div>
-          {selfEnabled?<section className="my-4 space-y-3 rounded-2xl border border-current/15 p-4">
+          {selfEnabled?<section id="listed-attendance" className="my-4 space-y-3 rounded-2xl border border-current/15 p-4">
             <h2 className="font-bold">Choose your game</h2>
             <label className="block">Eligible games
               <select className="block w-full rounded-xl border border-current/30 bg-transparent p-3" value={gameId} disabled={busy||!gameListLoaded||games.length===0} onChange={event=>chooseGame(event.target.value)}>
@@ -198,12 +218,12 @@ function PrivatePage() {
             <input type="text" value={gameId} disabled={busy} onChange={(event) => chooseGame(event.target.value)} />
           </label>}
           <ArenaSelfCheckinPanel gameId={gameId}/>
-          <h2>Verified Check-in</h2>
+          <h2 id="verified-attendance" className="text-lg font-bold">Verified Check-in</h2>
+          <p className="text-sm">Restricted to games with a confirmed venue and authorized evidence review. Submitting a request does not verify attendance.</p>
           <button type="button" disabled={busy} onClick={() => void findVenue()}>Find venue</button>
           {venue && (
             <div>
               <p>Venue: {venue.venueName}</p>
-              <p>Venue id: {venue.venueId}</p>
               <label>
                 <input type="checkbox" checked={consent} disabled={busy} onChange={(event) => setConsent(event.target.checked)} />
                 I confirm I am at this venue and consent to this check-in being recorded.
