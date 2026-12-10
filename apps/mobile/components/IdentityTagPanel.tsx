@@ -35,7 +35,7 @@ export function IdentityTagPanel({owner,origin,postId,initialTab="requests",atta
  // The parent remounts this panel for every owner and scope.
  // eslint-disable-next-line react-hooks/exhaustive-deps
  },[owner,postId,origin]);
- const visible=tags.filter(row=>!blockedIds.includes(row.author_id)&&!blockedIds.includes(row.tagged_id)&&(postId||tab==="requests"?postId||row.state==="pending":row.state==="accepted"&&row.tagged_id===owner));
+ const visible=tags.filter(row=>!blockedIds.includes(row.author_id)&&!blockedIds.includes(row.tagged_id)&&(Boolean(postId)||(tab==="requests"?row.state==="pending":row.state==="accepted"&&row.tagged_id===owner)));
  const action=(row:IdentityTag,kind:"accept"|"remove")=>void execute({action:kind,post_id:row.post_id,tagged_id:row.tagged_id,kind:row.kind,media_index:row.media_index});
  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:16,gap:12}}>
   <Text accessibilityRole="header" style={{color:theme.foreground,fontSize:23,fontWeight:"800"}}>{postId?"Post tags":"Tag requests & tagged posts"}</Text>
