@@ -6,7 +6,7 @@ import {useEntryTheme} from "../src/theme";
 import {useNativeAccount} from "../src/native/useNativeAccount";
 import {useActiveScreen} from "../src/native/useActiveScreen";
 import {useNetwork} from "../src/native/network";
-import {requestScopedMembership,type GroupScope,type GroupMembership,type MembershipOperation} from "../../lib/team-hq/scoped-group-membership.mjs";
+import {requestScopedMembership,type GroupScope,type GroupMembership,type MembershipOperation} from "../../../lib/team-hq/scoped-group-membership.mjs";
 export const scopedFanMembershipEnabled=process.env.EXPO_PUBLIC_FAN_GROUP_SCOPED_MEMBERSHIP_ACCEPTED==="true";
 export function ScopedFanGroupMembership(scope:GroupScope){const {account}=useNativeAccount();const active=useActiveScreen();const {offline}=useNetwork();if(!scopedFanMembershipEnabled||!active||offline||!account||!account.features.canUseFanGroups)return null;return <MembershipPanel key={account.user.id+":"+scope.directory+":"+scope.clubId} {...scope} user={account.user.id}/>;}
 function MembershipPanel({user,directory,clubId}:GroupScope & {user:string}){const theme=useEntryTheme();const [snapshot,setSnapshot]=useState<GroupMembership|null>(null);const [message,setMessage]=useState("");const [busy,setBusy]=useState(false);const pending=useRef<AbortController|null>(null);const alive=useRef(false);
