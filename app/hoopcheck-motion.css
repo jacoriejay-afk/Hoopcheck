@@ -111,16 +111,16 @@
 @keyframes hc-owner-arrow-reveal { from { opacity: 0; transform: translate(-4px,4px); } to { opacity: 1; transform: translate(0,0); } }
 
 /* Court Pulse: local decorative vector, no layout growth or continuous extra loop. */
-.hc-owner-court { position: absolute; inset: 20%; width: 60%; height: 60%; pointer-events: none; stroke: #ff6a00; stroke-width: 1.5; opacity: .3; }
+.hc-owner-court { position: absolute; inset: 20%; width: 60%; height: 60%; pointer-events: none; stroke: #FF5A1F; stroke-width: 1.5; opacity: .3; }
 @media (prefers-reduced-motion: no-preference) {
   .hc-owner-court { animation: hc-owner-court-pulse 900ms ease-out 1 both; }
 }
 @keyframes hc-owner-court-pulse { 0% { opacity: .12; transform: scale(.92); } 55% { opacity: .75; } 100% { opacity: .3; transform: scale(1); } }
 
 .hc-owner-community-title { display: flex; align-items: center; gap: .35em; }
-.hc-owner-community-icon { display: inline-flex; width: .95em; height: .95em; flex: 0 0 auto; color: #ff6a00; }
+.hc-owner-community-icon { display: inline-flex; width: .95em; height: .95em; flex: 0 0 auto; color: #FF5A1F; }
 .hc-owner-community-icon svg { width: 100%; height: 100%; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; fill: none; }
-.hc-owner-tier--premium::after { content: ""; display: block; width: 100%; max-width: 5rem; height: 2px; background: linear-gradient(90deg,#c45100,#ff9a4d,#ff6a00); transform-origin: left; }
+.hc-owner-tier--premium::after { content: ""; display: block; width: 100%; max-width: 5rem; height: 2px; background: linear-gradient(90deg,#E6511C,#FF9A63,#FF5A1F); transform-origin: left; }
 .hc-owner-tier--pro::after { content: ""; display: block; width: 2.5rem; height: 2px; background: currentColor; opacity: .5; transform-origin: left; }
 @media (prefers-reduced-motion: no-preference) {
   .hc-owner-community-icon { animation: hc-owner-icon-reveal 380ms ease-out 1 both; }
@@ -143,3 +143,4 @@
 @media (prefers-reduced-motion: no-preference) { .hc-owner-achievement-reveal { animation: hc-owner-achievement 520ms cubic-bezier(.2,.75,.25,1) 1 both; transform-origin: center; } }
 @keyframes hc-owner-achievement { 0% { opacity: .45; transform: scale(.92); } 65% { opacity: 1; transform: scale(1.05); } 100% { opacity: 1; transform: scale(1); } }
 @media print { .hc-owner-achievement-reveal { animation: none !important; opacity: 1; transform: none; } }
+
