@@ -14,12 +14,12 @@ CREATE TABLE private.fan_group_scoped_submission_decisions(
 ALTER TABLE private.fan_group_scoped_submission_decisions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE private.fan_group_scoped_submission_decisions FORCE ROW LEVEL SECURITY;
 REVOKE ALL ON private.fan_group_scoped_submission_decisions FROM PUBLIC,anon,authenticated,service_role;
--- Only platform admins and the exact current approved club owner are allowed
--- in this initial review scope. Legacy, delegated and co-moderator grants
--- do not confer content approval authority.
+-- Platform admins, exact current approved club owners and freshly appointed
+-- eligible co-moderators can review pending text. No legacy or staff grants.
+-- This does not confer publication, role-management or self-review authority.
 CREATE FUNCTION private.fan_group_scoped_review_actor(p_directory text,p_club uuid,p_group uuid)
 RETURNS uuid LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $fn$
-DECLARE a uuid:=auth.uid(); claim uuid;
+DECLARE a uuid:=auth.uid(); claim uuid; appointment record;
 BEGIN
  IF a IS NULL OR auth.jwt()->>'role' IS DISTINCT FROM 'authenticated'
  OR coalesce(auth.jwt()->>'is_anonymous','false')<>'false' OR auth.jwt() ? 'client_id'
@@ -43,10 +43,31 @@ BEGIN
  PERFORM 1 FROM public.admin_roles WHERE user_id=a AND role='admin' FOR SHARE;
  IF NOT FOUND THEN
   claim:=private.team_hq_scoped_owner(p_directory,p_club,a);
-  IF claim IS NULL THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
-  PERFORM 1 FROM public.profile_claim_requests WHERE id=claim FOR SHARE;
-  IF NOT FOUND OR private.team_hq_scoped_owner(p_directory,p_club,a) IS DISTINCT FROM claim
-  THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+  IF claim IS NOT NULL THEN
+   PERFORM 1 FROM public.profile_claim_requests WHERE id=claim FOR SHARE;
+   IF NOT FOUND OR private.team_hq_scoped_owner(p_directory,p_club,a) IS DISTINCT FROM claim
+   THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+  ELSE
+   -- Fresh, exact-scope, membership-bound appointment only. Never infer
+   -- content authority from a legacy moderator or delegated staff row.
+   SELECT cm.claim_id,cm.appointed_by INTO appointment
+   FROM private.fan_group_scoped_co_moderators cm
+   JOIN private.fan_group_scoped_members m ON m.group_id=cm.group_id AND m.user_id=cm.user_id
+   JOIN public.profiles p ON p.id=cm.user_id AND p.account_type='fan' AND p.moderation_status='normal'
+   WHERE cm.group_id=p_group AND cm.user_id=a FOR SHARE OF cm,m,p;
+   IF NOT FOUND THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+   PERFORM 1 FROM public.profiles WHERE id=appointment.appointed_by AND moderation_status='normal' FOR SHARE;
+   IF NOT FOUND OR EXISTS(SELECT FROM public.account_deletion_requests WHERE user_id=appointment.appointed_by AND status IN ('pending','processing','failed','completed'))
+   THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+   IF appointment.claim_id IS NULL THEN
+    PERFORM 1 FROM public.admin_roles WHERE user_id=appointment.appointed_by AND role='admin' FOR SHARE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+   ELSE
+    PERFORM 1 FROM public.profile_claim_requests WHERE id=appointment.claim_id FOR SHARE;
+    IF NOT FOUND OR private.team_hq_scoped_owner(p_directory,p_club,appointment.appointed_by) IS DISTINCT FROM appointment.claim_id
+    THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+   END IF;
+  END IF;
  END IF;
  RETURN a;
 END $fn$;

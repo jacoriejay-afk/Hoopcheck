@@ -48,3 +48,7 @@ The bounded queue and immutable approval/rejection decisions are restricted to c
 ## Moderator review interface candidate
 
 Web and native can request a bounded review queue by exact club; the server resolves independent group identity and checks current owner/admin authorization without requiring a fan membership. Decisions bind to the returned group and submission, never imply publication, and are not available through legacy routes. Separate default-off review flag; no new grants. Co-moderator content authority, actual publication, lifecycle/erasure and real-schema/device acceptance remain held.
+
+## Fresh co-moderator content review (review-only)
+
+The candidate extends pending-text review to a currently eligible fan with a fresh exact-group appointment, still backed by a current authorized club claim or platform administrator. The issuer must be normal and not deletion-pending. Legacy moderator rows, staff grants, former members, withdrawn appointments and self-review confer no authority. Approvals remain non-publishing decisions. This provisional permission model requires owner/security acceptance before activation; publication, concurrent revocation testing, retention and real-schema acceptance remain held.

@@ -127,6 +127,49 @@ BEGIN
  OR EXISTS(SELECT FROM (VALUES('anon'),('authenticated'),('service_role')) a(name) WHERE has_table_privilege(a.name,'private.fan_group_scoped_submission_decisions','SELECT,INSERT,UPDATE,DELETE') OR has_function_privilege(a.name,'private.fan_group_scoped_review_actor(text,uuid,uuid)','EXECUTE') OR has_function_privilege(a.name,'public.fan_group_scoped_review_queue(text,uuid,uuid,integer)','EXECUTE') OR has_function_privilege(a.name,'private.fan_group_scoped_review_queue(text,uuid,uuid,integer)','EXECUTE') OR has_function_privilege(a.name,'public.fan_group_scoped_review_decide(text,uuid,uuid,uuid,text)','EXECUTE') OR has_function_privilege(a.name,'private.fan_group_scoped_review_decide(text,uuid,uuid,uuid,text)','EXECUTE')) THEN RAISE EXCEPTION 'Review isolation or ACL failed'; END IF;
  RAISE NOTICE 'Scoped moderator decisions, exact owner, revoked claim, MFA, immutable retry, no publication and ACL checks passed';
 END $review$;
+DO $co_review$
+DECLARE club uuid:='99999999-9999-4999-8999-999999999999'; owner_id uuid:='22222222-2222-4222-8222-222222222222'; fan uuid:='44444444-4444-4444-8444-444444444444'; co uuid:='55555555-5555-4555-8555-555555555555'; g uuid; target uuid; own_id uuid; r jsonb;
+BEGIN
+ SELECT id INTO STRICT g FROM private.fan_group_scoped_identity WHERE women_team_id=club;
+ PERFORM set_config('fixture.session','yes',true);
+ PERFORM set_config('fixture.mfa','yes',true);
+ PERFORM set_config('fixture.unblocked','yes',true);
+ PERFORM set_config('fixture.actor',fan::text,true);
+ PERFORM private.fan_group_scoped_membership('women',club,'join');
+ SELECT q.id INTO STRICT target FROM private.fan_group_scoped_submissions q
+ WHERE q.group_id=g AND q.author_id=fan AND NOT EXISTS(SELECT FROM private.fan_group_scoped_submission_decisions d WHERE d.submission_id=q.id)
+ ORDER BY q.created_at,q.id LIMIT 1;
+ PERFORM set_config('fixture.actor',co::text,true);
+ BEGIN PERFORM public.fan_group_scoped_review_queue_for_club('women',club,20); RAISE EXCEPTION 'Legacy moderator gained review'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ own_id:=(public.fan_group_scoped_submit_text('women',club,g,'post',NULL,gen_random_uuid(),'Co moderator own fixture')->>'submissionId')::uuid;
+ PERFORM set_config('fixture.actor',owner_id::text,true);
+ PERFORM private.fan_group_scoped_membership('women',club,'appoint_co_moderator',co);
+ PERFORM set_config('fixture.actor',co::text,true);
+ r:=public.fan_group_scoped_review_queue_for_club('women',club,20);
+ IF jsonb_array_length(r->'submissions')<>10 OR EXISTS(SELECT FROM jsonb_array_elements(r->'submissions') v WHERE (v->>'id')::uuid=own_id) THEN RAISE EXCEPTION 'Co moderator queue or self exclusion mismatch'; END IF;
+ BEGIN PERFORM public.fan_group_scoped_review_decide('women',club,g,own_id,'approved_for_publication'); RAISE EXCEPTION 'Co moderator self approved'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ BEGIN PERFORM public.fan_group_scoped_review_queue_for_club('men',club,20); RAISE EXCEPTION 'Co moderator crossed directory'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ r:=public.fan_group_scoped_review_decide('women',club,g,target,'approved_for_publication');
+ IF r->>'decision'<>'approved_for_publication' OR (r->>'published')::boolean IS NOT FALSE THEN RAISE EXCEPTION 'Co moderator publication bypass'; END IF;
+ PERFORM set_config('fixture.actor',owner_id::text,true);
+ UPDATE public.profile_claim_requests SET status='rejected' WHERE entity_id=club AND requester_id=owner_id;
+ UPDATE public.profile_claim_requests SET status='approved' WHERE entity_id=club AND requester_id=owner_id;
+ PERFORM set_config('fixture.actor',co::text,true);
+ BEGIN PERFORM public.fan_group_scoped_review_queue_for_club('women',club,20); RAISE EXCEPTION 'Revoked appointment resurrected'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.actor',owner_id::text,true);
+ PERFORM private.fan_group_scoped_membership('women',club,'appoint_co_moderator',co);
+ INSERT INTO public.account_deletion_requests VALUES(owner_id,'pending');
+ PERFORM set_config('fixture.actor',co::text,true);
+ BEGIN PERFORM public.fan_group_scoped_review_queue_for_club('women',club,20); RAISE EXCEPTION 'Deletion-pending issuer authorized review'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ DELETE FROM public.account_deletion_requests WHERE user_id=owner_id AND status='pending';
+ PERFORM private.fan_group_scoped_membership('women',club,'leave');
+ BEGIN PERFORM public.fan_group_scoped_review_queue_for_club('women',club,20); RAISE EXCEPTION 'Former member reviewed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ -- Restore mapped fixture membership for downstream legacy mapping checks.
+ PERFORM private.fan_group_scoped_membership('women',club,'join');
+ PERFORM set_config('fixture.actor',fan::text,true);
+ PERFORM private.fan_group_scoped_membership('women',club,'leave');
+ RAISE NOTICE 'Fresh co-moderator review, self-review denial, exact scope, issuer revocation/deletion and membership checks passed';
+END $co_review$;
 DO $media$ DECLARE g uuid; rel text; BEGIN
  SELECT id INTO STRICT g FROM private.fan_group_scoped_identity WHERE women_team_id='99999999-9999-4999-8999-999999999999';
  IF NOT EXISTS(SELECT FROM private.fan_group_scoped_media_plan WHERE group_id=g AND disposition='verify_object' AND proposed_path='women/'||g||'/55555555-5555-4555-8555-555555555555/10000000-0000-4000-8000-000000000003.png')
