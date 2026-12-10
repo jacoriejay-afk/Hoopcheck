@@ -46,3 +46,13 @@ test("Home safe-area header preserves glass controls without overlapping scrolli
   const account = read("../app/account.tsx");
   assert.match(account, /title="HoopChat"[^\n]*params:\{tab:"chat"\}/);
 });
+
+test("HoopCheck navigation uses the official Home mark and consistent authored icon sizing", () => {
+  const tabs = read("../components/TabBar.tsx");
+  assert.match(tabs, /import \{ BrandMark \} from "\.\/BrandLockup"/);
+  assert.match(tabs, /tab\.icon === "home" \? <BrandMark size=\{theme\.courtside\.navigation\.iconSize\}/);
+  assert.match(tabs, /<ArenaIcon name=\{tab\.icon\} size=\{theme\.courtside\.navigation\.iconSize\}/);
+  assert.match(tabs, /const nativeGlass = translucent && isGlassEffectAPIAvailable\(\) && isLiquidGlassAvailable\(\)/);
+  assert.match(tabs, /observeReducedTransparency\(/);
+  assert.match(read("../components/GlassSurface.tsx"), /observeReducedTransparency\(/);
+});

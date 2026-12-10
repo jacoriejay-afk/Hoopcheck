@@ -54,6 +54,18 @@ test("all five requested screens use the shared design language", () => {
   assert.match(banner, /HoopCheckDisplay/);
   assert.doesNotMatch(player, /LinearGradient/);
   assert.match(player, /fontFamily: "HoopCheckDisplay"[^\n]*color: theme.foreground/);
-  assert.match(player, /hero: \{backgroundColor: theme.surface,borderWidth:0,borderLeftWidth:4/);
+  assert.match(player, /hero: \{backgroundColor: theme.surface,borderWidth:StyleSheet.hairlineWidth,borderColor:theme.border,borderRadius:theme.radius.hero/);
+  assert.match(player, /accessibilityRole="header" style=\{\{\.\.\.theme.type.title,color:theme.foreground\}\}>\{name\}/);
+  assert.match(player, /backgroundColor:theme.entityHero.background/);
   assert.match(player, /ProfileAvatar/);
+});
+
+test("shared page titles and entity names keep full text at compact widths", () => {
+  const header = read("../components/NativePageHeader.tsx");
+  const entity = read("../components/EntityHero.tsx");
+  assert.doesNotMatch(header, /numberOfLines=|adjustsFontSizeToFit/);
+  assert.match(header, /accessibilityLabel=\{title\}/);
+  assert.match(header, /minWidth: 0/);
+  assert.match(entity, /<Text accessibilityRole="header" style=\{\{ \.\.\.theme.type.title, color: theme.foreground \}\}>\{name\}/);
+  assert.match(entity, /<ShareSheet title=\{name\} path=\{path\}/);
 });

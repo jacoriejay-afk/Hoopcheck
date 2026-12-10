@@ -3,6 +3,7 @@ import { AccessibilityInfo, Platform, StyleSheet, View, type StyleProp, type Vie
 import { BlurView } from "expo-blur";
 import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from "expo-glass-effect";
 import { useEntryTheme } from "../src/theme";
+import { observeReducedTransparency } from "../src/native/reducedTransparency";
 
 /**
  * Translucent iOS-style glass surface with an opaque high-contrast fallback.
@@ -24,12 +25,11 @@ export function GlassSurface({
   const [reduceTransparency, setReduceTransparency] = useState(true);
   useEffect(() => {
     if (Platform.OS !== "ios") return;
-    let mounted = true;
-    void AccessibilityInfo.isReduceTransparencyEnabled().then(value => {
-      if (mounted) setReduceTransparency(value);
-    }).catch(() => {});
-    const sub = AccessibilityInfo.addEventListener("reduceTransparencyChanged", setReduceTransparency);
-    return () => { mounted = false; sub.remove(); };
+    return observeReducedTransparency(
+      () => AccessibilityInfo.isReduceTransparencyEnabled(),
+      listener => AccessibilityInfo.addEventListener("reduceTransparencyChanged", listener),
+      setReduceTransparency,
+    );
   }, []);
   // Content surfaces remain solid; glass is reserved for navigation and its controls.
   const opaque = solid || !navigation || reduceTransparency || Platform.OS !== "ios";

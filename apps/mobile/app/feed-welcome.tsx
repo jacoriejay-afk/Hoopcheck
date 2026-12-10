@@ -20,19 +20,19 @@ export default function FeedWelcome() {
   const {account}=useNativeAccount();
   const message=messages[account?.user.accountType||""] || "Find people who love basketball around the world.";
   return <SafeAreaView edges={["bottom","left","right"]} style={{flex:1,backgroundColor:theme.background}}>
-    <ScrollView contentContainerStyle={{padding:18,gap:14,paddingBottom:38}}>
-      <GlassCard><Text style={{color:theme.accent,fontSize:12,fontWeight:"900",letterSpacing:1.2}}>HOOPBOT · AUTOMATED GUIDE</Text>
-        <Text accessibilityRole="header" style={{fontSize:30,fontWeight:"900",color:theme.foreground,marginVertical:10}}>Welcome to HoopFeed!</Text>
-        <Text style={{color:theme.muted,lineHeight:22}}>I’m HoopBot, a built-in welcome guide, not a real person or live chat assistant.</Text>
-        <Text style={{color:theme.foreground,lineHeight:23,marginTop:9}}>{message}</Text>
-        <View style={{marginTop:15,gap:8}}><Button onPress={()=>router.push("/feed")}>Explore HoopFeed</Button><Button secondary onPress={()=>router.push("/account")}>Customize my profile</Button></View>
+    <ScrollView contentContainerStyle={{padding:theme.spacing.lg,gap:theme.spacing.lg,paddingBottom:38}}>
+      <GlassCard style={{gap:theme.spacing.sm}}><Text style={{...theme.type.ui,...theme.type.caption,color:theme.accent,fontWeight:"700"}}>HOOPBOT · AUTOMATED GUIDE</Text>
+        <Text accessibilityRole="header" style={{...theme.type.title,color:theme.foreground}}>Welcome to HoopFeed!</Text>
+        <Text style={{...theme.type.ui,...theme.type.body,color:theme.muted}}>I’m HoopBot, a built-in welcome guide, not a real person or live chat assistant.</Text>
+        <Text style={{...theme.type.ui,...theme.type.body,color:theme.foreground}}>{message}</Text>
+        <View style={{marginTop:theme.spacing.sm,gap:theme.spacing.sm}}><Button onPress={()=>router.push("/feed")}>Explore HoopFeed</Button><Button secondary onPress={()=>router.push("/account")}>Customize my profile</Button></View>
       </GlassCard>
       {[
         ["Discover basketball","Follow people, clubs, and leagues to shape your basketball community."],
         ["Share responsibly","Use Check, comments, replies, and media to support good basketball conversations. Membership rules still apply."],
         ["Find your group","Team Fan Groups belong to a club. HoopGroups are separate basketball servers with topic channels."],
         ["Keep it safe","Protect personal information, respect others, and report harmful content."],
-      ].map(([title,description],index)=><GlassCard key={title}><Text style={{color:theme.foreground,fontWeight:"800",fontSize:18}}>{index+1}. {title}</Text><Text style={{color:theme.muted,marginTop:6,lineHeight:21}}>{description}</Text></GlassCard>)}
+      ].map(([title,description],index)=><GlassCard key={title} style={{gap:theme.spacing.xs}}><Text style={{...theme.type.ui,...theme.type.section,color:theme.foreground}}>{index+1}. {title}</Text><Text style={{...theme.type.ui,...theme.type.body,color:theme.muted}}>{description}</Text></GlassCard>)}
       <Button secondary onPress={()=>router.push("/team-hub/groups")}>Explore Team Fan Groups</Button>
       <Button secondary onPress={()=>router.push("/hoopgroups")}>Explore HoopGroups servers</Button>
     </ScrollView>
