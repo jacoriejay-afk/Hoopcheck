@@ -16,8 +16,18 @@ import {
 } from "../../lib/arena-checkin";
 import { verified, assertCurrentScope, type VerifiedScope } from "../../lib/verified-scope";
 import VerifiedAccountBoundary from "../../components/VerifiedAccountBoundary";
+import ArenaSelfCheckinPanel from "../../components/ArenaSelfCheckinPanel";
 
 type Venue = { gameId: string; venueId: string; venueName: string };
+type GameOption = {gameId:string;homeName:string;awayName:string;leagueName:string|null;tipoff:string|null};
+const selfEnabled=process.env.NEXT_PUBLIC_HOOPCHECK_ARENA_SELF_CHECKIN_ENABLED==="true";
+function parseGameOptions(value:unknown):GameOption[]{
+ if(!Array.isArray(value)||value.length>100)throw Error("Game list unavailable");
+ return value.map(g=>{
+  if(!g||typeof g!=="object"||!isUuid(g.gameId)||typeof g.homeName!=="string"||typeof g.awayName!=="string"||(g.leagueName!==null&&typeof g.leagueName!=="string")||(g.tipoff!==null&&(typeof g.tipoff!=="string"||!Number.isFinite(Date.parse(g.tipoff)))))throw Error("Game list unavailable");
+  return {gameId:g.gameId,homeName:g.homeName,awayName:g.awayName,leagueName:g.leagueName,tipoff:g.tipoff};
+ });
+}
 
 export default function ArenaCheckinPage() {
   return <VerifiedAccountBoundary><PrivatePage /></VerifiedAccountBoundary>;
@@ -25,6 +35,9 @@ export default function ArenaCheckinPage() {
 function PrivatePage() {
   const [signedIn, setSignedIn] = useState(false);
   const [gameId, setGameId] = useState("");
+  const [games,setGames]=useState<GameOption[]>([]);
+  const [gameListMessage,setGameListMessage]=useState("");
+  const [gameListLoaded,setGameListLoaded]=useState(false);
   const [venue, setVenue] = useState<Venue | null>(null);
   const [consent, setConsent] = useState(false);
   const [status, setStatus] = useState<ArenaCheckinStatus | null>(null);
@@ -48,7 +61,7 @@ function PrivatePage() {
     return () => { mounted = false; scopeRef.current = null; pendingRef.current?.abort(); };
   }, []);
 
-  async function post(body: Record<string, unknown>): Promise<{ ok: boolean; status: number; data: Record<string, unknown> | null }> {
+  async function post(body: Record<string, unknown>, endpoint:"verified"|"self"="verified"): Promise<{ ok: boolean; status: number; data: Record<string, unknown> | null }> {
     const scope = scopeRef.current;
     if (!scope || pendingRef.current) throw new Error("Sign in required.");
     const controller = new AbortController();
@@ -57,7 +70,7 @@ function PrivatePage() {
     try {
       await assertCurrentScope(scope);
       if (controller.signal.aborted) throw new Error("Request cancelled.");
-      const response = await fetch("/api/native2/arena-checkin", {
+      const response = await fetch(endpoint==="self"?"/api/native2/arena-self-checkin":"/api/native2/arena-checkin", {
         method: "POST",
         headers: { Authorization: scope.bearer, "Content-Type": "application/json" },
         body: JSON.stringify(body), signal:controller.signal, redirect:"error", cache:"no-store",
@@ -72,6 +85,26 @@ function PrivatePage() {
     }
   }
 
+  function chooseGame(id:string){
+    setGameId(id);setVenue(null);setConsent(false);setStatus(null);setMessage("");
+  }
+  async function loadGames(){
+    if(!selfEnabled||busy||pendingRef.current)return;
+    setBusy(true);setGameListMessage("");setGameListLoaded(false);setGames([]);
+    try{
+      const result=await post({action:"eligible"},"self");
+      if(!result.ok||result.data?.mode!=="self_reported")throw Error("Unavailable");
+      const options=parseGameOptions(result.data.games);
+      setGames(options);setGameListLoaded(true);
+      setGameListMessage(options.length===0?"No eligible games right now.":result.data.limited===true?"Showing the first 100 eligible games.": "");
+    }catch{setGameListMessage("Eligible games are unavailable. Refresh to try again.");}
+    finally{setBusy(false);}
+  }
+  useEffect(()=>{
+    if(signedIn&&selfEnabled)void loadGames();
+    // The account boundary remounts this view on authentication transitions.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[signedIn]);
   async function findVenue() {
     if (busy || pendingRef.current) return;
     const payload = arenaVenueLookupPayload(gameId);
@@ -145,14 +178,26 @@ function PrivatePage() {
   return (
     <main>
       <h1>Arena Check-in</h1>
-      <p>Check in at a verified arena. The venue is verified by the server for your game; this page sends no location.</p>
+      <p>Record your game attendance. Verified attendance requires a confirmed venue and authorized review. This page sends no location.</p>
       {!signedIn && <p>Sign in to check in at an arena.</p>}
       {signedIn && (
         <div>
-          <label>
+          {selfEnabled?<section className="my-4 space-y-3 rounded-2xl border border-current/15 p-4">
+            <h2 className="font-bold">Choose your game</h2>
+            <label className="block">Eligible games
+              <select className="block w-full rounded-xl border border-current/30 bg-transparent p-3" value={gameId} disabled={busy||!gameListLoaded||games.length===0} onChange={event=>chooseGame(event.target.value)}>
+                <option value="">Select a game</option>
+                {games.map(game=><option key={game.gameId} value={game.gameId}>{game.homeName} vs {game.awayName}{game.leagueName?" · "+game.leagueName:""}{game.tipoff?" · "+new Date(game.tipoff).toLocaleString():""}</option>)}
+              </select>
+            </label>
+            <button type="button" className="rounded-xl border border-current px-4 py-2" disabled={busy} onClick={()=>void loadGames()}>Refresh eligible games</button>
+            {gameListMessage&&<p role="status">{gameListMessage}</p>}
+          </section>:<label>
             Game id
-            <input type="text" value={gameId} disabled={busy} onChange={(event) => { setGameId(event.target.value); setVenue(null); setConsent(false); setStatus(null); setMessage(""); }} />
-          </label>
+            <input type="text" value={gameId} disabled={busy} onChange={(event) => chooseGame(event.target.value)} />
+          </label>}
+          <ArenaSelfCheckinPanel gameId={gameId}/>
+          <h2>Verified Check-in</h2>
           <button type="button" disabled={busy} onClick={() => void findVenue()}>Find venue</button>
           {venue && (
             <div>

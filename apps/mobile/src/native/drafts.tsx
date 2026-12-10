@@ -30,3 +30,14 @@ export function useNativeForwardDraft(){
    return store.write(uid,key,body);
  },[store]);
 }
+
+/** Transfer only into an empty draft for the current account. Never publishes. */
+export function useNativeArenaFeedDraft(){
+ const store=useContext(Context);
+ if(!store)throw new Error("Native draft provider is missing");
+ return useCallback((uid:string,body:string)=>{
+  const key="feed:post:"+uid;
+  if(!body.trim()||body.length>2000||store.read(uid,key).trim())return false;
+  return store.write(uid,key,body);
+ },[store]);
+}
