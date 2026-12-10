@@ -23,3 +23,13 @@ CREATE TABLE public.reviews(id uuid PRIMARY KEY,team_id uuid,status text);
 CREATE TABLE public.womens_team_reviews(id uuid PRIMARY KEY,womens_team_id uuid,status text);
 INSERT INTO public.reviews VALUES ('dddddddd-dddd-4ddd-8ddd-dddddddddddd','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','approved'),('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','pending'),('ffffffff-ffff-4fff-8fff-ffffffffffff','99999999-9999-4999-8999-999999999999','approved');
 INSERT INTO public.womens_team_reviews VALUES ('dddddddd-dddd-4ddd-8ddd-dddddddddddd','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','approved');
+
+ALTER TABLE public.teams ADD COLUMN source text;
+INSERT INTO public.teams VALUES('99999999-9999-4999-8999-999999999999',true,'womens','womens_teams_mirror');
+INSERT INTO public.womens_teams VALUES('99999999-9999-4999-8999-999999999999',true);
+INSERT INTO public.profile_claim_requests VALUES('88888888-8888-4888-8888-888888888888','team','women','99999999-9999-4999-8999-999999999999','22222222-2222-4222-8222-222222222222','approved');
+CREATE TABLE public.team_fan_groups(team_id uuid PRIMARY KEY REFERENCES public.teams(id));
+CREATE TABLE public.team_fan_group_posts(id uuid PRIMARY KEY,team_id uuid REFERENCES public.team_fan_groups(team_id),status text NOT NULL,is_pinned boolean NOT NULL DEFAULT false);
+CREATE UNIQUE INDEX fixture_one_pin ON public.team_fan_group_posts(team_id) WHERE is_pinned AND status='published';
+INSERT INTO public.team_fan_groups VALUES('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),('99999999-9999-4999-8999-999999999999');
+INSERT INTO public.team_fan_group_posts VALUES ('10000000-0000-4000-8000-000000000001','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','published',true),('10000000-0000-4000-8000-000000000002','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','published',false),('10000000-0000-4000-8000-000000000003','99999999-9999-4999-8999-999999999999','published',false);

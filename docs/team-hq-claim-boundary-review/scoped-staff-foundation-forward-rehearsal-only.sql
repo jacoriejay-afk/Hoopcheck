@@ -301,4 +301,45 @@ CREATE FUNCTION private.team_hq_scoped_reply_claim_departed() RETURNS trigger
  END $fn$;
 CREATE TRIGGER team_hq_scoped_reply_claim_departed AFTER UPDATE OF status ON public.profile_claim_requests FOR EACH ROW EXECUTE FUNCTION private.team_hq_scoped_reply_claim_departed();
 REVOKE ALL ON FUNCTION private.team_hq_scoped_reply_submit(text,uuid,uuid,text),private.team_hq_scoped_reply_claim_departed() FROM PUBLIC,anon,authenticated,service_role;
+-- Internal moderation writer for existing, unambiguously mapped groups.
+-- A colliding women's UUID is NOT a valid mirror of the men's canonical row.
+-- It remains held until independent group identity migration is accepted.
+CREATE TABLE private.team_hq_scoped_moderation_log (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ claim_id uuid NOT NULL REFERENCES public.profile_claim_requests(id) ON DELETE CASCADE,
+ actor_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+ post_id uuid NOT NULL REFERENCES public.team_fan_group_posts(id) ON DELETE CASCADE,
+ action text NOT NULL CHECK(action IN ('pin','remove')),
+ created_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE private.team_hq_scoped_moderation_log ENABLE ROW LEVEL SECURITY;
+ALTER TABLE private.team_hq_scoped_moderation_log FORCE ROW LEVEL SECURITY;
+REVOKE ALL ON private.team_hq_scoped_moderation_log FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE FUNCTION private.team_hq_scoped_moderate_post(p_directory text,p_club uuid,p_post uuid,p_action text) RETURNS jsonb
+ LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $fn$
+ DECLARE a uuid:=private.team_hq_scoped_actor(); c uuid;
+ BEGIN
+ c:=private.team_hq_scoped_lock_grant(p_directory,p_club);
+ IF p_post IS NULL OR p_action IS NULL OR p_action NOT IN ('pin','remove') THEN RAISE EXCEPTION 'Invalid moderation request' USING ERRCODE='22023'; END IF;
+ -- Resolve the actual backing row. Do not assume that a women's UUID
+ -- identifies a women's group when the mirror insert encountered a conflict.
+ PERFORM 1 FROM public.teams t WHERE t.id=p_club AND t.active IS TRUE AND
+ ((p_directory='men' AND t.basketball_type='mens' AND t.source IS DISTINCT FROM 'womens_teams_mirror')
+ OR (p_directory='women' AND t.basketball_type='womens' AND t.source='womens_teams_mirror')) FOR SHARE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+ PERFORM 1 FROM public.team_fan_groups g WHERE g.team_id=p_club FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+ PERFORM 1 FROM public.team_fan_group_posts p WHERE p.id=p_post AND p.team_id=p_club AND p.status='published' FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+ IF p_action='pin' THEN
+  UPDATE public.team_fan_group_posts SET is_pinned=false WHERE team_id=p_club AND status='published' AND is_pinned AND id<>p_post;
+  UPDATE public.team_fan_group_posts SET is_pinned=true WHERE id=p_post AND team_id=p_club AND status='published';
+ ELSE
+  UPDATE public.team_fan_group_posts SET status='removed',is_pinned=false WHERE id=p_post AND team_id=p_club AND status='published';
+ END IF;
+ INSERT INTO private.team_hq_scoped_moderation_log(claim_id,actor_id,post_id,action) VALUES(c,a,p_post,p_action);
+ RETURN jsonb_build_object('postId',p_post,'clubId',p_club,'directory',p_directory,'action',p_action);
+ END $fn$;
+REVOKE ALL ON FUNCTION private.team_hq_scoped_moderate_post(text,uuid,uuid,text) FROM PUBLIC,anon,authenticated,service_role;
 ROLLBACK;
