@@ -54,16 +54,16 @@ SET ROLE authenticated;
 SELECT set_config('arena.test.role','authenticated',false);
 SELECT set_config('arena.test.owner','11111111-1111-4111-8111-111111111111',false);
 SELECT set_config('arena.test.mfa','yes',false);
-DO $ BEGIN
+DO $gate$ BEGIN
  BEGIN
  PERFORM public.request_native2_arena_personal_checkin((clock_timestamp() AT TIME ZONE 'UTC')::date,'Disabled gate',NULL,true);
  RAISE EXCEPTION 'Default-off release gate bypass';
  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
-END $;
+END $gate$;
 RESET ROLE;
-DO $ BEGIN
+DO $gate$ BEGIN
  IF has_table_privilege('authenticated','hoopcheck_arena_personal.release_gate','UPDATE') OR has_table_privilege('service_role','hoopcheck_arena_personal.release_gate','UPDATE') OR has_table_privilege('anon','hoopcheck_arena_personal.release_gate','UPDATE') THEN RAISE EXCEPTION 'Release gate ACL regression'; END IF;
-END $;
+END $gate$;
 UPDATE hoopcheck_arena_personal.release_gate SET enabled=true WHERE singleton;
 SET ROLE authenticated;
 DO $test$
