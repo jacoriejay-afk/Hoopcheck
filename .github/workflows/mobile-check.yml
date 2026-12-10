@@ -170,3 +170,94 @@ jobs:
           name: default-contract-browser-evidence
           path: /tmp/phase3d-season-screens
           if-no-files-found: warn
+
+  svg-dependency-remediation:
+    # Isolated candidate only; never replaces mobile-typecheck or its audit.
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'qa/phase19-consolidated-corrections-20261210'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: apps/mobile
+    env:
+      EXPO_PUBLIC_SUPABASE_URL: https://fixture.supabase.co
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: fixture-publishable-key
+      EXPO_PUBLIC_HOOPCHECK_API_URL: https://api.test
+      EXPO_NO_TELEMETRY: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Generate exact dependency remediation candidate
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const p = JSON.parse(fs.readFileSync('package.json','utf8'));
+          if (p.dependencies['react-native-svg'] !== '15.12.1') throw Error('SVG baseline changed; review required');
+          p.overrides = {...p.overrides, 'react-native-svg': {'css-select':'7.0.0'}, 'css-what':'8.1.0'};
+          fs.writeFileSync('package.json', JSON.stringify(p,null,2)+'\n');
+          JS
+          npm install --package-lock-only --ignore-scripts --registry=https://registry.npmjs.org
+          mkdir -p /tmp/svg-remediation
+          cp package.json package-lock.json /tmp/svg-remediation/
+          git diff -- package.json package-lock.json > /tmp/svg-remediation/dependency.patch
+          git rev-parse HEAD > /tmp/svg-remediation/source-sha.txt
+      - name: Install generated lock and verify provenance
+        run: |
+          npm ci
+          node scripts/verify-dependency-provenance.mjs --upstream
+          npm ls css-select css-what react-native-svg --all
+      - name: Require clean full and production audits
+        run: |
+          full_status=0
+          production_status=0
+          npm audit --json > /tmp/svg-remediation/full-audit.json || full_status=$?
+          npm audit --omit=dev --json > /tmp/svg-remediation/production-audit.json || production_status=$?
+          node -e 'for (const f of ["full-audit","production-audit"]) {const a=require("/tmp/svg-remediation/"+f+".json"); if(!a.metadata||a.error||a.metadata.vulnerabilities.total!==0)throw Error("Audit failed: "+f);}'
+          test "$full_status" -eq 0
+          test "$production_status" -eq 0
+      - name: Test SVG selector resolution and actual native consumer API
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {createRequire} from 'node:module';
+          import fs from 'node:fs';
+          const req = createRequire(import.meta.url);
+          const svgReq = createRequire(req.resolve('react-native-svg/package.json'));
+          const selector = svgReq('css-select');
+          assert.equal(typeof selector.is,'function');
+          const parser = createRequire(svgReq.resolve('css-select'))('css-what');
+          assert.equal(typeof parser.parse,'function');
+          assert.equal(selector.is({type:'tag',name:'circle',attribs:{class:'marker'},children:[],parent:null},'circle.marker'),true);
+          assert.equal(selector.is({type:'tag',name:'circle',attribs:{class:'marker'},children:[],parent:null},'path'),false);
+          console.log('PASS selector consumer resolution');
+          JS
+          npm run test:native
+          npm run typecheck
+          npx expo-doctor
+      - name: Export iOS Android and web bundles with patched dependencies
+        run: |
+          npx --no-install expo export --platform ios --clear --max-workers 2 --output-dir /tmp/svg-ios
+          npx --no-install expo export --platform android --clear --max-workers 2 --output-dir /tmp/svg-android
+          npx --no-install expo export --platform web --clear --max-workers 2 --output-dir /tmp/svg-web
+      - name: Exercise SVG-dependent native browser fixtures
+        env:
+          NATIVE_TEST_URL: http://127.0.0.1:8092
+          CHROMIUM_PATH: /usr/bin/google-chrome
+        run: |
+          python3 scripts/serve-native-fixture.py /tmp/svg-web 8092 > /tmp/svg-remediation/browser.log 2>&1 &
+          node scripts/verify-design-browser.cjs
+          node scripts/verify-discovery-browser.cjs
+      - name: Preserve candidate and audit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase19-svg-dependency-remediation
+          path: /tmp/svg-remediation/
+          if-no-files-found: warn
