@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { assuranceForVerifiedUser, readMfaState, verifyTotp, enrollTotp, cancelTotpEnrollment, removeTotp } from '../../../lib/auth/mfa-core.ts';
+import { assuranceForVerifiedUser, readMfaState, verifyTotp, enrollTotp, cancelTotpEnrollment, removeTotp, revokeOtherSessions } from '../../../lib/auth/mfa-core.ts';
 const owner='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8222-222222222222',factor='33333333-3333-4333-8333-333333333333',backup='44444444-4444-4444-8444-444444444444';
 const jwt=(sub=owner,aal='aal1',exp=Math.floor(Date.now()/1000)+3600)=>Buffer.from('{"alg":"HS256"}').toString('base64url')+'.'+Buffer.from(JSON.stringify({sub,aal,exp})).toString('base64url')+'.fixture';
 const verified=id=>({id,factor_type:'totp',status:'verified',friendly_name:'Authenticator'});
@@ -54,4 +54,43 @@ test('MFA verification rejects same-owner token replacement and cross-owner swit
    const client={auth:{getSession:async()=>({data:{session:{user:{id:owner},access_token:token}}}),getUser:async value=>{assert.equal(value,initial);token=replacement;return {data:{user:{id:owner,factors:[verified(factor)]}}};}}};
    await assert.rejects(readMfaState(client,owner),/account changed/);
  }
+});
+
+const jwtS=(sub,sid,aal='aal1',exp=Math.floor(Date.now()/1000)+3600)=>Buffer.from('{"alg":"HS256"}').toString('base64url')+'.'+Buffer.from(JSON.stringify({sub,aal,exp,session_id:sid})).toString('base64url')+'.fixture';
+const SID='55555555-5555-4555-8555-555555555555',SID2='66666666-6666-4666-8666-666666666666';
+function rotatingClient(secondToken,{failFirstUser=false}={}){
+  const first=jwtS(owner,SID,'aal1',Math.floor(Date.now()/1000)+600);let reads=0;const seen=[];
+  const client={auth:{
+    getSession:async()=>{reads++;return {data:{session:{user:{id:owner},access_token:reads===1?first:secondToken}}};},
+    getUser:async token=>{seen.push(token);if(failFirstUser&&token===first)return {data:{user:null},error:Error('expired')};return {data:{user:{id:owner,factors:[]}},error:null};}
+  }};
+  return {client,first,seen};
+}
+test('same-session token rotation during the Auth lookup is accepted and assurance runs on the current token',async()=>{
+  const rotated=jwtS(owner,SID,'aal1',Math.floor(Date.now()/1000)+7200);
+  const {client,first,seen}=rotatingClient(rotated);
+  const state=await readMfaState(client,owner);
+  assert.equal(state.owner,owner);assert.equal(state.required,false);
+  assert.equal(state.expiresAt,(Math.floor(Date.now()/1000)+7200)*1000);
+  assert.deepEqual(seen,[first,rotated]);
+});
+test('rotation to a different auth session is still rejected as an account change',async()=>{
+  const foreign=jwtS(owner,SID2);
+  const {client}=rotatingClient(foreign);
+  await assert.rejects(readMfaState(client,owner),/account changed/);
+});
+test('an expired presented token falls back to the same session rotated token',async()=>{
+  const rotated=jwtS(owner,SID,'aal1',Math.floor(Date.now()/1000)+7200);
+  const {client,first,seen}=rotatingClient(rotated,{failFirstUser:true});
+  const state=await readMfaState(client,owner);
+  assert.equal(state.owner,owner);assert.deepEqual(seen,[first,rotated]);
+});
+test('revokeOtherSessions sends the rotated same-session token, not the stale one',async()=>{
+  const rotated=jwtS(owner,SID,'aal1',Math.floor(Date.now()/1000)+7200);
+  const {client,first}=rotatingClient(rotated);
+  let sent=null;
+  const request=async(url,init)=>{sent={url,auth:init.headers.Authorization};return {ok:true};};
+  await revokeOtherSessions(client,owner,'https://project.example','publishable-fixture',request);
+  assert.equal(sent.auth,'Bearer '+rotated);assert.notEqual(sent.auth,'Bearer '+first);
+  assert.match(sent.url,/\/auth\/v1\/logout\?scope=others/);
 });
