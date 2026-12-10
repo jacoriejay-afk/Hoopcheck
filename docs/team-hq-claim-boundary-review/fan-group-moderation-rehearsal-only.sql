@@ -104,12 +104,8 @@ BEGIN
  -- Approval is not publication. The later publication worker must recheck
  -- author/parent eligibility, retention, blocking, and current authorization.
  IF p_decision='approved_for_publication' AND q.kind='comment' THEN
-  PERFORM 1 FROM private.fan_group_scoped_post_map m
-  JOIN private.fan_group_scoped_identity i ON i.id=m.group_id AND i.migration_state='mapped'
-  JOIN public.team_fan_group_posts p ON p.id=m.legacy_id AND p.team_id=i.legacy_team_id
-  JOIN public.profiles u ON u.id=p.author_id AND u.account_type='fan' AND u.moderation_status='normal'
-  WHERE m.group_id=p_group AND p.id=q.parent_post_id AND p.status='published' AND length(trim(p.body))>0
-  AND NOT EXISTS(SELECT FROM public.account_deletion_requests x WHERE x.user_id=u.id AND x.status IN ('pending','processing','failed','completed')) FOR SHARE OF p,u;
+  PERFORM 1 FROM private.fan_group_scoped_comment_parent(p_group,q.parent_post_id,q.author_id,false) x
+  WHERE x.source_kind=CASE WHEN q.scoped_parent_id IS NULL THEN 'legacy' ELSE 'scoped' END;
   IF NOT FOUND THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
  END IF;
  SELECT * INTO d FROM private.fan_group_scoped_submission_decisions WHERE submission_id=q.id;

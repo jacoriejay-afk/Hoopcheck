@@ -282,6 +282,37 @@ BEGIN
 END $published_history$;
 ROLLBACK TO SAVEPOINT published_history_fixture;
 RELEASE SAVEPOINT published_history_fixture;
+SAVEPOINT scoped_new_parent_fixture;
+DO $new_parent$
+DECLARE club uuid:='99999999-9999-4999-8999-999999999999'; fan uuid:='44444444-4444-4444-8444-444444444444'; co uuid:='55555555-5555-4555-8555-555555555555'; owner_id uuid:='22222222-2222-4222-8222-222222222222'; g uuid; parent uuid; unpublished uuid; child uuid; req uuid:=gen_random_uuid(); receipt jsonb;
+BEGIN
+ SELECT id INTO STRICT g FROM private.fan_group_scoped_identity WHERE women_team_id=club;
+ SELECT id INTO STRICT parent FROM private.fan_group_scoped_submissions WHERE group_id=g AND body='Fixture post';
+ SELECT q.id INTO STRICT unpublished FROM private.fan_group_scoped_submissions q WHERE q.group_id=g AND q.kind='post' AND NOT EXISTS(SELECT FROM private.fan_group_scoped_publications p WHERE p.submission_id=q.id) LIMIT 1;
+ PERFORM set_config('fixture.actor',co::text,true);
+ PERFORM set_config('fixture.session','yes',true);
+ PERFORM set_config('fixture.mfa','yes',true);
+ PERFORM set_config('fixture.unblocked','yes',true);
+ BEGIN PERFORM public.fan_group_scoped_submit_text('women',club,g,'comment',unpublished,gen_random_uuid(),'Pending parent'); RAISE EXCEPTION 'Unpublished parent accepted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ receipt:=public.fan_group_scoped_submit_text('women',club,g,'comment',parent,req,'New scoped parent reply');
+ child:=(receipt->>'submissionId')::uuid;
+ IF NOT EXISTS(SELECT FROM private.fan_group_scoped_submissions WHERE id=child AND scoped_parent_id=parent AND legacy_parent_id IS NULL) OR public.fan_group_scoped_submit_text('women',club,g,'comment',parent,req,'New scoped parent reply') IS DISTINCT FROM receipt THEN RAISE EXCEPTION 'Scoped parent binding or retry mismatch'; END IF;
+ BEGIN PERFORM public.fan_group_scoped_submit_text('women',club,g,'comment',child,gen_random_uuid(),'Nested comment'); RAISE EXCEPTION 'Comment parent accepted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.actor',owner_id::text,true);
+ PERFORM public.fan_group_scoped_review_decide('women',club,g,child,'approved_for_publication');
+ INSERT INTO public.user_blocks(blocker_id,blocked_id) VALUES(fan,co);
+ BEGIN PERFORM private.fan_group_scoped_publish_text('women',club,g,child); RAISE EXCEPTION 'Blocked new parent published'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ DELETE FROM public.user_blocks WHERE blocker_id=fan AND blocked_id=co;
+ PERFORM private.fan_group_scoped_publish_text('women',club,g,child);
+ PERFORM set_config('fixture.actor',co::text,true);
+ IF NOT EXISTS(SELECT FROM jsonb_array_elements(public.fan_group_scoped_history_comments('women',club,g,parent,20)->'comments') j WHERE (j->>'id')::uuid=child) THEN RAISE EXCEPTION 'New scoped reply not visible'; END IF;
+ DELETE FROM private.fan_group_scoped_publications WHERE submission_id=parent;
+ IF EXISTS(SELECT FROM private.fan_group_scoped_submissions WHERE id=child) OR EXISTS(SELECT FROM private.fan_group_scoped_publications WHERE submission_id=child) THEN RAISE EXCEPTION 'Scoped child survived publication removal'; END IF;
+ IF EXISTS(SELECT FROM (VALUES('anon'),('authenticated'),('service_role')) a(name) WHERE has_function_privilege(a.name,'private.fan_group_scoped_comment_parent(uuid,uuid,uuid,boolean)','EXECUTE')) THEN RAISE EXCEPTION 'Parent helper ACL leak'; END IF;
+ RAISE NOTICE 'New published parent reply, pending denial, retry, author block, visibility, cascade and ACL checks passed';
+END $new_parent$;
+ROLLBACK TO SAVEPOINT scoped_new_parent_fixture;
+RELEASE SAVEPOINT scoped_new_parent_fixture;
 DO $media$ DECLARE g uuid; rel text; BEGIN
  SELECT id INTO STRICT g FROM private.fan_group_scoped_identity WHERE women_team_id='99999999-9999-4999-8999-999999999999';
  IF NOT EXISTS(SELECT FROM private.fan_group_scoped_media_plan WHERE group_id=g AND disposition='verify_object' AND proposed_path='women/'||g||'/55555555-5555-4555-8555-555555555555/10000000-0000-4000-8000-000000000003.png')
@@ -418,3 +449,4 @@ DO $$ BEGIN IF to_regprocedure('public.fan_group_scoped_review_queue_for_club(te
 DO $$ BEGIN IF to_regclass('private.fan_group_scoped_publications') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_publish_text(text,uuid,uuid,uuid)') IS NOT NULL THEN RAISE EXCEPTION 'Publication rollback leaked'; END IF; END $$;
 
 DO $$ BEGIN IF to_regclass('private.fan_group_scoped_read_posts') IS NOT NULL OR to_regclass('private.fan_group_scoped_read_comments') IS NOT NULL THEN RAISE EXCEPTION 'Published history rollback leaked'; END IF; END $$;
+DO $$ BEGIN IF to_regprocedure('private.fan_group_scoped_comment_parent(uuid,uuid,uuid,boolean)') IS NOT NULL THEN RAISE EXCEPTION 'Parent helper rollback leaked'; END IF; END $$;

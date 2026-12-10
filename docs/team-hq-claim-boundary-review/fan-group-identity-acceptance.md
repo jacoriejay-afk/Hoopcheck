@@ -60,3 +60,7 @@ A private publication record refers to the exact approved submission without cop
 ## Published text history (review-only)
 
 Existing history RPCs retain their signatures and privacy checks while combining mapped legacy rows with explicitly approved and publication-recorded submissions. New rows sort by publication timestamp; pending/rejected/approval-only rows remain invisible. New post IDs resolve as comment-history parents, but submitting comments on new IDs remains held pending the parent foreign-key redesign. No application grants. The added read fixture uses a savepoint; the existing exact membership timestamp restoration remains unchanged. Real schema, concurrency, complete lifecycle and cutover acceptance remain held.
+
+## Comments on newly published scoped posts
+
+The candidate binds each queued comment to exactly one legacy or scoped parent through typed foreign keys; a scoped parent must be a same-group post and retain a publication marker. All three submission/review/publication stages revalidate the actual author pair, scope, parent visibility and deletion state. Ambiguous IDs fail closed. Removing a parent marker cascades dependent scoped comments in this review-only rehearsal; the production retention and erasure policy remains unaccepted. Synthetic tests cover new-parent replies, retry, pending and nested denial, block changes, readback, cascades and ACLs. No grants, live writes or release authorization.

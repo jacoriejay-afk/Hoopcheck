@@ -15,6 +15,44 @@ CREATE TABLE private.fan_group_scoped_publications(
 ALTER TABLE private.fan_group_scoped_publications ENABLE ROW LEVEL SECURITY;
 ALTER TABLE private.fan_group_scoped_publications FORCE ROW LEVEL SECURITY;
 REVOKE ALL ON private.fan_group_scoped_publications FROM PUBLIC,anon,authenticated,service_role;
+
+-- Bind scoped comments to an existing publication marker as well as a
+-- same-group post-kind row; neither approval-only nor another comment qualifies.
+ALTER TABLE private.fan_group_scoped_submissions
+ ADD CONSTRAINT scoped_comment_publication_fk FOREIGN KEY(scoped_parent_id)
+ REFERENCES private.fan_group_scoped_publications(submission_id) ON DELETE CASCADE;
+CREATE FUNCTION private.fan_group_scoped_comment_parent(p_group uuid,p_parent uuid,p_author uuid,p_caller_check boolean)
+RETURNS TABLE(source_kind text,parent_author uuid) LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $fn$
+DECLARE legacy_exists boolean; scoped_exists boolean;
+BEGIN
+ SELECT EXISTS(SELECT FROM public.team_fan_group_posts p WHERE p.id=p_parent) INTO legacy_exists;
+ SELECT EXISTS(SELECT FROM private.fan_group_scoped_submissions q WHERE q.id=p_parent) INTO scoped_exists;
+ IF legacy_exists=scoped_exists OR p_author IS NULL THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+ IF legacy_exists THEN
+  SELECT p.author_id INTO parent_author FROM private.fan_group_scoped_post_map m
+  JOIN private.fan_group_scoped_identity i ON i.id=m.group_id AND i.migration_state='mapped'
+  JOIN public.team_fan_group_posts p ON p.id=m.legacy_id AND p.team_id=i.legacy_team_id
+  JOIN public.profiles u ON u.id=p.author_id AND u.account_type='fan' AND u.moderation_status='normal'
+  WHERE m.group_id=p_group AND p.id=p_parent AND p.status='published' AND length(trim(p.body))>0
+  AND NOT EXISTS(SELECT FROM public.account_deletion_requests d WHERE d.user_id=u.id AND d.status IN ('pending','processing','failed','completed')) FOR SHARE OF m,p,u;
+  source_kind:='legacy';
+ ELSE
+  SELECT q.author_id INTO parent_author FROM private.fan_group_scoped_submissions q
+  JOIN private.fan_group_scoped_submission_decisions d ON d.submission_id=q.id AND d.decision='approved_for_publication'
+  JOIN private.fan_group_scoped_publications pub ON pub.submission_id=d.submission_id
+  JOIN public.profiles u ON u.id=q.author_id AND u.account_type='fan' AND u.moderation_status='normal'
+  WHERE q.id=p_parent AND q.group_id=p_group AND q.kind='post'
+  AND NOT EXISTS(SELECT FROM public.account_deletion_requests x WHERE x.user_id=u.id AND x.status IN ('pending','processing','failed','completed')) FOR SHARE OF q,d,pub,u;
+  source_kind:='scoped';
+ END IF;
+ IF parent_author IS NULL OR EXISTS(SELECT FROM public.user_blocks b
+ WHERE (b.blocker_id=p_author AND b.blocked_id=parent_author) OR (b.blocker_id=parent_author AND b.blocked_id=p_author))
+ OR (p_caller_check AND (p_author IS DISTINCT FROM auth.uid() OR (parent_author IS DISTINCT FROM p_author AND private.hoopfeed_share_sender_unblocked(parent_author) IS NOT TRUE)))
+ THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+ RETURN NEXT;
+END $fn$;
+REVOKE ALL ON FUNCTION private.fan_group_scoped_comment_parent(uuid,uuid,uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;
+
 CREATE FUNCTION private.fan_group_scoped_publish_text(p_directory text,p_club uuid,p_group uuid,p_submission uuid)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
 DECLARE a uuid; q private.fan_group_scoped_submissions%ROWTYPE; d private.fan_group_scoped_submission_decisions%ROWTYPE; pub private.fan_group_scoped_publications%ROWTYPE; issuer uuid; parent_author uuid;
@@ -56,16 +94,9 @@ BEGIN
  -- The existing helper binds its comparison to auth.uid(), which is the
  -- publisher, not the comment author. Check the actual author pair instead.
  IF q.kind='comment' THEN
-  SELECT p.author_id INTO parent_author FROM private.fan_group_scoped_post_map m
-  JOIN private.fan_group_scoped_identity i ON i.id=m.group_id AND i.migration_state='mapped'
-  JOIN public.team_fan_group_posts p ON p.id=m.legacy_id AND p.team_id=i.legacy_team_id
-  JOIN public.profiles u ON u.id=p.author_id AND u.account_type='fan' AND u.moderation_status='normal'
-  WHERE m.group_id=p_group AND p.id=q.parent_post_id AND p.status='published' AND length(trim(p.body))>0
-  AND NOT EXISTS(SELECT FROM public.account_deletion_requests x WHERE x.user_id=u.id AND x.status IN ('pending','processing','failed','completed')) FOR SHARE OF p,u;
-  IF NOT FOUND OR EXISTS(SELECT FROM public.user_blocks b
-    WHERE (b.blocker_id=q.author_id AND b.blocked_id=parent_author)
-       OR (b.blocker_id=parent_author AND b.blocked_id=q.author_id))
-  THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+  PERFORM 1 FROM private.fan_group_scoped_comment_parent(p_group,q.parent_post_id,q.author_id,false) x
+  WHERE x.source_kind=CASE WHEN q.scoped_parent_id IS NULL THEN 'legacy' ELSE 'scoped' END;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
  END IF;
  SELECT * INTO pub FROM private.fan_group_scoped_publications WHERE submission_id=q.id;
  IF FOUND THEN

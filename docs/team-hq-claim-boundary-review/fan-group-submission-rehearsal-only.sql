@@ -18,8 +18,15 @@ CREATE TABLE private.fan_group_scoped_submissions(
  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
  UNIQUE(group_id,author_id,request_id),
  CHECK((kind='comment')=(parent_post_id IS NOT NULL)),
- -- A comment cannot outlive its exact mapped parent, including erasure.
- FOREIGN KEY(parent_post_id,group_id) REFERENCES private.fan_group_scoped_post_map(legacy_id,group_id) ON DELETE CASCADE
+ -- Preserve the wire parent ID; bind it to exactly one typed source.
+ -- Default legacy only for a comment without a scoped-parent reference.
+ scoped_parent_id uuid,
+ legacy_parent_id uuid GENERATED ALWAYS AS (CASE WHEN scoped_parent_id IS NULL THEN parent_post_id END) STORED,
+ scoped_parent_kind text GENERATED ALWAYS AS (CASE WHEN scoped_parent_id IS NOT NULL THEN 'post'::text END) STORED,
+ CHECK(scoped_parent_id IS NULL OR (parent_post_id IS NOT NULL AND scoped_parent_id=parent_post_id AND kind='comment')),
+ UNIQUE(id,group_id,kind),
+ FOREIGN KEY(legacy_parent_id,group_id) REFERENCES private.fan_group_scoped_post_map(legacy_id,group_id) ON DELETE CASCADE,
+ FOREIGN KEY(scoped_parent_id,group_id,scoped_parent_kind) REFERENCES private.fan_group_scoped_submissions(id,group_id,kind) ON DELETE CASCADE
 );
 CREATE INDEX fan_group_scoped_submissions_actor_time_idx ON private.fan_group_scoped_submissions(group_id,author_id,created_at DESC);
 ALTER TABLE private.fan_group_scoped_submissions ENABLE ROW LEVEL SECURITY;
@@ -27,7 +34,7 @@ ALTER TABLE private.fan_group_scoped_submissions FORCE ROW LEVEL SECURITY;
 REVOKE ALL ON private.fan_group_scoped_submissions FROM PUBLIC,anon,authenticated,service_role;
 CREATE FUNCTION private.fan_group_scoped_submit_text(p_directory text,p_club uuid,p_group uuid,p_kind text,p_parent uuid,p_request uuid,p_body text)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
-DECLARE a uuid:=auth.uid(); existing private.fan_group_scoped_submissions%ROWTYPE; normalized text; g uuid;
+DECLARE a uuid:=auth.uid(); existing private.fan_group_scoped_submissions%ROWTYPE; normalized text; g uuid; source_kind text;
 BEGIN
  IF a IS NULL OR auth.jwt()->>'role' IS DISTINCT FROM 'authenticated'
  OR coalesce(auth.jwt()->>'is_anonymous','false')<>'false' OR auth.jwt() ? 'client_id'
@@ -45,23 +52,16 @@ BEGIN
  IF NOT FOUND THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
  g:=private.fan_group_scoped_history_group(p_directory,p_club,p_group);
  IF p_kind='comment' THEN
-  PERFORM 1 FROM private.fan_group_scoped_post_map m
-  JOIN private.fan_group_scoped_identity i ON i.id=m.group_id AND i.migration_state='mapped'
-  JOIN public.team_fan_group_posts p ON p.id=m.legacy_id AND p.team_id=i.legacy_team_id
-  JOIN public.profiles author ON author.id=p.author_id AND author.account_type='fan' AND author.moderation_status='normal'
-  WHERE m.group_id=g AND p.id=p_parent AND p.status='published' AND length(trim(p.body))>0
-  AND NOT EXISTS(SELECT FROM public.account_deletion_requests d WHERE d.user_id=author.id AND d.status IN ('pending','processing','failed','completed'))
-  AND (author.id=a OR private.hoopfeed_share_sender_unblocked(author.id) IS TRUE) FOR SHARE OF p,author;
-  IF NOT FOUND THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+  SELECT x.source_kind INTO STRICT source_kind FROM private.fan_group_scoped_comment_parent(g,p_parent,a,true) x;
  END IF;
  SELECT * INTO existing FROM private.fan_group_scoped_submissions WHERE group_id=g AND author_id=a AND request_id=p_request;
  IF FOUND THEN
-  IF existing.kind IS DISTINCT FROM p_kind OR existing.parent_post_id IS DISTINCT FROM p_parent OR existing.body IS DISTINCT FROM normalized THEN RAISE EXCEPTION 'Request already used' USING ERRCODE='22023'; END IF;
+  IF existing.kind IS DISTINCT FROM p_kind OR existing.parent_post_id IS DISTINCT FROM p_parent OR existing.body IS DISTINCT FROM normalized OR existing.scoped_parent_id IS DISTINCT FROM (CASE WHEN source_kind='scoped' THEN p_parent END) THEN RAISE EXCEPTION 'Request already used' USING ERRCODE='22023'; END IF;
  ELSE
   IF (SELECT count(*) FROM private.fan_group_scoped_submissions WHERE group_id=g AND author_id=a AND created_at>=clock_timestamp()-interval '1 hour')>=12
   THEN RAISE EXCEPTION 'Submission limit reached' USING ERRCODE='54000'; END IF;
-  INSERT INTO private.fan_group_scoped_submissions(group_id,author_id,request_id,kind,parent_post_id,body)
-  VALUES(g,a,p_request,p_kind,p_parent,normalized) RETURNING * INTO existing;
+  INSERT INTO private.fan_group_scoped_submissions(group_id,author_id,request_id,kind,parent_post_id,body,scoped_parent_id)
+  VALUES(g,a,p_request,p_kind,p_parent,normalized,CASE WHEN source_kind='scoped' THEN p_parent END) RETURNING * INTO existing;
  END IF;
  IF private.fan_group_scoped_history_group(p_directory,p_club,p_group) IS DISTINCT FROM g THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
  RETURN jsonb_build_object('directory',p_directory,'clubId',p_club,'groupId',g,'userId',a,'requestId',p_request,'submissionId',existing.id,'kind',p_kind,'status','pending','parentPostId',p_parent);
