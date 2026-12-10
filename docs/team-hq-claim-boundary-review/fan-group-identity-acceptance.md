@@ -84,3 +84,7 @@ Current exact club owners and platform admins can inspect a bounded pending queu
 ## Scoped moderation removal (review-only)
 
 An exact current owner/admin who recorded an escalation can hide the exact reported item with a typed private removal record. It excludes the item from scoped history, denies new replies to removed parents and denies publication replay. Source content and decisions are retained; deleting a report cannot restore visibility. No restoration API, legacy route change, application grant or activation. Evidence retention, actual erasure, legacy cutover, concurrent checks and UI remain held.
+
+## Report composer preview
+
+Web and native visible non-self posts/comments mount a separate default-off reason picker. Receipts must match exact actor, directory, club, group, parent and target. Unconfirmed attempts can retry the same reason; sign-out, account changes and unmount cancel requests. Reports never imply removal. RPC grants, report reviewer/removal interfaces, real device/production-schema acceptance and retention remain held.

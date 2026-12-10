@@ -3,6 +3,7 @@ import {Text,View} from "react-native";
 import {Button} from "../src/primitives";
 import {useEntryTheme} from "../src/theme";
 import ScopedFanGroupComposer from "./ScopedFanGroupComposer";
+import ScopedFanGroupReport from "./ScopedFanGroupReport";
 import {supabase} from "../src/lib/supabase";
 import type {GroupMembership} from "../../../lib/team-hq/scoped-group-membership.mjs";
 import {requestScopedHistory,type GroupHistoryCursor,type GroupHistoryRow} from "../../../lib/team-hq/scoped-group-history.mjs";
@@ -30,6 +31,6 @@ export default function ScopedFanGroupHistory({membership}:{membership:GroupMemb
  <Button secondary disabled={busy} onPress={()=>void load(postId,null)}>{loaded?"Refresh":postId?"Load comments":"Load posts"}</Button>{postId&&<Button secondary onPress={()=>void load(undefined,null)}>Back to posts</Button>}
  <Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{busy?"Loading…":error?"History could not be confirmed. Retry.":loaded&&rows.length===0?"No text messages on this page.":""}</Text>
  {loaded&&<ScopedFanGroupComposer key={postId??"posts"} membership={membership} postId={postId}/>}
- {rows.map(row=><View key={row.id} style={{gap:theme.spacing.sm}}><Text style={{color:theme.muted}}>{row.authorId===userId?"You":"Member"} · {new Date(row.createdAt).toLocaleString()}</Text><Text style={{color:theme.foreground}}>{row.body}</Text>{!postId&&<Button secondary disabled={busy} onPress={()=>void load(row.id,null)}>View comments</Button>}</View>)}
+ {rows.map(row=><View key={row.id} style={{gap:theme.spacing.sm}}><Text style={{color:theme.muted}}>{row.authorId===userId?"You":"Member"} · {new Date(row.createdAt).toLocaleString()}</Text><Text style={{color:theme.foreground}}>{row.body}</Text><ScopedFanGroupReport key={membership.userId+":"+membership.groupId+":"+(postId??"posts")+":"+row.id} membership={membership} postId={postId??row.id} commentId={postId?row.id:undefined} authorId={row.authorId}/>{!postId&&<Button secondary disabled={busy} onPress={()=>void load(row.id,null)}>View comments</Button>}</View>)}
  {cursor&&<Button secondary disabled={busy} onPress={()=>void load(postId,cursor)}>Next page</Button>}</View>;
 }
