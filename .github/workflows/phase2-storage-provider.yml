@@ -1,0 +1,146 @@
+name: Phase 2 actual local Storage provider rehearsal
+on:
+  push:
+    branches:
+      - qa/phase2-storage-provider-20261210
+    paths:
+      - '.github/workflows/phase2-storage-provider.yml'
+permissions:
+  contents: read
+concurrency:
+  group: phase2-disposable-storage-provider
+  cancel-in-progress: false
+jobs:
+  actual-storage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Run actual local Storage API and SQL acceptance without hosted credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_WORKSPACE"
+          work="$(mktemp -d "$RUNNER_TEMP/phase2-storage.XXXXXX")"
+          export HC_REPO="$repo"
+          export HC_WORK="$work"
+          cd "$work"
+          unset SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY SUPABASE_ANON_KEY DATABASE_URL PGHOST PGSERVICE PGDATABASE PGUSER PGPASSWORD
+          curl -fsSL --retry 2 https://github.com/supabase/cli/releases/download/v2.122.1/supabase_2.122.1_linux_amd64.tar.gz -o cli.tar.gz
+          echo '3e54b98e5ead7be0a3b0753526833d4cc9a55304e4d57da0d72f1efc342738ea  cli.tar.gz' | sha256sum -c -
+          tar -xzf cli.tar.gz supabase
+          export PATH="$work:$PATH"
+          supabase --version
+          if ! command -v psql >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends postgresql-client
+          fi
+          trap 'supabase stop --no-backup >/dev/null 2>&1 || true; rm -f "$work/local.env"' EXIT
+          supabase init >/dev/null
+          # Fresh project, local containers only. No linking, pull, push or deploy.
+          if ! supabase start -x studio,edge-runtime,logflare,vector,realtime,imgproxy,mailpit,supavisor,postgres-meta > start.log 2>&1; then
+            echo 'Local Supabase stack failed to start; inspect runner setup.'
+            exit 1
+          fi
+          umask 077
+          supabase status -o env > local.env
+          python3 - <<'PY'
+          import base64, json, os, pathlib, subprocess, urllib.request, urllib.error
+          root=pathlib.Path(os.environ["HC_REPO"])
+          cfg={}
+          for line in pathlib.Path("local.env").read_text().splitlines():
+              if "=" in line:
+                  k,v=line.split("=",1)
+                  cfg[k]=v.strip().strip('"').strip("'")
+          origin=cfg.get("API_URL","")
+          db=cfg.get("DB_URL","")
+          key=cfg.get("SERVICE_ROLE_KEY","")
+          assert origin in ("http://127.0.0.1:54321","http://localhost:54321"), "Non-local API denied"
+          assert db == "postgresql://postgres:postgres@127.0.0.1:54322/postgres" or db == "postgresql://postgres:postgres@localhost:54322/postgres", "Non-local database denied"
+          assert key, "Missing local service credential"
+          def api(method,path,body=None,content_type="application/json",upsert=False):
+              headers={"Authorization":"Bearer "+key,"apikey":key,"Content-Type":content_type}
+              if upsert: headers["x-upsert"]="true"
+              req=urllib.request.Request(origin+"/storage/v1/"+path,data=body,headers=headers,method=method)
+              try:
+                  with urllib.request.urlopen(req,timeout=30) as response:
+                      return response.read()
+              except urllib.error.HTTPError as error:
+                  raise RuntimeError("Storage "+method+" failed: HTTP "+str(error.code)) from None
+          def sql(query):
+              return subprocess.check_output(["psql",db,"-X","-qAt","-v","ON_ERROR_STOP=1","-c",query],text=True).strip()
+          def apply(name):
+              subprocess.run(["psql",db,"-X","-q","-v","ON_ERROR_STOP=1","-f",str(root/"docs/sql"/name)],check=True)
+          def role(query):
+              return sql("SET ROLE service_role; "+query)
+          a="00000000-0000-0000-0000-000000000001"
+          b="00000000-0000-0000-0000-000000000002"
+          p="00000000-0000-0000-0000-000000000010"
+          v="00000000-0000-0000-0000-000000000011"
+          image=a+"/00000000-0000-0000-0000-000000000101.png"
+          video=a+"/00000000-0000-0000-0000-000000000102.mp4"
+          # Tiny synthetic payloads only. Storage transport/identity is under test, not video decoding.
+          png=base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2ioAAAAASUVORK5CYII=")
+          assert sql("SELECT to_regclass('public.profiles') IS NULL AND to_regclass('public.feed_posts') IS NULL")=="t", "Disposable schema required"
+          for bucket in ("feed-images","hoopfeed-private-videos"):
+              api("POST","bucket",json.dumps({"id":bucket,"name":bucket,"public":False}).encode())
+          api("POST","object/feed-images/"+image,png,"image/png")
+          api("POST","object/hoopfeed-private-videos/"+video,b"fixture-video-1","video/mp4")
+          sql(f"""
+          CREATE TABLE public.profiles(id uuid PRIMARY KEY,account_type text,profile_visibility text,moderation_status text);
+          CREATE TABLE public.membership_authorizations(user_id uuid PRIMARY KEY,plan text,status text,access_status text,current_period_end timestamptz);
+          CREATE TABLE public.follow_relationships(follower_id uuid,target_id uuid,target_type text,PRIMARY KEY(follower_id,target_id,target_type));
+          CREATE TABLE public.user_blocks(blocker_id uuid,blocked_id uuid,PRIMARY KEY(blocker_id,blocked_id));
+          CREATE TABLE public.account_deletion_requests(user_id uuid,status text);
+          CREATE TABLE public.feed_posts(id uuid PRIMARY KEY,author_id uuid REFERENCES public.profiles(id),status text,expires_at timestamptz,shared_post_id uuid,post_kind text,image_url text,image_urls jsonb NOT NULL DEFAULT '[]'::jsonb,video_url text);
+          CREATE TABLE public.feed_post_archives(post_id uuid,user_id uuid,PRIMARY KEY(post_id,user_id));
+          GRANT SELECT ON ALL TABLES IN SCHEMA public TO service_role;
+          GRANT UPDATE ON public.feed_posts TO service_role;
+          INSERT INTO public.profiles VALUES ('{a}','player','public','normal'),('{b}','player','public','normal');
+          INSERT INTO public.membership_authorizations SELECT id,'pro','active','active',now()+interval '1 day' FROM public.profiles;
+          INSERT INTO public.follow_relationships VALUES ('{a}','{b}','player'),('{b}','{a}','player');
+          INSERT INTO public.feed_posts(id,author_id,status,post_kind,image_url,video_url) VALUES
+           ('{p}','{a}','approved','discussion','feed-images/{image}',NULL),
+           ('{v}','{a}','approved','discussion',NULL,'hoopfeed-private-videos/{video}');
+          """)
+          apply("build24-identity-tags-candidate.sql")
+          def identity(post):
+              return role(f"SELECT public.hoopfeed_tag_storage_identity(p)::text FROM public.feed_posts p WHERE id='{post}'")
+          def count(post):
+              return role(f"SELECT count(*) FROM public.hoopfeed_tag_list_candidate('{b}','{post}')")
+          def create(post,kind,index):
+              return role(f"SELECT public.hoopfeed_tag_create_candidate('{post}','{a}','{b}','{kind}',{index})")
+          def decide(post,kind,index,action):
+              return role(f"SELECT public.hoopfeed_tag_decide_candidate('{post}','{b}','{b}','{kind}',{index},'{action}')")
+          initial_image=identity(p)
+          initial_video=identity(v)
+          assert initial_image and initial_video, "Storage object identity unavailable"
+          assert create(p,"photo",1)=="pending"
+          assert decide(p,"photo",1,"accept")=="accepted"
+          assert count(p)=="1"
+          assert create(v,"video",0)=="pending"
+          assert count(v)=="1"
+          print("PASS: real Storage uploads and initial tag consent")
+          # Upsert actual bytes through Storage, without changing the feed row.
+          api("POST","object/feed-images/"+image,png+b"replacement","image/png",True)
+          assert identity(p) and identity(p)!=initial_image, "Actual upsert did not rotate object identity"
+          assert count(p)=="0"
+          assert decide(p,"photo",1,"accept")=="unavailable"
+          assert create(p,"photo",1)=="unavailable"
+          print("PASS: same-path overwrite invalidates accepted tag")
+          api("DELETE","object/hoopfeed-private-videos",json.dumps({"prefixes":[video]}).encode())
+          assert not identity(v), "Deleted object retained identity"
+          assert count(v)=="0"
+          api("POST","object/hoopfeed-private-videos/"+video,b"fixture-video-2","video/mp4")
+          assert identity(v) and identity(v)!=initial_video, "Reupload reused object identity"
+          assert count(v)=="0"
+          assert decide(v,"video",0,"accept")=="unavailable"
+          print("PASS: actual delete and reupload cannot restore pending tag")
+          assert decide(v,"video",0,"remove")=="removed"
+          apply("build24-identity-tags-rollback.sql")
+          assert sql("SELECT to_regclass('public.hoopfeed_identity_tags') IS NULL")=="t"
+          assert sql("SELECT count(*) FROM storage.objects WHERE bucket_id IN ('feed-images','hoopfeed-private-videos')")=="2"
+          print("PASS: rollback preserves actual storage objects")
+          PY
