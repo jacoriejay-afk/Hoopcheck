@@ -2,12 +2,34 @@
 -- No client grants, no notification delivery, no production execution.
 -- Rehearse on an isolated production-schema copy before creating a migration.
 begin;
+-- A revision belongs to the original attachment set, not the slot number.
+-- It changes even when an old attachment is subsequently restored.
+alter table public.feed_posts add column identity_tag_media_revision uuid not null default pg_catalog.gen_random_uuid();
+create function public.hoopfeed_tag_media_revision_guard()
+returns trigger language plpgsql security invoker set search_path=''
+as $media$
+begin
+ if tg_op='INSERT' then
+  new.identity_tag_media_revision:=pg_catalog.gen_random_uuid();
+ elsif (new.image_url,new.image_urls,new.video_url) is distinct from (old.image_url,old.image_urls,old.video_url) then
+  new.identity_tag_media_revision:=pg_catalog.gen_random_uuid();
+ else
+  new.identity_tag_media_revision:=old.identity_tag_media_revision;
+ end if;
+ return new;
+end;
+$media$;
+revoke all on function public.hoopfeed_tag_media_revision_guard() from public,anon,authenticated,service_role;
+create trigger zz_identity_tag_media_revision_guard before insert or update on public.feed_posts
+ for each row execute function public.hoopfeed_tag_media_revision_guard();
+
 create table public.hoopfeed_identity_tags (
  post_id uuid not null references public.feed_posts(id) on delete cascade,
  author_id uuid not null references public.profiles(id) on delete cascade,
  tagged_id uuid not null references public.profiles(id) on delete cascade,
  kind text not null check (kind in ('post','photo','video')),
  media_index integer not null default 0,
+ media_revision uuid not null,
  state text not null default 'pending' check (state in ('pending','accepted','removed')),
  created_at timestamptz not null default now(),
  updated_at timestamptz not null default now(),
@@ -50,7 +72,7 @@ grant execute on function public.hoopfeed_tag_pair_eligible(uuid,uuid) to servic
 create function public.hoopfeed_tag_create_candidate(p_post uuid,p_author uuid,p_target uuid,p_kind text,p_index integer)
 returns text language plpgsql security invoker set search_path=''
 as $$
-declare row_post public.feed_posts%rowtype; existing_state text;
+declare row_post public.feed_posts%rowtype; existing_state text; existing_revision uuid;
 begin
  if p_post is null or p_author is null or p_target is null or p_kind is null or p_index is null
  or not ((p_kind='photo' and p_index between 1 and 4) or (p_kind in('post','video') and p_index=0)) then return 'unavailable'; end if;
@@ -67,13 +89,13 @@ begin
     else p_index=1 and nullif(row_post.image_url,'') is not null end
   else false end
  ),false) then return 'unavailable'; end if;
- select state into existing_state from public.hoopfeed_identity_tags
+ select state,media_revision into existing_state,existing_revision from public.hoopfeed_identity_tags
  where post_id=p_post and tagged_id=p_target and kind=p_kind and media_index=p_index;
- if found then return case when existing_state='removed' then 'unavailable' else 'duplicate' end; end if;
+ if found then return case when existing_state='removed' or existing_revision is distinct from row_post.identity_tag_media_revision then 'unavailable' else 'duplicate' end; end if;
  if (select count(*) from public.hoopfeed_identity_tags where post_id=p_post)>=10
  or (select count(*) from public.hoopfeed_identity_tags where author_id=p_author and created_at>=now()-interval '1 minute')>=5 then return 'rate_limited'; end if;
- insert into public.hoopfeed_identity_tags(post_id,author_id,tagged_id,kind,media_index)
- values(p_post,p_author,p_target,p_kind,p_index);
+ insert into public.hoopfeed_identity_tags(post_id,author_id,tagged_id,kind,media_index,media_revision)
+ values(p_post,p_author,p_target,p_kind,p_index,row_post.identity_tag_media_revision);
  return 'pending';
 end;
 $$;
@@ -100,7 +122,7 @@ begin
  end if;
  if p_actor<>tag.tagged_id or tag.state='removed' or not public.hoopfeed_tag_pair_eligible(tag.author_id,tag.tagged_id)
  or not exists(select 1 from public.feed_posts p where p.id=p_post and p.author_id=tag.author_id and p.status='approved'
-     and p.expires_at is null and p.shared_post_id is null and p.post_kind<>'story') then return 'unavailable'; end if;
+     and p.expires_at is null and p.shared_post_id is null and p.post_kind<>'story' and p.identity_tag_media_revision=tag.media_revision) then return 'unavailable'; end if;
  if tag.state='accepted' then return 'duplicate'; end if;
  update public.hoopfeed_identity_tags set state='accepted',updated_at=now()
  where post_id=p_post and tagged_id=p_target and kind=p_kind and media_index=p_index and state='pending';
@@ -121,6 +143,7 @@ as $$
  where p_actor in(t.author_id,t.tagged_id) and t.state in('pending','accepted')
    and (p_post is null or t.post_id=p_post)
    and p.status='approved' and p.expires_at is null and p.shared_post_id is null and p.post_kind<>'story'
+   and p.identity_tag_media_revision=t.media_revision
    and public.hoopfeed_tag_pair_eligible(t.author_id,t.tagged_id)
    and not exists(select 1 from public.feed_post_archives a where a.post_id=t.post_id and a.user_id=p_actor)
  order by t.created_at desc,t.post_id,t.tagged_id,t.kind,t.media_index limit 50;
