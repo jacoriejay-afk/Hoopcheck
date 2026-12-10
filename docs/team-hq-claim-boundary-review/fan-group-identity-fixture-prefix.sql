@@ -35,3 +35,7 @@ INSERT INTO public.notifications VALUES
  ('60000000-0000-4000-8000-000000000001','44444444-4444-4444-8444-444444444444','team','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','group_approved'),
  ('60000000-0000-4000-8000-000000000002','55555555-5555-4555-8555-555555555555','team','99999999-9999-4999-8999-999999999999','group_report'),
  ('60000000-0000-4000-8000-000000000003','55555555-5555-4555-8555-555555555555','team','99999999-9999-4999-8999-999999999999','review');
+
+-- Text history fixture only; source rows retain their original identities.
+ALTER TABLE public.team_fan_group_posts ADD COLUMN body text NOT NULL DEFAULT 'fixture post', ADD COLUMN created_at timestamptz NOT NULL DEFAULT '2026-12-01T12:00:00Z';
+ALTER TABLE public.team_fan_group_comments ADD COLUMN body text NOT NULL DEFAULT 'fixture comment', ADD COLUMN created_at timestamptz NOT NULL DEFAULT '2026-12-01T13:00:00Z';

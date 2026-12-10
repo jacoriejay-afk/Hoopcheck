@@ -1,3 +1,37 @@
+DO $history$
+DECLARE mirror uuid:='99999999-9999-4999-8999-999999999999'; fan uuid:='44444444-4444-4444-8444-444444444444'; fan2 uuid:='55555555-5555-4555-8555-555555555555'; post uuid:='10000000-0000-4000-8000-000000000003'; g uuid; r jsonb;
+BEGIN
+ SELECT id INTO STRICT g FROM private.fan_group_scoped_identity WHERE women_team_id=mirror;
+ PERFORM set_config('fixture.session','yes',true);
+ PERFORM set_config('fixture.mfa','yes',true);
+ PERFORM set_config('fixture.unblocked','yes',true);
+ PERFORM set_config('fixture.actor',fan::text,true);
+ BEGIN PERFORM public.fan_group_scoped_history_posts('women',mirror,g,10); RAISE EXCEPTION 'Nonmember read history'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM private.fan_group_scoped_membership('women',mirror,'join');
+ r:=public.fan_group_scoped_history_posts('women',mirror,g,10);
+ IF jsonb_array_length(r->'posts')<>1 OR (r->'posts'->0->>'id')::uuid IS DISTINCT FROM post OR r->'posts'->0 ? 'image_url' OR r->'posts'->0 ? 'imageUrl' THEN RAISE EXCEPTION 'Scoped post receipt mismatch'; END IF;
+ r:=public.fan_group_scoped_history_comments('women',mirror,g,post,10);
+ IF jsonb_array_length(r->'comments')<>1 OR (r->'comments'->0->>'id')::uuid IS DISTINCT FROM '20000000-0000-4000-8000-000000000002'::uuid THEN RAISE EXCEPTION 'Scoped comments mismatch'; END IF;
+ IF jsonb_array_length(public.fan_group_scoped_history_posts('women',mirror,g,10,'2026-12-01T12:00:00Z',post)->'posts')<>0 THEN RAISE EXCEPTION 'Cursor duplicated post'; END IF;
+ BEGIN PERFORM public.fan_group_scoped_history_comments('women',mirror,g,'10000000-0000-4000-8000-000000000001',10); RAISE EXCEPTION 'Foreign post read'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ BEGIN PERFORM public.fan_group_scoped_history_posts('women',mirror,'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',10); RAISE EXCEPTION 'Foreign group read'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ BEGIN PERFORM public.fan_group_scoped_history_posts('women',mirror,g,51); RAISE EXCEPTION 'Unbounded page'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+ PERFORM set_config('fixture.unblocked','no',true);
+ IF jsonb_array_length(public.fan_group_scoped_history_posts('women',mirror,g,10)->'posts')<>0 THEN RAISE EXCEPTION 'Blocked author visible'; END IF;
+ BEGIN PERFORM public.fan_group_scoped_history_comments('women',mirror,g,post,10); RAISE EXCEPTION 'Blocked parent readable'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.unblocked','yes',true);
+ UPDATE public.team_fan_group_posts SET status='removed' WHERE id=post;
+ IF jsonb_array_length(public.fan_group_scoped_history_posts('women',mirror,g,10)->'posts')<>0 THEN RAISE EXCEPTION 'Removed post visible'; END IF;
+ BEGIN PERFORM public.fan_group_scoped_history_comments('women',mirror,g,post,10); RAISE EXCEPTION 'Removed parent readable'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ UPDATE public.team_fan_group_posts SET status='published' WHERE id=post;
+ INSERT INTO public.account_deletion_requests VALUES(fan2,'pending');
+ IF jsonb_array_length(public.fan_group_scoped_history_posts('women',mirror,g,10)->'posts')<>0 THEN RAISE EXCEPTION 'Deletion-blocked author visible'; END IF;
+ DELETE FROM public.account_deletion_requests WHERE user_id=fan2 AND status='pending';
+ PERFORM private.fan_group_scoped_membership('women',mirror,'leave');
+ BEGIN PERFORM public.fan_group_scoped_history_posts('women',mirror,g,10); RAISE EXCEPTION 'Former member read history'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ IF EXISTS(SELECT FROM (VALUES('anon'),('authenticated'),('service_role')) r(name) WHERE has_function_privilege(r.name,'private.fan_group_scoped_history_group(text,uuid,uuid)','EXECUTE') OR has_function_privilege(r.name,'public.fan_group_scoped_history_posts(text,uuid,uuid,integer,timestamptz,uuid)','EXECUTE') OR has_function_privilege(r.name,'public.fan_group_scoped_history_comments(text,uuid,uuid,uuid,integer,timestamptz,uuid)','EXECUTE') OR has_function_privilege(r.name,'private.fan_group_scoped_history_posts(text,uuid,uuid,integer,timestamptz,uuid)','EXECUTE') OR has_function_privilege(r.name,'private.fan_group_scoped_history_comments(text,uuid,uuid,uuid,integer,timestamptz,uuid)','EXECUTE')) THEN RAISE EXCEPTION 'History reader ACL leak'; END IF;
+ RAISE NOTICE 'Scoped text history membership, parent visibility, block, deletion, cursor and ACL checks passed';
+END $history$;
 DO $media$ DECLARE g uuid; rel text; BEGIN
  SELECT id INTO STRICT g FROM private.fan_group_scoped_identity WHERE women_team_id='99999999-9999-4999-8999-999999999999';
  IF NOT EXISTS(SELECT FROM private.fan_group_scoped_media_plan WHERE group_id=g AND disposition='verify_object' AND proposed_path='women/'||g||'/55555555-5555-4555-8555-555555555555/10000000-0000-4000-8000-000000000003.png')
@@ -123,3 +157,4 @@ DO $$ BEGIN IF to_regclass('private.fan_group_content_migration_coverage') IS NO
 DO $$ BEGIN IF to_regclass('private.fan_group_scoped_co_moderators') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_claim_departed()') IS NOT NULL OR EXISTS(SELECT FROM pg_trigger WHERE tgname='fan_group_scoped_claim_departed' AND tgrelid='public.profile_claim_requests'::regclass) THEN RAISE EXCEPTION 'Co-moderator rollback leaked'; END IF; END $$;
 DO $$ BEGIN IF to_regclass('private.fan_group_scoped_media_plan') IS NOT NULL OR to_regclass('private.fan_group_scoped_notification_plan') IS NOT NULL OR to_regclass('private.fan_group_media_migration_coverage') IS NOT NULL OR to_regclass('private.fan_group_notification_migration_coverage') IS NOT NULL OR (SELECT count(*) FROM public.notifications)<>3 THEN RAISE EXCEPTION 'Media/notification rollback leaked'; END IF; END $$;
 DO $$ BEGIN IF to_regprocedure('public.fan_group_scoped_self_summary(text,uuid)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_self_mutate(text,uuid,uuid,text)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_self_summary(text,uuid)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_self_mutate(text,uuid,uuid,text)') IS NOT NULL THEN RAISE EXCEPTION 'Client RPC rollback leaked'; END IF; END $$;
+DO $$ BEGIN IF to_regprocedure('private.fan_group_scoped_history_group(text,uuid,uuid)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_history_posts(text,uuid,uuid,integer,timestamptz,uuid)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_history_comments(text,uuid,uuid,uuid,integer,timestamptz,uuid)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_history_posts(text,uuid,uuid,integer,timestamptz,uuid)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_history_comments(text,uuid,uuid,uuid,integer,timestamptz,uuid)') IS NOT NULL THEN RAISE EXCEPTION 'History rollback leaked'; END IF; END $$;

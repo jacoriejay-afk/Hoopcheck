@@ -24,3 +24,7 @@ The media/notification plan is a closed, rollback-only mapping rehearsal. It pro
 ## Website/native self-membership preview
 
 The profile entry panels use a shared strict, caller-bound receipt contract and versioned self-summary/mutation RPCs. They carry directory, club UUID, independent group UUID and verified caller ID, reject mismatches and do not fall back to ID-only APIs. Both platform flags are default-off and all RPC grants remain revoked. The preview supports fan self-join/leave only; it intentionally does not link to the legacy conversation route. Full group directory, posts, moderator UI, notification/media, transactional legacy-writer fence, complete route conversion and real-schema/device acceptance are mandatory before enabling either flag. No activation is authorized.
+
+## Scoped text history reader (review-only)
+
+Current fan members can rehearse bounded text post/comment pages through the exact group identity, checking current actor session, block/deletion status, author eligibility and published parent visibility. Keyset cursor ordering is deterministic; no legacy image references or signing permissions are returned. All RPC grants remain revoked. This reader is not a completed conversation surface: moderator reads, pinned ordering, image-only content, new post/comment writers, moderation receipts, report actions, full content migration/cutover, UI transport and real-schema/concurrency acceptance remain required. No production activation.
