@@ -578,6 +578,38 @@ BEGIN
 END $media_reservation$;
 ROLLBACK TO SAVEPOINT media_reservation_fixture;
 RELEASE SAVEPOINT media_reservation_fixture;
+SAVEPOINT atomic_photo_fixture;
+DO $atomic_photo$
+DECLARE club uuid:='99999999-9999-4999-8999-999999999999'; co uuid:='55555555-5555-4555-8555-555555555555'; owner_id uuid:='22222222-2222-4222-8222-222222222222'; g uuid; req uuid:=gen_random_uuid(); r jsonb; q uuid; m uuid; h text:=repeat('a',64); plain uuid:=gen_random_uuid();
+BEGIN
+ SELECT id INTO STRICT g FROM private.fan_group_scoped_identity WHERE women_team_id=club;
+ PERFORM set_config('fixture.role','authenticated',true);
+ PERFORM set_config('fixture.actor',co::text,true);
+ PERFORM set_config('fixture.session','yes',true);
+ PERFORM set_config('fixture.mfa','yes',true);
+ PERFORM set_config('fixture.unblocked','yes',true);
+ PERFORM public.fan_group_scoped_submit_text('women',club,g,'post',NULL,plain,'Plain fixture');
+ BEGIN PERFORM public.fan_group_scoped_submit_photo('women',club,g,plain,'Plain fixture','image/png',1000,h); RAISE EXCEPTION 'Text request converted to media'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+ r:=public.fan_group_scoped_submit_photo('women',club,g,req,'Photo caption','image/png',1000,h);
+ q:=(r->>'submissionId')::uuid;m:=(r->>'mediaId')::uuid;
+ IF r->>'attemptState'<>'reserved' OR public.fan_group_scoped_submit_photo('women',club,g,req,'Photo caption','image/png',1000,h) IS DISTINCT FROM r THEN RAISE EXCEPTION 'Atomic photo retry mismatch'; END IF;
+ BEGIN PERFORM public.fan_group_scoped_submit_photo('women',club,g,req,'Photo caption','image/png',1000,repeat('b',64)); RAISE EXCEPTION 'Photo digest swapped'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+ IF public.fan_group_scoped_assert_photo_upload('women',club,g,q,m,h,'reserved') IS NOT TRUE THEN RAISE EXCEPTION 'Photo caller proof missing'; END IF;
+ BEGIN PERFORM public.fan_group_scoped_photo_worker(m,g,co,q,h,'begin'); RAISE EXCEPTION 'Fan invoked worker'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.role','service_role',true);
+ IF public.fan_group_scoped_photo_worker(m,g,co,q,h,'begin') IS NOT TRUE OR public.fan_group_scoped_photo_worker(m,g,co,q,h,'begin') IS NOT FALSE OR public.fan_group_scoped_photo_worker(m,g,co,q,repeat('b',64),'staged') IS NOT FALSE THEN RAISE EXCEPTION 'One-shot or digest worker fence failed'; END IF;
+ IF public.fan_group_scoped_photo_worker(m,g,co,q,h,'assert') IS NOT TRUE OR public.fan_group_scoped_photo_worker(m,g,co,q,h,'staged') IS NOT TRUE OR public.fan_group_scoped_photo_worker(m,g,co,q,h,'staged') IS NOT FALSE THEN RAISE EXCEPTION 'Worker acknowledgement mismatch'; END IF;
+ PERFORM set_config('fixture.role','authenticated',true);
+ PERFORM set_config('fixture.actor',owner_id::text,true);
+ PERFORM private.fan_group_scoped_review_decide('women',club,g,q,'approved_for_publication');
+ BEGIN PERFORM private.fan_group_scoped_publish_text('women',club,g,q); RAISE EXCEPTION 'Staged photo published without provider acceptance'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ DELETE FROM private.fan_group_scoped_submissions WHERE id=q;
+ IF NOT EXISTS(SELECT FROM private.fan_group_scoped_photo_attempts WHERE media_id=m AND state='staged_verified' AND sha256=h) OR NOT EXISTS(SELECT FROM private.fan_group_scoped_media_cleanup WHERE media_id=m) THEN RAISE EXCEPTION 'Attempt or cleanup inventory lost'; END IF;
+ IF EXISTS(SELECT FROM (VALUES('anon'),('authenticated'),('service_role')) x(name) WHERE has_table_privilege(x.name,'private.fan_group_scoped_photo_attempts','SELECT,INSERT,UPDATE,DELETE') OR has_function_privilege(x.name,'public.fan_group_scoped_photo_worker(uuid,uuid,uuid,uuid,text,text)','EXECUTE') OR has_function_privilege(x.name,'public.fan_group_scoped_submit_photo(text,uuid,uuid,uuid,text,text,bigint,text)','EXECUTE') OR has_function_privilege(x.name,'public.fan_group_scoped_assert_photo_upload(text,uuid,uuid,uuid,uuid,text,text)','EXECUTE')) THEN RAISE EXCEPTION 'Photo attempt ACL leak'; END IF;
+ RAISE NOTICE 'Atomic photo submission, one-shot digest worker, publication fence and durable cleanup passed';
+END $atomic_photo$;
+ROLLBACK TO SAVEPOINT atomic_photo_fixture;
+RELEASE SAVEPOINT atomic_photo_fixture;
 DO $media$ DECLARE g uuid; rel text; BEGIN
  SELECT id INTO STRICT g FROM private.fan_group_scoped_identity WHERE women_team_id='99999999-9999-4999-8999-999999999999';
  IF NOT EXISTS(SELECT FROM private.fan_group_scoped_media_plan WHERE group_id=g AND disposition='verify_object' AND proposed_path='women/'||g||'/55555555-5555-4555-8555-555555555555/10000000-0000-4000-8000-000000000003.png')
@@ -731,3 +763,5 @@ DO $$ BEGIN IF to_regclass('private.fan_group_scoped_reply_intents') IS NOT NULL
 DO $$ BEGIN IF to_regclass('private.fan_group_scoped_media_reservations') IS NOT NULL OR to_regclass('private.fan_group_scoped_media_cleanup') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_reserve_media(text,uuid,uuid,uuid,text,bigint)') IS NOT NULL THEN RAISE EXCEPTION 'Media reservation rollback leaked'; END IF; END $$;
 
 DO $$ BEGIN IF to_regclass('private.fan_group_scoped_inbox_reads') IS NOT NULL OR to_regclass('private.fan_group_scoped_inbox_events') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_inbox(text,uuid,uuid,integer)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_mark_inbox_read(text,uuid,uuid,uuid,text)') IS NOT NULL THEN RAISE EXCEPTION 'Inbox rollback leaked'; END IF; END $$;
+
+DO $$ BEGIN IF to_regclass('private.fan_group_scoped_photo_attempts') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_photo_worker(uuid,uuid,uuid,uuid,text,text)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_submit_photo(text,uuid,uuid,uuid,text,text,bigint,text)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_assert_photo_upload(text,uuid,uuid,uuid,uuid,text,text)') IS NOT NULL THEN RAISE EXCEPTION 'Photo attempt rollback leaked'; END IF; END $$;

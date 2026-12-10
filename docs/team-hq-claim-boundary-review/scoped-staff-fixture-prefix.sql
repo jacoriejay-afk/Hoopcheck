@@ -9,7 +9,7 @@ CREATE TABLE public.teams(id uuid PRIMARY KEY,active boolean,basketball_type tex
 CREATE TABLE public.womens_teams(id uuid PRIMARY KEY,active boolean);
 CREATE TABLE public.profile_claim_requests(id uuid PRIMARY KEY,entity_type text,team_directory text,entity_id uuid,requester_id uuid REFERENCES public.profiles(id) ON DELETE CASCADE,status text);
 CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('fixture.actor',true),'')::uuid $$;
-CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT '{"role":"authenticated","is_anonymous":false}'::jsonb $$;
+CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT jsonb_build_object('role',coalesce(nullif(current_setting('fixture.role',true),''),'authenticated'),'is_anonymous',false) $$;
 CREATE FUNCTION public.confirm_active_account_session() RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT current_setting('fixture.session',true)='yes' $$;
 CREATE FUNCTION hoopcheck_security.mfa_satisfied() RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT current_setting('fixture.mfa',true)='yes' $$;
 INSERT INTO auth.users VALUES ('11111111-1111-4111-8111-111111111111','men@example.com',now()),('22222222-2222-4222-8222-222222222222','women@example.com',now()),('33333333-3333-4333-8333-333333333333','staff@example.com',now());

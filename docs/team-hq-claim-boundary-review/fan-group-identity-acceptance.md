@@ -108,3 +108,7 @@ Caller-bound inbox returns own submission approval/rejection, publication/remova
 ## Private photo provider adapter (candidate)
 
 The server-only adapter verifies a private fixed bucket, immutable scoped path, bounded signature and moderation digest, durable one-shot attempt, no-overwrite upload and exact byte readback. Authorized server-proxy read checks permissions before and after retrieval; fenced cleanup verifies exact catalog absence before acknowledgement. No route or database worker grants, no signed URLs, no public activation. Actual image decoder/malware scanning, durable attempt/receipt RPCs, private bucket acceptance, upload UI, playback and account-wide provider cleanup still require integration and real provider acceptance. The video path remains separate.
+
+## Atomic photo submission and durable provider attempt (review-only)
+
+Caption and attachment reservation share a database transaction. A prior text request cannot become a photo request, digest retries cannot change bytes, and the trusted worker consumes one attempt only. The durable record remains for reconciliation after content erasure. The current publication fence is deliberately retained; actual provider review, authenticated media preview, delivery, physical cleanup and real-schema/device acceptance remain required. No grants or activation.
