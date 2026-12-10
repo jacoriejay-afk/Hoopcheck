@@ -29,7 +29,8 @@ DECLARE v_now timestamptz; v_events timestamptz[];
 BEGIN
  IF auth.jwt()->>'role' IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Service required' USING ERRCODE='42501'; END IF;
  IF p_owner IS NULL OR p_game IS NULL THEN RETURN NULL; END IF;
- PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_owner::text,17002));
+ -- Share the account-deletion request/freeze lock; recheck deletion state after acquiring it.
+ PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_owner::text,17001));
  v_now := pg_catalog.clock_timestamp();
  IF NOT EXISTS(SELECT 1 FROM public.profiles p WHERE p.id=p_owner AND p.moderation_status='normal' AND p.account_type IN ('player','fan'))
  OR EXISTS(SELECT 1 FROM public.account_deletion_requests d WHERE d.user_id=p_owner AND d.status IN ('pending','processing','failed','completed'))
@@ -62,7 +63,8 @@ BEGIN
  IF p_owner IS NULL OR p_action IS NULL OR p_action NOT IN ('export','delete_one','delete_all')
  OR (p_action='delete_one') IS DISTINCT FROM (p_game IS NOT NULL)
  OR (p_action<>'export' AND p_after IS NOT NULL) THEN RETURN NULL; END IF;
- PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_owner::text,17002));
+ -- Share the account-deletion request/freeze lock; recheck deletion state after acquiring it.
+ PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_owner::text,17001));
  IF NOT EXISTS(SELECT 1 FROM public.profiles p WHERE p.id=p_owner AND p.moderation_status='normal')
  OR EXISTS(SELECT 1 FROM public.account_deletion_requests d WHERE d.user_id=p_owner AND d.status IN ('pending','processing','failed','completed')) THEN RETURN NULL; END IF;
  IF p_action='export' THEN

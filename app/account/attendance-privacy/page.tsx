@@ -12,12 +12,14 @@ function savePage(page:ArenaExportPage){
 export default function AttendancePrivacyPage(){return <VerifiedAccountBoundary>{enabled?<PrivacyPanel/>:<p>Attendance privacy is unavailable. <Link href="/privacy-center">Privacy Request Center</Link></p>}</VerifiedAccountBoundary>;}
 function PrivacyPanel(){
  const [page,setPage]=useState<ArenaExportPage|null>(null),[message,setMessage]=useState(""),[confirm,setConfirm]=useState(false),[busy,setBusy]=useState(false);
+ const [selected,setSelected]=useState<string|null>(null);
  const pending=useRef<AbortController|null>(null),owner=useRef<string|null>(null);
  useEffect(()=>()=>{pending.current?.abort();pending.current=null;owner.current=null;},[]);
  async function run(action:ArenaPrivacyAction|"save"){
   if(pending.current)return;
+  if(action!=="save"&&((action.action==="delete_one"&&(selected!==action.gameId||!page?.records.some(record=>record.gameId===action.gameId)))||(action.action==="delete_all"&&!confirm)))return;
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
-  pending.current=controller;setBusy(true);setMessage("");
+  pending.current=controller;setBusy(true);setMessage("");setSelected(null);setConfirm(false);
   try{
    const scope=await verified();
    if(!scope||(owner.current&&owner.current!==scope.owner))throw Error("Session changed");
@@ -39,10 +41,17 @@ function PrivacyPanel(){
   <button type="button" className="btn" disabled={busy} onClick={()=>void run({action:"export"})}>Load first export page</button>
   {page&&<section className="card space-y-2"><p>{page.records.length} records · {page.hasMore?"More pages available":"Last page"}</p>
   <button type="button" className="btn" disabled={busy} onClick={()=>void run("save")}>Download this JSON page</button>
+  <h2>Remove individual records</h2>
+  <p>Choose a record by its game ID and recorded time. Removing a record does not remove a published HoopFeed post.</p>
+  {page.records.length===0?<p>No records on this page.</p>:<ul className="space-y-3">{page.records.map(record=><li key={record.gameId} className="rounded-xl border border-current/15 p-3">
+    <p>{new Date(record.recordedAt).toLocaleString()} · Self-reported / unverified</p><p className="break-all text-sm">Game ID: {record.gameId}</p>
+    {selected===record.gameId?<div className="space-y-2"><p>Remove this one private attendance record?</p><button type="button" className="btn" disabled={busy} onClick={()=>void run({action:"delete_one",gameId:record.gameId,confirm:true})}>Confirm removal</button><button type="button" className="btn" disabled={busy} onClick={()=>setSelected(null)}>Cancel</button></div>:<button type="button" className="btn" disabled={busy} onClick={()=>{setSelected(record.gameId);setConfirm(false);}}>Select for removal</button>}
+  </li>)}</ul>}
+
   {page.nextCursor&&<button type="button" className="btn" disabled={busy} onClick={()=>void run({action:"export",after:page.nextCursor!})}>Next page</button>}
   </section>}
   <section className="card space-y-2"><h2>Remove all self-reported attendance</h2><p>This removes your private history. It does not delete published posts, verified attendance or short-lived abuse counters.</p>
-  <label><input type="checkbox" checked={confirm} disabled={busy} onChange={e=>setConfirm(e.target.checked)}/> I understand and want to remove my self-reported history.</label>
+  <label><input type="checkbox" checked={confirm} disabled={busy} onChange={e=>{setConfirm(e.target.checked);setSelected(null);}}/> I understand and want to remove my self-reported history.</label>
   <button className="btn" type="button" disabled={busy||!confirm} onClick={()=>void run({action:"delete_all",confirm:true})}>Remove my history</button></section>
   {message&&<p role="status">{message}</p>}<Link href="/privacy-center">Other privacy requests</Link>
  </div></main>;

@@ -48,6 +48,16 @@ BEGIN
  IF jsonb_array_length(j->'records')<>1 THEN RAISE EXCEPTION 'Other owner altered'; END IF;
 END $test$;
 RESET ROLE;
+INSERT INTO public.account_deletion_requests VALUES('10000000-0000-4000-8000-000000000002','processing');
+SET ROLE service_role;
+DO $deletion_test$ BEGIN
+ IF public.manage_native2_arena_self_privacy('10000000-0000-4000-8000-000000000002','export',NULL,NULL) IS NOT NULL
+ OR public.manage_native2_arena_self_privacy('10000000-0000-4000-8000-000000000002','delete_all',NULL,NULL) IS NOT NULL
+ OR public.request_native2_arena_self_checkin('10000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000013') IS NOT NULL
+ THEN RAISE EXCEPTION 'Deletion boundary bypass'; END IF;
+END $deletion_test$;
+RESET ROLE;
+DELETE FROM public.account_deletion_requests WHERE user_id='10000000-0000-4000-8000-000000000002';
 UPDATE public.membership_entitlements SET status='expired' WHERE user_id='10000000-0000-4000-8000-000000000002';
 SET ROLE service_role;
 DO $$ BEGIN
