@@ -76,3 +76,7 @@ The private report queue accepts current member reports for visible, non-self le
 ## Visible comment reporting (review-only)
 
 Comment reports require a visible exact parent and comment, current membership and non-self target. Typed source foreign keys bind legacy and scoped reports to group, content kind and parent. The provisional actor quota is shared across post and comment reporting; no automatic removal, application grants or activation. Moderator queue, decisions, removal, UI, retention and real-schema/concurrent acceptance remain outstanding.
+
+## Report review and resolution (review-only)
+
+Current exact club owners and platform admins can inspect a bounded pending queue without reporter identifiers and record immutable dismissal or escalation decisions. Co-moderators are provisionally excluded; report escalation never removes content. Decision cleanup follows source-report erasure in the rehearsal. Final retention policy, actual removal, moderator/client UI, concurrency and production-equivalent acceptance remain outstanding. No grants or activation.

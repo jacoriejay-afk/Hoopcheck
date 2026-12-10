@@ -418,6 +418,45 @@ BEGIN
 END $comment_reports$;
 ROLLBACK TO SAVEPOINT comment_report_fixture;
 RELEASE SAVEPOINT comment_report_fixture;
+SAVEPOINT report_review_fixture;
+DO $report_review$
+DECLARE club uuid:='99999999-9999-4999-8999-999999999999'; fan uuid:='44444444-4444-4444-8444-444444444444'; co uuid:='55555555-5555-4555-8555-555555555555'; owner_id uuid:='22222222-2222-4222-8222-222222222222'; other_owner uuid:='11111111-1111-4111-8111-111111111111'; parent uuid:='10000000-0000-4000-8000-000000000003'; legacy_comment uuid:='20000000-0000-4000-8000-000000000002'; g uuid; post_report uuid; comment_report uuid; r jsonb;
+BEGIN
+ SELECT id INTO STRICT g FROM private.fan_group_scoped_identity WHERE women_team_id=club;
+ PERFORM set_config('fixture.session','yes',true);
+ PERFORM set_config('fixture.mfa','yes',true);
+ PERFORM set_config('fixture.unblocked','yes',true);
+ PERFORM set_config('fixture.actor',fan::text,true);
+ PERFORM private.fan_group_scoped_membership('women',club,'join');
+ post_report:=(public.fan_group_scoped_report_post('women',club,g,parent,'spam')->>'reportId')::uuid;
+ comment_report:=(public.fan_group_scoped_report_comment('women',club,g,parent,legacy_comment,'harassment')->>'reportId')::uuid;
+ BEGIN PERFORM public.fan_group_scoped_report_queue('women',club,g,20); RAISE EXCEPTION 'Ordinary fan reviewed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.actor',other_owner::text,true);
+ BEGIN PERFORM public.fan_group_scoped_report_decide('women',club,g,'post',post_report,'dismissed'); RAISE EXCEPTION 'Foreign owner decided'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.actor',owner_id::text,true);
+ PERFORM private.fan_group_scoped_membership('women',club,'appoint_co_moderator',co);
+ PERFORM set_config('fixture.actor',co::text,true);
+ BEGIN PERFORM public.fan_group_scoped_report_queue('women',club,g,20); RAISE EXCEPTION 'Co moderator gained report authority'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.actor',owner_id::text,true);
+ r:=public.fan_group_scoped_report_queue('women',club,g,20);
+ IF jsonb_array_length(r->'reports')<>2 OR EXISTS(SELECT FROM jsonb_array_elements(r->'reports') j WHERE j ? 'reporterId' OR j ? 'reporter_id') THEN RAISE EXCEPTION 'Report queue privacy or count mismatch'; END IF;
+ r:=public.fan_group_scoped_report_decide('women',club,g,'post',post_report,'dismissed');
+ IF r->>'decision'<>'dismissed' OR (r->>'removed')::boolean IS NOT FALSE OR public.fan_group_scoped_report_decide('women',club,g,'post',post_report,'dismissed') IS DISTINCT FROM r THEN RAISE EXCEPTION 'Report decision receipt mismatch'; END IF;
+ BEGIN PERFORM public.fan_group_scoped_report_decide('women',club,g,'post',post_report,'escalated_for_removal'); RAISE EXCEPTION 'Conflicting decision accepted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+ PERFORM public.fan_group_scoped_report_decide('women',club,g,'comment',comment_report,'escalated_for_removal');
+ IF jsonb_array_length(public.fan_group_scoped_report_queue('women',club,g,20)->'reports')<>0 OR NOT EXISTS(SELECT FROM private.fan_group_scoped_read_comments WHERE id=legacy_comment AND group_id=g) THEN RAISE EXCEPTION 'Resolved queue or premature removal mismatch'; END IF;
+ PERFORM set_config('fixture.mfa','no',true);
+ BEGIN PERFORM public.fan_group_scoped_report_queue('women',club,g,20); RAISE EXCEPTION 'MFA bypass'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.mfa','yes',true);
+ UPDATE public.profile_claim_requests SET status='rejected' WHERE entity_id=club AND requester_id=owner_id;
+ BEGIN PERFORM public.fan_group_scoped_report_decide('women',club,g,'post',post_report,'dismissed'); RAISE EXCEPTION 'Revoked owner replay'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ DELETE FROM private.fan_group_scoped_comment_reports WHERE id=comment_report;
+ IF EXISTS(SELECT FROM private.fan_group_scoped_report_decisions WHERE kind='comment' AND report_id=comment_report) THEN RAISE EXCEPTION 'Report decision survived source erasure'; END IF;
+ IF EXISTS(SELECT FROM (VALUES('anon'),('authenticated'),('service_role')) x(name) WHERE has_table_privilege(x.name,'private.fan_group_scoped_report_decisions','SELECT,INSERT,UPDATE,DELETE') OR has_table_privilege(x.name,'private.fan_group_scoped_reviewable_reports','SELECT') OR has_function_privilege(x.name,'private.fan_group_scoped_report_reviewer(text,uuid,uuid)','EXECUTE') OR has_function_privilege(x.name,'private.fan_group_scoped_report_queue(text,uuid,uuid,integer)','EXECUTE') OR has_function_privilege(x.name,'public.fan_group_scoped_report_queue(text,uuid,uuid,integer)','EXECUTE') OR has_function_privilege(x.name,'private.fan_group_scoped_report_decide(text,uuid,uuid,text,uuid,text)','EXECUTE') OR has_function_privilege(x.name,'public.fan_group_scoped_report_decide(text,uuid,uuid,text,uuid,text)','EXECUTE')) THEN RAISE EXCEPTION 'Report review ACL leak'; END IF;
+ RAISE NOTICE 'Report review, privacy, exact authority, immutable decisions, revocation, erasure and ACL passed';
+END $report_review$;
+ROLLBACK TO SAVEPOINT report_review_fixture;
+RELEASE SAVEPOINT report_review_fixture;
 DO $media$ DECLARE g uuid; rel text; BEGIN
  SELECT id INTO STRICT g FROM private.fan_group_scoped_identity WHERE women_team_id='99999999-9999-4999-8999-999999999999';
  IF NOT EXISTS(SELECT FROM private.fan_group_scoped_media_plan WHERE group_id=g AND disposition='verify_object' AND proposed_path='women/'||g||'/55555555-5555-4555-8555-555555555555/10000000-0000-4000-8000-000000000003.png')
@@ -559,3 +598,5 @@ DO $$ BEGIN IF to_regprocedure('private.fan_group_scoped_comment_parent(uuid,uui
 DO $$ BEGIN IF to_regclass('private.fan_group_scoped_post_reports') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_report_post(text,uuid,uuid,uuid,text)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_report_post(text,uuid,uuid,uuid,text)') IS NOT NULL THEN RAISE EXCEPTION 'Post report rollback leaked'; END IF; END $$;
 
 DO $$ BEGIN IF to_regclass('private.fan_group_scoped_comment_reports') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_report_comment(text,uuid,uuid,uuid,uuid,text)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_report_comment(text,uuid,uuid,uuid,uuid,text)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_report_count(uuid)') IS NOT NULL THEN RAISE EXCEPTION 'Comment report rollback leaked'; END IF; END $$;
+
+DO $$ BEGIN IF to_regclass('private.fan_group_scoped_report_decisions') IS NOT NULL OR to_regclass('private.fan_group_scoped_reviewable_reports') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_report_reviewer(text,uuid,uuid)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_report_queue(text,uuid,uuid,integer)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_report_queue(text,uuid,uuid,integer)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_report_decide(text,uuid,uuid,text,uuid,text)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_report_decide(text,uuid,uuid,text,uuid,text)') IS NOT NULL THEN RAISE EXCEPTION 'Report review rollback leaked'; END IF; END $$;
