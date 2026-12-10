@@ -16,7 +16,7 @@ test("approved brand is used inside existing arena and community surfaces",()=>{
 test("launch monochrome opt-in preserves the orange arrow elsewhere and honors reduced motion",()=>{
  const mark=read("../components/BrandLockup.tsx");
  assert.match(mark,/monochrome = false/);
- assert.match(mark,/fill=\{monochrome \? \(ink \?\? theme.foreground\) : "#FF6A00"\}/);
+ assert.match(mark,/fill=\{monochrome \? \(ink \?\? theme.foreground\) : "#FF5A1F"\}/);
  assert.match(mark,/animated && monochrome && !reduced/);
  assert.match(mark,/return \(\) => cancelAnimation\(wordmarkProgress\)/);
 });
