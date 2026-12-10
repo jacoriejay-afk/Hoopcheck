@@ -1,0 +1,19 @@
+# Arena account-wide privacy extension — review-only release gates
+
+Baseline: #1330 and #1339; stacked #1341. No hosted execution, activation or worker schedule.
+
+## Unverified erasure
+
+The candidate removes only the frozen account's Personal entries, listed Self records and their two quota rows. It requires an active step-8 fenced lease, exact policy-version approval with legal hold cleared, prior export-copy cleanup receipt and proof no owner export jobs remain. It returns a minimal retryable count receipt and refuses to claim the entire deletion step is complete. The adapter checks both worker feature gates and the frozen lease around each sub-operation. It must be composed into the approved complete worker effect only after all other categories are accepted. Existing export snapshots are scrubbed first.
+
+## Venue/verified attendance is separately held
+
+Venue check-ins, attestation event digests, reviewer links and decisions have a different evidence/replay role. Do not delete or anonymize them by adding them to the unverified allowlist. Before account erasure activation, classify pending/rejected/verified records, verify every FK and cascade (including profile deletion and reviewer references), decide how to preserve replay protection without retaining unnecessary personal data, approve retention and legal-hold policy, and independently test provider/operator re-import and erasure retries. This candidate does not permit reporting full account erasure while that work remains outstanding.
+
+## Export and retention
+
+V2 is disabled until independently authorized. No change to the existing v1 client contract. Upgrade and rollback require policy disabled and no active export jobs. Exact constraint metadata/owner/grant restoration and real-schema worker race acceptance are outstanding. Private history retained until owner removal/account erasure is a proposal, not an approved policy. Quota timestamps are limited to a rolling 24-hour purpose; cleanup functions exist for both modes, but scheduling and monitoring remain disabled pending retention approval. Expire derived export content using the approved export lifecycle; no raw evidence or quota timestamps in user export.
+
+## Acceptance
+
+Run both isolated SQL rehearsals, all web/mobile CI and real-schema forward/rollback and concurrency tests. Validate that a frozen owner cannot recreate either attendance mode or an export, other owners remain unchanged, and no step-8 checkpoint is written solely because this sub-operation succeeded. No live deletion requests, data, provider credentials, schedules, flags or builds may be touched by this review candidate.
