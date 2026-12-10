@@ -39,3 +39,21 @@ test("API and native entry points enforce default-off and real caller scope",()=
  assert.equal((sql.match(/\$\$/g)||[]).length,8);
  assert.doesNotMatch(sql,/^as \$$/m);
 });
+
+test("Tagged profile and live Activity request summary retain participant and account boundaries",()=>{
+ const profile=readFileSync(new URL("../app/players/[id].tsx",import.meta.url),"utf8");
+ const panel=readFileSync(new URL("../components/IdentityTagPanel.tsx",import.meta.url),"utf8");
+ const feed=readFileSync(new URL("../app/feed.tsx",import.meta.url),"utf8");
+ const alerts=readFileSync(new URL("../app/notifications.tsx",import.meta.url),"utf8");
+ assert.match(profile,/identityTagsEnabled && mentionLookupEnabled && activeScreen && !offline && player.id===viewerId && accountType==="player" && account\?\.user.id===viewerId/);
+ assert.match(profile,/params:\{tags:"accepted"\}/);
+ assert.match(panel,/row.state==="accepted"&&row.tagged_id===owner/);
+ assert.match(panel,/!blockedIds.includes\(row.author_id\)&&!blockedIds.includes\(row.tagged_id\)/);
+ assert.match(feed,/params.tags!=="accepted"&&params.tags!=="requests"/);
+ assert.match(feed,/initialTab:params.tags==="accepted"\?"tagged":"requests"/);
+ assert.match(alerts,/result.tags.filter\(row=>row.tagged_id===uid&&row.state==="pending"\).length/);
+ assert.match(alerts,/current===generation.current&&focused.current&&owner.current===uid/);
+ assert.match(alerts,/owner.current = null;setTagAlert\(null\)/);
+ assert.match(alerts,/params:\{tags:"requests"\}/);
+ assert.match(alerts,/void withAlertDeadline\(async signal=>/);
+});
