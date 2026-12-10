@@ -32,3 +32,7 @@ Current fan members can rehearse bounded text post/comment pages through the exa
 ## Scoped text history preview UI
 
 Web and native membership panels mount a separately default-off read-only text preview only for a confirmed current member. Refresh and pagination replace the visible page; unmount, membership verification/mutation, scope changes and auth invalidation clear or cancel history. No author profile lookup, legacy route, media, moderation or post/comment write is enabled. Both flags plus reviewed database authorization and full acceptance are required before activation.
+
+## Text submission queue (review-only)
+
+Caller-bound posts and comments enter a private pending queue with idempotent request IDs, member/session/MFA checks, exact group/parent binding, actor/group locking and a provisional 12-per-hour limit. No legacy content writes, publication, notification, media or client grants. Text-only single-line submissions are the current rehearsal scope. Moderator review/publication, retention and full account-erasure integration, committed-shape migration/rollback, client UI and production schema/concurrency tests remain mandatory. The queue is not a live group system.

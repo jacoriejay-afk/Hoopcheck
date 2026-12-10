@@ -32,6 +32,39 @@ BEGIN
  IF EXISTS(SELECT FROM (VALUES('anon'),('authenticated'),('service_role')) r(name) WHERE has_function_privilege(r.name,'private.fan_group_scoped_history_group(text,uuid,uuid)','EXECUTE') OR has_function_privilege(r.name,'public.fan_group_scoped_history_posts(text,uuid,uuid,integer,timestamptz,uuid)','EXECUTE') OR has_function_privilege(r.name,'public.fan_group_scoped_history_comments(text,uuid,uuid,uuid,integer,timestamptz,uuid)','EXECUTE') OR has_function_privilege(r.name,'private.fan_group_scoped_history_posts(text,uuid,uuid,integer,timestamptz,uuid)','EXECUTE') OR has_function_privilege(r.name,'private.fan_group_scoped_history_comments(text,uuid,uuid,uuid,integer,timestamptz,uuid)','EXECUTE')) THEN RAISE EXCEPTION 'History reader ACL leak'; END IF;
  RAISE NOTICE 'Scoped text history membership, parent visibility, block, deletion, cursor and ACL checks passed';
 END $history$;
+DO $submit$
+DECLARE club uuid:='99999999-9999-4999-8999-999999999999'; fan uuid:='44444444-4444-4444-8444-444444444444'; parent uuid:='10000000-0000-4000-8000-000000000003'; req uuid:='88888888-8888-4888-8888-888888888888'; g uuid; receipt jsonb; before_posts bigint; before_comments bigint;
+BEGIN
+ SELECT id INTO STRICT g FROM private.fan_group_scoped_identity WHERE women_team_id=club;
+ SELECT count(*) INTO before_posts FROM public.team_fan_group_posts;
+ SELECT count(*) INTO before_comments FROM public.team_fan_group_comments;
+ PERFORM set_config('fixture.actor',fan::text,true);
+ PERFORM set_config('fixture.session','yes',true);
+ PERFORM set_config('fixture.mfa','yes',true);
+ PERFORM set_config('fixture.unblocked','yes',true);
+ BEGIN PERFORM public.fan_group_scoped_submit_text('women',club,g,'post',NULL,req,'Fixture post'); RAISE EXCEPTION 'Nonmember submission'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM private.fan_group_scoped_membership('women',club,'join');
+ receipt:=public.fan_group_scoped_submit_text('women',club,g,'post',NULL,req,'Fixture post');
+ IF receipt->>'status'<>'pending' OR (receipt->>'userId')::uuid<>fan OR (receipt->>'groupId')::uuid<>g THEN RAISE EXCEPTION 'Invalid receipt'; END IF;
+ IF public.fan_group_scoped_submit_text('women',club,g,'post',NULL,req,'Fixture post') IS DISTINCT FROM receipt THEN RAISE EXCEPTION 'Retry not idempotent'; END IF;
+ BEGIN PERFORM public.fan_group_scoped_submit_text('women',club,g,'post',NULL,req,'Changed post'); RAISE EXCEPTION 'Idempotency collision'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+ BEGIN PERFORM public.fan_group_scoped_submit_text('men',club,g,'post',NULL,gen_random_uuid(),'Foreign directory'); RAISE EXCEPTION 'Cross-directory write'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ BEGIN PERFORM public.fan_group_scoped_submit_text('women',club,g,'comment','10000000-0000-4000-8000-000000000001',gen_random_uuid(),'Foreign parent'); RAISE EXCEPTION 'Cross-group parent write'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.unblocked','no',true);
+ BEGIN PERFORM public.fan_group_scoped_submit_text('women',club,g,'comment',parent,gen_random_uuid(),'Blocked author'); RAISE EXCEPTION 'Blocked parent write'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.unblocked','yes',true);
+ PERFORM public.fan_group_scoped_submit_text('women',club,g,'comment',parent,gen_random_uuid(),'Fixture comment');
+ PERFORM set_config('fixture.mfa','no',true);
+ BEGIN PERFORM public.fan_group_scoped_submit_text('women',club,g,'post',NULL,gen_random_uuid(),'MFA bypass'); RAISE EXCEPTION 'MFA bypass accepted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.mfa','yes',true);
+ FOR i IN 1..10 LOOP PERFORM public.fan_group_scoped_submit_text('women',club,g,'post',NULL,gen_random_uuid(),'Fixture quota'); END LOOP;
+ BEGIN PERFORM public.fan_group_scoped_submit_text('women',club,g,'post',NULL,gen_random_uuid(),'Over quota'); RAISE EXCEPTION 'Quota bypass'; EXCEPTION WHEN SQLSTATE '54000' THEN NULL; END;
+ PERFORM private.fan_group_scoped_membership('women',club,'leave');
+ IF (SELECT count(*) FROM private.fan_group_scoped_submissions WHERE group_id=g AND author_id=fan AND status='pending')<>12
+ OR (SELECT count(*) FROM public.team_fan_group_posts)<>before_posts OR (SELECT count(*) FROM public.team_fan_group_comments)<>before_comments
+ OR EXISTS(SELECT FROM (VALUES('anon'),('authenticated'),('service_role')) r(name) WHERE has_table_privilege(r.name,'private.fan_group_scoped_submissions','SELECT,INSERT,UPDATE,DELETE') OR has_function_privilege(r.name,'public.fan_group_scoped_submit_text(text,uuid,uuid,text,uuid,uuid,text)','EXECUTE') OR has_function_privilege(r.name,'private.fan_group_scoped_submit_text(text,uuid,uuid,text,uuid,uuid,text)','EXECUTE')) THEN RAISE EXCEPTION 'Submission isolation or ACL failed'; END IF;
+ RAISE NOTICE 'Scoped text pending submissions, exact parent scope, idempotency, quota, membership, MFA and ACL checks passed';
+END $submit$;
 DO $media$ DECLARE g uuid; rel text; BEGIN
  SELECT id INTO STRICT g FROM private.fan_group_scoped_identity WHERE women_team_id='99999999-9999-4999-8999-999999999999';
  IF NOT EXISTS(SELECT FROM private.fan_group_scoped_media_plan WHERE group_id=g AND disposition='verify_object' AND proposed_path='women/'||g||'/55555555-5555-4555-8555-555555555555/10000000-0000-4000-8000-000000000003.png')
@@ -158,3 +191,5 @@ DO $$ BEGIN IF to_regclass('private.fan_group_scoped_co_moderators') IS NOT NULL
 DO $$ BEGIN IF to_regclass('private.fan_group_scoped_media_plan') IS NOT NULL OR to_regclass('private.fan_group_scoped_notification_plan') IS NOT NULL OR to_regclass('private.fan_group_media_migration_coverage') IS NOT NULL OR to_regclass('private.fan_group_notification_migration_coverage') IS NOT NULL OR (SELECT count(*) FROM public.notifications)<>3 THEN RAISE EXCEPTION 'Media/notification rollback leaked'; END IF; END $$;
 DO $$ BEGIN IF to_regprocedure('public.fan_group_scoped_self_summary(text,uuid)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_self_mutate(text,uuid,uuid,text)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_self_summary(text,uuid)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_self_mutate(text,uuid,uuid,text)') IS NOT NULL THEN RAISE EXCEPTION 'Client RPC rollback leaked'; END IF; END $$;
 DO $$ BEGIN IF to_regprocedure('private.fan_group_scoped_history_group(text,uuid,uuid)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_history_posts(text,uuid,uuid,integer,timestamptz,uuid)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_history_comments(text,uuid,uuid,uuid,integer,timestamptz,uuid)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_history_posts(text,uuid,uuid,integer,timestamptz,uuid)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_history_comments(text,uuid,uuid,uuid,integer,timestamptz,uuid)') IS NOT NULL THEN RAISE EXCEPTION 'History rollback leaked'; END IF; END $$;
+
+DO $$ BEGIN IF to_regclass('private.fan_group_scoped_submissions') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_submit_text(text,uuid,uuid,text,uuid,uuid,text)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_submit_text(text,uuid,uuid,text,uuid,uuid,text)') IS NOT NULL THEN RAISE EXCEPTION 'Submission rollback leaked'; END IF; END $$;
