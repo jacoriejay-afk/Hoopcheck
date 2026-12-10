@@ -41,17 +41,19 @@ export function validateCreatorDraft(draft:CreatorDraft):CreatorDraft{
 function parseCreator(value:unknown):CreatorDraft|null{
   if(value===null)return null;
   if(!record(value))throw Error("Creator Studio unavailable");
-  if(!text(value.public_name,80)||!text(value.country,80)||!text(value.headline,140)||!text(value.description,600))throw Error("Creator Studio unavailable");
-  if(typeof value.category!=="string"||!(creatorCategories as readonly string[]).includes(value.category))throw Error("Creator Studio unavailable");
-  if(typeof value.is_published!=="boolean")throw Error("Creator Studio unavailable");
-  if(value.website_url!==null&&!text(value.website_url,250))throw Error("Creator Studio unavailable");
-  return {publicName:value.public_name,country:value.country,category:value.category as CreatorCategory,headline:value.headline,description:value.description,websiteUrl:value.website_url,isPublished:value.is_published};
+  const publicName=value.public_name,country=value.country,category=value.category,headline=value.headline,description=value.description,websiteUrl=value.website_url,isPublished=value.is_published;
+  if(!text(publicName,80)||!text(country,80)||!text(headline,140)||!text(description,600))throw Error("Creator Studio unavailable");
+  if(typeof category!=="string"||!(creatorCategories as readonly string[]).includes(category))throw Error("Creator Studio unavailable");
+  if(typeof isPublished!=="boolean")throw Error("Creator Studio unavailable");
+  if(websiteUrl!==null&&!text(websiteUrl,250))throw Error("Creator Studio unavailable");
+  return {publicName,country,category:category as CreatorCategory,headline,description,websiteUrl:websiteUrl as string|null,isPublished};
 }
 
 export function parseCreatorStudio(value:unknown,ownerId:string):CreatorStudioState{
   if(!record(value)||!record(value.profile))throw Error("Creator Studio unavailable");
-  if(value.profile.id!==ownerId||typeof value.profile.moderation_status!=="string"||!value.profile.moderation_status)throw Error("Creator Studio unavailable");
-  return {profileId:value.profile.id,moderationStatus:value.profile.moderation_status,creator:parseCreator(value.creator)};
+  const profileId=value.profile.id,moderationStatus=value.profile.moderation_status;
+  if(profileId!==ownerId||typeof moderationStatus!=="string"||!moderationStatus)throw Error("Creator Studio unavailable");
+  return {profileId:profileId as string,moderationStatus,creator:parseCreator(value.creator)};
 }
 
 function studioUrl(origin:string):string{
