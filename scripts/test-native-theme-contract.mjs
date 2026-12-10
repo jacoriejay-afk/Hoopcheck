@@ -65,4 +65,18 @@ for (const legacy of ["#182B43", "#EAF1FC", "#FF6A00", "#FF5500", "#AF4218", "#F
 const signIn = read("apps/mobile/app/sign-in.tsx");
 assert.doesNotMatch(signIn, /#[0-9A-Fa-f]{6}/, "sign-in.tsx must use theme tokens, not hard-coded hex colors");
 
+// (f) Decision 18 guard: the directory and review card components consume the
+// card token, not the pre-decision 12px card literal (release-readiness
+// closure, screen-by-screen radius review).
+for (const [file, style] of [
+  ["apps/mobile/app/coaches.tsx", "card"],
+  ["apps/mobile/components/TeamDirectoryScreen.tsx", "card"],
+  ["apps/mobile/components/LeagueDirectoryScreen.tsx", "card"],
+  ["apps/mobile/app/teams/[id]/review.tsx", "anonymousRow"],
+]) {
+  const pattern = new RegExp(style + ": \\{[^}]*borderRadius: theme\\.radius\\.card");
+  assert.match(read(file), pattern, `${file} ${style} must use theme.radius.card (Decision 18)`);
+}
+
 console.log("PASS: Native theme contract - Decision 18 radius, canonical orange, web-aligned palettes, glass tint tokens.");
+
