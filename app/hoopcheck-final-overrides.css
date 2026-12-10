@@ -1098,7 +1098,7 @@ button, a, input, select, textarea { -webkit-tap-highlight-color:transparent; }
    player search, and dashboard pages so the design system is visible beyond home. */
 :root {
   --orange: var(--brand-orange);
-  --orange-light: #ff7433;
+  --orange-light: #FF9A63; /* canonical soft orange (= accentSoft token) */
   --orange-dark: #E6511C;
 }
 :where(.hc-team-directory-page,.hc-coaches-directory-page,.hc-leagues-directory-page,.hc-player-directory-page) {
@@ -1826,3 +1826,4 @@ main.hc-dashboard-shell > .page-container {
 }
 
  
+

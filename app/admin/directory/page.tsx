@@ -159,7 +159,7 @@ export default function AdminDirectoryPage() {
           <StatCard
             label={t("activeCoaches")}
             value={counts.coaches}
-            accent="#ff8a1f"
+            accent="#FF5A1F"
           />
 
           <StatCard
@@ -634,3 +634,4 @@ const styles: Record<string, React.CSSProperties> = {
     color: "var(--page-muted, #525252)",
   },
 };
+
