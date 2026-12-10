@@ -1,3 +1,4 @@
+import {ScopedFanGroupMembership,scopedFanMembershipEnabled} from "../../components/ScopedFanGroupMembership";
 import { OfficialReply } from "../../components/OfficialReply";
 import { NativeWatchButton } from "../../components/NativeWatchButton";
 import { TeamTrustIndex } from "../../components/TeamTrustIndex";
@@ -123,7 +124,7 @@ export default function TeamDetailScreen() {
               <Text style={styles.label}>LOCATION</Text><Text style={styles.value}>{[team.city, team.country].filter(Boolean).join(", ") || "Not listed"}</Text>
             </GlassCard>
             <Pressable onPress={() => router.push({ pathname: "/teams/[id]/review", params: { id: team.id, teamName: team.name } })} style={[styles.button, styles.reviewButton]}><Text style={styles.buttonText}>Write a team review</Text></Pressable>
-            <View style={{ gap: theme.spacing.md, marginTop: theme.spacing.xl }}><Button secondary onPress={() => router.push({ pathname: "/team-hub/groups/[teamId]", params: { teamId: team.id } })}>Club fan group</Button></View>
+            {scopedFanMembershipEnabled?<ScopedFanGroupMembership directory="men" clubId={team.id}/>:<View style={{ gap: theme.spacing.md, marginTop: theme.spacing.xl }}><Button secondary onPress={() => router.push({ pathname: "/team-hub/groups/[teamId]", params: { teamId: team.id } })}>Club fan group</Button></View>}
             <TeamTrustIndex key={team.id} id={team.id} entity="team" refresh={refreshId} />
             <VerifiedClubRoster key={"verified:"+team.id} teamId={team.id} />
             <TeamRoster key={team.id} teamId={team.id} />

@@ -189,4 +189,54 @@ BEGIN
  RETURN jsonb_build_object('groupId',g,'directory',p_directory,'clubId',p_club,'action',p_action,'userId',coalesce(p_target,a));
 END $fn$;
 REVOKE ALL ON FUNCTION private.fan_group_scoped_membership(text,uuid,text,uuid) FROM PUBLIC,anon,authenticated,service_role;
+-- Versioned self-membership transport, closed until full cutover acceptance.
+CREATE FUNCTION private.fan_group_scoped_self_summary(p_directory text,p_club uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
+DECLARE a uuid:=auth.uid(); g uuid; kind text; member boolean;
+BEGIN
+ IF a IS NULL OR auth.jwt()->>'role' IS DISTINCT FROM 'authenticated'
+ OR coalesce(auth.jwt()->>'is_anonymous','false')<>'false' OR auth.jwt() ? 'client_id'
+ OR public.confirm_active_account_session() IS NOT TRUE OR hoopcheck_security.mfa_satisfied() IS NOT TRUE
+ THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+ SELECT account_type INTO kind FROM public.profiles WHERE id=a AND moderation_status='normal';
+ IF NOT FOUND OR kind IS DISTINCT FROM 'fan' OR EXISTS(SELECT FROM public.account_deletion_requests WHERE user_id=a AND status IN ('pending','processing','failed','completed'))
+ THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+ IF p_directory='men' THEN
+  PERFORM 1 FROM public.teams WHERE id=p_club AND active IS TRUE AND basketball_type='mens' AND source IS DISTINCT FROM 'womens_teams_mirror';
+ ELSIF p_directory='women' THEN
+  PERFORM 1 FROM public.womens_teams WHERE id=p_club AND active IS TRUE;
+ ELSE RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+ SELECT id INTO g FROM private.fan_group_scoped_identity WHERE migration_state IN ('mapped','new')
+ AND ((p_directory='men' AND men_team_id=p_club) OR (p_directory='women' AND women_team_id=p_club));
+ IF g IS NULL THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+ SELECT EXISTS(SELECT FROM private.fan_group_scoped_members WHERE group_id=g AND user_id=a) INTO member;
+ RETURN jsonb_build_object('groupId',g,'directory',p_directory,'clubId',p_club,'userId',a,'member',member);
+END $fn$;
+CREATE FUNCTION private.fan_group_scoped_self_mutate(p_directory text,p_club uuid,p_group uuid,p_action text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
+DECLARE summary jsonb; receipt jsonb;
+BEGIN
+ IF p_action IS NULL OR p_action NOT IN ('join','leave') OR p_group IS NULL THEN RAISE EXCEPTION 'Invalid operation' USING ERRCODE='22023'; END IF;
+ -- Lock the explicit group before dispatch. No mutation on a stale or
+ -- different group identity, even for an otherwise authorized fan.
+ PERFORM 1 FROM private.fan_group_scoped_identity i WHERE i.id=p_group
+ AND i.migration_state IN ('mapped','new') AND ((p_directory='men' AND i.men_team_id=p_club) OR (p_directory='women' AND i.women_team_id=p_club)) FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+ summary:=private.fan_group_scoped_self_summary(p_directory,p_club);
+ IF (summary->>'groupId')::uuid IS DISTINCT FROM p_group THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+ receipt:=private.fan_group_scoped_membership(p_directory,p_club,p_action,NULL);
+ IF (receipt->>'groupId')::uuid IS DISTINCT FROM p_group THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+ RETURN private.fan_group_scoped_self_summary(p_directory,p_club);
+END $fn$;
+CREATE FUNCTION public.fan_group_scoped_self_summary(p_directory text,p_club uuid)
+RETURNS jsonb LANGUAGE sql SECURITY INVOKER SET search_path='' AS $fn$
+ SELECT private.fan_group_scoped_self_summary($1,$2)
+$fn$;
+CREATE FUNCTION public.fan_group_scoped_self_mutate(p_directory text,p_club uuid,p_group uuid,p_action text)
+RETURNS jsonb LANGUAGE sql SECURITY INVOKER SET search_path='' AS $fn$
+ SELECT private.fan_group_scoped_self_mutate($1,$2,$3,$4)
+$fn$;
+REVOKE ALL ON FUNCTION private.fan_group_scoped_self_summary(text,uuid),private.fan_group_scoped_self_mutate(text,uuid,uuid,text),public.fan_group_scoped_self_summary(text,uuid),public.fan_group_scoped_self_mutate(text,uuid,uuid,text) FROM PUBLIC,anon,authenticated,service_role;
+
 ROLLBACK;
