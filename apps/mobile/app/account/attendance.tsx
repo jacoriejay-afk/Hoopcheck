@@ -13,6 +13,7 @@ export default function MyAttendance(){
   <Text accessibilityRole="header" style={{color:t.foreground,fontSize:24,fontWeight:"800"}}>My attendance</Text>
   <Text style={{color:t.muted}}>Private self-reported attendance. These records do not count as verified attendance.</Text>
   {allowed&&account?<ArenaSelfAttendance key={account.user.id} owner={account.user.id} gameId="" historyOnly/>:<Text style={{color:t.muted}}>Attendance history is unavailable for this account.</Text>}
+  {(process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_PERSONAL_CHECKIN_ENABLED==="true"||process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_PERSONAL_PRIVACY_ENABLED==="true")&&account&&<Button secondary onPress={()=>router.push("/account/personal-attendance")}>Personal Check-in & privacy</Button>}
   <Button secondary onPress={()=>router.push("/fan-live")}>Open Live Games</Button>
  </ScrollView>;
 }
