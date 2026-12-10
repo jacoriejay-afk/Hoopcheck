@@ -46,7 +46,13 @@ DO $$ BEGIN
  OR has_column_privilege('authenticated','hoopcheck_arena_personal.entries','owner_id','INSERT')
  OR has_column_privilege('authenticated','hoopcheck_arena_personal.entries','recorded_at','INSERT')
  OR has_table_privilege('authenticated','hoopcheck_arena_personal.entries','UPDATE')
- OR has_table_privilege('authenticated','hoopcheck_arena_personal.entries','DELETE')
+ OR NOT has_table_privilege('authenticated','hoopcheck_arena_personal.entries','DELETE')
+ OR has_table_privilege('authenticated','hoopcheck_arena_personal.quota_receipts','SELECT')
+ OR has_table_privilege('authenticated','hoopcheck_arena_personal.quota_receipts','UPDATE')
+ OR has_table_privilege('service_role','hoopcheck_arena_personal.quota_receipts','SELECT')
+ OR has_function_privilege('authenticated','hoopcheck_arena_personal.record_quota()','EXECUTE')
+ OR has_function_privilege('anon','public.delete_native2_arena_personal_checkin(uuid)','EXECUTE')
+ OR has_function_privilege('service_role','public.export_native2_arena_personal_checkins(timestamptz,uuid)','EXECUTE')
  OR has_table_privilege('service_role','hoopcheck_deletion_private.frozen_accounts','SELECT')
  THEN RAISE EXCEPTION 'Personal journal ACL regression'; END IF;
 END $$;
@@ -133,14 +139,55 @@ RESET ROLE;
 DO $$ BEGIN
  IF (SELECT count(*) FROM hoopcheck_arena_personal.entries)<>13 THEN RAISE EXCEPTION 'Unexpected persisted fixture count'; END IF;
 END $$;
+SELECT set_config('arena.test.other_entry',(SELECT id::text FROM hoopcheck_arena_personal.entries WHERE owner_id='22222222-2222-4222-8222-222222222222'),false);
+SET ROLE authenticated;
+SELECT set_config('arena.test.owner','11111111-1111-4111-8111-111111111111',false);
+DO $privacy$
+DECLARE own_id uuid; own_at timestamptz;
+BEGIN
+ IF (SELECT count(*) FROM public.export_native2_arena_personal_checkins(NULL,NULL))<>12 THEN RAISE EXCEPTION 'Own export count mismatch'; END IF;
+ SELECT id,recorded_at INTO own_id,own_at FROM public.export_native2_arena_personal_checkins(NULL,NULL) LIMIT 1;
+ IF (SELECT count(*) FROM public.export_native2_arena_personal_checkins(own_at,own_id))<>11 THEN RAISE EXCEPTION 'Export cursor failed'; END IF;
+ IF EXISTS(SELECT 1 FROM public.export_native2_arena_personal_checkins(own_at,NULL)) THEN RAISE EXCEPTION 'Partial cursor accepted'; END IF;
+ IF public.delete_native2_arena_personal_checkin(current_setting('arena.test.other_entry')::uuid) THEN RAISE EXCEPTION 'Cross-account deletion'; END IF;
+ IF NOT public.delete_native2_arena_personal_checkin(own_id) THEN RAISE EXCEPTION 'Own delete failed'; END IF;
+ IF public.delete_native2_arena_personal_checkin(own_id) OR (SELECT count(*) FROM public.export_native2_arena_personal_checkins(NULL,NULL))<>11 THEN RAISE EXCEPTION 'Deleted record retained'; END IF;
+ BEGIN
+ PERFORM public.request_native2_arena_personal_checkin((clock_timestamp() AT TIME ZONE 'UTC')::date,'Quota reset attempt',NULL,true);
+ RAISE EXCEPTION 'Deletion reset the quota';
+ EXCEPTION WHEN SQLSTATE '54000' THEN NULL; END;
+END $privacy$;
+RESET ROLE;
+UPDATE public.membership_entitlements SET plan='free' WHERE user_id='11111111-1111-4111-8111-111111111111';
+SET ROLE authenticated;
+DO $privacy$
+DECLARE own_id uuid;
+BEGIN
+ SELECT id INTO own_id FROM public.export_native2_arena_personal_checkins(NULL,NULL) LIMIT 1;
+ IF own_id IS NULL OR NOT public.delete_native2_arena_personal_checkin(own_id) THEN RAISE EXCEPTION 'Privacy rights lost on membership lapse'; END IF;
+END $privacy$;
+RESET ROLE;
+DELETE FROM public.profiles WHERE id='11111111-1111-4111-8111-111111111111';
+DO $privacy$
+BEGIN
+ IF EXISTS(SELECT 1 FROM hoopcheck_arena_personal.entries WHERE owner_id='11111111-1111-4111-8111-111111111111')
+ OR EXISTS(SELECT 1 FROM hoopcheck_arena_personal.quota_receipts WHERE owner_id='11111111-1111-4111-8111-111111111111')
+ THEN RAISE EXCEPTION 'Account deletion cascade failed'; END IF;
+END $privacy$;
+\echo 'PASS: own export cursor, owner-only erasure, quota survives erasure, lapse access, profile cascade'
+
 -- Teardown on the disposable database only. Live journal entries must never be dropped.
 DROP FUNCTION public.list_native2_arena_personal_checkins();
 DROP FUNCTION public.request_native2_arena_personal_checkin(date,text,text,boolean);
+DROP FUNCTION public.delete_native2_arena_personal_checkin(uuid);
+DROP FUNCTION public.export_native2_arena_personal_checkins(timestamptz,uuid);
 DROP TABLE hoopcheck_arena_personal.entries;
+DROP FUNCTION hoopcheck_arena_personal.record_quota();
+DROP TABLE hoopcheck_arena_personal.quota_receipts;
 DROP FUNCTION hoopcheck_arena_personal.guard_insert();
 DROP TABLE hoopcheck_arena_personal.release_gate;
 DROP SCHEMA hoopcheck_arena_personal;
 DO $$ BEGIN
- IF to_regnamespace('hoopcheck_arena_personal') IS NOT NULL OR to_regprocedure('public.request_native2_arena_personal_checkin(date,text,text,boolean)') IS NOT NULL OR to_regprocedure('public.list_native2_arena_personal_checkins()') IS NOT NULL THEN RAISE EXCEPTION 'Rollback incomplete'; END IF;
+ IF to_regnamespace('hoopcheck_arena_personal') IS NOT NULL OR to_regprocedure('public.request_native2_arena_personal_checkin(date,text,text,boolean)') IS NOT NULL OR to_regprocedure('public.list_native2_arena_personal_checkins()') IS NOT NULL OR to_regprocedure('public.delete_native2_arena_personal_checkin(uuid)') IS NOT NULL OR to_regprocedure('public.export_native2_arena_personal_checkins(timestamptz,uuid)') IS NOT NULL THEN RAISE EXCEPTION 'Rollback incomplete'; END IF;
 END $$;
 \echo 'PASS: isolated personal journal, quota, account separation, MFA, entitlement, freeze, ACL, teardown'
