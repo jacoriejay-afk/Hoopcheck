@@ -107,3 +107,24 @@ BEGIN
  RETURN jsonb_build_object('directory',p_directory,'clubId',p_club,'groupId',p_group,'userId',a,'submissionId',q.id,'status','publication_recorded','publishedAt',pub.published_at);
 END $fn$;
 REVOKE ALL ON FUNCTION private.fan_group_scoped_publish_text(text,uuid,uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
+
+-- Candidate client boundary: authorization and idempotency remain in the
+-- private implementation (including any later removal/replay hardening).
+-- No API role may invoke this wrapper until separately accepted and granted.
+CREATE FUNCTION public.fan_group_scoped_publish_text(p_directory text,p_club uuid,p_group uuid,p_submission uuid)
+RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path='' AS $fn$
+ SELECT private.fan_group_scoped_publish_text(p_directory,p_club,p_group,p_submission);
+$fn$;
+REVOKE ALL ON FUNCTION public.fan_group_scoped_publish_text(text,uuid,uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
+DO $publication_acl$
+BEGIN
+ IF EXISTS(SELECT FROM (VALUES('anon'),('authenticated'),('service_role')) AS roles(name)
+ WHERE has_function_privilege(roles.name,'public.fan_group_scoped_publish_text(text,uuid,uuid,uuid)','EXECUTE'))
+ THEN RAISE EXCEPTION 'Publication wrapper ACL leak'; END IF;
+ IF EXISTS(SELECT FROM pg_catalog.pg_proc p
+ JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace
+ CROSS JOIN LATERAL pg_catalog.aclexplode(COALESCE(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
+ WHERE n.nspname='public' AND p.oid='public.fan_group_scoped_publish_text(text,uuid,uuid,uuid)'::regprocedure
+ AND a.grantee=0 AND a.privilege_type='EXECUTE')
+ THEN RAISE EXCEPTION 'Publication wrapper PUBLIC ACL leak'; END IF;
+END $publication_acl$;
