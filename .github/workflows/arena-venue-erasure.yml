@@ -5,6 +5,8 @@ on:
       - 'supabase/candidates/appstore_deletion_arena_venue_review_only.sql'
       - 'supabase/candidates/native2_arena_replay_retention_review_only.sql'
       - 'supabase/tests/account_deletion_arena_venue_isolated.sql'
+      - 'supabase/tests/account_deletion_arena_absence_isolated.sql'
+      - 'supabase/candidates/appstore_deletion_arena_absence_review_only.sql'
       - '.github/workflows/arena-venue-erasure.yml'
 permissions:
   contents: read
@@ -37,4 +39,6 @@ jobs:
           PGUSER: postgres
           PGPASSWORD: disposable-fixture-only
           PGDATABASE: hoopcheck_arena_venue_erasure_test
-        run: psql -X -v ON_ERROR_STOP=1 -f supabase/tests/account_deletion_arena_venue_isolated.sql
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/account_deletion_arena_venue_isolated.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/account_deletion_arena_absence_isolated.sql
