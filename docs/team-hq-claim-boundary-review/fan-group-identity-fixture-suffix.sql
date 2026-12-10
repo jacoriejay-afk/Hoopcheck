@@ -304,6 +304,11 @@ BEGIN
  BEGIN PERFORM private.fan_group_scoped_publish_text('women',club,g,child); RAISE EXCEPTION 'Blocked new parent published'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  DELETE FROM public.user_blocks WHERE blocker_id=fan AND blocked_id=co;
  PERFORM private.fan_group_scoped_publish_text('women',club,g,child);
+ IF (SELECT count(*) FROM private.fan_group_scoped_reply_intents WHERE submission_id=child AND group_id=g AND recipient_id=fan)<>1 THEN RAISE EXCEPTION 'Exact reply recipient intent missing'; END IF;
+ PERFORM private.fan_group_scoped_publish_text('women',club,g,child);
+ IF (SELECT count(*) FROM private.fan_group_scoped_reply_intents WHERE submission_id=child)<>1 THEN RAISE EXCEPTION 'Duplicate reply intent'; END IF;
+ IF EXISTS(SELECT FROM private.fan_group_scoped_reply_intents WHERE submission_id=parent) THEN RAISE EXCEPTION 'Post triggered reply intent'; END IF;
+ IF EXISTS(SELECT FROM (VALUES('anon'),('authenticated'),('service_role')) roles(name) WHERE has_table_privilege(roles.name,'private.fan_group_scoped_reply_intents','SELECT,INSERT,UPDATE,DELETE') OR has_function_privilege(roles.name,'private.fan_group_scoped_record_reply_intent()','EXECUTE')) THEN RAISE EXCEPTION 'Reply intent ACL leak'; END IF;
  PERFORM set_config('fixture.actor',co::text,true);
  IF NOT EXISTS(SELECT FROM jsonb_array_elements(public.fan_group_scoped_history_comments('women',club,g,parent,20)->'comments') j WHERE (j->>'id')::uuid=child) THEN RAISE EXCEPTION 'New scoped reply not visible'; END IF;
  -- Force a synthetic same-ID legacy collision. Neither parent source may be
@@ -322,6 +327,7 @@ BEGIN
  IF NOT EXISTS(SELECT FROM private.fan_group_scoped_read_comments WHERE id=child) THEN RAISE EXCEPTION 'Exact child not restored after collision fixture'; END IF;
  DELETE FROM private.fan_group_scoped_publications WHERE submission_id=parent;
  IF EXISTS(SELECT FROM private.fan_group_scoped_submissions WHERE id=child) OR EXISTS(SELECT FROM private.fan_group_scoped_publications WHERE submission_id=child) THEN RAISE EXCEPTION 'Scoped child survived publication removal'; END IF;
+ IF EXISTS(SELECT FROM private.fan_group_scoped_reply_intents WHERE submission_id=child) THEN RAISE EXCEPTION 'Reply intent survived publication cascade'; END IF;
  IF EXISTS(SELECT FROM (VALUES('anon'),('authenticated'),('service_role')) a(name) WHERE has_function_privilege(a.name,'private.fan_group_scoped_comment_parent(uuid,uuid,uuid,boolean)','EXECUTE')) THEN RAISE EXCEPTION 'Parent helper ACL leak'; END IF;
  RAISE NOTICE 'New published parent reply, pending denial, retry, author block, visibility, cascade and ACL checks passed';
 END $new_parent$;
@@ -667,3 +673,5 @@ DO $$ BEGIN IF to_regclass('private.fan_group_scoped_report_decisions') IS NOT N
 DO $$ BEGIN IF to_regclass('private.fan_group_scoped_removals') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_remove_reported(text,uuid,uuid,text,uuid)') IS NOT NULL THEN RAISE EXCEPTION 'Removal rollback leaked'; END IF; END $$;
 
 DO $$ BEGIN IF to_regprocedure('public.fan_group_scoped_report_queue_for_club(text,uuid,text,integer)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_remove_reported(text,uuid,uuid,text,uuid)') IS NOT NULL THEN RAISE EXCEPTION 'Report client rollback leaked'; END IF; END $$;
+
+DO $$ BEGIN IF to_regclass('private.fan_group_scoped_reply_intents') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_record_reply_intent()') IS NOT NULL THEN RAISE EXCEPTION 'Reply intent rollback leaked'; END IF; END $$;

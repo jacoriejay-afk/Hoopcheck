@@ -258,3 +258,40 @@ RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path='' AS $fn$
  SELECT private.fan_group_scoped_remove_reported($1,$2,$3,$4,$5)||jsonb_build_object('reportId',$5)
 $fn$;
 REVOKE ALL ON FUNCTION public.fan_group_scoped_report_queue_for_club(text,uuid,text,integer),public.fan_group_scoped_report_decide(text,uuid,uuid,text,uuid,text),public.fan_group_scoped_remove_reported(text,uuid,uuid,text,uuid) FROM PUBLIC,anon,authenticated,service_role;
+
+-- Isolated reply notification intent; no provider delivery or app grants.
+CREATE TABLE private.fan_group_scoped_reply_intents(
+ submission_id uuid PRIMARY KEY REFERENCES private.fan_group_scoped_publications(submission_id) ON DELETE CASCADE,
+ group_id uuid NOT NULL REFERENCES private.fan_group_scoped_identity(id) ON DELETE CASCADE,
+ recipient_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+ALTER TABLE private.fan_group_scoped_reply_intents ENABLE ROW LEVEL SECURITY;
+ALTER TABLE private.fan_group_scoped_reply_intents FORCE ROW LEVEL SECURITY;
+REVOKE ALL ON private.fan_group_scoped_reply_intents FROM PUBLIC,anon,authenticated,service_role;
+CREATE INDEX fan_group_scoped_reply_intents_recipient_idx ON private.fan_group_scoped_reply_intents(recipient_id);
+CREATE FUNCTION private.fan_group_scoped_record_reply_intent()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
+DECLARE q private.fan_group_scoped_submissions%ROWTYPE; recipient uuid;
+BEGIN
+ SELECT * INTO STRICT q FROM private.fan_group_scoped_submissions WHERE id=NEW.submission_id;
+ IF q.kind<>'comment' THEN RETURN NEW; END IF;
+ SELECT p.author_id INTO recipient FROM private.fan_group_scoped_read_posts p
+ JOIN private.fan_group_scoped_members m ON m.group_id=p.group_id AND m.user_id=p.author_id
+ JOIN public.profiles u ON u.id=p.author_id AND u.account_type='fan' AND u.moderation_status='normal'
+ WHERE p.group_id=q.group_id AND p.id=q.parent_post_id
+ AND p.parent_source=CASE WHEN q.scoped_parent_id IS NULL THEN 'legacy' ELSE 'scoped' END
+ AND p.author_id<>q.author_id
+ AND NOT EXISTS(SELECT FROM public.account_deletion_requests d WHERE d.user_id=p.author_id AND d.status IN ('pending','processing','failed','completed'))
+ AND NOT EXISTS(SELECT FROM public.user_blocks b WHERE (b.blocker_id=p.author_id AND b.blocked_id=q.author_id) OR (b.blocker_id=q.author_id AND b.blocked_id=p.author_id));
+ IF recipient IS NOT NULL THEN
+  INSERT INTO private.fan_group_scoped_reply_intents(submission_id,group_id,recipient_id)
+  VALUES(q.id,q.group_id,recipient) ON CONFLICT(submission_id) DO NOTHING;
+ END IF;
+ RETURN NEW;
+END $fn$;
+REVOKE ALL ON FUNCTION private.fan_group_scoped_record_reply_intent() FROM PUBLIC,anon,authenticated,service_role;
+CREATE TRIGGER fan_group_scoped_record_reply_intent AFTER INSERT ON private.fan_group_scoped_publications
+FOR EACH ROW EXECUTE FUNCTION private.fan_group_scoped_record_reply_intent();
+-- Future delivery must independently revalidate visibility, membership,
+-- both authors, blocks, recipient preference, deduplication and erasure.

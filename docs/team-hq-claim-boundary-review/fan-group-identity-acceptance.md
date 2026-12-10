@@ -92,3 +92,7 @@ Web and native visible non-self posts/comments mount a separate default-off reas
 ## Report moderation client preview
 
 A separate default-off pending/escalated queue provides content previews without reporter identity. Current owner/admin decisions and an explicit removal confirmation use exact scoped receipts. Escalation is not removal; the removal flag is independent. No grants, production activation, legacy cutover or retention approval.
+
+## Reply notification intent (review-only)
+
+New published comments may record one private intent for the exact parent author, only for current eligible same-group members, excluding self, blocked pairs and deletion-pending recipients. No payload copy or provider delivery. Source publication and recipient deletion cascade. The synthetic fixture covers exact recipient, retry, ACL and rollback. Future delivery requires current visibility, author and recipient eligibility, notification preferences and erasure checks. Other group notification types, delivery, production-equivalent and physical-device acceptance remain held.
