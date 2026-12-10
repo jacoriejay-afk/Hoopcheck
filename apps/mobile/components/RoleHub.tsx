@@ -51,7 +51,7 @@ export function RoleHub() {
   const links: Shortcut[] = [...workspace.links];
   if (account.features.canReadHoopFeed && !links.some(link=>link.href==="/feed")) links.push({label:"HoopFeed",href:"/feed",icon:"chatbubble-ellipses-outline"});
   if (account.features.canUseLiveGameHub && !links.some(link=>link.href==="/fan-live")) links.push({label:"Live games",href:"/fan-live",icon:"flash-outline"});
-  if (nativeArenaSelfEnabled && account.features.canUseLiveGameHub && ["player","fan"].includes(account.user.accountType)) links.push({label:"My attendance",href:"/account/attendance",icon:"basketball-outline"});
+  if (["player","fan"].includes(account.user.accountType) && ((nativeArenaSelfEnabled && account.features.canUseLiveGameHub) || process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_PERSONAL_CHECKIN_ENABLED==="true" || process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_PERSONAL_PRIVACY_ENABLED==="true" || process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_SELF_PRIVACY_ENABLED==="true" || (process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_SUBMISSION_ENABLED==="true" && account.features.canUseLiveGameHub))) links.push({label:"Arena Check-in",href:"/account/attendance",icon:"basketball-outline"});
   if (process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_SELF_PRIVACY_ENABLED==="true") links.push({label:"Attendance privacy",href:"/account/attendance-privacy",icon:"shield-checkmark-outline"});
   if (nativeArenaClubEnabled && ["coach","manager","club_admin","admin"].includes(account.user.accountType)) links.push({label:"Arena club setup",href:"/account/arena-club-setup",icon:"basketball-outline"});
   if (process.env.EXPO_PUBLIC_HOOPGROUPS_CHANNELS_ENABLED === "true") links.push({label:"HoopGroups",href:"/hoopgroups",icon:"people-outline"});
