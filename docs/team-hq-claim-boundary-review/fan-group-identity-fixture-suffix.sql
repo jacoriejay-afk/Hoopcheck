@@ -671,6 +671,36 @@ BEGIN
 END $pin$;
 ROLLBACK TO SAVEPOINT pin_fixture;
 RELEASE SAVEPOINT pin_fixture;
+SAVEPOINT video_attempt_fixture;
+DO $video_attempt$
+DECLARE club uuid:='99999999-9999-4999-8999-999999999999'; co uuid:='55555555-5555-4555-8555-555555555555'; owner_id uuid:='22222222-2222-4222-8222-222222222222'; g uuid; req uuid:=gen_random_uuid(); plain uuid:=gen_random_uuid(); q uuid; m uuid; r jsonb; h text:=repeat('a',64);
+BEGIN
+ SELECT id INTO STRICT g FROM private.fan_group_scoped_identity WHERE women_team_id=club;
+ PERFORM set_config('fixture.role','authenticated',true);
+ PERFORM set_config('fixture.actor',co::text,true);
+ PERFORM set_config('fixture.session','yes',true);
+ PERFORM set_config('fixture.mfa','yes',true);
+ PERFORM set_config('fixture.unblocked','yes',true);
+ PERFORM public.fan_group_scoped_submit_text('women',club,g,'post',NULL,plain,'Video plain fixture');
+ BEGIN PERFORM public.fan_group_scoped_submit_video('women',club,g,plain,'Video plain fixture',1000,h); RAISE EXCEPTION 'Plain post converted to video'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+ r:=public.fan_group_scoped_submit_video('women',club,g,req,'Video caption',1000,h);
+ q:=(r->>'submissionId')::uuid;m:=(r->>'mediaId')::uuid;
+ IF r->>'attemptState'<>'reserved' OR public.fan_group_scoped_submit_video('women',club,g,req,'Video caption',1000,h) IS DISTINCT FROM r THEN RAISE EXCEPTION 'Video retry mismatch'; END IF;
+ BEGIN PERFORM public.fan_group_scoped_submit_video('women',club,g,req,'Video caption',1000,repeat('b',64)); RAISE EXCEPTION 'Digest changed'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+ BEGIN PERFORM public.fan_group_scoped_video_advance(m,g,co,q,h,'reserved','creating'); RAISE EXCEPTION 'Fan worker invocation'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.role','service_role',true);
+ IF public.fan_group_scoped_video_advance(m,g,co,q,h,'reserved','issued','upload_001') IS NOT FALSE OR public.fan_group_scoped_video_advance(m,g,co,q,h,'reserved','creating') IS NOT TRUE OR public.fan_group_scoped_video_advance(m,g,co,q,h,'reserved','creating') IS NOT FALSE THEN RAISE EXCEPTION 'Video worker CAS failed'; END IF;
+ IF public.fan_group_scoped_video_advance(m,g,co,q,h,'creating','issued','upload_001') IS NOT TRUE OR public.fan_group_scoped_video_advance(m,g,co,q,h,'issued','transferring') IS NOT TRUE OR public.fan_group_scoped_video_advance(m,g,co,q,h,'transferring','transferred') IS NOT TRUE OR public.fan_group_scoped_video_advance(m,g,co,q,h,'transferred','moderation_creating','asset_001','playback_001') IS NOT TRUE OR public.fan_group_scoped_video_advance(m,g,co,q,h,'moderation_creating','moderation_submitted','moderation_001') IS NOT TRUE OR public.fan_group_scoped_video_advance(m,g,co,q,h,'moderation_submitted','human_review') IS NOT TRUE THEN RAISE EXCEPTION 'Video state transition failed'; END IF;
+ PERFORM set_config('fixture.role','authenticated',true);
+ PERFORM set_config('fixture.actor',owner_id::text,true);
+ BEGIN PERFORM private.fan_group_scoped_review_decide('women',club,g,q,'approved_for_publication'); RAISE EXCEPTION 'Video approved before playback acceptance'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ DELETE FROM private.fan_group_scoped_submissions WHERE id=q;
+ IF NOT EXISTS(SELECT FROM private.fan_group_scoped_video_attempts WHERE media_id=m AND state='human_review' AND upload_id='upload_001' AND asset_id='asset_001') OR NOT EXISTS(SELECT FROM private.fan_group_scoped_media_cleanup WHERE media_id=m) THEN RAISE EXCEPTION 'Video cleanup inventory lost'; END IF;
+ IF EXISTS(SELECT FROM (VALUES('anon'),('authenticated'),('service_role')) x(name) WHERE has_table_privilege(x.name,'private.fan_group_scoped_video_attempts','SELECT,INSERT,UPDATE,DELETE') OR has_function_privilege(x.name,'public.fan_group_scoped_submit_video(text,uuid,uuid,uuid,text,bigint,text)','EXECUTE') OR has_function_privilege(x.name,'public.fan_group_scoped_video_advance(uuid,uuid,uuid,uuid,text,text,text,text,text)','EXECUTE')) THEN RAISE EXCEPTION 'Video ACL leak'; END IF;
+ RAISE NOTICE 'Atomic video reservation, exact digest, one-shot transitions, review fence and cleanup inventory passed';
+END $video_attempt$;
+ROLLBACK TO SAVEPOINT video_attempt_fixture;
+RELEASE SAVEPOINT video_attempt_fixture;
 DO $media$ DECLARE g uuid; rel text; BEGIN
  SELECT id INTO STRICT g FROM private.fan_group_scoped_identity WHERE women_team_id='99999999-9999-4999-8999-999999999999';
  IF NOT EXISTS(SELECT FROM private.fan_group_scoped_media_plan WHERE group_id=g AND disposition='verify_object' AND proposed_path='women/'||g||'/55555555-5555-4555-8555-555555555555/10000000-0000-4000-8000-000000000003.png')
@@ -831,3 +861,5 @@ DO $$ BEGIN IF to_regclass('private.fan_group_scoped_pins') IS NOT NULL OR to_re
 DO $$ BEGIN IF to_regclass('private.fan_group_scoped_verified_photos') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_photo_read_proof(text,uuid,uuid,uuid,text)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_photo_review_guard()') IS NOT NULL THEN RAISE EXCEPTION 'Photo read rollback leaked'; END IF; END $$;
 
 DO $$ BEGIN IF to_regprocedure('public.fan_group_scoped_pin_queue(text,uuid,timestamptz,uuid)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_change_pin(text,uuid,uuid,uuid,text,timestamptz)') IS NOT NULL THEN RAISE EXCEPTION 'Pin management rollback leaked'; END IF; END $$;
+
+DO $$ BEGIN IF to_regclass('private.fan_group_scoped_video_attempts') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_submit_video(text,uuid,uuid,uuid,text,bigint,text)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_video_advance(uuid,uuid,uuid,uuid,text,text,text,text,text)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_video_review_guard()') IS NOT NULL THEN RAISE EXCEPTION 'Video rollback leaked'; END IF; END $$;

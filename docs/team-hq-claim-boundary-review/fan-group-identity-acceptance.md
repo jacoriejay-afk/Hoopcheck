@@ -136,3 +136,7 @@ Web and native history previews can request a separately gated pinned-post proje
 ## Owner/admin pin management preview
 
 Web and native moderation panels use bounded, cursor-based published-post lists, explicit confirmation and a version-bound change RPC. Exact current owner/admin authorization is revalidated on every request; a stale pin version cannot overwrite another current pin. No application grants or activation. Real schema, concurrency and device acceptance remain required.
+
+## Scoped video attempt boundary (review-only)
+
+Atomic MP4 caption and reservation bind exact actor, group, byte count and immutable SHA-256. A separately restricted worker advances one-shot compare-and-set upload/moderation states, retaining provider identities on source erasure for cleanup reconciliation. Videos remain blocked from approval/publication until actual inspected source upload, group-specific provider adapter, human review and authorized playback are accepted. No provider calls, grants, routes or activation. Provisional 50 MiB cap; device and production-schema acceptance remain held.
