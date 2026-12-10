@@ -280,6 +280,10 @@ try {
       await guestPage.goto(baseURL + "/");
       const resolvedTheme = theme === "system" ? "dark" : theme;
       await guestPage.locator(`html.theme-${resolvedTheme}`).waitFor({ state: "attached" });
+      // Theme class alone does not prove the guest home has hydrated. Wait for
+      // actual public content; an auth redirect or missing content still fails.
+      await guestPage.locator(".hc-ia-public-home .hc-home-cta").waitFor({ state: "visible", timeout: 15000 });
+      await guestPage.locator(".hc-ia-public-home .hc-ia-section-heading h2").first().waitFor({ state: "visible", timeout: 15000 });
       await guestPage.evaluate(() => document.fonts.ready);
       const contrast = await guestPage.evaluate(() => {
         const colors = globalThis.__hoopcheckThemeColorMath;
