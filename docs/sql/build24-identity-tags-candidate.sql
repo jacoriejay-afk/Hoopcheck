@@ -31,8 +31,8 @@ as $$
  select p_author is not null and p_target is not null and p_author<>p_target
  and (select count(*)=2 from public.profiles p
       where p.id in(p_author,p_target) and p.account_type='player'
-        and p.profile_visibility='public' and p.moderation_status is distinct from 'suspended')
- and (select count(distinct m.user_id)=2 from public.membership_entitlements m
+        and p.profile_visibility='public' and p.moderation_status='normal')
+ and (select count(distinct m.user_id)=2 from public.membership_authorizations m
       where m.user_id in(p_author,p_target) and m.plan in('pro','premium')
         and m.status in('active','trialing')
         and coalesce(m.access_status,'active') in('active','trialing','pro','premium')
@@ -60,11 +60,13 @@ begin
  or row_post.shared_post_id is not null or row_post.post_kind is null or row_post.post_kind='story'
  or not public.hoopfeed_tag_pair_eligible(p_author,p_target) then return 'unavailable'; end if;
  if p_kind='video' and nullif(row_post.video_url,'') is null then return 'unavailable'; end if;
- if p_kind='photo' and not (
-  case when jsonb_typeof(to_jsonb(row_post.image_urls))='array' then
-    coalesce(length(to_jsonb(row_post.image_urls)->>(p_index-1)),0)>0
-  else p_index=1 and nullif(row_post.image_url,'') is not null end
- ) then return 'unavailable'; end if;
+ if p_kind='photo' and not coalesce((
+  case when jsonb_typeof(row_post.image_urls)='array' then
+    case when jsonb_array_length(row_post.image_urls)>0 then
+      jsonb_typeof(row_post.image_urls->(p_index-1))='string' and coalesce(length(row_post.image_urls->>(p_index-1)),0)>0
+    else p_index=1 and nullif(row_post.image_url,'') is not null end
+  else false end
+ ),false) then return 'unavailable'; end if;
  select state into existing_state from public.hoopfeed_identity_tags
  where post_id=p_post and tagged_id=p_target and kind=p_kind and media_index=p_index;
  if found then return case when existing_state='removed' then 'unavailable' else 'duplicate' end; end if;
