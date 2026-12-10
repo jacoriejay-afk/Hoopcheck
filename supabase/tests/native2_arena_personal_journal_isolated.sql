@@ -54,6 +54,18 @@ SET ROLE authenticated;
 SELECT set_config('arena.test.role','authenticated',false);
 SELECT set_config('arena.test.owner','11111111-1111-4111-8111-111111111111',false);
 SELECT set_config('arena.test.mfa','yes',false);
+DO $ BEGIN
+ BEGIN
+ PERFORM public.request_native2_arena_personal_checkin((clock_timestamp() AT TIME ZONE 'UTC')::date,'Disabled gate',NULL,true);
+ RAISE EXCEPTION 'Default-off release gate bypass';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+END $;
+RESET ROLE;
+DO $ BEGIN
+ IF has_table_privilege('authenticated','hoopcheck_arena_personal.release_gate','UPDATE') OR has_table_privilege('service_role','hoopcheck_arena_personal.release_gate','UPDATE') OR has_table_privilege('anon','hoopcheck_arena_personal.release_gate','UPDATE') THEN RAISE EXCEPTION 'Release gate ACL regression'; END IF;
+END $;
+UPDATE hoopcheck_arena_personal.release_gate SET enabled=true WHERE singleton;
+SET ROLE authenticated;
 DO $test$
 DECLARE t date:=(clock_timestamp() AT TIME ZONE 'UTC')::date; first_id uuid; second_id uuid; i int;
 BEGIN
@@ -126,6 +138,7 @@ DROP FUNCTION public.list_native2_arena_personal_checkins();
 DROP FUNCTION public.request_native2_arena_personal_checkin(date,text,text,boolean);
 DROP TABLE hoopcheck_arena_personal.entries;
 DROP FUNCTION hoopcheck_arena_personal.guard_insert();
+DROP TABLE hoopcheck_arena_personal.release_gate;
 DROP SCHEMA hoopcheck_arena_personal;
 DO $$ BEGIN
  IF to_regnamespace('hoopcheck_arena_personal') IS NOT NULL OR to_regprocedure('public.request_native2_arena_personal_checkin(date,text,text,boolean)') IS NOT NULL OR to_regprocedure('public.list_native2_arena_personal_checkins()') IS NOT NULL THEN RAISE EXCEPTION 'Rollback incomplete'; END IF;
