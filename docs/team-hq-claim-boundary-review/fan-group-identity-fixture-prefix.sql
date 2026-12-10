@@ -1,0 +1,8 @@
+-- Synthetic-only additions to the scoped staff fixture; never use on a restore.
+DO $$ BEGIN IF current_database()<>'hoopcheck_scoped_staff_fixture' OR inet_server_addr() IS NOT NULL THEN RAISE EXCEPTION 'Wrong group fixture'; END IF; END $$;
+INSERT INTO auth.users VALUES ('44444444-4444-4444-8444-444444444444','fan@example.com',now()),('55555555-5555-4555-8555-555555555555','fan2@example.com',now());
+INSERT INTO public.profiles SELECT id,'fan',true,'normal' FROM auth.users WHERE id IN ('44444444-4444-4444-8444-444444444444','55555555-5555-4555-8555-555555555555');
+CREATE TABLE public.team_fan_group_members(team_id uuid NOT NULL REFERENCES public.team_fan_groups(team_id),user_id uuid NOT NULL REFERENCES public.profiles(id),joined_at timestamptz NOT NULL,PRIMARY KEY(team_id,user_id));
+INSERT INTO public.team_fan_group_members VALUES
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','44444444-4444-4444-8444-444444444444','2026-12-01T10:00:00Z'),
+ ('99999999-9999-4999-8999-999999999999','55555555-5555-4555-8555-555555555555','2026-12-02T10:00:00Z');

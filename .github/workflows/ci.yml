@@ -365,6 +365,21 @@ jobs:
           test "$(tail -n 1 "$root/scoped-staff-unused-rollback-rehearsal-only.sql")" = 'ROLLBACK;'
           { sed '$s/^ROLLBACK;$/COMMIT;/' "$root/scoped-staff-foundation-forward-rehearsal-only.sql"; sed '$s/^ROLLBACK;$/COMMIT;/' "$root/scoped-staff-unused-rollback-rehearsal-only.sql"; tail -n 1 "$root/scoped-staff-fixture-suffix.sql"; } | docker exec -i "$fixture" psql -X -v ON_ERROR_STOP=1 -U postgres -d hoopcheck_scoped_staff_fixture
 
+      - name: Rehearse directory-scoped Fan Group identity and membership in disposable PostgreSQL
+        run: |
+          set -euo pipefail
+          fixture="$(docker run -d --network none -e POSTGRES_PASSWORD=fixture-only -e POSTGRES_DB=hoopcheck_scoped_staff_fixture postgres:16)"
+          trap 'docker rm -f "$fixture" >/dev/null 2>&1 || true' EXIT
+          for attempt in {1..30}; do
+            if docker exec "$fixture" pg_isready -U postgres -d hoopcheck_scoped_staff_fixture >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          docker exec "$fixture" pg_isready -U postgres -d hoopcheck_scoped_staff_fixture
+          root=docs/team-hq-claim-boundary-review
+          test "$(tail -n 1 "$root/scoped-staff-foundation-forward-rehearsal-only.sql")" = 'ROLLBACK;'
+          test "$(tail -n 1 "$root/fan-group-identity-forward-rehearsal-only.sql")" = 'ROLLBACK;'
+          { cat "$root/scoped-staff-fixture-prefix.sql" "$root/fan-group-identity-fixture-prefix.sql"; sed '$d' "$root/scoped-staff-foundation-forward-rehearsal-only.sql"; sed '/^BEGIN;$/d;$d' "$root/fan-group-identity-forward-rehearsal-only.sql"; cat "$root/fan-group-identity-fixture-suffix.sql"; } | docker exec -i "$fixture" psql -X -v ON_ERROR_STOP=1 -U postgres -d hoopcheck_scoped_staff_fixture
+
       - name: Verify all HoopFeed photos are moderated before upload
         run: node --test scripts/check-hoopfeed-moderation.mjs
 

@@ -1,0 +1,58 @@
+DO $tests$
+DECLARE club uuid:='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'; mirror uuid:='99999999-9999-4999-8999-999999999999'; fan uuid:='44444444-4444-4444-8444-444444444444'; fan2 uuid:='55555555-5555-4555-8555-555555555555'; men_owner uuid:='11111111-1111-4111-8111-111111111111'; women_owner uuid:='22222222-2222-4222-8222-222222222222'; gm uuid; gw uuid; gx uuid;
+BEGIN
+ SELECT id INTO STRICT gm FROM private.fan_group_scoped_identity WHERE men_team_id=club AND migration_state='review_required';
+ SELECT id INTO STRICT gw FROM private.fan_group_scoped_identity WHERE women_team_id=club AND migration_state='review_required';
+ SELECT id INTO STRICT gx FROM private.fan_group_scoped_identity WHERE women_team_id=mirror AND migration_state='mapped' AND legacy_team_id=mirror;
+ IF gm=gw OR gm=gx OR gw=gx
+ OR NOT EXISTS(SELECT FROM private.fan_group_legacy_review WHERE legacy_team_id=club)
+ OR EXISTS(SELECT FROM private.fan_group_scoped_members WHERE group_id IN (gm,gw))
+ OR NOT EXISTS(SELECT FROM private.fan_group_scoped_members WHERE group_id=gx AND user_id=fan2 AND joined_at='2026-12-02T10:00:00Z')
+ THEN RAISE EXCEPTION 'Legacy mapping or collision isolation failed'; END IF;
+ PERFORM set_config('fixture.actor',fan::text,true);
+ PERFORM set_config('fixture.session','yes',true);
+ PERFORM set_config('fixture.mfa','yes',true);
+ BEGIN PERFORM private.fan_group_scoped_membership('women',club,'join'); RAISE EXCEPTION 'Held collision joined'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ BEGIN PERFORM private.fan_group_scoped_membership('men',club,'join'); RAISE EXCEPTION 'Held legacy group joined'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ BEGIN PERFORM private.fan_group_scoped_membership('men',mirror,'join'); RAISE EXCEPTION 'Mirror treated as men'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ -- Only simulate a future independently reviewed resolution. Never copy
+ -- ambiguous legacy members or classify a real group in this fixture.
+ UPDATE private.fan_group_scoped_identity SET migration_state='new' WHERE id IN (gm,gw);
+ IF (private.fan_group_scoped_membership('women',club,'join')->>'groupId')::uuid<>gw THEN RAISE EXCEPTION 'Wrong group receipt'; END IF;
+ PERFORM private.fan_group_scoped_membership('women',club,'join');
+ IF EXISTS(SELECT FROM private.fan_group_scoped_members WHERE group_id=gm AND user_id=fan)
+ OR (SELECT count(*) FROM private.fan_group_scoped_members WHERE group_id=gw AND user_id=fan)<>1 THEN RAISE EXCEPTION 'Membership leaked or duplicated'; END IF;
+ PERFORM private.fan_group_scoped_membership('men',club,'join');
+ PERFORM private.fan_group_scoped_membership('women',club,'leave');
+ IF NOT EXISTS(SELECT FROM private.fan_group_scoped_members WHERE group_id=gm AND user_id=fan)
+ OR EXISTS(SELECT FROM private.fan_group_scoped_members WHERE group_id=gw AND user_id=fan) THEN RAISE EXCEPTION 'Leave crossed directory'; END IF;
+ PERFORM private.fan_group_scoped_membership('women',club,'join');
+ BEGIN PERFORM private.fan_group_scoped_membership('women',club,'join',fan2); RAISE EXCEPTION 'Supplied join actor accepted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+ BEGIN PERFORM private.fan_group_scoped_membership('women',club,'remove_member',fan2); RAISE EXCEPTION 'Fan moderated'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.actor',men_owner::text,true);
+ BEGIN PERFORM private.fan_group_scoped_membership('women',club,'remove_member',fan); RAISE EXCEPTION 'Cross-directory owner removed member'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.actor',women_owner::text,true);
+ PERFORM private.fan_group_scoped_membership('women',club,'remove_member',fan);
+ IF NOT EXISTS(SELECT FROM private.fan_group_scoped_members WHERE group_id=gm AND user_id=fan)
+ OR EXISTS(SELECT FROM private.fan_group_scoped_members WHERE group_id=gw AND user_id=fan) THEN RAISE EXCEPTION 'Removal crossed scope'; END IF;
+ PERFORM set_config('fixture.actor',fan::text,true);
+ PERFORM set_config('fixture.mfa','no',true);
+ BEGIN PERFORM private.fan_group_scoped_membership('women',club,'join'); RAISE EXCEPTION 'MFA bypass'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.mfa','yes',true);
+ PERFORM set_config('fixture.session','no',true);
+ BEGIN PERFORM private.fan_group_scoped_membership('women',club,'join'); RAISE EXCEPTION 'Inactive session bypass'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.session','yes',true);
+ INSERT INTO public.account_deletion_requests VALUES(fan,'pending');
+ BEGIN PERFORM private.fan_group_scoped_membership('women',club,'join'); RAISE EXCEPTION 'Deletion bypass'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ IF (SELECT count(*) FROM public.team_fan_group_members)<>2 THEN RAISE EXCEPTION 'Legacy rows changed'; END IF;
+ IF EXISTS(SELECT FROM (VALUES('anon'),('authenticated'),('service_role')) r(name)
+ WHERE has_function_privilege(r.name,'private.fan_group_scoped_membership(text,uuid,text,uuid)','EXECUTE')
+ OR has_table_privilege(r.name,'private.fan_group_scoped_identity','SELECT,INSERT,UPDATE,DELETE')
+ OR has_table_privilege(r.name,'private.fan_group_legacy_review','SELECT,INSERT,UPDATE,DELETE')
+ OR has_table_privilege(r.name,'private.fan_group_scoped_members','SELECT,INSERT,UPDATE,DELETE')) THEN RAISE EXCEPTION 'Group candidate ACL leak'; END IF;
+ RAISE NOTICE 'Scoped identity, mapped membership, collision hold, join/leave/remove, actor, session, MFA, deletion and ACL fixture checks passed';
+END $tests$;
+ROLLBACK;
+DO $$ BEGIN
+ IF to_regclass('private.fan_group_scoped_identity') IS NOT NULL OR to_regclass('private.fan_group_legacy_review') IS NOT NULL OR to_regclass('private.fan_group_scoped_members') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_membership(text,uuid,text,uuid)') IS NOT NULL OR (SELECT count(*) FROM public.team_fan_group_members)<>2 THEN RAISE EXCEPTION 'Group candidate rollback leaked'; END IF;
+END $$;

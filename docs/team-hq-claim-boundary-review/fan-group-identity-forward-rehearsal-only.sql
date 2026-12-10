@@ -1,0 +1,128 @@
+-- Review-only, isolated rehearsal. Requires the scoped Team HQ foundation.
+-- This is not a second live group system and adds no application grants.
+BEGIN;
+SET LOCAL lock_timeout='5s';
+SET LOCAL statement_timeout='60s';
+DO $guard$ BEGIN
+ IF current_user<>'postgres' OR inet_server_addr() IS NOT NULL
+ OR current_database() NOT IN ('hoopcheck_scoped_staff_fixture','hoopcheck_phase19_acceptance')
+ OR to_regprocedure('private.team_hq_scoped_lock_grant(text,uuid)') IS NULL
+ OR to_regclass('private.fan_group_scoped_identity') IS NOT NULL
+ THEN RAISE EXCEPTION 'Only the isolated group identity rehearsal is permitted'; END IF;
+END $guard$;
+
+-- Separate foreign keys preserve directory identity even for equal UUIDs.
+-- A legacy backing ID is assigned only when provenance is unambiguous.
+CREATE TABLE private.fan_group_scoped_identity (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ men_team_id uuid UNIQUE REFERENCES public.teams(id) ON DELETE CASCADE,
+ women_team_id uuid UNIQUE REFERENCES public.womens_teams(id) ON DELETE CASCADE,
+ legacy_team_id uuid UNIQUE REFERENCES public.team_fan_groups(team_id) ON DELETE RESTRICT,
+ migration_state text NOT NULL CHECK(migration_state IN ('mapped','new','review_required')),
+ CHECK ((men_team_id IS NULL)<>(women_team_id IS NULL)),
+ CHECK ((migration_state='mapped')=(legacy_team_id IS NOT NULL))
+);
+CREATE TABLE private.fan_group_legacy_review (
+ legacy_team_id uuid PRIMARY KEY REFERENCES public.team_fan_groups(team_id) ON DELETE RESTRICT,
+ reason text NOT NULL CHECK(reason='ambiguous_or_noncanonical')
+);
+CREATE TABLE private.fan_group_scoped_members (
+ group_id uuid NOT NULL REFERENCES private.fan_group_scoped_identity(id) ON DELETE CASCADE,
+ user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+ joined_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(group_id,user_id)
+);
+CREATE INDEX fan_group_scoped_members_user_idx ON private.fan_group_scoped_members(user_id,group_id);
+ALTER TABLE private.fan_group_scoped_identity ENABLE ROW LEVEL SECURITY;
+ALTER TABLE private.fan_group_scoped_identity FORCE ROW LEVEL SECURITY;
+ALTER TABLE private.fan_group_legacy_review ENABLE ROW LEVEL SECURITY;
+ALTER TABLE private.fan_group_legacy_review FORCE ROW LEVEL SECURITY;
+ALTER TABLE private.fan_group_scoped_members ENABLE ROW LEVEL SECURITY;
+ALTER TABLE private.fan_group_scoped_members FORCE ROW LEVEL SECURITY;
+REVOKE ALL ON private.fan_group_scoped_identity,private.fan_group_legacy_review,private.fan_group_scoped_members FROM PUBLIC,anon,authenticated,service_role;
+
+-- Even a canonically male backing row does not prove the intent of legacy
+-- joins via an ID-only women's route. Never auto-copy a colliding group's rows.
+INSERT INTO private.fan_group_scoped_identity(men_team_id,legacy_team_id,migration_state)
+SELECT t.id,CASE WHEN w.id IS NULL THEN g.team_id END,
+ CASE WHEN w.id IS NOT NULL THEN 'review_required'
+ WHEN g.team_id IS NOT NULL THEN 'mapped' ELSE 'new' END
+FROM public.teams t LEFT JOIN public.womens_teams w ON w.id=t.id
+LEFT JOIN public.team_fan_groups g ON g.team_id=t.id
+WHERE t.basketball_type='mens' AND t.source IS DISTINCT FROM 'womens_teams_mirror';
+INSERT INTO private.fan_group_scoped_identity(women_team_id,legacy_team_id,migration_state)
+SELECT w.id,CASE WHEN t.basketball_type='womens' AND t.source='womens_teams_mirror' THEN g.team_id END,
+ CASE WHEN t.id IS NOT NULL AND NOT (t.basketball_type IS NOT DISTINCT FROM 'womens' AND t.source IS NOT DISTINCT FROM 'womens_teams_mirror') THEN 'review_required'
+ WHEN g.team_id IS NOT NULL AND t.basketball_type='womens' AND t.source='womens_teams_mirror' THEN 'mapped' ELSE 'new' END
+FROM public.womens_teams w LEFT JOIN public.teams t ON t.id=w.id
+LEFT JOIN public.team_fan_groups g ON g.team_id=t.id;
+INSERT INTO private.fan_group_legacy_review(legacy_team_id,reason)
+SELECT g.team_id,'ambiguous_or_noncanonical' FROM public.team_fan_groups g
+WHERE NOT EXISTS(SELECT FROM private.fan_group_scoped_identity i WHERE i.legacy_team_id=g.team_id);
+
+INSERT INTO private.fan_group_scoped_members(group_id,user_id,joined_at)
+SELECT i.id,m.user_id,m.joined_at FROM private.fan_group_scoped_identity i
+JOIN public.team_fan_group_members m ON m.team_id=i.legacy_team_id
+WHERE i.migration_state='mapped';
+DO $mapping$ BEGIN
+ IF (SELECT count(*) FROM public.team_fan_groups) <>
+ (SELECT count(*) FROM private.fan_group_scoped_identity WHERE migration_state='mapped')+
+ (SELECT count(*) FROM private.fan_group_legacy_review)
+ OR (SELECT count(*) FROM private.fan_group_scoped_members) <>
+ (SELECT count(*) FROM public.team_fan_group_members m JOIN private.fan_group_scoped_identity i ON i.legacy_team_id=m.team_id)
+ THEN RAISE EXCEPTION 'Legacy group/membership coverage mismatch'; END IF;
+END $mapping$;
+
+-- Internal only. Session and identity checks are independent of any supplied
+-- target ID. All mutations serialize on the exact directory's group row.
+CREATE FUNCTION private.fan_group_scoped_membership(p_directory text,p_club uuid,p_action text,p_target uuid DEFAULT NULL)
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $fn$
+DECLARE a uuid:=auth.uid(); g uuid; state text; kind text; affected integer;
+BEGIN
+ IF a IS NULL OR auth.jwt()->>'role' IS DISTINCT FROM 'authenticated'
+ OR coalesce(auth.jwt()->>'is_anonymous','false')<>'false' OR auth.jwt() ? 'client_id'
+ OR public.confirm_active_account_session() IS NOT TRUE OR hoopcheck_security.mfa_satisfied() IS NOT TRUE
+ THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+ SELECT account_type INTO kind FROM public.profiles WHERE id=a AND moderation_status='normal' FOR SHARE;
+ IF NOT FOUND OR EXISTS(SELECT FROM public.account_deletion_requests WHERE user_id=a AND status IN ('pending','processing','failed','completed'))
+ THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+ IF p_club IS NULL OR p_directory IS NULL OR p_directory NOT IN ('men','women')
+ OR p_action IS NULL OR p_action NOT IN ('join','leave','remove_member')
+ OR (p_action IN ('join','leave') AND p_target IS NOT NULL)
+ OR (p_action='remove_member' AND (p_target IS NULL OR p_target=a))
+ THEN RAISE EXCEPTION 'Invalid membership operation' USING ERRCODE='22023'; END IF;
+ IF p_directory='men' THEN
+  PERFORM 1 FROM public.teams WHERE id=p_club AND active IS TRUE AND basketball_type='mens' AND source IS DISTINCT FROM 'womens_teams_mirror' FOR SHARE;
+ ELSE
+  PERFORM 1 FROM public.womens_teams WHERE id=p_club AND active IS TRUE FOR SHARE;
+ END IF;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+ SELECT i.id,i.migration_state INTO g,state FROM private.fan_group_scoped_identity i
+ WHERE (p_directory='men' AND i.men_team_id=p_club) OR (p_directory='women' AND i.women_team_id=p_club)
+ FOR UPDATE;
+ IF g IS NULL OR state='review_required' THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+ IF p_action IN ('join','leave') THEN
+  IF kind IS DISTINCT FROM 'fan' THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+  IF p_action='join' THEN
+   INSERT INTO private.fan_group_scoped_members(group_id,user_id) VALUES(g,a) ON CONFLICT DO NOTHING;
+  ELSE
+   DELETE FROM private.fan_group_scoped_members WHERE group_id=g AND user_id=a;
+  END IF;
+ ELSE
+  -- Legacy moderator records deliberately confer no scoped permission.
+  -- Fan co-moderator migration and delegated member-removal policy remain
+  -- review gates. This candidate uses platform admins or the exact claim owner.
+  PERFORM 1 FROM public.admin_roles WHERE user_id=a AND role='admin' FOR SHARE;
+  IF NOT FOUND THEN
+   IF private.team_hq_scoped_owner(p_directory,p_club,a) IS NULL THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+   PERFORM private.team_hq_scoped_lock_grant(p_directory,p_club);
+   IF private.team_hq_scoped_owner(p_directory,p_club,a) IS NULL THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+  END IF;
+  DELETE FROM private.fan_group_scoped_members WHERE group_id=g AND user_id=p_target;
+  GET DIAGNOSTICS affected=ROW_COUNT;
+  IF affected<>1 THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+ END IF;
+ RETURN jsonb_build_object('groupId',g,'directory',p_directory,'clubId',p_club,'action',p_action,'userId',coalesce(p_target,a));
+END $fn$;
+REVOKE ALL ON FUNCTION private.fan_group_scoped_membership(text,uuid,text,uuid) FROM PUBLIC,anon,authenticated,service_role;
+ROLLBACK;
