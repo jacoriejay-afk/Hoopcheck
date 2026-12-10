@@ -68,3 +68,7 @@ The candidate binds each queued comment to exactly one legacy or scoped parent t
 ## Parent identity collision hardening
 
 History denies both sources when legacy/scoped post IDs collide, excludes conflicting legacy/scoped comment IDs, and binds newly published comments to the stored parent source. A rollback-only forced collision fixture verifies no parent read, child reattachment or reply is possible; parent-FK indexes support cascade checks. No grants or live changes.
+
+## Visible post reporting (review-only)
+
+The private report queue accepts current member reports for visible, non-self legacy or scoped posts. Exact source identity, duplicate suppression, a provisional 12-per-hour actor quota and categorical reasons are enforced. No automatic hiding or moderator disclosure; source erasure cascades these provisional records. Review policy, comment reports, report UI, removal, preservation/retention and real-schema/concurrency tests remain held. No grants or activation.

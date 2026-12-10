@@ -327,6 +327,40 @@ BEGIN
 END $new_parent$;
 ROLLBACK TO SAVEPOINT scoped_new_parent_fixture;
 RELEASE SAVEPOINT scoped_new_parent_fixture;
+SAVEPOINT post_report_fixture;
+DO $post_reports$
+DECLARE club uuid:='99999999-9999-4999-8999-999999999999'; fan uuid:='44444444-4444-4444-8444-444444444444'; co uuid:='55555555-5555-4555-8555-555555555555'; parent uuid:='10000000-0000-4000-8000-000000000003'; g uuid; approved_id uuid; pending_id uuid; r jsonb;
+BEGIN
+ SELECT id INTO STRICT g FROM private.fan_group_scoped_identity WHERE women_team_id=club;
+ SELECT id INTO STRICT approved_id FROM private.fan_group_scoped_submissions WHERE group_id=g AND body='Fixture post';
+ SELECT q.id INTO pending_id FROM private.fan_group_scoped_submissions q WHERE q.group_id=g AND q.kind='post' AND NOT EXISTS(SELECT FROM private.fan_group_scoped_publications p WHERE p.submission_id=q.id) LIMIT 1;
+ IF pending_id IS NULL THEN RAISE EXCEPTION 'Missing pending report fixture'; END IF;
+ PERFORM set_config('fixture.session','yes',true);
+ PERFORM set_config('fixture.mfa','yes',true);
+ PERFORM set_config('fixture.unblocked','yes',true);
+ PERFORM set_config('fixture.actor',fan::text,true);
+ BEGIN PERFORM public.fan_group_scoped_report_post('women',club,g,parent,'spam'); RAISE EXCEPTION 'Nonmember reported'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM private.fan_group_scoped_membership('women',club,'join');
+ r:=public.fan_group_scoped_report_post('women',club,g,parent,'spam');
+ IF r->>'status'<>'recorded' OR (r->>'postId')::uuid IS DISTINCT FROM parent OR public.fan_group_scoped_report_post('women',club,g,parent,'spam') IS DISTINCT FROM r THEN RAISE EXCEPTION 'Legacy report retry mismatch'; END IF;
+ BEGIN PERFORM public.fan_group_scoped_report_post('women',club,g,parent,'other'); RAISE EXCEPTION 'Conflicting report accepted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+ BEGIN PERFORM public.fan_group_scoped_report_post('women',club,g,approved_id,'spam'); RAISE EXCEPTION 'Self report accepted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.actor',co::text,true);
+ BEGIN PERFORM public.fan_group_scoped_report_post('women',club,g,pending_id,'spam'); RAISE EXCEPTION 'Hidden content reported'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ BEGIN PERFORM public.fan_group_scoped_report_post('men',club,g,approved_id,'spam'); RAISE EXCEPTION 'Foreign directory reported'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.unblocked','no',true);
+ BEGIN PERFORM public.fan_group_scoped_report_post('women',club,g,approved_id,'spam'); RAISE EXCEPTION 'Blocked target reported'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.unblocked','yes',true);
+ r:=public.fan_group_scoped_report_post('women',club,g,approved_id,'harassment');
+ IF r->>'status'<>'recorded' OR (r->>'userId')::uuid IS DISTINCT FROM co OR (SELECT count(*) FROM private.fan_group_scoped_post_reports)<>2 THEN RAISE EXCEPTION 'Scoped report receipt mismatch'; END IF;
+ IF NOT EXISTS(SELECT FROM private.fan_group_scoped_read_posts WHERE id=approved_id AND group_id=g) THEN RAISE EXCEPTION 'Report automatically removed post'; END IF;
+ DELETE FROM private.fan_group_scoped_publications WHERE submission_id=approved_id;
+ IF EXISTS(SELECT FROM private.fan_group_scoped_post_reports WHERE scoped_target_id=approved_id) THEN RAISE EXCEPTION 'Report survived publication erasure'; END IF;
+ IF EXISTS(SELECT FROM (VALUES('anon'),('authenticated'),('service_role')) x(name) WHERE has_table_privilege(x.name,'private.fan_group_scoped_post_reports','SELECT,INSERT,UPDATE,DELETE') OR has_function_privilege(x.name,'private.fan_group_scoped_report_post(text,uuid,uuid,uuid,text)','EXECUTE') OR has_function_privilege(x.name,'public.fan_group_scoped_report_post(text,uuid,uuid,uuid,text)','EXECUTE')) THEN RAISE EXCEPTION 'Report ACL leak'; END IF;
+ RAISE NOTICE 'Scoped post reporting, retry, privacy, source binding, erasure and ACL passed';
+END $post_reports$;
+ROLLBACK TO SAVEPOINT post_report_fixture;
+RELEASE SAVEPOINT post_report_fixture;
 DO $media$ DECLARE g uuid; rel text; BEGIN
  SELECT id INTO STRICT g FROM private.fan_group_scoped_identity WHERE women_team_id='99999999-9999-4999-8999-999999999999';
  IF NOT EXISTS(SELECT FROM private.fan_group_scoped_media_plan WHERE group_id=g AND disposition='verify_object' AND proposed_path='women/'||g||'/55555555-5555-4555-8555-555555555555/10000000-0000-4000-8000-000000000003.png')
@@ -464,3 +498,5 @@ DO $$ BEGIN IF to_regclass('private.fan_group_scoped_publications') IS NOT NULL 
 
 DO $$ BEGIN IF to_regclass('private.fan_group_scoped_read_posts') IS NOT NULL OR to_regclass('private.fan_group_scoped_read_comments') IS NOT NULL THEN RAISE EXCEPTION 'Published history rollback leaked'; END IF; END $$;
 DO $$ BEGIN IF to_regprocedure('private.fan_group_scoped_comment_parent(uuid,uuid,uuid,boolean)') IS NOT NULL THEN RAISE EXCEPTION 'Parent helper rollback leaked'; END IF; END $$;
+
+DO $$ BEGIN IF to_regclass('private.fan_group_scoped_post_reports') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_report_post(text,uuid,uuid,uuid,text)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_report_post(text,uuid,uuid,uuid,text)') IS NOT NULL THEN RAISE EXCEPTION 'Post report rollback leaked'; END IF; END $$;
