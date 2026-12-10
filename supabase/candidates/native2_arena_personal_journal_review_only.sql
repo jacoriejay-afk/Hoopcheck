@@ -6,6 +6,18 @@ CREATE SCHEMA hoopcheck_arena_personal;
 REVOKE ALL ON SCHEMA hoopcheck_arena_personal FROM PUBLIC,anon,authenticated,service_role;
 GRANT USAGE ON SCHEMA hoopcheck_arena_personal TO authenticated;
 
+-- The database write boundary is disabled even if a caller invokes the public RPC directly.
+CREATE TABLE hoopcheck_arena_personal.release_gate(
+ singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton IS TRUE),
+ enabled boolean NOT NULL DEFAULT false
+);
+INSERT INTO hoopcheck_arena_personal.release_gate(singleton,enabled) VALUES(true,false);
+ALTER TABLE hoopcheck_arena_personal.release_gate ENABLE ROW LEVEL SECURITY;
+ALTER TABLE hoopcheck_arena_personal.release_gate FORCE ROW LEVEL SECURITY;
+REVOKE ALL ON hoopcheck_arena_personal.release_gate FROM PUBLIC,anon,authenticated,service_role;
+GRANT SELECT ON hoopcheck_arena_personal.release_gate TO authenticated;
+CREATE POLICY arena_personal_gate_read ON hoopcheck_arena_personal.release_gate FOR SELECT TO authenticated USING (singleton IS TRUE);
+
 CREATE TABLE hoopcheck_arena_personal.entries(
  id uuid PRIMARY KEY DEFAULT pg_catalog.gen_random_uuid(),
  owner_id uuid NOT NULL DEFAULT auth.uid() REFERENCES public.profiles(id) ON DELETE CASCADE,
@@ -43,6 +55,8 @@ BEGIN
  IF hoopcheck_deletion_private.active_caller_session() IS DISTINCT FROM true OR hoopcheck_security.mfa_satisfied() IS DISTINCT FROM true
  OR NOT EXISTS(SELECT 1 FROM public.profiles p WHERE p.id=NEW.owner_id AND p.moderation_status='normal' AND p.account_type IN ('player','fan'))
  OR NOT EXISTS(SELECT 1 FROM public.membership_entitlements m WHERE m.user_id=NEW.owner_id AND m.plan IN ('pro','premium') AND m.status IN ('active','trialing') AND (m.current_period_end IS NULL OR m.current_period_end>pg_catalog.clock_timestamp()))
+ THEN RAISE EXCEPTION 'Personal check-in unavailable' USING ERRCODE='42501'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM hoopcheck_arena_personal.release_gate WHERE singleton IS TRUE AND enabled IS TRUE)
  THEN RAISE EXCEPTION 'Personal check-in unavailable' USING ERRCODE='42501'; END IF;
  t:=pg_catalog.clock_timestamp(); today:=(t AT TIME ZONE 'UTC')::date;
  IF NEW.attended_on IS NULL OR NEW.attended_on NOT BETWEEN today-30 AND today+1
