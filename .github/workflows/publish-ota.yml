@@ -1,0 +1,43 @@
+name: Publish Account Verification OTA
+
+# Manually dispatched, one-purpose workflow: publishes the authorized
+# account-verification OTA from commit a69df3e9 to the production channel.
+# Fingerprint-gated: aborts unless the iOS runtime fingerprint equals the
+# owner-authorized value for the installed Build 20 runtime.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  publish-ota:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the exact authorized commit
+        uses: actions/checkout@v4
+        with:
+          ref: a69df3e9a23c525ee3209281e834b1bc1d35b01a
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install mobile dependencies
+        working-directory: apps/mobile
+        run: npm ci
+
+      - name: Fingerprint gate (must equal the authorized Build 20 runtime)
+        working-directory: apps/mobile
+        run: |
+          FP=$(npx -y @expo/fingerprint@0.15.5 fingerprint:generate --platform ios | python3 -c "import sys,json; print(json.load(sys.stdin)['hash'])")
+          echo "Computed iOS fingerprint: $FP"
+          if [ "$FP" != "c6c99b8039aaf3223f653d50d7f6df275e40db34" ]; then
+            echo "FINGERPRINT MISMATCH — aborting before publish."
+            exit 1
+          fi
+
+      - name: Publish the authorized iOS OTA to production
+        working-directory: apps/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: npx -y eas-cli@latest update --channel production --platform ios --message "Account verification fix (a69df3e9). Rollback group: 668380c5-1014-496e-859e-03891ccb9a8a"
