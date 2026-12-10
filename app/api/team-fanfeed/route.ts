@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { randomUUID } from "crypto";
 import { inspectEvidenceFile } from "../../../lib/security/evidence-file";
-import { teamFanfeedMode } from "../../../lib/team-hq/team-fanfeed-mode.mjs";
+import { teamFanfeedMode, mayPublishTeamFanfeedDirectory } from "../../../lib/team-hq/team-fanfeed-mode.mjs";
 
 export const runtime = "nodejs";
 
@@ -56,11 +56,10 @@ export async function POST(request: Request) {
     const form = await request.formData();
     const teamId = String(form.get("team_id") || "");
     const directory = form.get("directory");
-    // Legacy mode keeps the men's-only publication writer. Scoped mode
-    // authorizes per directory (men and women) via team_hq_can_manage below;
-    // any other directory value, or a missing directory in scoped mode, is
-    // denied before any privileged work.
-    if (STAFF_ACCEPTED ? (directory !== "men" && directory !== "women") : (directory !== null && directory !== "men"))
+    // The existing publication RPC has no directory parameter. Until a
+    // directory-bound writer and storage contract are accepted, even a valid
+    // women's grant must not be used to publish into the men's ID-only feed.
+    if (!mayPublishTeamFanfeedDirectory(MODE,directory))
       return NextResponse.json({ allowed:false, message:"Official posting is unavailable for this directory." }, { status:403 });
     const body = String(form.get("body") || "").trim();
     const image = form.get("image");
@@ -73,7 +72,7 @@ export async function POST(request: Request) {
 
     const caller=STAFF_ACCEPTED?createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY||"",{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{headers:{Authorization:"Bearer "+token}}}):null;
     async function authorized(){
-      if(caller){const check=await caller.rpc("team_hq_can_manage",{p_directory:directory,p_club:teamId});return !check.error&&check.data===true;}
+      if(caller){const check=await caller.rpc("team_hq_can_manage",{p_directory:"men",p_club:teamId});return !check.error&&check.data===true;}
       const {data:claim,error}=await db!.from("profile_claim_requests").select("id").eq("entity_type","team").eq("entity_id",teamId).eq("requester_id",user!.id).eq("status","approved").maybeSingle();
       return !error&&!!claim;
     }
