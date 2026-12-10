@@ -653,7 +653,7 @@ DO $$ BEGIN IF to_regclass('private.fan_group_scoped_submission_decisions') IS N
 
 DO $$ BEGIN IF to_regprocedure('public.fan_group_scoped_review_queue_for_club(text,uuid,integer)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_review_queue_for_club(text,uuid,integer)') IS NOT NULL THEN RAISE EXCEPTION 'Club queue rollback leaked'; END IF; END $$;
 
-DO $ BEGIN IF to_regprocedure('public.fan_group_scoped_publication_queue_for_club(text,uuid,integer)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_publish_text(text,uuid,uuid,uuid)') IS NOT NULL OR to_regclass('private.fan_group_scoped_publications') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_publish_text(text,uuid,uuid,uuid)') IS NOT NULL THEN RAISE EXCEPTION 'Publication rollback leaked'; END IF; END $$;
+DO $$ BEGIN IF to_regprocedure('public.fan_group_scoped_publication_queue_for_club(text,uuid,integer)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_publish_text(text,uuid,uuid,uuid)') IS NOT NULL OR to_regclass('private.fan_group_scoped_publications') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_publish_text(text,uuid,uuid,uuid)') IS NOT NULL THEN RAISE EXCEPTION 'Publication rollback leaked'; END IF; END $$;
 
 DO $$ BEGIN IF to_regclass('private.fan_group_scoped_read_posts') IS NOT NULL OR to_regclass('private.fan_group_scoped_read_comments') IS NOT NULL THEN RAISE EXCEPTION 'Published history rollback leaked'; END IF; END $$;
 DO $$ BEGIN IF to_regprocedure('private.fan_group_scoped_comment_parent(uuid,uuid,uuid,boolean)') IS NOT NULL THEN RAISE EXCEPTION 'Parent helper rollback leaked'; END IF; END $$;
