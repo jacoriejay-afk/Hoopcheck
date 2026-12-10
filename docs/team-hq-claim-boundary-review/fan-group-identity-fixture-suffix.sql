@@ -457,6 +457,41 @@ BEGIN
 END $report_review$;
 ROLLBACK TO SAVEPOINT report_review_fixture;
 RELEASE SAVEPOINT report_review_fixture;
+SAVEPOINT removal_fixture;
+DO $removal$
+DECLARE club uuid:='99999999-9999-4999-8999-999999999999'; fan uuid:='44444444-4444-4444-8444-444444444444'; co uuid:='55555555-5555-4555-8555-555555555555'; owner_id uuid:='22222222-2222-4222-8222-222222222222'; parent uuid:='10000000-0000-4000-8000-000000000003'; legacy_comment uuid:='20000000-0000-4000-8000-000000000002'; g uuid; approved_id uuid; report_post uuid; report_comment uuid; r jsonb;
+BEGIN
+ SELECT id INTO STRICT g FROM private.fan_group_scoped_identity WHERE women_team_id=club;
+ SELECT id INTO STRICT approved_id FROM private.fan_group_scoped_submissions WHERE group_id=g AND body='Fixture post';
+ PERFORM set_config('fixture.session','yes',true);
+ PERFORM set_config('fixture.mfa','yes',true);
+ PERFORM set_config('fixture.unblocked','yes',true);
+ PERFORM set_config('fixture.actor',fan::text,true);
+ PERFORM private.fan_group_scoped_membership('women',club,'join');
+ report_comment:=(public.fan_group_scoped_report_comment('women',club,g,parent,legacy_comment,'spam')->>'reportId')::uuid;
+ PERFORM set_config('fixture.actor',co::text,true);
+ report_post:=(public.fan_group_scoped_report_post('women',club,g,approved_id,'spam')->>'reportId')::uuid;
+ BEGIN PERFORM private.fan_group_scoped_remove_reported('women',club,g,'post',report_post); RAISE EXCEPTION 'Fan removed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.actor',owner_id::text,true);
+ BEGIN PERFORM private.fan_group_scoped_remove_reported('women',club,g,'post',report_post); RAISE EXCEPTION 'Unreviewed report removed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM public.fan_group_scoped_report_decide('women',club,g,'post',report_post,'escalated_for_removal');
+ PERFORM public.fan_group_scoped_report_decide('women',club,g,'comment',report_comment,'escalated_for_removal');
+ r:=private.fan_group_scoped_remove_reported('women',club,g,'post',report_post);
+ IF r->>'status'<>'removed' OR (r->>'targetId')::uuid IS DISTINCT FROM approved_id OR private.fan_group_scoped_remove_reported('women',club,g,'post',report_post) IS DISTINCT FROM r THEN RAISE EXCEPTION 'Removal receipt mismatch'; END IF;
+ PERFORM private.fan_group_scoped_remove_reported('women',club,g,'comment',report_comment);
+ IF EXISTS(SELECT FROM private.fan_group_scoped_read_posts WHERE id=approved_id) OR EXISTS(SELECT FROM private.fan_group_scoped_read_comments WHERE id=legacy_comment) THEN RAISE EXCEPTION 'Removed content still visible'; END IF;
+ IF NOT EXISTS(SELECT FROM public.team_fan_group_comments WHERE id=legacy_comment) OR NOT EXISTS(SELECT FROM private.fan_group_scoped_publications WHERE submission_id=approved_id) THEN RAISE EXCEPTION 'Removal destroyed evidence'; END IF;
+ BEGIN PERFORM private.fan_group_scoped_publish_text('women',club,g,approved_id); RAISE EXCEPTION 'Removed post republished'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.actor',co::text,true);
+ BEGIN PERFORM public.fan_group_scoped_submit_text('women',club,g,'comment',approved_id,gen_random_uuid(),'Removed parent reply'); RAISE EXCEPTION 'Removed parent accepted reply'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ BEGIN PERFORM public.fan_group_scoped_history_comments('women',club,g,approved_id,20); RAISE EXCEPTION 'Removed parent opened'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ DELETE FROM private.fan_group_scoped_post_reports WHERE id=report_post;
+ IF EXISTS(SELECT FROM private.fan_group_scoped_read_posts WHERE id=approved_id) OR NOT EXISTS(SELECT FROM private.fan_group_scoped_removals WHERE target_id=approved_id) THEN RAISE EXCEPTION 'Report erasure restored content'; END IF;
+ IF EXISTS(SELECT FROM (VALUES('anon'),('authenticated'),('service_role')) x(name) WHERE has_table_privilege(x.name,'private.fan_group_scoped_removals','SELECT,INSERT,UPDATE,DELETE') OR has_function_privilege(x.name,'private.fan_group_scoped_remove_reported(text,uuid,uuid,text,uuid)','EXECUTE')) THEN RAISE EXCEPTION 'Removal ACL leak'; END IF;
+ RAISE NOTICE 'Scoped removal, exact authorization, retained evidence, parent denial, replay and report erasure passed';
+END $removal$;
+ROLLBACK TO SAVEPOINT removal_fixture;
+RELEASE SAVEPOINT removal_fixture;
 DO $media$ DECLARE g uuid; rel text; BEGIN
  SELECT id INTO STRICT g FROM private.fan_group_scoped_identity WHERE women_team_id='99999999-9999-4999-8999-999999999999';
  IF NOT EXISTS(SELECT FROM private.fan_group_scoped_media_plan WHERE group_id=g AND disposition='verify_object' AND proposed_path='women/'||g||'/55555555-5555-4555-8555-555555555555/10000000-0000-4000-8000-000000000003.png')
@@ -600,3 +635,5 @@ DO $$ BEGIN IF to_regclass('private.fan_group_scoped_post_reports') IS NOT NULL 
 DO $$ BEGIN IF to_regclass('private.fan_group_scoped_comment_reports') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_report_comment(text,uuid,uuid,uuid,uuid,text)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_report_comment(text,uuid,uuid,uuid,uuid,text)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_report_count(uuid)') IS NOT NULL THEN RAISE EXCEPTION 'Comment report rollback leaked'; END IF; END $$;
 
 DO $$ BEGIN IF to_regclass('private.fan_group_scoped_report_decisions') IS NOT NULL OR to_regclass('private.fan_group_scoped_reviewable_reports') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_report_reviewer(text,uuid,uuid)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_report_queue(text,uuid,uuid,integer)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_report_queue(text,uuid,uuid,integer)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_report_decide(text,uuid,uuid,text,uuid,text)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_report_decide(text,uuid,uuid,text,uuid,text)') IS NOT NULL THEN RAISE EXCEPTION 'Report review rollback leaked'; END IF; END $$;
+
+DO $$ BEGIN IF to_regclass('private.fan_group_scoped_removals') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_remove_reported(text,uuid,uuid,text,uuid)') IS NOT NULL THEN RAISE EXCEPTION 'Removal rollback leaked'; END IF; END $$;
