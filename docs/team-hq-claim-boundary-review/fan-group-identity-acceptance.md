@@ -104,3 +104,7 @@ Private caller-owned post reservations bind exact group, author and post, with p
 ## Group notification inbox (review-only)
 
 Caller-bound inbox returns own submission approval/rejection, publication/removal and eligible reply events without payload copies. Reply events revalidate current source visibility, author membership, account status and block pairs. Exact recipient read markers are idempotent and cascade on source or profile erasure. No external push, legacy alert fallback, client grants or activation. Delivery preferences, web/native inbox UI, provider and actual-schema/device acceptance remain outstanding.
+
+## Private photo provider adapter (candidate)
+
+The server-only adapter verifies a private fixed bucket, immutable scoped path, bounded signature and moderation digest, durable one-shot attempt, no-overwrite upload and exact byte readback. Authorized server-proxy read checks permissions before and after retrieval; fenced cleanup verifies exact catalog absence before acknowledgement. No route or database worker grants, no signed URLs, no public activation. Actual image decoder/malware scanning, durable attempt/receipt RPCs, private bucket acceptance, upload UI, playback and account-wide provider cleanup still require integration and real provider acceptance. The video path remains separate.
