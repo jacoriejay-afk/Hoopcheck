@@ -9,7 +9,7 @@ DO $guard$ BEGIN
 END $guard$;
 UPDATE hoopcheck_export_private.policy SET scope_version='owned-records-v1' WHERE singleton AND scope_version='owned-records-v2-attendance';
 ALTER TABLE hoopcheck_export_private.policy DROP CONSTRAINT account_export_scope_attendance_check;
-ALTER TABLE hoopcheck_export_private.policy ADD CONSTRAINT account_export_scope_v1_check
+ALTER TABLE hoopcheck_export_private.policy ADD CONSTRAINT policy_check
  CHECK(NOT enabled OR (scope_version='owned-records-v1' AND download_ttl IS NOT NULL AND max_attempts IS NOT NULL AND retry_delay IS NOT NULL AND request_interval IS NOT NULL AND max_rows IS NOT NULL));
 CREATE OR REPLACE FUNCTION hoopcheck_export_private.work_one() RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
 DECLARE pol hoopcheck_export_private.policy%ROWTYPE; j hoopcheck_export_private.jobs%ROWTYPE; n bigint; expired_id uuid;
