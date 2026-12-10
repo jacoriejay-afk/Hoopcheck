@@ -100,3 +100,7 @@ New published comments may record one private intent for the exact parent author
 ## Scoped media reservation and cleanup (review-only)
 
 Private caller-owned post reservations bind exact group, author and post, with provisional 4 MiB image/50 MiB video limits and four reservations per hour. Reserved media cannot publish until actual provider moderation and playback are accepted. Deleting a reservation creates a private cleanup locator, not an erasure receipt. Actual uploads, media moderation, signing, playback, provider cleanup, retention, full account deletion and device acceptance remain held. No application grants or activation.
+
+## Group notification inbox (review-only)
+
+Caller-bound inbox returns own submission approval/rejection, publication/removal and eligible reply events without payload copies. Reply events revalidate current source visibility, author membership, account status and block pairs. Exact recipient read markers are idempotent and cascade on source or profile erasure. No external push, legacy alert fallback, client grants or activation. Delivery preferences, web/native inbox UI, provider and actual-schema/device acceptance remain outstanding.

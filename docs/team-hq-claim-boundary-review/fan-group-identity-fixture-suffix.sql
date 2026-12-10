@@ -307,6 +307,18 @@ BEGIN
  IF (SELECT count(*) FROM private.fan_group_scoped_reply_intents WHERE submission_id=child AND group_id=g AND recipient_id=fan)<>1 THEN RAISE EXCEPTION 'Exact reply recipient intent missing'; END IF;
  PERFORM private.fan_group_scoped_publish_text('women',club,g,child);
  IF (SELECT count(*) FROM private.fan_group_scoped_reply_intents WHERE submission_id=child)<>1 THEN RAISE EXCEPTION 'Duplicate reply intent'; END IF;
+ PERFORM set_config('fixture.actor',fan::text,true);
+ IF NOT EXISTS(SELECT FROM jsonb_array_elements(public.fan_group_scoped_inbox('women',club,g,50)->'events') e WHERE (e->>'submissionId')::uuid=child AND e->>'kind'='reply' AND (e->>'read')::boolean IS FALSE) THEN RAISE EXCEPTION 'Reply inbox event missing'; END IF;
+ PERFORM public.fan_group_scoped_mark_inbox_read('women',club,g,child,'reply');
+ PERFORM public.fan_group_scoped_mark_inbox_read('women',club,g,child,'reply');
+ IF (SELECT count(*) FROM private.fan_group_scoped_inbox_reads WHERE submission_id=child AND recipient_id=fan AND event_kind='reply')<>1 THEN RAISE EXCEPTION 'Inbox marker not idempotent'; END IF;
+ INSERT INTO public.user_blocks(blocker_id,blocked_id) VALUES(fan,co);
+ IF EXISTS(SELECT FROM jsonb_array_elements(public.fan_group_scoped_inbox('women',club,g,50)->'events') e WHERE (e->>'submissionId')::uuid=child AND e->>'kind'='reply') THEN RAISE EXCEPTION 'Blocked reply event visible'; END IF;
+ DELETE FROM public.user_blocks WHERE blocker_id=fan AND blocked_id=co;
+ PERFORM set_config('fixture.actor',co::text,true);
+ BEGIN PERFORM public.fan_group_scoped_mark_inbox_read('women',club,g,child,'reply'); RAISE EXCEPTION 'Foreign recipient marked reply'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ IF EXISTS(SELECT FROM (VALUES('anon'),('authenticated'),('service_role')) x(name) WHERE has_table_privilege(x.name,'private.fan_group_scoped_inbox_reads','SELECT,INSERT,UPDATE,DELETE') OR has_table_privilege(x.name,'private.fan_group_scoped_inbox_events','SELECT') OR has_function_privilege(x.name,'public.fan_group_scoped_inbox(text,uuid,uuid,integer)','EXECUTE') OR has_function_privilege(x.name,'public.fan_group_scoped_mark_inbox_read(text,uuid,uuid,uuid,text)','EXECUTE')) THEN RAISE EXCEPTION 'Inbox ACL leak'; END IF;
+
  IF EXISTS(SELECT FROM private.fan_group_scoped_reply_intents WHERE submission_id=parent) THEN RAISE EXCEPTION 'Post triggered reply intent'; END IF;
  IF EXISTS(SELECT FROM (VALUES('anon'),('authenticated'),('service_role')) roles(name) WHERE has_table_privilege(roles.name,'private.fan_group_scoped_reply_intents','SELECT,INSERT,UPDATE,DELETE') OR has_function_privilege(roles.name,'private.fan_group_scoped_record_reply_intent()','EXECUTE')) THEN RAISE EXCEPTION 'Reply intent ACL leak'; END IF;
  PERFORM set_config('fixture.actor',co::text,true);
@@ -706,3 +718,5 @@ DO $$ BEGIN IF to_regprocedure('public.fan_group_scoped_report_queue_for_club(te
 DO $$ BEGIN IF to_regclass('private.fan_group_scoped_reply_intents') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_record_reply_intent()') IS NOT NULL THEN RAISE EXCEPTION 'Reply intent rollback leaked'; END IF; END $$;
 
 DO $$ BEGIN IF to_regclass('private.fan_group_scoped_media_reservations') IS NOT NULL OR to_regclass('private.fan_group_scoped_media_cleanup') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_reserve_media(text,uuid,uuid,uuid,text,bigint)') IS NOT NULL THEN RAISE EXCEPTION 'Media reservation rollback leaked'; END IF; END $$;
+
+DO $$ BEGIN IF to_regclass('private.fan_group_scoped_inbox_reads') IS NOT NULL OR to_regclass('private.fan_group_scoped_inbox_events') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_inbox(text,uuid,uuid,integer)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_mark_inbox_read(text,uuid,uuid,uuid,text)') IS NOT NULL THEN RAISE EXCEPTION 'Inbox rollback leaked'; END IF; END $$;
