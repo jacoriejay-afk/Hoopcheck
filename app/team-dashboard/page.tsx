@@ -94,7 +94,9 @@ export default function TeamDashboardPage() {
     setPosting(true); setMessage("");
     try {
       const { data: { session } } = await supabase.auth.getSession();
+      if (session?.user.id !== userId || !session.access_token) throw Error("Your session changed. Refresh before posting.");
       const form = new FormData();
+      form.set("directory", "men");
       form.set("team_id", teamId);
       form.set("body", body.trim());
       if (image) form.set("image", image);
@@ -117,9 +119,15 @@ export default function TeamDashboardPage() {
 
   async function remove(post: Post) {
     if (!window.confirm("Delete this official team update?")) return;
-    const { error } = await (supabase as any).from("team_fanfeed_posts")
-      .delete().eq("id", post.id).eq("author_id", userId);
-    if (error) setMessage("The update could not be deleted.");
+    const {data:{session},error:sessionError}=await supabase.auth.getSession();
+    if (sessionError || !session || session.user.id!==userId || post.author_id!==userId || !teams.some(team=>team.id===post.team_id)) {
+      setMessage("Club authorization changed. Refresh this page.");
+      return;
+    }
+    const { data, error } = await (supabase as any).from("team_fanfeed_posts")
+      .delete().eq("id", post.id).eq("team_id", post.team_id).eq("author_id", userId)
+      .select("id,team_id").setHeader("Authorization","Bearer "+session.access_token).maybeSingle();
+    if (error || data?.id!==post.id || data?.team_id!==post.team_id) setMessage("The update could not be deleted.");
     else { setPosts(current => current.filter(p => p.id !== post.id)); setMessage("Official update deleted."); }
   }
 

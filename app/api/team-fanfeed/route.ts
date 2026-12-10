@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { randomUUID } from "crypto";
+import { inspectEvidenceFile } from "../../../lib/security/evidence-file";
 import { teamFanfeedMode } from "../../../lib/team-hq/team-fanfeed-mode.mjs";
 
 export const runtime = "nodejs";
@@ -54,6 +55,10 @@ export async function POST(request: Request) {
 
     const form = await request.formData();
     const teamId = String(form.get("team_id") || "");
+    const directory = form.get("directory");
+    // The current publication table and writer only represent men's clubs.
+    if ((STAFF_ACCEPTED || directory !== null) && directory !== "men")
+      return NextResponse.json({ allowed:false, message:"Official posting is unavailable for this directory." }, { status:403 });
     const body = String(form.get("body") || "").trim();
     const image = form.get("image");
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(teamId))
@@ -74,6 +79,9 @@ export async function POST(request: Request) {
     let imageDataUrl: string | undefined;
     let bytes: Buffer | undefined;
     if (image instanceof File) {
+      const detected = await inspectEvidenceFile(image);
+      if (!detected || detected.mime !== image.type)
+        return NextResponse.json({allowed:false,message:"The image content does not match its file type."},{status:400});
       bytes = Buffer.from(await image.arrayBuffer());
       imageDataUrl = "data:" + image.type + ";base64," + bytes.toString("base64");
     }
