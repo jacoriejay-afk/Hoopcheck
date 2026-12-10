@@ -230,6 +230,47 @@ BEGIN
  THEN RAISE EXCEPTION 'Publication isolation or ACL failed'; END IF;
  RAISE NOTICE 'Scoped publication marker, owner/issuer authorization, rejected/pending/revoked denial, author pair, parent, idempotency and ACL checks passed';
 END $publication$;
+SAVEPOINT published_history_fixture;
+DO $published_history$
+DECLARE club uuid:='99999999-9999-4999-8999-999999999999'; fan uuid:='44444444-4444-4444-8444-444444444444'; co uuid:='55555555-5555-4555-8555-555555555555'; parent uuid:='10000000-0000-4000-8000-000000000003'; g uuid; approved_id uuid; comment_id uuid; r jsonb; first_row jsonb;
+BEGIN
+ SELECT id INTO STRICT g FROM private.fan_group_scoped_identity WHERE women_team_id=club;
+ SELECT id INTO STRICT approved_id FROM private.fan_group_scoped_submissions WHERE group_id=g AND body='Fixture post';
+ SELECT id INTO STRICT comment_id FROM private.fan_group_scoped_submissions WHERE group_id=g AND body='Publication comment fixture';
+ PERFORM set_config('fixture.session','yes',true);
+ PERFORM set_config('fixture.mfa','yes',true);
+ PERFORM set_config('fixture.unblocked','yes',true);
+ PERFORM set_config('fixture.actor',fan::text,true);
+ PERFORM private.fan_group_scoped_membership('women',club,'join');
+ r:=public.fan_group_scoped_history_posts('women',club,g,20);
+ IF jsonb_array_length(r->'posts')<>3 OR NOT EXISTS(SELECT FROM jsonb_array_elements(r->'posts') j WHERE (j->>'id')::uuid=approved_id)
+ OR EXISTS(SELECT FROM jsonb_array_elements(r->'posts') j JOIN private.fan_group_scoped_submissions q ON q.id=(j->>'id')::uuid WHERE NOT EXISTS(SELECT FROM private.fan_group_scoped_publications p WHERE p.submission_id=q.id))
+ THEN RAISE EXCEPTION 'Published post visibility mismatch'; END IF;
+ first_row:=public.fan_group_scoped_history_posts('women',club,g,1)->'posts'->0;
+ IF jsonb_array_length(public.fan_group_scoped_history_posts('women',club,g,20,(first_row->>'createdAt')::timestamptz,(first_row->>'id')::uuid)->'posts')<>2 THEN RAISE EXCEPTION 'Combined history cursor mismatch'; END IF;
+ r:=public.fan_group_scoped_history_comments('women',club,g,parent,20);
+ IF jsonb_array_length(r->'comments')<>2 OR NOT EXISTS(SELECT FROM jsonb_array_elements(r->'comments') j WHERE (j->>'id')::uuid=comment_id)
+ THEN RAISE EXCEPTION 'Published comment visibility mismatch'; END IF;
+ IF jsonb_array_length(public.fan_group_scoped_history_comments('women',club,g,approved_id,20)->'comments')<>0 THEN RAISE EXCEPTION 'New parent history mismatch'; END IF;
+ INSERT INTO public.user_blocks(blocker_id,blocked_id) VALUES(co,fan);
+ IF EXISTS(SELECT FROM jsonb_array_elements(public.fan_group_scoped_history_comments('women',club,g,parent,20)->'comments') j WHERE (j->>'id')::uuid=comment_id) THEN RAISE EXCEPTION 'Blocked author pair comment visible'; END IF;
+ DELETE FROM public.user_blocks WHERE blocker_id=co AND blocked_id=fan;
+ PERFORM set_config('fixture.actor',co::text,true);
+ INSERT INTO public.account_deletion_requests VALUES(fan,'pending');
+ IF jsonb_array_length(public.fan_group_scoped_history_posts('women',club,g,20)->'posts')<>1 THEN RAISE EXCEPTION 'Deletion-pending new author visible'; END IF;
+ DELETE FROM public.account_deletion_requests WHERE user_id=fan AND status='pending';
+ PERFORM set_config('fixture.unblocked','no',true);
+ IF jsonb_array_length(public.fan_group_scoped_history_posts('women',club,g,20)->'posts')<>1 THEN RAISE EXCEPTION 'Blocked new author visible'; END IF;
+ PERFORM set_config('fixture.unblocked','yes',true);
+ BEGIN PERFORM public.fan_group_scoped_history_posts('men',club,g,20); RAISE EXCEPTION 'Foreign directory read published history'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.actor',fan::text,true);
+ PERFORM private.fan_group_scoped_membership('women',club,'leave');
+ BEGIN PERFORM public.fan_group_scoped_history_posts('women',club,g,20); RAISE EXCEPTION 'Former member read published history'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ IF EXISTS(SELECT FROM (VALUES('anon'),('authenticated'),('service_role')) x(name) WHERE has_table_privilege(x.name,'private.fan_group_scoped_read_posts','SELECT') OR has_table_privilege(x.name,'private.fan_group_scoped_read_comments','SELECT')) THEN RAISE EXCEPTION 'Published history view ACL leak'; END IF;
+ RAISE NOTICE 'Combined published history, exact parent, cursor, pending/rejected exclusion, blocks, deletion and membership passed';
+END $published_history$;
+ROLLBACK TO SAVEPOINT published_history_fixture;
+RELEASE SAVEPOINT published_history_fixture;
 DO $media$ DECLARE g uuid; rel text; BEGIN
  SELECT id INTO STRICT g FROM private.fan_group_scoped_identity WHERE women_team_id='99999999-9999-4999-8999-999999999999';
  IF NOT EXISTS(SELECT FROM private.fan_group_scoped_media_plan WHERE group_id=g AND disposition='verify_object' AND proposed_path='women/'||g||'/55555555-5555-4555-8555-555555555555/10000000-0000-4000-8000-000000000003.png')
@@ -364,3 +405,5 @@ DO $$ BEGIN IF to_regclass('private.fan_group_scoped_submission_decisions') IS N
 DO $$ BEGIN IF to_regprocedure('public.fan_group_scoped_review_queue_for_club(text,uuid,integer)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_review_queue_for_club(text,uuid,integer)') IS NOT NULL THEN RAISE EXCEPTION 'Club queue rollback leaked'; END IF; END $$;
 
 DO $$ BEGIN IF to_regclass('private.fan_group_scoped_publications') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_publish_text(text,uuid,uuid,uuid)') IS NOT NULL THEN RAISE EXCEPTION 'Publication rollback leaked'; END IF; END $$;
+
+DO $$ BEGIN IF to_regclass('private.fan_group_scoped_read_posts') IS NOT NULL OR to_regclass('private.fan_group_scoped_read_comments') IS NOT NULL THEN RAISE EXCEPTION 'Published history rollback leaked'; END IF; END $$;
