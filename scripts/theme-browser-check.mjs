@@ -1160,11 +1160,25 @@ try {
       }
       // Interactive checks scroll the browser; sticky headers otherwise appear
       // midway down a full-page screenshot. Preserve a true initial viewport.
-      await page.evaluate(() => {
-        if(document.activeElement instanceof HTMLElement) document.activeElement.blur();
-        window.scrollTo({top:0,left:0,behavior:"instant"});
+      // Focus restoration and hydration after an interactive check/reload may
+      // override a single scrollTo. Retry the reset until three consecutive
+      // animation frames are at the origin; still fail if it cannot settle.
+      await page.evaluate(async () => {
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+        let stable = 0;
+        const deadline = performance.now() + 5000;
+        while (stable < 3 && performance.now() < deadline) {
+          if (Math.abs(window.scrollY) > 1 || Math.abs(window.scrollX) > 1) {
+            stable = 0;
+            window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+          }
+          await new Promise(resolve => requestAnimationFrame(resolve));
+          stable = Math.abs(window.scrollY) <= 1 && Math.abs(window.scrollX) <= 1 ? stable + 1 : 0;
+        }
       });
-      await page.waitForFunction(() => window.scrollY <= 1);
+      const origin = await page.evaluate(() => ({ x: window.scrollX, y: window.scrollY }));
+      assert.ok(Math.abs(origin.x) <= 1 && Math.abs(origin.y) <= 1,
+        `Initial screenshot viewport not at origin: ${requestedPath} ${theme} ${testLanguage} ${JSON.stringify(origin)}`);
       if(requestedPath==="/live-games"){
         const nav=await page.locator(".site-header-global").evaluate(element=>({top:element.getBoundingClientRect().top,bottom:element.getBoundingClientRect().bottom,viewport:innerHeight}));
         if(nav.top < -1 || nav.top > 80 || nav.bottom > nav.viewport) errors.push("Live Games initial viewport header: "+JSON.stringify(nav));
