@@ -27,4 +27,9 @@ ALTER TABLE public.team_fanfeed_posts
   DROP CONSTRAINT team_fanfeed_posts_directory_check;
 ALTER TABLE public.team_fanfeed_posts
   DROP COLUMN directory;
+-- FIX (Integrated Acceptance rehearsal, 2026-12-10): revert the
+-- team_hq_can_manage hardening applied by the forward (SECURITY DEFINER
+-- + EXECUTE grant), restoring the foundation package's exact state.
+ALTER FUNCTION public.team_hq_can_manage(text,uuid) SECURITY INVOKER;
+REVOKE EXECUTE ON FUNCTION public.team_hq_can_manage(text,uuid) FROM authenticated;
 ROLLBACK;

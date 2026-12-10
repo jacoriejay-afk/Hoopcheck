@@ -90,4 +90,13 @@ DROP POLICY "approved team claimants delete own official updates" ON public.team
 CREATE POLICY "approved team claimants delete own official updates" ON public.team_fanfeed_posts
  FOR DELETE TO authenticated
  USING (author_id=(select auth.uid()) AND ((directory='men' AND public.team_hq_can_manage_men(team_id)) OR (directory='women' AND public.team_hq_can_manage('women',team_id))));
+-- FIX (Integrated Acceptance rehearsal, 2026-12-10): the delete policy
+-- above calls public.team_hq_can_manage(text,uuid), which the foundation
+-- package creates SECURITY INVOKER with EXECUTE revoked from everyone;
+-- rehearsal on the production-equivalent restore showed every
+-- authenticated DELETE then fails with permission denied. Mirror the
+-- sibling packages' public probes (team_hq_can_manage_men): make it
+-- SECURITY DEFINER and grant EXECUTE to authenticated.
+ALTER FUNCTION public.team_hq_can_manage(text,uuid) SECURITY DEFINER;
+GRANT EXECUTE ON FUNCTION public.team_hq_can_manage(text,uuid) TO authenticated;
 ROLLBACK;
