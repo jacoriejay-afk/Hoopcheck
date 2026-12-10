@@ -170,6 +170,63 @@ BEGIN
  PERFORM private.fan_group_scoped_membership('women',club,'leave');
  RAISE NOTICE 'Fresh co-moderator review, self-review denial, exact scope, issuer revocation/deletion and membership checks passed';
 END $co_review$;
+DO $publication$
+DECLARE club uuid:='99999999-9999-4999-8999-999999999999'; fan uuid:='44444444-4444-4444-8444-444444444444'; co uuid:='55555555-5555-4555-8555-555555555555'; owner_id uuid:='22222222-2222-4222-8222-222222222222'; g uuid; approved_id uuid; rejected_id uuid; revoked_id uuid; pending_id uuid; comment_id uuid; parent uuid:='10000000-0000-4000-8000-000000000003'; r jsonb; bp bigint; bc bigint;
+BEGIN
+ SELECT id INTO STRICT g FROM private.fan_group_scoped_identity WHERE women_team_id=club;
+ SELECT count(*) INTO bp FROM public.team_fan_group_posts;
+ SELECT count(*) INTO bc FROM public.team_fan_group_comments;
+ SELECT id INTO STRICT approved_id FROM private.fan_group_scoped_submissions WHERE group_id=g AND body='Fixture post';
+ SELECT id INTO STRICT rejected_id FROM private.fan_group_scoped_submissions WHERE group_id=g AND body='Fixture comment';
+ SELECT q.id INTO STRICT revoked_id FROM private.fan_group_scoped_submissions q JOIN private.fan_group_scoped_submission_decisions d ON d.submission_id=q.id WHERE q.group_id=g AND d.reviewer_id=co;
+ SELECT q.id INTO pending_id FROM private.fan_group_scoped_submissions q WHERE q.group_id=g AND q.author_id=fan AND NOT EXISTS(SELECT FROM private.fan_group_scoped_submission_decisions d WHERE d.submission_id=q.id) LIMIT 1;
+ PERFORM set_config('fixture.session','yes',true);
+ PERFORM set_config('fixture.mfa','yes',true);
+ PERFORM set_config('fixture.unblocked','yes',true);
+ PERFORM set_config('fixture.actor',fan::text,true);
+ PERFORM private.fan_group_scoped_membership('women',club,'join');
+ BEGIN PERFORM private.fan_group_scoped_publish_text('women',club,g,approved_id); RAISE EXCEPTION 'Fan published'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.actor',owner_id::text,true);
+ BEGIN PERFORM private.fan_group_scoped_publish_text('women',club,g,rejected_id); RAISE EXCEPTION 'Rejected content published'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ BEGIN PERFORM private.fan_group_scoped_publish_text('women',club,g,pending_id); RAISE EXCEPTION 'Unreviewed content published'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ BEGIN PERFORM private.fan_group_scoped_publish_text('women',club,g,revoked_id); RAISE EXCEPTION 'Revoked co-review published'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ BEGIN PERFORM private.fan_group_scoped_publish_text('men',club,g,approved_id); RAISE EXCEPTION 'Foreign directory published'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ INSERT INTO public.account_deletion_requests VALUES(fan,'pending');
+ BEGIN PERFORM private.fan_group_scoped_publish_text('women',club,g,approved_id); RAISE EXCEPTION 'Deletion-pending author published'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ DELETE FROM public.account_deletion_requests WHERE user_id=fan AND status='pending';
+ r:=private.fan_group_scoped_publish_text('women',club,g,approved_id);
+ IF r->>'status'<>'publication_recorded' OR (r->>'submissionId')::uuid IS DISTINCT FROM approved_id OR private.fan_group_scoped_publish_text('women',club,g,approved_id) IS DISTINCT FROM r THEN RAISE EXCEPTION 'Publication receipt or retry mismatch'; END IF;
+ -- Comment publication rechecks the author/parent pair, not publisher/parent.
+ -- Existing quota is full, so temporarily age the fixture queue inside this
+ -- rollback-only transaction.
+ UPDATE private.fan_group_scoped_submissions SET created_at=clock_timestamp()-interval '2 hours' WHERE group_id=g AND author_id=fan;
+ PERFORM set_config('fixture.actor',fan::text,true);
+ comment_id:=(public.fan_group_scoped_submit_text('women',club,g,'comment',parent,gen_random_uuid(),'Publication comment fixture')->>'submissionId')::uuid;
+ PERFORM set_config('fixture.actor',owner_id::text,true);
+ PERFORM public.fan_group_scoped_review_decide('women',club,g,comment_id,'approved_for_publication');
+ INSERT INTO public.user_blocks(blocker_id,blocked_id) VALUES(co,fan);
+ BEGIN PERFORM private.fan_group_scoped_publish_text('women',club,g,comment_id); RAISE EXCEPTION 'Blocked author pair published'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ DELETE FROM public.user_blocks WHERE blocker_id=co AND blocked_id=fan;
+ UPDATE public.team_fan_group_posts SET status='removed' WHERE id=parent;
+ BEGIN PERFORM private.fan_group_scoped_publish_text('women',club,g,comment_id); RAISE EXCEPTION 'Removed parent published'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ UPDATE public.team_fan_group_posts SET status='published' WHERE id=parent;
+ PERFORM private.fan_group_scoped_publish_text('women',club,g,comment_id);
+ -- Fresh co-review requires explicit current issuer publication.
+ PERFORM private.fan_group_scoped_membership('women',club,'appoint_co_moderator',co);
+ PERFORM set_config('fixture.actor',co::text,true);
+ PERFORM public.fan_group_scoped_review_decide('women',club,g,pending_id,'approved_for_publication');
+ BEGIN PERFORM private.fan_group_scoped_publish_text('women',club,g,pending_id); RAISE EXCEPTION 'Co-moderator published directly'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.actor',owner_id::text,true);
+ PERFORM private.fan_group_scoped_publish_text('women',club,g,pending_id);
+ PERFORM private.fan_group_scoped_membership('women',club,'remove_co_moderator',co);
+ PERFORM set_config('fixture.actor',fan::text,true);
+ PERFORM private.fan_group_scoped_membership('women',club,'leave');
+ IF (SELECT count(*) FROM private.fan_group_scoped_publications)<>3
+ OR (SELECT count(*) FROM public.team_fan_group_posts)<>bp OR (SELECT count(*) FROM public.team_fan_group_comments)<>bc
+ OR EXISTS(SELECT FROM (VALUES('anon'),('authenticated'),('service_role')) x(name) WHERE has_table_privilege(x.name,'private.fan_group_scoped_publications','SELECT,INSERT,UPDATE,DELETE') OR has_function_privilege(x.name,'private.fan_group_scoped_publish_text(text,uuid,uuid,uuid)','EXECUTE'))
+ THEN RAISE EXCEPTION 'Publication isolation or ACL failed'; END IF;
+ RAISE NOTICE 'Scoped publication marker, owner/issuer authorization, rejected/pending/revoked denial, author pair, parent, idempotency and ACL checks passed';
+END $publication$;
 DO $media$ DECLARE g uuid; rel text; BEGIN
  SELECT id INTO STRICT g FROM private.fan_group_scoped_identity WHERE women_team_id='99999999-9999-4999-8999-999999999999';
  IF NOT EXISTS(SELECT FROM private.fan_group_scoped_media_plan WHERE group_id=g AND disposition='verify_object' AND proposed_path='women/'||g||'/55555555-5555-4555-8555-555555555555/10000000-0000-4000-8000-000000000003.png')
@@ -302,3 +359,5 @@ DO $$ BEGIN IF to_regclass('private.fan_group_scoped_submissions') IS NOT NULL O
 DO $$ BEGIN IF to_regclass('private.fan_group_scoped_submission_decisions') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_review_actor(text,uuid,uuid)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_review_queue(text,uuid,uuid,integer)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_review_queue(text,uuid,uuid,integer)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_review_decide(text,uuid,uuid,uuid,text)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_review_decide(text,uuid,uuid,uuid,text)') IS NOT NULL THEN RAISE EXCEPTION 'Moderation rollback leaked'; END IF; END $$;
 
 DO $$ BEGIN IF to_regprocedure('public.fan_group_scoped_review_queue_for_club(text,uuid,integer)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_review_queue_for_club(text,uuid,integer)') IS NOT NULL THEN RAISE EXCEPTION 'Club queue rollback leaked'; END IF; END $$;
+
+DO $$ BEGIN IF to_regclass('private.fan_group_scoped_publications') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_publish_text(text,uuid,uuid,uuid)') IS NOT NULL THEN RAISE EXCEPTION 'Publication rollback leaked'; END IF; END $$;

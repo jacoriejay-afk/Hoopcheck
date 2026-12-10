@@ -39,3 +39,6 @@ INSERT INTO public.notifications VALUES
 -- Text history fixture only; source rows retain their original identities.
 ALTER TABLE public.team_fan_group_posts ADD COLUMN body text NOT NULL DEFAULT 'fixture post', ADD COLUMN created_at timestamptz NOT NULL DEFAULT '2026-12-01T12:00:00Z';
 ALTER TABLE public.team_fan_group_comments ADD COLUMN body text NOT NULL DEFAULT 'fixture comment', ADD COLUMN created_at timestamptz NOT NULL DEFAULT '2026-12-01T13:00:00Z';
+
+-- Synthetic block pairs for publication-time authorization.
+CREATE TABLE IF NOT EXISTS public.user_blocks(blocker_id uuid NOT NULL REFERENCES public.profiles(id),blocked_id uuid NOT NULL REFERENCES public.profiles(id),PRIMARY KEY(blocker_id,blocked_id));
