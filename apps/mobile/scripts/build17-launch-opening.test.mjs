@@ -64,6 +64,10 @@ test("readiness removes the visual immediately even before a video frame", async
     assert.equal(overlay.props.pointerEvents, "none");
     assert.equal(overlay.props.accessibilityElementsHidden, true);
     assert.equal(tree.root.findByType("Image").props.source, 1);
+    const logo = tree.root.findByType("BrandLockup");
+    assert.equal(logo.props.ink, "#FFFFFF");
+    assert.equal(logo.props.animated, true);
+    assert.equal(logo.props.monochrome, true);
     assert.equal(state.idle, null);
     assert.equal(state.playback, 0);
     await act(async () => tree.root.findByType("Image").props.onLoadEnd());

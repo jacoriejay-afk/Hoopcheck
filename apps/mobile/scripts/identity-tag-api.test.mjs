@@ -1,0 +1,59 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {parseTagCommand,parseTagRows} from "../../../lib/hoopfeed/identity-tag-contract.ts";
+import {identityTagRequest} from "../src/native/identityTags.ts";
+const id=n=>"00000000-0000-0000-0000-"+String(n).padStart(12,"0");
+const key={post_id:id(1),tagged_id:id(2),kind:"photo",media_index:1};
+const row={...key,author_id:id(3),state:"pending",created_at:"2026-12-09T00:00:00Z"};
+test("tag commands reject forged actor fields, invalid attachments and unexpected types",()=>{
+ assert.deepEqual(parseTagCommand({...key,action:"create"}),{...key,action:"create"});
+ for(const input of [{...key,action:"create",author_id:id(3)},{...key,action:"create",media_index:0},{...key,action:"accept",kind:"video"},{...key,action:"delete"},null])assert.equal(parseTagCommand(input),null);
+ assert.deepEqual(parseTagRows([row],id(2)),[row]);
+ assert.equal(parseTagRows([row],id(4)),null);
+ assert.equal(parseTagRows([row,row],id(2)),null);
+ assert.equal(parseTagRows([row],id(2),id(9)),null);
+});
+test("native reads require stable caller token and reject unknown mutation receipts",async()=>{
+ const stable={auth:{getSession:async()=>({data:{session:{user:{id:id(2)},access_token:"token"}},error:null})}};
+ const request=async()=>new Response(JSON.stringify({ok:true,tags:[row]}),{status:200});
+ assert.deepEqual(await identityTagRequest(stable,"https://hoopcheck.online",id(2),new AbortController().signal,undefined,undefined,request),{tags:[row]});
+ let n=0;const changed={auth:{getSession:async()=>({data:{session:{user:{id:id(2)},access_token:++n===1?"token":"new"}},error:null})}};
+ await assert.rejects(identityTagRequest(changed,"https://hoopcheck.online",id(2),new AbortController().signal,undefined,undefined,request));
+ await assert.rejects(identityTagRequest(stable,"https://hoopcheck.online",id(2),new AbortController().signal,undefined,{...key,action:"accept"},async()=>new Response(JSON.stringify({ok:true,status:"pending"}))));
+});
+test("API and native entry points enforce default-off and real caller scope",()=>{
+ const route=readFileSync(new URL("../../../app/api/hoopfeed/identity-tags/route.ts",import.meta.url),"utf8");
+ assert.match(route,/HOOPCHECK_IDENTITY_TAGS_ENABLED!=="true"/);
+ assert.match(route,/viewer.auth.getUser\(token\)/);
+ assert.match(route,/native2MediaSessionAllowed\(viewer,token,identity.data.user\)/);
+ assert.match(route,/ctx.viewer.from\("feed_posts"\)/);
+ assert.match(route,/ctx.viewer.from\("feed_post_archives"\)/);
+ assert.match(route,/p_author:ctx.uid/);
+ assert.match(route,/p_actor:ctx.uid/);
+ assert.match(route,/rows.filter\(row=>visible.has\(row.post_id\)\)/);
+ const feed=readFileSync(new URL("../app/feed.tsx",import.meta.url),"utf8");
+ assert.match(feed,/identityTagsEnabled && mentionLookupEnabled/);
+ assert.match(feed,/tagAccess.current&&viewer.current.scope===scope&&viewer.current.uid===uid&&viewer.current.canRead/);
+ const sql=readFileSync(new URL("../../../docs/sql/build24-identity-tags-candidate.sql",import.meta.url),"utf8");
+ assert.equal((sql.match(/\$\$/g)||[]).length,8);
+ assert.doesNotMatch(sql,/^as \$$/m);
+});
+
+test("Tagged profile and live Activity request summary retain participant and account boundaries",()=>{
+ const profile=readFileSync(new URL("../app/players/[id].tsx",import.meta.url),"utf8");
+ const panel=readFileSync(new URL("../components/IdentityTagPanel.tsx",import.meta.url),"utf8");
+ const feed=readFileSync(new URL("../app/feed.tsx",import.meta.url),"utf8");
+ const alerts=readFileSync(new URL("../app/notifications.tsx",import.meta.url),"utf8");
+ assert.match(profile,/identityTagsEnabled && mentionLookupEnabled && activeScreen && !offline && player.id===viewerId && accountType==="player" && account\?\.user.id===viewerId/);
+ assert.match(profile,/params:\{tags:"accepted"\}/);
+ assert.match(panel,/row.state==="accepted"&&row.tagged_id===owner/);
+ assert.match(panel,/!blockedIds.includes\(row.author_id\)&&!blockedIds.includes\(row.tagged_id\)/);
+ assert.match(feed,/params.tags!=="accepted"&&params.tags!=="requests"/);
+ assert.match(feed,/initialTab:params.tags==="accepted"\?"tagged":"requests"/);
+ assert.match(alerts,/result.tags.filter\(row=>row.tagged_id===uid&&row.state==="pending"\).length/);
+ assert.match(alerts,/current===generation.current&&focused.current&&owner.current===uid/);
+ assert.match(alerts,/owner.current = null;setTagAlert\(null\)/);
+ assert.match(alerts,/params:\{tags:"requests"\}/);
+ assert.match(alerts,/void withAlertDeadline\(async signal=>/);
+});

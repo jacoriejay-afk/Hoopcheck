@@ -40,3 +40,13 @@ test("cancellation settles an ignored status request without accepting its late 
  const result=checkSessionBoundVerification(f.client,owner,controller.signal,()=>{enter();return new Promise(r=>release=r);});
  await entered;controller.abort();await assert.rejects(result,/canceled/);release("verified");
 });
+
+test("status read retries a rotated token once within the verified session",async()=>{
+ const f=fixture(),next=jwt(sid,1),tokens=[];
+ const value=await checkSessionBoundVerification(f.client,owner,new AbortController().signal,async token=>{
+  tokens.push(token);
+  if(tokens.length===1){f.set(next);throw Error("expired");}
+  return "current";
+ });
+ assert.equal(value,"current");assert.equal(tokens.length,2);assert.equal(tokens[1],next);
+});

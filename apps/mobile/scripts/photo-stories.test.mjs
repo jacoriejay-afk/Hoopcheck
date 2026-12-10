@@ -147,3 +147,13 @@ test("web Stories are separately default off, scoped to the live account, and us
  assert.match(web,/if\(live\.current&&request\.current===controller\)\{setRows\(\[\]\);setSelected\(null\);setCursor\(null\);\}/);
  assert.match(native,/currentSession\.data\.session\.access_token!==data\.session\.access_token/);
  });
+
+test("social story rings only render authorized visible rows and preserve the guarded media viewer",()=>{
+ const ui=readFileSync(new URL("../components/PhotoStories.tsx",import.meta.url),"utf8");
+ assert.match(ui,/const visible=rows.filter\(row=>storyVisible\(row,now\)&&!blockedIds.includes\(row.author_id\)\)/);
+ assert.match(ui,/visible.map\(row=>\{const name=/);
+ assert.match(ui,/accessibilityState=\{\{selected:active\}\}/);
+ assert.match(ui,/onPress=\{\(\)=>setSelected\(row.id\)\}/);
+ assert.match(ui,/const current=visible.find/);
+ assert.match(ui,/<FeedMedia key=\{current.id\} userId=\{uid\}/);
+});
