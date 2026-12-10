@@ -176,6 +176,34 @@ BEGIN
 END $privacy$;
 \echo 'PASS: own export cursor, owner-only erasure, quota survives erasure, lapse access, profile cascade'
 
+-- A fully expired quota can be removed, but a partly active quota cannot.
+DO $cleanup_test$
+BEGIN
+ IF has_function_privilege('authenticated','hoopcheck_arena_personal.cleanup_expired_quota_receipts(integer)','EXECUTE')
+ OR has_function_privilege('anon','hoopcheck_arena_personal.cleanup_expired_quota_receipts(integer)','EXECUTE')
+ OR has_function_privilege('service_role','hoopcheck_arena_personal.cleanup_expired_quota_receipts(integer)','EXECUTE')
+ THEN RAISE EXCEPTION 'Quota cleanup exposed to clients'; END IF;
+ BEGIN
+ PERFORM hoopcheck_arena_personal.cleanup_expired_quota_receipts(0);
+ RAISE EXCEPTION 'Invalid cleanup limit accepted';
+ EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+END $cleanup_test$;
+INSERT INTO hoopcheck_arena_personal.quota_receipts(owner_id,recent)
+VALUES
+ ('33333333-3333-4333-8333-333333333333',ARRAY[clock_timestamp()-interval '25 hours']),
+ ('44444444-4444-4444-8444-444444444444',ARRAY[clock_timestamp()-interval '48 hours',clock_timestamp()-interval '23 hours']);
+DO $cleanup_test$
+BEGIN
+ IF hoopcheck_arena_personal.cleanup_expired_quota_receipts(1)<>1 THEN RAISE EXCEPTION 'Expired receipt cleanup failed'; END IF;
+ IF EXISTS(SELECT 1 FROM hoopcheck_arena_personal.quota_receipts WHERE owner_id='33333333-3333-4333-8333-333333333333')
+ OR NOT EXISTS(SELECT 1 FROM hoopcheck_arena_personal.quota_receipts WHERE owner_id='44444444-4444-4444-8444-444444444444')
+ OR NOT EXISTS(SELECT 1 FROM hoopcheck_arena_personal.quota_receipts WHERE owner_id='22222222-2222-4222-8222-222222222222')
+ OR (SELECT count(*) FROM hoopcheck_arena_personal.entries)<>1
+ THEN RAISE EXCEPTION 'Cleanup removed active receipts or journal content'; END IF;
+ IF hoopcheck_arena_personal.cleanup_expired_quota_receipts(500)<>0 THEN RAISE EXCEPTION 'Cleanup not idempotent'; END IF;
+END $cleanup_test$;
+\echo 'PASS: bounded operator-only expiry, active quotas and journal preserved'
+
 -- Teardown on the disposable database only. Live journal entries must never be dropped.
 DROP FUNCTION public.list_native2_arena_personal_checkins();
 DROP FUNCTION public.request_native2_arena_personal_checkin(date,text,text,boolean);
@@ -183,6 +211,7 @@ DROP FUNCTION public.delete_native2_arena_personal_checkin(uuid);
 DROP FUNCTION public.export_native2_arena_personal_checkins(timestamptz,uuid);
 DROP TABLE hoopcheck_arena_personal.entries;
 DROP FUNCTION hoopcheck_arena_personal.record_quota();
+DROP FUNCTION hoopcheck_arena_personal.cleanup_expired_quota_receipts(integer);
 DROP TABLE hoopcheck_arena_personal.quota_receipts;
 DROP FUNCTION hoopcheck_arena_personal.guard_insert();
 DROP TABLE hoopcheck_arena_personal.release_gate;

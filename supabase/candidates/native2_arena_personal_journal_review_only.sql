@@ -161,7 +161,30 @@ $export$;
 REVOKE ALL ON FUNCTION public.export_native2_arena_personal_checkins(timestamptz,uuid) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.export_native2_arena_personal_checkins(timestamptz,uuid) TO authenticated;
 
+
+-- Bounded, operator-only expiry of abuse-control receipts. The journal itself
+-- is not touched. Keep the release policy/scheduling decision separate.
+CREATE FUNCTION hoopcheck_arena_personal.cleanup_expired_quota_receipts(p_limit integer DEFAULT 500)
+ RETURNS integer LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $cleanup$
+DECLARE cutoff timestamptz:=pg_catalog.clock_timestamp()-interval '24 hours'; removed integer;
+BEGIN
+ IF p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 1000 THEN
+  RAISE EXCEPTION 'Invalid cleanup batch' USING ERRCODE='22023';
+ END IF;
+ WITH expired AS (
+  SELECT q.owner_id FROM hoopcheck_arena_personal.quota_receipts q
+  WHERE cutoff > ALL(q.recent)
+  ORDER BY q.owner_id LIMIT p_limit FOR UPDATE SKIP LOCKED
+ )
+ DELETE FROM hoopcheck_arena_personal.quota_receipts q USING expired e
+ WHERE q.owner_id=e.owner_id AND cutoff > ALL(q.recent);
+ GET DIAGNOSTICS removed=ROW_COUNT;
+ RETURN removed;
+END $cleanup$;
+REVOKE ALL ON FUNCTION hoopcheck_arena_personal.cleanup_expired_quota_receipts(integer) FROM PUBLIC,anon,authenticated,service_role;
+-- No scheduled job or service grant is installed by this review-only candidate.
+
 COMMIT;
 -- No canonical fixture reference, verified flag, GPS, badges or social publication.
--- Individual deletion and paged export are available; UI, central privacy integration and retention/receipt cleanup require acceptance.
+-- Individual deletion and paged export are available; UI, central privacy integration and retention policy/cleanup scheduling require acceptance.
 -- Rollback only on an empty disposable database; never destroy live personal records.
