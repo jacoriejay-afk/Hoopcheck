@@ -28,3 +28,7 @@ The profile entry panels use a shared strict, caller-bound receipt contract and 
 ## Scoped text history reader (review-only)
 
 Current fan members can rehearse bounded text post/comment pages through the exact group identity, checking current actor session, block/deletion status, author eligibility and published parent visibility. Keyset cursor ordering is deterministic; no legacy image references or signing permissions are returned. All RPC grants remain revoked. This reader is not a completed conversation surface: moderator reads, pinned ordering, image-only content, new post/comment writers, moderation receipts, report actions, full content migration/cutover, UI transport and real-schema/concurrency acceptance remain required. No production activation.
+
+## Scoped text history preview UI
+
+Web and native membership panels mount a separately default-off read-only text preview only for a confirmed current member. Refresh and pagination replace the visible page; unmount, membership verification/mutation, scope changes and auth invalidation clear or cancel history. No author profile lookup, legacy route, media, moderation or post/comment write is enabled. Both flags plus reviewed database authorization and full acceptance are required before activation.
