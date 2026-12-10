@@ -2,7 +2,10 @@
 import {useEffect,useRef,useState} from "react";
 import {supabase} from "../lib/supabase";
 import {requestScopedMembership,scopedMembershipAuthTransition,type GroupScope,type GroupMembership,type MembershipOperation} from "../lib/team-hq/scoped-group-membership.mjs";
-export default function ScopedFanGroupMembership({directory,clubId}:GroupScope){
+export default function ScopedFanGroupMembership(scope:GroupScope){
+ return <MembershipPanel key={scope.directory+":"+scope.clubId} {...scope}/>;
+}
+function MembershipPanel({directory,clubId}:GroupScope){
  const [user,setUser]=useState("");const [snapshot,setSnapshot]=useState<GroupMembership|null>(null);const [message,setMessage]=useState("");const [busy,setBusy]=useState(false);
  const pending=useRef<AbortController|null>(null);const owner=useRef("");
  useEffect(()=>{let alive=true;let changed=false;function reset(id:string){pending.current?.abort();pending.current=null;owner.current=id;setUser(id);setSnapshot(null);setBusy(false);setMessage("");}
