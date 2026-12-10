@@ -144,3 +144,7 @@ Atomic MP4 caption and reservation bind exact actor, group, byte count and immut
 ## Dedicated group video provider worker
 
 A separate group-scoped Mux adapter uses distinct media IDs and release flags. The dedicated-host worker validates the exact live reservation, immutable bytes, MP4 inspection, provisional 60-second/1080p limits, one-shot CAS before provider calls, signed-only asset identity and moderation receipts. Tests use injected fixtures. The result is human review or flagged, never publication. A lost provider write remains fenced. No client transfer route, live provider calls, grants, human review, signing/playback, cleanup worker or activation.
+
+## Private video source authorization
+
+Default-off authenticated endpoint binds a source upload token to the exact immutable digest reservation and a separate durable one-shot issuance fence. Requires a private MP4-only size-limited bucket. No provider URL is accepted from the caller. Ticket issuance is not transfer, inspection, moderation or publication. No live storage or grants; source download integration, composer, provider reconciliation after token expiry, physical cleanup and acceptance remain held.

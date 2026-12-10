@@ -120,3 +120,37 @@ BEGIN
  RETURN jsonb_build_object('mediaId',v.media_id,'submissionId',v.submission_id,'groupId',v.group_id,'authorId',v.author_id,'directory',v.directory,'byteCount',v.byte_count,'sha256',v.sha256,'state',v.state,'uploadId',v.upload_id,'assetId',v.asset_id,'playbackId',v.playback_id,'moderationId',v.moderation_id);
 END $fn$;
 REVOKE ALL ON FUNCTION public.fan_group_scoped_video_work(uuid) FROM PUBLIC,anon,authenticated,service_role;
+
+-- Private source upload ticket fence independent of Mux processing state.
+ALTER TABLE private.fan_group_scoped_video_attempts ADD COLUMN source_ticket_state text NOT NULL DEFAULT 'unissued' CHECK(source_ticket_state IN ('unissued','issuing','issued')),
+ ADD COLUMN source_ticket_started_at timestamptz,
+ ADD CHECK((source_ticket_state='unissued')=(source_ticket_started_at IS NULL));
+CREATE FUNCTION public.fan_group_scoped_video_source_proof(p_directory text,p_club uuid,p_group uuid,p_submission uuid,p_media uuid,p_sha text,p_state text)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
+DECLARE g uuid; a uuid:=auth.uid();
+BEGIN
+ IF p_state IS NULL OR p_state NOT IN ('unissued','issuing','issued') THEN RETURN false; END IF;
+ g:=private.fan_group_scoped_history_group(p_directory,p_club,p_group);
+ RETURN EXISTS(SELECT FROM private.fan_group_scoped_video_attempts x
+ JOIN private.fan_group_scoped_media_reservations r ON r.media_id=x.media_id AND r.submission_id=x.submission_id AND r.group_id=x.group_id AND r.author_id=x.author_id AND r.directory=x.directory AND r.byte_count=x.byte_count AND r.mime='video/mp4'
+ WHERE x.group_id=g AND x.author_id=a AND x.directory=p_directory AND x.submission_id=p_submission AND x.media_id=p_media AND x.sha256=p_sha AND x.state='reserved' AND x.source_ticket_state=p_state
+ AND NOT EXISTS(SELECT FROM private.fan_group_scoped_submission_decisions d WHERE d.submission_id=x.submission_id));
+END $fn$;
+CREATE FUNCTION public.fan_group_scoped_video_source_ticket(p_media uuid,p_group uuid,p_author uuid,p_submission uuid,p_sha text,p_action text)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
+DECLARE v jsonb;
+BEGIN
+ IF auth.jwt()->>'role' IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+ IF p_action IS NULL OR p_action NOT IN ('begin','issued') OR p_author IS NULL OR p_group IS NULL THEN RETURN false; END IF;
+ PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_author::text,17001));
+ PERFORM 1 FROM private.fan_group_scoped_identity WHERE id=p_group FOR UPDATE;
+ IF NOT FOUND THEN RETURN false; END IF;
+ v:=public.fan_group_scoped_video_work(p_media);
+ IF v IS NULL OR v->>'state'<>'reserved' OR (v->>'authorId')::uuid IS DISTINCT FROM p_author OR (v->>'groupId')::uuid IS DISTINCT FROM p_group OR (v->>'submissionId')::uuid IS DISTINCT FROM p_submission OR v->>'sha256' IS DISTINCT FROM p_sha THEN RETURN false; END IF;
+ UPDATE private.fan_group_scoped_video_attempts SET source_ticket_state=CASE WHEN p_action='begin' THEN 'issuing' ELSE 'issued' END,
+ source_ticket_started_at=CASE WHEN p_action='begin' THEN clock_timestamp() ELSE source_ticket_started_at END
+ WHERE media_id=p_media AND group_id=p_group AND author_id=p_author AND submission_id=p_submission AND sha256=p_sha AND state='reserved'
+ AND source_ticket_state=CASE WHEN p_action='begin' THEN 'unissued' ELSE 'issuing' END;
+ RETURN FOUND;
+END $fn$;
+REVOKE ALL ON FUNCTION public.fan_group_scoped_video_source_proof(text,uuid,uuid,uuid,uuid,text,text),public.fan_group_scoped_video_source_ticket(uuid,uuid,uuid,uuid,text,text) FROM PUBLIC,anon,authenticated,service_role;
