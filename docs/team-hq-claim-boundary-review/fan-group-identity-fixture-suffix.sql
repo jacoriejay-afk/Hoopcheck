@@ -252,6 +252,17 @@ BEGIN
  IF jsonb_array_length(r->'comments')<>2 OR NOT EXISTS(SELECT FROM jsonb_array_elements(r->'comments') j WHERE (j->>'id')::uuid=comment_id)
  THEN RAISE EXCEPTION 'Published comment visibility mismatch'; END IF;
  IF jsonb_array_length(public.fan_group_scoped_history_comments('women',club,g,approved_id,20)->'comments')<>0 THEN RAISE EXCEPTION 'New parent history mismatch'; END IF;
+ -- Visibility must be checked even for an empty page of comments.
+ BEGIN
+  DELETE FROM private.fan_group_scoped_publications WHERE submission_id=approved_id;
+  BEGIN
+   PERFORM public.fan_group_scoped_history_comments('women',club,g,approved_id,20);
+   RAISE EXCEPTION 'Approval without publication marker exposed parent';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  RAISE EXCEPTION USING ERRCODE='P0002',MESSAGE='Restore publication fixture';
+ EXCEPTION WHEN SQLSTATE 'P0002' THEN NULL; END;
+ IF jsonb_array_length(public.fan_group_scoped_history_comments('women',club,g,approved_id,20)->'comments')<>0 THEN RAISE EXCEPTION 'Restored publication parent unavailable'; END IF;
+
  INSERT INTO public.user_blocks(blocker_id,blocked_id) VALUES(co,fan);
  IF EXISTS(SELECT FROM jsonb_array_elements(public.fan_group_scoped_history_comments('women',club,g,parent,20)->'comments') j WHERE (j->>'id')::uuid=comment_id) THEN RAISE EXCEPTION 'Blocked author pair comment visible'; END IF;
  DELETE FROM public.user_blocks WHERE blocker_id=co AND blocked_id=fan;

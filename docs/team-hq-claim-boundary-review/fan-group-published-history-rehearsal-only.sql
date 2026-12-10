@@ -59,22 +59,27 @@ BEGIN
  IF p_post IS NULL OR p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 50 OR ((p_after_at IS NULL)<>(p_after_id IS NULL))
  OR (p_after_at IS NOT NULL AND NOT isfinite(p_after_at)) THEN RAISE EXCEPTION 'Invalid page' USING ERRCODE='22023'; END IF;
  g:=private.fan_group_scoped_history_group(p_directory,p_club,p_group);
- PERFORM 1 FROM private.fan_group_scoped_read_posts p
- JOIN public.profiles a ON a.id=p.author_id AND a.account_type='fan' AND a.moderation_status='normal'
+ -- Resolve parent visibility and the page from one statement snapshot.
+ -- A visible parent with no comments returns []; a hidden parent returns no row.
+ SELECT page.comments INTO rows
+ FROM private.fan_group_scoped_read_posts p
+ JOIN public.profiles parent_author ON parent_author.id=p.author_id AND parent_author.account_type='fan' AND parent_author.moderation_status='normal'
+ CROSS JOIN LATERAL (
+  SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r."createdAt",r.id),'[]'::jsonb) AS comments FROM (
+   SELECT c.id,c.author_id AS "authorId",c.body,c.created_at AS "createdAt"
+   FROM private.fan_group_scoped_read_comments c
+   JOIN public.profiles a ON a.id=c.author_id AND a.account_type='fan' AND a.moderation_status='normal'
+   WHERE c.group_id=p.group_id AND c.post_id=p.id
+   AND NOT EXISTS(SELECT FROM public.account_deletion_requests d WHERE d.user_id=a.id AND d.status IN ('pending','processing','failed','completed'))
+   AND (a.id=auth.uid() OR private.hoopfeed_share_sender_unblocked(a.id) IS TRUE)
+   AND (p_after_at IS NULL OR (c.created_at,c.id)>(p_after_at,p_after_id))
+   ORDER BY c.created_at,c.id LIMIT p_limit
+  ) r
+ ) page
  WHERE p.group_id=g AND p.id=p_post
- AND NOT EXISTS(SELECT FROM public.account_deletion_requests d WHERE d.user_id=a.id AND d.status IN ('pending','processing','failed','completed'))
- AND (a.id=auth.uid() OR private.hoopfeed_share_sender_unblocked(a.id) IS TRUE);
+ AND NOT EXISTS(SELECT FROM public.account_deletion_requests d WHERE d.user_id=parent_author.id AND d.status IN ('pending','processing','failed','completed'))
+ AND (parent_author.id=auth.uid() OR private.hoopfeed_share_sender_unblocked(parent_author.id) IS TRUE);
  IF NOT FOUND THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
- SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r."createdAt",r.id),'[]'::jsonb) INTO rows FROM (
- SELECT c.id,c.author_id AS "authorId",c.body,c.created_at AS "createdAt"
- FROM private.fan_group_scoped_read_comments c
- JOIN public.profiles a ON a.id=c.author_id AND a.account_type='fan' AND a.moderation_status='normal'
- WHERE c.group_id=g AND c.post_id=p_post
- AND NOT EXISTS(SELECT FROM public.account_deletion_requests d WHERE d.user_id=a.id AND d.status IN ('pending','processing','failed','completed'))
- AND (a.id=auth.uid() OR private.hoopfeed_share_sender_unblocked(a.id) IS TRUE)
- AND (p_after_at IS NULL OR (c.created_at,c.id)>(p_after_at,p_after_id))
- ORDER BY c.created_at,c.id LIMIT p_limit
- ) r;
  RETURN jsonb_build_object('directory',p_directory,'clubId',p_club,'groupId',g,'userId',auth.uid(),'postId',p_post,'comments',rows);
 END $fn$;
 
