@@ -88,6 +88,12 @@ async function fixture(browser,theme,allowed=true){
         assert.deepEqual(JSON.parse(body),{p_mode:'following',p_target_type:null,p_target_id:null,p_user_id:uid});
         return json([]);
       }
+      if(table==='search_directory_overview'){
+        // CF-8 SM-03: the Search screen reads the country-filter overview
+        // on focus. No synthetic countries in this fixture.
+        assert.equal(method,'POST');
+        return json({countries:[]});
+      }
       if(table==='get_hoopfeed_check_totals')return json(JSON.parse(body).post_ids.map(post_id=>({post_id,checks_count:checked?1:0,checked_by_me:checked})));
       if(table==='feed_post_checks'){checked=method==='POST';return route.fulfill({status:204});}
       if(table==='get_hoopfeed_poll_totals')return json([0,1].map(option_index=>({option_index,votes_count:vote===option_index?1:0,voted_by_me:vote===option_index})));
