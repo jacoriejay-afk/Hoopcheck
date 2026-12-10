@@ -128,9 +128,10 @@ BEGIN
  RAISE NOTICE 'Scoped moderator decisions, exact owner, revoked claim, MFA, immutable retry, no publication and ACL checks passed';
 END $review$;
 DO $co_review$
-DECLARE club uuid:='99999999-9999-4999-8999-999999999999'; owner_id uuid:='22222222-2222-4222-8222-222222222222'; fan uuid:='44444444-4444-4444-8444-444444444444'; co uuid:='55555555-5555-4555-8555-555555555555'; g uuid; target uuid; own_id uuid; r jsonb;
+DECLARE club uuid:='99999999-9999-4999-8999-999999999999'; owner_id uuid:='22222222-2222-4222-8222-222222222222'; fan uuid:='44444444-4444-4444-8444-444444444444'; co uuid:='55555555-5555-4555-8555-555555555555'; g uuid; target uuid; own_id uuid; r jsonb; original_joined_at timestamptz;
 BEGIN
  SELECT id INTO STRICT g FROM private.fan_group_scoped_identity WHERE women_team_id=club;
+ SELECT joined_at INTO STRICT original_joined_at FROM private.fan_group_scoped_members WHERE group_id=g AND user_id=co;
  PERFORM set_config('fixture.session','yes',true);
  PERFORM set_config('fixture.mfa','yes',true);
  PERFORM set_config('fixture.unblocked','yes',true);
@@ -164,8 +165,10 @@ BEGIN
  DELETE FROM public.account_deletion_requests WHERE user_id=owner_id AND status='pending';
  PERFORM private.fan_group_scoped_membership('women',club,'leave');
  BEGIN PERFORM public.fan_group_scoped_review_queue_for_club('women',club,20); RAISE EXCEPTION 'Former member reviewed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
- -- Restore mapped fixture membership for downstream legacy mapping checks.
+ -- Restore the exact mapped fixture membership, including original join time,
+ -- for downstream legacy mapping checks; this is not a production operation.
  PERFORM private.fan_group_scoped_membership('women',club,'join');
+ UPDATE private.fan_group_scoped_members SET joined_at=original_joined_at WHERE group_id=g AND user_id=co;
  PERFORM set_config('fixture.actor',fan::text,true);
  PERFORM private.fan_group_scoped_membership('women',club,'leave');
  RAISE NOTICE 'Fresh co-moderator review, self-review denial, exact scope, issuer revocation/deletion and membership checks passed';
