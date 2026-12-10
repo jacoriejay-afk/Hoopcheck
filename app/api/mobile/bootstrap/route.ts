@@ -73,6 +73,20 @@ export async function GET(request: Request) {
     const { data: auth, error: authError } = await scoped.auth.getUser(match[1]);
     if (authError || !auth.user) {
       const tokenDiagnostics = safeTokenDiagnostics(match[1], url);
+      // Temporary Auth failures are not evidence that a user's session is invalid.
+      // Fail closed, without prompting a needless sign-in or refreshing the token.
+      const authDiagnostics = safeAuthErrorDiagnostics(authError);
+      const authStatus = authDiagnostics.authErrorStatus;
+      if (authDiagnostics.authErrorName === "AuthRetryableFetchError"
+        || authDiagnostics.authErrorCode === "request_timeout"
+        || authDiagnostics.authErrorCode === "over_request_rate_limit"
+        || authStatus === 408 || authStatus === 429
+        || (typeof authStatus === "number" && authStatus >= 500)) {
+        return failure(reference, "authentication-service", "ACCOUNT_SERVICE_UNAVAILABLE", 503, undefined, {
+          ...tokenDiagnostics,
+          ...authDiagnostics,
+        });
+      }
       // Refresh only when the presented JWT's expiry is confirmed. A bad
       // signature, wrong project issuer/audience, revoked session, or malformed
       // token is not an expiry and must not be disguised as one.
