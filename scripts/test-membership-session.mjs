@@ -42,3 +42,16 @@ test("membership page retains server verification and stale-request guards befor
   assert.match(page, /!loading && !userId && !error/);
   assert.match(page, /returnTo=%2Fmembership/);
 });
+
+test("checkout polling waits for verification before scheduling another read and stops on cleanup", () => {
+  const page = readFileSync(new URL("../app/membership/page.tsx", import.meta.url), "utf8");
+  const start = page.indexOf("const poll = async (attempt: number)");
+  const end = page.indexOf("[loadSubscription, searchParams, authRevision]", start);
+  assert.ok(start >= 0 && end > start);
+  const poll = page.slice(start, end);
+  assert.match(poll, /await loadSubscription\(\);\s*if \(stopped\) return;/);
+  assert.match(poll, /if \(attempt >= 6\)/);
+  assert.match(poll, /timer = setTimeout/);
+  assert.match(poll, /stopped = true; clearTimeout\(timer\)/);
+  assert.doesNotMatch(poll, /setInterval/);
+});
