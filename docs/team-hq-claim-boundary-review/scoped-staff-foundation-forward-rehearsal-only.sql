@@ -158,9 +158,21 @@ CREATE FUNCTION private.team_hq_scoped_execute(p_operation jsonb) RETURNS jsonb
  BEGIN
  IF jsonb_typeof(p_operation) IS DISTINCT FROM 'object' THEN RAISE EXCEPTION 'Invalid operation' USING ERRCODE='22023'; END IF;
  op:=p_operation->>'action';
- expected:=CASE op WHEN 'list_clubs' THEN ARRAY['action'] WHEN 'list_staff' THEN ARRAY['action','clubId','directory'] WHEN 'invite' THEN ARRAY['action','clubId','directory','email'] WHEN 'accept' THEN ARRAY['action','invitationId'] WHEN 'revoke' THEN ARRAY['action','clubId','directory','userId'] ELSE NULL END;
+ expected:=CASE op WHEN 'list_clubs' THEN ARRAY['action'] WHEN 'roster_clubs' THEN ARRAY['action'] WHEN 'roster_list' THEN ARRAY['action','clubId','directory']
+ WHEN 'roster_create' THEN ARRAY['action','clubId','description','directory','season','title']
+ WHEN 'roster_close' THEN ARRAY['action','clubId','directory','openingId']
+ WHEN 'list_staff' THEN ARRAY['action','clubId','directory'] WHEN 'invite' THEN ARRAY['action','clubId','directory','email'] WHEN 'accept' THEN ARRAY['action','invitationId'] WHEN 'revoke' THEN ARRAY['action','clubId','directory','userId'] ELSE NULL END;
  SELECT array_agg(k ORDER BY k) INTO keys FROM jsonb_object_keys(p_operation) k;
  IF expected IS NULL OR keys IS DISTINCT FROM expected OR EXISTS(SELECT FROM jsonb_each(p_operation) e WHERE jsonb_typeof(e.value)<>'string') THEN RAISE EXCEPTION 'Invalid operation' USING ERRCODE='22023'; END IF;
+ IF op='roster_clubs' THEN
+ SELECT coalesce(jsonb_agg(to_jsonb(q)),'[]'::jsonb) INTO result FROM (
+ SELECT x.entity_id AS "clubId",x.team_directory AS directory FROM public.profile_claim_requests x
+ WHERE x.entity_type='team' AND x.status='approved'
+ AND (x.requester_id=a OR EXISTS(SELECT FROM private.team_hq_scoped_grants g WHERE g.claim_id=x.id AND g.user_id=a AND g.revoked_at IS NULL))
+ AND private.team_hq_scoped_owner(x.team_directory,x.entity_id,x.requester_id)=x.id
+ ORDER BY x.team_directory,x.entity_id LIMIT 100) q;
+ RETURN result;
+ END IF;
  IF op='list_clubs' THEN
  SELECT coalesce(jsonb_agg(to_jsonb(q)),'[]'::jsonb) INTO result FROM (
  SELECT entity_id AS "clubId", team_directory AS directory FROM public.profile_claim_requests x
@@ -175,6 +187,9 @@ CREATE FUNCTION private.team_hq_scoped_execute(p_operation jsonb) RETURNS jsonb
  END IF;
  d:=p_operation->>'directory'; club:=(p_operation->>'clubId')::uuid;
  IF d NOT IN ('men','women') THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+ IF op='roster_list' THEN RETURN private.team_hq_scoped_roster_list(d,club); END IF;
+ IF op='roster_create' THEN RETURN private.team_hq_scoped_roster_create(d,club,p_operation->>'title',p_operation->>'season',p_operation->>'description'); END IF;
+ IF op='roster_close' THEN RETURN private.team_hq_scoped_roster_close(d,club,(p_operation->>'openingId')::uuid); END IF;
  IF op='invite' THEN RETURN jsonb_build_object('invitationId',private.team_hq_scoped_invite(d,club,p_operation->>'email')); END IF;
  IF op='revoke' THEN RETURN to_jsonb(private.team_hq_scoped_revoke(d,club,(p_operation->>'userId')::uuid)); END IF;
  c:=private.team_hq_scoped_owner(d,club,a);
@@ -277,14 +292,14 @@ CREATE FUNCTION private.team_hq_scoped_reply_submit(p_directory text,p_club uuid
  c:=private.team_hq_scoped_lock_grant(p_directory,p_club);
  IF p_review IS NULL OR p_body IS NULL OR char_length(btrim(p_body)) NOT BETWEEN 1 AND 2000 THEN
  RAISE EXCEPTION 'Invalid reply' USING ERRCODE='22023'; END IF;
- -- Lock and validate the target review before insertion. Membership/RLS
- -- visibility must additionally be proven by the eventual caller-bound entry.
+ -- Staff eligibility alone does not confer paid review access.
+ IF private.is_active_subscriber() IS NOT TRUE THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
  IF p_directory='men' THEN
-  PERFORM 1 FROM public.reviews WHERE id=p_review AND team_id=p_club AND status='approved' FOR SHARE;
+  PERFORM 1 FROM public.reviews WHERE id=p_review AND team_id=p_club AND status='approved' AND private.hoopfeed_share_sender_unblocked(author_id) IS TRUE FOR SHARE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
   INSERT INTO private.team_hq_scoped_review_replies(claim_id,responder_id,men_review_id,body) VALUES(c,a,p_review,btrim(p_body)) RETURNING id INTO r;
  ELSE
-  PERFORM 1 FROM public.womens_team_reviews WHERE id=p_review AND womens_team_id=p_club AND status='approved' FOR SHARE;
+  PERFORM 1 FROM public.womens_team_reviews WHERE id=p_review AND womens_team_id=p_club AND status='approved' AND private.hoopfeed_share_sender_unblocked(author_id) IS TRUE FOR SHARE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
   INSERT INTO private.team_hq_scoped_review_replies(claim_id,responder_id,women_review_id,body) VALUES(c,a,p_review,btrim(p_body)) RETURNING id INTO r;
  END IF;
@@ -356,4 +371,23 @@ CREATE FUNCTION public.team_hq_scoped_staff_execute(p_operation jsonb) RETURNS j
  SELECT private.team_hq_scoped_staff_authorized(p_operation)
 $fn$;
 REVOKE ALL ON FUNCTION public.team_hq_scoped_staff_execute(jsonb) FROM PUBLIC,anon,authenticated,service_role;
+-- Check visibility under the caller's existing review policies. Keep both
+-- entry points closed pending real-schema acceptance and cutover.
+CREATE FUNCTION public.team_hq_scoped_reply(p_directory text,p_club uuid,p_review uuid,p_body text) RETURNS jsonb
+ LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $fn$
+ BEGIN
+ IF p_directory='men' THEN
+  PERFORM 1 FROM public.reviews WHERE id=p_review AND team_id=p_club AND status='approved';
+ ELSIF p_directory='women' THEN
+  PERFORM 1 FROM public.womens_team_reviews WHERE id=p_review AND womens_team_id=p_club AND status='approved';
+ ELSE RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501';
+ END IF;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+ RETURN private.team_hq_scoped_reply_authorized(p_directory,p_club,p_review,p_body);
+ END $fn$;
+CREATE FUNCTION private.team_hq_scoped_reply_authorized(text,uuid,uuid,text) RETURNS jsonb
+ LANGUAGE sql SECURITY DEFINER SET search_path='' AS $fn$
+ SELECT private.team_hq_scoped_reply_submit($1,$2,$3,$4)
+$fn$;
+REVOKE ALL ON FUNCTION public.team_hq_scoped_reply(text,uuid,uuid,text),private.team_hq_scoped_reply_authorized(text,uuid,uuid,text) FROM PUBLIC,anon,authenticated,service_role;
 ROLLBACK;

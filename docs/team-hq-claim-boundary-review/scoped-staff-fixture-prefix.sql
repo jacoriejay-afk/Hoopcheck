@@ -33,3 +33,8 @@ CREATE TABLE public.team_fan_group_posts(id uuid PRIMARY KEY,team_id uuid REFERE
 CREATE UNIQUE INDEX fixture_one_pin ON public.team_fan_group_posts(team_id) WHERE is_pinned AND status='published';
 INSERT INTO public.team_fan_groups VALUES('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),('99999999-9999-4999-8999-999999999999');
 INSERT INTO public.team_fan_group_posts VALUES ('10000000-0000-4000-8000-000000000001','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','published',true),('10000000-0000-4000-8000-000000000002','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','published',false),('10000000-0000-4000-8000-000000000003','99999999-9999-4999-8999-999999999999','published',false);
+
+ALTER TABLE public.reviews ADD COLUMN author_id uuid DEFAULT '44444444-4444-4444-8444-444444444444';
+ALTER TABLE public.womens_team_reviews ADD COLUMN author_id uuid DEFAULT '44444444-4444-4444-8444-444444444444';
+CREATE FUNCTION private.is_active_subscriber() RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT current_setting('fixture.subscriber',true)='yes' $$;
+CREATE FUNCTION private.hoopfeed_share_sender_unblocked(uuid) RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT $1 IS NOT NULL AND current_setting('fixture.unblocked',true)='yes' $$;

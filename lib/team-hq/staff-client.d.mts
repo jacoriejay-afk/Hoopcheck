@@ -1,4 +1,9 @@
 export type StaffOperation =
+ | ({action:"roster_list"} & Club)
+ | ({action:"roster_create";title:string;season:string;description:string} & Club)
+ | ({action:"roster_close";openingId:string} & Club)
+ | ({action:"reply_submit";reviewId:string;body:string} & Club)
+ | {action:"roster_clubs"}
  | {action:"list_clubs"}
  | {action:"list_staff";clubId:string;directory:"men"|"women"}
  | {action:"invite";clubId:string;directory:"men"|"women";email:string}
@@ -10,3 +15,5 @@ export function validStaffRequest(x:unknown,scoped?:boolean):boolean;
 export function validStaffResponse(action:string,x:unknown,scoped?:boolean):boolean;
 export function requestStaff(input:{enabled:boolean;ownerId:string;getSession:()=>Promise<{userId:string;token:string}|null>;rpc:(op:StaffOperation,token:string,signal:AbortSignal)=>PromiseLike<{data:unknown;error:unknown}>;operation:StaffOperation;signal?:AbortSignal;scoped?:boolean}):Promise<unknown>;
 export function staffClubKey(x:unknown):string;
+
+export type Opening=Club & {id:string;title:string;description:string|null;season:string|null;status:"open"|"closed";createdAt:string};

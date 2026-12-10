@@ -1,3 +1,4 @@
+import { OfficialReply } from "../../components/OfficialReply";
 import { NativeWatchButton } from "../../components/NativeWatchButton";
 import { TeamTrustIndex } from "../../components/TeamTrustIndex";
 import { EntitySchedule } from "../../components/EntitySchedule";
@@ -138,6 +139,7 @@ export default function TeamDetailScreen() {
                   {review.title ? <Text style={styles.reviewHeading}>{review.title}</Text> : null}
                   {review.body ? <Text style={styles.reviewBody}>{review.body}</Text> : null}
                   <Text style={styles.reviewDate}>{new Date(review.created_at).toLocaleDateString()}</Text>
+                <OfficialReply clubId={team.id} directory="men" reviewId={review.id} />
                 </GlassCard>
               )) : <Text style={styles.reviewsEmpty}>No reviews are available to display for this account. Reviews are filtered by HoopCheck’s existing subscription and moderation permissions.</Text>}
             </View>

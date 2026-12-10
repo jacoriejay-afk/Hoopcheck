@@ -25,3 +25,30 @@ test("native scoped staff dispatcher has a separate default-off gate and composi
  assert.match(s,/staffClubKey\(operation\)!==selected.current/);
  assert.match(s,/key=\{staffClubKey\(x\)\}/);
 });
+
+test("native roster requests require the scoped transport and validate the receipt against the selected club",async()=>{
+ const operation={action:"roster_create",clubId:owner,directory:"women",title:"Guard opening",season:"",description:""};
+ const row={id:owner,clubId:owner,directory:"women",title:"Guard opening",season:null,description:null,status:"open",createdAt:"2026-12-10T00:00:00Z"};
+ const call=(op,data)=>requestStaff({enabled:true,scoped:true,ownerId:owner,operation:op,getSession:async()=>({userId:owner,token:"fixture"}),rpc:async()=>({data,error:null})});
+ assert.equal(validStaffRequest(operation,false),false);
+ assert.deepEqual(await call(operation,row),row);
+ await assert.rejects(call(operation,{...row,directory:"men"}));
+ await assert.rejects(call(operation,{...row,title:"Different opening"}));
+ const list={action:"roster_list",clubId:owner,directory:"women"};
+ assert.deepEqual(await call(list,[row]),[row]);
+ await assert.rejects(call(list,[row,row]));
+ const close={action:"roster_close",clubId:owner,directory:"women",openingId:owner};
+ const receipt={clubId:owner,directory:"women",id:owner,status:"closed"};
+ assert.deepEqual(await call(close,receipt),receipt);
+ await assert.rejects(call(close,{...receipt,id:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"}));
+});
+
+test("official reply accepts only a pending receipt for the same review and directory",async()=>{
+ const operation={action:"reply_submit",clubId:owner,directory:"women",reviewId:owner,body:"Thank you."};
+ const receipt={id:owner,clubId:owner,directory:"women",reviewId:owner,state:"pending"};
+ const run=data=>requestStaff({enabled:true,scoped:true,ownerId:owner,operation,getSession:async()=>({userId:owner,token:"fixture"}),rpc:async()=>({data,error:null})});
+ assert.equal(validStaffRequest(operation,false),false);
+ assert.deepEqual(await run(receipt),receipt);
+ await assert.rejects(run({...receipt,state:"published"}));
+ await assert.rejects(run({...receipt,directory:"men"}));
+});
