@@ -3,7 +3,7 @@ import {useEffect,useRef,useState} from "react";
 import Link from "next/link";
 import {createClient} from "@supabase/supabase-js";
 import {supabase,supabaseUrl,supabaseKey} from "../../../lib/supabase";
-import {requestStaff,staffClubKey,type StaffOperation,type Club,type StaffData,type Opening} from "../../../lib/team-hq-staff-client.mjs";
+import {requestStaff,staffClubKey,rosterExpiryFromDate,type StaffOperation,type Club,type StaffData,type Opening} from "../../../lib/team-hq-staff-client.mjs";
 
 const ENABLED=process.env.NEXT_PUBLIC_TEAM_HQ_STAFF_ACCEPTED==="true";
 const SCOPED=ENABLED&&process.env.NEXT_PUBLIC_TEAM_HQ_SCOPED_STAFF_ACCEPTED==="true";
@@ -15,7 +15,8 @@ export default function TeamStaffPage(){
  const [message,setMessage]=useState("");const [busy,setBusy]=useState(false);const [created,setCreated]=useState("");
  const [rosterOnly,setRosterOnly]=useState(false),[openings,setOpenings]=useState<Opening[]|null>(null);
  const [title,setTitle]=useState(""),[season,setSeason]=useState(""),[description,setDescription]=useState("");
- function clearRoster(){setOpenings(null);setTitle("");setSeason("");setDescription("");}
+ const [expiryDates,setExpiryDates]=useState<Record<string,string>>({});
+ function clearRoster(){setOpenings(null);setTitle("");setSeason("");setDescription("");setExpiryDates({});}
  const current=useRef("");const active=useRef<AbortController|null>(null);const selected=useRef("");
  useEffect(()=>{
   if(!ENABLED)return;
@@ -39,7 +40,7 @@ export default function TeamStaffPage(){
    if(operation.action==="list_clubs"||operation.action==="roster_clubs"){setClubs(r as Club[]);selected.current="";setClub("");}
    else if(operation.action==="list_staff"){setData(r as StaffData);}
    else if(operation.action==="roster_list")setOpenings(r as Opening[]);
-   else if(operation.action==="roster_create"||operation.action==="roster_close"){clearRoster();setMessage("Opening updated. Refresh to view it.");}
+   else if(operation.action==="roster_create"||operation.action==="roster_close"||operation.action==="roster_set_expiry"){clearRoster();setMessage("Opening updated. Refresh to view it.");}
    else if(operation.action==="invite"){setCreated((r as {invitationId:string}).invitationId);setEmail("");setData(empty);setMessage("Invitation created. Share the invitation ID privately with the intended verified email address. Refresh the staff list.");}
    else if(operation.action==="accept"){setInvitation("");setMessage("Invitation accepted. Staff capabilities outside this panel remain subject to separate release acceptance.");}
    else{setData(empty);setMessage("Staff access revoked. Refresh the list.");}
@@ -56,8 +57,8 @@ export default function TeamStaffPage(){
  {SCOPED&&scope&&process.env.NEXT_PUBLIC_TEAM_HQ_ROSTER_ACCEPTED==="true"&&<section><h3>Roster openings</h3>
  <button className="btn" disabled={busy} onClick={()=>void run({action:"roster_list",...scope})}>Refresh openings</button>
  {openings?.length===0&&<p>No openings listed.</p>}
- {openings?.map(row=><article key={row.id}><h4>{row.title} · {row.status}</h4><p>{row.season}</p><p>{row.description}</p>
- {row.status==="open"&&<button className="btn" disabled={busy} onClick={()=>{if(window.confirm("Close this opening?"))void run({action:"roster_close",...scope,openingId:row.id});}}>Close my opening</button>}</article>)}
+ {openings?.map(row=><article key={row.id}><h4>{row.title} · {row.status}</h4><p>{row.season}</p><p>{row.description}</p><p>{row.expiresAt?"Expires (UTC): "+new Date(row.expiresAt).toISOString().slice(0,10):"No expiry set"}</p>
+ {row.status==="open"&&<><label className="hc-claim-field">Expiry date (end of day UTC)<input type="date" value={expiryDates[row.id]??""} disabled={busy} onChange={e=>setExpiryDates(old=>({...old,[row.id]:e.target.value}))}/></label><button className="btn" disabled={busy||!rosterExpiryFromDate(expiryDates[row.id])} onClick={()=>{const expiresAt=rosterExpiryFromDate(expiryDates[row.id]);if(expiresAt&&window.confirm("Set this opening expiry (UTC)?"))void run({action:"roster_set_expiry",...scope,openingId:row.id,expiresAt});}}>Set my opening expiry</button><button className="btn" disabled={busy} onClick={()=>{if(window.confirm("Close this opening?"))void run({action:"roster_close",...scope,openingId:row.id});}}>Close my opening</button></>}</article>)}
  <label className="hc-claim-field">Opening title<input value={title} maxLength={160} disabled={busy} onChange={e=>setTitle(e.target.value)}/></label>
  <label className="hc-claim-field">Season (optional)<input value={season} maxLength={80} disabled={busy} onChange={e=>setSeason(e.target.value)}/></label>
  <label className="hc-claim-field">Details (optional)<textarea value={description} maxLength={2000} disabled={busy} onChange={e=>setDescription(e.target.value)}/></label>

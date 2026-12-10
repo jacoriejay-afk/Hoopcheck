@@ -28,7 +28,7 @@ test("native scoped staff dispatcher has a separate default-off gate and composi
 
 test("native roster requests require the scoped transport and validate the receipt against the selected club",async()=>{
  const operation={action:"roster_create",clubId:owner,directory:"women",title:"Guard opening",season:"",description:""};
- const row={id:owner,clubId:owner,directory:"women",title:"Guard opening",season:null,description:null,status:"open",createdAt:"2026-12-10T00:00:00Z"};
+ const row={id:owner,clubId:owner,directory:"women",title:"Guard opening",season:null,description:null,status:"open",createdAt:"2026-12-10T00:00:00Z",expiresAt:null};
  const call=(op,data)=>requestStaff({enabled:true,scoped:true,ownerId:owner,operation:op,getSession:async()=>({userId:owner,token:"fixture"}),rpc:async()=>({data,error:null})});
  assert.equal(validStaffRequest(operation,false),false);
  assert.deepEqual(await call(operation,row),row);
@@ -51,4 +51,18 @@ test("official reply accepts only a pending receipt for the same review and dire
  assert.deepEqual(await run(receipt),receipt);
  await assert.rejects(run({...receipt,state:"published"}));
  await assert.rejects(run({...receipt,directory:"men"}));
+});
+
+import {rosterExpiryFromDate} from "../../../lib/team-hq/staff-client.mjs";
+test("expiry uses exact UTC date and scoped receipt, not locale or a different opening",async()=>{
+ assert.equal(rosterExpiryFromDate("2028-02-29"),"2028-02-29T23:59:59.999Z");
+ for(const bad of ["2027-02-29","2027-13-01","2027-2-01","2027-01-01Z","0000-01-01",""])assert.equal(rosterExpiryFromDate(bad),null);
+ const operation={action:"roster_set_expiry",directory:"women",clubId:owner,openingId:owner,expiresAt:"2027-01-01T23:59:59.999Z"};
+ const receipt={id:owner,directory:"women",clubId:owner,status:"open",expiresAt:"2027-01-01T23:59:59.999+00:00"};
+ const run=data=>requestStaff({enabled:true,scoped:true,ownerId:owner,operation,getSession:async()=>({userId:owner,token:"fixture"}),rpc:async()=>({data,error:null})});
+ assert.equal(validStaffRequest(operation,false),false);
+ assert.equal(validStaffRequest(operation,true),true);
+ assert.equal(validStaffRequest({...operation,expiresAt:"infinity"},true),false);
+ assert.deepEqual(await run(receipt),receipt);
+ for(const bad of [{...receipt,directory:"men"},{...receipt,id:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"},{...receipt,status:"closed"},{...receipt,expiresAt:"2027-01-02T23:59:59.999Z"},{...receipt,expiresAt:null}])await assert.rejects(run(bad));
 });

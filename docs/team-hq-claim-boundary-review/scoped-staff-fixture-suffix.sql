@@ -79,7 +79,8 @@ BEGIN
  PERFORM set_config('fixture.actor','11111111-1111-4111-8111-111111111111',true);
  IF public.team_hq_can_manage('men',club) IS NOT TRUE OR public.team_hq_can_manage('women',club) IS NOT FALSE THEN RAISE EXCEPTION 'Owner can_manage scope failed'; END IF;
  mr:=(private.team_hq_scoped_roster_create('men',club,'Center opening','2027',NULL)->>'id')::uuid;
- PERFORM private.team_hq_scoped_roster_set_expiry('men',club,mr,clock_timestamp()-interval '1 day');
+ IF (public.team_hq_scoped_staff_execute(jsonb_build_object('action','roster_set_expiry','directory','men','clubId',club,'openingId',mr,'expiresAt','2000-01-01T23:59:59.999Z'))->>'expiresAt')::timestamptz IS DISTINCT FROM '2000-01-01T23:59:59.999Z'::timestamptz THEN RAISE EXCEPTION 'Expiry receipt mismatch'; END IF;
+ BEGIN PERFORM public.team_hq_scoped_staff_execute(jsonb_build_object('action','roster_set_expiry','directory','men','clubId',club,'openingId',mr,'expiresAt','infinity')); RAISE EXCEPTION 'Invalid expiry accepted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
  IF EXISTS(SELECT FROM jsonb_array_elements(private.team_hq_scoped_roster_list_public('men',club)) e WHERE (e->>'id')::uuid=mr) THEN RAISE EXCEPTION 'Expired opening publicly listed'; END IF;
  PERFORM private.team_hq_scoped_roster_set_expiry('men',club,mr,clock_timestamp()+interval '7 days');
  IF NOT EXISTS(SELECT FROM jsonb_array_elements(private.team_hq_scoped_roster_list_public('men',club)) e WHERE (e->>'id')::uuid=mr) THEN RAISE EXCEPTION 'Unexpired opening missing from public list'; END IF;

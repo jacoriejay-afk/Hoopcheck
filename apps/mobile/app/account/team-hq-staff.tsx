@@ -6,7 +6,7 @@ import {useEntryTheme} from "../../src/theme";
 import {useNativeAccount} from "../../src/native/useNativeAccount";
 import {useActiveScreen} from "../../src/native/useActiveScreen";
 import {supabase} from "../../src/lib/supabase";
-import {requestStaff,staffClubKey,type StaffOperation,type Club,type StaffData,type Opening} from "../../../../lib/team-hq/staff-client.mjs";
+import {requestStaff,staffClubKey,rosterExpiryFromDate,type StaffOperation,type Club,type StaffData,type Opening} from "../../../../lib/team-hq/staff-client.mjs";
 
 const ENABLED=process.env.EXPO_PUBLIC_TEAM_HQ_STAFF_ACCEPTED==="true";
 const SCOPED=ENABLED&&process.env.EXPO_PUBLIC_TEAM_HQ_SCOPED_STAFF_ACCEPTED==="true";
@@ -24,7 +24,8 @@ function StaffContent({owner}:{owner:string}){
  const [rosterOnly,setRosterOnly]=useState(false);
  const [openings,setOpenings]=useState<Opening[]|null>(null);
  const [title,setTitle]=useState(""),[season,setSeason]=useState(""),[description,setDescription]=useState("");
- function clearRoster(){setOpenings(null);setTitle("");setSeason("");setDescription("");}
+ const [expiryDates,setExpiryDates]=useState<Record<string,string>>({});
+ function clearRoster(){setOpenings(null);setTitle("");setSeason("");setDescription("");setExpiryDates({});}
  const [email,setEmail]=useState(""),[invite,setInvite]=useState(""),[created,setCreated]=useState(""),[message,setMessage]=useState(""),[busy,setBusy]=useState(false);
  const pending=useRef<AbortController|null>(null),mounted=useRef(false),visible=useRef(false),selected=useRef("");
  useEffect(()=>{
@@ -47,8 +48,8 @@ function StaffContent({owner}:{owner:string}){
    if(operation.action==="list_clubs"||operation.action==="roster_clubs")setClubs(result as Club[]);
    else if(operation.action==="list_staff")setData(result as StaffData);
    else if(operation.action==="roster_list")setOpenings(result as Opening[]);
-   else if(operation.action==="roster_create"||operation.action==="roster_close"){
-    clearRoster();setMessage(operation.action==="roster_create"?"Opening created. Refresh to view it.":"Opening closed.");
+   else if(operation.action==="roster_create"||operation.action==="roster_close"||operation.action==="roster_set_expiry"){
+    clearRoster();setMessage(operation.action==="roster_create"?"Opening created. Refresh to view it.":operation.action==="roster_set_expiry"?"Opening expiry updated. Refresh to view it.":"Opening closed.");
    }
    else if(operation.action==="invite"){setCreated((result as {invitationId:string}).invitationId);setEmail("");setData(EMPTY);setMessage("Invitation created. Share its ID privately with the intended verified email address.");}
    else if(operation.action==="accept"){setInvite("");setMessage("Invitation accepted. Other staff capabilities require separate release acceptance.");}
@@ -71,7 +72,8 @@ function StaffContent({owner}:{owner:string}){
  <Button secondary disabled={busy} onPress={()=>void run({action:"roster_list",...scope})}>Refresh openings</Button>
  {openings?.length===0&&<Text style={copy}>No openings listed.</Text>}
  {openings?.map(row=><View key={row.id}><Text style={copy}>{row.title} · {row.status}</Text>{row.season&&<Text style={copy}>{row.season}</Text>}{row.description&&<Text style={copy}>{row.description}</Text>}
- {row.status==="open"&&<Button secondary disabled={busy} onPress={()=>Alert.alert("Close this opening?",row.title,[{text:"Cancel",style:"cancel"},{text:"Close opening",onPress:()=>void run({action:"roster_close",...scope,openingId:row.id})}])}>Close my opening</Button>}</View>)}
+ <Text style={copy}>{row.expiresAt?"Expires (UTC): "+new Date(row.expiresAt).toISOString().slice(0,10):"No expiry set"}</Text>
+ {row.status==="open"&&<><Input accessibilityLabel={"Expiry date for "+row.title+" (UTC)"} placeholder="YYYY-MM-DD (UTC)" autoCapitalize="none" autoCorrect={false} maxLength={10} value={expiryDates[row.id]??""} editable={!busy} onChangeText={value=>setExpiryDates(old=>({...old,[row.id]:value}))}/><Button secondary disabled={busy||!rosterExpiryFromDate(expiryDates[row.id])} onPress={()=>{const expiresAt=rosterExpiryFromDate(expiryDates[row.id]);if(expiresAt)Alert.alert("Set opening expiry?", "End of day UTC",[{text:"Cancel",style:"cancel"},{text:"Set expiry",onPress:()=>void run({action:"roster_set_expiry",...scope,openingId:row.id,expiresAt})}]);}}>Set my opening expiry</Button><Button secondary disabled={busy} onPress={()=>Alert.alert("Close this opening?",row.title,[{text:"Cancel",style:"cancel"},{text:"Close opening",onPress:()=>void run({action:"roster_close",...scope,openingId:row.id})}])}>Close my opening</Button></>}</View>)}
  <Input accessibilityLabel="Opening title" placeholder="Opening title" value={title} editable={!busy} maxLength={160} onChangeText={setTitle}/>
  <Input accessibilityLabel="Season" placeholder="Season (optional)" value={season} editable={!busy} maxLength={80} onChangeText={setSeason}/>
  <Input accessibilityLabel="Opening details" placeholder="Details (optional)" value={description} editable={!busy} multiline maxLength={2000} onChangeText={setDescription}/>
