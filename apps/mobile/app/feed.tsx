@@ -337,10 +337,10 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
   useLayoutEffect(()=>{tagAccess.current=tagVisible;return()=>{tagAccess.current=false;};},[tagVisible]);
   useEffect(()=>setTagPanel(null),[scope,focused]);
   useEffect(()=>{
-    if(params.tags!=="accepted"){tagEntryConsumed.current=false;return;}
+    if(params.tags!=="accepted"&&params.tags!=="requests"){tagEntryConsumed.current=false;return;}
     if(tagEntryConsumed.current||linkedId||initialReels||reels||!identityTagsEnabled||!mentionLookupEnabled||!uid||account?.user.accountType!=="player"||!focused||!canRead||!blocksVerified)return;
     tagEntryConsumed.current=true;
-    setTagPanel({scope,initialTab:"tagged"});
+    setTagPanel({scope,initialTab:params.tags==="accepted"?"tagged":"requests"});
   },[params.tags,linkedId,initialReels,reels,uid,account?.user.accountType,focused,canRead,blocksVerified,scope]);
   const shareAccess = useRef<{scope:string;id:string}|null>(null);
   useLayoutEffect(() => { shareAccess.current = sharePost ? {scope,id:sharePost.id} : null; }, [scope, sharePost]);
