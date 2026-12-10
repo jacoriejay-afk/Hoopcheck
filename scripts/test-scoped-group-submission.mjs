@@ -30,3 +30,14 @@ test("web and native composer have separate opt-in gates, pending wording, stabl
   assert.ok(composer.includes("requestId:item.id"));assert.ok(composer.includes("pending.current?.abort()"));assert.ok(history.includes('key={postId??"posts"} membership={membership} postId={postId}'));
  }
 });
+
+test("composer retry state is render-safe while request identity stays in the event-only ref",()=>{
+ for(const base of ["components","apps/mobile/components"]){
+  const source=readFileSync(new URL("../"+base+"/ScopedFanGroupComposer.tsx",import.meta.url),"utf8");
+  assert.ok(source.includes("[retryLocked,setRetryLocked]=useState(false)"));
+  assert.ok(source.includes("attempt.current=item;setRetryLocked(true)"));
+  assert.ok(source.includes("attempt.current=null;setRetryLocked(false)"));
+  assert.ok(!source.slice(source.indexOf(" return <")).includes("attempt.current"));
+  assert.ok(source.includes("retryLocked?\"Retry submission\""));
+ }
+});
