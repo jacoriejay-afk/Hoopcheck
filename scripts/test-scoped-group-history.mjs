@@ -30,3 +30,20 @@ test("same-owner token rotation works; account change, missing token and cancell
  calls=0;await assert.rejects(run({getSession:async()=>({userId,token:++calls===1?"fixture":""})}));
  const c=new AbortController();await assert.rejects(run({signal:c.signal,rpc:async()=>{c.abort();return {data:response,error:null};}}));
 });
+
+test("history pages must follow strict PostgreSQL tuple order including microseconds",async()=>{
+ const earlier={...row,id:other,createdAt:"2026-12-10T12:00:00.123455Z"};
+ const later={...row,id:groupId,createdAt:"2026-12-10T13:00:00.123457+01:00"};
+ const posts=rows=>async()=>({data:{...base,posts:rows},error:null});
+ assert.deepEqual((await run({rpc:posts([later,row,earlier])})).rows,[later,row,earlier]);
+ await assert.rejects(run({rpc:posts([earlier,row])}),/Invalid history page order/);
+ await assert.rejects(run({cursor:{createdAt:row.createdAt,id:row.id},rpc:posts([later])}),/Invalid history page order/);
+ assert.deepEqual((await run({cursor:{createdAt:row.createdAt,id:row.id},rpc:posts([earlier])})).rows,[earlier]);
+ const comments=rows=>async()=>({data:{...base,postId,comments:rows},error:null});
+ const args={kind:"comments",postId,cursor:{createdAt:earlier.createdAt,id:earlier.id}};
+ assert.deepEqual((await run({...args,rpc:comments([row,later])})).rows,[row,later]);
+ await assert.rejects(run({...args,rpc:comments([later,row])}),/Invalid history page order/);
+ const tie={...row,id:other,createdAt:"2026-12-10T13:00:00.123456+01:00"};
+ assert.deepEqual((await run({rpc:posts([row,tie])})).rows,[row,tie]);
+ await assert.rejects(run({rpc:posts([tie,row])}),/Invalid history page order/);
+});
