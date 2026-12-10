@@ -128,3 +128,7 @@ The iOS/Android composer uses existing local image preparation, bounded photo me
 ## Verified photo publication and read candidate
 
 The isolated publication guard permits exact staged-verified photo records only, and prevents premature photo approvals. The candidate read proof distinguishes member-visible published posts from authorized review previews. The default-off HTTP proxy authenticates a caller, validates exact proof, checks authorization again after digest-verified private storage download and returns only bytes without caching. No grants or production acceptance; native/web image rendering and moderator preview controls, real storage tests, retention and erasure remain held.
+
+## Member pinned-post display
+
+Web and native history previews can request a separately gated pinned-post projection for the exact confirmed member and group. The strict receipt carries no media URL; history pagination remains independent. Reload/navigation unmounts and cancels the preview. No moderator pin management UI or client grants in this increment; actual-schema/device acceptance and cutover remain held.
