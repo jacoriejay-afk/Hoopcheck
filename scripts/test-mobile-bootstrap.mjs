@@ -14,7 +14,7 @@ function fixture(options = {}) {
   const calls = [];
   const user = { id, email: 'private@example.test', user_metadata: { account_type: 'admin', isAdmin: true } };
   const db = {
-    auth: { getUser: async token => { calls.push(['getUser', token]); return { data: { user }, error: options.invalid ? new Error('Rejected token') : null }; } },
+    auth: { getUser: async token => { calls.push(['getUser', token]); return { data: { user }, error: options.authError ?? (options.invalid ? new Error('Rejected token') : null) }; } },
     from(table) { const chain = { select(columns) { calls.push(['select',table,columns]); return chain; }, eq(key,value) { calls.push(['eq',table,key,value]); return chain; }, async maybeSingle() {
       return { data: table === 'profiles' ? (options.noProfile ? null : { account_type: options.accountType || 'player', display_name: 'Fixture', player_verified: true }) : (options.subscription || null), error: options.missingEntitlements && table === 'membership_entitlements' ? { code: '42P01', message: 'relation membership_entitlements does not exist' } : options.queryError ? new Error('private database error') : null };
     } }; return chain; },
@@ -101,4 +101,30 @@ test('HQ grants are additive and do not change canonical membership access', asy
     assert.deepEqual(free.workspaces,workspaces);
     assert.equal(free.entitlements.hasPaidMembership,false);
   }
+});
+
+test('temporary Auth failures deny access without treating the session as invalid', async () => {
+  for (const authError of [
+    { name: 'AuthRetryableFetchError', status: 0 },
+    { code: 'request_timeout' },
+    { code: 'over_request_rate_limit' },
+    { status: 408 }, { status: 429 }, { status: 502 }, { status: 503 }
+  ]) {
+    const f = fixture({ authError: { ...authError, message: 'private upstream details' } });
+    const response = await f.get('Bearer fixture-token');
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get('cache-control'), 'private, no-store');
+    const body = await response.json();
+    assert.equal(body.code, 'ACCOUNT_SERVICE_UNAVAILABLE');
+    assert.match(body.reference, /^[0-9a-f-]{36}$/i);
+    assert.equal(JSON.stringify(body).includes('private upstream details'), false);
+    assert.equal(f.calls.some(c => c[0] === 'select' || c[0] === 'rpc'), false);
+  }
+});
+test('explicit invalid authentication still fails closed with 401', async () => {
+  const f = fixture({ authError: { code: 'bad_jwt', status: 401 } });
+  const response = await f.get('Bearer fixture-token');
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).code, 'AUTH_INVALID');
+  assert.equal(f.calls.some(c => c[0] === 'select' || c[0] === 'rpc'), false);
 });
