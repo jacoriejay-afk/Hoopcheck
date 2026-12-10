@@ -40,3 +40,7 @@ Caller-bound posts and comments enter a private pending queue with idempotent re
 ## Text composer preview
 
 Web/native text submission requires membership, history and separate submission flags. Pending receipts are never presented as published posts. Ambiguous responses can retry the exact draft/request ID while the composer remains mounted; cross-navigation and durable retry recovery remain unaccepted. All database grants remain revoked. Moderation, publication, complete retention/erasure and actual-schema/device acceptance are still required.
+
+## Pending submission review (review-only)
+
+The bounded queue and immutable approval/rejection decisions are restricted to current exact club claim owners or platform admins; ordinary fans, legacy moderators and delegated/co-moderator content grants are not authorized in this increment. Approval records eligibility for a later publication step, not publication. No legacy writes or application grants. Full moderator interface, co-moderator policy, publication-time authorization/parent/block checks, privacy/erasure lifecycle, concurrency and actual-schema acceptance remain mandatory.

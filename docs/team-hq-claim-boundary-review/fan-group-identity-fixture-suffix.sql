@@ -88,6 +88,43 @@ BEGIN
  OR EXISTS(SELECT FROM (VALUES('anon'),('authenticated'),('service_role')) r(name) WHERE has_table_privilege(r.name,'private.fan_group_scoped_submissions','SELECT,INSERT,UPDATE,DELETE') OR has_function_privilege(r.name,'public.fan_group_scoped_submit_text(text,uuid,uuid,text,uuid,uuid,text)','EXECUTE') OR has_function_privilege(r.name,'private.fan_group_scoped_submit_text(text,uuid,uuid,text,uuid,uuid,text)','EXECUTE')) THEN RAISE EXCEPTION 'Submission isolation or ACL failed'; END IF;
  RAISE NOTICE 'Scoped text pending submissions, exact parent scope, idempotency, quota, membership, MFA and ACL checks passed';
 END $submit$;
+DO $review$
+DECLARE club uuid:='99999999-9999-4999-8999-999999999999'; fan uuid:='44444444-4444-4444-8444-444444444444'; owner_id uuid:='22222222-2222-4222-8222-222222222222'; other_owner uuid:='11111111-1111-4111-8111-111111111111'; g uuid; post_id uuid; comment_id uuid; r jsonb; before_posts bigint; before_comments bigint;
+BEGIN
+ SELECT id INTO STRICT g FROM private.fan_group_scoped_identity WHERE women_team_id=club;
+ SELECT id INTO STRICT post_id FROM private.fan_group_scoped_submissions WHERE group_id=g AND body='Fixture post';
+ SELECT id INTO STRICT comment_id FROM private.fan_group_scoped_submissions WHERE group_id=g AND body='Fixture comment';
+ SELECT count(*) INTO before_posts FROM public.team_fan_group_posts;
+ SELECT count(*) INTO before_comments FROM public.team_fan_group_comments;
+ PERFORM set_config('fixture.actor',fan::text,true);
+ PERFORM set_config('fixture.session','yes',true);
+ PERFORM set_config('fixture.mfa','yes',true);
+ PERFORM private.fan_group_scoped_membership('women',club,'join');
+ BEGIN PERFORM public.fan_group_scoped_review_queue('women',club,g,20); RAISE EXCEPTION 'Ordinary fan read review queue'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.actor',other_owner::text,true);
+ BEGIN PERFORM public.fan_group_scoped_review_decide('women',club,g,post_id,'approved_for_publication'); RAISE EXCEPTION 'Other club owner approved'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.actor',owner_id::text,true);
+ r:=public.fan_group_scoped_review_queue('women',club,g,20);
+ IF jsonb_array_length(r->'submissions')<>12 OR (r->>'userId')::uuid<>owner_id THEN RAISE EXCEPTION 'Review queue scope mismatch'; END IF;
+ r:=public.fan_group_scoped_review_decide('women',club,g,post_id,'approved_for_publication');
+ IF r->>'decision'<>'approved_for_publication' OR (r->>'published')::boolean IS NOT FALSE THEN RAISE EXCEPTION 'Approval published unexpectedly'; END IF;
+ IF public.fan_group_scoped_review_decide('women',club,g,post_id,'approved_for_publication') IS DISTINCT FROM r THEN RAISE EXCEPTION 'Review retry mismatch'; END IF;
+ BEGIN PERFORM public.fan_group_scoped_review_decide('women',club,g,post_id,'rejected'); RAISE EXCEPTION 'Conflicting review accepted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+ PERFORM public.fan_group_scoped_review_decide('women',club,g,comment_id,'rejected');
+ IF jsonb_array_length(public.fan_group_scoped_review_queue('women',club,g,20)->'submissions')<>10 THEN RAISE EXCEPTION 'Decided submissions still pending'; END IF;
+ PERFORM set_config('fixture.mfa','no',true);
+ BEGIN PERFORM public.fan_group_scoped_review_queue('women',club,g,20); RAISE EXCEPTION 'Review MFA bypass'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.mfa','yes',true);
+ UPDATE public.profile_claim_requests SET status='rejected' WHERE entity_id=club AND requester_id=owner_id;
+ BEGIN PERFORM public.fan_group_scoped_review_queue('women',club,g,20); RAISE EXCEPTION 'Revoked claim reviewed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ UPDATE public.profile_claim_requests SET status='approved' WHERE entity_id=club AND requester_id=owner_id;
+ PERFORM set_config('fixture.actor',fan::text,true);
+ PERFORM private.fan_group_scoped_membership('women',club,'leave');
+ IF (SELECT count(*) FROM private.fan_group_scoped_submission_decisions)<>2
+ OR (SELECT count(*) FROM public.team_fan_group_posts)<>before_posts OR (SELECT count(*) FROM public.team_fan_group_comments)<>before_comments
+ OR EXISTS(SELECT FROM (VALUES('anon'),('authenticated'),('service_role')) a(name) WHERE has_table_privilege(a.name,'private.fan_group_scoped_submission_decisions','SELECT,INSERT,UPDATE,DELETE') OR has_function_privilege(a.name,'private.fan_group_scoped_review_actor(text,uuid,uuid)','EXECUTE') OR has_function_privilege(a.name,'public.fan_group_scoped_review_queue(text,uuid,uuid,integer)','EXECUTE') OR has_function_privilege(a.name,'private.fan_group_scoped_review_queue(text,uuid,uuid,integer)','EXECUTE') OR has_function_privilege(a.name,'public.fan_group_scoped_review_decide(text,uuid,uuid,uuid,text)','EXECUTE') OR has_function_privilege(a.name,'private.fan_group_scoped_review_decide(text,uuid,uuid,uuid,text)','EXECUTE')) THEN RAISE EXCEPTION 'Review isolation or ACL failed'; END IF;
+ RAISE NOTICE 'Scoped moderator decisions, exact owner, revoked claim, MFA, immutable retry, no publication and ACL checks passed';
+END $review$;
 DO $media$ DECLARE g uuid; rel text; BEGIN
  SELECT id INTO STRICT g FROM private.fan_group_scoped_identity WHERE women_team_id='99999999-9999-4999-8999-999999999999';
  IF NOT EXISTS(SELECT FROM private.fan_group_scoped_media_plan WHERE group_id=g AND disposition='verify_object' AND proposed_path='women/'||g||'/55555555-5555-4555-8555-555555555555/10000000-0000-4000-8000-000000000003.png')
@@ -216,3 +253,5 @@ DO $$ BEGIN IF to_regprocedure('public.fan_group_scoped_self_summary(text,uuid)'
 DO $$ BEGIN IF to_regprocedure('private.fan_group_scoped_history_group(text,uuid,uuid)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_history_posts(text,uuid,uuid,integer,timestamptz,uuid)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_history_comments(text,uuid,uuid,uuid,integer,timestamptz,uuid)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_history_posts(text,uuid,uuid,integer,timestamptz,uuid)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_history_comments(text,uuid,uuid,uuid,integer,timestamptz,uuid)') IS NOT NULL THEN RAISE EXCEPTION 'History rollback leaked'; END IF; END $$;
 
 DO $$ BEGIN IF to_regclass('private.fan_group_scoped_submissions') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_submit_text(text,uuid,uuid,text,uuid,uuid,text)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_submit_text(text,uuid,uuid,text,uuid,uuid,text)') IS NOT NULL THEN RAISE EXCEPTION 'Submission rollback leaked'; END IF; END $$;
+
+DO $$ BEGIN IF to_regclass('private.fan_group_scoped_submission_decisions') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_review_actor(text,uuid,uuid)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_review_queue(text,uuid,uuid,integer)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_review_queue(text,uuid,uuid,integer)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_review_decide(text,uuid,uuid,uuid,text)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_review_decide(text,uuid,uuid,uuid,text)') IS NOT NULL THEN RAISE EXCEPTION 'Moderation rollback leaked'; END IF; END $$;
