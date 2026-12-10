@@ -596,13 +596,24 @@ BEGIN
  BEGIN PERFORM public.fan_group_scoped_submit_photo('women',club,g,req,'Photo caption','image/png',1000,repeat('b',64)); RAISE EXCEPTION 'Photo digest swapped'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
  IF public.fan_group_scoped_assert_photo_upload('women',club,g,q,m,h,'reserved') IS NOT TRUE THEN RAISE EXCEPTION 'Photo caller proof missing'; END IF;
  BEGIN PERFORM public.fan_group_scoped_photo_worker(m,g,co,q,h,'begin'); RAISE EXCEPTION 'Fan invoked worker'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.actor',owner_id::text,true);
+ BEGIN PERFORM private.fan_group_scoped_review_decide('women',club,g,q,'approved_for_publication'); RAISE EXCEPTION 'Unstaged photo approved'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.actor',co::text,true);
  PERFORM set_config('fixture.role','service_role',true);
  IF public.fan_group_scoped_photo_worker(m,g,co,q,h,'begin') IS NOT TRUE OR public.fan_group_scoped_photo_worker(m,g,co,q,h,'begin') IS NOT FALSE OR public.fan_group_scoped_photo_worker(m,g,co,q,repeat('b',64),'staged') IS NOT FALSE THEN RAISE EXCEPTION 'One-shot or digest worker fence failed'; END IF;
  IF public.fan_group_scoped_photo_worker(m,g,co,q,h,'assert') IS NOT TRUE OR public.fan_group_scoped_photo_worker(m,g,co,q,h,'staged') IS NOT TRUE OR public.fan_group_scoped_photo_worker(m,g,co,q,h,'staged') IS NOT FALSE THEN RAISE EXCEPTION 'Worker acknowledgement mismatch'; END IF;
  PERFORM set_config('fixture.role','authenticated',true);
  PERFORM set_config('fixture.actor',owner_id::text,true);
  PERFORM private.fan_group_scoped_review_decide('women',club,g,q,'approved_for_publication');
- BEGIN PERFORM private.fan_group_scoped_publish_text('women',club,g,q); RAISE EXCEPTION 'Staged photo published without provider acceptance'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ IF (public.fan_group_scoped_photo_read_proof('women',club,g,q,'review')->>'mediaId')::uuid IS DISTINCT FROM m THEN RAISE EXCEPTION 'Reviewer proof missing'; END IF;
+ PERFORM set_config('fixture.actor',co::text,true);
+ BEGIN PERFORM public.fan_group_scoped_photo_read_proof('women',club,g,q,'member'); RAISE EXCEPTION 'Pending photo exposed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.actor',owner_id::text,true);
+ PERFORM private.fan_group_scoped_publish_text('women',club,g,q);
+ PERFORM set_config('fixture.actor',co::text,true);
+ IF (public.fan_group_scoped_photo_read_proof('women',club,g,q,'member')->>'mediaId')::uuid IS DISTINCT FROM m THEN RAISE EXCEPTION 'Published photo proof missing'; END IF;
+ BEGIN PERFORM public.fan_group_scoped_photo_read_proof('men',club,g,q,'member'); RAISE EXCEPTION 'Foreign directory photo exposed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ IF EXISTS(SELECT FROM (VALUES('anon'),('authenticated'),('service_role')) x(name) WHERE has_table_privilege(x.name,'private.fan_group_scoped_verified_photos','SELECT') OR has_function_privilege(x.name,'public.fan_group_scoped_photo_read_proof(text,uuid,uuid,uuid,text)','EXECUTE')) THEN RAISE EXCEPTION 'Photo read ACL leak'; END IF;
  DELETE FROM private.fan_group_scoped_submissions WHERE id=q;
  IF NOT EXISTS(SELECT FROM private.fan_group_scoped_photo_attempts WHERE media_id=m AND state='staged_verified' AND sha256=h) OR NOT EXISTS(SELECT FROM private.fan_group_scoped_media_cleanup WHERE media_id=m) THEN RAISE EXCEPTION 'Attempt or cleanup inventory lost'; END IF;
  IF EXISTS(SELECT FROM (VALUES('anon'),('authenticated'),('service_role')) x(name) WHERE has_table_privilege(x.name,'private.fan_group_scoped_photo_attempts','SELECT,INSERT,UPDATE,DELETE') OR has_function_privilege(x.name,'public.fan_group_scoped_photo_worker(uuid,uuid,uuid,uuid,text,text)','EXECUTE') OR has_function_privilege(x.name,'public.fan_group_scoped_submit_photo(text,uuid,uuid,uuid,text,text,bigint,text)','EXECUTE') OR has_function_privilege(x.name,'public.fan_group_scoped_assert_photo_upload(text,uuid,uuid,uuid,uuid,text,text)','EXECUTE')) THEN RAISE EXCEPTION 'Photo attempt ACL leak'; END IF;
@@ -811,3 +822,5 @@ DO $$ BEGIN IF to_regclass('private.fan_group_scoped_inbox_reads') IS NOT NULL O
 
 DO $$ BEGIN IF to_regclass('private.fan_group_scoped_photo_attempts') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_photo_worker(uuid,uuid,uuid,uuid,text,text)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_submit_photo(text,uuid,uuid,uuid,text,text,bigint,text)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_assert_photo_upload(text,uuid,uuid,uuid,uuid,text,text)') IS NOT NULL THEN RAISE EXCEPTION 'Photo attempt rollback leaked'; END IF; END $$;
 DO $$ BEGIN IF to_regclass('private.fan_group_scoped_pins') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_clear_removed_pin()') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_set_pin(text,uuid,uuid,uuid,text)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_get_pin(text,uuid,uuid)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_set_pin(text,uuid,uuid,uuid,text)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_get_pin(text,uuid,uuid)') IS NOT NULL THEN RAISE EXCEPTION 'Pin rollback leaked'; END IF; END $$;
+
+DO $$ BEGIN IF to_regclass('private.fan_group_scoped_verified_photos') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_photo_read_proof(text,uuid,uuid,uuid,text)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_photo_review_guard()') IS NOT NULL THEN RAISE EXCEPTION 'Photo read rollback leaked'; END IF; END $$;

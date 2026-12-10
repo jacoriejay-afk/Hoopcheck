@@ -124,3 +124,7 @@ Current exact owners and platform admins can pin one visible post per independen
 ## Native photo staging preview
 
 The iOS/Android composer uses existing local image preparation, bounded photo metadata, caller-bound staged receipts and an HTTPS API origin. It never claims publication, locks ambiguous attempts, invalidates late picker results on account change, and discards temporary prepared images without deleting the source. Default-off; native typecheck, actual device/provider acceptance, durable retry reconciliation and publication/read access remain required.
+
+## Verified photo publication and read candidate
+
+The isolated publication guard permits exact staged-verified photo records only, and prevents premature photo approvals. The candidate read proof distinguishes member-visible published posts from authorized review previews. The default-off HTTP proxy authenticates a caller, validates exact proof, checks authorization again after digest-verified private storage download and returns only bytes without caching. No grants or production acceptance; native/web image rendering and moderator preview controls, real storage tests, retention and erasure remain held.
