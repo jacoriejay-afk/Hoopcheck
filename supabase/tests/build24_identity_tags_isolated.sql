@@ -16,10 +16,12 @@ DO $roles$ BEGIN
 END $roles$;
 CREATE TABLE public.profiles(id uuid PRIMARY KEY,account_type text,profile_visibility text,moderation_status text);
 CREATE TABLE public.membership_entitlements(user_id uuid PRIMARY KEY,plan text,status text,access_status text,current_period_end timestamptz);
+-- Model the distinct live authorization view, not the display-oriented entitlement view.
+CREATE VIEW public.membership_authorizations AS SELECT user_id,plan,CASE WHEN coalesce(access_status,'active') NOT IN ('active','trialing','pro','premium') THEN 'expired' ELSE status END AS status,access_status,current_period_end FROM public.membership_entitlements;
 CREATE TABLE public.follow_relationships(follower_id uuid,target_id uuid,target_type text,PRIMARY KEY(follower_id,target_id,target_type));
 CREATE TABLE public.user_blocks(blocker_id uuid,blocked_id uuid,PRIMARY KEY(blocker_id,blocked_id));
 CREATE TABLE public.account_deletion_requests(user_id uuid,status text);
-CREATE TABLE public.feed_posts(id uuid PRIMARY KEY,author_id uuid REFERENCES public.profiles(id),status text,expires_at timestamptz,shared_post_id uuid,post_kind text,image_url text,image_urls text[],video_url text);
+CREATE TABLE public.feed_posts(id uuid PRIMARY KEY,author_id uuid REFERENCES public.profiles(id),status text,expires_at timestamptz,shared_post_id uuid,post_kind text,image_url text,image_urls jsonb NOT NULL DEFAULT '[]'::jsonb,video_url text);
 CREATE TABLE public.feed_post_archives(post_id uuid,user_id uuid,PRIMARY KEY(post_id,user_id));
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO service_role;
 GRANT UPDATE ON public.feed_posts TO service_role;
@@ -32,9 +34,11 @@ INSERT INTO public.follow_relationships VALUES
  ('00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002','player'),
  ('00000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000001','player');
 INSERT INTO public.feed_posts VALUES
- ('00000000-0000-0000-0000-000000000010','00000000-0000-0000-0000-000000000001','approved',null,null,'post','photo1',ARRAY['photo1','photo2'],null),
- ('00000000-0000-0000-0000-000000000011','00000000-0000-0000-0000-000000000001','approved',null,null,'post',null,null,'video1'),
- ('00000000-0000-0000-0000-000000000012','00000000-0000-0000-0000-000000000001','pending',null,null,'post',null,null,null);
+ ('00000000-0000-0000-0000-000000000010','00000000-0000-0000-0000-000000000001','approved',null,null,'post','photo1','["photo1","photo2"]'::jsonb,null),
+ ('00000000-0000-0000-0000-000000000011','00000000-0000-0000-0000-000000000001','approved',null,null,'post',null,'[]'::jsonb,'video1'),
+ ('00000000-0000-0000-0000-000000000012','00000000-0000-0000-0000-000000000001','pending',null,null,'post',null,'[]'::jsonb,null),
+ ('00000000-0000-0000-0000-000000000013','00000000-0000-0000-0000-000000000001','approved',null,null,'discussion','legacy-photo','[]'::jsonb,null),
+ ('00000000-0000-0000-0000-000000000014','00000000-0000-0000-0000-000000000001','approved',null,null,'discussion','legacy-photo','[123,null]'::jsonb,null);
 \ir ../../docs/sql/build24-identity-tags-candidate.sql
 DO $acl$ BEGIN
  IF has_table_privilege('authenticated','public.hoopfeed_identity_tags','SELECT')
@@ -54,6 +58,9 @@ BEGIN
  IF public.hoopfeed_tag_create_candidate(p,b,a,'post',0) IS DISTINCT FROM 'unavailable' THEN RAISE EXCEPTION 'Forged owner'; END IF;
  IF public.hoopfeed_tag_create_candidate(p,a,c,'post',0) IS DISTINCT FROM 'unavailable' THEN RAISE EXCEPTION 'Unfollowed target'; END IF;
  IF public.hoopfeed_tag_create_candidate(bad,a,b,'post',0) IS DISTINCT FROM 'unavailable' THEN RAISE EXCEPTION 'Unapproved post'; END IF;
+ IF public.hoopfeed_tag_create_candidate('00000000-0000-0000-0000-000000000014',a,b,'photo',1) IS DISTINCT FROM 'unavailable' THEN RAISE EXCEPTION 'Invalid JSON media'; END IF;
+ IF public.hoopfeed_tag_create_candidate('00000000-0000-0000-0000-000000000014',a,b,'photo',2) IS DISTINCT FROM 'unavailable' THEN RAISE EXCEPTION 'Null JSON media'; END IF;
+ IF public.hoopfeed_tag_create_candidate('00000000-0000-0000-0000-000000000013',a,b,'photo',2) IS DISTINCT FROM 'unavailable' THEN RAISE EXCEPTION 'Missing legacy photo'; END IF;
  IF public.hoopfeed_tag_create_candidate(p,a,b,'photo',3) IS DISTINCT FROM 'unavailable' THEN RAISE EXCEPTION 'Missing photo'; END IF;
  IF public.hoopfeed_tag_create_candidate(p,a,b,'video',0) IS DISTINCT FROM 'unavailable' THEN RAISE EXCEPTION 'Missing video'; END IF;
  IF public.hoopfeed_tag_create_candidate(p,a,b,'photo',2) IS DISTINCT FROM 'pending' THEN RAISE EXCEPTION 'Photo tag failed'; END IF;
@@ -63,6 +70,7 @@ BEGIN
  IF public.hoopfeed_tag_decide_candidate(p,c,b,'post',0,'remove') IS DISTINCT FROM 'unavailable' THEN RAISE EXCEPTION 'Third-party remove'; END IF;
  IF EXISTS(SELECT 1 FROM public.hoopfeed_tag_list_candidate(c,null)) THEN RAISE EXCEPTION 'Third-party read'; END IF;
  IF (SELECT count(*) FROM public.hoopfeed_tag_list_candidate(b,null))<>3 THEN RAISE EXCEPTION 'Participant read failed'; END IF;
+ IF public.hoopfeed_tag_create_candidate('00000000-0000-0000-0000-000000000013',a,b,'photo',1) IS DISTINCT FROM 'pending' THEN RAISE EXCEPTION 'Legacy photo fallback failed'; END IF;
  IF public.hoopfeed_tag_decide_candidate(p,b,b,'post',0,'remove') IS DISTINCT FROM 'removed' THEN RAISE EXCEPTION 'Removal failed'; END IF;
  IF public.hoopfeed_tag_create_candidate(p,a,b,'post',0) IS DISTINCT FROM 'unavailable' THEN RAISE EXCEPTION 'Retag after removal'; END IF;
 END $test$;
@@ -81,7 +89,7 @@ DO $archive$ BEGIN
  IF EXISTS(SELECT 1 FROM public.hoopfeed_tag_list_candidate('00000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000010')) THEN RAISE EXCEPTION 'Archived post returned'; END IF;
 END $archive$;
 RESET ROLE;
-UPDATE public.membership_entitlements SET plan='free' WHERE user_id='00000000-0000-0000-0000-000000000002';
+UPDATE public.membership_entitlements SET access_status='expired' WHERE user_id='00000000-0000-0000-0000-000000000002';
 SET ROLE service_role;
 DO $membership$ BEGIN
  IF EXISTS(SELECT 1 FROM public.hoopfeed_tag_list_candidate('00000000-0000-0000-0000-000000000002',null)) THEN RAISE EXCEPTION 'Expired entitlement disclosure'; END IF;
@@ -90,6 +98,6 @@ END $membership$;
 RESET ROLE;
 \ir ../../docs/sql/build24-identity-tags-rollback.sql
 DO $rollback$ BEGIN
- IF to_regclass('public.hoopfeed_identity_tags') IS NOT NULL OR to_regprocedure('public.hoopfeed_tag_pair_eligible(uuid,uuid)') IS NOT NULL OR to_regprocedure('public.hoopfeed_tag_create_candidate(uuid,uuid,uuid,text,integer)') IS NOT NULL OR to_regprocedure('public.hoopfeed_tag_decide_candidate(uuid,uuid,uuid,text,integer,text)') IS NOT NULL OR to_regprocedure('public.hoopfeed_tag_list_candidate(uuid,uuid)') IS NOT NULL OR (SELECT count(*) FROM public.feed_posts)<>3 THEN RAISE EXCEPTION 'Rollback integrity failed'; END IF;
+ IF to_regclass('public.hoopfeed_identity_tags') IS NOT NULL OR to_regprocedure('public.hoopfeed_tag_pair_eligible(uuid,uuid)') IS NOT NULL OR to_regprocedure('public.hoopfeed_tag_create_candidate(uuid,uuid,uuid,text,integer)') IS NOT NULL OR to_regprocedure('public.hoopfeed_tag_decide_candidate(uuid,uuid,uuid,text,integer,text)') IS NOT NULL OR to_regprocedure('public.hoopfeed_tag_list_candidate(uuid,uuid)') IS NOT NULL OR (SELECT count(*) FROM public.feed_posts)<>5 THEN RAISE EXCEPTION 'Rollback integrity failed'; END IF;
 END $rollback$;
 \echo 'PASS: isolated tag consent, authorization, duplicate, media, block, archive, membership and rollback'
