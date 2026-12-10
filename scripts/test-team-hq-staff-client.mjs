@@ -34,3 +34,17 @@ test("co-moderator appointment cannot overwrite a concurrent protected grant",()
  assert.match(route,/SCOPED_HQ = process\.env\.NEXT_PUBLIC_TEAM_HQ_DIRECTORY_ACCEPTED === "true" \|\| process\.env\.TEAM_HQ_CAPABILITIES_ACCEPTED === "true"/);
  assert.match(route,/const isModerator = mayModerateLegacyFanGroup/);
 });
+
+import {staffClubKey} from "../lib/team-hq-staff-client.mjs";
+test("web scoped staff mode does not alias same-ID directory selections",()=>{
+ const men={clubId:id,directory:"men"},women={clubId:id,directory:"women"};
+ assert.notEqual(staffClubKey(men),staffClubKey(women));
+ assert.equal(validStaffRequest({...operation,directory:"women"},true),true);
+ assert.equal(validStaffRequest({...operation,directory:"women"}),false);
+ assert.equal(validStaffResponse("list_clubs",[men,women],true),true);
+ assert.equal(validStaffResponse("list_clubs",[men,men],true),false);
+ const page=readFileSync("app/team-dashboard/staff/page.tsx","utf8");
+ assert.match(page,/SCOPED=ENABLED&&process.env.NEXT_PUBLIC_TEAM_HQ_SCOPED_STAFF_ACCEPTED==="true"/);
+ assert.match(page,/SCOPED\?client.rpc\("team_hq_scoped_staff_execute"/);
+ assert.match(page,/staffClubKey\(operation\)!==selected.current/);
+});

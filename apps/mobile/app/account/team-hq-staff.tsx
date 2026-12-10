@@ -6,9 +6,10 @@ import {useEntryTheme} from "../../src/theme";
 import {useNativeAccount} from "../../src/native/useNativeAccount";
 import {useActiveScreen} from "../../src/native/useActiveScreen";
 import {supabase} from "../../src/lib/supabase";
-import {requestStaff,type StaffOperation,type Club,type StaffData} from "../../../../lib/team-hq/staff-client.mjs";
+import {requestStaff,staffClubKey,type StaffOperation,type Club,type StaffData} from "../../../../lib/team-hq/staff-client.mjs";
 
 const ENABLED=process.env.EXPO_PUBLIC_TEAM_HQ_STAFF_ACCEPTED==="true";
+const SCOPED=ENABLED&&process.env.EXPO_PUBLIC_TEAM_HQ_SCOPED_STAFF_ACCEPTED==="true";
 const EMPTY:StaffData={staff:[],invitations:[]};
 export default function TeamHQStaffScreen(){
  const t=useEntryTheme(),router=useRouter(),{account,loading,retry}=useNativeAccount();
@@ -21,23 +22,23 @@ function StaffContent({owner}:{owner:string}){
  const t=useEntryTheme(),active=useActiveScreen();
  const [clubs,setClubs]=useState<Club[]>([]),[club,setClub]=useState(""),[data,setData]=useState<StaffData>(EMPTY);
  const [email,setEmail]=useState(""),[invite,setInvite]=useState(""),[created,setCreated]=useState(""),[message,setMessage]=useState(""),[busy,setBusy]=useState(false);
- const pending=useRef<AbortController|null>(null),mounted=useRef(false),visible=useRef(false);
+ const pending=useRef<AbortController|null>(null),mounted=useRef(false),visible=useRef(false),selected=useRef("");
  useEffect(()=>{
   mounted.current=true;visible.current=active;
-  const clear=()=>{pending.current?.abort();pending.current=null;setClubs([]);setClub("");setData(EMPTY);setEmail("");setInvite("");setCreated("");setMessage("");setBusy(false);};
+  const clear=()=>{pending.current?.abort();pending.current=null;setClubs([]);selected.current="";setClub("");setData(EMPTY);setEmail("");setInvite("");setCreated("");setMessage("");setBusy(false);};
   if(!active)clear();
   const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{if(!session||session.user.id!==owner||event==="SIGNED_OUT"||event==="USER_UPDATED"){visible.current=false;clear();}});
   return()=>{mounted.current=false;visible.current=false;pending.current?.abort();pending.current=null;subscription.unsubscribe();};
  },[owner,active]);
  async function run(operation:StaffOperation){
-  if(!active||!visible.current||pending.current)return;
+  if(!active||!visible.current||pending.current||("clubId" in operation&&staffClubKey(operation)!==selected.current))return;
   const c=new AbortController();pending.current=c;setBusy(true);setMessage("");setCreated("");
-  if(operation.action==="list_clubs"){setClubs([]);setClub("");setData(EMPTY);}
+  if(operation.action==="list_clubs"){setClubs([]);selected.current="";setClub("");setData(EMPTY);}
   if(operation.action==="list_staff")setData(EMPTY);
   try{
-   const result=await requestStaff({enabled:ENABLED,ownerId:owner,operation,signal:c.signal,
+   const result=await requestStaff({enabled:ENABLED,scoped:SCOPED,ownerId:owner,operation,signal:c.signal,
     getSession:async()=>{const {data:{session},error}=await supabase.auth.getSession();return !error&&session?{userId:session.user.id,token:session.access_token}:null;},
-    rpc:(op,token,signal)=>supabase.rpc("team_hq_staff_execute",{p_operation:op}).setHeader("Authorization","Bearer "+token).abortSignal(signal)});
+    rpc:(op,token,signal)=>(SCOPED?supabase.rpc("team_hq_scoped_staff_execute",{p_operation:op}):supabase.rpc("team_hq_staff_execute",{p_operation:op})).setHeader("Authorization","Bearer "+token).abortSignal(signal)});
    if(c.signal.aborted||!visible.current||!mounted.current)return;
    if(operation.action==="list_clubs")setClubs(result as Club[]);
    else if(operation.action==="list_staff")setData(result as StaffData);
@@ -47,15 +48,15 @@ function StaffContent({owner}:{owner:string}){
   }catch{if(mounted.current&&visible.current&&!c.signal.aborted){setData(EMPTY);setMessage("Request could not be confirmed. Refresh before retrying.");}}
   finally{if(pending.current===c){pending.current=null;if(mounted.current)setBusy(false);}}
  }
- const scope={clubId:club,directory:"men" as const};
+ const scope=clubs.find(x=>staffClubKey(x)===club);
  const copy={...t.type.body,color:t.foreground};
  return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:t.spacing.lg,paddingBottom:120,gap:t.spacing.lg}}>
  <Text accessibilityRole="header" style={{...t.type.title,color:t.foreground}}>Club staff</Text>
- <Text style={{...t.type.body,color:t.muted}}>Verified staff invitations for eligible men's clubs. Staff administration requires an approved owner claim.</Text>
+ <Text style={{...t.type.body,color:t.muted}}>{SCOPED?"Verified staff invitations for eligible men’s and women’s clubs.":"Verified staff invitations for eligible men's clubs."} Staff administration requires an approved owner claim.</Text>
  {active?<><GlassCard style={{gap:t.spacing.md}}>
  <Button disabled={busy} onPress={()=>void run({action:"list_clubs"})}>Load approved clubs</Button>
- {clubs.map(x=><Button key={x.clubId} secondary disabled={busy} onPress={()=>{setClub(x.clubId);setData(EMPTY);setCreated("");}}>{(x.clubId===club?"Selected: ":"Club: ")+x.clubId}</Button>)}
- {club?<><Button secondary disabled={busy} onPress={()=>void run({action:"list_staff",...scope})}>Refresh staff list</Button>
+ {clubs.map(x=><Button key={staffClubKey(x)} secondary disabled={busy} onPress={()=>{selected.current=staffClubKey(x);setClub(selected.current);setData(EMPTY);setCreated("");setEmail("");setMessage("");}}>{(staffClubKey(x)===club?"Selected: ":"")+(x.directory==="women"?"Women’s club: ":"Men’s club: ")+x.clubId}</Button>)}
+ {scope?<><Button secondary disabled={busy} onPress={()=>void run({action:"list_staff",...scope})}>Refresh staff list</Button>
  <Input accessibilityLabel="Organization staff email" autoCapitalize="none" autoCorrect={false} keyboardType="email-address" maxLength={254} value={email} editable={!busy} onChangeText={setEmail}/>
  <Button disabled={busy||!email.trim()} onPress={()=>void run({action:"invite",...scope,email:email.trim()})}>Create invitation</Button>
  {created?<Text selectable style={copy}>{created}</Text>:null}

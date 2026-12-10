@@ -342,4 +342,18 @@ CREATE FUNCTION private.team_hq_scoped_moderate_post(p_directory text,p_club uui
  RETURN jsonb_build_object('postId',p_post,'clubId',p_club,'directory',p_directory,'action',p_action);
  END $fn$;
 REVOKE ALL ON FUNCTION private.team_hq_scoped_moderate_post(text,uuid,uuid,text) FROM PUBLIC,anon,authenticated,service_role;
+-- Review-only versioned RPC contract. Neither layer receives an application
+-- role grant. The definer boundary is private and rechecks the request actor.
+CREATE FUNCTION private.team_hq_scoped_staff_authorized(p_operation jsonb) RETURNS jsonb
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
+ BEGIN
+ PERFORM private.team_hq_scoped_actor();
+ RETURN private.team_hq_scoped_execute(p_operation);
+ END $fn$;
+REVOKE ALL ON FUNCTION private.team_hq_scoped_staff_authorized(jsonb) FROM PUBLIC,anon,authenticated,service_role;
+CREATE FUNCTION public.team_hq_scoped_staff_execute(p_operation jsonb) RETURNS jsonb
+ LANGUAGE sql SECURITY INVOKER SET search_path='' AS $fn$
+ SELECT private.team_hq_scoped_staff_authorized(p_operation)
+$fn$;
+REVOKE ALL ON FUNCTION public.team_hq_scoped_staff_execute(jsonb) FROM PUBLIC,anon,authenticated,service_role;
 ROLLBACK;
