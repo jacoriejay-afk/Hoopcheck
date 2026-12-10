@@ -7,6 +7,8 @@ on:
       - 'supabase/tests/account_deletion_arena_venue_isolated.sql'
       - 'supabase/tests/account_deletion_arena_absence_isolated.sql'
       - 'supabase/candidates/appstore_deletion_arena_absence_review_only.sql'
+      - 'lib/server/account-deletion-arena*.ts'
+      - 'scripts/test-account-deletion-arena*.mjs'
       - '.github/workflows/arena-venue-erasure.yml'
 permissions:
   contents: read
@@ -42,3 +44,8 @@ jobs:
         run: |
           psql -X -v ON_ERROR_STOP=1 -f supabase/tests/account_deletion_arena_venue_isolated.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/tests/account_deletion_arena_absence_isolated.sql
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Rehearse account deletion composition
+        run: node --experimental-strip-types --test scripts/test-account-deletion-arena.mjs scripts/test-account-deletion-arena-composition.mjs
