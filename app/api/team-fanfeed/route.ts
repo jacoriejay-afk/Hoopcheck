@@ -56,9 +56,11 @@ export async function POST(request: Request) {
     const form = await request.formData();
     const teamId = String(form.get("team_id") || "");
     const directory = form.get("directory");
-    // The existing publication RPC has no directory parameter. Until a
-    // directory-bound writer and storage contract are accepted, even a valid
-    // women's grant must not be used to publish into the men's ID-only feed.
+    // The legacy publication RPC has no directory parameter, so legacy
+    // mode stays men-only. Scoped mode publishes through the
+    // directory-bound writer (team_hq_publish_moderated_update_scoped),
+    // which binds directory + club inside the database; a women's grant
+    // is still never used to publish into the men's ID-only feed.
     if (!mayPublishTeamFanfeedDirectory(MODE,directory))
       return NextResponse.json({ allowed:false, message:"Official posting is unavailable for this directory." }, { status:403 });
     const body = String(form.get("body") || "").trim();
@@ -71,8 +73,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ allowed: false, message: "Choose a JPG, PNG, or WebP image up to 4 MB." }, { status: 400 });
 
     const caller=STAFF_ACCEPTED?createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY||"",{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{headers:{Authorization:"Bearer "+token}}}):null;
+    const directoryKey=directory==="women"?"women":"men";
     async function authorized(){
-      if(caller){const check=await caller.rpc("team_hq_can_manage",{p_directory:"men",p_club:teamId});return !check.error&&check.data===true;}
+      if(caller){const check=await caller.rpc("team_hq_can_manage",{p_directory:directoryKey,p_club:teamId});return !check.error&&check.data===true;}
       const {data:claim,error}=await db!.from("profile_claim_requests").select("id").eq("entity_type","team").eq("entity_id",teamId).eq("requester_id",user!.id).eq("status","approved").maybeSingle();
       return !error&&!!claim;
     }
@@ -106,7 +109,9 @@ export async function POST(request: Request) {
       return NextResponse.json({allowed:false,message:"Club authorization changed."},{status:403});
     }
     const {data:post,error}=STAFF_ACCEPTED
-      ? await db.rpc("team_hq_publish_moderated_update",{p_actor:user.id,p_team:teamId,p_body:body,p_image:imageUrl})
+      ? directory==="women"
+        ? await db.rpc("team_hq_publish_moderated_update_scoped",{p_actor:user.id,p_directory:"women",p_team:teamId,p_body:body,p_image:imageUrl})
+        : await db.rpc("team_hq_publish_moderated_update",{p_actor:user.id,p_team:teamId,p_body:body,p_image:imageUrl})
       : await db.from("team_fanfeed_posts").insert({team_id:teamId,author_id:user.id,body,image_url:imageUrl,status:"published"}).select("id,team_id,body,image_url,created_at,status").single();
     if (error || !post) {
       if (uploadedPath) await db.storage.from("hoopfeed-private-images").remove([uploadedPath]);

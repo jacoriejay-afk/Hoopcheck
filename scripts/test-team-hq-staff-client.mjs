@@ -13,7 +13,7 @@ import {test as gateTest} from "node:test";
 import gateAssert from "node:assert/strict";
 import {readFileSync as readGateFile} from "node:fs";
 gateTest("FanFeed cannot use the legacy writer under partial directory acceptance",()=>{gateAssert.equal(teamFanfeedMode("true","false"),"held");gateAssert.equal(teamFanfeedMode("false","true"),"held");gateAssert.equal(teamFanfeedMode("true",undefined),"held");gateAssert.equal(teamFanfeedMode(undefined,"true"),"held");gateAssert.equal(teamFanfeedMode(undefined,undefined),"legacy");gateAssert.equal(teamFanfeedMode("false","false"),"legacy");gateAssert.equal(teamFanfeedMode("true","true"),"scoped");});
-gateTest("FanFeed holds partial activation before any privileged work",()=>{const route=readGateFile(new URL("../app/api/team-fanfeed/route.ts",import.meta.url),"utf8");gateAssert.match(route,/const STAFF_ACCEPTED=MODE==="scoped"/);gateAssert.ok(route.indexOf('if (MODE==="held")')>=0);gateAssert.ok(route.indexOf('if (MODE==="held")')<route.indexOf("db = adminClient()"));gateAssert.match(route,/rpc\("team_hq_can_manage",\{p_directory:"men",p_club:teamId\}\)/);gateAssert.match(route,/team_hq_publish_moderated_update/);gateAssert.ok(route.indexOf("if (!mayPublishTeamFanfeedDirectory(MODE,directory))")<route.indexOf("const caller="));});
+gateTest("FanFeed holds partial activation before any privileged work",()=>{const route=readGateFile(new URL("../app/api/team-fanfeed/route.ts",import.meta.url),"utf8");gateAssert.match(route,/const STAFF_ACCEPTED=MODE==="scoped"/);gateAssert.ok(route.indexOf('if (MODE==="held")')>=0);gateAssert.ok(route.indexOf('if (MODE==="held")')<route.indexOf("db = adminClient()"));gateAssert.match(route,/rpc\("team_hq_can_manage",\{p_directory:directoryKey,p_club:teamId\}\)/);gateAssert.match(route,/team_hq_publish_moderated_update/);gateAssert.match(route,/team_hq_publish_moderated_update_scoped/);gateAssert.ok(route.indexOf("if (!mayPublishTeamFanfeedDirectory(MODE,directory))")<route.indexOf("const caller="));});
 
 import {mayModerateLegacyFanGroup} from "../lib/team-hq/fan-group-moderation.mjs";
 test("scoped activation never inherits a legacy club-admin mutation grant",()=>{
@@ -49,9 +49,10 @@ test("web scoped staff mode does not alias same-ID directory selections",()=>{
  assert.match(page,/staffClubKey\(operation\)!==selected.current/);
 });
 
-gateTest("ID-only FanFeed writers cannot alias women's clubs even in fully scoped mode",()=>{
+gateTest("ID-only FanFeed writers cannot alias women's clubs; the directory-bound writer serves women only in scoped mode",()=>{
  for(const mode of ["legacy","scoped","held"]){
-  for(const directory of ["women","other","",undefined,{}])gateAssert.equal(mayPublishTeamFanfeedDirectory(mode,directory),false);
+  for(const directory of ["other","",undefined,{}])gateAssert.equal(mayPublishTeamFanfeedDirectory(mode,directory),false);
+  gateAssert.equal(mayPublishTeamFanfeedDirectory(mode,"women"),mode==="scoped");
   gateAssert.equal(mayPublishTeamFanfeedDirectory(mode,"men"),mode!=="held");
   gateAssert.equal(mayPublishTeamFanfeedDirectory(mode,null),mode==="legacy");
  }
