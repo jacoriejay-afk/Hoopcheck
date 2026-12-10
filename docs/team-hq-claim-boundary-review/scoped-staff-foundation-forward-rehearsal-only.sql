@@ -40,6 +40,19 @@ ALTER TABLE private.team_hq_scoped_grants ENABLE ROW LEVEL SECURITY;
 ALTER TABLE private.team_hq_scoped_grants FORCE ROW LEVEL SECURITY;
 REVOKE ALL ON private.team_hq_scoped_invitations,private.team_hq_scoped_grants FROM PUBLIC,anon,authenticated,service_role;
 
+-- Pending invitations have no user FK. Erase invitations for the verified
+-- address during final identity deletion, including invitations never accepted.
+CREATE FUNCTION private.team_hq_forget_invitee() RETURNS trigger
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
+ BEGIN
+ IF OLD.email_confirmed_at IS NOT NULL THEN
+  DELETE FROM private.team_hq_scoped_invitations WHERE invitee_email=lower(btrim(OLD.email));
+ END IF;
+ RETURN OLD;
+ END $fn$;
+REVOKE ALL ON FUNCTION private.team_hq_forget_invitee() FROM PUBLIC,anon,authenticated,service_role;
+CREATE TRIGGER team_hq_forget_invitee BEFORE DELETE ON auth.users FOR EACH ROW EXECUTE FUNCTION private.team_hq_forget_invitee();
+
 CREATE FUNCTION private.team_hq_scoped_eligible(p_actor uuid) RETURNS boolean
  LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $fn$
  SELECT p_actor IS NOT NULL

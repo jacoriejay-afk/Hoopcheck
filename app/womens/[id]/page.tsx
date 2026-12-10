@@ -1,4 +1,5 @@
 "use client";
+import OfficialReviewResponse from "../../../components/OfficialReviewResponse";
 import HoopFeedFromEntity from "../../../components/HoopFeedFromEntity";
 import {useEffect,useState} from "react";
 import {useParams} from "next/navigation";
@@ -180,7 +181,7 @@ export default function WomensTeam(){
       <>
         <p className="eyebrow">{t("playerExperiences")}</p>
         <h2>{t("ratingsReviews")}</h2>
-        {reviews.map(r=><article className="compact-review" key={r.id}><div className="review-line"><strong>{r.title||t("playerExperience")}</strong><strong>{Number(r.overall_rating).toFixed(1)}/5</strong></div><p>{r.body}</p><small className="muted">{formatDate(r.created_at)}</small></article>)}
+        {reviews.map(r=><article className="compact-review" key={r.id}><div className="review-line"><strong>{r.title||t("playerExperience")}</strong><strong>{Number(r.overall_rating).toFixed(1)}/5</strong></div><p>{r.body}</p><small className="muted">{formatDate(r.created_at)}</small><OfficialReviewResponse reviewId={r.id} entityType="team" directory="women" entityId={team.id} entityName={team.name}/></article>)}
         {!reviews.length&&<p className="muted">{t("noPublishedReviewsYet")}</p>}
       </>
     )}

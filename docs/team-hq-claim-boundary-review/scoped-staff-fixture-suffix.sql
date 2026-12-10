@@ -77,6 +77,20 @@ BEGIN
  PERFORM set_config('fixture.mfa','no',true);
  BEGIN PERFORM private.team_hq_scoped_execute('{"action":"list_clubs"}'); RAISE EXCEPTION 'MFA bypass'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  IF EXISTS(SELECT FROM (VALUES('anon'),('authenticated'),('service_role')) r(role) WHERE has_function_privilege(r.role,'private.team_hq_scoped_execute(jsonb)','EXECUTE') OR has_function_privilege(r.role,'private.team_hq_scoped_lock_grant(text,uuid)','EXECUTE') OR has_function_privilege(r.role,'private.team_hq_scoped_roster_create(text,uuid,text,text,text)','EXECUTE') OR has_table_privilege(r.role,'private.team_hq_scoped_roster_openings','SELECT,INSERT,UPDATE,DELETE') OR has_function_privilege(r.role,'public.team_hq_scoped_reply(text,uuid,uuid,text)','EXECUTE') OR has_function_privilege(r.role,'private.team_hq_scoped_reply_authorized(text,uuid,uuid,text)','EXECUTE') OR has_function_privilege(r.role,'private.team_hq_scoped_reply_submit(text,uuid,uuid,text)','EXECUTE') OR has_table_privilege(r.role,'private.team_hq_scoped_review_replies','SELECT,INSERT,UPDATE,DELETE') OR has_function_privilege(r.role,'private.team_hq_scoped_moderate_post(text,uuid,uuid,text)','EXECUTE') OR has_function_privilege(r.role,'public.team_hq_moderate_group_post(uuid,uuid,text)','EXECUTE') OR has_function_privilege(r.role,'private.team_hq_group_post_authorized(uuid,uuid,text)','EXECUTE') OR has_table_privilege(r.role,'private.team_hq_scoped_moderation_log','SELECT,INSERT,UPDATE,DELETE') OR has_function_privilege(r.role,'public.team_hq_scoped_staff_execute(jsonb)','EXECUTE') OR has_function_privilege(r.role,'private.team_hq_scoped_staff_authorized(jsonb)','EXECUTE') OR has_table_privilege(r.role,'private.team_hq_scoped_grants','SELECT,INSERT,UPDATE,DELETE')) THEN RAISE EXCEPTION 'ACL leak'; END IF;
+ INSERT INTO private.team_hq_scoped_invitations(claim_id,invitee_email) VALUES(men,'staff@example.com'),(men,'unrelated@example.com');
+ DELETE FROM auth.users WHERE id=staff;
+ IF EXISTS(SELECT FROM private.team_hq_scoped_invitations WHERE invitee_email='staff@example.com')
+ OR NOT EXISTS(SELECT FROM private.team_hq_scoped_invitations WHERE invitee_email='unrelated@example.com')
+ OR EXISTS(SELECT FROM private.team_hq_scoped_grants WHERE user_id=staff)
+ OR EXISTS(SELECT FROM private.team_hq_scoped_roster_openings WHERE created_by=staff)
+ OR EXISTS(SELECT FROM private.team_hq_scoped_review_replies WHERE responder_id=staff)
+ OR EXISTS(SELECT FROM private.team_hq_scoped_moderation_log WHERE actor_id=staff)
+ THEN RAISE EXCEPTION 'Scoped staff deletion or unrelated invitation retention failed'; END IF;
+ DELETE FROM auth.users WHERE id='11111111-1111-4111-8111-111111111111';
+ IF EXISTS(SELECT FROM private.team_hq_scoped_invitations WHERE claim_id=men)
+ OR NOT EXISTS(SELECT FROM public.profile_claim_requests WHERE id=women)
+ OR NOT EXISTS(SELECT FROM public.reviews WHERE id='dddddddd-dddd-4ddd-8ddd-dddddddddddd')
+ THEN RAISE EXCEPTION 'Owner deletion crossed the directory or review boundary'; END IF;
  RAISE NOTICE 'Scoped staff synthetic fixture PASS';
 END $test$;
 ROLLBACK;

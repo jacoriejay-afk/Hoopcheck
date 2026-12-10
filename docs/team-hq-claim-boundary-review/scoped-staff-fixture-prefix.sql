@@ -3,11 +3,11 @@ DO $$ BEGIN IF current_database()<>'hoopcheck_scoped_staff_fixture' OR inet_serv
 CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; CREATE ROLE service_role NOLOGIN;
 CREATE SCHEMA auth; CREATE SCHEMA private; CREATE SCHEMA hoopcheck_security;
 CREATE TABLE auth.users(id uuid PRIMARY KEY,email text,email_confirmed_at timestamptz);
-CREATE TABLE public.profiles(id uuid PRIMARY KEY,account_type text,is_adult boolean,moderation_status text);
+CREATE TABLE public.profiles(id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,account_type text,is_adult boolean,moderation_status text);
 CREATE TABLE public.account_deletion_requests(user_id uuid,status text);
 CREATE TABLE public.teams(id uuid PRIMARY KEY,active boolean,basketball_type text);
 CREATE TABLE public.womens_teams(id uuid PRIMARY KEY,active boolean);
-CREATE TABLE public.profile_claim_requests(id uuid PRIMARY KEY,entity_type text,team_directory text,entity_id uuid,requester_id uuid,status text);
+CREATE TABLE public.profile_claim_requests(id uuid PRIMARY KEY,entity_type text,team_directory text,entity_id uuid,requester_id uuid REFERENCES public.profiles(id) ON DELETE CASCADE,status text);
 CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('fixture.actor',true),'')::uuid $$;
 CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT '{"role":"authenticated","is_anonymous":false}'::jsonb $$;
 CREATE FUNCTION public.confirm_active_account_session() RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT current_setting('fixture.session',true)='yes' $$;
