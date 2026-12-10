@@ -17,3 +17,7 @@ V2 is disabled until independently authorized. No change to the existing v1 clie
 ## Acceptance
 
 Run both isolated SQL rehearsals, all web/mobile CI and real-schema forward/rollback and concurrency tests. Validate that a frozen owner cannot recreate either attendance mode or an export, other owners remain unchanged, and no step-8 checkpoint is written solely because this sub-operation succeeded. No live deletion requests, data, provider credentials, schedules, flags or builds may be touched by this review candidate.
+
+## Replay reservation candidate
+
+The private `hoopcheck_arena_replay.reservations` table retains domain-separated SHA-256 fingerprints of event IDs and issuer/digest pairs, plus reservation time. No raw owner, game, venue, issuer or event identifier is stored. These fingerprints may still be linkable and are pseudonymous, not guaranteed anonymous. A backfill and atomic AFTER INSERT trigger protect both preexisting and new evidence; immutable keys prevent rotation bypass. Detached replays fail closed, including after simulated evidence removal. No new operator/service/client grant or automatic expiry. Guarded rollback is allowed only if every reservation still matches live evidence; after actual erasure a forward correction is required. Retention expiry cannot be approved until signed evidence has a trustworthy maximum acceptance age, re-import/replay testing covers the complete operator pipeline, and an appropriate retention policy is approved. No verified evidence erasure or full step-8 checkpoint is authorized by this change.
