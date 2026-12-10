@@ -21,3 +21,13 @@ test("photo read verifies exact URL, current user and response MIME",async()=>{
  await assert.rejects(requestScopedPhotoRead({...input,request:async(url,options)=>({...await request(url,options),redirected:true})}));
  let calls=0;await assert.rejects(requestScopedPhotoRead({...input,request,getSession:async()=>({userId:++calls===1?userId:clubId,token:"fixture"})}));
 });
+
+test("photo read bounds streaming bytes before buffering and requires a size on native fallback",async()=>{
+ const {requestScopedPhotoRead}=await import("../lib/team-hq/scoped-group-photo-read.mjs");
+ const input={enabled:true,origin:"https://hoopcheck.online",scope:{directory:"women",clubId},userId,groupId,submissionId,mode:"member",getSession:async()=>({userId,token:"fixture"})};
+ const run=(body,length=null)=>requestScopedPhotoRead({...input,request:async url=>({status:200,url,headers:new Headers({"content-type":"image/png",...(length===null?{}:{"content-length":String(length)})}),body,arrayBuffer:async()=>{throw Error("unexpected fallback");}})});
+ assert.match(await run(new ReadableStream({start(c){c.enqueue(new Uint8Array(12));c.close();}})),/^data:image\/png;base64,/);
+ let cancelled=false;await assert.rejects(run(new ReadableStream({start(c){c.enqueue(new Uint8Array(4194305));},cancel(){cancelled=true;}})));assert.equal(cancelled,true);
+ await assert.rejects(run(new ReadableStream({start(c){c.enqueue(new Uint8Array(13));c.close();}}),12));
+ let called=false;await assert.rejects(requestScopedPhotoRead({...input,request:async url=>({status:200,url,headers:new Headers({"content-type":"image/png"}),arrayBuffer:async()=>{called=true;return new Uint8Array(12).buffer;}})}));assert.equal(called,false);
+});
