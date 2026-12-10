@@ -55,8 +55,9 @@ def record(label):
 def race(holder_sql, waiter_sql, expected_state):
     holder = waiter = None
     try:
-        holder = start("arena_holder", holder_sql)
-        wait_for("application_name='arena_holder' AND state='idle in transaction'")
+        holder = start("arena_holder", holder_sql + "\nSELECT 'arena_holder_ready';\n")
+        wait_for("application_name='arena_holder' AND state='idle in transaction' "
+                 "AND position('arena_holder_ready' in query)>0")
         waiter = start("arena_waiter", waiter_sql)
         waiter.stdin.close()
         waiter.stdin = None
