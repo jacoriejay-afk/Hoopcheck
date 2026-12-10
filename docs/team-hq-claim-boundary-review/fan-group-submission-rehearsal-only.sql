@@ -28,6 +28,8 @@ CREATE TABLE private.fan_group_scoped_submissions(
  FOREIGN KEY(legacy_parent_id,group_id) REFERENCES private.fan_group_scoped_post_map(legacy_id,group_id) ON DELETE CASCADE,
  FOREIGN KEY(scoped_parent_id,group_id,scoped_parent_kind) REFERENCES private.fan_group_scoped_submissions(id,group_id,kind) ON DELETE CASCADE
 );
+CREATE INDEX fan_group_scoped_submissions_legacy_parent_idx ON private.fan_group_scoped_submissions(legacy_parent_id,group_id) WHERE legacy_parent_id IS NOT NULL;
+CREATE INDEX fan_group_scoped_submissions_scoped_parent_idx ON private.fan_group_scoped_submissions(scoped_parent_id,group_id) WHERE scoped_parent_id IS NOT NULL;
 CREATE INDEX fan_group_scoped_submissions_actor_time_idx ON private.fan_group_scoped_submissions(group_id,author_id,created_at DESC);
 ALTER TABLE private.fan_group_scoped_submissions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE private.fan_group_scoped_submissions FORCE ROW LEVEL SECURITY;

@@ -306,6 +306,20 @@ BEGIN
  PERFORM private.fan_group_scoped_publish_text('women',club,g,child);
  PERFORM set_config('fixture.actor',co::text,true);
  IF NOT EXISTS(SELECT FROM jsonb_array_elements(public.fan_group_scoped_history_comments('women',club,g,parent,20)->'comments') j WHERE (j->>'id')::uuid=child) THEN RAISE EXCEPTION 'New scoped reply not visible'; END IF;
+ -- Force a synthetic same-ID legacy collision. Neither parent source may be
+ -- exposed or substituted; a previously published child must not reattach.
+ BEGIN
+  INSERT INTO public.team_fan_group_posts(id,team_id,status,author_id,body)
+  VALUES(parent,club,'published',co,'Colliding legacy parent');
+  INSERT INTO private.fan_group_scoped_post_map(legacy_id,group_id) VALUES(parent,g);
+  IF EXISTS(SELECT FROM private.fan_group_scoped_read_posts WHERE id=parent)
+  OR EXISTS(SELECT FROM private.fan_group_scoped_read_comments WHERE id=child)
+  THEN RAISE EXCEPTION 'Ambiguous parent or child visible'; END IF;
+  BEGIN PERFORM public.fan_group_scoped_history_comments('women',club,g,parent,20); RAISE EXCEPTION 'Ambiguous parent history exposed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN PERFORM public.fan_group_scoped_submit_text('women',club,g,'comment',parent,gen_random_uuid(),'Ambiguous reply'); RAISE EXCEPTION 'Ambiguous parent submission accepted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  RAISE EXCEPTION USING ERRCODE='P0002',MESSAGE='Restore collision fixture';
+ EXCEPTION WHEN SQLSTATE 'P0002' THEN NULL; END;
+ IF NOT EXISTS(SELECT FROM private.fan_group_scoped_read_comments WHERE id=child) THEN RAISE EXCEPTION 'Exact child not restored after collision fixture'; END IF;
  DELETE FROM private.fan_group_scoped_publications WHERE submission_id=parent;
  IF EXISTS(SELECT FROM private.fan_group_scoped_submissions WHERE id=child) OR EXISTS(SELECT FROM private.fan_group_scoped_publications WHERE submission_id=child) THEN RAISE EXCEPTION 'Scoped child survived publication removal'; END IF;
  IF EXISTS(SELECT FROM (VALUES('anon'),('authenticated'),('service_role')) a(name) WHERE has_function_privilege(a.name,'private.fan_group_scoped_comment_parent(uuid,uuid,uuid,boolean)','EXECUTE')) THEN RAISE EXCEPTION 'Parent helper ACL leak'; END IF;

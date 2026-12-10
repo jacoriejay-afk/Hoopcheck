@@ -64,3 +64,7 @@ Existing history RPCs retain their signatures and privacy checks while combining
 ## Comments on newly published scoped posts
 
 The candidate binds each queued comment to exactly one legacy or scoped parent through typed foreign keys; a scoped parent must be a same-group post and retain a publication marker. All three submission/review/publication stages revalidate the actual author pair, scope, parent visibility and deletion state. Ambiguous IDs fail closed. Removing a parent marker cascades dependent scoped comments in this review-only rehearsal; the production retention and erasure policy remains unaccepted. Synthetic tests cover new-parent replies, retry, pending and nested denial, block changes, readback, cascades and ACLs. No grants, live writes or release authorization.
+
+## Parent identity collision hardening
+
+History denies both sources when legacy/scoped post IDs collide, excludes conflicting legacy/scoped comment IDs, and binds newly published comments to the stored parent source. A rollback-only forced collision fixture verifies no parent read, child reattachment or reply is possible; parent-FK indexes support cascade checks. No grants or live changes.

@@ -6,13 +6,14 @@ DO $guard$ BEGIN
  THEN RAISE EXCEPTION 'Only isolated published history rehearsal permitted'; END IF;
 END $guard$;
 CREATE VIEW private.fan_group_scoped_read_posts WITH (security_barrier=true) AS
- SELECT m.group_id,p.id,p.author_id,p.body,p.created_at
+ SELECT m.group_id,p.id,p.author_id,p.body,p.created_at,'legacy'::text AS parent_source
  FROM private.fan_group_scoped_post_map m
  JOIN private.fan_group_scoped_identity i ON i.id=m.group_id AND i.migration_state='mapped'
  JOIN public.team_fan_group_posts p ON p.id=m.legacy_id AND p.team_id=i.legacy_team_id
  WHERE p.status='published' AND length(trim(p.body))>0
+ AND NOT EXISTS(SELECT FROM private.fan_group_scoped_submissions q WHERE q.id=p.id)
  UNION ALL
- SELECT q.group_id,q.id,q.author_id,q.body,pub.published_at
+ SELECT q.group_id,q.id,q.author_id,q.body,pub.published_at,'scoped'::text
  FROM private.fan_group_scoped_submissions q
  JOIN private.fan_group_scoped_submission_decisions d ON d.submission_id=q.id AND d.decision='approved_for_publication'
  JOIN private.fan_group_scoped_publications pub ON pub.submission_id=d.submission_id
@@ -21,12 +22,14 @@ CREATE VIEW private.fan_group_scoped_read_comments WITH (security_barrier=true) 
  SELECT m.group_id,c.post_id,c.id,c.author_id,c.body,c.created_at
  FROM private.fan_group_scoped_comment_map m
  JOIN public.team_fan_group_comments c ON c.id=m.legacy_id AND c.post_id=m.post_id
+ WHERE NOT EXISTS(SELECT FROM private.fan_group_scoped_submissions q WHERE q.id=c.id)
  UNION ALL
  SELECT q.group_id,q.parent_post_id,q.id,q.author_id,q.body,pub.published_at
  FROM private.fan_group_scoped_submissions q
  JOIN private.fan_group_scoped_submission_decisions d ON d.submission_id=q.id AND d.decision='approved_for_publication'
  JOIN private.fan_group_scoped_publications pub ON pub.submission_id=d.submission_id
  JOIN private.fan_group_scoped_read_posts parent ON parent.group_id=q.group_id AND parent.id=q.parent_post_id
+ AND parent.parent_source=CASE WHEN q.scoped_parent_id IS NULL THEN 'legacy' ELSE 'scoped' END
  WHERE q.kind='comment'
  AND NOT EXISTS(SELECT FROM public.team_fan_group_comments c WHERE c.id=q.id)
  AND NOT EXISTS(SELECT FROM public.user_blocks b
