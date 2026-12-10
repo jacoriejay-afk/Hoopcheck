@@ -409,6 +409,8 @@ INSERT INTO opportunities VALUES
  (11,13,1,'active',now()+interval '1 day',true,true,false),
  (12,14,1,'active',now()+interval '1 day',true,true,false);
 SELECT set_config('market_fixture.actor','99',true);
+-- Keep deparsed policy function names schema-qualified for literal-site checks.
+SET LOCAL search_path=pg_catalog;
 CREATE TEMP TABLE visibility_baseline AS SELECT
  pg_get_functiondef('market_visibility_fixture.job_visible(integer,integer)'::regprocedure) AS f,
  (SELECT pg_get_expr(polqual,polrelid) FROM pg_policy WHERE polrelid='market_visibility_fixture.opportunities'::regclass AND polname='opportunity_read') AS p,
@@ -451,7 +453,7 @@ DO $$ BEGIN
  PERFORM set_config('market_fixture.actor','99',true);
 END $$;
 RESET ROLE;
-UPDATE recruiters SET opted_in=false WHERE id=11;
+UPDATE market_visibility_fixture.recruiters SET opted_in=false WHERE id=11;
 SET LOCAL ROLE market_visibility_fixture_executor;
 DO $$ BEGIN
  IF EXISTS(SELECT FROM market_visibility_fixture.opportunities)
