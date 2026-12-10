@@ -4,6 +4,12 @@ DO $guard$ BEGIN
  THEN RAISE EXCEPTION 'Disposable attendance export fixture only'; END IF;
 END $guard$;
 \ir account_export_fulfillment_isolated.sql
+CREATE TEMP TABLE arena_export_baseline_constraints AS
+ SELECT conname,pg_get_constraintdef(oid) AS definition,convalidated,condeferrable,condeferred,connoinherit
+ FROM pg_catalog.pg_constraint WHERE conrelid='hoopcheck_export_private.policy'::regclass;
+CREATE TEMP TABLE arena_export_baseline_worker AS
+ SELECT prosrc,proowner,prosecdef,proconfig,proacl,provolatile,proparallel,proisstrict
+ FROM pg_catalog.pg_proc WHERE oid=to_regprocedure('hoopcheck_export_private.work_one()');
 CREATE SCHEMA hoopcheck_arena_personal;
 CREATE SCHEMA hoopcheck_deletion_private;
 CREATE TABLE hoopcheck_deletion_private.frozen_accounts(owner_id uuid PRIMARY KEY);
@@ -67,6 +73,23 @@ SELECT public.account_export_job('cancel','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee1'
 RESET ROLE;
 UPDATE hoopcheck_export_private.policy SET enabled=false;
 \ir ../candidates/account_export_attendance_v2_rollback_review_only.sql
+DO $exact$ BEGIN
+ IF EXISTS(
+  (SELECT conname,pg_get_constraintdef(oid),convalidated,condeferrable,condeferred,connoinherit
+   FROM pg_catalog.pg_constraint WHERE conrelid='hoopcheck_export_private.policy'::regclass
+   EXCEPT SELECT * FROM arena_export_baseline_constraints)
+  UNION ALL
+  (SELECT * FROM arena_export_baseline_constraints EXCEPT
+   SELECT conname,pg_get_constraintdef(oid),convalidated,condeferrable,condeferred,connoinherit
+   FROM pg_catalog.pg_constraint WHERE conrelid='hoopcheck_export_private.policy'::regclass))
+ OR NOT EXISTS(SELECT 1 FROM pg_catalog.pg_proc p CROSS JOIN arena_export_baseline_worker b
+ WHERE p.oid=to_regprocedure('hoopcheck_export_private.work_one()')
+ AND p.prosrc=b.prosrc AND p.proowner=b.proowner AND p.prosecdef=b.prosecdef
+ AND p.proconfig IS NOT DISTINCT FROM b.proconfig AND p.proacl IS NOT DISTINCT FROM b.proacl
+ AND p.provolatile=b.provolatile AND p.proparallel=b.proparallel AND p.proisstrict=b.proisstrict)
+ THEN RAISE EXCEPTION 'Export rollback catalog drift'; END IF;
+END $exact$;
+\echo PASS: exact export worker source, ownership, configuration, ACL and policy constraints restored
 DO $assert$ BEGIN
  IF EXISTS(SELECT 1 FROM hoopcheck_export_private.records WHERE job_id IN ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee1','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee2'))
  OR (SELECT scope_version FROM hoopcheck_export_private.policy WHERE singleton)<>'owned-records-v1'
