@@ -30,8 +30,9 @@ jobs:
           unset SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY SUPABASE_ANON_KEY DATABASE_URL PGHOST PGSERVICE PGDATABASE PGUSER PGPASSWORD
           curl -fsSL --retry 2 https://github.com/supabase/cli/releases/download/v2.122.1/supabase_2.122.1_linux_amd64.tar.gz -o cli.tar.gz
           echo '3e54b98e5ead7be0a3b0753526833d4cc9a55304e4d57da0d72f1efc342738ea  cli.tar.gz' | sha256sum -c -
-          tar -xzf cli.tar.gz supabase
-          export PATH="$work:$PATH"
+          mkdir -p "$work/bin"
+          tar -xzf cli.tar.gz -C "$work/bin" supabase
+          export PATH="$work/bin:$PATH"
           supabase --version
           if ! command -v psql >/dev/null; then
             sudo apt-get update -qq
@@ -39,6 +40,7 @@ jobs:
           fi
           trap 'supabase stop --no-backup >/dev/null 2>&1 || true; rm -f "$work/local.env"' EXIT
           supabase init >/dev/null
+          test -f "$work/supabase/config.toml"
           # Fresh project, local containers only. No linking, pull, push or deploy.
           if ! supabase start -x studio,edge-runtime,logflare,vector,realtime,imgproxy,mailpit,supavisor,postgres-meta > start.log 2>&1; then
             echo 'Local Supabase stack failed to start; inspect runner setup.'
