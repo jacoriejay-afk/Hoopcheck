@@ -7,7 +7,13 @@ DO $guard$ BEGIN
 END $guard$;
 CREATE ROLE anon NOLOGIN;
 CREATE ROLE authenticated NOLOGIN;
-CREATE ROLE service_role NOLOGIN;
+-- Model the existing Supabase service role; never change a live role.
+CREATE ROLE service_role NOLOGIN BYPASSRLS;
+DO $roles$ BEGIN
+ IF NOT (SELECT rolbypassrls FROM pg_roles WHERE rolname='service_role')
+ OR EXISTS(SELECT 1 FROM pg_roles WHERE rolname IN ('anon','authenticated') AND rolbypassrls)
+ THEN RAISE EXCEPTION 'Fixture role boundary mismatch'; END IF;
+END $roles$;
 CREATE TABLE public.profiles(id uuid PRIMARY KEY,account_type text,profile_visibility text,moderation_status text);
 CREATE TABLE public.membership_entitlements(user_id uuid PRIMARY KEY,plan text,status text,access_status text,current_period_end timestamptz);
 CREATE TABLE public.follow_relationships(follower_id uuid,target_id uuid,target_type text,PRIMARY KEY(follower_id,target_id,target_type));
