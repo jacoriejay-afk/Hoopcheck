@@ -63,8 +63,6 @@ BEGIN
  THEN RAISE EXCEPTION 'Personal check-in date unavailable' USING ERRCODE='22023'; END IF;
  NEW.recorded_at:=t;
  IF EXISTS(SELECT 1 FROM hoopcheck_arena_personal.entries e WHERE e.owner_id=NEW.owner_id AND e.attended_on=NEW.attended_on AND pg_catalog.lower(e.game_label)=pg_catalog.lower(NEW.game_label) AND pg_catalog.lower(e.venue_label)=pg_catalog.lower(NEW.venue_label)) THEN RETURN NEW; END IF;
- IF (SELECT pg_catalog.count(*) FROM hoopcheck_arena_personal.entries e WHERE e.owner_id=NEW.owner_id AND e.recorded_at>=t-interval '24 hours')>=12 THEN
- RAISE EXCEPTION 'Personal check-in rate limited' USING ERRCODE='54000'; END IF;
  RETURN NEW;
 END $f$;
 REVOKE ALL ON FUNCTION hoopcheck_arena_personal.guard_insert() FROM PUBLIC,anon,authenticated,service_role;
@@ -94,7 +92,76 @@ CREATE FUNCTION public.list_native2_arena_personal_checkins()
 $f$;
 REVOKE ALL ON FUNCTION public.list_native2_arena_personal_checkins() FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.list_native2_arena_personal_checkins() TO authenticated;
+
+-- Keep only a bounded rolling set of abuse-control timestamps, separate from
+-- journal content. Deleting a journal entry does not reset the daily quota.
+-- No client/service role can read or manipulate these receipts.
+CREATE TABLE hoopcheck_arena_personal.quota_receipts(
+ owner_id uuid PRIMARY KEY REFERENCES public.profiles(id) ON DELETE CASCADE,
+ recent timestamptz[] NOT NULL CHECK(pg_catalog.cardinality(recent) BETWEEN 1 AND 12)
+);
+ALTER TABLE hoopcheck_arena_personal.quota_receipts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE hoopcheck_arena_personal.quota_receipts FORCE ROW LEVEL SECURITY;
+REVOKE ALL ON hoopcheck_arena_personal.quota_receipts FROM PUBLIC,anon,authenticated,service_role;
+-- A private, non-client-callable trigger is the only privileged write path.
+-- It records timestamps only after an actual insert, never after a duplicate.
+CREATE FUNCTION hoopcheck_arena_personal.record_quota() RETURNS trigger
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $quota$
+DECLARE stamps timestamptz[];
+BEGIN
+ IF TG_OP<>'INSERT' OR TG_TABLE_SCHEMA<>'hoopcheck_arena_personal' OR TG_TABLE_NAME<>'entries'
+ OR auth.uid() IS NULL OR auth.uid() IS DISTINCT FROM NEW.owner_id
+ OR auth.jwt()->>'role' IS DISTINCT FROM 'authenticated'
+ OR hoopcheck_deletion_private.active_caller_session() IS DISTINCT FROM true
+ OR hoopcheck_security.mfa_satisfied() IS DISTINCT FROM true
+ THEN RAISE EXCEPTION 'Personal check-in unavailable' USING ERRCODE='42501'; END IF;
+ PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(NEW.owner_id::text,17001));
+ SELECT q.recent INTO stamps FROM hoopcheck_arena_personal.quota_receipts q WHERE q.owner_id=NEW.owner_id;
+ SELECT coalesce(pg_catalog.array_agg(stamp ORDER BY stamp),ARRAY[]::timestamptz[]) INTO stamps
+ FROM pg_catalog.unnest(coalesce(stamps,ARRAY[]::timestamptz[])) AS s(stamp)
+ WHERE stamp>=NEW.recorded_at-interval '24 hours';
+ IF pg_catalog.cardinality(stamps)>=12 THEN RAISE EXCEPTION 'Personal check-in rate limited' USING ERRCODE='54000'; END IF;
+ INSERT INTO hoopcheck_arena_personal.quota_receipts(owner_id,recent)
+ VALUES(NEW.owner_id,pg_catalog.array_append(stamps,NEW.recorded_at))
+ ON CONFLICT(owner_id) DO UPDATE SET recent=EXCLUDED.recent;
+ RETURN NEW;
+END $quota$;
+REVOKE ALL ON FUNCTION hoopcheck_arena_personal.record_quota() FROM PUBLIC,anon,authenticated,service_role;
+CREATE TRIGGER arena_personal_quota AFTER INSERT ON hoopcheck_arena_personal.entries FOR EACH ROW EXECUTE FUNCTION hoopcheck_arena_personal.record_quota();
+
+-- The account holder can erase their own journal record even when submissions
+-- are disabled or membership has lapsed. Previously shared posts are separate.
+GRANT DELETE ON hoopcheck_arena_personal.entries TO authenticated;
+CREATE POLICY arena_personal_owner_delete ON hoopcheck_arena_personal.entries FOR DELETE TO authenticated
+ USING (owner_id=(SELECT auth.uid()) AND (SELECT hoopcheck_deletion_private.active_caller_session()) AND (SELECT hoopcheck_security.mfa_satisfied()));
+CREATE FUNCTION public.delete_native2_arena_personal_checkin(p_id uuid)
+ RETURNS boolean LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $delete$
+DECLARE affected integer;
+BEGIN
+ IF auth.uid() IS NULL OR p_id IS NULL THEN RETURN false; END IF;
+ PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(auth.uid()::text,17001));
+ IF hoopcheck_deletion_private.active_caller_session() IS DISTINCT FROM true OR hoopcheck_security.mfa_satisfied() IS DISTINCT FROM true THEN RETURN false; END IF;
+ DELETE FROM hoopcheck_arena_personal.entries e WHERE e.id=p_id AND e.owner_id=auth.uid();
+ GET DIAGNOSTICS affected=ROW_COUNT;
+ RETURN affected=1;
+END $delete$;
+REVOKE ALL ON FUNCTION public.delete_native2_arena_personal_checkin(uuid) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.delete_native2_arena_personal_checkin(uuid) TO authenticated;
+
+-- Cursor-based full export (not the latest-50 history); each page is owner scoped.
+CREATE FUNCTION public.export_native2_arena_personal_checkins(p_before_at timestamptz,p_before_id uuid)
+ RETURNS TABLE(id uuid,attended_on date,game_label text,venue_label text,recorded_at timestamptz,consent boolean)
+ LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $export$
+ SELECT e.id,e.attended_on,e.game_label,e.venue_label,e.recorded_at,e.consent
+ FROM hoopcheck_arena_personal.entries e
+ WHERE e.owner_id=auth.uid()
+ AND ((p_before_at IS NULL AND p_before_id IS NULL) OR (p_before_at IS NOT NULL AND p_before_id IS NOT NULL AND (e.recorded_at,e.id)<(p_before_at,p_before_id)))
+ ORDER BY e.recorded_at DESC,e.id DESC LIMIT 100
+$export$;
+REVOKE ALL ON FUNCTION public.export_native2_arena_personal_checkins(timestamptz,uuid) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.export_native2_arena_personal_checkins(timestamptz,uuid) TO authenticated;
+
 COMMIT;
 -- No canonical fixture reference, verified flag, GPS, badges or social publication.
--- Individual deletion, export, and retention lifecycle require further implementation.
+-- Individual deletion and paged export are available; UI, central privacy integration and retention/receipt cleanup require acceptance.
 -- Rollback only on an empty disposable database; never destroy live personal records.
