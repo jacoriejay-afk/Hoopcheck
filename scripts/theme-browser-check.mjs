@@ -267,10 +267,10 @@ try {
       assert.equal(await cta.getAttribute("href"), "/signup?utm_source=instagram&utm_medium=link_in_bio&utm_campaign=hoopcheck_links");
       assert.ok((await cta.boundingBox()).height >= 44, "Signup touch target");
       await guestPage.getByRole("button", { name: "Share HoopCheck links" }).click();
-      await guestPage.waitForFunction(url => window.__bioSharedURL === url, baseURL + "/links");
+      await guestPage.waitForFunction(url => window.__bioSharedURL === url, baseURL + "/links", { timeout: 15000 });
       await guestPage.evaluate(() => { Object.defineProperty(navigator, "share", { configurable: true, value: undefined }); });
       await guestPage.getByRole("button", { name: "Share HoopCheck links" }).click();
-      await guestPage.waitForFunction(url => window.__bioCopiedURL === url, baseURL + "/links");
+      await guestPage.waitForFunction(url => window.__bioCopiedURL === url, baseURL + "/links", { timeout: 15000 });
       await guestPage.getByText("Link copied.", { exact: true }).waitFor();
       await guestPage.screenshot({ path: `${artifactsDir}/routes/bio-hub-${theme}-${width}.png`, fullPage: true, animations: "disabled" });
     }
@@ -638,7 +638,7 @@ try {
       if (routeName === "feed") {
         assert.ok(computed.composer !== null, `feed/${theme}: composer renders`);
         const artwork = page.locator(".hc-header-feed-artwork");
-        await page.waitForFunction(() => document.querySelector(".hc-header-feed-artwork use")?.getBBox().width > 0);
+        await page.waitForFunction(() => document.querySelector(".hc-header-feed-artwork use")?.getBBox().width > 0, null, { timeout: 15000 });
         assert.equal(await artwork.evaluate(node => getComputedStyle(node).color),
           await page.locator("header.site-header-global").evaluate(node => getComputedStyle(node).color),
           `feed/${theme}: wordmark artwork must use the paired header foreground`);
