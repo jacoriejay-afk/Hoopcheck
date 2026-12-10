@@ -641,6 +641,11 @@ BEGIN
  PERFORM set_config('fixture.actor',owner_id::text,true);
  PERFORM public.fan_group_scoped_set_pin('women',club,g,legacy,'pin');
  SELECT pinned_at INTO STRICT ts FROM private.fan_group_scoped_pins WHERE group_id=g;
+ IF (public.fan_group_scoped_pin_queue('women',club)->>'pinnedPostId')::uuid IS DISTINCT FROM legacy OR (public.fan_group_scoped_pin_queue('women',club)->>'pinVersion')::timestamptz IS DISTINCT FROM ts THEN RAISE EXCEPTION 'Moderator pin queue mismatch'; END IF;
+ BEGIN PERFORM public.fan_group_scoped_change_pin('women',club,g,fresh,'pin',NULL); RAISE EXCEPTION 'Stale pin overwrote current pin'; EXCEPTION WHEN serialization_failure THEN NULL; END;
+ PERFORM public.fan_group_scoped_change_pin('women',club,g,legacy,'pin',ts);
+ IF EXISTS(SELECT FROM (VALUES('anon'),('authenticated'),('service_role')) x(name) WHERE has_function_privilege(x.name,'public.fan_group_scoped_pin_queue(text,uuid,timestamptz,uuid)','EXECUTE') OR has_function_privilege(x.name,'public.fan_group_scoped_change_pin(text,uuid,uuid,uuid,text,timestamptz)','EXECUTE')) THEN RAISE EXCEPTION 'Pin management ACL leak'; END IF;
+
  PERFORM public.fan_group_scoped_set_pin('women',club,g,legacy,'pin');
  IF (SELECT pinned_at FROM private.fan_group_scoped_pins WHERE group_id=g) IS DISTINCT FROM ts THEN RAISE EXCEPTION 'Pin retry changed timestamp'; END IF;
  PERFORM public.fan_group_scoped_set_pin('women',club,g,fresh,'pin');
@@ -824,3 +829,5 @@ DO $$ BEGIN IF to_regclass('private.fan_group_scoped_photo_attempts') IS NOT NUL
 DO $$ BEGIN IF to_regclass('private.fan_group_scoped_pins') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_clear_removed_pin()') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_set_pin(text,uuid,uuid,uuid,text)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_get_pin(text,uuid,uuid)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_set_pin(text,uuid,uuid,uuid,text)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_get_pin(text,uuid,uuid)') IS NOT NULL THEN RAISE EXCEPTION 'Pin rollback leaked'; END IF; END $$;
 
 DO $$ BEGIN IF to_regclass('private.fan_group_scoped_verified_photos') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_photo_read_proof(text,uuid,uuid,uuid,text)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_photo_review_guard()') IS NOT NULL THEN RAISE EXCEPTION 'Photo read rollback leaked'; END IF; END $$;
+
+DO $$ BEGIN IF to_regprocedure('public.fan_group_scoped_pin_queue(text,uuid,timestamptz,uuid)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_change_pin(text,uuid,uuid,uuid,text,timestamptz)') IS NOT NULL THEN RAISE EXCEPTION 'Pin management rollback leaked'; END IF; END $$;

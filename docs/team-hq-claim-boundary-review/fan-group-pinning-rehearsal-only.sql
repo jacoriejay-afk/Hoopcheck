@@ -70,3 +70,45 @@ RETURNS jsonb LANGUAGE sql SECURITY INVOKER SET search_path='' AS $fn$ SELECT pr
 CREATE FUNCTION public.fan_group_scoped_get_pin(p_directory text,p_club uuid,p_group uuid)
 RETURNS jsonb LANGUAGE sql SECURITY INVOKER SET search_path='' AS $fn$ SELECT private.fan_group_scoped_get_pin($1,$2,$3) $fn$;
 REVOKE ALL ON FUNCTION private.fan_group_scoped_set_pin(text,uuid,uuid,uuid,text),private.fan_group_scoped_get_pin(text,uuid,uuid),public.fan_group_scoped_set_pin(text,uuid,uuid,uuid,text),public.fan_group_scoped_get_pin(text,uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
+
+-- Owner/admin pin management preview. No application grants.
+CREATE FUNCTION public.fan_group_scoped_pin_queue(p_directory text,p_club uuid,p_after_at timestamptz DEFAULT NULL,p_after_id uuid DEFAULT NULL)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
+DECLARE g uuid; a uuid; rows jsonb; current_id uuid; version timestamptz;
+BEGIN
+ IF (p_after_at IS NULL)<>(p_after_id IS NULL) OR (p_after_at IS NOT NULL AND NOT isfinite(p_after_at)) THEN RAISE EXCEPTION 'Invalid page' USING ERRCODE='22023'; END IF;
+ SELECT id INTO g FROM private.fan_group_scoped_identity WHERE migration_state IN ('mapped','new') AND ((p_directory='men' AND men_team_id=p_club) OR (p_directory='women' AND women_team_id=p_club));
+ IF g IS NULL THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+ a:=private.fan_group_scoped_report_reviewer(p_directory,p_club,g);
+ SELECT z.pinned_at INTO version FROM private.fan_group_scoped_pins z WHERE z.group_id=g;
+ SELECT v.id INTO current_id FROM private.fan_group_scoped_pins z JOIN private.fan_group_scoped_read_posts v ON v.group_id=z.group_id AND v.id=z.target_id AND v.parent_source=z.source_kind
+ JOIN public.profiles u ON u.id=v.author_id AND u.account_type='fan' AND u.moderation_status='normal'
+ WHERE z.group_id=g AND NOT EXISTS(SELECT FROM public.account_deletion_requests x WHERE x.user_id=u.id AND x.status IN ('pending','processing','failed','completed'))
+ AND (u.id=a OR private.hoopfeed_share_sender_unblocked(u.id) IS TRUE);
+ SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r."createdAt" DESC,r.id DESC),'[]'::jsonb) INTO rows FROM (
+ SELECT v.id,v.author_id AS "authorId",v.body,v.created_at AS "createdAt" FROM private.fan_group_scoped_read_posts v
+ JOIN public.profiles u ON u.id=v.author_id AND u.account_type='fan' AND u.moderation_status='normal'
+ WHERE v.group_id=g AND NOT EXISTS(SELECT FROM public.account_deletion_requests x WHERE x.user_id=u.id AND x.status IN ('pending','processing','failed','completed'))
+ AND (u.id=a OR private.hoopfeed_share_sender_unblocked(u.id) IS TRUE)
+ AND (p_after_at IS NULL OR (v.created_at,v.id)<(p_after_at,p_after_id))
+ ORDER BY v.created_at DESC,v.id DESC LIMIT 20
+ ) r;
+ RETURN jsonb_build_object('directory',p_directory,'clubId',p_club,'groupId',g,'userId',a,'posts',rows,'pinnedPostId',current_id,'pinVersion',version);
+END $fn$;
+CREATE FUNCTION public.fan_group_scoped_change_pin(p_directory text,p_club uuid,p_group uuid,p_post uuid,p_action text,p_expected_at timestamptz)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
+DECLARE a uuid; current_pin private.fan_group_scoped_pins%ROWTYPE;
+BEGIN
+ a:=private.fan_group_scoped_report_reviewer(p_directory,p_club,p_group);
+ SELECT * INTO current_pin FROM private.fan_group_scoped_pins WHERE group_id=p_group FOR UPDATE;
+ IF current_pin.pinned_at IS DISTINCT FROM p_expected_at THEN RAISE EXCEPTION 'Pin changed; reload' USING ERRCODE='40001'; END IF;
+ IF p_action='unpin' AND current_pin.target_id IS DISTINCT FROM p_post THEN RAISE EXCEPTION 'Pin changed; reload' USING ERRCODE='40001'; END IF;
+ IF p_action='pin' THEN
+  PERFORM 1 FROM private.fan_group_scoped_read_posts v JOIN public.profiles u ON u.id=v.author_id AND u.account_type='fan' AND u.moderation_status='normal'
+  WHERE v.group_id=p_group AND v.id=p_post AND NOT EXISTS(SELECT FROM public.account_deletion_requests x WHERE x.user_id=u.id AND x.status IN ('pending','processing','failed','completed'))
+  AND (u.id=a OR private.hoopfeed_share_sender_unblocked(u.id) IS TRUE);
+  IF NOT FOUND THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+ END IF;
+ RETURN private.fan_group_scoped_set_pin(p_directory,p_club,p_group,p_post,p_action);
+END $fn$;
+REVOKE ALL ON FUNCTION public.fan_group_scoped_pin_queue(text,uuid,timestamptz,uuid),public.fan_group_scoped_change_pin(text,uuid,uuid,uuid,text,timestamptz) FROM PUBLIC,anon,authenticated,service_role;

@@ -16,3 +16,14 @@ test("no access without current member, flag or matching session; abort and no f
  let n=0;await assert.rejects(run({getSession:async()=>({userId:++n===1?userId:other,token:"fixture"}),rpc}));assert.equal(calls,1);
  const c=new AbortController();c.abort();await assert.rejects(run({signal:c.signal,rpc}));assert.equal(calls,1);
 });
+
+test("moderator pin management binds version and exact mutation receipt",async()=>{
+ const {requestScopedPinManagement}=await import("../lib/team-hq/scoped-group-pin.mjs");
+ const version="2026-12-01T12:00:00.123456Z",q={...scope,groupId,userId,posts:[post],pinnedPostId:id,pinVersion:version};
+ const base={enabled:true,scope,userId,getSession:async()=>({userId,token:"fixture"})};
+ assert.deepEqual(await requestScopedPinManagement({...base,operation:{action:"queue",cursor:null},rpc:async()=>({data:q,error:null})}),q);
+ const operation={action:"pin",groupId,postId:id,pinVersion:version},receipt={...scope,groupId,userId,postId:id,status:"pinned"};
+ assert.deepEqual(await requestScopedPinManagement({...base,operation,rpc:async(name,args)=>{assert.equal(name,"fan_group_scoped_change_pin");assert.equal(args.p_expected_at,version);return {data:receipt,error:null};}}),receipt);
+ await assert.rejects(requestScopedPinManagement({...base,operation,rpc:async()=>({data:{...receipt,postId:other},error:null})}));
+ await assert.rejects(requestScopedPinManagement({...base,operation:{action:"queue",cursor:null},rpc:async()=>({data:{...q,pinVersion:"invalid"},error:null})}));
+});

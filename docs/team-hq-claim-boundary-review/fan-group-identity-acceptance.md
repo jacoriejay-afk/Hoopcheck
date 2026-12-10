@@ -132,3 +132,7 @@ The isolated publication guard permits exact staged-verified photo records only,
 ## Member pinned-post display
 
 Web and native history previews can request a separately gated pinned-post projection for the exact confirmed member and group. The strict receipt carries no media URL; history pagination remains independent. Reload/navigation unmounts and cancels the preview. No moderator pin management UI or client grants in this increment; actual-schema/device acceptance and cutover remain held.
+
+## Owner/admin pin management preview
+
+Web and native moderation panels use bounded, cursor-based published-post lists, explicit confirmation and a version-bound change RPC. Exact current owner/admin authorization is revalidated on every request; a stale pin version cannot overwrite another current pin. No application grants or activation. Real schema, concurrency and device acceptance remain required.
