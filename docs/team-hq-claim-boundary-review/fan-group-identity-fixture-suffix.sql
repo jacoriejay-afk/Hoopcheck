@@ -457,6 +457,24 @@ BEGIN
 END $report_review$;
 ROLLBACK TO SAVEPOINT report_review_fixture;
 RELEASE SAVEPOINT report_review_fixture;
+SAVEPOINT publication_queue_fixture;
+DO $publication_queue$
+DECLARE club uuid:='99999999-9999-4999-8999-999999999999'; owner_id uuid:='22222222-2222-4222-8222-222222222222'; fan uuid:='44444444-4444-4444-8444-444444444444'; g uuid; r jsonb;
+BEGIN
+ SELECT id INTO STRICT g FROM private.fan_group_scoped_identity WHERE women_team_id=club;
+ PERFORM set_config('fixture.session','yes',true);
+ PERFORM set_config('fixture.mfa','yes',true);
+ PERFORM set_config('fixture.unblocked','yes',true);
+ PERFORM set_config('fixture.actor',fan::text,true);
+ BEGIN PERFORM public.fan_group_scoped_publication_queue_for_club('women',club,20); RAISE EXCEPTION 'Fan publication queue exposed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.actor',owner_id::text,true);
+ r:=public.fan_group_scoped_publication_queue_for_club('women',club,20);
+ IF (r->>'groupId')::uuid IS DISTINCT FROM g OR (r->>'userId')::uuid IS DISTINCT FROM owner_id OR jsonb_typeof(r->'submissions') IS DISTINCT FROM 'array' THEN RAISE EXCEPTION 'Publication queue scope mismatch'; END IF;
+ IF EXISTS(SELECT FROM jsonb_array_elements(r->'submissions') j JOIN private.fan_group_scoped_publications pub ON pub.submission_id=(j->>'id')::uuid) THEN RAISE EXCEPTION 'Already published item queued'; END IF;
+ IF EXISTS(SELECT FROM (VALUES('anon'),('authenticated'),('service_role')) roles(name) WHERE has_function_privilege(roles.name,'public.fan_group_scoped_publication_queue_for_club(text,uuid,integer)','EXECUTE')) THEN RAISE EXCEPTION 'Publication queue ACL leak'; END IF;
+END $publication_queue$;
+ROLLBACK TO SAVEPOINT publication_queue_fixture;
+RELEASE SAVEPOINT publication_queue_fixture;
 SAVEPOINT removal_fixture;
 DO $removal$
 DECLARE club uuid:='99999999-9999-4999-8999-999999999999'; fan uuid:='44444444-4444-4444-8444-444444444444'; co uuid:='55555555-5555-4555-8555-555555555555'; owner_id uuid:='22222222-2222-4222-8222-222222222222'; parent uuid:='10000000-0000-4000-8000-000000000003'; legacy_comment uuid:='20000000-0000-4000-8000-000000000002'; g uuid; approved_id uuid; report_post uuid; report_comment uuid; r jsonb;
@@ -625,7 +643,7 @@ DO $$ BEGIN IF to_regclass('private.fan_group_scoped_submission_decisions') IS N
 
 DO $$ BEGIN IF to_regprocedure('public.fan_group_scoped_review_queue_for_club(text,uuid,integer)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_review_queue_for_club(text,uuid,integer)') IS NOT NULL THEN RAISE EXCEPTION 'Club queue rollback leaked'; END IF; END $$;
 
-DO $$ BEGIN IF to_regclass('private.fan_group_scoped_publications') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_publish_text(text,uuid,uuid,uuid)') IS NOT NULL THEN RAISE EXCEPTION 'Publication rollback leaked'; END IF; END $$;
+DO $ BEGIN IF to_regprocedure('public.fan_group_scoped_publication_queue_for_club(text,uuid,integer)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_publish_text(text,uuid,uuid,uuid)') IS NOT NULL OR to_regclass('private.fan_group_scoped_publications') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_publish_text(text,uuid,uuid,uuid)') IS NOT NULL THEN RAISE EXCEPTION 'Publication rollback leaked'; END IF; END $$;
 
 DO $$ BEGIN IF to_regclass('private.fan_group_scoped_read_posts') IS NOT NULL OR to_regclass('private.fan_group_scoped_read_comments') IS NOT NULL THEN RAISE EXCEPTION 'Published history rollback leaked'; END IF; END $$;
 DO $$ BEGIN IF to_regprocedure('private.fan_group_scoped_comment_parent(uuid,uuid,uuid,boolean)') IS NOT NULL THEN RAISE EXCEPTION 'Parent helper rollback leaked'; END IF; END $$;

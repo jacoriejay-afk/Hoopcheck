@@ -178,3 +178,49 @@ BEGIN
  RETURN jsonb_build_object('directory',p_directory,'clubId',p_club,'groupId',p_group,'userId',a,'submissionId',q.id,'status','publication_recorded','publishedAt',pub.published_at);
 END $fn$;
 REVOKE ALL ON FUNCTION private.fan_group_scoped_publish_text(text,uuid,uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
+
+-- Rehearsal-only queue: only the current publisher's own approvals or
+-- still-valid issued co-moderator approvals. Publication rechecks all gates.
+CREATE FUNCTION public.fan_group_scoped_publication_queue_for_club(p_directory text,p_club uuid,p_limit integer)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
+DECLARE g uuid; a uuid; issuer uuid; rows jsonb;
+BEGIN
+ IF p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 20 THEN RAISE EXCEPTION 'Invalid page' USING ERRCODE='22023'; END IF;
+ SELECT id INTO g FROM private.fan_group_scoped_identity
+ WHERE migration_state IN ('mapped','new')
+ AND ((p_directory='men' AND men_team_id=p_club) OR (p_directory='women' AND women_team_id=p_club));
+ IF g IS NULL THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+ a:=private.fan_group_scoped_report_reviewer(p_directory,p_club,g);
+ IF NOT EXISTS(SELECT FROM public.admin_roles WHERE user_id=a AND role='admin') THEN
+  issuer:=private.team_hq_scoped_owner(p_directory,p_club,a);
+  IF issuer IS NULL THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+ END IF;
+ SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r."createdAt",r.id),'[]'::jsonb) INTO rows FROM (
+  SELECT q.id,q.author_id AS "authorId",q.kind,q.parent_post_id AS "parentPostId",q.body,q.created_at AS "createdAt"
+  FROM private.fan_group_scoped_submissions q
+  JOIN private.fan_group_scoped_submission_decisions d ON d.submission_id=q.id AND d.decision='approved_for_publication'
+  JOIN public.profiles p ON p.id=q.author_id AND p.account_type='fan' AND p.moderation_status='normal'
+  JOIN private.fan_group_scoped_members m ON m.group_id=q.group_id AND m.user_id=q.author_id
+  WHERE q.group_id=g AND q.author_id<>a
+  AND NOT EXISTS(SELECT FROM private.fan_group_scoped_publications pub WHERE pub.submission_id=q.id)
+  AND NOT EXISTS(SELECT FROM private.fan_group_scoped_removals z WHERE z.group_id=g AND z.kind=q.kind AND z.target_id=q.id)
+  AND NOT EXISTS(SELECT FROM public.account_deletion_requests x WHERE x.user_id=q.author_id AND x.status IN ('pending','processing','failed','completed'))
+  AND (d.reviewer_id=a OR EXISTS(
+   SELECT FROM private.fan_group_scoped_co_moderators cm
+   JOIN private.fan_group_scoped_members mm ON mm.group_id=cm.group_id AND mm.user_id=cm.user_id
+   JOIN public.profiles cp ON cp.id=cm.user_id AND cp.account_type='fan' AND cp.moderation_status='normal'
+   WHERE cm.group_id=g AND cm.user_id=d.reviewer_id AND cm.appointed_by=a
+   AND cm.claim_id IS NOT DISTINCT FROM issuer AND cm.appointed_at<=d.decided_at
+   AND NOT EXISTS(SELECT FROM public.account_deletion_requests x WHERE x.user_id=cm.user_id AND x.status IN ('pending','processing','failed','completed'))))
+  AND (q.kind='post' OR EXISTS(
+   SELECT FROM private.fan_group_scoped_read_posts parent
+   JOIN public.profiles pp ON pp.id=parent.author_id AND pp.account_type='fan' AND pp.moderation_status='normal'
+   WHERE parent.group_id=g AND parent.id=q.parent_post_id
+   AND parent.parent_source=CASE WHEN q.scoped_parent_id IS NULL THEN 'legacy' ELSE 'scoped' END
+   AND NOT EXISTS(SELECT FROM public.account_deletion_requests x WHERE x.user_id=parent.author_id AND x.status IN ('pending','processing','failed','completed'))
+   AND NOT EXISTS(SELECT FROM public.user_blocks b WHERE (b.blocker_id=q.author_id AND b.blocked_id=parent.author_id) OR (b.blocker_id=parent.author_id AND b.blocked_id=q.author_id))))
+  ORDER BY q.created_at,q.id LIMIT p_limit
+ ) r;
+ RETURN jsonb_build_object('directory',p_directory,'clubId',p_club,'groupId',g,'userId',a,'submissions',rows);
+END $fn$;
+REVOKE ALL ON FUNCTION public.fan_group_scoped_publication_queue_for_club(text,uuid,integer) FROM PUBLIC,anon,authenticated,service_role;
