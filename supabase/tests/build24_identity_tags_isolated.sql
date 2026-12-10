@@ -14,6 +14,16 @@ DO $roles$ BEGIN
  OR EXISTS(SELECT 1 FROM pg_roles WHERE rolname IN ('anon','authenticated') AND rolbypassrls)
  THEN RAISE EXCEPTION 'Fixture role boundary mismatch'; END IF;
 END $roles$;
+CREATE SCHEMA storage;
+CREATE TABLE storage.objects(id uuid PRIMARY KEY DEFAULT pg_catalog.gen_random_uuid(),bucket_id text NOT NULL,name text NOT NULL,version text,updated_at timestamptz,UNIQUE(bucket_id,name));
+GRANT USAGE ON SCHEMA storage TO service_role;
+GRANT SELECT ON storage.objects TO service_role;
+INSERT INTO storage.objects(bucket_id,name,version,updated_at) VALUES
+ ('feed-images','00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000101.jpg','v1',clock_timestamp()),
+ ('feed-images','00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000102.jpg','v1',clock_timestamp()),
+ ('feed-images','00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000103.jpg','v1',clock_timestamp()),
+ ('hoopfeed-private-videos','00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000104.mp4','v1',clock_timestamp()),
+ ('hoopfeed-private-videos','00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000105.mp4','v1',clock_timestamp());
 CREATE TABLE public.profiles(id uuid PRIMARY KEY,account_type text,profile_visibility text,moderation_status text);
 CREATE TABLE public.membership_entitlements(user_id uuid PRIMARY KEY,plan text,status text,access_status text,current_period_end timestamptz);
 -- Model the distinct live authorization view, not the display-oriented entitlement view.
@@ -34,11 +44,11 @@ INSERT INTO public.follow_relationships VALUES
  ('00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002','player'),
  ('00000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000001','player');
 INSERT INTO public.feed_posts VALUES
- ('00000000-0000-0000-0000-000000000010','00000000-0000-0000-0000-000000000001','approved',null,null,'post','photo1','["photo1","photo2"]'::jsonb,null),
- ('00000000-0000-0000-0000-000000000011','00000000-0000-0000-0000-000000000001','approved',null,null,'post',null,'[]'::jsonb,'video1'),
+ ('00000000-0000-0000-0000-000000000010','00000000-0000-0000-0000-000000000001','approved',null,null,'post','feed-images/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000101.jpg','["feed-images/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000101.jpg","feed-images/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000102.jpg"]'::jsonb,null),
+ ('00000000-0000-0000-0000-000000000011','00000000-0000-0000-0000-000000000001','approved',null,null,'post',null,'[]'::jsonb,'hoopfeed-private-videos/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000104.mp4'),
  ('00000000-0000-0000-0000-000000000012','00000000-0000-0000-0000-000000000001','pending',null,null,'post',null,'[]'::jsonb,null),
- ('00000000-0000-0000-0000-000000000013','00000000-0000-0000-0000-000000000001','approved',null,null,'discussion','legacy-photo','[]'::jsonb,null),
- ('00000000-0000-0000-0000-000000000014','00000000-0000-0000-0000-000000000001','approved',null,null,'discussion','legacy-photo','[123,null]'::jsonb,null);
+ ('00000000-0000-0000-0000-000000000013','00000000-0000-0000-0000-000000000001','approved',null,null,'discussion','feed-images/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000103.jpg','[]'::jsonb,null),
+ ('00000000-0000-0000-0000-000000000014','00000000-0000-0000-0000-000000000001','approved',null,null,'discussion','feed-images/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000103.jpg','[123,null]'::jsonb,null);
 \ir ../../docs/sql/build24-identity-tags-candidate.sql
 DO $acl$ BEGIN
  IF has_table_privilege('authenticated','public.hoopfeed_identity_tags','SELECT')
@@ -95,6 +105,25 @@ DO $accepted$ BEGIN
  IF public.hoopfeed_tag_decide_candidate('00000000-0000-0000-0000-000000000010','00000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000002','photo',2,'accept') IS DISTINCT FROM 'accepted' THEN RAISE EXCEPTION 'Pre-edit photo consent failed'; END IF;
 END $accepted$;
 RESET ROLE;
+-- The provider overwrites an existing object without changing the post row.
+UPDATE storage.objects SET version='v2',updated_at=clock_timestamp() WHERE bucket_id='feed-images' AND name='00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000103.jpg';
+SET ROLE service_role;
+DO $overwrite$
+DECLARE a uuid:='00000000-0000-0000-0000-000000000001'; b uuid:='00000000-0000-0000-0000-000000000002'; p uuid:='00000000-0000-0000-0000-000000000013';
+BEGIN
+ IF EXISTS(SELECT 1 FROM public.hoopfeed_tag_list_candidate(b,p)) THEN RAISE EXCEPTION 'Same-path storage overwrite disclosed'; END IF;
+ IF public.hoopfeed_tag_decide_candidate(p,b,b,'photo',1,'accept') IS DISTINCT FROM 'unavailable' THEN RAISE EXCEPTION 'Overwritten object accepted'; END IF;
+ IF public.hoopfeed_tag_create_candidate(p,a,b,'photo',1) IS DISTINCT FROM 'unavailable' THEN RAISE EXCEPTION 'Overwritten object retagged'; END IF;
+END $overwrite$;
+RESET ROLE;
+-- Deletion and reupload at the same path must also change object identity.
+DELETE FROM storage.objects WHERE bucket_id='hoopfeed-private-videos' AND name='00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000104.mp4';
+INSERT INTO storage.objects(bucket_id,name,version,updated_at) VALUES ('hoopfeed-private-videos','00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000104.mp4','v1',clock_timestamp());
+SET ROLE service_role;
+DO $reupload$ BEGIN
+ IF EXISTS(SELECT 1 FROM public.hoopfeed_tag_list_candidate('00000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000011')) THEN RAISE EXCEPTION 'Recreated object disclosed'; END IF;
+END $reupload$;
+RESET ROLE;
 -- Exercise ordinary feed updates without granting access to the tag table.
 GRANT SELECT,UPDATE ON public.feed_posts TO authenticated;
 SET ROLE authenticated;
@@ -104,13 +133,13 @@ BEGIN
  SELECT identity_tag_media_revision INTO before_rev FROM public.feed_posts WHERE id=p;
  UPDATE public.feed_posts SET identity_tag_media_revision=pg_catalog.gen_random_uuid() WHERE id=p;
  IF (SELECT identity_tag_media_revision FROM public.feed_posts WHERE id=p) IS DISTINCT FROM before_rev THEN RAISE EXCEPTION 'Caller forged media revision'; END IF;
- UPDATE public.feed_posts SET image_urls='["photo2","photo1"]'::jsonb WHERE id=p;
+ UPDATE public.feed_posts SET image_urls='["feed-images/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000102.jpg","feed-images/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000101.jpg"]'::jsonb WHERE id=p;
  SELECT identity_tag_media_revision INTO next_rev FROM public.feed_posts WHERE id=p;
  IF next_rev=before_rev THEN RAISE EXCEPTION 'Media reorder did not invalidate consent'; END IF;
- UPDATE public.feed_posts SET image_urls='["photo1","photo2"]'::jsonb,identity_tag_media_revision=before_rev WHERE id=p;
+ UPDATE public.feed_posts SET image_urls='["feed-images/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000101.jpg","feed-images/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000102.jpg"]'::jsonb,identity_tag_media_revision=before_rev WHERE id=p;
  IF (SELECT identity_tag_media_revision FROM public.feed_posts WHERE id=p) IN (before_rev,next_rev) THEN RAISE EXCEPTION 'Restoration resurrected revision'; END IF;
- UPDATE public.feed_posts SET video_url='video2' WHERE id=v;
- UPDATE public.feed_posts SET video_url='video1' WHERE id=v;
+ UPDATE public.feed_posts SET video_url='hoopfeed-private-videos/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000105.mp4' WHERE id=v;
+ UPDATE public.feed_posts SET video_url='hoopfeed-private-videos/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000104.mp4' WHERE id=v;
 END $media$;
 RESET ROLE;
 DELETE FROM public.feed_post_archives;
@@ -134,6 +163,6 @@ END $membership$;
 RESET ROLE;
 \ir ../../docs/sql/build24-identity-tags-rollback.sql
 DO $rollback$ BEGIN
- IF to_regclass('public.hoopfeed_identity_tags') IS NOT NULL OR to_regprocedure('public.hoopfeed_tag_pair_eligible(uuid,uuid)') IS NOT NULL OR to_regprocedure('public.hoopfeed_tag_create_candidate(uuid,uuid,uuid,text,integer)') IS NOT NULL OR to_regprocedure('public.hoopfeed_tag_decide_candidate(uuid,uuid,uuid,text,integer,text)') IS NOT NULL OR to_regprocedure('public.hoopfeed_tag_list_candidate(uuid,uuid)') IS NOT NULL OR to_regprocedure('public.hoopfeed_tag_media_revision_guard()') IS NOT NULL OR EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='public.feed_posts'::regclass AND attname='identity_tag_media_revision' AND NOT attisdropped) OR EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='public.feed_posts'::regclass AND tgname='zz_identity_tag_media_revision_guard') OR (SELECT count(*) FROM public.feed_posts)<>5 THEN RAISE EXCEPTION 'Rollback integrity failed'; END IF;
+ IF to_regclass('public.hoopfeed_identity_tags') IS NOT NULL OR to_regprocedure('public.hoopfeed_tag_pair_eligible(uuid,uuid)') IS NOT NULL OR to_regprocedure('public.hoopfeed_tag_create_candidate(uuid,uuid,uuid,text,integer)') IS NOT NULL OR to_regprocedure('public.hoopfeed_tag_decide_candidate(uuid,uuid,uuid,text,integer,text)') IS NOT NULL OR to_regprocedure('public.hoopfeed_tag_list_candidate(uuid,uuid)') IS NOT NULL OR to_regprocedure('public.hoopfeed_tag_storage_identity(public.feed_posts)') IS NOT NULL OR to_regprocedure('public.hoopfeed_tag_media_revision_guard()') IS NOT NULL OR EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='public.feed_posts'::regclass AND attname='identity_tag_media_revision' AND NOT attisdropped) OR EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='public.feed_posts'::regclass AND tgname='zz_identity_tag_media_revision_guard') OR (SELECT count(*) FROM storage.objects)<>5 OR (SELECT count(*) FROM public.feed_posts)<>5 THEN RAISE EXCEPTION 'Rollback integrity failed'; END IF;
 END $rollback$;
 \echo 'PASS: isolated tag consent, authorization, duplicate, media, block, archive, membership and rollback'
