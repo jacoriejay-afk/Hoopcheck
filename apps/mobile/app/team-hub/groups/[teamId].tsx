@@ -1,3 +1,4 @@
+import { firstPartyTextFormFetch } from "../../../src/native/firstPartyJsonFetch";
 import { EntityArtwork } from "../../../components/EntityArtwork";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, RefreshControl, Text, TextInput, View, type ViewToken } from "react-native";
@@ -85,7 +86,7 @@ export default function ClubGroup() {
       await requireOnline();
       const { data, error: authError } = await supabase.auth.getSession();
       if (authError || data.session?.user.id !== uid || viewer.current.scope !== scope || !viewer.current.active) throw new Error("Session changed. Sign in again.");
-      await clubGroupAction(origin, data.session.access_token, teamId, action, values);
+      await clubGroupAction(origin, data.session.access_token, teamId, action, values, firstPartyTextFormFetch);
       if (viewer.current.scope !== scope || !viewer.current.active) return false;
       if (action === "leave") setSnapshot(null);
       if (action === "report_post") setNotice("Report sent to HoopCheck moderators.");
