@@ -1,3 +1,4 @@
+import { firstPartyJsonFetch } from "../src/native/firstPartyJsonFetch";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {AppState,Platform,ScrollView,Text,View} from "react-native";
 import {File} from "expo-file-system";
@@ -112,7 +113,7 @@ function CaptureContent({owner,purpose}:{owner:string;purpose:PrivateCapturePurp
    await sameSession();
    // Once a reservation is attempted, never retry blindly with the same clip.
    attempted.current=true;setUploadAttempted(true);
-   const grant=await requestVerificationUpload({owner,requestId:pending.data[0].id,contentType:video.type,size:video.size,consent:true,token,signal:controller.signal});
+   const grant=await requestVerificationUpload({owner,requestId:pending.data[0].id,contentType:video.type,size:video.size,consent:true,token,signal:controller.signal},firstPartyJsonFetch);
    await sameSession();
    const result=await supabase.storage.from(verificationStagingBucket).uploadToSignedUrl(grant.path,grant.token,bytes,{contentType:video.type,upsert:false});
    if(result.error||result.data?.path!==grant.path)throw Error("Upload unavailable");

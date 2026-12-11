@@ -1,3 +1,4 @@
+import type { NativeJsonFetch } from "./firstPartyJsonTypes.ts";
 import { awaitAbortable } from "./awaitAbortable.ts";
 import { requirePublicationAck } from "./publicationReceiptCore.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -253,7 +254,7 @@ export async function publishFeedPoll(origin: string, token: string, question: s
   if (!response.ok || result?.allowed !== true) throw new Error(typeof result?.message === "string" ? result.message.slice(0, 300) : "Publication could not be confirmed. Refresh before retrying; your draft is kept.");
   requirePublicationAck(publicationId,result);
 }
-export async function authorizedFeedMedia(origin: string, projectOrigin: string, token: string, postId: string, reference: string, signal?: AbortSignal, request: typeof fetch = fetch) {
+export async function authorizedFeedMedia(origin: string, projectOrigin: string, token: string, postId: string, reference: string, signal?: AbortSignal, request: NativeJsonFetch = fetch) {
   const target = apiUrl(origin, "/api/hoopfeed/media");
   const project = new URL(projectOrigin);
   if (project.protocol !== "https:" || project.username || project.password || project.search || project.hash || project.pathname !== "/") throw new Error("Invalid storage origin");
@@ -341,7 +342,7 @@ export async function deleteOwnedFeedPost(client: SupabaseClient, userId: string
 }
 
 /** Deliver only a post identifier through the authenticated server's recipient authorization. */
-export async function sendFeedShare(origin: string, token: string, postId: string, recipientId: string, signal?: AbortSignal, request: typeof fetch = fetch) {
+export async function sendFeedShare(origin: string, token: string, postId: string, recipientId: string, signal?: AbortSignal, request: NativeJsonFetch = fetch) {
   if (!validFeedToken(token) || signal?.aborted || !uuid.test(postId) || !uuid.test(recipientId)) throw new Error("Invalid share request");
   const run = async (activeSignal: AbortSignal) => {
   const response = await awaitAbortable(()=>request(apiUrl(origin, "/api/hoopfeed/share"), { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify({ post_id: postId, recipient_id: recipientId }), cache: "no-store", redirect: "error", signal: activeSignal }), activeSignal, "Share could not be confirmed. Check the conversation before retrying.");

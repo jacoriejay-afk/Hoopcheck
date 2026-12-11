@@ -1,4 +1,4 @@
-import type { NativeJsonFetch, NativeJsonRequest } from "./firstPartyJsonFetch.ts";
+import type { NativeJsonFetch, NativeJsonRequest } from "./firstPartyJsonTypes.ts";
 import {awaitAbortable} from "./awaitAbortable.ts";
 const uuid=(v:unknown):v is string=>typeof v==="string"&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v);
 const record=(v:unknown):v is Record<string,unknown>=>Boolean(v&&typeof v==="object"&&!Array.isArray(v));
