@@ -1,0 +1,33 @@
+name: P0 response-origin predicate privacy and runtime
+on:
+  push:
+    branches: [qa/p0-origin-predicate-fingerprint-20261211]
+    paths: ['.github/workflows/p0-origin-predicate-fingerprint.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 6bb21f05ea790cb5a30285d1622a5b3b8f01a3ff
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify exact source, dependencies and privacy
+        working-directory: apps/mobile
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "6bb21f05ea790cb5a30285d1622a5b3b8f01a3ff"
+          test "$(git hash-object package-lock.json)" = "fca3afc116b0588ca8611a5a3c4f69637faedaa5"
+          npm ci
+          npm audit --audit-level=low
+          npm audit --omit=dev --audit-level=low
+          node --experimental-strip-types --test scripts/account-client.test.mjs
+          npx --no-install tsc --noEmit
+          FP=$(npx -y @expo/fingerprint@0.15.5 fingerprint:generate --platform ios | python3 -c "import json,sys;print(json.load(sys.stdin)['hash'])")
+          echo "Runtime fingerprint: $FP"
+          test "$FP" = "c6c99b8039aaf3223f653d50d7f6df275e40db34"
