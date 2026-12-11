@@ -31,6 +31,12 @@ const serverInboxEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_SERVER_INBOX_ENABLED=
 const syncReadMarkers=serverInboxEnabled||process.env.EXPO_PUBLIC_HOOPCHECK_CHAT_READ_SYNC_ENABLED==="true";
 import { useNativeDraft,useNativeForwardDraft } from "../src/native/drafts";
 import {forwardDestinations,readForwardDraft,type ForwardSelection} from "../src/native/hoopChatForward";
+import {createTypingController,parseTypingPayload,buildTypingPayload,TYPING_EVENT,type TypingController} from "../src/native/hoopChatTyping";
+import {hoopChatAttachmentsEnabled,prepareAttachmentMessage,sendAttachmentMessage,attachmentLabel} from "../src/native/hoopChatAttachments";
+import {hoopChatVoiceEnabled} from "../src/native/hoopChatVoice";
+import {VoiceMessageControls,VoicePlaybackButton} from "../components/chat/VoiceMessageControls";
+import * as ImagePicker from "expo-image-picker";
+const typingEnabled=process.env.EXPO_PUBLIC_HOOPCHAT_TYPING_ENABLED==="true";
 
 type ContactRequest = {
   id: string; requester_id: string; player_id: string; message: string | null;
@@ -84,6 +90,9 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
   const writeForwardDraft=useNativeForwardDraft();
   const [threadPage, setThreadPage] = useState<{scope:string;rows:ContactMessage[];hasMore:boolean}|null>(null);
   const [threadError,setThreadError] = useState<{scope:string;message:string}|null>(null);
+  const [peerTyping,setPeerTyping]=useState(false);
+  const typingRef=useRef<TypingController|null>(null);
+  const channelRef=useRef<{send:(message:{type:"broadcast";event:string;payload:unknown})=>Promise<unknown>}|null>(null);
   const [historyBusy,setHistoryBusy] = useState(false);
   const historyRequest = useRef(0);
   const historyPaging = useRef(false);
@@ -258,7 +267,7 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
         const linked=linkedDestination.current;
         if(linked?.id===requestId&&(linked.owner!==viewerId||!await readLinkedChatThread(supabase,viewerId,requestId,new Set(),verifiedHeader,signal)))throw Error("Conversation unavailable.");
         if(!active())throw Error("Your session changed.");
-        const page=await readConversationPage(supabase,requestId,signal,older,verifiedHeader,structuredReplies);
+        const page=await readConversationPage(supabase,requestId,signal,older,verifiedHeader,structuredReplies,hoopChatAttachmentsEnabled);
         const latest=await supabase.auth.getSession();
         if(signal.aborted||!active()||latest.error||latest.data.session?.user.id!==viewerId||"Bearer "+latest.data.session.access_token!==verifiedHeader)throw Error("Your session changed.");
         return page;
@@ -292,15 +301,33 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
     const queue=createChatRefreshCoordinator(active,()=>mutationLocked.current||inboxLoading.current,()=>{
       void load(true).then(()=>{if(active()&&!mutationLocked.current&&threadScope&&selectedRequestId)void loadThread(threadScope,selectedRequestId,userId,undefined,true);});
     });
-    const channel=threadScope&&selectedRequestId?supabase.channel(`native-hoopchat:${selectedRequestId}`)
-      .on("postgres_changes",{event:"INSERT",schema:"public",table:"player_contact_messages",filter:`request_id=eq.${selectedRequestId}`},()=>queue.request())
-      .subscribe(status=>{if(status==="SUBSCRIBED"||status==="CHANNEL_ERROR"||status==="TIMED_OUT"||status==="CLOSED")queue.request();}):null;
+    let channel=threadScope&&selectedRequestId?supabase.channel(`native-hoopchat:${selectedRequestId}`)
+      .on("postgres_changes",{event:"INSERT",schema:"public",table:"player_contact_messages",filter:`request_id=eq.${selectedRequestId}`},()=>queue.request()):null;
+    if(channel&&typingEnabled){
+      const controller=createTypingController(userId);typingRef.current=controller;
+      channel=channel.on("broadcast",{event:TYPING_EVENT},(message:{payload:unknown})=>{
+        const payload=parseTypingPayload(message?.payload);
+        if(!payload)return;
+        controller.noteRemote(payload,Date.now());
+        setPeerTyping(controller.typingPeers(Date.now()).length>0);
+      });
+    }
+    if(channel){channelRef.current=channel as unknown as typeof channelRef.current;
+      channel.subscribe(status=>{if(status==="SUBSCRIBED"||status==="CHANNEL_ERROR"||status==="TIMED_OUT"||status==="CLOSED")queue.request();});}
     const timer=setInterval(queue.request,25_000);
     const appState=AppState.addEventListener("change",state=>{if(state==="active")queue.request();else queue.suspend();});
     queue.request();
-    return()=>{alive=false;queue.dispose();clearInterval(timer);appState.remove();if(channel)void supabase.removeChannel(channel);};
+    return()=>{alive=false;queue.dispose();clearInterval(timer);appState.remove();channelRef.current=null;typingRef.current=null;setPeerTyping(false);if(channel)void supabase.removeChannel(channel);};
   },[threadScope,selectedRequestId,userId,offline,load,loadThread]);
 
+  function noteDraftChange(next:string){
+    setDraft(next);
+    if(!typingEnabled||!next.trim())return;
+    const controller=typingRef.current,channel=channelRef.current;
+    if(controller&&channel&&controller.noteKeystroke(Date.now())){
+      void channel.send({type:"broadcast",event:TYPING_EVENT,payload:buildTypingPayload(userId)}).catch(()=>undefined);
+    }
+  }
   async function markRead() {
     if (!syncReadMarkers || !latestIncoming || !threadScope || offline || mutationLocked.current) return;
     const revision = generation.current, historyRevision = historyRequest.current;
@@ -369,6 +396,49 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
       });
       if(rev===generation.current&&focused.current){setError(chatDeliveryMessage(status));if(status==="delivered")await load();}
     }catch(e){if(rev===generation.current&&focused.current)setError(e instanceof Error?e.message:"Delivery unavailable.");}
+    finally{mutationLocked.current=false;setSending(false);}
+  }
+  async function attachFile(){
+    if(!selected||selected.status!=="accepted"||!opened||sending||offline||mutationLocked.current)return;
+    mutationLocked.current=true;setSending(true);setError("");
+    const actionGeneration=generation.current;
+    try{
+      const picked=await ImagePicker.launchImageLibraryAsync({mediaTypes:["images"],quality:1,allowsMultipleSelection:false});
+      if(picked.canceled||!picked.assets?.[0])return;
+      const asset=picked.assets[0];
+      const mime=asset.mimeType||"image/jpeg";
+      const response=await fetch(asset.uri);const blob=await response.blob();
+      await withHoopChatDeadline(async signal=>{
+        await requireOnline();
+        const header=await verifyChatPeer(userId,peerId(selected),signal);
+        const message=prepareAttachmentMessage({requestId:selected.id,senderId:userId,caption:draft.trim()?draft:undefined,
+          descriptor:{mime,sizeBytes:asset.fileSize??blob.size},createId:randomUUID});
+        await sendAttachmentMessage(supabase,message,{
+          upload:async path=>{const {error}=await supabase.storage.from("hoopchat-attachments").upload(path,blob,{contentType:mime,upsert:false});if(error)throw Error("Attachment upload failed. Nothing was sent.");},
+          remove:async path=>{await supabase.storage.from("hoopchat-attachments").remove([path]);},
+        },signal,header);
+      });
+      if(actionGeneration===generation.current&&focused.current){setDraft("");await load();}
+    }catch(failure){if(actionGeneration===generation.current&&focused.current)setError(failure instanceof Error?failure.message:"Attachment failed.");}
+    finally{mutationLocked.current=false;setSending(false);}
+  }
+  async function sendVoice(descriptor:{kind:"image"|"file"|"voice";mime:string;sizeBytes:number;durationMs?:number},uri:string){
+    if(!selected||selected.status!=="accepted"||!opened||sending||offline||mutationLocked.current)return;
+    mutationLocked.current=true;setSending(true);setError("");
+    const actionGeneration=generation.current;
+    try{
+      const response=await fetch(uri);const blob=await response.blob();
+      await withHoopChatDeadline(async signal=>{
+        await requireOnline();
+        const header=await verifyChatPeer(userId,peerId(selected),signal);
+        const message=prepareAttachmentMessage({requestId:selected.id,senderId:userId,descriptor,createId:randomUUID});
+        await sendAttachmentMessage(supabase,message,{
+          upload:async path=>{const {error}=await supabase.storage.from("hoopchat-attachments").upload(path,blob,{contentType:descriptor.mime,upsert:false});if(error)throw Error("Voice upload failed. Nothing was sent.");},
+          remove:async path=>{await supabase.storage.from("hoopchat-attachments").remove([path]);},
+        },signal,header);
+      });
+      if(actionGeneration===generation.current&&focused.current)await load();
+    }catch(failure){if(actionGeneration===generation.current&&focused.current)setError(failure instanceof Error?failure.message:"Voice message failed.");}
     finally{mutationLocked.current=false;setSending(false);}
   }
   async function send(){
@@ -455,7 +525,9 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
           {history.map(item=><ChatMessageEnter key={item.id} fresh={freshIds.has(item.id)} incoming={item.sender_id!==userId} active={motionActive}><View style={{padding:12,borderRadius:18,borderBottomRightRadius:item.sender_id===userId?5:18,borderBottomLeftRadius:item.sender_id===userId?18:5,borderWidth:1,borderColor:theme.border,backgroundColor:item.sender_id===userId?theme.accentSurface:theme.surface,alignSelf:item.sender_id===userId?"flex-end":"flex-start",maxWidth:"92%",minWidth:0,gap:5}}>
             <Text style={{fontSize:12,fontWeight:"800",color:theme.foreground}}>{item.sender_id===userId?"You":name(selected)}</Text>
             {structuredReplies&&item.reply_to_id?<Text style={{color:theme.muted,fontSize:11}}>Reply to {history.some(row=>row.id===item.reply_to_id)?"a message in this conversation":"an earlier message"}</Text>:null}
-            <Text style={{color:theme.foreground,...theme.type.body}}>{item.body}</Text>
+            {item.body?<Text style={{color:theme.foreground,...theme.type.body}}>{item.body}</Text>:null}
+            {hoopChatAttachmentsEnabled&&attachmentLabel(item,userId)?<Text style={{color:theme.muted,fontSize:12}}>{attachmentLabel(item,userId)}</Text>:null}
+            {hoopChatVoiceEnabled&&item.attachment_kind==="voice"&&item.attachment_path&&item.moderation_status==="approved"?<VoicePlaybackButton path={item.attachment_path} label="Play voice message"/>:null}
             <Text style={{color:theme.muted,fontSize:11}}>{new Date(item.created_at).toLocaleString()}</Text>
             <Pressable accessibilityRole="button" accessibilityLabel={`Quote message from ${item.sender_id===userId?"you":name(selected)}`} disabled={sending||offline} onPress={()=>{
               if(!currentPage||selected.status!=="accepted"||item.request_id!==selected.id||!currentPage.rows.some(row=>row.id===item.id))return;
@@ -473,7 +545,10 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
           {process.env.EXPO_PUBLIC_HOOPCHECK_PLAYER_REFERENCES_ENABLED==="true"&&userId?<PlayerReferencePanel key={userId+":"+selected.id} userId={userId} connectionId={selected.id} offline={offline}/>:null}
           {structuredReplies&&replyTarget?.scope===threadScope?<View style={{gap:4}}><Text style={{color:theme.muted}}>{replyId?"Reply linked to a message":"Reply target unavailable"}</Text><Button secondary disabled={sending} onPress={()=>setReplyTarget(null)}>Remove reply link</Button></View>:null}
           <ChatTypingBasketball active={motionActive && Boolean(draft.trim()) && !sending} />
-          <TextInput accessibilityLabel="Write private HoopChat message" editable={!sending && !offline} multiline maxLength={2000} value={draft} onChangeText={setDraft} placeholder="Write a message…" placeholderTextColor={theme.muted}
+          {typingEnabled&&peerTyping?<Text accessibilityLiveRegion="polite" style={{color:theme.muted,fontSize:12}}>{name(selected)} is typing…</Text>:null}
+          {hoopChatAttachmentsEnabled?<Button secondary disabled={sending||offline} onPress={()=>void attachFile()}>Attach photo or file</Button>:null}
+          {hoopChatVoiceEnabled?<VoiceMessageControls disabled={sending||offline} onSend={(descriptor,uri)=>void sendVoice(descriptor,uri)} onError={message=>setError(message)}/>:null}
+          <TextInput accessibilityLabel="Write private HoopChat message" editable={!sending && !offline} multiline maxLength={2000} value={draft} onChangeText={noteDraftChange} placeholder="Write a message…" placeholderTextColor={theme.muted}
             style={{minHeight:48,maxHeight:120,textAlignVertical:"top",padding:12,backgroundColor:theme.input,color:theme.foreground,borderWidth:1,borderColor:theme.border,borderRadius:theme.radius.card,...theme.type.body}} />
           {durableDelivery?<Button secondary disabled={sending||offline} onPress={()=>void checkDelivery()}>Check previous delivery</Button>:null}
           <Button accessibilityState={{disabled:sending||offline||!draft.trim(),busy:sending}} disabled={sending||offline||!draft.trim()} onPress={()=>void send()}>{sending?"Sending…":"Send"}</Button>

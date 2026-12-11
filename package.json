@@ -43,7 +43,11 @@
     "test:auth-captcha": "node --test scripts/test-auth-captcha-token.mjs",
     "test:native-captcha-handoff": "node --test scripts/test-native-captcha-handoff.mjs",
     "prebuild": "node --test scripts/test-identity-status-session.mjs scripts/test-membership-session.mjs",
-    "test:social1": "node --test scripts/test-social1-profile-counts.mjs"
+    "test:social1": "node --test scripts/test-social1-profile-counts.mjs",
+    "test:season-derivation": "node --test scripts/test-season-derivation.mjs",
+    "test:wikidata": "node --test scripts/test-wikidata-connector.mjs",
+    "test:eurobasket": "node --test scripts/test-eurobasket-adapter.mjs",
+    "test:play-production": "node --test scripts/test-play-production-verification.mjs && node --test scripts/test-play-production-bridge.mjs"
   },
   "dependencies": {
     "@apple/app-store-server-library": "3.1.0",

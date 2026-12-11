@@ -85,6 +85,7 @@ function CoachDetails({id}:{id:string}){
     <Text style={{...t.type.metadata,color:t.muted}}>{[coach.city,coach.country].filter(Boolean).join(", ")||"Location not listed"}</Text>
    </GlassCard>
    <NativeWatchButton targetType="coach" targetId={coach.id}/>
+   {reviewAccess?.canWrite?<Button onPress={()=>router.push({pathname:"/coaches/[id]/review",params:{id:coach.id,coachName:coach.name}})}>Write a coach review</Button>:null}
    <GlassCard style={{gap:t.spacing.md}}><Text style={{...t.type.section,color:t.foreground}}>Current team</Text>
    {team?<><Text style={{color:t.foreground}}>{team.name}</Text>{team.league_name?<Text style={{color:t.muted}}>{team.league_name}</Text>:null}
    {team.basketball_type==="mens"?<Button secondary onPress={()=>router.push({pathname:"/teams/[id]",params:{id:team.id}})}>View team</Button>:null}</>:<Text style={{color:t.muted}}>{teamError?"Team details unavailable. Refresh to try again.":coach.current_team_id?"Current team details not listed.":"Current team not listed."}</Text>}
