@@ -275,3 +275,10 @@ Original titles are unavailable. Counts and ID ranges recovered from master regi
 | ER-7 | Final signed acceptance/release control | Owner release authorization |
 
 54/54 provisional slots reconstructed; original item mapping and formal completion numerator unverified. No production, migration, provider, entitlement, flag or release changes. Build 24 LOCKED.
+
+
+## Build 24 Watchlist parity and acceptance evidence — December 11
+- Exact baseline 69efaca3: [23/23 checks](https://github.com/jacoriejay-afk/Hoopcheck/commit/69efaca3a5e4316492e235f1f9ece7abbf386184/checks), unsigned iOS and Android included. Native job 150055302687 passed 1,177/1,177 including all three search regressions. No transfer of acceptance to new head.
+- BI-2: dedicated API reads now negotiate existing advanced/trust/base schema only on undefined-column errors. Owner and exact receipt checks, bounded lists, no duplicate identities, one-field preference mutations with compare-and-set, basic notify aggregation, independent advanced mute, explicit supported alert metadata and native controls matching the server feature gate. Existing advanced selections preserved; no provider or migration changes. Three new regression tests; fresh exact-head CI pending. Actual delivery and schema acceptance still open.
+- Both parallel PR heads unchanged; semantic reconciliation and other feature acceptance still incomplete. Full 54-item acceptance cannot be assigned merely from green CI or old documents. For the reconstructed work queue: AC-2, BD-4, BD-7, SP-2 and BI-2 have explicit current candidate code and targeted automated evidence (BI-2 new tests pending); remaining actual schema, provider and signed-device conditions not accepted. The rest of the original provisional table remains unadjudicated, not falsely declared complete or externally blocked.
+- No production, migration, deployment, OTA, purchases, provider activation or release build. Build 24 LOCKED.

@@ -7,16 +7,38 @@ import { NextResponse } from "next/server";
 import {
   isWatchlistAlertKey,
   isWatchlistTargetType,
-  parseWatchlistListRow,
+  parseOwnedWatchlistListRow,
+  watchlistPreferencePatch,
+  confirmedOwnedWatchlistMutation,
+  watchlistBaseAlerts,
+  watchlistAdvancedAlerts,
+  type WatchlistSchema,
   watchlistTargetTable,
-  type WatchlistListRow,
 } from "../../../lib/watchlist-list";
 
 export const dynamic = "force-dynamic";
 const uuid=(value:unknown):value is string=>typeof value==="string"&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
 const headers={"Cache-Control":"private, no-store"};
-const WATCHLIST_FIELDS =
-  "id,user_id,target_type,target_id,notify,follow,created_at,alert_reviews,alert_ratings,alert_updates,muted,alert_trust_score,alert_roster_spots,alert_pay_warning";
+const BASE_FIELDS="id,user_id,target_type,target_id,notify,follow,created_at,alert_reviews,alert_ratings,alert_updates";
+const selections={base:BASE_FIELDS,trust:BASE_FIELDS+",alert_trust_score",advanced:BASE_FIELDS+",muted,alert_trust_score,alert_roster_spots,alert_pay_warning"};
+const advancedEnabled=()=>process.env.NEXT_PUBLIC_HOOPCHECK_ADVANCED_WATCHLIST_ENABLED==="true";
+// Only an undefined-column response warrants falling back. Never mask an
+// authorization failure or replay a write after an uncertain receipt.
+async function readCompatible<T extends {error:{code?:string}|null}>(read:(fields:string)=>PromiseLike<T>){
+  for(const schema of ["advanced","trust","base"] as const){
+    const result=await read(selections[schema]);
+    if(result.error?.code!=="42703"||schema==="base")return {schema,result,fields:selections[schema]};
+  }
+  throw Error("Watchlist unavailable");
+}
+function validRows(rows:unknown,owner:string,schema:WatchlistSchema){
+  if(!Array.isArray(rows)||rows.length>1000)return null;
+  const parsed=rows.map(row=>parseOwnedWatchlistListRow(row,owner,schema,advancedEnabled()));
+  if(parsed.some(row=>row===null))return null;
+  const entries=parsed.filter((row):row is NonNullable<typeof row>=>row!==null);
+  if(new Set(entries.map(row=>row.id)).size!==entries.length||new Set(entries.map(row=>row.targetType+":"+row.targetId)).size!==entries.length)return null;
+  return entries;
+}
 
 function fail(status: number, message: string) {
   return NextResponse.json({ error: message }, { status, headers });
@@ -54,18 +76,15 @@ export async function GET(request: Request) {
   if (!auth) return fail(401, "Sign in required.");
   const params=new URL(request.url).searchParams;
   const targetType=params.get("targetType"), targetId=params.get("targetId");
-  let query=auth.client.from("user_watchlists").select(WATCHLIST_FIELDS).eq("user_id", auth.userId);
-  if(targetType!==null||targetId!==null){
-    if(!isWatchlistTargetType(targetType)||!uuid(targetId))return fail(400,"Invalid target.");
-    query=query.eq("target_type",targetType).eq("target_id",targetId);
-  }
-  const rows = await query.order("created_at", { ascending: false });
-  if (rows.error) return fail(503, "Watchlist is unavailable.");
-  const entries: WatchlistListRow[] = [];
-  for (const row of rows.data ?? []) {
-    const parsed = parseWatchlistListRow(row);
-    if (parsed) entries.push(parsed);
-  }
+  if((targetType!==null||targetId!==null)&&(!isWatchlistTargetType(targetType)||!uuid(targetId)))return fail(400,"Invalid target.");
+  const {schema,result:rows}=await readCompatible(fields=>{
+    let query=auth.client.from("user_watchlists").select(fields).eq("user_id", auth.userId);
+    if(targetType!==null&&targetId!==null)query=query.eq("target_type",targetType).eq("target_id",targetId);
+    return query.order("created_at", { ascending: false }).order("id").limit(1001);
+  });
+  if(rows.error)return fail(503,"Watchlist is unavailable.");
+  const entries=validRows(rows.data,auth.userId,schema);
+  if(!entries||(targetType!==null&&entries.some(row=>row.targetType!==targetType||row.targetId!==targetId)))return fail(503,"Watchlist is unavailable.");
 
   // Resolve target names from the public directory tables. A missing
   // target (deleted team, coach or league) keeps a null name.
@@ -115,16 +134,18 @@ export async function POST(request: Request) {
       if(!mirror.data)return fail(404,"Directory target not found.");
     }
   }
-  const existing=await auth.client.from("user_watchlists").select(WATCHLIST_FIELDS)
-    .eq("user_id", auth.userId).eq("target_type",targetType).eq("target_id",targetId).maybeSingle();
+  const {schema,result:existing,fields}=await readCompatible(selection=>auth.client.from("user_watchlists").select(selection)
+    .eq("user_id", auth.userId).eq("target_type",targetType).eq("target_id",targetId).maybeSingle());
   if(existing.error)return fail(503,"Watchlist is unavailable.");
+  if(existing.data&&!parseOwnedWatchlistListRow(existing.data,auth.userId,schema,advancedEnabled()))return fail(503,"Watchlist is unavailable.");
   const saved=existing.data
     ?await auth.client.from("user_watchlists").update({follow:true}).eq("id",existing.data.id)
-      .eq("user_id", auth.userId).eq("target_type",targetType).eq("target_id",targetId).select(WATCHLIST_FIELDS).maybeSingle()
+      .eq("user_id", auth.userId).eq("target_type",targetType).eq("target_id",targetId).select(fields).maybeSingle()
     :await auth.client.from("user_watchlists").insert({user_id:auth.userId,target_type:targetType,target_id:targetId,
-      follow:true,notify:false,alert_reviews:false,alert_ratings:false,alert_updates:false}).select(WATCHLIST_FIELDS).maybeSingle();
+      follow:true,notify:false,alert_reviews:false,alert_ratings:false,alert_updates:false}).select(fields).maybeSingle();
   if(saved.error||!saved.data)return fail(503,"Follow not confirmed. Refresh before retrying.");
-  const entry=parseWatchlistListRow(saved.data);
+  const entry=parseOwnedWatchlistListRow(saved.data,auth.userId,schema,advancedEnabled());
+  if(existing.data&&!confirmedOwnedWatchlistMutation(existing.data as unknown as Record<string,unknown>,saved.data,{follow:true},schema))return fail(409,"Follow not confirmed.");
   if(!entry||entry.targetType!==targetType||entry.targetId!==targetId||!entry.follow)return fail(503,"Follow not confirmed.");
   return NextResponse.json({entry:{...entry,targetName:directory.name,targetSide:side}},{headers});
 }
@@ -136,32 +157,29 @@ export async function PATCH(request: Request) {
   const body = await request.json().catch(() => null);
   if (!body || typeof body !== "object" || Array.isArray(body)) return fail(400, "Invalid request.");
   const row = body as Record<string, unknown>;
-  if (typeof row.id !== "string" || row.id.length === 0) return fail(400, "Invalid request.");
-  if (!row.patch || typeof row.patch !== "object" || Array.isArray(row.patch)) return fail(400, "Invalid request.");
-  const patch = row.patch as Record<string, unknown>;
-  const update: Record<string, boolean> = {};
-  for (const [key, value] of Object.entries(patch)) {
-    if (key === "notify" || key === "follow" || key === "muted" || isWatchlistAlertKey(key)) {
-      if (typeof value !== "boolean") return fail(400, "Invalid request.");
-      update[key] = value;
-    } else {
-      return fail(400, "Invalid request.");
-    }
-  }
-
-  if (Object.keys(update).length === 0) return fail(400, "Invalid request.");
-  const updated = await auth.client
-    .from("user_watchlists")
-    .update(update)
-    .eq("id", row.id)
-    .eq("user_id", auth.userId)
-    .select(WATCHLIST_FIELDS)
-    .maybeSingle();
-  if (updated.error) return fail(503, "Watchlist is unavailable.");
-  if (!updated.data) return fail(404, "Watchlist entry not found.");
-  const parsed = parseWatchlistListRow(updated.data);
-  if (!parsed) return fail(503, "Watchlist is unavailable.");
-  return NextResponse.json({ entry: parsed },{headers});
+  if (!uuid(row.id)||!row.patch||typeof row.patch!=="object"||Array.isArray(row.patch))return fail(400,"Invalid request.");
+  const entries=Object.entries(row.patch);
+  if(entries.length!==1)return fail(400,"Invalid preference.");
+  const [key,value]=entries[0];
+  if(typeof value!=="boolean"||!(key==="notify"||key==="follow"||key==="muted"||isWatchlistAlertKey(key)))return fail(400,"Invalid preference.");
+  const {schema,result:current,fields}=await readCompatible(selection=>auth.client.from("user_watchlists").select(selection)
+    .eq("id",row.id).eq("user_id",auth.userId).maybeSingle());
+  if(current.error)return fail(503,"Watchlist is unavailable.");
+  if(!current.data)return fail(404,"Watchlist entry not found.");
+  const previous=current.data as unknown as Record<string,unknown>;
+  const existing=parseOwnedWatchlistListRow(previous,auth.userId,schema,advancedEnabled());
+  if(!existing||existing.id!==row.id)return fail(503,"Watchlist is unavailable.");
+  const patch=watchlistPreferencePatch(previous,key,value,existing.supportedAlerts,schema==="advanced"&&existing.targetType==="team"&&advancedEnabled());
+  if(!patch)return fail(409,"Preference unavailable.");
+  // Compare-and-set the full observed preference state, as the website does.
+  let query=auth.client.from("user_watchlists").update(patch).eq("id",row.id).eq("user_id",auth.userId)
+    .eq("target_type",existing.targetType).eq("target_id",existing.targetId);
+  for(const field of ["notify","follow",...watchlistBaseAlerts,...(schema!=="base"?["alert_trust_score"]:[]),...(schema==="advanced"?["muted",...watchlistAdvancedAlerts]:[])])query=query.eq(field,previous[field]);
+  const updated=await query.select(fields).maybeSingle();
+  if(updated.error||!confirmedOwnedWatchlistMutation(previous,updated.data,patch,schema))return fail(409,"Change not confirmed. Reload before retrying.");
+  const parsed=parseOwnedWatchlistListRow(updated.data,auth.userId,schema,advancedEnabled());
+  if(!parsed)return fail(503,"Watchlist is unavailable.");
+  return NextResponse.json({entry:parsed},{headers});
 }
 
 export async function DELETE(request: Request) {
@@ -169,7 +187,7 @@ export async function DELETE(request: Request) {
   const auth = await userClient(request);
   if (!auth) return fail(401, "Sign in required.");
   const id = new URL(request.url).searchParams.get("id");
-  if (!id) return fail(400, "Invalid request.");
+  if (!uuid(id)) return fail(400, "Invalid request.");
   const removed = await auth.client
     .from("user_watchlists")
     .delete()
@@ -178,5 +196,6 @@ export async function DELETE(request: Request) {
     .select("id");
   if (removed.error) return fail(503, "Watchlist is unavailable.");
   if (!removed.data || removed.data.length === 0) return fail(404, "Watchlist entry not found.");
+  if(removed.data.length!==1||removed.data[0]?.id!==id)return fail(409,"Removal not confirmed.");
   return NextResponse.json({ deleted: true },{headers});
 }
