@@ -8,7 +8,7 @@ import { useMfaSession } from "./mfa";
 import { useNetwork } from "./network";
 import { readWithDeadline } from "./readDeadline";
 import { awaitAbortable } from "./awaitAbortable";
-import { accountDiagnosticSummary, requestNativeAccount, loadNativeAccountForSession, NativeAccountEndpointUnavailable, NativeAccountEndpointError, type NativeAccount, type BootstrapStage, type RecordBootstrapStage } from "./accountClient";
+import { accountDiagnosticSummary, requestNativeAccount, loadNativeAccountForSession, NativeAccountEndpointUnavailable, NativeAccountEndpointError, type NativeAccount, type BootstrapStage, type RecordBootstrapStage, type ResponseOriginFailure } from "./accountClient";
 const focusFreshnessMs = 15_000;
 const origin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online";
 function useAccountRequest() {
@@ -69,6 +69,7 @@ function useAccountRequest() {
     setAccount(null); setError(""); setLoading(true);
     let stage: BootstrapStage | "startup-security" = "startup-security";
     const serverReferences: string[] = [];
+    let originFailure: ResponseOriginFailure | undefined;
     const recordStage: RecordBootstrapStage = value => { stage = value; };
     const load = async () => {
       try {
@@ -83,7 +84,7 @@ function useAccountRequest() {
           controller.signal,
           () => readAccount(() => supabase.auth.getSession()),
           () => readAccount(() => supabase.auth.refreshSession()),
-          token => readAccount(() => requestNativeAccount(origin, token, controller.signal, fetch, recordStage, ref => serverReferences.push(ref)), 15000),
+          token => readAccount(() => requestNativeAccount(origin, token, controller.signal, fetch, recordStage, ref => serverReferences.push(ref), reason => { originFailure = reason; }), 15000),
           recordStage,
         );
         if (active && current === generation.current) setAccount(result);
@@ -92,7 +93,7 @@ function useAccountRequest() {
           const reference = serverReferences.at(-1) ?? randomUUID();
           const diagnostic = {
             reference, serverReferences,
-            stage, securityPhase: security.phase, offline, timedOut: controller.signal.aborted,
+            stage, originFailure: stage === "response-origin" ? originFailure : undefined, securityPhase: security.phase, offline, timedOut: controller.signal.aborted,
             iosBuild: /^\d{1,10}$/.test(Constants.platform?.ios?.buildNumber ?? "") ? Constants.platform?.ios?.buildNumber : null,
             updateId: Updates.updateId, runtimeVersion: /^[a-f0-9]{40}$/i.test(Updates.runtimeVersion ?? "") ? Updates.runtimeVersion : null,
             embedded: Updates.isEmbeddedLaunch, emergency: Updates.isEmergencyLaunch,
