@@ -137,3 +137,14 @@ test('redirect or unexpected media response origin never confirms publication or
   assert.equal(reads,0);assert.equal(calls,2);
  }
 });
+
+test('legacy club group text mutations use explicit verified transport without changing scoped group membership or publication',()=>{
+ for(const path of ['../components/GroupComments.tsx','../app/team-hub/groups/[teamId].tsx']){
+  const screen=read(path);
+  assert.match(screen,/clubGroupAction\([^\n]*firstPartyTextFormFetch\)/);
+ }
+ const client=read('../src/native/clubGroups.ts');
+ assert.match(client,/request: NativeTextFormFetch = fetch/);
+ assert.match(client,/response.redirected/);
+ assert.match(client,/timer.signal.aborted/);
+});

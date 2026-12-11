@@ -47,3 +47,15 @@ test('group images use owned group paths, storage RLS and exact signed URL targe
 test('permission read failures cannot silently reuse group membership',async()=>{
  const db=client(async()=>Response.json({message:'denied'},{status:403}));await assert.rejects(readClubGroupAccess(db,id(1),id(30)));await assert.rejects(readClubGroupPosts(db,id(1)));await assert.rejects(readGroupComments(db,id(100)));
 });
+
+test('group mutations reject redirected and changed-origin responses before reading or confirming the result',async()=>{
+ for(const mode of ['redirected','mismatch']){
+  let reads=0,calls=0;
+  await assert.rejects(clubGroupAction('https://api.test','token',id(1),'join',{},async(url,init)=>{
+   calls++;assert.equal(init.redirect,'error');assert.equal(init.cache,'no-store');
+   return {ok:true,status:200,url:mode==='mismatch'?url+'?unexpected=1':url,redirected:mode==='redirected',json:async()=>{reads++;return {ok:true}}};
+  }),/could not be confirmed/);
+  assert.equal(calls,1);assert.equal(reads,0);
+ }
+ for(const token of ['bad token','x'.repeat(16385)])await assert.rejects(clubGroupAction('https://api.test',token,id(1),'join',{},async()=>{throw Error('must not dispatch')}),/Invalid group API request/);
+});
