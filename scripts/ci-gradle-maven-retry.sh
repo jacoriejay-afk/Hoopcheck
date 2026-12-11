@@ -13,7 +13,7 @@ for attempt in 1 2 3; do
   fi
   if (( statuses[1] != 0 )); then exit "${statuses[1]}"; fi
   status=${statuses[0]}
-  if (( attempt == 3 )) || ! grep -Eq 'https://(repo\.maven\.apache\.org|repo1\.maven\.org)/maven2/' "$log" || ! grep -Eiq 'Received status code 429|HTTP(/[^[:space:]]+)?[[:space:]]+429|429 Too Many Requests' "$log"; then
+  if (( attempt == 3 )) || ! grep -Eiq 'https://(repo\.maven\.apache\.org|repo1\.maven\.org)/maven2/[^[:space:]]*[[:space:]].*(Received status code 429|HTTP(/[^[:space:]]+)?[[:space:]]+429|429 Too Many Requests)' "$log"; then
     exit "$status"
   fi
   delay=$((15 * attempt))

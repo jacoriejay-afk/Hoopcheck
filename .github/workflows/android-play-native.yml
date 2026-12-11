@@ -6,6 +6,7 @@ on:
       - "apps/mobile/modules/hoopcheck-play-billing/**"
       - ".github/workflows/android-play-native.yml"
       - "scripts/ci-gradle-maven-retry.sh"
+      - "scripts/test-ci-gradle-maven-retry.sh"
 permissions:
   contents: read
 jobs:
@@ -26,6 +27,9 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
+      - name: Verify bounded Maven retry behavior offline
+        working-directory: .
+        run: bash scripts/test-ci-gradle-maven-retry.sh
       - uses: actions/setup-node@v4
         with:
           node-version: 22
