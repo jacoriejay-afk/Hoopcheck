@@ -328,3 +328,154 @@ END $$;
 ROLLBACK;
 DO $$ BEGIN IF to_regnamespace('hoopcheck_player_market') IS NOT NULL OR to_regnamespace('auth') IS NOT NULL THEN RAISE EXCEPTION 'Operation rollback failed'; END IF; END $$;
 \echo PASS: review-only Player Market operation fixture
+
+
+-- v3.3 synthetic visibility regression. Separate from the real-schema
+-- round-trip: no production definitions, claims, or data are copied here.
+DO $$ BEGIN
+ IF current_database()<>'hoopcheck_player_market_test'
+ OR (inet_server_addr() IS NOT NULL AND NOT (inet_server_addr() <<= '127.0.0.0/8'::cidr OR inet_server_addr() = '::1'::inet))
+ OR to_regnamespace('market_visibility_fixture') IS NOT NULL
+ OR to_regnamespace('hoopcheck_player_market') IS NOT NULL
+ OR EXISTS(SELECT FROM pg_roles WHERE rolname='market_visibility_fixture_executor')
+ THEN RAISE EXCEPTION 'Expected empty disposable loopback visibility fixture'; END IF;
+END $$;
+BEGIN;
+CREATE ROLE market_visibility_fixture_executor NOLOGIN NOBYPASSRLS;
+CREATE SCHEMA market_visibility_fixture;
+SET LOCAL search_path=market_visibility_fixture,pg_catalog;
+CREATE TABLE teams(id integer PRIMARY KEY,active boolean NOT NULL);
+CREATE TABLE recruiters(id integer PRIMARY KEY,eligible boolean NOT NULL,opted_in boolean NOT NULL);
+CREATE TABLE authorizations(recruiter_id integer,team_id integer,expires_at timestamptz,PRIMARY KEY(recruiter_id,team_id));
+CREATE TABLE blocks(viewer_id integer,recruiter_id integer,PRIMARY KEY(viewer_id,recruiter_id));
+CREATE TABLE opportunities(id integer PRIMARY KEY,recruiter_id integer NOT NULL,team_id integer NOT NULL,
+ status text NOT NULL,deadline timestamptz NOT NULL,vacancy_verified boolean NOT NULL,moderation_approved boolean NOT NULL,upfront_fee_required boolean NOT NULL);
+CREATE FUNCTION caller_uid() RETURNS integer LANGUAGE sql STABLE SET search_path='' AS $f$
+ SELECT nullif(current_setting('market_fixture.actor',true),'')::integer
+$f$;
+CREATE FUNCTION recruiter_eligible(p integer) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $f$
+ SELECT EXISTS(SELECT 1 FROM market_visibility_fixture.recruiters WHERE id=p AND eligible)
+$f$;
+CREATE FUNCTION recruiter_publishable(p integer) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $f$
+ SELECT market_visibility_fixture.recruiter_eligible(p) AND EXISTS(SELECT 1 FROM market_visibility_fixture.recruiters WHERE id=p AND opted_in)
+$f$;
+CREATE FUNCTION unblocked(v integer,r integer) RETURNS boolean LANGUAGE sql STABLE SET search_path='' AS $f$
+ SELECT NOT EXISTS(SELECT 1 FROM market_visibility_fixture.blocks WHERE viewer_id=v AND recruiter_id=r)
+$f$;
+-- Model the two independently enforced visibility paths and the owner branch.
+CREATE FUNCTION job_visible(jid integer,v integer) RETURNS boolean LANGUAGE sql STABLE SET search_path='' AS $f$
+ SELECT v IS NOT NULL AND v=market_visibility_fixture.caller_uid() AND EXISTS(
+ SELECT 1 FROM market_visibility_fixture.opportunities j
+ JOIN market_visibility_fixture.authorizations a USING(recruiter_id,team_id)
+ JOIN market_visibility_fixture.teams t ON t.id=j.team_id
+ WHERE j.id=jid AND j.status='active' AND j.deadline>now()
+ AND j.vacancy_verified AND j.moderation_approved AND NOT j.upfront_fee_required
+ AND a.expires_at>now() AND t.active AND market_visibility_fixture.recruiter_eligible(j.recruiter_id)
+ AND market_visibility_fixture.unblocked(v,j.recruiter_id))
+$f$;
+ALTER TABLE authorizations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE authorizations FORCE ROW LEVEL SECURITY;
+CREATE POLICY authorization_read ON authorizations FOR SELECT TO market_visibility_fixture_executor USING
+ (recruiter_id=market_visibility_fixture.caller_uid() OR expires_at>now());
+ALTER TABLE opportunities ENABLE ROW LEVEL SECURITY;
+ALTER TABLE opportunities FORCE ROW LEVEL SECURITY;
+CREATE POLICY opportunity_read ON opportunities FOR SELECT TO market_visibility_fixture_executor USING
+ (recruiter_id=market_visibility_fixture.caller_uid() OR
+ (status='active' AND deadline>now() AND vacancy_verified AND moderation_approved AND NOT upfront_fee_required
+ AND EXISTS(SELECT 1 FROM market_visibility_fixture.authorizations a WHERE a.recruiter_id=opportunities.recruiter_id AND a.team_id=opportunities.team_id AND a.expires_at>now())
+ AND EXISTS(SELECT 1 FROM market_visibility_fixture.teams t WHERE t.id=opportunities.team_id AND t.active)
+ AND market_visibility_fixture.recruiter_eligible(recruiter_id)
+ AND market_visibility_fixture.unblocked(market_visibility_fixture.caller_uid(),recruiter_id)));
+REVOKE ALL ON ALL FUNCTIONS IN SCHEMA market_visibility_fixture FROM PUBLIC;
+GRANT USAGE ON SCHEMA market_visibility_fixture TO market_visibility_fixture_executor;
+GRANT SELECT ON teams,authorizations,blocks,opportunities TO market_visibility_fixture_executor;
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA market_visibility_fixture TO market_visibility_fixture_executor;
+INSERT INTO teams VALUES(1,true),(2,false),(3,true);
+INSERT INTO recruiters VALUES(10,true,false),(11,true,true),(12,false,true),(13,true,true),(14,true,true);
+INSERT INTO authorizations SELECT r,t,now()+interval '1 day' FROM (VALUES(10,1),(11,1),(11,2),(12,1),(13,1)) x(r,t);
+INSERT INTO authorizations VALUES(14,1,now()-interval '1 day');
+INSERT INTO blocks VALUES(99,13);
+INSERT INTO opportunities VALUES
+ (1,10,1,'active',now()+interval '1 day',true,true,false),
+ (2,11,1,'active',now()+interval '1 day',true,true,false),
+ (3,12,1,'active',now()+interval '1 day',true,true,false),
+ (4,11,1,'draft',now()+interval '1 day',true,true,false),
+ (5,11,1,'active',now()-interval '1 day',true,true,false),
+ (6,11,1,'active',now()+interval '1 day',false,true,false),
+ (7,11,1,'active',now()+interval '1 day',true,false,false),
+ (8,11,1,'active',now()+interval '1 day',true,true,true),
+ (9,11,2,'active',now()+interval '1 day',true,true,false),
+ (10,11,3,'active',now()+interval '1 day',true,true,false),
+ (11,13,1,'active',now()+interval '1 day',true,true,false),
+ (12,14,1,'active',now()+interval '1 day',true,true,false);
+SELECT set_config('market_fixture.actor','99',true);
+-- Keep deparsed policy function names schema-qualified for literal-site checks.
+SET LOCAL search_path=pg_catalog;
+CREATE TEMP TABLE visibility_baseline AS SELECT
+ pg_get_functiondef('market_visibility_fixture.job_visible(integer,integer)'::regprocedure) AS f,
+ (SELECT pg_get_expr(polqual,polrelid) FROM pg_policy WHERE polrelid='market_visibility_fixture.opportunities'::regclass AND polname='opportunity_read') AS p,
+ (SELECT proacl::text FROM pg_proc WHERE oid='market_visibility_fixture.job_visible(integer,integer)'::regprocedure) AS acl;
+SET LOCAL ROLE market_visibility_fixture_executor;
+DO $$ BEGIN
+ IF (SELECT array_agg(id ORDER BY id) FROM market_visibility_fixture.opportunities) IS DISTINCT FROM ARRAY[1,2]
+ OR market_visibility_fixture.job_visible(1,99) IS DISTINCT FROM true
+ THEN RAISE EXCEPTION 'Fixture did not reproduce original opt-in defect'; END IF;
+END $$;
+RESET ROLE;
+SAVEPOINT visibility_forward;
+DO $fix$
+DECLARE f text; p text;
+BEGIN
+ SELECT b.f,b.p INTO STRICT f,p FROM visibility_baseline b;
+ IF length(f)-length(replace(f,'market_visibility_fixture.recruiter_eligible(j.recruiter_id)',''))<>length('market_visibility_fixture.recruiter_eligible(j.recruiter_id)')
+ OR length(p)-length(replace(p,'market_visibility_fixture.recruiter_eligible(recruiter_id)',''))<>length('market_visibility_fixture.recruiter_eligible(recruiter_id)')
+ THEN RAISE EXCEPTION 'Unexpected fixture replacement sites'; END IF;
+ EXECUTE replace(f,'market_visibility_fixture.recruiter_eligible(j.recruiter_id)','market_visibility_fixture.recruiter_eligible(j.recruiter_id) AND market_visibility_fixture.recruiter_publishable(j.recruiter_id)');
+ EXECUTE format('ALTER POLICY opportunity_read ON market_visibility_fixture.opportunities USING (%s)',
+ replace(p,'market_visibility_fixture.recruiter_eligible(recruiter_id)','market_visibility_fixture.recruiter_eligible(recruiter_id) AND market_visibility_fixture.recruiter_publishable(recruiter_id)'));
+END $fix$;
+SET LOCAL ROLE market_visibility_fixture_executor;
+DO $$ BEGIN
+ IF (SELECT array_agg(id ORDER BY id) FROM market_visibility_fixture.opportunities) IS DISTINCT FROM ARRAY[2]
+ OR market_visibility_fixture.job_visible(1,99) IS DISTINCT FROM false
+ OR market_visibility_fixture.job_visible(2,99) IS DISTINCT FROM true
+ OR market_visibility_fixture.job_visible(2,10) IS DISTINCT FROM false
+ OR EXISTS(SELECT FROM generate_series(3,12) j WHERE market_visibility_fixture.job_visible(j,99))
+ THEN RAISE EXCEPTION 'Forward visibility or negative cases failed'; END IF;
+ PERFORM set_config('market_fixture.actor','10',true);
+ IF NOT EXISTS(SELECT FROM market_visibility_fixture.opportunities WHERE id=1)
+ OR market_visibility_fixture.job_visible(1,10) IS DISTINCT FROM false
+ THEN RAISE EXCEPTION 'Owner read or public job separation failed'; END IF;
+ PERFORM set_config('market_fixture.actor','11',true);
+ IF NOT EXISTS(SELECT FROM market_visibility_fixture.opportunities WHERE id=4)
+ OR market_visibility_fixture.job_visible(4,11) IS DISTINCT FROM false
+ THEN RAISE EXCEPTION 'Owner draft separation failed'; END IF;
+ PERFORM set_config('market_fixture.actor','99',true);
+END $$;
+RESET ROLE;
+UPDATE market_visibility_fixture.recruiters SET opted_in=false WHERE id=11;
+SET LOCAL ROLE market_visibility_fixture_executor;
+DO $$ BEGIN
+ IF EXISTS(SELECT FROM market_visibility_fixture.opportunities)
+ OR market_visibility_fixture.job_visible(2,99) IS DISTINCT FROM false
+ THEN RAISE EXCEPTION 'Withdrawn consent still visible'; END IF;
+END $$;
+RESET ROLE;
+ROLLBACK TO SAVEPOINT visibility_forward;
+RELEASE SAVEPOINT visibility_forward;
+DO $$ BEGIN
+ IF EXISTS(SELECT FROM visibility_baseline b WHERE
+ b.f IS DISTINCT FROM pg_get_functiondef('market_visibility_fixture.job_visible(integer,integer)'::regprocedure)
+ OR b.p IS DISTINCT FROM (SELECT pg_get_expr(polqual,polrelid) FROM pg_policy WHERE polrelid='market_visibility_fixture.opportunities'::regclass AND polname='opportunity_read')
+ OR b.acl IS DISTINCT FROM (SELECT proacl::text FROM pg_proc WHERE oid='market_visibility_fixture.job_visible(integer,integer)'::regprocedure))
+ THEN RAISE EXCEPTION 'Fixture rollback changed definitions or ACL'; END IF;
+END $$;
+SET LOCAL ROLE market_visibility_fixture_executor;
+DO $$ BEGIN
+ IF (SELECT array_agg(id ORDER BY id) FROM market_visibility_fixture.opportunities) IS DISTINCT FROM ARRAY[1,2]
+ THEN RAISE EXCEPTION 'Fixture rollback behavior differs'; END IF;
+END $$;
+RESET ROLE;
+ROLLBACK;
+DO $$ BEGIN IF to_regnamespace('market_visibility_fixture') IS NOT NULL OR EXISTS(SELECT FROM pg_roles WHERE rolname='market_visibility_fixture_executor') THEN RAISE EXCEPTION 'Visibility fixture escaped transaction'; END IF; END $$;
+\echo PASS: synthetic v3.3 opt-in visibility and rollback regression; NOT production-schema acceptance
