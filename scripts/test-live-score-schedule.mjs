@@ -334,3 +334,5 @@ test("game reminders retain pending state when notification preference verificat
 import "./test-live-score-sync-receipt.mjs";
 
 import "./test-live-score-history.mjs";
+
+import "./test-live-score-history-route.mjs";
