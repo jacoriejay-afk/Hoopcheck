@@ -38,3 +38,38 @@ test('corrected transport must not make query mismatches or redirects acceptable
   }
  }
 });
+
+test('remaining JSON POST callers explicitly select redirect-blocking native transport',()=>{
+ const calls=[
+  ['../components/AccountExportJobs.tsx','requestDurableExport'],
+  ['../components/PrivateVideoCapture.tsx','requestVerificationUpload'],
+  ['../components/FeedMedia.tsx','authorizedFeedMedia'],
+  ['../components/FeedSharePanel.tsx','sendFeedShare']
+ ];
+ for(const [path,name] of calls){
+  const s=read(path);
+  assert.match(s,/import \{ firstPartyJsonFetch \}/);
+  assert.match(s,new RegExp(name+'\\([^\\n]*firstPartyJsonFetch'));
+ }
+ const market=read('../src/native/playerMarketTransport.ts');
+ assert.match(market,/platform:"native",fetcher:firstPartyJsonFetch/);
+ assert.match(market,/MARKET_CLIENT_ACCEPTED:boolean=false/);
+});
+test('export and feed JSON contracts reject reported redirects without accepting protected results',async()=>{
+ const {requestDurableExport}=await import('../src/native/accountExport.ts');
+ const {authorizedFeedMedia,sendFeedShare}=await import('../src/native/feedClient.ts');
+ const id='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8222-222222222222';
+ const origin='https://hoopcheck.online',signal=new AbortController().signal;
+ for(const run of [
+  request=>requestDurableExport(origin,'fixture','status',id,0,signal,request),
+  request=>authorizedFeedMedia(origin,'https://fixture.supabase.co','fixture',id,'protected/path',signal,request),
+  request=>sendFeedShare(origin,'fixture',id,other,signal,request)
+ ]){
+  let requests=0;
+  await assert.rejects(run(async(url,init)=>{
+   requests++;assert.equal(init.redirect,'error');assert.equal(init.cache,'no-store');
+   return {ok:true,status:200,url,redirected:true,json:async()=>({ok:true})};
+  }));
+  assert.equal(requests,1);
+ }
+});
