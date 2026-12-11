@@ -12,8 +12,9 @@ server wiring that needs a reviewed production change beyond this branch.
   expo/modules/hoopcheckplaybilling/` — `HoopcheckPlayBillingModule.kt`,
   `PlayBillingRuntimeModule.kt`, `PlayPurchaseOperations.kt`,
   `PlayPurchaseSession.kt`; JS surface in the module's `runtime.ts` /
-  `index.ts`. The launch path is held by a hard-coded native gate,
-  `signedSandboxAccepted = false` in `PlayBillingRuntimeModule.kt`.
+  `index.ts`. The launch path was held by a hard-coded native gate,
+  `signedSandboxAccepted = false` in `PlayBillingRuntimeModule.kt`
+  (split per scope 2026-12-11 — see item 11 below).
 - Purchase coordinator + recovery journal (test-scoped):
   `apps/mobile/src/native/playPurchaseCoordinator.ts`,
   `playRecoveryJournal.ts`, `playRecoveryStorage.ts`,
@@ -128,6 +129,41 @@ server wiring that needs a reviewed production change beyond this branch.
     below) must be created at $26.95 / $53.95 to match; the ASC $26.99 /
     $53.99 values remain App Store-only.
 
+## ER-2 final technical closure (2026-12-11)
+
+11. Native production track completed in code:
+    - The native acceptance gate is split per scope
+      (`sandboxAccepted` / `productionAccepted`, both shipped false;
+      every native entry point takes and checks its scope). The
+      production factory can now be accepted independently of the
+      sandbox scope by the reviewed native production acceptance —
+      the flip itself remains an owner/device acceptance act, not
+      made here.
+    - Native storefront-country supply for H1 (see the H1 hold above):
+      `getStorefrontCountry` on the runtime module (BillingClient
+      `getBillingConfigAsync`, one-shot, read-only, fail-null),
+      threaded through `playProductionRuntime` into the production
+      bridge's issue request under strict alpha-2 validation.
+    - Migration `20261211120000` (H1/H2) is now PG17
+      restore-rehearsed on a fresh disposable restore of the canonical
+      schema export: apply, object/grant verification, authorization
+      checks (anon/authenticated denied on the new tables and RPCs;
+      config-off fail-closed), the isolated functional suite
+      (`supabase/tests/er2_play_policy_h1_h2_isolated.sql` — region
+      roundtrip + intent binding, replacement happy path, replay
+      idempotency, fork/foreign/unclaimed/self all refused with no
+      writes), an 8-connection concurrent-supersession stage (exactly
+      one fulfillment; one ledger row, one grant, one receipt), the
+      EXACT rollback
+      (`supabase/tests/er2_h1h2_migration_20261211120000_rollback.sql`)
+      returning the schema fingerprint to the post-`20261210150000`
+      baseline, and a clean re-apply reproducing the post-migration
+      fingerprint. One physical nuance, recorded honestly: after
+      rollback + re-apply, the re-added `region_code` column carries
+      attnum 13 instead of 12 (the dropped column's attnum tombstone —
+      inherent to PostgreSQL ADD/DROP COLUMN); the logical schema
+      (name-keyed columns, functions, policies, ACLs) is identical.
+
 ## Acceptance residue — NOT code-complete until these are done
 
 ### OPERATIONAL HOLDS (fail-closed in code; owner decisions, prepared 2026-12-11)
@@ -148,12 +184,14 @@ server wiring that needs a reviewed production change beyond this branch.
       intent. Still gated off end-to-end by
       `HOOPCHECK_PLAY_PRODUCTION_RUNTIME_ENABLED` +
       `play_billing_config.enabled` (both owner-flipped in production).
-      Client supply point for the fallback hint: the production bridge
-      adds `storefrontCountry` to the issue request when the native
-      Play module exposes the BillingClient storefront — the native
-      module is part of the Android native acceptance track below, so
-      until it lands the fallback simply never engages and first
-      purchases resolve region at fulfillment from the verified token.
+      Client supply point for the fallback hint: RESOLVED 2026-12-11
+      (final technical closure) — the native runtime module now exposes
+      `getStorefrontCountry` (BillingClient billing config, one-shot,
+      read-only, fail-null), `playProductionRuntime` supplies it to the
+      production bridge, and the bridge attaches it to the issue
+      request only when it is a well-formed alpha-2 code (never on
+      consume, never persisted, never part of the quote). Bridge tests
+      cover present/absent/malformed/failing supplier paths.
 - [x] **H2 — Linked-token classification. DECIDED + IMPLEMENTED
       2026-12-11** (same adoption + compliance confirmation). The
       five-rule classifier (`lib/server/play/production-replacement.ts`)
@@ -215,11 +253,18 @@ server wiring that needs a reviewed production change beyond this branch.
       steps.
 
 ### NATIVE / DEVICE
-- [ ] Native production acceptance: `signedSandboxAccepted` is a sandbox
-      gate. A production build needs its own reviewed native acceptance
-      (rename/split the gate) before `playProductionRuntime` can ever see
-      `isAccepted() === true`. This is deliberately NOT flipped by this
-      branch.
+- [ ] Native production acceptance: the gate is now SPLIT per scope
+      (2026-12-11, final technical closure) — `PlayBillingRuntimeModule`
+      carries `sandboxAccepted` and `productionAccepted` as separate
+      constants, both shipped false, with every native entry point
+      scope-checked (`isAccepted(scope)`, `launchReviewed(scope, …)`,
+      `restoreReviewed(scope, …)`); the sandbox factory consults only
+      the sandbox gate and the production factory only the production
+      gate. What remains is the acceptance ACT itself: a reviewed
+      production change flipping `productionAccepted` to true (with
+      signed license-test evidence and provider/DB acceptance) before
+      `playProductionRuntime` can ever see `isAccepted("production")
+      === true`. The flip is deliberately NOT made by this branch.
 - [ ] Device test plan (license tester, internal track build):
       fresh purchase (each product/base plan), upgrade pro→premium and
       downgrade premium→pro (replacement modes), cancel in Play Store →

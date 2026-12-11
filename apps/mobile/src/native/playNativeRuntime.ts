@@ -6,13 +6,13 @@ type Ports=Parameters<typeof createPlaySandboxBridge>[0];
  * gating. This factory has no network defaults and cannot enable purchasing. */
 export function createPlayNativeRuntime(p:Pick<Ports,"enabled"|"available"|"session"|"request"|"now">){
  const native=playRuntimeNative;
- const accepted=()=>native?.isAccepted()===true;
+ const accepted=()=>native?.isAccepted("signed_sandbox")===true;
  let boundOwner:string|null=null;
  const coordinator=createPlaySandboxBridge({
   ...p,scope:"signed_sandbox",journal:playRecoveryJournal,enabled:()=>p.enabled()&&accepted(),
   native:{
-   launch:(i,replacement)=>native?native.launchReviewed(i.productId,i.basePlanId,i.priceMicros,i.currency,i.accountId,i.expiresAt,replacement??null):Promise.resolve("held"),
-   restore:a=>native?native.restoreReviewed(a):Promise.resolve(null)
+   launch:(i,replacement)=>native?native.launchReviewed("signed_sandbox",i.productId,i.basePlanId,i.priceMicros,i.currency,i.accountId,i.expiresAt,replacement??null):Promise.resolve("held"),
+   restore:a=>native?native.restoreReviewed("signed_sandbox",a):Promise.resolve(null)
   }
  });
  return {

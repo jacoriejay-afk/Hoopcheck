@@ -18,12 +18,26 @@ export function createPlayProductionBridge(p: {
   enabled(): boolean; available(): boolean; session: CoordinatorPorts["session"];
   request: Transport; native: { launch(intent: Intent, replacement?: Replacement): Promise<unknown>; restore(accountId: string): Promise<unknown> };
   journal: ReturnType<typeof createPlayRecoveryJournal>; now(): number;
+  /** Optional H1 fallback supply (BillingClient storefront country).
+   * Consulted only during prepare; the value reaches the issue request
+   * solely as the `storefrontCountry` hint and only when it is a
+   * well-formed ISO 3166-1 alpha-2 code. It is never persisted, never
+   * part of the quote, and never sent on any other action. */
+  storefrontCountry?: () => Promise<unknown>;
 }) {
   const quote = (v: Quote) => ({ productId: v.productId, basePlanId: v.basePlanId, priceMicros: v.priceMicros, currency: v.currency });
   return createPlayPurchaseCoordinator({
     environment: "production",
     enabled: p.enabled, available: p.available, session: p.session, journal: p.journal, now: p.now,
-    prepare: (q, t) => p.request("issue", t, quote(q)),
+    prepare: async (q, t) => {
+      const body: Record<string, unknown> = quote(q);
+      if (p.storefrontCountry) {
+        let hint: unknown = null;
+        try { hint = await p.storefrontCountry(); } catch { hint = null; }
+        if (typeof hint === "string" && /^[A-Z]{2}$/.test(hint)) body.storefrontCountry = hint;
+      }
+      return p.request("issue", t, body);
+    },
     consume: (i, t) => p.request("consume", t, { ...quote(i), intentId: i.intentId, expiresAt: i.expiresAt }),
     accountIdentity: (t) => p.request("identity", t),
     reviewReplacement: (i, oldToken, t) => p.request("replacement", t, { intentId: i.intentId, oldToken }),

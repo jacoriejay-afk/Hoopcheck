@@ -20,12 +20,14 @@ function fixture(overrides = {}) {
   const storage = memoryStorage();
   const journal = journalModule.createPlayRecoveryJournal(storage, "production");
   const calls = [];
+  const bodies = [];
   const deps = {
     enabled: () => true, available: () => true,
     session: async () => ({ owner, token: "<redacted>", role: "player" }),
     now: () => now, journal,
-    request: async (action) => {
+    request: async (action, token, body) => {
       calls.push(action);
+      bodies.push({ action, body });
       if (action === "issue") return { owner, accountId, intentId, environment: "production", ...quote, expiresAt: now + 30000 };
       if (action === "consume") return { owner, intentId, environment: "production", outcome: "production_launch_authorized", membershipGranted: false };
       if (action === "identity") return { owner, accountId, environment: "production" };
@@ -38,8 +40,30 @@ function fixture(overrides = {}) {
     },
     ...overrides,
   };
-  return { client: bridgeModule.createPlayProductionBridge(deps), calls, storage };
+  return { client: bridgeModule.createPlayProductionBridge(deps), calls, bodies, storage };
 }
+
+test("H1 storefront hint reaches the issue request only when well-formed", async () => {
+  const good = fixture({ storefrontCountry: async () => "DE" });
+  good.client.setOwner(owner);
+  assert.equal(await good.client.prepare(quote), true);
+  const issue = good.bodies.find(b => b.action === "issue");
+  assert.equal(issue.body.storefrontCountry, "DE");
+  assert.equal(issue.body.productId, quote.productId);
+  assert.equal(await good.client.launch(), "launched");
+  const consume = good.bodies.find(b => b.action === "consume");
+  assert.equal("storefrontCountry" in consume.body, false);
+});
+
+test("H1 storefront hint is omitted when absent, malformed or failing", async () => {
+  for (const supplier of [undefined, async () => null, async () => "de", async () => "DEU", async () => 42, async () => { throw Error("native unavailable"); }]) {
+    const f = fixture(supplier === undefined ? {} : { storefrontCountry: supplier });
+    f.client.setOwner(owner);
+    assert.equal(await f.client.prepare(quote), true);
+    const issue = f.bodies.find(b => b.action === "issue");
+    assert.deepEqual(Object.keys(issue.body).sort(), ["basePlanId", "currency", "priceMicros", "productId"]);
+  }
+});
 
 test("production bridge completes prepare + launch with production-scoped evidence", async () => {
   const f = fixture();
