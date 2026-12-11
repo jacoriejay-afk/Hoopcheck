@@ -117,15 +117,21 @@ export async function readJoinedClubGroups(client: SupabaseClient, userId: strin
   if (!Number.isSafeInteger(page) || page < 0 || page > 10000) throw Error("Invalid group page");
   const timer = deadline();
   try {
-    const membership = await client.from("team_fan_group_members").select("team_id").eq("user_id", userId).order("team_id").range(page * pageSize, page * pageSize + pageSize).abortSignal(timer.signal);
-    if (membership.error) throw Error("Joined groups could not load.");
-    const ids = (membership.data || []).map(row => row.team_id).filter(id => typeof id === "string" && uuid.test(id));
-    if (!ids.length) return { groups: [] as ClubGroup[], more: false };
-    let query = client.from("team_fan_groups").select("team_id,group_name").in("team_id", ids.slice(0, pageSize)).order("group_name").order("team_id");
+    // The existing member FK relates to team_fan_groups.team_id. Filter the
+    // caller's membership and group name before applying the page window.
+    // RLS remains authoritative; never query or return other member identities.
+    let query = client.from("team_fan_groups")
+      .select("team_id,group_name,team_fan_group_members!inner(user_id)")
+      .eq("team_fan_group_members.user_id", userId)
+      .order("group_name").order("team_id");
     const term = search.slice(0, 120).replace(/[%_*\\(),.]/g, " ").trim();
     if (term) query = query.ilike("group_name", `%${term}%`);
-    const result = await query.abortSignal(timer.signal);
-    if (result.error) throw Error("Joined groups could not load.");
-    return { groups: (result.data || []) as ClubGroup[], more: ids.length > pageSize };
+    const result = await query.range(page * pageSize, page * pageSize + pageSize).abortSignal(timer.signal);
+    if (timer.signal.aborted || result.error || !Array.isArray(result.data)) throw Error("Joined groups could not load.");
+    const rows = result.data as unknown as (ClubGroup & {team_fan_group_members: {user_id:string}[]})[];
+    if (rows.length > pageSize + 1 || rows.some(row => !row || !uuid.test(row.team_id) || typeof row.group_name !== "string" ||
+      !Array.isArray(row.team_fan_group_members) || row.team_fan_group_members.length !== 1 ||
+      row.team_fan_group_members[0]?.user_id !== userId) || new Set(rows.map(row => row.team_id)).size !== rows.length) throw Error("Invalid joined group directory");
+    return { groups: rows.slice(0, pageSize).map(({team_id,group_name})=>({team_id,group_name})), more: rows.length > pageSize };
   } finally { timer.clear(); }
 }
