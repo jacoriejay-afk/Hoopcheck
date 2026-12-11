@@ -4,12 +4,8 @@ import Link from "next/link";
 import {supabase} from "../../lib/supabase";
 import {verified,assertCurrentScope} from "../../lib/verified-scope";
 import VerifiedAccountBoundary from "../../components/VerifiedAccountBoundary";
-type Row={post_id:string;caption:string;created_at:string;state:"eligible"|"pending_review"|"withdrawn"};
-const id=(v:unknown):v is string=>typeof v==="string"&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v);
-function parse(v:unknown):Row[]{
- if(!Array.isArray(v)||v.length>50||new Set(v.map(r=>r?.post_id)).size!==v.length||v.some(r=>!r||Object.keys(r).length!==4||!id(r.post_id)||typeof r.caption!=="string"||r.caption.length>160||typeof r.created_at!=="string"||!Number.isFinite(Date.parse(r.created_at))||!["eligible","pending_review","withdrawn"].includes(r.state)))throw Error();
- return v;
-}
+import {parseReelSubmissions as parse,confirmReelSubmissionReceipt,reelSubmissionId,type ReelSubmission as Row} from "../../apps/mobile/src/native/reelSubmissionReceipts";
+import {awaitAbortable} from "../../apps/mobile/src/native/awaitAbortable";
 export default function ReelSubmissions(){
  return <main className="page-shell"><div className="page-container"><h1>Submit to HoopReels</h1><Link href="/account">Back to account</Link>{process.env.NEXT_PUBLIC_HOOPCHECK_REEL_SUBMISSIONS_ENABLED==="true"?<VerifiedAccountBoundary><Panel/></VerifiedAccountBoundary>:<p>Reel submissions are not available yet.</p>}</div></main>;
 }
@@ -18,18 +14,19 @@ function Panel(){
  const pending=useRef<AbortController|null>(null);
  useEffect(()=>()=>{pending.current?.abort();pending.current=null;},[]);
  async function run(action:"list"|"submit"|"withdraw",post?:string){
-  if(pending.current||action==="submit"&&!consent)return;
+  if(pending.current||action!=="list"&&!reelSubmissionId(post)||action==="submit"&&!consent)return;
   const c=new AbortController();pending.current=c;setBusy(true);setRows(null);setMessage("");
   const timer=window.setTimeout(()=>c.abort(),15000);
+  const bounded=<T,>(task:()=>PromiseLike<T>)=>awaitAbortable(task,c.signal,"Reel request not confirmed. Refresh before retrying.");
   try{
-   const scope=await verified();if(!scope||c.signal.aborted)throw Error();
+   const scope=await bounded(()=>verified());if(!scope||c.signal.aborted)throw Error();
    async function call(a:string,p?:string){
-    await assertCurrentScope(scope!);if(c.signal.aborted)throw Error();
-    const r=await supabase.rpc("reel_submission_execute",{p_action:a,p_post:p??null,p_consent:a==="submit"}).setHeader("Authorization",scope!.bearer).abortSignal(c.signal);
-    await assertCurrentScope(scope!);if(r.error||c.signal.aborted||pending.current!==c)throw Error();
+    await bounded(()=>assertCurrentScope(scope!));if(c.signal.aborted)throw Error();
+    const r=await bounded(()=>supabase.rpc("reel_submission_execute",{p_action:a,p_post:p??null,p_consent:a==="submit"}).setHeader("Authorization",scope!.bearer).abortSignal(c.signal));
+    await bounded(()=>assertCurrentScope(scope!));if(r.error||c.signal.aborted||pending.current!==c)throw Error();
     return r.data;
    }
-   if(action!=="list"){const ack=await call(action,post);if(ack?.post_id!==post||ack?.state!==(action==="submit"?"pending_review":"withdrawn"))throw Error();setConsent(false);}
+   if(action!=="list"){const ack=await call(action,post);if(!post||!confirmReelSubmissionReceipt(ack,post,action==="submit"?"pending_review":"withdrawn"))throw Error();setConsent(false);}
    const list=parse(await call("list"));
    if(action!=="list"&&!list.some(r=>r.post_id===post&&r.state===(action==="submit"?"pending_review":"withdrawn")))throw Error();
    setRows(list);setMessage(action==="submit"?"Submitted for review. Not published.":action==="withdraw"?"Submission withdrawn.":"");

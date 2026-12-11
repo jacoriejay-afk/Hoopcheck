@@ -4,7 +4,7 @@ import {readFileSync} from "node:fs";
 import ts from "typescript";
 const source=readFileSync(new URL("../lib/owner/directory-quality.ts",import.meta.url),"utf8");
 const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
-const {deriveDirectoryQuality,reviewRosterCoverage}=await import("data:text/javascript;base64,"+Buffer.from(code).toString("base64"));
+const {deriveDirectoryQuality,reviewRosterCoverage,deriveWomensCatalogParity}=await import("data:text/javascript;base64,"+Buffer.from(code).toString("base64"));
 const common={country:"Example",logo_url:"/example.png"};
 const league=(id,side)=>({...common,id,name:id,basketball_type:side,season:"2026-27"});
 const team=(id,side,league_id=null)=>({...common,id,name:id,basketball_type:side,league_id});
@@ -55,4 +55,18 @@ test("reviewed roster coverage flags shared canonical identities in both directi
  assert.deepEqual(reviewRosterCoverage([club("1","---")],[{name:"...",country:"Example"}]),{missing:["..."],ambiguous:[],unexpected:["---"]});
  const integrated=deriveDirectoryQuality([{...league("az","mens"),name:"Azerbaijan Basketball League",country:"Azerbaijan"}],[{...club("1","Sumqayit BK","Azerbaijan"),league_id:"az"},{...club("2","Sumgait","Azerbaijan"),league_id:"az"}],[]);
  assert.ok(integrated.coverage[0].ambiguous.includes("Sumqayit BK"));
+});
+
+test("primary links are not evidence of current-season membership",()=>{
+ const q=deriveDirectoryQuality([league("men","mens")],[team("a","mens","men"),team("b","mens","men")],[edge("a","men","2025-26"),edge("b","men")]);
+ assert.deepEqual(q.coverage[0].primaryOnlyClubIds,["a"]);
+ assert.deepEqual(q.coverage[0].exactSeasonClubIds,["b"]);
+ assert.equal(q.primaryOnlyAffiliations,1);
+ assert.match(readFileSync(new URL("./audit-directory-quality.mjs",import.meta.url),"utf8"),/quality.primaryOnlyAffiliations\|\|/);
+});
+test("women's mirror review surfaces shared-ID conflicts and rejects empty-country league matches",()=>{
+ const q=deriveWomensCatalogParity([{...league("w","womens"),country:null}],[team("a","womens")],[{id:"legacy",name:"w",country:null}],[{id:"a",name:"Different",country:"Other",league_id:null}]);
+ assert.equal(q.sharedIds,1);
+ assert.equal(q.conflictingSharedIdentities.length,1);
+ assert.deepEqual(q.legacyLeagueCandidates[0].candidateIds,[]);
 });
