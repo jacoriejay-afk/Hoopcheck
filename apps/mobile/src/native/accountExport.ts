@@ -1,3 +1,4 @@
+import type { NativeJsonFetch } from "./firstPartyJsonFetch.ts";
 // Shared durable-export API contract for native Privacy Center.
 // The server authenticates the owner and never accepts an owner UUID.
 export const durableExportEnabled=process.env.EXPO_PUBLIC_ACCOUNT_EXPORT_FULFILLMENT_ENABLED==="true";
@@ -26,12 +27,12 @@ export function validateExportResponse(value:unknown,action:ExportAction,job:str
  if(value.next_after!==next)throw Error("Export page unavailable.");
  return {kind:"page",value:{...common,expires_at:value.expires_at,rows,next_after:next}};
 }
-export async function requestDurableExport(origin:string,token:string,action:ExportAction,job:string,after:number,signal:AbortSignal,request:typeof fetch=fetch):Promise<ExportResult>{
+export async function requestDurableExport(origin:string,token:string,action:ExportAction,job:string,after:number,signal:AbortSignal,request:NativeJsonFetch=fetch):Promise<ExportResult>{
  const url=new URL(origin);
  if(url.protocol!=="https:"||url.username||url.password||url.pathname!=="/"||url.search||url.hash||!/^\S{1,16384}$/.test(token)||!["request","status","cancel","download"].includes(action)||!uuid.test(job)||!Number.isSafeInteger(after)||after<0||(action!=="download"&&after!==0)||signal.aborted)throw Error("Invalid export request.");
  url.pathname="/api/account/export-job";
  const response=await request(url.toString(),{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({action,job,after}),redirect:"error",cache:"no-store",signal});
- if(signal.aborted||!response.ok||(response.url&&response.url!==url.toString()))throw Error("Export unavailable.");
+ if(signal.aborted||!response.ok||response.redirected||(response.url&&response.url!==url.toString()))throw Error("Export unavailable.");
  const value:unknown=await response.json();
  if(signal.aborted)throw Error("Export unavailable.");
  return validateExportResponse(value,action,job,after);

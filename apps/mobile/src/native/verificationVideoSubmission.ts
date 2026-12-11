@@ -1,3 +1,4 @@
+import type { NativeJsonFetch } from "./firstPartyJsonFetch.ts";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 export const verificationStagingEndpoint = "https://hoopcheck.online/api/native2/verification-video-stage";
 export const verificationStagingBucket = "native2-verification-staging";
@@ -27,7 +28,7 @@ export function awaitVerificationOperation<T>(operation:()=>PromiseLike<T>,signa
   },reject).finally(()=>signal.removeEventListener("abort",cancel));
  });
 }
-export async function requestVerificationUpload(input: {owner:string;requestId:string;contentType:VideoType;size:number;consent:boolean;token:string;signal:AbortSignal}, request:typeof fetch=fetch) {
+export async function requestVerificationUpload(input: {owner:string;requestId:string;contentType:VideoType;size:number;consent:boolean;token:string;signal:AbortSignal}, request:NativeJsonFetch=fetch) {
   if (input.consent !== true || !UUID.test(input.owner) || !UUID.test(input.requestId) ||
       !["video/mp4","video/quicktime"].includes(input.contentType) || !Number.isSafeInteger(input.size) ||
       input.size < 1 || input.size > 50*1024*1024 || !input.token || input.token.length > 16384 || /\s/.test(input.token) || input.signal.aborted) throw Error("Upload unavailable");
