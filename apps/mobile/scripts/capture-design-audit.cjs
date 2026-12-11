@@ -56,6 +56,7 @@ const rows={
       if(url.hostname==='fixture.supabase.co'&&url.pathname==='/auth/v1/user'&&method==='GET'&&authorized)return json(user);
       if(url.hostname==='api.test'&&authorized&&method==='GET'){
        if(url.pathname==='/api/watchlist')return receipt({entries:[]});
+       if(url.pathname==='/api/network/agent-studio'&&entry.route==='/account/agent-studio'&&role==='agent')return receipt({profile:{account_type:'agent',moderation_status:'approved',identity_checked:false},showcase:null});
        if(url.pathname==='/api/network/creator-studio'&&entry.route==='/account/creator-studio')return receipt({profile:{id:user.id,moderation_status:'approved'},creator:null});
       }
       if(url.hostname==='fixture.supabase.co'&&authorized){
@@ -75,7 +76,7 @@ const rows={
        if(method==='HEAD'&&url.pathname==='/rest/v1/notifications'&&url.searchParams.get('user_id')==='eq.'+user.id){readReceipts.push('HEAD '+url.pathname);return request.fulfill({status:200,headers:{'access-control-allow-origin':'*','access-control-expose-headers':'content-range','content-range':'*/0'}});}
        if(method==='GET'){
         const table=url.pathname.split('/').pop();
-        const ownerFields={privacy_requests:'user_id',support_tickets:'requester_id',notifications:'user_id',user_blocks:'blocker_id'};
+        const ownerFields={privacy_requests:'requester_id',support_tickets:'requester_id',notifications:'user_id',user_blocks:'blocker_id'};
         if(Object.hasOwn(ownerFields,table)&&url.searchParams.get(ownerFields[table])==='eq.'+user.id)return receipt([]);
         if(table==='team_fan_group_members'&&role==='fan'&&url.searchParams.get('user_id')==='eq.'+user.id&&url.searchParams.get('team_id')==='eq.'+ids.team)return receipt(null);
         if(table==='team_fan_groups'&&role==='fan'){const joined=url.searchParams.get('team_fan_group_members.user_id');if(joined===null)return receipt([{team_id:ids.team,group_name:'Olympia Club Group'}]);if(joined==='eq.'+user.id)return receipt([]);}
