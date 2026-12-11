@@ -77,6 +77,8 @@ export const TabBar = memo(function TabBar() {
   const translucent = Platform.OS === "ios" && !reduceTransparency;
   const nativeGlass = translucent && isGlassEffectAPIAvailable() && isLiquidGlassAvailable();
   const activeWidth = width > 0 ? width / tabs.length : 0;
+  // Compact labels remain readable at default scale and can wrap at larger accessibility sizes.
+  const compactLabels = activeWidth > 0 && activeWidth < 66;
   // Directory lists keep navigation in flow so rows never scroll behind glass.
   // Only screens with explicit scroll clearance use the overlay. Form/chat routes
   // retain in-flow navigation until their input surfaces are migrated.
@@ -111,9 +113,11 @@ export const TabBar = memo(function TabBar() {
             gap: theme.courtside.navigation.tabGap, opacity: pressed ? .72 : 1,
           })}>
             <View style={{width:42,maxWidth:"90%",height:29,borderRadius:10,backgroundColor:selected?theme.accentSurface:"transparent",alignItems:"center",justifyContent:"center"}}><ArenaIcon name={tab.icon} size={24} active={selected} color={selected?theme.accent:theme.muted}/></View>
-            <Text numberOfLines={1} style={{
-              fontFamily: theme.type.ui.fontFamily, ...theme.type.navigationLabel,
-              fontWeight: selected ? "700" : "500",
+            <Text testID={`tab-label-${tab.label.toLowerCase()}`} style={{
+              fontFamily: theme.type.ui.fontFamily, ...theme.type.navigationLabel, textAlign: "center", maxWidth: "100%", flexShrink: 1,
+              fontSize: compactLabels ? 10 : theme.type.navigationLabel.fontSize,
+              letterSpacing: compactLabels ? 0 : theme.type.navigationLabel.letterSpacing,
+              fontWeight: selected ? (compactLabels ? "600" : "700") : "500",
               color: selected ? theme.accent : theme.muted,
             }}>{label}</Text>
         </Pressable>;
