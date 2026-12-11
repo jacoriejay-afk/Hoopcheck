@@ -1,3 +1,4 @@
+import type { NativeMediaFetch } from "./firstPartyJsonTypes.ts";
 import { requirePublicationAck } from "./publicationReceiptCore.ts";
 import { appendPostLocation } from "./feedClient.ts";
 import type { Photo, Video } from "./mediaTypes.ts";
@@ -13,7 +14,7 @@ export class PublicationUnconfirmed extends Error {}
 export type MediaTransport = {
   photoBody: (photo: Photo) => Promise<Blob>;
   uploadVideo: (url: string, headers: Record<string, string>, video: Video, signal: AbortSignal) => Promise<{ status: number }>;
-  request?: typeof fetch;
+  request?: NativeMediaFetch;
 };
 export async function publishMediaPost(api: string, project: string, owner: string, token: string, caption: string, photos: Photo[], video: Video | null, signal: AbortSignal, transport: MediaTransport, location = "", publicationId?:string) {
   const target = originUrl(api, "/api/hoopfeed/moderate");

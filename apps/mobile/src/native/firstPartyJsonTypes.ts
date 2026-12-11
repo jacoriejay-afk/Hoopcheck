@@ -13,3 +13,7 @@ export type NativeJsonFetch = (url: string, init: NativeJsonRequest) =>
 export type NativeTextFormRequest = Omit<NativeJsonRequest, "body"> & { body: FormData };
 export type NativeTextFormFetch = (url: string, init: NativeTextFormRequest) =>
   Promise<Pick<Response, "ok" | "status" | "url" | "redirected" | "json">>;
+
+// Photo multipart and first-party reservation/cleanup JSON only. No binary PUT.
+export type NativeMediaFetch = (url: string | URL, init: Omit<NativeJsonRequest, "body"> & { body?: string | FormData }) =>
+  Promise<Pick<Response, "ok" | "status" | "url" | "redirected" | "json">>;

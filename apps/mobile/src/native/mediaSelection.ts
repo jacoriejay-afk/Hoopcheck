@@ -138,6 +138,18 @@ export async function photoBody(photo: Photo): Promise<Blob> {
   // React Native fetch/FormData supports a local file descriptor, not a web Blob.
   return { uri: photo.uri, name: photo.name, type: photo.type } as unknown as Blob;
 }
+/** Expo multipart requires a real file-backed Blob, not an RN URI descriptor.
+ * Prepared JPEG filenames may differ; the server uses MIME/bytes, not names.
+ * Never create another private copy or read an unbounded file into JS memory.
+ */
+export async function expoPhotoBody(photo: Photo): Promise<Blob> {
+  if (photo.type !== "image/jpeg" || !Number.isSafeInteger(photo.size) || photo.size < 1 || photo.size > 750000) throw new Error("Choose a valid JPEG photo.");
+  if (Platform.OS === "web") return photoBody(photo);
+  if (!/^(file:|content:)/.test(photo.uri)) throw new Error("Choose a local photo.");
+  const file = new File(photo.uri);
+  if (!file.exists || file.size !== photo.size || file.type !== photo.type) throw new Error("Photo changed. Please choose it again.");
+  return file;
+}
 export async function uploadVideoFile(url: string, headers: Record<string, string>, video: Video, signal: AbortSignal, onProgress?: (fraction: number) => void): Promise<{ status: number }> {
   localUri(video.uri); if (signal.aborted) throw new Error("Media upload was cancelled. Your draft is unchanged.");
   if (Platform.OS === "web") return fetch(url, { method: "PUT", headers, body: await (await fetch(video.uri)).blob(), signal, redirect: "error" });

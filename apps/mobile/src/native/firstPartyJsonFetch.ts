@@ -3,7 +3,7 @@ import { fetch as expoFetch } from "expo/fetch";
 // First-party bearer JSON clients need only this response surface. Keep
 // transport injection for tests; production UI explicitly selects Expo fetch.
 // This adapter never changes a URL, follows a redirect, or retries a mutation.
-import type { NativeJsonFetch, NativeTextFormFetch } from "./firstPartyJsonTypes.ts";
+import type { NativeJsonFetch, NativeTextFormFetch, NativeMediaFetch } from "./firstPartyJsonTypes.ts";
 
 export const firstPartyJsonFetch: NativeJsonFetch = (url, init) =>
   expoFetch(url, {
@@ -21,5 +21,18 @@ export const firstPartyTextFormFetch: NativeTextFormFetch = async (url, init) =>
     headers: { ...init.headers, "Cache-Control": "no-store" },
   });
   if (response.redirected || response.url !== url || init.signal?.aborted) throw new Error("Publication could not be confirmed. Refresh before retrying.");
+  return response;
+};
+
+// Expo File parts were verified in the actual iOS multipart fixture. Never
+// send React Native's legacy URI descriptor to Expo fetch. Binary video PUTs
+// retain their separate file-backed transfer and acceptance boundary.
+export const firstPartyMediaFetch: NativeMediaFetch = async (url, init) => {
+  const target = String(url);
+  const response = await expoFetch(target, {
+    ...init, redirect: "error", credentials: "omit",
+    headers: { ...init.headers, "Cache-Control": "no-store" },
+  });
+  if (response.redirected || response.url !== target || init.signal?.aborted) throw new Error("Media request could not be confirmed. Refresh before retrying.");
   return response;
 };

@@ -1,10 +1,11 @@
+import { firstPartyMediaFetch } from "../src/native/firstPartyJsonFetch";
 import { useCallback,useEffect,useRef,useState } from "react";
 import { Alert,AppState,Image,Modal,Platform,Pressable,ScrollView,Text,TextInput,View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "../src/primitives";
 import { useEntryTheme } from "../src/theme";
 import { supabase } from "../src/lib/supabase";
-import { choosePhoto,capturePhoto,chooseVideo,captureVideo,uploadVideoFile,photoBody,type Photo,type Video } from "../src/native/mediaSelection";
+import { choosePhoto,capturePhoto,chooseVideo,captureVideo,uploadVideoFile,expoPhotoBody,type Photo,type Video } from "../src/native/mediaSelection";
 import { deleteOwnedFeedPost } from "../src/native/feedClient";
 import { PublicationUnconfirmed } from "../src/native/mediaClient";
 import { readPhotoStories,publishPhotoStory,storyVisible,adjacentStoryId,communityPhotoStoriesEnabled,type StoryAudience,type Story,type StoryCursor } from "../src/native/photoStories";
@@ -130,7 +131,7 @@ export function PhotoStories({uid,canWrite,blockedIds,onClose,onBlock}:Props){
    if(verified.error||verified.data.user?.id!==uid||!alive.current||abort.signal.aborted)throw Error("Verify your account.");
    const currentSession=await supabase.auth.getSession();
    if(currentSession.error||currentSession.data.session?.user.id!==uid||currentSession.data.session.access_token!==data.session.access_token||!alive.current||abort.signal.aborted)throw Error("Account changed.");
-   await publishPhotoStory(origin,uid,data.session.access_token,caption,photo,abort.signal,photoBody,fetch,audience);
+   await publishPhotoStory(origin,uid,data.session.access_token,caption,photo,abort.signal,expoPhotoBody,firstPartyMediaFetch,audience);
    if(alive.current&&!abort.signal.aborted){setPhoto(null);setCaption("");setUncertain(false);success=true;}
   }catch(error){if(alive.current){setMessage(error instanceof Error?error.message:"Story unavailable.");setUncertain(error instanceof PublicationUnconfirmed);}}
   finally{clearTimeout(deadline);locked.current=false;if(alive.current)setBusy(false);}
