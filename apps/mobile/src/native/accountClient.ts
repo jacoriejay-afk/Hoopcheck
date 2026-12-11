@@ -137,12 +137,21 @@ function responseOriginFailure(expected: URL, response: Pick<Response, "redirect
   }
 }
 
-export async function requestNativeAccount(origin: string, token: string, signal?: AbortSignal, request: typeof fetch = fetch, recordStage?: RecordBootstrapStage, recordReference?: (reference: string) => void, recordOriginFailure?: (reason: ResponseOriginFailure) => void) {
+// The bootstrap only uses this small standard response surface. Keep the
+// transport injectable for tests and use Expo's explicit native fetch in the app.
+export type AccountFetch = (url: string, init: {
+  headers: Record<string, string>;
+  cache: "no-store";
+  redirect: "error";
+  signal?: AbortSignal;
+}) => Promise<Pick<Response, "ok" | "status" | "url" | "redirected" | "json">>;
+
+export async function requestNativeAccount(origin: string, token: string, signal?: AbortSignal, request: AccountFetch = fetch, recordStage?: RecordBootstrapStage, recordReference?: (reference: string) => void, recordOriginFailure?: (reason: ResponseOriginFailure) => void) {
   recordStage?.("request-config");
   const url = new URL(origin);
   if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash || url.pathname !== "/" || !token || token.length > 8192 || /\s/.test(token)) throw new Error("Invalid account request");
   url.pathname = "/api/mobile/bootstrap";
-  const load = () => request(url.toString(), { headers: { Authorization: `Bearer ${token}` }, cache: "no-store", redirect: "error", signal });
+  const load = () => request(url.toString(), { headers: { Authorization: `Bearer ${token}`, "Cache-Control": "no-store" }, cache: "no-store", redirect: "error", signal });
   recordStage?.("transport");
   const response = signal ? await awaitAbortable(load, signal, "Account response could not be verified") : await load();
   recordStage?.("response-origin");
