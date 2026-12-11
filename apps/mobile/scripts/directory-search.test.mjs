@@ -137,3 +137,13 @@ test('country options come from the directory overview and fail closed', async (
   const failing = fixture(async () => new Response('{}', { status: 503 }));
   assert.deepEqual(await readSearchCountries(failing), []);
 });
+
+test("selected directory search queries only that category and retains role boundaries",async()=>{
+ const calls=[];
+ const client=fixture(async input=>{calls.push(new URL(String(input)).pathname);return Response.json([]);});
+ await searchDirectory(client,"Olympia",true,{},undefined,{},"womens-leagues");
+ assert.deepEqual(calls,["/rest/v1/womens_leagues"]);
+ calls.length=0;
+ await searchDirectory(client,"Olympia",false,{},undefined,{},"players");
+ assert.deepEqual(calls,[]);
+});

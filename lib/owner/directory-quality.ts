@@ -288,6 +288,7 @@ export function deriveDirectoryQuality(leagues:DirectoryLeague[],teams:Directory
   const countryLabels=new Set(teams.map(row=>row.country?.trim()).filter(Boolean));
   const currentByLeague=new Map<string,Set<string>>();
   const currentByTeam=new Map<string,Set<string>>();
+  const exactSeasonByLeague=new Map<string,Set<string>>();
   let wrongSidePrimary=0,unavailablePrimary=0,wrongSideMemberships=0,unavailableMemberships=0,duplicateMembershipRows=0,invalidSideMemberships=0;
   const validSide=(side:string|null)=>side==="mens"||side==="womens";
   const membershipKeys=new Set<string>();
@@ -314,6 +315,8 @@ export function deriveDirectoryQuality(leagues:DirectoryLeague[],teams:Directory
     if(league.basketball_type!==team.basketball_type){wrongSideMemberships++;continue;}
     if(league.season?.trim()&&row.season===league.season){
       link(row.league_id,row.team_id);
+      if(!exactSeasonByLeague.has(league.id))exactSeasonByLeague.set(league.id,new Set());
+      exactSeasonByLeague.get(league.id)!.add(team.id);
       if(!currentByTeam.has(team.id))currentByTeam.set(team.id,new Set());
       currentByTeam.get(team.id)!.add(league.id);
     }
@@ -324,7 +327,9 @@ export function deriveDirectoryQuality(leagues:DirectoryLeague[],teams:Directory
     const evidence=verifiedRosters.find(row=>(row.side||"mens")===league.basketball_type&&[row.name,...(row.leagueAliases||[])].some(name=>normalized(name)===normalized(league.name))&&row.country===league.country&&row.season===league.season);
     const expected=evidence?.clubs||[];
     const {missing,ambiguous,unexpected}=evidence?reviewRosterCoverage(clubs,expected):{missing:[],ambiguous:[],unexpected:[]};
-    return {id:league.id,name:league.name,country:league.country,side:league.basketball_type,season:league.season,actual:clubs.length,clubIds:[...ids].sort(),evidence,expected:evidence?expected.length:null,missing,unexpected,ambiguous};
+    const exactSeasonClubIds=[...(exactSeasonByLeague.get(league.id)||[])].sort();
+    const primaryOnlyClubIds=[...ids].filter(id=>!exactSeasonByLeague.get(league.id)?.has(id)).sort();
+    return {id:league.id,name:league.name,country:league.country,side:league.basketball_type,season:league.season,actual:clubs.length,clubIds:[...ids].sort(),exactSeasonClubIds,primaryOnlyClubIds,evidence,expected:evidence?expected.length:null,missing,unexpected,ambiguous};
   }).sort((a,b)=>Number(!!b.evidence)-Number(!!a.evidence)||(a.country||"").localeCompare(b.country||"")||a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
   const linkedIdentityIds=new Map<string,string[]>();
   for(const team of teams)if(team.league_id){const key=identityKey(team);const ids=linkedIdentityIds.get(key)||[];ids.push(team.id);linkedIdentityIds.set(key,ids);}
@@ -346,6 +351,7 @@ export function deriveDirectoryQuality(leagues:DirectoryLeague[],teams:Directory
     duplicateTeamGroups:duplicateGroups(teams),duplicateLeagueGroups:duplicateGroups(leagues),
     missingSeason:leagues.filter(row=>!row.season?.trim()).length,
     countryAliasWarnings:[...countryLabels].filter(label=>["Czech Republic","Bosnia & Herzegovina","Chinese Taipei","Mexico City"].includes(label!)).sort(),
+    primaryOnlyAffiliations:coverage.reduce((n,row)=>n+row.primaryOnlyClubIds.length,0),
     coverage,verifiedLeagueCount:coverage.filter(row=>!!row.evidence&&!row.evidence.confidence.startsWith("Provisional:")).length,
     provisionalLeagueCount:coverage.filter(row=>row.evidence?.confidence.startsWith("Provisional:")).length,
     missingReviewedCompetitions:verifiedRosters.filter(evidence=>!coverage.some(row=>row.evidence===evidence)).map(evidence=>({name:evidence.name,country:evidence.country,side:evidence.side||"mens",season:evidence.season,expected:evidence.clubs.length,source:evidence.source,confidence:evidence.confidence,existingNameWithoutSeason:leagues.some(league=>league.country===evidence.country&&league.basketball_type===(evidence.side||"mens")&&[evidence.name,...(evidence.leagueAliases||[])].some(name=>normalized(name)===normalized(league.name)))}))};
@@ -367,12 +373,14 @@ export function deriveWomensCatalogParity(
   const missingLegacy=women.filter(row=>!legacy.has(row.id));
   const missingCanonical=legacyTeams.filter(row=>!canonical.has(row.id));
   const missingCanonicalPrimary=shared.filter(row=>row.league_id&&!canonical.get(row.id)?.league_id);
+  const conflictingSharedIdentities=shared.flatMap(row=>{const other=canonical.get(row.id)!;return normalized(row.name)!==normalized(other.name)||normalized(row.country)!==normalized(other.country)||!normalized(row.country)||!normalized(other.country)?[{id:row.id,legacyName:row.name,canonicalName:other.name,legacyCountry:row.country,canonicalCountry:other.country}]:[];});
   const legacyLeagueCandidates=legacyLeagues.map(row=>{
-    const matches=womensLeagues.filter(league=>normalized(league.country)===normalized(row.country)&&normalized(league.name)===normalized(row.name));
+    const country=normalized(row.country),name=normalized(row.name);
+    const matches=country&&name?womensLeagues.filter(league=>normalized(league.country)===country&&normalized(league.name)===name):[];
     return {id:row.id,name:row.name,country:row.country,candidateIds:matches.map(league=>league.id),legacyClubs:legacyTeams.filter(team=>team.league_id===row.id).length};
   });
   return {canonicalTeams:women.length,canonicalLeagues:womensLeagues.length,legacyTeams:legacyTeams.length,legacyLeagues:legacyLeagues.length,
-    sharedIds:shared.length,missingLegacy:missingLegacy.length,missingCanonical:missingCanonical.length,linkedLegacyWithoutCanonicalPrimary:missingCanonicalPrimary.length,
+    sharedIds:shared.length,conflictingSharedIdentities,missingLegacy:missingLegacy.length,missingCanonical:missingCanonical.length,linkedLegacyWithoutCanonicalPrimary:missingCanonicalPrimary.length,
     exactLeagueCandidates:legacyLeagueCandidates.filter(row=>row.candidateIds.length===1).length,legacyLeagueCandidates};
 }
 

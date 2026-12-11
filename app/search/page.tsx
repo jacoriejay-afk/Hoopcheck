@@ -67,7 +67,8 @@ function SearchContent() {
     suggestions: SocialSuggestion[];
   } | null>(null);
   const currentRole = roleContext?.userId === userId ? roleContext : null;
-  const isFanAccount = currentRole?.accountType === "fan";
+  // Preserve anonymous public search; signed-in viewers require a resolved eligible role.
+  const isFanAccount = !!userId && !["player","coach","agent","scout","manager","club_admin"].includes(currentRole?.accountType ?? "");
   const roleReady = !userId || currentRole !== null;
   const suggestions = currentRole?.suggestions ?? [];
   useEffect(() => {
@@ -95,12 +96,13 @@ function SearchContent() {
   const [teams, setTeams] = useState<Team[]>([]);
   const [womensTeams, setWomensTeams] = useState<WomensTeam[]>([]);
   const [leagues, setLeagues] = useState<League[]>([]);
+  const [womensLeagues, setWomensLeagues] = useState<League[]>([]);
   const [players, setPlayers] = useState<Player[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [searchInput, setSearchInput] = useState(query);
   const typeFilter = (initialType === "players" && !isFanAccount) || initialType === "coaches"
-    || initialType === "mens-teams" || initialType === "womens-teams" || initialType === "leagues" ? initialType : "all";
+    || initialType === "mens-teams" || initialType === "womens-teams" || initialType === "leagues" || initialType === "womens-leagues" ? initialType : "all";
   const [hasMore, setHasMore] = useState(false);
   const [overview, setOverview] = useState<DirectoryOverview | null>(null);
   useEffect(() => {
@@ -114,6 +116,9 @@ function SearchContent() {
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [selectedSuggestion, setSelectedSuggestion] = useState(-1);
   const [settledQuery, setSettledQuery] = useState("");
+  const resultScope = JSON.stringify([userId, currentRole?.accountType, query, countryFilter, verifiedOnly, typeFilter, page]);
+  const [settledScope, setSettledScope] = useState("");
+  const resultsCurrent = settledScope === resultScope;
   const [recent, setRecent] = useState<{ userId: string; queries: string[] } | null>(null);
   const recentQueries = recent?.userId === userId ? recent?.queries ?? [] : [];
   const [historyError, setHistoryError] = useState<{userId:string;message:string}|null>(null);
@@ -143,6 +148,12 @@ function SearchContent() {
 
   useEffect(() => {
     let active = true;
+    const controller = new AbortController();
+    const signal = controller.signal;
+    const deadline = window.setTimeout(() => {
+      controller.abort();
+      if (active) { setError("Search timed out. Try again."); setLoading(false); }
+    }, 15000);
 
     async function search() {
       if (!query) {
@@ -151,6 +162,7 @@ function SearchContent() {
         setTeams([]);
         setWomensTeams([]);
         setLeagues([]);
+        setWomensLeagues([]);
         setPlayers([]);
         setLoading(false);
         setHasMore(false);
@@ -159,6 +171,7 @@ function SearchContent() {
       }
 
       setLoading(true);
+      setPlayers([]); setCoaches([]); setTeams([]); setWomensTeams([]); setLeagues([]); setWomensLeagues([]);
       setHasMore(false);
       setError("");
 
@@ -166,12 +179,13 @@ function SearchContent() {
         const normalizedQuery = query.replace(/[,%"()\\*]/g, " ").trim();
         const username = /^@[a-z0-9_]{3,20}$/i.test(query) ? query.slice(1).toLowerCase() : null;
         const searchTerm = `%${normalizedQuery.replace(/_/g, " ")}%`;
-        if (!normalizedQuery) {
+        if (normalizedQuery.length < 2 || (query.startsWith("@") && !username)) {
           setPlayers([]);
           setCoaches([]);
           setTeams([]);
           setWomensTeams([]);
           setLeagues([]);
+        setWomensLeagues([]);
           return;
         }
         const wantsPlayers = roleReady && !isFanAccount && (typeFilter === "all" || typeFilter === "players");
@@ -179,8 +193,9 @@ function SearchContent() {
         const wantsMensTeams = !username && (typeFilter === "all" || typeFilter === "mens-teams");
         const wantsWomensTeams = !username && (typeFilter === "all" || typeFilter === "womens-teams");
         const wantsLeagues = !username && (typeFilter === "all" || typeFilter === "leagues");
+        const wantsWomensLeagues = !username && (typeFilter === "all" || typeFilter === "womens-leagues");
 
-        const [playerResult, coachResult, teamResult, womensTeamResult, leagueResult, usernameResult] = await Promise.all([
+        const [playerResult, coachResult, teamResult, womensTeamResult, leagueResult, womensLeagueResult, usernameResult] = await Promise.all([
           wantsPlayers && !username
             ? supabase.rpc("search_public_players_page", {
                 p_query: normalizedQuery,
@@ -189,7 +204,7 @@ function SearchContent() {
                 p_verified_only: verifiedOnly,
                 p_limit: pageSize + 1,
                 p_offset: offset,
-              })
+              }).abortSignal(signal)
             : Promise.resolve({ data: [], error: null }),
           wantsCoaches
             ? (() => {
@@ -197,7 +212,7 @@ function SearchContent() {
                   .or(`name.ilike.${searchTerm},country.ilike.${searchTerm},city.ilike.${searchTerm}`)
                   .order("name").order("id").range(offset, offset + pageSize);
                 if (countryFilter) request = request.eq("country", countryFilter);
-                return request;
+                return request.abortSignal(signal);
               })()
             : Promise.resolve({ data: [], error: null }),
           wantsMensTeams
@@ -208,7 +223,7 @@ function SearchContent() {
                   .or(`name.ilike.${searchTerm},country.ilike.${searchTerm},city.ilike.${searchTerm},league_name.ilike.${searchTerm}`)
                   .order("name").order("id").range(offset, offset + pageSize);
                 if (countryFilter) request = request.eq("country", countryFilter);
-                return request;
+                return request.abortSignal(signal);
               })()
             : Promise.resolve({ data: [], error: null }),
           wantsWomensTeams
@@ -218,54 +233,66 @@ function SearchContent() {
                   .or(`name.ilike.${searchTerm},country.ilike.${searchTerm},city.ilike.${searchTerm},league_name.ilike.${searchTerm}`)
                   .order("name").order("id").range(offset, offset + pageSize);
                 if (countryFilter) request = request.eq("country", countryFilter);
-                return request;
+                return request.abortSignal(signal);
               })()
             : Promise.resolve({ data: [], error: null }),
           wantsLeagues
             ? (() => {
                 let request = supabase.from("leagues").select("id, name, country, level")
+                  .eq("active", true).eq("basketball_type", "mens")
                   .or(`name.ilike.${searchTerm},country.ilike.${searchTerm},level.ilike.${searchTerm}`)
                   .order("name").order("id").range(offset, offset + pageSize);
                 if (countryFilter) request = request.eq("country", countryFilter);
-                return request;
+                return request.abortSignal(signal);
               })()
             : Promise.resolve({ data: [], error: null }),
-          wantsPlayers && username && page === 1
-            ? supabase.rpc("search_public_players_by_username", { p_username: username, p_country: countryFilter || null, p_limit: 101, p_offset: 0 })
+          wantsWomensLeagues
+             ? (() => {
+                 let request = supabase.from("womens_leagues").select("id, name, country, level")
+                   .eq("active", true).or(`name.ilike.${searchTerm},country.ilike.${searchTerm}`)
+                   .order("name").order("id").range(offset, offset + pageSize);
+                 if (countryFilter) request = request.eq("country", countryFilter);
+                 return request.abortSignal(signal);
+               })()
+             : Promise.resolve({ data: [], error: null }),
+           wantsPlayers && username && page === 1
+            ? supabase.rpc("search_public_players_by_username", { p_username: username, p_country: countryFilter || null, p_limit: 101, p_offset: 0 }).abortSignal(signal)
                 .then(result => { const row = (result.data ?? []).find((row: { username: string | null }) => row.username?.toLowerCase() === username.toLowerCase()); return { error: result.error, data: row ? { ...row, player_position: row.position } : null }; })
             : Promise.resolve({ data: null, error: null }),
         ]);
 
-        if (!active) return;
-        const failures = [playerResult, coachResult, teamResult, womensTeamResult, leagueResult, usernameResult].filter(result => result.error);
+        if (!active || signal.aborted) return;
+        const failures = [playerResult, coachResult, teamResult, womensTeamResult, leagueResult, womensLeagueResult, usernameResult].filter(result => result.error);
         if (failures.length) {
           console.error("Some search categories failed:", failures.map(result => result.error));
           setError("Some directories are temporarily unavailable. Available results are shown below; try another category or search again.");
         }
         const playerMatches = (playerResult.error ? [] : playerResult.data ?? []) as Player[];
-        const usernameMatch = usernameResult.data as Player | null;
+        const usernameMatch = (usernameResult.error ? null : usernameResult.data) as Player | null;
         const exactPlayer = usernameMatch && (!verifiedOnly || usernameMatch.player_verified) ? usernameMatch : null;
-        setHasMore([playerResult, coachResult, teamResult, womensTeamResult, leagueResult]
+        setHasMore([playerResult, coachResult, teamResult, womensTeamResult, leagueResult, womensLeagueResult]
           .some(result => !result.error && (result.data?.length ?? 0) > pageSize));
         setPlayers(exactPlayer ? [exactPlayer] : playerMatches.slice(0, pageSize));
         setCoaches(coachResult.error ? [] : (coachResult.data ?? []).slice(0, pageSize));
         setTeams(teamResult.error ? [] : (teamResult.data ?? []).slice(0, pageSize));
         setWomensTeams(womensTeamResult.error ? [] : (womensTeamResult.data ?? []).slice(0, pageSize));
         setLeagues(leagueResult.error ? [] : (leagueResult.data ?? []).slice(0, pageSize));
+        setWomensLeagues(womensLeagueResult.error ? [] : (womensLeagueResult.data ?? []).slice(0, pageSize));
       } catch (err) {
         console.error(err);
-        if (active) setError("Something went wrong while searching. Please try again.");
+        if (active && !signal.aborted) setError("Something went wrong while searching. Please try again.");
       } finally {
-        if (active) {
+        if (active && !signal.aborted) {
           setLoading(false);
           setSettledQuery(query);
+          setSettledScope(resultScope);
         }
       }
     }
 
-    void search();
-    return () => { active = false; };
-  }, [query, countryFilter, verifiedOnly, typeFilter, roleReady, isFanAccount, offset, page]);
+    void search().finally(() => window.clearTimeout(deadline));
+    return () => { active = false; controller.abort(); window.clearTimeout(deadline); };
+  }, [query, countryFilter, verifiedOnly, typeFilter, roleReady, isFanAccount, offset, page, resultScope]);
 
   useEffect(() => { setSearchInput(query); }, [query]);
 
@@ -294,26 +321,30 @@ function SearchContent() {
     ...teams.map((x) => x.country),
     ...womensTeams.map((x) => x.country),
     ...leagues.map((x) => x.country),
+    ...womensLeagues.map((x) => x.country),
     countryFilter,
-  ].filter(Boolean) as string[])).sort(), [players, coaches, teams, womensTeams, leagues, countryFilter, overview]);
+  ].filter(Boolean) as string[])).sort(), [players, coaches, teams, womensTeams, leagues, womensLeagues, countryFilter, overview]);
 
-  const visiblePlayers = roleReady && !isFanAccount && (typeFilter === "all" || typeFilter === "players")
-    ? players.filter((x) => !countryFilter || x.country === countryFilter || x.current_country === countryFilter)
+  const visiblePlayers = resultsCurrent && roleReady && !isFanAccount && (typeFilter === "all" || typeFilter === "players")
+    ? players.filter((x) => (!verifiedOnly || x.player_verified === true) && (!countryFilter || x.country === countryFilter || x.current_country === countryFilter))
     : [];
-  const visibleCoaches = typeFilter === "all" || typeFilter === "coaches"
+  const visibleCoaches = resultsCurrent && (typeFilter === "all" || typeFilter === "coaches")
     ? coaches.filter((x) => !countryFilter || x.country === countryFilter)
     : [];
-  const visibleTeams = typeFilter === "all" || typeFilter === "mens-teams"
+  const visibleTeams = resultsCurrent && (typeFilter === "all" || typeFilter === "mens-teams")
     ? teams.filter((x) => !countryFilter || x.country === countryFilter)
     : [];
-  const visibleWomensTeams = typeFilter === "all" || typeFilter === "womens-teams"
+  const visibleWomensTeams = resultsCurrent && (typeFilter === "all" || typeFilter === "womens-teams")
     ? womensTeams.filter((x) => !countryFilter || x.country === countryFilter)
     : [];
-  const visibleLeagues = typeFilter === "all" || typeFilter === "leagues"
+  const visibleLeagues = resultsCurrent && (typeFilter === "all" || typeFilter === "leagues")
     ? leagues.filter((x) => !countryFilter || x.country === countryFilter)
     : [];
 
-  const totalResults = (roleReady && !isFanAccount ? visiblePlayers.length : 0) + visibleCoaches.length + visibleTeams.length + visibleWomensTeams.length + visibleLeagues.length;
+  const visibleWomensLeagues = resultsCurrent && (typeFilter === "all" || typeFilter === "womens-leagues")
+    ? womensLeagues.filter(x => !countryFilter || x.country === countryFilter) : [];
+
+  const totalResults = (roleReady && !isFanAccount ? visiblePlayers.length : 0) + visibleCoaches.length + visibleTeams.length + visibleWomensTeams.length + visibleLeagues.length + visibleWomensLeagues.length;
 
   const directoryLinks = [
     { href: "/teams", label: t("mensTeams"), count: overview?.mens },
@@ -334,9 +365,10 @@ function SearchContent() {
     { label: t("coaches"), rows: visibleCoaches.slice(0, 2).map(coach => ({
       href: `/coaches/${coach.id}`, title: coach.name, detail: coach.country,
     })) },
-    { label: t("leagues"), rows: visibleLeagues.slice(0, 2).map(league => ({
-      href: `/leagues/${league.id}`, title: league.name, detail: league.country,
-    })) },
+    { label: t("leagues"), rows: [
+      ...visibleLeagues.map(league => ({href: `/leagues/${league.id}`, title: league.name, detail: league.country})),
+      ...visibleWomensLeagues.map(league => ({href: `/womens/leagues/${league.id}`, title: league.name, detail: league.country})),
+    ].slice(0, 3) },
   ].filter(group => group.rows.length > 0);
   const rows = suggestionGroups.flatMap(group => group.rows);
   const showDropdown = suggestionsOpen && !!query && query === searchInput.trim()
@@ -505,12 +537,12 @@ function SearchContent() {
               <div className="eyebrow">{t("searchResults")}</div>
               <h2>{t("resultsFor")} &quot;{query}&quot;</h2>
             </div>
-            {!loading && <div className="result-count">{numberFormat.format(totalResults)} {totalResults === 1 ? singleResultLabel[language] : t("resultCount")}{(page > 1 || hasMore) && (language === "es" ? " en esta página" : " on this page")}</div>}
+            {!loading && resultsCurrent && <div className="result-count">{numberFormat.format(totalResults)} {totalResults === 1 ? singleResultLabel[language] : t("resultCount")}{(page > 1 || hasMore) && (language === "es" ? " en esta página" : " on this page")}</div>}
           </div>
 
           {(
             <div className="hc-search-results-filters">
-              {(roleReady && !isFanAccount ? (["all", "players", "coaches", "mens-teams", "womens-teams", "leagues"] as const) : (["all", "coaches", "mens-teams", "womens-teams", "leagues"] as const)).map((type) => (
+              {(roleReady && !isFanAccount ? (["all", "players", "coaches", "mens-teams", "womens-teams", "leagues", "womens-leagues"] as const) : (["all", "coaches", "mens-teams", "womens-teams", "leagues", "womens-leagues"] as const)).map((type) => (
                 <button
                   key={type}
                   type="button"
@@ -518,7 +550,7 @@ function SearchContent() {
                   onClick={() => updateSearchParams({ type: type === "all" ? "" : type, page: "" })}
                   aria-pressed={typeFilter === type}
                 >
-                  {type === "all" ? t("all") : type === "mens-teams" ? t("mensTeams") : type === "womens-teams" ? t("womensTeams") : type === "players" ? t("players") : type === "coaches" ? t("coaches") : t("leagues")}
+                  {type === "all" ? t("all") : type === "mens-teams" ? t("mensTeams") : type === "womens-teams" ? t("womensTeams") : type === "players" ? t("players") : type === "coaches" ? t("coaches") : type === "womens-leagues" ? (language === "es" ? "Ligas femeninas" : "Women’s leagues") : t("leagues")}
                 </button>
               ))}
               <select value={countryFilter} onChange={(e) => updateSearchParams({ country: e.target.value, page: "" })} aria-label={t("country")}>
@@ -534,7 +566,7 @@ function SearchContent() {
           {loading && <HoopLoading variant="inline" label={t("searchingHoopCheck")} />}
           {error && <div className="state-card error"><p>{error}</p></div>}
 
-          {!loading && !error && totalResults === 0 && (
+          {!loading && resultsCurrent && !error && totalResults === 0 && (
             <div className="state-card">
               <div className="eyebrow">{t("noMatches")}</div>
               <h3>{t("nothingFound")}</h3>
@@ -617,7 +649,23 @@ function SearchContent() {
               </div>
             </section>
           )}
-          {!loading && (page > 1 || hasMore) && <nav className="actions" aria-label={language === "es" ? "Páginas de resultados" : "Search result pages"}>
+          {!loading && visibleWomensLeagues.length > 0 && (
+            <section className="result-group">
+              <div className="group-heading"><h3>{language === "es" ? "Ligas femeninas" : "Women’s leagues"}</h3></div>
+              <div className="result-grid">
+                {visibleWomensLeagues.map(league => (
+                  <Link href={`/womens/leagues/${league.id}`} key={league.id} className="result-card">
+                    <div className="result-type">{language === "es" ? "LIGAS FEMENINAS" : "WOMEN’S LEAGUES"}</div>
+                    <h4>{league.name}</h4>
+                    <p>{league.country || t("countryUnavailable")}</p>
+                    {league.level && <div className="result-meta">{t("level")}: {league.level}</div>}
+                    <span className="result-link">{t("researchLeague")}</span>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          )}
+          {!loading && resultsCurrent && (page > 1 || hasMore) && <nav className="actions" aria-label={language === "es" ? "Páginas de resultados" : "Search result pages"}>
             <button type="button" className="btn dark" disabled={page === 1} onClick={() => updateSearchParams({ page: page > 2 ? String(page - 1) : "" })}>
               {language === "es" ? "Anterior" : "Previous"}
             </button>

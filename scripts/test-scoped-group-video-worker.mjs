@@ -15,6 +15,20 @@ test("upload consumes durable states before provider operations",async()=>{const
 test("invalid bytes, disabled flags, lost fence and nonreserved state prevent provider work",async()=>{const f=setup();await assert.rejects(runScopedGroupVideoUpload({...f.input,bytes:Buffer.alloc(20,1)}));await assert.rejects(runScopedGroupVideoUpload({...f.input,env:{}}));assert.deepEqual(f.calls,[]);const g=setup(v,"creating");await assert.rejects(runScopedGroupVideoUpload(g.input));assert.deepEqual(g.calls,["creating"]);const h=setup({...v,state:"creating"});assert.equal(await runScopedGroupVideoUpload(h.input),"held");assert.deepEqual(h.calls,[]);});
 test("moderation only advances to human review, never publication",async()=>{const f=setup({...v,state:"transferred",uploadId:"upload_123"});assert.equal(await reconcileScopedGroupVideo(f.input),"moderation_submitted");assert.deepEqual(f.calls,["moderation_creating","moderate","moderation_submitted"]);const g=setup({...v,state:"moderation_submitted",uploadId:"upload_123",assetId:"asset_123",playbackId:"playback_123",moderationId:"moderation_123"});assert.equal(await reconcileScopedGroupVideo(g.input),"human_review");assert.deepEqual(g.calls,["human_review"]);});
 
+test("a lost transfer receipt reconciles only through a verified asset and never uploads again",async()=>{
+ const initial={...v,state:"transferring",uploadId:"upload_123"};
+ const ready=setup(initial);
+ assert.equal(await reconcileScopedGroupVideo(ready.input),"moderation_submitted");
+ assert.deepEqual(ready.calls,["transferred","moderation_creating","moderate","moderation_submitted"]);
+ const waiting=setup(initial);
+ waiting.input.provider.asset=async()=>null;
+ assert.equal(await reconcileScopedGroupVideo(waiting.input),"processing");
+ assert.deepEqual(waiting.calls,[]);
+ const stale=setup(initial,"transferred");
+ await assert.rejects(reconcileScopedGroupVideo(stale.input));
+ assert.deepEqual(stale.calls,["transferred"]);
+});
+
 test("source worker requires issued ticket and rechecks after private download",async()=>{
  const {processScopedGroupVideoSource}=await import("../lib/server/scoped-group-video-worker.mjs");
  const f=setup(),rpc=f.input.client.rpc;let proofs=0,reads=0;

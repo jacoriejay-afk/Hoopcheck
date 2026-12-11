@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from "react";
+import ScopedFanGroupVideoComposer from "./ScopedFanGroupVideoComposer";
 import ScopedFanGroupPhotoComposer from "./ScopedFanGroupPhotoComposer";
 import {Text,TextInput,View} from "react-native";
 import * as Crypto from "expo-crypto";
@@ -27,5 +28,5 @@ export default function ScopedFanGroupComposer({membership,postId}:{membership:G
  }
  if(!submissionEnabled||!membership.member)return null;
 
- return <View style={{gap:theme.spacing.sm}}><Text style={{color:theme.foreground}}>{postId?"Write a comment":"Create a post"}</Text><TextInput accessibilityLabel={postId?"Comment text":"Post text"} maxLength={2000} value={body} editable={!busy&&!retryLocked} onChangeText={setBody} style={{color:theme.foreground}}/><Button secondary disabled={busy||!validSubmissionText(body)} onPress={()=>void submit()}>{busy?"Submitting…":retryLocked?"Retry submission":"Submit for review"}</Button><Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{message}</Text>{!postId&&<ScopedFanGroupPhotoComposer key={membership.userId+":"+membership.groupId} membership={membership}/>}</View>;
+ return <View style={{gap:theme.spacing.sm}}><Text style={{color:theme.foreground}}>{postId?"Write a comment":"Create a post"}</Text><TextInput accessibilityLabel={postId?"Comment text":"Post text"} maxLength={2000} value={body} editable={!busy&&!retryLocked} onChangeText={setBody} style={{color:theme.foreground}}/><Button secondary disabled={busy||!validSubmissionText(body)} onPress={()=>void submit()}>{busy?"Submitting…":retryLocked?"Retry submission":"Submit for review"}</Button><Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{message}</Text>{!postId&&<ScopedFanGroupPhotoComposer key={membership.userId+":"+membership.groupId} membership={membership}/>}{!postId && <ScopedFanGroupVideoComposer key={membership.userId + ":" + membership.groupId} membership={membership} />}</View>;
 }

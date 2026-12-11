@@ -67,3 +67,28 @@ test("mobile and web read and write the same table the same way", () => {
 });
 
 test("web travel fences private state and confirms exact owner and saved preference",()=>{assert.match(page,/VerifiedAccountBoundary/);assert.match(page,/await assertCurrentScope\(scope\)/);assert.match(page,/savedRow\.data\?\.user_id !== scope\.owner/);assert.match(page,/parsed\.countryCode !== expected\.country_code/);assert.match(page,/<Link href="\/leagues">/);});
+
+test("web country discovery is bound to a confirmed saved preference and bounded timeout",()=>{
+ assert.match(page,/saved\?\.enabled && saved\.countryCode && !busy && enabled/);
+ assert.match(page,/country\.trim\(\)\.toUpperCase\(\)===saved\.countryCode/);
+ assert.match(page,/controller\.abort\(\); pendingRef\.current = null; setBusy\(false\); setSaved\(null\)/);
+ const directory=read("/components/TravelDirectory.tsx");
+ assert.match(directory,/aria-pressed=\{kind===value\}/);
+ assert.match(directory,/pending\.current===c&&!c\.signal\.aborted/);
+ assert.doesNotMatch(directory,/geolocation|\.insert\(|\.upsert\(|\.update\(/);
+});
+test("web travel directory uses exact catalog labels and independently scoped pages",async()=>{
+ const flags=await load("/lib/countryFlag.ts");
+ const flagCode=ts.transpileModule(read("/lib/countryFlag.ts"),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+ const flagUrl="data:text/javascript;base64,"+Buffer.from(flagCode).toString("base64");
+ const source=read("/lib/travel-directory.ts").replace('from "./countryFlag"', 'from "'+flagUrl+'"');
+ const directory=await import("data:text/javascript;base64,"+Buffer.from(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText).toString("base64"));
+ assert.equal(typeof flags.countryFlag,"function");
+ assert.deepEqual(directory.travelLabels("AZ",["Azerbaijan","AZ","Austria"]),["AZ","Azerbaijan"]);
+ assert.equal(directory.travelTarget("womens-leagues").path,"/womens/leagues/");
+ assert.equal(directory.travelTarget("mens-leagues").mens,true);
+ const row={id:"11111111-1111-4111-8111-111111111111",name:"Alpha",country:"AZ"};
+ assert.deepEqual(directory.parseTravelPage([row],"AZ"),{rows:[row],hasMore:false});
+ assert.throws(()=>directory.parseTravelPage([{...row,country:"PT"}],"AZ"));
+ assert.throws(()=>directory.parseTravelPage([row,row],"AZ"));
+});

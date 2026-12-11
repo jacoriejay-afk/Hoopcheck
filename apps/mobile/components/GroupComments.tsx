@@ -1,3 +1,4 @@
+import { firstPartyTextFormFetch } from "../src/native/firstPartyJsonFetch";
 import { useEffect, useRef, useState } from "react";
 import { Text, TextInput, View } from "react-native";
 import { useNativeDraft } from "../src/native/drafts";
@@ -35,7 +36,7 @@ export function GroupComments({ postId, teamId, userId, canWrite }: { postId: st
       await requireOnline();
       const { data, error: authError } = await supabase.auth.getSession();
       if (authError || data.session?.user.id !== userId) throw new Error("Session changed. Sign in again.");
-      await clubGroupAction(origin, data.session.access_token, teamId, "comment", { postId, text });
+      await clubGroupAction(origin, data.session.access_token, teamId, "comment", { postId, text }, firstPartyTextFormFetch);
       setDraft(current => current === text ? "" : current); setPage(0); setRevision(value => value + 1);
     } catch (failure) { setError(failure instanceof Error ? failure.message : "Comment could not be confirmed. Your draft is retained."); }
     finally { request.current = false; setSending(false); }

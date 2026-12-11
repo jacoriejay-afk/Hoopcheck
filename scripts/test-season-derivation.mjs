@@ -62,7 +62,7 @@ test("server flag gate is exact and default-off", () => {
   assert.equal(server.seasonDerivationEnabled({ HOOPCHECK_SEASON_DERIVATION_ENABLED: "1" }), false);
 });
 test("server fetch helper returns null when the flag is off and resolves when on", async () => {
-  const db = { from: () => ({ select: () => ({ eq: async () => ({ data: rows.map((r) => ({ id: r.id, team_id: r.teamId, league_id: r.leagueId, season: r.season, start_date: r.startDate, end_date: r.endDate, active: r.active })), error: null }) }) }) };
+  const db = { from: () => ({ select: () => ({ eq: async (column, value) => { assert.equal(column, "team_id"); return { data: rows.filter(r => r.teamId === value).map((r) => ({ id: r.id, team_id: r.teamId, league_id: r.leagueId, season: r.season, start_date: r.startDate, end_date: r.endDate, active: r.active })), error: null }; } }) }) };
   assert.equal(await server.resolveTeamSeasonFromMemberships(db, TEAM_A, "2026-01-15", {}), null);
   const on = await server.resolveTeamSeasonFromMemberships(db, TEAM_B, "2026-01-15", { HOOPCHECK_SEASON_DERIVATION_ENABLED: "true" });
   assert.equal(on.phase, "upcoming"); assert.equal(on.leagueId, LEAGUE_A);
@@ -72,4 +72,19 @@ test("native season-window instant filter honours open ends", () => {
   assert.equal(native.instantInSeasonWindow(w, "2031-03-01T12:00:00Z"), true);
   assert.equal(native.instantInSeasonWindow(w, "2025-09-30T12:00:00Z"), false);
   assert.equal(native.instantInSeasonWindow(w, "not-a-date"), false);
+});
+
+for(const impl of [server,native]){
+ test("impossible dates, reversed windows and duplicate scoped identities fail closed",()=>{
+  assert.equal(impl.resolveSeasonWindow(rows,{leagueId:LEAGUE_A},"2026-02-30"),null);
+  assert.equal(impl.deriveSeasonLabel(null,"2026-02-30"),null);
+  assert.equal(impl.resolveSeasonWindow([{...rows[0],startDate:"2025-06-01"}],{leagueId:LEAGUE_A},"2026-01-15"),null);
+  assert.equal(impl.resolveSeasonWindow([rows[0],rows[0]],{leagueId:LEAGUE_A},"2026-01-15"),null);
+  assert.equal(impl.resolveSeasonWindow([{...rows[0],startDate:"2024-02-30"}],{leagueId:LEAGUE_A},"2026-01-15"),null);
+ });
+}
+
+test("server rejects a membership receipt containing another team", async () => {
+ const db={from:()=>({select:()=>({eq:async()=>({data:[{id:rows[0].id,team_id:TEAM_A,league_id:LEAGUE_A,season:rows[0].season,start_date:rows[0].startDate,end_date:rows[0].endDate,active:true}],error:null})})})};
+ assert.equal(await server.resolveTeamSeasonFromMemberships(db,TEAM_B,"2026-01-15",{HOOPCHECK_SEASON_DERIVATION_ENABLED:"true"}),null);
 });

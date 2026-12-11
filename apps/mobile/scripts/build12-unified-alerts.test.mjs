@@ -50,7 +50,7 @@ test("Activity avoids heavyweight cards and uses the shared reduced-motion loadi
   const alerts = read("../app/notifications.tsx");
   assert.match(alerts, /<HoopCheckLoading compact label="Checking activity/);
   assert.match(alerts, /borderBottomWidth: 1/);
-  assert.match(alerts, /fontSize: 14, fontWeight: "800"/);
+  assert.match(alerts, /fontSize: 16, fontWeight: item\.read_at \? "600" : "800"/);
   assert.doesNotMatch(alerts, /<GlassCard/);
   assert.match(alerts, /noticeMatches\(item, filter\)/);
 });

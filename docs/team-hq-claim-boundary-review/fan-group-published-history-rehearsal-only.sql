@@ -44,7 +44,8 @@ BEGIN
  OR (p_before_at IS NOT NULL AND NOT isfinite(p_before_at)) THEN RAISE EXCEPTION 'Invalid page' USING ERRCODE='22023'; END IF;
  g:=private.fan_group_scoped_history_group(p_directory,p_club,p_group);
  SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r."createdAt" DESC,r.id DESC),'[]'::jsonb) INTO rows FROM (
- SELECT p.id,p.author_id AS "authorId",p.body,p.created_at AS "createdAt"
+ SELECT p.id,p.author_id AS "authorId",p.body,p.created_at AS "createdAt",
+ CASE WHEN p.parent_source='scoped' THEN private.fan_group_scoped_media_kind(p.group_id,p.id) END AS "mediaKind"
  FROM private.fan_group_scoped_read_posts p
  JOIN public.profiles a ON a.id=p.author_id AND a.account_type='fan' AND a.moderation_status='normal'
  WHERE p.group_id=g

@@ -25,6 +25,7 @@ INSERT INTO storage.objects(bucket_id,name,version,updated_at) VALUES
  ('hoopfeed-private-videos','00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000104.mp4','v1',clock_timestamp()),
  ('hoopfeed-private-videos','00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000105.mp4','v1',clock_timestamp());
 CREATE TABLE public.profiles(id uuid PRIMARY KEY,account_type text,profile_visibility text,moderation_status text);
+ALTER TABLE public.profiles ADD COLUMN username text;
 CREATE TABLE public.membership_entitlements(user_id uuid PRIMARY KEY,plan text,status text,access_status text,current_period_end timestamptz);
 -- Model the distinct live authorization view, not the display-oriented entitlement view.
 CREATE VIEW public.membership_authorizations AS SELECT user_id,plan,CASE WHEN coalesce(access_status,'active') NOT IN ('active','trialing','pro','premium') THEN 'expired' ELSE status END AS status,access_status,current_period_end FROM public.membership_entitlements;
@@ -35,7 +36,7 @@ CREATE TABLE public.feed_posts(id uuid PRIMARY KEY,author_id uuid REFERENCES pub
 CREATE TABLE public.feed_post_archives(post_id uuid,user_id uuid,PRIMARY KEY(post_id,user_id));
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO service_role;
 GRANT UPDATE ON public.feed_posts TO service_role;
-INSERT INTO public.profiles VALUES
+INSERT INTO public.profiles(id,account_type,profile_visibility,moderation_status) VALUES
  ('00000000-0000-0000-0000-000000000001','player','public','normal'),
  ('00000000-0000-0000-0000-000000000002','player','public','normal'),
  ('00000000-0000-0000-0000-000000000003','player','public','normal');
@@ -181,8 +182,87 @@ DO $membership$ BEGIN
  IF public.hoopfeed_tag_decide_candidate('00000000-0000-0000-0000-000000000011','00000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000002','video',0,'remove') IS DISTINCT FROM 'removed' THEN RAISE EXCEPTION 'Removal after membership loss failed'; END IF;
 END $membership$;
 RESET ROLE;
+UPDATE public.membership_entitlements SET access_status='active';
+UPDATE public.profiles SET username='candidate_author' WHERE id='00000000-0000-0000-0000-000000000002';
+ALTER TABLE public.feed_posts ADD COLUMN body text;
+SET ROLE service_role;
+DO $collab$
+DECLARE
+ post uuid:='00000000-0000-0000-0000-000000000011';
+ author uuid:='00000000-0000-0000-0000-000000000001';
+ invitee uuid:='00000000-0000-0000-0000-000000000002';
+ viewer uuid:='00000000-0000-0000-0000-000000000003';
+BEGIN
+ -- A distinct existing post keeps existing tag tests and moderation state intact.
+ IF public.hoopfeed_tag_create_candidate(post,author,invitee,'collaboration',0)<>'pending' THEN RAISE EXCEPTION 'Co-author invitation failed'; END IF;
+ IF EXISTS(SELECT FROM public.hoopfeed_collaborators_candidate(viewer,array[post])) THEN RAISE EXCEPTION 'Pending co-author exposed'; END IF;
+ IF public.hoopfeed_tag_decide_candidate(post,author,invitee,'collaboration',0,'accept')<>'unavailable' THEN RAISE EXCEPTION 'Owner accepted own invitation'; END IF;
+ IF public.hoopfeed_tag_decide_candidate(post,invitee,invitee,'collaboration',0,'accept')<>'accepted' THEN RAISE EXCEPTION 'Co-author consent failed'; END IF;
+ IF NOT EXISTS(SELECT FROM public.hoopfeed_collaborators_candidate(viewer,array[post]) WHERE profile_id=invitee AND username='candidate_author') THEN RAISE EXCEPTION 'Accepted co-author missing'; END IF;
+ IF public.hoopfeed_tag_decide_candidate(post,viewer,invitee,'collaboration',0,'remove')<>'unavailable' THEN RAISE EXCEPTION 'Unrelated viewer removed co-author'; END IF;
+ UPDATE public.feed_posts SET body='New text requires consent' WHERE id=post;
+ IF EXISTS(SELECT FROM public.hoopfeed_collaborators_candidate(viewer,array[post])) THEN RAISE EXCEPTION 'Changed post retained attribution'; END IF;
+ IF public.hoopfeed_tag_decide_candidate(post,invitee,invitee,'collaboration',0,'remove')<>'removed' THEN RAISE EXCEPTION 'Co-author could not withdraw'; END IF;
+ IF (SELECT author_id FROM public.feed_posts WHERE id=post)<>author THEN RAISE EXCEPTION 'Post ownership changed'; END IF;
+END $collab$;
+RESET ROLE;
 \ir ../../docs/sql/build24-identity-tags-rollback.sql
 DO $rollback$ BEGIN
- IF to_regclass('public.hoopfeed_identity_tags') IS NOT NULL OR to_regprocedure('public.hoopfeed_tag_pair_eligible(uuid,uuid)') IS NOT NULL OR to_regprocedure('public.hoopfeed_tag_create_candidate(uuid,uuid,uuid,text,integer)') IS NOT NULL OR to_regprocedure('public.hoopfeed_tag_decide_candidate(uuid,uuid,uuid,text,integer,text)') IS NOT NULL OR to_regprocedure('public.hoopfeed_tag_list_candidate(uuid,uuid)') IS NOT NULL OR to_regprocedure('public.hoopfeed_tag_storage_identity(public.feed_posts)') IS NOT NULL OR to_regprocedure('public.hoopfeed_tag_media_revision_guard()') IS NOT NULL OR EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='public.feed_posts'::regclass AND attname='identity_tag_media_revision' AND NOT attisdropped) OR EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='public.feed_posts'::regclass AND tgname='zz_identity_tag_media_revision_guard') OR (SELECT count(*) FROM storage.objects)<>5 OR (SELECT count(*) FROM public.feed_posts)<>5 THEN RAISE EXCEPTION 'Rollback integrity failed'; END IF;
+ IF to_regclass('public.hoopfeed_identity_tags') IS NOT NULL OR to_regprocedure('public.hoopfeed_collaborators_candidate(uuid,uuid[])') IS NOT NULL OR to_regprocedure('public.hoopfeed_tag_pair_eligible(uuid,uuid)') IS NOT NULL OR to_regprocedure('public.hoopfeed_tag_create_candidate(uuid,uuid,uuid,text,integer)') IS NOT NULL OR to_regprocedure('public.hoopfeed_tag_decide_candidate(uuid,uuid,uuid,text,integer,text)') IS NOT NULL OR to_regprocedure('public.hoopfeed_tag_list_candidate(uuid,uuid)') IS NOT NULL OR to_regprocedure('public.hoopfeed_tag_storage_identity(public.feed_posts)') IS NOT NULL OR to_regprocedure('public.hoopfeed_tag_media_revision_guard()') IS NOT NULL OR EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='public.feed_posts'::regclass AND attname='identity_tag_media_revision' AND NOT attisdropped) OR EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='public.feed_posts'::regclass AND tgname='zz_identity_tag_media_revision_guard') OR (SELECT count(*) FROM storage.objects)<>5 OR (SELECT count(*) FROM public.feed_posts)<>5 THEN RAISE EXCEPTION 'Rollback integrity failed'; END IF;
 END $rollback$;
 \echo 'PASS: isolated tag consent, authorization, duplicate, media, block, archive, membership and rollback'
+
+-- Reuse the disposable profiles and posts to test private collections.
+CREATE SCHEMA hoopcheck_security;
+CREATE SCHEMA auth;
+CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$SELECT nullif(current_setting('fixture.uid',true),'')::uuid$$;
+CREATE FUNCTION hoopcheck_security.mfa_satisfied() RETURNS boolean LANGUAGE sql STABLE AS $$SELECT current_setting('fixture.mfa',true)='ok'$$;
+CREATE FUNCTION public.confirm_active_account_session() RETURNS boolean LANGUAGE sql STABLE AS $$SELECT current_setting('fixture.active',true)='yes'$$;
+CREATE FUNCTION public.can_use_unified_hoopfeed() RETURNS boolean LANGUAGE sql STABLE AS $$SELECT true$$;
+GRANT USAGE ON SCHEMA auth,hoopcheck_security TO authenticated;
+GRANT SELECT ON public.feed_posts,public.feed_post_archives TO authenticated;
+CREATE TABLE public.feed_post_bookmarks(
+ post_id uuid REFERENCES public.feed_posts ON DELETE CASCADE,
+ user_id uuid REFERENCES public.profiles ON DELETE CASCADE,
+ PRIMARY KEY(post_id,user_id)
+);
+INSERT INTO public.feed_post_bookmarks VALUES
+ ('00000000-0000-0000-0000-000000000011','00000000-0000-0000-0000-000000000001'),
+ ('00000000-0000-0000-0000-000000000011','00000000-0000-0000-0000-000000000002');
+\ir ../candidates/hoopfeed_bookmark_collections_review_only.sql
+DO $collections$
+DECLARE
+ a uuid:='00000000-0000-0000-0000-000000000001';
+ b uuid:='00000000-0000-0000-0000-000000000002';
+ p uuid:='00000000-0000-0000-0000-000000000011';
+ c uuid; d uuid;
+BEGIN
+ PERFORM set_config('fixture.active','yes',true);
+ PERFORM set_config('fixture.mfa','ok',true);
+ PERFORM set_config('fixture.uid',a::text,true);
+ SET LOCAL ROLE authenticated;
+ INSERT INTO public.feed_bookmark_collections(name) VALUES('Game notes') RETURNING id INTO c;
+ INSERT INTO public.feed_bookmark_collection_items(collection_id,post_id) VALUES(c,p);
+ BEGIN INSERT INTO public.feed_bookmark_collections(name) VALUES('game notes'); RAISE EXCEPTION 'Duplicate name accepted'; EXCEPTION WHEN unique_violation THEN NULL; END;
+ PERFORM set_config('fixture.uid',b::text,true);
+ IF EXISTS(SELECT FROM public.feed_bookmark_collections) OR EXISTS(SELECT FROM public.feed_bookmark_collection_items) THEN RAISE EXCEPTION 'Cross-owner read'; END IF;
+ BEGIN INSERT INTO public.feed_bookmark_collection_items(collection_id,post_id) VALUES(c,p); RAISE EXCEPTION 'Cross-owner add'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ DELETE FROM public.feed_bookmark_collections WHERE id=c;
+ IF FOUND THEN RAISE EXCEPTION 'Cross-owner delete'; END IF;
+ INSERT INTO public.feed_bookmark_collections(name) VALUES('Game notes') RETURNING id INTO d;
+ INSERT INTO public.feed_bookmark_collection_items(collection_id,post_id) VALUES(d,p);
+ PERFORM set_config('fixture.mfa','no',true);
+ IF EXISTS(SELECT FROM public.feed_bookmark_collections) THEN RAISE EXCEPTION 'Missing MFA read'; END IF;
+ RESET ROLE;
+ DELETE FROM public.feed_post_bookmarks WHERE post_id=p AND user_id=b;
+ IF EXISTS(SELECT FROM public.feed_bookmark_collection_items WHERE collection_id=d) THEN RAISE EXCEPTION 'Unsave did not cascade'; END IF;
+ PERFORM set_config('fixture.mfa','ok',true);
+ PERFORM set_config('fixture.uid',a::text,true);
+ SET LOCAL ROLE authenticated;
+ UPDATE public.feed_bookmark_collections SET name='Finals' WHERE id=c;
+ DELETE FROM public.feed_bookmark_collections WHERE id=c;
+ IF EXISTS(SELECT FROM public.feed_bookmark_collection_items WHERE collection_id=c) THEN RAISE EXCEPTION 'Collection delete did not cascade'; END IF;
+ RESET ROLE;
+ IF NOT EXISTS(SELECT FROM public.feed_post_bookmarks WHERE post_id=p AND user_id=a) THEN RAISE EXCEPTION 'Collection delete erased bookmark'; END IF;
+END $collections$;
+\echo 'PASS: private collections, same-owner constraints, MFA and bookmark cascade'

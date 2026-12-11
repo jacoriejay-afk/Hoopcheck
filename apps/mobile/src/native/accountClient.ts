@@ -1,4 +1,5 @@
 import {awaitAbortable} from "./awaitAbortable.ts";
+import {sameAuthSessionToken} from "../../../../lib/auth/mfa-core.ts";
 export class NativeAccountEndpointUnavailable extends Error {
   constructor() { super("Account service is not available on this server. Try again later."); this.name = "NativeAccountEndpointUnavailable"; }
 }
@@ -72,7 +73,13 @@ export async function loadNativeAccountForSession(
     recordStage?.("refresh-session");
     let refreshed: BootstrapSessionRead;
     try {
-      refreshed = await refreshSession();
+      // Supabase may already have rotated the token while the request was
+      // in flight. Check ownership before attempting any refresh.
+      const current = await getSession();
+      const active = current.data.session;
+      if (signal.aborted || current.error || active?.user.id !== owner ||
+          !sameAuthSessionToken(initialSession.access_token, active.access_token)) throw failure;
+      refreshed = active.access_token === initialSession.access_token ? await refreshSession() : current;
     } catch {
       throw failure;
     }
@@ -81,6 +88,7 @@ export async function loadNativeAccountForSession(
     if (refreshed.error || !refreshedSession
       || !sessionBelongsToAccount(refreshedSession, owner)
       || !refreshedSession.access_token
+      || !sameAuthSessionToken(initialSession.access_token, refreshedSession.access_token)
       || refreshedSession.access_token === initialSession.access_token) {
       throw failure;
     }
@@ -91,7 +99,8 @@ export async function loadNativeAccountForSession(
   recordStage?.("final-session");
   const latest = await getSession();
   if (signal.aborted || latest.error
-    || !sessionBelongsToAccount(latest.data.session, owner)
+    || latest.data.session?.user.id !== owner
+    || !sameAuthSessionToken(initialSession.access_token, latest.data.session.access_token)
     || result.user.id !== owner) {
     throw new Error("Account session changed");
   }
@@ -164,8 +173,16 @@ export async function requestNativeAccount(origin: string, token: string, signal
   if (response.status === 404) throw new NativeAccountEndpointUnavailable();
   if (!response.ok) {
     let payload: Record<string, unknown> = {};
-    try { payload = await response.json() as Record<string, unknown>; } catch { /* Keep the generic safe fallback. */ }
-    const code = typeof payload.code === "string" ? payload.code : response.status === 401 ? "AUTH_INVALID" : "ACCOUNT_SERVICE_UNAVAILABLE";
+    try {
+      const value: unknown = signal
+        ? await awaitAbortable(() => response.json(), signal, "Account response could not be verified")
+        : await response.json();
+      if (value && typeof value === "object") payload = value as Record<string, unknown>;
+    } catch { /* Keep the generic safe fallback. */ }
+    if (signal?.aborted) throw new Error("Account response could not be verified");
+    const declaredCode = typeof payload.code === "string" ? payload.code : undefined;
+    const code = declaredCode === "SESSION_EXPIRED" && response.status !== 401
+      ? "ACCOUNT_SERVICE_UNAVAILABLE" : declaredCode ?? (response.status === 401 ? "AUTH_INVALID" : "ACCOUNT_SERVICE_UNAVAILABLE");
     const reference = typeof payload.reference === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(payload.reference) ? payload.reference : undefined;
     if (reference) recordReference?.(reference);
     throw new NativeAccountEndpointError(code, reference);

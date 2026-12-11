@@ -54,3 +54,10 @@ test("advanced mute is a confirmed preference and older responses remain compati
  await assert.rejects(requestWatchlist(origin,"token",action,signal,async()=>Response.json({entry:row})));
  await assert.rejects(requestWatchlist(origin,"token",action,signal,async()=>Response.json({entry:{...muted,muted:false}})));
 });
+
+test("explicit alert availability is preserved; unknown or duplicate keys fail closed",()=>{
+ const supportedAlerts=["alert_reviews","alert_ratings","alert_updates"];
+ assert.deepEqual(parseWatchlist({entries:[{...row,supportedAlerts}]}),[{...row,supportedAlerts}]);
+ for(const value of [["unknown"],["alert_reviews","alert_reviews"],null])assert.throws(()=>parseWatchlist({entries:[{...row,supportedAlerts:value}]}));
+ assert.throws(()=>parseWatchlist({entries:[row,{...row,id:"22222222-2222-4222-8222-222222222222"}]}));
+});

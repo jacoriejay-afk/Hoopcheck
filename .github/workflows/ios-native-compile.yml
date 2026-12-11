@@ -1,4 +1,5 @@
 name: Unsigned iOS Native Verification
+# Build 24 consolidated post-main QA: exercise the existing unsigned compile at the exact PR head.
 on:
   push:
     branches:

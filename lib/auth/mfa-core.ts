@@ -47,7 +47,7 @@ export function sessionIdOf(token: string): string | null {
 // strictly parsed (UUID) session_id is identical. Decoding never verifies
 // identity; a rotated token is always re-verified with Auth.getUser and
 // re-checked for assurance before it is used.
-function isSameSessionRotation(before: string, after: string): boolean {
+export function sameAuthSessionToken(before: string, after: string): boolean {
   if (before === after) return true;
   const sessionId = sessionIdOf(before);
   return sessionId !== null && sessionIdOf(after) === sessionId;
@@ -75,7 +75,7 @@ export async function readStableMfaSession(client: MfaClient, owner: string): Pr
       if (anchor) throw new Error("Your session could not be verified. Sign in again.");
       const fallback = await boundedRead(() => client.auth.getSession());
       const fallbackToken = fallback.data.session?.access_token;
-      if (fallback.error || fallback.data.session?.user.id !== owner || !fallbackToken || fallbackToken === token || !isSameSessionRotation(token, fallbackToken)) throw new Error("Your session could not be verified. Sign in again.");
+      if (fallback.error || fallback.data.session?.user.id !== owner || !fallbackToken || fallbackToken === token || !sameAuthSessionToken(token, fallbackToken)) throw new Error("Your session could not be verified. Sign in again.");
       session = fallback;
       continue;
     }
@@ -164,7 +164,7 @@ export async function revokeOtherSessions(client: MfaClient, owner: string, proj
   // session or an unprovable one still aborts the revocation.
   let activeToken = token;
   if (currentToken !== token) {
-    if (!isSameSessionRotation(token, currentToken)) throw new Error("Your account changed. Refresh security settings.");
+    if (!sameAuthSessionToken(token, currentToken)) throw new Error("Your account changed. Refresh security settings.");
     const reverified = await boundedRead(() => client.auth.getUser(currentToken));
     if (reverified.error || reverified.data.user?.id !== owner) throw new Error("Your session could not be verified. Sign in again.");
     const activeAssurance = assuranceForVerifiedUser(currentToken, reverified.data.user);

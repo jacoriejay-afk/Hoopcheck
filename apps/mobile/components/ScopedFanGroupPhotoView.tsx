@@ -1,3 +1,4 @@
+import {firstPartyPhotoReadFetch} from "../src/native/firstPartyJsonFetch";
 import {AppState,Image,Text,View} from "react-native";
 import {Button} from "../src/primitives";
 import {useEntryTheme} from "../src/theme";
@@ -18,7 +19,7 @@ function PhotoView({directory,clubId,userId,groupId,submissionId,mode}:Props){
  async function load(){
   if(!enabled||!active.current||owner.current!==userId||pending.current)return;
   const c=new AbortController();pending.current=c;setUri(null);setBusy(true);setMessage("");
-  try{const value=await requestScopedPhotoRead({enabled,origin:process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online",scope:{directory,clubId},userId,groupId,submissionId,mode,signal:c.signal,getSession:async()=>{const {data,error}=await supabase.auth.getSession();return !error&&data.session?{userId:data.session.user.id,token:data.session.access_token}:null;}});
+  try{const value=await requestScopedPhotoRead({enabled,origin:process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online",scope:{directory,clubId},userId,groupId,submissionId,mode,signal:c.signal,request:firstPartyPhotoReadFetch,getSession:async()=>{const {data,error}=await supabase.auth.getSession();return !error&&data.session?{userId:data.session.user.id,token:data.session.access_token}:null;}});
    if(pending.current===c&&!c.signal.aborted)setUri(value);
   }catch{if(pending.current===c&&!c.signal.aborted)setMessage("No photo available or access could not be confirmed.");}
   finally{if(pending.current===c){pending.current=null;setBusy(false);}}

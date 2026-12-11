@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { GAME_CHAT_OPEN_EARLY_MINUTES } from "../../../../lib/game-availability";
 import { selectFixtureSyncDay, selectReconciliationDay } from "../../../../lib/live-score-schedule";
+import { selectHistoricalReconciliationDay, historicalFinalPatch } from "../../../../lib/live-score-history";
 import { validatedProviderScore, validateProviderSnapshot, providerTipoff } from "../../../../lib/hoopdata-ingestion";
 import { retryAfterTime } from "../../../../lib/hoopdata-provider-fetch";
 
@@ -20,7 +21,7 @@ type ProviderGame = {
   teams?: { home?: ProviderTeam; away?: ProviderTeam; visitors?: ProviderTeam };
   scores?: { home?: ProviderScore; away?: ProviderScore; visitors?: ProviderScore };
 };
-type ProviderResponse = { response?: ProviderGame[]; errors?: unknown; results?: number };
+type ProviderResponse = { response?: ProviderGame[]; errors?: unknown; results?: number; paging?: { current?: number; total?: number } };
 
 const providerSource = "api-sports-basketball";
 
@@ -59,9 +60,15 @@ export async function GET(request: NextRequest) {
     // and yesterday's corrected finals; the rest refresh today's scores.
     const scheduledDay = selectFixtureSyncDay();
     const recoveryDates = new URL(request.url).searchParams.getAll("reconcile_date");
-    const recovery = recoveryDates.length === 1 ? selectReconciliationDay(recoveryDates[0]) : null;
-    if (recoveryDates.length && !recovery) return NextResponse.json({error:"Choose one valid date in the previous seven Baku calendar days."},{status:400,headers:{"Cache-Control":"no-store"}});
+    const recentRecovery = recoveryDates.length === 1 ? selectReconciliationDay(recoveryDates[0]) : null;
+    const historical = recoveryDates.length === 1 && !recentRecovery
+      ? selectHistoricalReconciliationDay(recoveryDates[0], process.env.HOOPDATA_HISTORICAL_RECONCILIATION_DATES, process.env.HOOPDATA_HISTORICAL_RECONCILIATION_EXPIRES_AT) : null;
+    const recovery = recentRecovery ?? historical;
+    if (recoveryDates.length && !recovery) return NextResponse.json({error:"Choose one valid recent or explicitly approved historical Baku date."},{status:400,headers:{"Cache-Control":"no-store"}});
     const { date: fixtureDate, dayOffset } = recovery ?? scheduledDay;
+    const stillApproved = () => selectHistoricalReconciliationDay(fixtureDate,
+      process.env.HOOPDATA_HISTORICAL_RECONCILIATION_DATES, process.env.HOOPDATA_HISTORICAL_RECONCILIATION_EXPIRES_AT) !== null;
+    const expiredApproval = () => NextResponse.json({error:"Historical approval expired; review completed repairs before retrying."},{status:400,headers:{"Cache-Control":"no-store"}});
     // Activation is explicit and separate from deployment. Never increase the legacy
     // schedule until the durable quota ledger has been rehearsed and approved.
     const quotaGuard = process.env.HOOPDATA_QUOTA_GUARD_ENABLED === "true";
@@ -71,6 +78,7 @@ export async function GET(request: NextRequest) {
       if (reservationError) return NextResponse.json({ error: "Provider quota unavailable." }, { status: 503, headers: { "Cache-Control": "no-store" } });
       if (reserved !== true) return NextResponse.json({ error: "Provider quota or cooldown blocked this request." }, { status: 429, headers: { "Cache-Control": "no-store" } });
     }
+    if (historical && !stillApproved()) return expiredApproval();
     const persistCooldown = async (header: string | null) => {
       if (!quotaGuard) return;
       const { data, error } = await db.rpc("hoopdata_block_provider", { p_pool: "api-sports-basketball", p_until: retryAfterTime(header, new Date()) });
@@ -93,6 +101,13 @@ export async function GET(request: NextRequest) {
       Boolean(payload.errors))) {
       return NextResponse.json({ error: "Basketball data provider returned an invalid response." }, { status: 502, headers: { "Cache-Control": "no-store" } });
     }
+
+    // A historical repair requires a complete provider envelope, not a truncated page.
+    if (historical && (!Number.isSafeInteger(payload.results) || payload.results !== payload.response.length ||
+        (payload.paging !== undefined && (payload.paging?.current !== 1 || payload.paging?.total !== 1)))) {
+      return NextResponse.json({error:"Historical provider response is incomplete."},{status:502,headers:{"Cache-Control":"no-store"}});
+    }
+    if (historical && !stillApproved()) return expiredApproval();
 
     // Reject duplicate/malformed provider identities before any mapping or fixture write.
     if (!validateProviderSnapshot(payload.response)) {
@@ -208,6 +223,42 @@ export async function GET(request: NextRequest) {
         country: countryOf(game),
         period_label: liveStatuses.has(providerStatus) ? (game.status?.long || providerStatus) : null
       });
+    }
+
+    // Historical repair is narrower than ordinary synchronization: never insert
+    // fixtures, refresh stale live scores, rewrite identity, or send reminders.
+    if (historical) {
+      const start = Date.parse(fixtureDate + "T00:00:00+04:00");
+      const { data: targets, error: targetError, count } = await db.from("fan_live_games")
+        .select("id,provider_game_id,provider_league_id,team_id,opponent_team_id,scheduled_at,status,home_score,away_score,score_updated_at,ends_at,period_label", {count:"exact"})
+        .eq("provider_source", providerSource).eq("status","live").gte("scheduled_at",new Date(start).toISOString())
+        .lt("scheduled_at",new Date(start+86400000).toISOString()).limit(100);
+      if (targetError || !Array.isArray(targets) || count !== targets.length || count > 100) throw Error("Historical target inventory unavailable");
+      if (!stillApproved()) return expiredApproval();
+      const byGame = new Map(rows.map(row => [row.provider_game_id,row]));
+      let repaired = 0;
+      for (const target of targets) {
+        const next = byGame.get(target.provider_game_id);
+        const patch = next && historicalFinalPatch(target,next,new Date());
+        if (!patch) continue;
+        if (!stillApproved()) return expiredApproval();
+        // Compare-and-set prevents overwriting a concurrent correction.
+        let update = db.from("fan_live_games").update(patch)
+          .eq("id",target.id).eq("provider_source",providerSource).eq("provider_game_id",target.provider_game_id)
+          .eq("status","live").eq("team_id",target.team_id).eq("opponent_team_id",target.opponent_team_id)
+          .eq("provider_league_id",target.provider_league_id).eq("scheduled_at",target.scheduled_at).is("ends_at",null);
+        update = target.score_updated_at === null ? update.is("score_updated_at",null) : update.eq("score_updated_at",target.score_updated_at);
+        update = target.home_score === null ? update.is("home_score",null) : update.eq("home_score",target.home_score);
+        update = target.away_score === null ? update.is("away_score",null) : update.eq("away_score",target.away_score);
+        update = target.period_label === null ? update.is("period_label",null) : update.eq("period_label",target.period_label);
+        const {data: changed,error: updateError} = await update.select("id");
+        if (updateError || !Array.isArray(changed) || changed.length > 1) throw Error("Historical repair receipt unavailable");
+        repaired += changed.length;
+      }
+      return NextResponse.json({ok:true,fixtureDate,dayOffset,reconciliation:true,historicalReconciliation:true,
+        providerSnapshotReceivedAt:receivedAt,providerGamesForDate:payload.response.length,approvedGamesForDate:games.length,
+        matchedGames:repaired,historicalTargetGames:targets.length,historicalUnresolvedGames:targets.length-repaired},
+        {headers:{"Cache-Control":"no-store"}});
     }
 
     // Preserve the first provider-confirmed final timestamp. Repeated 15-minute

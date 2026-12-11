@@ -30,33 +30,44 @@ export function HoopChatAttachmentModeration({ uid }: { uid: string }) {
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
   const lock = useRef(false);
+  const sessionGeneration=useRef(0);
+  const mutation=useRef<AbortController|null>(null);
   const alive = useRef(false);
-  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  useEffect(() => {
+    alive.current=true;
+    const {data}=supabase.auth.onAuthStateChange((event)=>{
+      if(event==="INITIAL_SESSION")return;
+      sessionGeneration.current++;mutation.current?.abort();mutation.current=null;lock.current=false;
+      setVerified(false);setQueue(null);setNotice("");setBusy(false);setRevision(v=>v+1);
+    });
+    return()=>{alive.current=false;sessionGeneration.current++;mutation.current?.abort();mutation.current=null;lock.current=false;data.subscription.unsubscribe();};
+  },[uid]);
 
   useEffect(() => {
     if (!hoopChatAttachmentModerationEnabled) return;
     let live = true;
+    const generation=sessionGeneration.current;
     const controller = new AbortController();
     const deadline = setTimeout(() => controller.abort(), 15000);
     setVerified(false); setQueue(null); setError("");
     async function load() {
       try {
         const session = await readWithDeadline(() => supabase.auth.getSession());
-        if (session.error || !session.data.session || session.data.session.user.id !== uid || !live || controller.signal.aborted) return;
+        if (session.error || !session.data.session || session.data.session.user.id !== uid || !live || generation!==sessionGeneration.current || controller.signal.aborted) return;
         const token = session.data.session.access_token;
         const header = "Bearer " + token;
         const actual = await readWithDeadline(() => supabase.auth.getUser(token));
-        if (actual.error || actual.data.user?.id !== uid || !actual.data.user.email_confirmed_at || !live || controller.signal.aborted) return;
+        if (actual.error || actual.data.user?.id !== uid || !actual.data.user.email_confirmed_at || !live || generation!==sessionGeneration.current || controller.signal.aborted) return;
         const role = await supabase.rpc("is_current_user_admin_or_moderator").setHeader("Authorization", header).abortSignal(controller.signal);
-        if (role.error || role.data !== true || !live || controller.signal.aborted) return;
+        if (role.error || role.data !== true || !live || generation!==sessionGeneration.current || controller.signal.aborted) return;
         setVerified(true);
         if (!expanded) return;
         const rows = await readAttachmentModerationQueue(supabase, header, controller.signal);
         const after = await readWithDeadline(() => supabase.auth.getSession());
-        if (!live || controller.signal.aborted || after.error || after.data.session?.user.id !== uid) return;
+        if (!live || generation!==sessionGeneration.current || controller.signal.aborted || after.error || after.data.session?.user.id !== uid || after.data.session.access_token!==token) return;
         setQueue(rows);
       } catch {
-        if (live) { setQueue(null); setError("Chat attachment queue could not load. Try again."); }
+        if (live&&generation===sessionGeneration.current) { setQueue(null); setError("Chat attachment queue could not load. Try again."); }
       } finally { clearTimeout(deadline); }
     }
     void load();
@@ -66,25 +77,27 @@ export function HoopChatAttachmentModeration({ uid }: { uid: string }) {
   async function decide(item: PendingAttachment, decision: ModerationDecision) {
     if (lock.current || !verified || busy || !queue?.some(row => row.id === item.id)) return;
     lock.current = true; setBusy(true); setNotice(""); setError("");
-    const controller = new AbortController();
+    const controller = new AbortController();mutation.current=controller;
+    const generation=sessionGeneration.current;
     const deadline = setTimeout(() => controller.abort(), 15000);
+    const current=()=>alive.current&&generation===sessionGeneration.current&&mutation.current===controller&&!controller.signal.aborted;
     try {
       const before = await readWithDeadline(() => supabase.auth.getSession());
-      if (before.error || !before.data.session || before.data.session.user.id !== uid || !alive.current || controller.signal.aborted) throw Error("Verify access.");
+      if (before.error || !before.data.session || before.data.session.user.id !== uid || !current()) throw Error("Verify access.");
       const header = "Bearer " + before.data.session.access_token;
       const role = await supabase.rpc("is_current_user_admin_or_moderator").setHeader("Authorization", header).abortSignal(controller.signal);
-      if (role.error || role.data !== true) throw Error("Staff access not verified.");
+      if (role.error || role.data !== true || !current()) throw Error("Staff access not verified.");
       const result = await moderateAttachment(supabase, item.id, decision, header, controller.signal);
-      if (!alive.current || controller.signal.aborted) throw Error("Verify access.");
+      const after=await readWithDeadline(()=>supabase.auth.getSession());
+      if(!current()||after.error||after.data.session?.user.id!==uid||after.data.session.access_token!==before.data.session.access_token)throw Error("Verify access.");
       setNotice(result.moderationStatus === "approved"
         ? "Attachment approved. It is now visible to the conversation recipient."
         : "Attachment rejected. It will not be shown to the conversation recipient.");
       setQueue(rows => (rows ?? []).filter(row => row.id !== item.id));
     } catch {
-      if (alive.current) setNotice("Moderation action could not be confirmed. Refresh the queue before retrying.");
+      if(alive.current&&generation===sessionGeneration.current&&mutation.current===controller){setQueue(null);setNotice("Moderation action could not be confirmed. Refresh the queue before retrying.");}
     } finally {
-      clearTimeout(deadline); lock.current = false;
-      if (alive.current) setBusy(false);
+      clearTimeout(deadline);if(mutation.current===controller){mutation.current=null;lock.current=false;if(alive.current)setBusy(false);}
     }
   }
 
