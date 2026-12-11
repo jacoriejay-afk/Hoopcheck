@@ -15,9 +15,9 @@ export function NativeContractRedFlagCheck(){
   {CONTRACT_REVIEW_PROMPTS.map(item=><View key={item.id} style={{gap:t.spacing.sm,borderTopWidth:1,borderColor:t.border,paddingTop:t.spacing.md}}>
    <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>{item.title}</Text>
    <Text style={{...t.type.body,color:t.foreground}}>{item.question}</Text>
-   {choices.map(([value,label])=><Pressable key={value} accessibilityRole="radio" accessibilityLabel={item.title+": "+label} accessibilityState={{checked:answers[item.id]===value}} onPress={()=>setAnswers(old=>({...old,[item.id]:value}))} style={{minHeight:48,justifyContent:"center",paddingHorizontal:12,borderWidth:1,borderColor:answers[item.id]===value?t.accent:t.border,borderRadius:t.radius.control}}>
+   <View accessibilityRole="radiogroup" accessibilityLabel={item.title} style={{gap:t.spacing.sm}}>{choices.map(([value,label])=><Pressable key={value} accessibilityRole="radio" accessibilityLabel={item.title+": "+label} accessibilityState={{checked:answers[item.id]===value}} onPress={()=>setAnswers(old=>({...old,[item.id]:value}))} style={{minHeight:48,justifyContent:"center",paddingHorizontal:12,borderWidth:1,borderColor:answers[item.id]===value?t.accent:t.border,borderRadius:t.radius.control}}>
     <Text style={{...t.type.body,color:t.foreground}}>{answers[item.id]===value?"● ":"○ "}{label}</Text>
-   </Pressable>)}
+   </Pressable>)}</View>
    {answers[item.id]==="concern"||answers[item.id]==="unsure"?<Text style={{...t.type.body,color:t.muted}}>Follow up: {item.followUp}</Text>:null}
   </View>)}
   <Text accessibilityLiveRegion="polite" style={{...t.type.body,color:t.foreground}}>{summary.reviewed} of {summary.total} answered · {summary.concerns.length} concerns · {summary.unresolved.length} unanswered or uncertain</Text>

@@ -1,7 +1,7 @@
 name: Android Play Billing unsigned native compilation
 on:
   pull_request:
-    branches: ["qa/hoopcheck-master-acceptance", "integration/build17-development", "qa/team-hq-claim-boundary-20261209", "review/build24-social-experience-20261211"]
+    branches: ["main", "qa/hoopcheck-master-acceptance", "integration/build17-development", "qa/team-hq-claim-boundary-20261209", "review/build24-social-experience-20261211"]
     paths:
       - "apps/mobile/modules/hoopcheck-play-billing/**"
       - ".github/workflows/android-play-native.yml"
@@ -11,6 +11,7 @@ permissions:
   contents: read
 jobs:
   android-compile:
+    if: github.base_ref != 'main' || (github.event.pull_request.head.ref == 'qa/build24-secure-media-main-20261211' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     defaults:
@@ -61,6 +62,6 @@ jobs:
         working-directory: apps/mobile/android
         run: bash ../../../scripts/ci-gradle-maven-retry.sh ./gradlew :hoopcheck-play-billing:compileDebugKotlin --no-daemon --stacktrace
       - name: Compile consolidated Android app and Highlight Kotlin sources
-        if: github.base_ref == 'qa/team-hq-claim-boundary-20261209' || github.base_ref == 'review/build24-social-experience-20261211'
+        if: github.base_ref == 'qa/team-hq-claim-boundary-20261209' || github.base_ref == 'review/build24-social-experience-20261211' || (github.event.pull_request.head.ref == 'qa/build24-secure-media-main-20261211' && github.event.pull_request.head.repo.full_name == github.repository)
         working-directory: apps/mobile/android
         run: bash ../../../scripts/ci-gradle-maven-retry.sh ./gradlew :hoopcheck-highlight-renderer:compileDebugKotlin :app:compileDebugKotlin --no-daemon --stacktrace

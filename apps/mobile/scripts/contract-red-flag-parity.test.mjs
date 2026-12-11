@@ -19,4 +19,13 @@ test("web and native contract guidance share the same temporary self-assessment 
  assert.equal(summarizeContractReview({pay:"concern",term:"unsure"}).concerns.length,1);
  assert.equal(summarizeContractReview({pay:"concern",term:"unsure"}).unresolved.length,7);
  assert.match(native,/accessibilityRole="radio"/);
+ assert.match(native,/accessibilityRole="radiogroup" accessibilityLabel=\{item.title\}/);
+});
+
+test("shared contract prompts resolve from the narrow Metro pre-sign watch directory",()=>{
+ const metro=readFileSync(new URL("../metro.config.js",import.meta.url),"utf8");
+ const native=readFileSync(new URL("../components/NativeContractRedFlagCheck.tsx",import.meta.url),"utf8");
+ assert.ok(metro.includes('path.resolve(__dirname, "../../lib/pre-sign")'));
+ assert.ok(native.includes("../../../lib/pre-sign/contract-review-prompts"));
+ assert.doesNotMatch(native,/from ["\']\.\.\/\.\.\/\.\.\/lib\/contract-review-prompts["\']/);
 });

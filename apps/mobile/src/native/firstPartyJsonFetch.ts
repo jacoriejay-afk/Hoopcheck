@@ -42,3 +42,6 @@ export const firstPartyMediaFetch: NativeMediaFetch = async (url, init) => {
 // MIME, exact URL and account scope before returning a private data URI.
 export const firstPartyPhotoReadFetch: ScopedPhotoReadFetch = (url, init) =>
   expoFetch(url, { ...init, redirect: "error", credentials: "omit", headers: { ...init.headers, "Cache-Control": "no-store" } });
+
+// Retain the consolidated release candidate’s existing public type exports.
+export type { NativeJsonRequest, NativeJsonFetch } from "./firstPartyJsonTypes.ts";

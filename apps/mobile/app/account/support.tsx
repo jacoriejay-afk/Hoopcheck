@@ -45,8 +45,10 @@ function SupportContent({uid,topic,reel,correction}:{uid:string;topic:SupportTop
   const ticket=correctionTicket({kind,field,entityId,correction:proposed,source});
   if(!ticket){setCorrectionMessage("Check the record ID, proposed correction and optional public HTTPS evidence link.");return;}
   submitLock.current=true;setSubmitting(true);setCorrectionMessage("");
-  try{const {data,error}=await supabase.auth.getSession();if(error||data.session?.user.id!==uid||!alive.current)throw Error("Session changed");
+  try{const {data,error}=await readWithDeadline(()=>supabase.auth.getSession());if(error||data.session?.user.id!==uid||!alive.current)throw Error("Session changed");
    const result=await supabase.from("support_tickets").insert({requester_id:uid,...ticket}).setHeader("Authorization", `Bearer ${data.session.access_token}`);if(result.error)throw Error("Submission unavailable");
+   const after=await readWithDeadline(()=>supabase.auth.getSession());
+   if(after.error||after.data.session?.user.id!==uid||!alive.current)throw Error("Session changed");
    if(alive.current){setEntityId("");setProposed("");setSource("");setCorrectionMessage("Correction submitted for staff review. The directory has not been changed.");setRefresh(v=>v+1);}
   }catch{if(alive.current)setCorrectionMessage("Could not confirm submission. Check your existing tickets before retrying.");}
   finally{submitLock.current=false;if(alive.current)setSubmitting(false);}
