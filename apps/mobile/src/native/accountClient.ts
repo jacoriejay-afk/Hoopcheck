@@ -113,16 +113,53 @@ export function parseNativeAccount(input: unknown): NativeAccount {
   const workspaces = { owner: workspace?.owner === true, ambassador: workspace?.ambassador === true };
   return { workspaces, user: { id: user.id, displayName: typeof user.displayName === "string" ? user.displayName.slice(0, 200) : "", accountType: user.accountType }, tier: rights.tier as NativeAccount["tier"], hasPaidMembership: rights.hasPaidMembership, features };
 }
-export async function requestNativeAccount(origin: string, token: string, signal?: AbortSignal, request: typeof fetch = fetch, recordStage?: RecordBootstrapStage, recordReference?: (reference: string) => void) {
+// These categories are diagnostic only. They never authorize a response or
+// expose a response URL, request URL, credentials, or response body.
+export type ResponseOriginFailure = "cancelled" | "redirected" | "invalid-url" | "scheme-mismatch" | "credentials-present" | "host-mismatch" | "port-mismatch" | "path-mismatch" | "query-mismatch" | "fragment-mismatch" | "serialization-mismatch";
+
+function responseOriginFailure(expected: URL, response: Pick<Response, "redirected" | "url">, signal?: AbortSignal): ResponseOriginFailure | undefined {
+  if (signal?.aborted) return "cancelled";
+  if (response.redirected) return "redirected";
+  // Keep the original response acceptance condition exactly unchanged.
+  if (!response.url || response.url === expected.toString()) return undefined;
+  try {
+    const actual = new URL(response.url);
+    if (actual.protocol !== expected.protocol) return "scheme-mismatch";
+    if (actual.username || actual.password) return "credentials-present";
+    if (actual.hostname !== expected.hostname) return "host-mismatch";
+    if (actual.port !== expected.port) return "port-mismatch";
+    if (actual.pathname !== expected.pathname) return "path-mismatch";
+    if (actual.search !== expected.search) return "query-mismatch";
+    if (actual.hash !== expected.hash) return "fragment-mismatch";
+    return "serialization-mismatch";
+  } catch {
+    return "invalid-url";
+  }
+}
+
+// The bootstrap only uses this small standard response surface. Keep the
+// transport injectable for tests and use Expo's explicit native fetch in the app.
+export type AccountFetch = (url: string, init: {
+  headers: Record<string, string>;
+  cache: "no-store";
+  redirect: "error";
+  signal?: AbortSignal;
+}) => Promise<Pick<Response, "ok" | "status" | "url" | "redirected" | "json">>;
+
+export async function requestNativeAccount(origin: string, token: string, signal?: AbortSignal, request: AccountFetch = fetch, recordStage?: RecordBootstrapStage, recordReference?: (reference: string) => void, recordOriginFailure?: (reason: ResponseOriginFailure) => void) {
   recordStage?.("request-config");
   const url = new URL(origin);
   if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash || url.pathname !== "/" || !token || token.length > 8192 || /\s/.test(token)) throw new Error("Invalid account request");
   url.pathname = "/api/mobile/bootstrap";
-  const load = () => request(url.toString(), { headers: { Authorization: `Bearer ${token}` }, cache: "no-store", redirect: "error", signal });
+  const load = () => request(url.toString(), { headers: { Authorization: `Bearer ${token}`, "Cache-Control": "no-store" }, cache: "no-store", redirect: "error", signal });
   recordStage?.("transport");
   const response = signal ? await awaitAbortable(load, signal, "Account response could not be verified") : await load();
   recordStage?.("response-origin");
-  if (signal?.aborted || response.redirected || (response.url && response.url !== url.toString())) throw new Error("Account response could not be verified");
+  const originFailure = responseOriginFailure(url, response, signal);
+  if (originFailure) {
+    recordOriginFailure?.(originFailure);
+    throw new Error("Account response could not be verified");
+  }
   recordStage?.("endpoint-status");
   if (response.status === 404) throw new NativeAccountEndpointUnavailable();
   if (!response.ok) {
@@ -144,7 +181,7 @@ export async function requestNativeAccount(origin: string, token: string, signal
 // Only allowlisted runtime metadata may appear in a support screenshot.
 export function accountDiagnosticSummary(input: {
   reference: unknown; stage: unknown; securityPhase: unknown; offline: unknown; timedOut: unknown;
-  iosBuild: unknown; updateId: unknown; runtimeVersion: unknown; embedded: unknown; emergency: unknown;
+  iosBuild: unknown; updateId: unknown; runtimeVersion: unknown; embedded: unknown; emergency: unknown; originFailure?: unknown;
 }): string {
   const safe = (value: unknown, pattern: RegExp) => typeof value === "string" && pattern.test(value) ? value : "unknown";
   const flag = (value: unknown) => value === true ? "yes" : value === false ? "no" : "unknown";
@@ -154,6 +191,7 @@ export function accountDiagnosticSummary(input: {
   return [
     "Support reference: " + safe(input.reference, uuid),
     "Stage: " + stage + " / MFA: " + phase,
+    ...(stage === "response-origin" ? ["Origin reason: " + safe(input.originFailure, /^(cancelled|redirected|invalid-url|scheme-mismatch|credentials-present|host-mismatch|port-mismatch|path-mismatch|query-mismatch|fragment-mismatch|serialization-mismatch)$/)] : []),
     "iOS build: " + safe(input.iosBuild, /^\d{1,10}$/),
     "Update: " + safe(input.updateId, uuid),
     "Runtime: " + safe(input.runtimeVersion, /^[a-f0-9]{40}$/i),
