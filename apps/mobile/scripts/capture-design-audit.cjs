@@ -19,7 +19,7 @@ const sources=walk(root).filter(f=>/\.(tsx|jsx|ts|js)$/.test(f)&&!['+native-inte
 const entries=sources.map(file=>({source:path.relative(root,file).split(path.sep).join('/'),route:routeFor(file)}));
 if(!entries.length||entries.some(e=>/[\[\]]/.test(e.route)))throw Error('Unresolved route inventory; add a fixture parameter explicitly');
 const anonymous=new Set(['/','/sign-in','/sign-up','/forgot-password','/reset-password','/auth/callback','/choose-username','/legal','/about','/link-unavailable','/__phase16_missing_route__']);
-function roleFor(route){return route.startsWith('/team-hub/groups')||route==='/fan-feed'?'fan':'player';}
+function roleFor(route){if(route.startsWith('/team-hub/groups')||route==='/fan-feed')return 'fan';if(route==='/account/agent-studio'||route==='/account/agents-hq')return 'agent';return 'player';}
 const rows={
  profiles:[{id:ids.player,display_name:'Olympia Player With a Long Name',username:'olympia',account_type:'player',country:'France',years_pro:5,player_verified:true}],
  teams:[{id:ids.team,name:'Olympia Basketball Club',country:'France',city:'Paris',league_id:ids.league,league_name:'Olympia League'}],
@@ -39,20 +39,52 @@ const rows={
     const user={id:ids.player,aud:'authenticated',role:'authenticated',email:'fixture@example.test',user_metadata:{account_type:role}};
     const token=Buffer.from('{"alg":"HS256"}').toString('base64url')+'.'+Buffer.from(JSON.stringify({sub:user.id,aud:'authenticated',exp,role:'authenticated'})).toString('base64url')+'.fixture';
     const context=await browser.newContext({viewport:{width:variant.width,height:844},colorScheme:variant.theme==='light'?'light':'dark',serviceWorkers:'block'});
-    const faults=[],unhandled=[];
-    const record={...entry,...variant,role:guest?'guest':role,status:'NOT_ACCEPTED',faults,unhandled};
+    const faults=[],unhandled=[],readReceipts=[];
+    const record={...entry,...variant,role:guest?'guest':role,status:'NOT_ACCEPTED',faults,unhandled,readReceipts};
     const name=entry.source.replace(/\.[^.]+$/,'').replace(/[^a-zA-Z0-9_-]/g,'-')+'-'+variant.theme+'-'+variant.width+'.png';
     try {
+     await context.routeWebSocket('**/*',socket=>socket.close());
      await context.route('**/*',async request=>{
       const url=new URL(request.request().url());
       if(url.origin===base.origin)return request.continue();
-      const json=(body,status=200)=>request.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
+      const method=request.request().method();
+      const json=(body,status=200,headers={})=>request.fulfill({status,contentType:'application/json',headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*',...headers},body:JSON.stringify(body)});
+      const authorized=!guest&&request.request().headers().authorization==='Bearer '+token;
+      const receipt=(value)=>{readReceipts.push(method+' '+url.pathname);return json(value);};
+      if(method==='OPTIONS'&&['api.test','fixture.supabase.co'].includes(url.hostname))return json({});
       if(url.hostname==='api.test'&&url.pathname==='/api/mobile/bootstrap'&&!guest)return json({user:{id:user.id,displayName:'Olympia Fixture',accountType:role},entitlements:{tier:'free',hasPaidMembership:false,canReadHoopFeed:false,canWriteHoopFeed:false,canUseLiveGameHub:false,canUseLiveGameChat:false,canSwitchBasketballSide:false,canUseFanGroups:role==='fan'}});
-      if(url.hostname==='fixture.supabase.co'&&url.pathname==='/auth/v1/user'&&!guest)return json(user);
+      if(url.hostname==='fixture.supabase.co'&&url.pathname==='/auth/v1/user'&&method==='GET'&&authorized)return json(user);
+      if(url.hostname==='api.test'&&authorized&&method==='GET'){
+       if(url.pathname==='/api/watchlist')return receipt({entries:[]});
+       if(url.pathname==='/api/network/creator-studio'&&entry.route==='/account/creator-studio')return receipt({profile:{id:user.id,moderation_status:'approved'},creator:null});
+      }
+      if(url.hostname==='fixture.supabase.co'&&authorized){
+       const rpc=url.pathname.startsWith('/rest/v1/rpc/')?url.pathname.split('/').pop():null;
+       if(rpc&&method==='POST'){
+        const args=request.request().postDataJSON()||{};
+        if(rpc==='get_own_profile'&&Object.keys(args).length===0)return receipt({id:user.id,account_type:role,first_name:'Olympia',last_name:'Fixture',username:'olympia',display_name:'Olympia Fixture',years_pro:5,bio:'Synthetic profile',hometown:'Town',nationality:'US',position:'PG',height:'193 cm',current_country:'France',current_team:'Olympia Basketball Club',free_agent:false,current_country_public:false,profile_visibility:'players_only'});
+        if(rpc==='get_public_follow_list'&&args.p_user_id===user.id&&['following','followers'].includes(args.p_mode))return receipt([]);
+        if(rpc==='get_own_review_count'&&role==='player'&&args.p_expected_owner===user.id)return receipt({owner_id:user.id,count:0});
+        if(rpc==='get_follow_count'&&role==='player'&&args.p_target_type==='player'&&args.p_target_id===user.id)return receipt(0);
+        if(rpc==='search_directory_overview'&&Object.keys(args).length===0)return receipt({countries:['France']});
+        if(rpc==='get_public_player_profile'&&args.p_user_id===ids.player)return receipt([{...rows.profiles[0],position:'PG',current_country:null,current_team:'Olympia Basketball Club',avatar_url:null,bio:'Synthetic public profile',free_agent:false}]);
+        if(rpc==='is_player_country_public'&&args.p_user_id===ids.player)return receipt(false);
+        if(rpc==='get_team_fan_group_summary'&&role==='fan'&&Object.values(args).includes(ids.team))return receipt([{group_name:'Olympia Club Group',member_count:2,join_mode:'open',is_member:false,has_pending_request:false}]);
+        if(rpc==='is_team_fan_group_moderator'&&role==='fan'&&Object.values(args).includes(ids.team))return receipt(false);
+       }
+       if(method==='HEAD'&&url.pathname==='/rest/v1/notifications'&&url.searchParams.get('user_id')==='eq.'+user.id){readReceipts.push('HEAD '+url.pathname);return request.fulfill({status:200,headers:{'access-control-allow-origin':'*','access-control-expose-headers':'content-range','content-range':'*/0'}});}
+       if(method==='GET'){
+        const table=url.pathname.split('/').pop();
+        const ownerFields={privacy_requests:'user_id',support_tickets:'requester_id',notifications:'user_id',user_blocks:'blocker_id'};
+        if(Object.hasOwn(ownerFields,table)&&url.searchParams.get(ownerFields[table])==='eq.'+user.id)return receipt([]);
+        if(table==='team_fan_group_members'&&role==='fan'&&url.searchParams.get('user_id')==='eq.'+user.id&&url.searchParams.get('team_id')==='eq.'+ids.team)return receipt(null);
+        if(table==='team_fan_groups'&&role==='fan'){const joined=url.searchParams.get('team_fan_group_members.user_id');if(joined===null)return receipt([{team_id:ids.team,group_name:'Olympia Club Group'}]);if(joined==='eq.'+user.id)return receipt([]);}
+       }
+      }
       if(url.hostname==='fixture.supabase.co'&&url.pathname.startsWith('/rest/v1/')&&request.request().method()==='GET'){
        const table=url.pathname.split('/').pop();
        const data=rows[table]||[];
-       if(!rows[table])unhandled.push(table);
+       if(!Object.hasOwn(rows,table)){unhandled.push(table);return json({message:'Unmodeled fixture read'},404);}
        return json(request.request().headers().accept?.includes('object+json')?(data[0]||null):data);
       }
       // No live calls or synthetic authorization grants; record missing fixture support.
@@ -76,12 +108,14 @@ const rows={
      record.textSample=(await page.locator('body').innerText({timeout:3000})).slice(0,500);
      await page.screenshot({path:path.join(output,name),fullPage:true,timeout:10000});
      record.screenshot=name;
-     record.status=rendered!==entry.route?'REDIRECT_NOT_ACCEPTED':faults.length?'ERROR_NOT_ACCEPTED':record.overflow?'OVERFLOW_NOT_ACCEPTED':unhandled.length?'FIXTURE_LIMITED_NOT_ACCEPTED':'CAPTURED_REVIEW_REQUIRED';
+     const expectedRedirect=(entry.route==='/fan-feed'&&rendered==='/feed')||(guest&&entry.route==='/choose-username'&&rendered==='/sign-in');
+     record.status=faults.length?'ERROR_NOT_ACCEPTED':record.overflow?'OVERFLOW_NOT_ACCEPTED':rendered!==entry.route&&!expectedRedirect?'REDIRECT_NOT_ACCEPTED':unhandled.length?'FIXTURE_LIMITED_NOT_ACCEPTED':expectedRedirect?'EXPECTED_REDIRECT_REVIEW_REQUIRED':'CAPTURED_REVIEW_REQUIRED';
     } catch(e){record.status='CAPTURE_FAILED_NOT_ACCEPTED';faults.push(String(e.message).slice(0,400));}
     finally{await context.close();record.unhandled=[...new Set(unhandled)];report.push(record);fs.writeFileSync(path.join(output,'route-audit.json'),JSON.stringify({sourceCount:entries.length,expected:entries.length*3,records:report},null,2));}
    }
   }
  }finally{await browser.close();}
  if(report.length!==entries.length*3)throw Error('Incomplete route evidence ledger');
- console.log('Route evidence only:',entries.length,'sources,',report.length,'attempts; visual sign-off not inferred.');
+ const counts=report.reduce((out,row)=>(out[row.status]=(out[row.status]||0)+1,out),{});
+ console.log('Route evidence only:',entries.length,'sources,',report.length,'attempts; visual sign-off not inferred.',JSON.stringify(counts));
 })().catch(e=>{console.error(e);process.exitCode=1;});
