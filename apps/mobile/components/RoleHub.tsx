@@ -3,9 +3,12 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useNativeAccount } from "../src/native/useNativeAccount";
 import { useEntryTheme } from "../src/theme";
+import {nativeArenaSelfEnabled} from "../src/native/arenaSelfCheckIn";
+import {nativeArenaClubEnabled} from "../src/native/arenaClubSetup";
 
 type Destination = "/account" | "/teams" | "/players" | "/fan-live" | "/messages" |
-  "/feed" | "/leagues" | "/team-hub/groups" | "/hoopgroups" | "/account/verification" | "/pre-sign";
+  "/feed" | "/leagues" | "/team-hub/groups" | "/hoopgroups" | "/account/verification" | "/pre-sign" |
+  "/account/team-hq-staff" | "/account/attendance" | "/account/arena-club-setup" | "/account/attendance-privacy";
 type Shortcut = { label: string; href: Destination; icon: "person-outline" | "basketball-outline" |
   "chatbubble-ellipses-outline" | "people-outline" | "flash-outline" | "search-outline" | "shield-checkmark-outline" };
 const map: Record<string, { heading: string; links: Shortcut[] }> = {
@@ -47,8 +50,12 @@ export function RoleHub() {
   const workspace = account ? map[account.user.accountType] : null;
   if (!workspace || !account) return null; // Never infer a role from unverified auth metadata.
   const links: Shortcut[] = [...workspace.links];
+  if (process.env.EXPO_PUBLIC_TEAM_HQ_STAFF_ACCEPTED === "true" && ["coach","manager"].includes(account.user.accountType)) links.push({label:"Club staff",href:"/account/team-hq-staff",icon:"people-outline"});
   if (account.features.canReadHoopFeed && !links.some(link=>link.href==="/feed")) links.push({label:"HoopFeed",href:"/feed",icon:"chatbubble-ellipses-outline"});
   if (account.features.canUseLiveGameHub && !links.some(link=>link.href==="/fan-live")) links.push({label:"Live games",href:"/fan-live",icon:"flash-outline"});
+  if (["player","fan"].includes(account.user.accountType) && ((nativeArenaSelfEnabled && account.features.canUseLiveGameHub) || process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_PERSONAL_CHECKIN_ENABLED==="true" || process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_PERSONAL_PRIVACY_ENABLED==="true" || process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_SELF_PRIVACY_ENABLED==="true" || (process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_SUBMISSION_ENABLED==="true" && account.features.canUseLiveGameHub))) links.push({label:"Arena Check-in",href:"/account/attendance",icon:"basketball-outline"});
+  if (process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_SELF_PRIVACY_ENABLED==="true") links.push({label:"Attendance privacy",href:"/account/attendance-privacy",icon:"shield-checkmark-outline"});
+  if (nativeArenaClubEnabled && ["coach","manager","club_admin","admin"].includes(account.user.accountType)) links.push({label:"Arena club setup",href:"/account/arena-club-setup",icon:"basketball-outline"});
   if (process.env.EXPO_PUBLIC_HOOPGROUPS_CHANNELS_ENABLED === "true") links.push({label:"HoopGroups",href:"/hoopgroups",icon:"people-outline"});
   return <View style={{gap:10,marginVertical:10,borderTopWidth:1,borderColor:theme.border,paddingTop:12}}>
     <View style={{flexDirection:"row",alignItems:"center",gap:7}}>
