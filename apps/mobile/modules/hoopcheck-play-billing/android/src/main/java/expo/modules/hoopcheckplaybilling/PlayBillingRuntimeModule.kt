@@ -10,6 +10,9 @@ import com.android.billingclient.api.BillingResult
 import com.android.billingclient.api.PendingPurchasesParams
 import com.android.billingclient.api.QueryProductDetailsParams
 import expo.modules.kotlin.Promise
+import expo.modules.kotlin.functions.Coroutine
+import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
@@ -46,49 +49,26 @@ class PlayBillingRuntimeModule : Module() {
     Name("HoopcheckPlayRuntime")
     Events("onPlayPurchaseChanged")
     Function("isAccepted") { scope: String -> accepted(scope) }
-    AsyncFunction("launchReviewed") { scope: String, product: String, plan: String, price: String, currency: String, account: String, expires: Double, replacement: Map<String, String>?, promise: Promise ->
-      handler.post {
-        val micros = price.toLongOrNull()
-        if (!accepted(scope) || micros == null || micros <= 0L || !fresh(expires)) {
-          promise.resolve("held")
-        } else {
-          connect(scope, account, promise) { connection, revision ->
-            val params = QueryProductDetailsParams.newBuilder().setProductList(listOf(
-              QueryProductDetailsParams.Product.newBuilder().setProductId(product).setProductType(BillingClient.ProductType.SUBS).build()
-            )).build()
-            connection.queryProductDetailsAsync(params) { result, details ->
-              handler.post {
-                if (!current(connection, revision)) return@post
-                val item = details.productDetailsList.singleOrNull()
-                val activity = appContext.currentActivity
-                if (result.responseCode != BillingClient.BillingResponseCode.OK ||
-                  details.unfetchedProductList.isNotEmpty() || item == null || activity == null || !fresh(expires)) {
-                  finish(connection, revision, "held", false); return@post
-                }
-                val quote = PlayPurchaseOperations.ReviewedQuote(product, plan, micros, currency, account, SystemClock.elapsedRealtime())
-                PlayPurchaseOperations.restore(connection, account) { scan ->
-                  handler.post {
-                    if (!current(connection, revision)) return@post
-                    val prior = scan?.candidates?.singleOrNull()
-                    val change = replacement?.let { value ->
-                      if (value.keys == setOf("oldProduct", "oldToken", "mode") && prior != null && prior.acknowledged &&
-                          prior.productId == value["oldProduct"] && prior.token == value["oldToken"])
-                        PlayPurchaseOperations.Replacement(prior.productId, prior.token, value["mode"] ?: "")
-                      else null
-                    }
-                    val safe = scan != null && scan.pendingCount == 0 && scan.unmatchedCount == 0 &&
-                      (if (replacement == null) scan.candidates.isEmpty() else change != null)
-                    val outcome = if (!safe || !fresh(expires)) "restore_required"
-                      else PlayPurchaseOperations.launch(connection, activity, item, quote, change)
-                    finish(connection, revision, outcome, outcome == "launched")
-                  }
-                }
-              }
-            }
+    AsyncFunction("launchReviewed") Coroutine { scope: String, product: String, plan: String, price: String, currency: String, account: String, expires: Double, replacement: Map<String, String>? ->
+      // The typed AsyncFunction DSL tops out at 7 arguments + Promise;
+      // launchReviewed takes 8 arguments, so it uses the coroutine
+      // builder (8 arguments, no explicit Promise) and bridges the
+      // existing Promise-based flow to the continuation. The JS-facing
+      // signature is unchanged: 8 positional arguments, one resolution
+      // (a String outcome or null), guarded against double resolution.
+      suspendCancellableCoroutine { continuation ->
+        val promise = object : Promise {
+          override fun resolve(value: Any?) {
+            if (continuation.isActive) continuation.resume(value as? String)
+          }
+          override fun reject(code: String, message: String?, cause: Throwable?) {
+            if (continuation.isActive) continuation.resume(null)
           }
         }
+        launchReviewedInternal(scope, product, plan, price, currency, account, expires, replacement, promise)
       }
     }
+
     AsyncFunction("restoreReviewed") { scope: String, account: String, promise: Promise ->
       handler.post {
         if (!accepted(scope)) promise.resolve(null)
@@ -111,6 +91,50 @@ class PlayBillingRuntimeModule : Module() {
     }
     Function("invalidateScope") { handler.post { reset() }; Unit }
     OnDestroy { handler.post { reset() } }
+  }
+
+  private fun launchReviewedInternal(scope: String, product: String, plan: String, price: String, currency: String, account: String, expires: Double, replacement: Map<String, String>?, promise: Promise) {
+    handler.post {
+      val micros = price.toLongOrNull()
+      if (!accepted(scope) || micros == null || micros <= 0L || !fresh(expires)) {
+        promise.resolve("held")
+      } else {
+        connect(scope, account, promise) { connection, revision ->
+          val params = QueryProductDetailsParams.newBuilder().setProductList(listOf(
+            QueryProductDetailsParams.Product.newBuilder().setProductId(product).setProductType(BillingClient.ProductType.SUBS).build()
+          )).build()
+          connection.queryProductDetailsAsync(params) { result, details ->
+            handler.post {
+              if (!current(connection, revision)) return@post
+              val item = details.productDetailsList.singleOrNull()
+              val activity = appContext.currentActivity
+              if (result.responseCode != BillingClient.BillingResponseCode.OK ||
+                details.unfetchedProductList.isNotEmpty() || item == null || activity == null || !fresh(expires)) {
+                finish(connection, revision, "held", false); return@post
+              }
+              val quote = PlayPurchaseOperations.ReviewedQuote(product, plan, micros, currency, account, SystemClock.elapsedRealtime())
+              PlayPurchaseOperations.restore(connection, account) { scan ->
+                handler.post {
+                  if (!current(connection, revision)) return@post
+                  val prior = scan?.candidates?.singleOrNull()
+                  val change = replacement?.let { value ->
+                    if (value.keys == setOf("oldProduct", "oldToken", "mode") && prior != null && prior.acknowledged &&
+                        prior.productId == value["oldProduct"] && prior.token == value["oldToken"])
+                      PlayPurchaseOperations.Replacement(prior.productId, prior.token, value["mode"] ?: "")
+                    else null
+                  }
+                  val safe = scan != null && scan.pendingCount == 0 && scan.unmatchedCount == 0 &&
+                    (if (replacement == null) scan.candidates.isEmpty() else change != null)
+                  val outcome = if (!safe || !fresh(expires)) "restore_required"
+                    else PlayPurchaseOperations.launch(connection, activity, item, quote, change)
+                  finish(connection, revision, outcome, outcome == "launched")
+                }
+              }
+            }
+          }
+        }
+      }
+    }
   }
 
   /**
