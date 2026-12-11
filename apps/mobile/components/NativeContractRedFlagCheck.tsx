@@ -3,7 +3,7 @@ import {Pressable,Text,View} from "react-native";
 import {useRouter} from "expo-router";
 import {Button,GlassCard} from "../src/primitives";
 import {useEntryTheme} from "../src/theme";
-import {CONTRACT_REVIEW_PROMPTS,summarizeContractReview,type ContractAnswer} from "../../../lib/contract-review-prompts";
+import {CONTRACT_REVIEW_PROMPTS,summarizeContractReview,type ContractAnswer} from "../../../lib/pre-sign/contract-review-prompts";
 const choices=[["clear","Clear to me"],["concern","Concern / missing term"],["unsure","Not sure"]] as const;
 export function NativeContractRedFlagCheck(){
  const t=useEntryTheme(),router=useRouter();
