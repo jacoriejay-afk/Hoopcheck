@@ -16,6 +16,7 @@ test("web and native contract guidance share the same temporary self-assessment 
  assert.equal(summarizeContractReview({pay:"concern",term:"unsure"}).concerns.length,1);
  assert.equal(summarizeContractReview({pay:"concern",term:"unsure"}).unresolved.length,7);
  assert.match(native,/accessibilityRole="radio"/);
+ assert.match(native,/accessibilityRole="radiogroup" accessibilityLabel=\{item.title\}/);
 });
 
 test("shared contract prompts resolve from the narrow Metro pre-sign watch directory",()=>{

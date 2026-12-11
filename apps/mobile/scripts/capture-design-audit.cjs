@@ -76,12 +76,14 @@ const rows={
      record.textSample=(await page.locator('body').innerText({timeout:3000})).slice(0,500);
      await page.screenshot({path:path.join(output,name),fullPage:true,timeout:10000});
      record.screenshot=name;
-     record.status=rendered!==entry.route?'REDIRECT_NOT_ACCEPTED':faults.length?'ERROR_NOT_ACCEPTED':record.overflow?'OVERFLOW_NOT_ACCEPTED':unhandled.length?'FIXTURE_LIMITED_NOT_ACCEPTED':'CAPTURED_REVIEW_REQUIRED';
+     const expectedRedirect=(entry.route==='/fan-feed'&&rendered==='/feed')||(guest&&entry.route==='/choose-username'&&rendered==='/sign-in');
+     record.status=faults.length?'ERROR_NOT_ACCEPTED':record.overflow?'OVERFLOW_NOT_ACCEPTED':rendered!==entry.route&&!expectedRedirect?'REDIRECT_NOT_ACCEPTED':unhandled.length?'FIXTURE_LIMITED_NOT_ACCEPTED':expectedRedirect?'EXPECTED_REDIRECT_REVIEW_REQUIRED':'CAPTURED_REVIEW_REQUIRED';
     } catch(e){record.status='CAPTURE_FAILED_NOT_ACCEPTED';faults.push(String(e.message).slice(0,400));}
     finally{await context.close();record.unhandled=[...new Set(unhandled)];report.push(record);fs.writeFileSync(path.join(output,'route-audit.json'),JSON.stringify({sourceCount:entries.length,expected:entries.length*3,records:report},null,2));}
    }
   }
  }finally{await browser.close();}
  if(report.length!==entries.length*3)throw Error('Incomplete route evidence ledger');
- console.log('Route evidence only:',entries.length,'sources,',report.length,'attempts; visual sign-off not inferred.');
+ const counts=report.reduce((out,row)=>(out[row.status]=(out[row.status]||0)+1,out),{});
+ console.log('Route evidence only:',entries.length,'sources,',report.length,'attempts; visual sign-off not inferred.',JSON.stringify(counts));
 })().catch(e=>{console.error(e);process.exitCode=1;});
