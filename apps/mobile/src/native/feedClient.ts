@@ -1,3 +1,4 @@
+import { sessionIdOf } from "../../../../lib/auth/mfa-core.ts";
 import { awaitAbortable } from "./awaitAbortable.ts";
 import { requirePublicationAck } from "./publicationReceiptCore.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -350,4 +351,11 @@ export async function sendFeedShare(origin: string, token: string, postId: strin
   if (activeSignal.aborted || response.redirected || !response.ok || result?.ok !== true) throw new Error(typeof result?.message === "string" ? result.message.slice(0, 250) : "Share could not be confirmed.");
   };
   return signal ? run(signal) : withFeedMutationDeadline(run);
+}
+
+export function canRefreshPollAfterVote(owner: string, before: string, after: { user?: { id?: string }; access_token?: string } | null | undefined): boolean {
+  if (!uuid.test(owner) || after?.user?.id !== owner || !validFeedToken(before) || !validFeedToken(after.access_token)) return false;
+  if (before === after.access_token) return true;
+  const id = sessionIdOf(before);
+  return id !== null && uuid.test(id) && sessionIdOf(after.access_token) === id;
 }
