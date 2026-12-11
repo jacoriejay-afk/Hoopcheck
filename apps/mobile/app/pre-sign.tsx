@@ -21,9 +21,9 @@ export default function PreSignScreen() {
   const progress = reviewed.length / preSignChecks.length;
   const fill = useSharedValue(0);
   useEffect(() => {
-    fill.value = reduced ? progress : withTiming(progress, { duration: motion.progress, easing: progressEasing });
+    fill.set(reduced ? progress : withTiming(progress, { duration: motion.progress, easing: progressEasing }));
   }, [fill, progress, reduced]);
-  const fillStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: fill.value }] }));
+  const fillStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: fill.get() }] }));
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: theme.background }}
