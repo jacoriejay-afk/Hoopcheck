@@ -140,3 +140,24 @@ export async function requestNativeAccount(origin: string, token: string, signal
   if (signal?.aborted) throw new Error("Account verification timed out");
   return result;
 }
+
+// Only allowlisted runtime metadata may appear in a support screenshot.
+export function accountDiagnosticSummary(input: {
+  reference: unknown; stage: unknown; securityPhase: unknown; offline: unknown; timedOut: unknown;
+  iosBuild: unknown; updateId: unknown; runtimeVersion: unknown; embedded: unknown; emergency: unknown;
+}): string {
+  const safe = (value: unknown, pattern: RegExp) => typeof value === "string" && pattern.test(value) ? value : "unknown";
+  const flag = (value: unknown) => value === true ? "yes" : value === false ? "no" : "unknown";
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const stage = safe(input.stage, /^(startup-security|initial-session|refresh-session|final-session|request-config|transport|response-origin|endpoint-status|response-json|response-contract)$/);
+  const phase = safe(input.securityPhase, /^(loading|ready|challenge|error)$/);
+  return [
+    "Support reference: " + safe(input.reference, uuid),
+    "Stage: " + stage + " / MFA: " + phase,
+    "iOS build: " + safe(input.iosBuild, /^\d{1,10}$/),
+    "Update: " + safe(input.updateId, uuid),
+    "Runtime: " + safe(input.runtimeVersion, /^[a-f0-9]{40}$/i),
+    "Embedded: " + flag(input.embedded) + " / Emergency: " + flag(input.emergency),
+    "Offline: " + flag(input.offline) + " / Timeout: " + flag(input.timedOut),
+  ].join("\n");
+}
