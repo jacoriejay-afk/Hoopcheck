@@ -1,4 +1,5 @@
 import { fetch as expoFetch } from "expo/fetch";
+import type { ScopedPhotoReadFetch } from "../../../../lib/team-hq/scoped-group-photo-read.mjs";
 
 // First-party bearer JSON clients need only this response surface. Keep
 // transport injection for tests; production UI explicitly selects Expo fetch.
@@ -36,3 +37,8 @@ export const firstPartyMediaFetch: NativeMediaFetch = async (url, init) => {
   if (response.redirected || response.url !== target || init.signal?.aborted) throw new Error("Media request could not be confirmed. Refresh before retrying.");
   return response;
 };
+
+// Keep the stream intact: the shared scoped reader enforces the byte limit,
+// MIME, exact URL and account scope before returning a private data URI.
+export const firstPartyPhotoReadFetch: ScopedPhotoReadFetch = (url, init) =>
+  expoFetch(url, { ...init, redirect: "error", credentials: "omit", headers: { ...init.headers, "Cache-Control": "no-store" } });
