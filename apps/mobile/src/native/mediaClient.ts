@@ -1,3 +1,4 @@
+import type { NativeMediaFetch } from "./firstPartyJsonTypes.ts";
 import { requirePublicationAck } from "./publicationReceiptCore.ts";
 import { appendPostLocation } from "./feedClient.ts";
 import type { Photo, Video } from "./mediaTypes.ts";
@@ -13,7 +14,7 @@ export class PublicationUnconfirmed extends Error {}
 export type MediaTransport = {
   photoBody: (photo: Photo) => Promise<Blob>;
   uploadVideo: (url: string, headers: Record<string, string>, video: Video, signal: AbortSignal) => Promise<{ status: number }>;
-  request?: typeof fetch;
+  request?: NativeMediaFetch;
 };
 export async function publishMediaPost(api: string, project: string, owner: string, token: string, caption: string, photos: Photo[], video: Video | null, signal: AbortSignal, transport: MediaTransport, location = "", publicationId?:string) {
   const target = originUrl(api, "/api/hoopfeed/moderate");
@@ -37,6 +38,7 @@ export async function publishMediaPost(api: string, project: string, owner: stri
     }
     if (video) {
       const response = await awaitAbortable(() => request(originUrl(api, "/api/hoopfeed/video-upload"), { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ content_type: video.type, size: video.size }), cache: "no-store", redirect: "error", signal }), signal, cancelled);
+      if (response.redirected || (response.url && response.url !== originUrl(api, "/api/hoopfeed/video-upload").toString())) throw new Error("Video upload could not be authorized. Your draft is unchanged.");
       const ticket = await awaitAbortable(() => response.json().catch(() => null), signal, cancelled);
       const extension = video.type === "video/mp4" ? "mp4" : video.type === "video/webm" ? "webm" : "mov";
       const parts = typeof ticket?.path === "string" ? ticket.path.split("/") : [];
@@ -54,6 +56,7 @@ export async function publishMediaPost(api: string, project: string, owner: stri
     }
     ensureActive(); moderationStarted = true;
     const response = await awaitAbortable(() => request(target, { method: "POST", headers, body: form, cache: "no-store", redirect: "error", signal }), signal, cancelled);
+    if (response.redirected || (response.url && response.url !== target.toString())) throw new PublicationUnconfirmed("Publication could not be confirmed. Refresh before retrying; your draft is kept.");
     const result = await awaitAbortable(() => response.json().catch(() => null), signal, cancelled);
     ensureActive();
     const outcome = classifyFeedPublication(response.status, result?.allowed);

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {parseChatThread} from "./hoopChatLink.ts";
+export { matchesAlertFilter as noticeMatches, matchesAlertSearch as noticeSearchMatches } from "../../../../lib/alerts/list.ts";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export type Notice = { id: string; target_type: string; target_id: string; notification_type: string; title: string; body: string; read_at: string | null; created_at: string };
 export const NOTIFICATION_PAGE_SIZE = 100;
@@ -18,10 +19,10 @@ export async function verifiedAlertSession(client:SupabaseClient,signal:AbortSig
  if(signal.aborted||latest.error||latest.data.session?.user.id!==uid||latest.data.session.access_token!==token)throw Error("Account session changed.");
  return {uid,bearer:"Bearer "+token,signal};
 }
-export async function withAlertDeadline<T>(task:(signal:AbortSignal)=>Promise<T>):Promise<T>{
+export async function withAlertDeadline<T>(task:(signal:AbortSignal)=>Promise<T>, timeoutMs = 12000):Promise<T>{
  const controller=new AbortController();
  let timer:ReturnType<typeof setTimeout>|undefined;
- try{return await Promise.race([Promise.resolve().then(()=>task(controller.signal)),new Promise<never>((_,reject)=>{timer=setTimeout(()=>{reject(Error("Alerts are taking too long. Try again."));controller.abort();},12000);})]);}
+ try{return await Promise.race([Promise.resolve().then(()=>task(controller.signal)),new Promise<never>((_,reject)=>{timer=setTimeout(()=>{reject(Error("Alerts are taking too long. Try again."));controller.abort();},timeoutMs);})]);}
  finally{if(timer!==undefined)clearTimeout(timer);controller.abort();}
 }
 function requireAlertScope(uid:string,scope?:AlertSession){
@@ -40,6 +41,17 @@ export async function readNotifications(client: SupabaseClient, userId: string, 
   requireAlertScope(userId,scope);
   if (result.error) throw new Error("Alerts could not load. Try again.");
   return (result.data ?? []) as Notice[];
+}
+export async function readUnreadNotificationCount(client: SupabaseClient, scope: AlertSession): Promise<number> {
+  requireAlertScope(scope.uid, scope);
+  if (!uuid.test(scope.uid)) throw new Error("Invalid notification request");
+  const result = await client.from("notifications").select("id", { count: "exact", head: true })
+    .eq("user_id", scope.uid).is("read_at", null)
+    .setHeader("Authorization", scope.bearer).abortSignal(scope.signal);
+  requireAlertScope(scope.uid, scope);
+  if (result.error || result.count === null || !Number.isSafeInteger(result.count) || result.count < 0)
+    throw new Error("Unread count could not load. Try again.");
+  return result.count;
 }
 export async function markNotificationsRead(client: SupabaseClient, userId: string, now = new Date(), notificationId?: string, scope?:AlertSession) {
   if (!uuid.test(userId)) throw new Error("Invalid notification request");
@@ -65,37 +77,49 @@ export function appendNotificationPage<T extends {id:string}>(previous: readonly
   });
   return { rows: [...previous, ...additions], hasMore: older.length === NOTIFICATION_PAGE_SIZE && additions.length > 0 && additions[additions.length - 1].id === older[older.length - 1].id };
 }
-export function notificationPath(notice: Pick<Notice, "target_type" | "target_id">) {
+export function notificationPath(notice: Pick<Notice, "target_type" | "target_id">, platform: "native" | "web" = "native") {
   if (!/^[A-Za-z0-9_-]{1,100}$/.test(notice.target_id)) return null;
   switch (notice.target_type) {
     case "team": return `/teams/${notice.target_id}`;
     case "coach": return `/coaches/${notice.target_id}`;
     case "league": return `/leagues/${notice.target_id}`;
     case "womens-team": return `/womens/${notice.target_id}`;
-    case "game": return `/fan-live?gameId=${notice.target_id}`;
+    case "feed_post": {
+      const id = parseChatThread(notice.target_id);
+      return id ? (platform === "web" ? `/feed#post-${id}` : `/feed?post=${id}`) : null;
+    }
+    case "game": {
+      const id = parseChatThread(notice.target_id);
+      return id ? (platform === "web" ? `/fan-live/room/${id}` : `/fan-live?gameId=${id}`) : null;
+    }
     case "conversation": {const id=parseChatThread(notice.target_id);return id?`/messages?thread=${id}`:null;}
     case "group_invite": {const id=parseChatThread(notice.target_id);return id?`/hoopgroups?invitation=${id}`:null;}
     case "group_discussion": {const id=parseChatThread(notice.target_id);return id?`/hoopgroups?channel=${id}`:null;}
     default: return null;
   }
 }
-export function noticeMatches(notice: Notice, filter: string) {
-  const review = ["review", "rating", "trust_score", "pay_warning"].includes(notice.notification_type);
-  return filter === "all" || (filter === "unread" && !notice.read_at) || (filter === "games" && notice.target_type === "game") || (filter === "reviews" && review) || (filter === "messages" && notice.target_type === "conversation") || (filter === "groups" && ["group_invite","group_discussion"].includes(notice.target_type)) || (filter === "clubs" && !["game","conversation","group_invite","group_discussion"].includes(notice.target_type) && !review);
-}
-
-// Search only the already authorized, loaded activity rows. No query is sent to the server.
-export function noticeSearchMatches(notice: Pick<Notice, "title" | "body" | "notification_type">, query: string) {
-  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  if (!terms.length) return true;
-  const text = [notice.title, notice.body, notice.notification_type.replaceAll("_", " ")].join(" ").toLowerCase();
-  return terms.every(term => text.includes(term));
-}
-
 export async function refreshGroupAlerts(client:SupabaseClient,scope:AlertSession){
  requireAlertScope(scope.uid,scope);
  const r=await client.rpc("refresh_my_hoop_group_alerts").setHeader("Authorization",scope.bearer).abortSignal(scope.signal);
  requireAlertScope(scope.uid,scope);
  if(r.error||!Number.isInteger(r.data)||r.data<0||r.data>100)throw Error("Group alerts could not be refreshed.");
  return r.data as number;
+}
+
+export async function refreshGroupAlertsForInbox(client: SupabaseClient, scope: AlertSession): Promise<boolean> {
+  // Group fan-out is optional. Its failure must leave stored alerts available.
+  return withAlertDeadline(async deadline => {
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    if (scope.signal.aborted || deadline.aborted) return false;
+    scope.signal.addEventListener("abort", abort, { once: true });
+    deadline.addEventListener("abort", abort, { once: true });
+    try {
+      await refreshGroupAlerts(client, { ...scope, signal: controller.signal });
+      return true;
+    } finally {
+      scope.signal.removeEventListener("abort", abort);
+      deadline.removeEventListener("abort", abort);
+    }
+  }, 2500).catch(() => false);
 }

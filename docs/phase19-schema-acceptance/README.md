@@ -1,0 +1,16 @@
+# Phase 19 — private schema acceptance preflight (2026-12-10)
+
+Reviewed integration source: 2a85c21f29561d4e332e338be98809d9b7c95de0. Production ledger: 223 versions.
+The baseline JSON is a read-only live catalog fingerprint, not a dump. No customer records, function source, role passwords, database credentials or raw schema definitions are committed. Hashes are comparison checks, not cryptographic attestations of ownership or full schema identity.
+
+The 12 groups cover the selected public/private/auth/storage/security/migration and HoopCheck namespaces, including relation ownership, explicit ACL text, RLS, columns, defaults, constraints, indexes, policies, triggers, function bodies (hashed), enum/domain metadata, default ACLs, extension versions and migration versions. They do **not** capture every database object, role membership, storage bucket configuration, managed service configuration, data-dependent behavior or actual session state. The local guard rejects known customer-bearing tables with rows; an independently reviewed schema-only export and isolated restore are mandatory even if these checks pass. Compare missing object types, role memberships, managed schemas and storage configuration separately. A difference, including ACL ordering, requires independent explanation and review; never edit the expected hash just to make a test pass.
+
+## No-cost execution
+
+1. Recover the previously reviewed schema-only archive or obtain a current, privately exported schema-only backup using the owner's existing authorized DB connection and approved export method. Never copy customer records. Preserve ownership and grants. Keep archive and connection details outside Git, CI artifacts, logs and chat. The old 221-version archive is not the current baseline.
+2. Restore into disposable PostgreSQL 17, database `hoopcheck_phase19_acceptance`, via an independently verified local Unix socket. Restore only migration-version metadata as needed (no customer data or historical migration statement payloads); do not manufacture ledger entries to match.
+3. In the reviewed candidate checkout, with a locally authorized executor, set `HOOPCHECK_LOCAL_ACCEPTANCE=on`, `HOOPCHECK_ACCEPTANCE_SHA` to the exact checkout SHA, `PGDATABASE=hoopcheck_phase19_acceptance` and `PGHOST` to the local Unix socket directory. Run `bash scripts/verify-phase19-private-schema.sh`. Keep credentials in the authorized local secret manager. This script never exports or restores production and never applies migrations.
+4. Only after independent production-equivalence review, run the ordered Team HQ combined candidate and scoped foundation using an actual-schema harness (not the synthetic fixture prefix). Reconcile legacy grants, real Auth/MFA/session functions, existing RLS/constraints and deletion triggers; run authenticated negative/positive cases, concurrency, forward and exact rollback evidence. Rehearse other Phase 19 candidates separately against their prerequisites.
+5. Collect redacted results and source hashes; then independently verify device acceptance and obtain separate production activation approval. A passing preflight does not authorize deployment, merge, migrations, Build 24 or spending.
+
+No current restored database is available to this connector; preflight has not yet run against a restore. Production remains untouched.

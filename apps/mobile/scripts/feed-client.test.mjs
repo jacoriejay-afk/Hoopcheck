@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createClient } from '@supabase/supabase-js';
-import { withFeedMutationDeadline, readFeedPage, readExploreFeedPage, readSavedFeedPage, readSharedFeedPost, readFeedComments, moderateFeedText, publishFeedPoll, validatedPollOptions, authorizedFeedMedia, toggleFeedCheck, readFeedChecks, readPollTotals, readFeedSaved, feedAction, deleteOwnedFeedPost, sendFeedShare } from '../src/native/feedClient.ts';
+import { canRefreshPollAfterVote, withFeedMutationDeadline, readFeedPage, readExploreFeedPage, readSavedFeedPage, readSharedFeedPost, readFeedComments, moderateFeedText, publishFeedPoll, validatedPollOptions, authorizedFeedMedia, toggleFeedCheck, readFeedChecks, repostFeedPost, readPollTotals, readFeedSaved, feedAction, deleteOwnedFeedPost, sendFeedShare } from '../src/native/feedClient.ts';
 const uid = '11111111-1111-4111-8111-111111111111';
 const id = n => `22222222-2222-4222-8222-${String(n).padStart(12, '0')}`;
 const now = new Date('2026-11-18T12:00:00Z');
@@ -406,4 +406,31 @@ test("feed media and share settle if fetch or JSON ignores cancellation",async()
   release(stage==="fetch"?{ok:true,json:()=>{parsed++;return Promise.resolve({});}}:{});
   await new Promise(resolve=>setImmediate(resolve));assert.equal(calls,1);assert.equal(parsed,stage==="json"?1:0);
  }
+});
+
+test('post-vote totals can refresh after same-session token rotation, not a new login',()=>{
+ const session='33333333-3333-4333-8333-333333333333';
+ const jwt=(sid,nonce)=>'e30.'+Buffer.from(JSON.stringify({session_id:sid,nonce})).toString('base64url')+'.fixture';
+ const first=jwt(session,1), rotated=jwt(session,2);
+ assert.equal(canRefreshPollAfterVote(uid,first,{user:{id:uid},access_token:rotated}),true);
+ assert.equal(canRefreshPollAfterVote(uid,first,{user:{id:uid},access_token:jwt('44444444-4444-4444-8444-444444444444',2)}),false);
+ assert.equal(canRefreshPollAfterVote(uid,first,{user:{id:id(1)},access_token:rotated}),false);
+ assert.equal(canRefreshPollAfterVote(uid,first,{user:{id:uid},access_token:'unprovable'}),false);
+ assert.equal(canRefreshPollAfterVote(uid,first,null),false);
+ assert.equal(canRefreshPollAfterVote(uid,first,{user:{id:uid},access_token:first}),true);
+});
+
+test('native repost and quote require a distinct permanent-post acknowledgement', async () => {
+  for (const text of ['', ' Great finish ']) {
+    const result = await repostFeedPost('https://api.test', 'token', id(1), text, async (url, options) => {
+      assert.equal(url, 'https://api.test/api/hoopfeed/moderate');
+      assert.equal(options.headers.Authorization, 'Bearer token');
+      assert.deepEqual(Object.fromEntries(options.body), text ? {kind:'quote', post_id:id(1), text:text.trim()} : {kind:'share', post_id:id(1)});
+      return Response.json({allowed:true,post_id:id(2),expires_at:null});
+    });
+    assert.equal(result,id(2));
+  }
+  for (const receipt of [{allowed:false}, {allowed:true}, {allowed:true,post_id:id(1),expires_at:null}, {allowed:true,post_id:id(2),expires_at:'2026-12-10'}]) {
+    await assert.rejects(repostFeedPost('https://api.test','token',id(1),'quote',async()=>Response.json(receipt)));
+  }
 });

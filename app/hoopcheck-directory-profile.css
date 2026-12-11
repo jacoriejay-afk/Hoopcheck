@@ -160,7 +160,7 @@ html body main .hc-shared-directory-tile-grid a[aria-current="page"] {
 .hc-coaches-directory-page .hc-directory-summary,
 .hc-leagues-directory-page .hc-directory-summary { color: var(--text, #111); }
 .hc-team-directory-page .hc-directory-reset,
-.hc-team-directory-page .hc-directory-reset:hover { color: var(--orange, #ff5500); }
+.hc-team-directory-page .hc-directory-reset:hover { color: var(--orange, #FF5A1F); }
 .hc-directory-switcher { display: none !important; }
 @media (max-width: 680px) {
   .hc-shared-directory-hero { min-height: 178px; padding: 20px 16px; }

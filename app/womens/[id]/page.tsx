@@ -1,4 +1,5 @@
 "use client";
+import OfficialReviewResponse from "../../../components/OfficialReviewResponse";
 import HoopFeedFromEntity from "../../../components/HoopFeedFromEntity";
 import {useEffect,useState} from "react";
 import {useParams} from "next/navigation";
@@ -145,7 +146,7 @@ export default function WomensTeam(){
      </Link>)}
    </div> : <p className="muted">No coaches are listed for this club yet.</p>}
  </section>
- <div id="womens-team-fan-group-panel" role="tabpanel" aria-labelledby="womens-team-fan-group-tab" hidden={activeSection!=="fan-group"} style={{display:activeSection==="fan-group"?undefined:"none"}}><div id="fan-hq"><TeamFanGroupEntry teamId={team.id} /></div></div>
+ <div id="womens-team-fan-group-panel" role="tabpanel" aria-labelledby="womens-team-fan-group-tab" hidden={activeSection!=="fan-group"} style={{display:activeSection==="fan-group"?undefined:"none"}}><div id="fan-hq"><TeamFanGroupEntry teamId={team.id} directory="women" /></div></div>
  {canReview && <div className="entity-actions"><Link href={"/womens/" + team.id + "/review"} className="btn">Write a Review</Link></div>}
  <ClaimProfileButton entityType="team" entityId={team.id} entityName={team.name} directory="women" />
  <ClaimedTeamLogoEditor teamId={team.id} teamName={team.name} teamTable="womens_teams" onSaved={(logoUrl, logoBg) => setTeam((current:any) => current ? { ...current, logo_url: logoUrl, logo_bg: logoBg } : current)} />
@@ -180,7 +181,7 @@ export default function WomensTeam(){
       <>
         <p className="eyebrow">{t("playerExperiences")}</p>
         <h2>{t("ratingsReviews")}</h2>
-        {reviews.map(r=><article className="compact-review" key={r.id}><div className="review-line"><strong>{r.title||t("playerExperience")}</strong><strong>{Number(r.overall_rating).toFixed(1)}/5</strong></div><p>{r.body}</p><small className="muted">{formatDate(r.created_at)}</small></article>)}
+        {reviews.map(r=><article className="compact-review" key={r.id}><div className="review-line"><strong>{r.title||t("playerExperience")}</strong><strong>{Number(r.overall_rating).toFixed(1)}/5</strong></div><p>{r.body}</p><small className="muted">{formatDate(r.created_at)}</small><OfficialReviewResponse reviewId={r.id} entityType="team" directory="women" entityId={team.id} entityName={team.name}/></article>)}
         {!reviews.length&&<p className="muted">{t("noPublishedReviewsYet")}</p>}
       </>
     )}

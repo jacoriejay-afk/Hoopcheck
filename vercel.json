@@ -1,6 +1,7 @@
 {
   "git": {
     "deploymentEnabled": {
+      "review/build24-social-experience-20261211": false,
       "qa/step1-alerts-session": false,
       "qa/step1-story-publish-session": false,
       "qa/step1-hoopchat-forward-drafts": false,

@@ -1,7 +1,7 @@
 name: Android billing 2 isolated contracts
 on:
   pull_request:
-    branches: ["qa/hoopcheck-master-acceptance", "integration/build17-development"]
+    branches: ["qa/hoopcheck-master-acceptance", "integration/build17-development", "qa/team-hq-claim-boundary-20261209"]
     paths:
       - "lib/server/play/**"
       - "apps/mobile/src/native/playPurchaseCoordinator.ts"

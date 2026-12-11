@@ -14,7 +14,12 @@ import { useEntryTheme } from "../src/theme";
 import { supabase } from "../src/lib/supabase";
 import { requireOnline, useNetwork } from "../src/native/network";
 import { nativeDestination } from "../src/native/deepLinks";
-import { refreshGroupAlerts,appendNotificationPage, markNotificationsRead, verifiedAlertSession, withAlertDeadline, noticeMatches, noticeSearchMatches, notificationPath, readNotifications, NOTIFICATION_PAGE_SIZE, type Notice } from "../src/native/notifications";
+import { identityTagRequest, identityTagsEnabled } from "../src/native/identityTags";
+import { firstPartyJsonFetch } from "../src/native/firstPartyJsonFetch";
+import { mentionLookupEnabled } from "../src/native/mentionSuggestions";
+import { ALERT_FILTERS, type AlertFilter } from "../../../lib/alerts/list";
+const tagOrigin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online";
+import { refreshGroupAlertsForInbox,appendNotificationPage, markNotificationsRead, verifiedAlertSession, withAlertDeadline, noticeMatches, noticeSearchMatches, notificationPath, readNotifications, readUnreadNotificationCount, NOTIFICATION_PAGE_SIZE, type Notice } from "../src/native/notifications";
 
 const pushEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_CHAT_PUSH_PREFERENCES_ENABLED==="true";
 export default function Notifications() {
@@ -31,6 +36,9 @@ export default function Notifications() {
   const [hasMore, setHasMore] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [rows, setRows] = useState<Notice[]>([]);
+  const [totalUnread,setTotalUnread]=useState<number|null>(null);
+  const unreadRevision=useRef(0);
+  const [tagAlert,setTagAlert]=useState<{owner:string;count:number}|null>(null);
   const [pushPreference,setPushPreference]=useState<boolean|null>(null),[pushBusy,setPushBusy]=useState(false),[pushMessage,setPushMessage]=useState("");
   const pushLock=useRef<number|null>(null);
 
@@ -38,7 +46,7 @@ export default function Notifications() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [failed, setFailed] = useState(false);
-  const [filter, setFilter] = useState("all");
+  const [filter, setFilter] = useState<AlertFilter>("all");
   const [query, setQuery] = useState("");
   const [section, setSection] = useState<"activity" | "chat" | "requests">(
     tab === "chat" ? "chat" : tab === "requests" ? "requests" : "activity",
@@ -46,38 +54,59 @@ export default function Notifications() {
   useEffect(() => {
     if (tab === "chat" || tab === "requests" || tab === "activity") setSection(tab);
   }, [tab]);
+  const refreshUnread=useCallback(async (uid:string, rev:number)=>{
+    const request=++unreadRevision.current;
+    const count=await withAlertDeadline(async signal=>
+      readUnreadNotificationCount(supabase,await verifiedAlertSession(supabase,signal,uid))
+    ).catch(()=>null);
+    if(rev===generation.current&&focused.current&&owner.current===uid&&request===unreadRevision.current)setTotalUnread(count);
+  },[]);
   const load = useCallback(async () => {
     const current = ++generation.current;
-    owner.current = null;setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false); paging.current = false; marking.current=false;setBusy(false);setLoadingOlder(false); setHasMore(false); setRows([]); setLoading(true); setError(""); setFailed(false);
+    setTotalUnread(null);
+    owner.current = null;setTagAlert(null);setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false); paging.current = false; marking.current=false;setBusy(false);setLoadingOlder(false); setHasMore(false); setRows([]); setLoading(true); setError(""); setFailed(false);
     try {
       if (offline) throw new Error("Reconnect to view alerts.");
       await requireOnline();
-      const {uid,items}=await withAlertDeadline(async signal=>{
+      const {uid,items,groupsRefreshed}=await withAlertDeadline(async signal=>{
         const scope=await verifiedAlertSession(supabase,signal);
         if(current!==generation.current||!focused.current)throw Error("Account session changed.");
-        if(process.env.EXPO_PUBLIC_HOOPGROUPS_ALERTS_ENABLED==="true")await refreshGroupAlerts(supabase,scope);
+        const groupsRefreshed=process.env.EXPO_PUBLIC_HOOPGROUPS_ALERTS_ENABLED!=="true"||await refreshGroupAlertsForInbox(supabase,scope);
         if(current!==generation.current||!focused.current)throw Error("Account session changed.");
-        return {uid:scope.uid,items:await readNotifications(supabase,scope.uid,undefined,scope)};
+        return {uid:scope.uid,items:await readNotifications(supabase,scope.uid,undefined,scope),groupsRefreshed};
       });
       if (current !== generation.current||!focused.current) return;
       owner.current = uid; setRows(items); setHasMore(items.length === NOTIFICATION_PAGE_SIZE);
+      if(!groupsRefreshed)setError("New HoopGroups activity could not be refreshed. Earlier alerts are still available.");
+      void refreshUnread(uid,current);
+      if(identityTagsEnabled&&mentionLookupEnabled){
+        void withAlertDeadline(async signal=>{
+          const result=await identityTagRequest(supabase,tagOrigin,uid,signal,undefined,undefined,firstPartyJsonFetch);
+          return result.tags.filter(row=>row.tagged_id===uid&&row.state==="pending").length;
+        }).then(count=>{
+          if(current===generation.current&&focused.current&&owner.current===uid)setTagAlert({owner:uid,count});
+        }).catch(()=>{
+          if(current===generation.current&&owner.current===uid)setTagAlert(null);
+        });
+      }
     } catch (failure) {
       if (current === generation.current) { setFailed(true); setError(failure instanceof Error ? failure.message : "Alerts could not load. Try again."); }
     } finally { if (current === generation.current) setLoading(false); }
-  }, [offline]);
+  }, [offline,refreshUnread]);
   useEffect(() => subscribeChatPushRefresh(uid => {
     if (focused.current && owner.current === uid) void load();
   }), [load]);
   useFocusEffect(useCallback(() => {
     focused.current = true; void load();
-    return () => { focused.current = false; generation.current++; owner.current = null;setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false); setRows([]); marking.current=false;paging.current=false;setBusy(false);setLoadingOlder(false); setQuery(""); setFilter("all"); };
+    return () => { focused.current = false; generation.current++; owner.current = null;setTotalUnread(null);setTagAlert(null);setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false); setRows([]); marking.current=false;paging.current=false;setBusy(false);setLoadingOlder(false); setQuery(""); setFilter("all"); };
   }, [load]));
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
       const action = hoopChatAuthAction(event, owner.current, session?.user.id ?? null);
       if (action === "ignore") return;
-      generation.current++; owner.current = null;setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false); setRows([]); marking.current=false;paging.current=false;setBusy(false);setLoadingOlder(false); setQuery(""); setFilter("all");
+      setTotalUnread(null);
+      generation.current++; owner.current = null;setTagAlert(null);setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false); setRows([]); marking.current=false;paging.current=false;setBusy(false);setLoadingOlder(false); setQuery(""); setFilter("all");
       clearTimeout(timer);
       if (action === "clear") {
         setLoading(false); setFailed(true); setError("Sign in to view your alerts.");
@@ -123,7 +152,12 @@ export default function Notifications() {
         if(current!==generation.current||owner.current!==userId)throw Error("Account session changed.");
         return markNotificationsRead(supabase,userId,new Date(),undefined,scope);
       });
-      if (current === generation.current && owner.current === userId) setRows(previous => previous.map(item => result.ids.includes(item.id) ? { ...item, read_at: item.read_at || result.readAt } : item));
+      if (current === generation.current && owner.current === userId) {
+        const updated=new Set(result.ids);
+        setRows(previous => previous.map(item => updated.has(item.id) ? { ...item, read_at: item.read_at || result.readAt } : item));
+        setTotalUnread(null);
+        void refreshUnread(userId,current);
+      }
     } catch (failure) { if (current === generation.current) setError(failure instanceof Error ? failure.message : "Alerts could not be marked as read."); }
     finally { if(current===generation.current){marking.current = false; setBusy(false);} }
   }
@@ -142,6 +176,8 @@ export default function Notifications() {
       if (result) {
         if (current !== generation.current || owner.current !== userId) return;
         setRows(previous => previous.map(row => result.ids.includes(row.id) ? { ...row, read_at: result.readAt } : row));
+        setTotalUnread(null);
+        void refreshUnread(userId,current);
       }
       if (navigate && path && current === generation.current && owner.current === userId) { haptic("tab"); router.push(nativeDestination(path) as "/dashboard"); }
     } catch (failure) { if (current === generation.current) setError(failure instanceof Error ? failure.message : "Activity could not be opened."); }
@@ -160,8 +196,10 @@ export default function Notifications() {
     finally{if(pushLock.current===rev){pushLock.current=null;if(rev===generation.current) setPushBusy(false);}}
   }
   const items = offline ? [] : rows;
+  const hasFilters = filter !== "all" || Boolean(query.trim());
+  const unreadCount=offline?0:(totalUnread??items.filter(item=>!item.read_at).length);
   const visibleItems = items.filter(item => noticeMatches(item, filter) && noticeSearchMatches(item, query));
-  const canMarkAll = !loading && !loadingOlder && !busy && !failed && !offline && (hasMore || items.some(item => !item.read_at));
+  const canMarkAll = !loading && !loadingOlder && !busy && !failed && !offline && (hasMore || unreadCount>0);
   return <SafeAreaView edges={["top","left","right"]} style={{ flex: 1, backgroundColor: theme.background }}>
     <View style={{ paddingHorizontal: 14, paddingTop: 10, paddingBottom: 7, gap: 8 }}>
       <View style={{flexDirection:"row",alignItems:"center",gap:10}}><View style={{width:3,height:29,borderRadius:2,backgroundColor:theme.accent}}/><View style={{flex:1}}><Text accessibilityRole="header" style={{ color: theme.foreground, fontFamily: "HoopCheckDisplay", fontSize: 29 }}>Alerts</Text><Text style={{color:theme.muted,fontSize:12}}>Your conversations and activity</Text></View></View>
@@ -173,7 +211,7 @@ export default function Notifications() {
         ] as const).map(tab => <Pressable key={tab.id}
           accessibilityRole="tab" accessibilityLabel={tab.label}
           accessibilityState={{ selected: section === tab.id }}
-          onPress={() => { haptic("tab"); setSection(tab.id); }}
+          onPress={() => { haptic("tab"); setSection(tab.id); router.setParams({ tab: tab.id }); }}
           style={({pressed}) => ({
             minHeight: 44, flex: 1, alignItems: "center", justifyContent: "center",
             borderRadius: 12, borderWidth: section === tab.id ? 1 : 0,
@@ -189,9 +227,10 @@ export default function Notifications() {
     {section !== "activity"
       ? <MessagesScreen embedded mode={section === "chat" ? "conversations" : "requests"} />
       : <FlatList ListHeaderComponent={<View style={{ gap: 8, paddingBottom: 9 }}>
-      <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8}}><Text style={{ color: theme.muted, fontSize: 12,flex:1 }}>{loading ? "Checking activity…" : `${items.filter(item => !item.read_at).length} unread · ${items.length} loaded${hasMore ? " · more available" : ""}`}</Text><Pressable accessibilityRole="button" disabled={!canMarkAll} accessibilityState={{disabled:!canMarkAll}} onPress={()=>void markAll()} style={{minHeight:44,justifyContent:"center",paddingHorizontal:5}}><Text style={{color:canMarkAll?theme.accent:theme.muted,fontSize:12,fontWeight:"700"}}>{busy?"Updating…":"Mark all as read"}</Text></Pressable></View>
+      <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8}}><Text accessibilityLiveRegion="polite" style={{ color: theme.muted, fontSize: 12,flex:1 }}>{loading ? "Checking activity…" : `${unreadCount} unread${totalUnread===null||offline?" in loaded alerts":""} · ${items.length} loaded${hasMore ? " · more available" : ""}`}</Text><Pressable accessibilityRole="button" disabled={!canMarkAll} accessibilityState={{disabled:!canMarkAll}} onPress={()=>void markAll()} style={{minHeight:44,justifyContent:"center",paddingHorizontal:5}}><Text style={{color:canMarkAll?theme.accent:theme.muted,fontSize:12,fontWeight:"700"}}>{busy?"Updating…":"Mark all as read"}</Text></Pressable></View>
+      {identityTagsEnabled&&mentionLookupEnabled&&!loading&&!failed&&!offline&&tagAlert&&tagAlert.count>0?<View style={{gap:6,borderWidth:1,borderColor:theme.border,borderRadius:12,padding:10}}><Text style={{color:theme.foreground,fontWeight:"800"}}>HoopFeed tag and collaboration requests</Text><Text style={{color:theme.muted}}>{tagAlert.count} pending {tagAlert.count===1?"request":"requests"} in the loaded list. Review them before accepting.</Text><Button secondary onPress={()=>{if(focused.current&&tagAlert.owner===owner.current)router.push({pathname:"/feed",params:{tags:"requests"}});}}>Review requests</Button></View>:null}
       {pushEnabled&&!loading&&!failed&&!offline?<View style={{gap:6}}><Text style={{color:theme.foreground,fontWeight:"700"}}>Private HoopChat push preference</Text><Text style={{color:theme.muted}}>Generic alerts only. Message content stays in HoopChat. Device registration and provider acceptance are required.</Text><Button secondary disabled={pushBusy} onPress={()=>void updatePush(pushPreference===null?null:!pushPreference)}>{pushPreference===null?"Check push preference":pushPreference?"Disable chat push":"Allow chat push"}</Button>{pushMessage?<Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{pushMessage}</Text>:null}</View>:null}
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{["all", "unread", "messages", "groups", "games", "clubs", "reviews"].map(value => <Pressable key={value} accessibilityRole="button" aria-pressed={filter === value} accessibilityState={{ selected: filter === value }} onPress={() => setFilter(value)} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 9, borderRadius: 14, backgroundColor: filter === value ? theme.accentSurface : theme.chip }}><Text style={{ color: filter === value ? theme.accent : theme.foreground, fontSize: 12, textTransform: "capitalize" }}>{value}</Text></Pressable>)}</View>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{ALERT_FILTERS.map(([value, label]) => <Pressable key={value} accessibilityRole="button" aria-pressed={filter === value} accessibilityState={{ selected: filter === value }} onPress={() => setFilter(value)} style={{ minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center", paddingHorizontal: 9, borderRadius: 14, backgroundColor: filter === value ? theme.accentSurface : theme.chip }}><Text style={{ color: filter === value ? theme.accent : theme.foreground, fontSize: 12 }}>{label}</Text></Pressable>)}</View>
       <View style={{flexDirection:"row",alignItems:"center",gap:8,borderWidth:1,borderColor:theme.glassBorder,borderRadius:12,paddingHorizontal:10}}>
         <Ionicons name="search-outline" size={18} color={theme.muted}/>
         <TextInput accessibilityLabel="Search loaded alerts" placeholder="Search loaded alerts" placeholderTextColor={theme.muted} value={query} onChangeText={setQuery} autoCorrect={false} autoCapitalize="none" maxLength={160} returnKeyType="search" style={{flex:1,minHeight:44,color:theme.foreground,fontSize:14}}/>
@@ -201,12 +240,14 @@ export default function Notifications() {
       {error ? <Text accessibilityRole="alert" style={{ color: theme.muted }}>{error}</Text> : null}
     </View>} data={visibleItems} keyboardShouldPersistTaps="handled" keyExtractor={item => item.id} contentContainerStyle={{ paddingHorizontal: 12, paddingVertical: 5, paddingBottom: 20, gap: 2 }} ListFooterComponent={hasMore && !offline && !failed ? <View style={{ paddingVertical: 12, gap: 6 }}><Button secondary disabled={loadingOlder || loading || busy} onPress={() => void loadOlder()}>{loadingOlder ? "Loading older alerts…" : "Load older alerts"}</Button>{error ? <Text accessibilityRole="alert" style={{color:theme.muted}}>{error}</Text> : null}</View> : null} refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void load()} />} renderItem={({ item }) => {
       const path = notificationPath(item);
-      return <View style={{ borderBottomWidth: 1, borderColor: theme.glassBorder }}><Pressable accessibilityRole="button" disabled={!path || busy || loadingOlder} accessibilityState={{ disabled: !path || busy || loadingOlder }} onPress={() => void openNotice(item)} style={({ pressed }) => ({ minHeight: 61, gap: 4, paddingHorizontal: 8, paddingVertical: 10, opacity: pressed ? .7 : 1 })}>
+      return <View style={{ paddingHorizontal: 6, borderRadius: theme.radius.card, backgroundColor: item.read_at ? theme.background : theme.elevatedSurface, borderBottomWidth: 1, borderColor: theme.glassBorder }}><Pressable accessibilityRole={path ? "link" : undefined} disabled={!path || busy || loadingOlder} accessibilityState={path ? { disabled: busy || loadingOlder } : undefined} onPress={() => void openNotice(item)} style={({ pressed }) => ({ minHeight: 61, gap: 4, paddingHorizontal: 8, paddingVertical: 10, opacity: pressed ? .7 : 1 })}>
         <View style={{flexDirection:"row",alignItems:"center",gap:6}}><Ionicons name={item.read_at?"notifications-outline":"notifications"} size={16} color={theme.accent}/><Text style={{ color: theme.accent, fontWeight: "700",fontSize:11 }}>{item.read_at ? "" : "● "}{item.notification_type.replaceAll("_", " ").toUpperCase()}</Text></View>
-        <Text style={{ color: theme.foreground, fontSize: 14, fontWeight: "800" }}>{item.title}</Text>
+        <Text style={{ color: theme.foreground, fontSize: 16, fontWeight: item.read_at ? "600" : "800" }}>{item.title}</Text>
         <Text style={{ color: theme.foreground }}>{item.body}</Text>
         <Text style={{ color: theme.muted }}>{new Date(item.created_at).toLocaleString()}</Text>
       </Pressable>{!item.read_at ? <Pressable accessibilityRole="button" accessibilityLabel={`Mark ${item.title} as read`} disabled={busy || loadingOlder || offline} accessibilityState={{disabled:busy || loadingOlder || offline}} onPress={() => void openNotice(item, false)} style={{ minHeight:44, alignSelf:"flex-end", justifyContent:"center", paddingHorizontal:8 }}><Text style={{ color:theme.accent, fontWeight:"700", fontSize:12 }}>Mark as read</Text></Pressable> : null}</View>;
-    }} ListEmptyComponent={loading ? <HoopCheckLoading compact label="Checking activity…" /> : <View style={{ gap: 12, padding: 20,alignItems:"center" }}><Ionicons name="notifications-outline" size={30} color={theme.muted}/><Text style={{ color: theme.foreground,textAlign:"center" }}>{offline ? "Reconnect to view alerts." : failed ? "Alerts are unavailable." : items.length ? (hasMore ? "No matching alerts in the loaded history. Load older alerts or change the search or filter." : query.trim() ? "No loaded alerts match your search." : "Nothing in this category.") : "No notifications yet."}</Text>{failed ? <Button secondary onPress={() => void load()}>Retry loading alerts</Button> : <Button secondary onPress={() => router.push("/teams")}>Find teams</Button>}</View>} />}
+    }} ListEmptyComponent={loading ? <HoopCheckLoading compact label="Checking activity…" /> : <View style={{ gap: 12, padding: 20,alignItems:"center" }}><Ionicons name="notifications-outline" size={30} color={theme.muted}/><Text style={{ color: theme.foreground,textAlign:"center" }}>{offline ? "Reconnect to view alerts." : failed ? "Alerts are unavailable." : hasFilters ? (hasMore ? "No matching alerts in the loaded history. Load older alerts or clear your filters." : query.trim() ? "No loaded alerts match your search." : "No alerts in this category.") : "No notifications yet."}</Text>{!offline && (failed ? <Button secondary onPress={() => void load()}>Retry loading alerts</Button> :
+      hasFilters ? <Button secondary onPress={() => { setQuery(""); setFilter("all"); }}>Clear filters</Button> :
+      rows.length === 0 && <Button secondary onPress={() => router.push("/teams")}>Find teams</Button>)}</View>} />}
   </SafeAreaView>;
 }

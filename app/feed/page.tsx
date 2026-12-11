@@ -1,4 +1,9 @@
 "use client";
+import { repostFeedPost } from "../../apps/mobile/src/native/feedClient";
+import { splitFeedSocialText, splitFeedTopics } from "../../apps/mobile/src/native/feedExplore";
+import { canBrowsePlayers } from "../../apps/mobile/src/native/playerProfiles";
+import HoopFeedIdentityPanel from "../../components/HoopFeedIdentityPanel";
+import BookmarkCollections from "../../components/BookmarkCollections";
 import { getEffectiveMembership } from "../../lib/billing/client-membership";
 
 import { useEffect, useRef, useState } from "react";
@@ -19,6 +24,8 @@ import HoopFeedPhotoStories from "../../components/HoopFeedPhotoStories";
 import { compareFeedPosts, entityHref, loadFeedWorld, SEGMENTS, type EntityTag, type FeedSort, type FeedWorld, type Segment, type TaggedPost } from "../../lib/hoopfeed-organization";
 import { publicationStorageKey,resolvePublication,requirePublicationAck,recoveryMessage } from "../../apps/mobile/src/native/publicationReceiptCore";
 import { classifyFeedPublication } from "../../apps/mobile/src/native/publicationResult";
+import {ARENA_SHARE_KEY,readArenaShareHandoff} from "../../apps/mobile/src/native/arenaShareDraft";
+import {verified,assertCurrentScope} from "../../lib/verified-scope";
 import "./feed-organization.css";
 import "../hoopfeed-shared.css";
 import "./feed-camera-picker.css";
@@ -68,7 +75,19 @@ const ago = (v:string, now:number) => {
   const h=Math.floor(m/60); if(h<24)return h+"h ago"; return Math.floor(h/24)+"d ago";
 };
 
-export default function Feed(){
+export default function Feed() {
+  const [owner,setOwner]=useState<string|null|undefined>(undefined);
+  useEffect(()=>{
+    const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{
+      if(event==="INITIAL_SESSION"||event==="SIGNED_IN"||event==="SIGNED_OUT"||event==="USER_UPDATED")setOwner(session?.user.id??null);
+    });
+    return ()=>subscription.unsubscribe();
+  },[]);
+  if(owner===undefined)return <PageShell><main className="page-shell hc-feed-page"><HoopLoading label="Loading HoopFeed..." /></main></PageShell>;
+  return <AccountFeed key={owner??"guest"} expectedOwner={owner}/>;
+}
+
+function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
   const [posts,setPosts]=useState<Post[]>([]);
   const [linkedPostId, setLinkedPostId] = useState<string>();
   const [sharedLinkUnavailable, setSharedLinkUnavailable] = useState(false);
@@ -99,6 +118,21 @@ export default function Feed(){
   const [msg,setMsg]=useState(""); const [refreshing,setRefreshing]=useState(false); const [mediaPickerOpen,setMediaPickerOpen]=useState(false); const [loading,setLoading]=useState(true); const [posting,setPosting]=useState(false); const [now,setNow]=useState(0); const pendingChecksRef = useRef<Set<string>>(new Set()); const textareaRef = useRef<HTMLTextAreaElement|null>(null); const touchStartY = useRef<number|null>(null);
   const publication = useRef<"idle" | "sending" | "unconfirmed">("idle");
   const [publicationUnconfirmed, setPublicationUnconfirmed] = useState(false);
+  const [attendanceHandoff,setAttendanceHandoff]=useState(false);
+  const attendanceImportOwner=useRef<string|null>(null);
+  useEffect(()=>{
+    if(process.env.NEXT_PUBLIC_HOOPCHECK_ARENA_SELF_CHECKIN_ENABLED!=="true")return;
+    setAttendanceHandoff(window.location.hash==="#arena-share");
+    const {data}=supabase.auth.onAuthStateChange((event,session)=>{
+      if(attendanceImportOwner.current&&session?.user.id!==attendanceImportOwner.current){
+        attendanceImportOwner.current=null;setBody("");setComposerExpanded(false);
+        try{sessionStorage.removeItem(ARENA_SHARE_KEY);}catch{}
+      }
+      if(event==="SIGNED_OUT"){setAttendanceHandoff(false);try{sessionStorage.removeItem(ARENA_SHARE_KEY);}catch{}}
+    });
+    return()=>data.subscription.unsubscribe();
+  },[]);
+
   const following = new Set(followingIds);
   const segmentPosts = {
     All: posts,
@@ -109,7 +143,13 @@ export default function Feed(){
       Boolean(world?.groups.includes(post.club_id ?? post.womens_club_id ?? "")) ||
       Boolean(world?.members.includes(post.author_id))),
   };
+  const [topic,setTopic]=useState("");
+  const [repostDraft,setRepostDraft]=useState<{postId:string;text:string}|null>(null);
+  const [repostBusy,setRepostBusy]=useState(false);
+  const [repostError,setRepostError]=useState("");
+  const repostLock=useRef(false);
   const visiblePosts = segmentPosts[segment].filter(p=>{
+    if(topic&&!splitFeedTopics(p.body??"").some(part=>part.topic&&part.text.toLowerCase()===topic.toLowerCase()))return false;
     const hasMedia=Boolean(p.image_url||(p.image_urls&&p.image_urls.length)||p.video_url);
     if(typeFilter==="Discussion"&&(hasMedia||p.post_kind==="poll"||p.post_kind==="news"))return false;
     if(typeFilter==="Media"&&!hasMedia)return false;
@@ -123,11 +163,44 @@ export default function Feed(){
     return compareFeedPosts(a, b, sort, checks, now);
   });
 
+  const [identityPanel,setIdentityPanel]=useState<{owner:string;postId?:string}|null>(null);
+  const identityEnabled=process.env.NEXT_PUBLIC_HOOPCHECK_IDENTITY_TAGS_ENABLED==="true";
+  const collaborations=process.env.NEXT_PUBLIC_HOOPCHECK_COLLABORATIVE_POSTS_ENABLED==="true";
+  const [collections,setCollections]=useState<{owner:string;postId?:string}|null>(null);
   const access=getHoopCheckEntitlements({accountType:profile?.account_type,subscription,isAdmin:adminRole==="admin"}).canReadHoopFeed;
+  const attendanceCanWrite=getHoopCheckEntitlements({accountType:profile?.account_type,subscription,isAdmin:adminRole==="admin"}).canWriteHoopFeed;
+  const attendanceDraftLatest=useRef({owner:"",blocked:true});
+  useEffect(()=>{
+    attendanceDraftLatest.current={owner:user?.id??"",blocked:!attendanceHandoff||!attendanceCanWrite||posting||Boolean(body.trim()||photos.length||video||tag||location.trim()||composerMode!=="post")};
+  },[user?.id,attendanceHandoff,attendanceCanWrite,posting,body,photos.length,video,tag,location,composerMode]);
+  const attendanceImportPending=useRef(false);
+
+  async function importAttendanceDraft(){
+    if(attendanceImportPending.current)return;
+    if(!user?.id||attendanceDraftLatest.current.blocked||publication.current!=="idle"){
+      setMsg("Finish or clear the existing draft before importing your attendance post.");return;
+    }
+    attendanceImportPending.current=true;
+    try{
+      const scope=await verified();
+      if(!scope||scope.owner!==user.id)throw Error("Session changed");
+      await assertCurrentScope(scope);
+      if(attendanceDraftLatest.current.owner!==scope.owner||attendanceDraftLatest.current.blocked||publication.current!=="idle"){setMsg("Finish or clear your existing draft first.");return;}
+      const raw=sessionStorage.getItem(ARENA_SHARE_KEY);
+      const draft=readArenaShareHandoff(raw,scope.owner,Date.now());
+      sessionStorage.removeItem(ARENA_SHARE_KEY);setAttendanceHandoff(false);
+      if(!draft)throw Error("Draft expired");
+      attendanceImportOwner.current=scope.owner;
+      setBody(draft);setComposerExpanded(true);setMsg("Attendance draft loaded. Review and publish it as an unverified, self-reported post.");
+      if(window.location.hash==="#arena-share")window.history.replaceState(null,"",window.location.pathname+window.location.search);
+    }catch{setMsg("Attendance draft unavailable or expired. Return to your private attendance history.");}
+    finally{attendanceImportPending.current=false;}
+  }
+
   const isAdmin=adminRole==="admin";
 
-  async function load(currentUser:any){
-    const linkedPostId = window.location.hash.match(SHARED_POST_HASH)?.[1]?.toLowerCase();
+  async function load(currentUser:any, requestedId?:string){
+    const linkedPostId = requestedId ?? window.location.hash.match(SHARED_POST_HASH)?.[1]?.toLowerCase();
     if (linkedPostId) setLinkedPostId(linkedPostId);
     const readablePosts = () => supabase.from("feed_posts").select(
       "id,shared_post_id,body,image_url,image_urls,video_url,post_kind,poll_options,topic_tag,game_day_team,game_day_opponent,game_day_score_for,game_day_score_against,created_at,expires_at,author_id,post_location,club_id,womens_club_id,league_id,womens_league_id,club:teams!feed_posts_club_id_fkey(id,name),womens_club:womens_teams!feed_posts_womens_club_id_fkey(id,name),league:leagues!feed_posts_league_id_fkey(id,name),womens_league:womens_leagues!feed_posts_womens_league_id_fkey(id,name),profiles:profiles!feed_posts_author_id_fkey(display_name,avatar_url,account_type,current_team)")
@@ -250,13 +323,15 @@ export default function Feed(){
 
   function showSystemPost(id: string) {
     setTypeFilter("All Posts");
+    setSegment("All");
+    setTopic("");
     setLinkedPostId(id);
     requestAnimationFrame(() => document.getElementById(`post-${id}`)?.scrollIntoView({ block: "start" }));
   }
 
   useEffect(()=>{setNow(Date.now());const timer=window.setInterval(()=>setNow(Date.now()),60000);return()=>window.clearInterval(timer);},[]);
 
-  useEffect(()=>{setLinkedPostId(window.location.hash.match(SHARED_POST_HASH)?.[1]?.toLowerCase());(async()=>{const {data:{session}}=await supabase.auth.getSession();const u=session?.user;setUser(u);if(!u){setLoading(false);return;}
+  useEffect(()=>{setLinkedPostId(window.location.hash.match(SHARED_POST_HASH)?.[1]?.toLowerCase());(async()=>{const {data:{session}}=await supabase.auth.getSession();const u=session?.user;if((u?.id??null)!==expectedOwner||!u){setLoading(false);return;}setUser(u);
     const [{data:p},{data:s,error:membershipError}]=await Promise.all([
       supabase.from("profiles").select("account_type,display_name,avatar_url,selected_team_id,selected_womens_team_id,basketball_type").eq("id",u.id).maybeSingle(),
       getEffectiveMembership(u.id)
@@ -271,6 +346,7 @@ export default function Feed(){
       const savedSegment = localStorage.getItem(`hoopfeed-segment:${u.id}`);
       if (SEGMENTS.includes(savedSegment as Segment)) setSegment(savedSegment as Segment);
       if (localStorage.getItem(`hoopfeed-sort:${u.id}`) === "Top") setSort("Top");
+      if(identityEnabled&&new URLSearchParams(window.location.search).get("tags")==="requests")setIdentityPanel({owner:u.id});
       setLoading(false);
       await Promise.all([load(u), loadFeedWorld(u.id, p).then(setWorld)]);
       setReady(true);
@@ -278,7 +354,7 @@ export default function Feed(){
   })().catch(error => {
     console.error("HoopFeed initialization failed", error);
     setLoading(false); setReady(true); setMsg("HoopFeed could not load. Please refresh and try again.");
-  });},[]);
+  });},[expectedOwner,identityEnabled]);
 
   useEffect(() => {
     const viewport = window.visualViewport;
@@ -317,7 +393,7 @@ export default function Feed(){
   async function apiAction(fields:Record<string,string>):Promise<{ok:boolean;message?:string}>{
     try{
       const {data:{session}}=await supabase.auth.getSession();
-      if(!session?.access_token)return {ok:false,message:"Your session expired. Please sign in again."};
+      if(!session?.access_token||session.user.id!==expectedOwner)return {ok:false,message:"Your session changed. Please sign in again."};
       const form=new FormData();
       Object.entries(fields).forEach(([k,v])=>form.append(k,v));
       const response=await fetch("/api/hoopfeed/moderate",{method:"POST",headers:{Authorization:"Bearer "+session.access_token},body:form});
@@ -346,12 +422,21 @@ export default function Feed(){
     }
   }
 
+  const bookmarkRequests=useRef(new Set<string>());
+  const [pendingBookmarks,setPendingBookmarks]=useState<Record<string,boolean>>({});
   async function toggleSave(p:Post){
-    if(!user||!access)return;
+    if(!user||!access||bookmarkRequests.current.has(p.id))return;
+    bookmarkRequests.current.add(p.id);
+    setPendingBookmarks(previous=>({...previous,[p.id]:true}));
     const next=!savedMap[p.id];
-    setSavedMap(x=>({...x,[p.id]:next}));
-    const r=await apiAction({kind:"bookmark",post_id:p.id,saved:next?"true":"false"});
-    if(!r.ok){setSavedMap(x=>({...x,[p.id]:!next}));setMsg(r.message||"Couldn't update your saved posts. Please try again.");}
+    try {
+      const result=await apiAction({kind:"bookmark",post_id:p.id,saved:next?"true":"false"});
+      if(result.ok)setSavedMap(previous=>({...previous,[p.id]:next}));
+      else setMsg(result.message||"Couldn't update your saved posts. Please try again.");
+    } finally {
+      bookmarkRequests.current.delete(p.id);
+      setPendingBookmarks(previous=>({...previous,[p.id]:false}));
+    }
   }
 
   function clearComposer() {
@@ -476,6 +561,41 @@ export default function Feed(){
     }
   }
 
+  async function submitRepost() {
+    if(!repostDraft||!expectedOwner||!attendanceCanWrite||repostLock.current)return;
+    const source=repostDraft;
+    repostLock.current=true;
+    setRepostBusy(true);
+    setRepostError("");
+    try {
+      const before=await supabase.auth.getSession();
+      const session=before.data.session;
+      if(before.error||session?.user.id!==expectedOwner)throw Error("Your session changed.");
+      const id=await repostFeedPost(window.location.origin,session.access_token,source.postId,source.text);
+      const after=await supabase.auth.getSession();
+      if(after.error||after.data.session?.user.id!==expectedOwner||after.data.session.access_token!==session.access_token)throw Error("Your session changed. Refresh to confirm publication.");
+      setRepostDraft(null);
+      showSystemPost(id);
+      window.history.replaceState(null,"","#post-"+id);
+      await load(session.user,id);
+    } catch(error) {
+      setRepostError(error instanceof Error?error.message:"Repost could not be confirmed.");
+    } finally {
+      repostLock.current=false;
+      setRepostBusy(false);
+    }
+  }
+
+  function socialText(text:string) {
+    return splitFeedSocialText(text).map((part,index)=>{
+      if(part.kind==="topic")return <button type="button" className="hc-feed-action-pill" key={index} onClick={()=>{
+        setTopic(part.text);setSegment("All");setTypeFilter("All Posts");setVisibleLimit(30);
+      }} aria-label={"Explore "+part.text}>{part.text}</button>;
+      if(part.kind==="mention"&&canBrowsePlayers(profile?.account_type))return <Link key={index} href={"/search?q="+encodeURIComponent(part.text)}>{part.text}</Link>;
+      return part.text;
+    });
+  }
+
   async function sharePost(p:Post){
     // The fragment identifies the post. The recipient's viewer-scoped query decides access.
     const url = new URL(`/feed#post-${p.id}`, window.location.origin).href;
@@ -587,9 +707,32 @@ export default function Feed(){
       </div>
     </div>
     <div className="hf5-type-row hc-liquid-glass-filter" role="group" aria-label="Filter HoopFeed by post type">{TYPE_FILTERS.map(t=><button type="button" key={t} className={"hf5-type-chip"+(typeFilter===t?" is-active":"")} aria-pressed={typeFilter===t} onClick={()=>{setTypeFilter(t);setVisibleLimit(30);}}>{t}</button>)}{process.env.NEXT_PUBLIC_HOOPCHECK_REELS_ENABLED === "true" && <Link href="/reels" className="hf5-type-chip hc-feed-reels-tab" aria-label="Watch HoopFeed Reels">▶ Reels</Link>}</div>
+    {identityEnabled&&user?.id&&access&&<button type="button" className="btn" onClick={()=>setIdentityPanel({owner:user.id})}>Tag and collaboration requests</button>}
+    {identityEnabled&&user?.id&&access&&identityPanel&&identityPanel.owner===user.id&&(()=>{
+      const post=posts.find(row=>row.id===identityPanel.postId);
+      if(identityPanel.postId&&!post)return null;
+      const photos=post?.image_urls?.length?post.image_urls:post?.image_url?[post.image_url]:[];
+      return <HoopFeedIdentityPanel key={user.id+":"+(post?.id??"inbox")} owner={user.id} postId={post?.id}
+        canCreate={Boolean(post?.author_id===user.id)} collaborations={collaborations}
+        attachments={[{kind:"post",media_index:0,label:"Post"},...(collaborations?[{kind:"collaboration" as const,media_index:0,label:"Co-author"}]:[]),...(post?.video_url?[{kind:"video" as const,media_index:0,label:"Video"}]:[]),...photos.slice(0,4).map((_,index)=>({kind:"photo" as const,media_index:index+1,label:"Photo "+(index+1)}))]}
+        onClose={()=>setIdentityPanel(null)} />;
+    })()}
+    {process.env.NEXT_PUBLIC_HOOPCHECK_BOOKMARK_COLLECTIONS_ENABLED === "true" && user?.id && access && typeFilter === "Saved" &&
+      <button type="button" className="btn" onClick={() => setCollections({owner:user.id})}>Manage saved collections</button>}
+    {process.env.NEXT_PUBLIC_HOOPCHECK_BOOKMARK_COLLECTIONS_ENABLED === "true" && user?.id && access && collections && collections.owner === user.id &&
+      <BookmarkCollections key={user.id + ":" + (collections.postId ?? "")} owner={user.id} postId={collections.postId}
+        onClose={() => setCollections(null)} onPost={id => {
+          setCollections(null);
+          showSystemPost(id);
+          window.history.replaceState(null,"","#post-"+id);
+          if(!posts.some(post=>post.id===id))void load(user,id).catch(()=>setMsg("Saved post could not be opened. Refresh and try again."));
+        }} />}
+
 
     </div>
     <HoopFeedPhotoStories key={user.id} uid={user.id}/>
+    {attendanceHandoff&&attendanceCanWrite&&<div className="card"><p>Prepare your self-reported attendance as a normal HoopFeed post. Nothing is published automatically.</p><button type="button" className="btn" disabled={posting} onClick={()=>void importAttendanceDraft()}>Load attendance draft</button></div>}
+
     {!composerExpanded && <button type="button" className="hc-feed-slim-composer" onClick={() => setComposerExpanded(true)} aria-controls="hc-feed-composer-fields">
       <span className="hc-feed-composer__avatar" aria-hidden="true">{profile?.avatar_url ? <img src={profile.avatar_url} alt="" /> : "HC"}</span>
       <span>Share something…<small>Post an update, photo or poll</small></span><span className="hc-remodel-compose-icon" aria-hidden="true"><HoopIcon name="edit" size={22}/></span>
@@ -635,6 +778,9 @@ export default function Feed(){
     {segment === "All" && ready && <HoopFeedToday
       poll={posts.find(post => post.post_kind === "poll" && votes[post.id]?.mine == null)}
       world={world} now={now} onPost={showSystemPost} canUseChat={getHoopCheckEntitlements({accountType:profile?.account_type, subscription, isAdmin}).canUseLiveGameChat} />}
+    {topic&&<div role="group" aria-label="Active topic filter">
+      <span>{topic}</span> <button type="button" className="btn" onClick={()=>setTopic("")}>Clear topic</button>
+    </div>}
     {sharedLinkUnavailable && <p role="status">This shared post is unavailable.</p>}
     <section id="hoopfeed-posts" className="hc-feed-stream" aria-label="Recent HoopFeed posts">{!ready ? <FeedLoadingSkeleton count={3} /> : visiblePosts.length?visiblePosts.slice(0, visibleLimit).map(p=>{const cs=orderCommentThreads(comments[p.id]||[]);const roleKey=(p.profiles?.account_type||"").toLowerCase();const rolePill=ROLE_PILLS[roleKey];const mediaImgs:string[]=(p.image_urls&&p.image_urls.length?p.image_urls:(p.image_url?[p.image_url]:[]));const carouselPos=Math.min(carouselIdx[p.id]||0,Math.max(0,mediaImgs.length-1));return <FeedPostCard key={p.id} onDoubleClick={()=>void toggleCheck(p)}>
       
@@ -647,19 +793,33 @@ export default function Feed(){
           void load(user);
         }} />}
       </FeedAuthorRow></header>
-      {p.topic_tag==="Game Day"&&p.game_day_team&&p.game_day_opponent&&<div className="hc-feed-game-score"><span>{p.game_day_team}</span>{p.game_day_score_for!=null&&p.game_day_score_against!=null?<strong>{p.game_day_score_for} <i>—</i> {p.game_day_score_against}</strong>:<strong className="hc-feed-game-vs">VS</strong>}<span>{p.game_day_opponent}</span></div>}{p.body.trim()&&<div className="hc-feed-post-body"><p>{p.body}</p></div>}{p.post_kind==="poll"&&Array.isArray(p.poll_options)&&p.poll_options.length>0&&(()=>{const v=votes[p.id]||{counts:p.poll_options.map(()=>0),total:0,mine:null};const voted=v.mine!==null;return <div className="hf5-poll" role="group" aria-label="Poll">{p.poll_options.map((opt,oi)=>{const pct=v.total?Math.round((v.counts[oi]||0)/v.total*100):0;return voted?<div key={oi} className={"hf5-poll__result"+(v.mine===oi?" is-mine":"")}><button type="button" className="hf5-poll__bar-button" onClick={()=>void vote(p,oi)} aria-label={"Vote for "+opt}><span className="hf5-poll__fill" style={{width:pct+"%"}} /><span className="hf5-poll__label">{opt}{v.mine===oi?" ✓":""}</span><span className="hf5-poll__pct">{pct}%</span></button></div>:<button key={oi} type="button" className="hf5-poll__option" onClick={()=>void vote(p,oi)}>{opt}</button>;})}<small className="muted">{v.total} {v.total===1?"vote":"votes"}{voted?" · Tap another option to change your vote":""}</small></div>;})()}<FeedMediaArea>{p.image_url||mediaImgs.length?(mediaImgs.length===1?<HoopFeedPrivateMedia postId={p.id} reference={mediaImgs[0]} kind="image" alt="HoopFeed post" className={"hc-feed-post-image"+(checkBursts[p.id]?" hc-feed-photo-check-burst":"")} />:<div className="hf5-carousel"><HoopFeedPrivateMedia postId={p.id} reference={mediaImgs[carouselPos]} kind="image" alt={"HoopFeed post photo "+(carouselPos+1)+" of "+mediaImgs.length} className={"hc-feed-post-image"+(checkBursts[p.id]?" hc-feed-photo-check-burst":"")} /><span className="hf5-carousel__count">{carouselPos+1}/{mediaImgs.length}</span>{carouselPos>0&&<button type="button" className="hf5-carousel__nav hf5-carousel__nav--prev" aria-label="Previous photo" onClick={()=>setCarouselIdx(x=>({...x,[p.id]:carouselPos-1}))}>‹</button>}{carouselPos<mediaImgs.length-1&&<button type="button" className="hf5-carousel__nav hf5-carousel__nav--next" aria-label="Next photo" onClick={()=>setCarouselIdx(x=>({...x,[p.id]:carouselPos+1}))}>›</button>}<div className="hf5-carousel__dots">{mediaImgs.map((_,di)=><span key={di} className={"hf5-carousel__dot"+(di===carouselPos?" is-active":"")} />)}</div></div>):null}{p.video_url&&<HoopFeedPrivateMedia postId={p.id} reference={p.video_url} kind="video" className="hc-feed-post-image" ariaLabel="HoopFeed video"/>}</FeedMediaArea>
+      {p.topic_tag==="Game Day"&&p.game_day_team&&p.game_day_opponent&&<div className="hc-feed-game-score"><span>{p.game_day_team}</span>{p.game_day_score_for!=null&&p.game_day_score_against!=null?<strong>{p.game_day_score_for} <i>—</i> {p.game_day_score_against}</strong>:<strong className="hc-feed-game-vs">VS</strong>}<span>{p.game_day_opponent}</span></div>}{p.body?.trim()&&<div className="hc-feed-post-body"><p>{socialText(p.body)}</p></div>}{p.post_kind==="poll"&&Array.isArray(p.poll_options)&&p.poll_options.length>0&&(()=>{const v=votes[p.id]||{counts:p.poll_options.map(()=>0),total:0,mine:null};const voted=v.mine!==null;return <div className="hf5-poll" role="group" aria-label="Poll">{p.poll_options.map((opt,oi)=>{const pct=v.total?Math.round((v.counts[oi]||0)/v.total*100):0;return voted?<div key={oi} className={"hf5-poll__result"+(v.mine===oi?" is-mine":"")}><button type="button" className="hf5-poll__bar-button" onClick={()=>void vote(p,oi)} aria-label={"Vote for "+opt}><span className="hf5-poll__fill" style={{width:pct+"%"}} /><span className="hf5-poll__label">{opt}{v.mine===oi?" ✓":""}</span><span className="hf5-poll__pct">{pct}%</span></button></div>:<button key={oi} type="button" className="hf5-poll__option" onClick={()=>void vote(p,oi)}>{opt}</button>;})}<small className="muted">{v.total} {v.total===1?"vote":"votes"}{voted?" · Tap another option to change your vote":""}</small></div>;})()}<FeedMediaArea>{p.image_url||mediaImgs.length?(mediaImgs.length===1?<HoopFeedPrivateMedia postId={p.id} reference={mediaImgs[0]} kind="image" alt="HoopFeed post" className={"hc-feed-post-image"+(checkBursts[p.id]?" hc-feed-photo-check-burst":"")} />:<div className="hf5-carousel"><HoopFeedPrivateMedia postId={p.id} reference={mediaImgs[carouselPos]} kind="image" alt={"HoopFeed post photo "+(carouselPos+1)+" of "+mediaImgs.length} className={"hc-feed-post-image"+(checkBursts[p.id]?" hc-feed-photo-check-burst":"")} /><span className="hf5-carousel__count">{carouselPos+1}/{mediaImgs.length}</span>{carouselPos>0&&<button type="button" className="hf5-carousel__nav hf5-carousel__nav--prev" aria-label="Previous photo" onClick={()=>setCarouselIdx(x=>({...x,[p.id]:carouselPos-1}))}>‹</button>}{carouselPos<mediaImgs.length-1&&<button type="button" className="hf5-carousel__nav hf5-carousel__nav--next" aria-label="Next photo" onClick={()=>setCarouselIdx(x=>({...x,[p.id]:carouselPos+1}))}>›</button>}<div className="hf5-carousel__dots">{mediaImgs.map((_,di)=><span key={di} className={"hf5-carousel__dot"+(di===carouselPos?" is-active":"")} />)}</div></div>):null}{p.video_url&&<HoopFeedPrivateMedia postId={p.id} reference={p.video_url} kind="video" className="hc-feed-post-image" ariaLabel="HoopFeed video"/>}</FeedMediaArea>
       <FeedActionRow><button type="button" className={"hc-feed-action-pill hf5-check"+(mine[p.id]?" is-active":"")+(checkBursts[p.id]?" hc-feed-check-burst":"")} aria-label="Check this post" aria-pressed={Boolean(mine[p.id])} title="Check" onClick={()=>void toggleCheck(p)}><span className="hf5-up" aria-hidden="true">↑</span> {checks[p.id]}{checkBursts[p.id]&&<span className="hc-feed-check-pop" aria-hidden="true">↑</span>}</button><button type="button" className="hc-feed-action-pill hc-feed-action-pill--comment" onClick={() => {
         setOpenComments(p.id); void loadComments(p.id);
-      }} aria-label={comments[p.id] ? `View ${cs.length} comments` : "View comments"}><HoopIcon name="message-square" size={17} /><span>{cs.length || "Reply"}</span></button><button type="button" className="hc-feed-action-pill hc-feed-action-pill--share" disabled={posting} aria-label="Share post" onClick={()=>void sharePost(p)}><HoopIcon name="arrow-up-right" size={17} /><span>Share</span></button><button type="button" className={"hc-feed-action-pill hc-feed-action-pill--save"+(savedMap[p.id]?" is-active":"")} onClick={()=>void toggleSave(p)} aria-label={savedMap[p.id]?"Unsave post":"Save post"} aria-pressed={Boolean(savedMap[p.id])}><span aria-hidden="true">{savedMap[p.id]?"▣":"▢"}</span><span>{savedMap[p.id]?"Saved":"Save"}</span></button>{p.author_id===user?.id&&<details className="hc-feed-post-more">
+      }} aria-label={comments[p.id] ? `View ${cs.length} comments` : "View comments"}><HoopIcon name="message-square" size={17} /><span>{cs.length || "Reply"}</span></button><button type="button" className="hc-feed-action-pill hc-feed-action-pill--share" disabled={posting} aria-label="Share post" onClick={()=>void sharePost(p)}><HoopIcon name="arrow-up-right" size={17} /><span>Share</span></button><button type="button" className={"hc-feed-action-pill hc-feed-action-pill--save"+(savedMap[p.id]?" is-active":"")} disabled={pendingBookmarks[p.id]} onClick={()=>void toggleSave(p)} aria-label={savedMap[p.id]?"Unsave post":"Save post"} aria-pressed={Boolean(savedMap[p.id])}><span aria-hidden="true">{savedMap[p.id]?"▣":"▢"}</span><span>{savedMap[p.id]?"Saved":"Save"}</span></button>{attendanceCanWrite&&p.expires_at===null&&p.post_kind!=="poll"&&
+        <button type="button" className="hc-feed-action-pill" disabled={repostBusy} aria-expanded={repostDraft?.postId===p.id}
+          onClick={()=>{setRepostError("");setRepostDraft(repostDraft?.postId===p.id?null:{postId:p.id,text:""});}}>Repost or quote</button>}
+      {identityEnabled&&user?.id&&p.expires_at===null&&!p.shared_post_id&&(p.author_id===user.id||collaborations)&&
+        <button type="button" className="hc-feed-action-pill" onClick={()=>setIdentityPanel({owner:user.id,postId:p.id})}>{collaborations?"Tags and co-authors":"Tag accounts"}</button>}
+      {process.env.NEXT_PUBLIC_HOOPCHECK_BOOKMARK_COLLECTIONS_ENABLED === "true" && savedMap[p.id] && user?.id &&
+        <button type="button" className="hc-feed-action-pill" onClick={() => setCollections({owner:user.id,postId:p.id})}>Add to collection</button>}
+      {p.author_id===user?.id&&<details className="hc-feed-post-more">
         <summary aria-label="More post actions">•••</summary>
         <div className="hc-feed-post-more__menu"><button type="button" onClick={()=>void del(p)}>Delete post</button></div>
       </details>}{p.author_id!==user.id&&<HoopFeedReportAction key={user.id+":"+p.id} uid={user.id} postId={p.id} authorId={p.author_id} />}</FeedActionRow>
+      {repostDraft?.postId===p.id&&<form className="card" onSubmit={event=>{event.preventDefault();void submitRepost();}}>
+        <label>Add a quote <textarea maxLength={2000} value={repostDraft.text} disabled={repostBusy} onChange={event=>setRepostDraft({postId:p.id,text:event.target.value})}/></label>
+        <button className="btn" type="submit" disabled={repostBusy}>{repostBusy?"Publishing…":repostDraft.text.trim()?"Publish quote":"Repost to HoopFeed"}</button>
+        <button className="btn" type="button" disabled={repostBusy} onClick={()=>setRepostDraft(null)}>Cancel</button>
+        {repostError&&<p role="alert">{repostError}</p>}
+      </form>}
+
       {openComments === p.id && <HoopFeedCommentsDialog onClose={() => setOpenComments(null)}>
         <div className="hc-feed-comment-list">
           {cs.map(c => <article key={c.id} style={{ marginInlineStart: Math.min(c.depth * 12, 36) }}>
             {c.profiles?.avatar_url ? <img src={c.profiles.avatar_url} alt="" /> : <span className="player-avatar-fallback">HC</span>}
             <div><strong>{c.profiles?.display_name || "Member"}</strong> <small className="muted">{ago(c.created_at, now)}</small>
-              <p>{c.body}</p>
+              <p>{socialText(c.body)}</p>
               {canReply && <button type="button" onClick={() => setReplyTargets(current => ({
                 ...current, [p.id]: { id: c.id, name: c.profiles?.display_name || "Member" },
               }))}>Reply</button>}

@@ -262,7 +262,7 @@ html.theme-dark main:not(.hc-template-home) :where(input,textarea,select)::place
   }
   html.theme-light .bottom-nav.hc-bottom-tab-bar { background: rgba(247,247,245,.98) !important; border-top-color: rgba(0,0,0,.14) !important; }
   html.theme-light .hc-bottom-tab-bar > a { color: #454540 !important; }
-  html.theme-light .hc-bottom-tab-bar > a.active { color: #E64A16 !important; }
+  html.theme-light .hc-bottom-tab-bar > a.active { color: var(--hc-accent-text, #B83E14) !important; }
 
   /* Keep the homepage message dominant without making the first screen a full-page poster. */
   .hc-template-home.hc-home-redesign .hc-home-hero {
@@ -459,3 +459,4 @@ html.theme-dark main:not(.hc-template-home) :where(input,textarea,select)::place
     -webkit-text-fill-color: var(--hc-nav-active-fg) !important;
   }
 }
+

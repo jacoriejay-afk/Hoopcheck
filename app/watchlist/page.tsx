@@ -96,7 +96,17 @@ function PrivatePage() {
     if (!scope || removing || pendingRef.current) return;
     const controller = new AbortController();
     pendingRef.current = controller;
-    const timeout=window.setTimeout(()=>controller.abort(),15000);
+    function showUnconfirmedRemoval() {
+      setEntries([]);
+      setView({kind:"error",message:"Removal not confirmed. Reload before retrying."});
+    }
+    const timeout=window.setTimeout(()=>{
+      if(pendingRef.current!==controller)return;
+      controller.abort();
+      pendingRef.current=null;
+      setRemoving(null);
+      showUnconfirmedRemoval();
+    },15000);
     setRemoving(entryId);
     setMessage("");
     try {
@@ -111,6 +121,7 @@ function PrivatePage() {
       if(controller.signal.aborted)throw new Error("Removal unconfirmed");
       if (!response.ok) {
         const body = await response.json().catch(() => null);
+        if(controller.signal.aborted)return;
         setMessage(typeof body?.error === "string" ? body.error : "Could not remove this entry.");
         return;
       }
@@ -119,10 +130,7 @@ function PrivatePage() {
       if(controller.signal.aborted||result?.deleted!==true)throw new Error("Removal unconfirmed");
       setEntries((current) => current.filter((entry) => entry.id !== entryId));
     } catch {
-      if(pendingRef.current===controller){
-        setEntries([]);
-        setView({kind:"error",message:"Removal not confirmed. Reload before retrying."});
-      }
+      if(pendingRef.current===controller&&!controller.signal.aborted)showUnconfirmedRemoval();
     } finally {
       window.clearTimeout(timeout);
       if(pendingRef.current===controller){pendingRef.current=null;setRemoving(null);}

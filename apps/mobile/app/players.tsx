@@ -44,8 +44,8 @@ function PlayerDirectory() {
     const currentRequest = ++requestId.current;
     if (start === 0) setLoading(true);
     setError("");
-    const clean = search.trim().replace(/^@+/, "").replace(/[^\p{L}\p{N}_]/gu, "").toLowerCase();
-    if (clean.length < 2) {
+    const probe = search.trim().replace(/^@+/, "");
+    if (probe.length < 2) {
       setItems([]);
       setHasMore(false);
       setOffset(0);
@@ -53,7 +53,7 @@ function PlayerDirectory() {
       setRefreshing(false);
       return;
     }
-    const { data, error: queryError } = await Promise.resolve().then(() => read(`players:privacy-v2:${clean}:${start}`, () => readPlayerDirectory(supabase, clean, start, PAGE_SIZE))).catch(() => ({ data: null, error: new Error("Player directory unavailable") }));
+    const { data, error: queryError } = await Promise.resolve().then(() => read(`players:privacy-v3:${search.trim().toLowerCase()}:${start}`, () => readPlayerDirectory(supabase, search, start, PAGE_SIZE))).catch(() => ({ data: null, error: new Error("Player directory unavailable") }));
     if (currentRequest !== requestId.current) return;
     if (queryError) {
       setError("We couldn’t load player profiles. Check your connection and try again.");
@@ -113,11 +113,11 @@ function PlayerDirectory() {
         <Text style={styles.subtitle}>Explore public profiles of professional basketball players.</Text>
         {PLAYER_MARKET_NAVIGATION_ACCEPTED&&<Button secondary onPress={()=>router.push("/player-market" as "/players")}>Player Market</Button>}
         <View style={styles.searchRow}>
-          <Input onSubmitEditing={() => remember(term)} value={term} onChangeText={updateTerm} returnKeyType="search" accessibilityLabel="Search public players by username" maxLength={100} placeholder="Enter a username (e.g. @player)" placeholderTextColor={theme.muted} style={styles.input} />
+          <Input onSubmitEditing={() => remember(term)} value={term} onChangeText={updateTerm} returnKeyType="search" accessibilityLabel="Search public players by name or username" maxLength={100} placeholder="Enter a name or @username" placeholderTextColor={theme.muted} style={styles.input} />
         </View>
         {!term ? <RecentSearches items={recents} onSelect={setTerm} onRemove={remove} onClear={clear} error={historyError} /> : null}
         {process.env.EXPO_PUBLIC_HOOPCHECK_OPPORTUNITY_MATCHING_ENABLED==="true"?<View style={{gap:4}}><Button secondary onPress={()=>setMatching(v=>!v)}>{matching?"Disable opportunity matching":"Match available players"}</Button>{matching?<><Input accessibilityLabel="Exact listed position" maxLength={30} value={criteria.position} onChangeText={position=>setCriteria(v=>({...v,position}))} placeholder="Exact listed position"/><Input accessibilityLabel="Minimum professional years" maxLength={2} keyboardType="number-pad" value={criteria.minimumYears} onChangeText={minimumYears=>setCriteria(v=>({...v,minimumYears}))} placeholder="Minimum pro years (0–50)"/><Button secondary onPress={()=>setCriteria(v=>({...v,verifiedOnly:!v.verifiedOnly}))}>{criteria.verifiedOnly?"Verified only: on":"Verified only: off"}</Button><Text style={styles.meta}>{matchExplanation(criteria)}. Self-reported, not a job offer. Filters apply to loaded records only.</Text></>:null}</View>:null}
-        <Text style={styles.count}>{!appliedTerm ? "Search by username to view profiles" : loading ? "Searching usernames…" : visibleItems.length + (hasMore ? "+" : "") + " results shown"}</Text>
+        <Text style={styles.count}>{!appliedTerm ? "Search by name or username to view profiles" : loading ? "Searching players…" : visibleItems.length + (hasMore ? "+" : "") + " results shown"}</Text>
       </View>
       {error ? <View style={styles.errorBox}><Text style={styles.error}>{error}</Text><Pressable onPress={() => void load(appliedTerm)}><Text style={styles.retry}>Try again</Text></Pressable></View> : null}
           </>}
@@ -141,8 +141,8 @@ function PlayerDirectory() {
             </Reveal>
           )}
           ListEmptyComponent={!appliedTerm ? (<View style={styles.empty}>
-          <Text style={styles.emptyTitle}>Search by username</Text>
-          <Text style={styles.emptyText}>Player profiles stay hidden until you enter a username. Search requires at least two characters.</Text>
+          <Text style={styles.emptyTitle}>Search by name or username</Text>
+          <Text style={styles.emptyText}>Player profiles stay hidden until you search by name or username. Search requires at least two characters.</Text>
         </View>) : loading ? <Skeleton /> : (<View style={styles.empty}><Text style={styles.emptyTitle}>No matching public player profiles found</Text><Text style={styles.emptyText}>Profiles appear here only when they are public, marked as professional, and visible under current privacy and moderation settings.</Text></View>)}
           ListFooterComponent={!appliedTerm || (loading && items.length === 0) ? null : hasMore ? <Button onPress={() => void nextPage()} style={styles.more}>{loading ? <ActivityIndicator color={theme.onButton} /> : <Text style={styles.moreText}>Load more players</Text>}</Button> : <Text style={styles.footer}>Only public, non-suspended professional player profiles are shown. Profile details depend on each player’s settings.</Text>}
           onEndReachedThreshold={0.5}
@@ -154,3 +154,4 @@ function PlayerDirectory() {
 const createStyles = (theme: EntryTheme) => StyleSheet.create({
   safe: {flex:1,backgroundColor: theme.background},header: {paddingHorizontal: 4, paddingTop: 6, paddingBottom: 8,backgroundColor: theme.background},back: {color: theme.accent,fontSize:15,fontWeight:"700",marginBottom:18},kicker: {color: theme.accent,fontSize:11,fontWeight:"900",letterSpacing:1.5},title: {color: theme.foreground,fontSize: 24, fontWeight: "400", fontFamily: "HoopCheckDisplay",marginTop:5},subtitle: {color: theme.muted,fontSize:14,lineHeight: 18, marginTop: 4},searchRow: {flexDirection:"row",gap: 8, marginTop: 8},input: {flex:1,minWidth:0,height:48,backgroundColor: theme.input,borderRadius: theme.radius.control,paddingHorizontal:12,color: theme.foreground,fontSize:14},searchButton: {backgroundColor: theme.surface,borderRadius:10,alignItems:"center",justifyContent:"center",paddingHorizontal:15},searchButtonText: {color: theme.foreground,fontWeight:"900"},count: {color: theme.muted,fontSize: 12, marginTop: 6},list: {padding:10,paddingBottom: 12, gap: 4},card: {flexDirection:"row",alignItems:"center",backgroundColor: theme.surface, borderRadius: 12, padding: 10, borderWidth: StyleSheet.hairlineWidth,borderColor: theme.border,gap:10},avatar: {width:44,height:44,borderRadius:22,backgroundColor: theme.chip,alignItems:"center",justifyContent:"center"},avatarText: {color: theme.onChip,fontSize:19,fontWeight:"900"},cardBody: { flex: 1, minWidth: 0 },playerName: {color: theme.foreground,fontSize:15,fontWeight:"800"},handle: {color: theme.muted,fontSize:12,marginTop:3},meta: {color: theme.muted,fontSize:12,marginTop:5},detail: {color: theme.muted,fontSize:12,marginTop:5},freeAgent: {color: theme.foreground,fontSize:12,fontWeight:"900",marginTop:6},openArrow: {fontSize:24,color: theme.accent,fontWeight:"800"},loader: {marginTop:45},errorBox: {margin:16,padding:14,backgroundColor: theme.errorSurface,borderRadius:10},error: {color: theme.error},retry: {color: theme.accent,fontWeight:"800",marginTop:8},empty: {padding:30,alignItems:"center"},emptyTitle: {color: theme.foreground,fontWeight:"900",fontSize:17},emptyText: {color: theme.muted,textAlign:"center",marginTop:7,lineHeight:20},more: {minHeight:46,alignItems:"center",justifyContent:"center",backgroundColor: theme.button,borderRadius: theme.radius.control,marginTop:4},moreText: {color: theme.onButton,fontWeight:"800"},footer: {color: theme.muted,fontSize:12,lineHeight:18,paddingHorizontal:8,paddingTop:14,textAlign:"center"}
 });
+

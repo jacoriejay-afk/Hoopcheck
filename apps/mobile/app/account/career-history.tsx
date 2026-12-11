@@ -1,3 +1,4 @@
+import { firstPartyJsonFetch } from "../../src/native/firstPartyJsonFetch";
 import {useEffect,useRef,useState} from "react";
 import {ScrollView,Text,TextInput,View} from "react-native";
 import {Stack} from "expo-router";
@@ -37,7 +38,7 @@ function Intake({userId}:{userId:string}){
   try{
    const {data:{session},error:sessionError}=await awaitAbortable(()=>supabase.auth.getSession(),controller.signal,interrupted);
    if(sessionError||!session?.access_token||!active.current||epoch!==version.current||session?.user.id!==userId)throw Error("Your session changed.");
-   const data=await requestCareer<T>(origin,session.access_token,path,{...options,signal:controller.signal});
+   const data=await requestCareer<T>(origin,session.access_token,path,{...options,signal:controller.signal},firstPartyJsonFetch);
    const after=await awaitAbortable(()=>supabase.auth.getSession(),controller.signal,interrupted);
    if(controller.signal.aborted||after.error||!active.current||epoch!==version.current||after.data.session?.user.id!==userId||after.data.session.access_token!==session.access_token)throw Error("Your session changed.");
    return data;

@@ -25,3 +25,20 @@ test("held, missing consent, foreign acknowledgment or changed session fail with
  await assert.rejects(f.run({action:"submit",postId,consent:false}));assert.equal(f.calls.length,0);
  for(const g of [fixture({changed:true}),fixture({wrong:true})]){await assert.rejects(g.run({action:"submit",postId,consent:true}));assert.equal(g.calls.length,1);}
 });
+
+test("shared receipts reject duplicate case variants and unexpected acknowledgment fields",async()=>{
+ const {confirmReelSubmissionReceipt}=await import("../src/native/reelSubmissionReceipts.ts");
+ const a={...row,post_id:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"};
+ assert.throws(()=>parseReelSubmissions([a,{...a,post_id:a.post_id.toUpperCase()}]));
+ assert.equal(confirmReelSubmissionReceipt({post_id:postId,state:"pending_review"},postId,"pending_review"),true);
+ assert.equal(confirmReelSubmissionReceipt({post_id:postId,state:"pending_review",source_reference:"private"},postId,"pending_review"),false);
+ assert.equal(confirmReelSubmissionReceipt([{post_id:postId,state:"pending_review"}],postId,"pending_review"),false);
+});
+test("web and native submissions use shared exact receipts and bounded operations",async()=>{
+ const {readFileSync}=await import("node:fs");
+ const web=readFileSync(new URL("../../../app/reel-submissions/page.tsx",import.meta.url),"utf8");
+ assert.match(web,/reelSubmissionReceipts/);
+ assert.match(web,/confirmReelSubmissionReceipt\(ack,post,/);
+ assert.match(web,/bounded\(\(\)=>supabase.rpc/);
+ assert.match(web,/bounded\(\(\)=>verified\(\)\)/);
+});

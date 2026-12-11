@@ -1,3 +1,4 @@
+import type { NativeMediaFetch } from "./firstPartyJsonTypes.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Photo } from "./mediaTypes.ts";
 import { isFeedId } from "./feedClient.ts";
@@ -67,7 +68,7 @@ export function appendStoryPhoto(form:FormData,photo:Photo,image:Blob){
  // React Native FormData reads the file-backed part; its descriptor has no Blob size.
  form.append("image",image);
 }
-export async function publishPhotoStory(origin:string,uid:string,token:string,caption:string,photo:Photo,signal:AbortSignal,body:(photo:Photo)=>Promise<Blob>,request:typeof fetch=fetch,audience:StoryAudience="followers",allowCommunity=communityPhotoStoriesEnabled){
+export async function publishPhotoStory(origin:string,uid:string,token:string,caption:string,photo:Photo,signal:AbortSignal,body:(photo:Photo)=>Promise<Blob>,request:NativeMediaFetch=fetch,audience:StoryAudience="followers",allowCommunity=communityPhotoStoriesEnabled){
  const url=new URL(origin);
  if(url.protocol!=="https:"||url.username||url.password||url.pathname!=="/"||url.search||url.hash||!isFeedId(uid)||!token||caption.trim().length>2000||photo.type!=="image/jpeg"||!Number.isSafeInteger(photo.size)||photo.size<1||photo.size>750000||signal.aborted)throw Error("Choose a valid photo and caption.");
  if(audience!=="followers"&&!(audience==="community"&&allowCommunity))throw Error("Story audience unavailable.");
@@ -75,8 +76,9 @@ export async function publishPhotoStory(origin:string,uid:string,token:string,ca
  const form=new FormData();form.append("kind","post");form.append("post_kind","story");form.append("audience",audience);form.append("text",caption.trim());const image=await body(photo);
  appendStoryPhoto(form,photo,image);
  if(signal.aborted)throw Error("Story cancelled.");
- let response:Response;
+ let response:Awaited<ReturnType<NativeMediaFetch>>;
  try{response=await request(url,{method:"POST",headers:{Authorization:"Bearer "+token},body:form,cache:"no-store",redirect:"error",signal});}catch{throw new PublicationUnconfirmed("Story publication could not be confirmed. Refresh before attempting another.");}
+ if(response.redirected||(response.url&&response.url!==url.toString()))throw new PublicationUnconfirmed("Story publication could not be confirmed. Refresh before attempting another.");
  const result=await response.json().catch(()=>null);
  if(signal.aborted)throw new PublicationUnconfirmed("Story publication could not be confirmed. Refresh before attempting another.");
  if(response.ok&&result?.allowed===true&&typeof result.story_expires_at==="string"&&Number.isFinite(Date.parse(result.story_expires_at))&&Date.parse(result.story_expires_at)>Date.now()&&Date.parse(result.story_expires_at)<=Date.now()+86400000+60000)return result.story_expires_at as string;

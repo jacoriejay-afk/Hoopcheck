@@ -114,6 +114,12 @@
     overflow-wrap: normal;
     hyphens: none;
   }
+  /* Keep normal word boundaries despite the global themed wrapping rules.
+     Allow emergency wrapping for genuinely oversized localized words. */
+  html:is(.theme-light,.theme-dark) body main.hc-directory-page .hc-directory-row .hc-directory-copy > strong {
+    overflow-wrap: break-word !important;
+    word-break: normal !important;
+  }
   html body main.hc-directory-page .hc-directory-copy small {
     display: block;
     font-size: 11px;

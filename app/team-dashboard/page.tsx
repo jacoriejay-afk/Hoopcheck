@@ -6,6 +6,8 @@ import { supabase } from "../../lib/supabase";
 import HoopLoading from "../../components/HoopLoading";
 import TeamOfficialPrivateImage from "../../components/TeamOfficialPrivateImage";
 import VerifiedClubRoster from "../../components/VerifiedClubRoster";
+import ArenaClubSetup from "../../components/ArenaClubSetup";
+import VerifiedAccountBoundary from "../../components/VerifiedAccountBoundary";
 
 type Team = { id: string; name: string; country: string | null; city: string | null };
 const DIRECTORY_ACCEPTED=process.env.NEXT_PUBLIC_TEAM_HQ_DIRECTORY_ACCEPTED==="true";
@@ -94,7 +96,9 @@ export default function TeamDashboardPage() {
     setPosting(true); setMessage("");
     try {
       const { data: { session } } = await supabase.auth.getSession();
+      if (session?.user.id !== userId || !session.access_token) throw Error("Your session changed. Refresh before posting.");
       const form = new FormData();
+      form.set("directory", "men");
       form.set("team_id", teamId);
       form.set("body", body.trim());
       if (image) form.set("image", image);
@@ -117,9 +121,15 @@ export default function TeamDashboardPage() {
 
   async function remove(post: Post) {
     if (!window.confirm("Delete this official team update?")) return;
-    const { error } = await (supabase as any).from("team_fanfeed_posts")
-      .delete().eq("id", post.id).eq("author_id", userId);
-    if (error) setMessage("The update could not be deleted.");
+    const {data:{session},error:sessionError}=await supabase.auth.getSession();
+    if (sessionError || !session || session.user.id!==userId || post.author_id!==userId || !teams.some(team=>team.id===post.team_id)) {
+      setMessage("Club authorization changed. Refresh this page.");
+      return;
+    }
+    const { data, error } = await (supabase as any).from("team_fanfeed_posts")
+      .delete().eq("id", post.id).eq("team_id", post.team_id).eq("author_id", userId)
+      .select("id,team_id").setHeader("Authorization","Bearer "+session.access_token).maybeSingle();
+    if (error || data?.id!==post.id || data?.team_id!==post.team_id) setMessage("The update could not be deleted.");
     else { setPosts(current => current.filter(p => p.id !== post.id)); setMessage("Official update deleted."); }
   }
 
@@ -167,6 +177,7 @@ export default function TeamDashboardPage() {
     </>}
 
     {approvedCount>0&&teamId&&<VerifiedClubRoster kind="club" teamId={teamId}/>}
+    {approvedCount>0&&teamId&&userId&&teams.some(team=>team.id===teamId)&&<VerifiedAccountBoundary><ArenaClubSetup owner={userId} teamId={teamId}/></VerifiedAccountBoundary>}
     {!approvedCount ? <section className="dashboard-card" style={{ marginTop: 18 }}>
       <h2>{pendingCount ? "Your claim is under review" : "Represent a basketball team?"}</h2>
       <p className="muted">{pendingCount ? "HoopCheck is reviewing your organization evidence. Team publishing unlocks after approval." : "Find your club in the directory and submit an official team profile claim. Once approved, you can publish official FanFeed updates."}</p>

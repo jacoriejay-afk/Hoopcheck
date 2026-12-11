@@ -40,10 +40,10 @@ function load(reduced = false, supportsIdle = true) {
       assert.equal(player.muted, true);
       return player;
     } },
-    "react-native-reanimated": { default: { View: "AnimatedView" }, FadeOut: fade, ReduceMotion: { System: "system" } },
+    "react-native-reanimated": { default: { View: "AnimatedView" }, FadeInDown: fade, FadeOut: fade, ReduceMotion: { System: "system" } },
     "../src/motion/Provider": { useMotionSetting: () => reduced },
     "../src/motion/config": { motion: { fade: 160, easeOut: () => {} } },
-    "../assets/launch-globe.webp": 1, "../assets/launch-globe.mp4": 2,
+    "../assets/launch-wordmark.png": 3, "../assets/launch-globe.webp": 1, "../assets/launch-globe.mp4": 2,
     "./BrandLockup": { BrandLockup: "BrandLockup" },
   };
   new Function("require", "exports", "requestAnimationFrame", "cancelAnimationFrame", "setTimeout", "clearTimeout", "requestIdleCallback", "cancelIdleCallback", code)(
@@ -60,13 +60,14 @@ test("readiness removes the visual immediately even before a video frame", async
   let tree;
   await act(async () => { tree = create(React.createElement(Opening, { ready: false })); });
   try {
-    const overlay = tree.root.findByType("AnimatedView");
+    const overlay = tree.root.findByProps({ testID: "brand-cold-open" });
+    assert.equal(tree.root.findByProps({ source: 3 }).props.resizeMode, "contain");
     assert.equal(overlay.props.pointerEvents, "none");
     assert.equal(overlay.props.accessibilityElementsHidden, true);
-    assert.equal(tree.root.findByType("Image").props.source, 1);
+    assert.equal(tree.root.findByProps({ source: 1 }).props.source, 1);
     assert.equal(state.idle, null);
     assert.equal(state.playback, 0);
-    await act(async () => tree.root.findByType("Image").props.onLoadEnd());
+    await act(async () => tree.root.findByProps({ source: 1 }).props.onLoadEnd());
     const scheduled = state.idle;
     assert.equal(typeof scheduled, "function");
     await act(async () => { tree.update(React.createElement(Opening, { ready: true })); });
@@ -87,7 +88,7 @@ test("background cancels a playing intro and motion reduction skips it", async (
     await act(async () => { tree = create(React.createElement(Opening, { ready: false })); });
     try {
       if (!reduced) {
-        await act(async () => tree.root.findByType("Image").props.onLoadEnd());
+        await act(async () => tree.root.findByProps({ source: 1 }).props.onLoadEnd());
         await act(async () => state.idle());
         assert.equal(state.playback, 1);
         assert.equal(tree.root.findByType("VideoView").props.nativeControls, false);
@@ -108,12 +109,12 @@ test("frame fallback releases a failed video and keeps the existing poster", asy
   await act(async () => { tree = create(React.createElement(Opening, { ready: false })); });
   try {
     assert.equal(state.frame, null);
-    await act(async () => tree.root.findByType("Image").props.onLoadEnd());
+    await act(async () => tree.root.findByProps({ source: 1 }).props.onLoadEnd());
     await act(async () => state.frame());
     assert.equal(state.playback, 1);
     await act(async () => state.status({ status: "error" }));
     assert.equal(state.status, null);
     assert.equal(tree.root.findAllByType("VideoView").length, 0);
-    assert.equal(tree.root.findByType("Image").props.source, 1);
+    assert.equal(tree.root.findByProps({ source: 1 }).props.source, 1);
   } finally { await act(async () => tree.unmount()); }
 });

@@ -1,0 +1,38 @@
+name: Arena Self Attendance SQL Fixture
+on:
+  pull_request:
+    paths:
+      - 'supabase/candidates/native2_arena_self_checkin_review_only.sql'
+      - 'supabase/tests/native2_arena_self_privacy_isolated.sql'
+      - '.github/workflows/arena-self-privacy-fixture.yml'
+permissions:
+  contents: read
+jobs:
+  disposable-fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: disposable-fixture-only
+          POSTGRES_DB: hoopcheck_arena_self_test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run disposable fixture only
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
+          PGUSER: postgres
+          PGPASSWORD: disposable-fixture-only
+          PGDATABASE: hoopcheck_arena_self_test
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/native2_arena_self_privacy_isolated.sql

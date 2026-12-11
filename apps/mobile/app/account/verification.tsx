@@ -1,3 +1,4 @@
+import { firstPartyJsonFetch } from "../../src/native/firstPartyJsonFetch";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import * as WebBrowser from "expo-web-browser";
@@ -47,6 +48,20 @@ function VerificationContent({ owner, role }: { owner: string; role: string }) {
     };
   }, [active, owner, role]);
 
+  useEffect(() => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      const sameOwner = session?.user.id === owner;
+      if (event !== "TOKEN_REFRESHED" && event !== "SIGNED_OUT" && event !== "USER_UPDATED" && (event !== "SIGNED_IN" || sameOwner)) return;
+      scope.current++;
+      pendingCheck.current?.abort();
+      pendingCheck.current = null;
+      setStatus(null);
+      setChecking(false);
+      if (sameOwner) setReturnRevision(value => value + 1);
+    });
+    return () => subscription.unsubscribe();
+  }, [owner]);
+
   const refreshStatus = useCallback(async () => {
     if (!active || locked.current || pendingCheck.current) return;
     setChecking(true); setStatus(null); setMessage("");
@@ -55,7 +70,7 @@ function VerificationContent({ owner, role }: { owner: string; role: string }) {
     pendingCheck.current = controller;
     const timer = setTimeout(() => controller.abort(), 15000);
     try {
-      const result = await checkSessionBoundVerification(supabase, owner, controller.signal, checkVerificationStatus);
+      const result = await checkSessionBoundVerification(supabase, owner, controller.signal, (token, signal) => checkVerificationStatus(token, signal, firstPartyJsonFetch));
       if (scope.current !== current || controller.signal.aborted || pendingCheck.current !== controller) throw Error("Session changed");
       setStatus(result);
     } catch {

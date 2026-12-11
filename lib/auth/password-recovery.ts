@@ -9,8 +9,9 @@ export function recoveryLink(search: URLSearchParams, fragment: URLSearchParams)
   const tokens = search.getAll("token_hash");
   const types = search.getAll("type");
   const hasError = errorFields.some(field => search.has(field) || fragment.has(field));
-  const hasFragmentCredentials = ["code", "token_hash", "access_token", "refresh_token"].some(field => fragment.has(field));
-  if (hasError || hasFragmentCredentials || codes.length > 1 || tokens.length > 1 || types.length > 1) return null;
+  const hasFragmentCredentials = ["code", "token_hash", "access_token", "refresh_token", "provider_token", "provider_refresh_token"].some(field => fragment.has(field));
+  const hasQuerySessionCredentials = ["access_token", "refresh_token", "provider_token", "provider_refresh_token"].some(field => search.has(field));
+  if (hasError || hasFragmentCredentials || hasQuerySessionCredentials || codes.length > 1 || tokens.length > 1 || types.length > 1) return null;
   if (!codes.length && tokens.length === 1 && types[0] === "recovery" && keyPattern.test(tokens[0])) {
     return { token: tokens[0] };
   }

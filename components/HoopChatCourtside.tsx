@@ -21,6 +21,8 @@ const durableDelivery=process.env.NEXT_PUBLIC_HOOPCHECK_CHAT_DURABLE_DELIVERY_EN
 const structuredReplies=process.env.NEXT_PUBLIC_HOOPCHECK_STRUCTURED_REPLIES_ENABLED==="true";
 const serverInboxEnabled=process.env.NEXT_PUBLIC_HOOPCHECK_SERVER_INBOX_ENABLED==="true";
 const syncReadMarkers=serverInboxEnabled||process.env.NEXT_PUBLIC_HOOPCHECK_CHAT_READ_SYNC_ENABLED==="true";
+const typingEnabled=process.env.NEXT_PUBLIC_HOOPCHECK_HOOPCHAT_TYPING_ENABLED==="true";
+import {createTypingController,parseTypingPayload,buildTypingPayload,TYPING_EVENT,type TypingController} from "../apps/mobile/src/native/hoopChatTyping";
 import {
   DEFAULT_APPEARANCE,STARTERS,lastByThread,parseAppearance,parseThreadPreferences,
   sortThreads,unreadCount,advanceSeenMarker,beginHistoryRequest,finishHistoryRequest,cancelHistoryRequest,type HistoryRequest,
@@ -60,6 +62,9 @@ export default function HoopChatCourtside(){
   const [contacts,setContacts]=useState<Record<string,ChatContact>>({});
   const [selectedId,setSelectedId]=useState<string|null>(null);
   const [drafts,setDrafts]=useState<Record<string,string>>({});
+  const [peerTyping,setPeerTyping]=useState(false);
+  const typingRef=useRef<TypingController|null>(null);
+  const typingChannelRef=useRef<{send:(message:{type:"broadcast";event:string;payload:unknown})=>Promise<unknown>}|null>(null);
   const [replyTarget,setReplyTarget]=useState<ReplyTarget|null>(null);
   const [forwardSelection,setForwardSelection]=useState<ForwardSelection|null>(null);
   const [loading,setLoading]=useState(true);
@@ -280,10 +285,23 @@ export default function HoopChatCourtside(){
     const channel=selectedId&&selectedStatus==="accepted"?supabase.channel("courtside-thread-"+userId+"-"+selectedId)
       .on("postgres_changes",{event:"INSERT",schema:"public",table:"player_contact_messages",filter:"request_id=eq."+selectedId},()=>queue.request())
       .subscribe(status=>{if(status==="SUBSCRIBED"||status==="CHANNEL_ERROR"||status==="TIMED_OUT"||status==="CLOSED")queue.request();}):null;
+    let typingChannel:ReturnType<typeof supabase.channel>|null=null;
+    if(typingEnabled&&selectedId&&selectedStatus==="accepted"){
+      const controller=createTypingController(userId);typingRef.current=controller;
+      typingChannel=supabase.channel("native-hoopchat:"+selectedId)
+        .on("broadcast",{event:TYPING_EVENT},(message:{payload:unknown})=>{
+          const payload=parseTypingPayload(message?.payload);
+          if(!payload)return;
+          controller.noteRemote(payload,Date.now());
+          setPeerTyping(controller.typingPeers(Date.now()).length>0);
+        });
+      typingChannel.subscribe();
+      typingChannelRef.current=typingChannel as unknown as typeof typingChannelRef.current;
+    }
     const visible=()=>{if(document.visibilityState==="visible")queue.request();else queue.suspend();};
     const timer=window.setInterval(queue.request,25000);
     window.addEventListener("focus",queue.request);window.addEventListener("online",queue.request);document.addEventListener("visibilitychange",visible);
-    return()=>{alive=false;queue.dispose();window.clearInterval(timer);window.removeEventListener("focus",queue.request);window.removeEventListener("online",queue.request);document.removeEventListener("visibilitychange",visible);if(channel)void supabase.removeChannel(channel);};
+    return()=>{alive=false;queue.dispose();window.clearInterval(timer);window.removeEventListener("focus",queue.request);window.removeEventListener("online",queue.request);document.removeEventListener("visibilitychange",visible);typingChannelRef.current=null;typingRef.current=null;setPeerTyping(false);if(channel)void supabase.removeChannel(channel);if(typingChannel)void supabase.removeChannel(typingChannel);};
   },[load,loadHistory,historyScope,selectedId,selectedStatus,userId]);
 
   const latest=useMemo(()=>lastByThread(messages),[messages]);
@@ -434,7 +452,15 @@ export default function HoopChatCourtside(){
     setFeedback("Account blocked. Manage blocked accounts in Settings.");
     void load();
   }
+  function noteTyping(value:string){
+    if(!typingEnabled||!value.trim())return;
+    const controller=typingRef.current,channel=typingChannelRef.current;
+    if(controller&&channel&&controller.noteKeystrokeNow()){
+      void channel.send({type:"broadcast",event:TYPING_EVENT,payload:buildTypingPayload(userId)}).catch(()=>undefined);
+    }
+  }
   function setDraft(value:string){
+    noteTyping(value);
     if(!selectedId)return;
     setDrafts(prev=>({...prev,[selectedId]:value.slice(0,2000)}));
   }
@@ -641,6 +667,7 @@ export default function HoopChatCourtside(){
           {durableDelivery?<button type="button" disabled={sending} onClick={()=>void checkDelivery()}>Check previous delivery</button>:null}
           <form className="hc-courtside-compose" onSubmit={event=>void send(event)}>
             {structuredReplies&&replyTarget?.scope===historyScope?<div><span>{replyId?"Reply linked to a message":"Reply target unavailable"}</span><button type="button" disabled={sending} onClick={()=>setReplyTarget(null)}>Remove reply link</button></div>:null}
+            {typingEnabled&&peerTyping?<p aria-live="polite">{peerName(selected)} is typing…</p>:null}
             <label htmlFor="hc-courtside-compose">Message {peerName(selected)}</label>
             <textarea id="hc-courtside-compose" value={currentDraft} maxLength={2000} rows={3}
               placeholder="Talk hoops, share an opportunity, reconnect…" onChange={event=>setDraft(event.target.value)}/>

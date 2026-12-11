@@ -1,11 +1,16 @@
 import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { randomUUID } from "expo-crypto";
+import { fetch as accountFetch } from "expo/fetch";
+import Constants from "expo-constants";
+import * as Updates from "expo-updates";
 import { AppState } from "react-native";
 import { supabase } from "../lib/supabase";
 import { useMfaSession } from "./mfa";
 import { useNetwork } from "./network";
 import { readWithDeadline } from "./readDeadline";
 import { awaitAbortable } from "./awaitAbortable";
-import { requestNativeAccount, loadNativeAccountForSession, NativeAccountEndpointUnavailable, NativeAccountEndpointError, type NativeAccount } from "./accountClient";
+import { sameAuthSessionToken } from "../../../../lib/auth/mfa-core";
+import { accountDiagnosticSummary, requestNativeAccount, loadNativeAccountForSession, NativeAccountEndpointUnavailable, NativeAccountEndpointError, type NativeAccount, type BootstrapStage, type RecordBootstrapStage, type ResponseOriginFailure } from "./accountClient";
 const focusFreshnessMs = 15_000;
 const origin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online";
 function useAccountRequest() {
@@ -16,6 +21,7 @@ function useAccountRequest() {
   const generation = useRef(0);
   const pending = useRef<{ owner: string; generation: number } | null>(null);
   const lastCheck = useRef<{ owner: string; finishedAt: number } | null>(null);
+  const observedToken = useRef<string | null>(null);
   const { offline, revision } = useNetwork();
   const security = useMfaSession();
   const retry = useCallback(() => {
@@ -43,11 +49,14 @@ function useAccountRequest() {
   }, [retry, offline, security.owner, security.phase]);
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
-      // Token refreshes and initial session broadcasts are not account changes.
-      // They previously invalidated the verified account and flashed skeletons.
       const nextId = session?.user.id ?? null;
+      const nextToken = session?.access_token ?? null;
+      const previousToken = observedToken.current;
+      observedToken.current = nextToken;
+      const replacedSession = (event === "SIGNED_IN" || event === "TOKEN_REFRESHED")
+        && previousToken && nextToken && !sameAuthSessionToken(previousToken, nextToken);
       if (event === "SIGNED_OUT" || event === "USER_UPDATED"
-        || (event === "SIGNED_IN" && nextId !== security.owner)) retry();
+        || (event === "SIGNED_IN" && nextId !== security.owner) || replacedSession) retry();
     });
     return () => data.subscription.unsubscribe();
   }, [retry, security.owner]);
@@ -64,6 +73,10 @@ function useAccountRequest() {
     const readAccount = <T>(read: () => PromiseLike<T>, milliseconds = 10000) =>
       awaitAbortable(() => readWithDeadline(read, milliseconds), controller.signal, "Account verification timed out");
     setAccount(null); setError(""); setLoading(true);
+    let stage: BootstrapStage | "startup-security" = "startup-security";
+    const serverReferences: string[] = [];
+    let originFailure: ResponseOriginFailure | undefined;
+    const recordStage: RecordBootstrapStage = value => { stage = value; };
     const load = async () => {
       try {
         if (offline) throw new Error("Offline");
@@ -77,16 +90,26 @@ function useAccountRequest() {
           controller.signal,
           () => readAccount(() => supabase.auth.getSession()),
           () => readAccount(() => supabase.auth.refreshSession()),
-          token => readAccount(() => requestNativeAccount(origin, token, controller.signal), 15000),
+          token => readAccount(() => requestNativeAccount(origin, token, controller.signal, accountFetch, recordStage, ref => serverReferences.push(ref), reason => { originFailure = reason; }), 15000),
+          recordStage,
         );
         if (active && current === generation.current) setAccount(result);
       } catch (failure) {
         if (active && current === generation.current) {
+          const reference = serverReferences.at(-1) ?? randomUUID();
+          const diagnostic = {
+            reference, serverReferences,
+            stage, originFailure: stage === "response-origin" ? originFailure : undefined, securityPhase: security.phase, offline, timedOut: controller.signal.aborted,
+            iosBuild: /^\d{1,10}$/.test(Constants.platform?.ios?.buildNumber ?? "") ? Constants.platform?.ios?.buildNumber : null,
+            updateId: Updates.updateId, runtimeVersion: /^[a-f0-9]{40}$/i.test(Updates.runtimeVersion ?? "") ? Updates.runtimeVersion : null,
+            embedded: Updates.isEmbeddedLaunch, emergency: Updates.isEmergencyLaunch,
+          };
+          console.warn("[account-verification]", diagnostic);
           const message = offline ? "Reconnect to verify your account and membership."
             : controller.signal.aborted ? "Account verification timed out. Retry when your connection is stable."
             : failure instanceof NativeAccountEndpointUnavailable || failure instanceof NativeAccountEndpointError ? failure.message
             : "Your account could not be verified. Try again or sign in again.";
-          setError(message);
+          setError(`${message}\n\n${accountDiagnosticSummary(diagnostic)}`);
         }
       } finally {
         if (pending.current === requestIdentity) pending.current = null;

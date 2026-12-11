@@ -1,4 +1,5 @@
 import {awaitAbortable} from "./awaitAbortable.ts";
+import {sameAuthSessionToken} from "../../../../lib/auth/mfa-core.ts";
 export class NativeAccountEndpointUnavailable extends Error {
   constructor() { super("Account service is not available on this server. Try again later."); this.name = "NativeAccountEndpointUnavailable"; }
 }
@@ -34,6 +35,9 @@ export function sessionBelongsToAccount(session: { user?: { id?: string } } | nu
   return Boolean(session && session.user?.id === owner);
 }
 
+export type BootstrapStage = "initial-session" | "refresh-session" | "final-session" | "request-config" | "transport" | "response-origin" | "endpoint-status" | "response-json" | "response-contract";
+export type RecordBootstrapStage = (stage: BootstrapStage) => void;
+
 type BootstrapSession = { access_token: string; user: { id: string } };
 type BootstrapSessionRead = { data: { session: BootstrapSession | null }; error: unknown };
 // Exercise the complete bootstrap/session sequence independently of React. The
@@ -44,7 +48,9 @@ export async function loadNativeAccountForSession(
   getSession: () => Promise<BootstrapSessionRead>,
   refreshSession: () => Promise<BootstrapSessionRead>,
   request: (token: string) => Promise<NativeAccount>,
+  recordStage?: RecordBootstrapStage,
 ): Promise<NativeAccount> {
+  recordStage?.("initial-session");
   const initial = await getSession();
   const initialSession = initial.data.session;
   if (initial.error || !initialSession || initialSession.user.id !== owner || !initialSession.access_token) {
@@ -64,9 +70,16 @@ export async function loadNativeAccountForSession(
     }
     if (signal.aborted) throw new Error("Account verification timed out");
 
+    recordStage?.("refresh-session");
     let refreshed: BootstrapSessionRead;
     try {
-      refreshed = await refreshSession();
+      // Supabase may already have rotated the token while the request was
+      // in flight. Check ownership before attempting any refresh.
+      const current = await getSession();
+      const active = current.data.session;
+      if (signal.aborted || current.error || active?.user.id !== owner ||
+          !sameAuthSessionToken(initialSession.access_token, active.access_token)) throw failure;
+      refreshed = active.access_token === initialSession.access_token ? await refreshSession() : current;
     } catch {
       throw failure;
     }
@@ -75,6 +88,7 @@ export async function loadNativeAccountForSession(
     if (refreshed.error || !refreshedSession
       || !sessionBelongsToAccount(refreshedSession, owner)
       || !refreshedSession.access_token
+      || !sameAuthSessionToken(initialSession.access_token, refreshedSession.access_token)
       || refreshedSession.access_token === initialSession.access_token) {
       throw failure;
     }
@@ -82,9 +96,11 @@ export async function loadNativeAccountForSession(
     result = await request(refreshedSession.access_token);
   }
 
+  recordStage?.("final-session");
   const latest = await getSession();
   if (signal.aborted || latest.error
-    || !sessionBelongsToAccount(latest.data.session, owner)
+    || latest.data.session?.user.id !== owner
+    || !sameAuthSessionToken(initialSession.access_token, latest.data.session.access_token)
     || result.user.id !== owner) {
     throw new Error("Account session changed");
   }
@@ -106,23 +122,97 @@ export function parseNativeAccount(input: unknown): NativeAccount {
   const workspaces = { owner: workspace?.owner === true, ambassador: workspace?.ambassador === true };
   return { workspaces, user: { id: user.id, displayName: typeof user.displayName === "string" ? user.displayName.slice(0, 200) : "", accountType: user.accountType }, tier: rights.tier as NativeAccount["tier"], hasPaidMembership: rights.hasPaidMembership, features };
 }
-export async function requestNativeAccount(origin: string, token: string, signal?: AbortSignal, request: typeof fetch = fetch) {
+// These categories are diagnostic only. They never authorize a response or
+// expose a response URL, request URL, credentials, or response body.
+export type ResponseOriginFailure = "cancelled" | "redirected" | "invalid-url" | "scheme-mismatch" | "credentials-present" | "host-mismatch" | "port-mismatch" | "path-mismatch" | "query-mismatch" | "fragment-mismatch" | "serialization-mismatch";
+
+function responseOriginFailure(expected: URL, response: Pick<Response, "redirected" | "url">, signal?: AbortSignal): ResponseOriginFailure | undefined {
+  if (signal?.aborted) return "cancelled";
+  if (response.redirected) return "redirected";
+  // Keep the original response acceptance condition exactly unchanged.
+  if (!response.url || response.url === expected.toString()) return undefined;
+  try {
+    const actual = new URL(response.url);
+    if (actual.protocol !== expected.protocol) return "scheme-mismatch";
+    if (actual.username || actual.password) return "credentials-present";
+    if (actual.hostname !== expected.hostname) return "host-mismatch";
+    if (actual.port !== expected.port) return "port-mismatch";
+    if (actual.pathname !== expected.pathname) return "path-mismatch";
+    if (actual.search !== expected.search) return "query-mismatch";
+    if (actual.hash !== expected.hash) return "fragment-mismatch";
+    return "serialization-mismatch";
+  } catch {
+    return "invalid-url";
+  }
+}
+
+// The bootstrap only uses this small standard response surface. Keep the
+// transport injectable for tests and use Expo's explicit native fetch in the app.
+export type AccountFetch = (url: string, init: {
+  headers: Record<string, string>;
+  cache: "no-store";
+  redirect: "error";
+  signal?: AbortSignal;
+}) => Promise<Pick<Response, "ok" | "status" | "url" | "redirected" | "json">>;
+
+export async function requestNativeAccount(origin: string, token: string, signal?: AbortSignal, request: AccountFetch = fetch, recordStage?: RecordBootstrapStage, recordReference?: (reference: string) => void, recordOriginFailure?: (reason: ResponseOriginFailure) => void) {
+  recordStage?.("request-config");
   const url = new URL(origin);
   if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash || url.pathname !== "/" || !token || token.length > 8192 || /\s/.test(token)) throw new Error("Invalid account request");
   url.pathname = "/api/mobile/bootstrap";
-  const load = () => request(url.toString(), { headers: { Authorization: `Bearer ${token}` }, cache: "no-store", redirect: "error", signal });
+  const load = () => request(url.toString(), { headers: { Authorization: `Bearer ${token}`, "Cache-Control": "no-store" }, cache: "no-store", redirect: "error", signal });
+  recordStage?.("transport");
   const response = signal ? await awaitAbortable(load, signal, "Account response could not be verified") : await load();
-  if (signal?.aborted || response.redirected || (response.url && response.url !== url.toString())) throw new Error("Account response could not be verified");
+  recordStage?.("response-origin");
+  const originFailure = responseOriginFailure(url, response, signal);
+  if (originFailure) {
+    recordOriginFailure?.(originFailure);
+    throw new Error("Account response could not be verified");
+  }
+  recordStage?.("endpoint-status");
   if (response.status === 404) throw new NativeAccountEndpointUnavailable();
   if (!response.ok) {
     let payload: Record<string, unknown> = {};
-    try { payload = await response.json() as Record<string, unknown>; } catch { /* Keep the generic safe fallback. */ }
-    const code = typeof payload.code === "string" ? payload.code : response.status === 401 ? "AUTH_INVALID" : "ACCOUNT_SERVICE_UNAVAILABLE";
-    const reference = typeof payload.reference === "string" && /^[0-9a-f-]{36}$/i.test(payload.reference) ? payload.reference : undefined;
+    try {
+      const value: unknown = signal
+        ? await awaitAbortable(() => response.json(), signal, "Account response could not be verified")
+        : await response.json();
+      if (value && typeof value === "object") payload = value as Record<string, unknown>;
+    } catch { /* Keep the generic safe fallback. */ }
+    if (signal?.aborted) throw new Error("Account response could not be verified");
+    const declaredCode = typeof payload.code === "string" ? payload.code : undefined;
+    const code = declaredCode === "SESSION_EXPIRED" && response.status !== 401
+      ? "ACCOUNT_SERVICE_UNAVAILABLE" : declaredCode ?? (response.status === 401 ? "AUTH_INVALID" : "ACCOUNT_SERVICE_UNAVAILABLE");
+    const reference = typeof payload.reference === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(payload.reference) ? payload.reference : undefined;
+    if (reference) recordReference?.(reference);
     throw new NativeAccountEndpointError(code, reference);
   }
+  recordStage?.("response-json");
   const payload = signal ? await awaitAbortable(() => response.json(), signal, "Account response could not be verified") : await response.json();
+  recordStage?.("response-contract");
   const result = parseNativeAccount(payload);
   if (signal?.aborted) throw new Error("Account verification timed out");
   return result;
+}
+
+// Only allowlisted runtime metadata may appear in a support screenshot.
+export function accountDiagnosticSummary(input: {
+  reference: unknown; stage: unknown; securityPhase: unknown; offline: unknown; timedOut: unknown;
+  iosBuild: unknown; updateId: unknown; runtimeVersion: unknown; embedded: unknown; emergency: unknown; originFailure?: unknown;
+}): string {
+  const safe = (value: unknown, pattern: RegExp) => typeof value === "string" && pattern.test(value) ? value : "unknown";
+  const flag = (value: unknown) => value === true ? "yes" : value === false ? "no" : "unknown";
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const stage = safe(input.stage, /^(startup-security|initial-session|refresh-session|final-session|request-config|transport|response-origin|endpoint-status|response-json|response-contract)$/);
+  const phase = safe(input.securityPhase, /^(loading|ready|challenge|error)$/);
+  return [
+    "Support reference: " + safe(input.reference, uuid),
+    "Stage: " + stage + " / MFA: " + phase,
+    ...(stage === "response-origin" ? ["Origin reason: " + safe(input.originFailure, /^(cancelled|redirected|invalid-url|scheme-mismatch|credentials-present|host-mismatch|port-mismatch|path-mismatch|query-mismatch|fragment-mismatch|serialization-mismatch)$/)] : []),
+    "iOS build: " + safe(input.iosBuild, /^\d{1,10}$/),
+    "Update: " + safe(input.updateId, uuid),
+    "Runtime: " + safe(input.runtimeVersion, /^[a-f0-9]{40}$/i),
+    "Embedded: " + flag(input.embedded) + " / Emergency: " + flag(input.emergency),
+    "Offline: " + flag(input.offline) + " / Timeout: " + flag(input.timedOut),
+  ].join("\n");
 }

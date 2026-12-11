@@ -41,7 +41,7 @@ test("Alerts keeps caller-only notification queries and clears private data at s
   assert.match(alerts, /hoopChatAuthAction\(event, owner\.current, session\?\.user\.id \?\? null\)/);
   assert.match(alerts, /if \(action === "ignore"\) return/);
   assert.match(alerts, /if \(action === "clear"\)/);
-  assert.match(alerts, /owner\.current = null;setPushPreference\(null\);setPushMessage\(""\);pushLock\.current=null;setPushBusy\(false\); setRows\(\[\]\)/);
+  assert.match(alerts, /owner\.current = null;setTagAlert\(null\);setPushPreference\(null\);setPushMessage\(""\);pushLock\.current=null;setPushBusy\(false\); setRows\(\[\]\)/);
   assert.match(alerts, /onPress=\{\(\) => void openNotice\(item\)\}/);
   assert.doesNotMatch(alerts, /onAuthStateChange\(\(\) =>/);
 });
@@ -50,7 +50,7 @@ test("Activity avoids heavyweight cards and uses the shared reduced-motion loadi
   const alerts = read("../app/notifications.tsx");
   assert.match(alerts, /<HoopCheckLoading compact label="Checking activity/);
   assert.match(alerts, /borderBottomWidth: 1/);
-  assert.match(alerts, /fontSize: 14, fontWeight: "800"/);
+  assert.match(alerts, /fontSize: 16, fontWeight: item\.read_at \? "600" : "800"/);
   assert.doesNotMatch(alerts, /<GlassCard/);
   assert.match(alerts, /noticeMatches\(item, filter\)/);
 });

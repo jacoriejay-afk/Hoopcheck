@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "../lib/supabase";
-import { visibleStats } from "../lib/social-profile-counts.mjs";
+import { visibleStats, verifiedSocialCount, profileStatsForViewer } from "../lib/social-profile-counts.mjs";
 
 type FollowTarget = { type: "player" | "team" | "league"; id: string };
 
@@ -22,38 +22,56 @@ type Props = {
 // Every value comes from the database at load time; a stat that cannot be
 // loaded or is not visible to this viewer is omitted, never estimated.
 export default function SocialProfileStats({ userId, followTarget = null, isOwn = false, linkFollowers = false }: Props) {
-  const [results, setResults] = useState<{ posts: number | null; followers: number | null; following: number | null } | null>(null);
+  type Counts = { posts: number | null; followers: number | null; following: number | null };
+  const targetType = followTarget?.type;
+  const targetId = followTarget?.id;
+  const [revision, setRevision] = useState(0);
+  const scope = JSON.stringify([userId, targetType, targetId, isOwn, revision]);
+  const [snapshot, setSnapshot] = useState<{scope: string; counts: Counts} | null>(null);
+
+  useEffect(() => {
+    // Invalidate immediately on auth changes, without awaiting inside the SDK callback.
+    const {data: {subscription}} = supabase.auth.onAuthStateChange(event => {
+      if (event !== "INITIAL_SESSION") {
+        setSnapshot(null);
+        setRevision(value => value + 1);
+      }
+    });
+    return () => subscription.unsubscribe();
+  }, []);
 
   useEffect(() => {
     let active = true;
-    (async () => {
-      let posts: number | null = null;
-      let followers: number | null = null;
-      let following: number | null = null;
-      try {
-        const postsRes = await supabase.from("feed_posts").select("id", { count: "exact", head: true }).eq("author_id", userId).eq("status", "approved");
-        if (!postsRes.error && typeof postsRes.count === "number") posts = postsRes.count;
-      } catch { /* Posts count unavailable; omit it. */ }
-      if (followTarget) {
-        try {
-          const followersRes = await supabase.rpc("get_follow_count", { p_target_type: followTarget.type, p_target_id: followTarget.id });
-          if (!followersRes.error && followersRes.data !== null && followersRes.data !== undefined) {
-            const value = Number(followersRes.data);
-            if (Number.isFinite(value)) followers = value;
-          }
-        } catch { /* Follower count unavailable or profile private; omit it. */ }
-      }
-      if (isOwn) {
-        try {
-          const followingRes = await supabase.from("follow_relationships").select("id", { count: "exact", head: true }).eq("follower_id", userId);
-          if (!followingRes.error && typeof followingRes.count === "number") following = followingRes.count;
-        } catch { /* Following count unavailable; omit it. */ }
-      }
-      if (active) setResults({ posts, followers, following });
-    })().catch(() => { if (active) setResults({ posts: null, followers: null, following: null }); });
-    return () => { active = false; };
-  }, [userId, followTarget?.type, followTarget?.id, isOwn]);
+    const controller = new AbortController();
+    const deadline = setTimeout(() => controller.abort(), 12000);
+    const load = async () => {
+      const initial = await supabase.auth.getSession();
+      if (!active || controller.signal.aborted || initial.error) return;
+      const token = initial.data.session?.access_token ?? null;
+      const viewer = initial.data.session?.user.id ?? null;
+      const own = isOwn && viewer === userId;
+      if (isOwn && !own) return;
+      const signal = controller.signal;
+      const postsQuery = supabase.from("feed_posts").select("id", {count: "exact", head: true}).eq("author_id", userId).eq("status", "approved").or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`).abortSignal(signal);
+      if (token) postsQuery.setHeader("Authorization", "Bearer " + token);
+      const followerQuery = targetType && targetId ? supabase.rpc("get_follow_count", {p_target_type: targetType, p_target_id: targetId}).abortSignal(signal) : null;
+      if (followerQuery && token) followerQuery.setHeader("Authorization", "Bearer " + token);
+      const followingQuery = own && token ? supabase.from("follow_relationships").select("id", {count: "exact", head: true}).eq("follower_id", userId).setHeader("Authorization", "Bearer " + token).abortSignal(signal) : null;
+      const [posts, followers, following] = await Promise.allSettled([postsQuery, followerQuery, followingQuery]);
+      if (!active || signal.aborted) return;
+      const after = await supabase.auth.getSession();
+      if (!active || signal.aborted || after.error || (after.data.session?.user.id ?? null) !== viewer || (after.data.session?.access_token ?? null) !== token) return;
+      setSnapshot({scope, counts: profileStatsForViewer({
+        posts: posts.status === "fulfilled" && !posts.value.error ? verifiedSocialCount(posts.value.count) : null,
+        followers: followers.status === "fulfilled" && followers.value && !followers.value.error ? verifiedSocialCount(followers.value.data) : null,
+        following: following.status === "fulfilled" && following.value && !following.value.error ? verifiedSocialCount(following.value.count) : null,
+      }, own)});
+    };
+    void load().catch(() => { /* Unverified data stays hidden. */ }).finally(() => clearTimeout(deadline));
+    return () => { active = false; clearTimeout(deadline); controller.abort(); };
+  }, [userId, targetType, targetId, isOwn, scope]);
 
+  const results = snapshot?.scope === scope ? snapshot.counts : null;
   if (!results) {
     return <div className="hc-social-stats hc-social-stats--loading" aria-hidden="true"><span>···</span><span>···</span></div>;
   }

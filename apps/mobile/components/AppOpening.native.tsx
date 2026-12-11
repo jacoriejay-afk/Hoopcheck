@@ -2,16 +2,20 @@ import { useCallback, useEffect, useState } from "react";
 import { AppState, Image, StyleSheet, View, useWindowDimensions } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { VideoView, useVideoPlayer } from "expo-video";
-import Animated, { FadeOut, ReduceMotion } from "react-native-reanimated";
+import Animated, { FadeInDown, FadeOut, ReduceMotion } from "react-native-reanimated";
 import { useMotionSetting } from "../src/motion/Provider";
 import { motion } from "../src/motion/config";
-import { BrandLockup } from "./BrandLockup";
+
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- Metro supplies the bundled poster asset ID to Image.
 const poster = require("../assets/launch-globe.webp");
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- Metro supplies the bundled clip asset ID to expo-video.
 const clip = require("../assets/launch-globe.mp4");
-const color = "#040404";
+// Raster export of public/hoopcheck-logo.svg with the original alpha and white ink.
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- Metro resolves the bundled native image.
+const wordmark = require("../assets/launch-wordmark.png");
+const brandReveal = FadeInDown.duration(420).easing(motion.easeOut).reduceMotion(ReduceMotion.System);
+const color = "#000000";
 const openingExit = FadeOut.duration(motion.fade).easing(motion.easeOut).reduceMotion(ReduceMotion.System);
 let hasPlayedColdOpen = false;
 
@@ -102,11 +106,13 @@ function OpeningArtwork() {
   >
     <StatusBar style="light" />
     <View style={{ width: size, height: size, marginBottom: -size * 0.025 }}>
-      <Image source={poster} resizeMethod="resize" onLoadEnd={() => setPosterSettled(true)}
+      <Image alt="" source={poster} resizeMethod="resize" onLoadEnd={() => setPosterSettled(true)}
         style={[StyleSheet.absoluteFill, { width: size, height: size }]} />
       {decode ? <GlobeVideo onFailure={handleVideoFailure} /> : null}
     </View>
-    <BrandLockup size={Math.min(49, width / 7)} ink="#FFFFFF" />
+    <Animated.View entering={brandReveal}>
+      <Image alt="" source={wordmark} resizeMode="contain" style={{ width: Math.min(width * 0.63, 260), aspectRatio: 1510 / 410, height: undefined }} />
+    </Animated.View>
   </Animated.View>;
 }
 

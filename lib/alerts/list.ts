@@ -10,13 +10,13 @@ export function matchesAlertFilter(n: AlertSearchFields, filter: AlertFilter): b
     case "games": return n.target_type === "game";
     case "messages": return n.target_type === "conversation";
     case "groups":return ["group_invite","group_discussion"].includes(n.target_type);
-    case "clubs": return !["game","conversation","group_invite","group_discussion"].includes(n.target_type) && !reviewTypes.has(n.notification_type);
+    case "clubs": return !["game","conversation","group_invite","group_discussion","feed_post"].includes(n.target_type) && !reviewTypes.has(n.notification_type);
     case "reviews": return reviewTypes.has(n.notification_type);
     case "trust": return n.notification_type === "trust_score" || n.notification_type === "pay_warning";
   }
 }
-export function matchesAlertSearch(n: AlertSearchFields, query: string): boolean {
+export function matchesAlertSearch(n: Pick<AlertSearchFields, "title" | "body" | "notification_type">, query: string): boolean {
   const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const text = (n.title + " " + n.body).toLowerCase();
+  const text = [n.title, n.body, n.notification_type.replaceAll("_", " ")].join(" ").toLowerCase();
   return terms.every(term => text.includes(term));
 }

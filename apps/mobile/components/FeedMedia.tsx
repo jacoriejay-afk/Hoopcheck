@@ -1,3 +1,4 @@
+import { firstPartyJsonFetch } from "../src/native/firstPartyJsonFetch";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Image, Pressable, Text, View } from "react-native";
 import { FeedVideo } from "./FeedVideo";
@@ -29,7 +30,7 @@ export function FeedMedia({ userId, postId, reference, video = false, enabled, p
       try {
         const { data, error: sessionError } = await supabase.auth.getSession();
         if (sessionError || !data.session || data.session.user.id !== userId) throw new Error("Missing session");
-        const uri = await authorizedFeedMedia(origin, project, data.session.access_token, postId, reference, controller.signal);
+        const uri = await authorizedFeedMedia(origin, project, data.session.access_token, postId, reference, controller.signal, firstPartyJsonFetch);
         if (active) { setSource({ owner: userId, reference, uri }); if (!video) { expiry = setTimeout(() => setRevision(value => value + 1), 50000); expiryRef.current = expiry; } }
       } catch { if (active) { setError(true); setSource(null); } }
       finally { clearTimeout(deadline); }

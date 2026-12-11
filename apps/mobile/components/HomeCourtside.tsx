@@ -141,13 +141,13 @@ export function HomeCourtside() {
         <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={{position:"absolute",right:-33,top:-46,opacity:.28}}>
           <Svg width={200} height={200} viewBox="0 0 200 200"><Circle cx={100} cy={100} r={88} stroke="#FF5A1F" strokeWidth={2} fill="none"/><Ellipse cx={100} cy={100} rx={43} ry={88} stroke="#FF5A1F" strokeWidth={2} fill="none"/><Ellipse cx={100} cy={100} rx={88} ry={38} stroke="#FF5A1F" strokeWidth={2} fill="none"/><Path d="M12 100H188M100 12V188M35 35L165 165" stroke="#FF5A1F" strokeWidth={2} fill="none"/></Svg>
         </View>
-        <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:8}}><Text style={{color:"#FF9A63",fontSize:11,fontWeight:"800",letterSpacing:1.4}}>HOOPCHECK / WORLDWIDE</Text><Text accessibilityLabel={`${tier} membership`} style={{color:"#F7F7F5",fontSize:10,fontWeight:"800",backgroundColor:"#262626",paddingHorizontal:9,paddingVertical:5,borderRadius:8}}>{tier}</Text></View>
-        <View style={{flexDirection:"row",alignItems:"flex-end",gap:8}}><View style={{flex:1,minWidth:0}}><Text style={{color:"#F7F7F5",fontFamily:"HoopCheckDisplay",fontSize:34,lineHeight:38}}>FIND YOUR NEXT MOVE.</Text><Text style={{color:"#D9D9D9",fontSize:14,lineHeight:20,fontWeight:"600",marginTop:4}}>Explore teams, talent & leagues</Text></View><View style={{width:44,height:44,borderRadius:14,backgroundColor:t.brand.orange,alignItems:"center",justifyContent:"center"}}><Ionicons name="arrow-forward" size={22} color="#0A0A0A"/></View></View>
+        <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:8}}><Text style={{color:"#FF9A63",fontSize:11,fontWeight:"800",letterSpacing:1.4}}>GLOBAL DIRECTORY</Text><Text accessibilityLabel={`${tier} membership`} style={{color:"#F7F7F5",fontSize:10,fontWeight:"800",backgroundColor:"#262626",paddingHorizontal:9,paddingVertical:5,borderRadius:8}}>{tier}</Text></View>
+        <View style={{flexDirection:"row",alignItems:"flex-end",gap:8}}><View style={{flex:1,minWidth:0}}><Text style={{color:"#F7F7F5",fontFamily:"HoopCheckDisplay",fontSize:34,lineHeight:38}}>HoopWorld</Text><Text style={{color:"#D9D9D9",fontSize:14,lineHeight:20,fontWeight:"600",marginTop:4}}>Explore teams, talent & leagues</Text></View><View style={{width:44,height:44,borderRadius:14,backgroundColor:t.brand.orange,alignItems:"center",justifyContent:"center"}}><Ionicons name="arrow-forward" size={22} color="#0A0A0A"/></View></View>
       </Pressable>
     </View>
     <MyCourtActions key={`${uid}:${role}`} userId={uid!} role={role!} feedEnabled={feedAccess} />
     <View style={{gap:10,borderWidth:1,borderColor:t.border,borderRadius:18,backgroundColor:t.surface,padding:12}}>
-      <ArenaHeading title="LIVE & UPCOMING" cta="All games" onPress={()=>router.push("/fan-live")}/>
+      <ArenaHeading title="Game Day Mode" cta="Live games" onPress={()=>router.push("/fan-live")}/>
       {!gameAccess?<Text style={{color:t.muted,fontSize:12}}>Game Center requires an eligible membership.</Text>:
         !data||data.games===undefined?<Skeleton compact rows={1} label="Loading games" />:data.games===null?<Text accessibilityRole="alert" style={{color:t.muted}}>Scores could not load.</Text>:
         !previewGames.length?<Text style={{color:t.muted,fontSize:12}}>No live or upcoming games. See Game Center for past results.</Text>:
@@ -205,7 +205,7 @@ export function HomeCourtside() {
       </View>
     </View>:null}
     {!data?null:<>
-      <ArenaHeading title="FROM HOOPFEED" cta="Open" onPress={()=>router.push("/feed")}/>
+      <ArenaHeading title="HoopPulse" cta="Open HoopFeed" onPress={()=>router.push("/feed")}/>
       {!feedAccess?<Text style={{color:t.muted,fontSize:12}}>Community posts require an eligible membership.</Text>:
         data.posts===undefined?<Skeleton compact rows={1} label="Loading HoopFeed preview" />:data.posts===null?<Text accessibilityRole="alert" style={{color:t.muted}}>HoopFeed preview could not load.</Text>:
         !data.posts.length?<Pressable accessibilityRole="link" accessibilityLabel="Open HoopFeed to start a discussion"

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createClient } from '@supabase/supabase-js';
-import { searchDirectory, searchResultPath, cleanDirectorySearch } from '../src/native/directorySearch.ts';
+import { searchDirectory, searchResultPath, cleanDirectorySearch, readSearchCountries } from '../src/native/directorySearch.ts';
 function fixture(request) {
   return createClient('https://sandbox.example', 'test-key', { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }, global: { fetch: request } });
 }
@@ -89,4 +89,61 @@ test("lookahead exposes a next page only when additional rows exist",async()=>{
  const groups=await searchDirectory(fixture(async()=>Response.json(Array.from({length:n},(_,i)=>({id:'r'+i,name:'Fixture'})))),'Olympia',true);
  assert.ok(groups.every(g=>g.rows.length===6 && g.hasMore===(n===7)));
  }
+});
+
+
+test('country and verified-only filters reach every directory query (CF-8 SM-03/SM-04)', async () => {
+  const requests = [];
+  const groups = await searchDirectory(fixture(async (input, options) => {
+    requests.push({ url: new URL(String(input)), body: options.body ? JSON.parse(options.body) : null });
+    return Response.json([{ id: 'fixture', name: 'Fixture' }]);
+  }), 'Olympia', true, {}, undefined, { country: 'Greece', verifiedOnly: true });
+  assert.equal(groups.length, 6);
+  const pageRpc = requests.find(r => r.url.pathname.endsWith('/rpc/search_public_players_page'));
+  assert.deepEqual(pageRpc.body, { p_query: 'Olympia', p_country: 'Greece', p_position: '', p_verified_only: true, p_limit: 7, p_offset: 0 });
+  const tables = requests.filter(r => !r.url.pathname.includes('/rpc/'));
+  assert.equal(tables.length, 5);
+  for (const { url } of tables) assert.equal(url.searchParams.get('country'), 'eq.Greece');
+});
+test('without filters, table queries carry no country parameter and RPC defaults hold', async () => {
+  const requests = [];
+  await searchDirectory(fixture(async (input, options) => { requests.push({ url: new URL(String(input)), body: options.body ? JSON.parse(options.body) : null }); return Response.json([]); }), 'Olympia', true);
+  for (const { url } of requests.filter(r => !r.url.pathname.includes('/rpc/'))) assert.equal(url.searchParams.get('country'), null);
+  const pageRpc = requests.find(r => r.url.pathname.endsWith('/rpc/search_public_players_page'));
+  assert.equal(pageRpc.body.p_country, '');
+  assert.equal(pageRpc.body.p_verified_only, false);
+});
+test('exact username search forwards the country filter and verified-only drops unverified matches', async () => {
+  const bodies = [];
+  const client = fixture(async (input, options) => { bodies.push(JSON.parse(options.body)); return Response.json([{ id: 'one', username: 'hooper_23', player_verified: false }]); });
+  const unverified = await searchDirectory(client, '@Hooper_23', true, {}, undefined, { country: 'Spain', verifiedOnly: true });
+  assert.equal(bodies[0].p_username, 'hooper_23');
+  assert.equal(bodies[0].p_country, 'Spain');
+  assert.deepEqual(unverified.find(g => g.kind === 'players').rows, []);
+  const allowed = await searchDirectory(client, '@Hooper_23', true, {}, undefined, { country: 'Spain', verifiedOnly: false });
+  assert.deepEqual(allowed.find(g => g.kind === 'players').rows.map(row => row.id), ['one']);
+  await searchDirectory(client, '@Hooper_23', true);
+  assert.equal(bodies.at(-1).p_country, null);
+});
+test('fan viewers never query player RPCs even when filters are set', async () => {
+  const requests = [];
+  await searchDirectory(fixture(async input => { requests.push(new URL(String(input)).pathname); return Response.json([]); }), 'Olympia', false, {}, undefined, { country: 'Greece', verifiedOnly: true });
+  assert.equal(requests.length, 5);
+  assert.ok(requests.every(path => !path.includes('search_public_players')));
+});
+test('country options come from the directory overview and fail closed', async () => {
+  const client = fixture(async () => Response.json({ mens: 3, womens: 2, coaches: 1, leagues: 4, countries: [{ country: 'Spain', total: 3 }, { country: ' Greece ', total: 2 }, { country: 'Spain', total: 1 }, { country: '', total: 1 }] }));
+  assert.deepEqual(await readSearchCountries(client), ['Greece', 'Spain']);
+  const failing = fixture(async () => new Response('{}', { status: 503 }));
+  assert.deepEqual(await readSearchCountries(failing), []);
+});
+
+test("selected directory search queries only that category and retains role boundaries",async()=>{
+ const calls=[];
+ const client=fixture(async input=>{calls.push(new URL(String(input)).pathname);return Response.json([]);});
+ await searchDirectory(client,"Olympia",true,{},undefined,{},"womens-leagues");
+ assert.deepEqual(calls,["/rest/v1/womens_leagues"]);
+ calls.length=0;
+ await searchDirectory(client,"Olympia",false,{},undefined,{},"players");
+ assert.deepEqual(calls,[]);
 });

@@ -14,7 +14,7 @@ async function fixture(browser,theme,allowed=true){
   const context=await browser.newContext({viewport:{width:390,height:844},colorScheme:theme});
   const calls=[],errors=[];let mediaFailed=false;let denied=false,checked=false,saved=false,vote=null,read=false;const blocked=new Set();
   const posts=[
-    {id:id(1),body:'Fixture community discussion',image_url:'protected/photo.png',post_kind:'discussion'},
+    {id:id(1),body:'Fixture community discussion #Courtside',image_url:'protected/photo.png',post_kind:'discussion'},
     {id:id(2),body:'Fixture poll',post_kind:'poll',poll_options:['Home team','Away team']},
     {id:id(3),author_id:id(5),body:'Fixture reel',post_kind:'discussion',video_url:'protected/video.webm'},
   ].map((p,i)=>({author_id:uid,created_at:`2026-11-18T10:00:0${i}Z`,expires_at:null,profiles:{display_name:'Fixture Member',account_type:'player'},...p}));
@@ -88,6 +88,12 @@ async function fixture(browser,theme,allowed=true){
         assert.deepEqual(JSON.parse(body),{p_mode:'following',p_target_type:null,p_target_id:null,p_user_id:uid});
         return json([]);
       }
+      if(table==='search_directory_overview'){
+        // CF-8 SM-03: the Search screen reads the country-filter overview
+        // on focus. No synthetic countries in this fixture.
+        assert.equal(method,'POST');
+        return json({countries:[]});
+      }
       if(table==='get_hoopfeed_check_totals')return json(JSON.parse(body).post_ids.map(post_id=>({post_id,checks_count:checked?1:0,checked_by_me:checked})));
       if(table==='feed_post_checks'){checked=method==='POST';return route.fulfill({status:204});}
       if(table==='get_hoopfeed_poll_totals')return json([0,1].map(option_index=>({option_index,votes_count:vote===option_index?1:0,voted_by_me:vote===option_index})));
@@ -110,13 +116,17 @@ async function fixture(browser,theme,allowed=true){
   try{
     await page.goto(`${base}/feed`);
     if(!allowed){await page.getByText('An active HoopCheck membership is required to use HoopFeed.',{exact:true}).waitFor();assert.ok(!calls.some(c=>c.path.endsWith('/feed_posts')||c.path.endsWith('/user_blocks')));return;}
-    await page.getByText('Fixture community discussion',{exact:true}).waitFor();
+    await page.getByText('Fixture community discussion',{exact:false}).first().waitFor();
     await page.getByRole('button',{name:'Media unavailable. Tap to retry.',exact:true}).click();
     await page.getByRole('img',{name:'HoopFeed photo',exact:true}).waitFor();
     await page.waitForFunction(()=>{const image=document.querySelector('img[alt="HoopFeed photo"]');return image&&image.complete&&image.naturalWidth===640;});
     const photoBox=await page.getByRole('img',{name:'HoopFeed photo',exact:true}).boundingBox();assert.ok(photoBox.width>250&&photoBox.height>120,'Photo has visible dimensions');
     assert.equal(await page.getByRole('heading',{name:'HoopFeed',exact:true}).count(),0,'No duplicate headings');
     await page.screenshot({path:`/tmp/hoopcheck-native-ui/feed-posts-${theme}.png`,fullPage:true});
+    await page.getByRole('link',{name:'Explore #Courtside',exact:true}).first().click();
+    await page.getByRole('textbox',{name:'Search authorized HoopFeed posts or creators'}).waitFor();
+    assert.equal(await page.getByRole('textbox',{name:'Search authorized HoopFeed posts or creators'}).inputValue(),'#Courtside');
+    await page.getByRole('tab',{name:'All posts',exact:true}).click();
     await page.getByRole('button',{name:'Create HoopFeed post',exact:true}).click();
     const composer=page.getByRole('textbox',{name:'Write a HoopFeed post'});
     await composer.fill('Fixture draft stays');await page.getByRole('button',{name:'Post',exact:true}).click();
@@ -127,9 +137,13 @@ async function fixture(browser,theme,allowed=true){
     await page.getByRole('textbox',{name:'Write a comment'}).fill('Fixture reply');await page.getByRole('button',{name:'Comment',exact:true}).click();
     await page.getByText('Fixture reply',{exact:true}).waitFor();
     await page.getByRole('button',{name:'Check post, 0 Checks',exact:true}).first().click();await page.getByRole('button',{name:'Remove Check, 1 Checks',exact:true}).first().waitFor();
-    await page.getByRole('button',{name:'Save',exact:true}).first().click();await page.getByRole('button',{name:'Saved',exact:true}).first().waitFor();
+    await page.getByRole('button',{name:'Save post',exact:true}).first().click();await page.getByRole('button',{name:'Remove saved post',exact:true}).first().waitFor();if(!saved)throw Error('Bookmark write was not confirmed by fixture');
     await page.getByRole('button',{name:'Share',exact:true}).first().click();
     await page.getByRole('heading',{name:'Share post',exact:true}).waitFor();
+    await page.getByRole('button',{name:'Repost to HoopFeed',exact:true}).waitFor();
+    await page.getByRole('textbox',{name:'Quote text'}).fill('Fixture quote');
+    await page.getByRole('button',{name:'Publish quote',exact:true}).waitFor();
+    await page.screenshot({path:`/tmp/hoopcheck-native-ui/quote-${theme}.png`});
     await page.getByRole('button',{name:'Share link',exact:true}).click();
     assert.ok((await page.evaluate(()=>window.__sharedFeed))?.text?.includes('hoopcheck.online/feed#post-'),'Share uses canonical post link');
     assert.ok((await page.evaluate(()=>window.__sharedFeed))?.text?.includes('Shared via HoopFeed™ · HoopCheck'),'Share preserves HoopCheck attribution');
@@ -141,13 +155,13 @@ async function fixture(browser,theme,allowed=true){
     assert.ok(!calls.some(c=>c.path.endsWith('/feed_posts')&&new URLSearchParams(c.query).has('video_url')),'No legacy Reel catalog requests');
     await page.screenshot({path:`/tmp/hoopcheck-native-ui/reels-${theme}.png`,fullPage:true});
     await page.getByRole('button',{name:'Back to HoopFeed',exact:true}).click();
-    await page.getByText('Fixture community discussion',{exact:true}).waitFor();
+    await page.getByText('Fixture community discussion',{exact:false}).first().waitFor();
     await page.goto(`${base}/reels`);
     await page.getByText('HoopReels is not available yet.',{exact:true}).waitFor();
     assert.equal(await page.locator('video').count(),0,'Direct Reel route must fail closed');
     assert.ok(!calls.some(c=>c.path.endsWith('/feed_posts')&&new URLSearchParams(c.query).has('video_url')),'Direct Reel route cannot fetch raw videos');
     await page.getByRole('tab',{name:'Alerts',exact:true}).click();await page.getByText('Fixture team review',{exact:true}).waitFor();
-    await page.getByRole('button',{name:'Mark all as read',exact:true}).click();await page.getByRole('button',{name:'unread',exact:true}).click();await page.getByText('Nothing in this category.',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'Mark all as read',exact:true}).click();await page.getByRole('button',{name:'Unread',exact:true}).click();await page.getByText('No alerts in this category.',{exact:true}).waitFor();
     await page.getByRole('tab',{name:'Account',exact:true}).click();await page.getByText('Active access verified by HoopCheck',{exact:true}).waitFor();
     await page.getByRole('tab',{name:'Search',exact:true}).click();await page.getByRole('heading',{name:'Search & Explore',exact:true}).waitFor();
     await page.getByRole('tab',{name:'Home',exact:true}).click();await page.getByText('Explore basketball',{exact:true}).waitFor();

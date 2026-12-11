@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { verifiedSocialCount, profileCountRows } from "../src/native/socialProfileStats.ts";
+import { verifiedSocialCount, profileCountRows, verifiedProfileHighlights, visibleProfileHighlights } from "../src/native/socialProfileStats.ts";
 test("accept exact integer counts and RPC bigint strings",()=>{
   for(const value of [0,1,12345,"0","12345"]) assert.equal(verifiedSocialCount(value),Number(value));
 });
@@ -16,4 +16,22 @@ test("other profiles never disclose following and ambiguous follower zero",()=>{
 });
 test("unavailable results are omitted",()=>{
   assert.deepEqual(profileCountRows({posts:null,followers:null,following:null},true),[]);
+});
+
+test("profile highlights accept only approved, pinned, nonexpiring posts for the exact profile",()=>{
+ const profile="11111111-1111-4111-8111-111111111111",id="22222222-2222-4222-8222-222222222222";
+ const row={id,author_id:profile,status:"approved",is_pinned:true,expires_at:null,body:"Highlight"};
+ assert.deepEqual(verifiedProfileHighlights([row],profile),[{id,body:"Highlight"}]);
+ for(const patch of [{author_id:id},{status:"pending"},{is_pinned:false},{expires_at:"2026-12-12"},{body:42},{id:"invalid"}])
+  assert.deepEqual(verifiedProfileHighlights([{...row,...patch}],profile),[]);
+ assert.deepEqual(verifiedProfileHighlights([row,row],profile),[]);
+ assert.deepEqual(verifiedProfileHighlights(null,profile),[]);
+});
+test("profile highlight archive receipts are bound to viewer and requested posts",()=>{
+ const viewer="11111111-1111-4111-8111-111111111111",id="22222222-2222-4222-8222-222222222222",other="33333333-3333-4333-8333-333333333333";
+ const pins=[{id,body:"one"},{id:other,body:null}];
+ assert.deepEqual(visibleProfileHighlights(pins,[],viewer),pins);
+ assert.deepEqual(visibleProfileHighlights(pins,[{post_id:id,user_id:viewer}],viewer),[pins[1]]);
+ for(const bad of [null,[{post_id:id,user_id:other}],[{post_id:viewer,user_id:viewer}],[{post_id:id,user_id:viewer},{post_id:id,user_id:viewer}]])
+  assert.deepEqual(visibleProfileHighlights(pins,bad,viewer),[]);
 });

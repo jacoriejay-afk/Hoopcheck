@@ -10,7 +10,7 @@ test("native glass navigation is clear without opaque overlays; content remains 
   assert.match(glass, /glassEffectStyle=\{navigation \? "clear" : "regular"\}/);
   assert.doesNotMatch(glass, /LinearGradient/);
   assert.match(glass, /borderRadius: navigation \? theme\.glass\.navigationRadius : theme\.radius\.card/);
-  assert.match(glass, /const opaque = solid \|\| !navigation \|\| reduceTransparency \|\| Platform\.OS !== "ios"/);
+  assert.match(glass, /const opaque = solid \|\| !navigation \|\| \(Platform\.OS === "ios" && reduceTransparency\)/);
   assert.match(glass, /isGlassEffectAPIAvailable\(\) && isLiquidGlassAvailable\(\)/);
   assert.match(glass, /<BlurView pointerEvents="none" accessible=\{false\}/);
 });
@@ -56,3 +56,4 @@ test("HoopCheck navigation uses the official Home mark and consistent authored i
   assert.match(tabs, /observeReducedTransparency\(/);
   assert.match(read("../components/GlassSurface.tsx"), /observeReducedTransparency\(/);
 });
+

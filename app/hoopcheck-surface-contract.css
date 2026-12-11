@@ -60,7 +60,7 @@ main :where(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
 }
 main :where(input[type="file"],input[type="checkbox"],input[type="radio"],input[type="date"],input[type="datetime-local"],input[type="time"],input[type="month"],input[type="week"]) {
   color:var(--hc-control-fg)!important;
-  accent-color:#ff5500;
+  accent-color:#FF5A1F;
   color-scheme:inherit;
 }
 main :where(input[type="file"])::file-selector-button {
@@ -104,7 +104,7 @@ main :where(form, .form-panel, .form-card, .account-profile-form, .settings-card
   width:24px;
   height:24px;
   border-radius:50%;
-  background:#ff5500!important;
+  background:#FF5A1F!important;
   color:#fff!important;
   font-weight:900;
 }

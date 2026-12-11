@@ -1,15 +1,16 @@
-import { useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
-import Animated, { cubicBezier } from "react-native-reanimated";
+import { useEffect, useState } from "react";
+import { Platform, Pressable, ScrollView, Text, View } from "react-native";
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { preSignChecks } from "../../../lib/pre-sign/checks";
 import { Button, GlassCard } from "../src/primitives";
+import { NativeContractRedFlagCheck } from "../components/NativeContractRedFlagCheck";
 import { motion } from "../src/motion/config";
 import { useMotionSetting } from "../src/motion/Provider";
 import { useEntryTheme } from "../src/theme";
 
-const progressEasing = cubicBezier(0.23, 1, 0.32, 1);
+const progressEasing = Easing.bezier(0.23, 1, 0.32, 1);
 
 type CheckId = (typeof preSignChecks)[number]["id"];
 
@@ -19,6 +20,11 @@ export default function PreSignScreen() {
   const reduced = useMotionSetting();
   const [reviewed, setReviewed] = useState<CheckId[]>([]);
   const progress = reviewed.length / preSignChecks.length;
+  const fill = useSharedValue(0);
+  useEffect(() => {
+    fill.set(reduced ? progress : withTiming(progress, { duration: motion.progress, easing: progressEasing }));
+  }, [fill, progress, reduced]);
+  const fillStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: fill.get() }] }));
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: theme.background }}
@@ -31,16 +37,12 @@ export default function PreSignScreen() {
       <View aria-hidden testID="pre-sign-progress" style={{
         height: 6, backgroundColor: theme.border, borderRadius: 3, overflow: "hidden",
       }}>
-        <Animated.View testID="pre-sign-progress-fill" style={{
+        <Animated.View testID="pre-sign-progress-fill" style={[{
           flex: 1,
           backgroundColor: theme.accent,
           borderRadius: 3,
           transformOrigin: "left center",
-          transform: [{ scaleX: progress }],
-          transitionProperty: reduced ? "none" : "transform",
-          transitionDuration: reduced ? 0 : motion.progress,
-          transitionTimingFunction: progressEasing,
-        }} />
+        }, fillStyle]} />
       </View>
       {preSignChecks.map(check => {
         const checked = reviewed.includes(check.id);
@@ -54,7 +56,7 @@ export default function PreSignScreen() {
             <Pressable
               accessibilityRole="checkbox"
               accessibilityLabel={check.title + " reviewed"}
-              aria-checked={checked}
+              {...(Platform.OS === "web" ? { "aria-checked": checked } : { accessibilityState: { checked } })}
               onPress={() => setReviewed(current => current.includes(check.id) ? current.filter(id => id !== check.id) : [...current, check.id])}
               style={({ pressed }) => ({
                 minHeight: 48, flexDirection: "row", alignItems: "center", gap: theme.spacing.sm,
@@ -69,6 +71,7 @@ export default function PreSignScreen() {
       })}
       <Text style={{ color: theme.muted, ...theme.type.body }}>This checklist is personal research, not verification or a guarantee of a safe contract. Selections are kept while this screen is open.</Text>
       <Button secondary disabled={reviewed.length === 0} onPress={() => setReviewed([])}>Reset checklist</Button>
+      <NativeContractRedFlagCheck />
     </ScrollView>
   );
 }

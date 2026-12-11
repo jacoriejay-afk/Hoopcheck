@@ -1,9 +1,12 @@
+import { courtsideFeatures } from "../src/native/courtsideFeatures";
 import { useEffect, useState } from "react";
-import { Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
+import { useRouter } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
 import { supabase } from "../src/lib/supabase";
 import { useEntryTheme } from "../src/theme";
 import { awaitAbortable } from "../src/native/awaitAbortable";
-import { profileCountRows, verifiedSocialCount, type SocialCounts } from "../src/native/socialProfileStats";
+import { profileCountRows, verifiedSocialCount, verifiedProfileHighlights, visibleProfileHighlights, type SocialCounts } from "../src/native/socialProfileStats";
 import { readWithDeadline } from "../src/native/readDeadline";
 
 type Props = { viewerId: string; profileId: string; canReadPosts: boolean };
@@ -12,10 +15,11 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Mounted only inside the authorized, visible player profile, keyed by viewer,
 // target and refresh. Every read is pinned to the original session.
 export function NativePlayerSocialStats({ viewerId, profileId, canReadPosts }: Props) {
+  const router = useRouter();
   const theme = useEntryTheme();
   const own = viewerId === profileId;
   const scope = JSON.stringify([viewerId, profileId, canReadPosts]);
-  const [snapshot, setSnapshot] = useState<{scope: string; counts: SocialCounts} | null>(null);
+  const [snapshot, setSnapshot] = useState<{scope: string; counts: SocialCounts; highlights: {id:string;body:string|null}[]} | null>(null);
   useEffect(() => {
     setSnapshot(null);
     if (!uuid.test(viewerId) || !uuid.test(profileId)) return;
@@ -39,15 +43,23 @@ export function NativePlayerSocialStats({ viewerId, profileId, canReadPosts }: P
           return !profile.error && Array.isArray(profile.data) && profile.data.some(row => row.id === profileId) && !block.error && !block.data;
         };
         if (!await accessStillVisible()) return;
-        const [posts, followers, following] = await read(() => Promise.allSettled([
+        const [posts, followers, following, pinned] = await read(() => Promise.allSettled([
           canReadPosts ? supabase.from("feed_posts").select("id",{count:"exact",head:true}).eq("author_id",profileId).eq("status","approved").or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`).setHeader("Authorization",header).abortSignal(controller.signal) : Promise.resolve(null),
           supabase.rpc("get_follow_count",{p_target_type:"player",p_target_id:profileId}).setHeader("Authorization",header).abortSignal(controller.signal),
           own ? supabase.from("follow_relationships").select("id",{count:"exact",head:true}).eq("follower_id",viewerId).setHeader("Authorization",header).abortSignal(controller.signal) : Promise.resolve(null),
+          courtsideFeatures.playerHighlightCollection && canReadPosts ? supabase.from("feed_posts").select("id,body,author_id,status,is_pinned,expires_at").eq("author_id",profileId).eq("status","approved").eq("is_pinned",true).is("expires_at",null).order("pinned_at",{ascending:false}).order("id").limit(6).setHeader("Authorization",header).abortSignal(controller.signal) : Promise.resolve(null),
         ]));
+        const pins = pinned.status === "fulfilled" && pinned.value && !pinned.value.error && Array.isArray(pinned.value.data)
+          ? verifiedProfileHighlights(pinned.value.data,profileId) : [];
+        let highlights = pins;
+        if (pins.length) {
+          const archived = await read(() => supabase.from("feed_post_archives").select("post_id,user_id").eq("user_id", viewerId).in("post_id", pins.map(row => row.id)).setHeader("Authorization",header).abortSignal(controller.signal));
+          highlights = archived.error ? [] : visibleProfileHighlights(pins,archived.data,viewerId);
+        }
         if (!await accessStillVisible()) return;
         const after = await read(() => supabase.auth.getSession());
         if (!active || controller.signal.aborted || after.error || after.data.session?.user.id !== viewerId || after.data.session.access_token !== token) return;
-        setSnapshot({scope,counts:{
+        setSnapshot({scope,highlights,counts:{
           posts:posts.status==="fulfilled"&&posts.value&&!posts.value.error?verifiedSocialCount(posts.value.count):null,
           followers:followers.status==="fulfilled"&&followers.value&&!followers.value.error?verifiedSocialCount(followers.value.data):null,
           following:own&&following.status==="fulfilled"&&following.value&&!following.value.error?verifiedSocialCount(following.value.count):null,
@@ -59,8 +71,17 @@ export function NativePlayerSocialStats({ viewerId, profileId, canReadPosts }: P
     return () => {active=false;clearTimeout(timer);controller.abort();};
   }, [viewerId,profileId,canReadPosts,own,scope]);
   const rows = snapshot?.scope === scope ? profileCountRows(snapshot.counts,own) : [];
-  if (!rows.length) return null;
-  return <View accessibilityLabel="Profile statistics" style={{width:"100%",flexDirection:"row",flexWrap:"wrap",paddingVertical:12,borderTopWidth:1,borderBottomWidth:1,borderColor:theme.border,gap:8}}>
+  const canOpenOwnPosts = own && canReadPosts && snapshot?.scope === scope;
+  const highlights = snapshot?.scope === scope ? snapshot.highlights : [];
+  if (!rows.length && !canOpenOwnPosts && !highlights.length) return null;
+  return <View style={{width:"100%",gap:8}}><View accessibilityLabel="Profile statistics" style={{width:"100%",flexDirection:"row",flexWrap:"wrap",paddingVertical:12,borderTopWidth:1,borderBottomWidth:1,borderColor:theme.border,gap:8}}>
     {rows.map(row=><View key={row.label} accessible accessibilityLabel={row.value+" "+row.label} style={{flex:1,minWidth:76,alignItems:"center",gap:3}}><Text style={{color:theme.foreground,fontSize:23,fontWeight:"800"}}>{row.value.toLocaleString("en-US")}</Text><Text style={{color:theme.muted,fontSize:12}}>{row.label}</Text></View>)}
-  </View>;
+  </View>{canOpenOwnPosts?<View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>{([{label:"My posts",icon:"grid-outline",collection:"mine"},{label:"Saved posts",icon:"bookmark-outline",collection:"saved"}] as const).map(item=><Pressable key={item.collection} accessibilityRole="button" accessibilityLabel={item.label} onPress={()=>router.push({pathname:"/feed",params:{collection:item.collection}})} style={{flex:1,minHeight:44,minWidth:110,borderRadius:14,backgroundColor:theme.elevatedSurface,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:6,paddingHorizontal:8}}><Ionicons name={item.icon} size={18} color={theme.accent}/><Text style={{color:theme.foreground,fontWeight:"700"}}>{item.label}</Text></Pressable>)}</View>:null}    {highlights.length > 0 && <View style={{width:"100%",gap:6}}>
+      <Text accessibilityRole="header" style={{color:theme.foreground,...theme.type.section}}>Profile highlights</Text>
+      {highlights.map(post => <Pressable key={post.id} accessibilityRole="link" style={{minHeight:44,justifyContent:"center"}}
+        onPress={() => router.push({pathname:"/feed",params:{post:post.id}})}>
+        <Text numberOfLines={2} style={{color:theme.accent,...theme.type.body}}>{post.body || "View highlighted media"}</Text>
+      </Pressable>)}
+    </View>}
+</View>;
 }

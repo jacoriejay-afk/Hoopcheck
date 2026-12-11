@@ -67,8 +67,8 @@ export function ArenaAttendance({owner,gameId}:{owner:string;gameId:string}){
  }
  if(!allowed)return null;
  return <View style={{gap:6,padding:10,borderWidth:1,borderColor:t.border,borderRadius:12}}>
-  <Text accessibilityRole="header" style={{color:t.foreground,fontWeight:"800"}}>Arena attendance</Text>
-  <Text style={{color:t.muted}}>Private check-in record for this game. Attendance does not change chat or membership access.</Text>
+  <Text accessibilityRole="header" style={{color:t.foreground,fontWeight:"800"}}>Verified Check-in</Text>
+  <Text style={{color:t.muted}}>Authorized venue · Evidence required. Requests remain private and are not proof of attendance. Attendance does not change chat or membership access.</Text>
   {value?.status?<Text accessibilityLiveRegion="polite" style={{color:t.foreground}}>{labels[value.status]}</Text>:null}
   {value?.error?<Text accessibilityRole="alert" style={{color:t.muted}}>{value.error}</Text>:null}
   <Button secondary disabled={busy} onPress={()=>void check("status")}>{busy?"Checking attendance…":"Check my attendance status"}</Button>
