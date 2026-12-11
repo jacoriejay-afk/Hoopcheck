@@ -28,6 +28,7 @@ export function nativeDestination(path: string): string {
     if (url.protocol !== "https:" || url.hostname !== host || url.username || url.password || url.port) return "/";
     const parts = url.pathname.split("/").filter(Boolean);
     if (["/account/edit", "/account/security", "/account/career-history", "/account/owner-hq", "/account/ambassador-hq", "/account/creator-studio"].includes(url.pathname)) return url.pathname;
+    if (url.pathname === "/creator-studio") return "/account/creator-studio";
     if (url.pathname === "/account/network" || ["/agents", "/creators"].includes(url.pathname)) {
       const kind = url.pathname === "/agents" ? "agents" : url.pathname === "/creators" ? "creators" : url.searchParams.get("kind");
       return "/account/network" + (kind === "agents" || kind === "creators" || kind === "safety" ? "?kind=" + kind : "");

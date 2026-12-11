@@ -79,6 +79,7 @@ BEGIN
  AND ((v.directory='men' AND EXISTS(SELECT FROM public.teams z WHERE z.id=i.men_team_id AND z.active IS TRUE AND z.basketball_type='mens' AND z.source IS DISTINCT FROM 'womens_teams_mirror')) OR (v.directory='women' AND EXISTS(SELECT FROM public.womens_teams z WHERE z.id=i.women_team_id AND z.active IS TRUE)))
  AND NOT EXISTS(SELECT FROM public.account_deletion_requests z WHERE z.user_id=v.author_id AND z.status IN ('pending','processing','failed','completed'))
  AND NOT EXISTS(SELECT FROM private.fan_group_scoped_submission_decisions z WHERE z.submission_id=v.submission_id)
+ AND NOT EXISTS(SELECT FROM private.fan_group_scoped_removals z WHERE z.group_id=v.group_id AND z.target_id=v.submission_id AND z.source_kind='scoped' AND z.kind='post')
  FOR SHARE OF r,m,u;
  IF NOT FOUND THEN RETURN false; END IF;
  UPDATE private.fan_group_scoped_video_attempts SET state=p_next,changed_at=clock_timestamp(),
@@ -115,7 +116,8 @@ BEGIN
  AND ((x.directory='men' AND EXISTS(SELECT FROM public.teams z WHERE z.id=i.men_team_id AND z.active IS TRUE AND z.basketball_type='mens' AND z.source IS DISTINCT FROM 'womens_teams_mirror'))
  OR (x.directory='women' AND EXISTS(SELECT FROM public.womens_teams z WHERE z.id=i.women_team_id AND z.active IS TRUE)))
  AND NOT EXISTS(SELECT FROM public.account_deletion_requests z WHERE z.user_id=x.author_id AND z.status IN ('pending','processing','failed','completed'))
- AND NOT EXISTS(SELECT FROM private.fan_group_scoped_submission_decisions z WHERE z.submission_id=x.submission_id);
+ AND NOT EXISTS(SELECT FROM private.fan_group_scoped_submission_decisions z WHERE z.submission_id=x.submission_id)
+ AND NOT EXISTS(SELECT FROM private.fan_group_scoped_removals z WHERE z.group_id=x.group_id AND z.target_id=x.submission_id AND z.source_kind='scoped' AND z.kind='post');
  IF NOT FOUND THEN RETURN NULL; END IF;
  RETURN jsonb_build_object('mediaId',v.media_id,'submissionId',v.submission_id,'groupId',v.group_id,'authorId',v.author_id,'directory',v.directory,'byteCount',v.byte_count,'sha256',v.sha256,'state',v.state,'uploadId',v.upload_id,'assetId',v.asset_id,'playbackId',v.playback_id,'moderationId',v.moderation_id);
 END $fn$;
@@ -134,7 +136,8 @@ BEGIN
  RETURN EXISTS(SELECT FROM private.fan_group_scoped_video_attempts x
  JOIN private.fan_group_scoped_media_reservations r ON r.media_id=x.media_id AND r.submission_id=x.submission_id AND r.group_id=x.group_id AND r.author_id=x.author_id AND r.directory=x.directory AND r.byte_count=x.byte_count AND r.mime='video/mp4'
  WHERE x.group_id=g AND x.author_id=a AND x.directory=p_directory AND x.submission_id=p_submission AND x.media_id=p_media AND x.sha256=p_sha AND x.state='reserved' AND x.source_ticket_state=p_state
- AND NOT EXISTS(SELECT FROM private.fan_group_scoped_submission_decisions d WHERE d.submission_id=x.submission_id));
+ AND NOT EXISTS(SELECT FROM private.fan_group_scoped_submission_decisions d WHERE d.submission_id=x.submission_id)
+ AND NOT EXISTS(SELECT FROM private.fan_group_scoped_removals z WHERE z.group_id=x.group_id AND z.target_id=x.submission_id AND z.source_kind='scoped' AND z.kind='post'));
 END $fn$;
 CREATE FUNCTION public.fan_group_scoped_video_source_ticket(p_media uuid,p_group uuid,p_author uuid,p_submission uuid,p_sha text,p_action text)
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
@@ -164,3 +167,20 @@ BEGIN
  RETURN v IS NOT NULL AND v->>'state'='reserved' AND EXISTS(SELECT FROM private.fan_group_scoped_video_attempts WHERE media_id=p_media AND source_ticket_state='issued' AND state='reserved');
 END $fn$;
 REVOKE ALL ON FUNCTION public.fan_group_scoped_video_source_ready(uuid) FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE FUNCTION public.fan_group_scoped_discard_video(p_directory text,p_club uuid,p_group uuid,p_request uuid,p_caption text,p_bytes bigint,p_sha text)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
+DECLARE a uuid:=auth.uid(); r jsonb; q uuid; g uuid;
+BEGIN
+ -- Reserve the same request if it did not arrive yet. A delayed retry
+ -- then finds the tombstone instead of obtaining a new upload ticket.
+ r:=public.fan_group_scoped_submit_video(p_directory,p_club,p_group,p_request,p_caption,p_bytes,p_sha);
+ IF r->>'attemptState' IS DISTINCT FROM 'reserved' THEN RETURN false; END IF;
+ q:=(r->>'submissionId')::uuid;
+ g:=(r->>'groupId')::uuid;
+ IF EXISTS(SELECT FROM private.fan_group_scoped_submission_decisions d WHERE d.submission_id=q) THEN RETURN false; END IF;
+ INSERT INTO private.fan_group_scoped_removals(group_id,kind,target_id,source_kind,removed_by)
+ VALUES(g,'post',q,'scoped',a) ON CONFLICT(group_id,kind,target_id) DO NOTHING;
+ RETURN true;
+END $fn$;
+REVOKE ALL ON FUNCTION public.fan_group_scoped_discard_video(text,uuid,uuid,uuid,text,bigint,text) FROM PUBLIC,anon,authenticated,service_role;

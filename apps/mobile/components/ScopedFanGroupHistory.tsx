@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from "react";
+import ScopedFanGroupVideoView from "./ScopedFanGroupVideoView";
 import ScopedFanGroupPhotoView from "./ScopedFanGroupPhotoView";
 import {Text,View} from "react-native";
 import {Button} from "../src/primitives";
@@ -34,6 +35,9 @@ export default function ScopedFanGroupHistory({membership}:{membership:GroupMemb
  <Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{busy?"Loading…":error?"History could not be confirmed. Retry.":loaded&&rows.length===0?"No text messages on this page.":""}</Text>
  {loaded&&!postId&&<ScopedFanGroupPin key={membership.groupId+":"+membership.userId+":"+(cursor?.id??"first")} membership={membership} onComments={id=>void load(id,null)}/>}
  {loaded&&<ScopedFanGroupComposer key={postId??"posts"} membership={membership} postId={postId}/>}
- {rows.map(row=><View key={row.id} style={{gap:theme.spacing.sm}}><Text style={{color:theme.muted}}>{row.authorId===userId?"You":"Member"} · {new Date(row.createdAt).toLocaleString()}</Text><Text style={{color:theme.foreground}}>{row.body}</Text>{!postId&&<ScopedFanGroupPhotoView directory={directory} clubId={clubId} userId={userId} groupId={membership.groupId} submissionId={row.id} mode="member"/>}<ScopedFanGroupReport key={membership.userId+":"+membership.groupId+":"+(postId??"posts")+":"+row.id} membership={membership} postId={postId??row.id} commentId={postId?row.id:undefined} authorId={row.authorId}/>{!postId&&<Button secondary disabled={busy} onPress={()=>void load(row.id,null)}>View comments</Button>}</View>)}
+ {rows.map(row=><View key={row.id} style={{gap:theme.spacing.sm}}><Text style={{color:theme.muted}}>{row.authorId===userId?"You":"Member"} · {new Date(row.createdAt).toLocaleString()}</Text><Text style={{color:theme.foreground}}>{row.body}</Text>{!postId&&<>
+  {row.mediaKind === "video" && <ScopedFanGroupVideoView directory={directory} clubId={clubId} userId={userId} groupId={membership.groupId} submissionId={row.id} mode="member"/>}
+  {(row.mediaKind === "photo" || row.mediaKind === undefined) && <ScopedFanGroupPhotoView directory={directory} clubId={clubId} userId={userId} groupId={membership.groupId} submissionId={row.id} mode="member"/>}
+ </>}<ScopedFanGroupReport key={membership.userId+":"+membership.groupId+":"+(postId??"posts")+":"+row.id} membership={membership} postId={postId??row.id} commentId={postId?row.id:undefined} authorId={row.authorId}/>{!postId&&<Button secondary disabled={busy} onPress={()=>void load(row.id,null)}>View comments</Button>}</View>)}
  {cursor&&<Button secondary disabled={busy} onPress={()=>void load(postId,cursor)}>Next page</Button>}</View>;
 }

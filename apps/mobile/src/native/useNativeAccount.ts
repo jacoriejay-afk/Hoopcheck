@@ -9,6 +9,7 @@ import { useMfaSession } from "./mfa";
 import { useNetwork } from "./network";
 import { readWithDeadline } from "./readDeadline";
 import { awaitAbortable } from "./awaitAbortable";
+import { sameAuthSessionToken } from "../../../../lib/auth/mfa-core";
 import { accountDiagnosticSummary, requestNativeAccount, loadNativeAccountForSession, NativeAccountEndpointUnavailable, NativeAccountEndpointError, type NativeAccount, type BootstrapStage, type RecordBootstrapStage, type ResponseOriginFailure } from "./accountClient";
 const focusFreshnessMs = 15_000;
 const origin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online";
@@ -20,6 +21,7 @@ function useAccountRequest() {
   const generation = useRef(0);
   const pending = useRef<{ owner: string; generation: number } | null>(null);
   const lastCheck = useRef<{ owner: string; finishedAt: number } | null>(null);
+  const observedToken = useRef<string | null>(null);
   const { offline, revision } = useNetwork();
   const security = useMfaSession();
   const retry = useCallback(() => {
@@ -47,11 +49,14 @@ function useAccountRequest() {
   }, [retry, offline, security.owner, security.phase]);
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
-      // Token refreshes and initial session broadcasts are not account changes.
-      // They previously invalidated the verified account and flashed skeletons.
       const nextId = session?.user.id ?? null;
+      const nextToken = session?.access_token ?? null;
+      const previousToken = observedToken.current;
+      observedToken.current = nextToken;
+      const replacedSession = (event === "SIGNED_IN" || event === "TOKEN_REFRESHED")
+        && previousToken && nextToken && !sameAuthSessionToken(previousToken, nextToken);
       if (event === "SIGNED_OUT" || event === "USER_UPDATED"
-        || (event === "SIGNED_IN" && nextId !== security.owner)) retry();
+        || (event === "SIGNED_IN" && nextId !== security.owner) || replacedSession) retry();
     });
     return () => data.subscription.unsubscribe();
   }, [retry, security.owner]);

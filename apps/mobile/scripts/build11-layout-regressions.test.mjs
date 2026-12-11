@@ -45,7 +45,7 @@ test("Build 11 Account owns its header and groups account, membership, safety, w
   assert.match(account,/title="HoopChat"/);
   assert.match(account,/Two-factor authentication/);
   assert.doesNotMatch(account,/pathname:"\/web"/);
-  assert.match(account,/Career Passport · My Journey/);
+  assert.match(account,/HoopJourney · Career Passport/);
   assert.match(account,/signOut\(\{ scope: "local" \}\)/);
   assert.match(layout,/name="account" options=\{\{ headerShown: false \}\}/);
   assert.match(account,/<Skeleton profile compact/);
@@ -111,7 +111,9 @@ test("Build 11 does not flash Account loading on harmless token refresh",()=>{
   assert.ok(accountClient.includes("result.user.id !== owner"));
   assert.ok(accountClient.includes("refreshSession: () => Promise<BootstrapSessionRead>"));
   assert.ok(accountClient.includes("refreshedSession.access_token === initialSession.access_token"));
-  assert.ok(accountClient.includes("sessionBelongsToAccount(latest.data.session, owner)"));
+  assert.match(accountClient, /latest\.data\.session\?\.user\.id !== owner/);
+  assert.match(accountClient, /sameAuthSessionToken\(initialSession\.access_token, latest\.data\.session\.access_token\)/);
+  assert.match(provider, /!sameAuthSessionToken\(previousToken, nextToken\)/);
   assert.match(provider, /security\.phase !== "ready"/);
 });
 

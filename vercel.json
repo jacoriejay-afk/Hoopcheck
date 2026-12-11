@@ -155,7 +155,8 @@
       "qa/player-market-restricted-executor-20261209": false,
       "qa/team-hq-claim-boundary-20261209": false,
       "qa/build24-post-pin-reconciliation-20261211": false,
-      "qa/build24-secure-media-main-20261211": false
+      "qa/build24-secure-media-main-20261211": false,
+      "review/build24-social-experience-20261211": false
     }
   }
 }

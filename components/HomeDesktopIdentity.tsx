@@ -36,6 +36,8 @@ export default function HomeDesktopIdentity({ enabled, stats }: { enabled: boole
     const controller = new AbortController();
     const { signal } = controller;
     void (async()=>{
+      await Promise.resolve();
+      if (signal.aborted) return;
       const [countryResult,womensCountryResult,teamResult,gameResult]=await Promise.all([
         supabase.from("teams").select("country").eq("active",true).eq("basketball_type","mens").not("country","is",null).limit(5000).abortSignal(signal),
         supabase.from("womens_teams").select("country").eq("active",true).not("country","is",null).limit(5000).abortSignal(signal),

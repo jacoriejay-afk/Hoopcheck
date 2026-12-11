@@ -1,7 +1,7 @@
 import {NextResponse} from "next/server";
 import {createClient} from "@supabase/supabase-js";
 import {native2MediaSessionAllowed} from "../../../../lib/native2/media-session";
-import {parseTagCommand,parseTagRows,tagId} from "../../../../lib/hoopfeed/identity-tag-contract";
+import {parseCollaborators,parseTagCommand,parseTagRows,tagId} from "../../../../lib/hoopfeed/identity-tag-contract";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 function reply(body:object,status=200){return NextResponse.json(body,{status,headers:{"Cache-Control":"private, no-store","Vary":"Authorization"}});}
@@ -42,13 +42,26 @@ export async function GET(request:Request){
   const posts=params.getAll("post_id");
   if(posts.length>1||(posts.length===1&&!tagId(posts[0])))return reply({ok:false,message:"Invalid request."},400);
   if(!await feedAccess(ctx))return denied();
+  const collaborations=params.getAll("collaborators");
+  if (collaborations.length) {
+    if (process.env.HOOPCHECK_COLLABORATIVE_POSTS_ENABLED !== "true") return unavailable();
+    if (collaborations.length !== 1 || posts.length) return reply({ok:false,message:"Invalid request."},400);
+    const ids=[...new Set(collaborations[0].toLowerCase().split(","))];
+    if (ids.length > 25 || ids.some(id => !tagId(id))) return reply({ok:false,message:"Invalid request."},400);
+    const visible=await visiblePosts(ctx,ids);
+    const result=visible.size ? await ctx.db.rpc("hoopfeed_collaborators_candidate",{p_viewer:ctx.uid,p_posts:[...visible]}) : {data:[],error:null};
+    const rows=result.error ? null : parseCollaborators(result.data,[...visible]);
+    if (!rows || !await active(ctx) || !await feedAccess(ctx)) return unavailable();
+    const current=await visiblePosts(ctx,[...visible]);
+    return reply({ok:true,collaborators:rows.filter(row=>current.has(row.post_id))});
+  }
   const post=posts[0]?.toLowerCase();
   const result=await ctx.db.rpc("hoopfeed_tag_list_candidate",{p_actor:ctx.uid,p_post:post??null});
   const rows=result.error?null:parseTagRows(result.data,ctx.uid,post);
   if(!rows)return unavailable();
   const visible=await visiblePosts(ctx,[...new Set(rows.map(row=>row.post_id))]);
   if(!await active(ctx)||!await feedAccess(ctx))return denied();
-  return reply({ok:true,tags:rows.filter(row=>visible.has(row.post_id))});
+  return reply({ok:true,tags:rows.filter(row=>visible.has(row.post_id)&&(row.kind!=="collaboration"||process.env.HOOPCHECK_COLLABORATIVE_POSTS_ENABLED==="true"))});
  }catch{return unavailable();}
 }
 async function readCommand(request:Request){
@@ -65,6 +78,7 @@ export async function POST(request:Request){
   const ctx=await context(request);if(!ctx)return reply({ok:false,message:"Verify your account."},401);
   const command=await readCommand(request);if(!command)return reply({ok:false,message:"Invalid tag request."},400);
   const {action,post_id,tagged_id,kind,media_index}=command;
+  if(kind==="collaboration"&&action!=="remove"&&process.env.HOOPCHECK_COLLABORATIVE_POSTS_ENABLED!=="true")return unavailable();
   if(action==="accept"&&tagged_id!==ctx.uid||action==="create"&&tagged_id===ctx.uid)return denied();
   // Removal never discloses a post and remains available without paid access.
   if(action!=="remove"&&(!await feedAccess(ctx)||!(await visiblePosts(ctx,[post_id])).has(post_id)))return denied();

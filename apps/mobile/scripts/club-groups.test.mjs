@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createClient } from '@supabase/supabase-js';
-import { readClubGroups, readClubGroupAccess, readClubGroupPosts, readGroupComments, clubGroupAction, signedGroupImage } from '../src/native/clubGroups.ts';
+import { readClubGroups, readJoinedClubGroups, readClubGroupAccess, readClubGroupPosts, readGroupComments, clubGroupAction, signedGroupImage } from '../src/native/clubGroups.ts';
 const id=n=>`11111111-1111-4111-8111-${String(n).padStart(12,'0')}`;
 const client=request=>createClient('https://fixture.supabase.co','key',{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{fetch:request}});
 test('club directory preserves canonical groups, bounded sanitized search and stable lookahead pages',async()=>{
@@ -58,4 +58,32 @@ test('group mutations reject redirected and changed-origin responses before read
   assert.equal(calls,1);assert.equal(reads,0);
  }
  for(const token of ['bad token','x'.repeat(16385)])await assert.rejects(clubGroupAction('https://api.test',token,id(1),'join',{},async()=>{throw Error('must not dispatch')}),/Invalid group API request/);
+});
+
+test('joined group search applies own membership and name filters before stable pagination',async()=>{
+ const owner=id(500),calls=[];
+ const rows=Array.from({length:25},(_,n)=>({team_id:id(n+100),group_name:'Match '+String(n).padStart(2,'0'),team_fan_group_members:[{user_id:owner}]}));
+ const db=client(async input=>{calls.push(new URL(String(input)));return Response.json(rows);});
+ const result=await readJoinedClubGroups(db,owner,'Match%(),_',2);
+ assert.equal(calls.length,1);
+ const url=calls[0];assert.ok(url.pathname.endsWith('/team_fan_groups'));
+ assert.equal(url.searchParams.get('select'),'team_id,group_name,team_fan_group_members!inner(user_id)');
+ assert.equal(url.searchParams.get('team_fan_group_members.user_id'),'eq.'+owner);
+ assert.equal(url.searchParams.get('group_name'),'ilike.%Match%');
+ assert.equal(url.searchParams.get('order'),'group_name.asc,team_id.asc');
+ assert.equal(url.searchParams.get('offset'),'48');assert.equal(url.searchParams.get('limit'),'25');
+ assert.equal(result.groups.length,24);assert.equal(result.more,true);
+ assert.deepEqual(result.groups[0],{team_id:rows[0].team_id,group_name:rows[0].group_name});
+ const one=await readJoinedClubGroups(client(async()=>Response.json(rows.slice(0,1))),owner,'Match');
+ assert.equal(one.more,false);assert.equal(one.groups.length,1);
+ const empty=await readJoinedClubGroups(client(async()=>Response.json([])),owner,'No match');
+ assert.deepEqual(empty,{groups:[],more:false});
+});
+test('joined group directory fails closed for missing, other-account or duplicate membership receipts',async()=>{
+ const owner=id(500),row={team_id:id(1),group_name:'Fixture',team_fan_group_members:[{user_id:owner}]};
+ for(const rows of [[{...row,team_fan_group_members:[]}],[{...row,team_fan_group_members:[{user_id:id(2)}]}],[row,row],[{...row,team_fan_group_members:null}]]){
+  await assert.rejects(readJoinedClubGroups(client(async()=>Response.json(rows)),owner,'Fixture'),/Invalid joined group directory/);
+ }
+ await assert.rejects(readJoinedClubGroups(client(async()=>Response.json({message:'denied'},{status:403})),owner,'Fixture'));
+ await assert.rejects(readJoinedClubGroups(client(async()=>{throw Error('must not query')}),owner,'Fixture',-1));
 });

@@ -338,6 +338,12 @@ html body main .hc-team-look-hero :is(.hc-team-hero-kicker, .eyebrow, .hc-team-h
   color: var(--hc-hero-muted) !important;
   -webkit-text-fill-color: currentColor;
 }
+.hc-team-look-hero .hc-team-follow-sign-in {
+  padding: 3px 7px;
+  border-radius: 5px;
+  background-color: #111827;
+  color: var(--hc-hero-muted);
+}
 html body main .hc-team-look-hero :is(.hc-team-hero-fan-link, .hc-team-follow-pill.is-not-following) {
   color: #111 !important;
   -webkit-text-fill-color: currentColor;
