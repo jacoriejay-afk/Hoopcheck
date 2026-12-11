@@ -116,3 +116,11 @@ test("preference changes preserve unrelated options and recompute only baseline 
  assert.match(route,/result.error\?\.code!=="42703"/);
  assert.match(route,/query=query.eq\(field,previous\[field\]\)/);
 });
+
+ test("follow mutation uses only the validated owned entry identifier",()=>{
+  const post=route.slice(route.indexOf("export async function POST"),route.indexOf("export async function PATCH"));
+  assert.match(post,/const existingEntry=parseOwnedWatchlistListRow\(existing\.data,auth\.userId,schema,advancedEnabled\(\)\)/);
+  assert.match(post,/existingEntry\.targetType!==targetType\|\|existingEntry\.targetId!==targetId/);
+  assert.match(post,/\.eq\("id",existingEntry\.id\)/);
+  assert.doesNotMatch(post,/existing\.data\.id/);
+ });

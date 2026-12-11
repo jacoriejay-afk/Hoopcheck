@@ -137,9 +137,10 @@ export async function POST(request: Request) {
   const {schema,result:existing,fields}=await readCompatible(selection=>auth.client.from("user_watchlists").select(selection)
     .eq("user_id", auth.userId).eq("target_type",targetType).eq("target_id",targetId).maybeSingle());
   if(existing.error)return fail(503,"Watchlist is unavailable.");
-  if(existing.data&&!parseOwnedWatchlistListRow(existing.data,auth.userId,schema,advancedEnabled()))return fail(503,"Watchlist is unavailable.");
-  const saved=existing.data
-    ?await auth.client.from("user_watchlists").update({follow:true}).eq("id",existing.data.id)
+  const existingEntry=parseOwnedWatchlistListRow(existing.data,auth.userId,schema,advancedEnabled());
+  if(existing.data&&(!existingEntry||existingEntry.targetType!==targetType||existingEntry.targetId!==targetId))return fail(503,"Watchlist is unavailable.");
+  const saved=existingEntry
+    ?await auth.client.from("user_watchlists").update({follow:true}).eq("id",existingEntry.id)
       .eq("user_id", auth.userId).eq("target_type",targetType).eq("target_id",targetId).select(fields).maybeSingle()
     :await auth.client.from("user_watchlists").insert({user_id:auth.userId,target_type:targetType,target_id:targetId,
       follow:true,notify:false,alert_reviews:false,alert_ratings:false,alert_updates:false}).select(fields).maybeSingle();
