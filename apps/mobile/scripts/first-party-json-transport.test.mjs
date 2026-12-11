@@ -137,3 +137,11 @@ test('redirect or unexpected media response origin never confirms publication or
   assert.equal(reads,0);assert.equal(calls,2);
  }
 });
+
+test('profile photo editor selects verified Expo File and media transport',()=>{
+ const screen=read('../components/ProfilePhotoEditor.tsx');
+ assert.match(screen,/saveOwnAvatar\([^\n]*expoPhotoBody, firstPartyMediaFetch\)/);
+ const client=read('../src/native/avatarClient.ts');
+ assert.match(client,/request: NativeMediaFetch = fetch/);
+ assert.match(client,/upload\.redirected/);assert.match(client,/response\.redirected/);
+});
