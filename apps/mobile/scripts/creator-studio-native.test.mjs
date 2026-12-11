@@ -63,6 +63,13 @@ test("requests carry only the fixed bearer and reject redirects and non-ok respo
   await assert.rejects(()=>readCreatorStudio(origin,"bad token",owner,signal,okFetcher));
 });
 
+test("a stalled studio request aborts promptly so the screen can offer Retry",async()=>{
+  const controller=new AbortController();
+  const read=readCreatorStudio(origin,"token",owner,controller.signal,()=>new Promise(()=>{}));
+  controller.abort();
+  await assert.rejects(read,/cancelled/);
+});
+
 test("saves send the trimmed contract body and require an explicit ok confirmation",async()=>{
   const seen=[];
   const fetcher=async(url,init)=>{seen.push({url,init});return {ok:true,redirected:false,url,json:async()=>({ok:true,publicly_visible:false})};};

@@ -48,7 +48,7 @@ test('remaining JSON POST callers explicitly select redirect-blocking native tra
  ];
  for(const [path,name] of calls){
   const s=read(path);
-  assert.match(s,/import \{ firstPartyJsonFetch \}/);
+  assert.match(s,/import\s*\{[^}]*\bfirstPartyJsonFetch\b[^}]*\}\s*from ["'][^"']*\/firstPartyJsonFetch["']/);
   assert.match(s,new RegExp(name+'\\([^\\n]*firstPartyJsonFetch'));
  }
  const market=read('../src/native/playerMarketTransport.ts');
@@ -85,6 +85,7 @@ test('all text-only Feed mutations select the verified multipart transport',()=>
   assert.ok(calls.every(line=>line.includes('firstPartyTextFormFetch')));
  }
  assert.match(poll,/feedAction\([^\n]*firstPartyTextFormFetch/);
+ assert.match(read('../components/FeedSharePanel.tsx'),/repostFeedPost\([^\n]*firstPartyTextFormFetch/);
  assert.doesNotMatch(read('../src/native/mediaClient.ts'),/firstPartyTextFormFetch/);
 });
 test('text posts, polls, votes and bookmarks reject mismatched response URLs and redirects',async()=>{

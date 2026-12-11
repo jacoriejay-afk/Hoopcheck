@@ -7,6 +7,7 @@ import {useActiveScreen} from "../../src/native/useActiveScreen";
 import {supabase} from "../../src/lib/supabase";
 import {readWithDeadline} from "../../src/native/readDeadline";
 import {awaitAbortable} from "../../src/native/awaitAbortable";
+import {HoopCheckLoading} from "../../components/HoopCheckLoading";
 import {sameAuthSessionToken} from "../../../../lib/auth/mfa-core";
 import {creatorCategories,readCreatorStudio,saveCreatorStudio,validCreatorWebsite,validateCreatorDraft,type CreatorCategory,type CreatorDraft} from "../../src/native/creatorStudio";
 
@@ -73,7 +74,9 @@ function CreatorStudioContent({owner}:{owner:string}){
         setWebsite(state.creator.websiteUrl||"");setPublished(state.creator.isPublished);
       }
     }catch{
-      if(current())setError("Could not open Creator Studio. Retry to reload.");
+      // Blur and account changes advance the epoch. A timeout in this active
+      // view must still expose Retry instead of showing an unverified form.
+      if(mounted.current&&epoch.current===generation)setError("Could not open Creator Studio. Retry to reload.");
     }finally{
       clearTimeout(deadline);
       if(pending.current===controller){pending.current=null;if(mounted.current)setLoading(false);}
@@ -113,7 +116,7 @@ function CreatorStudioContent({owner}:{owner:string}){
     }
   }
 
-  if(loading)return <View style={{flex:1,padding:t.spacing.lg,backgroundColor:t.background}}><Text accessibilityRole="header" style={{...t.type.ui,...t.type.body,color:t.foreground}}>Loading studio…</Text></View>;
+  if(loading)return <View style={{flex:1,padding:t.spacing.lg,backgroundColor:t.background}}><HoopCheckLoading compact label="Loading Creator Studio…" /></View>;
   if(error&&!ready)return <View style={{flex:1,padding:t.spacing.lg,gap:t.spacing.md,backgroundColor:t.background}}><Text accessibilityRole="alert" style={{...t.type.ui,...t.type.body,color:t.foreground}}>{error}</Text><Button secondary onPress={()=>setRevision(v=>v+1)}>Retry</Button></View>;
   return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:t.spacing.lg,gap:t.spacing.lg}}>
     <View style={{gap:t.spacing.sm}}>

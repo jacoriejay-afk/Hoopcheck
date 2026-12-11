@@ -151,3 +151,5 @@ Release evidence remains **19/22** on the exact PR #1335 head. A consolidated fu
 ## Isolated integration review, December 11
 
 Reconciled `0dece626f` onto PR #1335 head `ebedcd314` on `review/build24-social-experience-20261211` with branch deployments disabled. Retained accepted upstream account and media transport behavior and local same-session recovery, saved collections, gated group video and women's FanFeed permissions. Native pin and repost use the existing redirect-safe form transport. All 105 targeted reconciliation checks passed locally. Hosted checks and formal acceptance remain separate.
+
+Draft PR #1365 launched 23 workflows on `84a0a7702`. The follow-up corrects a shared native assertion that rejected the combined JSON and multipart imports while retaining the transport assertions and adding repost coverage. Creator Studio now offers Retry after a read timeout, and web Watchlist releases the pending remove control and asks the user to reload an unconfirmed result. All 25 targeted follow-up checks passed locally. [Review CI](https://github.com/jacoriejay-afk/Hoopcheck/pull/1365/checks)
