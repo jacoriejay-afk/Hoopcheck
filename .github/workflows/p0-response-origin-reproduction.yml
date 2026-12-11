@@ -55,3 +55,53 @@ jobs:
           console.log('Polyfill serializes:',u.toString());
           console.log('Matches canonical endpoint:',u.toString()==='https://hoopcheck.online/api/mobile/bootstrap');
           JS
+
+  native-ios-transport:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 6d6469c027a63e18e878ad609aeeab09ab62f0ae
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install exact locked mobile networking implementations
+        working-directory: apps/mobile
+        run: npm ci
+      - name: Trace native transport and production origin with synthetic non-secret probes
+        working-directory: apps/mobile
+        run: |
+          set -euo pipefail
+          echo '=== Expo global fetch selection ==='
+          grep -R -nE 'USE_RN_FETCH|defineLazyObjectProperty.*fetch|installGlobal.*fetch|globalThis.fetch|polyfillGlobal.*fetch' node_modules/expo/src/winter node_modules/expo/src/Expo* || true
+          echo '=== Actual native response metadata implementation ==='
+          sed -n '105,190p' node_modules/expo/ios/Fetch/NativeResponse.swift
+          echo '=== Native response URL field ==='
+          sed -n '40,60p' node_modules/expo/ios/Fetch/ExpoFetchModule.swift
+          echo '=== macOS Foundation transport (same URLSession family, not app runtime) ==='
+          cat > /tmp/hc-origin-probe.swift <<'SWIFT'
+          import Foundation
+          final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+            func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+              print("redirect attempted; blocked")
+              completionHandler(nil)
+            }
+          }
+          let endpoint = URL(string: "https://hoopcheck.online/api/mobile/bootstrap")!
+          let config = URLSessionConfiguration.ephemeral
+          config.timeoutIntervalForRequest = 15
+          let session = URLSession(configuration: config, delegate: NoRedirect(), delegateQueue: nil)
+          for bearer in [false, true] {
+            var request = URLRequest(url: endpoint)
+            if bearer { request.setValue("Bearer synthetic-invalid-fixture", forHTTPHeaderField: "Authorization") }
+            let (data, response) = try await session.data(for: request)
+            guard let http = response as? HTTPURLResponse else { fatalError("not HTTP") }
+            let json = try JSONSerialization.jsonObject(with: data) as? [String:Any]
+            print("synthetic bearer: \(bearer); status: \(http.statusCode); canonical URL equal: \(http.url?.absoluteString == endpoint.absoluteString); code: \(json?["code"] as? String ?? "unknown")")
+            guard http.statusCode == 401, http.url?.absoluteString == endpoint.absoluteString else { fatalError("unexpected production response origin") }
+          }
+          session.finishTasksAndInvalidate()
+          SWIFT
+          swift /tmp/hc-origin-probe.swift
