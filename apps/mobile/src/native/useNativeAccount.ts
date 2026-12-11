@@ -1,5 +1,6 @@
 import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { randomUUID } from "expo-crypto";
+import { fetch as accountFetch } from "expo/fetch";
 import Constants from "expo-constants";
 import * as Updates from "expo-updates";
 import { AppState } from "react-native";
@@ -84,7 +85,7 @@ function useAccountRequest() {
           controller.signal,
           () => readAccount(() => supabase.auth.getSession()),
           () => readAccount(() => supabase.auth.refreshSession()),
-          token => readAccount(() => requestNativeAccount(origin, token, controller.signal, fetch, recordStage, ref => serverReferences.push(ref), reason => { originFailure = reason; }), 15000),
+          token => readAccount(() => requestNativeAccount(origin, token, controller.signal, accountFetch, recordStage, ref => serverReferences.push(ref), reason => { originFailure = reason; }), 15000),
           recordStage,
         );
         if (active && current === generation.current) setAccount(result);
