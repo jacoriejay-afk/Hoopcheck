@@ -1,7 +1,7 @@
 name: Publish Account Verification OTA
 
 # Manually dispatched, one-purpose workflow: publishes the authorized
-# account-verification diagnostic OTA from commit 62e38f8c to the production channel.
+# account-verification corrective OTA from commit 567b7e6e to the production channel.
 # Fingerprint-gated: aborts unless the iOS runtime fingerprint equals the
 # verified value for the existing iOS production runtime.
 # Configuration-gated (v5): pulls the EAS production environment, validates
@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       approved_source:
-        description: 'Owner-approved full diagnostic commit SHA'
+        description: 'Owner-approved full corrective commit SHA'
         required: true
         type: string
 
@@ -24,20 +24,20 @@ permissions:
 
 jobs:
   publish-ota:
-    if: github.ref == 'refs/heads/main' && inputs.approved_source == '62e38f8cce7c3981069349be9560de1dca3e4ce2'
+    if: github.ref == 'refs/heads/main' && inputs.approved_source == '567b7e6e975b060a4efbded6e6681a8c11d6df9b'
     runs-on: ubuntu-latest
     steps:
       - name: Check out the exact authorized commit
         uses: actions/checkout@v4
         with:
-          ref: 62e38f8cce7c3981069349be9560de1dca3e4ce2
+          ref: 567b7e6e975b060a4efbded6e6681a8c11d6df9b
           fetch-depth: 0
           persist-credentials: false
 
       - name: Verify accepted source is merged into protected main
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "62e38f8cce7c3981069349be9560de1dca3e4ce2"
+          test "$(git rev-parse HEAD)" = "567b7e6e975b060a4efbded6e6681a8c11d6df9b"
           git merge-base --is-ancestor HEAD refs/remotes/origin/main
 
       - name: Set up Node
@@ -168,5 +168,5 @@ jobs:
           (cd /tmp/ota-gate-export && find . -type f -print0 | sort -z | xargs -0 sha256sum > /tmp/ota-publish-sha256)
           cmp -s /tmp/ota-gate-sha256 /tmp/ota-publish-sha256
           (cd /tmp/ota-gate-export && sha256sum --check --status /tmp/ota-gate-sha256)
-          npx -y eas-cli@latest update --channel production --platform ios --environment production --skip-bundler --input-dir /tmp/ota-gate-export --non-interactive --message "P0 account diagnostic (62e38f8c); previous group d702d734-e744-4048-8ec1-ced2e6985976; historical rollback 668380c5-1014-496e-859e-03891ccb9a8a"
+          npx -y eas-cli@latest update --channel production --platform ios --environment production --skip-bundler --input-dir /tmp/ota-gate-export --non-interactive --message "P0 account Expo fetch correction (567b7e6e); previous group 0d8e44e2-e3f2-4d76-96aa-62316851f995; historical rollback 668380c5-1014-496e-859e-03891ccb9a8a"
 
