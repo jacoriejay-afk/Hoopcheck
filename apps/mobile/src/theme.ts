@@ -9,7 +9,9 @@ export const tokens = {
   touch: { standard: 44, prominent: 48 },
   loading: { compactOrbit: 34, orbit: 44, compactHeight: 48, height: 96, trackWidth: 88, trackHeight: 3, trackThumb: 30, skeletonRadius: 8 },
   glass: { navigationRadius: 24, blurIntensity: 55, backdropIntensity: 24, borderWidth: 1, shadowOffset: 7, shadowRadius: 10, elevation: 8 },
-  radius: { control: 10, card: 12, hero: 16, pill: 999 },
+  // Decision 18 (owner, Dec 10 2026): canonical card radius is 16px on web, iOS and Android;
+  // the native scale now matches the web rungs (control 12 / card 16 / hero 20).
+  radius: { control: 12, card: 16, hero: 20, pill: 999 },
   // components/TeamLogo.tsx; directory crest artwork is theme-independent.
   // TeamProfileHero.tsx: solid first gradient stop for native authored hero art.
   entityHero: { background: "#111827", ink: "#FFFFFF", muted: "#E5E7EB" },
@@ -47,17 +49,22 @@ export function getEntryTheme(dark: boolean, midnight = false) {
   midnight = dark && midnight;
   return {
     ...tokens, dark, midnight,
-    background: midnight ? "#000000" : dark ? tokens.brand.black : "#F5F7FA",
+    background: midnight ? "#000000" : dark ? tokens.brand.black : "#F4F4F1",
     surface: midnight ? "#111111" : dark ? "#171717" : "#FFFFFF",
-    elevatedSurface: midnight ? "#1B1B1B" : dark ? "#1B1B1B" : "#EAF0F6",
-    foreground: midnight ? "#FFFFFF" : dark ? tokens.brand.offWhite : "#131B2B",
-    muted: midnight ? "#BDBDBD" : dark ? "#BDBDBD" : "#526275",
-    border: midnight ? "#373737" : dark ? "#414141" : "#D2DAE5",
+    elevatedSurface: midnight ? "#1B1B1B" : dark ? "#1B1B1B" : "#FFFFFF",
+    foreground: midnight ? "#FFFFFF" : dark ? tokens.brand.offWhite : "#171717",
+    muted: midnight ? "#BDBDBD" : dark ? "#BDBDBD" : "#535353",
+    border: midnight ? "#373737" : dark ? "#414141" : "#D2D2CC",
     input: midnight ? "#151515" : dark ? "#141414" : "#FFFFFF",
-    accent: midnight ? "#FF9A63" : dark ? tokens.brand.orange : "#AF4218",
+    accent: midnight ? "#FF9A63" : tokens.brand.orange,
+    // accentSoft is the ONE canonical soft orange (formerly the midnight-only accent);
+    // accentText mirrors web --hc-accent-text (#B83E14 on light).
+    accentSoft: "#FF9A63",
+    accentText: midnight ? "#FF9A63" : dark ? tokens.brand.orange : "#B83E14",
+    glassTint: midnight ? "rgba(10,10,10,0.6)" : dark ? "rgba(23,23,23,0.6)" : "rgba(247,247,245,0.6)",
     accentSurface: midnight ? "#321D14" : dark ? "#321D14" : "#FFEEE3",
-    chip: midnight ? "#242424" : dark ? "#242424" : "#EDF1F8",
-    onChip: midnight ? "#F0F0F0" : dark ? "#F7F7F5" : "#3E5064",
+    chip: midnight ? "#242424" : dark ? "#242424" : "#EFEFEA",
+    onChip: midnight ? "#F0F0F0" : dark ? "#F7F7F5" : "#3A3A3A",
     button: tokens.brand.orange, onButton: "#111111", cardRadius: tokens.radius.card,
     error: dark ? "#FFD7D7" : "#9B2532",
     success: dark ? "#86E3B2" : "#176B46",

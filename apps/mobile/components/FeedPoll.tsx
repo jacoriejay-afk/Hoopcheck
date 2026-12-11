@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { supabase } from "../src/lib/supabase";
-import { feedAction, readPollTotals } from "../src/native/feedClient";
+import { canRefreshPollAfterVote, feedAction, readPollTotals } from "../src/native/feedClient";
 import { useEntryTheme } from "../src/theme";
 const origin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online";
 type PollSnapshot = { scope: string; counts: Record<number, number>; mine: number | null };
@@ -54,7 +54,7 @@ export function FeedPoll({ userId, postId, options, enabled }: { userId: string;
       if (!valid()) return;
       const after = await supabase.auth.getSession();
       if (!valid()) return;
-      if(after.error || after.data.session?.user.id !== userId || after.data.session?.access_token !== token) throw Error("Account changed. Refresh the poll before voting again.");
+      if(after.error || !canRefreshPollAfterVote(userId, token, after.data.session)) throw Error("Account changed. Refresh the poll before voting again.");
       setSnapshot(null); setRevision(value => value + 1);
     } catch (failure) { if (valid()) { setSnapshot(null); setError(failure instanceof Error ? failure.message : "Vote could not be confirmed."); } }
     finally { if (valid()) { pending.current = null; setBusy(false); } }

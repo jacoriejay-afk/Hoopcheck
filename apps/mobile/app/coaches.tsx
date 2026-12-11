@@ -134,7 +134,7 @@ const createStyles = (theme: EntryTheme) => StyleSheet.create({
   searchButtonText: { color: theme.foreground, fontWeight: "900" },
   count: { color: theme.muted, fontSize: 12, marginTop: 6 },
   list: { padding: 10, paddingBottom: 12, gap: 4 },
-  card: { flexDirection: "row", alignItems: "center", backgroundColor: theme.surface, borderRadius: 12, padding: 10, borderWidth: StyleSheet.hairlineWidth, borderColor: theme.border, gap: 10 },
+  card: { flexDirection: "row", alignItems: "center", backgroundColor: theme.surface, borderRadius: theme.radius.card, padding: 10, borderWidth: StyleSheet.hairlineWidth, borderColor: theme.border, gap: 10 },
   avatar: { width: 44, height: 44, borderRadius: 12, backgroundColor: theme.chip, alignItems: "center", justifyContent: "center" },
   avatarText: { color: theme.onChip, fontSize: 19, fontWeight: "900" },
   cardBody: { flex: 1, minWidth: 0 },
@@ -152,3 +152,4 @@ const createStyles = (theme: EntryTheme) => StyleSheet.create({
   moreText: { color: theme.onButton, fontWeight: "900" },
   footer: { color: theme.muted, fontSize: 12, lineHeight: 18, textAlign: "center", paddingHorizontal: 10, paddingTop: 10 },
 });
+

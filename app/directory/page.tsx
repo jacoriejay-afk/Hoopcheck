@@ -8,7 +8,7 @@ import SearchBar from "../../components/SearchBar";
 import {directoryExperimentKey,parseDirectoryVariant,assignDirectoryVariant,effectiveDirectoryVariant,type DirectoryVariant} from "../../lib/directory-layout-experiment";
 
 const categories = [
-  { title: "Professional Teams", description: "Follow your team and explore first-hand feedback.", href: "/teams", icon: "T", color: "#ff5500", group: "Teams" },
+  { title: "Professional Teams", description: "Follow your team and explore first-hand feedback.", href: "/teams", icon: "T", color: "#FF5A1F", group: "Teams" },
   { title: "Women's Basketball", description: "Follow women's teams and explore first-hand feedback.", href: "/womens", icon: "W", color: "#db2777", group: "Teams" },
   { title: "Coaches", description: "Research coaches through first-hand reviews.", href: "/coaches", icon: "C", color: "#2563eb", group: "People" },
   { title: "Agents & Scouts", description: "Find public basketball agent and scout profiles, with clear identity-check labels.", href: "/agents", icon: "A", color: "#f97316", group: "People" },
@@ -100,3 +100,4 @@ export default function DirectoryPage() {
     </main>
   );
 }
+

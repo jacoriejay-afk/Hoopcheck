@@ -30,49 +30,50 @@ async function boundedRead<T>(read: () => PromiseLike<T>) {
   try { return await Promise.race([Promise.resolve().then(read), new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("Security verification did not finish. Please try again.")), 15000); })]); }
   finally { clearTimeout(timer!); }
 }
-// Access tokens rotate inside one auth session (Supabase refreshes them
-// roughly hourly and whenever the SDK refreshes mid-read). A rotated token
-// is the same session, not an account change — but only the JWT session_id
-// proves that. A replacement token from a DIFFERENT session (or one whose
-// session cannot be proven) is still rejected exactly as before.
-export function sessionIdOf(token: string): string | null {
+// Extract session identity only after Auth has verified the exact JWT.
+function verifiedSessionId(token: string): string | null {
   try {
-    const claims = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))) as { session_id?: unknown };
-    return typeof claims.session_id === "string" && claims.session_id.length > 0 ? claims.session_id : null;
+    const value: unknown = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).session_id;
+    return typeof value === "string" && uuid.test(value) ? value : null;
   } catch { return null; }
 }
-function isSameSessionRotation(before: string, after: string): boolean {
-  if (before === after) return true;
-  const sessionId = sessionIdOf(before);
-  return sessionId !== null && sessionIdOf(after) === sessionId;
+// Client-side continuity comparison only; decoding never verifies identity,
+// grants access, or substitutes for Auth.getUser. Preserve this branch's
+// stricter UUID parser and stable verified-session implementation.
+export function sessionIdOf(token: string): string | null {
+  return verifiedSessionId(token);
 }
-async function readOwnedSession(client: MfaClient, owner: string, changedMessage: string) {
-  const session = await boundedRead(() => client.auth.getSession());
-  if (session.error || !session.data.session || session.data.session.user.id !== owner) throw new Error(changedMessage);
-  return session.data.session;
+export type StableMfaSession = { token: string; assurance: MfaState; sessionId: string | null };
+export function sameVerifiedSession(a: StableMfaSession, b: StableMfaSession) {
+  return a.assurance.owner === b.assurance.owner &&
+    (a.token === b.token || (a.sessionId !== null && a.sessionId === b.sessionId));
+}
+export async function readStableMfaSession(client: MfaClient, owner: string): Promise<StableMfaSession> {
+  let session = await boundedRead(() => client.auth.getSession());
+  let anchor: StableMfaSession | undefined;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (session.error || session.data.session?.user.id !== owner || !session.data.session.access_token) throw new Error("Your account changed. Sign in again.");
+    const token = session.data.session.access_token;
+    const verified = await boundedRead(() => client.auth.getUser(token));
+    if (verified.error || verified.data.user?.id !== owner) throw new Error("Your session could not be verified. Sign in again.");
+    const assurance = assuranceForVerifiedUser(token, verified.data.user);
+    const snapshot = { token, assurance, sessionId: verifiedSessionId(token) };
+    if (anchor && !sameVerifiedSession(anchor, snapshot)) throw new Error("Your account changed. Sign in again.");
+    anchor = anchor || snapshot;
+    const current = await boundedRead(() => client.auth.getSession());
+    if (current.error || current.data.session?.user.id !== owner || !current.data.session.access_token) throw new Error("Your account changed. Sign in again.");
+    if (current.data.session.access_token === token) {
+      if (assurance.expiresAt <= Date.now()) throw new Error("Your session could not be verified. Sign in again.");
+      return snapshot;
+    }
+    // Preserve exact-token-only behavior if a legacy JWT has no session_id.
+    if (!snapshot.sessionId) throw new Error("Your account changed. Sign in again.");
+    session = current;
+  }
+  throw new Error("Security verification did not finish. Please try again.");
 }
 export async function readMfaState(client: MfaClient, owner: string): Promise<MfaState> {
-  const session = await readOwnedSession(client, owner, "Your account changed. Sign in again.");
-  let token = session.access_token;
-  let verified = await boundedRead(() => client.auth.getUser(token));
-  if (verified.error || verified.data.user?.id !== owner) {
-    // The presented token may have expired while the SDK rotated it. Fall
-    // back only to the same auth session's current token, verified the
-    // same way; anything else keeps the original rejection.
-    const current = await readOwnedSession(client, owner, "Your account changed. Sign in again.");
-    if (current.access_token === token || !isSameSessionRotation(token, current.access_token)) throw new Error("Your session could not be verified. Sign in again.");
-    token = current.access_token;
-    verified = await boundedRead(() => client.auth.getUser(token));
-    if (verified.error || verified.data.user?.id !== owner) throw new Error("Your session could not be verified. Sign in again.");
-  }
-  const current = await readOwnedSession(client, owner, "Your account changed. Sign in again.");
-  if (current.access_token !== token) {
-    if (!isSameSessionRotation(token, current.access_token)) throw new Error("Your account changed. Sign in again.");
-    const reverified = await boundedRead(() => client.auth.getUser(current.access_token));
-    if (reverified.error || reverified.data.user?.id !== owner) throw new Error("Your session could not be verified. Sign in again.");
-    return assuranceForVerifiedUser(current.access_token, reverified.data.user);
-  }
-  return assuranceForVerifiedUser(token, verified.data.user);
+  return (await readStableMfaSession(client, owner)).assurance;
 }
 function ownedMfa<K extends keyof MfaActions>(client: MfaClient, owner: string, name: K, args: MfaActions[K]["args"]): Promise<MfaActions[K]["response"]> {
   const execute = (client.auth as unknown as Record<symbol, unknown>)[Symbol.for("hoopcheck.owned-mfa")];
@@ -130,25 +131,14 @@ export async function revokeOtherSessions(client: MfaClient, owner: string, proj
   if (verified.error || verified.data.user?.id !== owner) throw new Error("Your session could not be verified. Sign in again.");
   const assurance = assuranceForVerifiedUser(token, verified.data.user);
   if (assurance.required) throw new Error("Verify your authenticator before signing out other sessions.");
-  const current = await readOwnedSession(client, owner, "Your account changed. Refresh security settings.");
-  // Same-session rotation is not an account change: re-verify the current
-  // token, re-check assurance against it, and send the request with it. A
-  // different session still aborts the revocation.
-  let activeToken = token;
-  if (current.access_token !== token) {
-    if (!isSameSessionRotation(token, current.access_token)) throw new Error("Your account changed. Refresh security settings.");
-    const reverified = await boundedRead(() => client.auth.getUser(current.access_token));
-    if (reverified.error || reverified.data.user?.id !== owner) throw new Error("Your session could not be verified. Sign in again.");
-    const activeAssurance = assuranceForVerifiedUser(current.access_token, reverified.data.user);
-    if (activeAssurance.required) throw new Error("Verify your authenticator before signing out other sessions.");
-    activeToken = current.access_token;
-  }
+  const current = await boundedRead(() => client.auth.getSession());
+  if (current.error || current.data.session?.user.id !== owner || current.data.session.access_token !== token) throw new Error("Your account changed. Refresh security settings.");
   url.pathname = "/auth/v1/logout";
   url.searchParams.set("scope", "others");
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15000);
   try {
-    const response = await request(url.toString(), { method: "POST", headers: { Authorization: `Bearer ${activeToken}`, apikey: publishableKey }, redirect: "error", cache: "no-store", signal: controller.signal });
+    const response = await request(url.toString(), { method: "POST", headers: { Authorization: `Bearer ${token}`, apikey: publishableKey }, redirect: "error", cache: "no-store", signal: controller.signal });
     if (!response.ok) throw new Error("Other sessions could not be signed out. Please try again.");
   } finally { clearTimeout(timer); }
 }
