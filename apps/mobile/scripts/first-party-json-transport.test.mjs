@@ -108,3 +108,32 @@ test('text posts, polls, votes and bookmarks reject mismatched response URLs and
   }
  }
 });
+
+test('Feed photo and Story publishing explicitly use verified Expo File transport',()=>{
+ const adapter=read('../src/native/firstPartyJsonFetch.ts');
+ assert.match(adapter,/export const firstPartyMediaFetch: NativeMediaFetch/);
+ assert.match(adapter,/response\.redirected \|\| response\.url !== target/);
+ const selection=read('../src/native/mediaSelection.ts');
+ const helper=selection.slice(selection.indexOf('export async function expoPhotoBody'),selection.indexOf('export async function uploadVideoFile'));
+ assert.match(helper,/new File\(photo.uri\)/);
+ assert.match(helper,/file.size !== photo.size \|\| file.type !== photo.type/);
+ assert.match(helper,/return file;/);
+ assert.doesNotMatch(helper,/\.copy\(|\.bytes\(|\.base64\(/);
+ assert.match(read('../components/MediaPostComposer.tsx'),/photoBody: expoPhotoBody, request: firstPartyMediaFetch/);
+ assert.match(read('../components/PhotoStories.tsx'),/publishPhotoStory\([^\n]*expoPhotoBody,firstPartyMediaFetch/);
+});
+
+test('redirect or unexpected media response origin never confirms publication or reads protected response bodies',async()=>{
+ const {publishMediaPost,PublicationUnconfirmed}=await import('../src/native/mediaClient.ts');
+ const {publishPhotoStory}=await import('../src/native/photoStories.ts');
+ const origin='https://api.test',owner='11111111-1111-4111-8111-111111111111';
+ const photo={uri:'file:///fixture.jpg',name:'photo.jpg',size:4,type:'image/jpeg',width:1,height:1};
+ const body=async()=>new Blob(['data'],{type:'image/jpeg'});
+ for(const mode of ['redirected','mismatch']){
+  let reads=0,calls=0;
+  const request=async(url,init)=>{calls++;assert.equal(init.redirect,'error');return {ok:true,status:200,url:mode==='mismatch'?String(url)+'?unexpected=1':String(url),redirected:mode==='redirected',json:async()=>{reads++;return {allowed:true,story_expires_at:new Date(Date.now()+86400000).toISOString()}}}};
+  await assert.rejects(publishMediaPost(origin,'https://fixture.supabase.co',owner,'fixture','Caption',[photo],null,new AbortController().signal,{photoBody:body,uploadVideo:async()=>{throw Error('Unexpected video upload')},request}),PublicationUnconfirmed);
+  await assert.rejects(publishPhotoStory(origin,owner,'fixture','Caption',photo,new AbortController().signal,body,request),PublicationUnconfirmed);
+  assert.equal(reads,0);assert.equal(calls,2);
+ }
+});

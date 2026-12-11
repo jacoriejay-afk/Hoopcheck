@@ -78,6 +78,7 @@ export async function publishPhotoStory(origin:string,uid:string,token:string,ca
  if(signal.aborted)throw Error("Story cancelled.");
  let response:Awaited<ReturnType<NativeMediaFetch>>;
  try{response=await request(url,{method:"POST",headers:{Authorization:"Bearer "+token},body:form,cache:"no-store",redirect:"error",signal});}catch{throw new PublicationUnconfirmed("Story publication could not be confirmed. Refresh before attempting another.");}
+ if(response.redirected||(response.url&&response.url!==url.toString()))throw new PublicationUnconfirmed("Story publication could not be confirmed. Refresh before attempting another.");
  const result=await response.json().catch(()=>null);
  if(signal.aborted)throw new PublicationUnconfirmed("Story publication could not be confirmed. Refresh before attempting another.");
  if(response.ok&&result?.allowed===true&&typeof result.story_expires_at==="string"&&Number.isFinite(Date.parse(result.story_expires_at))&&Date.parse(result.story_expires_at)>Date.now()&&Date.parse(result.story_expires_at)<=Date.now()+86400000+60000)return result.story_expires_at as string;
