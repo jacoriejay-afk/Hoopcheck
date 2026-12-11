@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 3767afdd641d00a62c6cbe6906fa3e92cafee407
+          ref: 6a4ee330fc572b5b8a846aed69136ffb4b57db68
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -50,7 +50,7 @@ jobs:
             async function run(){
               setStatus("RUNNING");
               const results:string[]=[];
-              const file=new File(Paths.cache,"build24-transport-fixture.jpg");
+              const file=new File(Paths.cache,"photo.jpg");
               try{
                 if(file.exists)file.delete();
                 file.create();file.write(marker);
@@ -67,7 +67,7 @@ jobs:
                       else form.append("image",file,"photo.jpg");
                       const r=await (fetcher as typeof fetch)(origin+"/multipart",{method:"POST",headers:{Authorization:"Bearer synthetic-only","Cache-Control":"no-store"},body:form,redirect:"error",cache:"no-store",signal:ctrl.signal});
                       const data=await r.json();
-                      result=r.status+"/body="+(data?.valid===true)+"/exact="+(r.url===origin+"/multipart");
+                      result=r.status+"/body="+(data?.valid===true)+"/exact="+(r.url===origin+"/multipart")+"/checks="+String(data?.checks??"missing");
                     }catch{}finally{clearTimeout(timer);}
                     results.push(name+"-"+kind+":"+result);
                   }
@@ -126,11 +126,12 @@ jobs:
                       print("SYNTHETIC_REDIRECT_TARGET_REACHED",flush=True)
                   valid=self.headers.get("Authorization")=="Bearer synthetic-only"
                   if self.path=="/multipart":
-                      valid=valid and "multipart/form-data; boundary=" in self.headers.get("Content-Type","") and b"BUILD24_SYNTHETIC_FILE_BYTES" in body and b'name="kind"' in body and b'name="image"' in body and b'filename="photo.jpg"' in body and b"image/jpeg" in body
+                      checks="".join("1" if x else "0" for x in ["multipart/form-data; boundary=" in self.headers.get("Content-Type",""),b"BUILD24_SYNTHETIC_FILE_BYTES" in body,b'name="kind"' in body,b'name="image"' in body,b'filename="photo.jpg"' in body,b"image/jpeg" in body])
+                      valid=valid and checks=="111111"
                   else:
                       try: valid=valid and json.loads(body)=={"fixture":"synthetic-body"}
                       except ValueError: valid=False
-                  payload=json.dumps({"valid":valid}).encode()
+                  payload=json.dumps({"valid":valid,"checks":locals().get("checks","none")}).encode()
                   self.send_response(200);self.send_header("Content-Type","application/json");self.send_header("Content-Length",str(len(payload)));self.end_headers();self.wfile.write(payload)
           ThreadingHTTPServer(("127.0.0.1",8082),Handler).serve_forever()
           PY
