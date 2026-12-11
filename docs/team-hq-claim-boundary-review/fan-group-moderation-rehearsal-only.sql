@@ -78,12 +78,14 @@ BEGIN
  IF p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 50 THEN RAISE EXCEPTION 'Invalid page' USING ERRCODE='22023'; END IF;
  a:=private.fan_group_scoped_review_actor(p_directory,p_club,p_group);
  SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r."createdAt",r.id),'[]'::jsonb) INTO rows FROM (
-  SELECT q.id,q.author_id AS "authorId",q.kind,q.parent_post_id AS "parentPostId",q.body,q.created_at AS "createdAt"
+  SELECT q.id,q.author_id AS "authorId",q.kind,q.parent_post_id AS "parentPostId",q.body,q.created_at AS "createdAt",
+ CASE WHEN q.kind='post' THEN private.fan_group_scoped_media_kind(q.group_id,q.id) END AS "mediaKind"
   FROM private.fan_group_scoped_submissions q
   JOIN public.profiles p ON p.id=q.author_id AND p.account_type='fan' AND p.moderation_status='normal'
   JOIN private.fan_group_scoped_members m ON m.group_id=q.group_id AND m.user_id=q.author_id
   WHERE q.group_id=p_group AND q.author_id<>a
   AND NOT EXISTS(SELECT FROM private.fan_group_scoped_submission_decisions d WHERE d.submission_id=q.id)
+  AND NOT EXISTS(SELECT FROM private.fan_group_scoped_removals z WHERE z.group_id=q.group_id AND z.target_id=q.id AND z.source_kind='scoped' AND z.kind=q.kind)
   AND NOT EXISTS(SELECT FROM public.account_deletion_requests d WHERE d.user_id=q.author_id AND d.status IN ('pending','processing','failed','completed'))
   ORDER BY q.created_at,q.id LIMIT p_limit
  ) r;
@@ -96,7 +98,7 @@ BEGIN
  IF p_submission IS NULL OR p_decision IS NULL OR p_decision NOT IN ('approved_for_publication','rejected') THEN RAISE EXCEPTION 'Invalid review' USING ERRCODE='22023'; END IF;
  a:=private.fan_group_scoped_review_actor(p_directory,p_club,p_group);
  SELECT * INTO q FROM private.fan_group_scoped_submissions WHERE id=p_submission AND group_id=p_group FOR UPDATE;
- IF NOT FOUND OR q.author_id=a THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
+ IF NOT FOUND OR q.author_id=a OR EXISTS(SELECT FROM private.fan_group_scoped_removals z WHERE z.group_id=q.group_id AND z.target_id=q.id AND z.source_kind='scoped' AND z.kind=q.kind) THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
  PERFORM 1 FROM public.profiles p JOIN private.fan_group_scoped_members m ON m.user_id=p.id
  WHERE p.id=q.author_id AND p.account_type='fan' AND p.moderation_status='normal' AND m.group_id=p_group FOR SHARE OF p,m;
  IF NOT FOUND OR EXISTS(SELECT FROM public.account_deletion_requests WHERE user_id=q.author_id AND status IN ('pending','processing','failed','completed'))

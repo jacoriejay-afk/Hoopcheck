@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, type FormEvent, type CSSProperties } from
 import Link from "next/link";
 import { supabase } from "../lib/supabase";
 import { readOwnReviews } from "../lib/own-review-reads";
+import { passportStateLabels } from "../apps/mobile/src/native/passportEntries";
 import PlayerPassportExport from "./PlayerPassportExport";
 import ContractReminderExport from "./ContractReminderExport";
 import TeamLeaguePicker from "./TeamLeaguePicker";
@@ -224,7 +225,7 @@ export default function PlayerJourney({ playerId, isOwnProfile, canManage, playe
       {visibleStops.map((stop,index) => <article className="hc-journey-stop" key={stop.id}>
         <div className="hc-journey-stop__rail"><span className="hc-journey-stop__dot">{String(index+1).padStart(2,"0")}</span>{index<visibleStops.length-1&&<span className="hc-journey-stop__line"/>}</div>
         <div className="hc-journey-stop__card">
-          <div className="hc-journey-stop__top"><span className="hc-journey-stop__flag" aria-label={stop.country}>{FLAGS[stop.country]||"🌍"}</span><span className="hc-journey-stop__season">{stop.seasons}</span>{stop.is_public&&<span className="hc-journey-public">PUBLIC</span>}</div>
+          <div className="hc-journey-stop__top"><span className="hc-journey-stop__flag" aria-label={stop.country}>{FLAGS[stop.country]||"🌍"}</span><span className="hc-journey-stop__season">{stop.seasons} · {passportStateLabels["self-reported"]}</span>{stop.is_public&&<span className="hc-journey-public">PUBLIC</span>}</div>
           <div className="hc-journey-stop__team"><span className="hc-journey-stop__crest">{monogram(stop.team_name)}</span><div><h3>{stop.team_name}</h3><p>{stop.league_name||"League not listed"} · {stop.country}</p>{stop.position&&<small>Position · {stop.position}</small>}</div></div>
           <div className="hc-journey-stop__footer">
             {stop.team_id ? <Link href={`/teams/${encodeURIComponent(stop.team_id)}`}>Team profile</Link> : <span className="muted">Unlisted team</span>}

@@ -12,6 +12,9 @@ import { GAME_CHAT_OPEN_EARLY_MINUTES, getGameAvailability, isGameChatOpen, form
 import { gameRoomBadge, getLiveGameStatusPresentation, readWithScoreTimestamp } from "../../lib/live-game-status";
 import "./fan-live.css";
 import "../game-predictions.css";
+import ArenaSelfCheckinPanel from "../../components/ArenaSelfCheckinPanel";
+import VerifiedAccountBoundary from "../../components/VerifiedAccountBoundary";
+import { isUuid } from "../../lib/arena-checkin";
 import GameWinnerPrediction from "../../components/GameWinnerPrediction";
 import TeamLogo from "../../components/TeamLogo";
 import { getHoopCheckEntitlements } from "../../lib/membership-tier";
@@ -391,6 +394,11 @@ export default function FanLivePage() {
         <header className="hc-live-room-scoreboard"><div className="hc-live-room-team">{renderTeamLogo(home)}<strong>{home?.name||"Team"}</strong></div><div className="hc-live-room-score"><span className={"hc-live-badge"+(selectedStatus?.isVerifiedLive?" is-live":"")}>{selectedStatus?.isVerifiedLive?<><i/> LIVE</>:selectedStatus?gameRoomBadge(selectedStatus,canPostToRoom(selected,clock)):"STATUS UNKNOWN"}</span><strong>{selected.home_score??"—"} <span>:</span> {selected.away_score??"—"}</strong><small>{selectedStatus?.showPeriod?selected.period_label:selectedStatus?.isUnverified?"Provider update pending":selected.league_name||"Score updates automatically"}</small></div><div className="hc-live-room-team">{renderTeamLogo(away)}<strong>{away?.name||selected.opponent_name}</strong></div></header>
         {countdown&&<p className="hc-live-room-notice">{countdown}</p>}
         {canSend&&selectedStatus&&!selectedStatus.isUnverified&&availability?.chatOpen&&(!selectedStatus.isVerifiedFinal||process.env.NEXT_PUBLIC_LIVE_POSTGAME_CHAT_ENABLED==="true")&&<div className="hc-live-room-notice" aria-label="Game atmosphere"><strong>{availability.phase==="pre-game"?"Pregame fan lobby":selectedStatus.isVerifiedFinal?"Postgame discussion":"Game atmosphere"}</strong><p>{presenceCount===null?"Live participation unavailable":`${presenceCount} active ${presenceCount===1?"member":"members"} in this HoopCheck game room`}. Counts reflect online room participation, not arena attendance.</p></div>}
+        {process.env.NEXT_PUBLIC_HOOPCHECK_ARENA_SELF_CHECKIN_ENABLED === "true" && userId && chatEnabled && ["player", "fan"].includes(accountType) && isUuid(selected.id) &&
+          <details className="hc-live-room-predictions">
+            <summary>Arena Check-in</summary>
+            <VerifiedAccountBoundary><ArenaSelfCheckinPanel key={userId + ":" + selected.id} gameId={selected.id} expectedOwner={userId} /></VerifiedAccountBoundary>
+          </details>}
         {selected.opponent_team_id&&<details className="hc-live-room-predictions"><summary>Game predictions</summary><GameWinnerPrediction game={selected} homeName={home?.name||"Home"} awayName={away?.name||selected.opponent_name}/></details>}
 
         {isClosed&&<div className="hc-live-closed-state"><span className="hc-live-closed-icon">✓</span><h2>{selectedStatus?.isUnverified?"Game result not confirmed":selectedStatus?.isVerifiedFinal?"Game finished · chat closed":"Chat unavailable"}</h2><small>Previous messages remain read-only. The provider has not confirmed this result if the status is pending.</small></div>}

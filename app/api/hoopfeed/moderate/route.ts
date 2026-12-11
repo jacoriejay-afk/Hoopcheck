@@ -162,7 +162,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ allowed: false, message: "Invalid HoopFeed action." }, { status: 400 });
     }
     const kind = kindValues.length === 0 ? "post" : kindValues[0];
-    if (kind !== "post" && kind !== "edit" && kind !== "comment" && kind !== "share" && kind !== "vote" && kind !== "bookmark" && kind !== "pin") {
+    if (kind !== "post" && kind !== "edit" && kind !== "comment" && kind !== "share" && kind !== "quote" && kind !== "vote" && kind !== "bookmark" && kind !== "pin") {
       return NextResponse.json({ allowed: false, message: "Unsupported content type." }, { status: 400 });
     }
     const postIdValues = form.getAll("post_id");
@@ -307,14 +307,14 @@ export async function POST(request: Request) {
         return NextResponse.json({ allowed: false, message: "This post is no longer available for pinning." }, { status: 404 });
       }
       if (targetPost.author_id !== user.id) return NextResponse.json({ allowed: false, message: "You can only pin your own posts." }, { status: 403 });
-      const { error } = await db.from("feed_posts").update({ is_pinned: pinned, pinned_at: pinned ? new Date().toISOString() : null }).eq("id", postId).eq("author_id", user.id);
-      if (error) return NextResponse.json({ allowed: false, message: "Couldn't update the pin. Please try again." }, { status: 400 });
+      const { data: updated, error } = await db.from("feed_posts").update({ is_pinned: pinned, pinned_at: pinned ? new Date().toISOString() : null }).eq("id", postId).eq("author_id", user.id).select("id,is_pinned").maybeSingle();
+      if (error || updated?.id !== postId || updated.is_pinned !== pinned) return NextResponse.json({ allowed: false, message: "Couldn't update the pin. Please try again." }, { status: 400 });
       return NextResponse.json({ allowed: true });
     }
 
     // Re-share permanent approved community posts only.
     // The source has already passed moderation; new user-authored content still uses moderate().
-    if (kind === "share") {
+    if (kind === "share" || kind === "quote") {
       if (!viewerDb) return NextResponse.json({ allowed: false, message: "Post unavailable." }, { status: 404 });
       const sourceId = actionPostId;
       if (!sourceId) return NextResponse.json({ allowed: false, message: "Couldn't share — try again." }, { status: 400 });
@@ -331,11 +331,18 @@ export async function POST(request: Request) {
       if (source.post_kind === "poll") {
         return NextResponse.json({ allowed: false, message: "Polls can't be shared — vote on the original instead." }, { status: 400 });
       }
+      if (kind === "quote") {
+        if (!user.email_confirmed_at || ["suspended","banned","removed"].includes(profile.moderation_status) || assuranceForVerifiedUser(token,user).required) return NextResponse.json({ allowed: false, message: "Verify your account before publishing." }, { status: 403 });
+        if (!text || videoPath || allImages.length) return NextResponse.json({ allowed: false, message: "Add text to quote this post." }, { status: 400 });
+        const decision = await moderate(text, null);
+        if (!decision.allowed) return NextResponse.json({ allowed: false, message: decision.message }, { status: decision.status });
+        if ((await viewerDb.rpc("confirm_active_account_session")).data !== true || !(await canInteractWithPost(source.id))) return NextResponse.json({ allowed: false, message: "Post unavailable." }, { status: 404 });
+      }
       const sharedAt = new Date();
       const expiresAt = null;
       const sourceImageUrls = Array.isArray(source.image_urls) && source.image_urls.length ? source.image_urls as string[] : (source.image_url ? [source.image_url] : []);
       const { data: shared, error: shareError } = await db.from("feed_posts").insert({
-        author_id: user.id, body: source.body, image_url: source.image_url, image_urls: sourceImageUrls, video_url: source.video_url, post_kind: "discussion",
+        author_id: user.id, body: kind === "quote" ? text : source.body, image_url: source.image_url, image_urls: sourceImageUrls, video_url: source.video_url, post_kind: "discussion",
         topic_tag: source.topic_tag, game_day_team: source.game_day_team,
         game_day_opponent: source.game_day_opponent, game_day_score_for: source.game_day_score_for,
         game_day_score_against: source.game_day_score_against, location_country: null,

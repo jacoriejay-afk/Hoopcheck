@@ -1,6 +1,6 @@
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 export const tagId=(value:unknown):value is string=>typeof value==="string"&&uuid.test(value);
-export type TagKind="post"|"photo"|"video";
+export type TagKind="post"|"photo"|"video"|"collaboration";
 export type TagKey={post_id:string;tagged_id:string;kind:TagKind;media_index:number};
 export type TagCommand=TagKey&{action:"create"|"accept"|"remove"};
 export type IdentityTag=TagKey&{author_id:string;state:"pending"|"accepted";created_at:string};
@@ -8,7 +8,7 @@ export function parseTagKey(input:unknown):TagKey|null{
  if(!input||typeof input!=="object"||Array.isArray(input))return null;
  const row=input as Record<string,unknown>;
  const {post_id,tagged_id,kind,media_index}=row;
- if(!tagId(post_id)||!tagId(tagged_id)||(kind!=="post"&&kind!=="photo"&&kind!=="video")||typeof media_index!=="number"||!Number.isInteger(media_index))return null;
+ if(!tagId(post_id)||!tagId(tagged_id)||(kind!=="post"&&kind!=="photo"&&kind!=="video"&&kind!=="collaboration")||typeof media_index!=="number"||!Number.isInteger(media_index))return null;
  if(kind==="photo"?media_index<1||media_index>4:media_index!==0)return null;
  return {post_id:post_id.toLowerCase(),tagged_id:tagged_id.toLowerCase(),kind,media_index};
 }
@@ -29,4 +29,19 @@ export function parseTagRows(input:unknown,actor:string,post?:string):IdentityTa
   result.push({...key,author_id:row.author_id,state:row.state,created_at:row.created_at});
  }
  return result;
+}
+
+export type PostCollaborator = { post_id: string; profile_id: string; username: string };
+export function parseCollaborators(input: unknown, posts: readonly string[]): PostCollaborator[] | null {
+ if (!Array.isArray(input) || input.length > posts.length * 10) return null;
+ const seen = new Set<string>();
+ const rows: PostCollaborator[] = [];
+ for (const row of input) {
+  if (!row || !posts.includes(row.post_id) || !tagId(row.profile_id) || typeof row.username !== "string" || !/^[A-Za-z0-9_]{3,20}$/.test(row.username)) return null;
+  const key = row.post_id + "/" + row.profile_id;
+  if (seen.has(key)) return null;
+  seen.add(key);
+  rows.push({post_id:row.post_id,profile_id:row.profile_id,username:row.username});
+ }
+ return rows;
 }

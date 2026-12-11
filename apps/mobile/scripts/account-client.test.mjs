@@ -2,6 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { accountDiagnosticSummary, NativeAccountEndpointError, loadNativeAccountForSession, parseNativeAccount, requestNativeAccount, sessionBelongsToAccount } from '../src/native/accountClient.ts';
 const input = {user:{id:'11111111-1111-4111-8111-111111111111',displayName:'Fixture',accountType:'player',email:'private@example.test'},entitlements:{tier:'pro',hasPaidMembership:true,canReadHoopFeed:true,canWriteHoopFeed:false,canUseLiveGameHub:true,canUseLiveGameChat:true,canSwitchBasketballSide:false,canUseFanGroups:false}};
+const primarySession = '33333333-3333-4333-8333-333333333333';
+const replacementSession = '44444444-4444-4444-8444-444444444444';
+function token(revision, session_id = primarySession) {
+ return 'fixture.' + Buffer.from(JSON.stringify({ session_id, revision })).toString('base64url') + '.signature';
+}
 test('native account projects only verified contract fields',()=>{
  const account=parseNativeAccount(input);
  assert.equal(account.tier,'pro');assert.equal(account.features.canWriteHoopFeed,false);
@@ -85,8 +90,8 @@ test("account bootstrap settles if fetch or JSON ignores abort", {timeout: 2000}
 
 test('expired bootstrap refreshes the same Supabase user once and retries with the rotated token', async () => {
  const owner='11111111-1111-4111-8111-111111111111';
- const initial={access_token:'old-access-token',user:{id:owner}};
- const refreshed={access_token:'rotated-access-token',user:{id:owner}};
+ const initial={access_token:token(1),user:{id:owner}};
+ const refreshed={access_token:token(2),user:{id:owner}};
  let activeSession=initial, reads=0, refreshes=0, sentTokens=[];
  const controller=new AbortController();
  const account=await loadNativeAccountForSession(owner,controller.signal,
@@ -94,9 +99,9 @@ test('expired bootstrap refreshes the same Supabase user once and retries with t
   async()=>{refreshes++;activeSession=refreshed;return {data:{session:refreshed},error:null};},
   async token=>{sentTokens.push(token);if(sentTokens.length===1)throw new NativeAccountEndpointError('SESSION_EXPIRED');return parseNativeAccount(input);}
  );
- assert.deepEqual(sentTokens,['old-access-token','rotated-access-token']);
+ assert.deepEqual(sentTokens,[initial.access_token,refreshed.access_token]);
  assert.equal(refreshes,1);
- assert.equal(reads,2);
+ assert.equal(reads,3);
  assert.equal(account.user.id,owner);
 });
 test('expired bootstrap does not refresh or retry when the server reports another error', async () => {
@@ -265,4 +270,47 @@ test('production bootstrap hook explicitly selects Expo fetch, retaining the fai
   const pending=requestNativeAccount('https://sandbox.example','fixture-token',undefined,async()=>response);
   if(expected)assert.equal((await pending).user.id,input.user.id);else await assert.rejects(pending,/could not be verified/);
  }
+});
+
+test("expired bootstrap reuses SDK rotation and never refreshes a replacement owner", async () => {
+ const owner=input.user.id;
+ for (const change of ["rotation", "owner", "session"]) {
+  const sent=[];
+  const first={access_token:token(1),user:{id:owner}};
+  const next={access_token:token(2,change==="session"?replacementSession:primarySession),user:{id:change==="owner"?"22222222-2222-4222-8222-222222222222":owner}};
+  let active=first, refreshes=0;
+  const result=loadNativeAccountForSession(owner,new AbortController().signal,
+    async()=>({data:{session:active},error:null}),
+    async()=>{refreshes++;throw Error("Unexpected refresh");},
+    async token=>{sent.push(token);if(token===first.access_token){active=next;throw new NativeAccountEndpointError("SESSION_EXPIRED");}return parseNativeAccount(input);}
+  );
+  if(change==="rotation")await result;else await assert.rejects(result);
+  assert.equal(refreshes,0);
+  assert.deepEqual(sent,change==="rotation"?[first.access_token,next.access_token]:[first.access_token]);
+ }
+});
+test("only a 401 expiry receipt can trigger refresh and a stuck error response can be cancelled", async () => {
+ const origin="https://sandbox.example",controller=new AbortController();
+ await assert.rejects(requestNativeAccount(origin,"token",controller.signal,async()=>Response.json({code:"SESSION_EXPIRED"},{status:503})),
+  error=>error.code==="ACCOUNT_SERVICE_UNAVAILABLE");
+ let started;
+ const received=new Promise(resolve=>{started=resolve;});
+ const check=requestNativeAccount(origin,"token",controller.signal,async()=>({
+  ok:false,status:401,redirected:false,json:()=>{started();return new Promise(()=>{});}
+ }));
+ await received;
+ controller.abort();
+ await assert.rejects(check,/could not be verified/);
+});
+
+test("a completed bootstrap from a superseded same-owner session cannot populate the account", async () => {
+ const owner = input.user.id;
+ let active = { access_token: token(1), user: { id: owner } };
+ await assert.rejects(loadNativeAccountForSession(owner, new AbortController().signal,
+  async () => ({ data: { session: active }, error: null }),
+  async () => assert.fail("Unexpected refresh"),
+  async () => {
+   active = { access_token: token(2, replacementSession), user: { id: owner } };
+   return parseNativeAccount(input);
+  }), /Account session changed/);
 });

@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {parseTagCommand,parseTagRows} from "../../../lib/hoopfeed/identity-tag-contract.ts";
+import {parseCollaborators,parseTagCommand,parseTagRows} from "../../../lib/hoopfeed/identity-tag-contract.ts";
 import {identityTagRequest} from "../src/native/identityTags.ts";
 const id=n=>"00000000-0000-0000-0000-"+String(n).padStart(12,"0");
 const key={post_id:id(1),tagged_id:id(2),kind:"photo",media_index:1};
@@ -31,12 +31,14 @@ test("API and native entry points enforce default-off and real caller scope",()=
  assert.match(route,/ctx.viewer.from\("feed_post_archives"\)/);
  assert.match(route,/p_author:ctx.uid/);
  assert.match(route,/p_actor:ctx.uid/);
- assert.match(route,/rows.filter\(row=>visible.has\(row.post_id\)\)/);
+ assert.match(route,/rows.filter\(row=>visible.has\(row.post_id\)&&/);
+ assert.match(route,/HOOPCHECK_COLLABORATIVE_POSTS_ENABLED!=="true"/);
+ assert.match(route,/rows.filter\(row=>current.has\(row.post_id\)\)/);
  const feed=readFileSync(new URL("../app/feed.tsx",import.meta.url),"utf8");
  assert.match(feed,/identityTagsEnabled && mentionLookupEnabled/);
  assert.match(feed,/tagAccess.current&&viewer.current.scope===scope&&viewer.current.uid===uid&&viewer.current.canRead/);
  const sql=readFileSync(new URL("../../../docs/sql/build24-identity-tags-candidate.sql",import.meta.url),"utf8");
- assert.equal((sql.match(/\$\$/g)||[]).length,8);
+ assert.equal((sql.match(/\$\$/g)||[]).length,10);
  assert.doesNotMatch(sql,/^as \$$/m);
 });
 
@@ -56,4 +58,14 @@ test("Tagged profile and live Activity request summary retain participant and ac
  assert.match(alerts,/owner.current = null;setTagAlert\(null\)/);
  assert.match(alerts,/params:\{tags:"requests"\}/);
  assert.match(alerts,/void withAlertDeadline\(async signal=>/);
+});
+
+test("co-author references require validated accounts and the requested post",()=>{
+ const credit={post_id:id(1),profile_id:id(2),username:"valid_author"};
+ assert.deepEqual(parseCollaborators([credit],[id(1)]),[credit]);
+ assert.equal(parseCollaborators([credit],[id(3)]),null);
+ assert.equal(parseCollaborators([credit,credit],[id(1)]),null);
+ assert.equal(parseCollaborators([{...credit,username:"@invalid"}],[id(1)]),null);
+ assert.deepEqual(parseTagCommand({action:"create",post_id:id(1),tagged_id:id(2),kind:"collaboration",media_index:0}),
+  {action:"create",post_id:id(1),tagged_id:id(2),kind:"collaboration",media_index:0});
 });

@@ -90,4 +90,3 @@ export async function readSearchCountries(client: SupabaseClient, signal?: Abort
     return [...new Set(names)].sort((a, b) => a.localeCompare(b));
   } catch { return []; } finally { clearTimeout(timer); signal?.removeEventListener("abort", abort); }
 }
-

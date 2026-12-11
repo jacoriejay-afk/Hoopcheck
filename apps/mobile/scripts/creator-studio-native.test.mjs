@@ -1,11 +1,22 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {parseCreatorStudio,readCreatorStudio,saveCreatorStudio,validCreatorWebsite,validateCreatorDraft} from "../src/native/creatorStudio.ts";
+import {nativeDestination} from "../src/native/deepLinks.ts";
+import {rememberDestination,takeDestination} from "../src/native/pendingDestination.ts";
 
 const owner="11111111-1111-4111-8111-111111111111";
 const origin="https://hoopcheck.online";
 const draft={publicName:"Hoop Stories",country:"United States",category:"media",headline:"Film and stories",description:"Basketball content.",websiteUrl:null,isPublished:false};
 const payload={profile:{id:owner,moderation_status:"normal"},creator:{public_name:"Hoop Stories",country:"United States",category:"media",headline:"Film and stories",description:"Basketball content.",website_url:null,is_published:true}};
+
+test("creator studio opens from the website and survives sign-in without query data",()=>{
+ const path=nativeDestination("https://hoopcheck.online/creator-studio?token=discard");
+ assert.equal(path,"/account/creator-studio");
+ rememberDestination(path+"?token=discard");
+ assert.equal(takeDestination(),"/account/creator-studio");
+ assert.equal(takeDestination(),null);
+ assert.equal(nativeDestination("https://elsewhere.test/creator-studio"),"/");
+});
 
 test("studio reads are owner-bound and strictly parsed",()=>{
   const state=parseCreatorStudio(payload,owner);

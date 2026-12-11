@@ -11,7 +11,7 @@ function validFeedToken(value: unknown): value is string {
   return typeof value === "string" && value.length > 0 && value.length <= 16384 && !/\s/.test(value);
 }
 export type FeedCursor = { id: string; created_at: string };
-export type FeedPost = FeedCursor & { author_id: string; body: string | null; image_url: string | null; image_urls: string[] | null; video_url: string | null; post_kind: string; post_location?: string | null; poll_options: string[] | null; expires_at: string | null; profiles: { display_name: string | null; account_type: string | null; avatar_url?: string | null; avatar_moderation_status?: string | null } | null };
+export type FeedPost = FeedCursor & { shared_post_id?: string | null; is_pinned?: boolean; author_id: string; body: string | null; image_url: string | null; image_urls: string[] | null; video_url: string | null; post_kind: string; post_location?: string | null; poll_options: string[] | null; expires_at: string | null; profiles: { display_name: string | null; account_type: string | null; avatar_url?: string | null; avatar_moderation_status?: string | null } | null };
 export type FeedComment = FeedCursor & { author_id: string; body: string; parent_id: string | null; profiles: { display_name: string | null; avatar_url?: string | null; avatar_moderation_status?: string | null } | null };
 function apiUrl(origin: string, path: string) {
   const url = new URL(origin);
@@ -23,7 +23,7 @@ function validCursor(cursor: FeedCursor) {
   return uuid.test(cursor.id) && /^\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d\d:\d\d)$/.test(cursor.created_at) && Number.isFinite(Date.parse(cursor.created_at));
 }
 function readablePosts(client: SupabaseClient, now: Date, creatorSearch = false) {
-  return client.from("feed_posts").select("id,author_id,body,image_url,image_urls,video_url,post_kind,post_location,poll_options,created_at,expires_at,profiles:profiles!feed_posts_author_id_fkey" + (creatorSearch ? "!inner" : "") + "(display_name,account_type,avatar_url,avatar_moderation_status)").eq("status", "approved").or(`expires_at.is.null,expires_at.gt.${now.toISOString()}`);
+  return client.from("feed_posts").select("id,shared_post_id,is_pinned,author_id,body,image_url,image_urls,video_url,post_kind,post_location,poll_options,created_at,expires_at,profiles:profiles!feed_posts_author_id_fkey" + (creatorSearch ? "!inner" : "") + "(display_name,account_type,avatar_url,avatar_moderation_status)").eq("status", "approved").or(`expires_at.is.null,expires_at.gt.${now.toISOString()}`);
 }
 /** Fixed caller identity across multi-query reads; never return partial private state. */
 async function withFeedReadSession<T>(client:SupabaseClient,userId:string,read:(header:string,signal:AbortSignal)=>Promise<T>):Promise<T>{
@@ -97,7 +97,7 @@ export async function readExploreFeedPage(client: SupabaseClient, userId: string
         if (filter === "polls") query = query.eq("post_kind","poll");
         if (filter === "discussion") query = query.eq("post_kind","discussion");
         if (filter === "media") query = query.or("image_url.not.is.null,video_url.not.is.null,image_urls.not.is.null");
-        for (const term of terms) query = query.ilike(target === "creators" ? "profiles.display_name" : "body", "%" + term + "%");
+        for (const term of terms) query = query.ilike(target === "creators" ? "profiles.display_name" : "body", "%" + term.replaceAll("_", "\\_") + "%");
         if (cursor) query = query.or(`created_at.lt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.lt.${cursor.id})`);
         const result = await query;
         if (result.error || !Array.isArray(result.data)) throw new Error("Explore unavailable");
@@ -305,11 +305,24 @@ export async function toggleFeedCheck(client: SupabaseClient, userId: string, po
     return readPinnedFeedChecks(client,[postId],header,signal);
   });
 }
-export async function feedAction(origin: string, token: string, kind: "vote" | "bookmark", postId: string, value: number | boolean, request: NativeTextFormFetch = fetch) {
+export async function repostFeedPost(origin: string, token: string, sourceId: string, quote: string, request: NativeTextFormFetch = fetch) {
+  const text = quote.trim();
+  if (!validFeedToken(token) || !uuid.test(sourceId) || text.length > 2000) throw Error("Invalid repost.");
+  const form = new FormData();
+  form.append("kind", text ? "quote" : "share");
+  form.append("post_id", sourceId);
+  if (text) form.append("text", text);
+  const { response, result } = await moderatedFeedResponse(apiUrl(origin, "/api/hoopfeed/moderate"), token, form, request);
+  if (!response.ok || response.redirected || result?.allowed !== true || !isFeedId(result.post_id) || result.post_id === sourceId || result.expires_at !== null) {
+    throw Error(typeof result?.message === "string" ? result.message.slice(0, 300) : "Repost could not be confirmed. Refresh before retrying.");
+  }
+  return result.post_id as string;
+}
+export async function feedAction(origin: string, token: string, kind: "vote" | "bookmark" | "pin", postId: string, value: number | boolean, request: NativeTextFormFetch = fetch) {
   const target = apiUrl(origin, "/api/hoopfeed/moderate");
   if (!validFeedToken(token) || !uuid.test(postId) || (kind === "vote" ? !Number.isInteger(value) || Number(value) < 0 || Number(value) > 5 : typeof value !== "boolean")) throw new Error("Invalid feed action");
   const form = new FormData(); form.append("kind", kind); form.append("post_id", postId);
-  form.append(kind === "vote" ? "option_index" : "saved", String(value));
+  form.append(kind === "vote" ? "option_index" : kind === "pin" ? "pinned" : "saved", String(value));
   const { response, result } = await moderatedFeedResponse(target, token, form, request);
   if (!response.ok || result?.allowed !== true) throw new Error(typeof result?.message === "string" ? result.message.slice(0, 300) : "This action could not be confirmed.");
 }

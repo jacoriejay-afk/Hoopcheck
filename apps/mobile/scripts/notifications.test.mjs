@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
-import { appendNotificationPage, NOTIFICATION_PAGE_SIZE, readNotifications, markNotificationsRead, notificationPath, noticeMatches, noticeSearchMatches, verifiedAlertSession } from '../src/native/notifications.ts';
+import { appendNotificationPage, NOTIFICATION_PAGE_SIZE, readNotifications, readUnreadNotificationCount, refreshGroupAlertsForInbox, markNotificationsRead, notificationPath, noticeMatches, noticeSearchMatches, verifiedAlertSession } from '../src/native/notifications.ts';
 const uid='11111111-1111-4111-8111-111111111111';
 test('alerts read and mark actual read_at fields only for authenticated viewer',async()=>{
   const calls=[];
@@ -17,7 +17,10 @@ test('alerts read and mark actual read_at fields only for authenticated viewer',
   await assert.rejects(readNotifications(db,'invalid'));await assert.rejects(markNotificationsRead(db,'invalid'));assert.equal(calls.length,2);
 });
 test('alert targets cannot inject routes and filters match mobile website',()=>{
-  for(const [type,path]of[['team','/teams/abc'],['coach','/coaches/abc'],['league','/leagues/abc'],['game','/fan-live?gameId=abc']])assert.equal(notificationPath({target_type:type,target_id:'abc'}),path);
+  for(const [type,path]of[['team','/teams/abc'],['coach','/coaches/abc'],['league','/leagues/abc']])assert.equal(notificationPath({target_type:type,target_id:'abc'}),path);
+  assert.equal(notificationPath({target_type:'game',target_id:'abc'}),null);
+  assert.equal(notificationPath({target_type:'game',target_id:uid}),`/fan-live?gameId=${uid}`);
+  assert.equal(notificationPath({target_type:'game',target_id:uid},'web'),`/fan-live/room/${uid}`);
   for(const target of ['../account','abc?token=x','https://other.test'])assert.equal(notificationPath({target_type:'team',target_id:target}),null);
   for (const type of ['unknown', 'constructor', '__proto__', 'toString']) {
     assert.equal(notificationPath({target_type:type,target_id:'abc'}),null);
@@ -134,4 +137,54 @@ test("club-listed roster alert opens its exact team and remains a club notificat
  assert.equal(noticeMatches(notice,"reviews"),false);
  assert.equal(noticeSearchMatches(notice,"roster spot"),true);
  assert.equal(notificationPath({...notice,target_id:"../account"}),null);
+});
+
+test("post notifications reopen the canonical authorized feed detail", () => {
+  assert.equal(notificationPath({target_type:"feed_post",target_id:uid}), "/feed?post="+uid);
+  assert.equal(notificationPath({target_type:"feed_post",target_id:uid},"web"), "/feed#post-"+uid);
+  assert.equal(notificationPath({target_type:"feed_post",target_id:"abc"}), null);
+});
+
+test("unread totals count all matching rows without fetching content and pin the caller bearer", async()=>{
+  const controller = new AbortController();
+  let calls=0;
+  const db=createClient('https://fixture.supabase.co','key',{auth:{persistSession:false,autoRefreshToken:false},global:{
+    fetch:async(input,options)=>{
+      const params=new URL(String(input)).searchParams;
+      const headers=new Headers(options.headers);
+      assert.equal(options.method,'HEAD');
+      assert.equal(params.get('user_id'),`eq.${uid}`);
+      assert.equal(params.get('read_at'),'is.null');
+      assert.equal(params.get('limit'),null);
+      assert.equal(params.get('select'),'id');
+      assert.equal(headers.get('authorization'),'Bearer fixture-token');
+      assert.equal(headers.get('prefer'),'count=exact');
+      if (++calls===2) controller.abort();
+      return new Response(null,{headers:{'content-range':'*/1205'}});
+    },
+  }});
+  const scope={uid,bearer:'Bearer fixture-token',signal:controller.signal};
+  assert.equal(await readUnreadNotificationCount(db,scope),1205);
+  await assert.rejects(readUnreadNotificationCount(db,scope),/Invalid alert session/);
+  await assert.rejects(readUnreadNotificationCount(db,scope),/Invalid alert session/);
+  assert.equal(calls,2);
+});
+
+test("group fan-out errors leave account-scoped stored alerts readable", async()=>{
+ const controller=new AbortController();
+ const id='22222222-2222-4222-8222-222222222222';
+ const calls=[];
+ const db=createClient('https://fixture.supabase.co','key',{auth:{persistSession:false,autoRefreshToken:false},global:{
+  fetch:async(input,options)=>{
+   calls.push(new URL(String(input)).pathname);
+   assert.equal(new Headers(options.headers).get('authorization'),'Bearer fixture-token');
+   return calls.length===1 ? Response.json({message:'unavailable'},{status:403}) : Response.json([{id}]);
+  },
+ }});
+ const scope={uid,bearer:'Bearer fixture-token',signal:controller.signal};
+ assert.equal(await refreshGroupAlertsForInbox(db,scope),false);
+ assert.deepEqual(await readNotifications(db,uid,undefined,scope),[{id}]);
+ controller.abort();
+ assert.equal(await refreshGroupAlertsForInbox(db,scope),false);
+ assert.deepEqual(calls,['/rest/v1/rpc/refresh_my_hoop_group_alerts','/rest/v1/notifications']);
 });

@@ -1,6 +1,7 @@
 import type {SupabaseClient} from "@supabase/supabase-js";
+import {pinFeedSession} from "../../../../lib/hoopfeed/feed-session.ts";
 import {awaitAbortable} from "./awaitAbortable.ts";
-import {parseTagRows,parseTagCommand,tagId,type IdentityTag,type TagCommand} from "../../../../lib/hoopfeed/identity-tag-contract.ts";
+import {parseCollaborators,parseTagRows,parseTagCommand,tagId,type IdentityTag,type TagCommand} from "../../../../lib/hoopfeed/identity-tag-contract.ts";
 export type {IdentityTag,TagCommand};
 export const identityTagsEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_IDENTITY_TAGS_ENABLED==="true";
 export async function identityTagRequest(client:SupabaseClient,origin:string,owner:string,signal:AbortSignal,post?:string,command?:TagCommand,request:typeof fetch=fetch):Promise<{tags:IdentityTag[];status?:string}>{
@@ -17,4 +18,21 @@ export async function identityTagRequest(client:SupabaseClient,origin:string,own
  if(signal.aborted||after.error||after.data.session?.user.id!==owner||after.data.session.access_token!==token||body?.ok!==true)throw Error("Tag access changed.");
  if(command){const allowed=command.action==="create"?["pending","duplicate"]:command.action==="accept"?["accepted","duplicate"]:["removed"];if(!allowed.includes(body.status))throw Error("Tag action unconfirmed.");return {tags:[],status:body.status};}
  const tags=parseTagRows(body.tags,owner,post);if(!tags)throw Error("Tag access unavailable.");return {tags};
+}
+
+export async function readPostCollaborators(client: SupabaseClient, origin: string, owner: string, signal: AbortSignal, posts: string[]) {
+ const ids = [...new Set(posts.map(id => id.toLowerCase()))];
+ if (!tagId(owner) || !ids.length || ids.length > 25 || ids.some(id => !tagId(id)) || signal.aborted) throw Error("Co-author access unavailable.");
+ const target = new URL(origin);
+ if (target.protocol !== "https:" || target.username || target.password || target.pathname !== "/" || target.search || target.hash) throw Error("Invalid API origin.");
+ target.pathname = "/api/hoopfeed/identity-tags";
+ target.searchParams.set("collaborators", ids.join(","));
+ const {header, verify} = await pinFeedSession(client, owner, signal);
+ const response = await fetch(target, {headers:{Authorization:header}, signal, redirect:"error", cache:"no-store"});
+ if (!response.ok || response.redirected || response.url !== target.toString()) throw Error("Co-authors could not be loaded.");
+ const result = await response.json();
+ await verify();
+ const rows = parseCollaborators(result?.collaborators, ids);
+ if (result?.ok !== true || !rows) throw Error("Co-authors could not be verified.");
+ return rows;
 }

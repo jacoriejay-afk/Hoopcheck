@@ -43,6 +43,12 @@ function verifiedSessionId(token: string): string | null {
 export function sessionIdOf(token: string): string | null {
   return verifiedSessionId(token);
 }
+// Continuity check only. Callers must still authenticate the token they use.
+export function sameAuthSessionToken(previous: string, current: string): boolean {
+  if (previous === current) return true;
+  const sessionId = verifiedSessionId(previous);
+  return sessionId !== null && sessionId === verifiedSessionId(current);
+}
 export type StableMfaSession = { token: string; assurance: MfaState; sessionId: string | null };
 export function sameVerifiedSession(a: StableMfaSession, b: StableMfaSession) {
   return a.assurance.owner === b.assurance.owner &&
