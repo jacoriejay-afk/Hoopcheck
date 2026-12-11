@@ -15,6 +15,7 @@ import { supabase } from "../src/lib/supabase";
 import { requireOnline, useNetwork } from "../src/native/network";
 import { nativeDestination } from "../src/native/deepLinks";
 import { identityTagRequest, identityTagsEnabled } from "../src/native/identityTags";
+import { firstPartyJsonFetch } from "../src/native/firstPartyJsonFetch";
 import { mentionLookupEnabled } from "../src/native/mentionSuggestions";
 import { ALERT_FILTERS, type AlertFilter } from "../../../lib/alerts/list";
 const tagOrigin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online";
@@ -80,7 +81,7 @@ export default function Notifications() {
       void refreshUnread(uid,current);
       if(identityTagsEnabled&&mentionLookupEnabled){
         void withAlertDeadline(async signal=>{
-          const result=await identityTagRequest(supabase,tagOrigin,uid,signal);
+          const result=await identityTagRequest(supabase,tagOrigin,uid,signal,undefined,undefined,firstPartyJsonFetch);
           return result.tags.filter(row=>row.tagged_id===uid&&row.state==="pending").length;
         }).then(count=>{
           if(current===generation.current&&focused.current&&owner.current===uid)setTagAlert({owner:uid,count});

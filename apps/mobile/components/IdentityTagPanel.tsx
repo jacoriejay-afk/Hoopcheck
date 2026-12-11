@@ -3,6 +3,7 @@ import {AppState,ScrollView,Text,TextInput,View} from "react-native";
 import {Button} from "../src/primitives";
 import {useEntryTheme} from "../src/theme";
 import {supabase} from "../src/lib/supabase";
+import {firstPartyJsonFetch} from "../src/native/firstPartyJsonFetch";
 import {identityTagRequest,readPostCollaborators,type IdentityTag,type TagCommand} from "../src/native/identityTags";
 import {MentionSuggestions} from "./MentionSuggestions";
 import {insertMention} from "../src/native/mentionSuggestions";
@@ -23,11 +24,11 @@ export function IdentityTagPanel({owner,origin,postId,initialTab="requests",atta
   const abort=new AbortController();controller.current=abort;
   const timer=setTimeout(()=>abort.abort(),12000);
   try{
-   if(command){const result=await identityTagRequest(supabase,origin,owner,abort.signal,undefined,command);if(!alive.current||!access.current()||abort.signal.aborted)return;setMessage(result.status==="duplicate"?"Already recorded.":result.status==="pending"?"Tag request sent.":result.status==="accepted"?"Tag accepted.":"Tag removed.");setTarget(null);setQuery("@");}
-   const result=await identityTagRequest(supabase,origin,owner,abort.signal,postId);
+   if(command){const result=await identityTagRequest(supabase,origin,owner,abort.signal,undefined,command,firstPartyJsonFetch);if(!alive.current||!access.current()||abort.signal.aborted)return;setMessage(result.status==="duplicate"?"Already recorded.":result.status==="pending"?"Tag request sent.":result.status==="accepted"?"Tag accepted.":"Tag removed.");setTarget(null);setQuery("@");}
+   const result=await identityTagRequest(supabase,origin,owner,abort.signal,postId,undefined,firstPartyJsonFetch);
    if(alive.current&&access.current()&&!abort.signal.aborted)setTags(result.tags);
    if (postId && process.env.EXPO_PUBLIC_HOOPCHECK_COLLABORATIVE_POSTS_ENABLED === "true") {
-    const authors=await readPostCollaborators(supabase,origin,owner,abort.signal,[postId]);
+    const authors=await readPostCollaborators(supabase,origin,owner,abort.signal,[postId],firstPartyJsonFetch);
     if(alive.current&&access.current()&&!abort.signal.aborted)setCredits(authors.map(author=>author.username));
    }
   }catch{if(alive.current&&access.current())setMessage("Tag status could not be confirmed. Refresh before retrying.");}
