@@ -176,3 +176,26 @@ test('an unclassified HTTP 401 defaults to invalid authentication, not token exp
   error=>error instanceof NativeAccountEndpointError && error.code==='AUTH_INVALID'
  );
 });
+
+test('diagnostics distinguish malformed JSON from invalid account fields without logging payloads', async () => {
+  for (const [body, expectedStage] of [['{', 'response-json'], ['{}', 'response-contract']]) {
+    const stages = [];
+    await assert.rejects(requestNativeAccount('https://example.test', 'fixture-token', undefined,
+      async () => new Response(body), stage => stages.push(stage)));
+    assert.deepEqual(stages, [
+      'request-config', 'transport', 'response-origin', 'endpoint-status', 'response-json',
+      ...(expectedStage === 'response-contract' ? ['response-contract'] : []),
+    ]);
+  }
+});
+
+test('only a server-generated UUID shape reaches the correlation callback', async () => {
+  const reference = '22111111-1111-4111-8111-111111111111';
+  for (const offered of [reference, 'sample@example.invalid', 'Bearer private', '-'.repeat(36)]) {
+    const recorded = [];
+    await assert.rejects(requestNativeAccount('https://example.test', 'credential', undefined,
+      async () => Response.json({ code: 'AUTH_INVALID', reference: offered, detail: 'sensitive' }, { status: 401 }),
+      undefined, value => recorded.push(value)));
+    assert.deepEqual(recorded, offered === reference ? [reference] : []);
+  }
+});
