@@ -6,9 +6,12 @@ import { supabase } from "../../lib/supabase";
 import HoopLoading from "../../components/HoopLoading";
 import TeamOfficialPrivateImage from "../../components/TeamOfficialPrivateImage";
 import VerifiedClubRoster from "../../components/VerifiedClubRoster";
+import ArenaClubSetup from "../../components/ArenaClubSetup";
+import VerifiedAccountBoundary from "../../components/VerifiedAccountBoundary";
 
 type Team = { id: string; name: string; country: string | null; city: string | null };
-type Claim = { id: string; entity_id: string; status: "pending" | "approved" | "rejected"; created_at: string };
+const DIRECTORY_ACCEPTED=process.env.NEXT_PUBLIC_TEAM_HQ_DIRECTORY_ACCEPTED==="true";
+type Claim = { team_directory?:"men"|"women"; id: string; entity_id: string; status: "pending" | "approved" | "rejected"; created_at: string };
 type GroupPulse = { memberCount: number | null; pendingRequests: number | null; openReports: number | null; latestPost: string | null };
 type Post = { id: string; team_id: string; author_id: string; body: string; image_url: string | null; created_at: string; status: string };
 
@@ -26,13 +29,18 @@ export default function TeamDashboardPage() {
   const [message, setMessage] = useState("");
 
   const load = useCallback(async (uid: string) => {
-    const { data: claimRows, error } = await supabase.from("profile_claim_requests")
-      .select("id,entity_id,status,created_at").eq("requester_id", uid).eq("entity_type", "team")
-      .order("created_at", { ascending: false }).limit(100);
+    let query=supabase.from("profile_claim_requests").select("id,entity_id,status,created_at"+(DIRECTORY_ACCEPTED?",team_directory":"")).eq("requester_id",uid).eq("entity_type","team");
+    if(DIRECTORY_ACCEPTED)query=query.eq("team_directory","men");
+    const {data:claimRows,error}=await query.order("created_at",{ascending:false}).limit(100);
     if (error) { setMessage("Your team claim status could not be loaded."); return; }
-    const rows = (claimRows || []) as Claim[];
+    const rows = (claimRows || []) as unknown as Claim[];
     setClaims(rows);
-    const approvedIds = Array.from(new Set(rows.filter(c => c.status === "approved").map(c => c.entity_id)));
+    let approvedIds = Array.from(new Set(rows.filter(c => c.status === "approved").map(c => c.entity_id)));
+    if(process.env.NEXT_PUBLIC_TEAM_HQ_CAPABILITIES_ACCEPTED==="true"){
+      const {data,error}=await supabase.rpc("team_hq_delegated_clubs");
+      if(error||!Array.isArray(data)){setTeams([]);setPosts([]);setTeamId("");setMessage("Club authorization unavailable.");return;}
+      approvedIds=Array.from(new Set(data.map((x:{club_id:string})=>x.club_id).filter((x:unknown):x is string=>typeof x==="string"&&/^[0-9a-f-]{36}$/i.test(x))));
+    }
     if (!approvedIds.length) { setTeams([]); setPosts([]); setTeamId(""); return; }
     const { data: teamRows } = await supabase.from("teams").select("id,name,country,city").in("id", approvedIds).order("name");
     const list = (teamRows || []) as Team[];
@@ -88,7 +96,9 @@ export default function TeamDashboardPage() {
     setPosting(true); setMessage("");
     try {
       const { data: { session } } = await supabase.auth.getSession();
+      if (session?.user.id !== userId || !session.access_token) throw Error("Your session changed. Refresh before posting.");
       const form = new FormData();
+      form.set("directory", "men");
       form.set("team_id", teamId);
       form.set("body", body.trim());
       if (image) form.set("image", image);
@@ -111,9 +121,15 @@ export default function TeamDashboardPage() {
 
   async function remove(post: Post) {
     if (!window.confirm("Delete this official team update?")) return;
-    const { error } = await (supabase as any).from("team_fanfeed_posts")
-      .delete().eq("id", post.id).eq("author_id", userId);
-    if (error) setMessage("The update could not be deleted.");
+    const {data:{session},error:sessionError}=await supabase.auth.getSession();
+    if (sessionError || !session || session.user.id!==userId || post.author_id!==userId || !teams.some(team=>team.id===post.team_id)) {
+      setMessage("Club authorization changed. Refresh this page.");
+      return;
+    }
+    const { data, error } = await (supabase as any).from("team_fanfeed_posts")
+      .delete().eq("id", post.id).eq("team_id", post.team_id).eq("author_id", userId)
+      .select("id,team_id").setHeader("Authorization","Bearer "+session.access_token).maybeSingle();
+    if (error || data?.id!==post.id || data?.team_id!==post.team_id) setMessage("The update could not be deleted.");
     else { setPosts(current => current.filter(p => p.id !== post.id)); setMessage("Official update deleted."); }
   }
 
@@ -127,6 +143,7 @@ export default function TeamDashboardPage() {
       <p className="eyebrow">HOOPCHECK · TEAM PARTNERSHIPS</p>
       <h1>Team HQ</h1>
       <p className="muted">Manage your claimed team profile and publish official updates for supporters.</p>
+      {process.env.NEXT_PUBLIC_TEAM_HQ_STAFF_ACCEPTED==="true"&&<Link className="btn" href="/team-dashboard/staff">Manage club staff</Link>}
     </section>
     {message && <p className="hc-claim-message" role="status">{message}</p>}
     {approvedCount > 0 && <>
@@ -160,6 +177,7 @@ export default function TeamDashboardPage() {
     </>}
 
     {approvedCount>0&&teamId&&<VerifiedClubRoster kind="club" teamId={teamId}/>}
+    {approvedCount>0&&teamId&&userId&&teams.some(team=>team.id===teamId)&&<VerifiedAccountBoundary><ArenaClubSetup owner={userId} teamId={teamId}/></VerifiedAccountBoundary>}
     {!approvedCount ? <section className="dashboard-card" style={{ marginTop: 18 }}>
       <h2>{pendingCount ? "Your claim is under review" : "Represent a basketball team?"}</h2>
       <p className="muted">{pendingCount ? "HoopCheck is reviewing your organization evidence. Team publishing unlocks after approval." : "Find your club in the directory and submit an official team profile claim. Once approved, you can publish official FanFeed updates."}</p>

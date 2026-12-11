@@ -62,7 +62,7 @@ html.theme-light main:not(.hc-template-home) :where(.hc-team-profile-meta span) 
 
 /* Fan review tier teaser and lock surfaces */
 .hc-fan-review-teaser { display: grid; gap: 14px; }
-.hc-fan-upgrade-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 14px 16px; border: 1px solid #FF5500; border-radius: 12px; background: color-mix(in srgb, #FF5500 10%, var(--hc-surface-raised)); color: var(--hc-foreground); }
+.hc-fan-upgrade-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 14px 16px; border: 1px solid #FF5A1F; border-radius: 12px; background: color-mix(in srgb, #FF5A1F 10%, var(--hc-surface-raised)); color: var(--hc-foreground); }
 .hc-review-star-row { display: flex; align-items: center; gap: 10px; color: #FF8A00 !important; font-size: 1.15rem; font-weight: 900; }
 .hc-review-category-teaser { display: grid; gap: 8px; }
 .hc-review-category-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-bottom: 1px solid var(--hc-border); color: var(--hc-foreground); }
@@ -78,4 +78,4 @@ html.theme-light main:not(.hc-template-home) :where(.hc-team-profile-meta span) 
 .hc-fan-side-switch button.is-active.is-mens { background:var(--hc-button-primary-bg); color:var(--hc-button-primary-fg); }
 .hc-fan-side-switch button.is-active.is-womens { background:#E84393; color:var(--hc-button-primary-fg); }
 .hc-fan-side-locked { margin:0 0 16px; padding:10px 14px; border:1px solid var(--athletic-border, #333); border-radius:12px; font-size:13px; font-weight:700; }
-.hc-fan-side-locked a { color:var(--athletic-orange, #ff5500); font-weight:900; text-decoration:underline; }
+.hc-fan-side-locked a { color:var(--athletic-orange, #FF5A1F); font-weight:900; text-decoration:underline; }
