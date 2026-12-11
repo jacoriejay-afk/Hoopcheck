@@ -10,7 +10,7 @@ const compiled = ts.transpileModule(source, {compilerOptions:{jsx:ts.JsxEmit.Rea
 assert.equal(compiled.diagnostics?.length, 0);
 function fixture(dark=true) {
   let state=false;
-  const theme={dark, courtside:{card:{radius:12},hero:{radius:14}},spacing:{sm:8,md:12,lg:16},touch:{standard:44,prominent:48},border:dark?'#414141':'#D2DAE5',accent:dark?'#FF5A1F':'#AF4218',accentSurface:dark?'#321D14':'#FFEEE3',surface:dark?'#171717':'#FFFFFF',foreground:dark?'#F7F7F5':'#131B2B',button:'#FF5A1F',onButton:'#111111',input:dark?'#141414':'#FFFFFF',muted:'#BDBDBD',type:{ui:{fontFamily:'System'},button:{fontSize:15},body:{fontSize:15}}};
+  const theme={dark, courtside:{card:{radius:12},hero:{radius:14}},radius:{control:12,card:16,hero:20,pill:999},glassFill:dark?'rgba(23,23,23,0.88)':'rgba(255,255,255,0.64)',spacing:{sm:8,md:12,lg:16},touch:{standard:44,prominent:48},border:dark?'#414141':'#D2DAE5',accent:dark?'#FF5A1F':'#AF4218',accentSurface:dark?'#321D14':'#FFEEE3',surface:dark?'#171717':'#FFFFFF',foreground:dark?'#F7F7F5':'#131B2B',button:'#FF5A1F',onButton:'#111111',input:dark?'#141414':'#FFFFFF',muted:'#BDBDBD',type:{ui:{fontFamily:'System'},button:{fontSize:15},body:{fontSize:15}}};
   const jsx=(type,props,key)=>({type,props,key});
   const modules={react:{Children:{toArray:v=>Array.isArray(v)?v:[v]},useState:()=>[state,v=>{state=v}]},'react/jsx-runtime':{jsx,jsxs:jsx},'react-native':{View:'View',Text:'Text',Pressable:'Pressable',TextInput:'TextInput'},'./theme':{useEntryTheme:()=>theme}};
   const exports={}; vm.runInNewContext(compiled.outputText,{exports,require:name=>modules[name]});return {...exports,theme};
