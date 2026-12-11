@@ -130,17 +130,37 @@ server wiring that needs a reviewed production change beyond this branch.
 
 ## Acceptance residue — NOT code-complete until these are done
 
+### OPERATIONAL HOLDS (fail-closed in code; owner decisions, prepared 2026-12-11)
+
+- [ ] **H1 — Region source.** Intent issuance is held because
+      `registerPlayProductionRuntime`'s `approvedRegion` mapping defaults
+      to null (empty catalog → no quotes). Identity and sync work without
+      it. Decision document with recommendation (verified-purchase region
+      of record, Play storefront fallback with token-region match,
+      fail-closed on absence/conflict):
+      `~/workspace/hoopcheck-er2-operational-decisions-2026-12-11.md`.
+- [ ] **H2 — Linked-token classification.** Replacement sync holds all
+      linked-token chains (`verify()` rejects linked tokens; chains
+      surface as `unsupported`). Legitimate Play plan changes *are*
+      linked-token replacements, so the ER-2 device upgrade/downgrade
+      cases cannot pass until the owner approves a classification rule
+      set. Recommended five-rule set, replacement matrix, and hold
+      semantics are in the same decision document (H2 section).
+
 ### CONSOLE (owner, Play Console — external, never automatable from here)
 - [ ] Create subscription products matching the canonical catalog in
       `lib/billing/play-products.ts`:
       `hoopcheck.pro` — monthly $4.99, six-month $26.95, annual $50.90;
-      `hoopcheck.premium` — monthly $9.99, six-month $53.95, annual $101.99;
+      `hoopcheck.premium` — monthly $9.99, six-month $53.95, annual $101.90;
       base plan ids exactly `monthly`, `six-month`, `annual`, auto-renewing.
-      (Owner decision 2026-12-11: six-month canonical is $26.95 / $53.95;
-      the ASC $26.99 / $53.99 values are App Store-only and do not apply
-      to Play. The production regional catalog check compares
-      Google-reported US prices against `usdMinor`, so console prices
-      must match the code values exactly.)
+      (Owner decision 2026-12-11: canonical prices are $26.95 / $53.95
+      six-month and $50.90 / $101.90 annual, exactly as `usdMinor` in
+      `play-products.ts`; the ASC $26.99 / $53.99 / $101.99 values are
+      App Store price-grid differences only and do not apply to Play.
+      The production regional catalog check compares Google-reported US
+      prices against `usdMinor`, so console prices must match the code
+      values exactly. — Corrected 2026-12-11: this checklist previously
+      printed the ASC Premium annual $101.99 for Play in error.)
 - [ ] Create the Google Cloud service account for the Play Developer API,
       grant it access to the app in Play Console (Users and permissions),
       and install its email + private key + the account HMAC key as server
