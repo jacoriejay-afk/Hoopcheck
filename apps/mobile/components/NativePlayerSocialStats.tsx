@@ -6,7 +6,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { supabase } from "../src/lib/supabase";
 import { useEntryTheme } from "../src/theme";
 import { awaitAbortable } from "../src/native/awaitAbortable";
-import { profileCountRows, verifiedSocialCount, type SocialCounts } from "../src/native/socialProfileStats";
+import { profileCountRows, verifiedSocialCount, verifiedProfileHighlights, visibleProfileHighlights, type SocialCounts } from "../src/native/socialProfileStats";
 import { readWithDeadline } from "../src/native/readDeadline";
 
 type Props = { viewerId: string; profileId: string; canReadPosts: boolean };
@@ -47,15 +47,14 @@ export function NativePlayerSocialStats({ viewerId, profileId, canReadPosts }: P
           canReadPosts ? supabase.from("feed_posts").select("id",{count:"exact",head:true}).eq("author_id",profileId).eq("status","approved").or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`).setHeader("Authorization",header).abortSignal(controller.signal) : Promise.resolve(null),
           supabase.rpc("get_follow_count",{p_target_type:"player",p_target_id:profileId}).setHeader("Authorization",header).abortSignal(controller.signal),
           own ? supabase.from("follow_relationships").select("id",{count:"exact",head:true}).eq("follower_id",viewerId).setHeader("Authorization",header).abortSignal(controller.signal) : Promise.resolve(null),
-          courtsideFeatures.playerHighlightCollection && canReadPosts ? supabase.from("feed_posts").select("id,body").eq("author_id",profileId).eq("status","approved").eq("is_pinned",true).is("expires_at",null).order("pinned_at",{ascending:false}).order("id").limit(6).setHeader("Authorization",header).abortSignal(controller.signal) : Promise.resolve(null),
+          courtsideFeatures.playerHighlightCollection && canReadPosts ? supabase.from("feed_posts").select("id,body,author_id,status,is_pinned,expires_at").eq("author_id",profileId).eq("status","approved").eq("is_pinned",true).is("expires_at",null).order("pinned_at",{ascending:false}).order("id").limit(6).setHeader("Authorization",header).abortSignal(controller.signal) : Promise.resolve(null),
         ]));
         const pins = pinned.status === "fulfilled" && pinned.value && !pinned.value.error && Array.isArray(pinned.value.data)
-          ? pinned.value.data.filter(row => uuid.test(row.id) && (row.body === null || typeof row.body === "string")) : [];
+          ? verifiedProfileHighlights(pinned.value.data,profileId) : [];
         let highlights = pins;
         if (pins.length) {
-          const archived = await read(() => supabase.from("feed_post_archives").select("post_id").eq("user_id", viewerId).in("post_id", pins.map(row => row.id)).setHeader("Authorization",header).abortSignal(controller.signal));
-          const hidden = new Set(archived.data?.map(row => row.post_id));
-          highlights = archived.error || !archived.data ? [] : pins.filter(row => !hidden.has(row.id));
+          const archived = await read(() => supabase.from("feed_post_archives").select("post_id,user_id").eq("user_id", viewerId).in("post_id", pins.map(row => row.id)).setHeader("Authorization",header).abortSignal(controller.signal));
+          highlights = archived.error ? [] : visibleProfileHighlights(pins,archived.data,viewerId);
         }
         if (!await accessStillVisible()) return;
         const after = await read(() => supabase.auth.getSession());
