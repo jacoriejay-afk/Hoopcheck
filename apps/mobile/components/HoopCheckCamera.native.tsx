@@ -5,10 +5,11 @@ import { useFocusEffect } from "expo-router";
 import { CameraView, useCameraPermissions, useMicrophonePermissions, type CameraMode, type CameraType, type FlashMode } from "expo-camera";
 import { preparePhoto } from "../src/native/mediaSelection";
 import { CAMERA_MAX_BYTES, CAMERA_MAX_SECONDS, discardCameraFile, isCameraCacheFile, prepareCameraVideo, type NativeCapture } from "../src/native/cameraCapture";
+import { tokens } from "../src/theme";
 
 type Props = { onClose:()=>void; onCapture:(capture:NativeCapture)=>boolean; videoOnly?:boolean };
 function CameraControl({label,onPress,disabled=false,selected=false}:{label:string;onPress:()=>void;disabled?:boolean;selected?:boolean}) {
-  return <Pressable accessibilityRole="button" accessibilityState={{disabled,selected}} disabled={disabled} onPress={onPress} style={{minHeight:44,paddingHorizontal:12,justifyContent:"center",borderRadius:20,borderWidth:1,borderColor:selected?"#ff7a25":"#777",opacity:disabled?.45:1}}><Text style={{color:"#fff",fontWeight:"700",textAlign:"center"}}>{label}</Text></Pressable>;
+  return <Pressable accessibilityRole="button" accessibilityState={{disabled,selected}} disabled={disabled} onPress={onPress} style={{minHeight:44,paddingHorizontal:12,justifyContent:"center",borderRadius:20,borderWidth:1,borderColor:selected?tokens.brand.orange:"#777",opacity:disabled?.45:1}}><Text style={{color:"#fff",fontWeight:"700",textAlign:"center"}}>{label}</Text></Pressable>;
 }
 export function HoopCheckCamera({onClose,onCapture,videoOnly=false}:Props) {
   const [permission,requestPermission] = useCameraPermissions();

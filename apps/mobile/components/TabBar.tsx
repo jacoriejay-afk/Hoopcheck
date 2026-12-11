@@ -5,6 +5,8 @@ import { AccessibilityInfo, Platform, StyleSheet, Keyboard, Pressable, Text, Vie
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { usePathname, useRouter } from "expo-router";
 import { ArenaIcon } from "./ArenaIcon";
+import { BrandMark } from "./BrandLockup";
+import { observeReducedTransparency } from "../src/native/reducedTransparency";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useHaptics } from "../src/native/haptics";
 import { useEntryTheme } from "../src/theme";
@@ -22,10 +24,11 @@ export const TabBar = memo(function TabBar() {
   const [reduceTransparency, setReduceTransparency] = useState(true);
   useEffect(() => {
     if (Platform.OS !== "ios") return;
-    let active = true;
-    void AccessibilityInfo.isReduceTransparencyEnabled().then(value => { if (active) setReduceTransparency(value); }).catch(() => {});
-    const subscription = AccessibilityInfo.addEventListener("reduceTransparencyChanged", setReduceTransparency);
-    return () => { active = false; subscription.remove(); };
+    return observeReducedTransparency(
+      () => AccessibilityInfo.isReduceTransparencyEnabled(),
+      listener => AccessibilityInfo.addEventListener("reduceTransparencyChanged", listener),
+      setReduceTransparency,
+    );
   }, []);
   const [keyboardVisible, setKeyboardVisible] = useState(() => Keyboard.isVisible?.() ?? false);
   useEffect(() => {
@@ -77,6 +80,9 @@ export const TabBar = memo(function TabBar() {
   const translucent = Platform.OS === "ios" && !reduceTransparency;
   const nativeGlass = translucent && isGlassEffectAPIAvailable() && isLiquidGlassAvailable();
   const activeWidth = width > 0 ? width / tabs.length : 0;
+  // At compact phone widths keep the full brand label on one line at default text scale.
+  // Larger accessibility text may still wrap; never disable font scaling or truncate.
+  const compactLabels = activeWidth > 0 && activeWidth < 66;
   // Directory lists keep navigation in flow so rows never scroll behind glass.
   // Only screens with explicit scroll clearance use the overlay. Form/chat routes
   // retain in-flow navigation until their input surfaces are migrated.
@@ -110,10 +116,12 @@ export const TabBar = memo(function TabBar() {
             paddingVertical: 3, alignItems: "center", justifyContent: "center",
             gap: theme.courtside.navigation.tabGap, opacity: pressed ? .72 : 1,
           })}>
-            <View style={{width:42,maxWidth:"90%",height:29,borderRadius:10,backgroundColor:selected?theme.accentSurface:"transparent",alignItems:"center",justifyContent:"center"}}><ArenaIcon name={tab.icon} size={24} active={selected} color={selected?theme.accent:theme.muted}/></View>
-            <Text numberOfLines={1} style={{
-              fontFamily: theme.type.ui.fontFamily, ...theme.type.navigationLabel,
-              fontWeight: selected ? "700" : "500",
+            <View style={{width:42,maxWidth:"90%",minHeight:theme.courtside.navigation.iconSize+5,borderRadius:theme.radius.control,backgroundColor:selected?theme.accentSurface:"transparent",alignItems:"center",justifyContent:"center"}}>{tab.icon === "home" ? <BrandMark size={theme.courtside.navigation.iconSize} ink={selected ? theme.accent : theme.muted} /> : <ArenaIcon name={tab.icon} size={theme.courtside.navigation.iconSize} active={selected} color={selected ? theme.accent : theme.muted}/>}</View>
+            <Text testID={`tab-label-${tab.label.toLowerCase()}`} style={{
+              fontFamily: theme.type.ui.fontFamily, ...theme.type.navigationLabel, textAlign: "center", maxWidth: "100%", flexShrink: 1,
+              fontSize: compactLabels ? 10 : theme.type.navigationLabel.fontSize,
+              letterSpacing: compactLabels ? 0 : theme.type.navigationLabel.letterSpacing,
+              fontWeight: selected ? (compactLabels ? "600" : "700") : "500",
               color: selected ? theme.accent : theme.muted,
             }}>{label}</Text>
         </Pressable>;
