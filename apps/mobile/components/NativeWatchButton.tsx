@@ -1,3 +1,4 @@
+import { firstPartyJsonFetch } from "../src/native/firstPartyJsonFetch";
 import {useEffect,useRef,useState} from "react";
 import {Text,View} from "react-native";
 import {useRouter} from "expo-router";
@@ -32,7 +33,7 @@ function FollowControl({owner,targetType,targetId}:{owner:string;targetType:Watc
   try{
    const before=await session(),token=before.data.session?.access_token;
    if(!current()||before.error||before.data.session?.user.id!==owner||!token)throw Error("Session changed");
-   const result=await requestWatchlist(origin,token,action,c.signal);
+   const result=await requestWatchlist(origin,token,action,c.signal,firstPartyJsonFetch);
    const after=await session();
    if(!current()||after.error||after.data.session?.user.id!==owner||after.data.session?.access_token!==token)throw Error("Session changed");
    setEntry(result[0]??null);setReady(true);
