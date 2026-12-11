@@ -18,7 +18,7 @@ test("ordinary feed preserves hold; signed viewer mounts only within verified fo
  const viewer=readFileSync(new URL("../components/CuratedReels.tsx",import.meta.url),"utf8");
  assert.match(feed,/nativeCuratedReelsEnabled && uid && focused && blocksVerified/);
  assert.match(feed,/hoopreels-provider-hold/);
- assert.match(viewer,/readNativeReelCatalog\(supabase, origin, owner, controller.signal, active\)/);
+ assert.match(viewer,/readNativeReelCatalog\(supabase, origin, owner, controller.signal, active, firstPartyJsonFetch\)/);
  assert.match(viewer,/uri: reel.source.hlsUrl, contentType: "hls", useCaching: false/);
  assert.match(viewer,/allowsPictureInPicture=\{false\}/);
  assert.match(viewer,/auth.onAuthStateChange/);
