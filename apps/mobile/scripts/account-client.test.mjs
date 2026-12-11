@@ -25,7 +25,7 @@ test('native account fetch uses authenticated no-store request and fails closed'
  let call;
  const account=await requestNativeAccount('https://sandbox.example','fixture-token',undefined,async(...args)=>{call=args;return Response.json(input);});
  assert.equal(call[0],'https://sandbox.example/api/mobile/bootstrap');
- assert.equal(call[1].headers.Authorization,'Bearer fixture-token');assert.equal(call[1].cache,'no-store');assert.equal(call[1].redirect,'error');
+ assert.equal(call[1].headers.Authorization,'Bearer fixture-token');assert.equal(call[1].cache,'no-store');assert.equal(call[1].headers['Cache-Control'],'no-store');assert.equal(call[1].redirect,'error');
  assert.equal(account.features.canUseLiveGameHub,true);
  for(const status of [401,403,404,503]) await assert.rejects(requestNativeAccount('https://sandbox.example','fixture-token',undefined,async()=>new Response('{}',{status})));
 });
@@ -208,4 +208,61 @@ test('owner-readable support summary contains only allowlisted metadata', () => 
  const contaminated=Object.fromEntries(Object.keys(valid).map(k=>[k,sensitive]));
  assert.ok(!accountDiagnosticSummary({...contaminated,token:sensitive,email:sensitive}).includes(sensitive));
  assert.ok(accountDiagnosticSummary(contaminated).includes('unknown'));
+});
+
+test('origin rejection reasons distinguish every predicate without exposing response URL', async () => {
+ const origin='https://sandbox.example';
+ const expected=origin+'/api/mobile/bootstrap';
+ const cases=[
+  [expected,true,'redirected'],
+  ['not a URL',false,'invalid-url'],
+  ['http://sandbox.example/api/mobile/bootstrap',false,'scheme-mismatch'],
+  ['https://private:credential@sandbox.example/api/mobile/bootstrap',false,'credentials-present'],
+  ['https://other.example/api/mobile/bootstrap',false,'host-mismatch'],
+  ['https://sandbox.example:444/api/mobile/bootstrap',false,'port-mismatch'],
+  [expected+'/',false,'path-mismatch'],
+  [expected+'?secret=private',false,'query-mismatch'],
+  [expected+'#private',false,'fragment-mismatch'],
+  ['https://SANDBOX.example:443/api/mobile/bootstrap',false,'serialization-mismatch'],
+ ];
+ for(const [url,redirected,reason] of cases){
+  const response=Response.json(input);
+  Object.defineProperties(response,{url:{value:url},redirected:{value:redirected}});
+  const reasons=[];
+  await assert.rejects(requestNativeAccount(origin,'fixture-token',undefined,async()=>response,undefined,undefined,v=>reasons.push(v)),/could not be verified/);
+  assert.deepEqual(reasons,[reason]);
+ }
+ // No previously accepted response is newly rejected.
+ for(const url of ['',expected]){
+  const response=Response.json(input);
+  Object.defineProperty(response,'url',{value:url});
+  const reasons=[];
+  await requestNativeAccount(origin,'fixture-token',undefined,async()=>response,undefined,undefined,v=>reasons.push(v));
+  assert.deepEqual(reasons,[]);
+ }
+});
+
+test('support summary emits only allowlisted origin reasons, never raw URL metadata',()=>{
+ const fixture={reference:'11111111-1111-4111-8111-111111111111',stage:'response-origin',securityPhase:'ready',offline:false,timedOut:false,iosBuild:'23',updateId:'01a263cb-a1c4-7062-a468-1da6571d60a4',runtimeVersion:'c6c99b8039aaf3223f653d50d7f6df275e40db34',embedded:false,emergency:false};
+ for(const reason of ['cancelled','redirected','invalid-url','scheme-mismatch','credentials-present','host-mismatch','port-mismatch','path-mismatch','query-mismatch','fragment-mismatch','serialization-mismatch']){
+  assert.ok(accountDiagnosticSummary({...fixture,originFailure:reason}).includes('Origin reason: '+reason));
+ }
+ const raw='https://private:credential@example.test/private?token=secret';
+ const summary=accountDiagnosticSummary({...fixture,originFailure:raw,responseUrl:raw});
+ assert.ok(summary.includes('Origin reason: unknown'));
+ assert.ok(!summary.includes(raw));
+ assert.ok(!accountDiagnosticSummary({...fixture,stage:'transport',originFailure:'host-mismatch'}).includes('Origin reason:'));
+});
+
+test('production bootstrap hook explicitly selects Expo fetch, retaining the fail-closed request',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const source=await readFile(new URL('../src/native/useNativeAccount.ts',import.meta.url),'utf8');
+ assert.match(source,/import \{ fetch as accountFetch \} from "expo\/fetch"/);
+ assert.match(source,/requestNativeAccount\(origin, token, controller\.signal, accountFetch, recordStage/);
+ const canonical='https://sandbox.example/api/mobile/bootstrap';
+ for(const [url,redirected,expected] of [[canonical,false,true],[canonical+'?unexpected=1',false,false],[canonical,true,false]]){
+  const response=Response.json(input);Object.defineProperties(response,{url:{value:url},redirected:{value:redirected}});
+  const pending=requestNativeAccount('https://sandbox.example','fixture-token',undefined,async()=>response);
+  if(expected)assert.equal((await pending).user.id,input.user.id);else await assert.rejects(pending,/could not be verified/);
+ }
 });
