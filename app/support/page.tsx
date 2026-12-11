@@ -3,7 +3,7 @@
 import HoopLoading from "../../components/HoopLoading";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { correctionTicket, correctionKinds, correctionFields, type CorrectionKind, type CorrectionField } from "../../apps/mobile/src/native/dataCorrection";
+import { correctionTicket, correctionKinds, correctionFields, correctionRecordFromQuery, type CorrectionKind, type CorrectionField } from "../../apps/mobile/src/native/dataCorrection";
 import { supabase } from "../../lib/supabase";
 
 type Ticket = {
@@ -66,6 +66,8 @@ export default function SupportPage() {
   }
 
   useEffect(() => {
+    const correction=correctionRecordFromQuery(new URLSearchParams(window.location.search));
+    if(process.env.NEXT_PUBLIC_HOOPCHECK_DATA_CORRECTION_ENABLED==="true"&&correction){setKind(correction.kind);setEntityId(correction.entityId);setCorrectionOpen(true);}
     // Existing support queue handles member-submitted Reel reports until a
     // dedicated moderation table/queue is reviewed and safely released.
     const reelId = new URLSearchParams(window.location.search).get("reportReel");

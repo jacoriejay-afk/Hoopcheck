@@ -8,19 +8,20 @@ import { useEntryTheme } from "../../src/theme";
 import { Button, GlassCard, Input } from "../../src/primitives";
 import { useNativeAccount } from "../../src/native/useNativeAccount";
 import { useNetwork } from "../../src/native/network";
-import { correctionTicket, correctionKinds, correctionFields, type CorrectionKind, type CorrectionField } from "../../src/native/dataCorrection";
+import { correctionTicket, correctionKinds, correctionFields, correctionRecord, type CorrectionKind, type CorrectionField } from "../../src/native/dataCorrection";
 import { supportTopic, supportTopics, type SupportTopic } from "../../src/native/supportTopic";
 import { supabase } from "../../src/lib/supabase";
 
 type Ticket={id:string;subject:string;category:string;status:string;created_at:string};
 export default function SupportPage(){
  const {account,loading,retry}=useNativeAccount(),t=useEntryTheme();
- const {topic,reportReel}=useLocalSearchParams<{topic?:string;reportReel?:string}>();
+ const {topic,reportReel,correctionKind,correctionId}=useLocalSearchParams<{topic?:string;reportReel?:string;correctionKind?:string;correctionId?:string}>();
+ const correction=process.env.EXPO_PUBLIC_HOOPCHECK_DATA_CORRECTION_ENABLED==="true"?correctionRecord(correctionKind,correctionId):null;
  const reel=typeof reportReel==="string"&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(reportReel)?reportReel:null;
  if(loading||!account)return <View style={{flex:1,backgroundColor:t.background,padding:20,gap:12}}><Text style={{color:t.foreground}}>{loading?"Verifying account…":"Verify your account to view private tickets."}</Text><Button secondary onPress={retry}>Verify access</Button></View>;
- return <SupportContent key={account.user.id+":"+String(topic)+":"+String(reel)} uid={account.user.id} topic={supportTopic(topic)} reel={reel}/>;
+ return <SupportContent key={account.user.id+":"+String(topic)+":"+String(reel)+":"+JSON.stringify(correction)} uid={account.user.id} topic={supportTopic(topic)} reel={reel} correction={correction}/>;
 }
-function SupportContent({uid,topic,reel}:{uid:string;topic:SupportTopic|null;reel:string|null}){
+function SupportContent({uid,topic,reel,correction}:{uid:string;topic:SupportTopic|null;reel:string|null;correction:ReturnType<typeof correctionRecord>}){
  const preset = topic ? supportTopics[topic] : null;
  const t=useEntryTheme(),router=useRouter(),{offline,revision}=useNetwork();
  const [state,setState]=useState<{rows:Ticket[];error:string}|null>(null),[refresh,setRefresh]=useState(0),[linkError,setLinkError]=useState("");
@@ -36,7 +37,7 @@ function SupportContent({uid,topic,reel}:{uid:string;topic:SupportTopic|null;ree
   finally{clearTimeout(timer);}}
   void load();return()=>{live=false;clearTimeout(timer);ctrl.abort();};
  },[uid,offline,revision,refresh]);
- const [correctionOpen,setCorrectionOpen]=useState(false),[kind,setKind]=useState<CorrectionKind>("teams"),[field,setField]=useState<CorrectionField>("name"),[entityId,setEntityId]=useState(""),[proposed,setProposed]=useState(""),[source,setSource]=useState(""),[correctionMessage,setCorrectionMessage]=useState(""),[submitting,setSubmitting]=useState(false);
+ const [correctionOpen,setCorrectionOpen]=useState(Boolean(correction)),[kind,setKind]=useState<CorrectionKind>(correction?.kind??"teams"),[field,setField]=useState<CorrectionField>("name"),[entityId,setEntityId]=useState(correction?.entityId??""),[proposed,setProposed]=useState(""),[source,setSource]=useState(""),[correctionMessage,setCorrectionMessage]=useState(""),[submitting,setSubmitting]=useState(false);
  const submitLock=useRef(false),alive=useRef(true);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  async function submitCorrection(){
@@ -44,8 +45,10 @@ function SupportContent({uid,topic,reel}:{uid:string;topic:SupportTopic|null;ree
   const ticket=correctionTicket({kind,field,entityId,correction:proposed,source});
   if(!ticket){setCorrectionMessage("Check the record ID, proposed correction and optional public HTTPS evidence link.");return;}
   submitLock.current=true;setSubmitting(true);setCorrectionMessage("");
-  try{const {data,error}=await supabase.auth.getSession();if(error||data.session?.user.id!==uid||!alive.current)throw Error("Session changed");
+  try{const {data,error}=await readWithDeadline(()=>supabase.auth.getSession());if(error||data.session?.user.id!==uid||!alive.current)throw Error("Session changed");
    const result=await supabase.from("support_tickets").insert({requester_id:uid,...ticket}).setHeader("Authorization", `Bearer ${data.session.access_token}`);if(result.error)throw Error("Submission unavailable");
+   const after=await readWithDeadline(()=>supabase.auth.getSession());
+   if(after.error||after.data.session?.user.id!==uid||!alive.current)throw Error("Session changed");
    if(alive.current){setEntityId("");setProposed("");setSource("");setCorrectionMessage("Correction submitted for staff review. The directory has not been changed.");setRefresh(v=>v+1);}
   }catch{if(alive.current)setCorrectionMessage("Could not confirm submission. Check your existing tickets before retrying.");}
   finally{submitLock.current=false;if(alive.current)setSubmitting(false);}

@@ -5,7 +5,15 @@ root=docs/team-hq-claim-boundary-review
 for script in scoped-staff-foundation-forward fanfeed-scoped-publish-forward fanfeed-scoped-publish-unused-rollback; do
   test "$(tail -n 1 "$root/$script-rehearsal-only.sql")" = "ROLLBACK;"
 done
-fixture=$(docker run --rm -d --network none -e POSTGRES_PASSWORD=fixture-only -e POSTGRES_DB=hoopcheck_scoped_staff_fixture postgres:17)
+# Retry only image acquisition; never retry or suppress SQL assertions.
+if ! docker image inspect postgres:17 >/dev/null 2>&1; then
+  for attempt in 1 2 3; do
+    if docker pull postgres:17; then break; fi
+    if [ "$attempt" -eq 3 ]; then exit 1; fi
+    sleep "$((attempt * 10))"
+  done
+fi
+fixture=$(docker run --pull never --rm -d --network none -e POSTGRES_PASSWORD=fixture-only -e POSTGRES_DB=hoopcheck_scoped_staff_fixture postgres:17)
 trap 'docker stop "$fixture" >/dev/null' EXIT
 for i in {1..30}; do
  if docker exec "$fixture" pg_isready -h 127.0.0.1 -U postgres -d hoopcheck_scoped_staff_fixture >/dev/null; then break; fi
