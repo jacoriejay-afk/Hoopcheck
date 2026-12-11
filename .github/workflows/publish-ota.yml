@@ -4,11 +4,12 @@ name: Publish Account Verification OTA
 # account-verification OTA from commit 156143b0 to the production channel.
 # Fingerprint-gated: aborts unless the iOS runtime fingerprint equals the
 # owner-authorized value for the installed Build 20 runtime.
-# Configuration-gated: aborts unless the EAS production environment provides
-# the exact production Supabase URL and a publishable key, and the exported
-# bundle is verified to contain them (and no non-public values) before the
-# publish step runs. The publish itself uses the same EAS production
-# environment, matching how the production build was configured.
+# Configuration-gated (v4): pulls the EAS production environment, validates
+# it with staged diagnostics (variable names, URL host and key type only —
+# never values), exports the exact bundle with that same environment and
+# verifies the production URL and publishable key are inside it and no
+# non-public value leaked, and only then publishes with the same EAS
+# production environment. Any failure aborts before the publish step.
 
 on:
   workflow_dispatch:
@@ -47,49 +48,58 @@ jobs:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: npx -y eas-cli@latest env:pull production --non-interactive --path .env.ota-gate
 
-      - name: Configuration gate (production client config present in the bundle, no leaks)
+      - name: Configuration gate v4 (staged diagnostics, bundle verified before publish)
         working-directory: apps/mobile
         run: |
-          set -euo pipefail
+          set -uo pipefail
+          fail() { echo "CONFIG GATE FAIL: $1"; exit 1; }
+          echo "CONFIG GATE: stage 0 - pulled environment file"
+          test -s .env.ota-gate || fail "the EAS environment pull produced no file."
+          echo "CONFIG GATE: variables present: $(grep -oE '^[A-Za-z_][A-Za-z0-9_]*=' .env.ota-gate | tr -d '=' | tr '\n' ' ')"
           getval() { grep -E "^$1=" .env.ota-gate | head -1 | cut -d= -f2- | tr -d '"' | tr -d "'"; }
           SUPA_URL="$(getval EXPO_PUBLIC_SUPABASE_URL)"
           SUPA_KEY="$(getval EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY)"
           API_URL="$(getval EXPO_PUBLIC_HOOPCHECK_API_URL)"
+          echo "CONFIG GATE: stage 1 - value checks"
           if [ "$SUPA_URL" != "https://ucbdceaieyenljcwlhnj.supabase.co" ]; then
-            echo "CONFIG GATE FAIL: EXPO_PUBLIC_SUPABASE_URL is missing or is not the production project."
-            exit 1
+            fail "EXPO_PUBLIC_SUPABASE_URL is missing or is not the production project (host seen: $(printf '%s' "$SUPA_URL" | sed -E 's#^(https?://[^/]*).*#\1#'))."
           fi
           case "$SUPA_KEY" in
-            sb_publishable_*) ;;
-            *) echo "CONFIG GATE FAIL: EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY is missing or is not a publishable key."; exit 1 ;;
+            sb_publishable_*) echo "CONFIG GATE: publishable key type: sb_publishable" ;;
+            sb_secret_*) fail "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY is a SECRET key (sb_secret). Only publishable keys may ship in a client bundle." ;;
+            eyJ*)
+              ROLE="$(printf '%s' "$SUPA_KEY" | python3 -c "import sys,base64,json; p=sys.stdin.read().strip().split('.')[1]; p+='='*(-len(p)%4); print(json.loads(base64.urlsafe_b64decode(p)).get('role',''))" 2>/dev/null || true)"
+              if [ "$ROLE" = "anon" ]; then
+                echo "CONFIG GATE: publishable key type: legacy JWT with role anon"
+              else
+                fail "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY is a JWT whose role is '${ROLE:-unreadable}', not 'anon'. Service-role and other privileged keys are rejected."
+              fi ;;
+            *) fail "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY is missing or is not a publishable/anon key." ;;
           esac
           case "$API_URL" in
-            https://*) ;;
-            *) echo "CONFIG GATE FAIL: EXPO_PUBLIC_HOOPCHECK_API_URL is missing or not https."; exit 1 ;;
+            https://*) echo "CONFIG GATE: API URL present (https)" ;;
+            "") echo "CONFIG GATE: API URL not set in this environment; the app falls back to https://hoopcheck.online" ;;
+            *) fail "EXPO_PUBLIC_HOOPCHECK_API_URL is set but is not an https origin." ;;
           esac
           export EXPO_PUBLIC_SUPABASE_URL="$SUPA_URL"
           export EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY="$SUPA_KEY"
-          export EXPO_PUBLIC_HOOPCHECK_API_URL="$API_URL"
-          npx expo export --platform ios --output-dir /tmp/ota-gate-export >/dev/null 2>&1
-          BUNDLE="$(ls /tmp/ota-gate-export/_expo/static/js/ios/*.hbc /tmp/ota-gate-export/_expo/static/js/ios/*.js 2>/dev/null | head -1)"
-          if [ -z "$BUNDLE" ]; then
-            echo "CONFIG GATE FAIL: the gate export produced no iOS bundle."
-            exit 1
+          if [ -n "$API_URL" ]; then export EXPO_PUBLIC_HOOPCHECK_API_URL="$API_URL"; fi
+          echo "CONFIG GATE: stage 2 - gate export"
+          rm -rf /tmp/ota-gate-export
+          if ! npx expo export --clear --platform ios --output-dir /tmp/ota-gate-export > /tmp/ota-gate-export.log 2>&1; then
+            echo "CONFIG GATE: export log tail:"; tail -30 /tmp/ota-gate-export.log
+            fail "the gate export itself failed (see log tail above)."
           fi
-          if ! grep -qF "$SUPA_URL" "$BUNDLE"; then
-            echo "CONFIG GATE FAIL: production Supabase URL not found in the exported bundle."
-            exit 1
-          fi
-          if ! grep -qF "$SUPA_KEY" "$BUNDLE"; then
-            echo "CONFIG GATE FAIL: publishable key not found in the exported bundle."
-            exit 1
-          fi
+          BUNDLE="$(find /tmp/ota-gate-export -name '*.hbc' -o -name '*.js' | grep -E 'static/js/ios' | head -1)"
+          [ -n "$BUNDLE" ] || fail "the gate export produced no iOS bundle."
+          echo "CONFIG GATE: stage 3 - bundle content checks"
+          grep -qF "$SUPA_URL" "$BUNDLE" || fail "production Supabase URL not found in the exported bundle."
+          grep -qF "$SUPA_KEY" "$BUNDLE" || fail "publishable key not found in the exported bundle."
           while IFS='=' read -r k v; do
             case "$k" in EXPO_PUBLIC_*|'#'*|'') continue ;; esac
             v="$(printf '%s' "$v" | tr -d '"' | tr -d "'")"
             if [ "${#v}" -ge 12 ] && grep -qF "$v" "$BUNDLE"; then
-              echo "CONFIG GATE FAIL: a non-public environment value is present in the bundle."
-              exit 1
+              fail "a non-public environment value is present in the bundle."
             fi
           done < .env.ota-gate
           rm -f .env.ota-gate
