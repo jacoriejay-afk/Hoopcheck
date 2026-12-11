@@ -1,27 +1,44 @@
 name: Publish Account Verification OTA
 
 # Manually dispatched, one-purpose workflow: publishes the authorized
-# account-verification OTA from commit 156143b0 to the production channel.
+# account-verification diagnostic OTA from commit 62e38f8c to the production channel.
 # Fingerprint-gated: aborts unless the iOS runtime fingerprint equals the
-# owner-authorized value for the installed Build 20 runtime.
+# verified value for the existing iOS production runtime.
 # Configuration-gated (v4): pulls the EAS production environment, validates
 # it with staged diagnostics (variable names, URL host and key type only —
 # never values), exports the exact bundle with that same environment and
 # verifies the production URL and publishable key are inside it and no
-# non-public value leaked, and only then publishes with the same EAS
-# production environment. Any failure aborts before the publish step.
+# non-public value leaked, and only then publishes that validated export
+# without a second bundling pass. Any failure aborts before publication.
 
 on:
   workflow_dispatch:
+    inputs:
+      approved_source:
+        description: 'Owner-approved full diagnostic commit SHA'
+        required: true
+        type: string
+
+permissions:
+  contents: read
 
 jobs:
   publish-ota:
+    if: github.ref == 'refs/heads/main' && inputs.approved_source == '62e38f8cce7c3981069349be9560de1dca3e4ce2'
     runs-on: ubuntu-latest
     steps:
       - name: Check out the exact authorized commit
         uses: actions/checkout@v4
         with:
-          ref: 156143b013149b61f33fbea54119d12ea030e652
+          ref: 62e38f8cce7c3981069349be9560de1dca3e4ce2
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify accepted source is merged into protected main
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "62e38f8cce7c3981069349be9560de1dca3e4ce2"
+          git merge-base --is-ancestor HEAD refs/remotes/origin/main
 
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -32,7 +49,16 @@ jobs:
         working-directory: apps/mobile
         run: npm ci
 
-      - name: Fingerprint gate (must equal the authorized Build 20 runtime)
+      - name: Audit exact accepted mobile dependency lockfile
+        working-directory: apps/mobile
+        run: |
+          set -euo pipefail
+          test "$(git hash-object package-lock.json)" = "fca3afc116b0588ca8611a5a3c4f69637faedaa5"
+          npm audit --audit-level=low --json > /tmp/ota-full-audit.json
+          npm audit --omit=dev --audit-level=low --json > /tmp/ota-production-audit.json
+          node -e 'const fs=require("fs"); for(const f of ["/tmp/ota-full-audit.json","/tmp/ota-production-audit.json"]) { const a=JSON.parse(fs.readFileSync(f,"utf8")); if(a.error || a.metadata?.vulnerabilities?.total!==0) process.exit(1); }'
+
+      - name: Fingerprint gate (must equal the existing iOS runtime)
         working-directory: apps/mobile
         run: |
           FP=$(npx -y @expo/fingerprint@0.15.5 fingerprint:generate --platform ios | python3 -c "import sys,json; print(json.load(sys.stdin)['hash'])")
@@ -62,7 +88,7 @@ jobs:
           API_URL="$(getval EXPO_PUBLIC_HOOPCHECK_API_URL)"
           echo "CONFIG GATE: stage 1 - value checks"
           if [ "$SUPA_URL" != "https://ucbdceaieyenljcwlhnj.supabase.co" ]; then
-            fail "EXPO_PUBLIC_SUPABASE_URL is missing or is not the production project (host seen: $(printf '%s' "$SUPA_URL" | sed -E 's#^(https?://[^/]*).*#\1#'))."
+            fail "EXPO_PUBLIC_SUPABASE_URL is missing or is not the production project."
           fi
           case "$SUPA_KEY" in
             sb_publishable_*) echo "CONFIG GATE: publishable key type: sb_publishable" ;;
@@ -72,23 +98,37 @@ jobs:
               if [ "$ROLE" = "anon" ]; then
                 echo "CONFIG GATE: publishable key type: legacy JWT with role anon"
               else
-                fail "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY is a JWT whose role is '${ROLE:-unreadable}', not 'anon'. Service-role and other privileged keys are rejected."
+                fail "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY has a non-anon or unreadable JWT role."
               fi ;;
             *) fail "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY is missing or is not a publishable/anon key." ;;
           esac
           case "$API_URL" in
-            https://*) echo "CONFIG GATE: API URL present (https)" ;;
+            https://hoopcheck.online|https://hoopcheck.online/) echo "CONFIG GATE: production API origin verified" ;;
             "") echo "CONFIG GATE: API URL not set in this environment; the app falls back to https://hoopcheck.online" ;;
-            *) fail "EXPO_PUBLIC_HOOPCHECK_API_URL is set but is not an https origin." ;;
+            *) fail "EXPO_PUBLIC_HOOPCHECK_API_URL is not the expected production origin." ;;
           esac
           export EXPO_PUBLIC_SUPABASE_URL="$SUPA_URL"
           export EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY="$SUPA_KEY"
           if [ -n "$API_URL" ]; then export EXPO_PUBLIC_HOOPCHECK_API_URL="$API_URL"; fi
           echo "CONFIG GATE: stage 2 - gate export"
           rm -rf /tmp/ota-gate-export
-          if ! npx expo export --clear --platform ios --output-dir /tmp/ota-gate-export > /tmp/ota-gate-export.log 2>&1; then
-            echo "CONFIG GATE: export log tail:"; tail -30 /tmp/ota-gate-export.log
-            fail "the gate export itself failed (see log tail above)."
+          # Parse the pulled file as data; do not source it or pass private values to Metro.
+          if ! node <<'JS' > /tmp/ota-gate-export.log 2>&1
+          const {parseEnv}=require('node:util');
+          const {readFileSync}=require('node:fs');
+          const {spawnSync}=require('node:child_process');
+          const pulled=parseEnv(readFileSync('.env.ota-gate','utf8'));
+          for(const key of ['EXPO_PUBLIC_SUPABASE_URL','EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY','EXPO_PUBLIC_HOOPCHECK_API_URL']) {
+            if((pulled[key]||'')!==(process.env[key]||'')) process.exit(1);
+          }
+          const env={...process.env,EXPO_NO_DOTENV:'1'};
+          for(const key of Object.keys(env)) if(key.startsWith('EXPO_PUBLIC_') || Object.hasOwn(pulled,key)) delete env[key];
+          for(const [key,value] of Object.entries(pulled)) if(key.startsWith('EXPO_PUBLIC_')) env[key]=value;
+          const result=spawnSync('npx',['expo','export','--clear','--platform','ios','--output-dir','/tmp/ota-gate-export'],{env,stdio:'inherit'});
+          process.exit(result.status===0?0:1);
+          JS
+          then
+            fail "the gate export failed; raw export logs withheld to protect environment values."
           fi
           BUNDLE="$(find /tmp/ota-gate-export -name '*.hbc' -o -name '*.js' | grep -E 'static/js/ios' | head -1)"
           [ -n "$BUNDLE" ] || fail "the gate export produced no iOS bundle."
@@ -102,11 +142,28 @@ jobs:
               fail "a non-public environment value is present in the bundle."
             fi
           done < .env.ota-gate
-          rm -f .env.ota-gate
-          echo "Configuration gate passed: production Supabase URL and publishable key verified inside the bundle; no non-public values present."
+          # Inspect every exported file for private values using the parsed environment.
+          if ! node <<'JS'
+          const fs=require('node:fs'),path=require('node:path'),{parseEnv}=require('node:util');
+          const pulled=parseEnv(fs.readFileSync('.env.ota-gate','utf8'));
+          const secrets=Object.entries(pulled).filter(([key,v])=>!key.startsWith('EXPO_PUBLIC_')&&v.length>=12).map(([,v])=>Buffer.from(v));
+          function inspect(dir){for(const entry of fs.readdirSync(dir,{withFileTypes:true})){const p=path.join(dir,entry.name); if(entry.isDirectory()) inspect(p); else if(entry.isFile()){const data=fs.readFileSync(p); if(secrets.some(v=>data.includes(v))) process.exit(1);}else process.exit(1);}}
+          inspect('/tmp/ota-gate-export');
+          JS
+          then fail "a private value or unexpected export entry was detected"; fi
+          if [ -n "$API_URL" ]; then grep -qF "$API_URL" "$BUNDLE" || fail "production API origin not found in the bundle."; fi
+          test -s /tmp/ota-gate-export/metadata.json || fail "export metadata missing"
+          (cd /tmp/ota-gate-export && find . -type f -print0 | sort -z | xargs -0 sha256sum > /tmp/ota-gate-sha256) || fail "could not hash validated export"
+          test -s /tmp/ota-gate-sha256 || fail "empty export hash manifest"
+          rm -f .env.ota-gate /tmp/ota-gate-export.log
+          echo "Configuration gate passed: production client configuration and private-value checks passed; export sealed by SHA-256 manifest."
 
       - name: Publish the authorized iOS OTA to production
         working-directory: apps/mobile
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-        run: npx -y eas-cli@latest update --channel production --platform ios --environment production --message "MFA session-rotation fix with production config (156143b0). rollback group 668380c5-1014-496e-859e-03891ccb9a8a"
+        run: |
+          set -euo pipefail
+          (cd /tmp/ota-gate-export && sha256sum --check --status /tmp/ota-gate-sha256)
+          npx -y eas-cli@latest update --channel production --platform ios --environment production --skip-bundler --input-dir /tmp/ota-gate-export --non-interactive --message "P0 account diagnostic (62e38f8c); previous group d702d734-e744-4048-8ec1-ced2e6985976; historical rollback 668380c5-1014-496e-859e-03891ccb9a8a"
+
