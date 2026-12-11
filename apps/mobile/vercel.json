@@ -127,7 +127,8 @@
       "qa/build19-production-preservation": false,
       "qa/build19-highlight-offline-renderer": false,
       "qa/build19-verification-video-review": false,
-      "fix/consolidated-feature-acceptance-20261204": false
+      "fix/consolidated-feature-acceptance-20261204": false,
+      "qa/build24-secure-media-main-20261211": false
     }
   }
 }
