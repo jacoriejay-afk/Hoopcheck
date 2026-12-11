@@ -18,7 +18,7 @@ test("ordinary feed preserves hold; signed viewer mounts only within verified fo
  const viewer=readFileSync(new URL("../components/CuratedReels.tsx",import.meta.url),"utf8");
  assert.match(feed,/nativeCuratedReelsEnabled && uid && focused && blocksVerified/);
  assert.match(feed,/hoopreels-provider-hold/);
- assert.match(viewer,/readNativeReelCatalog\(supabase, origin, owner, controller.signal, active\)/);
+ assert.match(viewer,/readNativeReelCatalog\(supabase, origin, owner, controller.signal, active, firstPartyJsonFetch\)/);
  assert.match(viewer,/uri: reel.source.hlsUrl, contentType: "hls", useCaching: false/);
  assert.match(viewer,/allowsPictureInPicture=\{false\}/);
  assert.match(viewer,/auth.onAuthStateChange/);
@@ -61,4 +61,14 @@ test("catalog renewal is limited to a live foreground grant and normal refresh e
  assert.match(viewer,/expiry = setTimeout\(\(\) => renew\("deadline"\), deadline - now\)/);
  assert.match(viewer,/event === "TOKEN_REFRESHED"/);
  assert.match(viewer,/controller\.abort\(\); clearTimeout\(expiry\);\s*setState\(\{ kind: "loading" \}\);\s*setRevision/);
+});
+
+test("social Reel controls use only the selected authorized catalog and real player state",()=>{
+ const viewer=readFileSync(new URL("../components/CuratedReels.tsx",import.meta.url),"utf8");
+ assert.match(viewer,/accessibilityLabel=\{playing\?"Pause Reel":"Play Reel"\}/);
+ assert.match(viewer,/onPress=\{\(\) => setPlaying\(value => !value\)\}/);
+ assert.match(viewer,/accessibilityLabel="Next Reel"/);
+ assert.match(viewer,/disabled=\{index>=posts.length-1\}/);
+ assert.match(viewer,/setSelected\(posts\[index\+1\]\?\.id\?\?null\)/);
+ assert.match(viewer,/eligibleCuratedReels\(state.posts, hiddenIds, excludedAuthors, now\)/);
 });

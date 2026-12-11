@@ -1,3 +1,4 @@
+import type { NativeJsonFetch } from "./firstPartyJsonFetch.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isReelId, resolveVideoSource, type ReelVideoSource } from "../../../../lib/hoopreels/video-source.ts";
 import { readWithDeadline } from "./readDeadline.ts";
@@ -33,7 +34,7 @@ export function parseNativeReelCatalog(input: unknown, now = Date.now()): Native
 }
 
 /** First-party bearer GET only. No feed storage fallback, persistence, writes or retries. */
-export async function readNativeReelCatalog(client: SupabaseClient, origin: string, owner: string, signal: AbortSignal, current: () => boolean, fetcher: typeof fetch = fetch, enabled = nativeCuratedReelsEnabled): Promise<NativeReelCatalog> {
+export async function readNativeReelCatalog(client: SupabaseClient, origin: string, owner: string, signal: AbortSignal, current: () => boolean, fetcher: NativeJsonFetch = fetch, enabled = nativeCuratedReelsEnabled): Promise<NativeReelCatalog> {
   if (!enabled) return { configured: false, posts: [] };
   if (!isReelId(owner) || signal.aborted || !current()) throw invalid();
   const url = new URL(origin);
