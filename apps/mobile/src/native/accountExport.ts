@@ -1,4 +1,4 @@
-import type { NativeJsonFetch } from "./firstPartyJsonFetch.ts";
+import type { NativeJsonFetch } from "./firstPartyJsonTypes.ts";
 // Shared durable-export API contract for native Privacy Center.
 // The server authenticates the owner and never accepts an owner UUID.
 export const durableExportEnabled=process.env.EXPO_PUBLIC_ACCOUNT_EXPORT_FULFILLMENT_ENABLED==="true";

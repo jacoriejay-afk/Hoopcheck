@@ -1,4 +1,4 @@
-import type { NativeJsonFetch } from "./firstPartyJsonFetch.ts";
+import type { NativeJsonFetch } from "./firstPartyJsonTypes.ts";
 import { awaitAbortable } from "./awaitAbortable.ts";
 import { requirePublicationAck } from "./publicationReceiptCore.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";

@@ -1,4 +1,4 @@
-import type { NativeJsonFetch } from "./firstPartyJsonFetch.ts";
+import type { NativeJsonFetch } from "./firstPartyJsonTypes.ts";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 export const verificationStagingEndpoint = "https://hoopcheck.online/api/native2/verification-video-stage";
 export const verificationStagingBucket = "native2-verification-staging";
