@@ -1,0 +1,41 @@
+name: P0 Expo account transport acceptance
+on:
+  push:
+    branches: [qa/p0-expo-account-transport-20261211]
+    paths: ['.github/workflows/p0-expo-account-transport.yml']
+permissions:
+  contents: read
+jobs:
+  exact-candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 567b7e6e975b060a4efbded6e6681a8c11d6df9b
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify locked dependencies and exact account correction
+        working-directory: apps/mobile
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "567b7e6e975b060a4efbded6e6681a8c11d6df9b"
+          test "$(git hash-object package-lock.json)" = "fca3afc116b0588ca8611a5a3c4f69637faedaa5"
+          npm ci
+          npm audit --audit-level=low
+          npm audit --omit=dev --audit-level=low
+          node --experimental-strip-types --test scripts/account-client.test.mjs
+          npx --no-install tsc --noEmit
+          FP=$(npx -y @expo/fingerprint@0.15.5 fingerprint:generate --platform ios | python3 -c "import json,sys;print(json.load(sys.stdin)['hash'])")
+          echo "Runtime fingerprint: $FP"
+          test "$FP" = "c6c99b8039aaf3223f653d50d7f6df275e40db34"
+      - name: Synthetic iOS export without production credentials
+        working-directory: apps/mobile
+        env:
+          EXPO_PUBLIC_SUPABASE_URL: https://fixture.supabase.co
+          EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: fixture-publishable-key
+          EXPO_PUBLIC_HOOPCHECK_API_URL: https://hoopcheck.online
+          SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+        run: npx --no-install expo export --platform ios --output-dir /tmp/p0-expo-transport-export
