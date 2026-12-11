@@ -4,7 +4,7 @@ name: Publish Account Verification OTA
 # account-verification diagnostic OTA from commit 62e38f8c to the production channel.
 # Fingerprint-gated: aborts unless the iOS runtime fingerprint equals the
 # verified value for the existing iOS production runtime.
-# Configuration-gated (v4): pulls the EAS production environment, validates
+# Configuration-gated (v5): pulls the EAS production environment, validates
 # it with staged diagnostics (variable names, URL host and key type only —
 # never values), exports the exact bundle with that same environment and
 # verifies the production URL and publishable key are inside it and no
@@ -74,7 +74,7 @@ jobs:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: npx -y eas-cli@latest env:pull production --non-interactive --path .env.ota-gate
 
-      - name: Configuration gate v4 (staged diagnostics, bundle verified before publish)
+      - name: Configuration gate v5 (validate and seal the exact export)
         working-directory: apps/mobile
         run: |
           set -uo pipefail
@@ -121,9 +121,10 @@ jobs:
           for(const key of ['EXPO_PUBLIC_SUPABASE_URL','EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY','EXPO_PUBLIC_HOOPCHECK_API_URL']) {
             if((pulled[key]||'')!==(process.env[key]||'')) process.exit(1);
           }
-          const env={...process.env,EXPO_NO_DOTENV:'1'};
+          const env={...process.env};
           for(const key of Object.keys(env)) if(key.startsWith('EXPO_PUBLIC_') || Object.hasOwn(pulled,key)) delete env[key];
           for(const [key,value] of Object.entries(pulled)) if(key.startsWith('EXPO_PUBLIC_')) env[key]=value;
+          env.EXPO_NO_DOTENV='1';
           const result=spawnSync('npx',['expo','export','--clear','--platform','ios','--output-dir','/tmp/ota-gate-export'],{env,stdio:'inherit'});
           process.exit(result.status===0?0:1);
           JS
@@ -164,6 +165,8 @@ jobs:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
           set -euo pipefail
+          (cd /tmp/ota-gate-export && find . -type f -print0 | sort -z | xargs -0 sha256sum > /tmp/ota-publish-sha256)
+          cmp -s /tmp/ota-gate-sha256 /tmp/ota-publish-sha256
           (cd /tmp/ota-gate-export && sha256sum --check --status /tmp/ota-gate-sha256)
           npx -y eas-cli@latest update --channel production --platform ios --environment production --skip-bundler --input-dir /tmp/ota-gate-export --non-interactive --message "P0 account diagnostic (62e38f8c); previous group d702d734-e744-4048-8ec1-ced2e6985976; historical rollback 668380c5-1014-496e-859e-03891ccb9a8a"
 
