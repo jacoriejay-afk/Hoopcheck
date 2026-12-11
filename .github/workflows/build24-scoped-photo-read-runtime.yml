@@ -1,0 +1,149 @@
+name: Build 24 native scoped private-photo read transport
+on:
+  push:
+    branches: [qa/build24-scoped-photo-read-runtime-20261211]
+    paths: ['.github/workflows/build24-scoped-photo-read-runtime.yml']
+permissions:
+  contents: read
+jobs:
+  native-origin:
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      CI: '1'
+      EXPO_PUBLIC_SUPABASE_URL: https://fixture.supabase.co
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: fixture-publishable-key
+      EXPO_PUBLIC_HOOPCHECK_API_URL: https://fixture.invalid
+      SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 3b26ddd2479383df6fbead263ed6e50003110d34
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install exact dependencies and generate disposable simulator project
+        working-directory: apps/mobile
+        run: |
+          npm ci
+          npx --no-install expo prebuild --platform ios --no-install
+          pod install --project-directory=ios
+      - name: Replace only disposable CI entry with native networking probe
+        working-directory: apps/mobile
+        run: |
+          set -euo pipefail
+          node -e 'const fs=require("fs");const p=JSON.parse(fs.readFileSync("package.json"));p.main="./scripts/ios-passport-smoke/entry.tsx";fs.writeFileSync("package.json",JSON.stringify(p))'
+          python3 scripts/ios-passport-smoke/pin-fixture-bundle.py ios/HoopCheck/AppDelegate.swift
+          cat > scripts/ios-passport-smoke/entry.tsx <<'TSX'
+          import "react-native-url-polyfill/auto";
+          import { registerRootComponent } from "expo";
+          import { useState } from "react";
+          import { Text, Pressable, Platform, ScrollView } from "react-native";
+          import { firstPartyPhotoReadFetch } from "../../src/native/firstPartyJsonFetch";
+          const origin="http://127.0.0.1:8082";
+          const query="?directory=women&clubId=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa&groupId=bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb&submissionId=dddddddd-dddd-4ddd-8ddd-dddddddddddd&mode=review";
+          function Probe(){
+            const [status,setStatus]=useState("IDLE"),[report,setReport]=useState("");
+            async function run(){
+              setStatus("RUNNING");const results:string[]=[];
+              const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),20000);
+              const opts={method:"GET" as const,headers:{Authorization:"Bearer synthetic-only"},cache:"no-store" as const,redirect:"error" as const,signal:ctrl.signal};
+              try{
+                const target=origin+"/photo"+query;
+                const r=await firstPartyPhotoReadFetch(target,opts);
+                results.push("metadata="+(r.status===200&&r.url===target&&!r.redirected&&r.headers.get("content-type")==="image/jpeg"&&r.headers.get("content-length")==="4194304"));
+                const reader=r.body?.getReader();
+                let total=0,valid=true;
+                if(reader){try{while(true){const {done,value}=await reader.read();if(done)break;if(!value||total+value.length>4194304){valid=false;await reader.cancel();break;}total+=value.length;for(const byte of value)if(byte!==65){valid=false;break;}}}finally{reader.releaseLock();}}
+                results.push("bounded-stream="+(!!reader&&valid&&total===4194304));
+                try{await firstPartyPhotoReadFetch(origin+"/redirect"+query,opts);results.push("redirect-blocked=false");}catch{results.push("redirect-blocked=true");}
+              }catch{results.push("probe-error");}finally{clearTimeout(timer);}
+              setReport(["platform="+Platform.OS,...results].join(" | "));setStatus("OBSERVED");
+            }
+            return <ScrollView contentContainerStyle={{padding:24,paddingTop:90,backgroundColor:"white"}}><Text testID="origin-status" accessibilityLabel={status}>{status}</Text><Text testID="origin-report" accessibilityLabel={report}>{report}</Text><Pressable testID="origin-run" accessibilityRole="button" disabled={status!=="IDLE"} onPress={()=>void run()}><Text>Run bounded private photo stream</Text></Pressable></ScrollView>;
+          }
+          registerRootComponent(Probe);
+          TSX
+          cat > scripts/ios-passport-smoke/PassportUITests.swift <<'SWIFT'
+          import XCTest
+          @MainActor
+          final class PassportUITests: XCTestCase {
+            func testActualNativeFetchMetadata() throws {
+              let app=XCUIApplication(bundleIdentifier:"online.hoopcheck.app")
+              app.launchArguments += ["-RCT_jsLocation","127.0.0.1:8081"]
+              app.launch()
+              defer { app.terminate() }
+              let start=app.buttons["origin-run"]
+              XCTAssertTrue(start.waitForExistence(timeout:90))
+              start.tap()
+              let done=app.staticTexts.matching(NSPredicate(format:"identifier == 'origin-status' AND (label == 'OBSERVED' OR label == 'INCOMPLETE')")).firstMatch
+              XCTAssertTrue(done.waitForExistence(timeout:115),"Native network probes must settle")
+              let report=app.staticTexts["origin-report"].label
+              print("BUILD24_SCOPED_PHOTO_READ_OBSERVATION: "+report)
+              XCTAssertTrue(report.contains("platform=ios"))
+              for label in ["metadata=true","bounded-stream=true","redirect-blocked=true"] { XCTAssertTrue(report.contains(label), "Failed scoped photo read contract: "+label) }
+              XCTAssertEqual(done.label,"OBSERVED","Isolated POST observations must complete")
+            }
+          }
+          SWIFT
+          ruby scripts/ios-passport-smoke/add-ui-test.rb
+      - name: Execute real unsigned iOS simulator networking probe
+        working-directory: apps/mobile
+        run: |
+          set -euo pipefail
+          npx --no-install expo start --localhost --port 8081 >/tmp/origin-metro.log 2>&1 &
+          metro_pid=$!
+          cat >/tmp/build24-echo.py <<'PY'
+          from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+          import json
+          class Handler(BaseHTTPRequestHandler):
+              def log_message(self,*args): pass
+              def do_GET(self):
+                  if self.path.startswith("/redirect?"):
+                      self.send_response(307);self.send_header("Location","http://127.0.0.1:8082/redirect-target");self.end_headers();return
+                  if self.path.startswith("/redirect-target"): print("SYNTHETIC_REDIRECT_TARGET_REACHED",flush=True)
+                  query="?directory=women&clubId=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa&groupId=bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb&submissionId=dddddddd-dddd-4ddd-8ddd-dddddddddddd&mode=review"
+                  if self.path!="/photo"+query or self.headers.get("Authorization")!="Bearer synthetic-only" or self.headers.get("Cache-Control")!="no-store":
+                      self.send_error(403);return
+                  self.send_response(200);self.send_header("Content-Type","image/jpeg");self.send_header("Content-Length","4194304");self.send_header("Cache-Control","private, no-store");self.end_headers()
+                  for _ in range(64):self.wfile.write(b"A"*65536)
+          ThreadingHTTPServer(("127.0.0.1",8082),Handler).serve_forever()
+          PY
+          python3 /tmp/build24-echo.py >/tmp/build24-echo.log 2>&1 &
+          echo_pid=$!
+          trap 'kill "$metro_pid" "$echo_pid" 2>/dev/null || true' EXIT
+          python3 - <<'PY'
+          import urllib.request,time
+          for _ in range(60):
+              try:
+                  if b'running' in urllib.request.urlopen('http://127.0.0.1:8081/status',timeout=2).read(): break
+              except Exception: pass
+              time.sleep(2)
+          else: raise RuntimeError('Metro unavailable')
+          PY
+          curl --fail --silent --show-error --max-time 180 --output /dev/null 'http://127.0.0.1:8081/.expo/.virtual-metro-entry.bundle?platform=ios&dev=true&minify=false'
+          sim=$(xcrun simctl list devices available --json | python3 -c 'import sys,json;print(next(d["udid"] for a in json.load(sys.stdin)["devices"].values() for d in a if d["name"].startswith("iPhone") and d.get("isAvailable")))')
+          xcrun simctl boot "$sim" || true
+          xcrun simctl bootstatus "$sim" -b
+          xcrun simctl spawn "$sim" defaults write online.hoopcheck.app RCT_jsLocation -string '127.0.0.1:8081'
+          set +e
+          python3 scripts/ios-passport-smoke/run-bounded-xctest.py --log /tmp/origin-xctest.log --timeout-seconds 1800 -- xcodebuild test -workspace ios/HoopCheck.xcworkspace -scheme HoopCheck -configuration Debug -sdk iphonesimulator -destination "id=$sim" -derivedDataPath /tmp/origin-ios-derived -parallel-testing-enabled NO -resultBundlePath /tmp/origin.xcresult -only-testing:PassportSmokeUITests CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO
+          result=$?
+          set -e
+          grep 'BUILD24_SCOPED_PHOTO_READ_OBSERVATION:' /tmp/origin-xctest.log || true
+          if [ "$result" != 0 ]; then tail -80 /tmp/origin-xctest.log; exit "$result"; fi
+          grep -q 'BUILD24_SCOPED_PHOTO_READ_OBSERVATION:' /tmp/origin-xctest.log
+          grep -q 'Executed 1 test, with 0 failures' /tmp/origin-xctest.log
+          cat /tmp/build24-echo.log
+          ! grep -q SYNTHETIC_REDIRECT_TARGET_REACHED /tmp/build24-echo.log
+      - name: Retain simulator observations
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build24-scoped-photo-read-observations
+          path: |
+            /tmp/origin-xctest.log
+            /tmp/origin.xcresult
+          if-no-files-found: ignore
+          retention-days: 3
