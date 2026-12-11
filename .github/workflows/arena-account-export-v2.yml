@@ -1,0 +1,39 @@
+name: Arena account export v2 isolated rehearsal
+on:
+  pull_request:
+    paths:
+      - 'supabase/candidates/account_export_attendance_v2*.sql'
+      - 'supabase/tests/account_export_attendance_v2_isolated.sql'
+      - '.github/workflows/arena-account-export-v2.yml'
+permissions:
+  contents: read
+jobs:
+  disposable-fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: disposable-fixture-only
+          POSTGRES_DB: hoopcheck_arena_export_v2_test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres -d hoopcheck_arena_export_v2_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Rehearse v1 to v2 to v1 on disposable database
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
+          PGUSER: postgres
+          PGPASSWORD: disposable-fixture-only
+          PGDATABASE: hoopcheck_arena_export_v2_test
+        run: psql -X -v ON_ERROR_STOP=1 -f supabase/tests/account_export_attendance_v2_isolated.sql

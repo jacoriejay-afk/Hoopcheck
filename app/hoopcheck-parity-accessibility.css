@@ -1,0 +1,37 @@
+/* Honor reduced transparency without changing normal glass presentation. */
+@media (prefers-reduced-transparency: reduce) {
+  html :is(.hc-glass,
+    .hc-feed-page .hc-liquid-glass-filter,
+    .hc-notifications-page .hc-liquid-glass-filter,
+    .hc-feed-page .hc-liquid-glass-composer,
+    .hc-global-search-page .hc-liquid-glass-search-switcher,
+    .hc-global-search-page .hc-liquid-glass-search-hero,
+    .hc-team-fan-group-page .hc-liquid-glass-group-composer,
+    .hc-account-page .hc-liquid-glass-account-header,
+    .hc-smooth-passport.hc-liquid-glass-passport,
+    .hc-journey-form.hc-liquid-glass-journey-form,
+    .hc-shared-picker-dialog.hc-liquid-glass-picker-dialog) {
+    background: var(--hc-surface-raised, Canvas) !important;
+    border-color: var(--hc-border, CanvasText) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}
+@media (prefers-reduced-transparency: reduce) and (prefers-contrast: more),
+       (prefers-reduced-transparency: reduce) and (forced-colors: active) {
+  html :is(.hc-glass,
+    .hc-feed-page .hc-liquid-glass-filter,
+    .hc-notifications-page .hc-liquid-glass-filter,
+    .hc-feed-page .hc-liquid-glass-composer,
+    .hc-global-search-page .hc-liquid-glass-search-switcher,
+    .hc-global-search-page .hc-liquid-glass-search-hero,
+    .hc-team-fan-group-page .hc-liquid-glass-group-composer,
+    .hc-account-page .hc-liquid-glass-account-header,
+    .hc-smooth-passport.hc-liquid-glass-passport,
+    .hc-journey-form.hc-liquid-glass-journey-form,
+    .hc-shared-picker-dialog.hc-liquid-glass-picker-dialog) {
+    background: Canvas !important;
+    color: CanvasText !important;
+    border-color: CanvasText !important;
+  }
+}
