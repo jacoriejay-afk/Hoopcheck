@@ -34,7 +34,7 @@ test("private camera keeps existing capture bounds and never publishes or shares
  assert.doesNotMatch(screen,/\.rpc\(|fetch\(|shareAsync|uploadAsync|\.getPublicUrl\(/);
  assert.match(submit,/purpose!=="verification"\|\|!nativeVerificationSubmissionEnabled\|\|!consent/);
  assert.match(submit,/\.from\("player_verification_requests"\)\.select\("id"\)\.eq\("user_id",owner\)\.eq\("status","pending"\)/);
- assert.match(submit,/await sameSession\(\);\s+const result=await supabase\.storage\.from\(verificationStagingBucket\)\.uploadToSignedUrl\(grant.path,grant.token,bytes,\{contentType:video.type,upsert:false\}\)/);
+ assert.match(submit,/await sameSession\(\);\s+const result=await operation\(\(\)=>supabase\.storage\.from\(verificationStagingBucket\)\.uploadToSignedUrl\(grant.path,grant.token,bytes,\{contentType:video.type,upsert:false\}\)/);
  assert.match(submit,/await sameSession\(\);\s+discard\(\)/);
  assert.match(submit,/attempted.current=true;setUploadAttempted\(true\)/);
  assert.match(screen,/disabled=\{busy\|\|!consent\|\|uploadAttempted\}/);
@@ -79,4 +79,17 @@ test("highlight recording does not mount when branded export renderer is missing
  const screen=read("../components/PrivateVideoCapture.tsx");
  const guard=screen.indexOf('if(purpose==="highlight"&&!highlightRendererAvailable())');
  assert.ok(guard>=0&&guard<screen.indexOf("return <CaptureContent"));
+});
+
+test("private submission bounds non-cooperative native operations while preserving uncertain-write handling",()=>{
+ const source=read("../components/PrivateVideoCapture.tsx");
+ const submit=source.slice(source.indexOf(" async function submit(){"),source.indexOf(" function accept("));
+ assert.match(submit,/awaitVerificationOperation\(task,controller\.signal\)/);
+ assert.match(submit,/await operation\(\(\)=>readWithDeadline\(\(\)=>supabase\.auth\.getUser\(token\)\)\)/);
+ assert.match(submit,/await operation\(\(\)=>new File\(local\)\.arrayBuffer\(\)\)/);
+ assert.match(submit,/await operation\(\(\)=>supabase\.from\("player_verification_requests"\)/);
+ assert.match(submit,/await operation\(\(\)=>supabase\.storage\.from\(verificationStagingBucket\)/);
+ assert.match(submit,/attempted\.current=true;setUploadAttempted\(true\)/);
+ assert.match(submit,/Do not retry immediately/);
+ assert.match(submit,/finally\{[\s\S]*?lock\.current=false/);
 });

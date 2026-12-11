@@ -1,6 +1,8 @@
+import { firstPartyJsonFetch } from "../src/native/firstPartyJsonFetch";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, AppState, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, AppState, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { VideoView, useVideoPlayer } from "expo-video";
+import { Ionicons } from "@expo/vector-icons";
 import { Button } from "../src/primitives";
 import { useEntryTheme } from "../src/theme";
 import { supabase } from "../src/lib/supabase";
@@ -19,7 +21,7 @@ function SignedReelPlayer({ reel, onFailure }: { reel: CuratedNativeReel; onFail
   const [playbackStatus, setPlaybackStatus] = useState<string>("loading");
   const theme = useEntryTheme();
   const { height } = useWindowDimensions();
-  const videoHeight = Math.max(260, Math.min(520, Math.round(height * .56)));
+  const videoHeight = Math.max(200, Math.min(700, Math.round(height * .66)));
   useEffect(() => {
     const observe = (value: string) => {
       setPlaybackStatus(value);
@@ -42,13 +44,13 @@ function SignedReelPlayer({ reel, onFailure }: { reel: CuratedNativeReel; onFail
     </View>
     <Text accessibilityLiveRegion="polite" style={{ color: theme.muted, fontSize: 12 }}>{!playing ? "Paused" : playbackStatus === "readyToPlay" ? "Ready to play" : "Preparing playback"}</Text>
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-      <Button secondary style={{flexGrow:1,minWidth:100}} onPress={() => setPlaying(value => !value)}>{playing ? "Pause" : "Play"}</Button>
-      <Button secondary style={{flexGrow:1,minWidth:100}} onPress={() => {
+      <Pressable accessibilityRole="button" accessibilityLabel={playing?"Pause Reel":"Play Reel"} onPress={() => setPlaying(value => !value)} style={{flex:1,minHeight:44,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:8,borderRadius:22,backgroundColor:theme.elevatedSurface}}><Ionicons name={playing?"pause":"play"} size={20} color={theme.foreground}/><Text style={{color:theme.foreground,fontWeight:"700"}}>{playing?"Pause":"Play"}</Text></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel={muted?"Turn sound on":"Mute Reel"} style={{flex:1,minHeight:44,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:8,borderRadius:22,backgroundColor:theme.elevatedSurface}} onPress={() => {
         // Expo VideoPlayer is an imperative native shared object, not React state.
         // eslint-disable-next-line react-hooks/immutability
         player.muted = !muted;
         setMuted(!muted);
-      }}>{muted ? "Turn sound on" : "Mute"}</Button>
+      }}><Ionicons name={muted?"volume-mute-outline":"volume-high-outline"} size={20} color={theme.foreground}/><Text style={{color:theme.foreground,fontWeight:"700"}}>{muted?"Sound on":"Mute"}</Text></Pressable>
     </View>
   </View>;
 }
@@ -97,7 +99,7 @@ export function CuratedReels({ owner, origin, hiddenIds, excludedAuthors, onHide
     const app = AppState.addEventListener("change", value => { if (value !== "active") invalidate(); });
     const active = () => live && !controller.signal.aborted && AppState.currentState === "active";
     setState({ kind: "loading" });
-    void readNativeReelCatalog(supabase, origin, owner, controller.signal, active).then(catalog => {
+    void readNativeReelCatalog(supabase, origin, owner, controller.signal, active, firstPartyJsonFetch).then(catalog => {
       if (!active()) return;
       if (!catalog.configured) { setState({ kind: "unavailable" }); return; }
       const now = Date.now(), deadline = reelCatalogDeadline(catalog.posts, now);
@@ -119,8 +121,8 @@ export function CuratedReels({ owner, origin, hiddenIds, excludedAuthors, onHide
       <SignedReelPlayer key={reel.id + ":" + reel.source.expiresAt} reel={reel} onFailure={fail} />
       {reel.caption ? <Text style={{ color: theme.foreground }}>{reel.caption}</Text> : null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-        <Button secondary style={{flexGrow:1,minWidth:110}} disabled={index === 0} onPress={() => setSelected(posts[index - 1]?.id ?? null)}>Previous</Button>
-        <Button secondary style={{flexGrow:1,minWidth:110}} disabled={index >= posts.length - 1} onPress={() => setSelected(posts[index + 1]?.id ?? null)}>Next</Button>
+        <Pressable accessibilityRole="button" accessibilityLabel="Previous Reel" accessibilityState={{disabled:index===0}} disabled={index===0} onPress={()=>setSelected(posts[index-1]?.id??null)} style={{flex:1,minHeight:48,borderRadius:24,flexDirection:"row",justifyContent:"center",alignItems:"center",gap:8,backgroundColor:theme.elevatedSurface,opacity:index===0?.45:1}}><Ionicons name="chevron-up" size={20} color={theme.foreground}/><Text style={{color:theme.foreground,fontWeight:"700"}}>Previous</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Next Reel" accessibilityState={{disabled:index>=posts.length-1}} disabled={index>=posts.length-1} onPress={()=>setSelected(posts[index+1]?.id??null)} style={{flex:1,minHeight:48,borderRadius:24,flexDirection:"row",justifyContent:"center",alignItems:"center",gap:8,backgroundColor:theme.foreground,opacity:index>=posts.length-1?.45:1}}><Text style={{color:theme.background,fontWeight:"700"}}>Next</Text><Ionicons name="chevron-down" size={20} color={theme.background}/></Pressable>
       </View>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
         <Button secondary onPress={() => onReport(reel.id)}>Report</Button>

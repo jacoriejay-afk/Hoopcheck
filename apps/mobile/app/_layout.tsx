@@ -138,7 +138,7 @@ function RootLayout() {
           headerStyle: { backgroundColor: theme.background },
           headerTintColor: theme.accent,
           headerShadowVisible: false,
-          headerTitleStyle: { fontFamily: "HoopCheckDisplay", fontSize: 21, color: theme.foreground },
+          headerTitleStyle: { fontFamily: theme.type.navigationTitle.fontFamily, fontSize: theme.type.navigationTitle.fontSize, color: theme.foreground },
           contentStyle: { backgroundColor: theme.background },
         })}
       >
@@ -162,6 +162,7 @@ function RootLayout() {
         <Stack.Screen name="account/security" options={{ title: "Account security" }} />
         <Stack.Screen name="account/verification" options={{ title: "Verification Center" }} />
         <Stack.Screen name="account/travel-mode" options={{ title: "Travel Mode" }} />
+        <Stack.Screen name="account/team-hq-staff" options={{ title: "Club staff" }} />
         <Stack.Screen name="account/watchlist" options={{ title: "Watchlist" }} />
         <Stack.Screen name="account/reel-submissions" options={{ title: "My Reel submissions" }} />
         <Stack.Screen name="account/highlight-camera" options={{ title: "Highlight Camera" }} />

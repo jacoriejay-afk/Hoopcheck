@@ -71,6 +71,21 @@ async function verify(browser,theme,role='fan',moderator=false){
  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
  try{
   await page.goto(`${base}/team-hub/groups`);await page.getByText('Fixture Club Group',{exact:true}).waitFor();
+  // Check the actual selected label, not just the tab's outer hit target.
+  await page.evaluate(() => document.fonts.ready);
+  const feedTab=page.getByRole('tab',{name:'HoopFeed',exact:true});
+  // React Native Web may expose selected state differently; measure the label itself.
+  await feedTab.waitFor({state:'visible'});
+  const feedLabel=feedTab.getByTestId('tab-label-hoopfeed');
+  await feedLabel.waitFor({state:'visible'});
+  assert.equal(await feedLabel.textContent(),'HoopFeed');
+  await page.waitForFunction(() => {
+   const el=document.querySelector('[data-testid="tab-label-hoopfeed"]');
+   if(!el)return false;
+   const range=document.createRange();range.selectNodeContents(el);
+   const lines=new Set([...range.getClientRects()].filter(r=>r.width>0&&r.height>0).map(r=>Math.round(r.top)));
+   return lines.size===1 && el.scrollWidth<=el.clientWidth+1;
+  });
   await require('./compact-layout.cjs').capture(page,{path:`/tmp/hoopcheck-native-ui/groups-directory-${theme}.png`,fullPage:true});
   await page.getByRole('textbox',{name:'Search club groups',exact:true}).fill('Fixture');await page.getByText('Fixture Club Group',{exact:true}).click();
   await page.getByRole('heading',{name:'Fixture Club Group',exact:true}).waitFor();

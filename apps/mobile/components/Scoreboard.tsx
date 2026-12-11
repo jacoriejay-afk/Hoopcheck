@@ -45,6 +45,7 @@ const AnimatedRect = Animated.createAnimatedComponent(Rect);
 
 /** A decorative travelling orange highlight; never determines game status. */
 function LiveBorder({ width, height, running }: { width: number; height: number; running: boolean }) {
+  const theme = useEntryTheme();
   const phase = useSharedValue(0);
   const radius = 10;
   const perimeter = Math.max(1, 2 * (width + height - 4) - (8 - 2 * Math.PI) * radius);
@@ -59,12 +60,12 @@ function LiveBorder({ width, height, running }: { width: number; height: number;
   if (width < 24 || height < 24) return null;
   return <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>
     <Svg width={width} height={height}>
-      <Rect {...geometry} stroke="#FF702E" strokeWidth={1} strokeOpacity={0.24} />
+      <Rect {...geometry} stroke={theme.accent} strokeWidth={1} strokeOpacity={0.24} />
       {running ? <>
-        <AnimatedRect {...geometry} stroke="#FF702E" strokeOpacity={0.32} strokeWidth={2} strokeLinecap="round" strokeDasharray={[perimeter * 0.24, perimeter * 0.76]} animatedProps={travel} />
-        <AnimatedRect {...geometry} stroke="#FF702E" strokeOpacity={0.7} strokeWidth={2} strokeLinecap="round" strokeDasharray={[perimeter * 0.13, perimeter * 0.87]} animatedProps={travel} />
-        <AnimatedRect {...geometry} stroke="#FFAB74" strokeWidth={2} strokeLinecap="round" strokeDasharray={[perimeter * 0.06, perimeter * 0.94]} animatedProps={travel} />
-      </> : <Rect {...geometry} stroke="#FF702E" strokeWidth={1.5} strokeOpacity={0.75} />}
+        <AnimatedRect {...geometry} stroke={theme.accent} strokeOpacity={0.32} strokeWidth={2} strokeLinecap="round" strokeDasharray={[perimeter * 0.24, perimeter * 0.76]} animatedProps={travel} />
+        <AnimatedRect {...geometry} stroke={theme.accent} strokeOpacity={0.7} strokeWidth={2} strokeLinecap="round" strokeDasharray={[perimeter * 0.13, perimeter * 0.87]} animatedProps={travel} />
+        <AnimatedRect {...geometry} stroke={theme.accentSoft} strokeWidth={2} strokeLinecap="round" strokeDasharray={[perimeter * 0.06, perimeter * 0.94]} animatedProps={travel} />
+      </> : <Rect {...geometry} stroke={theme.accent} strokeWidth={1.5} strokeOpacity={0.75} />}
     </Svg>
   </View>;
 }

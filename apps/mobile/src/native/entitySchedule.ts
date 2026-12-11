@@ -1,4 +1,5 @@
 import type { LiveGame } from "./liveGames.ts";
+import { instantInSeasonWindow, type DerivedSeasonWindow } from "./seasonWindows.ts";
 
 export type ScheduleScope = { kind: "team"; id: string } |
   { kind: "league"; name: string; country: string | null };
@@ -15,4 +16,13 @@ export function upcomingEntityGames(games: LiveGame[], scope: ScheduleScope, now
     if (match) ids.add(game.id);
     return match;
   }).sort((a,b) => Date.parse(a.scheduled_at!) - Date.parse(b.scheduled_at!) || a.id.localeCompare(b.id));
+}
+
+/** BD-4: upcoming games restricted to the derived season window (from
+ * team_league_memberships) when a window is available. Without a window the
+ * caller should use upcomingEntityGames unchanged. */
+export function upcomingEntityGamesInSeason(games: LiveGame[], scope: ScheduleScope, window: DerivedSeasonWindow | null, now = Date.now()) {
+  const base = upcomingEntityGames(games, scope, now);
+  if (!window) return base;
+  return base.filter(game => instantInSeasonWindow(window, game.scheduled_at || ""));
 }

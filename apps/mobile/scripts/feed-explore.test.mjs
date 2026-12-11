@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { matchesFeedExplore, exploreFilters, cleanExploreSearch } from "../src/native/feedExplore.ts";
+import { matchesFeedExplore, exploreFilters, cleanExploreSearch, splitFeedTopics, splitFeedSocialText, loadedFeedTopics } from "../src/native/feedExplore.ts";
 const post = {body:"Overseas basketball #training",post_kind:"discussion",profiles:{display_name:"Fixture Creator"},image_url:null,image_urls:null,video_url:null};
 test("Explore searches loaded text and creator names, not private metadata",()=>{
   assert.deepEqual(exploreFilters,["all","discussion","media","polls"]);
@@ -91,4 +91,66 @@ test("server Explore rejects wrong session and failed access verification",async
  const {db,calls}=fixture();
  await assert.rejects(readExploreFeedPage(db,other,"all","","posts",undefined,now),/Sign in again/);
  assert.equal(calls.length,0);
+});
+
+test("topic segments preserve text and match complete international hashtags",()=>{
+ const body="🏀 #GameDay, #İstanbul #篮球 #game-day #a_b email@#notatag";
+ const parts=splitFeedTopics(body);
+ assert.equal(parts.map(part=>part.text).join(""),body);
+ assert.deepEqual(parts.filter(part=>part.topic).map(part=>part.text),["#GameDay","#İstanbul","#篮球","#game"]);
+ assert.equal(matchesFeedExplore({...post,body:"#GameDayExtra"},"all","#GameDay","posts"),false);
+ assert.equal(matchesFeedExplore({...post,body:"Let's go #GameDay!"},"all","#gameday","posts"),true);
+ assert.equal(matchesFeedExplore({...post,body:"x#GameDay"},"all","#GameDay","posts"),false);
+ assert.equal(splitFeedTopics("#"+"𐐀".repeat(60)).some(part=>part.topic),false);
+});
+test("tapping a topic reuses authorized account-scoped Explore rather than adding a read path",()=>{
+ const feed=readFileSync(new URL("../app/feed.tsx",import.meta.url),"utf8");
+ const handler=feed.slice(feed.indexOf("function openTopic("),feed.indexOf("const textStyle"));
+ assert.match(handler,/!blocksVerified/);
+ assert.match(handler,/viewer.current.scope !== scope/);
+ assert.match(handler,/viewer.current.uid !== uid/);
+ assert.match(handler,/setSavedMode\(\{owner:uid,enabled:false\}\)/);
+ assert.match(handler,/setExplore\(\{owner:uid,active:true,search,applied:search,filter:"all",target:"posts"\}\)/);
+ assert.match(feed,/onPress=\{\(\)=>openTopic\(part.text\)\}/);
+});
+
+test("textual mentions follow the username contract without turning emails or oversized names into links",()=>{
+ const body="Great run @hooper_23! #GameDay @abc @ab email@hooper.com @"+ "a".repeat(21)+" /@route_name";
+ const parts=splitFeedSocialText(body);
+ assert.equal(parts.map(part=>part.text).join(""),body);
+ assert.deepEqual(parts.filter(part=>part.kind==="mention").map(part=>part.text),["@hooper_23","@abc"]);
+ assert.deepEqual(parts.filter(part=>part.kind==="topic").map(part=>part.text),["#GameDay"]);
+});
+test("mention navigation is role-gated and uses existing directory search, not a guessed identity",()=>{
+ const feed=readFileSync(new URL("../app/feed.tsx",import.meta.url),"utf8");
+ const handler=feed.slice(feed.indexOf("function openMention("),feed.indexOf("function socialText("));
+ assert.match(handler,/canBrowsePlayers\(account\?\.user\.accountType\)/);
+ assert.match(handler,/viewer.current.scope !== scope/);
+ assert.match(handler,/!blocksVerified/);
+ assert.match(handler,/router.push\(\{pathname:"\/search",params:\{q:mention\}\}\)/);
+ assert.doesNotMatch(handler,/\.from\(|\.rpc\(|notification/);
+ assert.match(feed,/socialText\(post.body\)/);
+ assert.match(feed,/socialText\(comment.body\)/);
+});
+
+test("HoopPulse counts each loaded post once and does not claim global trends",()=>{
+ const rows=[{id:"a",body:"#Hoops #Hoops #Solo"},{id:"b",body:"#hoops #GameDay"},{id:"c",body:"#gameday"},{id:"a",body:"#Solo"}];
+ assert.deepEqual(loadedFeedTopics(rows),[{topic:"#GameDay",count:2},{topic:"#Hoops",count:2}]);
+ assert.equal(loadedFeedTopics(rows,1).length,1);
+ assert.deepEqual(loadedFeedTopics([]),[]);
+});
+test("own post Explore is scoped to the current viewer before paging and after reading",async()=>{
+ const {db,calls}=fixture();
+ const page=await readExploreFeedPage(db,viewer,"all","basketball","mine",undefined,now);
+ assert.ok(page.posts.length>0);
+ assert.ok(page.posts.every(row=>row.author_id===viewer&&row.post_kind!=="story"));
+ assert.equal(calls[0].url.searchParams.get("author_id"),"eq."+viewer);
+ assert.equal(calls[0].url.searchParams.get("post_kind"),"neq.story");
+ const feed=readFileSync(new URL("../app/feed.tsx",import.meta.url),"utf8");
+ assert.match(feed,/exploreTarget !== "mine" \|\| post.author_id === uid/);
+ assert.match(feed,/loadedFeedTopics\(posts\)/);
+ assert.match(feed,/Topics repeated in your loaded feed/);
+ const profile=readFileSync(new URL("../components/NativePlayerSocialStats.tsx",import.meta.url),"utf8");
+ assert.match(profile,/canOpenOwnPosts = own && canReadPosts && snapshot\?\.scope === scope/);
+ assert.match(profile,/collection:"mine"/);
 });

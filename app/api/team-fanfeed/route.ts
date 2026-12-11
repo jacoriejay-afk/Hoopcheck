@@ -1,10 +1,14 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { randomUUID } from "crypto";
+import { inspectEvidenceFile } from "../../../lib/security/evidence-file";
+import { teamFanfeedMode, mayPublishTeamFanfeedDirectory } from "../../../lib/team-hq/team-fanfeed-mode.mjs";
 
 export const runtime = "nodejs";
 
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+const MODE=teamFanfeedMode(process.env.NEXT_PUBLIC_TEAM_HQ_DIRECTORY_ACCEPTED,process.env.TEAM_HQ_CAPABILITIES_ACCEPTED);
+const STAFF_ACCEPTED=MODE==="scoped";
 
 function adminClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -35,11 +39,13 @@ async function moderate(body: string, imageDataUrl?: string) {
 }
 
 export async function POST(request: Request) {
+  // A partially activated directory must never fall back to the ID-only service writer.
+  if (MODE==="held") return NextResponse.json({allowed:false,message:"Club posting is temporarily unavailable."},{status:503});
   let uploadedPath: string | null = null;
   let db: ReturnType<typeof adminClient> | null = null;
   try {
     const token = (request.headers.get("authorization") || "").match(/^Bearer\s+(\S+)$/i)?.[1];
-    if (!token) return NextResponse.json({ allowed: false, message: "Sign in is required." }, { status: 401 });
+    if (!token || token.length>8192) return NextResponse.json({ allowed: false, message: "Sign in is required." }, { status: 401 });
     db = adminClient();
     const { data: userData, error: userError } = await db.auth.getUser(token);
     const user = userData?.user;
@@ -49,6 +55,14 @@ export async function POST(request: Request) {
 
     const form = await request.formData();
     const teamId = String(form.get("team_id") || "");
+    const directory = form.get("directory");
+    // The legacy publication RPC has no directory parameter, so legacy
+    // mode stays men-only. Scoped mode publishes through the
+    // directory-bound writer (team_hq_publish_moderated_update_scoped),
+    // which binds directory + club inside the database; a women's grant
+    // is still never used to publish into the men's ID-only feed.
+    if (!mayPublishTeamFanfeedDirectory(MODE,directory))
+      return NextResponse.json({ allowed:false, message:"Official posting is unavailable for this directory." }, { status:403 });
     const body = String(form.get("body") || "").trim();
     const image = form.get("image");
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(teamId))
@@ -58,13 +72,21 @@ export async function POST(request: Request) {
     if (image !== null && (!(image instanceof File) || !["image/jpeg","image/png","image/webp"].includes(image.type) || image.size > MAX_IMAGE_BYTES))
       return NextResponse.json({ allowed: false, message: "Choose a JPG, PNG, or WebP image up to 4 MB." }, { status: 400 });
 
-    const { data: claim } = await db.from("profile_claim_requests").select("id")
-      .eq("entity_type", "team").eq("entity_id", teamId).eq("requester_id", user.id).eq("status", "approved").maybeSingle();
-    if (!claim) return NextResponse.json({ allowed: false, message: "An approved claim for this team is required." }, { status: 403 });
+    const caller=STAFF_ACCEPTED?createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY||"",{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{headers:{Authorization:"Bearer "+token}}}):null;
+    const directoryKey=directory==="women"?"women":"men";
+    async function authorized(){
+      if(caller){const check=await caller.rpc("team_hq_can_manage",{p_directory:directoryKey,p_club:teamId});return !check.error&&check.data===true;}
+      const {data:claim,error}=await db!.from("profile_claim_requests").select("id").eq("entity_type","team").eq("entity_id",teamId).eq("requester_id",user!.id).eq("status","approved").maybeSingle();
+      return !error&&!!claim;
+    }
+    if(!await authorized())return NextResponse.json({allowed:false,message:"An approved club grant is required."},{status:403});
 
     let imageDataUrl: string | undefined;
     let bytes: Buffer | undefined;
     if (image instanceof File) {
+      const detected = await inspectEvidenceFile(image);
+      if (!detected || detected.mime !== image.type)
+        return NextResponse.json({allowed:false,message:"The image content does not match its file type."},{status:400});
       bytes = Buffer.from(await image.arrayBuffer());
       imageDataUrl = "data:" + image.type + ";base64," + bytes.toString("base64");
     }
@@ -82,9 +104,15 @@ export async function POST(request: Request) {
       imageUrl = "hoopfeed-private-images/" + uploadedPath;
     }
 
-    const { data: post, error } = await db.from("team_fanfeed_posts")
-      .insert({ team_id: teamId, author_id: user.id, body, image_url: imageUrl, status: "published" })
-      .select("id,team_id,body,image_url,created_at,status").single();
+    if(!await authorized()){
+      if(uploadedPath){await db.storage.from("hoopfeed-private-images").remove([uploadedPath]);uploadedPath=null;}
+      return NextResponse.json({allowed:false,message:"Club authorization changed."},{status:403});
+    }
+    const {data:post,error}=STAFF_ACCEPTED
+      ? directory==="women"
+        ? await db.rpc("team_hq_publish_moderated_update_scoped",{p_actor:user.id,p_directory:"women",p_team:teamId,p_body:body,p_image:imageUrl})
+        : await db.rpc("team_hq_publish_moderated_update",{p_actor:user.id,p_team:teamId,p_body:body,p_image:imageUrl})
+      : await db.from("team_fanfeed_posts").insert({team_id:teamId,author_id:user.id,body,image_url:imageUrl,status:"published"}).select("id,team_id,body,image_url,created_at,status").single();
     if (error || !post) {
       if (uploadedPath) await db.storage.from("hoopfeed-private-images").remove([uploadedPath]);
       uploadedPath = null;
@@ -100,3 +128,4 @@ export async function POST(request: Request) {
     return NextResponse.json({ allowed: false, message: "Team FanFeed could not complete the request." }, { status: 500 });
   }
 }
+

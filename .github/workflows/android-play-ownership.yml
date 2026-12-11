@@ -1,7 +1,7 @@
 name: Android Play purchase ownership rehearsal (synthetic)
 on:
   pull_request:
-    branches: ["qa/hoopcheck-master-acceptance", "integration/build17-development"]
+    branches: ["qa/hoopcheck-master-acceptance", "integration/build17-development", "qa/team-hq-claim-boundary-20261209"]
     paths:
       - "supabase/candidates/android_play_purchase_ledger.sql"
       - "supabase/tests/android_play_purchase_ledger_fixture.sql"

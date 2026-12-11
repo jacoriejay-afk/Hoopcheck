@@ -3,7 +3,7 @@ import {AppState,Platform,ScrollView,Text,View} from "react-native";
 import {File} from "expo-file-system";
 import {highlightRendererAvailable,renderPrivateHighlight,sharePrivateHighlight,discardPrivateHighlight} from "../src/native/highlightExport";
 import type {HighlightRenderReceipt} from "../src/native/highlightExportPolicy";
-import {nativeVerificationSubmissionEnabled,requestVerificationUpload,verificationStagingBucket} from "../src/native/verificationVideoSubmission";
+import {nativeVerificationSubmissionEnabled,requestVerificationUpload,verificationStagingBucket,awaitVerificationOperation} from "../src/native/verificationVideoSubmission";
 import {useFocusEffect,useRouter} from "expo-router";
 import {Button,GlassCard} from "../src/primitives";
 import {useEntryTheme} from "../src/theme";
@@ -18,8 +18,8 @@ import {readWithDeadline} from "../src/native/readDeadline";
 export function PrivateVideoCapture({purpose}:{purpose:PrivateCapturePurpose}){
  const t=useEntryTheme(),router=useRouter(),{account,loading,retry}=useNativeAccount();
  if(loading&&!account)return <View style={{flex:1,padding:20,backgroundColor:t.background}}><Text style={{color:t.foreground}}>Checking account…</Text><Button secondary onPress={retry}>Retry account access</Button></View>;
- if(!account||!privateCaptureAllowed(purpose,account.user.accountType,Platform.OS,nativeCameraEnabled))return <View style={{flex:1,padding:20,gap:12,backgroundColor:t.background}}><Text style={{color:t.foreground}}>Private video capture is unavailable for this account or release.</Text><Button secondary onPress={()=>router.replace("/account")}>Back to account</Button></View>;
- if(purpose==="highlight"&&!highlightRendererAvailable())return <View style={{flex:1,padding:20,gap:12,backgroundColor:t.background}}><Text accessibilityRole="alert" style={{color:t.foreground}}>Branded highlight export is unavailable on this device. No original video will be recorded for export.</Text><Button secondary onPress={()=>router.replace("/settings")}>Back to settings</Button></View>;
+ if(!account||!privateCaptureAllowed(purpose,account.user.accountType,Platform.OS,nativeCameraEnabled))return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:t.spacing.lg}}><GlassCard style={{gap:t.spacing.md}}><Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Private video capture is unavailable for this account or release.</Text><Text style={{...t.type.body,color:t.muted}}>Recording and uploads remain unavailable until access is verified.</Text><Button secondary onPress={()=>router.replace("/account")}>Back to account</Button></GlassCard></ScrollView>;
+ if(purpose==="highlight"&&!highlightRendererAvailable())return <View style={{flex:1,padding:t.spacing.lg,gap:t.spacing.md,backgroundColor:t.background}}><Text accessibilityRole="alert" style={{color:t.foreground}}>Branded highlight export is unavailable on this device. No original video will be recorded for export.</Text><Button secondary onPress={()=>router.replace("/settings")}>Back to settings</Button></View>;
  return <CaptureContent key={account.user.id+":"+purpose} owner={account.user.id} purpose={purpose}/>;
 }
 function CaptureContent({owner,purpose}:{owner:string;purpose:PrivateCapturePurpose}){
@@ -93,28 +93,29 @@ function CaptureContent({owner,purpose}:{owner:string;purpose:PrivateCapturePurp
   const controller=new AbortController();uploadAbort.current=controller;
   const timer=setTimeout(()=>controller.abort(),120000);
   const alive=()=>current(epoch)&&!controller.signal.aborted;
+  const operation=<T,>(task:()=>PromiseLike<T>)=>awaitVerificationOperation(task,controller.signal);
   try{
    const video=prepareCameraVideo(local);
    if(video.type!=="video/mp4"&&video.type!=="video/quicktime")throw Error("Unsupported verification video format");
-   const initial=await readWithDeadline(()=>supabase.auth.getSession());
+   const initial=await operation(()=>readWithDeadline(()=>supabase.auth.getSession()));
    const token=initial.data.session?.access_token;
    if(initial.error||initial.data.session?.user.id!==owner||!token||!alive())throw Error("Session changed");
-   const verified=await readWithDeadline(()=>supabase.auth.getUser(token));
+   const verified=await operation(()=>readWithDeadline(()=>supabase.auth.getUser(token)));
    if(verified.error||verified.data.user?.id!==owner||!alive())throw Error("Session changed");
    const sameSession=async()=>{
-    const session=await readWithDeadline(()=>supabase.auth.getSession());
+    const session=await operation(()=>readWithDeadline(()=>supabase.auth.getSession()));
     if(session.error||session.data.session?.user.id!==owner||session.data.session?.access_token!==token||!alive())throw Error("Session changed");
    };
-   const pending=await supabase.from("player_verification_requests").select("id").eq("user_id",owner).eq("status","pending").limit(2).setHeader("Authorization","Bearer "+token).abortSignal(controller.signal);
+   const pending=await operation(()=>supabase.from("player_verification_requests").select("id").eq("user_id",owner).eq("status","pending").limit(2).setHeader("Authorization","Bearer "+token).abortSignal(controller.signal));
    if(pending.error||pending.data?.length!==1||!alive())throw Error("Pending request unavailable");
-   const bytes=await new File(local).arrayBuffer();
+   const bytes=await operation(()=>new File(local).arrayBuffer());
    if(bytes.byteLength!==video.size||!alive())throw Error("Recording changed");
    await sameSession();
    // Once a reservation is attempted, never retry blindly with the same clip.
    attempted.current=true;setUploadAttempted(true);
    const grant=await requestVerificationUpload({owner,requestId:pending.data[0].id,contentType:video.type,size:video.size,consent:true,token,signal:controller.signal});
    await sameSession();
-   const result=await supabase.storage.from(verificationStagingBucket).uploadToSignedUrl(grant.path,grant.token,bytes,{contentType:video.type,upsert:false});
+   const result=await operation(()=>supabase.storage.from(verificationStagingBucket).uploadToSignedUrl(grant.path,grant.token,bytes,{contentType:video.type,upsert:false}));
    if(result.error||result.data?.path!==grant.path)throw Error("Upload unavailable");
    await sameSession();
    discard();setUri(null);setConsent(false);setSubmitted(true);setMessage("Video uploaded privately for processing. Verification has not been approved.");
@@ -131,8 +132,8 @@ function CaptureContent({owner,purpose}:{owner:string;purpose:PrivateCapturePurp
  }
  const failure=useCallback(()=>{setMessage("Preview unavailable. Discard and record again.");},[]);
  if(invalid)return <Text accessibilityRole="alert" style={{color:t.muted,padding:20}}>Your account changed. Reopen this screen.</Text>;
- return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:20,paddingBottom:120,gap:16}}>
-  <Text accessibilityRole="header" style={{fontSize:26,fontWeight:"800",color:t.foreground}}>{purpose==="highlight"?"Highlight Camera":"Private verification video"}</Text>
+ return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:t.spacing.lg,paddingBottom:120,gap:t.spacing.lg}}>
+  <Text accessibilityRole="header" style={{...t.type.title,color:t.foreground}}>{purpose==="highlight"?"Highlight Camera":"Private verification video"}</Text>
   <GlassCard>
    <Text style={{color:t.muted}}>{purpose==="highlight"?"Record and review a basketball clip. Only a successfully rendered branded highlight may be shared; your original stays private.":"Record only when you choose. Record professional basketball evidence only. This is not proof of identity or verification approval. Do not record documents or other sensitive information."}</Text>
    <Text style={{color:t.muted}}>Up to 60 seconds and 50 MB. Nothing is automatically uploaded or saved to your photo library. Discard the recording when finished.</Text>

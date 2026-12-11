@@ -563,7 +563,7 @@ export default function TeamReviewPage() {
           padding: "20px 6% 90px",
         }}
       >
-        <div className="dashboard-card" style={{ marginBottom: 18, borderColor: "rgba(255,106,0,.45)" }}>
+        <div className="dashboard-card" style={{ marginBottom: 18, borderColor: "rgba(255,90,31,.45)" }}>
           <p className="eyebrow">BEFORE YOU REVIEW</p>
           <h2>HoopCheck review rules</h2>
           <ul className="muted" style={{ lineHeight: 1.7, paddingLeft: 20 }}>
@@ -683,3 +683,4 @@ export default function TeamReviewPage() {
     </main>
   );
 }
+

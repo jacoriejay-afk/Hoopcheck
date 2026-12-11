@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import vm from 'node:vm';
 import ts from 'typescript';
 import React from 'react';
+import { observeReducedTransparency } from '../src/native/reducedTransparency.ts';
 import { act, create } from 'react-test-renderer';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -31,6 +32,8 @@ async function render(accountType, path, platform = "ios") {
     },
     'expo-router': { usePathname: () => path, useRouter: () => ({ navigate: route => navigations.push(route) }) },
     './ArenaIcon': { ArenaIcon: 'ArenaIcon' },
+    './BrandLockup': { BrandMark: 'BrandMark' },
+    '../src/native/reducedTransparency': { observeReducedTransparency },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ left: 0, right: 0, bottom: 0 }) },
     'react-native-reanimated': {
       __esModule: true, default: { View: 'AnimatedView' },
@@ -40,7 +43,7 @@ async function render(accountType, path, platform = "ios") {
     '../src/motion/Provider': { useMotionSetting: () => true },
     '../src/motion/config': { motion: { shortFade: 0, spring: {} } },
     '../src/native/haptics': { useHaptics: () => () => {} },
-    '../src/theme': { useEntryTheme: () => ({ courtside: { navigation: { radius: 24, height: 56, iconSize: 24, safeBottom: 9, tabHeight: 52, indicatorHeight: 2, horizontalInset: 9, tabPadding: 5, tabGap: 2 } }, spacing: {lg:16,xs:4}, glass: {navigationRadius:24,blurIntensity:55}, navigationShadow: {shadowOpacity:.09}, surface: '#fff', background: '#fff', border: '#ddd', muted: '#333', foreground: '#000', accent: '#f60', accentSurface: '#fee', glassFill: 'rgba(255,255,255,.6)', glassBorder: '#eee', dark: false, type: { ui: { fontFamily: 'System' }, navigationLabel: {fontSize:11,lineHeight:15} } }) },
+    '../src/theme': { useEntryTheme: () => ({ courtside: { navigation: { radius: 24, height: 56, iconSize: 24, safeBottom: 9, tabHeight: 52, indicatorHeight: 2, horizontalInset: 9, tabPadding: 5, tabGap: 2 } }, spacing: {lg:16,xs:4}, radius: {control:10}, glass: {navigationRadius:24,blurIntensity:55}, navigationShadow: {shadowOpacity:.09}, surface: '#fff', background: '#fff', border: '#ddd', muted: '#333', foreground: '#000', accent: '#f60', accentSurface: '#fee', glassFill: 'rgba(255,255,255,.6)', glassBorder: '#eee', dark: false, type: { ui: { fontFamily: 'System' }, navigationLabel: {fontSize:11,lineHeight:15} } }) },
     '../src/native/useNativeAccount': { useNativeAccount: () => ({ account: accountType ? { user: { accountType } } : null }) },
   };
   const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
@@ -60,9 +63,15 @@ test('tab accessible names match visible labels for fans, other accounts and loa
       for (const tab of tabs) {
         assert.equal(tab.props.accessibilityRole, 'tab');
         assert.equal(tab.props.accessibilityLabel, tab.findByType('Text').props.children);
-        const icon = tab.findByType('ArenaIcon');
-        assert.equal(icon.props.active, tab.props.accessibilityState.selected);
-        assert.equal(icon.props.size, 24);
+        if (tab.props.accessibilityLabel === 'Home') {
+          const mark = tab.findByType('BrandMark');
+          assert.equal(mark.props.size, 24);
+          assert.equal(mark.props.ink, tab.props.accessibilityState.selected ? '#f60' : '#333');
+        } else {
+          const icon = tab.findByType('ArenaIcon');
+          assert.equal(icon.props.active, tab.props.accessibilityState.selected);
+          assert.equal(icon.props.size, 24);
+        }
       }
       const feed = tree.root.findByProps({ testID: 'tab-hoopfeed' });
       assert.equal(feed.props.accessibilityLabel, 'HoopFeed');

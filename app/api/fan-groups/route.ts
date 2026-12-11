@@ -3,10 +3,12 @@ import { createClient } from "@supabase/supabase-js";
 import { randomUUID } from "crypto";
 import { inspectEvidenceFile } from "../../../lib/security/evidence-file";
 import { getHoopCheckEntitlements } from "../../../lib/membership-tier";
+import { mayModerateLegacyFanGroup } from "../../../lib/team-hq/fan-group-moderation.mjs";
 
 export const runtime = "nodejs";
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 const MAX_TEXT = 2000;
+const SCOPED_HQ = process.env.NEXT_PUBLIC_TEAM_HQ_DIRECTORY_ACCEPTED === "true" || process.env.TEAM_HQ_CAPABILITIES_ACCEPTED === "true";
 
 function adminClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -77,7 +79,27 @@ export async function POST(request: Request) {
     if (groupError) throw groupError;
     if (!group) return NextResponse.json({ ok: false, message: "This team's Fan Group is not available." }, { status: 404 });
 
-    const { data: explicitMod, error: explicitModError } = await db.from("team_fan_group_moderators").select("id").eq("team_id", teamId).eq("user_id", user.id).maybeSingle();
+    if (process.env.TEAM_HQ_TRANSACTIONAL_GROUP_MODERATION_ACCEPTED==="true" && (action==="pin_post" || action==="remove_post")) {
+      if (process.env.NEXT_PUBLIC_TEAM_HQ_DIRECTORY_ACCEPTED!=="true" || process.env.TEAM_HQ_CAPABILITIES_ACCEPTED!=="true")
+        return NextResponse.json({ok:false,message:"Group moderation is temporarily unavailable."},{status:503});
+      const postId=String(form.get("post_id") || "");
+      const publicKey=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+      if (!publicKey) throw Error("Missing caller configuration.");
+      const caller=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,publicKey,{auth:{persistSession:false,autoRefreshToken:false},global:{headers:{Authorization:"Bearer "+token}}});
+      const operation=action==="pin_post"?"pin":"remove";
+      const result=await caller.rpc("team_hq_moderate_group_post",{p_club:teamId,p_post:postId,p_action:operation});
+      const receipt=result.data;
+      if (result.error || receipt?.postId!==postId || receipt.clubId!==teamId || receipt.action!==operation || !["men","women"].includes(receipt.directory))
+        return NextResponse.json({ok:false,message:"Group moderation could not be confirmed."},{status:403});
+      if (operation==="remove" && typeof receipt.removedImage==="string" && receipt.removedImage.startsWith(teamId+"/") &&
+          /^[a-f0-9-]{36}\/[a-f0-9-]{36}\/[a-f0-9-]{36}\.(jpg|png|webp)$/i.test(receipt.removedImage)) {
+        const {error}=await db.storage.from("fan-group-images").remove([receipt.removedImage]);
+        if (error) console.error("Fan Group image cleanup failed",{postId});
+      }
+      return NextResponse.json({ok:true});
+    }
+
+    const { data: explicitMod, error: explicitModError } = await db.from("team_fan_group_moderators").select("id,moderator_type").eq("team_id", teamId).eq("user_id", user.id).maybeSingle();
     const { data: platformMod, error: platformModError } = await db.from("team_fan_group_moderators").select("id").eq("team_id", teamId).eq("moderator_type", "platform").maybeSingle();
     if (explicitModError) throw explicitModError;
     if (platformModError) throw platformModError;
@@ -89,7 +111,9 @@ export async function POST(request: Request) {
     const isPlatformAdmin = (platformRoles || []).some((r: any) => String(r.role || "").trim().toLowerCase() === "admin");
     const isPlatformModerator = isPlatformAdmin || (platformRoles || []).some((r: any) => String(r.role || "").trim().toLowerCase() === "moderator");
     // Team moderation requires an explicit appointment or authorized platform role.
-    const isModerator = Boolean(explicitMod || isPlatformAdmin || (platformMod && isPlatformModerator));
+    // Do not authorize club-derived moderation through a legacy service-role write
+    // once either scoped Team HQ gate is enabled. Delegated transactional writes remain held.
+    const isModerator = mayModerateLegacyFanGroup({ scoped: SCOPED_HQ, explicitType: explicitMod?.moderator_type, isPlatformAdmin, isPlatformModerator, hasPlatformAppointment: Boolean(platformMod) });
     const { data: membership, error: membershipError } = await db.from("team_fan_group_members").select("user_id").eq("team_id", teamId).eq("user_id", user.id).maybeSingle();
     if (membershipError) throw membershipError;
     const isMember = Boolean(membership);
@@ -228,8 +252,15 @@ export async function POST(request: Request) {
           .select("user_id").eq("team_id", teamId).eq("user_id", memberId).maybeSingle();
         if (membershipError) throw membershipError;
         if (target?.account_type !== "fan" || !member) return NextResponse.json({ ok: false, message: "Only current fan members can become co-moderators." }, { status: 400 });
-        const { error } = await db.from("team_fan_group_moderators").upsert({ team_id: teamId, user_id: memberId, moderator_type: "fan_co_moderator" }, { onConflict: "team_id,user_id" });
+        // ON CONFLICT DO NOTHING preserves club and platform grants even if a
+        // different appointment is created concurrently. Confirm the actual saved role.
+        const { error } = await db.from("team_fan_group_moderators").upsert({ team_id: teamId, user_id: memberId, moderator_type: "fan_co_moderator" }, { onConflict: "team_id,user_id", ignoreDuplicates: true });
         if (error) throw error;
+        const { data: appointment, error: appointmentError } = await db.from("team_fan_group_moderators")
+          .select("moderator_type").eq("team_id", teamId).eq("user_id", memberId).maybeSingle();
+        if (appointmentError) throw appointmentError;
+        if (appointment?.moderator_type !== "fan_co_moderator")
+          return NextResponse.json({ ok: false, message: "An existing moderator appointment was preserved. No co-moderator change was made." }, { status: 409 });
       } else {
         const { error } = await db.from("team_fan_group_moderators").delete().eq("team_id", teamId).eq("user_id", memberId).eq("moderator_type", "fan_co_moderator");
         if (error) throw error;

@@ -17,7 +17,7 @@ test("native verification opens existing browser workflow without forwarding sec
   assert.match(screen, /canOpenVerification\(account\.user\.accountType\)/);
   const browser = screen.slice(screen.indexOf("async function openVerification()"), screen.indexOf("useEffect(() => { if (active"));
   assert.doesNotMatch(browser, /access_token|client_secret|\.from\(|\.rpc\(|fetch\(/);
-  assert.match(screen, /checkVerificationStatus\(data\.session\.access_token, controller\.signal\)/);
+  assert.match(screen, /checkSessionBoundVerification\(supabase, owner, controller\.signal, \(token, signal\) => checkVerificationStatus\(token, signal, firstPartyJsonFetch\)\)/);
   assert.doesNotMatch(screen, /client_secret|\.from\(|\.rpc\(|fetch\(/);
   const profile = readFileSync(new URL("../app/players/[id].tsx", import.meta.url), "utf8");
   assert.match(profile, /player\.id === viewerId && accountType === "player" && account\?\.user\.id === viewerId/);
@@ -53,9 +53,9 @@ test("late status replies cannot be accepted after cancellation", async () => {
   await assert.rejects(checkVerificationStatus("fixture",ctrl.signal,async()=>{ctrl.abort();return new Response(JSON.stringify({status:"verified",verified:true}));}));
 });
 
-test("identity status rejects a replaced access token even for the same account", () => {
+test("identity status fences session-bound results and cancels obsolete requests", () => {
   const screen = readFileSync(new URL("../app/account/verification.tsx", import.meta.url), "utf8");
-  assert.match(screen, /after\.data\.session\.access_token !== data\.session\.access_token/);
+  assert.match(screen, /scope\.current !== current \|\| controller\.signal\.aborted \|\| pendingCheck\.current !== controller/);
 });
 
 test("verification status rejects redirected or wrong-origin successful responses", async()=>{

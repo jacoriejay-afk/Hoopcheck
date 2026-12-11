@@ -27,6 +27,39 @@ export function classifyPlaySubscription(payload:unknown,expectedAccount:unknown
  return {state:"eligible_for_reconciliation",product,expiresAt};
 }
 
+/** The payload's regionCode: Google's ISO 3166-1 alpha-2 billing
+ * country/region of the user at the time the subscription was granted
+ * (SubscriptionPurchaseV2). Server-response data only; anything malformed
+ * is treated as absent (callers fail closed on absence). */
+export function playPayloadRegionCode(payload:unknown):string|null{
+ if(!obj(payload))return null;
+ const region=payload.regionCode;
+ return typeof region==="string"&&/^[A-Z]{2}$/.test(region)?region:null;
+}
+
+// ER-2 H2 (owner decision, 2026-12-11): production linked-token
+// classification. The production counterpart of
+// classifyPlayRuntimeSubscription below: the plain production classifier
+// keeps rejecting linked tokens, and this dedicated path is the ONLY way
+// a linked payload becomes a candidate — it surfaces the predecessor's
+// fingerprint (rule 2: the link is attested by Google's server-side
+// record, never asserted by the client) plus the raw provider state for
+// the classifier's state-sanity rule. A candidate is not a grant: the
+// five-rule classifier in production-replacement.ts decides.
+export function classifyPlayProductionLinkedSubscription(payload:unknown,expectedAccount:unknown,token:string,fingerprint:(token:string)=>string,now=Date.now()):Decision&{previousFingerprint?:string;providerState?:string}{
+ if(!obj(payload)||!Object.hasOwn(payload,"linkedPurchaseToken"))return classifyPlaySubscription(payload,expectedAccount,"production",now);
+ const previous=payload.linkedPurchaseToken;
+ if(typeof previous!=="string"||!/^[A-Za-z0-9._~-]{16,4096}$/.test(previous)||previous===token)return {state:"unsupported"};
+ const copy={...payload};delete copy.linkedPurchaseToken;
+ const result=classifyPlaySubscription(copy,expectedAccount,"production",now);
+ if(result.state!=="pending_ack"&&result.state!=="eligible_for_reconciliation")return result;
+ let digest:string;
+ try{digest=fingerprint(previous);}catch{return {state:"unsupported"};}
+ if(!validAccount(digest)||digest===fingerprint(token))return {state:"unsupported"};
+ const providerState=typeof payload.subscriptionState==="string"?payload.subscriptionState:undefined;
+ return {...result,previousFingerprint:digest,providerState};
+}
+
 // Dedicated sandbox runtime path. The existing public read-only classifier
 // continues to reject linked tokens. A linked fingerprint is only a candidate
 // for the durable same-owner replacement transaction, not an access grant.

@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
-import { Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
+import { useRouter } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
 import { supabase } from "../src/lib/supabase";
 import { useEntryTheme } from "../src/theme";
 import { awaitAbortable } from "../src/native/awaitAbortable";
@@ -13,6 +15,7 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // target and refresh. Every read is pinned to the original session.
 export function NativePlayerSocialStats({ viewerId, profileId, canReadPosts }: Props) {
   const theme = useEntryTheme();
+  const router = useRouter();
   const own = viewerId === profileId;
   const scope = JSON.stringify([viewerId, profileId, canReadPosts]);
   const [snapshot, setSnapshot] = useState<{scope: string; counts: SocialCounts} | null>(null);
@@ -59,8 +62,9 @@ export function NativePlayerSocialStats({ viewerId, profileId, canReadPosts }: P
     return () => {active=false;clearTimeout(timer);controller.abort();};
   }, [viewerId,profileId,canReadPosts,own,scope]);
   const rows = snapshot?.scope === scope ? profileCountRows(snapshot.counts,own) : [];
-  if (!rows.length) return null;
-  return <View accessibilityLabel="Profile statistics" style={{width:"100%",flexDirection:"row",flexWrap:"wrap",paddingVertical:12,borderTopWidth:1,borderBottomWidth:1,borderColor:theme.border,gap:8}}>
+  const canOpenOwnPosts = own && canReadPosts && snapshot?.scope === scope;
+  if (!rows.length && !canOpenOwnPosts) return null;
+  return <View style={{width:"100%",gap:8}}><View accessibilityLabel="Profile statistics" style={{width:"100%",flexDirection:"row",flexWrap:"wrap",paddingVertical:12,borderTopWidth:1,borderBottomWidth:1,borderColor:theme.border,gap:8}}>
     {rows.map(row=><View key={row.label} accessible accessibilityLabel={row.value+" "+row.label} style={{flex:1,minWidth:76,alignItems:"center",gap:3}}><Text style={{color:theme.foreground,fontSize:23,fontWeight:"800"}}>{row.value.toLocaleString("en-US")}</Text><Text style={{color:theme.muted,fontSize:12}}>{row.label}</Text></View>)}
-  </View>;
+  </View>{canOpenOwnPosts?<View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>{([{label:"My posts",icon:"grid-outline",collection:"mine"},{label:"Saved posts",icon:"bookmark-outline",collection:"saved"}] as const).map(item=><Pressable key={item.collection} accessibilityRole="button" accessibilityLabel={item.label} onPress={()=>router.push({pathname:"/feed",params:{collection:item.collection}})} style={{flex:1,minHeight:44,minWidth:110,borderRadius:14,backgroundColor:theme.elevatedSurface,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:6,paddingHorizontal:8}}><Ionicons name={item.icon} size={18} color={theme.accent}/><Text style={{color:theme.foreground,fontWeight:"700"}}>{item.label}</Text></Pressable>)}</View>:null}</View>;
 }

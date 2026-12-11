@@ -55,7 +55,6 @@ test('MFA verification rejects same-owner token replacement and cross-owner swit
    await assert.rejects(readMfaState(client,owner),/account changed/);
  }
 });
-
 const jwtS=(sub,sid,aal='aal1',exp=Math.floor(Date.now()/1000)+3600)=>Buffer.from('{"alg":"HS256"}').toString('base64url')+'.'+Buffer.from(JSON.stringify({sub,aal,exp,session_id:sid})).toString('base64url')+'.fixture';
 const SID='55555555-5555-4555-8555-555555555555',SID2='66666666-6666-4666-8666-666666666666';
 function rotatingClient(secondToken,{failFirstUser=false}={}){

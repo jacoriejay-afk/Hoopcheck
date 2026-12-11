@@ -1,3 +1,4 @@
+import { firstPartyJsonFetch } from "../../src/native/firstPartyJsonFetch";
 import {useEffect,useRef,useState} from "react";
 import {Alert,ScrollView,Switch,Text,View} from "react-native";
 import {useRouter} from "expo-router";
@@ -13,7 +14,7 @@ const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopche
 const labels:Record<AlertKey,string>={alert_reviews:"Reviews",alert_ratings:"Ratings",alert_updates:"Updates",alert_trust_score:"Trust score",alert_roster_spots:"Roster openings",alert_pay_warning:"Payment warnings"};
 export default function WatchlistScreen(){
  const t=useEntryTheme(),{account,loading,retry}=useNativeAccount();
- if(!account)return <View style={{flex:1,padding:20,gap:12,backgroundColor:t.background}}><Text style={{color:t.foreground}}>{loading?"Checking your account…":"Verify access first."}</Text><Button secondary onPress={retry}>Retry account access</Button></View>;
+ if(!account)return <View style={{flex:1,padding:t.spacing.lg,gap:t.spacing.md,backgroundColor:t.background}}><Text style={{...t.type.ui,...t.type.body,color:t.foreground}}>{loading?"Checking your account…":"Verify access first."}</Text><Button secondary onPress={retry}>Retry account access</Button></View>;
  return <WatchlistContent key={account.user.id} owner={account.user.id}/>;
 }
 function WatchlistContent({owner}:{owner:string}){
@@ -43,7 +44,7 @@ function WatchlistContent({owner}:{owner:string}){
    const before=await session();
    const token=before.data.session?.access_token;
    if(!current()||before.error||before.data.session?.user.id!==owner||!token)throw Error("Session changed");
-   const result=await requestWatchlist(origin,token,action,controller.signal);
+   const result=await requestWatchlist(origin,token,action,controller.signal,firstPartyJsonFetch);
    const after=await session();
    if(!current()||after.error||after.data.session?.user.id!==owner||after.data.session?.access_token!==token)throw Error("Session changed");
    if(action.kind==="read")setEntries(result);
@@ -66,20 +67,20 @@ function WatchlistContent({owner}:{owner:string}){
   else if(entry.targetType==="coach")router.push({pathname:"/coaches/[id]",params:{id:entry.targetId}});
   else router.push({pathname:"/leagues/[id]",params:{id:entry.targetId}});
  }
- return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:16,paddingBottom:24,gap:12}}>
-  <Text accessibilityRole="header" style={{color:t.foreground,fontSize:25,fontWeight:"800"}}>Watchlist</Text>
-  <Text style={{color:t.muted}}>Your saved teams, coaches and leagues. Manage alert preferences here; notification delivery depends on feature availability.</Text>
+ return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:t.spacing.lg,paddingBottom:120,gap:t.spacing.lg}}>
+  <Text accessibilityRole="header" style={{...t.type.title,color:t.foreground}}>Watchlist</Text>
+  <Text style={{...t.type.ui,...t.type.body,color:t.muted}}>Your saved teams, coaches and leagues. Manage alert preferences here; notification delivery depends on feature availability.</Text>
   <Button secondary disabled={busy||!active} onPress={()=>{setRevision(v=>v+1);}}>{busy?"Working…":"Refresh watchlist"}</Button>
-  {message?<Text accessibilityRole="alert" style={{color:t.foreground}}>{message}</Text>:null}
-  {active&&entries?.length===0?<Text style={{color:t.muted}}>Your watchlist is empty. Follow teams, coaches or leagues to see them here.</Text>:null}
-  {active&&entries?.map(entry=><GlassCard key={entry.id}>
-   <Text style={{color:t.foreground,fontSize:18,fontWeight:"800"}}>{entry.targetName||"Directory entry"}</Text>
-   <Text style={{color:t.muted}}>{entry.targetType}</Text>
+  {message?<Text accessibilityRole="alert" style={{...t.type.ui,...t.type.body,color:t.foreground}}>{message}</Text>:null}
+  {active&&entries?.length===0?<Text style={{...t.type.ui,...t.type.body,color:t.muted}}>Your watchlist is empty. Follow teams, coaches or leagues to see them here.</Text>:null}
+  {active&&entries?.map(entry=><GlassCard key={entry.id} style={{gap:t.spacing.md}}>
+   <Text style={{...t.type.ui,...t.type.section,color:t.foreground}}>{entry.targetName||"Directory entry"}</Text>
+   <Text style={{...t.type.ui,...t.type.body,color:t.muted}}>{entry.targetType}</Text>
    {entry.targetName&&(entry.targetType!=="team"||entry.targetSide)?<Button secondary onPress={()=>open(entry)}>Open profile</Button>:null}
-   <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}><Text style={{color:t.foreground}}>Follow</Text><Switch accessibilityLabel="Follow" disabled={busy} value={entry.follow} onValueChange={value=>void run({kind:"update",id:entry.id,key:"follow",value})}/></View>
-   <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}><Text style={{color:t.foreground}}>Notifications</Text><Switch accessibilityLabel="Notifications" disabled={busy} value={entry.notify} onValueChange={value=>void run({kind:"update",id:entry.id,key:"notify",value})}/></View>
-   {alertKeys.map(key=><View key={key} style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}><Text style={{color:t.foreground}}>{labels[key]}</Text><Switch accessibilityLabel={labels[key]} disabled={busy||!entry.follow} value={entry.alerts[key]} onValueChange={value=>void run({kind:"update",id:entry.id,key,value})}/></View>)}
-   {entry.targetType==="team"&&typeof entry.muted==="boolean"?<View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}><Text style={{color:t.foreground}}>Pause advanced alerts</Text><Switch accessibilityLabel="Pause advanced alerts" disabled={busy||!entry.follow} value={entry.muted} onValueChange={value=>void run({kind:"update",id:entry.id,key:"muted",value})}/></View>:null}
+   <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:t.spacing.md,minHeight:t.touch.standard}}><Text style={{...t.type.ui,...t.type.body,flex:1,minWidth:0,color:t.foreground}}>Follow</Text><Switch accessibilityLabel="Follow" disabled={busy} value={entry.follow} onValueChange={value=>void run({kind:"update",id:entry.id,key:"follow",value})}/></View>
+   <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:t.spacing.md,minHeight:t.touch.standard}}><Text style={{...t.type.ui,...t.type.body,flex:1,minWidth:0,color:t.foreground}}>Notifications</Text><Switch accessibilityLabel="Notifications" disabled={busy} value={entry.notify} onValueChange={value=>void run({kind:"update",id:entry.id,key:"notify",value})}/></View>
+   {alertKeys.map(key=><View key={key} style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:t.spacing.md,minHeight:t.touch.standard}}><Text style={{...t.type.ui,...t.type.body,flex:1,minWidth:0,color:t.foreground}}>{labels[key]}</Text><Switch accessibilityLabel={labels[key]} disabled={busy||!entry.follow} value={entry.alerts[key]} onValueChange={value=>void run({kind:"update",id:entry.id,key,value})}/></View>)}
+   {entry.targetType==="team"&&typeof entry.muted==="boolean"?<View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:t.spacing.md,minHeight:t.touch.standard}}><Text style={{...t.type.ui,...t.type.body,flex:1,minWidth:0,color:t.foreground}}>Pause advanced alerts</Text><Switch accessibilityLabel="Pause advanced alerts" disabled={busy||!entry.follow} value={entry.muted} onValueChange={value=>void run({kind:"update",id:entry.id,key:"muted",value})}/></View>:null}
    <Button secondary disabled={busy} onPress={()=>Alert.alert("Remove from watchlist?","This removes the saved entry and its alert preferences.",[{text:"Cancel",style:"cancel"},{text:"Remove",style:"destructive",onPress:()=>void run({kind:"remove",id:entry.id})}])}>Remove</Button>
   </GlassCard>)}
  </ScrollView>;

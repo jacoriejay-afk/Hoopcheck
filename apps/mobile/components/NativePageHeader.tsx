@@ -13,14 +13,13 @@ export const NativePageHeader = memo(function NativePageHeader({ title, onBack }
   return <View testID="native-page-header" style={{ paddingTop: insets.top + theme.spacing.xs, paddingBottom: theme.spacing.xs,
     paddingLeft: Math.max(theme.spacing.sm, insets.left), paddingRight: Math.max(theme.spacing.sm, insets.right), backgroundColor: theme.background }}>
     <GlassSurface navigation style={{ minHeight: theme.touch.prominent, borderRadius: navigation.radius,
-      flexDirection: "row", alignItems: "center", paddingHorizontal: theme.spacing.xs }}>
-      <View style={{ width: navigation.touchTarget }}>{onBack ? <Pressable accessibilityRole="button" accessibilityLabel="Back"
+      flexDirection: "row", alignItems: "center", paddingHorizontal: theme.spacing.sm, paddingVertical: theme.spacing.xs, gap: theme.spacing.xs }}>
+      {onBack ? <View style={{ width: navigation.touchTarget }}> <Pressable accessibilityRole="button" accessibilityLabel="Back"
         onPress={onBack} style={({ pressed }) => ({ width: navigation.touchTarget, height: navigation.touchTarget, alignItems: "center", justifyContent: "center", opacity: pressed ? .65 : 1 })}>
         <Ionicons name="chevron-back" size={navigation.iconSize} color={theme.accent} />
-      </Pressable> : null}</View>
-      <Text accessibilityRole="header" accessibilityLabel={title} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}
-        style={{ flex: 1, textAlign: "left", color: theme.foreground, ...theme.type.navigationTitle }}>{title.toUpperCase()}</Text>
-      <View style={{ width: navigation.touchTarget }} />
+      </Pressable></View> : null}
+      <Text accessibilityRole="header" accessibilityLabel={title}
+        style={{ flex: 1, minWidth: 0, textAlign: onBack ? "left" : "center", color: theme.foreground, ...theme.type.navigationTitle, fontSize: title.length > 18 ? 18 : 21, lineHeight: title.length > 18 ? 24 : 27 }}>{title.toUpperCase()}</Text>
     </GlassSurface>
   </View>;
 });

@@ -21,6 +21,7 @@ import {readGroupDirectoryPage,type DirectoryMode} from "../src/native/groupDire
 import {resolveGroupChannelLink} from "../src/native/groupAlertLinks";
 import {readGroupChannelAccess,readGroupBlockedIds} from "../src/native/hoopGroupsChannelAccess";
 import { createGroupRefreshQueue } from "../src/native/hoopGroupsRefresh";
+import { awaitAbortable } from "../src/native/awaitAbortable";
 import { readWithDeadline } from "../src/native/readDeadline";
 import { withHoopChatDeadline } from "../src/native/hoopChatLoad";
 import { setGroupMembership } from "../src/native/groupMembership";
@@ -359,20 +360,21 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
       running=true;
       const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
       activeController=controller;
+      const read = <T,>(task:()=>PromiseLike<T>) => awaitAbortable(task,controller.signal,"Channel read canceled");
       if(initial)setPostLoading(true);
       try{
-        const token=await safetyToken();
+        const token=await read(()=>safetyToken());
         if(!alive||controller.signal.aborted)return;
-        const membership=await supabase.from("hoop_group_members").select("space_id")
+        const membership=await read(()=>supabase.from("hoop_group_members").select("space_id")
           .eq("space_id",channel!.space_id).eq("user_id",userId)
-          .setHeader("Authorization","Bearer "+token).abortSignal(controller.signal).maybeSingle();
+          .setHeader("Authorization","Bearer "+token).abortSignal(controller.signal).maybeSingle());
         if(!alive||controller.signal.aborted)return;
         if(membership.error)throw Error("Membership could not be verified.");
         if(membership.data?.space_id!==channel!.space_id){
           stopRealtime();setJoined(current=>current.filter(id=>id!==channel!.space_id));setPostSnapshot(null);setUnreadSnapshot(null);setDraftState(null);setReplySnapshot(null);pendingSend.current=null;activeOutbox.current?.abort();delivery.current?.abort();setQueued(null);setOutboxReady(null);if(privateAccessEnabled){setSpaces(previous=>previous.filter(s=>s.id!==channel!.space_id));setChannels(previous=>previous.filter(c=>c.space_id!==channel!.space_id));}return;
         }
         if(privateAccessEnabled){
-          const access=await readGroupChannelAccess(supabase,channel!.space_id,channel!.id,"Bearer "+token,controller.signal);
+          const access=await read(()=>readGroupChannelAccess(supabase,channel!.space_id,channel!.id,"Bearer "+token,controller.signal));
           if(!alive||controller.signal.aborted)return;
           socketAllowed=access.channelVisible&&!access.private;
           if(!socketAllowed)stopRealtime();
@@ -383,17 +385,18 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
             throw Error("Channel access changed.");
           }
         }
-        const blocked=await readGroupBlockedIds(supabase,userId,"Bearer "+token,controller.signal);
+        const blocked=await read(()=>readGroupBlockedIds(supabase,userId,"Bearer "+token,controller.signal));
         if(!alive||controller.signal.aborted)return;
-        const {data,error:readError}=await supabase.from("hoop_group_posts")
+        const {data,error:readError}=await read(()=>supabase.from("hoop_group_posts")
           .select(repliesEnabled?GROUP_POST_REPLY_FIELDS:GROUP_POST_FIELDS)
           .eq("channel_id",channel!.id).order("created_at",{ascending:false}).order("id",{ascending:false}).limit(100)
-          .setHeader("Authorization","Bearer "+token).abortSignal(controller.signal);
+          .setHeader("Authorization","Bearer "+token).abortSignal(controller.signal));
         if(readError||controller.signal.aborted)throw Error("Channel messages could not be loaded.");
         let counts:GroupUnread|null=null;
-        if(readStateEnabled){try{counts=await readGroupUnread(supabase,channel!.space_id,"Bearer "+token,controller.signal);}catch{/* Do not fabricate unread counts. */}}
+        if(readStateEnabled){try{counts=await read(()=>readGroupUnread(supabase,channel!.space_id,"Bearer "+token,controller.signal));}catch{/* Do not fabricate unread counts. */}}
+        if(controller.signal.aborted)throw Error("Channel read canceled");
         if(privateAccessEnabled){
-          const access=await readGroupChannelAccess(supabase,channel!.space_id,channel!.id,"Bearer "+token,controller.signal);
+          const access=await read(()=>readGroupChannelAccess(supabase,channel!.space_id,channel!.id,"Bearer "+token,controller.signal));
           if(!alive||controller.signal.aborted)return;
           socketAllowed=access.channelVisible&&!access.private;
           if(!socketAllowed)stopRealtime();
@@ -404,14 +407,14 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
             throw Error("Channel access changed.");
           }
         }
-        const current=await safetyToken();
+        const current=await read(()=>safetyToken());
         if(!alive||controller.signal.aborted||current!==token)throw Error("Session changed. Refresh the channel.");
         if(AppState.currentState!=="active"&&AppState.currentState!==null)return;
         if(alive)setUnreadSnapshot(counts?{channelId:channel!.id,counts}:null);
         if(alive)setPostSnapshot({channelId:channel!.id,posts:(validateGroupPostRows(data??[],repliesEnabled)).filter(post=>!blocked.has(post.author_id)).filter(post=>post.moderation_status==="approved"||post.author_id===userId&&post.moderation_status==="pending").reverse()});
         startRealtime();
         setPostError("");
-      }catch{if(alive){stopRealtime();setUnreadSnapshot(null);setPostError("Channel messages or block status could not be verified.");setPostSnapshot(null);}}
+      }catch{if(alive){const refreshAfterCancel=controller.signal.aborted&&resumePending;stopRealtime();if(refreshAfterCancel)resumePending=true;setUnreadSnapshot(null);setPostError("Channel messages or block status could not be verified.");setPostSnapshot(null);}}
       finally{
         clearTimeout(timer);if(activeController===controller)activeController=null;running=false;initial=false;
         if(alive){setPostLoading(false);if(resumePending){resumePending=false;void loadPosts();}}

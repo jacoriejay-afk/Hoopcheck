@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { calculateReviewSummary } from "../../../lib/review-summary";
 import { getHoopCheckEntitlements } from "../../../lib/membership-tier";
 import { exactSeasonReviewsEnabled,listVerifiedReviewSeasons } from "../../../lib/career/verified-review-season";
+import { resolveTeamSeasonFromMemberships } from "../../../lib/season-derivation";
 import { assuranceForVerifiedUser } from "../../../lib/auth/mfa-core";
 
 export const dynamic = "force-dynamic";
@@ -125,6 +126,23 @@ export async function GET(request: Request) {
       payment_rating: fullRead && entityType !== "womens-team" ? summary.payment_rating : undefined,
     };
     if (fullRead) response.reviews = rows;
+
+    // BD-4 (derive-only, flag-gated, fail-soft): expose the team's derived
+    // season window from team_league_memberships as advisory context. It
+    // never changes canWrite, verifiedSeasons or any review content.
+    if (entityType === "team") {
+      const derived = await resolveTeamSeasonFromMemberships(db as never, entityId);
+      if (derived) {
+        response.derivedSeason = {
+          seasonLabel: derived.seasonLabel,
+          phase: derived.phase,
+          leagueId: derived.leagueId,
+          startDate: derived.startDate,
+          endDate: derived.endDate,
+          openEnded: derived.openEnded,
+        };
+      }
+    }
 
     return NextResponse.json(response, { headers });
   } catch (error) {

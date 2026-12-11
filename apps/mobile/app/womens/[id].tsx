@@ -1,3 +1,7 @@
+import { firstPartyJsonFetch } from "../../src/native/firstPartyJsonFetch";
+import {ScopedFanGroupMembership} from "../../components/ScopedFanGroupMembership";
+import { OfficialReply } from "../../components/OfficialReply";
+import { WomensClaimHandoff } from "../../components/WomensClaimHandoff";
 import { NativeWatchButton } from "../../components/NativeWatchButton";
 import { TeamTrustIndex } from "../../components/TeamTrustIndex";
 import { EntitySchedule } from "../../components/EntitySchedule";
@@ -61,7 +65,7 @@ export default function WomensTeamScreen() {
         if (!id || offline) return;
         const { data, error } = await supabase.auth.getSession();
         if (error || !data.session) throw new Error("Sign in required");
-        const value = await readReviewAccess(origin, data.session.access_token, id, controller.signal);
+        const value = await readReviewAccess(origin, data.session.access_token, id, controller.signal, firstPartyJsonFetch);
         const after = await supabase.auth.getSession();
         if (after.error || !sameReviewSession(data.session, after.data.session) || controller.signal.aborted) throw new Error("Session changed");
         if (active && generation === authGeneration.current) setAccess({ id, value });
@@ -82,6 +86,8 @@ export default function WomensTeamScreen() {
       {loading ? <Skeleton profile /> : !current ? <Text accessibilityRole="alert" style={text}>Team unavailable. Pull to retry.</Text> : <>
         <EntityHero logoUrl={current.logo_url} logoBg={current.logo_bg} name={current.name} country={current.country} kind="women" label="WOMEN’S TEAM PROFILE" path={`/womens/${current.id}`} location={[current.city, current.country].filter(Boolean).join(", ") || "Location not listed"} />
           <NativeWatchButton targetType="team" targetId={current.id} />
+          <WomensClaimHandoff key={current.id} teamId={current.id} />
+          <ScopedFanGroupMembership directory="women" clubId={current.id}/>
           <EntitySchedule scope={{ kind: "team", id: current.id }} side="womens" refresh={refresh} />
         <GlassCard><Text style={{ color: theme.muted, fontSize: 11, fontWeight: "800", letterSpacing: 1 }}>LEAGUE</Text><Text style={{ ...text, fontSize: 16, fontWeight: "700", marginTop: 7 }}>{current.league_name || "Not listed"}</Text>
           {current.league_id ? <Pressable accessibilityRole="link" onPress={() => router.push({ pathname: "/womens/leagues/[id]", params: { id: current.league_id! } })} style={touch}><Text style={link}>Open league profile</Text></Pressable> : null}
@@ -93,7 +99,8 @@ export default function WomensTeamScreen() {
           {review.title ? <Text style={{ ...text, fontWeight: "700", marginTop: 8 }}>{review.title}</Text> : null}
           {review.body ? <Text style={{ ...text, marginTop: 8 }}>{review.body}</Text> : null}
           <Text style={{ color: theme.muted, marginTop: 8 }}>{new Date(review.created_at).toLocaleDateString()}</Text>
-        </GlassCard>) : <Text style={text}>No approved reviews are available.</Text> : <Text style={text}>Review access follows your HoopCheck membership and account permissions.</Text>}
+        <OfficialReply clubId={current.id} directory="women" reviewId={review.id} />
+                </GlassCard>) : <Text style={text}>No approved reviews are available.</Text> : <Text style={text}>Review access follows your HoopCheck membership and account permissions.</Text>}
         {permissions?.canWrite && nativeExactSeasonReviewsEnabled ? <Pressable accessibilityRole="link" onPress={() => router.push({pathname:"/teams/[id]/review",params:{id:current.id,teamName:current.name,directory:"womens-team"}})} style={touch}><Text style={link}>Write a team review</Text></Pressable> : null}
       </>}
     </ScrollView>

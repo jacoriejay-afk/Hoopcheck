@@ -213,7 +213,7 @@ const createStyles = (theme: ReturnType<typeof useEntryTheme>) => StyleSheet.cre
   starTextSelected: { color: theme.accent },
   textArea: { minHeight: 150, paddingTop: 13 },
   charCount: { color: theme.muted, fontSize: 12, textAlign: "right", marginTop: -10, marginBottom: 18 },
-  anonymousRow: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1, borderRadius: 12, padding: 14, marginBottom: 16 },
+  anonymousRow: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1, borderRadius: theme.radius.card, padding: 14, marginBottom: 16 },
   anonymousCopy: { flex: 1 },
   anonymousTitle: { color: theme.foreground, fontSize: 14, fontWeight: "800" },
   anonymousHint: { color: theme.muted, fontSize: 12, lineHeight: 18, marginTop: 5 },
@@ -224,3 +224,4 @@ const createStyles = (theme: ReturnType<typeof useEntryTheme>) => StyleSheet.cre
   disabled: { opacity: 0.65 },
   footer: { color: theme.muted, fontSize: 12, lineHeight: 18, marginTop: 18 },
 });
+

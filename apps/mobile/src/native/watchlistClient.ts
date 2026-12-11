@@ -1,3 +1,4 @@
+import type { NativeJsonFetch, NativeJsonRequest } from "./firstPartyJsonFetch.ts";
 import {awaitAbortable} from "./awaitAbortable.ts";
 const uuid=(v:unknown):v is string=>typeof v==="string"&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v);
 const record=(v:unknown):v is Record<string,unknown>=>Boolean(v&&typeof v==="object"&&!Array.isArray(v));
@@ -20,11 +21,11 @@ export function parseWatchlist(v:unknown):WatchEntry[]{
 }
 export type WatchTargetType=WatchEntry["targetType"];
 export type WatchAction={kind:"read"}|{kind:"read-target";targetType:WatchTargetType;targetId:string}|{kind:"follow-target";targetType:WatchTargetType;targetId:string}|{kind:"remove";id:string}|{kind:"update";id:string;key:AlertKey|"notify"|"follow"|"muted";value:boolean};
-export async function requestWatchlist(origin:string,token:string,action:WatchAction,signal:AbortSignal,fetcher:typeof fetch=fetch):Promise<WatchEntry[]> {
+export async function requestWatchlist(origin:string,token:string,action:WatchAction,signal:AbortSignal,fetcher: NativeJsonFetch = fetch):Promise<WatchEntry[]> {
  const url=new URL(origin);
  if(url.protocol!=="https:"||url.username||url.password||url.pathname!=="/"||url.search||url.hash||!token||token.length>8192||/\s/.test(token)||signal.aborted)throw Error("Invalid watchlist request");
  url.pathname="/api/watchlist";
- const options:RequestInit={headers:{Authorization:"Bearer "+token},cache:"no-store",redirect:"error",signal};
+ const options:NativeJsonRequest={headers:{Authorization:"Bearer "+token},cache:"no-store",redirect:"error",signal};
  if(action.kind==="read-target"||action.kind==="follow-target"){
   if(!uuid(action.targetId)||!["team","coach","league"].includes(action.targetType))throw Error("Invalid target");
   if(action.kind==="read-target"){url.searchParams.set("targetType",action.targetType);url.searchParams.set("targetId",action.targetId);}
