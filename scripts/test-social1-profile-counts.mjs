@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { formatSocialCount, visibleStats, cursorForPost, cursorFilter, mergePostPage } from "../lib/social-profile-counts.mjs";
+import { formatSocialCount, visibleStats, verifiedSocialCount, profileStatsForViewer, cursorForPost, cursorFilter, mergePostPage } from "../lib/social-profile-counts.mjs";
 
 test("formatSocialCount formats real counts and rejects invalid values", () => {
   assert.equal(formatSocialCount(0), "0");
@@ -32,4 +32,15 @@ test("mergePostPage de-duplicates by id and preserves order", () => {
   const merged = mergePostPage([{ id: "a" }, { id: "b" }], [{ id: "b" }, { id: "c" }]);
   assert.deepEqual(merged.map(p => p.id), ["a", "b", "c"]);
   assert.deepEqual(mergePostPage(null, null), []);
+});
+
+test("web count normalization preserves actual integers and never coerces false or fractions to zero",()=>{
+ for(const invalid of [true,false,""," ","1.2",1.2,Infinity,Number.MAX_SAFE_INTEGER+1,"9007199254740993",null,{}]){
+  assert.equal(verifiedSocialCount(invalid),null);
+  assert.equal(formatSocialCount(invalid),null);
+  assert.deepEqual(visibleStats({posts:invalid}),[]);
+ }
+ assert.equal(verifiedSocialCount("15"),15);
+ assert.deepEqual(profileStatsForViewer({posts:0,followers:"0",following:7},false),{posts:0,followers:null,following:null});
+ assert.deepEqual(profileStatsForViewer({posts:0,followers:"0",following:"7"},true),{posts:0,followers:0,following:7});
 });
