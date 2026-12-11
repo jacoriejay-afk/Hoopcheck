@@ -148,7 +148,7 @@ jobs:
           node scripts/verify-season-contracts-browser.cjs
 
       - name: Capture Phase 16 full route evidence (fixture only)
-        if: github.event_name == 'pull_request' && (github.event.pull_request.head.ref == 'qa/phase16-native-design-20261209' || github.event.pull_request.head.ref == 'qa/phase18-consolidated-20261209' || github.event.pull_request.head.ref == 'qa/phase19-market-containment-20261209')
+        if: github.event_name == 'pull_request' && (github.event.pull_request.head.ref == 'qa/phase16-native-design-20261209' || github.event.pull_request.head.ref == 'qa/phase18-consolidated-20261209' || github.event.pull_request.head.ref == 'qa/phase19-market-containment-20261209' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'qa/build24-secure-media-main-20261211'))
         env:
           NATIVE_TEST_URL: http://127.0.0.1:8092
           CHROMIUM_PATH: /usr/bin/google-chrome
@@ -156,7 +156,7 @@ jobs:
         run: node scripts/capture-design-audit.cjs
 
       - name: Upload Phase 16 route evidence
-        if: always() && github.event_name == 'pull_request' && (github.event.pull_request.head.ref == 'qa/phase16-native-design-20261209' || github.event.pull_request.head.ref == 'qa/phase18-consolidated-20261209' || github.event.pull_request.head.ref == 'qa/phase19-market-containment-20261209')
+        if: always() && github.event_name == 'pull_request' && (github.event.pull_request.head.ref == 'qa/phase16-native-design-20261209' || github.event.pull_request.head.ref == 'qa/phase18-consolidated-20261209' || github.event.pull_request.head.ref == 'qa/phase19-market-containment-20261209' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'qa/build24-secure-media-main-20261211'))
         uses: actions/upload-artifact@v4
         with:
           name: phase16-full-route-evidence

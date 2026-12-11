@@ -5,6 +5,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { preSignChecks } from "../../../lib/pre-sign/checks";
 import { Button, GlassCard } from "../src/primitives";
+import { NativeContractRedFlagCheck } from "../components/NativeContractRedFlagCheck";
 import { motion } from "../src/motion/config";
 import { useMotionSetting } from "../src/motion/Provider";
 import { useEntryTheme } from "../src/theme";
@@ -70,6 +71,7 @@ export default function PreSignScreen() {
       })}
       <Text style={{ color: theme.muted, ...theme.type.body }}>This checklist is personal research, not verification or a guarantee of a safe contract. Selections are kept while this screen is open.</Text>
       <Button secondary disabled={reviewed.length === 0} onPress={() => setReviewed([])}>Reset checklist</Button>
+      <NativeContractRedFlagCheck />
     </ScrollView>
   );
 }
