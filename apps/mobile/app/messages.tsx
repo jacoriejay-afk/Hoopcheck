@@ -325,7 +325,7 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
     setDraft(next);
     if(!typingEnabled||!next.trim())return;
     const controller=typingRef.current,channel=channelRef.current;
-    if(controller&&channel&&controller.noteKeystroke(Date.now())){
+    if(controller&&channel&&controller.noteKeystrokeNow()){
       void channel.send({type:"broadcast",event:TYPING_EVENT,payload:buildTypingPayload(userId)}).catch(()=>undefined);
     }
   }

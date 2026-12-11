@@ -34,6 +34,12 @@ export function buildTypingPayload(userId: string): TypingPayload {
 export type TypingController = {
   /** Call on every local keystroke; returns true when a broadcast is due. */
   noteKeystroke: (now: number) => boolean;
+  /**
+   * UI entry point: noteKeystroke with the wall clock. The impure clock
+   * read lives in this module so component render scope stays pure
+   * (react-hooks/purity); tests keep using the explicit-clock form.
+   */
+  noteKeystrokeNow: () => boolean;
   /** Call when the local draft is sent or cleared; re-arms the throttle. */
   noteStopped: () => void;
   /** Record a validated remote typing event. Own events are ignored. */
@@ -48,13 +54,15 @@ export function createTypingController(selfId: string): TypingController {
   if (!uuid.test(selfId)) throw Error("Invalid typing identity.");
   let lastSentAt = Number.NEGATIVE_INFINITY;
   const remote = new Map<string, number>();
+  function noteKeystroke(now: number): boolean {
+    if (!Number.isFinite(now)) return false;
+    if (now - lastSentAt < TYPING_THROTTLE_MS) return false;
+    lastSentAt = now;
+    return true;
+  }
   return {
-    noteKeystroke(now: number) {
-      if (!Number.isFinite(now)) return false;
-      if (now - lastSentAt < TYPING_THROTTLE_MS) return false;
-      lastSentAt = now;
-      return true;
-    },
+    noteKeystroke,
+    noteKeystrokeNow: () => noteKeystroke(Date.now()),
     noteStopped() {
       lastSentAt = Number.NEGATIVE_INFINITY;
     },

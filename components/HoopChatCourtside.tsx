@@ -455,7 +455,7 @@ export default function HoopChatCourtside(){
   function noteTyping(value:string){
     if(!typingEnabled||!value.trim())return;
     const controller=typingRef.current,channel=typingChannelRef.current;
-    if(controller&&channel&&controller.noteKeystroke(Date.now())){
+    if(controller&&channel&&controller.noteKeystrokeNow()){
       void channel.send({type:"broadcast",event:TYPING_EVENT,payload:buildTypingPayload(userId)}).catch(()=>undefined);
     }
   }

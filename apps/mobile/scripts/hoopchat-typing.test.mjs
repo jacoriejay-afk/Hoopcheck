@@ -38,3 +38,11 @@ test("payload validation rejects malformed broadcasts", () => {
   assert.throws(() => buildTypingPayload("nope"));
   assert.throws(() => createTypingController("nope"));
 });
+
+test("noteKeystrokeNow reads the wall clock and throttles", () => {
+  const c = createTypingController(me);
+  assert.equal(c.noteKeystrokeNow(), true);
+  assert.equal(c.noteKeystrokeNow(), false);
+  c.noteStopped();
+  assert.equal(c.noteKeystrokeNow(), true);
+});
