@@ -73,3 +73,38 @@ test('export and feed JSON contracts reject reported redirects without accepting
   assert.equal(requests,1);
  }
 });
+
+test('all text-only Feed mutations select the verified multipart transport',()=>{
+ const adapter=read('../src/native/firstPartyJsonFetch.ts');
+ assert.match(adapter,/export const firstPartyTextFormFetch: NativeTextFormFetch/);
+ assert.match(adapter,/response\.redirected \|\| response\.url !== url/);
+ const screen=read('../app/feed.tsx'),poll=read('../components/FeedPoll.tsx');
+ for(const name of ['publishFeedPoll','moderateFeedText','feedAction']){
+  const calls=screen.split('\n').filter(line=>line.includes(name+'('));
+  assert.ok(calls.length>0);
+  assert.ok(calls.every(line=>line.includes('firstPartyTextFormFetch')));
+ }
+ assert.match(poll,/feedAction\([^\n]*firstPartyTextFormFetch/);
+ assert.doesNotMatch(read('../src/native/mediaClient.ts'),/firstPartyTextFormFetch/);
+});
+test('text posts, polls, votes and bookmarks reject mismatched response URLs and redirects',async()=>{
+ const {moderateFeedText,publishFeedPoll,feedAction}=await import('../src/native/feedClient.ts');
+ const origin='https://api.test',id='11111111-1111-4111-8111-111111111111';
+ for(const run of [
+  request=>moderateFeedText(origin,'fixture','post','Hello',undefined,request),
+  request=>publishFeedPoll(origin,'fixture','Question',['One','Two'],request),
+  request=>feedAction(origin,'fixture','vote',id,0,request),
+  request=>feedAction(origin,'fixture','bookmark',id,true,request)
+ ]){
+  for(const mode of ['exact','redirected','mismatch']){
+   let calls=0,reads=0;
+   const result=run(async(url,init)=>{
+    calls++;assert.equal(init.redirect,'error');assert.ok(init.body instanceof FormData);
+    return {ok:true,status:200,redirected:mode==='redirected',url:mode==='mismatch'?url+'?unexpected=1':url,json:async()=>{reads++;return {allowed:true}}};
+   });
+   if(mode==='exact'){await result;assert.equal(reads,1)}
+   else{await assert.rejects(result);assert.equal(reads,0)}
+   assert.equal(calls,1);
+  }
+ }
+});
