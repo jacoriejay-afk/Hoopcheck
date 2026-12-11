@@ -1,10 +1,11 @@
+import { firstPartyMediaFetch } from "../src/native/firstPartyJsonFetch";
 import { useCallback,useEffect,useRef,useState } from "react";
 import { Alert,AppState,Image,Modal,Platform,Pressable,ScrollView,Text,TextInput,View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "../src/primitives";
 import { useEntryTheme } from "../src/theme";
 import { supabase } from "../src/lib/supabase";
-import { choosePhoto,capturePhoto,chooseVideo,captureVideo,uploadVideoFile,photoBody,type Photo,type Video } from "../src/native/mediaSelection";
+import { choosePhoto,capturePhoto,chooseVideo,captureVideo,uploadVideoFile,expoPhotoBody,type Photo,type Video } from "../src/native/mediaSelection";
 import { deleteOwnedFeedPost } from "../src/native/feedClient";
 import { PublicationUnconfirmed } from "../src/native/mediaClient";
 import { readPhotoStories,publishPhotoStory,storyVisible,adjacentStoryId,communityPhotoStoriesEnabled,type StoryAudience,type Story,type StoryCursor } from "../src/native/photoStories";
@@ -130,7 +131,7 @@ export function PhotoStories({uid,canWrite,blockedIds,onClose,onBlock}:Props){
    if(verified.error||verified.data.user?.id!==uid||!alive.current||abort.signal.aborted)throw Error("Verify your account.");
    const currentSession=await supabase.auth.getSession();
    if(currentSession.error||currentSession.data.session?.user.id!==uid||currentSession.data.session.access_token!==data.session.access_token||!alive.current||abort.signal.aborted)throw Error("Account changed.");
-   await publishPhotoStory(origin,uid,data.session.access_token,caption,photo,abort.signal,photoBody,fetch,audience);
+   await publishPhotoStory(origin,uid,data.session.access_token,caption,photo,abort.signal,expoPhotoBody,firstPartyMediaFetch,audience);
    if(alive.current&&!abort.signal.aborted){setPhoto(null);setCaption("");setUncertain(false);success=true;}
   }catch(error){if(alive.current){setMessage(error instanceof Error?error.message:"Story unavailable.");setUncertain(error instanceof PublicationUnconfirmed);}}
   finally{clearTimeout(deadline);locked.current=false;if(alive.current)setBusy(false);}
@@ -170,7 +171,7 @@ export function PhotoStories({uid,canWrite,blockedIds,onClose,onBlock}:Props){
       <Text style={{color:t.muted}}>Private device preview · {(videoDraft.size/1024/1024).toFixed(1)} MB. {staged?"Staged privately; awaiting moderation.":"This clip has not been confirmed as uploaded or moderated."}</Text>
       {reviewStatusEnabled&&staged?<View style={{gap:6}}><Text accessibilityLiveRegion="polite" style={{color:t.muted}}>{videoPhase?videoStoryPhaseLabel[videoPhase]:"Processing status not checked."}</Text><Button secondary disabled={busy} onPress={()=>void refreshVideoStatus()}>Check video processing status</Button></View>:null}
       {stagingEnabled&&!staged?<Button disabled={busy} onPress={()=>void stageVideo()}>Stage privately for moderation</Button>:null}
-      {transfer!==null?<><Text accessibilityLiveRegion="polite" style={{color:t.muted}}>Uploading privately · {Math.floor(transfer*100)}%</Text><Button secondary onPress={()=>controller.current?.abort()}>Cancel upload</Button></>:null}
+      {transfer!==null?<><Text accessibilityLiveRegion="polite" style={{color:t.muted}}>{transfer === 1 ? "Private transfer complete · checking receipt…" : "Uploading privately…"}</Text><Button secondary onPress={()=>controller.current?.abort()}>Cancel upload</Button></>:null}
       <Button secondary disabled={busy} onPress={()=>{setVideoDraft(null);setVideoId(null);setStaged(false);setVideoPhase(null);}}>Discard local preview</Button>
     </View>:null}
     <View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
