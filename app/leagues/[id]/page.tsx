@@ -18,6 +18,7 @@ import { submitReviewReport } from "../../../lib/review-reports";
 import HoopLoading from "../../../components/HoopLoading";
 import ReviewCommunityActions from "../../../components/ReviewCommunityActions";
 import WatchButton from "../../../components/WatchButton";
+import DirectoryCorrectionLink from "../../../components/DirectoryCorrectionLink";
 import { VerifiedBadge } from "../../../components/HoopCheckUI";
 import GeoBadge from "../../../components/GeoBadge";
 import TeamLogo from "../../../components/TeamLogo";
@@ -550,7 +551,7 @@ export default function LeagueDetailPage() {
           {league.name}
         </h1>
 
-        <div className="entity-actions"><GeoBadge country={league.country} regional={league.country === "Europe"} /><WatchButton targetType="league" targetId={league.id} targetName={league.name} /></div>
+        <div className="entity-actions"><GeoBadge country={league.country} regional={league.country === "Europe"} /><WatchButton targetType="league" targetId={league.id} targetName={league.name} /><DirectoryCorrectionLink kind="leagues" id={league.id}/></div>
         {!league.logo_url && <p className="muted">Official league crest pending. The current badge is a temporary visual placeholder.</p>}
 
         <p className="hc-team-hero-location">

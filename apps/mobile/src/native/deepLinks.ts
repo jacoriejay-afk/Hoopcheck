@@ -1,3 +1,4 @@
+import {correctionRecordFromQuery,correctionSupportPath} from "./dataCorrection.ts";
 import { conversationLinkId } from "./hoopChatLink.ts";
 import { supportTopic } from "./supportTopic.ts";
 import { appRecoveryPath, recoveryLink } from "../../../../lib/auth/password-recovery.ts";
@@ -40,6 +41,8 @@ export function nativeDestination(path: string): string {
     if (url.pathname === "/support" || url.pathname === "/account/support") {
       const reel = url.searchParams.get("reportReel");
       if (reel && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(reel)) return "/account/support?reportReel=" + reel;
+      const correction=correctionRecordFromQuery(url.searchParams);
+      if(correction)return correctionSupportPath(correction,true)??"/account/support";
       const topic = supportTopic(url.searchParams.get("topic"))
         ?? (url.searchParams.get("scamAlert") === "1" ? "scam" : null)
         ?? (url.searchParams.get("accountCompromised") === "1" ? "compromised" : null)
