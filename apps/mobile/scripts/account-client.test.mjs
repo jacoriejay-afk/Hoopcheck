@@ -25,7 +25,7 @@ test('native account fetch uses authenticated no-store request and fails closed'
  let call;
  const account=await requestNativeAccount('https://sandbox.example','fixture-token',undefined,async(...args)=>{call=args;return Response.json(input);});
  assert.equal(call[0],'https://sandbox.example/api/mobile/bootstrap');
- assert.equal(call[1].headers.Authorization,'Bearer fixture-token');assert.equal(call[1].cache,'no-store');assert.equal(call[1].redirect,'error');
+ assert.equal(call[1].headers.Authorization,'Bearer fixture-token');assert.equal(call[1].cache,'no-store');assert.equal(call[1].headers['Cache-Control'],'no-store');assert.equal(call[1].redirect,'error');
  assert.equal(account.features.canUseLiveGameHub,true);
  for(const status of [401,403,404,503]) await assert.rejects(requestNativeAccount('https://sandbox.example','fixture-token',undefined,async()=>new Response('{}',{status})));
 });
@@ -252,4 +252,17 @@ test('support summary emits only allowlisted origin reasons, never raw URL metad
  assert.ok(summary.includes('Origin reason: unknown'));
  assert.ok(!summary.includes(raw));
  assert.ok(!accountDiagnosticSummary({...fixture,stage:'transport',originFailure:'host-mismatch'}).includes('Origin reason:'));
+});
+
+test('production bootstrap hook explicitly selects Expo fetch, retaining the fail-closed request',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const source=await readFile(new URL('../src/native/useNativeAccount.ts',import.meta.url),'utf8');
+ assert.match(source,/import \{ fetch as accountFetch \} from "expo\/fetch"/);
+ assert.match(source,/requestNativeAccount\(origin, token, controller\.signal, accountFetch, recordStage/);
+ const canonical='https://sandbox.example/api/mobile/bootstrap';
+ for(const [url,redirected,expected] of [[canonical,false,true],[canonical+'?unexpected=1',false,false],[canonical,true,false]]){
+  const response=Response.json(input);Object.defineProperties(response,{url:{value:url},redirected:{value:redirected}});
+  const pending=requestNativeAccount('https://sandbox.example','fixture-token',undefined,async()=>response);
+  if(expected)assert.equal((await pending).user.id,input.user.id);else await assert.rejects(pending,/could not be verified/);
+ }
 });
