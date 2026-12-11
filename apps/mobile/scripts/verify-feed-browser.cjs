@@ -88,6 +88,12 @@ async function fixture(browser,theme,allowed=true){
         assert.deepEqual(JSON.parse(body),{p_mode:'following',p_target_type:null,p_target_id:null,p_user_id:uid});
         return json([]);
       }
+      if(table==='search_directory_overview'){
+        // CF-8 SM-03: the Search screen reads the country-filter overview
+        // on focus. No synthetic countries in this fixture.
+        assert.equal(method,'POST');
+        return json({countries:[]});
+      }
       if(table==='get_hoopfeed_check_totals')return json(JSON.parse(body).post_ids.map(post_id=>({post_id,checks_count:checked?1:0,checked_by_me:checked})));
       if(table==='feed_post_checks'){checked=method==='POST';return route.fulfill({status:204});}
       if(table==='get_hoopfeed_poll_totals')return json([0,1].map(option_index=>({option_index,votes_count:vote===option_index?1:0,voted_by_me:vote===option_index})));
@@ -127,7 +133,7 @@ async function fixture(browser,theme,allowed=true){
     await page.getByRole('textbox',{name:'Write a comment'}).fill('Fixture reply');await page.getByRole('button',{name:'Comment',exact:true}).click();
     await page.getByText('Fixture reply',{exact:true}).waitFor();
     await page.getByRole('button',{name:'Check post, 0 Checks',exact:true}).first().click();await page.getByRole('button',{name:'Remove Check, 1 Checks',exact:true}).first().waitFor();
-    await page.getByRole('button',{name:'Save',exact:true}).first().click();await page.getByRole('button',{name:'Saved',exact:true}).first().waitFor();
+    await page.getByRole('button',{name:'Save post',exact:true}).first().click();await page.getByRole('button',{name:'Remove saved post',exact:true}).first().waitFor();if(!saved)throw Error('Bookmark write was not confirmed by fixture');
     await page.getByRole('button',{name:'Share',exact:true}).first().click();
     await page.getByRole('heading',{name:'Share post',exact:true}).waitFor();
     await page.getByRole('button',{name:'Share link',exact:true}).click();

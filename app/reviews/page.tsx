@@ -320,7 +320,7 @@ export default function ReviewsAnalyticsPage() {
                   {item.body && <p className="hc-review-body">{item.body}</p>}
                   <p className="hc-review-target">
                     {item.targetHref ? (
-                      <Link href={item.targetHref} style={{ color: "#ff5500", fontWeight: 800 }}>
+                      <Link href={item.targetHref} style={{ color: "#E6511C", fontWeight: 800 }}>
                         {item.targetName} →
                       </Link>
                     ) : item.targetName}
@@ -334,3 +334,4 @@ export default function ReviewsAnalyticsPage() {
     </main>
   );
 }
+
