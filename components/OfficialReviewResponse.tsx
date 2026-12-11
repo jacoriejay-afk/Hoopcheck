@@ -1,16 +1,44 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
 import {useAuthState} from "./AuthProvider";
 
+import {requestStaff} from "../lib/team-hq/staff-client.mjs";
+
 type ResponseRow = { id:string; body:string; created_at:string };
 
-type Props={reviewId:string;entityType:"team"|"coach";entityId:string;entityName:string};
+type Props={reviewId:string;entityType:"team"|"coach";entityId:string;entityName:string;directory?:"men"|"women"};
 export default function OfficialReviewResponse(props:Props){
  const {userId}=useAuthState();
+ if(props.entityType==="team" && process.env.NEXT_PUBLIC_TEAM_HQ_SCOPED_STAFF_ACCEPTED==="true" && process.env.NEXT_PUBLIC_TEAM_HQ_REPLIES_ACCEPTED==="true") {
+   return userId?<PendingReply key={[userId,props.directory,props.entityId,props.reviewId].join("/")} {...props} owner={userId}/>:null;
+ }
+ if(props.directory==="women")return null;
  if(process.env.NEXT_PUBLIC_TEAM_HQ_CAPABILITIES_ACCEPTED!=="true"||!userId)return null;
  return <ResponsePanel key={userId+":"+props.reviewId} {...props} owner={userId}/>;
+}
+function PendingReply({reviewId,entityId,directory="men",owner}:Props&{owner:string}){
+ const [body,setBody]=useState(""),[open,setOpen]=useState(false),[sent,setSent]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
+ const pending=useRef<AbortController|null>(null);
+ useEffect(()=>()=>pending.current?.abort(),[]);
+ async function submit(){
+   if(!body.trim()||pending.current||sent)return;
+   const c=new AbortController();pending.current=c;setBusy(true);setMessage("");
+   try{
+     await requestStaff({enabled:true,scoped:true,ownerId:owner,signal:c.signal,operation:{action:"reply_submit",clubId:entityId,directory,reviewId,body:body.trim()},
+       getSession:async()=>{const {data:{session},error}=await supabase.auth.getSession();return !error&&session?{userId:session.user.id,token:session.access_token}:null;},
+       rpc:(_op,token,signal)=>supabase.rpc("team_hq_scoped_reply",{p_directory:directory,p_club:entityId,p_review:reviewId,p_body:body.trim()}).setHeader("Authorization","Bearer "+token).abortSignal(signal)});
+     if(!c.signal.aborted){setSent(true);setBody("");setMessage("Official reply submitted for moderation.");}
+   }catch{if(!c.signal.aborted)setMessage("Submission could not be confirmed. Refresh this review before retrying.");}
+   finally{pending.current=null;if(!c.signal.aborted)setBusy(false);}
+ }
+ return <div className="hc-official-response-action">
+ {!open&&<button type="button" className="btn" onClick={()=>setOpen(true)}>Reply as club staff</button>}
+ {open&&!sent&&<div className="hc-official-response-form"><label>Official review reply<textarea disabled={busy} maxLength={2000} value={body} onChange={e=>setBody(e.target.value)}/></label>
+ <button type="button" className="btn" disabled={busy||!body.trim()} onClick={()=>void submit()}>Submit for moderation</button>
+ <button type="button" disabled={busy} onClick={()=>{setOpen(false);setMessage("");setBody("");}}>Cancel</button></div>}
+ {message&&<p role="status">{message}</p>}</div>;
 }
 function ResponsePanel({reviewId,entityType,entityId,entityName,owner}:Props&{owner:string}) {
 /*

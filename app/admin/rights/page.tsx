@@ -311,7 +311,7 @@ const styles: Record<string, React.CSSProperties> = {
   page: {
     minHeight: "100vh",
     background:
-      "radial-gradient(circle at 50% -10%, rgba(255,106,0,0.14), transparent 35%), #050505",
+      "radial-gradient(circle at 50% -10%, rgba(255,90,31,0.14), transparent 35%), #050505",
     color: "#fff",
     padding: "40px 20px 80px",
   },
@@ -328,8 +328,8 @@ const styles: Record<string, React.CSSProperties> = {
   eyebrow: { margin: "0 0 8px", color: "#C2410C", fontSize: 11, fontWeight: 900, letterSpacing: ".15em" },
   title: { margin: 0, fontSize: "clamp(2.2rem, 5vw, 4rem)", lineHeight: .98, letterSpacing: "-.06em", fontWeight: 950 },
   subtitle: { color: "#888", margin: "12px 0 0", maxWidth: 680 },
-  refresh: { background: "#ff6a00", border: 0, borderRadius: 9, padding: "12px 16px", fontWeight: 900, cursor: "pointer" },
-  rule: { border: "1px solid rgba(255,106,0,.3)", background: "rgba(255,106,0,.06)", borderRadius: 12, padding: "14px 16px", color: "#d5d5d5", marginBottom: 18, lineHeight: 1.55 },
+  refresh: { background: "#FF5A1F", border: 0, borderRadius: 9, padding: "12px 16px", fontWeight: 900, cursor: "pointer" },
+  rule: { border: "1px solid rgba(255,90,31,.3)", background: "rgba(255,90,31,.06)", borderRadius: 12, padding: "14px 16px", color: "#d5d5d5", marginBottom: 18, lineHeight: 1.55 },
   error: { border: "1px solid rgba(255,70,70,.35)", background: "rgba(255,70,70,.08)", color: "#ff9292", padding: 13, borderRadius: 10, marginBottom: 18 },
   stats: { display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 12, marginBottom: 18 },
   stat: { background: "#111", border: "1px solid #252525", borderRadius: 12, padding: 17 },
@@ -339,7 +339,7 @@ const styles: Record<string, React.CSSProperties> = {
   input: { flex: "1 1 320px", minHeight: 44, background: "#080808", border: "1px solid #303030", borderRadius: 9, color: "#fff", padding: "0 13px", outline: "none" },
   filters: { display: "flex", gap: 7 },
   filterButton: { background: "#171717", color: "#aaa", border: "1px solid #2d2d2d", borderRadius: 8, padding: "0 12px", minHeight: 42, cursor: "pointer", textTransform: "capitalize" as const },
-  filterActive: { color: "#050505", background: "#ff6a00", borderColor: "#ff6a00" },
+  filterActive: { color: "#050505", background: "#FF5A1F", borderColor: "#FF5A1F" },
   tableWrap: { overflowX: "auto" },
   table: { width: "100%", borderCollapse: "collapse" as const, minWidth: 1050 },
   th: { textAlign: "left" as const, padding: "11px 10px", color: "#666", fontSize: 10, textTransform: "uppercase" as const, letterSpacing: ".1em", borderBottom: "1px solid #2a2a2a" },
@@ -354,3 +354,4 @@ const styles: Record<string, React.CSSProperties> = {
   amber: { color: "#ffd28d", background: "rgba(255,170,60,.08)", border: "1px solid rgba(255,170,60,.25)" },
   empty: { padding: 45, textAlign: "center" as const, color: "#777" },
 };
+

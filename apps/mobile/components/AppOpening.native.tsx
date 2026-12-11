@@ -106,7 +106,7 @@ function OpeningArtwork() {
         style={[StyleSheet.absoluteFill, { width: size, height: size }]} />
       {decode ? <GlobeVideo onFailure={handleVideoFailure} /> : null}
     </View>
-    <BrandLockup size={Math.min(49, width / 7)} ink="#FFFFFF" />
+    <BrandLockup size={Math.min(49, width / 7)} ink="#FFFFFF" animated monochrome />
   </Animated.View>;
 }
 

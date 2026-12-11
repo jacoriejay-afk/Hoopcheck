@@ -1,3 +1,4 @@
+import { firstPartyJsonFetch } from "../../src/native/firstPartyJsonFetch";
 import {useEffect,useRef,useState} from "react";
 import {Alert,ScrollView,Switch,Text,View} from "react-native";
 import {useRouter} from "expo-router";
@@ -43,7 +44,7 @@ function WatchlistContent({owner}:{owner:string}){
    const before=await session();
    const token=before.data.session?.access_token;
    if(!current()||before.error||before.data.session?.user.id!==owner||!token)throw Error("Session changed");
-   const result=await requestWatchlist(origin,token,action,controller.signal);
+   const result=await requestWatchlist(origin,token,action,controller.signal,firstPartyJsonFetch);
    const after=await session();
    if(!current()||after.error||after.data.session?.user.id!==owner||after.data.session?.access_token!==token)throw Error("Session changed");
    if(action.kind==="read")setEntries(result);

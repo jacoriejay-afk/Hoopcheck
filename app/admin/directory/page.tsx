@@ -159,19 +159,19 @@ export default function AdminDirectoryPage() {
           <StatCard
             label={t("activeCoaches")}
             value={counts.coaches}
-            accent="#ff8a1f"
+            accent="#FF5A1F"
           />
 
           <StatCard
             label={t("activeTeams")}
             value={counts.teams}
-            accent="#f5b36a"
+            accent="#FF9A63"
           />
 
           <StatCard
             label={t("activeLeagues")}
             value={counts.leagues}
-            accent="#ff6a00"
+            accent="#E6511C"
           />
         </section>
 
@@ -536,8 +536,8 @@ const styles: Record<string, React.CSSProperties> = {
   badge: {
     borderRadius: "999px",
     padding: "7px 11px",
-    background: "rgba(255,106,0,0.1)",
-    border: "1px solid rgba(255,106,0,0.3)",
+    background: "rgba(255,90,31,0.1)",
+    border: "1px solid rgba(255,90,31,0.3)",
     color: "var(--orange, #9A3412)",
     fontSize: "10px",
     fontWeight: 900,
@@ -597,7 +597,7 @@ const styles: Record<string, React.CSSProperties> = {
     minHeight: "34px",
     padding: "0 13px",
     borderRadius: "8px",
-    background: "var(--orange, #ff6a00)",
+    background: "var(--orange, #FF5A1F)",
     color: "#050505",
     textDecoration: "none",
     fontSize: "11px",
@@ -623,7 +623,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
 
   roadmapComplete: {
-    borderColor: "rgba(255,106,0,0.35)",
+    borderColor: "rgba(255,90,31,0.35)",
     background: "var(--surface-2, #FFF7F3)",
   },
 
@@ -634,3 +634,4 @@ const styles: Record<string, React.CSSProperties> = {
     color: "var(--page-muted, #525252)",
   },
 };
+

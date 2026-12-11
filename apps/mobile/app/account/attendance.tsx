@@ -1,0 +1,41 @@
+import {ScrollView,Text,View} from "react-native";
+import {Stack,useRouter} from "expo-router";
+import {useEntryTheme} from "../../src/theme";
+import {useNativeAccount} from "../../src/native/useNativeAccount";
+import {nativeArenaSelfEnabled} from "../../src/native/arenaSelfCheckIn";
+import {NATIVE2_ENABLED} from "../../src/lib/native2/contracts";
+import {ArenaSelfAttendance} from "../../components/ArenaSelfAttendance";
+import {Button} from "../../src/primitives";
+const personalEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_PERSONAL_CHECKIN_ENABLED==="true"||process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_PERSONAL_PRIVACY_ENABLED==="true";
+const privacyEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_SELF_PRIVACY_ENABLED==="true";
+export default function MyAttendance(){
+ const t=useEntryTheme(),router=useRouter(),{account}=useNativeAccount();
+ const eligible=!!account?.features.canUseLiveGameHub&&["player","fan"].includes(account.user.accountType);
+ const allowed=nativeArenaSelfEnabled&&eligible;
+ const cardStyle={gap:8,padding:12,borderWidth:1,borderColor:t.border,borderRadius:14,backgroundColor:t.surface};
+ return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:16,gap:12}}>
+  <Stack.Screen options={{title:"Arena Check-in"}}/>
+  <Text style={{color:t.muted,fontSize:12,fontWeight:"700"}}>GAME DAY · ATTENDANCE</Text>
+  <Text accessibilityRole="header" style={{color:t.foreground,fontSize:24,fontWeight:"800"}}>Arena Check-in</Text>
+  <Text style={{color:t.muted}}>Choose how to record your attendance. Only approved venue evidence can produce verified attendance.</Text>
+  {account?<View style={{gap:12}}>
+   <View style={cardStyle}>
+    <Text accessibilityRole="header" style={{color:t.foreground,fontSize:17,fontWeight:"800"}}>Personal Check-in</Text>
+    <Text style={{color:t.muted}}>Unlisted game · Private · Unverified</Text>
+    {personalEnabled?<Button secondary onPress={()=>router.push("/account/personal-attendance")}>Personal Check-in & privacy</Button>:<Text style={{color:t.muted}}>Not enabled</Text>}
+   </View>
+   <View style={cardStyle}>
+    <Text accessibilityRole="header" style={{color:t.foreground,fontSize:17,fontWeight:"800"}}>Self Check-in</Text>
+    <Text style={{color:t.muted}}>Listed game · Private · Unverified</Text>
+    {allowed?<Button secondary onPress={()=>router.push("/fan-live")}>Choose a listed game</Button>:<Text style={{color:t.muted}}>New listed-game attendance is unavailable for this account.</Text>}
+    {privacyEnabled?<Button secondary onPress={()=>router.push("/account/attendance-privacy")}>Listed-game attendance privacy</Button>:null}
+   </View>
+   <View style={cardStyle}>
+    <Text accessibilityRole="header" style={{color:t.foreground,fontSize:17,fontWeight:"800"}}>Verified Check-in</Text>
+    <Text style={{color:t.muted}}>Authorized venue · Evidence required. A submitted request is not verified attendance.</Text>
+    {NATIVE2_ENABLED.arenaCheckIn&&eligible?<Button secondary onPress={()=>router.push("/fan-live")}>Check venue availability in Live Games</Button>:<Text style={{color:t.muted}}>Restricted availability</Text>}
+   </View>
+   {allowed?<ArenaSelfAttendance key={account.user.id} owner={account.user.id} gameId="" historyOnly/>:null}
+  </View>:<Text style={{color:t.muted}}>Sign in to access attendance and privacy controls.</Text>}
+ </ScrollView>;
+}

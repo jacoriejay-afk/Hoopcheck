@@ -1,3 +1,4 @@
+import { firstPartyJsonFetch } from "../../src/native/firstPartyJsonFetch";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import * as WebBrowser from "expo-web-browser";
@@ -55,7 +56,7 @@ function VerificationContent({ owner, role }: { owner: string; role: string }) {
     pendingCheck.current = controller;
     const timer = setTimeout(() => controller.abort(), 15000);
     try {
-      const result = await checkSessionBoundVerification(supabase, owner, controller.signal, checkVerificationStatus);
+      const result = await checkSessionBoundVerification(supabase, owner, controller.signal, (token, signal) => checkVerificationStatus(token, signal, firstPartyJsonFetch));
       if (scope.current !== current || controller.signal.aborted || pendingCheck.current !== controller) throw Error("Session changed");
       setStatus(result);
     } catch {

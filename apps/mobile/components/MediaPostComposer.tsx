@@ -1,10 +1,11 @@
+import { firstPartyMediaFetch } from "../src/native/firstPartyJsonFetch";
 import { recoveryMessage } from "../src/native/publicationReceiptCore";
 import { publicationReceiptsEnabled,recoverNativePublication,sendWithPublicationReceipt } from "../src/native/publicationReceipt";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Image, Linking, Platform, Pressable, Text, View } from "react-native";
 import { Button } from "../src/primitives";
 import { useEntryTheme } from "../src/theme";
-import { capturePhoto, captureVideo, choosePhoto, chooseVideo, MediaPermissionError, photoBody, preparePhoto, movePhoto, uploadVideoFile, type CameraFacing, type Photo, type PhotoCrop, type Video } from "../src/native/mediaSelection";
+import { capturePhoto, captureVideo, choosePhoto, chooseVideo, MediaPermissionError, expoPhotoBody, preparePhoto, movePhoto, uploadVideoFile, type CameraFacing, type Photo, type PhotoCrop, type Video } from "../src/native/mediaSelection";
 import { PublicationUnconfirmed, publishMediaPost } from "../src/native/mediaClient";
 import { awaitAbortable } from "../src/native/awaitAbortable";
 import { FeedVideo } from "./FeedVideo";
@@ -65,7 +66,7 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
     try {
       const authorization = await awaitAbortable(token, abort.signal, "Media upload was cancelled. Your draft is unchanged.");
       if (current !== generation.current || abort.signal.aborted || !captureScope.current.enabled) return;
-      await sendWithPublicationReceipt(userId,publicationId=>publishMediaPost(process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online", process.env.EXPO_PUBLIC_SUPABASE_URL || "", userId, authorization, caption, photos, video, abort.signal, { photoBody, uploadVideo: (url, headers, clip, signal) => uploadVideoFile(url, headers, clip, signal, fraction => {
+      await sendWithPublicationReceipt(userId,publicationId=>publishMediaPost(process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online", process.env.EXPO_PUBLIC_SUPABASE_URL || "", userId, authorization, caption, photos, video, abort.signal, { photoBody: expoPhotoBody, request: firstPartyMediaFetch, uploadVideo: (url, headers, clip, signal) => uploadVideoFile(url, headers, clip, signal, fraction => {
         if (current === generation.current && captureScope.current.enabled && !signal.aborted) setTransfer(fraction);
       }) }, location,publicationId));
       if (current === generation.current) { setPhotos([]); setVideo(null); setMessage("Published after safety checks."); await onPublished(); }
@@ -112,8 +113,8 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
     {video ? <View style={{ gap: 8 }}>{enabled && !busy ? <FeedVideo key={video.uri} uri={video.uri} enabled={false} loop={false} height={220} onFailure={previewFailure} /> : null}<Text style={{ color: theme.foreground }}>Selected video · {(video.size / 1024 / 1024).toFixed(1)} MB. Use the system editor when choosing a video to trim it.</Text><Button secondary disabled={busy} onPress={() => { setVideo(null); setUnconfirmed(false); }}>Remove video</Button></View> : null}
     <Button disabled={busy || !enabled || unconfirmed || (!photos.length && !video) || (Boolean(video) && !caption.trim())} onPress={() => void publish()}>{busy ? "Preparing and checking media…" : "Post to HoopFeed"}</Button>
     {uploading ? <View style={{ gap: 6 }}>
-      <Text accessibilityLiveRegion="polite" style={{ color: theme.foreground }}>{transfer === null ? "Preparing media and checking access…" : transfer < 1 ? `Uploading video · ${Math.floor(transfer * 100)}%` : "Transfer complete · waiting for safety checks…"}</Text>
-      {transfer !== null ? <View accessible accessibilityRole="progressbar" accessibilityLabel="Video transfer progress" accessibilityValue={{ min: 0, max: 100, now: Math.floor(transfer * 100) }} style={{ height: 6, borderRadius: 3, backgroundColor: theme.border, overflow: "hidden" }}><View style={{ height: 6, width: `${transfer * 100}%`, backgroundColor: theme.accent }} /></View> : null}
+      <Text accessibilityLiveRegion="polite" style={{ color: theme.foreground }}>{transfer === null ? "Preparing media and checking access…" : transfer < 1 ? "Uploading video…" : "Transfer complete · waiting for safety checks…"}</Text>
+      {transfer === 1 ? <View accessible accessibilityRole="progressbar" accessibilityLabel="Video transfer progress" accessibilityValue={{ min: 0, max: 100, now: Math.floor(transfer * 100) }} style={{ height: 6, borderRadius: 3, backgroundColor: theme.border, overflow: "hidden" }}><View style={{ height: 6, width: `${transfer * 100}%`, backgroundColor: theme.accent }} /></View> : null}
       <Button secondary onPress={() => controller.current?.abort()}>Cancel upload</Button>
     </View> : null}
     {permissionDenied ? <Button secondary onPress={() => { void Linking.openSettings().catch(() => setMessage("Open your device Settings, allow the required media access for HoopCheck, and return to try again.")); }}>Open device Settings</Button> : null}

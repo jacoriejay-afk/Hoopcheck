@@ -267,10 +267,10 @@ try {
       assert.equal(await cta.getAttribute("href"), "/signup?utm_source=instagram&utm_medium=link_in_bio&utm_campaign=hoopcheck_links");
       assert.ok((await cta.boundingBox()).height >= 44, "Signup touch target");
       await guestPage.getByRole("button", { name: "Share HoopCheck links" }).click();
-      await guestPage.waitForFunction(url => window.__bioSharedURL === url, baseURL + "/links");
+      await guestPage.waitForFunction(url => window.__bioSharedURL === url, baseURL + "/links", { timeout: 15000 });
       await guestPage.evaluate(() => { Object.defineProperty(navigator, "share", { configurable: true, value: undefined }); });
       await guestPage.getByRole("button", { name: "Share HoopCheck links" }).click();
-      await guestPage.waitForFunction(url => window.__bioCopiedURL === url, baseURL + "/links");
+      await guestPage.waitForFunction(url => window.__bioCopiedURL === url, baseURL + "/links", { timeout: 15000 });
       await guestPage.getByText("Link copied.", { exact: true }).waitFor();
       await guestPage.screenshot({ path: `${artifactsDir}/routes/bio-hub-${theme}-${width}.png`, fullPage: true, animations: "disabled" });
     }
@@ -280,6 +280,10 @@ try {
       await guestPage.goto(baseURL + "/");
       const resolvedTheme = theme === "system" ? "dark" : theme;
       await guestPage.locator(`html.theme-${resolvedTheme}`).waitFor({ state: "attached" });
+      // Theme class alone does not prove the guest home has hydrated. Wait for
+      // actual public content; an auth redirect or missing content still fails.
+      await guestPage.locator(".hc-ia-public-home .hc-home-cta:visible").first().waitFor({ state: "visible", timeout: 15000 });
+      await guestPage.locator(".hc-ia-public-home .hc-ia-section-heading h2:visible").first().waitFor({ state: "visible", timeout: 15000 });
       await guestPage.evaluate(() => document.fonts.ready);
       const contrast = await guestPage.evaluate(() => {
         const colors = globalThis.__hoopcheckThemeColorMath;
@@ -620,7 +624,7 @@ try {
       }, { wrapperSelector, routeName });
 
       assert.equal(computed.themeClass, theme, `${routeName}: expected html theme class ${theme}, got ${computed.themeClass}`);
-      const expectedPage = theme === "dark" ? "rgb(0, 0, 0)" : "rgb(244, 244, 241)";
+      const expectedPage = theme === "dark" ? "rgb(10, 10, 10)" : "rgb(244, 244, 241)";
       const expectedChip = theme === "dark" ? "rgb(23, 23, 23)" : "rgb(255, 255, 255)";
       assert.equal(computed.body, expectedPage, `${routeName}/${theme}: body background mismatch`);
       assert.equal(computed.pageWrapper, expectedPage, `${routeName}/${theme}: page wrapper background mismatch`);
@@ -634,7 +638,7 @@ try {
       if (routeName === "feed") {
         assert.ok(computed.composer !== null, `feed/${theme}: composer renders`);
         const artwork = page.locator(".hc-header-feed-artwork");
-        await page.waitForFunction(() => document.querySelector(".hc-header-feed-artwork use")?.getBBox().width > 0);
+        await page.waitForFunction(() => document.querySelector(".hc-header-feed-artwork use")?.getBBox().width > 0, null, { timeout: 15000 });
         assert.equal(await artwork.evaluate(node => getComputedStyle(node).color),
           await page.locator("header.site-header-global").evaluate(node => getComputedStyle(node).color),
           `feed/${theme}: wordmark artwork must use the paired header foreground`);
@@ -1015,7 +1019,7 @@ try {
           navigationError,
         };
       }, { requestedPath, navigationError });
-      const expectedPage = theme === "dark" ? "rgb(0, 0, 0)" : "rgb(244, 244, 241)";
+      const expectedPage = theme === "dark" ? "rgb(10, 10, 10)" : "rgb(244, 244, 241)";
       const errors = [];
       if (requestedPath === "/directory") {
         const directory = page.locator("main.hc-directory-page");
@@ -1160,11 +1164,25 @@ try {
       }
       // Interactive checks scroll the browser; sticky headers otherwise appear
       // midway down a full-page screenshot. Preserve a true initial viewport.
-      await page.evaluate(() => {
-        if(document.activeElement instanceof HTMLElement) document.activeElement.blur();
-        window.scrollTo({top:0,left:0,behavior:"instant"});
+      // Focus restoration and hydration after an interactive check/reload may
+      // override a single scrollTo. Retry the reset until three consecutive
+      // animation frames are at the origin; still fail if it cannot settle.
+      await page.evaluate(async () => {
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+        let stable = 0;
+        const deadline = performance.now() + 5000;
+        while (stable < 3 && performance.now() < deadline) {
+          if (Math.abs(window.scrollY) > 1 || Math.abs(window.scrollX) > 1) {
+            stable = 0;
+            window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+          }
+          await new Promise(resolve => requestAnimationFrame(resolve));
+          stable = Math.abs(window.scrollY) <= 1 && Math.abs(window.scrollX) <= 1 ? stable + 1 : 0;
+        }
       });
-      await page.waitForFunction(() => window.scrollY <= 1);
+      const origin = await page.evaluate(() => ({ x: window.scrollX, y: window.scrollY }));
+      assert.ok(Math.abs(origin.x) <= 1 && Math.abs(origin.y) <= 1,
+        `Initial screenshot viewport not at origin: ${requestedPath} ${theme} ${testLanguage} ${JSON.stringify(origin)}`);
       if(requestedPath==="/live-games"){
         const nav=await page.locator(".site-header-global").evaluate(element=>({top:element.getBoundingClientRect().top,bottom:element.getBoundingClientRect().bottom,viewport:innerHeight}));
         if(nav.top < -1 || nav.top > 80 || nav.bottom > nav.viewport) errors.push("Live Games initial viewport header: "+JSON.stringify(nav));

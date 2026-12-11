@@ -106,7 +106,9 @@ test('failed post insert removes every uploaded photo', async () => {
 test('fan-group moderation resolves the authenticated platform role, not a service-role RPC', () => {
   const groupRoute = readFileSync(new URL('../app/api/fan-groups/route.ts', import.meta.url), 'utf8');
   assert.match(groupRoute, /from\("admin_roles"\)[\s\S]*?\.eq\("user_id", user\.id\)/);
-  assert.match(groupRoute, /const isModerator = Boolean\(explicitMod \|\| isPlatformAdmin \|\| \(platformMod && isPlatformModerator\)\)/);
+  assert.match(groupRoute, /const isModerator = mayModerateLegacyFanGroup\(\{ scoped: SCOPED_HQ, explicitType: explicitMod\?\.moderator_type, isPlatformAdmin, isPlatformModerator, hasPlatformAppointment: Boolean\(platformMod\) \}\)/);
+  assert.match(groupRoute, /select\("id,moderator_type"\)/);
+  assert.match(groupRoute, /if \(!isModerator\) return NextResponse\.json/);
   assert.doesNotMatch(groupRoute, /rpc\("is_current_user_admin_or_moderator"\)/);
   assert.doesNotMatch(groupRoute, /entitlements\.canModerateFanGroups\s*\|\|/);
 });
@@ -147,4 +149,16 @@ test("Story session revoked during moderation never uploads or publishes",async(
 test("community photo Stories require explicit rollout and policy confirmation",async()=>{
  const disabled=fixture({flagged:false},null,{story:true,enabled:true,audience:"community",communityEnabled:true});assert.equal((await disabled.submit()).status,403);assert.deepEqual(disabled.events,[]);
  const ready=fixture({flagged:false},null,{story:true,enabled:true,audience:"community",communityEnabled:true,policyReady:true});assert.equal((await ready.submit()).status,200);assert.equal(ready.rows[0].community_visible,true);assert.equal(Date.parse(ready.rows[0].expires_at)-Date.parse(ready.rows[0].created_at),86400000);
+});
+
+test("fan-group moderation preserves platform roles without inheriting a scoped club grant", async () => {
+  const {mayModerateLegacyFanGroup: allowed} = await import("../lib/team-hq/fan-group-moderation.mjs");
+  const base = {scoped:true,isPlatformAdmin:false,isPlatformModerator:false,hasPlatformAppointment:false};
+  for (const explicitType of [undefined,null,"unknown","club_admin"]) assert.equal(allowed({...base,explicitType}),false);
+  assert.equal(allowed({...base,explicitType:"club_admin",scoped:false}),true);
+  assert.equal(allowed({...base,explicitType:"fan_co_moderator"}),true);
+  assert.equal(allowed({...base,explicitType:"platform"}),true);
+  assert.equal(allowed({...base,isPlatformAdmin:true}),true);
+  assert.equal(allowed({...base,isPlatformModerator:true}),false);
+  assert.equal(allowed({...base,isPlatformModerator:true,hasPlatformAppointment:true}),true);
 });

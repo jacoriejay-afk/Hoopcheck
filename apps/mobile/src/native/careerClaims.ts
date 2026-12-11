@@ -1,3 +1,4 @@
+import type { NativeJsonFetch } from "./firstPartyJsonTypes.ts";
 import {awaitAbortable} from "./awaitAbortable.ts";
 export const nativeCareerClaimsEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_CAREER_CLAIMS_ENABLED==="true";
 export type Club={id:string;team_id:string|null;womens_team_id:string|null;historical_name:string;historical_league:string;historical_division:string|null;historical_country:string;club_state:string};
@@ -35,7 +36,7 @@ function validCareerReply(value:unknown,path:"claims"|"historical-clubs",body?:o
    (row.historicalClub==null||(record(row.historicalClub)&&optionalText(row.historicalClub.name)&&optionalText(row.historicalClub.league)&&optionalText(row.historicalClub.division)&&optionalText(row.historicalClub.country))))&&
   value.missingClubs.every(row=>record(row)&&identifier(row.id)&&text(row.historical_name)&&seasons(row)&&text(row.status));
 }
-export async function requestCareer<T>(origin:string,token:string,path:"claims"|"historical-clubs",options:{query?:URLSearchParams;body?:object;signal?:AbortSignal}={},request:typeof fetch=fetch):Promise<T>{
+export async function requestCareer<T>(origin:string,token:string,path:"claims"|"historical-clubs",options:{query?:URLSearchParams;body?:object;signal?:AbortSignal}={},request: NativeJsonFetch = fetch):Promise<T>{
  if(!token||token.length>16384||/\s/.test(token)||options.signal?.aborted)throw Error("Sign in to manage career history.");
  const endpoint=careerRequestUrl(origin,path,options.query);
  const signal=options.signal??new AbortController().signal;

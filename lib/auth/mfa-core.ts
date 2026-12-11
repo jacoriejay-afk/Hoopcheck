@@ -37,6 +37,12 @@ function verifiedSessionId(token: string): string | null {
     return typeof value === "string" && uuid.test(value) ? value : null;
   } catch { return null; }
 }
+// Client-side continuity comparison only; decoding never verifies identity,
+// grants access, or substitutes for Auth.getUser. Preserve this branch's
+// stricter UUID parser and stable verified-session implementation.
+export function sessionIdOf(token: string): string | null {
+  return verifiedSessionId(token);
+}
 export type StableMfaSession = { token: string; assurance: MfaState; sessionId: string | null };
 export function sameVerifiedSession(a: StableMfaSession, b: StableMfaSession) {
   return a.assurance.owner === b.assurance.owner &&

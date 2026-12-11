@@ -28,7 +28,7 @@ export default function Logo({
         <path d="M505 399 C423 507 418 676 497 813" fill="none" stroke="currentColor" strokeWidth={14} strokeLinecap="round" />
         <path d="M298 610 C382 527 570 544 693 621" fill="none" stroke="currentColor" strokeWidth={14} strokeLinecap="round" />
         <path d="M353 756 C337 662 391 595 451 619 C526 622 565 714 636 756" fill="none" stroke="currentColor" strokeWidth={14} strokeLinecap="round" />
-        <path className="hc-owner-brand-arrow" d="M891 486 781 793 510 971 743 760 790 630 635 766 671 668Z" fill="#FF6A00" stroke="none" />
+        <path className="hc-owner-brand-arrow" d="M891 486 781 793 510 971 743 760 790 630 635 766 671 668Z" fill="#FF5A1F" stroke="none" />
       </svg>
       {variant === "full" && (
         <svg className={`hc-logo__official-wordmark ${wordmarkClassName}`.trim()}
@@ -41,3 +41,4 @@ export default function Logo({
     </span>
   );
 }
+

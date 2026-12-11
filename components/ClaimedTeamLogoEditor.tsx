@@ -2,11 +2,21 @@
 
 import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
+import { mayUseClaimedLogoEditor } from "../lib/team-hq/claim-directory.mjs";
 
 const SCOPED=process.env.NEXT_PUBLIC_TEAM_HQ_DIRECTORY_ACCEPTED==="true";
 type Props = { teamId: string; teamName: string; teamTable?: "teams" | "womens_teams"; onSaved?: (logoUrl: string, logoBg: "transparent" | "light" | "dark") => void };
 
-export default function ClaimedTeamLogoEditor({ teamId, teamName, teamTable = "teams", onSaved }: Props) {
+export default function ClaimedTeamLogoEditor(props: Props) {
+  const teamTable = props.teamTable ?? "teams";
+  // Mounting is not authorization: for women's teams the content layer below
+  // still requires the scoped directory acceptance flag and an approved claim
+  // before the editor enables, so it stays inert while the gates are off.
+  if (!mayUseClaimedLogoEditor(teamTable)) return null;
+  return <ClaimedLogoContent key={teamTable + ":" + props.teamId} {...props} teamTable={teamTable} />;
+}
+
+function ClaimedLogoContent({ teamId, teamName, teamTable = "teams", onSaved }: Props) {
   const [allowed, setAllowed] = useState(false);
   const [claimed, setClaimed] = useState(false);
   const [claimChecked, setClaimChecked] = useState(false);

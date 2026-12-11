@@ -1,0 +1,44 @@
+import { fetch as expoFetch } from "expo/fetch";
+import type { ScopedPhotoReadFetch } from "../../../../lib/team-hq/scoped-group-photo-read.mjs";
+
+// First-party bearer JSON clients need only this response surface. Keep
+// transport injection for tests; production UI explicitly selects Expo fetch.
+// This adapter never changes a URL, follows a redirect, or retries a mutation.
+import type { NativeJsonFetch, NativeTextFormFetch, NativeMediaFetch } from "./firstPartyJsonTypes.ts";
+
+export const firstPartyJsonFetch: NativeJsonFetch = (url, init) =>
+  expoFetch(url, {
+    ...init,
+    redirect: "error",
+    credentials: "omit",
+    headers: { ...init.headers, "Cache-Control": "no-store" },
+  });
+
+// Only for the text-only FormData constructed by feedClient. File/Blob upload
+// compatibility is independently gated; do not route photo/video here.
+export const firstPartyTextFormFetch: NativeTextFormFetch = async (url, init) => {
+  const response = await expoFetch(url, {
+    ...init, redirect: "error", credentials: "omit",
+    headers: { ...init.headers, "Cache-Control": "no-store" },
+  });
+  if (response.redirected || response.url !== url || init.signal?.aborted) throw new Error("Publication could not be confirmed. Refresh before retrying.");
+  return response;
+};
+
+// Expo File parts were verified in the actual iOS multipart fixture. Never
+// send React Native's legacy URI descriptor to Expo fetch. Binary video PUTs
+// retain their separate file-backed transfer and acceptance boundary.
+export const firstPartyMediaFetch: NativeMediaFetch = async (url, init) => {
+  const target = String(url);
+  const response = await expoFetch(target, {
+    ...init, redirect: "error", credentials: "omit",
+    headers: { ...init.headers, "Cache-Control": "no-store" },
+  });
+  if (response.redirected || response.url !== target || init.signal?.aborted) throw new Error("Media request could not be confirmed. Refresh before retrying.");
+  return response;
+};
+
+// Keep the stream intact: the shared scoped reader enforces the byte limit,
+// MIME, exact URL and account scope before returning a private data URI.
+export const firstPartyPhotoReadFetch: ScopedPhotoReadFetch = (url, init) =>
+  expoFetch(url, { ...init, redirect: "error", credentials: "omit", headers: { ...init.headers, "Cache-Control": "no-store" } });

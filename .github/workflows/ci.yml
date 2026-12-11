@@ -347,6 +347,42 @@ jobs:
       - name: Verify evidence file signature and download safety
         run: node --test scripts/test-evidence-file.mjs
 
+      - name: Rehearse directory-scoped staff dispatcher in disposable PostgreSQL
+        run: |
+          set -euo pipefail
+          fixture="$(docker run -d --network none -e POSTGRES_PASSWORD=fixture-only -e POSTGRES_DB=hoopcheck_scoped_staff_fixture postgres:16)"
+          trap 'docker rm -f "$fixture" >/dev/null 2>&1 || true' EXIT
+          for attempt in {1..30}; do
+            if docker exec "$fixture" pg_isready -U postgres -d hoopcheck_scoped_staff_fixture >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          docker exec "$fixture" pg_isready -U postgres -d hoopcheck_scoped_staff_fixture
+          root=docs/team-hq-claim-boundary-review
+          test "$(tail -n 1 "$root/scoped-staff-foundation-forward-rehearsal-only.sql")" = 'ROLLBACK;'
+          { cat "$root/scoped-staff-fixture-prefix.sql"; sed '$d' "$root/scoped-staff-foundation-forward-rehearsal-only.sql"; cat "$root/scoped-staff-fixture-suffix.sql"; } | docker exec -i "$fixture" psql -X -v ON_ERROR_STOP=1 -U postgres -d hoopcheck_scoped_staff_fixture
+
+          # Rehearse committed-shape rollback while every object is still empty.
+          test "$(tail -n 1 "$root/scoped-staff-unused-rollback-rehearsal-only.sql")" = 'ROLLBACK;'
+          { sed '$s/^ROLLBACK;$/COMMIT;/' "$root/scoped-staff-foundation-forward-rehearsal-only.sql"; sed '$s/^ROLLBACK;$/COMMIT;/' "$root/scoped-staff-unused-rollback-rehearsal-only.sql"; tail -n 1 "$root/scoped-staff-fixture-suffix.sql"; } | docker exec -i "$fixture" psql -X -v ON_ERROR_STOP=1 -U postgres -d hoopcheck_scoped_staff_fixture
+
+      - name: Rehearse directory-scoped Fan Group identity and membership in disposable PostgreSQL
+        run: |
+          set -euo pipefail
+          fixture="$(docker run -d --network none -e POSTGRES_PASSWORD=fixture-only -e POSTGRES_DB=hoopcheck_scoped_staff_fixture postgres:16)"
+          trap 'docker rm -f "$fixture" >/dev/null 2>&1 || true' EXIT
+          for attempt in {1..30}; do
+            if docker exec "$fixture" pg_isready -U postgres -d hoopcheck_scoped_staff_fixture >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          docker exec "$fixture" pg_isready -U postgres -d hoopcheck_scoped_staff_fixture
+          root=docs/team-hq-claim-boundary-review
+          test "$(tail -n 1 "$root/scoped-staff-foundation-forward-rehearsal-only.sql")" = 'ROLLBACK;'
+          test "$(tail -n 1 "$root/fan-group-identity-forward-rehearsal-only.sql")" = 'ROLLBACK;'
+          { cat "$root/scoped-staff-fixture-prefix.sql" "$root/fan-group-identity-fixture-prefix.sql"; sed '$d' "$root/scoped-staff-foundation-forward-rehearsal-only.sql"; sed '/^BEGIN;$/d;$d' "$root/fan-group-identity-forward-rehearsal-only.sql"; cat "$root/fan-group-content-map-rehearsal-only.sql" "$root/fan-group-media-notification-rehearsal-only.sql" "$root/fan-group-history-rehearsal-only.sql" "$root/fan-group-submission-rehearsal-only.sql" "$root/fan-group-moderation-rehearsal-only.sql" "$root/fan-group-publication-rehearsal-only.sql" "$root/fan-group-published-history-rehearsal-only.sql" "$root/fan-group-post-report-rehearsal-only.sql" "$root/fan-group-comment-report-rehearsal-only.sql" "$root/fan-group-report-review-rehearsal-only.sql" "$root/fan-group-removal-rehearsal-only.sql" "$root/fan-group-media-reservation-rehearsal-only.sql" "$root/fan-group-inbox-rehearsal-only.sql" "$root/fan-group-photo-attempt-rehearsal-only.sql" "$root/fan-group-pinning-rehearsal-only.sql" "$root/fan-group-photo-read-rehearsal-only.sql" "$root/fan-group-video-attempt-rehearsal-only.sql" "$root/fan-group-identity-fixture-suffix.sql"; } | docker exec -i "$fixture" psql -X -v ON_ERROR_STOP=1 -U postgres -d hoopcheck_scoped_staff_fixture
+
+      - name: Verify scoped Fan Group membership transport
+        run: node --test scripts/test-scoped-group-membership.mjs scripts/test-scoped-group-history.mjs scripts/test-scoped-group-history-ui.mjs scripts/test-scoped-group-submission.mjs scripts/test-scoped-group-review.mjs scripts/test-scoped-group-report.mjs scripts/test-scoped-group-report-review.mjs scripts/test-scoped-group-inbox.mjs scripts/test-scoped-group-photo-client.mjs scripts/test-scoped-group-photo-provider.mjs scripts/test-scoped-group-photo-boundary.mjs scripts/test-scoped-group-pin.mjs scripts/test-scoped-group-video-worker.mjs scripts/test-scoped-group-video-source.mjs
+
       - name: Verify all HoopFeed photos are moderated before upload
         run: node --test scripts/check-hoopfeed-moderation.mjs
 
@@ -385,7 +421,14 @@ jobs:
             exit 1
           fi
           grep -Fq 'Only the disposable loopback Player Market test database is permitted' /tmp/player-market-wrong-target.log
-          psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hoopcheck_player_market_test -f supabase/tests/player_market_operations_isolated.sql
+          # The service's TCP address is a Docker bridge address, not loopback.
+          # Execute the guarded fixture through its private local Unix socket.
+          service="${{ job.services.postgres.id }}"
+          test -n "$service"
+          docker exec "$service" mkdir -p /tmp/hoopcheck-player-market-ci
+          docker cp supabase/tests "$service:/tmp/hoopcheck-player-market-ci/tests"
+          docker cp supabase/candidates "$service:/tmp/hoopcheck-player-market-ci/candidates"
+          docker exec "$service" psql -X -v ON_ERROR_STOP=1 -h /var/run/postgresql -U postgres -d hoopcheck_player_market_test -f /tmp/hoopcheck-player-market-ci/tests/player_market_operations_isolated.sql
           createdb -h 127.0.0.1 -U postgres hoopcheck_roster_spots_test
           psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hoopcheck_roster_spots_test -f supabase/tests/team_roster_spots_forward_isolated.sql
 
@@ -576,3 +619,17 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hoopcheck_build17_references_test -f supabase/tests/build17_player_references_isolated.sql
+  native-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install mobile dependencies
+        run: npm --prefix apps/mobile ci
+      - name: Run native (mobile) test suite
+        run: npm --prefix apps/mobile run test:native

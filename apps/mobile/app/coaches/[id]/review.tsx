@@ -1,0 +1,196 @@
+import { useHaptics } from "../../../src/native/haptics";
+import { requireOnline, useNetwork } from "../../../src/native/network";
+import { OfflineBanner } from "../../../components/OfflineBanner";
+import { traceFlow } from "../../../src/native/telemetry";
+import { useEntryTheme } from "../../../src/theme";
+import { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { supabase } from "../../../src/lib/supabase";
+import { readReviewAccess } from "../../../src/native/reviewAccess";
+import { buildCoachReviewPayload, coachReviewErrorMessage, COACH_REVIEW_RATING_FIELDS, validateCoachReviewDraft, type CoachReviewRatings } from "../../../src/native/coachReview";
+
+const API_BASE_URL = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim().replace(/\/+$/, "") ?? "";
+const EMPTY_RATINGS: CoachReviewRatings = { overall_rating: 0, communication_rating: 0, professionalism_rating: 0, development_rating: 0, payment_rating: 0 };
+
+export default function CoachReviewScreen() {
+  const theme = useEntryTheme();
+  const styles = createStyles(theme);
+  const router = useRouter();
+  const haptic = useHaptics();
+  const { offline } = useNetwork();
+  const params = useLocalSearchParams<{ id?: string | string[]; coachName?: string | string[] }>();
+  const coachId = Array.isArray(params.id) ? params.id[0] : params.id;
+  const coachName = Array.isArray(params.coachName) ? params.coachName[0] : params.coachName;
+  const [canWrite, setCanWrite] = useState<boolean | null>(null);
+  const [checking, setChecking] = useState(false), [checkError, setCheckError] = useState(""), [revision, setRevision] = useState(0);
+  const authVersion = useRef(0);
+  const owner = useRef<string | null>(null), invalidated = useRef(false);
+  const [sessionInvalidated, setSessionInvalidated] = useState(false);
+  const [identityReady, setIdentityReady] = useState(false);
+  function observeIdentity(id: string | undefined) {
+    if (invalidated.current) return false;
+    if (!id || (owner.current !== null && owner.current !== id)) {
+      invalidated.current = true; authVersion.current++; setSessionInvalidated(true);
+      setCanWrite(null); setTitle(""); setBody(""); setAnonymous(false);
+      setRatings(EMPTY_RATINGS);
+      setChecking(false); setCheckError(""); setError(""); setSubmitting(false);
+      return false;
+    }
+    owner.current = id; setIdentityReady(true); return true;
+  }
+  const [ratings, setRatings] = useState<CoachReviewRatings>(EMPTY_RATINGS);
+  const [title, setTitle] = useState("");
+  const [body, setBody] = useState("");
+  const [anonymous, setAnonymous] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => { observeIdentity(session?.user.id); });
+    return () => data.subscription.unsubscribe();
+  }, []);
+  useEffect(() => {
+    if (invalidated.current) return;
+    let live = true; const generation = authVersion.current; const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 12000);
+    setCanWrite(null); setCheckError(""); setChecking(true);
+    void (async () => { try {
+      if (!coachId || offline) throw Error("Reconnect to check review eligibility.");
+      if (!API_BASE_URL) throw Error("Review access is temporarily unavailable.");
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!live || !observeIdentity(session?.user.id) || !session) return;
+      const access = await readReviewAccess(API_BASE_URL, session.access_token, coachId, controller.signal, fetch, "coach");
+      const { data: after } = await supabase.auth.getSession();
+      if (live && generation === authVersion.current && observeIdentity(after.session?.user.id) && after.session?.user.id === session.user.id) setCanWrite(access.canWrite);
+    } catch { if (live && !invalidated.current) setCheckError("Review eligibility could not load. Retry when connected."); } finally { clearTimeout(timeout); if (live && !invalidated.current) setChecking(false); } })();
+    return () => { live = false; clearTimeout(timeout); controller.abort(); };
+  }, [coachId, offline, revision]);
+  useEffect(() => { if (error) haptic("error"); }, [error, haptic]);
+
+  async function submitReview() {
+    if (submitting || invalidated.current || !owner.current) return;
+    const submittedVersion = authVersion.current;
+    setError("");
+    if (!coachId) { setError("This coach could not be identified. Return to the coach profile and try again."); return; }
+    if (canWrite !== true) { setError("Your account is not eligible to review this coach."); return; }
+    if (!API_BASE_URL) { setError("Review submission is temporarily unavailable. Try again later."); return; }
+    const draft = { ratings, title, body, anonymous };
+    const validation = validateCoachReviewDraft(draft);
+    if (validation) { setError(validation); return; }
+    setSubmitting(true);
+    try {
+      await requireOnline();
+      const { data, error: sessionError } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+      if (invalidated.current || submittedVersion !== authVersion.current) return;
+      if (sessionError || !token || !observeIdentity(data.session?.user.id)) {
+        setError("Your session has expired. Sign in again before submitting a review.");
+        return;
+      }
+      const response = await traceFlow("posting", () => fetch(API_BASE_URL + "/api/reviews", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify(buildCoachReviewPayload(coachId, draft)),
+      }));
+      const result = await response.json().catch(() => ({})) as { error?: string; id?: string; status?: string };
+      if (invalidated.current || submittedVersion !== authVersion.current) return;
+      if (!response.ok) {
+        setError(coachReviewErrorMessage(response.status, result.error));
+        return;
+      }
+      haptic("reviewSubmitted");
+      Alert.alert(
+        "Review submitted",
+        "Your review has been sent for moderation. It will not appear publicly unless approved.",
+        [{ text: "Done", onPress: () => router.replace({ pathname: "/coaches/[id]", params: { id: coachId } }) }],
+      );
+    } catch (cause) {
+      if (invalidated.current || submittedVersion !== authVersion.current) return;
+      setError(cause instanceof Error && cause.message.includes("offline") ? cause.message : "Could not connect to HoopCheck. Nothing was confirmed as sent. Your text stays here; reconnect and try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  if (sessionInvalidated) return <SafeAreaView style={styles.safe}><View style={styles.content}><Text accessibilityRole="alert" style={styles.noticeText}>Your session changed. Reopen this review form.</Text><Pressable onPress={() => router.back()}><Text style={styles.back}>Back to coach</Text></Pressable></View></SafeAreaView>;
+  if (!identityReady) return <SafeAreaView style={styles.safe}><View style={styles.content}><ActivityIndicator color={theme.accent} /><Text style={styles.noticeText}>Checking your account…</Text></View></SafeAreaView>;
+  return (
+    <SafeAreaView style={styles.safe}>
+      <OfflineBanner savedAt={null} />
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Back to coach</Text></Pressable>
+        <Text style={styles.kicker}>PLAYER EXPERIENCE</Text>
+        <Text style={styles.heading}>Review {coachName || "this coach"}</Text>
+        <Text style={styles.subtitle}>Share a factual account of your experience to help players make informed decisions. Reviews are moderated before publication.</Text>
+        <View style={styles.notice}>
+          <Text style={styles.noticeTitle}>Who can submit?</Text>
+          <Text style={styles.noticeText}>Submission requires a confirmed email, verified professional player profile, active HoopCheck membership, and a verified current or former affiliation with this coach. The server checks these requirements.</Text>
+        </View>
+        {checking ? <ActivityIndicator color={theme.accent} /> : checkError ? <><Text accessibilityRole="alert" style={styles.noticeText}>{checkError}</Text><Pressable accessibilityRole="button" onPress={() => setRevision(v => v + 1)}><Text style={styles.back}>Retry</Text></Pressable></> : canWrite === false ? <Text style={styles.noticeText}>Your account is not eligible to review this coach yet. Eligibility requires an active membership and a verified affiliation with this coach.</Text> : null}
+        {COACH_REVIEW_RATING_FIELDS.map(field => (
+          <View key={field.key} style={styles.ratingGroup}>
+            <Text style={styles.label}>{field.label.toUpperCase()}</Text>
+            <View style={styles.stars}>
+              {[1, 2, 3, 4, 5].map(value => (
+                <Pressable key={value} accessibilityRole="button" accessibilityLabel={`${field.label}: ${value} out of 5`} accessibilityState={{ selected: ratings[field.key] === value }} onPress={() => setRatings(current => ({ ...current, [field.key]: value }))} style={[styles.starButton, ratings[field.key] >= value && styles.starSelected]}>
+                  <Text style={[styles.starText, ratings[field.key] >= value && styles.starTextSelected]}>{value}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        ))}
+        <Text style={styles.label}>TITLE (OPTIONAL)</Text>
+        <TextInput value={title} onChangeText={setTitle} placeholder="Summarize your experience" placeholderTextColor={theme.muted} style={styles.input} maxLength={120} />
+        <Text style={styles.label}>YOUR REVIEW</Text>
+        <TextInput value={body} onChangeText={setBody} placeholder="Describe your experience with specific, factual details. Avoid personal information and claims you cannot support." placeholderTextColor={theme.muted} style={[styles.input, styles.textArea]} multiline textAlignVertical="top" maxLength={5000} />
+        <Text style={styles.charCount}>{body.length}/5000 characters (minimum 20)</Text>
+        <View style={styles.anonymousRow}>
+          <View style={styles.anonymousCopy}>
+            <Text style={styles.anonymousTitle}>Submit anonymously</Text>
+            <Text style={styles.anonymousHint}>Your public review will not display your name. HoopCheck still processes your account to verify eligibility and moderate submissions.</Text>
+          </View>
+          <Switch value={anonymous} onValueChange={setAnonymous} trackColor={{ false: "#C7D0DE", true: "#D69E18" }} />
+        </View>
+        {error ? <View accessibilityRole="alert" style={styles.errorBox}><Text style={styles.errorText}>{error}</Text></View> : null}
+        <Pressable accessibilityRole="button" disabled={submitting || offline || canWrite !== true} onPress={() => void submitReview()} style={[styles.submit, submitting && styles.disabled]}>
+          {submitting ? <ActivityIndicator color={theme.foreground} /> : <Text style={styles.submitText}>{offline ? "Reconnect to submit · nothing sent" : "Submit for moderation"}</Text>}
+        </Pressable>
+        <Text style={styles.footer}>Do not include private contact details, threats, discriminatory language, or information about another person that they would reasonably expect to remain private.</Text>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const createStyles = (theme: ReturnType<typeof useEntryTheme>) => StyleSheet.create({
+  safe: { flex: 1, backgroundColor: theme.background },
+  content: { padding: 22, paddingBottom: 38 },
+  back: { color: theme.accent, fontSize: 15, fontWeight: "800", marginBottom: 24 },
+  kicker: { color: theme.accent, fontSize: 11, fontWeight: "900", letterSpacing: 1.4 },
+  heading: { color: theme.foreground, fontFamily: "HoopCheckDisplay", fontSize: 34, lineHeight: 40, marginTop: 8 },
+  subtitle: { color: theme.muted, fontSize: 14, lineHeight: 21, marginTop: 10, marginBottom: 18 },
+  notice: { backgroundColor: theme.accentSurface, borderColor: theme.border, borderWidth: 0, borderLeftWidth: 3, borderLeftColor: theme.accent, borderRadius: 8, padding: 16, marginBottom: 22 },
+  noticeTitle: { color: theme.foreground, fontWeight: "900", fontSize: 14 },
+  noticeText: { color: theme.foreground, fontSize: 13, lineHeight: 19, marginTop: 5 },
+  label: { color: theme.muted, fontSize: 11, fontWeight: "900", letterSpacing: 0.8, marginBottom: 8 },
+  input: { backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1, borderRadius: 10, minHeight: 48, paddingHorizontal: 13, paddingVertical: 12, color: theme.foreground, fontSize: 15, marginBottom: 18 },
+  ratingGroup: { marginBottom: 20 },
+  stars: { flexDirection: "row", gap: 9 },
+  starButton: { width: 43, height: 43, borderRadius: 10, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.surface, alignItems: "center", justifyContent: "center" },
+  starSelected: { backgroundColor: theme.background, borderColor: theme.border },
+  starText: { color: theme.muted, fontSize: 15, fontWeight: "800" },
+  starTextSelected: { color: theme.accent },
+  textArea: { minHeight: 150, paddingTop: 13 },
+  charCount: { color: theme.muted, fontSize: 12, textAlign: "right", marginTop: -10, marginBottom: 18 },
+  anonymousRow: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1, borderRadius: theme.radius.card, padding: 14, marginBottom: 16 },
+  anonymousCopy: { flex: 1 },
+  anonymousTitle: { color: theme.foreground, fontSize: 14, fontWeight: "800" },
+  anonymousHint: { color: theme.muted, fontSize: 12, lineHeight: 18, marginTop: 5 },
+  errorBox: { backgroundColor: theme.errorSurface, borderRadius: 10, padding: 12, marginBottom: 14 },
+  errorText: { color: theme.error, fontSize: 13, lineHeight: 19 },
+  submit: { minHeight: 52, borderRadius: 10, backgroundColor: theme.button, alignItems: "center", justifyContent: "center" },
+  submitText: { color: theme.onButton, fontSize: 15, fontWeight: "900" },
+  disabled: { opacity: 0.65 },
+  footer: { color: theme.muted, fontSize: 12, lineHeight: 18, marginTop: 18 },
+});

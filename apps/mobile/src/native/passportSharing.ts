@@ -48,3 +48,58 @@ export async function sharePlayerPassport(pass: Passport, owner: string, io: Pas
     }
   }
 }
+
+/**
+ * AT-3 share links (docs/at3-passport-sharing-spec-2026-12-10.md).
+ * Separate from the PDF flow above, which is unchanged. The server stores
+ * only the token hash; the raw token returns exactly once, in the issue
+ * response validated here, and is handed straight to the share sheet /
+ * clipboard by the caller.
+ */
+export const passportShareLinksEnabled =
+  process.env.EXPO_PUBLIC_HOOPCHECK_PASSPORT_SHARE_LINKS_ENABLED === "true";
+
+export const PASSPORT_SHARE_ENDPOINT = "https://hoopcheck.online/api/passport-share";
+const TOKEN_SHAPE = /^[A-Za-z0-9_-]{43}$/;
+const uuidShape = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+export type PassportShareLinkIO = {
+  /** Authenticated fetch against PASSPORT_SHARE_ENDPOINT. */
+  request: (method: "POST" | "DELETE", body: Record<string, unknown>) => Promise<{ ok: boolean; json: () => Promise<unknown> }>;
+};
+
+export type PassportShareLink = { tokenId: string; shareUrl: string; expiresAt: string };
+
+export async function createPassportShareLink(
+  io: PassportShareLinkIO, expiresInHours = 720,
+): Promise<PassportShareLink> {
+  if (!passportShareLinksEnabled) throw Error("Share links are unavailable in this app version.");
+  if (!Number.isFinite(expiresInHours) || expiresInHours < 1 || expiresInHours > 2160) {
+    throw Error("Share links expire between 1 hour and 90 days from issue.");
+  }
+  const requestedBefore = Date.now();
+  const response = await io.request("POST", { expiresInHours });
+  if (!response.ok) throw Error("Share link could not be created.");
+  const data = (await response.json()) as Record<string, unknown> | null;
+  const expiresMs = typeof data?.expiresAt === "string" ? Date.parse(data.expiresAt) : NaN;
+  if (!data || typeof data.tokenId !== "string" || !uuidShape.test(data.tokenId)
+    || typeof data.token !== "string" || !TOKEN_SHAPE.test(data.token)
+    || typeof data.shareUrl !== "string" || !data.shareUrl.endsWith("/" + data.token)
+    || !Number.isFinite(expiresMs)
+    || expiresMs < requestedBefore + 3_600_000 - 60_000
+    || expiresMs > requestedBefore + 2160 * 3_600_000 + 60_000) {
+    throw Error("Share link could not be verified. Nothing was shared.");
+  }
+  return { tokenId: data.tokenId, shareUrl: data.shareUrl, expiresAt: data.expiresAt as string };
+}
+
+export async function revokePassportShareLink(
+  io: PassportShareLinkIO, tokenId: string,
+): Promise<void> {
+  if (!passportShareLinksEnabled) throw Error("Share links are unavailable in this app version.");
+  if (!uuidShape.test(tokenId)) throw Error("Invalid share link.");
+  const response = await io.request("DELETE", { tokenId });
+  if (!response.ok) throw Error("Share link could not be revoked. Try again.");
+  const data = (await response.json()) as Record<string, unknown> | null;
+  if (!data || data.revoked !== true) throw Error("Share link could not be revoked. Try again.");
+}

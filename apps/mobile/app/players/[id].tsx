@@ -26,6 +26,8 @@ import { supabase } from "../../src/lib/supabase";
 import { readWithDeadline } from "../../src/native/readDeadline";
 import { isFeedId } from "../../src/native/feedClient";
 import { useActiveScreen } from "../../src/native/useActiveScreen";
+import { identityTagsEnabled } from "../../src/native/identityTags";
+import { mentionLookupEnabled } from "../../src/native/mentionSuggestions";
 
 export default function PlayerDetailScreen() {
   const { id: rawId } = useLocalSearchParams<{ id: string }>();
@@ -186,6 +188,7 @@ function PlayerProfileDetails({ viewer, id }: { viewer: PlayerViewer; id: string
                 {[{ label: "PRO EXPERIENCE", value: player.years_pro === null ? "Not listed" : `${player.years_pro} ${player.years_pro === 1 ? "year" : "years"}` }, { label: "CURRENT TEAM", value: player.current_team || "Not listed" }].map(item => <View key={item.label} style={{ flexGrow: 1, flexBasis: 120, gap: theme.spacing.xs, paddingVertical: 4 }}><Text style={{ ...theme.type.caption, color: theme.muted }}>{item.label}</Text><Text selectable style={{ ...theme.type.section, fontSize: 20, lineHeight: 26, color: theme.foreground }}>{item.value}</Text></View>)}
               </View>
               {player.id === viewerId && accountType === "player" ? <Button secondary onPress={() => router.push("/account/edit")}>Edit my profile</Button> : null}
+              {identityTagsEnabled && mentionLookupEnabled && activeScreen && !offline && player.id===viewerId && accountType==="player" && account?.user.id===viewerId && account.user.accountType==="player" && account.features.canReadHoopFeed ? <Button secondary onPress={()=>{if(live.current)router.push({pathname:"/feed",params:{tags:"accepted"}});}}>Tagged</Button> : null}
               <ShareSheet title={name} path={`/players/${player.id}`} />
               {player.id === viewerId && accountType === "player" && account?.user.id === viewerId && account.user.accountType === "player" ? <Button secondary onPress={() => router.push("/account/verification")}>Verification Center</Button> : null}
             </GlassCard>

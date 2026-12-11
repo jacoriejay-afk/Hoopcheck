@@ -13,6 +13,14 @@ test("approved brand is used inside existing arena and community surfaces",()=>{
  assert.match(feed,/canReadHoopFeed/);assert.match(feed,/canWriteHoopFeed/);
 });
 
+test("launch monochrome opt-in preserves the orange arrow elsewhere and honors reduced motion",()=>{
+ const mark=read("../components/BrandLockup.tsx");
+ assert.match(mark,/monochrome = false/);
+ assert.match(mark,/fill=\{monochrome \? \(ink \?\? theme.foreground\) : "#FF5A1F"\}/);
+ assert.match(mark,/animated && monochrome && !reduced/);
+ assert.match(mark,/return \(\) => cancelAnimation\(wordmarkProgress\)/);
+});
+
 test("shared headers and loading use the approved mark and stop repeating animation on cleanup",()=>{
  const logo=read("../components/BrandLogo.tsx"),loading=read("../components/HoopCheckLoading.tsx");
  assert.match(logo,/<BrandMark size=\{32\} ink=\{ink\} animated=\{animated\}/);

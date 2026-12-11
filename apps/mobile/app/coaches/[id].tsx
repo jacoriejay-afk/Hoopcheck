@@ -1,3 +1,4 @@
+import { firstPartyJsonFetch } from "../../src/native/firstPartyJsonFetch";
 import { NativeWatchButton } from "../../components/NativeWatchButton";
 import { useEffect, useRef, useState } from "react";
 import { RefreshControl, ScrollView, Text, View } from "react-native";
@@ -70,7 +71,7 @@ function CoachDetails({id}:{id:string}){
    void(async()=>{try{
      const before=await supabase.auth.getSession();
      if(before.error||!before.data.session)throw Error("Sign in required");
-     const result=await readReviewAccess(apiOrigin,before.data.session.access_token,id,ctrl.signal,fetch,"coach");
+     const result=await readReviewAccess(apiOrigin,before.data.session.access_token,id,ctrl.signal,firstPartyJsonFetch,"coach");
      const after=await supabase.auth.getSession();
      if(after.error||!sameReviewSession(before.data.session,after.data.session)||ctrl.signal.aborted)throw Error("Session changed");
      if(live&&current===generation.current)setReviewAccess(result);
@@ -85,6 +86,7 @@ function CoachDetails({id}:{id:string}){
     <Text style={{...t.type.metadata,color:t.muted}}>{[coach.city,coach.country].filter(Boolean).join(", ")||"Location not listed"}</Text>
    </GlassCard>
    <NativeWatchButton targetType="coach" targetId={coach.id}/>
+   {reviewAccess?.canWrite?<Button onPress={()=>router.push({pathname:"/coaches/[id]/review",params:{id:coach.id,coachName:coach.name}})}>Write a coach review</Button>:null}
    <GlassCard style={{gap:t.spacing.md}}><Text style={{...t.type.section,color:t.foreground}}>Current team</Text>
    {team?<><Text style={{color:t.foreground}}>{team.name}</Text>{team.league_name?<Text style={{color:t.muted}}>{team.league_name}</Text>:null}
    {team.basketball_type==="mens"?<Button secondary onPress={()=>router.push({pathname:"/teams/[id]",params:{id:team.id}})}>View team</Button>:null}</>:<Text style={{color:t.muted}}>{teamError?"Team details unavailable. Refresh to try again.":coach.current_team_id?"Current team details not listed.":"Current team not listed."}</Text>}

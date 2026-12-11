@@ -3,8 +3,9 @@ import type {createPlayRecoveryJournal} from "./playRecoveryJournal";
 type Session={owner:string;token:string;role:string};
 type Quote={productId:string;basePlanId:string;priceMicros:string;currency:string};
 export type PlayReplacement={oldProduct:string;oldToken:string;mode:"charge_full_price"|"without_proration"};
-type Intent=Quote&{owner:string;accountId:string;intentId:string;expiresAt:number;environment:"test"};
+type Intent=Quote&{owner:string;accountId:string;intentId:string;expiresAt:number;environment:"test"|"production"};
 type Dependencies={
+  environment?:"test"|"production";
   enabled():boolean;
   available():boolean;
   session():Promise<Session|null>;
@@ -29,6 +30,9 @@ const invalid=()=>Error("Google Play purchase could not be verified.");
 /** Unwired sandbox coordinator. No actual native or HTTP adapter exists yet.
  * Its results never change the app's membership or acknowledge Google. */
 export function createPlayPurchaseCoordinator(deps:Dependencies){
+ const environment=deps.environment??"test";
+ const launchOutcome=environment==="test"?"sandbox_launch_authorized":"production_launch_authorized";
+ const syncOutcome=environment==="test"?"test_fulfillment_confirmed":"production_fulfillment_confirmed";
  let generation=0,owner:string|null=null,busy=false,prepared:Intent|null=null,preparedToken:string|null=null,preparedReplacement:PlayReplacement|undefined;
  // Do not open another sheet until the prior launch has been reconciled.
  // A native exception may occur after the provider sheet has opened.
@@ -62,7 +66,7 @@ export function createPlayPurchaseCoordinator(deps:Dependencies){
     if(accountId!==undefined&&!hex.test(accountId))return null;
     const s=await capture();
     const identity=await deps.accountIdentity(s.token);await current(s);
-    if(!obj(identity)||identity.owner!==s.owner||identity.environment!=="test"||typeof identity.accountId!=="string"||!hex.test(identity.accountId)||(accountId!==undefined&&identity.accountId!==accountId))return null;
+    if(!obj(identity)||identity.owner!==s.owner||identity.environment!==environment||typeof identity.accountId!=="string"||!hex.test(identity.accountId)||(accountId!==undefined&&identity.accountId!==accountId))return null;
     accountId=identity.accountId;
     const scan=await deps.restore(accountId);await current(s);
     if(!obj(scan)||scan.accountId!==accountId||!Array.isArray(scan.candidates)||scan.candidates.length>100||
@@ -86,7 +90,7 @@ export function createPlayPurchaseCoordinator(deps:Dependencies){
      const exactIntent=matching?.productId===item.productId?matching.intentId??null:null;
      const reply=await deps.sync(exactIntent,item.productId,item.token,s.token);
      await current(s);
-     if(obj(reply)&&reply.owner===s.owner&&reply.environment==="test"&&reply.outcome==="test_fulfillment_confirmed")verified++;
+     if(obj(reply)&&reply.owner===s.owner&&reply.environment===environment&&reply.outcome===syncOutcome)verified++;
      else failed++;
     }
     if(scan.pendingCount===0&&failed===0){await deps.journal.clear(s.owner,accountId);}
@@ -109,10 +113,10 @@ export function createPlayPurchaseCoordinator(deps:Dependencies){
     if(!product||!canPurchasePlayProduct(s.role,product))return false;
     const r=await deps.prepare({...quote},s.token);
     await current(s);
-    if(!obj(r)||r.owner!==s.owner||r.environment!=="test"||typeof r.accountId!=="string"||!hex.test(r.accountId)||
+    if(!obj(r)||r.owner!==s.owner||r.environment!==environment||typeof r.accountId!=="string"||!hex.test(r.accountId)||
      typeof r.intentId!=="string"||!uuid.test(r.intentId)||r.productId!==quote.productId||r.basePlanId!==quote.basePlanId||
      r.priceMicros!==quote.priceMicros||r.currency!==quote.currency||typeof r.expiresAt!=="number")return false;
-    const candidate:Intent={...quote,owner:s.owner,environment:"test",accountId:r.accountId,intentId:r.intentId,expiresAt:r.expiresAt};
+    const candidate:Intent={...quote,owner:s.owner,environment,accountId:r.accountId,intentId:r.intentId,expiresAt:r.expiresAt};
     if(!fresh(candidate))return false;
     if(replace){
      if(!deps.reviewReplacement)return false;
@@ -123,7 +127,7 @@ export function createPlayPurchaseCoordinator(deps:Dependencies){
      const mode=old.productId==="hoopcheck.pro"&&quote.productId==="hoopcheck.premium"?"charge_full_price":old.productId==="hoopcheck.premium"&&quote.productId==="hoopcheck.pro"?"without_proration":null;
      if(!mode)return false;
      const approval=await deps.reviewReplacement(candidate,old.token,s.token);await current(s);
-     if(!obj(approval)||approval.owner!==s.owner||approval.environment!=="test"||approval.intentId!==candidate.intentId||approval.oldProduct!==old.productId||approval.mode!==mode||!fresh(candidate))return false;
+     if(!obj(approval)||approval.owner!==s.owner||approval.environment!==environment||approval.intentId!==candidate.intentId||approval.oldProduct!==old.productId||approval.mode!==mode||!fresh(candidate))return false;
      preparedReplacement={oldProduct:old.productId,oldToken:old.token,mode};
     }
     prepared=candidate;preparedToken=s.token;return true;
@@ -139,7 +143,7 @@ export function createPlayPurchaseCoordinator(deps:Dependencies){
     if(!fresh(intent))return "held";
     const permit=await deps.consume({...intent},s.token);
     await current(s);
-    if(!fresh(intent)||!obj(permit)||permit.owner!==s.owner||permit.intentId!==intent.intentId||permit.environment!=="test"||permit.outcome!=="sandbox_launch_authorized"||permit.membershipGranted!==false)return "held";
+    if(!fresh(intent)||!obj(permit)||permit.owner!==s.owner||permit.intentId!==intent.intentId||permit.environment!==environment||permit.outcome!==launchOutcome||permit.membershipGranted!==false)return "held";
     if(await deps.journal.read()||!await deps.journal.mark(s.owner,intent.accountId,{intentId:intent.intentId,productId:intent.productId}))return "held";
     await current(s);
     if(!fresh(intent))return "held";

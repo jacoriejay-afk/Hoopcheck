@@ -2,7 +2,7 @@ name: VERIFY-1 entitlement matrix
 
 on:
   pull_request:
-    branches: [main, "fix/build9-iphone-repairs", "integration/build9-backend-completion-20261121", "integration/build16-launch-candidate", "qa/hoopcheck-master-acceptance", "integration/build17-development"]
+    branches: [main, "fix/build9-iphone-repairs", "integration/build9-backend-completion-20261121", "integration/build16-launch-candidate", "qa/hoopcheck-master-acceptance", "integration/build17-development", "qa/team-hq-claim-boundary-20261209"]
     paths:
       - "apps/mobile/**"
       - "lib/membership-tier.ts"

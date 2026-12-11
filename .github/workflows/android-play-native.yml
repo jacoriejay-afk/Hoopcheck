@@ -1,7 +1,7 @@
 name: Android Play Billing unsigned native compilation
 on:
   pull_request:
-    branches: ["qa/hoopcheck-master-acceptance", "integration/build17-development"]
+    branches: ["qa/hoopcheck-master-acceptance", "integration/build17-development", "qa/team-hq-claim-boundary-20261209"]
     paths:
       - "apps/mobile/modules/hoopcheck-play-billing/**"
       - ".github/workflows/android-play-native.yml"
@@ -51,3 +51,7 @@ jobs:
       - name: Compile actual native module against pinned Play Billing library without signing or EAS
         working-directory: apps/mobile/android
         run: ./gradlew :hoopcheck-play-billing:compileDebugKotlin --no-daemon --stacktrace
+      - name: Compile consolidated Android app and Highlight Kotlin sources
+        if: github.base_ref == 'qa/team-hq-claim-boundary-20261209'
+        working-directory: apps/mobile/android
+        run: ./gradlew :hoopcheck-highlight-renderer:compileDebugKotlin :app:compileDebugKotlin --no-daemon --stacktrace
