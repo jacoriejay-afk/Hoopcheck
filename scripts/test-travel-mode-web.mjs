@@ -19,11 +19,16 @@ test("country code is two letters, case-insensitive on input", () => {
 });
 
 test("preference parser keeps manual rows and rejects the rest", () => {
-  const row = mode.parseTravelPreference({ enabled: true, country_code: "az", selection_mode: "manual" });
+  const row = mode.parseTravelPreference({ enabled: true, country_code: "AZ", selection_mode: "manual" });
   assert.equal(row?.enabled, true);
   assert.equal(row?.countryCode, "AZ");
   assert.equal(row?.selectionMode, "manual");
-  assert.equal(mode.parseTravelPreference({ enabled: true, country_code: null, selection_mode: "manual" })?.countryCode, null);
+  assert.equal(mode.parseTravelPreference({ enabled: true, country_code: null, selection_mode: "manual" }), null);
+  assert.equal(mode.parseTravelPreference({ enabled: true, country_code: "az", selection_mode: "manual" }), null);
+  assert.equal(mode.parseTravelPreference({ enabled: false, country_code: "AZ", selection_mode: "manual" }), null);
+  assert.equal(mode.parseTravelPreference({ enabled: false, country_code: null, selection_mode: "manual" })?.countryCode, null);
+  assert.equal(mode.parseTravelPreference([]), null);
+  assert.throws(()=>mode.travelPreferenceRow("owner-1",true,"USA","2026-12-06T00:00:00Z"),/Invalid travel preference/);
   assert.equal(mode.parseTravelPreference({ enabled: true, country_code: "US", selection_mode: "auto" }), null);
   assert.equal(mode.parseTravelPreference({ enabled: "yes", country_code: "US", selection_mode: "manual" }), null);
   assert.equal(mode.parseTravelPreference({ enabled: true, country_code: "USA", selection_mode: "manual" }), null);

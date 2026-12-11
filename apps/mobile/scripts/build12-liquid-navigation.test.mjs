@@ -10,7 +10,7 @@ test("native glass navigation is clear without opaque overlays; content remains 
   assert.match(glass, /glassEffectStyle=\{navigation \? "clear" : "regular"\}/);
   assert.doesNotMatch(glass, /LinearGradient/);
   assert.match(glass, /borderRadius: navigation \? theme\.glass\.navigationRadius : theme\.radius\.card/);
-  assert.match(glass, /const opaque = solid \|\| !navigation \|\| reduceTransparency \|\| Platform\.OS !== "ios"/);
+  assert.match(glass, /const opaque = solid \|\| !navigation \|\| \(Platform\.OS === "ios" && reduceTransparency\)/);
   assert.match(glass, /isGlassEffectAPIAvailable\(\) && isLiquidGlassAvailable\(\)/);
   assert.match(glass, /<BlurView pointerEvents="none" accessible=\{false\}/);
 });
@@ -46,3 +46,14 @@ test("Home safe-area header preserves glass controls without overlapping scrolli
   const account = read("../app/account.tsx");
   assert.match(account, /title="HoopChat"[^\n]*params:\{tab:"chat"\}/);
 });
+
+test("HoopCheck navigation uses the official Home mark and consistent authored icon sizing", () => {
+  const tabs = read("../components/TabBar.tsx");
+  assert.match(tabs, /import \{ BrandMark \} from "\.\/BrandLockup"/);
+  assert.match(tabs, /tab\.icon === "home" \? <BrandMark size=\{theme\.courtside\.navigation\.iconSize\}/);
+  assert.match(tabs, /<ArenaIcon name=\{tab\.icon\} size=\{theme\.courtside\.navigation\.iconSize\}/);
+  assert.match(tabs, /const nativeGlass = translucent && isGlassEffectAPIAvailable\(\) && isLiquidGlassAvailable\(\)/);
+  assert.match(tabs, /observeReducedTransparency\(/);
+  assert.match(read("../components/GlassSurface.tsx"), /observeReducedTransparency\(/);
+});
+

@@ -1,0 +1,85 @@
+name: Review CSS selector security upgrade
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/review-mobile-css-security.yml'
+      - 'apps/mobile/package*.json'
+permissions:
+  contents: read
+jobs:
+  compatibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Resolve exact patched selector candidate (workspace only)
+        run: |
+          set -euo pipefail
+          npm pkg set 'overrides.react-native-svg.css-select=7.0.0' 'overrides.css-what=8.1.0'
+          npm install --package-lock-only --ignore-scripts
+          mkdir -p /tmp/css-selector-review
+          cp package.json package-lock.json /tmp/css-selector-review/
+          npm ci
+          npm ls css-select css-what react-native-svg --all
+          node scripts/verify-dependency-provenance.mjs --upstream
+      - name: Require clean full and production audits
+        run: |
+          set -euo pipefail
+          npm audit --json > /tmp/css-selector-review/audit.json
+          npm audit --omit=dev --json > /tmp/css-selector-review/production-audit.json
+      - name: Check actual selector default API and installed versions
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {createRequire} from 'node:module';
+          const svgRequire=createRequire(createRequire(import.meta.url).resolve('react-native-svg/package.json'));
+          const selector=svgRequire('css-select');
+          const parser=createRequire(svgRequire.resolve('css-select'))('css-what');
+          assert.equal(typeof selector.default,'function');
+          assert.equal(typeof parser.parse,'function');
+          assert.equal(parser.parse('rect.accent').length,1);
+          assert.equal(parser.stringify(parser.parse('rect.accent')),'rect.accent');
+          const rect={tag:'rect',props:{class:'accent'},children:[]};
+          const root={tag:'svg',props:{},children:[rect]};
+          rect.parent=root;
+          const adapter={isTag:n=>typeof n==='object'&&n!==null,getChildren:n=>n.children||[],getParent:n=>n.parent||null,getSiblings:n=>n.parent?.children||[],getName:n=>n.tag,getAttributeValue:(n,k)=>n.props[k],hasAttrib:(n,k)=>Object.hasOwn(n.props,k),getText:()=>'',removeSubsets:n=>n,existsOne:(p,n)=>n.some(p),findOne:(p,n)=>n.find(p)||null,findAll:(p,n)=>n.filter(p)};
+          assert.deepEqual(selector.default('rect.accent',root,{xmlMode:true,adapter}),[rect]);
+          JS
+      - name: Native contracts and typecheck
+        run: |
+          npm run test:native
+          npm run typecheck
+          npx expo-doctor
+      - name: Export iOS Android and web without signing or paid builds
+        env:
+          EXPO_PUBLIC_SUPABASE_URL: https://fixture.supabase.co
+          EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: fixture-publishable-key
+          EXPO_PUBLIC_HOOPCHECK_API_URL: https://api.test
+          EXPO_NO_TELEMETRY: '1'
+        run: |
+          for platform in ios android web; do
+            npx --no-install expo export --platform "$platform" --clear --max-workers 2 --output-dir "/tmp/css-selector-$platform"
+          done
+      - name: Run browser rendering checks against candidate
+        env:
+          NATIVE_TEST_URL: http://127.0.0.1:8092
+          CHROMIUM_PATH: /usr/bin/google-chrome
+        run: |
+          python3 scripts/serve-native-fixture.py /tmp/css-selector-web 8092 > /tmp/css-selector-review/browser.log 2>&1 &
+          node scripts/verify-feed-browser.cjs
+          node scripts/verify-design-browser.cjs
+      - name: Preserve candidate lockfile and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: css-selector-review
+          path: /tmp/css-selector-review/
+          if-no-files-found: warn

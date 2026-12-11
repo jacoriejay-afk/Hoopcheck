@@ -27,8 +27,16 @@ test("collection destinations retain account scoping, role gates and existing bo
   assert.match(connections,/collectionDenied \? \[\] : filterCollection\(current\?\.rows/);
   assert.match(connections,/after.data.session.access_token !== before.data.session.access_token/);
   const feed=read("../app/feed.tsx");
-  assert.match(feed,/params.collection !== "saved" \|\| linkedId \|\| initialReels/);
+  assert.match(feed,/if \(\(params.collection !== "saved" && params.collection !== "mine"\) \|\| linkedId \|\| initialReels\) \{ collectionEntry.current = null; return; \}/);
   assert.match(feed,/if \(!uid \|\| !canRead\) return/);
-  assert.match(feed,/setSavedMode\(\{ owner: uid, enabled: true \}\)/);
+  assert.match(feed,/collectionEntry.current\?\.owner === uid && collectionEntry.current.collection === params.collection && collectionEntry.current.consumed/);
+  assert.match(feed,/collectionEntry.current = \{ owner: uid, collection: params.collection, consumed: true \}/);
+  assert.match(feed,/setSavedMode\(\{ owner: uid, enabled: params.collection === "saved" \}\)/);
+  assert.match(feed,/setExplore\(\{ owner: uid, active: params.collection === "mine", search: "", applied: "", filter: "all", target: params.collection === "mine" \? "mine" : "posts" \}\)/);
+  assert.match(feed,/const savedOnly = !reels && savedMode.owner === uid && savedMode.enabled/);
+  assert.match(feed,/const exploring = !reels && !savedOnly && explore.owner === uid && explore.active/);
   assert.match(feed,/savedOnly \? readSavedFeedPage/);
+  assert.match(feed,/exploring \? readExploreFeedPage\(supabase,uid,exploreFilter,exploreSearch,exploreTarget,cursor\)/);
+  const client=read("../src/native/feedClient.ts");
+  assert.match(client,/if \(target === "mine"\) query = query.eq\("author_id",userId\).neq\("post_kind","story"\)/);
 });
