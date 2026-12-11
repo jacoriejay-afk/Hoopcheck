@@ -29,7 +29,7 @@ test("cancelled, malformed and redirected responses fail before delivery",async(
 test("web and native use shared contract and verified session before releasing data",()=>{
  const web=read("components/AccountExportJobs.tsx"),native=read("apps/mobile/components/AccountExportJobs.tsx");
  assert.ok(web.includes("await requestDurableExport(window.location.origin,token,kind,id,cursor,c.signal)"));
- assert.ok(native.includes("await requestDurableExport(origin,token,kind,id,cursor,c.signal)"));
+ assert.ok(native.includes("await requestDurableExport(origin,token,kind,id,cursor,c.signal,firstPartyJsonFetch)"));
  assert.ok(web.indexOf("await verify();")<web.indexOf("await requestDurableExport("));
  assert.ok(web.indexOf("await verify();",web.indexOf("await requestDurableExport("))<web.indexOf("URL.createObjectURL"));
  assert.ok(web.includes("Date.parse(value.expires_at)<=Date.now()"));
