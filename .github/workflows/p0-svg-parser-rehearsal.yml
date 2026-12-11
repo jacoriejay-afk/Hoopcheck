@@ -1,0 +1,67 @@
+name: P0 SVG parser security rehearsal (no publication)
+on:
+  push:
+    branches: [qa/p0-svg-parser-security-rehearsal]
+    paths: ['.github/workflows/p0-svg-parser-rehearsal.yml']
+permissions:
+  contents: read
+jobs:
+  dependency-rehearsal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Resolve narrowly scoped upstream parser versions
+        run: |
+          set -euo pipefail
+          npm pkg set 'overrides.react-native-svg.css-select=7.0.0' 'overrides.css-select.css-what=8.1.0'
+          npm install --package-lock-only --ignore-scripts --no-audit
+          npm ci --no-audit
+          npm ls react-native-svg css-select css-what --all
+          node -e 'const p=require("./package-lock.json").packages; for (const [name,v] of Object.entries(p)) { if (name.endsWith("/react-native-svg") && v.version!=="15.12.1") throw Error("Native SVG version changed"); if (name.endsWith("/css-what") && v.version!=="8.1.0") throw Error("Unapproved parser version: "+v.version); }'
+      - name: Runtime fingerprint (record, do not override)
+        if: success()
+        run: |
+          set -euo pipefail
+          npx -y @expo/fingerprint@0.15.5 fingerprint:generate --platform ios > /tmp/p0-fingerprint.json
+          node -e 'const h=require("/tmp/p0-fingerprint.json").hash; console.log("Candidate fingerprint:", h); console.log("Installed runtime compatible:", h==="c6c99b8039aaf3223f653d50d7f6df275e40db34")'
+      - name: Full dependency audit
+        run: npm audit --audit-level=moderate
+      - name: Production dependency audit
+        if: always()
+        run: npm audit --omit=dev --audit-level=moderate
+      - name: SVG selector API compatibility smoke
+        if: always()
+        run: |
+          node --input-type=module -e 'import {selectAll} from "css-select"; import {parse,stringify} from "css-what"; const s="svg > path.icon"; if (!Array.isArray(parse(s)) || !stringify(parse(s))) throw Error("Selector roundtrip failed"); if(typeof selectAll!=="function") throw Error("Selector API missing"); console.log("Selector API smoke passed")'
+      - name: Native regression suite
+        if: always()
+        run: npm run test:native
+      - name: Mobile TypeScript
+        if: always()
+        run: npm run typecheck
+      - name: Synthetic iOS export (no production credentials)
+        if: always()
+        env:
+          EXPO_PUBLIC_SUPABASE_URL: https://example.supabase.co
+          EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_fixture_only
+          EXPO_PUBLIC_HOOPCHECK_API_URL: https://example.invalid
+        run: npx expo export --clear --platform ios --output-dir /tmp/p0-svg-ios-export
+      - name: Preserve generated lockfile and fingerprint evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: p0-svg-parser-rehearsal
+          path: |
+            apps/mobile/package.json
+            apps/mobile/package-lock.json
+            /tmp/p0-fingerprint.json
