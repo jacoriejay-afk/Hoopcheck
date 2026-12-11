@@ -1,6 +1,7 @@
 "use client";
 
 import FollowButton from "./FollowButton";
+import DirectoryCorrectionLink from "./DirectoryCorrectionLink";
 import TeamLogo from "./TeamLogo";
 import { countryFlag } from "../lib/countryFlag";
 
@@ -61,6 +62,7 @@ export default function TeamProfileHero({
         </div>
       </div>
       <div className="hc-team-hero-actions" style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap",marginTop:16}}>
+        <DirectoryCorrectionLink kind={gender==="womens"?"womens":"teams"} id={teamId}/>
         <FollowButton targetType="team" targetId={teamId} variant="club" showCount={false} showNotifications={false} onCountChange={onFollowerCountChange} />
         <a className="btn hc-team-hero-fan-link" href="#fan-hq" onClick={onOpenFanGroup} style={{display:"inline-flex",alignItems:"center",justifyContent:"center",minHeight:44,padding:"11px 18px",borderRadius:12,background:accent,color:"var(--hc-button-primary-fg)",fontWeight:800,textDecoration:"none"}} aria-label={"Open " + name + " official club fan group"}>Club Fan Group</a>
       </div>

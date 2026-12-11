@@ -1,3 +1,4 @@
+import {correctionRecordFromQuery} from "./dataCorrection.ts";
 import { conversationLinkId } from "./hoopChatLink.ts";
 import { supportTopic } from "./supportTopic.ts";
 
@@ -46,6 +47,8 @@ export function rememberDestination(path: string) {
       const tab=url.searchParams.get("tab"); if(tab==="activity"||tab==="chat"||tab==="requests")query.set("tab",tab);
     }
     if (url.pathname === "/account/support") {
+      const correction=correctionRecordFromQuery(url.searchParams);
+      if(correction){query.set("correctionKind",correction.kind);query.set("correctionId",correction.entityId);}
       const topic = supportTopic(url.searchParams.get("topic"));
       if (topic) query.set("topic", topic);
       const reel=url.searchParams.get("reportReel"); if(reel&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(reel)) query.set("reportReel",reel);

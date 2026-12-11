@@ -34,7 +34,7 @@ assert.match(contractCheck, /does not establish that the contract is safe/);
 assert.match(contractCheck, /onClick=\{\(\)=>setAnswers\(\{\}\)\}/);
 assert.doesNotMatch(contractCheck, /localStorage|sessionStorage|fetch\(|supabase|<textarea|type="file"/);
 const ts = (await import('typescript')).default;
-const contractCode=ts.transpileModule(read('lib/contract-review-prompts.ts'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+const contractCode=ts.transpileModule(read('lib/pre-sign/contract-review-prompts.ts'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
 const {CONTRACT_REVIEW_PROMPTS,summarizeContractReview}=await import('data:text/javascript;base64,'+Buffer.from(contractCode).toString('base64'));
 const total=CONTRACT_REVIEW_PROMPTS.length;
 assert.equal(new Set(CONTRACT_REVIEW_PROMPTS.map(item=>item.id)).size,total);
