@@ -5,7 +5,7 @@ import android.os.Looper
 import android.os.SystemClock
 import com.android.billingclient.api.BillingClient
 import com.android.billingclient.api.BillingClientStateListener
-import com.android.billingclient.api.BillingConfigParams
+import com.android.billingclient.api.GetBillingConfigParams
 import com.android.billingclient.api.BillingResult
 import com.android.billingclient.api.PendingPurchasesParams
 import com.android.billingclient.api.QueryProductDetailsParams
@@ -153,7 +153,7 @@ class PlayBillingRuntimeModule : Module() {
           handler.post {
             if (result.responseCode != BillingClient.BillingResponseCode.OK) { settle(null); return@post }
             try {
-              client.getBillingConfigAsync(BillingConfigParams.newBuilder().build()) { configResult, config ->
+              client.getBillingConfigAsync(GetBillingConfigParams.newBuilder().build()) { configResult, config ->
                 handler.post {
                   val code = if (configResult.responseCode == BillingClient.BillingResponseCode.OK) config?.countryCode else null
                   settle(if (code != null && code.matches(Regex("[A-Z]{2}"))) code else null)
