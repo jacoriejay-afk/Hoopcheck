@@ -1,0 +1,57 @@
+name: P0 response-origin reproduction
+on:
+  push:
+    branches: [qa/p0-response-origin-reproduction-20261211]
+    paths: ['.github/workflows/p0-response-origin-reproduction.yml']
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 6d6469c027a63e18e878ad609aeeab09ab62f0ae
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install locked mobile dependencies
+        working-directory: apps/mobile
+        run: npm ci
+      - name: Inspect exact networking and URL implementations
+        working-directory: apps/mobile
+        run: |
+          set -euo pipefail
+          node -e 'for(const n of ["expo","react-native","react-native-url-polyfill","whatwg-fetch","whatwg-url-without-unicode"]) console.log(n,require(n+"/package.json").version)'
+          echo '=== global fetch selection ==='
+          grep -nE 'fetch|USE_RN_FETCH' node_modules/expo/src/winter/runtime.native.ts node_modules/expo/src/winter/runtime.ts node_modules/react-native/Libraries/Network/fetch.js 2>/dev/null || true
+          echo '=== Expo fetch implementation ==='
+          grep -n -C 4 -E 'redirect|url|URL' node_modules/expo/src/winter/fetch/fetch.ts
+          echo '=== Expo iOS URL and redirect implementation ==='
+          grep -R -n -C 3 -E 'redirected|willPerformHTTPRedirection|response.url|responseURL|redirectMode' node_modules/expo/ios/Fetch || true
+          echo '=== RN fetch URL handling ==='
+          grep -n -C 3 -E 'responseURL|response.redirected|this.redirected|request.redirect' node_modules/whatwg-fetch/fetch.js
+          echo '=== Production endpoint without credentials, no redirects ==='
+          curl -sS --max-time 20 -o /tmp/bootstrap-response -w 'HTTP %{http_code}; effective URL %{url_effective}; redirect target %{redirect_url}\n' https://hoopcheck.online/api/mobile/bootstrap
+          python3 - <<'PY'
+          import json
+          try:
+              d=json.load(open('/tmp/bootstrap-response'))
+              print('Response code:',d.get('code'))
+          except Exception: print('Response not JSON')
+          PY
+          echo '=== Existing native response checks ==='
+          git grep -nE 'response\.redirected|response\.url|res\.redirected|res\.url' -- src app components || true
+          echo '=== URL polyfill ==='
+          cat node_modules/react-native-url-polyfill/js/URL.js
+          node --input-type=module - <<'JS'
+          import { createRequire } from 'node:module';
+          const require=createRequire(import.meta.url);
+          const {URL}=require('whatwg-url-without-unicode');
+          const u=new URL('https://hoopcheck.online');
+          u.pathname='/api/mobile/bootstrap';
+          console.log('Polyfill serializes:',u.toString());
+          console.log('Matches canonical endpoint:',u.toString()==='https://hoopcheck.online/api/mobile/bootstrap');
+          JS
