@@ -1,3 +1,4 @@
+import { firstPartyJsonFetch } from "../../src/native/firstPartyJsonFetch";
 import { NativeWatchButton } from "../../components/NativeWatchButton";
 import { useEffect, useRef, useState } from "react";
 import { RefreshControl, ScrollView, Text, View } from "react-native";
@@ -70,7 +71,7 @@ function CoachDetails({id}:{id:string}){
    void(async()=>{try{
      const before=await supabase.auth.getSession();
      if(before.error||!before.data.session)throw Error("Sign in required");
-     const result=await readReviewAccess(apiOrigin,before.data.session.access_token,id,ctrl.signal,fetch,"coach");
+     const result=await readReviewAccess(apiOrigin,before.data.session.access_token,id,ctrl.signal,firstPartyJsonFetch,"coach");
      const after=await supabase.auth.getSession();
      if(after.error||!sameReviewSession(before.data.session,after.data.session)||ctrl.signal.aborted)throw Error("Session changed");
      if(live&&current===generation.current)setReviewAccess(result);

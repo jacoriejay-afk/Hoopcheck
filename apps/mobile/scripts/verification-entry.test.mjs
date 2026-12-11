@@ -17,7 +17,7 @@ test("native verification opens existing browser workflow without forwarding sec
   assert.match(screen, /canOpenVerification\(account\.user\.accountType\)/);
   const browser = screen.slice(screen.indexOf("async function openVerification()"), screen.indexOf("useEffect(() => { if (active"));
   assert.doesNotMatch(browser, /access_token|client_secret|\.from\(|\.rpc\(|fetch\(/);
-  assert.match(screen, /checkSessionBoundVerification\(supabase, owner, controller\.signal, checkVerificationStatus\)/);
+  assert.match(screen, /checkSessionBoundVerification\(supabase, owner, controller\.signal, \(token, signal\) => checkVerificationStatus\(token, signal, firstPartyJsonFetch\)\)/);
   assert.doesNotMatch(screen, /client_secret|\.from\(|\.rpc\(|fetch\(/);
   const profile = readFileSync(new URL("../app/players/[id].tsx", import.meta.url), "utf8");
   assert.match(profile, /player\.id === viewerId && accountType === "player" && account\?\.user\.id === viewerId/);

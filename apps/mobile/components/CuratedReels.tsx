@@ -1,3 +1,4 @@
+import { firstPartyJsonFetch } from "../src/native/firstPartyJsonFetch";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, AppState, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { VideoView, useVideoPlayer } from "expo-video";
@@ -98,7 +99,7 @@ export function CuratedReels({ owner, origin, hiddenIds, excludedAuthors, onHide
     const app = AppState.addEventListener("change", value => { if (value !== "active") invalidate(); });
     const active = () => live && !controller.signal.aborted && AppState.currentState === "active";
     setState({ kind: "loading" });
-    void readNativeReelCatalog(supabase, origin, owner, controller.signal, active).then(catalog => {
+    void readNativeReelCatalog(supabase, origin, owner, controller.signal, active, firstPartyJsonFetch).then(catalog => {
       if (!active()) return;
       if (!catalog.configured) { setState({ kind: "unavailable" }); return; }
       const now = Date.now(), deadline = reelCatalogDeadline(catalog.posts, now);

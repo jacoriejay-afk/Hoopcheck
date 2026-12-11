@@ -1,3 +1,4 @@
+import { firstPartyJsonFetch } from "../../src/native/firstPartyJsonFetch";
 import {ScopedFanGroupMembership} from "../../components/ScopedFanGroupMembership";
 import { OfficialReply } from "../../components/OfficialReply";
 import { WomensClaimHandoff } from "../../components/WomensClaimHandoff";
@@ -64,7 +65,7 @@ export default function WomensTeamScreen() {
         if (!id || offline) return;
         const { data, error } = await supabase.auth.getSession();
         if (error || !data.session) throw new Error("Sign in required");
-        const value = await readReviewAccess(origin, data.session.access_token, id, controller.signal);
+        const value = await readReviewAccess(origin, data.session.access_token, id, controller.signal, firstPartyJsonFetch);
         const after = await supabase.auth.getSession();
         if (after.error || !sameReviewSession(data.session, after.data.session) || controller.signal.aborted) throw new Error("Session changed");
         if (active && generation === authGeneration.current) setAccess({ id, value });
