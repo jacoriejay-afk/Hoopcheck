@@ -67,8 +67,10 @@ test("cron uses one existing authenticated, bounded provider request per invocat
   assert.match(workflow, /LIVE_SCORES_CRON_SECRET/);
   assert.match(workflow, /timeout-minutes: 1/);
   assert.ok(workflow.includes("if: github.ref == 'refs/heads/main'"),"Production sync must never execute from a candidate branch");
-  assert.ok(workflow.includes(".reconciliation == true and .fixtureDate == $requested"),"Recovery requires a matching date receipt");
-  assert.ok(workflow.includes('--arg requested "$RECONCILE_DATE"'));
+  const receipt = readFileSync(new URL("../scripts/live-score-sync-receipt.sh", import.meta.url), "utf8");
+  assert.ok(workflow.includes('bash scripts/live-score-sync-receipt.sh "$status" "$body" "$RECONCILE_DATE"'));
+  assert.ok(receipt.includes(".reconciliation == true and .fixtureDate == $requested"),"Recovery requires a matching date receipt");
+  assert.ok(receipt.includes('--arg requested "$requested"'));
 });
 
 test("provider snapshots record receipt times and page through active provider mappings", () => {
@@ -325,3 +327,5 @@ test("game reminders retain pending state when notification preference verificat
  assert.ok(block.indexOf("continue;")<block.indexOf('db.from("notifications").insert('));
  assert.match(block,/if \(preferences\?\.notifications_enabled !== false\)/);
 });
+ 
+import "./test-live-score-sync-receipt.mjs";
