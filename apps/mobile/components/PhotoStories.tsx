@@ -171,7 +171,7 @@ export function PhotoStories({uid,canWrite,blockedIds,onClose,onBlock}:Props){
       <Text style={{color:t.muted}}>Private device preview · {(videoDraft.size/1024/1024).toFixed(1)} MB. {staged?"Staged privately; awaiting moderation.":"This clip has not been confirmed as uploaded or moderated."}</Text>
       {reviewStatusEnabled&&staged?<View style={{gap:6}}><Text accessibilityLiveRegion="polite" style={{color:t.muted}}>{videoPhase?videoStoryPhaseLabel[videoPhase]:"Processing status not checked."}</Text><Button secondary disabled={busy} onPress={()=>void refreshVideoStatus()}>Check video processing status</Button></View>:null}
       {stagingEnabled&&!staged?<Button disabled={busy} onPress={()=>void stageVideo()}>Stage privately for moderation</Button>:null}
-      {transfer!==null?<><Text accessibilityLiveRegion="polite" style={{color:t.muted}}>Uploading privately · {Math.floor(transfer*100)}%</Text><Button secondary onPress={()=>controller.current?.abort()}>Cancel upload</Button></>:null}
+      {transfer!==null?<><Text accessibilityLiveRegion="polite" style={{color:t.muted}}>{transfer === 1 ? "Private transfer complete · checking receipt…" : "Uploading privately…"}</Text><Button secondary onPress={()=>controller.current?.abort()}>Cancel upload</Button></>:null}
       <Button secondary disabled={busy} onPress={()=>{setVideoDraft(null);setVideoId(null);setStaged(false);setVideoPhase(null);}}>Discard local preview</Button>
     </View>:null}
     <View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
