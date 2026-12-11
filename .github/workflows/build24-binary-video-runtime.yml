@@ -1,0 +1,159 @@
+name: Build 24 native binary video transport observation
+on:
+  push:
+    branches: [qa/build24-binary-video-runtime-20261211]
+    paths: ['.github/workflows/build24-binary-video-runtime.yml']
+permissions:
+  contents: read
+jobs:
+  native-origin:
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      CI: '1'
+      EXPO_PUBLIC_SUPABASE_URL: https://fixture.supabase.co
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: fixture-publishable-key
+      EXPO_PUBLIC_HOOPCHECK_API_URL: https://fixture.invalid
+      SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: dd43d73deac5a68c14fbbfa6390611c08d1bac38
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install exact dependencies and generate disposable simulator project
+        working-directory: apps/mobile
+        run: |
+          npm ci
+          npx --no-install expo prebuild --platform ios --no-install
+          pod install --project-directory=ios
+      - name: Replace only disposable CI entry with native networking probe
+        working-directory: apps/mobile
+        run: |
+          set -euo pipefail
+          node -e 'const fs=require("fs");const p=JSON.parse(fs.readFileSync("package.json"));p.main="./scripts/ios-passport-smoke/entry.tsx";fs.writeFileSync("package.json",JSON.stringify(p))'
+          python3 scripts/ios-passport-smoke/pin-fixture-bundle.py ios/HoopCheck/AppDelegate.swift
+          cat > scripts/ios-passport-smoke/entry.tsx <<'TSX'
+          import "react-native-url-polyfill/auto";
+          import { registerRootComponent } from "expo";
+          import { File, Paths } from "expo-file-system";
+          import { useState } from "react";
+          import { Text, Pressable, Platform, ScrollView } from "react-native";
+          import { uploadVideoFile } from "../../src/native/mediaSelection";
+          const origin="http://127.0.0.1:8082";
+          function Probe(){
+            const [status,setStatus]=useState("IDLE"),[report,setReport]=useState("");
+            async function run(){
+              setStatus("RUNNING");const results:string[]=[];
+              const file=new File(Paths.cache,"hoopcheck-binary-fixture.mp4");
+              try{
+                if(file.exists)file.delete();
+                file.create();file.write("BUILD24_SYNTHETIC_VIDEO_BYTES");
+                const video={uri:file.uri,name:"video.mp4",type:"video/mp4" as const,size:file.size,durationMs:1000};
+                const headers={"Content-Type":"video/mp4","x-upsert":"false","Cache-Control":"no-store"};
+                for(const path of ["/binary?token=synthetic-only","/redirect?token=synthetic-only"]){
+                  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),10000);
+                  const label=path.startsWith("/binary")?"binary":"redirect";
+                  try{
+                    const r=await uploadVideoFile(origin+path,headers,video,ctrl.signal);
+                    results.push(label+"="+r.status);
+                  }catch{results.push(label+"=rejected");}finally{clearTimeout(timer);}
+                }
+                const ctrl=new AbortController();ctrl.abort();
+                try{await uploadVideoFile(origin+"/cancelled",headers,video,ctrl.signal);results.push("preabort=false");}catch{results.push("preabort=true");}
+                try{await uploadVideoFile(origin+"/bad-size",headers,{...video,size:video.size+1},new AbortController().signal);results.push("size-rejected=false");}catch{results.push("size-rejected=true");}
+              }catch{results.push("probe-error");}
+              finally{if(file.exists)file.delete();}
+              setReport(["platform="+Platform.OS,...results,"cleanup="+(!file.exists)].join(" | "));setStatus("OBSERVED");
+            }
+            return <ScrollView contentContainerStyle={{padding:24,paddingTop:90,backgroundColor:"white"}}><Text testID="origin-status" accessibilityLabel={status}>{status}</Text><Text testID="origin-report" accessibilityLabel={report}>{report}</Text><Pressable testID="origin-run" accessibilityRole="button" disabled={status!=="IDLE"} onPress={()=>void run()}><Text>Run binary video fixture</Text></Pressable></ScrollView>;
+          }
+          registerRootComponent(Probe);
+          TSX
+          cat > scripts/ios-passport-smoke/PassportUITests.swift <<'SWIFT'
+          import XCTest
+          @MainActor
+          final class PassportUITests: XCTestCase {
+            func testActualNativeFetchMetadata() throws {
+              let app=XCUIApplication(bundleIdentifier:"online.hoopcheck.app")
+              app.launchArguments += ["-RCT_jsLocation","127.0.0.1:8081"]
+              app.launch()
+              defer { app.terminate() }
+              let start=app.buttons["origin-run"]
+              XCTAssertTrue(start.waitForExistence(timeout:90))
+              start.tap()
+              let done=app.staticTexts.matching(NSPredicate(format:"identifier == 'origin-status' AND (label == 'OBSERVED' OR label == 'INCOMPLETE')")).firstMatch
+              XCTAssertTrue(done.waitForExistence(timeout:115),"Native network probes must settle")
+              let report=app.staticTexts["origin-report"].label
+              print("BUILD24_BINARY_VIDEO_OBSERVATION: "+report)
+              XCTAssertTrue(report.contains("platform=ios"))
+              for label in ["binary=200","redirect=","preabort=true","size-rejected=true","cleanup=true"] { XCTAssertTrue(report.contains(label), "Missing binary transport observation: "+label) }
+              XCTAssertEqual(done.label,"OBSERVED","Isolated POST observations must complete")
+            }
+          }
+          SWIFT
+          ruby scripts/ios-passport-smoke/add-ui-test.rb
+      - name: Execute real unsigned iOS simulator networking probe
+        working-directory: apps/mobile
+        run: |
+          set -euo pipefail
+          npx --no-install expo start --localhost --port 8081 >/tmp/origin-metro.log 2>&1 &
+          metro_pid=$!
+          cat >/tmp/build24-echo.py <<'PY'
+          from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+          import json
+          class Handler(BaseHTTPRequestHandler):
+              def log_message(self,*args): pass
+              def do_PUT(self):
+                  length=int(self.headers.get("Content-Length","0"))
+                  if not 0 < length < 16384:
+                      self.send_error(400);return
+                  body=self.rfile.read(length)
+                  if self.path.startswith("/redirect?"):
+                      self.send_response(307);self.send_header("Location","http://127.0.0.1:8082/redirect-target");self.end_headers();return
+                  if self.path.startswith("/redirect-target"): print("SYNTHETIC_REDIRECT_TARGET_REACHED",flush=True)
+                  if self.path.startswith("/cancelled") or self.path.startswith("/bad-size"): print("INVALID_BINARY_REQUEST_REACHED",flush=True)
+                  valid=self.path=="/binary?token=synthetic-only" and body==b"BUILD24_SYNTHETIC_VIDEO_BYTES" and self.headers.get("Content-Type")=="video/mp4" and self.headers.get("x-upsert")=="false"
+                  payload=b"{}"
+                  self.send_response(200 if valid else 418);self.send_header("Content-Type","application/json");self.send_header("Content-Length",str(len(payload)));self.end_headers();self.wfile.write(payload)
+          ThreadingHTTPServer(("127.0.0.1",8082),Handler).serve_forever()
+          PY
+          python3 /tmp/build24-echo.py >/tmp/build24-echo.log 2>&1 &
+          echo_pid=$!
+          trap 'kill "$metro_pid" "$echo_pid" 2>/dev/null || true' EXIT
+          python3 - <<'PY'
+          import urllib.request,time
+          for _ in range(60):
+              try:
+                  if b'running' in urllib.request.urlopen('http://127.0.0.1:8081/status',timeout=2).read(): break
+              except Exception: pass
+              time.sleep(2)
+          else: raise RuntimeError('Metro unavailable')
+          PY
+          curl --fail --silent --show-error --max-time 180 --output /dev/null 'http://127.0.0.1:8081/.expo/.virtual-metro-entry.bundle?platform=ios&dev=true&minify=false'
+          sim=$(xcrun simctl list devices available --json | python3 -c 'import sys,json;print(next(d["udid"] for a in json.load(sys.stdin)["devices"].values() for d in a if d["name"].startswith("iPhone") and d.get("isAvailable")))')
+          xcrun simctl boot "$sim" || true
+          xcrun simctl bootstatus "$sim" -b
+          xcrun simctl spawn "$sim" defaults write online.hoopcheck.app RCT_jsLocation -string '127.0.0.1:8081'
+          set +e
+          python3 scripts/ios-passport-smoke/run-bounded-xctest.py --log /tmp/origin-xctest.log --timeout-seconds 1800 -- xcodebuild test -workspace ios/HoopCheck.xcworkspace -scheme HoopCheck -configuration Debug -sdk iphonesimulator -destination "id=$sim" -derivedDataPath /tmp/origin-ios-derived -parallel-testing-enabled NO -resultBundlePath /tmp/origin.xcresult -only-testing:PassportSmokeUITests CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO
+          result=$?
+          set -e
+          grep 'BUILD24_BINARY_VIDEO_OBSERVATION:' /tmp/origin-xctest.log || true
+          if [ "$result" != 0 ]; then tail -80 /tmp/origin-xctest.log; exit "$result"; fi
+          grep -q 'BUILD24_BINARY_VIDEO_OBSERVATION:' /tmp/origin-xctest.log
+          grep -q 'Executed 1 test, with 0 failures' /tmp/origin-xctest.log
+          cat /tmp/build24-echo.log
+          ! grep -q INVALID_BINARY_REQUEST_REACHED /tmp/build24-echo.log
+      - name: Retain simulator observations
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build24-binary-video-observations
+          path: |
+            /tmp/origin-xctest.log
+            /tmp/origin.xcresult
+          if-no-files-found: ignore
+          retention-days: 3
