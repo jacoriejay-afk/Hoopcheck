@@ -1,0 +1,51 @@
+name: P0 final diagnostic fingerprint and isolated poll acceptance
+on:
+  push:
+    branches: [qa/p0-final-diagnostic-fingerprint-20261211]
+    paths: ['.github/workflows/p0-final-diagnostic-fingerprint.yml']
+permissions:
+  contents: read
+jobs:
+  final-rehearsal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 62e38f8cce7c3981069349be9560de1dca3e4ce2
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install exact reviewed lockfile
+        run: |
+          test "$(git rev-parse HEAD)" = "62e38f8cce7c3981069349be9560de1dca3e4ce2"
+          test "$(git hash-object package-lock.json)" = "fca3afc116b0588ca8611a5a3c4f69637faedaa5"
+          npm ci
+      - name: Confirm final diagnostic iOS runtime
+        run: |
+          set -euo pipefail
+          npx -y @expo/fingerprint@0.15.5 fingerprint:generate --platform ios > /tmp/diagnostic-fingerprint.json
+          node -e 'const hash=require("/tmp/diagnostic-fingerprint.json").hash; console.log("Diagnostic fingerprint:",hash); if(hash!=="c6c99b8039aaf3223f653d50d7f6df275e40db34") process.exit(1)'
+      - name: Test owner-readable diagnostic privacy
+        run: node --experimental-strip-types --test scripts/account-client.test.mjs
+      - name: Rehearse the separate poll patch on the secure dependency baseline
+        run: |
+          set -euo pipefail
+          git show 0dcafa08fe220b36552d2c3a49ef4c815b96d0a8:apps/mobile/src/native/feedClient.ts > src/native/feedClient.ts
+          git show 0dcafa08fe220b36552d2c3a49ef4c815b96d0a8:apps/mobile/components/FeedPoll.tsx > components/FeedPoll.tsx
+          git show 0dcafa08fe220b36552d2c3a49ef4c815b96d0a8:apps/mobile/scripts/feed-client.test.mjs > scripts/feed-client.test.mjs
+          test "$(git hash-object package-lock.json)" = "fca3afc116b0588ca8611a5a3c4f69637faedaa5"
+          node --experimental-strip-types --test scripts/feed-client.test.mjs
+          npm run typecheck
+      - name: Preserve final fingerprint
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: final-diagnostic-fingerprint
+          path: /tmp/diagnostic-fingerprint.json
