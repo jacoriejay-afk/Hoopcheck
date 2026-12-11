@@ -42,7 +42,28 @@ jobs:
       - name: SVG selector API compatibility smoke
         if: always()
         run: |
-          node --input-type=module -e 'import {selectAll} from "css-select"; import {parse,stringify} from "css-what"; const s="svg > path.icon"; if (!Array.isArray(parse(s)) || !stringify(parse(s))) throw Error("Selector roundtrip failed"); if(typeof selectAll!=="function") throw Error("Selector API missing"); console.log("Selector API smoke passed")'
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {createRequire} from 'node:module';
+          import {pathToFileURL} from 'node:url';
+          const rootRequire=createRequire(import.meta.url);
+          const svgRequire=createRequire(rootRequire.resolve('react-native-svg/package.json'));
+          const selectEntry=svgRequire.resolve('css-select');
+          const selectRequire=createRequire(selectEntry);
+          const whatEntry=selectRequire.resolve('css-what');
+          const {selectAll,is}=await import(pathToFileURL(selectEntry).href);
+          const {parse,stringify}=await import(pathToFileURL(whatEntry).href);
+          const selector='svg > path.icon';
+          assert.deepEqual(parse(stringify(parse(selector))),parse(selector));
+          const path={type:'tag',name:'path',attribs:{class:'icon'},children:[]};
+          const other={type:'tag',name:'path',attribs:{class:'other'},children:[]};
+          const svg={type:'tag',name:'svg',attribs:{},children:[path,other]};
+          path.parent=svg; other.parent=svg; path.next=other; other.prev=path;
+          assert.deepEqual(selectAll(selector,[svg]),[path]);
+          assert.equal(is(path,'path.icon'),true);
+          assert.equal(is(other,'path.icon'),false);
+          console.log('SVG dependency-relative parser and selector behavior passed');
+          JS
       - name: Native regression suite
         if: always()
         run: npm run test:native
