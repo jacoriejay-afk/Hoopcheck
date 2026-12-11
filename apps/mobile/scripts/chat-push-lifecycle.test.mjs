@@ -25,7 +25,7 @@ test("only explicit opt-in prompts; existing permission registers and refreshes 
   assert.deepEqual(calls, ["preference", "permission", null]);
   await reconcileChatPush(adapter, true, signal);
   await reconcileChatPush({ ...adapter, permission: async () => granted }, false, signal);
-  assert.deepEqual(calls.slice(3), ["preference", "permission", "prompt", "token", "synthetic", "preference", "token", "synthetic"]);
+  assert.deepEqual(calls.slice(3), ["preference", "permission", "prompt", "preference", "token", "preference", "synthetic", "preference", "preference", "token", "preference", "synthetic"]);
 });
 
 test("opt-out and revoked permissions never obtain a provider token", async () => {
@@ -44,7 +44,7 @@ test("account switch or timeout discards a token obtained after cancellation", a
     return "stale";
   } });
   await reconcileChatPush(adapter, false, controller.signal);
-  assert.deepEqual(calls, ["preference"]);
+  assert.deepEqual(calls, ["preference", "preference"]);
 });
 
 test("foreground and tap receipts accept only the generic notification hint", () => {
@@ -65,4 +65,31 @@ test("native push build includes the notification plugin without background acti
  assert.ok(permission.indexOf('setNotificationChannelAsync("hoopchat"')>=0);
  assert.ok(permission.indexOf('setNotificationChannelAsync("hoopchat"')<permission.indexOf("getPermissionsAsync()"));
  assert.match(source,/EXPO_PUBLIC_HOOPCHECK_CHAT_PUSH_NATIVE_ENABLED === "true" &&\s*process\.env\.EXPO_PUBLIC_HOOPCHECK_CHAT_PUSH_PROVIDER_ACCEPTED === "true"/);
+});
+
+test("opt-out while permission or token is being obtained revokes rather than registers", async () => {
+  for (const stage of ["permission", "prompt", "token"]) {
+    let enabled = true;
+    const writes = [];
+    let tokenReads = 0;
+    const adapter = {
+      preference: async () => enabled,
+      permission: async () => { if(stage==="permission")enabled=false; return stage==="prompt"?denied:granted; },
+      requestPermission: async () => { enabled=false; return granted; },
+      token: async () => { tokenReads++; if(stage==="token")enabled=false; return "synthetic"; },
+      sync: async value => { writes.push(value); },
+    };
+    await reconcileChatPush(adapter, true, new AbortController().signal);
+    assert.deepEqual(writes,[null],stage);
+    assert.equal(tokenReads,stage==="token"?1:0,stage);
+  }
+});
+test("failed final consent read or cancellation cannot register a token",async()=>{
+  for(const aborted of [false,true]){
+    let reads=0; const writes=[];const controller=new AbortController();
+    const adapter={preference:async()=>{if(++reads===3){if(aborted){controller.abort();return true;}throw Error("unavailable");}return true;},permission:async()=>granted,requestPermission:async()=>granted,token:async()=>"synthetic",sync:async value=>{writes.push(value);}};
+    if(aborted)await reconcileChatPush(adapter,false,controller.signal);
+    else await assert.rejects(reconcileChatPush(adapter,false,controller.signal),/unavailable/);
+    assert.deepEqual(writes,[]);
+  }
 });
