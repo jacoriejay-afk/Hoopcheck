@@ -170,3 +170,12 @@ test("invalid telemetry destinations are disabled and malformed events stay reda
   assert.equal(clean.exception.values.length, 1);
   assert.deepEqual(clean.exception.values[0].stacktrace.frames, []);
 });
+
+test("recovery links reject mixed session credentials and preserve the isolated token flow",()=>{
+ for(const credential of ["access_token","refresh_token","provider_token","provider_refresh_token"]){
+  for(const separator of ["&","#"]){
+   assert.equal(nativeDestination("/recover-password?token_hash=fixture&type=recovery"+separator+credential+"=unexpected"),"/reset-password?error_code=invalid_link");
+  }
+ }
+ assert.equal(nativeDestination("/recover-password?token_hash=fixture&type=recovery"),"/reset-password?token_hash=fixture&type=recovery");
+});

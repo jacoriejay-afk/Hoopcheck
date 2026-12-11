@@ -353,3 +353,11 @@ Original titles are unavailable. Counts and ID ranges recovered from master regi
 | ER-7 | E | Final exact signed artifact and owner release authorization; locked |
 
 Counts: 33 I, 17 U, 4 E; 0 fully accepted, 0 unclassified provisional slots. Full semantic reconciliation, product verification and actual development closure not achieved. No changes to migration files, flags, entitlements, deployment settings, providers or production. Build 24 LOCKED.
+
+
+## Build 24 recovery, athlete guidance and season integrity — December 11
+- Exact 33ed3b5d: native 1,181/1,181 (all three new reference and moderation tests passed); web job 150227572490 passed dedicated Watchlist and Travel Mode regression assertions; Android and Mobile App Checks passed; unsigned iOS still running at inspection. PR #1368 is now closed; #1367, #1369 and #1370 remain separate. Preserve their work; full semantic reconciliation not completed.
+- AC-3: native and web recovery routes and isolated browser client inspected; new shared parser rejects ambiguous query/fragment session credentials. Native deep-link regression added; existing recovery browser workflow stays required. Candidate implementation evidenced, actual hosted email and signed device acceptance still outstanding. Provisional U → I.
+- AT-5: native Pre-Sign now includes the same eight contract red-flag prompts, follow-up guidance, temporary answers, accessible radio controls and fraud support navigation as web; no contract collection, external service, safety rating or claim of verified pay/roster data. Shared prompt parity test added. The broader sourced club/payment/roster acceptance remains incomplete (U).
+- BI-4: web/native date derivation rejects impossible calendar dates, reversed windows and duplicate scoped membership identities; no change to SQL or actual catalog records, feature gate retained. Existing seasonal fixture suite now wired into required CI plus two mirrored regressions. Authoritative historical coverage remains incomplete (U).
+- Provisional breakdown: 34 implemented evidence/acceptance pending, 16 incomplete development or verification, 4 external prerequisite, 0 unclassified, 0 fully accepted. New tests pending exact-head CI. No changes to migrations, membership, production, providers, deployments or feature gates. Build 24 LOCKED.

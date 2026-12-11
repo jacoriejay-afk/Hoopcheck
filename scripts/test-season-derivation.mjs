@@ -73,3 +73,13 @@ test("native season-window instant filter honours open ends", () => {
   assert.equal(native.instantInSeasonWindow(w, "2025-09-30T12:00:00Z"), false);
   assert.equal(native.instantInSeasonWindow(w, "not-a-date"), false);
 });
+
+for(const impl of [server,native]){
+ test("impossible dates, reversed windows and duplicate scoped identities fail closed",()=>{
+  assert.equal(impl.resolveSeasonWindow(rows,{leagueId:LEAGUE_A},"2026-02-30"),null);
+  assert.equal(impl.deriveSeasonLabel(null,"2026-02-30"),null);
+  assert.equal(impl.resolveSeasonWindow([{...rows[0],startDate:"2025-06-01"}],{leagueId:LEAGUE_A},"2026-01-15"),null);
+  assert.equal(impl.resolveSeasonWindow([rows[0],rows[0]],{leagueId:LEAGUE_A},"2026-01-15"),null);
+  assert.equal(impl.resolveSeasonWindow([{...rows[0],startDate:"2024-02-30"}],{leagueId:LEAGUE_A},"2026-01-15"),null);
+ });
+}
