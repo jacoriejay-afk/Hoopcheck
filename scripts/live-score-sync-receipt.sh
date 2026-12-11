@@ -7,7 +7,7 @@ requested=${3:-}
 case "$status" in
   200) ;;
   401|403) echo '::error::Live-score sync authorization rejected. Check matching GitHub and production server secrets.'; exit 1 ;;
-  400) echo '::error::Invalid reconciliation date; use one of the previous seven Baku days.'; exit 1 ;;
+  400) echo '::error::Invalid reconciliation date; use a recent or explicitly approved historical Baku date.'; exit 1 ;;
   429) echo '::warning::Provider quota/cooldown blocked this request; do not retry immediately.'; exit 1 ;;
   503)
     if jq -e '.error == "Approved basketball coverage is not configured."' "$body" >/dev/null 2>&1; then

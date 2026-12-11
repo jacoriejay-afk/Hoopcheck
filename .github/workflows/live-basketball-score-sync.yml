@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       reconcile_date:
-        description: "Optional missed fixture date (YYYY-MM-DD, prior 7 Baku days; quota guard required)"
+        description: "Optional approved fixture date (YYYY-MM-DD, quota guard required; older dates need expiring server approval)"
         required: false
         type: string
   schedule:

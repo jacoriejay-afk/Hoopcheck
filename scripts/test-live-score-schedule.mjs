@@ -10,6 +10,8 @@ const compiled = ts.transpileModule(source, {
 const exports = {};
 new Function("exports", compiled)(exports);
 const { selectFixtureSyncDay, selectReconciliationDay } = exports;
+const historyExports = {};
+new Function("exports", ts.transpileModule(readFileSync(new URL("../lib/live-score-history.ts", import.meta.url),"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(historyExports);
 function loadFixtureHelper(name){
   const paths={"../../../lib/fan-prediction-xp":"../lib/fan-prediction-xp.ts","../../../lib/live-game-status":"../lib/live-game-status.ts","../../../../lib/hoopdata-ingestion":"../lib/hoopdata-ingestion.ts"};
   if(!Object.hasOwn(paths,name))throw Error(name);
@@ -190,6 +192,7 @@ test("provider sync requires approved coverage and never links an inactive or cr
     if (name === "@supabase/supabase-js") return { createClient: () => db };
     if (name.endsWith("game-availability")) return { GAME_CHAT_OPEN_EARLY_MINUTES: 60 };
     if (name.endsWith("live-score-schedule")) return { selectFixtureSyncDay, selectReconciliationDay };
+    if (name.endsWith("live-score-history")) return historyExports;
     if (name.endsWith("hoopdata-provider-fetch")) return {};
     return loadFixtureHelper(name);
   }, syncFixture.exports, { env: config }, async () => { fetches++; return Response.json({ response: games }); });
@@ -329,3 +332,5 @@ test("game reminders retain pending state when notification preference verificat
 });
  
 import "./test-live-score-sync-receipt.mjs";
+
+import "./test-live-score-history.mjs";
