@@ -1,4 +1,4 @@
-import type { NativeJsonFetch } from "./firstPartyJsonTypes.ts";
+import type { NativeJsonFetch, NativeTextFormFetch } from "./firstPartyJsonTypes.ts";
 import { awaitAbortable } from "./awaitAbortable.ts";
 import { requirePublicationAck } from "./publicationReceiptCore.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -213,14 +213,15 @@ export async function withFeedMutationDeadline<T>(work: (signal: AbortSignal) =>
     controller.abort();
   }
 }
-async function moderatedFeedResponse(target: string, token: string, form: FormData, request: typeof fetch) {
+async function moderatedFeedResponse(target: string, token: string, form: FormData, request: NativeTextFormFetch) {
   return withFeedMutationDeadline(async signal => {
     const response = await request(target, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form, cache: "no-store", redirect: "error", signal });
+    if (response.redirected || (response.url && response.url !== target) || signal.aborted) throw new Error("Publication could not be confirmed. Refresh before retrying.");
     const result = await response.json().catch(() => null);
     return { response, result };
   });
 }
-export async function moderateFeedText(origin: string, token: string, kind: "post" | "comment", text: string, postId?: string, request: typeof fetch = fetch, parentId?: string, location = "", publicationId?:string) {
+export async function moderateFeedText(origin: string, token: string, kind: "post" | "comment", text: string, postId?: string, request: NativeTextFormFetch = fetch, parentId?: string, location = "", publicationId?:string) {
   const target = apiUrl(origin, "/api/hoopfeed/moderate");
   const clean = text.trim();
   if (!validFeedToken(token) || !clean || clean.length > (kind === "comment" ? 1000 : 2000) || (kind === "comment" && (!postId || !uuid.test(postId)))) throw new Error("Invalid post or comment");
@@ -245,7 +246,7 @@ export function validatedPollOptions(input: unknown): string[] {
   if (new Set(options.map(value => value.toLowerCase())).size !== options.length) throw new Error("Poll answers must be different.");
   return options;
 }
-export async function publishFeedPoll(origin: string, token: string, question: string, input: readonly string[], request: typeof fetch = fetch, location = "", publicationId?:string) {
+export async function publishFeedPoll(origin: string, token: string, question: string, input: readonly string[], request: NativeTextFormFetch = fetch, location = "", publicationId?:string) {
   const target = apiUrl(origin, "/api/hoopfeed/moderate"); const text = question.trim();
   const options = validatedPollOptions(input);
   if (!validFeedToken(token) || !text || text.length > 2000) throw new Error("Add a poll question of up to 2,000 characters.");
@@ -302,7 +303,7 @@ export async function toggleFeedCheck(client: SupabaseClient, userId: string, po
     return readPinnedFeedChecks(client,[postId],header,signal);
   });
 }
-export async function feedAction(origin: string, token: string, kind: "vote" | "bookmark", postId: string, value: number | boolean, request: typeof fetch = fetch) {
+export async function feedAction(origin: string, token: string, kind: "vote" | "bookmark", postId: string, value: number | boolean, request: NativeTextFormFetch = fetch) {
   const target = apiUrl(origin, "/api/hoopfeed/moderate");
   if (!validFeedToken(token) || !uuid.test(postId) || (kind === "vote" ? !Number.isInteger(value) || Number(value) < 0 || Number(value) > 5 : typeof value !== "boolean")) throw new Error("Invalid feed action");
   const form = new FormData(); form.append("kind", kind); form.append("post_id", postId);
