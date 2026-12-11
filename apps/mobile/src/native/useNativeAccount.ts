@@ -8,7 +8,7 @@ import { useMfaSession } from "./mfa";
 import { useNetwork } from "./network";
 import { readWithDeadline } from "./readDeadline";
 import { awaitAbortable } from "./awaitAbortable";
-import { requestNativeAccount, loadNativeAccountForSession, NativeAccountEndpointUnavailable, NativeAccountEndpointError, type NativeAccount, type BootstrapStage, type RecordBootstrapStage } from "./accountClient";
+import { accountDiagnosticSummary, requestNativeAccount, loadNativeAccountForSession, NativeAccountEndpointUnavailable, NativeAccountEndpointError, type NativeAccount, type BootstrapStage, type RecordBootstrapStage } from "./accountClient";
 const focusFreshnessMs = 15_000;
 const origin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online";
 function useAccountRequest() {
@@ -102,8 +102,7 @@ function useAccountRequest() {
             : controller.signal.aborted ? "Account verification timed out. Retry when your connection is stable."
             : failure instanceof NativeAccountEndpointUnavailable || failure instanceof NativeAccountEndpointError ? failure.message
             : "Your account could not be verified. Try again or sign in again.";
-          setError(failure instanceof NativeAccountEndpointError && failure.reference && message === failure.message
-            ? message : `${message} (Reference: ${reference})`);
+          setError(`${message}\n\n${accountDiagnosticSummary(diagnostic)}`);
         }
       } finally {
         if (pending.current === requestIdentity) pending.current = null;
