@@ -39,3 +39,13 @@ test('manual recovery requires exact date and explicit recovery receipt',()=>{
 test('authorization, provider and quota failures cannot succeed',()=>{
   for(const status of [400,401,403,429,500,502,503,504]){const r=run(status,{error:'fixture-secret'});assert.equal(r.code,1);assert.doesNotMatch(r.out,/fixture-secret/);}
 });
+test('receipt cannot leak arbitrary strings through timestamp or accept invalid calendar dates',()=>{
+  for(const change of [{providerSnapshotReceivedAt:'fixture-secret'},{providerSnapshotReceivedAt:'2026-02-30T09:00:00Z'},{providerSnapshotReceivedAt:'2026-12-11T25:00:00Z'},{fixtureDate:'2026-02-30'},{fixtureDate:'2026-13-01'}]){
+    const r=run(200,{...base,...change});assert.equal(r.code,1);assert.doesNotMatch(r.out,/fixture-secret/);
+  }
+  assert.equal(run(200,{...base,providerSnapshotReceivedAt:'2026-12-11T09:00:00.123Z'}).code,0);
+});
+test('receipt is exactly one JSON object with safe integer counts',()=>{
+  assert.equal(run(200,JSON.stringify({...base,providerSnapshotReceivedAt:'fixture-secret'})+'\n'+JSON.stringify(base)).code,1);
+  assert.equal(run(200,{...base,providerGamesForDate:9007199254740992}).code,1);
+});

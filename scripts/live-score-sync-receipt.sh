@@ -22,7 +22,11 @@ case "$status" in
   500) echo '::error::Live-score sync failed server-side. Inspect production function logs.'; exit 1 ;;
   *) echo "::error::Unexpected live-score endpoint HTTP status: $status"; exit 1 ;;
 esac
-if ! jq -e 'def count_ok: type == "number" and . >= 0 and floor == .; .ok == true and (.fixtureDate | type == "string" and test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$")) and (.providerSnapshotReceivedAt | type == "string" and length > 0) and (.providerGamesForDate | count_ok) and (.approvedGamesForDate | count_ok) and (.matchedGames | count_ok) and (.matchedGames <= .approvedGamesForDate and .approvedGamesForDate <= .providerGamesForDate)' "$body" >/dev/null 2>&1; then
+if ! jq -es '
+  def count_ok: type == "number" and . >= 0 and . <= 9007199254740991 and floor == .;
+  def calendar_date: type == "string" and test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$") and (. as $v | try (strptime("%Y-%m-%d") | mktime | strftime("%Y-%m-%d") == $v) catch false);
+  def utc_timestamp: type == "string" and test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{3})?Z$") and (.[0:10] | calendar_date);
+  length == 1 and (.[0] | type == "object" and .ok == true and (.fixtureDate | calendar_date) and (.providerSnapshotReceivedAt | utc_timestamp) and (.providerGamesForDate | count_ok) and (.approvedGamesForDate | count_ok) and (.matchedGames | count_ok) and (.matchedGames <= .approvedGamesForDate and .approvedGamesForDate <= .providerGamesForDate))' "$body" >/dev/null 2>&1; then
   echo '::error::Live-score endpoint did not return a valid provider receipt.'
   exit 1
 fi
