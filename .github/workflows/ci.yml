@@ -105,7 +105,7 @@ jobs:
         run: npm ci
 
       - name: Verify baseline watchlist compatibility and history hold
-        run: node --test scripts/test-watchlist-baseline.mjs scripts/test-roster-board.mjs
+        run: node --test scripts/test-watchlist-baseline.mjs scripts/test-watchlist-confirmation.mjs scripts/test-watchlist-experience.mjs scripts/test-travel-mode-web.mjs scripts/test-roster-board.mjs
 
       - name: Verify deletion request entry and fulfillment boundary
         run: node --test scripts/test-privacy-deletion-entry.mjs

@@ -288,3 +288,68 @@ Original titles are unavailable. Counts and ID ranges recovered from master regi
 - Prior ef20f604 native 1,178/1,178, Android and Mobile App Checks passed. Web build failed TS2339 in dynamic Watchlist select at line 142. Concurrent de73b245 fixed it with validated existingEntry.id and a paired regression; preserved without duplication. Its fresh CI is pending at observation.
 - AT-6: implement saved-country-specific public men's/women's team and league browsing on web, replacing the generic directory-only destination. Bounded exact catalog country label scan, stable pages, cancellation, row validation, accessible controls and no GPS. Web travel save now exits on timeout with an explicit uncertain receipt, and inputs are disabled during writes. Existing private scope, native default-off gate and migration restrictions retained. Two new regression tests; fresh CI required. Actual production-equivalent schema and signed-device parity remain unaccepted.
 - No merges, production changes, migrations, deployment, provider activation, OTA, purchases or release builds. Full feature closure and checklist adjudication remain incomplete. Build 24 LOCKED.
+
+
+## Build 24 evidence-based provisional slot classification — December 11
+- dcd580e5 native 1,178/1,178; integrated web and Android passed; unsigned iOS still running at observation. The dedicated web Watchlist/Travel Mode tests were not previously included in required CI, so their prior individual passes cannot be asserted. Wire them (and Watchlist confirmation) into existing mandatory job. No extra deployment workflow.
+- Private reference request transport now rejects noncanonical/redirected responses and malformed bearer, uses verified native JSON transport, bounded abortable reads, exact-token and request generation checks on both surfaces. Server denies anonymous/OAuth and requires active session; existing role/consent RPC and flags unchanged. Chat moderator queue invalidates on session transition, rejects multirow mutation receipts and checks exact initiating session before displaying a decision. Three new regression tests; fresh CI pending.
+- Provisional classifications based on current source paths, historical platform/readiness records, exact-head workflow results, and newly inspected source. **I** = implemented candidate evidence, awaiting complete acceptance; **U** = incomplete development or implementation verification (includes insufficient evidence, not an assertion that all these features are absent); **E** = external prerequisite currently identified, not a guarantee that all downstream code is done. No fully accepted slots; historical original titles remain unavailable. This is a conservative working classification, not final acceptance.
+
+| Slot | Status | Evidence / outstanding work |
+|---|---|---|
+| AC-1 | I | Account bootstrap/account-client and auth-navigation tests; historical owner recovery; signed-device acceptance |
+| AC-2 | I | MFA regression and verified session helpers; signed session acceptance |
+| AC-3 | U | forgot-password/reset-password routes present; hosted recovery/confirmation not individually adjudicated |
+| AC-4 | I | Profile editor, preference store and account privacy routes/tests; device acceptance |
+| AC-5 | I | Arena export/erasure and account worker fixtures; full-schema worker lifecycle pending |
+| AC-6 | I | post16 feed/profile block and report tests; real role enforcement pending |
+| BD-1 | U | Team directory source/test exists; authoritative identity, logo and membership cleanup not complete |
+| BD-2 | U | Women's directory route/test exists; source rights, independent catalog membership gaps |
+| BD-3 | U | League directory source/test exists; historical seasons and source coverage gaps |
+| BD-4 | I | 69efaca3 women's league search and league-directory tests; actual coverage pending |
+| BD-5 | I | player-directory/player-profiles tests; role and actual device acceptance |
+| BD-6 | I | Coach review parity documented in platform matrix; native review route; signed submission pending |
+| BD-7 | I | 69efaca3 web/native search parity tests; device acceptance |
+| BD-8 | I | search-history tests and scoped storage; signed relaunch pending |
+| BD-9 | I | Agent Studio native test and public network routes; actual role/source acceptance |
+| SP-1 | I | Feed client/publication receipt tests and SQL fixture; signed media/entitlements pending |
+| SP-2 | I | identity tags and bookmarks fixture, mention and highlight receipt tests; actual ACL pending |
+| SP-3 | I | group membership/moderation/realtime tests and private polling; actual schema/realtime authorization pending |
+| SP-4 | I | Chat history/read sync/attachment moderation tests and moderation UI; new session fences pending CI; actual delivery |
+| SP-5 | U | Reel catalog/viewer/submission tests and held creation; full provider/media lifecycle not closed |
+| SP-6 | I | notifications/chat push lifecycle tests; APNs/FCM delivery pending |
+| AT-1 | I | Passport entries/sharing tests and prior simulator proof; exact signed candidate |
+| AT-2 | I | verification video worker fixture; actual approved scanner/validator and review hosting pending |
+| AT-3 | I | Highlight offline renderer fixtures and export receipts; actual signed media |
+| AT-4 | I | Arena isolated personal/venue/privacy fixtures; authorized venue/issuer and device |
+| AT-5 | U | Pre-Sign native screen exists; source/pay reliability and role acceptance not individually closed |
+| AT-6 | I | dcd580e5 saved-country web/native discovery; dedicated web tests now wired; actual persistence |
+| AT-7 | I | build17-reference-isolation success and both consent panels; new receipt/security tests pending CI |
+| BI-1 | I | trust index/history tests; atomic candidate and actual snapshot acceptance |
+| BI-2 | I | ef20f604/de73b245 Watchlist changes and native test; dedicated web tests now wired; delivery |
+| BI-3 | I | live-game-source-integrity/live-games tests; real licensed mapping and freshness |
+| BI-4 | U | Historical season derivation and career search exist; authoritative coverage not resolved |
+| BI-5 | U | roster board and verified-club-roster tests; actual authorized source/coverage incomplete |
+| BI-6 | U | Market API and SQL isolated proof; publish/eligibility actual schema and independent workstream unresolved |
+| BI-7 | U | Opportunity sources/consent not individually demonstrated; no inferred transfers |
+| BI-8 | U | Owner data center and directory audit; actual reviewed source corrections unfinished |
+| BI-9 | I | IntelligenceGuide source/test; explicitly limited reviewed lookup, not live AI; acceptance pending |
+| BA-1 | I | VERIFY-1 entitlement matrix and membership tests; real sandbox purchase/restore |
+| BA-2 | I | Stripe trial/price mapping and checkout policy tests; actual sandbox checkout |
+| BA-3 | I | Play runtime routes, synthetic ownership and unsigned compilation; Apple/Play sandbox and store gates |
+| BA-4 | U | Scoped claim fixture and UI; women's authorization remains held pending downstream acceptance |
+| BA-5 | U | Staff admin UI and isolated capability tests; complete delegated parity/actual roster and revocation unresolved |
+| BA-6 | I | Ambassador HQ route and isolated tests; attribution/agreement acceptance |
+| BA-7 | I | Owner HQ aggregate metrics and release observations; live denominator/coverage acceptance |
+| BA-8 | I | Creator Studio native and scope tests; actual role/profile/media acceptance |
+| BA-9 | E | Owner/legal retention approval and approved provider operations inputs required; no rollout authorized |
+| BA-10 | E | Store agreements, declarations and account-owner store actions required |
+| ER-1 | U | Phase16 design fixtures; full redesign/visual signoff not complete |
+| ER-2 | U | Platform parity matrix historical; complete current cross-platform parity not adjudicated |
+| ER-3 | U | Accessibility guard/tab bar tests; screen reader, text scaling and contrast coverage incomplete |
+| ER-4 | U | Loading/offline/performance tests; measured final route/device acceptance and unreviewed gaps |
+| ER-5 | I | Unsigned iOS/Android and deep-link tests; signed device acceptance |
+| ER-6 | E | 243 migration blobs preserved; current private schema-only export and authorized disposable restore required |
+| ER-7 | E | Final exact signed artifact and owner release authorization; locked |
+
+Counts: 33 I, 17 U, 4 E; 0 fully accepted, 0 unclassified provisional slots. Full semantic reconciliation, product verification and actual development closure not achieved. No changes to migration files, flags, entitlements, deployment settings, providers or production. Build 24 LOCKED.
