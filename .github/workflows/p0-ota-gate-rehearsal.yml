@@ -1,0 +1,87 @@
+name: P0 OTA publisher offline gate rehearsal
+on:
+  push:
+    branches: [qa/p0-ota-publisher-v5-rehearsal]
+    paths: ['.github/workflows/p0-ota-gate-rehearsal.yml']
+permissions:
+  contents: read
+jobs:
+  test-gates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 20df64876ab524485661545c2b96d78eb933b49d
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate exact publishing workflow with synthetic credentials and fake transport
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, tempfile, subprocess, shutil, base64, json
+          import yaml
+          p=pathlib.Path('.github/workflows/publish-ota.yml')
+          doc=yaml.load(p.read_text(), Loader=yaml.BaseLoader)
+          assert list(doc['on']) == ['workflow_dispatch']
+          job=doc['jobs']['publish-ota']
+          assert "refs/heads/main" in job['if'] and '62e38f8cce7c3981069349be9560de1dca3e4ce2' in job['if']
+          assert job['steps'][0]['with']['ref']=='62e38f8cce7c3981069349be9560de1dca3e4ce2'
+          for step in job['steps']:
+              if 'run' in step: subprocess.run(['bash','-n'],input=step['run'],text=True,check=True)
+          gate=next(s['run'] for s in job['steps'] if 'Configuration gate v5' in s['name'])
+          publish=next(s['run'] for s in job['steps'] if s['name']=='Publish the authorized iOS OTA to production')
+          with tempfile.TemporaryDirectory() as tmp:
+              root=pathlib.Path(tmp); fake=root/'bin'; fake.mkdir()
+              stub=fake/'npx'
+              stub.write_text("""#!/usr/bin/env python3
+          import os,sys,pathlib,json
+          if sys.argv[1:3]==['expo','export']:
+              assert os.environ.get('EXPO_NO_DOTENV')=='1'
+              assert os.environ.get('EXPO_PUBLIC_FIXTURE_FLAG')=='true'
+              assert 'PRIVATE_FIXTURE' not in os.environ
+              if os.environ.get('FIXTURE_MODE')=='export-failure': sys.exit(1)
+              d=pathlib.Path('/tmp/ota-gate-export'); js=d/'_expo/static/js/ios';js.mkdir(parents=True)
+              contents=' '.join(os.environ.get(k,'') for k in ['EXPO_PUBLIC_SUPABASE_URL','EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY','EXPO_PUBLIC_HOOPCHECK_API_URL'])
+              if os.environ.get('FIXTURE_MODE')=='leak': contents+=' private-marker-12345678'
+              (js/'fixture.hbc').write_text(contents)
+              (d/'metadata.json').write_text('{}')
+          elif 'update' in sys.argv:
+              assert '--skip-bundler' in sys.argv and '--input-dir' in sys.argv
+              assert sys.argv[sys.argv.index('--input-dir')+1]=='/tmp/ota-gate-export'
+              assert sys.argv[sys.argv.index('--channel')+1]=='production'
+              assert sys.argv[sys.argv.index('--platform')+1]=='ios'
+              pathlib.Path(os.environ['PUBLISH_MARKER']).write_text('mock invoked')
+          else: sys.exit(1)
+          """)
+              stub.chmod(0o755)
+              env=dict(os.environ,PATH=str(fake)+':'+os.environ['PATH'],PUBLISH_MARKER=str(root/'published'))
+              def case(name, key='sb_publishable_synthetic', url='https://ucbdceaieyenljcwlhnj.supabase.co', api='https://hoopcheck.online', mode='', expect=True):
+                  shutil.rmtree('/tmp/ota-gate-export',ignore_errors=True)
+                  (root/'.env.ota-gate').write_text(f'EXPO_PUBLIC_SUPABASE_URL={url}\nEXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY={key}\nEXPO_PUBLIC_HOOPCHECK_API_URL={api}\nEXPO_PUBLIC_FIXTURE_FLAG=true\nPRIVATE_FIXTURE=private-marker-12345678\n')
+                  result=subprocess.run(['bash','-c',gate],cwd=root,env=dict(env,FIXTURE_MODE=mode),capture_output=True,text=True)
+                  assert (result.returncode==0)==expect, (name,result.returncode,result.stdout)
+                  assert key not in result.stdout+result.stderr and 'private-marker-12345678' not in result.stdout+result.stderr
+                  print(name,'passed')
+              case('valid publishable')
+              subprocess.run(['bash','-c',publish],cwd=root,env=env,check=True)
+              assert (root/'published').exists(); (root/'published').unlink()
+              pathlib.Path('/tmp/ota-gate-export/metadata.json').write_text('tampered')
+              assert subprocess.run(['bash','-c',publish],cwd=root,env=env).returncode!=0
+              assert not (root/'published').exists()
+              print('modified artifact rejected')
+              case('valid export before extra entry')
+              pathlib.Path('/tmp/ota-gate-export/extra').write_text('extra')
+              assert subprocess.run(['bash','-c',publish],cwd=root,env=env).returncode!=0
+              assert not (root/'published').exists()
+              print('extra artifact rejected')
+              token='eyJhbGciOiJub25lIn0.'+base64.urlsafe_b64encode(json.dumps({'role':'anon'}).encode()).decode().rstrip('=')+'.fixture'
+              case('legacy anon',key=token)
+              case('wrong project',url='https://wrong.example',expect=False)
+              case('wrong API',api='https://wrong.example',expect=False)
+              case('secret key rejected',key='sb_secret_fixture',expect=False)
+              case('private value leak rejected',mode='leak',expect=False)
+              case('export failure rejected',mode='export-failure',expect=False)
+              print('All offline gate and hash-bound mock publication checks passed')
+          PY
