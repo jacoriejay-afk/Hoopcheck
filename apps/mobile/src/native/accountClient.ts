@@ -34,6 +34,9 @@ export function sessionBelongsToAccount(session: { user?: { id?: string } } | nu
   return Boolean(session && session.user?.id === owner);
 }
 
+export type BootstrapStage = "initial-session" | "refresh-session" | "final-session" | "request-config" | "transport" | "response-origin" | "endpoint-status" | "response-json" | "response-contract";
+export type RecordBootstrapStage = (stage: BootstrapStage) => void;
+
 type BootstrapSession = { access_token: string; user: { id: string } };
 type BootstrapSessionRead = { data: { session: BootstrapSession | null }; error: unknown };
 // Exercise the complete bootstrap/session sequence independently of React. The
@@ -44,7 +47,9 @@ export async function loadNativeAccountForSession(
   getSession: () => Promise<BootstrapSessionRead>,
   refreshSession: () => Promise<BootstrapSessionRead>,
   request: (token: string) => Promise<NativeAccount>,
+  recordStage?: RecordBootstrapStage,
 ): Promise<NativeAccount> {
+  recordStage?.("initial-session");
   const initial = await getSession();
   const initialSession = initial.data.session;
   if (initial.error || !initialSession || initialSession.user.id !== owner || !initialSession.access_token) {
@@ -64,6 +69,7 @@ export async function loadNativeAccountForSession(
     }
     if (signal.aborted) throw new Error("Account verification timed out");
 
+    recordStage?.("refresh-session");
     let refreshed: BootstrapSessionRead;
     try {
       refreshed = await refreshSession();
@@ -82,6 +88,7 @@ export async function loadNativeAccountForSession(
     result = await request(refreshedSession.access_token);
   }
 
+  recordStage?.("final-session");
   const latest = await getSession();
   if (signal.aborted || latest.error
     || !sessionBelongsToAccount(latest.data.session, owner)
@@ -106,23 +113,51 @@ export function parseNativeAccount(input: unknown): NativeAccount {
   const workspaces = { owner: workspace?.owner === true, ambassador: workspace?.ambassador === true };
   return { workspaces, user: { id: user.id, displayName: typeof user.displayName === "string" ? user.displayName.slice(0, 200) : "", accountType: user.accountType }, tier: rights.tier as NativeAccount["tier"], hasPaidMembership: rights.hasPaidMembership, features };
 }
-export async function requestNativeAccount(origin: string, token: string, signal?: AbortSignal, request: typeof fetch = fetch) {
+export async function requestNativeAccount(origin: string, token: string, signal?: AbortSignal, request: typeof fetch = fetch, recordStage?: RecordBootstrapStage, recordReference?: (reference: string) => void) {
+  recordStage?.("request-config");
   const url = new URL(origin);
   if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash || url.pathname !== "/" || !token || token.length > 8192 || /\s/.test(token)) throw new Error("Invalid account request");
   url.pathname = "/api/mobile/bootstrap";
   const load = () => request(url.toString(), { headers: { Authorization: `Bearer ${token}` }, cache: "no-store", redirect: "error", signal });
+  recordStage?.("transport");
   const response = signal ? await awaitAbortable(load, signal, "Account response could not be verified") : await load();
+  recordStage?.("response-origin");
   if (signal?.aborted || response.redirected || (response.url && response.url !== url.toString())) throw new Error("Account response could not be verified");
+  recordStage?.("endpoint-status");
   if (response.status === 404) throw new NativeAccountEndpointUnavailable();
   if (!response.ok) {
     let payload: Record<string, unknown> = {};
     try { payload = await response.json() as Record<string, unknown>; } catch { /* Keep the generic safe fallback. */ }
     const code = typeof payload.code === "string" ? payload.code : response.status === 401 ? "AUTH_INVALID" : "ACCOUNT_SERVICE_UNAVAILABLE";
-    const reference = typeof payload.reference === "string" && /^[0-9a-f-]{36}$/i.test(payload.reference) ? payload.reference : undefined;
+    const reference = typeof payload.reference === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(payload.reference) ? payload.reference : undefined;
+    if (reference) recordReference?.(reference);
     throw new NativeAccountEndpointError(code, reference);
   }
+  recordStage?.("response-json");
   const payload = signal ? await awaitAbortable(() => response.json(), signal, "Account response could not be verified") : await response.json();
+  recordStage?.("response-contract");
   const result = parseNativeAccount(payload);
   if (signal?.aborted) throw new Error("Account verification timed out");
   return result;
+}
+
+// Only allowlisted runtime metadata may appear in a support screenshot.
+export function accountDiagnosticSummary(input: {
+  reference: unknown; stage: unknown; securityPhase: unknown; offline: unknown; timedOut: unknown;
+  iosBuild: unknown; updateId: unknown; runtimeVersion: unknown; embedded: unknown; emergency: unknown;
+}): string {
+  const safe = (value: unknown, pattern: RegExp) => typeof value === "string" && pattern.test(value) ? value : "unknown";
+  const flag = (value: unknown) => value === true ? "yes" : value === false ? "no" : "unknown";
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const stage = safe(input.stage, /^(startup-security|initial-session|refresh-session|final-session|request-config|transport|response-origin|endpoint-status|response-json|response-contract)$/);
+  const phase = safe(input.securityPhase, /^(loading|ready|challenge|error)$/);
+  return [
+    "Support reference: " + safe(input.reference, uuid),
+    "Stage: " + stage + " / MFA: " + phase,
+    "iOS build: " + safe(input.iosBuild, /^\d{1,10}$/),
+    "Update: " + safe(input.updateId, uuid),
+    "Runtime: " + safe(input.runtimeVersion, /^[a-f0-9]{40}$/i),
+    "Embedded: " + flag(input.embedded) + " / Emergency: " + flag(input.emergency),
+    "Offline: " + flag(input.offline) + " / Timeout: " + flag(input.timedOut),
+  ].join("\n");
 }

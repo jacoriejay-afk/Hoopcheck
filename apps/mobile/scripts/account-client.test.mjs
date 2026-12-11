@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { NativeAccountEndpointError, loadNativeAccountForSession, parseNativeAccount, requestNativeAccount, sessionBelongsToAccount } from '../src/native/accountClient.ts';
+import { accountDiagnosticSummary, NativeAccountEndpointError, loadNativeAccountForSession, parseNativeAccount, requestNativeAccount, sessionBelongsToAccount } from '../src/native/accountClient.ts';
 const input = {user:{id:'11111111-1111-4111-8111-111111111111',displayName:'Fixture',accountType:'player',email:'private@example.test'},entitlements:{tier:'pro',hasPaidMembership:true,canReadHoopFeed:true,canWriteHoopFeed:false,canUseLiveGameHub:true,canUseLiveGameChat:true,canSwitchBasketballSide:false,canUseFanGroups:false}};
 test('native account projects only verified contract fields',()=>{
  const account=parseNativeAccount(input);
@@ -175,4 +175,37 @@ test('an unclassified HTTP 401 defaults to invalid authentication, not token exp
   requestNativeAccount('https://sandbox.example','fixture-token',undefined,async()=>new Response('{}',{status:401})),
   error=>error instanceof NativeAccountEndpointError && error.code==='AUTH_INVALID'
  );
+});
+
+test('diagnostics distinguish malformed JSON from invalid account fields without logging payloads', async () => {
+  for (const [body, expectedStage] of [['{', 'response-json'], ['{}', 'response-contract']]) {
+    const stages = [];
+    await assert.rejects(requestNativeAccount('https://example.test', 'fixture-token', undefined,
+      async () => new Response(body), stage => stages.push(stage)));
+    assert.deepEqual(stages, [
+      'request-config', 'transport', 'response-origin', 'endpoint-status', 'response-json',
+      ...(expectedStage === 'response-contract' ? ['response-contract'] : []),
+    ]);
+  }
+});
+
+test('only a server-generated UUID shape reaches the correlation callback', async () => {
+  const reference = '22111111-1111-4111-8111-111111111111';
+  for (const offered of [reference, 'sample@example.invalid', 'Bearer private', '-'.repeat(36)]) {
+    const recorded = [];
+    await assert.rejects(requestNativeAccount('https://example.test', 'credential', undefined,
+      async () => Response.json({ code: 'AUTH_INVALID', reference: offered, detail: 'sensitive' }, { status: 401 }),
+      undefined, value => recorded.push(value)));
+    assert.deepEqual(recorded, offered === reference ? [reference] : []);
+  }
+});
+
+test('owner-readable support summary contains only allowlisted metadata', () => {
+ const valid = {reference:'11111111-1111-4111-8111-111111111111',stage:'startup-security',securityPhase:'challenge',offline:false,timedOut:false,iosBuild:'23',updateId:'01a26358-5a35-7d79-ac4c-447f6cd2cf20',runtimeVersion:'c6c99b8039aaf3223f653d50d7f6df275e40db34',embedded:false,emergency:false};
+ const summary=accountDiagnosticSummary(valid);
+ for (const value of [valid.reference,valid.stage,valid.securityPhase,valid.iosBuild,valid.updateId,valid.runtimeVersion]) assert.ok(summary.includes(value));
+ const sensitive='private@example.test Bearer secret-token';
+ const contaminated=Object.fromEntries(Object.keys(valid).map(k=>[k,sensitive]));
+ assert.ok(!accountDiagnosticSummary({...contaminated,token:sensitive,email:sensitive}).includes(sensitive));
+ assert.ok(accountDiagnosticSummary(contaminated).includes('unknown'));
 });
