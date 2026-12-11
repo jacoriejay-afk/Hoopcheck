@@ -1,3 +1,5 @@
+import {ScopedFanGroupMembership,scopedFanMembershipEnabled} from "../../components/ScopedFanGroupMembership";
+import { OfficialReply } from "../../components/OfficialReply";
 import { NativeWatchButton } from "../../components/NativeWatchButton";
 import { TeamTrustIndex } from "../../components/TeamTrustIndex";
 import { EntitySchedule } from "../../components/EntitySchedule";
@@ -122,7 +124,7 @@ export default function TeamDetailScreen() {
               <Text style={styles.label}>LOCATION</Text><Text style={styles.value}>{[team.city, team.country].filter(Boolean).join(", ") || "Not listed"}</Text>
             </GlassCard>
             <Pressable onPress={() => router.push({ pathname: "/teams/[id]/review", params: { id: team.id, teamName: team.name } })} style={[styles.button, styles.reviewButton]}><Text style={styles.buttonText}>Write a team review</Text></Pressable>
-            <View style={{ gap: theme.spacing.md, marginTop: theme.spacing.xl }}><Button secondary onPress={() => router.push({ pathname: "/team-hub/groups/[teamId]", params: { teamId: team.id } })}>Club fan group</Button></View>
+            {scopedFanMembershipEnabled?<ScopedFanGroupMembership directory="men" clubId={team.id}/>:<View style={{ gap: theme.spacing.md, marginTop: theme.spacing.xl }}><Button secondary onPress={() => router.push({ pathname: "/team-hub/groups/[teamId]", params: { teamId: team.id } })}>Club fan group</Button></View>}
             <TeamTrustIndex key={team.id} id={team.id} entity="team" refresh={refreshId} />
             <VerifiedClubRoster key={"verified:"+team.id} teamId={team.id} />
             <TeamRoster key={team.id} teamId={team.id} />
@@ -138,6 +140,7 @@ export default function TeamDetailScreen() {
                   {review.title ? <Text style={styles.reviewHeading}>{review.title}</Text> : null}
                   {review.body ? <Text style={styles.reviewBody}>{review.body}</Text> : null}
                   <Text style={styles.reviewDate}>{new Date(review.created_at).toLocaleDateString()}</Text>
+                <OfficialReply clubId={team.id} directory="men" reviewId={review.id} />
                 </GlassCard>
               )) : <Text style={styles.reviewsEmpty}>No reviews are available to display for this account. Reviews are filtered by HoopCheck’s existing subscription and moderation permissions.</Text>}
             </View>

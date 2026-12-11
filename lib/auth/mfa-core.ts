@@ -63,7 +63,7 @@ export async function readStableMfaSession(client: MfaClient, owner: string): Pr
   for (let attempt = 0; attempt < 3; attempt++) {
     if (session.error || session.data.session?.user.id !== owner || !session.data.session.access_token) throw new Error("Your account changed. Sign in again.");
     const token = session.data.session.access_token;
-    let verified = await boundedRead(() => client.auth.getUser(token));
+    const verified = await boundedRead(() => client.auth.getUser(token));
     if (verified.error || verified.data.user?.id !== owner) {
       // The presented token may have expired while the SDK rotated it
       // (main's accepted readMfaState fallback, restored in reconciliation):

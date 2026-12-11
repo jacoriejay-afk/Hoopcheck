@@ -1,3 +1,4 @@
+import { firstPartyJsonFetch } from "../../src/native/firstPartyJsonFetch";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import * as WebBrowser from "expo-web-browser";
@@ -7,6 +8,7 @@ import { useEntryTheme } from "../../src/theme";
 import { useNativeAccount } from "../../src/native/useNativeAccount";
 import { useActiveScreen } from "../../src/native/useActiveScreen";
 import { readWithDeadline } from "../../src/native/readDeadline";
+import { checkSessionBoundVerification } from "../../src/native/verificationSession";
 import { supabase } from "../../src/lib/supabase";
 import { nativeCareerClaimsEnabled } from "../../src/native/careerClaims";
 import { NATIVE2_ENABLED } from "../../src/lib/native2/contracts";
@@ -15,11 +17,11 @@ import { canOpenVerification, verificationWebsite, checkVerificationStatus, veri
 export default function VerificationCenter() {
   const t = useEntryTheme(), router = useRouter();
   const { account, loading, retry } = useNativeAccount();
-  if (!account) return <View style={{ flex: 1, backgroundColor: t.background, padding: 20, gap: 12 }}>
+  if (!account) return <View style={{ flex: 1, backgroundColor: t.background, padding: t.spacing.lg, gap: t.spacing.md }}>
     <Text style={{ color: t.foreground }}>{loading ? "Checking your account…" : "Verify access to your account first."}</Text>
     <Button secondary onPress={retry}>Retry account access</Button>
   </View>;
-  if (!canOpenVerification(account.user.accountType)) return <View style={{ flex: 1, backgroundColor: t.background, padding: 20, gap: 12 }}>
+  if (!canOpenVerification(account.user.accountType)) return <View style={{ flex: 1, backgroundColor: t.background, padding: t.spacing.lg, gap: t.spacing.md }}>
     <Text accessibilityRole="header" style={{ color: t.foreground }}>Verification is available for player and coach accounts.</Text>
     <Button secondary onPress={() => router.replace("/account")}>Back to Account</Button>
   </View>;
@@ -54,11 +56,8 @@ function VerificationContent({ owner, role }: { owner: string; role: string }) {
     pendingCheck.current = controller;
     const timer = setTimeout(() => controller.abort(), 15000);
     try {
-      const { data, error } = await readWithDeadline(() => supabase.auth.getSession());
-      if (error || data.session?.user.id !== owner || scope.current !== current || controller.signal.aborted) throw Error("Session changed");
-      const result = await checkVerificationStatus(data.session.access_token, controller.signal);
-      const after = await readWithDeadline(() => supabase.auth.getSession());
-      if (after.error || after.data.session?.user.id !== owner || after.data.session.access_token !== data.session.access_token || scope.current !== current || controller.signal.aborted) throw Error("Session changed");
+      const result = await checkSessionBoundVerification(supabase, owner, controller.signal, (token, signal) => checkVerificationStatus(token, signal, firstPartyJsonFetch));
+      if (scope.current !== current || controller.signal.aborted || pendingCheck.current !== controller) throw Error("Session changed");
       setStatus(result);
     } catch {
       if (scope.current === current && !controller.signal.aborted && pendingCheck.current === controller) setMessage("Unable to confirm identity verification status. Try again or use the verification website.");
@@ -103,17 +102,17 @@ function VerificationContent({ owner, role }: { owner: string; role: string }) {
     }
   }
   useEffect(() => { if (active && !locked.current) setBusy(false); }, [active]);
-  return <ScrollView style={{ flex: 1, backgroundColor: t.background }} contentContainerStyle={{ padding: 20, paddingBottom: 120, gap: 16 }}>
-    <Text accessibilityRole="header" style={{ fontFamily: "HoopCheckDisplay", color: t.foreground, fontSize: 28 }}>Verification Center</Text>
+  return <ScrollView style={{ flex: 1, backgroundColor: t.background }} contentContainerStyle={{ padding: t.spacing.lg, paddingBottom: 120, gap: t.spacing.lg }}>
+    <Text accessibilityRole="header" style={{ ...t.type.title, color: t.foreground }}>Verification Center</Text>
     <GlassCard>
-      <Text style={{ color: t.foreground, fontSize: 20, fontWeight: "700" }}>Identity verification</Text>
-      <Text style={{ color: t.muted, lineHeight: 22 }}>Use your government ID or passport and a live selfie through HoopCheck’s existing secure verification provider. Sign in to the same HoopCheck account in the browser. The website checks eligibility and accepts documents. You can check the current identity status here after completing the secure process.</Text>
+      <Text style={{ ...t.type.ui, ...t.type.section, color: t.foreground }}>Identity verification</Text>
+      <Text style={{ ...t.type.ui, ...t.type.body, color: t.muted }}>Use your government ID or passport and a live selfie through HoopCheck’s existing secure verification provider. Sign in to the same HoopCheck account in the browser. The website checks eligibility and accepts documents. You can check the current identity status here after completing the secure process.</Text>
       <Text accessibilityLiveRegion="polite" style={{ color: t.foreground, fontWeight: "700" }}>{active && status ? verificationStatusLabel(status) : checking ? "Checking identity status…" : "Status not checked"}</Text>
       <Button secondary disabled={!active || busy || checking} onPress={() => void refreshStatus()}>{checking ? "Checking status…" : "Check identity verification status"}</Button>
     </GlassCard>
     <GlassCard>
-      <Text style={{ color: t.foreground, fontSize: 20, fontWeight: "700" }}>Professional verification</Text>
-      <Text style={{ color: t.muted, lineHeight: 22 }}>{role === "player" ? "Use the verification website to submit eligible professional evidence and check your request status. Career history alone does not establish verification." : "The verification website checks your coach eligibility and verification status."}</Text>
+      <Text style={{ ...t.type.ui, ...t.type.section, color: t.foreground }}>Professional verification</Text>
+      <Text style={{ ...t.type.ui, ...t.type.body, color: t.muted }}>{role === "player" ? "Use the verification website to submit eligible professional evidence and check your request status. Career history alone does not establish verification." : "The verification website checks your coach eligibility and verification status."}</Text>
     </GlassCard>
     <Button disabled={!active || busy} onPress={() => void openVerification()}>{busy ? "Opening secure website…" : "Open secure verification website"}</Button>
     <Text style={{ color: t.muted }}>Documents stay within the existing verification workflow. Opening or returning from the website does not mark your profile verified.</Text>

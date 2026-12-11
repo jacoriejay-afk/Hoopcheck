@@ -1,5 +1,5 @@
 import { useCallback,useEffect,useRef,useState } from "react";
-import { Alert,AppState,Image,Modal,Platform,ScrollView,Text,TextInput,View } from "react-native";
+import { Alert,AppState,Image,Modal,Platform,Pressable,ScrollView,Text,TextInput,View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "../src/primitives";
 import { useEntryTheme } from "../src/theme";
@@ -145,11 +145,23 @@ export function PhotoStories({uid,canWrite,blockedIds,onClose,onBlock}:Props){
  }
  const visible=rows.filter(row=>storyVisible(row,now)&&!blockedIds.includes(row.author_id));
  const current=visible.find(row=>row.id===selected);
+ const storyIndex=current?visible.findIndex(row=>row.id===current.id):-1;
  return <Modal visible animationType="slide" onRequestClose={close}><SafeAreaView style={{flex:1,backgroundColor:t.background}}>
-  <View style={{padding:12,flexDirection:"row",justifyContent:"space-between",alignItems:"center"}}><Text accessibilityRole="header" style={{color:t.foreground,fontSize:22,fontWeight:"800"}}>Photo Stories</Text><Button secondary onPress={close}>Close</Button></View>
+  <View style={{padding:12,flexDirection:"row",justifyContent:"space-between",alignItems:"center"}}><Text accessibilityRole="header" style={{color:t.foreground,fontSize:22,fontWeight:"800"}}>HoopStories</Text><Button secondary onPress={close}>Close</Button></View>
   <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:14,gap:12}}>
    <Text style={{color:t.muted}}>Photos are visible to the selected eligible audience for 24 hours. Expiration is not a promise that downloaded copies are erased.</Text>
-   {canWrite?<View style={{gap:8}}>
+   {visible.length?<View style={{gap:8}}><Text accessibilityRole="header" style={{color:t.foreground,fontSize:16,fontWeight:"800"}}>Stories from your network</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:14,paddingVertical:4}}>{visible.map(row=>{const name=row.author_id===uid?"Your Story":row.profiles?.display_name||"HoopCheck member";const active=current?.id===row.id;return <Pressable key={row.id} accessibilityRole="button" accessibilityLabel={`View Story by ${name}`} accessibilityState={{selected:active}} onPress={()=>setSelected(row.id)} style={{width:80,alignItems:"center",gap:5,minHeight:90}}><View style={{width:62,height:62,borderRadius:31,borderWidth:active?3:2,borderColor:active?t.foreground:t.accent,padding:4,alignItems:"center",justifyContent:"center"}}><View style={{flex:1,width:"100%",borderRadius:26,backgroundColor:t.elevatedSurface,alignItems:"center",justifyContent:"center"}}><Text accessible={false} style={{color:t.foreground,fontWeight:"800",fontSize:18}}>{Array.from(name.trim())[0]?.toUpperCase()||"H"}</Text></View></View><Text numberOfLines={2} style={{color:t.foreground,textAlign:"center",fontSize:12}}>{name}</Text></Pressable>;})}</ScrollView></View>:null}
+   {current?<View style={{gap:8}}><View accessibilityLabel={`Story ${storyIndex+1} of ${visible.length}`} style={{flexDirection:"row",gap:3}}>{visible.map((row,index)=><View key={row.id} style={{flex:1,height:3,borderRadius:2,backgroundColor:index<=storyIndex?t.accent:t.border}}/>)}</View><Text style={{color:t.foreground,fontWeight:"700"}}>{current.profiles?.display_name||"HoopCheck member"}</Text><Text style={{color:t.muted}}>{current.audience==="community"?"Community":"Followers"} · Expires {new Date(current.expires_at).toLocaleString()}</Text>
+    <FeedMedia key={current.id} userId={uid} postId={current.id} reference={current.video_url||current.image_url} video={!!current.video_url} enabled={true}/>
+    {current.body?<Text style={{color:t.foreground}}>{current.body}</Text>:null}
+    {current.author_id===uid?<Button secondary disabled={busy} onPress={()=>Alert.alert("Remove your Story?","This removes the Story from HoopCheck.",[{text:"Cancel",style:"cancel"},{text:"Remove",style:"destructive",onPress:()=>void remove(current)}])}>Remove Story</Button>:<><FeedReport uid={uid} postId={current.id} authorId={current.author_id} active={()=>alive.current&&storyVisible(current)}/><Button secondary disabled={busy} onPress={()=>{setSelected(null);void onBlock(current.author_id);}}>Block account</Button></>}
+    <View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
+     <Button secondary disabled={busy||!adjacentStoryId(visible,current.id,-1,now)} onPress={()=>setSelected(adjacentStoryId(visible,current.id,-1))}>Previous Story</Button>
+     <Button secondary disabled={busy||!adjacentStoryId(visible,current.id,1,now)} onPress={()=>setSelected(adjacentStoryId(visible,current.id,1))}>Next Story</Button>
+    </View>
+    <Button secondary onPress={()=>setSelected(null)}>Back to Stories</Button>
+   </View>:!visible.length?<Text style={{color:t.muted}}>No accessible Stories on this page.</Text>:null}
+   {canWrite?<View style={{gap:8,borderTopWidth:1,borderColor:t.border,paddingTop:12}}>
     <Text style={{color:t.foreground,fontWeight:"700"}}>Create a Story</Text>
     {photo?<Image accessibilityLabel="Selected Story photo" source={{uri:photo.uri}} resizeMode="contain" style={{height:220,width:"100%"}}/>:null}
     <View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}><Button secondary disabled={busy||uncertain} onPress={()=>void pick(false)}>{photo?"Replace photo":"Choose photo"}</Button>{Platform.OS!=="web"?<Button secondary disabled={busy||uncertain} onPress={()=>void pick(true)}>{photo?"Retake":"Take photo"}</Button>:null}{photo&&!uncertain?<Button secondary disabled={busy} onPress={()=>setPhoto(null)}>Remove photo</Button>:null}</View>
@@ -174,16 +186,6 @@ export function PhotoStories({uid,canWrite,blockedIds,onClose,onBlock}:Props){
    {reviewStatusEnabled?<View style={{gap:6}}><Button secondary disabled={busy} onPress={()=>void refreshVideoJobs()}>Check my previous video jobs</Button>{videoJobs.map(j=><View key={j.id} style={{gap:4}}><Text style={{color:t.muted}}>{new Date(j.created_at).toLocaleString()} · {videoStoryPhaseLabel[j.phase]}</Text>{reviewedPublicationEnabled&&canWrite&&j.phase==="review_approved"?<Button secondary disabled={busy} onPress={()=>Alert.alert("Publish reviewed video?","Followers only, for 24 hours. No custom caption.",[{text:"Cancel",style:"cancel"},{text:"Publish",onPress:()=>void publishReviewed(j.id)}])}>Publish reviewed video</Button>:null}</View>)}</View>:null}
    <Button secondary disabled={busy} onPress={()=>void refresh()}>{busy?"Working…":"Refresh Stories"}</Button>
    {message?<Text accessibilityLiveRegion="polite" style={{color:t.foreground}}>{message}</Text>:null}
-   {current?<View style={{gap:8}}><Text style={{color:t.foreground,fontWeight:"700"}}>{current.profiles?.display_name||"HoopCheck member"}</Text><Text style={{color:t.muted}}>{current.audience==="community"?"Community":"Followers"} · Expires {new Date(current.expires_at).toLocaleString()}</Text>
-    <FeedMedia key={current.id} userId={uid} postId={current.id} reference={current.video_url||current.image_url} video={!!current.video_url} enabled={true}/>
-    {current.body?<Text style={{color:t.foreground}}>{current.body}</Text>:null}
-    {current.author_id===uid?<Button secondary disabled={busy} onPress={()=>Alert.alert("Remove your Story?","This removes the Story from HoopCheck.",[{text:"Cancel",style:"cancel"},{text:"Remove",style:"destructive",onPress:()=>void remove(current)}])}>Remove Story</Button>:<><FeedReport uid={uid} postId={current.id} authorId={current.author_id} active={()=>alive.current&&storyVisible(current)}/><Button secondary disabled={busy} onPress={()=>{setSelected(null);void onBlock(current.author_id);}}>Block account</Button></>}
-    <View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
-     <Button secondary disabled={busy||!adjacentStoryId(visible,current.id,-1,now)} onPress={()=>setSelected(adjacentStoryId(visible,current.id,-1))}>Previous Story</Button>
-     <Button secondary disabled={busy||!adjacentStoryId(visible,current.id,1,now)} onPress={()=>setSelected(adjacentStoryId(visible,current.id,1))}>Next Story</Button>
-    </View>
-    <Button secondary onPress={()=>setSelected(null)}>Back to Stories</Button>
-   </View>:visible.length?visible.map(row=><Button key={row.id} secondary onPress={()=>setSelected(row.id)}>{row.profiles?.display_name||"HoopCheck member"} · View Story</Button>):<Text style={{color:t.muted}}>No accessible photo Stories on this page.</Text>}
    {next?<Button secondary disabled={busy} onPress={()=>void refresh(next)}>Load more Stories</Button>:null}
   </ScrollView>
  </SafeAreaView></Modal>;

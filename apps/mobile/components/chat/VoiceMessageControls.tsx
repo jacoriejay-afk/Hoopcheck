@@ -1,0 +1,99 @@
+import { useEffect, useRef, useState } from "react";
+import { Text, View } from "react-native";
+import {
+  useAudioRecorder, useAudioRecorderState, useAudioPlayer, RecordingPresets,
+  requestRecordingPermissionsAsync, setAudioModeAsync,
+} from "expo-audio";
+import { File } from "expo-file-system";
+import { Button } from "../../src/primitives";
+import { useEntryTheme } from "../../src/theme";
+import { supabase } from "../../src/lib/supabase";
+import { createVoiceSession } from "../../src/native/hoopChatVoice";
+import type { AttachmentDescriptor } from "../../src/native/hoopChatAttachments";
+
+/**
+ * SP-4 voice messages — device controls over the hoopChatVoice boundary.
+ * Recording uses expo-audio (SDK 54 standard; named in hoopChatVoice.ts).
+ * The finished recording is handed to the chat screen, which uploads it
+ * through the shared attachment path (private bucket, moderation pending).
+ * Playback fetches a short-lived signed URL for the private object; the raw
+ * storage path never leaves the app.
+ */
+export function VoiceMessageControls({ disabled, onSend, onError }: {
+  disabled?: boolean;
+  onSend: (descriptor: AttachmentDescriptor, uri: string) => void;
+  onError: (message: string) => void;
+}) {
+  const theme = useEntryTheme();
+  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const state = useAudioRecorderState(recorder);
+  const sessionRef = useRef(createVoiceSession({
+    requestPermission: async () => (await requestRecordingPermissionsAsync()).granted,
+    start: async () => {
+      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+      await recorder.prepareToRecordAsync();
+      recorder.record();
+    },
+    stop: async () => {
+      await recorder.stop();
+      const uri = recorder.uri;
+      if (!uri) throw Error("The recording could not be read. Nothing was sent.");
+      const info = new File(uri);
+      return {
+        uri,
+        mime: "audio/m4a",
+        sizeBytes: typeof info.size === "number" ? info.size : 0,
+        durationMs: Math.round(state.durationMillis ?? 0),
+      };
+    },
+    discard: async () => {
+      try { await recorder.stop(); } catch { /* already stopped */ }
+    },
+  }));
+
+  async function toggle() {
+    try {
+      if (sessionRef.current.isRecording()) {
+        const descriptor = await sessionRef.current.finishRecording();
+        onSend(descriptor, descriptor.uri);
+      } else {
+        await sessionRef.current.startRecording();
+      }
+    } catch (failure) {
+      onError(failure instanceof Error ? failure.message : "Voice message failed.");
+    }
+  }
+
+  return <View style={{ gap: 4 }}>
+    <Button secondary disabled={disabled} onPress={() => void toggle()}>
+      {state.isRecording ? "Stop & send voice message" : "Record voice message"}
+    </Button>
+    {state.isRecording
+      ? <Text style={{ color: theme.muted, fontSize: 12 }}>
+          Recording… {Math.floor((state.durationMillis ?? 0) / 1000)}s · up to 5 minutes
+        </Text>
+      : null}
+  </View>;
+}
+
+export function VoicePlaybackButton({ path, label }: { path: string; label: string }) {
+  const [source, setSource] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const player = useAudioPlayer(source ? { uri: source } : null);
+  useEffect(() => { setSource(null); setFailed(false); }, [path]);
+  async function play() {
+    try {
+      if (!source) {
+        const { data, error } = await supabase.storage.from("hoopchat-attachments")
+          .createSignedUrl(path, 120);
+        if (error || !data?.signedUrl) throw Error("unavailable");
+        setSource(data.signedUrl);
+        return;
+      }
+      player.play();
+    } catch { setFailed(true); }
+  }
+  useEffect(() => { if (source) player.play(); }, [source]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (failed) return <Text style={{ fontSize: 12 }}>Voice message unavailable.</Text>;
+  return <Button secondary onPress={() => void play()}>{label}</Button>;
+}
