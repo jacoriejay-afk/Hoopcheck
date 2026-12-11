@@ -1,0 +1,151 @@
+name: P0 actual iOS fetch response-origin simulator probe
+on:
+  push:
+    branches: [qa/p0-native-origin-simulator-20261211]
+    paths: ['.github/workflows/p0-native-origin-simulator.yml']
+permissions:
+  contents: read
+jobs:
+  native-origin:
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      CI: '1'
+      EXPO_PUBLIC_SUPABASE_URL: https://fixture.supabase.co
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: fixture-publishable-key
+      EXPO_PUBLIC_HOOPCHECK_API_URL: https://hoopcheck.online
+      SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 6bb21f05ea790cb5a30285d1622a5b3b8f01a3ff
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install exact dependencies and generate disposable simulator project
+        working-directory: apps/mobile
+        run: |
+          npm ci
+          npx --no-install expo prebuild --platform ios --no-install
+          pod install --project-directory=ios
+      - name: Replace only disposable CI entry with native networking probe
+        working-directory: apps/mobile
+        run: |
+          set -euo pipefail
+          node -e 'const fs=require("fs");const p=JSON.parse(fs.readFileSync("package.json"));p.main="./scripts/ios-passport-smoke/entry.tsx";fs.writeFileSync("package.json",JSON.stringify(p))'
+          python3 scripts/ios-passport-smoke/pin-fixture-bundle.py ios/HoopCheck/AppDelegate.swift
+          cat > scripts/ios-passport-smoke/entry.tsx <<'TSX'
+          import "react-native-url-polyfill/auto";
+          import { registerRootComponent } from "expo";
+          import { fetch as expoFetch } from "expo/fetch";
+          import { useState } from "react";
+          import { View, Text, Pressable, Platform } from "react-native";
+          import { requestNativeAccount, NativeAccountEndpointError } from "../../src/native/accountClient";
+          const origin="https://hoopcheck.online";
+          const endpoint=origin+"/api/mobile/bootstrap";
+          function Probe(){
+            const [status,setStatus]=useState("IDLE");
+            const [report,setReport]=useState("");
+            async function run(){
+              setStatus("RUNNING");
+              const results:string[]=[];
+              for(const [label,fetcher] of [["global",globalThis.fetch],["expo",expoFetch]] as const){
+                for(const auth of [false,true]){
+                  let stage="none", reason="none", observed="none";
+                  const ctrl=new AbortController();
+                  const timer=setTimeout(()=>ctrl.abort(),12000);
+                  try{
+                    if(!auth){
+                      const r=await fetcher(endpoint,{redirect:"error",cache:"no-store",signal:ctrl.signal});
+                      const data=await r.json();
+                      if(r.status!==401||data?.code!=="AUTH_REQUIRED")throw Error("unexpected-public-contract");
+                      results.push(label+" unsigned status=401 redirected="+Boolean(r.redirected)+" urlEqual="+(r.url===endpoint)+" urlPresent="+Boolean(r.url));
+                    }else{
+                      try{
+                        await requestNativeAccount(origin,"synthetic-invalid-fixture",ctrl.signal,async(url,init)=>{
+                          const r=await fetcher(url as string,init as never);
+                          observed="status="+r.status+" redirected="+Boolean(r.redirected)+" urlEqual="+(r.url===endpoint)+" urlPresent="+Boolean(r.url);
+                          return r as unknown as Response;
+                        },s=>{stage=s;},undefined,r=>{reason=r;});
+                        throw Error("invalid bearer unexpectedly accepted");
+                      }catch(e){
+                        if(e instanceof NativeAccountEndpointError&&e.code==="AUTH_INVALID")results.push(label+" synthetic bearer "+observed+" stage="+stage+" reason="+reason);
+                        else if(stage==="response-origin"&&reason!=="none")results.push(label+" synthetic bearer "+observed+" stage="+stage+" reason="+reason);
+                        else throw e;
+                      }
+                    }
+                  }catch{
+                    results.push(label+" "+(auth?"synthetic bearer":"unsigned")+" probe-error stage="+stage+" reason="+reason);
+                  }finally{clearTimeout(timer);}
+                }
+              }
+              const out=["platform="+Platform.OS,...results].join(" | ");
+              setReport(out);
+              setStatus(results.length===4&&!results.some(r=>r.includes("probe-error"))?"OBSERVED":"INCOMPLETE");
+            }
+            return <View style={{flex:1,padding:24,paddingTop:100,backgroundColor:"white"}}><Text testID="origin-status" accessibilityLabel={status}>{status}</Text><Text testID="origin-report" accessibilityLabel={report}>{report}</Text><Pressable testID="origin-run" accessibilityRole="button" disabled={status!=="IDLE"} onPress={()=>void run()}><Text>Run synthetic origin probe</Text></Pressable></View>;
+          }
+          registerRootComponent(Probe);
+          TSX
+          cat > scripts/ios-passport-smoke/PassportUITests.swift <<'SWIFT'
+          import XCTest
+          @MainActor
+          final class PassportUITests: XCTestCase {
+            func testActualNativeFetchMetadata() throws {
+              let app=XCUIApplication(bundleIdentifier:"online.hoopcheck.app")
+              app.launchArguments += ["-RCT_jsLocation","127.0.0.1:8081"]
+              app.launch()
+              defer { app.terminate() }
+              let start=app.buttons["origin-run"]
+              XCTAssertTrue(start.waitForExistence(timeout:90))
+              start.tap()
+              let done=app.staticTexts.matching(NSPredicate(format:"identifier == 'origin-status' AND (label == 'OBSERVED' OR label == 'INCOMPLETE')")).firstMatch
+              XCTAssertTrue(done.waitForExistence(timeout:75),"Native network probes must settle")
+              let report=app.staticTexts["origin-report"].label
+              print("P0_ORIGIN_NATIVE_OBSERVATION: "+report)
+              XCTAssertTrue(report.contains("platform=ios"))
+              XCTAssertEqual(done.label,"OBSERVED","All four real network observations must complete")
+            }
+          }
+          SWIFT
+          ruby scripts/ios-passport-smoke/add-ui-test.rb
+      - name: Execute real unsigned iOS simulator networking probe
+        working-directory: apps/mobile
+        run: |
+          set -euo pipefail
+          npx --no-install expo start --localhost --port 8081 >/tmp/origin-metro.log 2>&1 &
+          metro_pid=$!
+          trap 'kill "$metro_pid" 2>/dev/null || true' EXIT
+          python3 - <<'PY'
+          import urllib.request,time
+          for _ in range(60):
+              try:
+                  if b'running' in urllib.request.urlopen('http://127.0.0.1:8081/status',timeout=2).read(): break
+              except Exception: pass
+              time.sleep(2)
+          else: raise RuntimeError('Metro unavailable')
+          PY
+          curl --fail --silent --show-error --max-time 180 --output /dev/null 'http://127.0.0.1:8081/.expo/.virtual-metro-entry.bundle?platform=ios&dev=true&minify=false'
+          sim=$(xcrun simctl list devices available --json | python3 -c 'import sys,json;print(next(d["udid"] for a in json.load(sys.stdin)["devices"].values() for d in a if d["name"].startswith("iPhone") and d.get("isAvailable")))')
+          xcrun simctl boot "$sim" || true
+          xcrun simctl bootstatus "$sim" -b
+          xcrun simctl spawn "$sim" defaults write online.hoopcheck.app RCT_jsLocation -string '127.0.0.1:8081'
+          set +e
+          python3 scripts/ios-passport-smoke/run-bounded-xctest.py --log /tmp/origin-xctest.log --timeout-seconds 1800 -- xcodebuild test -workspace ios/HoopCheck.xcworkspace -scheme HoopCheck -configuration Debug -sdk iphonesimulator -destination "id=$sim" -derivedDataPath /tmp/origin-ios-derived -parallel-testing-enabled NO -resultBundlePath /tmp/origin.xcresult -only-testing:PassportSmokeUITests CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO
+          result=$?
+          set -e
+          grep 'P0_ORIGIN_NATIVE_OBSERVATION:' /tmp/origin-xctest.log || true
+          if [ "$result" != 0 ]; then tail -80 /tmp/origin-xctest.log; exit "$result"; fi
+          grep -q 'P0_ORIGIN_NATIVE_OBSERVATION:' /tmp/origin-xctest.log
+          grep -q 'Executed 1 test, with 0 failures' /tmp/origin-xctest.log
+      - name: Retain simulator observations
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: p0-native-origin-observations
+          path: |
+            /tmp/origin-xctest.log
+            /tmp/origin.xcresult
+          if-no-files-found: ignore
+          retention-days: 3
