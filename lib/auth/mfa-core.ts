@@ -74,7 +74,8 @@ export async function readStableMfaSession(client: MfaClient, owner: string): Pr
       // fallback is attempted.
       if (anchor) throw new Error("Your session could not be verified. Sign in again.");
       const fallback = await boundedRead(() => client.auth.getSession());
-      if (fallback.error || fallback.data.session?.user.id !== owner || !fallback.data.session.access_token || fallback.data.session.access_token === token || !isSameSessionRotation(token, fallback.data.session.access_token)) throw new Error("Your session could not be verified. Sign in again.");
+      const fallbackToken = fallback.data.session?.access_token;
+      if (fallback.error || fallback.data.session?.user.id !== owner || !fallbackToken || fallbackToken === token || !isSameSessionRotation(token, fallbackToken)) throw new Error("Your session could not be verified. Sign in again.");
       session = fallback;
       continue;
     }
@@ -154,20 +155,21 @@ export async function revokeOtherSessions(client: MfaClient, owner: string, proj
   const assurance = assuranceForVerifiedUser(token, verified.data.user);
   if (assurance.required) throw new Error("Verify your authenticator before signing out other sessions.");
   const current = await boundedRead(() => client.auth.getSession());
-  if (current.error || current.data.session?.user.id !== owner || !current.data.session.access_token) throw new Error("Your account changed. Refresh security settings.");
+  const currentToken = current.data.session?.access_token;
+  if (current.error || current.data.session?.user.id !== owner || !currentToken) throw new Error("Your account changed. Refresh security settings.");
   // Same-session rotation is not an account change (main's accepted
   // behavior, restored in reconciliation): re-verify the current token,
   // re-check assurance against it, and send the revocation with it.
   // Rotation is proven only by the strict UUID session_id; a different
   // session or an unprovable one still aborts the revocation.
   let activeToken = token;
-  if (current.data.session.access_token !== token) {
-    if (!isSameSessionRotation(token, current.data.session.access_token)) throw new Error("Your account changed. Refresh security settings.");
-    const reverified = await boundedRead(() => client.auth.getUser(current.data.session.access_token));
+  if (currentToken !== token) {
+    if (!isSameSessionRotation(token, currentToken)) throw new Error("Your account changed. Refresh security settings.");
+    const reverified = await boundedRead(() => client.auth.getUser(currentToken));
     if (reverified.error || reverified.data.user?.id !== owner) throw new Error("Your session could not be verified. Sign in again.");
-    const activeAssurance = assuranceForVerifiedUser(current.data.session.access_token, reverified.data.user);
+    const activeAssurance = assuranceForVerifiedUser(currentToken, reverified.data.user);
     if (activeAssurance.required) throw new Error("Verify your authenticator before signing out other sessions.");
-    activeToken = current.data.session.access_token;
+    activeToken = currentToken;
   }
   url.pathname = "/auth/v1/logout";
   url.searchParams.set("scope", "others");
