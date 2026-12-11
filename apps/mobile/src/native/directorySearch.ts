@@ -22,7 +22,7 @@ const MAX_OFFSET = 5994;
 export function exactDirectoryUsername(input: string): string | null {
   return /^@[a-z0-9_]{3,20}$/i.test(input.trim()) ? input.trim().slice(1).toLowerCase() : null;
 }
-export async function searchDirectory(client: SupabaseClient, input: string, includePlayers = false, offsets: Partial<Record<SearchKind, number>> = {}, signal?: AbortSignal, filters: DirectorySearchFilters = {}): Promise<SearchGroup[]> {
+export async function searchDirectory(client: SupabaseClient, input: string, includePlayers = false, offsets: Partial<Record<SearchKind, number>> = {}, signal?: AbortSignal, filters: DirectorySearchFilters = {}, selectedKind: SearchKind | "all" = "all"): Promise<SearchGroup[]> {
   const clean = cleanDirectorySearch(input);
   const exact = exactDirectoryUsername(input);
   const country = cleanDirectoryCountry(filters.country);
@@ -39,6 +39,7 @@ export async function searchDirectory(client: SupabaseClient, input: string, inc
     const table = kind === "women" ? "womens_teams" : kind === "womens-leagues" ? "womens_leagues" : kind;
     const requestedOffset = offsets[kind] ?? 0;
     const offset = Number.isSafeInteger(requestedOffset) && requestedOffset >= 0 && requestedOffset <= MAX_OFFSET ? requestedOffset : 0;
+    if (selectedKind !== "all" && selectedKind !== kind) return empty(kind);
     if (exact && kind !== "players") return empty(kind);
     const searchTerm = clean.replace(/_/g, " ").replace(/\s+/g, " ").trim();
     if (!exact && searchTerm.length < 2) return empty(kind);

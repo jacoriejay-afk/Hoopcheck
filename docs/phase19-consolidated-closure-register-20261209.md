@@ -207,3 +207,71 @@ On `799077b92`, HoopCheck CI passed its English and Spanish web theme checks and
 - Compared additional divergent native chat push, notification routes, pending destination, messages, verification and social profile paths with #1368. Retained newer sign-out resume behavior, alert scope and routes, Creator Studio link, verification invalidation and profile highlights. Tree comparison found 170 divergent paths (including deliberate additions and review-only files); no migration differences. Further semantic reconciliation is incomplete.
 - Fixed web profile-count coercion, privacy-suppressed nonowner follower zero, private following reads and stale profile/session result display. Use genuine integer counts, expiring-post filter, scope-bound results and bounded authenticated query cancellation. Native highlight projection now validates exact profile, approval, pinned state, expiry and unique IDs; archive receipts require matching viewer and requested post IDs. Added three behavioral regression tests. Fresh CI required.
 - Original master checklist descriptions and complete feature acceptance remain unavailable; no inferred completion count. Full-schema, provider and signed-device gates remain open. No production, migration, entitlement, deployment or release changes. Build 24 LOCKED.
+
+
+## Build 24 discovery parity batch — December 11
+- Baseline bcb49dce: 23/23 exact-head workflows passed, unsigned iOS and Android included; native 1,174/1,174, identity 4/4, native highlight 2/2, web count normalization passed. [CI](https://github.com/jacoriejay-afk/Hoopcheck/commit/bcb49dceca11e02cade08931961b11605e9185ac/checks). No transfer of acceptance.
+- Three-way comparison: 176 divergent paths, only incoming-only change is the deliberately excluded OTA publisher; all 243 migration blobs match. Preserve newer follow contrast, Unicode logo fallback, career provenance, watchlist timeout, Arena panel and quote/pin receipts. Full semantic reconciliation remains incomplete.
+- Added web women's league search, separate active men's league filters, country filters, pagination and canonical detail links. Search results scoped to viewer, query, filter and page; bounded cancellation and invalid handle handling. Preserve existing anonymous public search; unknown signed-in roles fail closed. Native category-specific requests, overview cancellation and player current country/verification labels. Three new regression tests, CI pending.
+
+### Provisional reconstruction of the 54 master slots
+Original titles are unavailable. Counts and ID ranges recovered from master register; provisional assignments below are based on #1006, #1075, #1087, Steps 1–4 and Build 20 readiness, not owner-approved original item mapping. Each row has unadjudicated implementation and acceptance, with named evidence areas only. No completion inferred.
+
+| Provisional slot | Reconstructed scope | Evidence area / outstanding acceptance |
+|---|---|---|
+| AC-1 | Sign-in/account bootstrap | Historical iPhone recovery; exact signed candidate |
+| AC-2 | MFA/session continuity | 15-case native regression; hosted acceptance |
+| AC-3 | Recovery/confirmation | Local fixtures; hosted links |
+| AC-4 | Settings/privacy/security | Role/device tests |
+| AC-5 | Deletion/export | Scoped fixtures; full schema |
+| AC-6 | Block/report/freeze enforcement | Actual permission checks |
+| BD-1 | Men's team directory | Canonical identities and logo rights |
+| BD-2 | Women's team directory | Independent catalog/source rights |
+| BD-3 | Men's league directory | Season coverage |
+| BD-4 | Women's league directory | New parity code; catalog acceptance |
+| BD-5 | Player discovery | CF-8; role RPC |
+| BD-6 | Coach directory | Profile and review access |
+| BD-7 | Global search and filters | New parity code; CI/device |
+| BD-8 | Search history/explore | Account and relaunch tests |
+| BD-9 | Agents/scouts discovery and corrections | Role/source checks |
+| SP-1 | Feed posts/comments/polls/quotes | Publication fixtures; media |
+| SP-2 | Saves/tags/mentions/collaboration | Identity regression; actual ACL |
+| SP-3 | Groups membership/search/moderation | Joined Groups fixtures; schema |
+| SP-4 | Chat requests/history/read receipts | Scoped tests; delivery |
+| SP-5 | Reels/Stories media lifecycle | Worker candidate; provider |
+| SP-6 | Alerts/push/community safety | Scoped alerts; APNs/FCM |
+| AT-1 | Career Passport/timeline | PDF/share device |
+| AT-2 | Verification Center | Worker and reviewer |
+| AT-3 | Highlight Camera | Offline renderer; signed media |
+| AT-4 | Arena attendance | Venue/issuer |
+| AT-5 | Pre-Sign research | Trust/pay source |
+| AT-6 | Travel Mode/overseas guide | Consent/source/device |
+| AT-7 | References/career identity | Privacy and revocation |
+| BI-1 | Trust Score | Snapshot/entitlements |
+| BI-2 | Watchlist | Preferences/delivery |
+| BI-3 | Live Games | Licensed scores |
+| BI-4 | Historical seasons | Identity/rights |
+| BI-5 | Roster research | Source verification |
+| BI-6 | Player Market matching | Actual publish/eligibility |
+| BI-7 | Transfers/opportunity discovery | Verified source/consent |
+| BI-8 | Data confidence/corrections | Audited staff queue |
+| BI-9 | HoopCheck Intelligence | Sourced retrieval |
+| BA-1 | Membership entitlements | Fixture matrix; real purchases |
+| BA-2 | Stripe checkout | Sandbox/live mode |
+| BA-3 | Apple/Play subscriptions | Store compliance/restore |
+| BA-4 | Team HQ claims | Role/claim directory |
+| BA-5 | Staff/roster/admin tools | Authorization/revocation |
+| BA-6 | Ambassador/referral | Attribution/agreement |
+| BA-7 | Owner HQ metrics | Aggregate privacy |
+| BA-8 | Creator Studio | Role/media |
+| BA-9 | Retention/provider operations | Approved policies |
+| BA-10 | Store/business readiness | Agreements/declarations |
+| ER-1 | Branding/theme redesign | Web CI; device review |
+| ER-2 | Responsive navigation/parity | Role/device journeys |
+| ER-3 | Accessibility/reduced motion | Screen reader/contrast |
+| ER-4 | Performance/loading/offline | Device measures |
+| ER-5 | Native capabilities/deep links | Unsigned compile; signed checks |
+| ER-6 | Database/CI/rollback | 243 migrations; full restore |
+| ER-7 | Final signed acceptance/release control | Owner release authorization |
+
+54/54 provisional slots reconstructed; original item mapping and formal completion numerator unverified. No production, migration, provider, entitlement, flag or release changes. Build 24 LOCKED.
