@@ -47,7 +47,7 @@
     "test:season-derivation": "node --test scripts/test-season-derivation.mjs",
     "test:wikidata": "node --test scripts/test-wikidata-connector.mjs",
     "test:eurobasket": "node --test scripts/test-eurobasket-adapter.mjs",
-    "test:play-production": "node --test scripts/test-play-production-verification.mjs && node --test scripts/test-play-production-bridge.mjs && node --test scripts/test-play-production-runtime.mjs"
+    "test:play-production": "node --test scripts/test-play-production-verification.mjs && node --test scripts/test-play-production-bridge.mjs && node --test scripts/test-play-production-runtime.mjs && node --test scripts/test-play-production-policy.mjs"
   },
   "dependencies": {
     "@apple/app-store-server-library": "3.1.0",

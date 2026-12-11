@@ -132,20 +132,44 @@ server wiring that needs a reviewed production change beyond this branch.
 
 ### OPERATIONAL HOLDS (fail-closed in code; owner decisions, prepared 2026-12-11)
 
-- [ ] **H1 — Region source.** Intent issuance is held because
-      `registerPlayProductionRuntime`'s `approvedRegion` mapping defaults
-      to null (empty catalog → no quotes). Identity and sync work without
-      it. Decision document with recommendation (verified-purchase region
-      of record, Play storefront fallback with token-region match,
-      fail-closed on absence/conflict):
-      `~/workspace/hoopcheck-er2-operational-decisions-2026-12-11.md`.
-- [ ] **H2 — Linked-token classification.** Replacement sync holds all
-      linked-token chains (`verify()` rejects linked tokens; chains
-      surface as `unsupported`). Legitimate Play plan changes *are*
-      linked-token replacements, so the ER-2 device upgrade/downgrade
-      cases cannot pass until the owner approves a classification rule
-      set. Recommended five-rule set, replacement matrix, and hold
-      semantics are in the same decision document (H2 section).
+- [x] **H1 — Region source. DECIDED + IMPLEMENTED 2026-12-11** (owner
+      adopted the recommended policy, subject to verified Play policy
+      compliance — confirmed against Google's published Developer API
+      reference and Play guidance; see
+      `~/workspace/hoopcheck-er2-h1h2-implementation-record-2026-12-11.md`).
+      `registerPlayProductionRuntime` now
+      wires `createPlayApprovedRegionResolver`
+      (`lib/server/play/production-region.ts`): region of record from
+      the most recent server-verified purchase (stored by the
+      fulfillment path in `play_account_regions`, migration
+      `20261211120000`), gated Play storefront fallback for quoting
+      only, fail-closed on absence/conflict; fulfillment requires the
+      verified token's `regionCode` to equal the region bound to the
+      intent. Still gated off end-to-end by
+      `HOOPCHECK_PLAY_PRODUCTION_RUNTIME_ENABLED` +
+      `play_billing_config.enabled` (both owner-flipped in production).
+      Client supply point for the fallback hint: the production bridge
+      adds `storefrontCountry` to the issue request when the native
+      Play module exposes the BillingClient storefront — the native
+      module is part of the Android native acceptance track below, so
+      until it lands the fallback simply never engages and first
+      purchases resolve region at fulfillment from the verified token.
+- [x] **H2 — Linked-token classification. DECIDED + IMPLEMENTED
+      2026-12-11** (same adoption + compliance confirmation). The
+      five-rule classifier (`lib/server/play/production-replacement.ts`)
+      now runs in the sync path for linked tokens:
+      `classifyPlayProductionLinkedSubscription` +
+      `verifyLinked` surface the provider-attested predecessor, and
+      fulfillment goes through the atomic supersession RPC
+      `play_fulfill_production_replacement` (migration `20261211120000`)
+      — exactly-once claim + grant + predecessor retirement +
+      supersession record in one transaction. `held_review` performs
+      no write and never touches the predecessor's entitlement;
+      forked chains surface as rejected_replay. The `held_review`
+      review surface (decision sub-item ii) remains the documented
+      recommendation — a billing-specific review list — as a follow-on;
+      v1 records held outcomes as sync outcome `held` only. Proration
+      stays at Google defaults (sub-item iii), unchanged.
 
 ### CONSOLE (owner, Play Console — external, never automatable from here)
 - [ ] Create subscription products matching the canonical catalog in

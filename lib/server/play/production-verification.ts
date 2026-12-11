@@ -1,7 +1,7 @@
 import "server-only";
 import { createPrivateKey, sign } from "node:crypto";
 import { PLAY_PACKAGE, PLAY_PRODUCTS, playProduct } from "../../billing/play-products";
-import { classifyPlaySubscription, playLifecycle } from "../../billing/play-subscription";
+import { classifyPlaySubscription, classifyPlayProductionLinkedSubscription, playLifecycle, playPayloadRegionCode } from "../../billing/play-subscription";
 import { playAccountId } from "./verification";
 
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
@@ -137,12 +137,33 @@ export function createPlayProductionVerificationClient(env: Env = process.env, r
     },
     accountId(owner: string) { return playAccountId(owner, accountKey); },
     /** Verify a production purchase token for an authenticated owner.
-     * Returns the shared classifier decision plus lifecycle metadata. */
+     * Returns the shared classifier decision plus lifecycle metadata and
+     * the payload's regionCode (H1: Google's billing country/region at
+     * grant time — the fulfillment region gate and the region of record
+     * are built from this server-response value only). */
     async verify(owner: string, token: unknown) {
       if (!validPlayProduction(env)) throw unavailable();
       const payload = await readSubscription(token);
       const decision = classifyPlaySubscription(payload, playAccountId(owner, accountKey), "production", clock());
-      return { ...decision, lifecycle: playLifecycle(payload, decision) };
+      return { ...decision, lifecycle: playLifecycle(payload, decision), regionCode: playPayloadRegionCode(payload) };
+    },
+    /** H2 linked-token verification: the only production path that can
+     * surface a replacement candidate. Returns the production linked
+     * classifier's decision; on a grantable candidate it also carries
+     * the predecessor's fingerprint and the raw predecessor token. The
+     * predecessor token is server-to-server data: it is used solely to
+     * open the predecessor's sealed claim and verify its state, and is
+     * never returned to a client, persisted, or logged. Callers must
+     * supply the token vault's fingerprint function so the predecessor
+     * is identified in the same keyed namespace as the claim tables. */
+    async verifyLinked(owner: string, token: unknown, fingerprint: (t: string) => string) {
+      if (!validPlayProduction(env)) throw unavailable();
+      const payload = await readSubscription(token);
+      const decision = classifyPlayProductionLinkedSubscription(payload, playAccountId(owner, accountKey), token as string, fingerprint, clock());
+      const linked = decision.previousFingerprint && typeof (payload as Record<string, unknown>).linkedPurchaseToken === "string"
+        ? { previousFingerprint: decision.previousFingerprint, previousToken: (payload as Record<string, unknown>).linkedPurchaseToken as string, providerState: decision.providerState ?? null }
+        : { previousFingerprint: null, previousToken: null, providerState: null };
+      return { ...decision, ...linked, lifecycle: playLifecycle(payload, decision), regionCode: playPayloadRegionCode(payload) };
     },
     /** Acknowledge a production subscription via the Developer API
      * (purchases.subscriptions:acknowledge). Callers must only invoke this

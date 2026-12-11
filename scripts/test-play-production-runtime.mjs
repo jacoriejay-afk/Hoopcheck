@@ -13,7 +13,8 @@ const vaultModule = load("../lib/server/play/token-vault.ts", { "server-only": {
 const fulfillment = load("../lib/server/play/production-fulfillment.ts", { "server-only": {}, "../../billing/play-products": products });
 const intentRequest = load("../lib/server/play/production-intent-request.ts", { "server-only": {}, "../../billing/play-products": products });
 const dbModule = load("../lib/server/play/production-db.ts", { "server-only": {} });
-const runtimeModule = load("../lib/server/play/production-runtime.ts", { "server-only": {}, "../../billing/play-products": products, "./production-intent-request": intentRequest, "./production-fulfillment": fulfillment });
+const replacement = load("../lib/server/play/production-replacement.ts", { "server-only": {}, "../../billing/play-products": products });
+const runtimeModule = load("../lib/server/play/production-runtime.ts", { "server-only": {}, "../../billing/play-products": products, "./production-intent-request": intentRequest, "./production-fulfillment": fulfillment, "./production-replacement": replacement });
 
 const owner = "11111111-1111-4111-8111-111111111111", other = "22222222-2222-4222-8222-222222222222";
 const sessionId = "33333333-3333-4333-8333-333333333333";

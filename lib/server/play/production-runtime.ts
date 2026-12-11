@@ -2,11 +2,12 @@ import "server-only";
 import {playProduct,canPurchasePlayProduct} from "../../billing/play-products";
 import {playProductionIntentRequest} from "./production-intent-request";
 import {reconcileProductionPurchase} from "./production-fulfillment";
+import {classifyPlayReplacement} from "./production-replacement";
 import type {PlayProductionDb} from "./production-db";
 import type {createPlayTokenVault} from "./token-vault";
 import type {createPlayProductionVerificationClient} from "./production-verification";
 type Session={owner:string;sessionId:string;role:string};
-type Quote={productId:string;basePlanId:string;priceMicros:string;currency:string};
+type Quote={productId:string;basePlanId:string;priceMicros:string;currency:string;region?:string;storefrontCountry?:string};
 type Provider=ReturnType<typeof createPlayProductionVerificationClient>;
 type Receipt={scope:"production";owner:string;fingerprint:string;productId:string;basePlanId:string;generation:number;expiresAt:string;committed:true};
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
@@ -16,10 +17,14 @@ const same=(a:Session,b:Session|null)=>!!b&&a.owner===b.owner&&a.sessionId===b.s
  * deliberate and fail closed:
  *  - environment/outcome strings are production-scoped throughout;
  *  - the provider is the production Developer API client, whose plain
- *    verify() rejects linked purchase tokens — replacement chains surface
- *    as "unsupported" and reconcile held, never granted optimistically;
- *    the replacement endpoint only *reserves* a reviewed replacement
- *    against the durable claim of the old token;
+ *    verify() rejects linked purchase tokens; since the H2 decision
+ *    (2026-12-11) a linked token is routed to the five-rule classifier
+ *    (production-replacement.ts) and reconciles only as a classified
+ *    legitimate replacement through the atomic supersession RPC —
+ *    never granted optimistically, and held chains leave the old
+ *    entitlement untouched; the replacement endpoint additionally
+ *    *reserves* a reviewed replacement against the durable claim of
+ *    the old token;
  *  - fulfillment goes through the claim path exactly once: claim
  *    (idempotent) -> fulfill RPC (single transaction: immutable receipt +
  *    play_memberships grant) -> re-verify -> acknowledge -> reconcile.
@@ -28,7 +33,7 @@ const same=(a:Session,b:Session|null)=>!!b&&a.owner===b.owner&&a.sessionId===b.s
  * foreground() with intentId=null, and after a purchase with the intent. */
 export function createPlayProductionRuntime(p:{
  enabled():boolean;authorize(request:Request):Promise<Session|null>;
- catalog(session:Session):Promise<(Quote&{environment:"production";expiresAt:number})[]>;
+ catalog(session:Session,hint?:{storefrontCountry?:unknown}):Promise<(Quote&{environment:"production";expiresAt:number})[]>;
  db:PlayProductionDb;vault:ReturnType<typeof createPlayTokenVault>;provider:Provider;
  now():number;
 }){
@@ -40,7 +45,7 @@ export function createPlayProductionRuntime(p:{
  };
  const accountId=(owner:string)=>p.provider.accountId(owner);
  const intentPorts={enabled:p.enabled,authorize:auth,accountId,quote:async(s:Session,q:Quote)=>{
-  const rows=await p.catalog(s);
+  const rows=await p.catalog(s,q);
   const matches=rows.filter(v=>v.productId===q.productId&&v.basePlanId===q.basePlanId&&v.priceMicros===q.priceMicros&&v.currency===q.currency);
   return matches.length===1?matches[0]:null;
  },issue:p.db.issue,consume:p.db.consume,now:p.now};
@@ -58,14 +63,80 @@ export function createPlayProductionRuntime(p:{
    }catch{return null;}
   },
   async identity(request:Request){try{const s=await auth(request);return s?{owner:s.owner,accountId:accountId(s.owner),environment:"production"}:null;}catch{return null;}},
+  /** H2 replacement path: entered only when the plain verify() reports
+   * a linked token as "unsupported". The chain is classified by the
+   * five-rule classifier; only a legitimate_replacement writes anything
+   * (through the atomic supersession RPC). held_review and
+   * rejected_replay perform no grant and never touch the predecessor's
+   * entitlement. Returns the sync outcome string, or null when the
+   * session did not survive re-authorization. */
+  async syncReplacement(request:Request,s:Session,productId:string,token:string,intentId:string|null):Promise<string|null>{
+   const linked=await p.provider.verifyLinked(s.owner,token,(t:string)=>p.vault.fingerprint(t,"production"));
+   if(!linked.previousFingerprint||!linked.previousToken||!linked.product||linked.product.productId!==productId||!canPurchasePlayProduct(s.role,linked.product)||!linked.expiresAt)return "held";
+   const product=playProduct(productId,linked.product.basePlanId);
+   if(!product||!same(s,await auth(request)))return "held";
+   // H1 gate applies to intent-bound replacement purchases too: the
+   // verified token's regionCode must equal the intent's bound region.
+   if(intentId){
+    const expected=await p.db.intentRegion(intentId,s.owner).catch(()=>null)??await p.db.regionOfRecord(s.owner).catch(()=>null);
+    if(!linked.regionCode||!expected||linked.regionCode!==expected)return "held";
+   }
+   // Rule 5 evidence: open the predecessor's sealed claim and verify
+   // the old token. A merely inactive (expired/canceled) record is the
+   // normal aftermath of a provider-attested replacement; a token that
+   // fails verification (voided/refunded, account mismatch) holds.
+   let oldState:"grantable"|"inactive"|"invalid"|"unavailable"|"not_checked"="not_checked";
+   try{
+    const claim=await p.db.lookup(linked.previousFingerprint);
+    if(claim&&claim.owner===s.owner){
+     const oldToken=p.vault.open({version:1,fingerprint:claim.fingerprint,envelope:claim.credentialEnvelope},s.owner,"production");
+     const oldEvidence=await p.provider.verify(s.owner,oldToken).catch(()=>null);
+     oldState=!oldEvidence?"unavailable":oldEvidence.state==="invalid"?"invalid":oldEvidence.state==="inactive"?"inactive":"grantable";
+    }
+   }catch{oldState="unavailable";}
+   if(!same(s,await auth(request)))return null;
+   const classification=await classifyPlayReplacement({
+    lookupClaim:(fp:string)=>p.db.lookup(fp),
+    fulfillReplacement:(i)=>p.db.fulfillReplacement(s.owner,accountId(s.owner),i.product,i.sealed,i.previousFingerprint,i.expiresAt),
+   },{owner:s.owner,product,expiresAt:linked.expiresAt,sealed:p.vault.seal(token,s.owner,"production"),previousFingerprint:linked.previousFingerprint,linkAttested:true,oldState});
+   if(classification.kind==="rejected_replay")return "held";
+   if(classification.kind==="held_review")return "held";
+   // Classified legitimate: confirm the durable receipt, acknowledge
+   // while the provider still shows the purchase pending, then record
+   // the region of record from the verified token (H1 primary source).
+   const receipt=classification.receipt;
+   if(!await p.db.confirm(receipt).catch(()=>false))return "pending_reconciliation";
+   const latest=await p.provider.verifyLinked(s.owner,token,(t:string)=>p.vault.fingerprint(t,"production")).catch(()=>null);
+   if(!latest||latest.state==="pending_ack"){
+    if(!latest)return "pending_reconciliation";
+    if(!await p.provider.acknowledge(s.owner,token,productId).catch(()=>false))return "pending_acknowledgment";
+   }else if(latest.state!=="eligible_for_reconciliation")return "pending_reconciliation";
+   if(linked.regionCode)await p.db.recordRegion(s.owner,linked.regionCode).catch(()=>false);
+   return await same(s,await auth(request))?"production_fulfillment_confirmed":"pending_reconciliation";
+  },
   async sync(request:Request,productId:string,token:string,intentId:string|null=null){
    try{
     const s=await auth(request);
     if(!s||typeof token!=="string"||!/^[A-Za-z0-9._~-]{16,4096}$/.test(token)||(intentId!==null&&(typeof intentId!=="string"||!uuid.test(intentId))))return null;
     const first=await p.provider.verify(s.owner,token);
+    if(first.state==="unsupported"){
+     // The only unsupported shape routed anywhere is a linked token
+     // (H2); every other unsupported shape stays held, as before.
+     const outcome=await this.syncReplacement(request,s,productId,token,intentId);
+     return outcome&&same(s,await auth(request))?{owner:s.owner,environment:"production",outcome,membershipGranted:false}:null;
+    }
     if(!first.product||first.product.productId!==productId||!canPurchasePlayProduct(s.role,first.product))return null;
     const product=playProduct(productId,first.product.basePlanId);
     if(!product||!same(s,await auth(request)))return null;
+    // H1 fulfillment gate: for an intent-bound purchase, the verified
+    // token's regionCode must equal the region bound to the intent (the
+    // region whose catalog produced the accepted quote). Absence or
+    // mismatch fails closed — the purchase is held for reconciliation,
+    // never granted at the quoted region's price, never auto-refunded.
+    if(intentId){
+     const expected=await p.db.intentRegion(intentId,s.owner).catch(()=>null)??await p.db.regionOfRecord(s.owner).catch(()=>null);
+     if(!first.regionCode||!expected||first.regionCode!==expected)return {owner:s.owner,environment:"production",outcome:"held",membershipGranted:false};
+    }
     const current=async()=>same(s,await auth(request));
     const outcome=await reconcileProductionPurchase({owner:s.owner,role:s.role,productId,basePlanId:product.basePlanId,token},{
      now:p.now,authorize:current,
@@ -77,6 +148,11 @@ export function createPlayProductionRuntime(p:{
      acknowledge:(r:Receipt,t)=>p.provider.acknowledge(r.owner,t,r.productId),
      reconcile:(r:Receipt)=>p.db.reconcile(r),
     });
+    // H1: a confirmed fulfillment from a server-verified purchase is
+    // what writes the region of record (primary source for the next
+    // quote). Best-effort by design: a failed write never un-grants a
+    // verified purchase; the next verified sync rewrites it.
+    if(outcome==="production_fulfillment_confirmed"&&first.regionCode)await p.db.recordRegion(s.owner,first.regionCode).catch(()=>false);
     return await current()?{owner:s.owner,environment:"production",outcome,membershipGranted:false}:null;
    }catch{return null;}
   }

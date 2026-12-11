@@ -1,7 +1,7 @@
 import "server-only";
 import {playProduct,canPurchasePlayProduct} from "../../billing/play-products";
 
-type Quote={productId:string;basePlanId:string;priceMicros:string;currency:string};
+type Quote={productId:string;basePlanId:string;priceMicros:string;currency:string;region?:string;storefrontCountry?:string};
 type Session={owner:string;sessionId:string;role:string};
 type Bound=Quote&{owner:string;sessionId:string;accountId:string};
 type Intent=Bound&{intentId:string;expiresAt:number};
@@ -46,22 +46,31 @@ export async function playProductionIntentRequest(request:Request,action:"issue"
   if(!authorized||!uuid.test(authorized.owner)||!uuid.test(authorized.sessionId))return reply(401,{error:"Sign in and verify your account."});
   const session={...authorized};
   const input=await body(request);
-  const keys=action==="issue"?"basePlanId,currency,priceMicros,productId":"basePlanId,currency,expiresAt,intentId,priceMicros,productId";
-  if(!input||Object.keys(input).sort().join(",")!==keys||typeof input.priceMicros!=="string"||!/^[1-9][0-9]{0,15}$/.test(input.priceMicros)||typeof input.currency!=="string"||!/^[A-Z]{3}$/.test(input.currency))return reply(400,{error:"Invalid purchase intent."});
+  // Issue additionally accepts one optional field, storefrontCountry:
+  // the H1 fallback hint (BillingClient storefront country, quoting
+  // only). It is never trusted as quote data — the bound region comes
+  // from the verified catalog row, not from the client.
+  const keySet=Object.keys(input??{}).sort().join(",");
+  const keys=action==="issue"?(keySet==="basePlanId,currency,priceMicros,productId,storefrontCountry"?"basePlanId,currency,priceMicros,productId,storefrontCountry":"basePlanId,currency,priceMicros,productId"):"basePlanId,currency,expiresAt,intentId,priceMicros,productId";
+  if(!input||keySet!==keys||typeof input.priceMicros!=="string"||!/^[1-9][0-9]{0,15}$/.test(input.priceMicros)||typeof input.currency!=="string"||!/^[A-Z]{3}$/.test(input.currency)||(input.storefrontCountry!==undefined&&(typeof input.storefrontCountry!=="string"||!/^[A-Z]{2}$/.test(input.storefrontCountry))))return reply(400,{error:"Invalid purchase intent."});
   const product=playProduct(input.productId,input.basePlanId);
   if(!product||!canPurchasePlayProduct(session.role,product))return reply(403,{error:"Membership option unavailable."});
-  const quote:Quote={productId:product.productId,basePlanId:product.basePlanId,priceMicros:input.priceMicros,currency:input.currency};
+  const quote:Quote={productId:product.productId,basePlanId:product.basePlanId,priceMicros:input.priceMicros,currency:input.currency,...(typeof input.storefrontCountry==="string"?{storefrontCountry:input.storefrontCountry}:{})};
   const accountId=ports.accountId(session.owner);
   if(!hex.test(accountId))return held();
   const verified=await ports.quote(session,quote);
   if(!verified||verified.environment!=="production"||!equalQuote(quote,verified)||!fresh(verified.expiresAt,ports.now()))return reply(409,{error:"Price changed or unavailable."});
   if(!ports.enabled()||!same(session,await ports.authorize(request))||!ports.enabled()||!fresh(verified.expiresAt,ports.now()))return held();
-  const bound:Bound={...quote,owner:session.owner,sessionId:session.sessionId,accountId};
+  // The bound region is the VERIFIED catalog row's region (server-side
+  // evidence), never the client's hint: fulfillment will require the
+  // purchased token's regionCode to equal it (H1).
+  const bound:Bound={...quote,...(typeof verified.region==="string"?{region:verified.region}:{}),owner:session.owner,sessionId:session.sessionId,accountId};
   if(action==="issue"){
    const issued=await ports.issue(bound);
    if(!issued)return reply(429,{error:"Too many production purchase intents."});
    if(!uuid.test(issued.intentId)||!fresh(issued.expiresAt,ports.now())||!ports.enabled()||!same(session,await ports.authorize(request))||!ports.enabled()||!fresh(issued.expiresAt,ports.now())||!fresh(verified.expiresAt,ports.now()))return held();
-   return reply(200,{...quote,owner:session.owner,accountId,intentId:issued.intentId,expiresAt:issued.expiresAt,environment:"production"});
+   const quoteReply:Quote={productId:quote.productId,basePlanId:quote.basePlanId,priceMicros:quote.priceMicros,currency:quote.currency};
+   return reply(200,{...quoteReply,owner:session.owner,accountId,intentId:issued.intentId,expiresAt:issued.expiresAt,environment:"production"});
   }
   if(typeof input.intentId!=="string"||!uuid.test(input.intentId)||typeof input.expiresAt!=="number"||!fresh(input.expiresAt,ports.now()))return reply(409,{error:"Purchase intent expired or unavailable."});
   const consumed=await ports.consume({...bound,intentId:input.intentId,expiresAt:input.expiresAt});
