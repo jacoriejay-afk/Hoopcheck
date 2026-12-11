@@ -159,6 +159,54 @@ export async function sendAttachmentMessage(
   }
 }
 
+export type ImagePreviewDecision =
+  | { type: "preview"; path: string; mime: string }
+  | { type: "gated"; label: string }
+  | { type: "none" };
+
+type AttachmentLike = {
+  attachment_kind?: unknown; attachment_mime?: unknown; attachment_path?: unknown;
+  moderation_status?: unknown; sender_id?: unknown; attachment_duration_ms?: unknown;
+};
+
+const IMAGE_MIMES = ["image/jpeg", "image/png", "image/webp"];
+
+/**
+ * SP-4 image-preview gate for message history. A preview (and therefore a
+ * signed-URL request for the private object) is allowed ONLY for an image
+ * attachment whose moderation_status is exactly 'approved'. Pending,
+ * rejected and removed images render the gated placeholder label instead —
+ * for the sender too, even though the storage policy would let the sender
+ * read their own object: moderation decides visibility, not storage access.
+ * Non-image attachments keep the descriptor treatment ({type:"none"}).
+ */
+export function imagePreviewDecision(attachment: AttachmentLike, viewerId: string): ImagePreviewDecision {
+  if (attachment.attachment_kind !== "image") return { type: "none" };
+  const label = attachmentLabel(attachment, viewerId) ?? "Photo attachment";
+  if (attachment.moderation_status !== "approved"
+    || typeof attachment.attachment_path !== "string" || attachment.attachment_path.length === 0
+    || typeof attachment.attachment_mime !== "string" || !IMAGE_MIMES.includes(attachment.attachment_mime)) {
+    return { type: "gated", label };
+  }
+  return { type: "preview", path: attachment.attachment_path, mime: attachment.attachment_mime };
+}
+
+/**
+ * Moderator-queue preview gate: a moderator may preview ONLY a still-pending
+ * image (backed by the moderator storage policy in migration
+ * 20261210132000_sp4_hoopchat_moderation_queue.sql). Anything
+ * already decided or non-image gets no preview.
+ */
+export function moderatorImagePreviewDecision(attachment: AttachmentLike): ImagePreviewDecision {
+  if (attachment.attachment_kind !== "image") return { type: "none" };
+  if (attachment.moderation_status !== "pending"
+    || typeof attachment.attachment_path !== "string" || attachment.attachment_path.length === 0
+    || typeof attachment.attachment_mime !== "string" || !IMAGE_MIMES.includes(attachment.attachment_mime)) {
+    return { type: "gated", label: "Photo attachment" };
+  }
+  return { type: "preview", path: attachment.attachment_path, mime: attachment.attachment_mime };
+}
+
 /** Short human label for history rendering. Never exposes the raw path. */
 export function attachmentLabel(attachment: {
   attachment_kind?: unknown; attachment_duration_ms?: unknown; moderation_status?: unknown;

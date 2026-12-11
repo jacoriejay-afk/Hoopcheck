@@ -67,20 +67,80 @@ server wiring that needs a reviewed production change beyond this branch.
    `scripts/test-play-production-bridge.mjs` (5 tests); the full existing
    `scripts/test-play-*.mjs` suite still passes.
 
+## ER-2 completion pass (2026-12-11, code-side residue closed)
+
+7. Production runtime endpoints now exist:
+   `app/api/mobile/play/runtime/{identity,issue,consume,sync,replacement}/route.ts`,
+   thin routes over `lib/server/play/production-registration.ts` →
+   `production-runtime.ts` (handler + runtime, production mirrors of the
+   disposable pair) → `production-intent-request.ts`,
+   `production-session.ts` (production session authorizer + cross-provider
+   conflict guard, built on the same `appleRequest` Auth/MFA/active-session
+   checks), `production-catalog.ts`, and `production-db.ts`. The gates are
+   layered and fail closed: `HOOPCHECK_PLAY_PRODUCTION_RUNTIME_ENABLED`,
+   `validPlayProduction(env)`, env-only service-account/vault credentials,
+   and the DB-side `play_billing_config` gate (below). Reconcile-on-launch
+   and reconcile-on-purchase are the same `sync` entry and both flow
+   through claim → fulfill → re-verify → acknowledge → reconcile exactly
+   once. The production verification client also gained
+   `readRegionalCatalog` + `parsePlayProductionRegionalCatalog` (US prices
+   must equal the canonical `usdMinor` values or the read fails).
+8. Claim-table migration `supabase/migrations/20261210150000_er2_play_production_claims.sql`:
+   `play_billing_config` (singleton, `enabled=false` by default),
+   `play_purchase_claims` (fingerprint PK — a token is claimed exactly
+   once; replays return `already_claimed`, foreign owners
+   `foreign_owner`, catalog mismatches `catalog_conflict`, never a second
+   fulfillment), `play_purchase_intents`, `play_purchase_replacements`,
+   `play_fulfillments` (immutable per-generation receipts), and
+   `play_memberships` (the durable grant, written in the same transaction
+   as the receipt). RLS is enabled + forced on every table; anon and
+   authenticated have no grants at all; all writes go through
+   service-role-only SECURITY INVOKER RPCs gated on the config row.
+   `membership_sources` gains a `google_play` branch mirroring the Apple
+   branch verbatim (36-hour verified freshness, config gate) — while the
+   config row is disabled it yields only expired/free rows, so no live
+   entitlement changes until the owner enables Play billing.
+   REHEARSED on a disposable PostgreSQL 17.5 instance (database
+   `rehearsal`, prerequisite tables reproduced from the schema export):
+   migration applied cleanly, `supabase/tests/er2_play_production_claims_isolated.sql`
+   passed in full (anon denial, config-off fail-closed, intent
+   issue/consume-once, claim/replay/foreign/catalog outcomes, idempotent
+   fulfill generations, confirm/reconcile), and a separate 8-connection
+   concurrent-claim check produced exactly one `claimed`, three
+   `already_claimed`, four `foreign_owner`, and one claim row. NOT
+   rehearsed against the full restored export (the disposable full-restore
+   environment from the Dec 10 schema phase was not present on this
+   machine); the migration touches only new tables plus the
+   `membership_sources` view reproduced from the export.
+9. Billing security tests `scripts/test-play-production-runtime.mjs`
+   (8 tests, wired into `npm run test:play-production`): happy-path
+   reconcile-on-purchase + replay (one grant, one receipt), foreign-owner
+   claim conflict, concurrent claims (one grant), verification failure
+   modes (invalid state, expired, wrong product, malformed token),
+   fail-closed gates (disabled runtime, throwing/absent production
+   transport, test-environment client construction), production-only
+   intent evidence (sandbox quotes rejected, intent consume-once), and
+   handler origin/path/body strictness. Full `scripts/test-play-*.mjs`
+   suite: 15 files, all passing. Root and mobile `tsc --noEmit` pass.
+10. Pricing: the owner has since decided the canonical six-month prices
+    are Pro $26.95 / Premium $53.95 — `lib/billing/play-products.ts` is
+    correct as-is and unchanged. The Play Console products (CONSOLE
+    below) must be created at $26.95 / $53.95 to match; the ASC $26.99 /
+    $53.99 values remain App Store-only.
+
 ## Acceptance residue — NOT code-complete until these are done
 
 ### CONSOLE (owner, Play Console — external, never automatable from here)
-- [ ] Create subscription products matching the App Store Connect catalog:
-      `hoopcheck.pro` — monthly $4.99, six-month $26.99, annual $50.90;
-      `hoopcheck.premium` — monthly $9.99, six-month $53.99, annual $101.99;
+- [ ] Create subscription products matching the canonical catalog in
+      `lib/billing/play-products.ts`:
+      `hoopcheck.pro` — monthly $4.99, six-month $26.95, annual $50.90;
+      `hoopcheck.premium` — monthly $9.99, six-month $53.95, annual $101.99;
       base plan ids exactly `monthly`, `six-month`, `annual`, auto-renewing.
-      ⚠ PRICE MISMATCH TO RECONCILE FIRST: `lib/billing/play-products.ts`
-      currently records six-month USD minors as 2695 / 5395 ($26.95 /
-      $53.95) while ASC charges $26.99 / $53.99. The production regional
-      catalog check compares Google-reported prices against `usdMinor`, so
-      console, ASC and code must be brought into agreement deliberately —
-      do not create the six-month base plans until the owner picks the
-      canonical price.
+      (Owner decision 2026-12-11: six-month canonical is $26.95 / $53.95;
+      the ASC $26.99 / $53.99 values are App Store-only and do not apply
+      to Play. The production regional catalog check compares
+      Google-reported US prices against `usdMinor`, so console prices
+      must match the code values exactly.)
 - [ ] Create the Google Cloud service account for the Play Developer API,
       grant it access to the app in Play Console (Users and permissions),
       and install its email + private key + the account HMAC key as server
@@ -94,18 +154,17 @@ server wiring that needs a reviewed production change beyond this branch.
       can connect (billing does not work from a dev client / sideload).
 
 ### SERVER (reviewed production wiring, separate change)
-- [ ] Production runtime endpoints `/api/mobile/play/runtime/{identity,
-      issue,consume,sync,replacement}` do not exist yet (the sandbox
-      transport points at the same paths on a non-production origin).
-      Implement them on the production deployment, backed by
+- [x] Production runtime endpoints `/api/mobile/play/runtime/{identity,
+      issue,consume,sync,replacement}` — implemented 2026-12-11 (see
+      "ER-2 completion pass" above), backed by
       `production-verification.ts` + `production-fulfillment.ts`.
-- [ ] Claim/fulfillment DB adapter: the restored production schema
-      contains NO `play_*` claim tables (verified against
-      hoopcheck-schema-full.sql, SHA-256 b6c55d64…). A migration adding
-      the claim/receipt tables (unique token fingerprint, generation,
-      RLS, least-privilege grants) plus the `membership_entitlements`
-      grant transaction is required before `reconcileProductionPurchase`
-      can be wired to a route. Do NOT reuse the test schema.
+      Code-complete; NOT deployed, and every gate ships off.
+- [x] Claim/fulfillment DB adapter + migration — implemented 2026-12-11
+      (migration `20261210150000`, rehearsed on disposable PG 17.5; see
+      above). The production schema was NOT touched; applying the
+      migration and flipping `play_billing_config.enabled` remain
+      separate owner-authorized production steps. The test schema was
+      not reused.
 - [ ] RTDN (real-time developer notifications) production subscription:
       `lib/server/play/rtdn.ts` + notification worker exist for the test
       stack; production Pub/Sub topic + push endpoint are owner/console
@@ -129,9 +188,13 @@ server wiring that needs a reviewed production change beyond this branch.
 ## ER-2 completion statement
 
 Code-complete in this branch: production bridge + transport + runtime,
-production server verification (verify + acknowledge), production
-fulfillment orchestration, environment-scoped coordinator/journal, and
-their tests. Acceptance (console products + service account, server
-runtime routes + claim-table migration, native production gate, device
-runs) remains open and is enumerated above — none of it is faked or
-stubbed as done.
+production server verification (verify + acknowledge + regional
+catalog), production fulfillment orchestration, environment-scoped
+coordinator/journal, the production runtime routes
+(`/api/mobile/play/runtime/*`) wired through the claim path, the
+claim-table migration (rehearsed on disposable PG 17.5), and their
+tests. Acceptance that remains open is owner/external only: Play
+Console products + service account + license testers, applying the
+migration and enabling `play_billing_config` in production, deploying
+the routes with production env, the native production gate, and device
+runs — none of it is faked or stubbed as done.

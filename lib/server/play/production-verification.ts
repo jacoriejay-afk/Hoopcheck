@@ -1,6 +1,6 @@
 import "server-only";
 import { createPrivateKey, sign } from "node:crypto";
-import { PLAY_PACKAGE, playProduct } from "../../billing/play-products";
+import { PLAY_PACKAGE, PLAY_PRODUCTS, playProduct } from "../../billing/play-products";
 import { classifyPlaySubscription, playLifecycle } from "../../billing/play-subscription";
 import { playAccountId } from "./verification";
 
@@ -65,6 +65,31 @@ async function readJson(request: Requester, url: string, init: RequestInit): Pro
 
 const b64 = (v: object) => Buffer.from(JSON.stringify(v)).toString("base64url");
 
+/** Production mirror of parsePlayRegionalCatalog (verification.ts): same
+ * strict shape checks, but rows are production-scoped evidence. The US
+ * regional price must equal the canonical usdMinor in play-products.ts —
+ * a console/code price disagreement fails the read, never silently
+ * re-prices. */
+export function parsePlayProductionRegionalCatalog(payload: unknown, productId: string, region: string, expiresAt: number) {
+  if (!object(payload) || payload.packageName !== PLAY_PACKAGE || payload.productId !== productId || !Array.isArray(payload.basePlans) || payload.basePlans.length > 50 || !/^[A-Z]{2}$/.test(region) || !Number.isSafeInteger(expiresAt)) throw unavailable();
+  const expected = PLAY_PRODUCTS.filter(p => p.productId === productId);
+  if (expected.length !== 3) throw unavailable();
+  return expected.map(p => {
+    const found = payload.basePlans as unknown[];
+    const plans = found.filter(v => object(v) && v.basePlanId === p.basePlanId);
+    const plan = plans[0];
+    if (plans.length !== 1 || !object(plan) || plan.state !== "ACTIVE" || !object(plan.autoRenewingBasePlanType) || Object.hasOwn(plan, "prepaidBasePlanType") || Object.hasOwn(plan, "installmentsBasePlanType") ||
+      plan.autoRenewingBasePlanType.billingPeriodDuration !== ({ monthly: "P1M", "six-month": "P6M", annual: "P1Y" }[p.basePlanId]) || !Array.isArray(plan.regionalConfigs) || plan.regionalConfigs.length > 300) throw unavailable();
+    const configs = plan.regionalConfigs.filter(v => object(v) && v.regionCode === region), config = configs[0];
+    if (configs.length !== 1 || !object(config) || config.newSubscriberAvailability !== true || !object(config.price)) throw unavailable();
+    const money = config.price, units = money.units ?? "0", nanos = money.nanos ?? 0;
+    if (typeof units !== "string" || !/^(0|[1-9][0-9]{0,9})$/.test(units) || typeof nanos !== "number" || !Number.isInteger(nanos) || nanos < 0 || nanos >= 1000000000 || nanos % 1000 !== 0 || typeof money.currencyCode !== "string" || !/^[A-Z]{3}$/.test(money.currencyCode)) throw unavailable();
+    const micros = BigInt(units) * BigInt(1000000) + BigInt(nanos / 1000);
+    if (micros <= BigInt(0) || micros > BigInt("9999999999999999") || (region === "US" && (money.currencyCode !== "USD" || micros !== BigInt(p.usdMinor) * BigInt(10000)))) throw unavailable();
+    return { productId: p.productId, basePlanId: p.basePlanId, priceMicros: micros.toString(), currency: money.currencyCode, environment: "production" as const, expiresAt };
+  });
+}
+
 export function createPlayProductionVerificationClient(env: Env = process.env, request: Requester = fetch, clock = Date.now) {
   if (!validPlayProduction(env)) throw unavailable();
   const email = env.HOOPCHECK_PLAY_SERVICE_ACCOUNT_EMAIL;
@@ -95,6 +120,21 @@ export function createPlayProductionVerificationClient(env: Env = process.env, r
   }
 
   return {
+    /** Production regional catalog evidence for intent issuance: the same
+     * Developer API subscriptions read as the test client, classified for
+     * production. US prices must match the canonical catalog minors in
+     * play-products.ts exactly or the whole read fails closed. */
+    async readRegionalCatalog(region: string) {
+      if (!validPlayProduction(env) || !/^[A-Z]{2}$/.test(region)) throw unavailable();
+      const auth = await accessToken(), rows = [];
+      const deadline = clock() + 30000;
+      for (const productId of ["hoopcheck.pro", "hoopcheck.premium"]) {
+        const payload = await readJson(request, API_ORIGIN + "/androidpublisher/v3/applications/" + PLAY_PACKAGE + "/subscriptions/" + productId, { method: "GET", headers: { Authorization: "Bearer " + auth, Accept: "application/json" } });
+        rows.push(...parsePlayProductionRegionalCatalog(payload, productId, region, deadline));
+      }
+      if (!validPlayProduction(env) || clock() >= deadline) throw unavailable();
+      return rows;
+    },
     accountId(owner: string) { return playAccountId(owner, accountKey); },
     /** Verify a production purchase token for an authenticated owner.
      * Returns the shared classifier decision plus lifecycle metadata. */

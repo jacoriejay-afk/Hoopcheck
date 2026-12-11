@@ -18,10 +18,10 @@ type Dependencies = {
   // Entitlement grant via the existing membership substrate
   // (membership_entitlements): a single transaction must commit the grant
   // against the immutable claim + current generation before returning a
-  // durable receipt. The concrete DB adapter is acceptance work — the
-  // production schema export contains no play_* claim tables yet, so no
-  // adapter is wired in this change (see
-  // docs/er2-android-acceptance-track-2026-12-10.md).
+  // durable receipt. The concrete DB adapter is production-db.ts, backed
+  // by migration 20261210150000 (play_fulfill_production_purchase commits
+  // the receipt + play_memberships grant atomically); it is wired by
+  // production-runtime.ts / production-registration.ts.
   fulfill(owner: string, product: PlayProduct, sealed: SealedPurchase, expiresAt: string): Promise<Receipt | null>;
   confirmFulfillment(receipt: Receipt): Promise<boolean>;
   acknowledge(receipt: Receipt, token: string): Promise<boolean>;
@@ -38,8 +38,9 @@ function matchesReceipt(receipt: Receipt | null, owner: string, product: PlayPro
  * of reconcileTestPurchase (test-fulfillment.ts), with the same ordering
  * guarantees — authorize, verify, seal, claim, fulfill, re-verify,
  * acknowledge only while pending_ack, final reconciliation. No dependency
- * has a default implementation; wiring real adapters is acceptance work
- * and must be independently reviewed before any route calls this. */
+ * has a default implementation; the real adapters live in
+ * production-db.ts / production-verification.ts and are wired only by
+ * production-runtime.ts behind every production gate. */
 export async function reconcileProductionPurchase(input: Context, deps: Dependencies): Promise<Outcome> {
   try {
     const product = playProduct(input.productId, input.basePlanId);

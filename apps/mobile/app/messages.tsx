@@ -33,6 +33,7 @@ import { useNativeDraft,useNativeForwardDraft } from "../src/native/drafts";
 import {forwardDestinations,readForwardDraft,type ForwardSelection} from "../src/native/hoopChatForward";
 import {createTypingController,parseTypingPayload,buildTypingPayload,TYPING_EVENT,type TypingController} from "../src/native/hoopChatTyping";
 import {hoopChatAttachmentsEnabled,prepareAttachmentMessage,sendAttachmentMessage,attachmentLabel} from "../src/native/hoopChatAttachments";
+import {MessageImageAttachment} from "../components/chat/AttachmentImagePreview";
 import {hoopChatVoiceEnabled} from "../src/native/hoopChatVoice";
 import {VoiceMessageControls,VoicePlaybackButton} from "../components/chat/VoiceMessageControls";
 import * as ImagePicker from "expo-image-picker";
@@ -526,7 +527,8 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
             <Text style={{fontSize:12,fontWeight:"800",color:theme.foreground}}>{item.sender_id===userId?"You":name(selected)}</Text>
             {structuredReplies&&item.reply_to_id?<Text style={{color:theme.muted,fontSize:11}}>Reply to {history.some(row=>row.id===item.reply_to_id)?"a message in this conversation":"an earlier message"}</Text>:null}
             {item.body?<Text style={{color:theme.foreground,...theme.type.body}}>{item.body}</Text>:null}
-            {hoopChatAttachmentsEnabled&&attachmentLabel(item,userId)?<Text style={{color:theme.muted,fontSize:12}}>{attachmentLabel(item,userId)}</Text>:null}
+            {hoopChatAttachmentsEnabled?<MessageImageAttachment attachment={item} viewerId={userId}/>:null}
+            {hoopChatAttachmentsEnabled&&item.attachment_kind!=="image"&&attachmentLabel(item,userId)?<Text style={{color:theme.muted,fontSize:12}}>{attachmentLabel(item,userId)}</Text>:null}
             {hoopChatVoiceEnabled&&item.attachment_kind==="voice"&&item.attachment_path&&item.moderation_status==="approved"?<VoicePlaybackButton path={item.attachment_path} label="Play voice message"/>:null}
             <Text style={{color:theme.muted,fontSize:11}}>{new Date(item.created_at).toLocaleString()}</Text>
             <Pressable accessibilityRole="button" accessibilityLabel={`Quote message from ${item.sender_id===userId?"you":name(selected)}`} disabled={sending||offline} onPress={()=>{

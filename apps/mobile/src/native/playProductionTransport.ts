@@ -5,8 +5,10 @@ const paths: Record<Action, string> = { identity: "identity", issue: "issue", co
  * subdomain of it) is reachable, so production purchase traffic can never
  * be pointed at a sandbox, staging or third-party origin. Requests still
  * fail closed on a disabled flag, redirects, oversize bodies and timeouts.
- * The /api/mobile/play/runtime/* endpoints are server acceptance work;
- * until they exist in production this transport simply fails closed. */
+ * The /api/mobile/play/runtime/* endpoints exist in the repo
+ * (app/api/mobile/play/runtime/*, gated off by default); until they are
+ * deployed with every production gate enabled this transport simply
+ * fails closed. */
 export function createPlayProductionTransport(origin: string, enabled: () => boolean, request: typeof fetch = fetch) {
   let root: string | null = null;
   try {
