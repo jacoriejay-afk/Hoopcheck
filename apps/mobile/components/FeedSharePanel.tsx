@@ -1,3 +1,4 @@
+import { firstPartyJsonFetch } from "../src/native/firstPartyJsonFetch";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Share, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -47,7 +48,7 @@ export function FeedSharePanel({userId,role,postId,author,preview,origin,token,o
     try{
       const bearer=await token();
       if(!live.current||!active())return;
-      await sendFeedShare(origin,bearer,postId,recipient,controller.signal);
+      await sendFeedShare(origin,bearer,postId,recipient,controller.signal,firstPartyJsonFetch);
       if(live.current&&active())setSent(old=>[...old,recipient]);
     }catch(e){if(live.current&&active())setError(e instanceof Error?e.message:"Share could not be confirmed.");}
     finally{clearTimeout(timer);delivery.current=null;sending.current=false;if(live.current&&active())setBusy(false);}

@@ -1,4 +1,4 @@
-import type { NativeJsonFetch } from "./firstPartyJsonFetch.ts";
+import type { NativeJsonFetch } from "./firstPartyJsonTypes.ts";
 import {awaitAbortable} from "./awaitAbortable.ts";
 // Only the verified account role is used. This is navigation, not approval.
 export const verificationWebsite = "https://hoopcheck.online/verification";
