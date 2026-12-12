@@ -35,6 +35,7 @@ private const val MAX_BYTES = 50L * 1024L * 1024L
 @UnstableApi
 class HoopcheckHighlightRendererModule : Module() {
   private val handler = Handler(Looper.getMainLooper())
+  private val reelRenderer = ReelSegmentRenderer()
   private val io = Executors.newSingleThreadExecutor()
   private var active: Job? = null
 
@@ -48,11 +49,14 @@ class HoopcheckHighlightRendererModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("HoopcheckHighlightRenderer")
+    AsyncFunction("joinReelSegments") { inputs: List<String>, output: String, promise: Promise ->
+      handler.post { reelRenderer.begin(appContext.reactContext?.applicationContext, inputs, output, promise) }
+    }
     AsyncFunction("render") { input: String, output: String, promise: Promise ->
       handler.post { begin(input, output, promise) }
     }
     OnDestroy {
-      handler.post { active?.let { fail(it) }; io.shutdown() }
+      handler.post { active?.let { fail(it) }; reelRenderer.close(); io.shutdown() }
     }
   }
 

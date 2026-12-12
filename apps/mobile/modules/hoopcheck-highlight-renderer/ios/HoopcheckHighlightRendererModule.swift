@@ -11,8 +11,12 @@ private let byteLimit = 50 * 1024 * 1024
 
 public class HoopcheckHighlightRendererModule: Module {
   private let renderer = HighlightRenderer()
+  private let reelRenderer = ReelSegmentRenderer()
   public func definition() -> ModuleDefinition {
     Name("HoopcheckHighlightRenderer")
+    AsyncFunction("joinReelSegments") { (inputs: [String], output: String) async throws -> [String: Any] in
+      try await self.reelRenderer.join(inputs, output)
+    }
     AsyncFunction("render") { (input: String, output: String) async throws -> [String: Any] in
       do { return try await self.renderer.render(input, output) }
       catch { throw HighlightFailure.unavailable }
