@@ -12,9 +12,9 @@ function serviceClient() {
   if(!url||!key) throw new Error("HoopGroups backend configuration unavailable");
   return createClient(url,key,{auth:{autoRefreshToken:false,persistSession:false}});
 }
-async function ownerChannels(db:ReturnType<typeof serviceClient>,ownerId:string) {
-  const {data:spaces,error:spaceError}=await db.from("hoop_group_spaces").select("id")
-    .eq("owner_id",ownerId).limit(3);
+async function ownerChannels(db:ReturnType<typeof serviceClient>,ownerId:string,spaceId?:string) {
+  const owned=db.from("hoop_group_spaces").select("id").eq("owner_id",ownerId);
+  const {data:spaces,error:spaceError}=await (spaceId?owned.eq("id",spaceId):owned).limit(3);
   if(spaceError) throw new Error("Owner lookup failed");
   const ids=(spaces||[]).map(space=>space.id);
   if(!ids.length) return [];
@@ -23,18 +23,24 @@ async function ownerChannels(db:ReturnType<typeof serviceClient>,ownerId:string)
   if(channelError) throw new Error("Owner channels unavailable");
   return channels||[];
 }
+function requestedSpace(request:Request):string|undefined|null {
+  const values=new URL(request.url).searchParams.getAll("spaceId");
+  return values.length===0?undefined:values.length===1&&uuid.test(values[0])?values[0]:null;
+}
 export async function GET(request:Request) {
   if(process.env.HOOPGROUPS_CHANNELS_SERVER_ENABLED!=="true") return disabled();
   const auth=await authenticateModerationRequest(request);
   if(!auth.ok) return auth.response;
   try {
+    const spaceId=requestedSpace(request);
+    if(spaceId===null)return NextResponse.json({error:"Invalid community."},{status:400,headers});
     const db=serviceClient();
-    const channels=await ownerChannels(db,auth.user.id);
+    const channels=await ownerChannels(db,auth.user.id,spaceId);
     if(!channels.length) return NextResponse.json({posts:[]},{headers});
     const {data,error}=await db.from("hoop_group_posts")
       .select("id,channel_id,author_id,body,moderation_status,created_at")
       .in("channel_id",channels.map(channel=>channel.id))
-      .eq("moderation_status","pending").order("created_at",{ascending:true}).limit(100);
+      .eq("moderation_status","pending").order("created_at",{ascending:true}).order("id",{ascending:true}).limit(100);
     if(error) throw new Error("Pending posts unavailable");
     const spaceByChannel=new Map(channels.map(channel=>[channel.id,channel.space_id]));
     return NextResponse.json({posts:(data||[]).map(post=>({...post,space_id:spaceByChannel.get(post.channel_id)}))},{headers});
@@ -60,14 +66,16 @@ export async function PATCH(request:Request) {
       .select("id,channel_id").eq("id",id).maybeSingle();
     if(postError) throw new Error("Post lookup failed");
     if(!post) return NextResponse.json({error:"Message not found."},{status:404,headers});
-    const channels=await ownerChannels(db,auth.user.id);
+    const spaceId=requestedSpace(request);
+    if(spaceId===null)return NextResponse.json({error:"Invalid community."},{status:400,headers});
+    const channels=await ownerChannels(db,auth.user.id,spaceId);
     if(!channels.some(channel=>channel.id===post.channel_id))
       return NextResponse.json({error:"You do not moderate this community."},{status:403,headers});
     // The RPC independently checks owner/group scope and logs every transition.
     const {data,error}=await db.rpc("moderate_hoop_group_post",{
       p_post_id:id,p_actor_id:auth.user.id,p_new_status:status
     });
-    if(error||!Array.isArray(data)||data.length!==1) {
+    if(error||!Array.isArray(data)||data.length!==1||data[0]?.id!==id||data[0]?.moderation_status!==status) {
       console.error("Owner HoopGroups moderation rejected:",error?.code);
       return NextResponse.json({error:"Moderation action was not confirmed."},{status:409,headers});
     }
