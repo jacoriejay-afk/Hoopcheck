@@ -333,7 +333,7 @@ Original titles are unavailable. Counts and ID ranges recovered from master regi
 | BI-6 | U | Market API and SQL isolated proof; publish/eligibility actual schema and independent workstream unresolved |
 | BI-7 | U | Opportunity sources/consent not individually demonstrated; no inferred transfers |
 | BI-8 | U | Owner data center and directory audit; actual reviewed source corrections unfinished |
-| BI-9 | I | IntelligenceGuide source/test; explicitly limited reviewed lookup, not live AI; acceptance pending |
+| BI-9 | Accepted (provisional scope) | Offline editorial retrieval: real web and shared native components exercised for unsupported query, recovery, all six sourced answers, source navigation selection and close. |
 | BA-1 | I | VERIFY-1 entitlement matrix and membership tests; real sandbox purchase/restore |
 | BA-2 | I | Stripe trial/price mapping and checkout policy tests; actual sandbox checkout |
 | BA-3 | I | Play runtime routes, synthetic ownership and unsigned compilation; Apple/Play sandbox and store gates |
@@ -443,3 +443,5 @@ Counts: 33 I, 17 U, 4 E; 0 fully accepted, 0 unclassified provisional slots. Ful
 - BI-8 staff review now clears confirmation after an evidence-source or replacement edit, a fresh preview, or a ticket-context change. Local React interaction against an isolated RPC exercised edit, reconfirmation, apply and readback. Database persistence and full directory correction acceptance remain outstanding. Build 24 stays locked.
 
 - BI-8 staff metadata decision workflow passed isolated PostgreSQL functional acceptance for the supported team and league fields. The React staff panel approved a women's city change, recovered a deliberately lost acknowledgement from committed audit history, and rejected a men's city change with a recorded reason. Separate connections read the persisted decisions. The disposable fixture also verified stale-value recovery, before/after values, source attribution, unchanged rejected record, exact ticket statuses and rollback. History remains staff-only and readable after subsequent directory edits. Worldwide directory coverage, other correction fields and full-schema acceptance remain open.
+
+- BI-9 provisional sourced retrieval accepted in isolation. The guide uses public bundled guidance and keeps the question in component memory. Web and native interaction tests passed on all six topics, including recovery from an unsupported question. Native Pre-Sign topics now open the checklist. Tests exercise application handlers with host navigation adapters. Device-level release verification remains under ER-5. Current provisional tally: 1 accepted, 33 implemented awaiting acceptance, 16 incomplete, 4 external, 0 unclassified.
