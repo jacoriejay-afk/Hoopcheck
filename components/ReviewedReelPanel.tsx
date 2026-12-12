@@ -3,12 +3,8 @@ import {useEffect,useRef,useState} from "react";
 import {supabase} from "../lib/supabase";
 import {verified,assertCurrentScope} from "../lib/verified-scope";
 import VerifiedAccountBoundary from "./VerifiedAccountBoundary";
-type Row={post_id:string;fence:string;source_sha256:string;asset_id:string;decision:"pending"|"approved"|"rejected";revoked:boolean};
-const uuid=(v:unknown):v is string=>typeof v==="string"&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v);
-function parse(data:unknown):Row[]{
- if(!Array.isArray(data)||data.length>10||new Set(data.map(r=>r?.post_id)).size!==data.length||data.some(r=>!r||Object.keys(r).length!==6||!uuid(r.post_id)||!uuid(r.fence)||typeof r.source_sha256!=="string"||! /^[0-9a-f]{64}$/.test(r.source_sha256)||typeof r.asset_id!=="string"||! /^[A-Za-z0-9_-]{8,120}$/.test(r.asset_id)||!["pending","approved","rejected"].includes(r.decision)||typeof r.revoked!=="boolean"))throw Error();
- return data;
-}
+import {parseReviewedReels as parse,confirmedReelDecision,allowedReelReview,type ReviewedReelRow as Row} from "../apps/mobile/src/native/reviewedReels";
+import {awaitAbortable} from "../apps/mobile/src/native/awaitAbortable";
 export default function ReviewedReelPanel(){
  return process.env.NEXT_PUBLIC_HOOPCHECK_REEL_REVIEW_ENABLED==="true"?<VerifiedAccountBoundary><Panel/></VerifiedAccountBoundary>:null;
 }
@@ -20,25 +16,23 @@ function Panel(){
  async function run(action:"queue"|"approve"|"reject"|"revoke",row?:Row){
   if(pending.current||action!=="queue"&&!row)return;
   const marks=row?checks[row.post_id]:undefined;
-  if(action==="approve"&&(!marks?.visual||!marks.audio||!marks.rights))return;
+  if(!allowedReelReview(action,row,marks))return;
   const c=new AbortController();pending.current=c;setBusy(true);setRows([]);setMessage("");
   const timer=window.setTimeout(()=>c.abort(),15000);
   try{
-   const scope=await verified();if(!scope||c.signal.aborted)throw Error();
+   const bounded=<T,>(task:()=>PromiseLike<T>)=>awaitAbortable(task,c.signal,"Review not confirmed");
+   const scope=await bounded(()=>verified());if(!scope||c.signal.aborted)throw Error();
    const call=async(a:string,r?:Row)=>{
-    await assertCurrentScope(scope);
+    await bounded(()=>assertCurrentScope(scope));
     if(c.signal.aborted)throw Error();
-    const result=await supabase.rpc("review_reel_submission",{p_action:a,p_post:r?.post_id??null,p_fence:r?.fence??null,p_sha:r?.source_sha256??null,p_asset:r?.asset_id??null,p_visual:a==="approve"&&marks?.visual===true,p_audio:a==="approve"&&marks?.audio===true,p_rights:a==="approve"&&marks?.rights===true}).setHeader("Authorization",scope.bearer).abortSignal(c.signal);
-    await assertCurrentScope(scope);
+    const result=await bounded(()=>supabase.rpc("review_reel_submission",{p_action:a,p_post:r?.post_id??null,p_fence:r?.fence??null,p_sha:r?.source_sha256??null,p_asset:r?.asset_id??null,p_visual:a==="approve"&&marks?.visual===true,p_audio:a==="approve"&&marks?.audio===true,p_rights:a==="approve"&&marks?.rights===true}).setHeader("Authorization",scope.bearer).abortSignal(c.signal));
+    await bounded(()=>assertCurrentScope(scope));
     if(result.error||c.signal.aborted||pending.current!==c)throw Error();
     return result.data;
    };
-   if(action!=="queue"){
-    const ack=await call(action,row);
-    if(ack?.post_id!==row?.post_id||ack?.decision!==(action==="approve"?"approved":action==="reject"?"rejected":"revoked"))throw Error();
-   }
+   const ack=action==="queue"?null:await call(action,row);
    const list=parse(await call("queue"));
-   if(action!=="queue"&&!list.some(r=>r.post_id===row?.post_id&&(action==="revoke"?r.revoked:r.decision===(action==="approve"?"approved":"rejected"))))throw Error();
+   if(action!=="queue"&&(!row||!confirmedReelDecision(action,row,ack,list)))throw Error();
    setRows(list);setChecks({});setMessage(action==="queue"?(list.length?"":"No matching review records."):"Decision confirmed.");
   }catch{if(pending.current===c){setRows([]);setChecks({});setMessage("Review not confirmed. Refresh before retrying.");}}
   finally{window.clearTimeout(timer);if(pending.current===c){pending.current=null;setBusy(false);}}
