@@ -32,12 +32,13 @@ test("web checklist persists by reviewer and restores an uncertain write without
  };
  const source=readFileSync(new URL("../../../app/pre-sign/page.tsx",import.meta.url),"utf8");
  const code=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
- const exports={};vm.runInNewContext(code,{exports,require:id=>stubs[id]??require(id),window:{localStorage},URLSearchParams});
+ const exports={};vm.runInNewContext(code,{exports,require:id=>stubs[id]??require(id),window:{localStorage},URLSearchParams,process:{env:{NEXT_PUBLIC_HOOPCHECK_PLAYER_REFERENCES_ENABLED:"true"}}});
  let tree;const mount=()=>act(async()=>{tree=create(React.createElement(exports.default));});
  const checkbox=()=>tree.root.findAllByType("input")[0];
  const clickButton=text=>act(async()=>tree.root.findAllByType("button").find(b=>b.props.children===text).props.onClick());
  await mount();
  try{
+  assert.ok(tree.root.findAllByType("a").some(link=>link.props.href==="/messages"));
   fail=true;await act(async()=>checkbox().props.onChange());
   assert.equal(checkbox().props.disabled,true);await clickButton("Reload checklist");
   assert.equal(checkbox().props.checked,true);assert.equal(writes,1);
@@ -52,7 +53,7 @@ test("web checklist persists by reviewer and restores an uncertain write without
   await act(async()=>checkbox().props.onChange());assert.equal(checkbox().props.checked,true);
   await navigate(women);assert.equal(checkbox().props.checked,false);
   await navigate(men);assert.equal(checkbox().props.checked,true);
-  owner=null;await act(async()=>notify());assert.equal(checkbox().props.checked,false);
+  owner=null;await act(async()=>notify());assert.equal(checkbox().props.checked,false);assert.ok(!tree.root.findAllByType("a").some(link=>link.props.href==="/messages"));
   await act(async()=>checkbox().props.onChange());assert.equal(checkbox().props.checked,true);
   owner=owners[1];await act(async()=>notify());assert.equal(checkbox().props.checked,false);
   owner=owners[0];await act(async()=>notify());assert.equal(checkbox().props.checked,true);

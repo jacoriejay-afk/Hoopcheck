@@ -24,7 +24,7 @@ export default function ReelBrowserEditor({onClose,onComplete}:{onClose:()=>void
   try{validateBrowserClips(next);setClips(next);setMessage("");}catch(e){setMessage(e instanceof Error?e.message:"Invalid trim.");}
  }
  async function join(){
-  if(pending.current||!available||clips.length<2)return;
+  if(pending.current||!available||clips.length<1)return;
   const c=new AbortController();pending.current=c;setBusy(true);setMessage("Exporting locally. Keep this tab visible.");
   try{const file=await exportBrowserReel(clips,c.signal);const duration=await inspectBrowserClip(file,c.signal);if(pending.current===c&&!c.signal.aborted)onComplete(file,duration);}
   catch(e){if(pending.current===c)setMessage(e instanceof Error?e.message:"Export failed. Your clips are kept.");}
@@ -32,7 +32,7 @@ export default function ReelBrowserEditor({onClose,onComplete}:{onClose:()=>void
  }
  return <section className="card" aria-label="Local Reel clip editor">
   <h3>Arrange your Reel clips</h3>
-  <p>Combine up to six clips. Select start and end points, reorder and preview. Nothing is uploaded here.</p>
+  <p>Trim one clip or combine up to six clips. Select start and end points, reorder and preview. Nothing is uploaded here.</p>
   {!available?<p role="status">Local multi-clip export is unavailable in this browser. Use the single-video composer instead.</p>:<>
    <p>{clips.length} clips · {clips.reduce((n,c)=>n+c.end-c.start,0).toFixed(1)} / 60 seconds</p>
    <label>Choose clip <input type="file" accept="video/mp4,video/webm,video/quicktime" disabled={busy||clips.length>=6} onChange={e=>{const f=e.currentTarget.files?.[0];e.currentTarget.value="";if(f)void add(f);}}/></label>
@@ -43,7 +43,7 @@ export default function ReelBrowserEditor({onClose,onComplete}:{onClose:()=>void
     <div className="actions"><button type="button" className="btn dark" disabled={busy} onClick={()=>show(c.file)}>Preview clip</button><button type="button" className="btn dark" disabled={busy||i===0} onClick={()=>setClips(old=>reorderBrowserClips(old,i,-1))}>Move earlier</button><button type="button" className="btn dark" disabled={busy||i===clips.length-1} onClick={()=>setClips(old=>reorderBrowserClips(old,i,1))}>Move later</button><button type="button" className="btn dark" disabled={busy} onClick={()=>{setClips(old=>old.filter(v=>v.id!==c.id));if(previewRef.current)URL.revokeObjectURL(previewRef.current);previewRef.current="";setPreview("");}}>Remove clip</button></div>
    </div>)}
    {preview&&!busy&&<video key={preview} src={preview} controls playsInline style={{width:"100%",maxHeight:300}}/>}
-   <button type="button" className="btn" disabled={busy||clips.length<2} onClick={()=>void join()}>Export combined video</button>
+   <button type="button" className="btn" disabled={busy||clips.length<1} onClick={()=>void join()}>{clips.length===1?"Export trimmed video":"Export combined video"}</button>
   </>}
   <button type="button" className="btn dark" onClick={()=>{pending.current?.abort();onClose();}}>Close editor</button>
   {message&&<p role="status">{message}</p>}

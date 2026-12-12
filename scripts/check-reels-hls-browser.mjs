@@ -45,6 +45,34 @@ try {
   });
   assert.deepEqual(result,{status:["ready"],src:null,poster:null,paused:true});
   console.log("Signed Reel offline Chrome MSE manifest, segments, playback and teardown passed.");
+  // Use the actual local exporter with a synthetic fragmented MP4, not a mocked receipt.
+  const compile=async path=>ts.transpileModule(await readFile(new URL(path,import.meta.url),"utf8"),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
+  const policy=await compile("../lib/hoopreels/browser-segment-policy.ts");
+  const exporter=await compile("../lib/hoopreels/browser-segment-export.ts");
+  await page.addScriptTag({content:"(()=>{const exports={};"+policy+";globalThis.hcClipPolicy=exports;})();"});
+  await page.addScriptTag({content:"(()=>{const exports={};const require=name=>{if(name==='./browser-segment-policy')return globalThis.hcClipPolicy;throw Error(name);};"+exporter+";globalThis.hcClipExport=exports;})();"});
+  const rendered=await page.evaluate(async({init,first,second})=>{
+    const api=globalThis.hcClipExport;
+    if(!api.browserReelAvailable())throw Error("Hosted Chrome does not support local export.");
+    const bytes=[init,first,second].map(s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)));
+    const file=new File(bytes,"synthetic.mp4",{type:"video/mp4"});
+    const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),30000);
+    try{
+      const duration=await api.inspectBrowserClip(file,controller.signal);
+      if(duration<1.5)throw Error("Synthetic input duration was not verified.");
+      const a={id:"a",file,size:file.size,duration,start:0.2,end:0.8};
+      const b={id:"b",file,size:file.size,duration,start:0.9,end:1.5};
+      const single=await api.exportBrowserReel([a],controller.signal);
+      const singleDuration=await api.inspectBrowserClip(single,controller.signal);
+      const combined=await api.exportBrowserReel([b,a],controller.signal);
+      const combinedDuration=await api.inspectBrowserClip(combined,controller.signal);
+      const canceled=new AbortController();canceled.abort();
+      let rejected=false;try{await api.exportBrowserReel([a,b],canceled.signal);}catch{rejected=true;}
+      return {singleSize:single.size,singleDuration,combinedSize:combined.size,combinedDuration,rejected};
+    }finally{clearTimeout(timer);}
+  },{init:fixture["init.mp4"],first:fixture["index0.m4s"],second:fixture["index1.m4s"]});
+  assert.ok(rendered.singleSize>0&&rendered.combinedSize>0&&rendered.singleDuration>0&&Math.abs(rendered.singleDuration-0.6)<=0.75&&Math.abs(rendered.combinedDuration-1.2)<=0.75&&rendered.rejected);
+  console.log("Local Reel single trim, multi-clip export, actual media decode and cancellation passed.");
 } finally {
   await browser?.close();
 }

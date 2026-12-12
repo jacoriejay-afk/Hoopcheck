@@ -9,3 +9,7 @@ test("browser clips enforce selected duration, byte, count and ordering bounds",
 test("browser format negotiation fails closed for unsupported recording",()=>{
  assert.equal(browserReelMime(m=>m==="video/webm;codecs=vp8,opus"),"video/webm;codecs=vp8,opus");assert.equal(browserReelMime(()=>false),null);
 });
+
+test("single-clip trim accepts a valid range but rejects an empty export",()=>{
+ assert.equal(validateBrowserClips([a],1).length,1);assert.throws(()=>validateBrowserClips([],1));
+});
