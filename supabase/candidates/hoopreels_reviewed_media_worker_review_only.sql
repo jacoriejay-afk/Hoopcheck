@@ -78,6 +78,10 @@ BEGIN
  IF NOT FOUND THEN RETURN NULL;END IF;
  IF p_action='read' THEN
   IF r.owner_id IS DISTINCT FROM w.owner_id OR NOT cfg.worker_enabled OR NOT cfg.enabled OR NOT hoopcheck_reel_submission_private.current_source(p_post) OR NOT EXISTS(SELECT FROM hoopcheck_reel_submission_private.approved_sources WHERE post_id=p_post AND approved_sha256=w.approved_sha256) THEN RETURN NULL;END IF;
+  -- Existing pre-provider claim: no new budget or fence.
+  IF w.state='claimed' THEN
+   RETURN jsonb_build_object('state','claimed','post_id',p_post,'owner_id',r.owner_id,'fence',w.fence,'source_id',r.source_id,'source_reference',r.source_reference,'source_bytes',r.source_bytes,'approved_sha256',w.approved_sha256);
+  END IF;
   RETURN jsonb_build_object('post_id',p_post,'fence',w.fence,'state',w.state,'upload_id',w.upload_id,'asset_id',w.asset_id,'moderation_id',w.moderation_id);
  END IF;
  IF p_fence IS DISTINCT FROM w.fence OR p_expected IS DISTINCT FROM w.state OR p_next IS NULL THEN RETURN 'false'::jsonb;END IF;
