@@ -54,14 +54,14 @@ UPDATE hoopcheck_reel_submission_private.config SET enabled=true;
 SET LOCAL ROLE authenticated;
 DO $$ DECLARE r jsonb;BEGIN
  r:=public.reel_submission_execute('list');
- IF jsonb_array_length(r)<>1 OR r->0->>'post_id'<>public.fixture_id(11)::text OR r::text LIKE '%hoopfeed-private-videos%' THEN RAISE EXCEPTION 'Source projection incorrect';END IF;
+ IF jsonb_array_length(r)<>1 OR r->0->>'post_id'<>public.fixture_id(11)::text OR r->0->>'progress'<>'eligible' OR r::text LIKE '%hoopfeed-private-videos%' THEN RAISE EXCEPTION 'Source projection incorrect';END IF;
  BEGIN PERFORM public.reel_submission_execute('submit',public.fixture_id(12),true);RAISE EXCEPTION 'Foreign submission allowed';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
  BEGIN PERFORM public.reel_submission_execute('submit',public.fixture_id(13),true);RAISE EXCEPTION 'Story submission allowed';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
  BEGIN PERFORM public.reel_submission_execute('submit',public.fixture_id(11),false);RAISE EXCEPTION 'Consent missing';EXCEPTION WHEN invalid_parameter_value THEN NULL;END;
  IF public.reel_submission_execute('submit',public.fixture_id(11),true)->>'state'<>'pending_review' THEN RAISE EXCEPTION 'Submission failed';END IF;
  BEGIN PERFORM public.reel_submission_execute('submit',public.fixture_id(11),true);RAISE EXCEPTION 'Duplicate accepted';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
  PERFORM set_config('test.paid','false',true);
- IF public.reel_submission_execute('list')->0->>'state'<>'pending_review' THEN RAISE EXCEPTION 'Expired member cannot find own request';END IF;
+ IF public.reel_submission_execute('list')->0->>'state'<>'pending_review' OR public.reel_submission_execute('list')->0->>'progress'<>'awaiting_review' THEN RAISE EXCEPTION 'Expired member cannot find own request';END IF;
  IF public.reel_submission_execute('withdraw',public.fixture_id(11))->>'state'<>'withdrawn' THEN RAISE EXCEPTION 'Withdrawal failed';END IF;
  PERFORM set_config('test.paid','true',true);
  BEGIN PERFORM public.reel_submission_execute('submit',public.fixture_id(11),true);RAISE EXCEPTION 'Withdrawn submission replayed';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
@@ -112,7 +112,14 @@ DO $$ DECLARE j jsonb; f uuid; p uuid:=public.fixture_id(12);BEGIN
  IF public.read_durable_reel_catalog()<>'[]'::jsonb THEN RAISE EXCEPTION 'Default publication hold failed';END IF;
 END $$;
 RESET ROLE;
-UPDATE hoopcheck_reel_submission_private.config SET review_enabled=true,publication_enabled=true;
+SET LOCAL ROLE authenticated;
+SELECT set_config('test.role','authenticated',true),set_config('test.owner',public.fixture_id(2)::text,true);
+DO $ DECLARE r jsonb;BEGIN
+ r:=public.reel_submission_execute('list');
+ IF jsonb_array_length(r)<>1 OR r->0->>'progress'<>'human_review' OR r::text ~ '(asset_fixture|playback_fixture|moderation_fixture|source_sha256)' THEN RAISE EXCEPTION 'Private owner progress incorrect';END IF;
+END $;
+RESET ROLE;
+UPDATE hoopcheck_reel_submission_private.config SET review_enabled=true,publication_enabled=false;
 SET LOCAL ROLE authenticated;
 SELECT set_config('test.role','authenticated',true);
 DO $$ BEGIN
@@ -128,16 +135,27 @@ DO $$ DECLARE q jsonb; f uuid; sha text; a text; p uuid:=public.fixture_id(12);B
  IF public.review_reel_submission('approve',p,f,sha,a,true,true,true)->>'decision'<>'approved' THEN RAISE EXCEPTION 'Approval failed';END IF;
 END $$;
 RESET ROLE;
+SET LOCAL ROLE authenticated;
+SELECT set_config('test.role','authenticated',true),set_config('test.owner',public.fixture_id(2)::text,true);
+DO $ BEGIN IF public.reel_submission_execute('list')->0->>'progress'<>'approved_held' THEN RAISE EXCEPTION 'Held approval mislabeled';END IF;END $;
+RESET ROLE;
+UPDATE hoopcheck_reel_submission_private.config SET publication_enabled=true;
+SET LOCAL ROLE authenticated;
+DO $ BEGIN IF public.reel_submission_execute('list')->0->>'progress'<>'publication_eligible' THEN RAISE EXCEPTION 'Publication eligibility missing';END IF;END $;
+RESET ROLE;
 SET LOCAL ROLE service_role;
 SELECT set_config('test.role','service_role',true);
-DO $$ BEGIN
+DO $ BEGIN
  IF jsonb_array_length(public.read_durable_reel_catalog())<>1 OR public.read_durable_reel_catalog()->0->>'postId'<>public.fixture_id(12)::text THEN RAISE EXCEPTION 'Approved manifest unavailable';END IF;
 END $$;
 RESET ROLE;
 SET LOCAL ROLE authenticated;
 SELECT set_config('test.owner',public.fixture_id(2)::text,true);
 SELECT set_config('test.role','authenticated',true);
-DO $$ BEGIN IF public.reel_submission_execute('withdraw',public.fixture_id(12))->>'state'<>'withdrawn' THEN RAISE EXCEPTION 'Worker withdrawal failed';END IF;END $$;
+DO $ BEGIN
+ IF public.reel_submission_execute('withdraw',public.fixture_id(12))->>'state'<>'withdrawn' THEN RAISE EXCEPTION 'Worker withdrawal failed';END IF;
+ IF public.reel_submission_execute('list')->0->>'progress'<>'withdrawn' THEN RAISE EXCEPTION 'Withdrawn owner progress missing';END IF;
+END $;
 RESET ROLE;
 SET LOCAL ROLE service_role;
 SELECT set_config('test.role','service_role',true);

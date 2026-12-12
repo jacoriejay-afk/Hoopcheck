@@ -8,6 +8,7 @@ import {useNativeAccount} from "../../src/native/useNativeAccount";
 import {useActiveScreen} from "../../src/native/useActiveScreen";
 import {supabase} from "../../src/lib/supabase";
 import {nativeReelSubmissionsEnabled,requestReelSubmissions,type ReelSubmission,type ReelSubmissionAction} from "../../src/native/reelSubmissions";
+import {reelProgressLabel} from "../../src/native/reelSubmissionReceipts";
 export default function ReelSubmissions(){
  const t=useEntryTheme(),{account}=useNativeAccount(),active=useActiveScreen();
  return <SafeAreaView edges={["left","right","bottom"]} style={{flex:1,backgroundColor:t.background}}>
@@ -38,15 +39,15 @@ function Panel({owner}:{owner:string}){
  }
  return <ScrollView contentContainerStyle={{padding:t.spacing.lg,paddingBottom:100,gap:t.spacing.md}}>
  <Text accessibilityRole="header" style={{...t.type.title,color:t.foreground}}>Submit to HoopReels</Text>
- <Text style={{color:t.muted}}>Choose one of your approved permanent HoopFeed videos. This requests review, not publication. Only submit media and audio you have permission to share.</Text>
+ <Text style={{color:t.muted}}>Choose one of your approved permanent HoopFeed videos. This requests review, not publication. Only submit media and audio you have permission to share. You can withdraw even after approval; approval does not guarantee playback.</Text>
  <Button secondary disabled={busy} onPress={()=>setConsent(v=>!v)}>{consent?"Consent confirmed · tap to undo":"Confirm media rights and processing consent"}</Button>
  <Text style={{color:t.muted}}>I confirm I have the necessary rights and consent to video processing and moderation by HoopCheck and its approved video provider.</Text>
  <Button disabled={busy} onPress={()=>void run({action:"list"})}>{busy?"Checking…":"Load my videos"}</Button>
  {message?<Text accessibilityLiveRegion="polite" style={{color:t.foreground}}>{message}</Text>:null}
  {rows?.length===0?<Text style={{color:t.muted}}>No eligible videos or submissions. Create a video post in HoopFeed first.</Text>:null}
  {rows?.map(r=><View key={r.post_id} style={{gap:t.spacing.sm,padding:t.spacing.md,borderWidth:1,borderColor:t.border,borderRadius:t.courtside.card.radius,backgroundColor:t.surface}}>
- <Text style={{...t.type.ui,...t.type.section,color:t.foreground}}>{r.caption||"Video post"}</Text><Text style={{color:t.muted}}>{new Date(r.created_at).toLocaleDateString()} · {r.state.replaceAll("_"," ")}</Text>
- {r.state==="eligible"?<Button disabled={busy||!consent} onPress={()=>void run({action:"submit",postId:r.post_id,consent:true})}>Submit for review</Button>:r.state==="pending_review"?<Button secondary disabled={busy} onPress={()=>void run({action:"withdraw",postId:r.post_id})}>Withdraw submission</Button>:null}
+ <Text style={{...t.type.ui,...t.type.section,color:t.foreground}}>{r.caption||"Video post"}</Text><Text style={{color:t.muted}}>{new Date(r.created_at).toLocaleDateString()} · {reelProgressLabel(r)}</Text>
+ {r.state==="eligible"?<Button disabled={busy||!consent} onPress={()=>void run({action:"submit",postId:r.post_id,consent:true})}>Submit for review</Button>:r.state==="pending_review"?<Button secondary disabled={busy} onPress={()=>void run({action:"withdraw",postId:r.post_id})}>Withdraw Reel submission</Button>:null}
  </View>)}
  </ScrollView>;
 }
