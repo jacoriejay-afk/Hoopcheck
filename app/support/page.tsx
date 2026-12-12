@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { createSupportSessionScope } from "../../lib/support-session-scope";
 import { readWithDeadline } from "../../apps/mobile/src/native/readDeadline";
-import { submitOwnedSupportTicket, correctionTicket, correctionKinds, correctionFields, correctionRecordFromQuery, type CorrectionKind, type CorrectionField } from "../../apps/mobile/src/native/dataCorrection";
+import { submitOwnedSupportTicket, correctionTicket, correctionKinds, correctionFields, correctionRecordFromQuery, correctionSubject, correctionHistoryPageSize, ownedCorrectionPage, correctionTrackingRecord, correctionTrackingStatus, type CorrectionKind, type CorrectionField } from "../../apps/mobile/src/native/dataCorrection";
 import { supabase } from "../../lib/supabase";
 
 type Ticket = {
@@ -30,6 +30,8 @@ export default function SupportPage() {
   const [scopeActive, setScopeActive] = useState(true);
   const scopeRef = useRef(createSupportSessionScope());
   const submitLock = useRef(false);
+  const [onlyCorrections,setOnlyCorrections]=useState(false),[historyPage,setHistoryPage]=useState(0),[historyMore,setHistoryMore]=useState(false);
+  const loadVersion=useRef(0);
   const [correctionOpen,setCorrectionOpen]=useState(false), [kind,setKind]=useState<CorrectionKind>("teams"),[field,setField]=useState<CorrectionField>("name"),[entityId,setEntityId]=useState(""),[proposed,setProposed]=useState(""),[source,setSource]=useState("");
   function prepareCorrection(){
     if(process.env.NEXT_PUBLIC_HOOPCHECK_DATA_CORRECTION_ENABLED!=="true"||saving||!scopeRef.current.active)return;
@@ -42,7 +44,7 @@ export default function SupportPage() {
     if (scopeRef.current !== scope) return;
     scope.invalidate();
     setScopeActive(false);
-    setTickets([]);
+    loadVersion.current++;setTickets([]);setHistoryMore(false);
     setSubject("");
     setDescription("");
     setCategory("general");
@@ -58,7 +60,8 @@ export default function SupportPage() {
     setMessage("Your account changed. Refresh this page before viewing or submitting private tickets.");
   }
 
-  async function load(scope = scopeRef.current) {
+  async function load(scope = scopeRef.current, only=onlyCorrections, page=historyPage) {
+    const version=++loadVersion.current;setLoading(true);setTickets([]);setHistoryMore(false);
     try {
       const { data: { session }, error: sessionError } = await readWithDeadline(() => supabase.auth.getSession());
       if (!scope.active) return;
@@ -71,27 +74,30 @@ export default function SupportPage() {
         invalidatePrivateScope(scope);
         return;
       }
-      const result = await readWithDeadline(() => supabase
-        .from("support_tickets")
+      const result = await readWithDeadline(() => {
+        let query=supabase.from("support_tickets")
         .select("id,subject,category,priority,status,description,created_at,requester_id")
         .eq("requester_id", session.user.id)
-        .order("created_at", { ascending: false })
-        .setHeader("Authorization", "Bearer " + session.access_token));
+        .order("created_at", { ascending: false }).order("id",{ascending:false});
+        if(only)query=query.eq("category","team_request").eq("subject",correctionSubject).range(page*correctionHistoryPageSize,(page+1)*correctionHistoryPageSize);
+        return query.setHeader("Authorization", "Bearer " + session.access_token);
+      });
       const after = await readWithDeadline(() => supabase.auth.getSession());
-      if (!scope.active) return;
+      if (!scope.active||version!==loadVersion.current) return;
       if (after.error || !scope.matches(after.data.session?.user.id)) {
         invalidatePrivateScope(scope);
         return;
       }
       if (result.error || !Array.isArray(result.data) || result.data.some(row=>row.requester_id!==session.user.id)) throw Error("Tickets could not load");
-      setTickets(result.data as Ticket[]);
+      if(only){const validated=ownedCorrectionPage(result.data,session.user.id);if(!validated)throw Error("Invalid correction history");setTickets(validated.rows as Ticket[]);setHistoryMore(validated.more);}
+      else setTickets(result.data as Ticket[]);
     } catch {
-      if (scope.active) {
+      if (scope.active&&version===loadVersion.current) {
         setTickets([]);
         setMessage("Your tickets couldn't be loaded. Please refresh and try again.");
       }
     } finally {
-      if (scope.active) setLoading(false);
+      if (scope.active&&version===loadVersion.current) setLoading(false);
     }
   }
 
@@ -170,7 +176,7 @@ export default function SupportPage() {
         return;
       }
 
-      await submitOwnedSupportTicket(session.user.id,{subject:cleanSubject,category,priority,description:cleanDescription},
+      const ticketId=await submitOwnedSupportTicket(session.user.id,{subject:cleanSubject,category,priority,description:cleanDescription},
         ()=>readWithDeadline(()=>supabase.auth.getSession()),
         (row,token,signal)=>supabase.from("support_tickets").insert(row).setHeader("Authorization", "Bearer " + token).select("id,requester_id").abortSignal(signal).single(),
         ()=>scope.matches(session.user.id));
@@ -180,8 +186,8 @@ export default function SupportPage() {
       setDescription("");
       setCategory("general");
       setPriority("normal");
-      setMessage("Ticket submitted. Your ticket is now in the HoopCheck support queue.");
-      await load(scope);
+      setMessage("Ticket submitted. Reference: "+ticketId+". Your ticket is now in the HoopCheck support queue.");
+      if(cleanSubject===correctionSubject&&category==="team_request"){setOnlyCorrections(true);setHistoryPage(0);await load(scope,true,0);}else await load(scope);
     } catch {
       if (scope.active) setMessage("Ticket submission could not be confirmed. Refresh your tickets before trying again.");
     } finally {
@@ -260,23 +266,26 @@ export default function SupportPage() {
 
         <section className="dashboard-card" style={{ marginTop: 18 }}>
           <p className="eyebrow">MY TICKETS</p>
+          <div style={{display:"flex",gap:8,flexWrap:"wrap"}}><button className="btn" type="button" disabled={loading||saving||!scopeActive} aria-pressed={!onlyCorrections} onClick={()=>{setOnlyCorrections(false);setHistoryPage(0);void load(scopeRef.current,false,0);}}>All tickets</button><button className="btn" type="button" disabled={loading||saving||!scopeActive} aria-pressed={onlyCorrections} onClick={()=>{setOnlyCorrections(true);setHistoryPage(0);void load(scopeRef.current,true,0);}}>My directory corrections</button><button className="btn" type="button" disabled={loading||saving||!scopeActive} onClick={()=>void load()}>Refresh tickets</button></div>
+          {onlyCorrections?<p>Track private requests. A resolved or closed ticket does not by itself establish that a directory record changed.</p>:null}
           {loading ? (
             <HoopLoading variant="inline" label="Loading..." />
           ) : tickets.length === 0 ? (
-            <p className="muted">No tickets yet.</p>
+            <p className="muted">{onlyCorrections?"No directory corrections on this page.":"No tickets yet."}</p>
           ) : (
             <div className="grid" style={{ padding: "10px 0 0" }}>
-              {tickets.map((ticket) => (
+              {tickets.map((ticket) => {const record=onlyCorrections?correctionTrackingRecord(ticket):null;return (
                 <article className="card" key={ticket.id}>
-                  <div className="eyebrow">{ticket.status} · {ticket.priority}</div>
+                  <div className="eyebrow">{onlyCorrections?correctionTrackingStatus(ticket.status):ticket.status} · {ticket.priority}</div>
                   <h3>{ticket.subject}</h3>
                   <p className="muted">{ticket.category}</p>
-                  <p>{ticket.description}</p>
+                  {onlyCorrections?<><p>Ticket reference: {ticket.id}</p>{record?<p><Link href={record.path}>Open directory record</Link> · Field: {record.field}</p>:<p>Unstructured correction request.</p>}</>:null}<p>{ticket.description}</p>
                   <small className="muted">{new Date(ticket.created_at).toLocaleString()}</small>
                 </article>
-              ))}
+              );})}
             </div>
           )}
+          {onlyCorrections&&!loading?<nav aria-label="Correction history pages"><button className="btn" disabled={historyPage===0||saving||!scopeActive} onClick={()=>{const page=historyPage-1;setHistoryPage(page);void load(scopeRef.current,true,page);}}>Previous corrections</button><span> Page {historyPage+1} </span><button className="btn" disabled={!historyMore||saving||!scopeActive} onClick={()=>{const page=historyPage+1;setHistoryPage(page);void load(scopeRef.current,true,page);}}>Next corrections</button></nav>:null}
         </section>
       </div>
     </main>

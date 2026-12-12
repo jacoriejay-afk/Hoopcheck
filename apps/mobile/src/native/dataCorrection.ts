@@ -89,3 +89,21 @@ export function confirmSupportReviewReadback(row:unknown,id:string,status:Suppor
  const receipt=row as {id?:unknown;status?:unknown};
  return receipt.id===id&&receipt.status===status;
 }
+
+/** Member-facing tracking shows ticket state, not a claim of a directory edit. */
+export const correctionHistoryPageSize=50;
+export function correctionTrackingStatus(status:string){
+ return ({open:"Submitted",in_progress:"Under review",waiting_on_user:"Additional information requested",resolved:"Ticket resolved — directory change not confirmed",closed:"Ticket closed — directory change not confirmed"} as Record<string,string>)[status]??"Status unavailable";
+}
+export function ownedCorrectionPage(rows:unknown,owner:string){
+ if(!uuid.test(owner)||!Array.isArray(rows)||rows.length>correctionHistoryPageSize+1)return null;
+ const ids=new Set<string>();
+ for(const row of rows){
+  if(!row||typeof row!=="object"||typeof row.id!=="string"||!uuid.test(row.id)||ids.has(row.id.toLowerCase())||row.requester_id!==owner||row.subject!==correctionSubject||row.category!=="team_request"||typeof row.description!=="string"||!["open","in_progress","waiting_on_user","resolved","closed"].includes(row.status)||typeof row.created_at!=="string"||!Number.isFinite(Date.parse(row.created_at)))return null;
+  ids.add(row.id.toLowerCase());
+ }
+ return {rows:rows.slice(0,correctionHistoryPageSize),more:rows.length>correctionHistoryPageSize};
+}
+export function correctionTrackingRecord(ticket:{subject:string;category:string;description:string}){
+ const record=parseCorrectionForReview(ticket);return record?{kind:record.kind,entityId:record.entityId,field:record.field,path:record.path}:null;
+}

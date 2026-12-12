@@ -70,7 +70,8 @@ for(const native of [false,true])test((native?"native":"web")+" job board reflec
  const button=label=>tree.root.findAllByType("button").find(b=>textOf(b.props.children)===label);
  const settle=async()=>{if(native)await new Promise(r=>setTimeout(r,250));};
  const click=async label=>{const b=button(label);assert.ok(b&&!b.props.disabled,label);await act(async()=>b.props.onClick());await act(settle);};
- const json=()=>JSON.stringify(tree.toJSON());
+ const renderedText=node=>typeof node==="string"?node:Array.isArray(node)?node.map(renderedText).join(""):node?.children?renderedText(node.children):"";
+ const json=()=>renderedText(tree.toJSON());
  await act(async()=>{tree=create(React.createElement(Screen,{transport,canPlay:true,canRecruit:false}));});await act(settle);
  try{
   assert.equal(button("Apply").props.disabled,true);

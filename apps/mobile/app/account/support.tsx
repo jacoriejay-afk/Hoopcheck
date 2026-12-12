@@ -8,11 +8,11 @@ import { useEntryTheme } from "../../src/theme";
 import { Button, GlassCard, Input } from "../../src/primitives";
 import { useNativeAccount } from "../../src/native/useNativeAccount";
 import { useNetwork } from "../../src/native/network";
-import { submitOwnedSupportTicket, correctionTicket, correctionKinds, correctionFields, correctionRecord, type CorrectionKind, type CorrectionField } from "../../src/native/dataCorrection";
+import { submitOwnedSupportTicket, correctionTicket, correctionKinds, correctionFields, correctionRecord, correctionSubject, correctionHistoryPageSize, ownedCorrectionPage, correctionTrackingRecord, correctionTrackingStatus, type CorrectionKind, type CorrectionField } from "../../src/native/dataCorrection";
 import { supportTopic, supportTopics, type SupportTopic } from "../../src/native/supportTopic";
 import { supabase } from "../../src/lib/supabase";
 
-type Ticket={id:string;subject:string;category:string;status:string;created_at:string};
+type Ticket={id:string;subject:string;category:string;status:string;created_at:string;description?:string};
 export default function SupportPage(){
  const {account,loading,retry}=useNativeAccount(),t=useEntryTheme();
  const {topic,reportReel,correctionKind,correctionId}=useLocalSearchParams<{topic?:string;reportReel?:string;correctionKind?:string;correctionId?:string}>();
@@ -24,19 +24,23 @@ export default function SupportPage(){
 function SupportContent({uid,topic,reel,correction}:{uid:string;topic:SupportTopic|null;reel:string|null;correction:ReturnType<typeof correctionRecord>}){
  const preset = topic ? supportTopics[topic] : null;
  const t=useEntryTheme(),router=useRouter(),{offline,revision}=useNetwork();
- const [state,setState]=useState<{rows:Ticket[];error:string}|null>(null),[refresh,setRefresh]=useState(0),[linkError,setLinkError]=useState("");
+ const [onlyCorrections,setOnlyCorrections]=useState(Boolean(correction)),[historyPage,setHistoryPage]=useState(0);
+ const [state,setState]=useState<{rows:Ticket[];error:string;more?:boolean}|null>(null),[refresh,setRefresh]=useState(0),[linkError,setLinkError]=useState("");
  useEffect(()=>{
   let live=true;const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),15000);setState(null);
   async function load(){try{
    if(offline)throw Error("Reconnect to load private tickets.");
    const before=await readWithDeadline(()=>supabase.auth.getSession());if(before.error||!before.data.session||before.data.session.user.id!==uid)throw Error("Verify your account again.");
-   const result=await supabase.from("support_tickets").select("id,subject,category,status,created_at,requester_id").eq("requester_id",uid).order("created_at",{ascending:false}).order("id",{ascending:false}).limit(50).setHeader("Authorization","Bearer "+before.data.session.access_token).abortSignal(ctrl.signal);
+   let query=supabase.from("support_tickets").select(onlyCorrections?"id,subject,category,status,created_at,requester_id,description":"id,subject,category,status,created_at,requester_id").eq("requester_id",uid).order("created_at",{ascending:false}).order("id",{ascending:false});
+   query=onlyCorrections?query.eq("category","team_request").eq("subject",correctionSubject).range(historyPage*correctionHistoryPageSize,(historyPage+1)*correctionHistoryPageSize):query.limit(50);
+   const result=await query.setHeader("Authorization","Bearer "+before.data.session.access_token).abortSignal(ctrl.signal);
    const after=await readWithDeadline(()=>supabase.auth.getSession());if(ctrl.signal.aborted||result.error||after.error||after.data.session?.user.id!==uid||!Array.isArray(result.data)||result.data.some(row=>row.requester_id!==uid))throw Error("Tickets could not load. Try again.");
-   if(live)setState({rows:(result.data??[]) as Ticket[],error:""});
+   if(onlyCorrections){const validated=ownedCorrectionPage(result.data,uid);if(!validated)throw Error("Invalid correction history");if(live)setState({rows:validated.rows as Ticket[],error:"",more:validated.more});}
+   else if(live)setState({rows:(result.data??[]) as Ticket[],error:""});
   }catch(e){if(live)setState({rows:[],error:e instanceof Error?e.message:"Tickets unavailable."});}
   finally{clearTimeout(timer);}}
   void load();return()=>{live=false;clearTimeout(timer);ctrl.abort();};
- },[uid,offline,revision,refresh]);
+ },[uid,offline,revision,refresh,onlyCorrections,historyPage]);
  const [correctionOpen,setCorrectionOpen]=useState(Boolean(correction)),[kind,setKind]=useState<CorrectionKind>(correction?.kind??"teams"),[field,setField]=useState<CorrectionField>("name"),[entityId,setEntityId]=useState(correction?.entityId??""),[proposed,setProposed]=useState(""),[source,setSource]=useState(""),[correctionMessage,setCorrectionMessage]=useState(""),[submitting,setSubmitting]=useState(false);
  const submitLock=useRef(false),alive=useRef(true);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
@@ -46,9 +50,9 @@ function SupportContent({uid,topic,reel,correction}:{uid:string;topic:SupportTop
   if(!ticket){setCorrectionMessage("Check the record ID, proposed correction and optional public HTTPS evidence link.");return;}
   submitLock.current=true;setSubmitting(true);setCorrectionMessage("");
   try{
-   await submitOwnedSupportTicket(uid,ticket,()=>readWithDeadline(()=>supabase.auth.getSession()),(row,token,signal)=>
+   const ticketId=await submitOwnedSupportTicket(uid,ticket,()=>readWithDeadline(()=>supabase.auth.getSession()),(row,token,signal)=>
     supabase.from("support_tickets").insert(row).setHeader("Authorization","Bearer "+token).select("id,requester_id").abortSignal(signal).single(),()=>alive.current);
-   if(alive.current){setEntityId("");setProposed("");setSource("");setCorrectionMessage("Correction submitted for staff review. The directory has not been changed.");setRefresh(v=>v+1);}
+   if(alive.current){setEntityId("");setProposed("");setSource("");setCorrectionMessage("Correction submitted for staff review. Reference: "+ticketId+". The directory has not been changed.");setOnlyCorrections(true);setHistoryPage(0);setRefresh(v=>v+1);}
   }catch{if(alive.current)setCorrectionMessage("Could not confirm submission. Check your existing tickets before retrying.");}
   finally{submitLock.current=false;if(alive.current)setSubmitting(false);}
  }
@@ -91,8 +95,10 @@ function SupportContent({uid,topic,reel,correction}:{uid:string;topic:SupportTop
   </GlassCard>:null}
   <ModerationAppeal uid={uid} onSubmitted={()=>setRefresh(v=>v+1)}/>
   <Text accessibilityRole="header" style={{color:t.foreground,fontWeight:"800",fontSize:19}}>My tickets</Text>
-  <Button secondary onPress={()=>setRefresh(v=>v+1)}>Refresh tickets</Button>
-  {offline?<Text style={{color:t.muted}}>Reconnect to view your tickets.</Text>:!state?<Text accessibilityRole="progressbar" style={{color:t.muted}}>Loading tickets…</Text>:state.error?<Text accessibilityRole="alert" style={{color:t.foreground}}>{state.error}</Text>:state.rows.length?<>{state.rows.map(ticket=><GlassCard key={ticket.id} style={{gap:5}}><Text style={{color:t.foreground,fontWeight:"800"}}>{ticket.subject}</Text><Text style={{color:t.muted}}>{ticket.status} · {ticket.category}</Text><Text style={{color:t.muted}}>{new Date(ticket.created_at).toLocaleString()}</Text></GlassCard>)}{state.rows.length===50?<Text style={{color:t.muted}}>Showing your latest 50 tickets.</Text>:null}</>:<Text style={{color:t.muted}}>No support tickets yet.</Text>}
+  <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}><Button secondary={onlyCorrections} disabled={saving||submitting} onPress={()=>{setState(null);setOnlyCorrections(false);setHistoryPage(0);setRefresh(v=>v+1);}}>All tickets</Button><Button secondary={!onlyCorrections} disabled={saving||submitting} onPress={()=>{setState(null);setOnlyCorrections(true);setHistoryPage(0);setRefresh(v=>v+1);}}>My directory corrections</Button><Button secondary disabled={saving||submitting} onPress={()=>setRefresh(v=>v+1)}>Refresh tickets</Button></View>
+  {onlyCorrections?<Text style={{color:t.muted}}>A resolved or closed ticket does not by itself establish that a directory record changed.</Text>:null}
+  {offline?<Text style={{color:t.muted}}>Reconnect to view your tickets.</Text>:!state?<Text accessibilityRole="progressbar" style={{color:t.muted}}>Loading tickets…</Text>:state.error?<Text accessibilityRole="alert" style={{color:t.foreground}}>{state.error}</Text>:state.rows.length?<>{state.rows.map(ticket=>{const record=onlyCorrections?correctionTrackingRecord({...ticket,description:ticket.description??""}):null;return <GlassCard key={ticket.id} style={{gap:5}}><Text style={{color:t.foreground,fontWeight:"800"}}>{ticket.subject}</Text><Text style={{color:t.muted}}>{onlyCorrections?correctionTrackingStatus(ticket.status):ticket.status} · {ticket.category}</Text>{onlyCorrections?<><Text style={{color:t.foreground}}>Ticket reference: {ticket.id}</Text><Text style={{color:t.muted}}>{record?record.kind+" · "+record.field+" · "+record.entityId:"Unstructured correction request."}</Text>{record?<Button secondary onPress={()=>{setLinkError("");void Linking.openURL("https://hoopcheck.online"+record.path).catch(()=>setLinkError("Directory record could not open."));}}>Open directory record</Button>:null}<Text style={{color:t.muted}}>{ticket.description}</Text></>:null}<Text style={{color:t.muted}}>{new Date(ticket.created_at).toLocaleString()}</Text></GlassCard>;})}{!onlyCorrections&&state.rows.length===50?<Text style={{color:t.muted}}>Showing your latest 50 tickets.</Text>:null}</>:<Text style={{color:t.muted}}>{onlyCorrections?"No directory corrections on this page.":"No support tickets yet."}</Text>}
+  {onlyCorrections&&!offline&&state&&!state.error?<View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}><Button secondary disabled={historyPage===0||saving||submitting} onPress={()=>{setState(null);setHistoryPage(v=>Math.max(0,v-1));}}>Previous corrections</Button><Text style={{color:t.muted}}>Page {historyPage+1}</Text><Button secondary disabled={!state.more||saving||submitting} onPress={()=>{setState(null);setHistoryPage(v=>v+1);}}>Next corrections</Button></View>:null}
   <Text accessibilityRole="header" style={{color:t.foreground,fontWeight:"800",fontSize:19}}>Policies</Text>
   <Button secondary onPress={()=>router.push({pathname:"/account/policies",params:{kind:"privacy"}})}>Privacy policy</Button><Button secondary onPress={()=>router.push({pathname:"/account/policies",params:{kind:"terms"}})}>Terms of use</Button>
  </ScrollView>;

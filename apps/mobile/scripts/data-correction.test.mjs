@@ -107,3 +107,15 @@ test("staff can reject missing evidence without enabling unsupported or unverifi
  assert.match(web,/!capabilities\.canApply\?<p/);
  assert.match(web,/Reject request and record reason/);
 });
+
+test("member correction history is owner-bound, paginated and never equates ticket closure with a verified directory edit",async()=>{
+ const {ownedCorrectionPage,correctionTrackingRecord,correctionTrackingStatus,correctionHistoryPageSize}=await import("../src/native/dataCorrection.ts");
+ const owner=base.entityId.toLowerCase(),id=n=>"00000000-0000-4000-8000-"+String(n).padStart(12,"0");
+ const row=n=>({...correctionTicket(base),id:id(n),requester_id:owner,status:"open",created_at:"2026-12-12T00:00:00Z"});
+ const rows=Array.from({length:51},(_,i)=>row(i+1));const page=ownedCorrectionPage(rows,owner);
+ assert.equal(page.rows.length,correctionHistoryPageSize);assert.equal(page.more,true);assert.equal(ownedCorrectionPage([row(1)],owner).more,false);
+ for(const invalid of [[row(1),row(1)],[{...row(1),requester_id:id(100)}],[{...row(1),category:"general"}],[{...row(1),status:"applied"}],Array.from({length:52},(_,i)=>row(i+1))])assert.equal(ownedCorrectionPage(invalid,owner),null);
+ assert.deepEqual(correctionTrackingRecord(row(1)),{kind:"teams",entityId:owner,field:"name",path:"/teams/"+owner});
+ assert.equal(correctionTrackingRecord({...row(1),description:"unstructured"}),null);
+ assert.match(correctionTrackingStatus("resolved"),/directory change not confirmed/);assert.match(correctionTrackingStatus("closed"),/directory change not confirmed/);
+});
