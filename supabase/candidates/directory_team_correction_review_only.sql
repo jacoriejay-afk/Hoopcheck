@@ -127,8 +127,18 @@ BEGIN
  IF approved_origin IS NULL OR evidence !~ '^https://[a-zA-Z0-9.-]+(/[^?#[:space:]]*)?$'
  OR NOT (evidence=approved_origin OR left(evidence,char_length(approved_origin)+1)=approved_origin||'/')
  THEN RAISE EXCEPTION 'Approved evidence source required' USING ERRCODE='42501';END IF;
- -- Direct public image only from the exact reviewed approved origin; no URL fetch, redirects, query tokens or SVG.
- IF target_field='logo' AND (p_new_value !~ '^https://[a-zA-Z0-9.-]+/[a-zA-Z0-9_./%~-]+[.](png|jpg|jpeg|webp) THEN p_new_value ELSE current_name END;
+ -- Direct raster asset from the same approved public source origin.
+ IF target_field='logo' AND (p_new_value !~ '^https://[a-zA-Z0-9.-]+/[a-zA-Z0-9_./~-]+[.](png|jpg|jpeg|webp)$'
+ OR left(p_new_value,char_length(approved_origin)+1)<>approved_origin||'/'
+ OR p_new_value ~ '(^|/)[.][.]?(/|$)')
+ THEN RAISE EXCEPTION 'Exact approved raster logo URL required' USING ERRCODE='22023';END IF;
+ IF target_field='season' THEN
+  IF p_new_value !~ '^(19[0-9]{2}|20[0-9]{2})(-(19[0-9]{2}|20[0-9]{2}))?$'
+  THEN RAISE EXCEPTION 'Use YYYY or YYYY-YYYY' USING ERRCODE='22023'; END IF;
+  IF char_length(p_new_value)=9 AND right(p_new_value,4)::integer<>left(p_new_value,4)::integer+1
+  THEN RAISE EXCEPTION 'Season years must be consecutive' USING ERRCODE='22023'; END IF;
+ END IF;
+ next_name:=CASE WHEN target_field='name' THEN p_new_value ELSE current_name END;
  next_country:=CASE WHEN target_field='country' THEN p_new_value ELSE current_country END;
  IF target_field IN ('name','country') THEN
   IF (target_kind='teams' AND EXISTS(SELECT FROM public.teams t WHERE t.id<>target_id AND t.active IS TRUE AND t.basketball_type='mens' AND t.source IS DISTINCT FROM 'womens_teams_mirror' AND lower(btrim(t.name))=lower(btrim(next_name)) AND lower(btrim(coalesce(t.country,'')))=lower(btrim(coalesce(next_country,'')))))

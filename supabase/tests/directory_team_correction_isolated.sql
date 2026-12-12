@@ -225,4 +225,4 @@ DO $logo_persistence$ BEGIN
  THEN RAISE EXCEPTION 'Logo scope or historical membership changed'; END IF;
 END $logo_persistence$;
 ROLLBACK;
-DO $ BEGIN IF to_regnamespace('hoopcheck_directory_correction_private') IS NOT NULL OR to_regprocedure('public.review_directory_team_correction(text,uuid,text,uuid,text,text,boolean)') IS NOT NULL THEN RAISE EXCEPTION 'Rollback failed';END IF;END $$;
+DO $$ BEGIN IF to_regnamespace('hoopcheck_directory_correction_private') IS NOT NULL OR to_regprocedure('public.review_directory_team_correction(text,uuid,text,uuid,text,text,boolean)') IS NOT NULL THEN RAISE EXCEPTION 'Rollback failed';END IF;END $$;
