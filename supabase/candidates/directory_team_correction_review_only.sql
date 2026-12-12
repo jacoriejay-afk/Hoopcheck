@@ -115,7 +115,8 @@ BEGIN
   RETURN jsonb_build_object('ticket_id',p_ticket_id,'directory',target_kind,'record_id',target_id,'field',target_field,'value',NULL,'status','rejected');
  END IF;
  IF p_confirm IS DISTINCT FROM true OR p_source_id IS NULL OR p_new_value IS NULL
- OR char_length(p_new_value) NOT BETWEEN 2 AND CASE WHEN target_field='logo' THEN 500 ELSE 120 END OR p_new_value<>btrim(p_new_value)
+ OR char_length(p_new_value)<2 OR char_length(p_new_value)>500
+ OR (target_field<>'logo' AND char_length(p_new_value)>120) OR p_new_value<>btrim(p_new_value)
  OR p_new_value ~ '[[:cntrl:]]' OR p_new_value IS NOT DISTINCT FROM current_value OR p_expected_value IS DISTINCT FROM current_value
  THEN RAISE EXCEPTION 'Review confirmation or current value changed' USING ERRCODE='40001';END IF;
  -- Evidence must use an already approved redistributable HTTPS source.
