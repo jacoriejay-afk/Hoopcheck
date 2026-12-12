@@ -122,3 +122,30 @@ test("club-listed openings can run without enabling career history, statistics o
  await assert.rejects(readTeamRoster(db,id(2),viewer,new Date(),undefined,false,false));
  assert.equal(paths.length,1);
 });
+
+test("women's linked player research validates scope, role, privacy and response identity",async()=>{
+ const {readWomensLinkedPlayers}=await import("../src/native/womensLinkedPlayers.ts");
+ const viewer={id:id(1),accountType:"player"},row={id:id(3),display_name:"Visible",username:null,position:"PG",account_type:"player",profile_visibility:"public",selected_womens_team_id:id(2)};
+ let calls=0;
+ const db=client(async(input,options)=>{
+  calls++;const url=new URL(String(input));assert.equal(url.pathname,"/rest/v1/profiles");
+  assert.equal(url.searchParams.get("selected_womens_team_id"),"eq."+id(2));assert.equal(url.searchParams.has("selected_team_id"),false);
+  assert.equal(url.searchParams.get("profile_visibility"),"eq.public");assert.equal(url.searchParams.get("account_type"),"eq.player");
+  assert.equal(new Headers(options.headers).get("authorization"),"Bearer fixture-token");return Response.json([row]);
+ });
+ const signal=new AbortController().signal;
+ assert.deepEqual(await readWomensLinkedPlayers(db,id(2),viewer,signal),{players:[{id:id(3),name:"Visible",position:"PG"}],limited:false});
+ await assert.rejects(readWomensLinkedPlayers(db,id(2),{...viewer,accountType:"fan"},signal));assert.equal(calls,1);
+ for(const rows of [[{...row,selected_womens_team_id:id(9)}],[{...row,profile_visibility:"private"}],[row,row],[{...row,account_type:"coach"}]]){
+  await assert.rejects(readWomensLinkedPlayers(client(async()=>Response.json(rows)),id(2),viewer,signal),/Unexpected roster/);
+ }
+});
+test("women's linked player research distinguishes empty, failed and changed sessions",async()=>{
+ const {readWomensLinkedPlayers}=await import("../src/native/womensLinkedPlayers.ts");
+ const viewer={id:id(1),accountType:"player"},signal=new AbortController().signal;
+ assert.deepEqual(await readWomensLinkedPlayers(client(async()=>Response.json([])),id(2),viewer,signal),{players:[],limited:false});
+ await assert.rejects(readWomensLinkedPlayers(client(async()=>new Response("unavailable",{status:503})),id(2),viewer,signal));
+ const db=client(async()=>Response.json([]));let reads=0;
+ db.auth.getSession=async()=>({error:null,data:{session:{user:{id:++reads===1?id(1):id(9)},access_token:"fixture-token"}}});
+ await assert.rejects(readWomensLinkedPlayers(db,id(2),viewer,signal),/changed/);
+});
