@@ -196,7 +196,8 @@ BEGIN
   IF issuer IS NULL THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
  END IF;
  SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r."createdAt",r.id),'[]'::jsonb) INTO rows FROM (
-  SELECT q.id,q.author_id AS "authorId",q.kind,q.parent_post_id AS "parentPostId",q.body,q.created_at AS "createdAt"
+  SELECT q.id,q.author_id AS "authorId",q.kind,q.parent_post_id AS "parentPostId",q.body,q.created_at AS "createdAt",
+ CASE WHEN q.kind='post' THEN private.fan_group_scoped_media_kind(q.group_id,q.id) END AS "mediaKind"
   FROM private.fan_group_scoped_submissions q
   JOIN private.fan_group_scoped_submission_decisions d ON d.submission_id=q.id AND d.decision='approved_for_publication'
   JOIN public.profiles p ON p.id=q.author_id AND p.account_type='fan' AND p.moderation_status='normal'
