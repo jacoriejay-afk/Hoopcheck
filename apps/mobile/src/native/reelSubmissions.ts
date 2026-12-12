@@ -1,18 +1,9 @@
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {awaitAbortable} from "./awaitAbortable.ts";
 export const nativeReelSubmissionsEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_REEL_SUBMISSIONS_ENABLED==="true";
-export type ReelSubmission={post_id:string;caption:string;created_at:string;state:"eligible"|"pending_review"|"withdrawn"};
-export type ReelSubmissionAction={action:"list"}|{action:"submit";postId:string;consent:true}|{action:"withdraw";postId:string};
-const uuid=(x:unknown):x is string=>typeof x==="string"&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(x);
+import {parseReelSubmissions,confirmReelSubmissionReceipt,reelSubmissionId as uuid,type ReelSubmission,type ReelSubmissionAction} from "./reelSubmissionReceipts.ts";
+export {parseReelSubmissions,type ReelSubmission,type ReelSubmissionAction} from "./reelSubmissionReceipts.ts";
 const fail=()=>Error("Reel request not confirmed. Refresh before retrying.");
-export function parseReelSubmissions(value:unknown):ReelSubmission[]{
- if(!Array.isArray(value)||value.length>50)throw fail();
- const seen=new Set<string>();
- return value.map(r=>{
-  if(!r||typeof r!=="object"||Array.isArray(r)||Object.keys(r).length!==4||!uuid(r.post_id)||seen.has(r.post_id)||typeof r.caption!=="string"||r.caption.length>160||typeof r.created_at!=="string"||!Number.isFinite(Date.parse(r.created_at))||!["eligible","pending_review","withdrawn"].includes(r.state))throw fail();
-  seen.add(r.post_id);return {post_id:r.post_id,caption:r.caption,created_at:r.created_at,state:r.state};
- });
-}
 export async function requestReelSubmissions(client:SupabaseClient,owner:string,op:ReelSubmissionAction,signal:AbortSignal,enabled=nativeReelSubmissionsEnabled):Promise<ReelSubmission[]>{
  if(!enabled||!uuid(owner)||signal.aborted||op.action!=="list"&&!uuid(op.postId)||op.action==="submit"&&op.consent!==true)throw fail();
  const bounded=<T>(fn:()=>PromiseLike<T>)=>awaitAbortable(fn,signal,"Reel request not confirmed. Refresh before retrying.");
@@ -32,7 +23,7 @@ export async function requestReelSubmissions(client:SupabaseClient,owner:string,
  };
  if(op.action==="list")return parseReelSubmissions(await call(op));
  const expected=op.action==="submit"?"pending_review":"withdrawn",ack=await call(op);
- if(!ack||ack.post_id!==op.postId||ack.state!==expected)throw fail();
+ if(!confirmReelSubmissionReceipt(ack,op.postId,expected))throw fail();
  const list=parseReelSubmissions(await call({action:"list"}));
  if(!list.some(r=>r.post_id===op.postId&&r.state===expected))throw fail();
  return list;

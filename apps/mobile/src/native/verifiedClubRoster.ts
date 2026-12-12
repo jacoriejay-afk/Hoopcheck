@@ -13,17 +13,27 @@ export function parseRosterRows(value:unknown,kind:"player"|"club"):RosterEntry[
  if(!Array.isArray(value)||value.length>200)throw fail();
  const seen=new Set<string>();
  return value.map(row=>{
-  if(!record(row)||!uuid(row.affiliation_id)||seen.has(row.affiliation_id))throw fail();
-  seen.add(row.affiliation_id);
+  if(!record(row)||!uuid(row.affiliation_id)||seen.has(row.affiliation_id.toLowerCase()))throw fail();
+  seen.add(row.affiliation_id.toLowerCase());
   if(kind==="club"){
    if(Object.keys(row).length!==2||!text(row.player_name,120))throw fail();
    return {affiliation_id:row.affiliation_id,player_name:row.player_name};
   }
   if(Object.keys(row).length!==7||!uuid(row.team_id)||!text(row.team_name,200)||
     (row.relationship!=="current"&&row.relationship!=="former")||typeof row.verified!=="boolean"||typeof row.shared!=="boolean"||
-    !["none","pending","upheld","rejected"].includes(String(row.dispute_status)))throw fail();
+    typeof row.dispute_status!=="string"||!["none","pending","upheld","rejected"].includes(row.dispute_status))throw fail();
   return {affiliation_id:row.affiliation_id,team_id:row.team_id,team_name:row.team_name,relationship:row.relationship,verified:row.verified,shared:row.shared,dispute_status:row.dispute_status as PlayerRosterEntry["dispute_status"]};
  });
+}
+/** Shared web/native receipt checks for private affiliation changes. */
+export function confirmAffiliationChange(ack:unknown,rows:readonly RosterEntry[],action:"share"|"unshare"|"dispute",id:string):boolean{
+ if(!uuid(id)||!record(ack)||Object.keys(ack).length!==2||!uuid(ack.id))return false;
+ if(action==="dispute"?ack.status!=="pending":ack.id!==id||ack.shared!==(action==="share"))return false;
+ const matching=rows.filter((row):row is PlayerRosterEntry=>"shared" in row&&row.affiliation_id===id);
+ if(matching.length!==1)return false;
+ const row=matching[0];
+ return action==="dispute"?row.dispute_status==="pending"&&!row.shared:
+  action==="unshare"?!row.shared:row.shared&&row.verified&&row.relationship==="current"&&row.dispute_status!=="pending";
 }
 // The shared database dispatcher is authoritative for role/claim/MFA/consent.
 // Never take owner from the payload, read raw affiliation tables, or retry a
@@ -50,9 +60,8 @@ export async function requestVerifiedRoster(client:SupabaseClient,owner:string,o
  }
  if(operation.action==="mine"||operation.action==="club")return parseRosterRows(await call(operation),operation.action==="mine"?"player":"club");
  const ack=await call(operation);
- if(!record(ack)||!uuid(ack.id)||(operation.action==="dispute"?ack.status!=="pending":ack.id!==operation.id||ack.shared!==(operation.action==="share")))throw fail();
+ if(!record(ack)||Object.keys(ack).length!==2||!uuid(ack.id)||(operation.action==="dispute"?ack.status!=="pending":ack.id!==operation.id||ack.shared!==(operation.action==="share")))throw fail();
  const rows=parseRosterRows(await call({action:"mine"}),"player");
- const confirmed=rows.find((row):row is PlayerRosterEntry=>"shared" in row&&row.affiliation_id===operation.id);
- if(!confirmed||(operation.action==="dispute"?confirmed.dispute_status!=="pending"||confirmed.shared:confirmed.shared!==(operation.action==="share")))throw fail();
+ if(!confirmAffiliationChange(ack,rows,operation.action,operation.id))throw fail();
  return rows;
 }

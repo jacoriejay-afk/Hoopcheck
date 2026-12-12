@@ -1,4 +1,4 @@
-import type { NativeJsonFetch } from "./firstPartyJsonFetch.ts";
+import type { NativeJsonFetch } from "./firstPartyJsonTypes.ts";
 import {awaitAbortable} from "./awaitAbortable.ts";
 export type Review = { id: string; title: string | null; body: string | null; overall_rating: number | null; created_at: string };
 export type ReviewAccess = { canReadFull: boolean; canWrite: boolean; reviews: Review[] };

@@ -13,3 +13,30 @@ export function profileCountRows(counts: SocialCounts, own: boolean) {
     { label: "Following", value: own ? verifiedSocialCount(counts.following) : null },
   ].filter((row): row is {label: string; value: number} => row.value !== null);
 }
+
+const highlightId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+export type ProfileHighlight = {id: string; body: string | null};
+// Do not render partial/malformed or wrong-profile query receipts.
+export function verifiedProfileHighlights(input: unknown, profileId: string): ProfileHighlight[] {
+  if (!highlightId.test(profileId) || !Array.isArray(input) || input.length > 6) return [];
+  const seen = new Set<string>();
+  const rows: ProfileHighlight[] = [];
+  for (const row of input) {
+    if (!row || typeof row.id !== "string" || !highlightId.test(row.id) ||
+        row.author_id !== profileId || row.status !== "approved" || row.is_pinned !== true || row.expires_at !== null ||
+        (row.body !== null && typeof row.body !== "string") || seen.has(row.id.toLowerCase())) return [];
+    seen.add(row.id.toLowerCase());
+    rows.push({id:row.id, body:row.body});
+  }
+  return rows;
+}
+export function visibleProfileHighlights(pins: readonly ProfileHighlight[], archiveReceipt: unknown, viewerId: string): ProfileHighlight[] {
+  if (!highlightId.test(viewerId) || !Array.isArray(archiveReceipt) || archiveReceipt.length > pins.length) return [];
+  const requested = new Set(pins.map(row => row.id));
+  const hidden = new Set<string>();
+  for (const row of archiveReceipt) {
+    if (!row || row.user_id !== viewerId || !requested.has(row.post_id) || hidden.has(row.post_id)) return [];
+    hidden.add(row.post_id);
+  }
+  return pins.filter(row => !hidden.has(row.id));
+}
