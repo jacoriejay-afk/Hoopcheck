@@ -45,3 +45,28 @@ test("native Pre-Sign recovers from denial, distinguishes empty history and clea
   await act(()=>event("SIGNED_OUT"));assert.doesNotMatch(JSON.stringify(tree.toJSON()),/2026-09/);
  }finally{await act(()=>tree.unmount());}
 });
+
+test("web Pre-Sign payment reports enforce initiating account, recover denial and clear private reports on session change",async()=>{
+ let status=403,months=[],event,scopeOwner="00000000-0000-4000-8000-000000000001",requests=0;
+ const owner=scopeOwner,teamId="00000000-0000-4000-8000-000000000002",url="https://hoopcheck.online/api/team-pay-checkins?teamId="+teamId;
+ const stubs={
+  "../lib/verified-scope":{verified:async()=>({owner:scopeOwner,bearer:"Bearer test"}),assertCurrentScope:async scope=>{assert.equal(scope.owner,scopeOwner);}},
+  "../lib/pre-sign/pay-history":{parsePayHistory},
+  "../apps/mobile/src/native/awaitAbortable":{awaitAbortable},
+  "../lib/supabase":{supabase:{auth:{onAuthStateChange:fn=>{event=fn;return {data:{subscription:{unsubscribe(){}}}};}}}},
+ };
+ const code=ts.transpileModule(readFileSync(new URL("../../../components/PreSignPayHistory.tsx",import.meta.url),"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022}}).outputText;
+ const exports={};vm.runInNewContext(code,{exports,require:id=>stubs[id]??require(id),setTimeout,clearTimeout,AbortController,URL,window:{location:{origin:"https://hoopcheck.online"}},fetch:async(target,init)=>{
+  requests++;assert.equal(target,url);assert.equal(init.headers.Authorization,"Bearer test");assert.equal(init.cache,"no-store");
+  return {url,status,ok:status===200,redirected:false,json:async()=>({months})};
+ }});
+ let tree;await act(()=>{tree=create(React.createElement(exports.default,{teamId,owner}));});
+ const load=()=>act(async()=>{tree.root.findByType("button").props.onClick();});
+ try{
+  await load();assert.match(JSON.stringify(tree.toJSON()),/unavailable for this account/);
+  status=200;await load();assert.match(JSON.stringify(tree.toJSON()),/No month has enough/);
+  months=[month];await load();assert.match(JSON.stringify(tree.toJSON()),/2026-09/);
+  await act(()=>event("SIGNED_OUT"));assert.doesNotMatch(JSON.stringify(tree.toJSON()),/2026-09/);
+  scopeOwner=teamId;const before=requests;await load();assert.equal(requests,before);assert.match(JSON.stringify(tree.toJSON()),/could not be loaded/);
+ }finally{await act(()=>tree.unmount());}
+});

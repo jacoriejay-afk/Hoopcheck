@@ -162,7 +162,7 @@ INSERT INTO public.support_tickets
   (32,replace(public.fixture_ticket('teams','city'),'Official updated value.',E'Official updated value.\nField: name'))
  ) q(n,description);
 SET LOCAL ROLE authenticated;
-DO $ DECLARE d text; t uuid; r jsonb; BEGIN
+DO $evidence_review$ DECLARE d text; t uuid; r jsonb; BEGIN
  t:=public.fixture_id(30); d:=replace(public.fixture_ticket('teams','city'),'https://league.invalid/club','Not supplied');
  r:=public.review_directory_team_correction('preview',t,d);
  BEGIN PERFORM public.review_directory_team_correction('apply',t,d,public.fixture_id(4),r->>'value','Other city',true);
@@ -175,13 +175,13 @@ DO $ DECLARE d text; t uuid; r jsonb; BEGIN
  PERFORM public.review_directory_team_correction('reject',t,d,NULL,r->>'value','Evidence does not establish correction',true);
  t:=public.fixture_id(32); d:=replace(public.fixture_ticket('teams','city'),'Official updated value.',E'Official updated value.\nField: name');
  BEGIN PERFORM public.review_directory_team_correction('preview',t,d); RAISE EXCEPTION 'Forged field accepted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
-END $;
+END $evidence_review$;
 RESET ROLE;
-DO $ BEGIN
+DO $evidence_persistence$ BEGIN
  IF (SELECT city FROM public.teams WHERE id=public.fixture_id(10)) IS DISTINCT FROM 'Old city'
  OR (SELECT count(*) FROM hoopcheck_directory_correction_private.receipts WHERE ticket_id IN (public.fixture_id(30),public.fixture_id(31)) AND decision='rejected')<>2
  OR (SELECT status FROM public.support_tickets WHERE id=public.fixture_id(32)) IS DISTINCT FROM 'open'
  THEN RAISE EXCEPTION 'Rejection mutated directory or forged ticket'; END IF;
-END $;
+END $evidence_persistence$;
 ROLLBACK;
 DO $$ BEGIN IF to_regnamespace('hoopcheck_directory_correction_private') IS NOT NULL OR to_regprocedure('public.review_directory_team_correction(text,uuid,text,uuid,text,text,boolean)') IS NOT NULL THEN RAISE EXCEPTION 'Rollback failed';END IF;END $$;

@@ -25,6 +25,7 @@ test("web checklist persists by reviewer and restores an uncertain write without
   "next/link":{default:"a"},
   "next/navigation":{useSearchParams:()=>new URLSearchParams(query)},
   "../../components/ContractRedFlagCheck":{default:() => null},
+  "../../components/PreSignPayHistory":{default:() => null},
   "../../lib/pre-sign/checks":checks,
   "../../apps/mobile/src/native/preSignProgress":progress,
   "../../lib/supabase":{supabase:{auth:{onAuthStateChange(cb){notify=()=>cb(owner?"SIGNED_IN":"SIGNED_OUT",owner?{user:{id:owner}}:null);notify();return {data:{subscription:{unsubscribe(){}}}};}}}},
