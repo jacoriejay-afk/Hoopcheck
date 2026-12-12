@@ -6,7 +6,7 @@ assert.ok(helper.includes('legacy.error?.code === "42501"'), "Only permission er
 assert.equal(helper.split("supabase.auth.getSession()").length - 1, 2, "Owner reads must capture and recheck the session");
 assert.ok(helper.includes('const projection = columns.split(",")'), "Owner identity must be included in all legacy projections");
 assert.equal(helper.split('.setHeader("Authorization", `Bearer ${token}`)').length - 1, 2, "Both legacy and RPC requests must pin the captured JWT");
-assert.ok(helper.includes("current.data.session.access_token !== token"), "Account switch or token refresh must fail closed");
+assert.ok(helper.includes("!sameAuthSessionToken(token, current.data.session.access_token)"), "Account switch or session replacement must fail closed");
 assert.ok(helper.includes("result.data.id !== userId"), "Owner identity must match the returned projection");
 assert.ok(helper.includes('supabase.rpc("get_own_profile")'), "Only the protected owner RPC can handle permission-denied fallback");
 for (const filename of [

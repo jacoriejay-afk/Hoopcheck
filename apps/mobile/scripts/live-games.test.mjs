@@ -221,3 +221,17 @@ test("prediction transport and parsing settle at the deadline even when cancella
   await new Promise(resolve=>setImmediate(resolve));assert.equal(calls,1);assert.equal(parsed,stage==="json"?1:0);
  }
 });
+
+test("linked game tolerates same-session token rotation but not a replacement session",async()=>{
+ const sid='55555555-5555-4555-8555-555555555555', otherSid='66666666-6666-4666-8666-666666666666';
+ const jwt=(session_id,serial)=>'header.'+Buffer.from(JSON.stringify({session_id,serial})).toString('base64url')+'.fixture';
+ for(const [next,ok] of [[jwt(sid,1),true],[jwt(otherSid,1),false]]){
+  let calls=0;const first=jwt(sid,0);
+  const db=client(async()=>{calls++;return Response.json(null);});
+  // Mirror the existing linked-game fixture: the token rotates only after
+  // the actual game read, not on a particular SDK-internal call count.
+  db.auth.getSession=async()=>({data:{session:{user:{id:id(30)},access_token:calls===0?first:next}},error:null});
+  if(ok)assert.deepEqual(await readLinkedLiveGame(db,id(1),id(30),first),{games:[],teams:{}});
+  else await assert.rejects(readLinkedLiveGame(db,id(1),id(30),first),/session changed/);
+ }
+});

@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { sameAuthSessionToken } from "../../../../lib/auth/mfa-core.ts";
 import { canBrowsePlayers, type PlayerViewer } from "./playerProfiles.ts";
 import { readWithDeadline } from "./readDeadline.ts";
 
@@ -43,6 +44,6 @@ export async function readVisibleCareer(client: SupabaseClient, playerId: string
   if (!own) query = query.eq("is_public", true);
   const result = await query.order("stop_order").order("created_at").order("id").limit(100).setHeader("Authorization", header).abortSignal(signal);
   const after = await readWithDeadline(() => client.auth.getSession());
-  if (result.error || after.error || signal.aborted || after.data.session?.user.id !== viewer.id || after.data.session.access_token !== session.access_token || !Array.isArray(result.data)) throw Error("Career access unavailable");
+  if (result.error || after.error || signal.aborted || after.data.session?.user.id !== viewer.id || !sameAuthSessionToken(session.access_token, after.data.session.access_token) || !Array.isArray(result.data)) throw Error("Career access unavailable");
   return { rows: projectCareerStops(result.data, own), limited: result.data.length >= 100 };
 }

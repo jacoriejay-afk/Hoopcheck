@@ -176,3 +176,14 @@ test("women's native linked roster fetches subsequent pages with stable ordering
  assert.deepEqual(await readWomensLinkedPlayers(db,id(2),viewer,signal,1),{players:[],limited:false});
  await assert.rejects(readWomensLinkedPlayers(db,id(2),viewer,signal,101));assert.equal(calls,1);
 });
+
+test('roster tolerates same-session token rotation but not a replacement session',async()=>{
+ const sid='55555555-5555-4555-8555-555555555555', otherSid='66666666-6666-4666-8666-666666666666';
+ const jwt=(session_id,serial)=>'header.'+Buffer.from(JSON.stringify({session_id,serial})).toString('base64url')+'.fixture';
+ for(const [next,ok] of [[jwt(sid,1),true],[jwt(otherSid,1),false]]){
+  let reads=0;const db=client(async()=>Response.json([]));
+  db.auth.getSession=async()=>({error:null,data:{session:{user:{id:id(1)},access_token:++reads===1?jwt(sid,0):next}}});
+  if(ok){const result=await readTeamRoster(db,id(2),{id:id(1),accountType:'player'});assert.deepEqual(result.players,[]);assert.deepEqual(result.spots,[]);}
+  else await assert.rejects(readTeamRoster(db,id(2),{id:id(1),accountType:'player'}),/Roster access changed/);
+ }
+});

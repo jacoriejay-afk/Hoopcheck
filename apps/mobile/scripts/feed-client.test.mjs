@@ -434,3 +434,27 @@ test('native repost and quote require a distinct permanent-post acknowledgement'
     await assert.rejects(repostFeedPost('https://api.test','token',id(1),'quote',async()=>Response.json(receipt)));
   }
 });
+
+test('feed reads tolerate same-session token rotation, reject replacement sessions and foreign accounts', async () => {
+  const sid = '55555555-5555-4555-8555-555555555555', otherSid = '66666666-6666-4666-8666-666666666666', otherUser = '99999999-9999-4999-8999-999999999999';
+  const jwt = (session_id, serial) => 'e30.' + Buffer.from(JSON.stringify({ session_id, serial })).toString('base64url') + '.fixture';
+  const first = jwt(sid, 0);
+  const rotatingClient = (next, nextUser = uid) => {
+    let reads = 0;
+    const db = client(async input => {
+      const url = new URL(String(input));
+      return Response.json(url.pathname.endsWith('/feed_post_archives') ? [] : [post(1)]);
+    });
+    db.auth.getSession = async () => {
+      reads++;
+      return reads === 1
+        ? { data: { session: { user: { id: uid }, access_token: first } }, error: null }
+        : { data: { session: { user: { id: nextUser }, access_token: next } }, error: null };
+    };
+    return db;
+  };
+  const page = await readFeedPage(rotatingClient(jwt(sid, 1)), uid, undefined, false, now);
+  assert.equal(page.posts.length, 1);
+  await assert.rejects(readFeedPage(rotatingClient(jwt(otherSid, 1)), uid, undefined, false, now), /Account changed/);
+  await assert.rejects(readFeedPage(rotatingClient(jwt(sid, 1), otherUser), uid, undefined, false, now), /Account changed/);
+});

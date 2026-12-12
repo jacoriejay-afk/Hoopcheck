@@ -1,5 +1,5 @@
 import type { NativeJsonFetch, NativeTextFormFetch } from "./firstPartyJsonTypes.ts";
-import { sessionIdOf } from "../../../../lib/auth/mfa-core.ts";
+import { sessionIdOf, sameAuthSessionToken } from "../../../../lib/auth/mfa-core.ts";
 import { awaitAbortable } from "./awaitAbortable.ts";
 import { requirePublicationAck } from "./publicationReceiptCore.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -38,7 +38,7 @@ async function withFeedReadSession<T>(client:SupabaseClient,userId:string,read:(
         const token=session.access_token;
         const value=await read("Bearer "+token,controller.signal);
         const current=await client.auth.getSession();
-        if(controller.signal.aborted||current.error||current.data.session?.user.id!==userId||current.data.session?.access_token!==token)throw Error("Account changed. Refresh HoopFeed");
+        if(controller.signal.aborted||current.error||current.data.session?.user.id!==userId||!sameAuthSessionToken(token,current.data.session?.access_token??""))throw Error("Account changed. Refresh HoopFeed");
         return value;
       })(),
       new Promise<never>((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(Error("HoopFeed did not finish loading"));},12000);}),
@@ -114,7 +114,7 @@ export async function readExploreFeedPage(client: SupabaseClient, userId: string
           .map(row=>({...row,profiles:Array.isArray(row.profiles)?row.profiles[0]??null:row.profiles}))
           .filter(row=>(target!=="mine" || (row.author_id===userId&&row.post_kind!=="story"))&&matchesFeedExplore(row,filter,clean,target));
         const current = await client.auth.getSession();
-        if (controller.signal.aborted || current.error || current.data.session?.user.id !== userId || current.data.session.access_token !== token) throw new Error("Account changed. Refresh Explore");
+        if (controller.signal.aborted || current.error || current.data.session?.user.id !== userId || !sameAuthSessionToken(token, current.data.session.access_token)) throw new Error("Account changed. Refresh Explore");
         return {posts,next:rows.length>FEED_PAGE_SIZE?{id:page[page.length-1].id,created_at:page[page.length-1].created_at}:null};
       })(),
       new Promise<never>((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(new Error("Explore did not finish loading"));},12000);}),
@@ -160,7 +160,7 @@ export async function readSavedFeedPage(client: SupabaseClient, userId: string, 
           posts = ids.flatMap(id => { const post = byId.get(id); return post ? [post] : []; });
         }
         const current = await client.auth.getSession();
-        if (controller.signal.aborted || current.error || current.data.session?.user.id !== userId || current.data.session.access_token !== token) throw new Error("Account changed. Refresh saved posts");
+        if (controller.signal.aborted || current.error || current.data.session?.user.id !== userId || !sameAuthSessionToken(token, current.data.session.access_token)) throw new Error("Account changed. Refresh saved posts");
         return { posts, next: bookmarks.length > FEED_PAGE_SIZE ? page[page.length - 1] : null };
       })(),
       new Promise<never>((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(new Error("Saved posts did not finish loading")); }, 12000); }),
@@ -185,7 +185,7 @@ export async function readFeedComments(client: SupabaseClient, postId: string, o
         const rows = result.data as unknown as FeedComment[];
         if (rows.length > 51 || rows.some(row => !row || !validCursor(row) || !uuid.test(row.author_id) || (row.parent_id !== null && !uuid.test(row.parent_id)) || typeof row.body !== "string") || new Set(rows.map(row=>row.id)).size !== rows.length) throw Error("Invalid comments");
         const current = await client.auth.getSession();
-        if (controller.signal.aborted || current.error || current.data.session?.user.id !== userId || current.data.session?.access_token !== token) throw Error("Account changed. Refresh comments");
+        if (controller.signal.aborted || current.error || current.data.session?.user.id !== userId || !sameAuthSessionToken(token, current.data.session.access_token)) throw Error("Account changed. Refresh comments");
         return { comments: rows.slice(0, 50).map(row => ({ ...row, profiles: Array.isArray(row.profiles) ? row.profiles[0] ?? null : row.profiles })), more: rows.length > 50 };
       })(),
       new Promise<never>((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(Error("Comments did not finish loading")); }, 12000); }),

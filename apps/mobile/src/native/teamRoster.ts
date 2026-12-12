@@ -1,4 +1,5 @@
 import {awaitAbortable} from "./awaitAbortable.ts";
+import { sameAuthSessionToken } from "../../../../lib/auth/mfa-core.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { canBrowsePlayers, type PlayerViewer } from "./playerProfiles.ts";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -25,7 +26,7 @@ export async function readTeamRoster(client: SupabaseClient, teamId: string, vie
     const header = "Bearer " + session.access_token;
     const ensureCurrent = async () => {
       const after = await bounded(() => client.auth.getSession(), controller.signal);
-      if (after.error || after.data.session?.user.id !== viewer.id || after.data.session.access_token !== session.access_token || controller.signal.aborted) throw Error("Roster access changed. Please refresh.");
+      if (after.error || after.data.session?.user.id !== viewer.id || !sameAuthSessionToken(session.access_token, after.data.session.access_token) || controller.signal.aborted) throw Error("Roster access changed. Please refresh.");
     };
     const [history, opportunities] = await bounded(() => Promise.all([
       includeHistory ? client.from("player_career_stops").select("player_id,team_name,seasons,is_public,team_id").eq("team_id", teamId).eq("is_public", true).order("created_at", { ascending: false }).limit(24).setHeader("Authorization", header).abortSignal(controller.signal) : Promise.resolve({data: [], error: null}),
