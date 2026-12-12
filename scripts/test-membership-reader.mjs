@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';import{test}from'node:test';import{readFileSync}from'node:fs';import ts from'typescript';
 function compile(path,imports=()=>{throw Error('Unexpected dependency');}){const out={exports:{}};const code=ts.transpileModule(readFileSync(new URL(path,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;new Function('require','module','exports',code)(imports,out,out.exports);return out.exports;}
-const membership=compile('../lib/billing/membership.ts');const{createMembershipReader}=compile('../lib/billing/client-membership-core.ts',name=>name==='./membership'?membership:null);
+const membership=compile('../lib/billing/membership.ts');const mfaCore=compile('../lib/auth/mfa-core.ts');const{createMembershipReader}=compile('../lib/billing/client-membership-core.ts',name=>name==='./membership'||name==='./membership.ts'?membership:name.endsWith('mfa-core.ts')?mfaCore:null);
 const owner='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8222-222222222222';
 const subscription={plan:'premium',status:'active',access_status:'premium',current_period_end:'2099-01-01T00:00:00Z',cancel_at_period_end:false,billing_interval:'year',provider:'apple'};
 const deferred=()=>{let resolve;const promise=new Promise(yes=>{resolve=yes;});return{promise,resolve};};
