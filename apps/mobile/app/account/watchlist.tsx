@@ -9,7 +9,7 @@ import {useActiveScreen} from "../../src/native/useActiveScreen";
 import {supabase} from "../../src/lib/supabase";
 import {readWithDeadline} from "../../src/native/readDeadline";
 import {awaitAbortable} from "../../src/native/awaitAbortable";
-import {requestWatchlist,alertKeys,type AlertKey,type WatchEntry} from "../../src/native/watchlistClient";
+import {requestWatchlist,confirmWatchlistReadback,alertKeys,type AlertKey,type WatchEntry} from "../../src/native/watchlistClient";
 const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online";
 const labels:Record<AlertKey,string>={alert_reviews:"Reviews",alert_ratings:"Ratings",alert_updates:"Updates",alert_trust_score:"Trust score",alert_roster_spots:"Roster openings",alert_pay_warning:"Payment warnings"};
 export default function WatchlistScreen(){
@@ -34,7 +34,8 @@ function WatchlistContent({owner}:{owner:string}){
   return()=>data.subscription.unsubscribe();
  },[owner]);
  async function run(action:Extract<Parameters<typeof requestWatchlist>[2],{kind:"read"|"update"|"remove"}>){
-  if(!active||pending.current)return;
+  const entry=action.kind==="read"?null:entries?.find(row=>row.id===action.id);
+  if(!active||pending.current||action.kind!=="read"&&!entry)return;
   const generation=epoch.current,controller=new AbortController();pending.current=controller;
   const deadline=setTimeout(()=>controller.abort(),15000);
   setBusy(true);setMessage("");
@@ -48,8 +49,14 @@ function WatchlistContent({owner}:{owner:string}){
    const after=await session();
    if(!current()||after.error||after.data.session?.user.id!==owner||after.data.session?.access_token!==token)throw Error("Session changed");
    if(action.kind==="read")setEntries(result);
-   else if(action.kind==="remove")setEntries(old=>old?.filter(e=>e.id!==action.id)??null);
-   else setEntries(old=>old?.map(e=>e.id===action.id?{...result[0],targetName:e.targetName,targetSide:e.targetSide}:e)??null);
+   else{
+    if(!entry)throw Error("Missing target");
+    const readback=await requestWatchlist(origin,token,{kind:"read-target",targetType:entry.targetType,targetId:entry.targetId},controller.signal,firstPartyJsonFetch);
+    const final=await session();
+    if(!current()||final.error||final.data.session?.user.id!==owner||final.data.session?.access_token!==token||!confirmWatchlistReadback(action,entry,result,readback))throw Error("Change not confirmed");
+    if(action.kind==="remove")setEntries(old=>old?.filter(e=>e.id!==action.id)??null);
+    else setEntries(old=>old?.map(e=>e.id===action.id?readback[0]:e)??null);
+   }
   }catch{
    if(mounted.current&&epoch.current===generation){setEntries(null);setMessage(action.kind==="read"?"Unable to load your watchlist.":"Change not confirmed. Reload before retrying.");}
   }finally{
