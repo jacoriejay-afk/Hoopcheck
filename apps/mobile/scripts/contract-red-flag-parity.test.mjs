@@ -48,3 +48,23 @@ test("club-specific pre-sign research separates colliding directory identities a
  assert.equal(preSignResearchHref(find("references"),women),"/players");
  assert.deepEqual(normalizePreSignProgress(["identity","identity","invalid","pay"]),["identity","pay"]);
 });
+
+test("selected Pre-Sign club survives trusted native links and sign-in handoff without carrying other parameters",async()=>{
+ const {nativeDestination}=await import("../src/native/deepLinks.ts");
+ const {rememberDestination,takeDestination}=await import("../src/native/pendingDestination.ts");
+ const id="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+ for(const directory of ["men","women"]){
+  const path="/pre-sign?directory="+directory+"&teamId="+id;
+  assert.equal(nativeDestination("https://hoopcheck.online"+path+"&secret=discard"),path);
+  assert.equal(nativeDestination("hoopcheck://"+path.slice(1)),path);
+  rememberDestination(path+"&secret=discard");assert.equal(takeDestination(),path);
+ }
+ for(const path of ["/pre-sign?directory=men&directory=women&teamId="+id,"/pre-sign?directory=women&teamId=invalid","/pre-sign?directory=men&teamId="+id+"&teamId="+id]){
+  assert.equal(nativeDestination(path),"/pre-sign");rememberDestination(path);assert.equal(takeDestination(),"/pre-sign");
+ }
+ assert.equal(nativeDestination("https://evil.example/pre-sign?directory=men&teamId="+id),"/");
+ const web=readFileSync(new URL("../../../app/pre-sign/page.tsx",import.meta.url),"utf8");
+ assert.match(web,/useSearchParams\(\)/);
+ assert.match(web,/key=\{preSignChecklistKey\(team\)\}/);
+ assert.match(web,/disabled=\{!ready\}/);
+});

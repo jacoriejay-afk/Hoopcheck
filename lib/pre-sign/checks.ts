@@ -36,3 +36,17 @@ export function preSignChecklistKey(team:PreSignTeam|null){
 export function normalizePreSignProgress(value:unknown){
  return Array.isArray(value)?preSignChecks.map(c=>c.id).filter(id=>value.includes(id)):[];
 }
+
+/** Native navigation uses only known routes; missing native evidence remains a
+ * clearly identified handoff to the existing first-party web evidence surface. */
+export function preSignNativeResearch(check:(typeof preSignChecks)[number],team:PreSignTeam|null,womensRosterAvailable=false){
+ const selected=team&&["identity","reviews","pay","roster"].includes(check.id);
+ if(selected&&team){
+  if(check.id==="pay"&&team.directory==="men"||check.id==="roster"&&team.directory==="women"&&!womensRosterAvailable){
+   return {kind:"web" as const,url:"https://hoopcheck.online"+preSignResearchHref(check,team),label:check.id==="pay"?"Research payment reports on website":"Research roster on website"};
+  }
+  const label=check.id==="reviews"?"Read selected club reviews":check.id==="roster"?"Research selected club roster":check.id==="pay"?"Research available club reviews":"Open selected club";
+  return {kind:"native" as const,destination:team.directory==="women"?{pathname:"/womens/[id]" as const,params:{id:team.id}}:{pathname:"/teams/[id]" as const,params:{id:team.id}},label};
+ }
+ return {kind:"native" as const,destination:check.href==="/players"?"/players" as const:check.href==="/directory"?"/search" as const:"/teams" as const,label:check.id==="reviews"?"Find club reviews":check.link};
+}

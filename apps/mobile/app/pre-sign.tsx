@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
-import { Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { Linking, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { preSignChecks, preSignTeam, preSignChecklistKey, type PreSignTeam } from "../../../lib/pre-sign/checks";
+import { preSignChecks, preSignTeam, preSignChecklistKey, preSignNativeResearch, type PreSignTeam } from "../../../lib/pre-sign/checks";
 import { Button, GlassCard } from "../src/primitives";
 import { NativeContractRedFlagCheck } from "../components/NativeContractRedFlagCheck";
 import { motion } from "../src/motion/config";
+import { courtsideFeatures } from "../src/native/courtsideFeatures";
 import { useMotionSetting } from "../src/motion/Provider";
 import { useEntryTheme } from "../src/theme";
 
@@ -24,6 +25,7 @@ function PreSignChecklist({team}:{team:PreSignTeam|null}) {
   const router = useRouter();
   const reduced = useMotionSetting();
   const [reviewed, setReviewed] = useState<CheckId[]>([]);
+  const [linkError,setLinkError]=useState("");
   const progress = reviewed.length / preSignChecks.length;
   const fill = useSharedValue(0);
   useEffect(() => {
@@ -52,13 +54,13 @@ function PreSignChecklist({team}:{team:PreSignTeam|null}) {
       {team?<GlassCard><Text accessibilityRole="header" style={{color:theme.foreground,...theme.type.section}}>{team.directory==="women"?"Women’s":"Men’s"} club research</Text><Text style={{color:theme.muted}}>Research the selected club using its available profile, roster and review information. Existing account permissions apply; missing information is not verification.</Text><Button secondary onPress={()=>router.push(team.directory==="women"?{pathname:"/womens/[id]",params:{id:team.id}}:{pathname:"/teams/[id]",params:{id:team.id}})}>Open selected club</Button><Button secondary onPress={()=>router.replace("/pre-sign")}>General checklist</Button></GlassCard>:null}
       {preSignChecks.map(check => {
         const checked = reviewed.includes(check.id);
-        const selected=Boolean(team&&["identity","reviews","pay","roster"].includes(check.id));
-        const label=selected?"Research selected club":check.id==="reviews"?"Find club reviews":check.link;
+        const research=preSignNativeResearch(check,team,courtsideFeatures.teamRosterHistory);
+        const label=research.label;
         return (
           <GlassCard key={check.id} style={{ gap: theme.spacing.sm }}>
             <Text accessibilityRole="header" style={{ color: theme.foreground, ...theme.type.section }}>{check.title}</Text>
             <Text style={{ color: theme.muted, ...theme.type.body }}>{check.detail}</Text>
-            <Pressable accessibilityRole="link" accessibilityLabel={label} onPress={() => {if(selected&&team)router.push(team.directory==="women"?{pathname:"/womens/[id]",params:{id:team.id}}:{pathname:"/teams/[id]",params:{id:team.id}});else router.push(check.href === "/players" ? "/players" : check.href === "/directory" ? "/search" : "/teams");}} style={{minHeight:44,flexDirection:"row",alignItems:"center",gap:8}}>
+            <Pressable accessibilityRole="link" accessibilityLabel={label} onPress={() => {setLinkError("");if(research.kind==="web")void Linking.openURL(research.url).catch(()=>setLinkError("The website could not open. Try again or browse the club in HoopCheck."));else router.push(research.destination);}} style={{minHeight:44,flexDirection:"row",alignItems:"center",gap:8}}>
               <Text style={{color:theme.accent,fontWeight:"700"}}>{label}</Text><Ionicons name="arrow-forward" size={16} color={theme.accent}/>
             </Pressable>
             <Pressable
@@ -77,6 +79,7 @@ function PreSignChecklist({team}:{team:PreSignTeam|null}) {
           </GlassCard>
         );
       })}
+      {linkError?<Text accessibilityRole="alert" style={{color:theme.foreground}}>{linkError}</Text>:null}
       <Text style={{ color: theme.muted, ...theme.type.body }}>This checklist is personal research, not verification or a guarantee of a safe contract. Selections are kept while this screen is open.</Text>
       <Button secondary disabled={reviewed.length === 0} onPress={() => setReviewed([])}>Reset checklist</Button>
       <NativeContractRedFlagCheck />
