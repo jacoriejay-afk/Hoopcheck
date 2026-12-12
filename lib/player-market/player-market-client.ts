@@ -45,3 +45,18 @@ export function marketStatusLabel(status:MarketApplication["status"]):string {
  return {submitted:"Submitted",viewed:"Viewed",shortlisted:"Shortlisted",withdrawn:"Withdrawn",closed:"Closed"}[status];
 }
 export function canWithdraw(status:MarketApplication["status"]):boolean {return status==="submitted"||status==="viewed"||status==="shortlisted";}
+
+/** The private dispatcher returns at most 24 rows; never request an offset outside its contract. */
+export function marketNextPageAllowed(offset:number,count:number){
+ return Number.isSafeInteger(offset)&&offset>=0&&offset+marketPageSize<=10000&&count===marketPageSize;
+}
+export function validRecruiterPage(rows:readonly {id:string;opportunity_id?:string}[],opportunity?:string){
+ if(!Array.isArray(rows)||rows.length>marketPageSize||opportunity!==undefined&&!validMarketId(opportunity))return false;
+ const ids=new Set<string>();
+ for(const row of rows){
+  if(!row||!validMarketId(row.id)||ids.has(row.id.toLowerCase()))return false;
+  if(opportunity!==undefined&&(!validMarketId(row.opportunity_id)||row.opportunity_id.toLowerCase()!==opportunity.toLowerCase()))return false;
+  ids.add(row.id.toLowerCase());
+ }
+ return true;
+}
