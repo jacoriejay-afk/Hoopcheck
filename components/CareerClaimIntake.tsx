@@ -40,7 +40,7 @@ export default function CareerClaimIntake({userId,initialCategory="mens"}:{userI
  useEffect(()=>{
   active.current=true;
   const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{
-   if(session?.user.id!==userId){active.current=false;sessionVersion.current++;setSessionInvalidated(true);cancelRequests();setHistory(null);setResults([]);setSearched(false);setMore(false);setOffset(0);setMissing(false);setName("");setSeason("");setSearchCountry("");setSearchLeague("");setCountry("");setCity("");setLeague("");setDivision("");setCategory(initialCategory);setMessage("");setError("");setHistoryError("");setBusy(false);}
+   if(session?.user.id!==userId){active.current=false;sessionVersion.current++;setSessionInvalidated(true);cancelRequests();setHistory(null);setResults([]);setSearched(false);setMore(false);setOffset(0);setMissing(false);setName("");setSeason("");setCountry("");setSearchCountry("");setSearchLeague("");setCity("");setLeague("");setDivision("");setCategory(initialCategory);setMessage("");setError("");setHistoryError("");setBusy(false);}
   });
   void refresh();
   return()=>{active.current=false;sessionVersion.current++;cancelRequests();subscription.unsubscribe();};

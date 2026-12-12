@@ -6,7 +6,7 @@ import {useEntryTheme} from "../../src/theme";
 import {useNativeAccount} from "../../src/native/useNativeAccount";
 import {useActiveScreen} from "../../src/native/useActiveScreen";
 import {supabase} from "../../src/lib/supabase";
-import {requestStaffConfirmed,staffClubKey,rosterExpiryFromDate,type StaffOperation,type Club,type StaffData,type Opening} from "../../../../lib/team-hq/staff-client.mjs";
+import {requestStaffConfirmed,acceptedStaffClubAccess,staffClubKey,rosterExpiryFromDate,type StaffOperation,type Club,type StaffData,type Opening} from "../../../../lib/team-hq/staff-client.mjs";
 
 const ENABLED=process.env.EXPO_PUBLIC_TEAM_HQ_STAFF_ACCEPTED==="true";
 const SCOPED=ENABLED&&process.env.EXPO_PUBLIC_TEAM_HQ_SCOPED_STAFF_ACCEPTED==="true";
@@ -52,7 +52,7 @@ function StaffContent({owner}:{owner:string}){
     clearRoster();setOpenings(readback as Opening[]);setMessage(operation.action==="roster_create"?"Opening created and confirmed.":operation.action==="roster_set_expiry"?"Opening expiry confirmed.":"Opening closure confirmed.");
    }
    else if(operation.action==="invite"){setCreated((result as {invitationId:string}).invitationId);setEmail("");setData(readback as StaffData);setMessage("Invitation confirmed. Share its ID privately with the intended verified email address.");}
-   else if(operation.action==="accept"){setInvite("");setMessage(SCOPED?"Invitation accepted and club access confirmed. Other capabilities remain separately gated.":"Invitation acknowledged. Refresh access before using staff capabilities.");}
+   else if(operation.action==="accept"){setInvite("");if(SCOPED){const access=acceptedStaffClubAccess(result,readback);clearRoster();setData(EMPTY);setEmail("");setRosterOnly(access.rosterOnly);setClubs(access.clubs);selected.current=access.selected;setClub(access.selected);setMessage("Invitation accepted and club access confirmed. Roster management is available only when separately enabled.");}else setMessage("Invitation acknowledged. Refresh access before using staff capabilities.");}
    else{setData(readback as StaffData);setMessage("Staff grant revocation confirmed.");}
   }catch{if(mounted.current&&visible.current&&!c.signal.aborted){setOpenings(null);setData(EMPTY);setMessage("Request could not be confirmed. Refresh before retrying.");}}
   finally{if(pending.current===c){pending.current=null;if(mounted.current)setBusy(false);}}
@@ -66,7 +66,7 @@ function StaffContent({owner}:{owner:string}){
  <Button disabled={busy} onPress={()=>void run({action:"list_clubs"})}>Load approved clubs</Button>
  {SCOPED&&process.env.EXPO_PUBLIC_TEAM_HQ_ROSTER_ACCEPTED==="true"&&<Button secondary disabled={busy} onPress={()=>void run({action:"roster_clubs"})}>Load clubs I manage openings for</Button>}
  {clubs.map(x=><Button key={staffClubKey(x)} secondary disabled={busy} onPress={()=>{clearRoster();selected.current=staffClubKey(x);setClub(selected.current);setData(EMPTY);setCreated("");setEmail("");setMessage("");}}>{(staffClubKey(x)===club?"Selected: ":"")+(x.directory==="women"?"Women’s club: ":"Men’s club: ")+x.clubId}</Button>)}
- {scope?<>{!rosterOnly&&<Button secondary disabled={busy} onPress={()=>void run({action:"list_staff",...scope})}>Refresh staff list</Button>}
+ {scope?<>{rosterOnly?<Text style={copy}>Delegated club access. Staff invitations and grant administration require a separate approved owner claim.</Text>:null}{!rosterOnly&&<Button secondary disabled={busy} onPress={()=>void run({action:"list_staff",...scope})}>Refresh staff list</Button>}
  {SCOPED&&scope&&process.env.EXPO_PUBLIC_TEAM_HQ_ROSTER_ACCEPTED==="true"&&<View style={{gap:t.spacing.md}}>
  <Text accessibilityRole="header" style={copy}>Roster openings</Text>
  <Button secondary disabled={busy} onPress={()=>void run({action:"roster_list",...scope})}>Refresh openings</Button>

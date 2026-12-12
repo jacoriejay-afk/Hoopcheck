@@ -52,7 +52,7 @@ function Intake({userId}:{userId:string}){
  useEffect(()=>{
   active.current=true;
   const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{
-   if(session?.user.id!==userId){active.current=false;version.current++;setSessionInvalidated(true);cancelRequests();setHistory(null);setResults([]);setSearched(false);setMore(false);setOffset(0);setMissing(false);setName("");setSeason("");setSearchCountry("");setSearchLeague("");setCountry("");setCity("");setLeague("");setDivision("");setCategory("mens");setMessage("");setError("");setHistoryError("");setBusy(false);}
+   if(session?.user.id!==userId){active.current=false;version.current++;setSessionInvalidated(true);cancelRequests();setHistory(null);setResults([]);setSearched(false);setMore(false);setOffset(0);setMissing(false);setName("");setSeason("");setCountry("");setSearchCountry("");setSearchLeague("");setCity("");setLeague("");setDivision("");setCategory("mens");setMessage("");setError("");setHistoryError("");setBusy(false);}
   });
   void refresh();return()=>{active.current=false;version.current++;cancelRequests();subscription.unsubscribe();};
  // The parent remounts this component on account changes.

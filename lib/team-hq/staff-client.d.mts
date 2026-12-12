@@ -21,3 +21,5 @@ export function rosterExpiryFromDate(value:unknown):string|null;
 export type Opening=Club & {id:string;title:string;description:string|null;season:string|null;status:"open"|"closed";createdAt:string;expiresAt:string|null};
 
 export function requestStaffConfirmed(input:Parameters<typeof requestStaff>[0]):Promise<{receipt:unknown;readback:unknown}>;
+
+export function acceptedStaffClubAccess(receipt:unknown,readback:unknown):{clubs:Club[];selected:string;rosterOnly:true};

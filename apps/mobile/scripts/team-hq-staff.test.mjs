@@ -97,3 +97,18 @@ test("staff readback cannot switch bearers after a successful write",async()=>{
  await assert.rejects(requestStaffConfirmed({enabled:true,scoped:true,ownerId:owner,operation:{action:"revoke",clubId:owner,directory:"women",userId:"22222222-2222-4222-8222-222222222222"},getSession:async()=>({userId:owner,token:++reads<=2?"fixture":"new-token"}),rpc:async()=>{writes++;return {data:true,error:null};}}));
  assert.equal(writes,1);
 });
+
+test("accepted delegated club access selects the exact confirmed directory without owner administration",async()=>{
+ const {acceptedStaffClubAccess}=await import("../../../lib/team-hq/staff-client.mjs");
+ const men={clubId:owner,directory:"men"},women={clubId:owner,directory:"women"};
+ assert.deepEqual(acceptedStaffClubAccess(women,[men,women]),{clubs:[men,women],selected:staffClubKey(women),rosterOnly:true});
+ for(const rows of [[],[men],[women,women],[{...women,owner:true}],null])assert.throws(()=>acceptedStaffClubAccess(women,rows));
+ assert.throws(()=>acceptedStaffClubAccess({...women,owner:true},[women]));
+ for(const path of ["../app/account/team-hq-staff.tsx","../../../app/team-dashboard/staff/page.tsx"]){const source=readFileSync(new URL(path,import.meta.url),"utf8");assert.match(source,/setRosterOnly\(access\.rosterOnly\);setClubs\(access\.clubs\);selected\.current=access\.selected;setClub\(access\.selected\)/);assert.match(source,/Delegated club access/);}
+});
+test("ambiguous staff and invitation receipts are rejected before rendering",()=>{
+ const staff={userId:owner,acceptedAt:"2026-12-12T00:00:00Z"},invite={invitationId:owner,email:"fixture@example.org",expiresAt:"2027-01-01T00:00:00Z"};
+ assert.equal(validStaffResponse("list_staff",{staff:[staff],invitations:[invite]},true),true);
+ assert.equal(validStaffResponse("list_staff",{staff:[staff,{...staff,userId:owner.toUpperCase()}],invitations:[]},true),false);
+ assert.equal(validStaffResponse("list_staff",{staff:[],invitations:[invite,invite]},true),false);
+});
