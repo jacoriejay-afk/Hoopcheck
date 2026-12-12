@@ -8,7 +8,7 @@ import { useEntryTheme } from "../../src/theme";
 import { Button, GlassCard, Input } from "../../src/primitives";
 import { useNativeAccount } from "../../src/native/useNativeAccount";
 import { useNetwork } from "../../src/native/network";
-import { correctionTicket, correctionKinds, correctionFields, correctionRecord, type CorrectionKind, type CorrectionField } from "../../src/native/dataCorrection";
+import { submitOwnedSupportTicket, correctionTicket, correctionKinds, correctionFields, correctionRecord, type CorrectionKind, type CorrectionField } from "../../src/native/dataCorrection";
 import { supportTopic, supportTopics, type SupportTopic } from "../../src/native/supportTopic";
 import { supabase } from "../../src/lib/supabase";
 
@@ -30,8 +30,8 @@ function SupportContent({uid,topic,reel,correction}:{uid:string;topic:SupportTop
   async function load(){try{
    if(offline)throw Error("Reconnect to load private tickets.");
    const before=await readWithDeadline(()=>supabase.auth.getSession());if(before.error||!before.data.session||before.data.session.user.id!==uid)throw Error("Verify your account again.");
-   const result=await supabase.from("support_tickets").select("id,subject,category,status,created_at").eq("requester_id",uid).order("created_at",{ascending:false}).order("id",{ascending:false}).limit(50).setHeader("Authorization","Bearer "+before.data.session.access_token).abortSignal(ctrl.signal);
-   const after=await readWithDeadline(()=>supabase.auth.getSession());if(result.error||after.error||after.data.session?.user.id!==uid)throw Error("Tickets could not load. Try again.");
+   const result=await supabase.from("support_tickets").select("id,subject,category,status,created_at,requester_id").eq("requester_id",uid).order("created_at",{ascending:false}).order("id",{ascending:false}).limit(50).setHeader("Authorization","Bearer "+before.data.session.access_token).abortSignal(ctrl.signal);
+   const after=await readWithDeadline(()=>supabase.auth.getSession());if(ctrl.signal.aborted||result.error||after.error||after.data.session?.user.id!==uid||!Array.isArray(result.data)||result.data.some(row=>row.requester_id!==uid))throw Error("Tickets could not load. Try again.");
    if(live)setState({rows:(result.data??[]) as Ticket[],error:""});
   }catch(e){if(live)setState({rows:[],error:e instanceof Error?e.message:"Tickets unavailable."});}
   finally{clearTimeout(timer);}}
@@ -41,12 +41,13 @@ function SupportContent({uid,topic,reel,correction}:{uid:string;topic:SupportTop
  const submitLock=useRef(false),alive=useRef(true);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  async function submitCorrection(){
-  if(offline||submitLock.current||process.env.EXPO_PUBLIC_HOOPCHECK_DATA_CORRECTION_ENABLED!=="true")return;
+  if(offline||submitLock.current||inFlight.current||process.env.EXPO_PUBLIC_HOOPCHECK_DATA_CORRECTION_ENABLED!=="true")return;
   const ticket=correctionTicket({kind,field,entityId,correction:proposed,source});
   if(!ticket){setCorrectionMessage("Check the record ID, proposed correction and optional public HTTPS evidence link.");return;}
   submitLock.current=true;setSubmitting(true);setCorrectionMessage("");
-  try{const {data,error}=await supabase.auth.getSession();if(error||data.session?.user.id!==uid||!alive.current)throw Error("Session changed");
-   const result=await supabase.from("support_tickets").insert({requester_id:uid,...ticket}).setHeader("Authorization", `Bearer ${data.session.access_token}`);if(result.error)throw Error("Submission unavailable");
+  try{
+   await submitOwnedSupportTicket(uid,ticket,()=>readWithDeadline(()=>supabase.auth.getSession()),(row,token,signal)=>
+    supabase.from("support_tickets").insert(row).setHeader("Authorization","Bearer "+token).select("id,requester_id").abortSignal(signal).single(),()=>alive.current);
    if(alive.current){setEntityId("");setProposed("");setSource("");setCorrectionMessage("Correction submitted for staff review. The directory has not been changed.");setRefresh(v=>v+1);}
   }catch{if(alive.current)setCorrectionMessage("Could not confirm submission. Check your existing tickets before retrying.");}
   finally{submitLock.current=false;if(alive.current)setSubmitting(false);}
@@ -58,21 +59,17 @@ function SupportContent({uid,topic,reel,correction}:{uid:string;topic:SupportTop
  const [saving,setSaving]=useState(false),[feedback,setFeedback]=useState("");
  const inFlight=useRef(false);
  async function submit(){
-  if(inFlight.current||offline)return;
+  if(inFlight.current||submitLock.current||offline)return;
   const cleanSubject=subject.trim(),cleanDescription=description.trim();
   if(cleanSubject.length<3||cleanSubject.length>160||cleanDescription.length<10||cleanDescription.length>5000){setFeedback("Enter a subject of 3–160 characters and an issue description of 10–5,000 characters.");return;}
   if(reel&&cleanDescription===`Reel: https://hoopcheck.online/feed#post-${reel}\nReason:`){setFeedback("Please enter the reason for reporting.");return;}
   inFlight.current=true;setSaving(true);setFeedback("");
   try{
-   const before=await readWithDeadline(()=>supabase.auth.getSession());
-   if(before.error||!before.data.session||before.data.session.user.id!==uid)throw Error("session");
-   const result=await supabase.from("support_tickets").insert({requester_id:uid,subject:cleanSubject,description:cleanDescription,category,priority:reel||topic==="scam"||topic==="compromised"?"high":"normal"}).setHeader("Authorization","Bearer "+before.data.session.access_token);
-   const after=await readWithDeadline(()=>supabase.auth.getSession());
-   if(after.error||after.data.session?.user.id!==uid)throw Error("session changed");
-   if(result.error)throw result.error;
+   await submitOwnedSupportTicket(uid,{subject:cleanSubject,description:cleanDescription,category,priority:reel||topic==="scam"||topic==="compromised"?"high":"normal"},()=>readWithDeadline(()=>supabase.auth.getSession()),(row,token,signal)=>
+    supabase.from("support_tickets").insert(row).setHeader("Authorization","Bearer "+token).select("id,requester_id").abortSignal(signal).single(),()=>alive.current);
    setSubject("");setDescription("");setCategory("general");setFeedback("Ticket submitted to HoopCheck support.");setRefresh(v=>v+1);
-  }catch{setFeedback("Ticket submission could not be confirmed. Refresh your tickets before trying again.");}
-  finally{inFlight.current=false;setSaving(false);}
+  }catch{if(alive.current)setFeedback("Ticket submission could not be confirmed. Refresh your tickets before trying again.");}
+  finally{inFlight.current=false;if(alive.current)setSaving(false);}
  }
 
  return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:16,gap:12,paddingBottom:100}}>
@@ -90,7 +87,7 @@ function SupportContent({uid,topic,reel,correction}:{uid:string;topic:SupportTop
   <Button secondary onPress={()=>{setLinkError("");void Linking.openURL("mailto:HoopCheck@outlook.com").catch(()=>setLinkError("Email app could not open. Contact HoopCheck@outlook.com."));}}>Email support</Button>{linkError?<Text accessibilityRole="alert" style={{color:t.foreground}}>{linkError}</Text>:null}
   </GlassCard>
   {process.env.EXPO_PUBLIC_HOOPCHECK_DATA_CORRECTION_ENABLED==="true"?<GlassCard style={{gap:8}}><Text accessibilityRole="header" style={{color:t.foreground,fontWeight:"800",fontSize:19}}>Data Correction Center</Text><Text style={{color:t.muted}}>Privately suggest a correction to a team or league record. Staff review submissions before making changes. Never include contracts, identity documents or private links.</Text><Button secondary onPress={()=>setCorrectionOpen(v=>!v)}>{correctionOpen?"Hide correction form":"Suggest a correction"}</Button>
-    {correctionOpen?<><Text style={{color:t.foreground}}>Record type: {kind}</Text><View style={{gap:4}}>{correctionKinds.map(value=><Button key={value} secondary disabled={submitting} onPress={()=>setKind(value)}>{value===kind?"Selected: ":""}{value}</Button>)}</View><Input accessibilityLabel="Directory record ID" value={entityId} onChangeText={setEntityId} maxLength={36} placeholder="Record UUID" autoCapitalize="none"/><Text style={{color:t.foreground}}>Field: {field}</Text><View style={{gap:4}}>{correctionFields.map(value=><Button key={value} secondary disabled={submitting} onPress={()=>setField(value)}>{value===field?"Selected: ":""}{value}</Button>)}</View><Input accessibilityLabel="Proposed correction" value={proposed} onChangeText={setProposed} multiline maxLength={1000} placeholder="Describe the correction"/><Input accessibilityLabel="Public evidence URL" value={source} onChangeText={setSource} maxLength={500} autoCapitalize="none" placeholder="Optional public HTTPS link"/><Button disabled={submitting||offline} onPress={()=>void submitCorrection()}>{submitting?"Submitting…":"Submit for review"}</Button>{correctionMessage?<Text accessibilityLiveRegion="polite" style={{color:t.foreground}}>{correctionMessage}</Text>:null}</>:null}
+    {correctionOpen?<><Text style={{color:t.foreground}}>Record type: {kind}</Text><View style={{gap:4}}>{correctionKinds.map(value=><Button key={value} secondary disabled={submitting} onPress={()=>setKind(value)}>{value===kind?"Selected: ":""}{value}</Button>)}</View><Input accessibilityLabel="Directory record ID" editable={!submitting} value={entityId} onChangeText={setEntityId} maxLength={36} placeholder="Record UUID" autoCapitalize="none"/><Text style={{color:t.foreground}}>Field: {field}</Text><View style={{gap:4}}>{correctionFields.map(value=><Button key={value} secondary disabled={submitting} onPress={()=>setField(value)}>{value===field?"Selected: ":""}{value}</Button>)}</View><Input accessibilityLabel="Proposed correction" editable={!submitting} value={proposed} onChangeText={setProposed} multiline maxLength={1000} placeholder="Describe the correction"/><Input accessibilityLabel="Public evidence URL" editable={!submitting} value={source} onChangeText={setSource} maxLength={500} autoCapitalize="none" placeholder="Optional public HTTPS link"/><Button disabled={submitting||offline} onPress={()=>void submitCorrection()}>{submitting?"Submitting…":"Submit for review"}</Button>{correctionMessage?<Text accessibilityLiveRegion="polite" style={{color:t.foreground}}>{correctionMessage}</Text>:null}</>:null}
   </GlassCard>:null}
   <ModerationAppeal uid={uid} onSubmitted={()=>setRefresh(v=>v+1)}/>
   <Text accessibilityRole="header" style={{color:t.foreground,fontWeight:"800",fontSize:19}}>My tickets</Text>

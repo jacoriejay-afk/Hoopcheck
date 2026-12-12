@@ -4,7 +4,7 @@ import Link from "next/link";
 import {supabase} from "../../lib/supabase";
 import {verified,assertCurrentScope} from "../../lib/verified-scope";
 import VerifiedAccountBoundary from "../../components/VerifiedAccountBoundary";
-import {parseReelSubmissions as parse,confirmReelSubmissionReceipt,reelSubmissionId,type ReelSubmission as Row} from "../../apps/mobile/src/native/reelSubmissionReceipts";
+import {parseReelSubmissions as parse,confirmReelSubmissionReceipt,reelSubmissionId,reelProgressLabel,type ReelSubmission as Row} from "../../apps/mobile/src/native/reelSubmissionReceipts";
 import {awaitAbortable} from "../../apps/mobile/src/native/awaitAbortable";
 export default function ReelSubmissions(){
  return <main className="page-shell"><div className="page-container"><h1>Submit to HoopReels</h1><Link href="/account">Back to account</Link>{process.env.NEXT_PUBLIC_HOOPCHECK_REEL_SUBMISSIONS_ENABLED==="true"?<VerifiedAccountBoundary><Panel/></VerifiedAccountBoundary>:<p>Reel submissions are not available yet.</p>}</div></main>;
@@ -33,12 +33,12 @@ function Panel(){
   }catch{if(pending.current===c){setRows(null);setConsent(false);setMessage("Request not confirmed. Refresh before retrying.");}}
   finally{window.clearTimeout(timer);if(pending.current===c){pending.current=null;setBusy(false);}}
  }
- return <section className="dashboard-card"><p>Select one of your approved permanent HoopFeed videos. Submitting requests review for Reel processing; it does not publish the video. Only submit material you have permission to share, including audio. You can withdraw a pending submission.</p>
+ return <section className="dashboard-card"><p>Select one of your approved permanent HoopFeed videos. Submitting requests review for Reel processing; it does not publish the video. Only submit material you have permission to share, including audio. You can withdraw your submission, including after approval. Approval does not guarantee playback.</p>
  <label><input type="checkbox" checked={consent} disabled={busy} onChange={e=>setConsent(e.target.checked)}/> I confirm I have the necessary rights and consent to video processing and moderation by HoopCheck and its approved video provider.</label>
  <p><button type="button" className="btn" disabled={busy} onClick={()=>void run("list")}>{busy?"Checking…":"Load my videos"}</button></p>
  {message&&<p role="status">{message}</p>}
  {rows?.length===0&&<p>No eligible videos or submissions. Create a video post in HoopFeed first.</p>}
- {rows?.map(row=><article className="card" key={row.post_id} style={{marginTop:12}}><strong>{row.caption||"Video post"}</strong><p>{new Date(row.created_at).toLocaleDateString()} · {row.state.replaceAll("_"," ")}</p>
- {row.state==="eligible"?<button type="button" className="btn" disabled={!consent||busy} onClick={()=>void run("submit",row.post_id)}>Submit for review</button>:row.state==="pending_review"?<button type="button" className="btn dark" disabled={busy} onClick={()=>void run("withdraw",row.post_id)}>Withdraw submission</button>:null}</article>)}
+ {rows?.map(row=><article className="card" key={row.post_id} style={{marginTop:12}}><strong>{row.caption||"Video post"}</strong><p>{new Date(row.created_at).toLocaleDateString()} · {reelProgressLabel(row)}</p>
+ {row.state==="eligible"?<button type="button" className="btn" disabled={!consent||busy} onClick={()=>void run("submit",row.post_id)}>Submit for review</button>:row.state==="pending_review"?<button type="button" className="btn dark" disabled={busy} onClick={()=>void run("withdraw",row.post_id)}>Withdraw Reel submission</button>:null}</article>)}
  </section>;
 }

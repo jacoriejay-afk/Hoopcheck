@@ -42,3 +42,19 @@ test("web and native submissions use shared exact receipts and bounded operation
  assert.match(web,/bounded\(\(\)=>supabase.rpc/);
  assert.match(web,/bounded\(\(\)=>verified\(\)\)/);
 });
+
+test("owner Reel progress exposes lifecycle without provider identifiers or claiming live playback",async()=>{
+ const {reelProgressLabel}=await import("../src/native/reelSubmissionReceipts.ts");
+ for(const progress of ["awaiting_review","processing","moderating","human_review","approved_held","publication_eligible","rejected","revoked","unavailable"]){
+  const received=parseReelSubmissions([{...row,progress}])[0];
+  assert.equal(received.progress,progress);assert.ok(reelProgressLabel(received));
+ }
+ assert.match(reelProgressLabel({...row,progress:"approved_held"}),/on hold/);
+ assert.match(reelProgressLabel({...row,progress:"publication_eligible"}),/subject to availability/);
+ assert.throws(()=>parseReelSubmissions([{...row,progress:"published"}]));
+ assert.throws(()=>parseReelSubmissions([{...row,progress:"withdrawn"}]));
+ assert.throws(()=>parseReelSubmissions([{...row,progress:"processing",asset_id:"private"}]));
+ assert.throws(()=>parseReelSubmissions([{...row,progress:"processing",state:"withdrawn"}]));
+ assert.equal(reelProgressLabel(parseReelSubmissions([{...row,state:"withdrawn",progress:"withdrawn"}])[0]),"Withdrawn");
+ assert.equal(reelProgressLabel(parseReelSubmissions([row])[0]),"Awaiting source review");
+});

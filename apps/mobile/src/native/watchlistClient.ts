@@ -6,19 +6,20 @@ export const alertKeys=["alert_reviews","alert_ratings","alert_updates","alert_t
 export type AlertKey=typeof alertKeys[number];
 export type WatchEntry={id:string;targetType:"team"|"coach"|"league";targetId:string;targetName:string|null;targetSide?:"mens"|"womens"|null;notify:boolean;follow:boolean;muted?:boolean;supportedAlerts?:AlertKey[];createdAt:string;alerts:Record<AlertKey,boolean>};
 function parseEntry(v:unknown):WatchEntry {
- if(!record(v)||!uuid(v.id)||!uuid(v.targetId)||!["team","coach","league"].includes(String(v.targetType))||typeof v.notify!=="boolean"||typeof v.follow!=="boolean"||typeof v.createdAt!=="string"||!record(v.alerts))throw Error("Invalid watchlist entry");
+ if(!record(v)||!uuid(v.id)||!uuid(v.targetId)||typeof v.targetType!=="string"||!["team","coach","league"].includes(v.targetType)||typeof v.notify!=="boolean"||typeof v.follow!=="boolean"||typeof v.createdAt!=="string"||!Number.isFinite(Date.parse(v.createdAt))||!record(v.alerts))throw Error("Invalid watchlist entry");
+ if(Object.keys(v).some(k=>!["id","targetType","targetId","targetName","targetSide","notify","follow","muted","supportedAlerts","createdAt","alerts"].includes(k))||v.targetName!==undefined&&v.targetName!==null&&typeof v.targetName!=="string")throw Error("Invalid watchlist projection");
  if(v.targetSide!==undefined&&v.targetSide!==null&&v.targetSide!=="mens"&&v.targetSide!=="womens")throw Error("Invalid target side");
  if(v.muted!==undefined&&typeof v.muted!=="boolean")throw Error("Invalid mute preference");
  const alerts=v.alerts;
  const supported=v.supportedAlerts;
  if(supported!==undefined&&(!Array.isArray(supported)||supported.some(k=>!alertKeys.includes(k as AlertKey))||new Set(supported).size!==supported.length))throw Error("Invalid alert availability");
- if(!alertKeys.every(k=>typeof alerts[k]==="boolean"))throw Error("Invalid watchlist preferences");
+ if(Object.keys(alerts).length!==alertKeys.length||!alertKeys.every(k=>typeof alerts[k]==="boolean"))throw Error("Invalid watchlist preferences");
  return {id:v.id,targetId:v.targetId,targetType:v.targetType as WatchEntry["targetType"],targetName:typeof v.targetName==="string"?v.targetName:null,...(v.targetSide===undefined?{}:{targetSide:v.targetSide as WatchEntry["targetSide"]}),notify:v.notify,follow:v.follow,...(typeof v.muted==="boolean"?{muted:v.muted}:{}),...(Array.isArray(supported)?{supportedAlerts:supported as AlertKey[]}:{}),createdAt:v.createdAt,alerts:Object.fromEntries(alertKeys.map(k=>[k,alerts[k]])) as WatchEntry["alerts"]};
 }
 export function parseWatchlist(v:unknown):WatchEntry[]{
  if(!record(v)||!Array.isArray(v.entries)||v.entries.length>1000)throw Error("Invalid watchlist response");
  const entries=v.entries.map(parseEntry);
- if(new Set(entries.map(e=>e.id)).size!==entries.length||new Set(entries.map(e=>e.targetType+":"+e.targetId)).size!==entries.length)throw Error("Duplicate watchlist entry");
+ if(new Set(entries.map(e=>e.id.toLowerCase())).size!==entries.length||new Set(entries.map(e=>e.targetType+":"+e.targetId.toLowerCase())).size!==entries.length)throw Error("Duplicate watchlist entry");
  return entries;
 }
 export type WatchTargetType=WatchEntry["targetType"];
@@ -64,4 +65,17 @@ export async function requestWatchlist(origin:string,token:string,action:WatchAc
  const value=action.key==="notify"?entry.notify:action.key==="follow"?entry.follow:action.key==="muted"?entry.muted:entry.alerts[action.key];
  if(entry.id!==action.id||value!==action.value)throw Error("Preference not confirmed");
  return [entry];
+}
+
+// Confirm the exact target after an acknowledged mutation. A missing row
+// is meaningful only after a successful target-scoped read, not a failed
+// request or absence from a potentially truncated general list.
+export function confirmWatchlistReadback(action:Extract<WatchAction,{kind:"remove"|"update"}>,before:WatchEntry,receipt:WatchEntry[],readback:WatchEntry[]){
+ if(action.id!==before.id)return false;
+ if(action.kind==="remove")return receipt.length===0&&readback.length===0;
+ if(receipt.length!==1||readback.length!==1)return false;
+ const a=receipt[0],b=readback[0];
+ const same=(r:WatchEntry)=>r.id===before.id&&r.targetId===before.targetId&&r.targetType===before.targetType;
+ const value=(r:WatchEntry)=>action.key==="notify"?r.notify:action.key==="follow"?r.follow:action.key==="muted"?r.muted:r.alerts[action.key];
+ return same(a)&&same(b)&&value(a)===action.value&&value(b)===action.value&&a.notify===b.notify&&a.follow===b.follow&&a.muted===b.muted&&a.createdAt===b.createdAt&&alertKeys.every(k=>a.alerts[k]===b.alerts[k])&&JSON.stringify([...(a.supportedAlerts??[])].sort())===JSON.stringify([...(b.supportedAlerts??[])].sort());
 }

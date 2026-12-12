@@ -13,8 +13,8 @@ export function parseReferenceAction(value:unknown):{connectionId:string;action:
 export function parseReferenceState(value:unknown):ReferenceState|null{
  if(!value||typeof value!=="object"||Array.isArray(value))return null;
  const r=value as Record<string,unknown>;
- if(!["none","pending","accepted","declined","revoked","expired"].includes(String(r.state))||typeof r.canRequest!=="boolean"||typeof r.canRespond!=="boolean"||typeof r.canRevoke!=="boolean")return null;
- if(r.canRequest&&r.state!=="none"||r.canRespond&&r.state!=="pending"||r.canRevoke&&r.state!=="pending"&&r.state!=="accepted")return null;
+ if(Object.keys(r).length!==4||typeof r.state!=="string"||!["none","pending","accepted","declined","revoked","expired"].includes(r.state)||typeof r.canRequest!=="boolean"||typeof r.canRespond!=="boolean"||typeof r.canRevoke!=="boolean")return null;
+ if(r.canRequest&&r.state!=="none"||r.canRespond&&r.state!=="pending"||r.canRevoke!==(r.state==="pending"||r.state==="accepted"))return null;
  return {state:r.state as ReferenceState["state"],canRequest:r.canRequest,canRespond:r.canRespond,canRevoke:r.canRevoke};
 }
 export const referenceLabels:Record<ReferenceState["state"],string>={none:"No reference consent requested",pending:"Awaiting consent",accepted:"Agreed to discuss basketball experience",declined:"Declined",revoked:"Consent withdrawn",expired:"Request expired"};

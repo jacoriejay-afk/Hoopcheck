@@ -138,9 +138,25 @@ test("Build 11 loading animations resolve statically with reduced motion enabled
   assert.match(loading,/accessibilityRole="progressbar"/);
 });
 
-test("native Pre-Sign research steps open supported directory routes",()=>{
+test("native Pre-Sign research steps open supported directory routes",async()=>{
  const screen=read("../app/pre-sign.tsx");
- assert.match(screen,/accessibilityLabel=\{check.id === "reviews" \? "Find club reviews" : check.link\}/);
- assert.match(screen,/router.push\(check.href === "\/players" \? "\/players" : check.href === "\/directory" \? "\/search" : "\/teams"\)/);
+ const {preSignChecks,preSignNativeResearch,preSignTeam}=await import("../../../lib/pre-sign/checks.ts");
+ const id="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+ const find=id=>preSignChecks.find(check=>check.id===id);
+ const men=preSignTeam("men",id),women=preSignTeam("women",id);
+ assert.equal(preSignNativeResearch(find("reviews"),null).label,"Find club reviews");
+ assert.equal(preSignNativeResearch(find("reviews"),null).destination,"/teams");
+ assert.equal(preSignNativeResearch(find("references"),women).destination,"/players");
+ assert.equal(preSignNativeResearch(find("contract"),men).destination,"/search");
+ assert.deepEqual(preSignNativeResearch(find("reviews"),women).destination,{pathname:"/womens/[id]",params:{id}});
+ assert.deepEqual(preSignNativeResearch(find("roster"),men).destination,{pathname:"/teams/[id]",params:{id}});
+ assert.deepEqual(preSignNativeResearch(find("pay"),men),{kind:"web",url:"https://hoopcheck.online/teams/"+id+"#pay-transparency",label:"Research payment reports on website"});
+ assert.deepEqual(preSignNativeResearch(find("roster"),women),{kind:"web",url:"https://hoopcheck.online/womens/"+id+"#roster",label:"Research roster on website"});
+ assert.equal(preSignNativeResearch(find("pay"),women).label,"Research available club reviews");
+ assert.deepEqual(preSignNativeResearch(find("roster"),women,true).destination,{pathname:"/womens/[id]",params:{id}});
+ assert.match(screen,/preSignNativeResearch\(check,team,courtsideFeatures.teamRosterHistory\)/);
+ assert.match(screen,/accessibilityRole="link"\s+accessibilityLabel=\{label\}/);
+ assert.match(screen,/Linking.openURL\(research.url\).catch/);
+ assert.match(screen,/router.push\(research.destination\)/);
  assert.match(screen,/not verification or a guarantee of a safe contract/);
 });

@@ -3,7 +3,7 @@ import {useEffect,useRef,useState} from "react";
 import Link from "next/link";
 import {createClient} from "@supabase/supabase-js";
 import {supabase,supabaseUrl,supabaseKey} from "../../../lib/supabase";
-import {requestStaff,staffClubKey,rosterExpiryFromDate,type StaffOperation,type Club,type StaffData,type Opening} from "../../../lib/team-hq-staff-client.mjs";
+import {requestStaffConfirmed,staffClubKey,rosterExpiryFromDate,type StaffOperation,type Club,type StaffData,type Opening} from "../../../lib/team-hq-staff-client.mjs";
 
 const ENABLED=process.env.NEXT_PUBLIC_TEAM_HQ_STAFF_ACCEPTED==="true";
 const SCOPED=ENABLED&&process.env.NEXT_PUBLIC_TEAM_HQ_SCOPED_STAFF_ACCEPTED==="true";
@@ -28,22 +28,22 @@ export default function TeamStaffPage(){
   return()=>{alive=false;subscription.unsubscribe();active.current?.abort();current.current="";};
  },[]);
  async function getSession(){const {data:{session},error}=await supabase.auth.getSession();return !error&&session?{userId:session.user.id,token:session.access_token}:null;}
- function execute(operation:StaffOperation,id:string,signal:AbortSignal){return requestStaff({enabled:ENABLED,scoped:SCOPED,ownerId:id,getSession,operation,signal,rpc:(op,token,sig)=>{const client=createClient(supabaseUrl,supabaseKey,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{headers:{Authorization:"Bearer "+token}}});return (SCOPED?client.rpc("team_hq_scoped_staff_execute",{p_operation:op}):client.rpc("team_hq_staff_execute",{p_operation:op})).abortSignal(sig);}});}
+ function execute(operation:StaffOperation,id:string,signal:AbortSignal){return requestStaffConfirmed({enabled:ENABLED,scoped:SCOPED,ownerId:id,getSession,operation,signal,rpc:(op,token,sig)=>{const client=createClient(supabaseUrl,supabaseKey,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{headers:{Authorization:"Bearer "+token}}});return (SCOPED?client.rpc("team_hq_scoped_staff_execute",{p_operation:op}):client.rpc("team_hq_staff_execute",{p_operation:op})).abortSignal(sig);}});}
  async function run(operation:StaffOperation){
   if(!ENABLED||!owner||active.current||("clubId" in operation&&staffClubKey(operation)!==selected.current))return;
   const id=owner,c=new AbortController();active.current=c;setBusy(true);setMessage("");setCreated("");
   if(operation.action==="list_clubs"||operation.action==="roster_clubs"){clearRoster();setRosterOnly(operation.action==="roster_clubs");setClubs([]);selected.current="";setClub("");setData(empty);}
   if(operation.action==="list_staff")setData(empty);
   try{
-   const r=await execute(operation,id,c.signal);
+   const {receipt:r,readback}=await execute(operation,id,c.signal);
    if(c.signal.aborted||current.current!==id)return;
    if(operation.action==="list_clubs"||operation.action==="roster_clubs"){setClubs(r as Club[]);selected.current="";setClub("");}
    else if(operation.action==="list_staff"){setData(r as StaffData);}
    else if(operation.action==="roster_list")setOpenings(r as Opening[]);
-   else if(operation.action==="roster_create"||operation.action==="roster_close"||operation.action==="roster_set_expiry"){clearRoster();setMessage("Opening updated. Refresh to view it.");}
-   else if(operation.action==="invite"){setCreated((r as {invitationId:string}).invitationId);setEmail("");setData(empty);setMessage("Invitation created. Share the invitation ID privately with the intended verified email address. Refresh the staff list.");}
-   else if(operation.action==="accept"){setInvitation("");setMessage("Invitation accepted. Staff capabilities outside this panel remain subject to separate release acceptance.");}
-   else{setData(empty);setMessage("Staff access revoked. Refresh the list.");}
+   else if(operation.action==="roster_create"||operation.action==="roster_close"||operation.action==="roster_set_expiry"){clearRoster();setOpenings(readback as Opening[]);setMessage("Opening change confirmed.");}
+   else if(operation.action==="invite"){setCreated((r as {invitationId:string}).invitationId);setEmail("");setData(readback as StaffData);setMessage("Invitation confirmed. Share the invitation ID privately with the intended verified email address.");}
+   else if(operation.action==="accept"){setInvitation("");setMessage(SCOPED?"Invitation accepted and club access confirmed. Other capabilities remain separately gated.":"Invitation acknowledged. Refresh access before using staff capabilities.");}
+   else{setData(readback as StaffData);setMessage("Staff grant revocation confirmed.");}
   }catch{if(!c.signal.aborted&&current.current===id){setOpenings(null);setData(empty);setCreated("");setMessage("Request could not be confirmed. Refresh before retrying.");}}
   finally{if(active.current===c){active.current=null;if(current.current===id)setBusy(false);}}
  }

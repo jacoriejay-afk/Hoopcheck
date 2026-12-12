@@ -4,7 +4,7 @@ import {Text,View} from "react-native";
 import {Button} from "../src/primitives";
 import {useEntryTheme} from "../src/theme";
 import {supabase} from "../src/lib/supabase";
-import {readWithDeadline} from "../src/native/readDeadline";
+import {awaitAbortable} from "../src/native/awaitAbortable";
 import {requestPlayerReference,referenceLabels,type ReferenceAction,type ReferenceState} from "../src/native/playerReferences";
 export function PlayerReferencePanel({userId,connectionId,offline}:{userId:string;connectionId:string;offline:boolean}){
  const t=useEntryTheme();const [state,setState]=useState<ReferenceState|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
@@ -18,9 +18,9 @@ export function PlayerReferencePanel({userId,connectionId,offline}:{userId:strin
   if(!active.current||lock.current||offline||process.env.EXPO_PUBLIC_HOOPCHECK_PLAYER_REFERENCES_ENABLED!=="true")return;
   lock.current=true;setBusy(true);setMessage("");const abort=new AbortController();controller.current=abort;const deadline=setTimeout(()=>abort.abort(),12000);
   try{const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL;if(!origin)throw Error("Missing origin");const url=new URL(origin);if(url.protocol!=="https:"||url.username||url.password||url.pathname!=="/"||url.search||url.hash)throw Error("Invalid origin");url.pathname="/api/player-references";
-   const {data,error}=await readWithDeadline(()=>supabase.auth.getSession());if(error||data.session?.user.id!==userId||!active.current||abort.signal.aborted)throw Error("Session changed");
+   const {data,error}=await awaitAbortable(()=>supabase.auth.getSession(),abort.signal,"Reference session unavailable");if(error||data.session?.user.id!==userId||!active.current||abort.signal.aborted)throw Error("Session changed");
    const result=await requestPlayerReference(url.toString(),data.session.access_token,connectionId,action,abort.signal,firstPartyJsonFetch);
-   const after=await readWithDeadline(()=>supabase.auth.getSession());if(!active.current||abort.signal.aborted||after.error||after.data.session?.user.id!==userId||after.data.session.access_token!==data.session.access_token||controller.current!==abort)throw Error("Session changed");setState(result);
+   const after=await awaitAbortable(()=>supabase.auth.getSession(),abort.signal,"Reference session unavailable");if(!active.current||abort.signal.aborted||after.error||after.data.session?.user.id!==userId||after.data.session.access_token!==data.session.access_token||controller.current!==abort)throw Error("Session changed");setState(result);
   }catch{if(active.current&&controller.current===abort){setState(null);setMessage("Reference state unavailable. Only eligible verified player connections can use this feature. Refresh before retrying.");}}
   finally{clearTimeout(deadline);if(controller.current===abort){controller.current=null;lock.current=false;if(active.current)setBusy(false);}}
  }

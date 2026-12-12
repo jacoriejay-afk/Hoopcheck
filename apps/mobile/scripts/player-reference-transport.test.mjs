@@ -25,3 +25,11 @@ test("reference session changes discard previous consent on both surfaces",()=>{
  }
  assert.match(native,/abort\.signal,firstPartyJsonFetch/);
 });
+
+test("reference consent rejects private extras, coerced states and contradictory capabilities",async()=>{
+ const {parseReferenceState}=await import("../src/native/playerReferences.ts");
+ assert.equal(parseReferenceState({...payload,requester_id:id}),null);
+ assert.equal(parseReferenceState({...payload,state:["none"]}),null);
+ assert.equal(parseReferenceState({state:"accepted",canRequest:false,canRespond:false,canRevoke:false}),null);
+ assert.deepEqual(parseReferenceState({state:"revoked",canRequest:false,canRespond:false,canRevoke:false}),{state:"revoked",canRequest:false,canRespond:false,canRevoke:false});
+});

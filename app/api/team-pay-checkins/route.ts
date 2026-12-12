@@ -30,8 +30,9 @@ function authorized(request: Request) {
 }
 export async function GET(request: Request) {
   const url = new URL(request.url);
-  const teamId = url.searchParams.get("teamId") || "";
-  if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(teamId)) return NextResponse.json({ error: "Provide a valid team." }, { status: 400 });
+  const teamIds = url.searchParams.getAll("teamId");
+  const teamId = teamIds.length === 1 ? teamIds[0].toLowerCase() : "";
+  if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(teamId)) return NextResponse.json({ error: "Provide a valid team." }, { status: 400 });
   try {
     const token = authorized(request);
     if (!token) return NextResponse.json({ error: "Sign in to view team pay history." }, { status: 401 });
@@ -49,22 +50,36 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "Team pay history is not available for this account." }, { status: 403 });
     }
     const months = lastTwelveMonths();
-    const { data, error } = await db.from("team_pay_checkins").select("pay_month,pay_status").eq("team_id", teamId).gte("pay_month", months[0]).lte("pay_month", months[11]);
-    if (error) throw error;
-    const grouped = new Map<string, { total: number; on_time: number; late: number; missing: number }>();
-    for (const month of months) {
-      const rows = (data || []).filter(row => row.pay_month === month);
-      if (rows.length < 3) continue;
-      grouped.set(month, {
-        total: rows.length,
-        on_time: rows.filter(row => row.pay_status === "on_time").length,
-        late: rows.filter(row => row.pay_status === "late").length,
-        missing: rows.filter(row => row.pay_status === "missing").length,
-      });
+    // PostgREST caps returned rows. Never interpret a truncated first page
+    // as complete evidence or publish a partial aggregate after a failed page.
+    const pageSize = 500, maxRows = 10000;
+    const grouped = new Map(months.map(month => [month, { total: 0, on_time: 0, late: 0, missing: 0 }]));
+    let expected: number | null = null, received = 0, lastId = "";
+    for (let offset = 0; offset < maxRows; offset += pageSize) {
+      const { data, error, count } = await db.from("team_pay_checkins")
+        .select("id,team_id,pay_month,pay_status", { count: "exact" })
+        .eq("team_id", teamId).gte("pay_month", months[0]).lte("pay_month", months[11])
+        .order("id", { ascending: true }).range(offset, offset + pageSize - 1);
+      if (error || !Array.isArray(data) || typeof count !== "number" || !Number.isSafeInteger(count) ||
+          count < 0 || count > maxRows || (expected !== null && expected !== count) ||
+          data.length !== Math.min(pageSize, Math.max(0, count - offset))) throw Error("Incomplete pay history");
+      expected = count;
+      for (const row of data) {
+        const bucket = grouped.get(row.pay_month);
+        if (!bucket || row.team_id !== teamId || typeof row.id !== "string" ||
+            !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(row.id) || row.id <= lastId ||
+            !statuses.includes(row.pay_status as PayStatus)) throw Error("Invalid pay history");
+        lastId = row.id;
+        bucket.total++;
+        bucket[row.pay_status as PayStatus]++;
+        received++;
+      }
+      if (received === expected) break;
     }
+    if (expected === null || received !== expected) throw Error("Incomplete pay history");
     if (!await native2MediaSessionAllowed(auth, token, authData.user)) return NextResponse.json({error:"Account session unavailable."},{status:403});
     // Only aggregate buckets meeting the anonymity threshold leave the server.
-    return NextResponse.json({ months: [...grouped.entries()].map(([month, counts]) => ({ month, ...counts })) }, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ months: [...grouped.entries()].filter(([, counts]) => counts.total >= 3).map(([month, counts]) => ({ month, ...counts })) }, { headers: { "Cache-Control": "no-store" } });
   } catch {
     console.error("Pay timeline aggregate failed");
     return NextResponse.json({ error: "Pay timeline is temporarily unavailable." }, { status: 503 });

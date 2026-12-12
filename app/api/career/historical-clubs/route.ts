@@ -23,14 +23,16 @@ export async function GET(request: Request) {
    const {data:profile,error:profileError}=await db.from("profiles").select("account_type").eq("id",user.id).maybeSingle();
    if (profileError) return response({error:"Career search is unavailable."},503);
    if (profile?.account_type !== "player") return response({error:"Career search is for player accounts."},403);
-   const {data,error}=await db.from("historical_club_seasons").select(historicalClubFields)
+   const query=db.from("historical_club_seasons").select(historicalClubFields)
      .eq("season_start_year",input.season.startYear).eq("season_end_year",input.season.endYear)
      .not(input.basketballType === "mens" ? "team_id" : "womens_team_id","is",null)
      .ilike("historical_name","%"+input.name+"%")
-     .order("historical_name").order("id").limit(historicalClubResultLimit+1);
+     .order("historical_name").order("id");
+   const offset=input.offset??0;
+   const {data,error}=await (offset===0?query.limit(historicalClubResultLimit+1):query.range(offset,offset+historicalClubResultLimit));
    if (error) return response({error:"Historical directory is unavailable. Try again later."},503);
    const rows=data||[];
-   return response({results:rows.slice(0,historicalClubResultLimit),hasMore:rows.length>historicalClubResultLimit});
+   return response({results:rows.slice(0,historicalClubResultLimit),hasMore:offset<3000&&rows.length>historicalClubResultLimit});
  } catch {
    return response({error:"Historical directory is unavailable. Try again later."},503);
  }

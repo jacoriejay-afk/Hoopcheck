@@ -1,3 +1,4 @@
+import {preSignTeamFromQuery,preSignTeamHref} from "../../../../lib/pre-sign/checks.ts";
 import {correctionRecordFromQuery} from "./dataCorrection.ts";
 import { conversationLinkId } from "./hoopChatLink.ts";
 import { supportTopic } from "./supportTopic.ts";
@@ -15,6 +16,7 @@ export function rememberDestination(path: string) {
     const groupPage = /^\/hoopgroups\/[a-z0-9][a-z0-9-]{0,59}$/;
     if (![root,account,entity,nested,groupPage].some(pattern=>pattern.test(url.pathname))) return;
     if(groupPage.test(url.pathname)&&["group","invitation","channel"].some(key=>url.searchParams.has(key))){pending="/hoopgroups";return;}
+    if(url.pathname==="/pre-sign"){const team=preSignTeamFromQuery(url.searchParams);pending=team?preSignTeamHref(team):"/pre-sign";return;}
     const query = new URLSearchParams();
     if (["/feed", "/fan-feed"].includes(url.pathname)) {
       const posts=url.searchParams.getAll("post");

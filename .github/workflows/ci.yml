@@ -353,10 +353,10 @@ jobs:
           fixture="$(docker run -d --network none -e POSTGRES_PASSWORD=fixture-only -e POSTGRES_DB=hoopcheck_scoped_staff_fixture postgres:16)"
           trap 'docker rm -f "$fixture" >/dev/null 2>&1 || true' EXIT
           for attempt in {1..30}; do
-            if docker exec "$fixture" pg_isready -U postgres -d hoopcheck_scoped_staff_fixture >/dev/null 2>&1; then break; fi
+            if docker exec "$fixture" pg_isready -h 127.0.0.1 -U postgres -d hoopcheck_scoped_staff_fixture >/dev/null 2>&1; then break; fi
             sleep 1
           done
-          docker exec "$fixture" pg_isready -U postgres -d hoopcheck_scoped_staff_fixture
+          docker exec "$fixture" pg_isready -h 127.0.0.1 -U postgres -d hoopcheck_scoped_staff_fixture
           root=docs/team-hq-claim-boundary-review
           test "$(tail -n 1 "$root/scoped-staff-foundation-forward-rehearsal-only.sql")" = 'ROLLBACK;'
           { cat "$root/scoped-staff-fixture-prefix.sql"; sed '$d' "$root/scoped-staff-foundation-forward-rehearsal-only.sql"; cat "$root/scoped-staff-fixture-suffix.sql"; } | docker exec -i "$fixture" psql -X -v ON_ERROR_STOP=1 -U postgres -d hoopcheck_scoped_staff_fixture
@@ -371,10 +371,10 @@ jobs:
           fixture="$(docker run -d --network none -e POSTGRES_PASSWORD=fixture-only -e POSTGRES_DB=hoopcheck_scoped_staff_fixture postgres:16)"
           trap 'docker rm -f "$fixture" >/dev/null 2>&1 || true' EXIT
           for attempt in {1..30}; do
-            if docker exec "$fixture" pg_isready -U postgres -d hoopcheck_scoped_staff_fixture >/dev/null 2>&1; then break; fi
+            if docker exec "$fixture" pg_isready -h 127.0.0.1 -U postgres -d hoopcheck_scoped_staff_fixture >/dev/null 2>&1; then break; fi
             sleep 1
           done
-          docker exec "$fixture" pg_isready -U postgres -d hoopcheck_scoped_staff_fixture
+          docker exec "$fixture" pg_isready -h 127.0.0.1 -U postgres -d hoopcheck_scoped_staff_fixture
           root=docs/team-hq-claim-boundary-review
           test "$(tail -n 1 "$root/scoped-staff-foundation-forward-rehearsal-only.sql")" = 'ROLLBACK;'
           test "$(tail -n 1 "$root/fan-group-identity-forward-rehearsal-only.sql")" = 'ROLLBACK;'
@@ -486,6 +486,15 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hoopcheck_reel_submission_test -f supabase/tests/hoopreels_user_submission_isolated.sql
           dropdb -h 127.0.0.1 -U postgres hoopcheck_reel_submission_test
 
+      - name: Rehearse exact staff team correction and rollback in isolated PostgreSQL
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          createdb -h 127.0.0.1 -U postgres hoopcheck_directory_correction_test
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hoopcheck_directory_correction_test -f supabase/tests/directory_team_correction_isolated.sql
+          dropdb -h 127.0.0.1 -U postgres hoopcheck_directory_correction_test
+
       - name: Rehearse atomic Trust Score snapshot and notifications in isolated PostgreSQL
         env:
           PGPASSWORD: postgres
@@ -502,6 +511,10 @@ jobs:
         run: |
           createdb -h 127.0.0.1 -U postgres hoopcheck_hoopdata_budget_test
           psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hoopcheck_hoopdata_budget_test -f supabase/tests/hoopdata_provider_budget_isolated.sql -f supabase/tests/hoopdata_manager_intake_isolated.sql
+
+      - name: Rehearse concurrent quota reservations and rollback in isolated PostgreSQL 17
+        timeout-minutes: 4
+        run: bash scripts/test-hoopdata-quota-concurrency.sh
 
       - name: Verify read-only NBA validation authorization and error handling
         run: node --test scripts/test-balldontlie-validation.mjs

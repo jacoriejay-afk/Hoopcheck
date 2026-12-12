@@ -10,17 +10,9 @@ import WatchButton from "../../components/WatchButton";
 import { verified, assertCurrentScope, type VerifiedScope } from "../../lib/verified-scope";
 import VerifiedAccountBoundary from "../../components/VerifiedAccountBoundary";
 import { watchlistTargetPath } from "../../lib/watchlist-list";
+import {requestWatchlist,parseWatchlist,confirmWatchlistReadback,type WatchEntry} from "../../apps/mobile/src/native/watchlistClient";
 
-type WatchlistEntry = {
-  id: string;
-  targetType: "team" | "coach" | "league";
-  targetId: string;
-  targetName: string | null;
-  targetSide?: "mens" | "womens" | null;
-  notify: boolean;
-  follow: boolean;
-  createdAt: string;
-};
+type WatchlistEntry = WatchEntry;
 
 type View =
   | { kind: "loading" }
@@ -66,14 +58,7 @@ function PrivatePage() {
         setView({ kind: "error", message: typeof body?.error === "string" ? body.error : "Watchlist is unavailable." });
         return;
       }
-      if (!Array.isArray(body?.entries) || body.entries.length > 1000 || body.entries.some((entry:unknown)=>{
-        if(!entry || typeof entry !== "object" || Array.isArray(entry)) return true;
-        const e=entry as Record<string,unknown>;
-        return ![e.id,e.targetId].every(v=>typeof v==="string"&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v)) ||
-          !["team","coach","league"].includes(String(e.targetType)) || typeof e.follow!=="boolean" || typeof e.notify!=="boolean" ||
-          !(e.targetName===null||typeof e.targetName==="string") || !(e.targetSide===undefined||e.targetSide===null||e.targetSide==="mens"||e.targetSide==="womens") || typeof e.createdAt!=="string";
-      }) || new Set(body.entries.map((e:WatchlistEntry)=>e.id)).size !== body.entries.length) throw new Error("Invalid watchlist");
-      const list = body.entries as WatchlistEntry[];
+      const list = parseWatchlist(body);
       setEntries(list);
       setView({ kind: "ready" });
     } catch {
@@ -93,7 +78,8 @@ function PrivatePage() {
 
   async function remove(entryId: string) {
     const scope = scopeRef.current;
-    if (!scope || removing || pendingRef.current) return;
+    const entry=entries.find(row=>row.id===entryId);
+    if (!scope || !entry || removing || pendingRef.current) return;
     const controller = new AbortController();
     pendingRef.current = controller;
     function showUnconfirmedRemoval() {
@@ -128,6 +114,9 @@ function PrivatePage() {
       const result=await response.json();
       await assertCurrentScope(scope);
       if(controller.signal.aborted||result?.deleted!==true)throw new Error("Removal unconfirmed");
+      const readback=await requestWatchlist(window.location.origin,scope.bearer.slice(7),{kind:"read-target",targetType:entry.targetType,targetId:entry.targetId},controller.signal);
+      await assertCurrentScope(scope);
+      if(controller.signal.aborted||!confirmWatchlistReadback({kind:"remove",id:entryId},entry,[],readback))throw new Error("Removal unconfirmed");
       setEntries((current) => current.filter((entry) => entry.id !== entryId));
     } catch {
       if(pendingRef.current===controller&&!controller.signal.aborted)showUnconfirmedRemoval();

@@ -61,3 +61,15 @@ test("explicit alert availability is preserved; unknown or duplicate keys fail c
  for(const value of [["unknown"],["alert_reviews","alert_reviews"],null])assert.throws(()=>parseWatchlist({entries:[{...row,supportedAlerts:value}]}));
  assert.throws(()=>parseWatchlist({entries:[row,{...row,id:"22222222-2222-4222-8222-222222222222"}]}));
 });
+
+test("dedicated watchlist confirms persisted exact-target changes without accepting unrelated option loss",async()=>{
+ const {confirmWatchlistReadback}=await import("../src/native/watchlistClient.ts");
+ const action={kind:"update",id,key:"muted",value:true},saved={...row,muted:true},other={...saved,alerts:{...saved.alerts,alert_pay_warning:true}};
+ assert.equal(confirmWatchlistReadback(action,row,[saved],[saved]),true);
+ for(const rows of [[],[other],[{...saved,muted:false}],[{...saved,targetType:"coach"}],[{...saved,id:"22222222-2222-4222-8222-222222222222"}]])assert.equal(confirmWatchlistReadback(action,row,[saved],rows),false);
+ assert.equal(confirmWatchlistReadback({kind:"remove",id},row,[],[]),true);
+ assert.equal(confirmWatchlistReadback({kind:"remove",id},row,[],[row]),false);
+ assert.throws(()=>parseWatchlist({entries:[{...row,targetType:["team"]}]}));
+ assert.throws(()=>parseWatchlist({entries:[{...row,user_id:id}]}));
+ assert.throws(()=>parseWatchlist({entries:[{...row,alerts:{...row.alerts,private:true}}]}));
+});

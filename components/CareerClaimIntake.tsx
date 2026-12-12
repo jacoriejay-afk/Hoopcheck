@@ -3,6 +3,7 @@ import { useEffect,useRef,useState } from "react";
 import VerifiedClubChanges from "./VerifiedClubChanges";
 import {supabase} from "../lib/supabase";
 import {parseCareerSeason} from "../lib/career/claim-input";
+import {verifiedCareerPassport} from "../apps/mobile/src/native/careerClaims";
 
 type Club={id:string;team_id:string|null;womens_team_id:string|null;historical_name:string;historical_league:string;historical_division:string|null;historical_country:string;club_state:string};
 type Saved={id:string;start_date?:string|null;end_date?:string|null;season_start_year:number;season_end_year:number;verification_status:string;team_id:string|null;womens_team_id:string|null;historicalClub?:{name:string;league:string;division:string|null;country:string}|null};
@@ -13,7 +14,7 @@ export const careerIntakeEnabled=process.env.NEXT_PUBLIC_HOOPCHECK_CAREER_CLAIMS
 export default function CareerClaimIntake({userId,initialCategory="mens"}:{userId:string;initialCategory?:"mens"|"womens"}){
  const [name,setName]=useState(""),[season,setSeason]=useState(""),[category,setCategory]=useState(initialCategory);
  const [country,setCountry]=useState(""),[city,setCity]=useState(""),[league,setLeague]=useState(""),[division,setDivision]=useState("");
- const [results,setResults]=useState<Club[]>([]),[searched,setSearched]=useState(false),[more,setMore]=useState(false),[missing,setMissing]=useState(false);
+ const [results,setResults]=useState<Club[]>([]),[searched,setSearched]=useState(false),[more,setMore]=useState(false),[missing,setMissing]=useState(false),[offset,setOffset]=useState(0);
  const [history,setHistory]=useState<History|null>(null),[historyError,setHistoryError]=useState("");
  const [busy,setBusy]=useState(false),[message,setMessage]=useState(""),[error,setError]=useState("");
  const active=useRef(true),lock=useRef(false),sessionVersion=useRef(0);
@@ -30,33 +31,34 @@ export default function CareerClaimIntake({userId,initialCategory="mens"}:{userI
   return data;
  }
  async function refresh(){
-  try{const data=await api("claims");if(active.current){setHistory(data as History);setHistoryError("");}}
-  catch{if(active.current){setHistory(null);setHistoryError("Saved career history could not load.");}}
+  try{const data=await api("claims");if(active.current){setHistory(data as History);setHistoryError("");return data as History;}return null;}
+  catch{if(active.current){setHistory(null);setHistoryError("Saved career history could not load.");}return null;}
  }
  useEffect(()=>{
   active.current=true;
   const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{
-   if(session?.user.id!==userId){active.current=false;sessionVersion.current++;setSessionInvalidated(true);setHistory(null);setResults([]);setSearched(false);setMore(false);setMissing(false);setName("");setSeason("");setCountry("");setCity("");setLeague("");setDivision("");setCategory(initialCategory);setMessage("");setError("");setHistoryError("");setBusy(false);}
+   if(session?.user.id!==userId){active.current=false;sessionVersion.current++;setSessionInvalidated(true);setHistory(null);setResults([]);setSearched(false);setMore(false);setOffset(0);setMissing(false);setName("");setSeason("");setCountry("");setCity("");setLeague("");setDivision("");setCategory(initialCategory);setMessage("");setError("");setHistoryError("");setBusy(false);}
   });
   void refresh();
   return()=>{active.current=false;sessionVersion.current++;subscription.unsubscribe();};
  // remount by user ID at callers; the session check also fails closed.
  // eslint-disable-next-line react-hooks/exhaustive-deps
  },[userId]);
- function resetSearch(){setResults([]);setSearched(false);setMore(false);setMessage("");setError("");}
+ function resetSearch(){setResults([]);setSearched(false);setMore(false);setOffset(0);setMessage("");setError("");}
  async function perform(action:()=>Promise<void>){
   if(lock.current)return;if(!active.current)return;lock.current=true;setBusy(true);setError("");setMessage("");
   try{await action();}catch(e){if(active.current)setError(e instanceof Error?e.message:"Unable to complete the request.");}
   finally{lock.current=false;if(active.current)setBusy(false);}
  }
- async function search(){
+ async function search(nextOffset=0){
   if(!parseCareerSeason(season,new Date().getUTCFullYear())){setError("Enter one season, for example 2023-24 or 2024.");return;}
-  await perform(async()=>{setResults([]);setSearched(false);const data=await api("historical-clubs?"+new URLSearchParams({q:name,season,basketballType:category}));setResults(data.results);setMore(Boolean(data.hasMore));setSearched(true);});
+  await perform(async()=>{setResults([]);setSearched(false);const data=await api("historical-clubs?"+new URLSearchParams({q:name,season,basketballType:category,offset:String(nextOffset)}));setResults(data.results);setOffset(nextOffset);setMore(Boolean(data.hasMore));setSearched(true);});
  }
  async function save(body:object){
-  await perform(async()=>{await api("claims","POST",body);setMessage("Saved privately. Verification is pending; this does not unlock reviews yet.");await refresh();});
+  await perform(async()=>{const ack=await api("claims","POST",body);const saved=await refresh();if(!saved||typeof ack?.id!=="string"||ack.status!=="pending"||ack.kind!==(body as {kind:string}).kind||!(ack.kind==="claim"?saved.claims.some(row=>row.id===ack.id&&row.verification_status==="pending"):saved.missingClubs.some(row=>row.id===ack.id&&row.status==="pending")))throw Error("Claim could not be confirmed. Reload saved history before retrying.");setMessage("Saved privately. Verification is pending; this does not unlock reviews yet.");});
  }
  function seasonLabel(row:{season_start_year:number;season_end_year:number}){return row.season_start_year===row.season_end_year?String(row.season_start_year):row.season_start_year+"–"+row.season_end_year;}
+ const passport=history?verifiedCareerPassport(history.claims,history.hasMore):null;
  if(sessionInvalidated)return <p role="alert">Your session changed. Reopen career history.</p>;
  return <section aria-label="Private career history">
   <p className="muted">Add teams you played for, including clubs that changed names or divisions, or stopped operating. Career claims are private until separately verified.</p>
@@ -66,11 +68,12 @@ export default function CareerClaimIntake({userId,initialCategory="mens"}:{userI
    <label>Team name at the time<input value={name} maxLength={160} onChange={e=>{setName(e.target.value);resetSearch();}}/></label>
    <label>Season<input value={season} maxLength={24} placeholder="2023-24" onChange={e=>{setSeason(e.target.value);resetSearch();}}/></label>
    <button className="btn" type="button" onClick={()=>void search()} disabled={name.trim().length<2||!season.trim()}>Search historical teams</button>
-   {searched&&<div aria-live="polite">{results.length?results.map(row=><div key={row.id}><strong>{row.historical_name}</strong><p className="muted">{[row.historical_league,row.historical_division,row.historical_country,row.club_state==="archived"?"Archived":row.club_state==="renamed"?"Renamed":""].filter(Boolean).join(" · ")}</p><button className="btn dark" type="button" onClick={()=>void save({kind:"claim",id:row.team_id||row.womens_team_id,source:row.team_id?"teams":"womens_teams",season})}>Add pending claim</button></div>):<p>No historical match. You can request the missing club below.</p>}{more&&<p>More matches exist. Refine the team name.</p>}</div>}
+   {searched&&<div aria-live="polite">{results.length?results.map(row=><div key={row.id}><strong>{row.historical_name}</strong><p className="muted">{[row.historical_league,row.historical_division,row.historical_country,row.club_state==="archived"?"Archived":row.club_state==="renamed"?"Renamed":""].filter(Boolean).join(" · ")}</p><button className="btn dark" type="button" onClick={()=>void save({kind:"claim",id:row.team_id||row.womens_team_id,source:row.team_id?"teams":"womens_teams",season})}>Add pending claim</button></div>):<p>No historical match. You can request the missing club below.</p>}<div><button className="btn dark" type="button" disabled={offset===0||busy} onClick={()=>void search(Math.max(0,offset-30))}>Previous results</button><button className="btn dark" type="button" disabled={!more||busy} onClick={()=>void search(offset+30)}>Next results</button></div>{offset>=3000&&<p>Search limit reached. Refine the team name.</p>}</div>}
    <button className="btn dark" type="button" aria-expanded={missing} onClick={()=>setMissing(v=>!v)}> {missing?"Hide missing club request":"Team not listed? Request a club"}</button>
    {missing&&<div><label>Country<input value={country} maxLength={100} onChange={e=>setCountry(e.target.value)}/></label><label>City (optional)<input value={city} maxLength={100} onChange={e=>setCity(e.target.value)}/></label><label>League at the time<input value={league} maxLength={160} onChange={e=>setLeague(e.target.value)}/></label><label>Division (optional)<input value={division} maxLength={100} onChange={e=>setDivision(e.target.value)}/></label><button className="btn" type="button" disabled={!name.trim()||!country.trim()||!league.trim()||!season.trim()} onClick={()=>void save({kind:"missing_club",name,country,city,league,division,basketballType:category,season})}>Request historical club</button></div>}
   </fieldset>
   {busy&&<p role="status">Working…</p>}{error&&<p role="alert">{error}</p>}{message&&<p role="status">{message}</p>}
+  {passport?<section className="dashboard-card" aria-label="My Career Passport"><h2>My Career Passport</h2><p>Private summary of separately verified club-season records. Pending or revoked claims do not count. This is not a government passport.</p><dl><dt>Verified clubs</dt><dd>{passport.clubs}</dd><dt>Club-season records</dt><dd>{passport.seasons}</dd><dt>Recorded countries</dt><dd>{passport.countries.length}</dd></dl>{passport.countries.length?<ul>{passport.countries.map(country=><li key={country}>{country}</li>)}</ul>:<p>No verified country records to display.</p>}{passport.partial||passport.unresolved>0?<p>This summary is incomplete. Some historical records or labels are unavailable.</p>:null}</section>:null}
   {history?<VerifiedClubChanges claims={history.claims} partial={history.hasMore}/>:null}
   <h2>Saved career claims</h2>
   {historyError&&<><p role="alert">{historyError}</p><button className="btn dark" type="button" onClick={()=>void refresh()}>Retry history</button></>}

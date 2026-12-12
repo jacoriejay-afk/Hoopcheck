@@ -1,3 +1,4 @@
+import {preSignTeamFromQuery,preSignTeamHref} from "../../../../lib/pre-sign/checks.ts";
 import {correctionRecordFromQuery,correctionSupportPath} from "./dataCorrection.ts";
 import { conversationLinkId } from "./hoopChatLink.ts";
 import { supportTopic } from "./supportTopic.ts";
@@ -59,7 +60,7 @@ export function nativeDestination(path: string): string {
       if (parts.length === 3 && safeId.test(parts[2])) return `/team-hub/groups/${parts[2]}`;
     }
     if (url.pathname === "/") return "/";
-    if (url.pathname === "/pre-sign") return "/pre-sign";
+    if (url.pathname === "/pre-sign") { const team=preSignTeamFromQuery(url.searchParams);return team?preSignTeamHref(team):"/pre-sign"; }
     if (url.pathname === "/copyright") return "/account/support?topic=copyright";
     if (url.pathname === "/company") return "/about";
     if (url.pathname === "/community-guidelines") return "/legal?document=community-guidelines";

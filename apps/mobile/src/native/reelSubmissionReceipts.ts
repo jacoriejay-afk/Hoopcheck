@@ -1,4 +1,21 @@
-export type ReelSubmission={post_id:string;caption:string;created_at:string;state:"eligible"|"pending_review"|"withdrawn"};
+export const reelProgressLabels={
+ eligible:"Eligible to submit",
+ awaiting_review:"Awaiting source review",
+ processing:"Processing video",
+ moderating:"Automated moderation",
+ human_review:"Awaiting human review",
+ approved_held:"Approved · publication on hold",
+ publication_eligible:"Approved for catalog · playback subject to availability",
+ rejected:"Not approved",
+ revoked:"Approval revoked",
+ unavailable:"Source or access no longer available",
+ withdrawn:"Withdrawn",
+} as const;
+export type ReelProgress=keyof typeof reelProgressLabels;
+export type ReelSubmission={post_id:string;caption:string;created_at:string;state:"eligible"|"pending_review"|"withdrawn";progress?:ReelProgress};
+export function reelProgressLabel(row:ReelSubmission){
+ return reelProgressLabels[row.progress??(row.state==="pending_review"?"awaiting_review":row.state)];
+}
 export type ReelSubmissionAction={action:"list"}|{action:"submit";postId:string;consent:true}|{action:"withdraw";postId:string};
 export const reelSubmissionId=(x:unknown):x is string=>typeof x==="string"&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(x);
 const fail=()=>Error("Reel request not confirmed. Refresh before retrying.");
@@ -6,8 +23,13 @@ export function parseReelSubmissions(value:unknown):ReelSubmission[]{
  if(!Array.isArray(value)||value.length>50)throw fail();
  const seen=new Set<string>();
  return value.map(r=>{
-  if(!r||typeof r!=="object"||Array.isArray(r)||Object.keys(r).length!==4||!reelSubmissionId(r.post_id)||seen.has(r.post_id.toLowerCase())||typeof r.caption!=="string"||r.caption.length>160||typeof r.created_at!=="string"||!Number.isFinite(Date.parse(r.created_at))||typeof r.state!=="string"||!["eligible","pending_review","withdrawn"].includes(r.state))throw fail();
-  seen.add(r.post_id.toLowerCase());return {post_id:r.post_id,caption:r.caption,created_at:r.created_at,state:r.state};
+  if(!r||typeof r!=="object"||Array.isArray(r)||![4,5].includes(Object.keys(r).length)||!reelSubmissionId(r.post_id)||seen.has(r.post_id.toLowerCase())||typeof r.caption!=="string"||r.caption.length>160||typeof r.created_at!=="string"||!Number.isFinite(Date.parse(r.created_at))||typeof r.state!=="string"||!["eligible","pending_review","withdrawn"].includes(r.state))throw fail();
+  const keys=Object.keys(r);
+  if(keys.some(key=>!["post_id","caption","created_at","state","progress"].includes(key)))throw fail();
+  if("progress" in r&&(typeof r.progress!=="string"||!Object.hasOwn(reelProgressLabels,r.progress)||
+   (r.state==="eligible"&&r.progress!=="eligible")||(r.state==="withdrawn"&&r.progress!=="withdrawn")||
+   (r.state==="pending_review"&&["eligible","withdrawn"].includes(r.progress))))throw fail();
+  seen.add(r.post_id.toLowerCase());return {post_id:r.post_id,caption:r.caption,created_at:r.created_at,state:r.state,...("progress" in r?{progress:r.progress}:{})};
  });
 }
 export function confirmReelSubmissionReceipt(value:unknown,postId:string,state:"pending_review"|"withdrawn"):boolean{
