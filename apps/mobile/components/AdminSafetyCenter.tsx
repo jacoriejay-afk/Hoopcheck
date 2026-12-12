@@ -1,3 +1,4 @@
+import { StaffRosterDisputes } from "./StaffRosterDisputes";
 import { ReviewedReelPanel } from "./ReviewedReelPanel";
 import { StaffReelModeration } from "./StaffReelModeration";
 import { HoopChatAttachmentModeration } from "./HoopChatAttachmentModeration";
@@ -77,6 +78,7 @@ function StaffSafety({uid}:{uid:string}){
     {notice?<Text accessibilityRole="alert" style={{color:t.foreground}}>{notice}</Text>:null}
     {tickets?.length===50?<Text style={{color:t.muted}}>Showing the latest 50 security tickets.</Text>:null}
     <Pressable accessibilityRole="button" disabled={busy} onPress={()=>{setSelected(null);setNextStatus(null);setRevision(v=>v+1);}} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:t.accent}}>Refresh safety reports</Text></Pressable></>:null}
+    <StaffRosterDisputes uid={uid} />
     <ReviewedReelPanel uid={uid} />
     <HoopChatAttachmentModeration uid={uid} />
   </View>;

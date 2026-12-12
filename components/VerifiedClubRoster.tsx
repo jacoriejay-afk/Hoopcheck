@@ -4,21 +4,14 @@ import {supabase} from "../lib/supabase";
 import {verified,assertCurrentScope} from "../lib/verified-scope";
 import VerifiedAccountBoundary from "./VerifiedAccountBoundary";
 import {parseRosterRows,confirmAffiliationChange} from "../apps/mobile/src/native/verifiedClubRoster";
+import {parseRosterDisputes,confirmRosterDisputeDecision} from "../apps/mobile/src/native/rosterDisputeAdmin";
 import {awaitAbortable} from "../apps/mobile/src/native/awaitAbortable";
 const enabled=process.env.NEXT_PUBLIC_HOOPCHECK_VERIFIED_ROSTER_ENABLED==="true";
 type Props={kind:"player"|"club"|"admin";teamId?:string};
 type Entry={affiliation_id:string;team_id?:string;team_name?:string;relationship?:string;verified?:boolean;shared?:boolean;dispute_status?:string;player_name?:string;dispute_id?:string;owner_id?:string;reason?:string};
 const uuid=(v:unknown):v is string=>typeof v==="string"&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v);
-const text=(v:unknown,max:number):v is string=>typeof v==="string"&&v.trim().length>0&&v.length<=max;
 function parseRows(value:unknown,kind:Props["kind"]):Entry[]{
- if(kind!=="admin")return parseRosterRows(value,kind);
- if(!Array.isArray(value)||value.length>100)throw Error();
- const seen=new Set<string>();
- return value.map(e=>{
-  if(!e||typeof e!=="object"||Array.isArray(e)||Object.keys(e).length!==5||!uuid(e.affiliation_id)||!uuid(e.dispute_id)||!uuid(e.owner_id)||!text(e.team_name,200)||!text(e.reason,1000)||seen.has(e.dispute_id.toLowerCase()))throw Error();
-  seen.add(e.dispute_id.toLowerCase());
-  return {affiliation_id:e.affiliation_id,dispute_id:e.dispute_id,owner_id:e.owner_id,team_name:e.team_name,reason:e.reason};
- });
+ return kind==="admin"?parseRosterDisputes(value):parseRosterRows(value,kind);
 }
 export default function VerifiedClubRoster(props:Props){
  return enabled?<VerifiedAccountBoundary><Panel key={props.kind+":"+(props.teamId??"")} {...props}/></VerifiedAccountBoundary>:null;
@@ -57,7 +50,7 @@ function Panel({kind,teamId}:Props){
    if(kind==="player"&&(action==="share"||action==="unshare"||action==="dispute")){
     if(!id||!confirmAffiliationChange(ack,parseRosterRows(data,"player"),action,id))throw Error();
    }
-   if(kind==="admin"&&action!==read&&parsed.some(row=>row.dispute_id===id))throw Error();
+   if(kind==="admin"&&action!==read&&(!id||(action!=="uphold"&&action!=="reject")||!confirmRosterDisputeDecision(ack,parseRosterDisputes(data),action,id)))throw Error();
    setRows(parsed);setLoaded(true);setMessage(action===read?"":kind==="admin"?"Decision acknowledged; pending queue refreshed.":"Confirmed.");
   }catch{
    if(alive.current){setRows([]);setLoaded(false);setReasons({});setMessage("Roster request not confirmed. Refresh before retrying.");}
