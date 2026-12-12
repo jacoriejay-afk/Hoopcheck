@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Linking, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { Ionicons } from "@expo/vector-icons";
@@ -10,6 +11,10 @@ import { motion } from "../src/motion/config";
 import { courtsideFeatures } from "../src/native/courtsideFeatures";
 import { useMotionSetting } from "../src/motion/Provider";
 import { useEntryTheme } from "../src/theme";
+import { useMfaSession } from "../src/native/mfa";
+import { createNativePreSignProgress, nativePreSignProgressKey } from "../src/native/preSignProgress";
+
+const checklistStorage = createNativePreSignProgress(AsyncStorage);
 
 const progressEasing = Easing.bezier(0.23, 1, 0.32, 1);
 
@@ -18,13 +23,34 @@ type CheckId = (typeof preSignChecks)[number]["id"];
 export default function PreSignScreen() {
   const params=useLocalSearchParams<{directory?:string|string[];teamId?:string|string[]}>();
   const team=preSignTeam(params.directory,params.teamId);
-  return <PreSignChecklist key={preSignChecklistKey(team)} team={team}/>;
+  const security=useMfaSession();
+  const storageKey=nativePreSignProgressKey(security.phase==="ready"?security.owner:null,team);
+  return <PreSignChecklist key={storageKey??preSignChecklistKey(team)+":temporary:"+(security.owner??"guest")} team={team} storageKey={storageKey}/>;
 }
-function PreSignChecklist({team}:{team:PreSignTeam|null}) {
+function PreSignChecklist({team,storageKey}:{team:PreSignTeam|null;storageKey:string|null}) {
   const theme = useEntryTheme();
   const router = useRouter();
   const reduced = useMotionSetting();
   const [reviewed, setReviewed] = useState<CheckId[]>([]);
+  const [ready,setReady]=useState(!storageKey),[busy,setBusy]=useState(false),[storageError,setStorageError]=useState(""),[revision,setRevision]=useState(0);
+  const mounted=useRef(false),locked=useRef(false);
+  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
+  useEffect(()=>{
+    if(!storageKey)return;
+    let active=true;
+    void checklistStorage.load(storageKey).then(value=>{if(active){setReviewed(value);setReady(true);setStorageError("");}}).catch(()=>{if(active){setReady(false);setStorageError("Could not load the saved checklist. Retry or explicitly reset it.");}});
+    return()=>{active=false;};
+  },[storageKey,revision]);
+  async function changeChecklist(id:CheckId|null){
+    if(!storageKey){setReviewed(current=>id===null?[]:current.includes(id)?current.filter(item=>item!==id):[...current,id]);return;}
+    if(locked.current||(!ready&&id!==null))return;
+    locked.current=true;setBusy(true);setStorageError("");
+    try{
+      const value=await (id===null?checklistStorage.reset(storageKey):checklistStorage.toggle(storageKey,id));
+      if(mounted.current){setReviewed(value);setReady(true);}
+    }catch{if(mounted.current){setReady(false);setStorageError("Could not confirm saved progress. Reload before making another change, or reset the saved checklist.");}}
+    finally{locked.current=false;if(mounted.current)setBusy(false);}
+  }
   const [linkError,setLinkError]=useState("");
   const progress = reviewed.length / preSignChecks.length;
   const fill = useSharedValue(0);
@@ -38,6 +64,8 @@ function PreSignChecklist({team}:{team:PreSignTeam|null}) {
       contentContainerStyle={{ padding: theme.spacing.lg, gap: theme.spacing.md }}
     >
       <Text style={{ color: theme.muted, ...theme.type.body }}>Research the club and the offer before you commit.</Text>
+      {!ready&&!storageError?<Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>Loading saved checklist…</Text>:null}
+      {storageError?<><Text accessibilityRole="alert" style={{color:theme.foreground}}>{storageError}</Text><Button secondary disabled={busy} onPress={()=>{setStorageError("");setRevision(value=>value+1);}}>Reload checklist</Button></>:null}
       <Text accessibilityLiveRegion="polite" style={{ color: theme.accent, fontWeight: "700" }}>
         {reviewed.length} of {preSignChecks.length} reviewed
       </Text>
@@ -66,8 +94,9 @@ function PreSignChecklist({team}:{team:PreSignTeam|null}) {
             <Pressable
               accessibilityRole="checkbox"
               accessibilityLabel={check.title + " reviewed"}
-              {...(Platform.OS === "web" ? { "aria-checked": checked } : { accessibilityState: { checked } })}
-              onPress={() => setReviewed(current => current.includes(check.id) ? current.filter(id => id !== check.id) : [...current, check.id])}
+              {...(Platform.OS === "web" ? { "aria-checked": checked } : { accessibilityState: { checked, disabled: !ready || busy } })}
+              disabled={!ready||busy}
+              onPress={() => void changeChecklist(check.id)}
               style={({ pressed }) => ({
                 minHeight: 48, flexDirection: "row", alignItems: "center", gap: theme.spacing.sm,
                 opacity: pressed ? 0.7 : 1,
@@ -80,8 +109,8 @@ function PreSignChecklist({team}:{team:PreSignTeam|null}) {
         );
       })}
       {linkError?<Text accessibilityRole="alert" style={{color:theme.foreground}}>{linkError}</Text>:null}
-      <Text style={{ color: theme.muted, ...theme.type.body }}>This checklist is personal research, not verification or a guarantee of a safe contract. Selections are kept while this screen is open.</Text>
-      <Button secondary disabled={reviewed.length === 0} onPress={() => setReviewed([])}>Reset checklist</Button>
+      <Text style={{ color: theme.muted, ...theme.type.body }}>This checklist is personal research, not verification or a guarantee of a safe contract. {storageKey?"Checklist selections are saved on this device for your account, not synced to HoopCheck. Reset to clear them.":"Selections are temporary until a verified account is available."}</Text>
+      <Button secondary disabled={busy||(!ready&&!storageError)||(ready&&reviewed.length===0)} onPress={() => void changeChecklist(null)}>Reset checklist</Button>
       <NativeContractRedFlagCheck />
     </ScrollView>
   );
