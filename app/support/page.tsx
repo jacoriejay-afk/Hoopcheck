@@ -27,6 +27,7 @@ export default function SupportPage() {
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [scopeActive, setScopeActive] = useState(true);
   const scopeRef = useRef(createSupportSessionScope());
   const submitLock = useRef(false);
   const [correctionOpen,setCorrectionOpen]=useState(false), [kind,setKind]=useState<CorrectionKind>("teams"),[field,setField]=useState<CorrectionField>("name"),[entityId,setEntityId]=useState(""),[proposed,setProposed]=useState(""),[source,setSource]=useState("");
@@ -40,6 +41,7 @@ export default function SupportPage() {
   function invalidatePrivateScope(scope: ReturnType<typeof createSupportSessionScope>) {
     if (scopeRef.current !== scope) return;
     scope.invalidate();
+    setScopeActive(false);
     setTickets([]);
     setSubject("");
     setDescription("");
@@ -270,7 +272,7 @@ export default function SupportPage() {
               />
             </label>
             {message && <div className="message" role="status" aria-live="polite">{message}</div>}
-            <button className="btn" disabled={saving || loading || !scopeRef.current.active}>
+            <button className="btn" disabled={saving || loading || !scopeActive}>
               {saving ? "Submitting..." : "Submit Ticket"}
             </button>
           </form>
