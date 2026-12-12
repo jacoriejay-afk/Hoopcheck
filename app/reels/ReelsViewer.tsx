@@ -8,6 +8,7 @@ import {readNativeReelCatalog,type CuratedNativeReel} from "../../apps/mobile/sr
 import {eligibleCuratedReels,reelCatalogDeadline,shouldPlaySignedReel} from "../../apps/mobile/src/native/nativeReelViewer";
 import { supabase } from "../../lib/supabase";
 import { getHoopCheckEntitlements } from "../../lib/membership-tier";
+import {startSignedWebPlayback,type SignedPlaybackStatus} from "../../lib/hoopreels/web-signed-playback";
 import "./reels.css";
 
 type Reel = CuratedNativeReel;
@@ -26,24 +27,19 @@ async function verifiedBearer(owner: string) {
 }
 
 function SignedWebReel({reel}:{reel:Reel}){
- const [supported,setSupported]=useState(false),[error,setError]=useState(false);
+ const [status,setStatus]=useState<SignedPlaybackStatus|"loading">("loading");
  const videoRef=useRef<HTMLVideoElement>(null);
- useEffect(()=>{
-  const probe=document.createElement("video");setSupported(Boolean(probe.canPlayType("application/vnd.apple.mpegurl")||probe.canPlayType("application/x-mpegURL")));
- },[]);
+ const source=reel.source;
  useEffect(()=>{
   const node=videoRef.current;if(!node)return;
-  const stop=()=>{node.pause();node.removeAttribute("src");node.removeAttribute("poster");node.load();};
-  const visibility=()=>{if(document.hidden)stop();};
-  const remaining=reel.source.expiresAt-Date.now()-90000;
-  if(remaining<=0||document.hidden){stop();setError(true);return;}
-  const timer=window.setTimeout(()=>{stop();setError(true);},remaining);
-  document.addEventListener("visibilitychange",visibility);
-  return()=>{window.clearTimeout(timer);document.removeEventListener("visibilitychange",visibility);stop();};
- },[supported,reel.source.expiresAt,reel.source.hlsUrl]);
- if(!supported)return <p role="status">Signed HLS playback is not supported by this browser. Use the HoopCheck mobile app or a supported browser.</p>;
- if(error)return <p role="alert">Approved playback could not start. Refresh Reels to verify access again.</p>;
- return <video ref={videoRef} className="hc-reel-player" aria-label="HoopReels approved signed video" src={reel.source.hlsUrl} poster={reel.source.posterUrl} playsInline muted autoPlay loop controls controlsList="nodownload noremoteplayback" disablePictureInPicture onError={()=>setError(true)}/>;
+  return startSignedWebPlayback(node,source,document,setStatus);
+ },[source]);
+ return <>
+  {status==="loading"&&<p role="status">Preparing approved playback…</p>}
+  {status==="unsupported"&&<p role="status">Signed HLS playback is not supported by this browser. Use the HoopCheck mobile app or a supported browser.</p>}
+  {status==="error"&&<p role="alert">Approved playback could not start. Refresh Reels to verify access again.</p>}
+  <video ref={videoRef} hidden={status==="unsupported"||status==="error"} className="hc-reel-player" aria-label="HoopReels approved signed video" playsInline muted autoPlay loop controls controlsList="nodownload noremoteplayback" disablePictureInPicture/>
+ </>;
 }
 function ScopedReelsViewer({ owner }: { owner: string | null }) {
   const [status, setStatus] = useState<Status>("loading");

@@ -547,6 +547,9 @@ jobs:
           npm run start -- --hostname 127.0.0.1 > /tmp/hoopcheck-next.log 2>&1 &
           echo $! > /tmp/hoopcheck-next.pid
 
+      - name: Verify signed Reel MSE playback against an offline browser fixture
+        run: node scripts/check-reels-hls-browser.mjs
+
       - name: Verify core public routes on loopback only
         run: node scripts/step4-local-smoke.mjs --local
 
