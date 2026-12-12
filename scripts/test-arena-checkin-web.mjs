@@ -45,7 +45,7 @@ test("check-in payload needs two valid ids and consent true", () => {
 test("web journey looks the venue up, takes consent and shows the status", () => {
   assert.ok(page.includes("/api/native2/arena-checkin"));
   assert.ok(page.includes("Find venue"));
-  assert.ok(page.includes("Venue verified for this game."));
+  assert.ok(page.includes("Venue confirmed for this game. Attendance is not verified yet."));
   assert.ok(page.includes("I confirm I am at this venue and consent to this check-in being recorded."));
   assert.ok(page.includes("Check in"));
   assert.ok(page.includes("Check-in status:"));
@@ -58,7 +58,7 @@ test("web journey collects no location and never overrides the venue", () => {
   assert.equal(page.includes("latitude"), false);
   assert.equal(page.includes("longitude"), false);
   assert.equal(page.includes("watchPosition"), false);
-  assert.ok(page.includes("this page sends no location"));
+  assert.ok(page.includes("This page sends no location."));
 });
 
 test("server keeps venue verification, consent and the 503 gate", () => {
@@ -70,3 +70,9 @@ test("server keeps venue verification, consent and the 503 gate", () => {
 });
 
 test("Arena consent and response are bound to the initiating game and session",()=>{assert.match(page,/VerifiedAccountBoundary/);assert.match(page,/await assertCurrentScope\(scope\)/);assert.match(page,/venue\.gameId !== gameId\.trim\(\)/);assert.match(page,/result\.data\?\.gameId === payload\.gameId/);assert.match(page,/setConsent\(false\)/);assert.match(page,/redirect:"error"/);});
+
+test("Live Games passes the visible game and verified owner to gated Arena Check-in", () => {
+  const live = read("/app/fan-live/page.tsx");
+  assert.match(live, /NEXT_PUBLIC_HOOPCHECK_ARENA_SELF_CHECKIN_ENABLED === "true" && userId && chatEnabled && \["player", "fan"\]\.includes\(accountType\) && isUuid\(selected\.id\)/);
+  assert.match(live, /<VerifiedAccountBoundary><ArenaSelfCheckinPanel .* gameId=\{selected\.id\} expectedOwner=\{userId\}/);
+});
