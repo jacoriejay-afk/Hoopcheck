@@ -3,6 +3,7 @@
 import HoopLoading from "../../../components/HoopLoading";
 import {useEffect,useRef,useState} from "react";
 import Link from "next/link";
+import DirectoryCorrectionApproval from "../../../components/DirectoryCorrectionApproval";
 import {correctionSubject,parseCorrectionForReview,confirmSupportReviewReadback,supportReviewStatuses,type SupportReviewStatus} from "../../../apps/mobile/src/native/dataCorrection";
 import {readWithDeadline} from "../../../apps/mobile/src/native/readDeadline";
 import {createSupportSessionScope} from "../../../lib/support-session-scope";
@@ -83,6 +84,7 @@ export default function AdminSupport(){
    const correction=parseCorrectionForReview(t);
    return <article className="dashboard-card" key={t.id}><div className="eyebrow">{t.status} · {t.priority}</div><h2>{t.subject}</h2><p className="muted">{t.category} · {new Date(t.created_at).toLocaleString()}</p>
    {correction?<section aria-label="Unverified directory correction"><p><Link href={correction.path}>Open {correction.kind} record</Link></p><p>Field: {correction.field}</p><p style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{correction.proposed}</p><p style={{overflowWrap:"anywhere"}}>Unverified evidence: {correction.source||"Not supplied"}</p></section>:<p style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{t.description}</p>}
+   {correction?<DirectoryCorrectionApproval ticketId={t.id} description={t.description} status={t.status} correction={correction} onApplied={()=>{setMessage("Verified team correction applied and persisted. Ticket resolved.");void load(correctionsOnly,page);}}/>:null}
    <p className="muted" style={{fontSize:12}}>Requester: {t.requester_id}</p><div style={{display:"flex",gap:8,flexWrap:"wrap"}}>{supportReviewStatuses.map(s=><button key={s} type="button" disabled={busy||!scopeActive||t.status===s} className="btn dark" onClick={()=>void update(t.id,s)}>{s.replaceAll("_"," ")}</button>)}</div></article>;
   })}{!tickets.length&&<div className="dashboard-card"><h2>No tickets.</h2></div>}</section>}
   <nav aria-label="Support queue pages" style={{display:"flex",gap:8,marginTop:18}}><button className="btn" disabled={page===0||busy||loading||!scopeActive} onClick={()=>selectQueue(correctionsOnly,page-1)}>Previous</button><span>Page {page+1}</span><button className="btn" disabled={!more||busy||loading||!scopeActive} onClick={()=>selectQueue(correctionsOnly,page+1)}>Next</button></nav>

@@ -1,0 +1,113 @@
+-- REVIEW ONLY: default off; no hosted execution authorized.
+-- Exact team name/city corrections only. Other directory fields need separate
+-- reviewed operations because they can alter relationships or media rights.
+DO $guard$ BEGIN
+ IF to_regnamespace('hoopcheck_directory_correction_private') IS NOT NULL
+ OR to_regclass('public.support_tickets') IS NULL
+ OR to_regclass('public.directory_sources') IS NULL
+ OR to_regclass('public.womens_teams') IS NULL
+ OR to_regprocedure('public.confirm_active_account_session()') IS NULL
+ OR to_regprocedure('hoopcheck_security.mfa_satisfied()') IS NULL
+ THEN RAISE EXCEPTION 'Directory correction baseline drift';END IF;
+END $guard$;
+CREATE SCHEMA hoopcheck_directory_correction_private;
+REVOKE ALL ON SCHEMA hoopcheck_directory_correction_private FROM PUBLIC,anon,authenticated,service_role;
+CREATE TABLE hoopcheck_directory_correction_private.config(singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),enabled boolean NOT NULL DEFAULT false);
+INSERT INTO hoopcheck_directory_correction_private.config DEFAULT VALUES;
+CREATE TABLE hoopcheck_directory_correction_private.receipts(
+ ticket_id uuid PRIMARY KEY REFERENCES public.support_tickets(id) ON DELETE CASCADE,
+ reviewer_id uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
+ directory text NOT NULL CHECK(directory IN ('teams','womens')),
+ record_id uuid NOT NULL,
+ field text NOT NULL CHECK(field IN ('name','city')),
+ prior_value text, applied_value text NOT NULL, source_id uuid NOT NULL,
+ evidence_url text NOT NULL, applied_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+ALTER TABLE hoopcheck_directory_correction_private.config ENABLE ROW LEVEL SECURITY;
+ALTER TABLE hoopcheck_directory_correction_private.config FORCE ROW LEVEL SECURITY;
+ALTER TABLE hoopcheck_directory_correction_private.receipts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE hoopcheck_directory_correction_private.receipts FORCE ROW LEVEL SECURITY;
+REVOKE ALL ON ALL TABLES IN SCHEMA hoopcheck_directory_correction_private FROM PUBLIC,anon,authenticated,service_role;
+CREATE FUNCTION public.review_directory_team_correction(
+ p_action text,p_ticket_id uuid,p_description text,p_source_id uuid DEFAULT NULL,
+ p_expected_value text DEFAULT NULL,p_new_value text DEFAULT NULL,p_confirm boolean DEFAULT false
+) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
+DECLARE actor uuid:=auth.uid(); ticket public.support_tickets%ROWTYPE;
+DECLARE parts text[]; target_kind text; target_id uuid; target_field text; evidence text;
+DECLARE current_value text; current_country text; approved_origin text; enabled boolean;
+DECLARE receipt hoopcheck_directory_correction_private.receipts%ROWTYPE;
+BEGIN
+ IF actor IS NULL OR auth.jwt()->>'role' IS DISTINCT FROM 'authenticated'
+ OR coalesce(auth.jwt()->>'is_anonymous','false')<>'false' OR auth.jwt() ? 'client_id'
+ OR public.confirm_active_account_session() IS DISTINCT FROM true
+ OR hoopcheck_security.mfa_satisfied() IS DISTINCT FROM true
+ OR NOT EXISTS(SELECT FROM public.admin_roles WHERE user_id=actor AND lower(btrim(role))='admin')
+ OR NOT EXISTS(SELECT FROM public.profiles WHERE id=actor AND is_adult IS TRUE AND moderation_status='normal')
+ OR EXISTS(SELECT FROM public.account_deletion_requests WHERE user_id=actor AND status IN ('pending','processing','failed','completed'))
+ OR EXISTS(SELECT FROM hoopcheck_deletion_private.frozen_accounts WHERE owner_id=actor)
+ THEN RAISE EXCEPTION 'Directory approval denied' USING ERRCODE='42501';END IF;
+ SELECT c.enabled INTO enabled FROM hoopcheck_directory_correction_private.config c WHERE singleton FOR SHARE;
+ IF enabled IS DISTINCT FROM true THEN RAISE EXCEPTION 'Directory correction held' USING ERRCODE='42501';END IF;
+ IF p_action IS NULL OR p_action NOT IN ('preview','apply','read') OR p_ticket_id IS NULL OR p_description IS NULL
+ THEN RAISE EXCEPTION 'Invalid correction' USING ERRCODE='22023';END IF;
+ SELECT * INTO ticket FROM public.support_tickets WHERE id=p_ticket_id FOR UPDATE;
+ IF NOT FOUND OR ticket.requester_id=actor OR ticket.subject<>'Basketball data correction' OR ticket.category<>'team_request'
+ OR ticket.description IS DISTINCT FROM p_description
+ THEN RAISE EXCEPTION 'Correction changed or denied' USING ERRCODE='42501';END IF;
+ parts:=regexp_match(ticket.description,
+ E'^Directory record: https://hoopcheck[.]online/(teams|womens)/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\\nField: (name|city)\\nProposed correction: ([^\\r\\n]+)\\nPublic evidence: ([^\\r\\n]+)$');
+ IF parts IS NULL THEN RAISE EXCEPTION 'Unsupported correction' USING ERRCODE='22023';END IF;
+ target_kind:=parts[1];target_id:=parts[2]::uuid;target_field:=parts[3];evidence:=parts[5];
+ IF target_kind='teams' THEN
+  SELECT CASE WHEN target_field='name' THEN t.name ELSE t.city END,t.country INTO current_value,current_country
+  FROM public.teams t WHERE t.id=target_id AND t.active IS TRUE AND t.basketball_type='mens' AND t.source IS DISTINCT FROM 'womens_teams_mirror' FOR UPDATE;
+ ELSE
+  SELECT CASE WHEN target_field='name' THEN t.name ELSE t.city END,t.country INTO current_value,current_country
+  FROM public.womens_teams t WHERE t.id=target_id AND t.active IS TRUE FOR UPDATE;
+ END IF;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Exact directory record unavailable' USING ERRCODE='40001';END IF;
+ SELECT * INTO receipt FROM hoopcheck_directory_correction_private.receipts r WHERE r.ticket_id=p_ticket_id;
+ IF p_action='read' THEN
+  IF NOT FOUND OR receipt.directory<>target_kind OR receipt.record_id<>target_id OR receipt.field<>target_field
+   OR ticket.status<>'resolved' OR current_value IS DISTINCT FROM receipt.applied_value
+  THEN RAISE EXCEPTION 'Applied correction not confirmed' USING ERRCODE='40001';END IF;
+  RETURN jsonb_build_object('ticket_id',p_ticket_id,'directory',target_kind,'record_id',target_id,'field',target_field,'value',current_value,'status','applied');
+ END IF;
+ IF FOUND OR ticket.status NOT IN ('open','in_progress','waiting_on_user') THEN RAISE EXCEPTION 'Correction already decided' USING ERRCODE='40001';END IF;
+ IF p_action='preview' THEN
+  RETURN jsonb_build_object('ticket_id',p_ticket_id,'directory',target_kind,'record_id',target_id,'field',target_field,'value',current_value,'status','preview');
+ END IF;
+ IF p_confirm IS DISTINCT FROM true OR p_source_id IS NULL OR p_new_value IS NULL
+ OR char_length(p_new_value) NOT BETWEEN 2 AND 120 OR p_new_value<>btrim(p_new_value)
+ OR p_new_value ~ '[[:cntrl:]]' OR p_new_value IS NOT DISTINCT FROM current_value OR p_expected_value IS DISTINCT FROM current_value
+ THEN RAISE EXCEPTION 'Review confirmation or current value changed' USING ERRCODE='40001';END IF;
+ -- Evidence must use an already approved redistributable HTTPS source.
+ -- Attribution-required sources stay held until presentation is accepted.
+ SELECT (regexp_match(s.base_url,'^(https://[a-zA-Z0-9.-]+)(/[^?#[:space:]]*)?$'))[1] INTO approved_origin
+ FROM public.directory_sources s WHERE s.id=p_source_id AND s.active IS TRUE AND s.license_status='approved'
+ AND s.commercial_use_allowed IS TRUE AND s.redistribution_allowed IS TRUE AND s.attribution_required IS FALSE FOR SHARE;
+ IF approved_origin IS NULL OR evidence !~ '^https://[a-zA-Z0-9.-]+(/[^?#[:space:]]*)?$'
+ OR NOT (evidence=approved_origin OR left(evidence,char_length(approved_origin)+1)=approved_origin||'/')
+ THEN RAISE EXCEPTION 'Approved evidence source required' USING ERRCODE='42501';END IF;
+ IF target_field='name' THEN
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(target_kind||':'||lower(coalesce(current_country,'')),17043));
+  IF (target_kind='teams' AND EXISTS(SELECT FROM public.teams t WHERE t.id<>target_id AND t.active IS TRUE AND t.basketball_type='mens' AND lower(btrim(t.name))=lower(p_new_value) AND lower(coalesce(t.country,''))=lower(coalesce(current_country,''))))
+   OR (target_kind='womens' AND EXISTS(SELECT FROM public.womens_teams t WHERE t.id<>target_id AND t.active IS TRUE AND lower(btrim(t.name))=lower(p_new_value) AND lower(coalesce(t.country,''))=lower(coalesce(current_country,''))))
+  THEN RAISE EXCEPTION 'Ambiguous directory identity' USING ERRCODE='40001';END IF;
+ END IF;
+ IF target_kind='teams' THEN
+  UPDATE public.teams SET name=CASE WHEN target_field='name' THEN p_new_value ELSE name END,
+   city=CASE WHEN target_field='city' THEN p_new_value ELSE city END WHERE id=target_id AND basketball_type='mens' AND source IS DISTINCT FROM 'womens_teams_mirror';
+ ELSE
+  -- Canonical women's record only; existing mirror trigger remains responsible.
+  UPDATE public.womens_teams SET name=CASE WHEN target_field='name' THEN p_new_value ELSE name END,
+   city=CASE WHEN target_field='city' THEN p_new_value ELSE city END WHERE id=target_id;
+ END IF;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Correction not applied' USING ERRCODE='40001';END IF;
+ INSERT INTO hoopcheck_directory_correction_private.receipts(ticket_id,reviewer_id,directory,record_id,field,prior_value,applied_value,source_id,evidence_url)
+ VALUES(p_ticket_id,actor,target_kind,target_id,target_field,current_value,p_new_value,p_source_id,evidence);
+ UPDATE public.support_tickets SET status='resolved',resolved_at=clock_timestamp(),updated_at=clock_timestamp() WHERE id=p_ticket_id;
+ RETURN jsonb_build_object('ticket_id',p_ticket_id,'directory',target_kind,'record_id',target_id,'field',target_field,'value',p_new_value,'status','applied');
+END $f$;
+REVOKE ALL ON FUNCTION public.review_directory_team_correction(text,uuid,text,uuid,text,text,boolean) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.review_directory_team_correction(text,uuid,text,uuid,text,text,boolean) TO authenticated;

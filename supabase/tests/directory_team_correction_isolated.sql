@@ -1,0 +1,78 @@
+\set ON_ERROR_STOP on
+DO $$ BEGIN IF current_database()<>'hoopcheck_directory_correction_test' OR to_regclass('public.support_tickets') IS NOT NULL OR to_regnamespace('auth') IS NOT NULL THEN RAISE EXCEPTION 'Disposable fixture only';END IF;END $$;
+BEGIN;
+DO $$ BEGIN
+ IF NOT EXISTS(SELECT FROM pg_roles WHERE rolname='anon') THEN CREATE ROLE anon NOLOGIN;END IF;
+ IF NOT EXISTS(SELECT FROM pg_roles WHERE rolname='authenticated') THEN CREATE ROLE authenticated NOLOGIN;END IF;
+ IF NOT EXISTS(SELECT FROM pg_roles WHERE rolname='service_role') THEN CREATE ROLE service_role NOLOGIN;END IF;
+END $$;
+CREATE SCHEMA auth;
+CREATE SCHEMA hoopcheck_security;
+CREATE SCHEMA hoopcheck_deletion_private;
+CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$SELECT nullif(current_setting('test.owner',true),'')::uuid$$;
+CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $$SELECT jsonb_build_object('role',current_setting('test.role',true))$$;
+CREATE FUNCTION public.confirm_active_account_session() RETURNS boolean LANGUAGE sql STABLE AS $$SELECT current_setting('test.active',true)='true'$$;
+CREATE FUNCTION hoopcheck_security.mfa_satisfied() RETURNS boolean LANGUAGE sql STABLE AS $$SELECT current_setting('test.mfa',true)='true'$$;
+CREATE TABLE public.profiles(id uuid PRIMARY KEY,is_adult boolean,moderation_status text);
+CREATE TABLE public.admin_roles(user_id uuid,role text);
+CREATE TABLE public.account_deletion_requests(user_id uuid,status text);
+CREATE TABLE hoopcheck_deletion_private.frozen_accounts(owner_id uuid);
+CREATE TABLE public.support_tickets(id uuid PRIMARY KEY,requester_id uuid,subject text,category text,description text,status text,resolved_at timestamptz,updated_at timestamptz);
+CREATE TABLE public.directory_sources(id uuid PRIMARY KEY,base_url text,active boolean,license_status text,commercial_use_allowed boolean,redistribution_allowed boolean,attribution_required boolean);
+CREATE TABLE public.teams(id uuid PRIMARY KEY,name text,city text,country text,active boolean,basketball_type text,source text);
+CREATE TABLE public.womens_teams(id uuid PRIMARY KEY,name text,city text,country text,active boolean);
+CREATE FUNCTION public.fixture_id(n int) RETURNS uuid LANGUAGE sql IMMUTABLE AS $$SELECT ('00000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid$$;
+CREATE FUNCTION public.fixture_ticket(kind text,field text) RETURNS text LANGUAGE sql IMMUTABLE AS $$
+ SELECT 'Directory record: https://hoopcheck.online/'||kind||'/'||public.fixture_id(10)||E'\nField: '||field||E'\nProposed correction: Official updated value.\nPublic evidence: https://league.invalid/club'
+$$;
+INSERT INTO public.profiles VALUES(public.fixture_id(1),true,'normal'),(public.fixture_id(2),true,'normal'),(public.fixture_id(3),true,'normal');
+INSERT INTO public.admin_roles VALUES(public.fixture_id(2),'admin'),(public.fixture_id(3),'moderator');
+INSERT INTO public.directory_sources VALUES(public.fixture_id(4),'https://league.invalid',true,'approved',true,true,false),(public.fixture_id(5),'https://league.invalid',true,'pending',true,true,false);
+INSERT INTO public.teams VALUES(public.fixture_id(10),'Men Club','Old city','Country',true,'mens',NULL),(public.fixture_id(11),'Duplicate','Other','Country',true,'mens',NULL);
+INSERT INTO public.womens_teams VALUES(public.fixture_id(10),'Women Club','Old city','Country',true);
+INSERT INTO public.support_tickets SELECT public.fixture_id(n),public.fixture_id(1),'Basketball data correction','team_request',public.fixture_ticket(kind,field),'open',NULL,now() FROM (VALUES (20,'womens','city'),(21,'teams','name')) q(n,kind,field);
+\ir ../candidates/directory_team_correction_review_only.sql
+DO $$ BEGIN IF has_function_privilege('anon','public.review_directory_team_correction(text,uuid,text,uuid,text,text,boolean)','EXECUTE') OR has_table_privilege('authenticated','hoopcheck_directory_correction_private.receipts','SELECT') THEN RAISE EXCEPTION 'ACL leaked';END IF;END $$;
+SET LOCAL ROLE authenticated;
+SELECT set_config('test.role','authenticated',true),set_config('test.owner',public.fixture_id(2)::text,true),set_config('test.active','true',true),set_config('test.mfa','true',true);
+DO $$ BEGIN
+ BEGIN PERFORM public.review_directory_team_correction('preview',public.fixture_id(20),public.fixture_ticket('womens','city'));RAISE EXCEPTION 'Default hold bypassed';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
+END $$;
+RESET ROLE;
+UPDATE hoopcheck_directory_correction_private.config SET enabled=true;
+SET LOCAL ROLE authenticated;
+SELECT set_config('test.owner',public.fixture_id(3)::text,true);
+DO $$ BEGIN
+ BEGIN PERFORM public.review_directory_team_correction('preview',public.fixture_id(20),public.fixture_ticket('womens','city'));RAISE EXCEPTION 'Moderator approval allowed';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
+END $$;
+SELECT set_config('test.owner',public.fixture_id(2)::text,true),set_config('test.mfa','false',true);
+DO $$ BEGIN
+ BEGIN PERFORM public.review_directory_team_correction('preview',public.fixture_id(20),public.fixture_ticket('womens','city'));RAISE EXCEPTION 'MFA bypassed';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
+END $$;
+SELECT set_config('test.mfa','true',true);
+DO $$ DECLARE d text:=public.fixture_ticket('womens','city');t uuid:=public.fixture_id(20);r jsonb;BEGIN
+ r:=public.review_directory_team_correction('preview',t,d);
+ IF r->>'directory' IS DISTINCT FROM 'womens' OR r->>'value' IS DISTINCT FROM 'Old city' THEN RAISE EXCEPTION 'Preview scope incorrect';END IF;
+ BEGIN PERFORM public.review_directory_team_correction('apply',t,d,public.fixture_id(5),'Old city','New city',true);RAISE EXCEPTION 'Unapproved source allowed';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
+ BEGIN PERFORM public.review_directory_team_correction('apply',t,d,public.fixture_id(4),'Stale value','New city',true);RAISE EXCEPTION 'Stale overwrite allowed';EXCEPTION WHEN serialization_failure THEN NULL;END;
+ BEGIN PERFORM public.review_directory_team_correction('apply',t,d,public.fixture_id(4),'Old city','New city',false);RAISE EXCEPTION 'Unconfirmed change allowed';EXCEPTION WHEN serialization_failure THEN NULL;END;
+ r:=public.review_directory_team_correction('apply',t,d,public.fixture_id(4),'Old city','New city',true);
+ IF r->>'status' IS DISTINCT FROM 'applied' OR public.review_directory_team_correction('read',t,d) IS DISTINCT FROM r THEN RAISE EXCEPTION 'Exact readback failed';END IF;
+ BEGIN PERFORM public.review_directory_team_correction('apply',t,d,public.fixture_id(4),'New city','Other city',true);RAISE EXCEPTION 'Duplicate application allowed';EXCEPTION WHEN serialization_failure THEN NULL;END;
+END $$;
+DO $$ DECLARE d text:=public.fixture_ticket('teams','name');t uuid:=public.fixture_id(21);BEGIN
+ BEGIN PERFORM public.review_directory_team_correction('apply',t,d,public.fixture_id(4),'Men Club','Duplicate',true);RAISE EXCEPTION 'Duplicate identity allowed';EXCEPTION WHEN serialization_failure THEN NULL;END;
+ IF public.review_directory_team_correction('apply',t,d,public.fixture_id(4),'Men Club','New Men Club',true)->>'status' IS DISTINCT FROM 'applied' THEN RAISE EXCEPTION 'Men correction failed';END IF;
+END $$;
+RESET ROLE;
+DO $$ BEGIN
+ IF (SELECT city FROM public.teams WHERE id=public.fixture_id(10)) IS DISTINCT FROM 'Old city'
+ OR (SELECT city FROM public.womens_teams WHERE id=public.fixture_id(10)) IS DISTINCT FROM 'New city'
+ OR (SELECT name FROM public.teams WHERE id=public.fixture_id(10)) IS DISTINCT FROM 'New Men Club'
+ OR (SELECT name FROM public.womens_teams WHERE id=public.fixture_id(10)) IS DISTINCT FROM 'Women Club'
+ OR (SELECT count(*) FROM hoopcheck_directory_correction_private.receipts)<>2
+ OR (SELECT count(*) FROM public.support_tickets WHERE status='resolved' AND resolved_at IS NOT NULL)<>2
+ THEN RAISE EXCEPTION 'Persistence or cross-directory isolation failure';END IF;
+END $$;
+ROLLBACK;
+DO $$ BEGIN IF to_regnamespace('hoopcheck_directory_correction_private') IS NOT NULL OR to_regprocedure('public.review_directory_team_correction(text,uuid,text,uuid,text,text,boolean)') IS NOT NULL THEN RAISE EXCEPTION 'Rollback failed';END IF;END $$;
