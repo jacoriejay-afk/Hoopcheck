@@ -87,3 +87,23 @@ test("staff resolution requires exact persisted ticket and expected status",()=>
  for(const row of [null,[],[{id,status:"resolved"}],{id:"foreign",status:"resolved"},{id,status:"open"},{id,status:"closed"}])assert.equal(confirmSupportReviewReadback(row,id,"resolved"),false);
  assert.equal(confirmSupportReviewReadback({id,status:"open"},id,"open"),false);
 });
+
+
+test("staff can reject missing evidence without enabling unsupported or unverified corrections",async()=>{
+ const {directoryCorrectionCapabilities}=await import("../src/native/dataCorrection.ts");
+ for(const kind of ["teams","womens","leagues","womens/leagues"]){
+  for(const field of ["name","league","country","city","season","logo","schedule","other"]){
+   const supported=["teams","womens"].includes(kind)?["name","league","country","city"].includes(field):["name","country"].includes(field);
+   for(const source of ["",base.source]){
+    const parsed=parseCorrectionForReview(correctionTicket({...base,kind,field,source}));
+    assert.deepEqual(directoryCorrectionCapabilities(parsed),{canReview:supported,canApply:supported&&Boolean(source)});
+   }
+  }
+ }
+ const {readFileSync}=await import("node:fs");
+ const web=readFileSync(new URL("../../../components/DirectoryCorrectionApproval.tsx",import.meta.url),"utf8");
+ assert.match(web,/!capabilities\.canReview/);
+ assert.match(web,/action==="apply"&&\(!capabilities\.canApply/);
+ assert.match(web,/!capabilities\.canApply\?<p/);
+ assert.match(web,/Reject request and record reason/);
+});

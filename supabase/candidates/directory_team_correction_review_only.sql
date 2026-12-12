@@ -63,8 +63,10 @@ BEGIN
  OR ticket.description IS DISTINCT FROM p_description
  THEN RAISE EXCEPTION 'Correction changed or denied' USING ERRCODE='42501';END IF;
  parts:=regexp_match(ticket.description,
- E'^Directory record: https://hoopcheck[.]online/(teams|womens/leagues|womens|leagues)/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\\nField: (name|city|country|league)\\nProposed correction: ([^\\r\\n]+)\\nPublic evidence: ([^\\r\\n]+)$');
- IF parts IS NULL THEN RAISE EXCEPTION 'Unsupported correction' USING ERRCODE='22023';END IF;
+ E'^Directory record: https://hoopcheck[.]online/(teams|womens/leagues|womens|leagues)/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\\nField: (name|city|country|league)\\nProposed correction: (.+)\\nPublic evidence: ([^\\r\\n]+)$');
+ IF parts IS NULL OR char_length(parts[4]) NOT BETWEEN 10 AND 1000 OR parts[4]<>btrim(parts[4])
+ OR parts[4] ~ E'\\r' OR parts[4] ~ E'(^|\\n)(Directory record:|Field:|Proposed correction:|Public evidence:)'
+ THEN RAISE EXCEPTION 'Unsupported correction' USING ERRCODE='22023';END IF;
  target_kind:=parts[1];target_id:=parts[2]::uuid;target_field:=parts[3];evidence:=parts[5];
  IF target_kind IN ('leagues','womens/leagues') AND target_field IN ('city','league') THEN RAISE EXCEPTION 'Unsupported league field' USING ERRCODE='22023';END IF;
  SELECT * INTO receipt FROM hoopcheck_directory_correction_private.receipts r WHERE r.ticket_id=p_ticket_id;

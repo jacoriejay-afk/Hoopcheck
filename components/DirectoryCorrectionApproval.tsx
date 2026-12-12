@@ -2,7 +2,7 @@
 import {useEffect,useRef,useState} from "react";
 import {supabase} from "../lib/supabase";
 import {verified,assertCurrentScope} from "../lib/verified-scope";
-import type {parseCorrectionForReview} from "../apps/mobile/src/native/dataCorrection";
+import {directoryCorrectionCapabilities,type parseCorrectionForReview} from "../apps/mobile/src/native/dataCorrection";
 type Correction=NonNullable<ReturnType<typeof parseCorrectionForReview>>;
 type Receipt={ticket_id:string;directory:string;record_id:string;field:string;value:string|null;status:"preview"|"applied"|"rejected"};
 type Decision = Receipt & {prior:string|null;reason:string|null;source_id:string|null;reviewed_at:string};
@@ -12,9 +12,10 @@ export default function DirectoryCorrectionApproval({ticketId,description,status
  const [reason,setReason]=useState(""),[history,setHistory]=useState<Decision|null>(null);
  const lock=useRef(false),alive=useRef(true);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
- if(process.env.NEXT_PUBLIC_HOOPCHECK_DIRECTORY_CORRECTION_APPLY_ENABLED!=="true"||!((["teams","womens"].includes(correction.kind)&&["name","city","country","league"].includes(correction.field))||(["leagues","womens/leagues"].includes(correction.kind)&&["name","country"].includes(correction.field)))||!correction.source)return null;
+ const capabilities=directoryCorrectionCapabilities(correction);
+ if(process.env.NEXT_PUBLIC_HOOPCHECK_DIRECTORY_CORRECTION_APPLY_ENABLED!=="true"||!capabilities.canReview)return null;
  async function run(action:"preview"|"apply"|"read"|"history"|"reject"){
-  if(lock.current||!alive.current||action==="apply"&&(!receipt||receipt.status!=="preview"||!confirmed||!uuid.test(source)||value.trim().length<2||value.trim().length>120))return;
+  if(lock.current||!alive.current||action==="apply"&&(!capabilities.canApply||!receipt||receipt.status!=="preview"||!confirmed||!uuid.test(source)||value.trim().length<2||value.trim().length>120))return;
   if(action==="reject"&&(!receipt||receipt.status!=="preview"||reason.trim().length<2))return;
   setHistory(null);
   lock.current=true;setBusy(true);setMessage("");
@@ -57,10 +58,12 @@ export default function DirectoryCorrectionApproval({ticketId,description,status
   {status==="closed"?null:status==="resolved"?<button type="button" className="btn" disabled={busy} onClick={()=>void run("read")}>Confirm applied receipt</button>:<button type="button" className="btn" disabled={busy} onClick={()=>void run("preview")}>Read current record</button>}
   {receipt?.status==="preview"?<>
    <p>Current value: {receipt.value??"Not listed"}</p>
+   {!capabilities.canApply?<p role="status">No public evidence supplied. This request cannot be applied, but an administrator can record a rejection.</p>:<>
    <label>Approved directory source UUID<input value={source} disabled={busy} maxLength={36} onChange={e=>{setSource(e.target.value);setConfirmed(false);}}/></label>
    <label>Verified replacement {correction.field==="league"?"league UUID":correction.field}<input value={value} disabled={busy} maxLength={120} onChange={e=>{setValue(e.target.value);setConfirmed(false);}}/></label>
    <label><input type="checkbox" checked={confirmed} disabled={busy||!uuid.test(source)||value.trim().length<2||value.trim()===receipt.value} onChange={e=>setConfirmed(e.target.checked)}/> I independently verified this exact record, public evidence, source rights and replacement value.</label>
    <button className="btn dark" type="button" disabled={busy||!confirmed||!uuid.test(source)||value.trim()===receipt.value||value.trim().length<2} onClick={()=>void run("apply")}>Apply correction and resolve ticket</button>
+   </>}
    <label>Reason for rejecting this request<input disabled={busy} value={reason} maxLength={240} onChange={e=>setReason(e.target.value)}/></label>
    <button type="button" className="btn" disabled={busy||reason.trim().length<2} onClick={()=>void run("reject")}>Reject request and record reason</button>
   </>:receipt?.status==="applied"?<p>Applied value: {receipt.value}</p>:null}

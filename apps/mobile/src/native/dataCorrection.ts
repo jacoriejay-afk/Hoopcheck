@@ -76,6 +76,12 @@ export function parseCorrectionForReview(ticket:{subject:string;category:string;
  if(canonical?.description!==ticket.description)return null;
  return {...record,field,proposed:match[4],source,path:"/"+record.kind+"/"+record.entityId};
 }
+/** Existing review-only operations. Missing public evidence prevents application,
+ * but must not prevent preview, an audited rejection, or decision history. */
+export function directoryCorrectionCapabilities(correction:NonNullable<ReturnType<typeof parseCorrectionForReview>>){
+ const canReview=(["teams","womens"].includes(correction.kind)&&["name","city","country","league"].includes(correction.field))||(["leagues","womens/leagues"].includes(correction.kind)&&["name","country"].includes(correction.field));
+ return {canReview,canApply:canReview&&Boolean(correction.source)};
+}
 export const supportReviewStatuses=["in_progress","waiting_on_user","resolved","closed"] as const;
 export type SupportReviewStatus=typeof supportReviewStatuses[number];
 export function confirmSupportReviewReadback(row:unknown,id:string,status:SupportReviewStatus){
