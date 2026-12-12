@@ -93,7 +93,7 @@ test("staff can reject missing evidence without enabling unsupported or unverifi
  const {directoryCorrectionCapabilities}=await import("../src/native/dataCorrection.ts");
  for(const kind of ["teams","womens","leagues","womens/leagues"]){
   for(const field of ["name","league","country","city","season","logo","schedule","other"]){
-   const supported=["teams","womens"].includes(kind)?["name","league","country","city"].includes(field):["name","country"].includes(field);
+   const supported=["teams","womens"].includes(kind)?["name","league","country","city","logo"].includes(field):kind==="leagues"?["name","country","logo","season"].includes(field):["name","country"].includes(field);
    for(const source of ["",base.source]){
     const parsed=parseCorrectionForReview(correctionTicket({...base,kind,field,source}));
     assert.deepEqual(directoryCorrectionCapabilities(parsed),{canReview:supported,canApply:supported&&Boolean(source)});

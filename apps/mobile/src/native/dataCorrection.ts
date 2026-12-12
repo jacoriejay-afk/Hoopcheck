@@ -79,7 +79,7 @@ export function parseCorrectionForReview(ticket:{subject:string;category:string;
 /** Existing review-only operations. Missing public evidence prevents application,
  * but must not prevent preview, an audited rejection, or decision history. */
 export function directoryCorrectionCapabilities(correction:NonNullable<ReturnType<typeof parseCorrectionForReview>>){
- const canReview=(["teams","womens"].includes(correction.kind)&&["name","city","country","league"].includes(correction.field))||(["leagues","womens/leagues"].includes(correction.kind)&&["name","country"].includes(correction.field));
+ const canReview=(["teams","womens"].includes(correction.kind)&&["name","city","country","league","logo"].includes(correction.field))||(correction.kind==="leagues"&&["name","country","logo","season"].includes(correction.field))||(correction.kind==="womens/leagues"&&["name","country"].includes(correction.field));
  return {canReview,canApply:canReview&&Boolean(correction.source)};
 }
 export const supportReviewStatuses=["in_progress","waiting_on_user","resolved","closed"] as const;

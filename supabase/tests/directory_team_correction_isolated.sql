@@ -26,6 +26,9 @@ CREATE TABLE public.leagues(id uuid PRIMARY KEY,name text,country text,active bo
 CREATE TABLE public.womens_leagues(id uuid PRIMARY KEY,name text,country text,active boolean);
 ALTER TABLE public.teams ADD COLUMN league_id uuid, ADD COLUMN league_name text;
 ALTER TABLE public.womens_teams ADD COLUMN league_id uuid, ADD COLUMN league_name text;
+ALTER TABLE public.teams ADD COLUMN logo_url text;
+ALTER TABLE public.womens_teams ADD COLUMN logo_url text;
+ALTER TABLE public.leagues ADD COLUMN logo_url text, ADD COLUMN season text;
 CREATE FUNCTION public.fixture_id(n int) RETURNS uuid LANGUAGE sql IMMUTABLE AS $$SELECT ('00000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid$$;
 CREATE FUNCTION public.fixture_ticket(kind text,field text) RETURNS text LANGUAGE sql IMMUTABLE AS $$
  SELECT 'Directory record: https://hoopcheck.online/'||kind||'/'||public.fixture_id(10)||E'\nField: '||field||E'\nProposed correction: Official updated value.\nPublic evidence: https://league.invalid/club'
@@ -183,5 +186,43 @@ DO $evidence_persistence$ BEGIN
  OR (SELECT status FROM public.support_tickets WHERE id=public.fixture_id(32)) IS DISTINCT FROM 'open'
  THEN RAISE EXCEPTION 'Rejection mutated directory or forged ticket'; END IF;
 END $evidence_persistence$;
+-- Approved direct raster logos and current league season are distinct from historical memberships.
+INSERT INTO public.support_tickets
+ SELECT public.fixture_id(n),public.fixture_id(1),'Basketball data correction','team_request',public.fixture_ticket(kind,field),'open',NULL,now()
+ FROM (VALUES (33,'teams','logo'),(34,'womens','logo'),(35,'leagues','logo'),(36,'leagues','season'),(37,'womens/leagues','logo'),(38,'teams','season')) q(n,kind,field);
+SET LOCAL ROLE authenticated;
+DO $logo_season$ DECLARE k text; t uuid; d text; r jsonb; v text; BEGIN
+ FOREACH k IN ARRAY ARRAY['teams','womens','leagues'] LOOP
+  t:=public.fixture_id(CASE k WHEN 'teams' THEN 33 WHEN 'womens' THEN 34 ELSE 35 END);d:=public.fixture_ticket(k,'logo');
+  r:=public.review_directory_team_correction('preview',t,d);
+  IF r->>'value' IS NOT NULL THEN RAISE EXCEPTION 'Logo preview expected null'; END IF;
+  FOREACH v IN ARRAY ARRAY['https://other.invalid/logo.png','https://league.invalid/logo.svg','https://league.invalid/logo.png?secret=1','https://league.invalid/a/%2e%2e/logo.png','https://league.invalid/a/../logo.png'] LOOP
+   BEGIN PERFORM public.review_directory_team_correction('apply',t,d,public.fixture_id(4),NULL,v,true);
+    RAISE EXCEPTION 'Unsafe logo accepted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  END LOOP;
+  v:='https://league.invalid/'||k||'.png';
+  r:=public.review_directory_team_correction('apply',t,d,public.fixture_id(4),NULL,v,true);
+  IF r->>'value' IS DISTINCT FROM v OR public.review_directory_team_correction('read',t,d) IS DISTINCT FROM r THEN RAISE EXCEPTION 'Logo readback failed'; END IF;
+ END LOOP;
+ t:=public.fixture_id(36);d:=public.fixture_ticket('leagues','season');
+ BEGIN PERFORM public.review_directory_team_correction('apply',t,d,public.fixture_id(4),NULL,'2024-2026',true);
+  RAISE EXCEPTION 'Non-consecutive season accepted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+ r:=public.review_directory_team_correction('apply',t,d,public.fixture_id(4),NULL,'2026-2027',true);
+ IF public.review_directory_team_correction('read',t,d) IS DISTINCT FROM r THEN RAISE EXCEPTION 'Season readback failed'; END IF;
+ BEGIN PERFORM public.review_directory_team_correction('preview',public.fixture_id(37),public.fixture_ticket('womens/leagues','logo'));
+  RAISE EXCEPTION 'Unsupported field accepted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+ BEGIN PERFORM public.review_directory_team_correction('preview',public.fixture_id(38),public.fixture_ticket('teams','season'));
+  RAISE EXCEPTION 'Ambiguous team season accepted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+END $logo_season$;
+RESET ROLE;
+DO $logo_persistence$ BEGIN
+ IF (SELECT logo_url FROM public.teams WHERE id=public.fixture_id(10)) IS DISTINCT FROM 'https://league.invalid/teams.png'
+ OR (SELECT logo_url FROM public.womens_teams WHERE id=public.fixture_id(10)) IS DISTINCT FROM 'https://league.invalid/womens.png'
+ OR (SELECT logo_url FROM public.leagues WHERE id=public.fixture_id(10)) IS DISTINCT FROM 'https://league.invalid/leagues.png'
+ OR (SELECT season FROM public.leagues WHERE id=public.fixture_id(10)) IS DISTINCT FROM '2026-2027'
+ OR (SELECT count(*) FROM public.team_league_memberships)<>2
+ OR NOT EXISTS(SELECT FROM public.team_league_memberships WHERE season='2024' AND NOT active)
+ THEN RAISE EXCEPTION 'Logo scope or historical membership changed'; END IF;
+END $logo_persistence$;
 ROLLBACK;
-DO $$ BEGIN IF to_regnamespace('hoopcheck_directory_correction_private') IS NOT NULL OR to_regprocedure('public.review_directory_team_correction(text,uuid,text,uuid,text,text,boolean)') IS NOT NULL THEN RAISE EXCEPTION 'Rollback failed';END IF;END $$;
+DO $ BEGIN IF to_regnamespace('hoopcheck_directory_correction_private') IS NOT NULL OR to_regprocedure('public.review_directory_team_correction(text,uuid,text,uuid,text,text,boolean)') IS NOT NULL THEN RAISE EXCEPTION 'Rollback failed';END IF;END $$;
