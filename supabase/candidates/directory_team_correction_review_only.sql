@@ -22,7 +22,10 @@ CREATE TABLE hoopcheck_directory_correction_private.receipts(
  directory text NOT NULL CHECK(directory IN ('teams','womens','leagues','womens/leagues')),
  record_id uuid NOT NULL,
  field text NOT NULL CHECK(field IN ('name','city','country')),
- prior_value text, applied_value text NOT NULL, source_id uuid NOT NULL,
+ decision text NOT NULL DEFAULT 'applied' CHECK(decision IN ('applied','rejected')),
+ prior_value text, applied_value text, source_id uuid, reason text,
+ CHECK ((decision='applied' AND applied_value IS NOT NULL AND source_id IS NOT NULL AND reason IS NULL)
+     OR (decision='rejected' AND applied_value IS NULL AND source_id IS NULL AND reason IS NOT NULL)),
  evidence_url text NOT NULL, applied_at timestamptz NOT NULL DEFAULT clock_timestamp()
 );
 ALTER TABLE hoopcheck_directory_correction_private.config ENABLE ROW LEVEL SECURITY;
@@ -51,7 +54,7 @@ BEGIN
  THEN RAISE EXCEPTION 'Directory approval denied' USING ERRCODE='42501';END IF;
  SELECT c.enabled INTO enabled FROM hoopcheck_directory_correction_private.config c WHERE singleton FOR SHARE;
  IF enabled IS DISTINCT FROM true THEN RAISE EXCEPTION 'Directory correction held' USING ERRCODE='42501';END IF;
- IF p_action IS NULL OR p_action NOT IN ('preview','apply','read') OR p_ticket_id IS NULL OR p_description IS NULL
+ IF p_action IS NULL OR p_action NOT IN ('preview','apply','read','reject','history') OR p_ticket_id IS NULL OR p_description IS NULL
  THEN RAISE EXCEPTION 'Invalid correction' USING ERRCODE='22023';END IF;
  -- Serialize reviewed corrections before acquiring record locks.
  PERFORM pg_catalog.pg_advisory_xact_lock(17043,1);
@@ -64,6 +67,14 @@ BEGIN
  IF parts IS NULL THEN RAISE EXCEPTION 'Unsupported correction' USING ERRCODE='22023';END IF;
  target_kind:=parts[1];target_id:=parts[2]::uuid;target_field:=parts[3];evidence:=parts[5];
  IF target_kind IN ('leagues','womens/leagues') AND target_field='city' THEN RAISE EXCEPTION 'Unsupported league field' USING ERRCODE='22023';END IF;
+ SELECT * INTO receipt FROM hoopcheck_directory_correction_private.receipts r WHERE r.ticket_id=p_ticket_id;
+ IF p_action='history' THEN
+  IF NOT FOUND OR receipt.directory<>target_kind OR receipt.record_id<>target_id OR receipt.field<>target_field
+  THEN RAISE EXCEPTION 'No matching directory decision' USING ERRCODE='40001'; END IF;
+  RETURN jsonb_build_object('ticket_id',receipt.ticket_id,'directory',receipt.directory,'record_id',receipt.record_id,
+    'field',receipt.field,'status',receipt.decision,'prior',receipt.prior_value,'value',receipt.applied_value,
+    'reason',receipt.reason,'source_id',receipt.source_id,'reviewed_at',receipt.applied_at);
+ END IF;
  IF target_kind='teams' THEN
   SELECT CASE target_field WHEN 'name' THEN t.name WHEN 'city' THEN t.city ELSE t.country END,t.country,t.name INTO current_value,current_country,current_name
   FROM public.teams t WHERE t.id=target_id AND t.active IS TRUE AND t.basketball_type='mens' AND t.source IS DISTINCT FROM 'womens_teams_mirror' FOR UPDATE;
@@ -80,7 +91,7 @@ BEGIN
  IF NOT FOUND THEN RAISE EXCEPTION 'Exact directory record unavailable' USING ERRCODE='40001';END IF;
  SELECT * INTO receipt FROM hoopcheck_directory_correction_private.receipts r WHERE r.ticket_id=p_ticket_id;
  IF p_action='read' THEN
-  IF NOT FOUND OR receipt.directory<>target_kind OR receipt.record_id<>target_id OR receipt.field<>target_field
+  IF NOT FOUND OR receipt.decision<>'applied' OR receipt.directory<>target_kind OR receipt.record_id<>target_id OR receipt.field<>target_field
    OR ticket.status<>'resolved' OR current_value IS DISTINCT FROM receipt.applied_value
   THEN RAISE EXCEPTION 'Applied correction not confirmed' USING ERRCODE='40001';END IF;
   RETURN jsonb_build_object('ticket_id',p_ticket_id,'directory',target_kind,'record_id',target_id,'field',target_field,'value',current_value,'status','applied');
@@ -88,6 +99,15 @@ BEGIN
  IF FOUND OR ticket.status NOT IN ('open','in_progress','waiting_on_user') THEN RAISE EXCEPTION 'Correction already decided' USING ERRCODE='40001';END IF;
  IF p_action='preview' THEN
   RETURN jsonb_build_object('ticket_id',p_ticket_id,'directory',target_kind,'record_id',target_id,'field',target_field,'value',current_value,'status','preview');
+ END IF;
+ IF p_action='reject' THEN
+  IF p_confirm IS DISTINCT FROM true OR p_expected_value IS DISTINCT FROM current_value OR p_new_value IS NULL
+   OR char_length(p_new_value) NOT BETWEEN 2 AND 240 OR p_new_value<>btrim(p_new_value) OR p_new_value ~ '[[:cntrl:]]'
+  THEN RAISE EXCEPTION 'Review the current record and enter a rejection reason' USING ERRCODE='40001'; END IF;
+  INSERT INTO hoopcheck_directory_correction_private.receipts(ticket_id,reviewer_id,directory,record_id,field,prior_value,decision,reason,evidence_url)
+  VALUES(p_ticket_id,actor,target_kind,target_id,target_field,current_value,'rejected',p_new_value,evidence);
+  UPDATE public.support_tickets SET status='closed',updated_at=clock_timestamp() WHERE id=p_ticket_id;
+  RETURN jsonb_build_object('ticket_id',p_ticket_id,'directory',target_kind,'record_id',target_id,'field',target_field,'value',NULL,'status','rejected');
  END IF;
  IF p_confirm IS DISTINCT FROM true OR p_source_id IS NULL OR p_new_value IS NULL
  OR char_length(p_new_value) NOT BETWEEN 2 AND 120 OR p_new_value<>btrim(p_new_value)
