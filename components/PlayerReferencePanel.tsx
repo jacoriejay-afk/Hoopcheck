@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
 import {supabase} from "../lib/supabase";
+import {awaitAbortable} from "../apps/mobile/src/native/awaitAbortable";
 import {requestPlayerReference,referenceLabels,type ReferenceAction,type ReferenceState} from "../apps/mobile/src/native/playerReferences";
 export default function PlayerReferencePanel({userId,connectionId}:{userId:string;connectionId:string}){
  const [state,setState]=useState<ReferenceState|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
@@ -13,9 +14,9 @@ export default function PlayerReferencePanel({userId,connectionId}:{userId:strin
  async function act(action:ReferenceAction){
   if(!active.current||lock.current||process.env.NEXT_PUBLIC_HOOPCHECK_PLAYER_REFERENCES_ENABLED!=="true")return;
   lock.current=true;setBusy(true);setMessage("");const abort=new AbortController();controller.current=abort;const deadline=setTimeout(()=>abort.abort(),12000);
-  try{const {data,error}=await supabase.auth.getSession();if(error||data.session?.user.id!==userId||!active.current||abort.signal.aborted)throw Error("Session changed");
+  try{const {data,error}=await awaitAbortable(()=>supabase.auth.getSession(),abort.signal,"Reference session unavailable");if(error||data.session?.user.id!==userId||!active.current||abort.signal.aborted)throw Error("Session changed");
    const result=await requestPlayerReference(new URL("/api/player-references",window.location.origin).toString(),data.session.access_token,connectionId,action,abort.signal);
-   const after=await supabase.auth.getSession();if(!active.current||abort.signal.aborted||after.error||after.data.session?.user.id!==userId||after.data.session.access_token!==data.session.access_token||controller.current!==abort)throw Error("Session changed");
+   const after=await awaitAbortable(()=>supabase.auth.getSession(),abort.signal,"Reference session unavailable");if(!active.current||abort.signal.aborted||after.error||after.data.session?.user.id!==userId||after.data.session.access_token!==data.session.access_token||controller.current!==abort)throw Error("Session changed");
    setState(result);
   }catch{if(active.current&&controller.current===abort){setState(null);setMessage("Reference state unavailable. Only eligible verified player connections can use this feature. Refresh before retrying.");}}
   finally{clearTimeout(deadline);if(controller.current===abort){controller.current=null;lock.current=false;if(active.current)setBusy(false);}}
