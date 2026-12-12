@@ -4,23 +4,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { PageShell } from "../../components/LayoutSystem";
 import { useAuthState } from "../../components/AuthProvider";
-import HoopFeedPrivateMedia from "../../components/HoopFeedPrivateMedia";
+import {readNativeReelCatalog,type CuratedNativeReel} from "../../apps/mobile/src/native/nativeReelCatalog";
+import {eligibleCuratedReels,reelCatalogDeadline,shouldPlaySignedReel} from "../../apps/mobile/src/native/nativeReelViewer";
 import { supabase } from "../../lib/supabase";
 import { getHoopCheckEntitlements } from "../../lib/membership-tier";
 import "./reels.css";
 
-type Reel = {
-  id: string;
-  author_id: string;
-  body: string | null;
-  video_url: string;
-  created_at: string;
-  profiles: { display_name: string | null; account_type: string | null } | null;
-};
-type Cursor = { id: string; created_at: string };
-type Status = "loading" | "signin" | "locked" | "ready" | "error";
-const LIMIT = 10;
-
+type Reel = CuratedNativeReel;
+type Status = "loading" | "signin" | "locked" | "ready" | "error" | "unavailable";
 export default function ReelsViewer() {
   const { userId } = useAuthState();
   return <ScopedReelsViewer key={userId ?? "signed-out"} owner={userId} />;
@@ -34,78 +25,60 @@ async function verifiedBearer(owner: string) {
   return "Bearer " + session.access_token;
 }
 
+function SignedWebReel({reel}:{reel:Reel}){
+ const [supported,setSupported]=useState(false),[error,setError]=useState(false);
+ useEffect(()=>{const probe=document.createElement("video");setSupported(Boolean(probe.canPlayType("application/vnd.apple.mpegurl")||probe.canPlayType("application/x-mpegURL")));},[]);
+ if(!supported)return <p role="status">Signed HLS playback is not supported by this browser. Use the HoopCheck mobile app or a supported browser.</p>;
+ if(error)return <p role="alert">Approved playback could not start. Refresh Reels to verify access again.</p>;
+ return <video className="hc-reel-player" aria-label="HoopReels approved signed video" src={reel.source.hlsUrl} poster={reel.source.posterUrl} playsInline muted autoPlay loop controls controlsList="nodownload noremoteplayback" disablePictureInPicture onError={()=>setError(true)}/>;
+}
 function ScopedReelsViewer({ owner }: { owner: string | null }) {
   const [status, setStatus] = useState<Status>("loading");
   const [viewerId, setViewerId] = useState("");
   const [reels, setReels] = useState<Reel[]>([]);
-  const [cursor, setCursor] = useState<Cursor | null>(null);
+  const [deadline,setDeadline]=useState(0);
+  const [revision,setRevision]=useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
   const [active, setActive] = useState<string | null>(null);
-  const [hidden, setHidden] = useState(false);
+  const [hidden, setHidden] = useState(true);
   const [message, setMessage] = useState("");
   const viewport = useRef<HTMLDivElement>(null);
   const ratios = useRef(new Map<string, number>());
-  const busy = useRef(false);
+  const busy = useRef<AbortController|null>(null);
   const mounted = useRef(true);
 
-  const load = useCallback(async (id: string, after: Cursor | null) => {
-    if (busy.current) return;
-    busy.current = true;
-    setLoadingMore(Boolean(after));
+  const load = useCallback(async (id: string) => {
+    busy.current?.abort();
+    const c=new AbortController();busy.current=c;
+    setReels([]);setDeadline(0);setActive(null);setLoadingMore(true);setStatus("loading");
+    const current=()=>mounted.current&&busy.current===c&&!c.signal.aborted&&!document.hidden;
+    const timer=window.setTimeout(()=>c.abort(),15000);
     try {
       const bearer = await verifiedBearer(id);
-      if (!mounted.current) return;
-      let query = supabase.from("feed_posts")
-        .select("id,author_id,body,video_url,created_at,profiles:profiles!feed_posts_author_id_fkey(display_name,account_type)")
-        .eq("status", "approved").not("video_url", "is", null)
-        .is("expires_at", null)
-        .or("post_kind.is.null,post_kind.neq.story")
-        .setHeader("Authorization", bearer)
-        .order("created_at", { ascending: false }).order("id", { ascending: false })
-        .limit(LIMIT + 1);
-      if (after) query = query.or(`created_at.lt.${after.created_at},and(created_at.eq.${after.created_at},id.lt.${after.id})`);
-      const result = await query;
-      if (result.error) throw result.error;
-      const page = (result.data ?? []).slice(0, LIMIT);
-      const hiddenResult = page.length
-        ? await supabase.from("feed_post_archives").select("post_id").eq("user_id", id).in("post_id", page.map(post => post.id)).setHeader("Authorization", bearer)
-        : { data: [], error: null };
-      if (hiddenResult.error) throw hiddenResult.error;
-      // Reuse the account-wide block list; never render blocked creators on Reels.
-      const blockResult = await supabase.from("user_blocks").select("blocked_id").eq("blocker_id", id).limit(501).setHeader("Authorization", bearer);
-      if (blockResult.error || !blockResult.data || blockResult.data.length > 500) throw Error("Reels block list unavailable.");
+      if (!current()) throw Error("Reels unavailable.");
+      const catalog=await readNativeReelCatalog(supabase,window.location.origin,id,c.signal,current,fetch,true);
+      if(!current())throw Error("Reels unavailable.");
+      if(!catalog.configured){setStatus("unavailable");return;}
+      const blockResult=await supabase.from("user_blocks").select("blocked_id").eq("blocker_id",id).limit(501).setHeader("Authorization", bearer).abortSignal(c.signal);
+      if(blockResult.error||!blockResult.data||blockResult.data.length > 500)throw Error("Reels block list unavailable.");
       if (await verifiedBearer(id) !== bearer || !mounted.current) return;
-      // Existing archives can only be written by the post author. Keep viewer
-      // hides local; never attempt to bypass the existing RLS policy.
-      let locallyHidden: string[] = [];
-      let mutedCreators: string[] = [];
+      if(!current())throw Error("Reels unavailable.");
+      let locallyHidden:string[]=[],mutedCreators:string[]=[];
       try {
-        const savedPosts: unknown = JSON.parse(window.localStorage.getItem(`hoopcheck-reels-hidden:${id}`) || "[]");
-        const savedAuthors: unknown = JSON.parse(window.localStorage.getItem(`hoopcheck-reels-muted-creators:${id}`) || "[]");
-        if (Array.isArray(savedPosts)) locallyHidden = savedPosts.filter(value => typeof value === "string").slice(-500);
-        if (Array.isArray(savedAuthors)) mutedCreators = savedAuthors.filter(value => typeof value === "string").slice(-500);
-      } catch { /* Storage is optional on private browsing devices. */ }
-      const excluded = new Set([...(hiddenResult.data ?? []).map(row => row.post_id), ...locallyHidden]);
-      const muted = new Set([...mutedCreators, ...(blockResult.data ?? []).map(row => row.blocked_id)]);
-      const incoming = page.filter(row => !excluded.has(row.id) && !muted.has(row.author_id) && Boolean(row.video_url)).map(row => ({
-        ...row,
-        video_url: row.video_url as string,
-        profiles: Array.isArray(row.profiles) ? row.profiles[0] ?? null : row.profiles,
-      })) as Reel[];
-      setReels(previous => after
-        ? [...new Map([...previous, ...incoming].map(post => [post.id, post])).values()]
-        : incoming);
-      setCursor(result.data && result.data.length > LIMIT ? { id: page[page.length - 1].id, created_at: page[page.length - 1].created_at } : null);
-      setMessage("");
-      setStatus("ready");
-    } catch {
-      if (mounted.current) {
-        if (!after) setStatus("error");
-        setMessage("Reels couldn't load. Please try again.");
-      }
-    } finally {
-      busy.current = false;
-      if (mounted.current) setLoadingMore(false);
+        const savedPosts:unknown=JSON.parse(window.localStorage.getItem("hoopcheck-reels-hidden:"+id)||"[]");
+        const savedAuthors:unknown=JSON.parse(window.localStorage.getItem("hoopcheck-reels-muted-creators:"+id)||"[]");
+        if(Array.isArray(savedPosts))locallyHidden=savedPosts.filter(v=>typeof v==="string").slice(-500);
+        if(Array.isArray(savedAuthors))mutedCreators=savedAuthors.filter(v=>typeof v==="string").slice(-500);
+      }catch{/* Storage optional. */}
+      const now=Date.now(),expires=reelCatalogDeadline(catalog.posts,now);
+      if(expires<=now)throw Error("Reels access expired.");
+      const incoming=eligibleCuratedReels(catalog.posts,locallyHidden,[...mutedCreators,...blockResult.data.map(v=>v.blocked_id)],now);
+      setReels(incoming);setDeadline(expires);setMessage("");setStatus("ready");
+    }catch{
+      if(mounted.current&&busy.current===c){setReels([]);setDeadline(0);setStatus("error");setMessage("Reels couldn't load. Please try again.");}
+    }finally{
+      window.clearTimeout(timer);
+      if(busy.current===c){busy.current=null;if(mounted.current)setLoadingMore(false);}
     }
   }, []);
 
@@ -131,20 +104,24 @@ function ScopedReelsViewer({ owner }: { owner: string | null }) {
         }).canReadHoopFeed;
         if (!canRead) { setStatus("locked"); return; }
         setViewerId(id);
-        await load(id, null);
+        await load(id);
       } catch {
         if (!cancelled) setStatus("error");
       }
     }
     void start();
-    return () => { cancelled = true; mounted.current = false; };
-  }, [load, owner]);
+    return () => { cancelled = true; mounted.current = false;busy.current?.abort();busy.current=null; };
+  }, [load, owner,revision]);
 
   useEffect(() => {
-    const update = () => setHidden(document.hidden);
-    document.addEventListener("visibilitychange", update);
-    return () => document.removeEventListener("visibilitychange", update);
+    const invalidate=()=>{busy.current?.abort();busy.current=null;setLoadingMore(false);setReels([]);setDeadline(0);setActive(null);setStatus("loading");};
+    const update=()=>{setHidden(document.hidden);invalidate();if(!document.hidden)setRevision(n=>n+1);};
+    setHidden(document.hidden);
+    document.addEventListener("visibilitychange",update);
+    const auth=supabase.auth.onAuthStateChange(event=>{if(event==="INITIAL_SESSION")return;invalidate();if(!document.hidden)setRevision(n=>n+1);});
+    return ()=>{document.removeEventListener("visibilitychange",update);auth.data.subscription.unsubscribe();};
   }, []);
+  useEffect(()=>{if(!deadline)return;const timer=window.setTimeout(()=>{setReels([]);setDeadline(0);setActive(null);setStatus("loading");if(!document.hidden)setRevision(n=>n+1);},Math.max(0,deadline-Date.now()));return()=>window.clearTimeout(timer);},[deadline]);
 
   useEffect(() => {
     if (status !== "ready" || !viewport.current) return;
@@ -183,7 +160,7 @@ function ScopedReelsViewer({ owner }: { owner: string | null }) {
       const authors = Array.isArray(previous) ? previous.filter(value => typeof value === "string") : [];
       window.localStorage.setItem(key, JSON.stringify([...new Set([...authors, authorId])].slice(-500)));
     } catch { /* The current session is still filtered if storage is unavailable. */ }
-    setReels(current => current.filter(post => post.author_id !== authorId));
+    setReels(current => current.filter(post => post.authorId !== authorId));
     setMessage("This creator's Reels are hidden in this browser. This does not block their account elsewhere.");
   }
 
@@ -200,7 +177,7 @@ function ScopedReelsViewer({ owner }: { owner: string | null }) {
         setMessage("Could not confirm this account is blocked. Try again."); return;
       }
     }
-    setReels(current => current.filter(post => post.author_id !== authorId));
+    setReels(current => current.filter(post => post.authorId !== authorId));
     setMessage("Creator added to your HoopCheck blocked accounts.");
   }
 
@@ -224,31 +201,30 @@ function ScopedReelsViewer({ owner }: { owner: string | null }) {
     {status === "signin" && <div className="hc-reels-state"><h2>Join HoopFeed to watch Reels</h2><p>Sign in to view community videos.</p><Link className="btn" href="/login?returnTo=%2Freels">Sign in</Link></div>}
     {status === "locked" && <div className="hc-reels-state"><h2>HoopFeed membership required</h2><p>Reels follow the same Pro and Premium access rules as HoopFeed.</p><Link className="btn" href="/membership">See memberships</Link></div>}
     {status === "error" && <div className="hc-reels-state" role="alert"><h2>Reels unavailable</h2><p>Refresh to try again. Your account and videos are unchanged.</p><button type="button" onClick={() => window.location.reload()}>Refresh</button></div>}
+    {status === "unavailable"&&<div className="hc-reels-state"><h2>HoopReels is not available yet.</h2><p>Reviewed playback is held until catalog acceptance.</p><Link href="/feed">Return to HoopFeed</Link></div>}
     {status === "ready" && <>
       {message && <p className="hc-reels-alert" role="status">{message}</p>}
       {reels.length ? <div className="hc-reels-scroll" ref={viewport} aria-label="Basketball video Reels">
         {reels.map(post => <article key={post.id} className="hc-reel" data-reel-id={post.id}>
           <div className="hc-reel-video">
-            <HoopFeedPrivateMedia postId={post.id} reference={post.video_url} kind="video"
-              active={!hidden && active === post.id} autoplay loop className="hc-reel-player"
-              ariaLabel={`HoopFeed Reel by ${post.profiles?.display_name || "HoopCheck member"}`} />
+            {!hidden&&active===post.id&&deadline>Date.now()&&shouldPlaySignedReel(true,"active",post.source.expiresAt,Date.now())?<SignedWebReel key={post.id+":"+post.source.expiresAt} reel={post}/>:<p>Scroll to view this approved Reel.</p>}
           </div>
           <div className="hc-reel-caption">
-            <div className="hc-remodel-reel-creator"><span className="hc-remodel-reel-avatar" aria-hidden="true">{(post.profiles?.display_name || "HC").slice(0,2).toUpperCase()}</span><strong>{post.profiles?.display_name || "HoopCheck member"}</strong>
-              <small>{post.profiles?.account_type || "Community"} · {new Date(post.created_at).toLocaleDateString()}</small></div>
-            {post.body && <p>{post.body.slice(0, 2000)}</p>}
+            <div className="hc-remodel-reel-creator"><span className="hc-remodel-reel-avatar" aria-hidden="true">HC</span><strong>HoopCheck creator</strong>
+              <small>{new Date(post.createdAt).toLocaleDateString()}</small></div>
+            {post.caption && <p>{post.caption.slice(0, 2000)}</p>}
             <nav aria-label="Reel actions">
               <Link href={`/feed#post-${post.id}`}>Check & comment</Link>
               <button type="button" onClick={() => void sharePost(post.id)}>Share</button>
               <Link href={`/support?reportReel=${post.id}`} aria-label="Confidentially report this Reel to HoopCheck moderation">Report Reel</Link>
               <button type="button" onClick={() => hidePost(post.id)}>Hide</button>
-              {post.author_id !== viewerId && <button type="button" onClick={() => hideCreator(post.author_id)}>Hide creator</button>}
-              {post.author_id !== viewerId && <button type="button" onClick={() => void blockCreator(post.author_id)}>Block account</button>}
+              {post.authorId !== viewerId && <button type="button" onClick={() => hideCreator(post.authorId)}>Hide creator</button>}
+              {post.authorId !== viewerId && <button type="button" onClick={() => void blockCreator(post.authorId)}>Block account</button>}
             </nav>
           </div>
         </article>)}
-      </div> : <div className="hc-reels-state"><h2>No videos yet</h2><p>Video posts you can view will appear here. Post a clip from HoopFeed.</p><Link href="/feed">Open HoopFeed</Link></div>}
-      {cursor && <div className="hc-reels-more"><button type="button" disabled={loadingMore} onClick={() => void load(viewerId, cursor)}>{loadingMore ? "Loading…" : "More Reels"}</button></div>}
+      </div> : <div className="hc-reels-state"><h2>No videos yet</h2><p>Only approved and reviewed Reels appear here.</p><Link href="/feed">Open HoopFeed</Link></div>}
+      <div className="hc-reels-more"><button type="button" disabled={loadingMore||hidden} onClick={()=>setRevision(n=>n+1)}>Refresh Reels</button></div>
     </>}
   </main></PageShell>;
 }

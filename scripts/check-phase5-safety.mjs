@@ -46,7 +46,11 @@ assert.ok(viewer.includes('error.code !== "23505"') &&
   viewer.includes('.eq("blocker_id", viewerId).eq("blocked_id", authorId).maybeSingle()'),
   "Duplicate Reel blocks must be verified through owner-scoped SELECT before success");
 assert.match(viewer, /<ScopedReelsViewer key=\{userId \?\? "signed-out"\} owner=\{userId\}/);
-assert.match(viewer, /\.is\("expires_at", null\)\s*\.or\("post_kind.is.null,post_kind.neq.story"\)/);
+const reviewedCatalog = read("app/api/hoopreels/catalog/route.ts");
+assert.match(reviewedCatalog, /\.is\("expires_at", null\)\.or\("post_kind.is.null,post_kind.neq.story"\)/);
+assert.match(viewer,/readNativeReelCatalog\(supabase,window.location.origin,id,c.signal,current,fetch,true\)/);
+assert.doesNotMatch(viewer,/HoopFeedPrivateMedia|\.from\("feed_posts"\)|post\.video_url/);
+assert.match(viewer,/reel\.source\.hlsUrl/);
 assert.match(viewer, /\.setHeader\("Authorization", bearer\)/);
 assert.match(viewer, /if \(await verifiedBearer\(id\) !== bearer \|\| !mounted.current\) return;/);
 assert.match(viewer, /blockResult\.data\.length > 500/);
