@@ -2,6 +2,7 @@ import { firstPartyJsonFetch } from "../../src/native/firstPartyJsonFetch";
 import {ScopedFanGroupMembership} from "../../components/ScopedFanGroupMembership";
 import { OfficialReply } from "../../components/OfficialReply";
 import { WomensClaimHandoff } from "../../components/WomensClaimHandoff";
+import { NativeClubClaim } from "../../components/NativeClubClaim";
 import { NativeWatchButton } from "../../components/NativeWatchButton";
 import { TeamTrustIndex } from "../../components/TeamTrustIndex";
 import { WomensLinkedPlayers } from "../../components/WomensLinkedPlayers";
@@ -88,6 +89,7 @@ export default function WomensTeamScreen() {
         <EntityHero logoUrl={current.logo_url} logoBg={current.logo_bg} name={current.name} country={current.country} kind="women" label="WOMEN’S TEAM PROFILE" path={`/womens/${current.id}`} location={[current.city, current.country].filter(Boolean).join(", ") || "Location not listed"} />
           <NativeWatchButton targetType="team" targetId={current.id} />
           <Pressable accessibilityRole="link" onPress={()=>router.push({pathname:"/pre-sign",params:{directory:"women",teamId:current.id}})} style={touch}><Text style={link}>Pre-Sign Check for this club</Text></Pressable>
+          <NativeClubClaim key={"claim:women:"+current.id} teamId={current.id} directory="women"/>
           <WomensClaimHandoff key={current.id} teamId={current.id} />
           <ScopedFanGroupMembership directory="women" clubId={current.id}/>
           <EntitySchedule scope={{ kind: "team", id: current.id }} side="womens" refresh={refresh} />
