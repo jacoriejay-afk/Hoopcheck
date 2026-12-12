@@ -8,7 +8,7 @@ import { useEntryTheme } from "../../src/theme";
 import { Button, GlassCard, Input } from "../../src/primitives";
 import { useNativeAccount } from "../../src/native/useNativeAccount";
 import { useNetwork } from "../../src/native/network";
-import { correctionTicket, correctionKinds, correctionFields, correctionRecord, type CorrectionKind, type CorrectionField } from "../../src/native/dataCorrection";
+import { submitOwnedSupportTicket, correctionTicket, correctionKinds, correctionFields, correctionRecord, type CorrectionKind, type CorrectionField } from "../../src/native/dataCorrection";
 import { supportTopic, supportTopics, type SupportTopic } from "../../src/native/supportTopic";
 import { supabase } from "../../src/lib/supabase";
 
@@ -30,8 +30,8 @@ function SupportContent({uid,topic,reel,correction}:{uid:string;topic:SupportTop
   async function load(){try{
    if(offline)throw Error("Reconnect to load private tickets.");
    const before=await readWithDeadline(()=>supabase.auth.getSession());if(before.error||!before.data.session||before.data.session.user.id!==uid)throw Error("Verify your account again.");
-   const result=await supabase.from("support_tickets").select("id,subject,category,status,created_at").eq("requester_id",uid).order("created_at",{ascending:false}).order("id",{ascending:false}).limit(50).setHeader("Authorization","Bearer "+before.data.session.access_token).abortSignal(ctrl.signal);
-   const after=await readWithDeadline(()=>supabase.auth.getSession());if(result.error||after.error||after.data.session?.user.id!==uid)throw Error("Tickets could not load. Try again.");
+   const result=await supabase.from("support_tickets").select("id,subject,category,status,created_at,requester_id").eq("requester_id",uid).order("created_at",{ascending:false}).order("id",{ascending:false}).limit(50).setHeader("Authorization","Bearer "+before.data.session.access_token).abortSignal(ctrl.signal);
+   const after=await readWithDeadline(()=>supabase.auth.getSession());if(ctrl.signal.aborted||result.error||after.error||after.data.session?.user.id!==uid||!Array.isArray(result.data)||result.data.some(row=>row.requester_id!==uid))throw Error("Tickets could not load. Try again.");
    if(live)setState({rows:(result.data??[]) as Ticket[],error:""});
   }catch(e){if(live)setState({rows:[],error:e instanceof Error?e.message:"Tickets unavailable."});}
   finally{clearTimeout(timer);}}
@@ -41,14 +41,13 @@ function SupportContent({uid,topic,reel,correction}:{uid:string;topic:SupportTop
  const submitLock=useRef(false),alive=useRef(true);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  async function submitCorrection(){
-  if(offline||submitLock.current||process.env.EXPO_PUBLIC_HOOPCHECK_DATA_CORRECTION_ENABLED!=="true")return;
+  if(offline||submitLock.current||inFlight.current||process.env.EXPO_PUBLIC_HOOPCHECK_DATA_CORRECTION_ENABLED!=="true")return;
   const ticket=correctionTicket({kind,field,entityId,correction:proposed,source});
   if(!ticket){setCorrectionMessage("Check the record ID, proposed correction and optional public HTTPS evidence link.");return;}
   submitLock.current=true;setSubmitting(true);setCorrectionMessage("");
-  try{const {data,error}=await readWithDeadline(()=>supabase.auth.getSession());if(error||data.session?.user.id!==uid||!alive.current)throw Error("Session changed");
-   const result=await supabase.from("support_tickets").insert({requester_id:uid,...ticket}).setHeader("Authorization", `Bearer ${data.session.access_token}`);if(result.error)throw Error("Submission unavailable");
-   const after=await readWithDeadline(()=>supabase.auth.getSession());
-   if(after.error||after.data.session?.user.id!==uid||!alive.current)throw Error("Session changed");
+  try{
+   await submitOwnedSupportTicket(uid,ticket,()=>readWithDeadline(()=>supabase.auth.getSession()),(row,token,signal)=>
+    supabase.from("support_tickets").insert(row).setHeader("Authorization","Bearer "+token).select("id,requester_id").single().abortSignal(signal),()=>alive.current);
    if(alive.current){setEntityId("");setProposed("");setSource("");setCorrectionMessage("Correction submitted for staff review. The directory has not been changed.");setRefresh(v=>v+1);}
   }catch{if(alive.current)setCorrectionMessage("Could not confirm submission. Check your existing tickets before retrying.");}
   finally{submitLock.current=false;if(alive.current)setSubmitting(false);}
@@ -60,18 +59,14 @@ function SupportContent({uid,topic,reel,correction}:{uid:string;topic:SupportTop
  const [saving,setSaving]=useState(false),[feedback,setFeedback]=useState("");
  const inFlight=useRef(false);
  async function submit(){
-  if(inFlight.current||offline)return;
+  if(inFlight.current||submitLock.current||offline)return;
   const cleanSubject=subject.trim(),cleanDescription=description.trim();
   if(cleanSubject.length<3||cleanSubject.length>160||cleanDescription.length<10||cleanDescription.length>5000){setFeedback("Enter a subject of 3–160 characters and an issue description of 10–5,000 characters.");return;}
   if(reel&&cleanDescription===`Reel: https://hoopcheck.online/feed#post-${reel}\nReason:`){setFeedback("Please enter the reason for reporting.");return;}
   inFlight.current=true;setSaving(true);setFeedback("");
   try{
-   const before=await readWithDeadline(()=>supabase.auth.getSession());
-   if(before.error||!before.data.session||before.data.session.user.id!==uid||!alive.current)throw Error("session");
-   const result=await supabase.from("support_tickets").insert({requester_id:uid,subject:cleanSubject,description:cleanDescription,category,priority:reel||topic==="scam"||topic==="compromised"?"high":"normal"}).setHeader("Authorization","Bearer "+before.data.session.access_token);
-   const after=await readWithDeadline(()=>supabase.auth.getSession());
-   if(after.error||after.data.session?.user.id!==uid||!alive.current)throw Error("session changed");
-   if(result.error)throw result.error;
+   await submitOwnedSupportTicket(uid,{subject:cleanSubject,description:cleanDescription,category,priority:reel||topic==="scam"||topic==="compromised"?"high":"normal"},()=>readWithDeadline(()=>supabase.auth.getSession()),(row,token,signal)=>
+    supabase.from("support_tickets").insert(row).setHeader("Authorization","Bearer "+token).select("id,requester_id").single().abortSignal(signal),()=>alive.current);
    setSubject("");setDescription("");setCategory("general");setFeedback("Ticket submitted to HoopCheck support.");setRefresh(v=>v+1);
   }catch{if(alive.current)setFeedback("Ticket submission could not be confirmed. Refresh your tickets before trying again.");}
   finally{inFlight.current=false;if(alive.current)setSaving(false);}

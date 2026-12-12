@@ -34,3 +34,31 @@ export function correctionSupportPath(record:{kind:CorrectionKind;entityId:strin
  const valid=correctionRecord(record.kind,record.entityId);
  return valid?(native?"/account/support":"/support")+"?"+new URLSearchParams({correctionKind:valid.kind,correctionId:valid.entityId}).toString():null;
 }
+
+/** The existing support queue is the only write destination. Confirm the owner-bound returned row,
+ * never treat a resolved HTTP call or an empty response as proof of a submitted ticket. */
+export type SupportTicketDraft={subject:string;category:string;priority:string;description:string};
+type SupportSessionResult={data:{session:{user:{id:string};access_token:string}|null};error:unknown};
+type SupportTicketResult={data:unknown;error:unknown};
+export async function submitOwnedSupportTicket(
+ owner:string,ticket:SupportTicketDraft,
+ readSession:()=>PromiseLike<SupportSessionResult>,
+ insert:(row:SupportTicketDraft&{requester_id:string},token:string,signal:AbortSignal)=>PromiseLike<SupportTicketResult>,
+ active:()=>boolean,timeoutMs=15000
+):Promise<string>{
+ if(!uuid.test(owner)||!active())throw Error("Session changed");
+ const before=await readSession();
+ if(!active()||before.error||before.data.session?.user.id!==owner||!before.data.session.access_token)throw Error("Session changed");
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
+ try{
+  // Keep the caller's mutation lock until the actual request settles; do not race
+  // a write against a timeout promise or retry an uncertain committed insert.
+  const result=await insert({...ticket,requester_id:owner},before.data.session.access_token,controller.signal);
+  if(controller.signal.aborted||result.error||!active())throw Error("Submission could not be confirmed");
+  const row=result.data as {id?:unknown;requester_id?:unknown}|null;
+  if(!row||Array.isArray(row)||typeof row.id!=="string"||!uuid.test(row.id)||row.requester_id!==owner)throw Error("Invalid ticket receipt");
+  const after=await readSession();
+  if(!active()||controller.signal.aborted||after.error||after.data.session?.user.id!==owner)throw Error("Session changed");
+  return row.id;
+ }finally{clearTimeout(timer);}
+}

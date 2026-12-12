@@ -32,3 +32,37 @@ test("native correction destination retains the record across sign-in without ar
  rememberDestination(result);
  assert.equal(takeDestination(),result);
 });
+
+test("support submission requires an owner-bound database receipt and allows same-user token rotation",async()=>{
+ const {submitOwnedSupportTicket}=await import("../src/native/dataCorrection.ts");
+ const owner="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",id="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",ticket=correctionTicket(base);
+ let reads=0,writes=0;
+ const result=await submitOwnedSupportTicket(owner,ticket,async()=>({data:{session:{user:{id:owner},access_token:"token-"+ ++reads}},error:null}),async(row,token,signal)=>{
+  writes++;assert.deepEqual(row,{...ticket,requester_id:owner});assert.equal(token,"token-1");assert.equal(signal.aborted,false);return {data:{id,requester_id:owner},error:null};
+ },()=>true);
+ assert.equal(result,id);assert.equal(writes,1);assert.equal(reads,2);
+});
+test("support submission rejects foreign or missing receipts, denied requests and stale sessions without retry",async()=>{
+ const {submitOwnedSupportTicket}=await import("../src/native/dataCorrection.ts");
+ const owner="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",other="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",id="cccccccc-cccc-4ccc-8ccc-cccccccccccc",ticket=correctionTicket(base);
+ const session=user=>({data:{session:{user:{id:user},access_token:"token"}},error:null});
+ let count=0;
+ for(const result of [{data:null,error:null},{data:[{id,requester_id:owner}],error:null},{data:{id,requester_id:other},error:null},{data:{id:"invalid",requester_id:owner},error:null},{data:{id,requester_id:owner},error:{message:"denied"}}]){
+  await assert.rejects(submitOwnedSupportTicket(owner,ticket,async()=>session(owner),async()=>{count++;return result},()=>true));
+ }
+ assert.equal(count,5);
+ await assert.rejects(submitOwnedSupportTicket(owner,ticket,async()=>session(other),async()=>{throw Error("must not write")},()=>true),/Session changed/);
+ let reads=0;
+ await assert.rejects(submitOwnedSupportTicket(owner,ticket,async()=>session(++reads===1?owner:other),async()=>({data:{id,requester_id:owner},error:null}),()=>true),/Session changed/);
+ let active=true;
+ await assert.rejects(submitOwnedSupportTicket(owner,ticket,async()=>session(owner),async()=>{active=false;return {data:{id,requester_id:owner},error:null}},()=>active),/could not be confirmed/);
+});
+test("aborted support insert is uncertain and not retried, even if it later returns a receipt",async()=>{
+ const {submitOwnedSupportTicket}=await import("../src/native/dataCorrection.ts");
+ const owner="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",ticket=correctionTicket(base);
+ let writes=0;
+ await assert.rejects(submitOwnedSupportTicket(owner,ticket,async()=>({data:{session:{user:{id:owner},access_token:"token"}},error:null}),async(row,token,signal)=>{
+  writes++;await new Promise(resolve=>signal.addEventListener("abort",resolve,{once:true}));return {data:{id:"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",requester_id:owner},error:null};
+ },()=>true,5),/could not be confirmed/);
+ assert.equal(writes,1);
+});

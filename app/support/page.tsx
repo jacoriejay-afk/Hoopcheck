@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { createSupportSessionScope } from "../../lib/support-session-scope";
 import { readWithDeadline } from "../../apps/mobile/src/native/readDeadline";
-import { correctionTicket, correctionKinds, correctionFields, correctionRecordFromQuery, type CorrectionKind, type CorrectionField } from "../../apps/mobile/src/native/dataCorrection";
+import { submitOwnedSupportTicket, correctionTicket, correctionKinds, correctionFields, correctionRecordFromQuery, type CorrectionKind, type CorrectionField } from "../../apps/mobile/src/native/dataCorrection";
 import { supabase } from "../../lib/supabase";
 
 type Ticket = {
@@ -73,7 +73,7 @@ export default function SupportPage() {
       }
       const result = await readWithDeadline(() => supabase
         .from("support_tickets")
-        .select("id,subject,category,priority,status,description,created_at")
+        .select("id,subject,category,priority,status,description,created_at,requester_id")
         .eq("requester_id", session.user.id)
         .order("created_at", { ascending: false })
         .setHeader("Authorization", "Bearer " + session.access_token));
@@ -83,8 +83,8 @@ export default function SupportPage() {
         invalidatePrivateScope(scope);
         return;
       }
-      if (result.error) throw result.error;
-      setTickets((result.data || []) as Ticket[]);
+      if (result.error || !Array.isArray(result.data) || result.data.some(row=>row.requester_id!==session.user.id)) throw Error("Tickets could not load");
+      setTickets(result.data as Ticket[]);
     } catch {
       if (scope.active) {
         setTickets([]);
@@ -170,31 +170,11 @@ export default function SupportPage() {
         return;
       }
 
-      const { error } = await supabase.from("support_tickets").insert({
-        requester_id: session.user.id,
-        subject: cleanSubject,
-        category,
-        priority,
-        description: cleanDescription,
-      }).setHeader("Authorization", "Bearer " + session.access_token);
-
-      const after = await readWithDeadline(() => supabase.auth.getSession());
+      await submitOwnedSupportTicket(session.user.id,{subject:cleanSubject,category,priority,description:cleanDescription},
+        ()=>readWithDeadline(()=>supabase.auth.getSession()),
+        (row,token,signal)=>supabase.from("support_tickets").insert(row).setHeader("Authorization", "Bearer " + token).select("id,requester_id").single().abortSignal(signal),
+        ()=>scope.matches(session.user.id));
       if (!scope.active) return;
-      if (after.error || !scope.matches(after.data.session?.user.id)) {
-        invalidatePrivateScope(scope);
-        return;
-      }
-
-      if (error) {
-        if (error.message.includes("support_tickets_description_check")) {
-          setMessage("Please describe the issue in at least 10 characters, excluding leading and trailing spaces.");
-        } else if (error.message.includes("support_tickets_subject_check")) {
-          setMessage("Subject must be between 3 and 160 characters.");
-        } else {
-          setMessage("Your ticket couldn't be submitted. Please check the details and try again.");
-        }
-        return;
-      }
 
       setSubject("");
       setDescription("");
