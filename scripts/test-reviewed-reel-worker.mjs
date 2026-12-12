@@ -49,3 +49,30 @@ test("provider moderation requests bounded samples and deletion on flag; held ho
  }});
  assert.equal(await p.moderate("asset_fixture"),"moderation_fixture");assert.equal(calls,1);
 });
+
+test("explicit resume recovers local download failure with original lease and no extra claim",async()=>{
+ const f=fixture();
+ await assert.rejects(runReviewedReelUpload({...f.options,download:async()=>{throw Error("local download failed");}}));
+ assert.equal(f.j.state,"claimed");
+ assert.equal(await runReviewedReelUpload({...f.options,resume:true}),"transferred");
+ assert.equal(f.calls.filter(([n])=>n==="claim_reviewed_reel_work").length,1);
+ assert.equal(f.calls.filter(([n])=>n==="read_reviewed_reel_work").length,1);
+ assert.equal(f.calls.filter(([n])=>n==="create").length,1);
+});
+test("resume never repeats a reserved provider write or bypasses durable transition",async()=>{
+ for(const state of ["creating","issued","transferring","transferred","moderation_creating","moderation_submitted","human_review","flagged"]){
+  const f=fixture({state});
+  assert.equal(await runReviewedReelUpload({...f.options,resume:true}),"requires_reconciliation");
+  assert.deepEqual(f.calls.map(([n])=>n),["read_reviewed_reel_work"]);
+ }
+ const f=fixture({deny:"creating"});
+ await assert.rejects(runReviewedReelUpload({...f.options,resume:true}));
+ assert.ok(!f.calls.some(([n])=>n==="create"));
+});
+test("competing pre-provider resumes authorize only one external create",async()=>{
+ const f=fixture();
+ const out=await Promise.allSettled([runReviewedReelUpload({...f.options,resume:true}),runReviewedReelUpload({...f.options,resume:true})]);
+ assert.equal(out.filter(r=>r.status==="fulfilled").length,1);
+ assert.equal(f.calls.filter(([n])=>n==="create").length,1);
+ assert.equal(f.calls.filter(([n])=>n==="claim_reviewed_reel_work").length,0);
+});

@@ -93,6 +93,7 @@ INSERT INTO public.admin_roles VALUES(public.fixture_id(3),'admin');
 SET LOCAL ROLE service_role;
 DO $$ DECLARE j jsonb; f uuid; p uuid:=public.fixture_id(12);BEGIN
  j:=public.claim_reviewed_reel_work(p);
+ IF public.read_reviewed_reel_work(p) IS DISTINCT FROM j THEN RAISE EXCEPTION 'Pre-provider recovery did not preserve exact lease';END IF;
  IF j IS NULL OR j->>'approved_sha256'<>repeat('a',64) OR j->>'owner_id'<>public.fixture_id(2)::text THEN RAISE EXCEPTION 'Worker claim missing';END IF;
  f:=(j->>'fence')::uuid;
  IF public.claim_reviewed_reel_work(p) IS NOT NULL OR public.advance_reviewed_reel_work(p,gen_random_uuid(),'claimed','creating',repeat('a',64),NULL)
