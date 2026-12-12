@@ -14,6 +14,7 @@ export default function DirectoryCorrectionApproval({ticketId,description,status
  async function run(action:"preview"|"apply"|"read"){
   if(lock.current||!alive.current||action==="apply"&&(!receipt||receipt.status!=="preview"||!confirmed||!uuid.test(source)||value.trim().length<2||value.trim().length>120))return;
   lock.current=true;setBusy(true);setMessage("");
+  if(action==="preview"){setConfirmed(false);setSource("");setReceipt(null);}
   try{
    const scope=await verified();if(!scope||!alive.current)throw Error();
    const call=async(a:string)=>{
@@ -35,9 +36,9 @@ export default function DirectoryCorrectionApproval({ticketId,description,status
   {status==="resolved"?<button type="button" className="btn" disabled={busy} onClick={()=>void run("read")}>Confirm applied receipt</button>:<button type="button" className="btn" disabled={busy} onClick={()=>void run("preview")}>Read current record</button>}
   {receipt?.status==="preview"?<>
    <p>Current value: {receipt.value??"Not listed"}</p>
-   <label>Approved directory source UUID<input value={source} disabled={busy} maxLength={36} onChange={e=>setSource(e.target.value)}/></label>
-   <label>Verified replacement {correction.field}<input value={value} disabled={busy} maxLength={120} onChange={e=>setValue(e.target.value)}/></label>
-   <label><input type="checkbox" checked={confirmed} disabled={busy} onChange={e=>setConfirmed(e.target.checked)}/> I independently verified this exact record, public evidence, source rights and replacement value.</label>
+   <label>Approved directory source UUID<input value={source} disabled={busy} maxLength={36} onChange={e=>{setSource(e.target.value);setConfirmed(false);}}/></label>
+   <label>Verified replacement {correction.field}<input value={value} disabled={busy} maxLength={120} onChange={e=>{setValue(e.target.value);setConfirmed(false);}}/></label>
+   <label><input type="checkbox" checked={confirmed} disabled={busy||!uuid.test(source)||value.trim().length<2||value.trim()===receipt.value} onChange={e=>setConfirmed(e.target.checked)}/> I independently verified this exact record, public evidence, source rights and replacement value.</label>
    <button className="btn dark" type="button" disabled={busy||!confirmed||!uuid.test(source)||value.trim()===receipt.value||value.trim().length<2} onClick={()=>void run("apply")}>Apply correction and resolve ticket</button>
   </>:receipt?.status==="applied"?<p>Applied value: {receipt.value}</p>:null}
   {message?<p role="status">{message}</p>:null}
