@@ -7,6 +7,7 @@ import BookmarkCollections from "../../components/BookmarkCollections";
 import { getEffectiveMembership } from "../../lib/billing/client-membership";
 
 import { useEffect, useRef, useState } from "react";
+import {canLinkReelSource} from "../../apps/mobile/src/native/reelSubmissionReceipts";
 import Link from "next/link";
 import { supabase } from "../../lib/supabase";
 import { PageShell } from "../../components/LayoutSystem";
@@ -805,7 +806,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
         <button type="button" className="hc-feed-action-pill" onClick={() => setCollections({owner:user.id,postId:p.id})}>Add to collection</button>}
       {p.author_id===user?.id&&<details className="hc-feed-post-more">
         <summary aria-label="More post actions">•••</summary>
-        <div className="hc-feed-post-more__menu"><button type="button" onClick={()=>void del(p)}>Delete post</button></div>
+        <div className="hc-feed-post-more__menu">{canLinkReelSource(process.env.NEXT_PUBLIC_HOOPCHECK_REEL_SUBMISSIONS_ENABLED==="true",attendanceCanWrite,profile?.account_type,user.id,p)&&<Link href={"/reel-submissions?post="+encodeURIComponent(p.id)}>Submit video for Reel review</Link>}<button type="button" onClick={()=>void del(p)}>Delete post</button></div>
       </details>}{p.author_id!==user.id&&<HoopFeedReportAction key={user.id+":"+p.id} uid={user.id} postId={p.id} authorId={p.author_id} />}</FeedActionRow>
       {repostDraft?.postId===p.id&&<form className="card" onSubmit={event=>{event.preventDefault();void submitRepost();}}>
         <label>Add a quote <textarea maxLength={2000} value={repostDraft.text} disabled={repostBusy} onChange={event=>setRepostDraft({postId:p.id,text:event.target.value})}/></label>

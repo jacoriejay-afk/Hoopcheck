@@ -19,6 +19,7 @@ import { FeedMedia } from "../components/FeedMedia";
 import { CuratedReels } from "../components/CuratedReels";
 import { nativeCuratedReelsEnabled } from "../src/native/nativeReelCatalog";
 import { nativeReelSubmissionsEnabled } from "../src/native/reelSubmissions";
+import {canLinkReelSource} from "../src/native/reelSubmissionReceipts";
 import { FeedSharePanel } from "../components/FeedSharePanel";
 import { MediaPostComposer } from "../components/MediaPostComposer";
 import { FeedPoll } from "../components/FeedPoll";
@@ -531,6 +532,7 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
             })}>{post.is_pinned ? "Remove profile highlight" : "Highlight on profile"}</Button> : null}
           {post.author_id===uid&&postMenu?.scope===scope&&postMenu.id===post.id?<Pressable accessibilityRole="button" accessibilityLabel="Delete your HoopFeed post" disabled={Boolean(pending[`delete:${post.id}`])} onPress={()=>{setPostMenu(null);confirmDelete(post);}} style={{...touch,alignSelf:"flex-end",flexDirection:"row",alignItems:"center",gap:6}}><Ionicons name="trash-outline" size={17} color={theme.accent}/><Text style={linkStyle}>Delete</Text></Pressable>:null}
           {identityTagsEnabled && mentionLookupEnabled && canWrite && !reels && post.author_id===uid && !post.expires_at && postMenu?.scope===scope && postMenu.id===post.id?<Button secondary onPress={()=>{setPostMenu(null);setTagPanel({scope,postId:post.id});}}>Tag accounts</Button>:null}
+          {!reels&&postMenu?.scope===scope&&postMenu.id===post.id&&canLinkReelSource(nativeReelSubmissionsEnabled,canWrite,account.user.accountType,uid,post)?<Button secondary onPress={()=>{setPostMenu(null);router.push({pathname:"/account/reel-submissions",params:{post:post.id}});}}>Submit video for Reel review</Button>:null}
           {uid&&post.author_id!==uid&&postMenu?.scope===scope&&postMenu.id===post.id?<FeedReport key={`${scope}:${post.id}`} uid={uid} postId={post.id} authorId={post.author_id} active={()=>viewer.current.scope===scope&&viewer.current.canRead}/>:null}
           {post.shared_post_id && isFeedId(post.shared_post_id) ? <Pressable accessibilityRole="link" onPress={() => router.push({ pathname: "/feed", params: { post: post.shared_post_id! } })} style={touch}>
             <Text style={linkStyle}>Reposted · View original post</Text>

@@ -124,11 +124,11 @@ GRANT EXECUTE ON FUNCTION public.read_durable_reel_catalog() TO service_role;
 -- before public activation. No hosted execution.
 
 -- Review-only owner lifecycle projection; no provider secrets or public grant.
-CREATE FUNCTION hoopcheck_reel_submission_private.list_with_progress()
+CREATE FUNCTION hoopcheck_reel_submission_private.list_with_progress(p_post uuid)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
 DECLARE base jsonb; result jsonb;
 BEGIN
- base:=hoopcheck_reel_submission_private.execute('list',NULL,false);
+ base:=hoopcheck_reel_submission_private.execute(CASE WHEN p_post IS NULL THEN 'list' ELSE 'get' END,p_post,false);
  SELECT coalesce(jsonb_agg(entry.value || jsonb_build_object('progress',
   CASE
    WHEN entry.value->>'state'='eligible' THEN 'eligible'
@@ -152,12 +152,12 @@ BEGIN
  LEFT JOIN hoopcheck_reel_submission_private.reviews d ON d.post_id=w.post_id;
  RETURN result;
 END $f$;
-REVOKE ALL ON FUNCTION hoopcheck_reel_submission_private.list_with_progress() FROM PUBLIC,anon,authenticated,service_role;
-GRANT EXECUTE ON FUNCTION hoopcheck_reel_submission_private.list_with_progress() TO authenticated;
+REVOKE ALL ON FUNCTION hoopcheck_reel_submission_private.list_with_progress(uuid) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION hoopcheck_reel_submission_private.list_with_progress(uuid) TO authenticated;
 CREATE OR REPLACE FUNCTION public.reel_submission_execute(p_action text,p_post uuid DEFAULT NULL,p_consent boolean DEFAULT false)
 RETURNS jsonb LANGUAGE sql SECURITY INVOKER SET search_path='' AS $f$
- SELECT CASE WHEN p_action='list' AND p_post IS NULL AND p_consent IS NOT TRUE
-  THEN hoopcheck_reel_submission_private.list_with_progress()
+ SELECT CASE WHEN ((p_action='list' AND p_post IS NULL) OR (p_action='get' AND p_post IS NOT NULL)) AND p_consent IS NOT TRUE
+  THEN hoopcheck_reel_submission_private.list_with_progress(p_post)
   ELSE hoopcheck_reel_submission_private.execute(p_action,p_post,p_consent) END
 $f$;
 -- CREATE OR REPLACE preserves the restricted ACL and mutation receipts.

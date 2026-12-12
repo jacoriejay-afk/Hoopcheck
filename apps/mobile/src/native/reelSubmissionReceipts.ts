@@ -16,7 +16,7 @@ export type ReelSubmission={post_id:string;caption:string;created_at:string;stat
 export function reelProgressLabel(row:ReelSubmission){
  return reelProgressLabels[row.progress??(row.state==="pending_review"?"awaiting_review":row.state)];
 }
-export type ReelSubmissionAction={action:"list"}|{action:"submit";postId:string;consent:true}|{action:"withdraw";postId:string};
+export type ReelSubmissionAction={action:"list"}|{action:"get";postId:string}|{action:"submit";postId:string;consent:true;targeted?:true}|{action:"withdraw";postId:string;targeted?:true};
 export const reelSubmissionId=(x:unknown):x is string=>typeof x==="string"&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(x);
 const fail=()=>Error("Reel request not confirmed. Refresh before retrying.");
 export function parseReelSubmissions(value:unknown):ReelSubmission[]{
@@ -36,4 +36,14 @@ export function confirmReelSubmissionReceipt(value:unknown,postId:string,state:"
  if(!value||typeof value!=="object"||Array.isArray(value)||!reelSubmissionId(postId))return false;
  const row=value as Record<string,unknown>;
  return Object.keys(row).length===2&&row.post_id===postId&&row.state===state;
+}
+/** Navigation selects a public post ID only; the caller-bound RPC decides eligibility. */
+export const reelSourceHint=(value:unknown):string|null=>reelSubmissionId(value)?value.toLowerCase():null;
+export function canLinkReelSource(enabled:boolean,canWrite:boolean,role:unknown,owner:unknown,post:{id:unknown;author_id:unknown;expires_at?:unknown;shared_post_id?:unknown;post_kind?:unknown;video_url?:unknown}):boolean{
+ return enabled&&canWrite&&role==="player"&&reelSubmissionId(owner)&&reelSubmissionId(post.id)&&post.author_id===owner&&post.expires_at===null&&!post.shared_post_id&&post.post_kind!=="story"&&typeof post.video_url==="string"&&new RegExp("^hoopfeed-private-videos/"+owner+"/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}[.](mp4|mov|webm)$").test(post.video_url);
+}
+export function parseExactReelSource(value:unknown,postId:string):ReelSubmission[]{
+ const rows=parseReelSubmissions(value);
+ if(!reelSubmissionId(postId)||rows.length>1||rows.some(row=>row.post_id!==postId))throw fail();
+ return rows;
 }

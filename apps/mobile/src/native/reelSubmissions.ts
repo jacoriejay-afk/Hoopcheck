@@ -1,7 +1,7 @@
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {awaitAbortable} from "./awaitAbortable.ts";
 export const nativeReelSubmissionsEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_REEL_SUBMISSIONS_ENABLED==="true";
-import {parseReelSubmissions,confirmReelSubmissionReceipt,reelSubmissionId as uuid,type ReelSubmission,type ReelSubmissionAction} from "./reelSubmissionReceipts.ts";
+import {parseReelSubmissions,parseExactReelSource,confirmReelSubmissionReceipt,reelSubmissionId as uuid,type ReelSubmission,type ReelSubmissionAction} from "./reelSubmissionReceipts.ts";
 export {parseReelSubmissions,type ReelSubmission,type ReelSubmissionAction} from "./reelSubmissionReceipts.ts";
 const fail=()=>Error("Reel request not confirmed. Refresh before retrying.");
 export async function requestReelSubmissions(client:SupabaseClient,owner:string,op:ReelSubmissionAction,signal:AbortSignal,enabled=nativeReelSubmissionsEnabled):Promise<ReelSubmission[]>{
@@ -22,9 +22,10 @@ export async function requestReelSubmissions(client:SupabaseClient,owner:string,
   if(r.error)throw fail();return r.data;
  };
  if(op.action==="list")return parseReelSubmissions(await call(op));
+ if(op.action==="get")return parseExactReelSource(await call(op),op.postId);
  const expected=op.action==="submit"?"pending_review":"withdrawn",ack=await call(op);
  if(!confirmReelSubmissionReceipt(ack,op.postId,expected))throw fail();
- const list=parseReelSubmissions(await call({action:"list"}));
+ const list=op.targeted?parseExactReelSource(await call({action:"get",postId:op.postId}),op.postId):parseReelSubmissions(await call({action:"list"}));
  if(!list.some(r=>r.post_id===op.postId&&r.state===expected))throw fail();
  return list;
 }

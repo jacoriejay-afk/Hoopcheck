@@ -46,7 +46,7 @@ DO $$ BEGIN IF has_table_privilege('authenticated','hoopcheck_reel_submission_pr
 SET LOCAL ROLE authenticated;
 SELECT set_config('test.owner',public.fixture_id(1)::text,true),set_config('test.role','authenticated',true),set_config('test.paid','true',true),set_config('test.active','true',true),set_config('test.mfa','true',true);
 DO $$ BEGIN
- IF public.reel_submission_execute('list')<>'[]'::jsonb THEN RAISE EXCEPTION 'Held intake exposed eligible sources';END IF;
+ IF public.reel_submission_execute('list')<>'[]'::jsonb OR public.reel_submission_execute('get',public.fixture_id(11))<>'[]'::jsonb THEN RAISE EXCEPTION 'Held intake exposed eligible sources';END IF;
  BEGIN PERFORM public.reel_submission_execute('submit',public.fixture_id(11),true);RAISE EXCEPTION 'Hold bypassed';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
 END $$;
 RESET ROLE;
@@ -55,6 +55,8 @@ SET LOCAL ROLE authenticated;
 DO $$ DECLARE r jsonb;BEGIN
  r:=public.reel_submission_execute('list');
  IF jsonb_array_length(r)<>1 OR r->0->>'post_id'<>public.fixture_id(11)::text OR r->0->>'progress'<>'eligible' OR r::text LIKE '%hoopfeed-private-videos%' THEN RAISE EXCEPTION 'Source projection incorrect';END IF;
+ IF public.reel_submission_execute('get',public.fixture_id(11)) IS DISTINCT FROM r OR public.reel_submission_execute('get',public.fixture_id(12))<>'[]'::jsonb OR public.reel_submission_execute('get',public.fixture_id(13))<>'[]'::jsonb THEN RAISE EXCEPTION 'Exact source scope mismatch';END IF;
+ BEGIN PERFORM public.reel_submission_execute('get',public.fixture_id(11),true);RAISE EXCEPTION 'Consent on lookup accepted';EXCEPTION WHEN invalid_parameter_value THEN NULL;END;
  BEGIN PERFORM public.reel_submission_execute('submit',public.fixture_id(12),true);RAISE EXCEPTION 'Foreign submission allowed';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
  BEGIN PERFORM public.reel_submission_execute('submit',public.fixture_id(13),true);RAISE EXCEPTION 'Story submission allowed';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
  BEGIN PERFORM public.reel_submission_execute('submit',public.fixture_id(11),false);RAISE EXCEPTION 'Consent missing';EXCEPTION WHEN invalid_parameter_value THEN NULL;END;
@@ -62,7 +64,9 @@ DO $$ DECLARE r jsonb;BEGIN
  BEGIN PERFORM public.reel_submission_execute('submit',public.fixture_id(11),true);RAISE EXCEPTION 'Duplicate accepted';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
  PERFORM set_config('test.paid','false',true);
  IF public.reel_submission_execute('list')->0->>'state'<>'pending_review' OR public.reel_submission_execute('list')->0->>'progress'<>'awaiting_review' THEN RAISE EXCEPTION 'Expired member cannot find own request';END IF;
+ IF public.reel_submission_execute('get',public.fixture_id(11))->0->>'state'<>'pending_review' THEN RAISE EXCEPTION 'Expired owner exact lookup lost';END IF;
  IF public.reel_submission_execute('withdraw',public.fixture_id(11))->>'state'<>'withdrawn' THEN RAISE EXCEPTION 'Withdrawal failed';END IF;
+ IF public.reel_submission_execute('get',public.fixture_id(11))->0->>'state'<>'withdrawn' THEN RAISE EXCEPTION 'Exact withdrawal readback failed';END IF;
  PERFORM set_config('test.paid','true',true);
  BEGIN PERFORM public.reel_submission_execute('submit',public.fixture_id(11),true);RAISE EXCEPTION 'Withdrawn submission replayed';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
  PERFORM set_config('test.active','false',true);
