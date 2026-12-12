@@ -2,7 +2,9 @@
 
 import HoopLoading from "../../components/HoopLoading";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createSupportSessionScope } from "../../lib/support-session-scope";
+import { readWithDeadline } from "../../apps/mobile/src/native/readDeadline";
 import { correctionTicket, correctionKinds, correctionFields, correctionRecordFromQuery, type CorrectionKind, type CorrectionField } from "../../apps/mobile/src/native/dataCorrection";
 import { supabase } from "../../lib/supabase";
 
@@ -25,47 +27,78 @@ export default function SupportPage() {
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const scopeRef = useRef(createSupportSessionScope());
+  const submitLock = useRef(false);
   const [correctionOpen,setCorrectionOpen]=useState(false), [kind,setKind]=useState<CorrectionKind>("teams"),[field,setField]=useState<CorrectionField>("name"),[entityId,setEntityId]=useState(""),[proposed,setProposed]=useState(""),[source,setSource]=useState("");
   function prepareCorrection(){
-    if(process.env.NEXT_PUBLIC_HOOPCHECK_DATA_CORRECTION_ENABLED!=="true"||saving)return;
+    if(process.env.NEXT_PUBLIC_HOOPCHECK_DATA_CORRECTION_ENABLED!=="true"||saving||!scopeRef.current.active)return;
     const ticket=correctionTicket({kind,field,entityId,correction:proposed,source});
     if(!ticket){setMessage("Check the record ID, proposed correction and optional public HTTPS evidence link.");return;}
     setSubject(ticket.subject);setCategory(ticket.category);setPriority(ticket.priority);setDescription(ticket.description);setCorrectionOpen(false);setMessage("Review the prepared ticket below and submit it for staff review. The directory has not changed.");
   }
 
-  async function load() {
-    const {
-      data: { session },
-      error: sessionError,
-    } = await supabase.auth.getSession();
-
-    if (sessionError) {
-      setMessage("We couldn't verify your session. Please sign in again.");
-      setLoading(false);
-      return;
-    }
-
-    const user = session?.user;
-    if (!user) {
-      window.location.href = `/login?${new URLSearchParams({ returnTo: window.location.pathname + window.location.search })}`;
-      return;
-    }
-
-    const { data, error } = await supabase
-      .from("support_tickets")
-      .select("id,subject,category,priority,status,description,created_at")
-      .eq("requester_id", user.id)
-      .order("created_at", { ascending: false });
-
-    if (error) {
-      setMessage("Your tickets couldn't be loaded. Please refresh and try again.");
-    } else {
-      setTickets((data || []) as Ticket[]);
-    }
+  function invalidatePrivateScope(scope: ReturnType<typeof createSupportSessionScope>) {
+    if (scopeRef.current !== scope) return;
+    scope.invalidate();
+    setTickets([]);
+    setSubject("");
+    setDescription("");
+    setCategory("general");
+    setPriority("normal");
+    setCorrectionOpen(false);
+    setKind("teams");
+    setField("name");
+    setEntityId("");
+    setProposed("");
+    setSource("");
     setLoading(false);
+    setSaving(false);
+    setMessage("Your account changed. Refresh this page before viewing or submitting private tickets.");
+  }
+
+  async function load(scope = scopeRef.current) {
+    try {
+      const { data: { session }, error: sessionError } = await readWithDeadline(() => supabase.auth.getSession());
+      if (!scope.active) return;
+      if (sessionError) throw sessionError;
+      if (!session) {
+        window.location.href = `/login?${new URLSearchParams({ returnTo: window.location.pathname + window.location.search })}`;
+        return;
+      }
+      if (!scope.bind(session.user.id)) {
+        invalidatePrivateScope(scope);
+        return;
+      }
+      const result = await readWithDeadline(() => supabase
+        .from("support_tickets")
+        .select("id,subject,category,priority,status,description,created_at")
+        .eq("requester_id", session.user.id)
+        .order("created_at", { ascending: false })
+        .setHeader("Authorization", "Bearer " + session.access_token));
+      const after = await readWithDeadline(() => supabase.auth.getSession());
+      if (!scope.active) return;
+      if (after.error || !scope.matches(after.data.session?.user.id)) {
+        invalidatePrivateScope(scope);
+        return;
+      }
+      if (result.error) throw result.error;
+      setTickets((result.data || []) as Ticket[]);
+    } catch {
+      if (scope.active) {
+        setTickets([]);
+        setMessage("Your tickets couldn't be loaded. Please refresh and try again.");
+      }
+    } finally {
+      if (scope.active) setLoading(false);
+    }
   }
 
   useEffect(() => {
+    const scope = createSupportSessionScope();
+    scopeRef.current = scope;
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!scope.observe(session?.user.id)) invalidatePrivateScope(scope);
+    });
     const correction=correctionRecordFromQuery(new URLSearchParams(window.location.search));
     if(process.env.NEXT_PUBLIC_HOOPCHECK_DATA_CORRECTION_ENABLED==="true"&&correction){setKind(correction.kind);setEntityId(correction.entityId);setCorrectionOpen(true);}
     // Existing support queue handles member-submitted Reel reports until a
@@ -101,12 +134,14 @@ export default function SupportPage() {
       setPriority("normal");
       setDescription("My published professional showcase: https://hoopcheck.online/agents/\nAgency or organization (self-reported):\nIndependently checkable official website or contact channel:\nDescription of my affiliation and representation authority:\nPlease do not attach private identity records or banking details here.\n");
     }
-    void load();
+    void load(scope);
+    return () => { scope.invalidate(); subscription.unsubscribe(); };
   }, []);
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (saving) return;
+    const scope = scopeRef.current;
+    if (saving || loading || submitLock.current || !scope.active) return;
 
     const cleanSubject = subject.trim();
     const cleanDescription = description.trim();
@@ -121,33 +156,32 @@ export default function SupportPage() {
       return;
     }
 
+    submitLock.current = true;
     setSaving(true);
     setMessage("");
 
     try {
-      const {
-        data: { session },
-        error: sessionError,
-      } = await supabase.auth.getSession();
-
-      if (sessionError) {
-        setMessage("We couldn't verify your session. Please sign in again.");
-        return;
-      }
-
-      const user = session?.user;
-      if (!user) {
-        window.location.href = `/login?${new URLSearchParams({ returnTo: window.location.pathname + window.location.search })}`;
+      const { data: { session }, error: sessionError } = await readWithDeadline(() => supabase.auth.getSession());
+      if (!scope.active) return;
+      if (sessionError || !session || !scope.matches(session.user.id)) {
+        invalidatePrivateScope(scope);
         return;
       }
 
       const { error } = await supabase.from("support_tickets").insert({
-        requester_id: user.id,
+        requester_id: session.user.id,
         subject: cleanSubject,
         category,
         priority,
         description: cleanDescription,
-      });
+      }).setHeader("Authorization", "Bearer " + session.access_token);
+
+      const after = await readWithDeadline(() => supabase.auth.getSession());
+      if (!scope.active) return;
+      if (after.error || !scope.matches(after.data.session?.user.id)) {
+        invalidatePrivateScope(scope);
+        return;
+      }
 
       if (error) {
         if (error.message.includes("support_tickets_description_check")) {
@@ -165,11 +199,12 @@ export default function SupportPage() {
       setCategory("general");
       setPriority("normal");
       setMessage("Ticket submitted. Your ticket is now in the HoopCheck support queue.");
-      await load();
+      await load(scope);
     } catch {
-      setMessage("Something went wrong while submitting your ticket. Please try again.");
+      if (scope.active) setMessage("Ticket submission could not be confirmed. Refresh your tickets before trying again.");
     } finally {
-      setSaving(false);
+      submitLock.current = false;
+      if (scope.active) setSaving(false);
     }
   }
 
@@ -235,7 +270,7 @@ export default function SupportPage() {
               />
             </label>
             {message && <div className="message" role="status" aria-live="polite">{message}</div>}
-            <button className="btn" disabled={saving}>
+            <button className="btn" disabled={saving || loading || !scopeRef.current.active}>
               {saving ? "Submitting..." : "Submit Ticket"}
             </button>
           </form>

@@ -67,14 +67,14 @@ function SupportContent({uid,topic,reel,correction}:{uid:string;topic:SupportTop
   inFlight.current=true;setSaving(true);setFeedback("");
   try{
    const before=await readWithDeadline(()=>supabase.auth.getSession());
-   if(before.error||!before.data.session||before.data.session.user.id!==uid)throw Error("session");
+   if(before.error||!before.data.session||before.data.session.user.id!==uid||!alive.current)throw Error("session");
    const result=await supabase.from("support_tickets").insert({requester_id:uid,subject:cleanSubject,description:cleanDescription,category,priority:reel||topic==="scam"||topic==="compromised"?"high":"normal"}).setHeader("Authorization","Bearer "+before.data.session.access_token);
    const after=await readWithDeadline(()=>supabase.auth.getSession());
-   if(after.error||after.data.session?.user.id!==uid)throw Error("session changed");
+   if(after.error||after.data.session?.user.id!==uid||!alive.current)throw Error("session changed");
    if(result.error)throw result.error;
    setSubject("");setDescription("");setCategory("general");setFeedback("Ticket submitted to HoopCheck support.");setRefresh(v=>v+1);
-  }catch{setFeedback("Ticket submission could not be confirmed. Refresh your tickets before trying again.");}
-  finally{inFlight.current=false;setSaving(false);}
+  }catch{if(alive.current)setFeedback("Ticket submission could not be confirmed. Refresh your tickets before trying again.");}
+  finally{inFlight.current=false;if(alive.current)setSaving(false);}
  }
 
  return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:16,gap:12,paddingBottom:100}}>
@@ -92,7 +92,7 @@ function SupportContent({uid,topic,reel,correction}:{uid:string;topic:SupportTop
   <Button secondary onPress={()=>{setLinkError("");void Linking.openURL("mailto:HoopCheck@outlook.com").catch(()=>setLinkError("Email app could not open. Contact HoopCheck@outlook.com."));}}>Email support</Button>{linkError?<Text accessibilityRole="alert" style={{color:t.foreground}}>{linkError}</Text>:null}
   </GlassCard>
   {process.env.EXPO_PUBLIC_HOOPCHECK_DATA_CORRECTION_ENABLED==="true"?<GlassCard style={{gap:8}}><Text accessibilityRole="header" style={{color:t.foreground,fontWeight:"800",fontSize:19}}>Data Correction Center</Text><Text style={{color:t.muted}}>Privately suggest a correction to a team or league record. Staff review submissions before making changes. Never include contracts, identity documents or private links.</Text><Button secondary onPress={()=>setCorrectionOpen(v=>!v)}>{correctionOpen?"Hide correction form":"Suggest a correction"}</Button>
-    {correctionOpen?<><Text style={{color:t.foreground}}>Record type: {kind}</Text><View style={{gap:4}}>{correctionKinds.map(value=><Button key={value} secondary disabled={submitting} onPress={()=>setKind(value)}>{value===kind?"Selected: ":""}{value}</Button>)}</View><Input accessibilityLabel="Directory record ID" value={entityId} onChangeText={setEntityId} maxLength={36} placeholder="Record UUID" autoCapitalize="none"/><Text style={{color:t.foreground}}>Field: {field}</Text><View style={{gap:4}}>{correctionFields.map(value=><Button key={value} secondary disabled={submitting} onPress={()=>setField(value)}>{value===field?"Selected: ":""}{value}</Button>)}</View><Input accessibilityLabel="Proposed correction" value={proposed} onChangeText={setProposed} multiline maxLength={1000} placeholder="Describe the correction"/><Input accessibilityLabel="Public evidence URL" value={source} onChangeText={setSource} maxLength={500} autoCapitalize="none" placeholder="Optional public HTTPS link"/><Button disabled={submitting||offline} onPress={()=>void submitCorrection()}>{submitting?"Submitting…":"Submit for review"}</Button>{correctionMessage?<Text accessibilityLiveRegion="polite" style={{color:t.foreground}}>{correctionMessage}</Text>:null}</>:null}
+    {correctionOpen?<><Text style={{color:t.foreground}}>Record type: {kind}</Text><View style={{gap:4}}>{correctionKinds.map(value=><Button key={value} secondary disabled={submitting} onPress={()=>setKind(value)}>{value===kind?"Selected: ":""}{value}</Button>)}</View><Input accessibilityLabel="Directory record ID" editable={!submitting} value={entityId} onChangeText={setEntityId} maxLength={36} placeholder="Record UUID" autoCapitalize="none"/><Text style={{color:t.foreground}}>Field: {field}</Text><View style={{gap:4}}>{correctionFields.map(value=><Button key={value} secondary disabled={submitting} onPress={()=>setField(value)}>{value===field?"Selected: ":""}{value}</Button>)}</View><Input accessibilityLabel="Proposed correction" editable={!submitting} value={proposed} onChangeText={setProposed} multiline maxLength={1000} placeholder="Describe the correction"/><Input accessibilityLabel="Public evidence URL" editable={!submitting} value={source} onChangeText={setSource} maxLength={500} autoCapitalize="none" placeholder="Optional public HTTPS link"/><Button disabled={submitting||offline} onPress={()=>void submitCorrection()}>{submitting?"Submitting…":"Submit for review"}</Button>{correctionMessage?<Text accessibilityLiveRegion="polite" style={{color:t.foreground}}>{correctionMessage}</Text>:null}</>:null}
   </GlassCard>:null}
   <ModerationAppeal uid={uid} onSubmitted={()=>setRefresh(v=>v+1)}/>
   <Text accessibilityRole="header" style={{color:t.foreground,fontWeight:"800",fontSize:19}}>My tickets</Text>
