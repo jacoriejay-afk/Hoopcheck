@@ -65,6 +65,14 @@ test("selected Pre-Sign club survives trusted native links and sign-in handoff w
  assert.equal(nativeDestination("https://evil.example/pre-sign?directory=men&teamId="+id),"/");
  const web=readFileSync(new URL("../../../app/pre-sign/page.tsx",import.meta.url),"utf8");
  assert.match(web,/useSearchParams\(\)/);
- assert.match(web,/key=\{preSignChecklistKey\(team\)\}/);
- assert.match(web,/disabled=\{!ready\}/);
+ const {nativePreSignProgressKey}=await import("../src/native/preSignProgress.ts");
+ const {preSignTeam,preSignChecklistKey}=await import("../../../lib/pre-sign/checks.ts");
+ const second="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+ const scopes=[preSignTeam("men",id),preSignTeam("women",id),null];
+ const keys=scopes.flatMap(team=>[nativePreSignProgressKey(id,team),nativePreSignProgressKey(second,team),preSignChecklistKey(team)]);
+ assert.equal(new Set(keys).size,9);
+ assert.ok(keys.every(Boolean));
+ assert.match(web,/const storageKey=nativePreSignProgressKey\(owner,team\)\?\?preSignChecklistKey\(team\)/);
+ assert.match(web,/<PreSignChecklist key=\{storageKey\} storageKey=\{storageKey\} team=\{team\}/>);
+ assert.match(web,/disabled=\{!ready\|\|busy\}/);
 });

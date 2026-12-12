@@ -14,7 +14,7 @@ const require=createRequire(import.meta.url);
 
 test("web checklist persists by reviewer and restores an uncertain write without replay",async()=>{
  const owners=["00000000-0000-4000-8000-000000000001","00000000-0000-4000-8000-000000000002"];
- let owner=owners[0],notify,fail=false,writes=0;
+ let owner=owners[0],notify,fail=false,writes=0,query="";
  const items=new Map();
  const localStorage={
   getItem:key=>items.get(key)??null,
@@ -23,11 +23,11 @@ test("web checklist persists by reviewer and restores an uncertain write without
  };
  const stubs={
   "next/link":{default:"a"},
-  "next/navigation":{useSearchParams:()=>new URLSearchParams()},
+  "next/navigation":{useSearchParams:()=>new URLSearchParams(query)},
   "../../components/ContractRedFlagCheck":{default:() => null},
   "../../lib/pre-sign/checks":checks,
   "../../apps/mobile/src/native/preSignProgress":progress,
-  "../../lib/supabase":{supabase:{auth:{onAuthStateChange(cb){notify=()=>cb("SIGNED_IN",{user:{id:owner}});notify();return {data:{subscription:{unsubscribe(){}}}};}}}},
+  "../../lib/supabase":{supabase:{auth:{onAuthStateChange(cb){notify=()=>cb(owner?"SIGNED_IN":"SIGNED_OUT",owner?{user:{id:owner}}:null);notify();return {data:{subscription:{unsubscribe(){}}}};}}}},
  };
  const source=readFileSync(new URL("../../../app/pre-sign/page.tsx",import.meta.url),"utf8");
  const code=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
@@ -44,5 +44,20 @@ test("web checklist persists by reviewer and restores an uncertain write without
   owner=owners[0];await act(async()=>notify());assert.equal(checkbox().props.checked,true);
   await act(()=>tree.unmount());await mount();assert.equal(checkbox().props.checked,true);
   await clickButton("Reset checklist");assert.equal(checkbox().props.checked,false);assert.equal(items.size,0);
+  const club="00000000-0000-4000-8000-000000000003";
+  const navigate=async value=>{query=value;await act(async()=>tree.update(React.createElement(exports.default)));};
+  const men="directory=men&teamId="+club,women="directory=women&teamId="+club;
+  await navigate(men);assert.equal(checkbox().props.checked,false);
+  await act(async()=>checkbox().props.onChange());assert.equal(checkbox().props.checked,true);
+  await navigate(women);assert.equal(checkbox().props.checked,false);
+  await navigate(men);assert.equal(checkbox().props.checked,true);
+  owner=null;await act(async()=>notify());assert.equal(checkbox().props.checked,false);
+  await act(async()=>checkbox().props.onChange());assert.equal(checkbox().props.checked,true);
+  owner=owners[1];await act(async()=>notify());assert.equal(checkbox().props.checked,false);
+  owner=owners[0];await act(async()=>notify());assert.equal(checkbox().props.checked,true);
+  await navigate("");assert.equal(checkbox().props.checked,false);
+  await navigate(men);await clickButton("Reset checklist");assert.equal(checkbox().props.checked,false);
+  owner=null;await act(async()=>notify());assert.equal(checkbox().props.checked,true);
+  await clickButton("Reset checklist");assert.equal(items.size,0);
  }finally{await act(()=>tree.unmount());}
 });
