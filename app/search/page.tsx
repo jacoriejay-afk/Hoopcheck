@@ -4,6 +4,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import FanBasketballSideSwitch from "../../components/FanBasketballSideSwitch";
 import Link from "next/link";
 import IntelligenceGuide from "../../components/IntelligenceGuide";
+import {useSearchHistory,SearchHistory} from "../../components/SearchHistory";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "../../lib/supabase";
 import PlayerContactButton from "../../components/PlayerContactButton";
@@ -119,25 +120,7 @@ function SearchContent() {
   const resultScope = JSON.stringify([userId, currentRole?.accountType, query, countryFilter, verifiedOnly, typeFilter, page]);
   const [settledScope, setSettledScope] = useState("");
   const resultsCurrent = settledScope === resultScope;
-  const [recent, setRecent] = useState<{ userId: string; queries: string[] } | null>(null);
-  const recentQueries = recent?.userId === userId ? recent?.queries ?? [] : [];
-  const [historyError, setHistoryError] = useState<{userId:string;message:string}|null>(null);
-  useEffect(() => {
-    if (!userId) return;
-    const owner = userId;
-    const key = `hc-search-history:${owner}`;
-    function load() {
-      try {
-        const saved: unknown = JSON.parse(window.localStorage.getItem(key) ?? "[]");
-        setRecent({userId:owner, queries: Array.isArray(saved) ? saved.filter((value): value is string => typeof value === "string").map(value=>value.trim().slice(0,80)).filter(value=>value.length>=2).slice(0,5) : []});
-        setHistoryError(null);
-      } catch { setRecent({userId:owner,queries:[]});setHistoryError({userId:owner,message:"Search history could not load."}); }
-    }
-    load();
-    const sync = (event:StorageEvent) => {if(event.key===key||event.key===null)load();};
-    window.addEventListener("storage",sync);
-    return ()=>window.removeEventListener("storage",sync);
-  }, [userId]);
+  const history = useSearchHistory(userId);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -388,21 +371,7 @@ function SearchContent() {
 
   const numberFormat = new Intl.NumberFormat(language);
 
-  function saveRecent(queries: string[]) {
-    if (!userId) return;
-    try {
-      const key = `hc-search-history:${userId}`;
-      if (queries.length) window.localStorage.setItem(key, JSON.stringify(queries));
-      else window.localStorage.removeItem(key);
-      setRecent({ userId, queries });
-      setHistoryError(null);
-    } catch { setHistoryError({userId,message:"Search history could not be updated. Try again."}); }
-  }
-
-  function rememberQuery() {
-    const value = searchInput.trim().slice(0,80);
-    if (value.length>=2) saveRecent([value, ...recentQueries.filter(item => item.toLowerCase() !== value.toLowerCase())].slice(0, 5));
-  }
+  function rememberQuery() { history.remember(searchInput); }
 
   function showResults() {
     rememberQuery();
@@ -501,20 +470,9 @@ function SearchContent() {
           </Link>
         </li>)}</ul>
       </section>}
-      {!query && userId && (recentQueries.length > 0 || historyError?.userId===userId) && <section className="hc-search-recent">
-        <div className="hc-search-history-heading"><h2>{language === "es" ? "Búsquedas recientes" : "Recent searches"}</h2>
-          <button type="button" aria-label={language === "es" ? "Borrar todo el historial de búsqueda" : "Clear all search history"} onClick={()=>saveRecent([])}>{language === "es" ? "Borrar todo" : "Clear all"}</button>
-        </div>
-        {historyError?.userId===userId && <p role="alert">{historyError.message}</p>}
-        <ul>{recentQueries.map(item => <li key={item}>
-          <button type="button" onClick={() => {
-            setSearchInput(item);
-            setSelectedSuggestion(-1);
-            updateQuery(item);
-          }}>{item}</button>
-          <button type="button" aria-label={`Remove ${item}`} onClick={() => saveRecent(recentQueries.filter(value => value !== item))}>×</button>
-        </li>)}</ul>
-      </section>}
+      {!query && userId && <SearchHistory items={history.items} error={history.error} spanish={language==="es"} onRemove={history.remove} onClear={history.clear} onSelect={item=>{
+        setSearchInput(item);setSelectedSuggestion(-1);updateQuery(item);
+      }}/>}
       {!query && <FanBasketballSideSwitch />}
 
       {roleReady && !query && suggestions.length > 0 && (
