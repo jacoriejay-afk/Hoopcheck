@@ -9,7 +9,7 @@ const now=new Date(),month=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMont
 function fixture(opts={}){
  let checks=0,proofs=0,writes=0,pages=0;
  const scoped={auth:{async getUser(token){assert.equal(token,"fixture");return {data:{user:{id:owner,email_confirmed_at:"2026-01-01"}},error:null};}},async rpc(name,args){assert.equal(name,"can_user_review_team");assert.deepEqual(args,{p_user_id:owner,p_team_id:team});proofs++;return {data:opts.eligible??true,error:null};}};
- const db={from(table){if(table==="team_pay_checkins"){
+ const db={from(table){if(table==="team_pay_checkins")return {
   async insert(row){writes++;assert.deepEqual(row,{team_id:team,player_id:owner,pay_month:month,pay_status:"late"});return {error:opts.duplicate?{code:"23505"}:null};},
   select(fields,options){
    assert.equal(fields,"id,team_id,pay_month,pay_status");assert.deepEqual(options,{count:"exact"});
