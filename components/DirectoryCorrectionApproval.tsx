@@ -12,7 +12,7 @@ export default function DirectoryCorrectionApproval({ticketId,description,status
  const [reason,setReason]=useState(""),[history,setHistory]=useState<Decision|null>(null);
  const lock=useRef(false),alive=useRef(true);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
- if(process.env.NEXT_PUBLIC_HOOPCHECK_DIRECTORY_CORRECTION_APPLY_ENABLED!=="true"||!((["teams","womens"].includes(correction.kind)&&["name","city","country"].includes(correction.field))||(["leagues","womens/leagues"].includes(correction.kind)&&["name","country"].includes(correction.field)))||!correction.source)return null;
+ if(process.env.NEXT_PUBLIC_HOOPCHECK_DIRECTORY_CORRECTION_APPLY_ENABLED!=="true"||!((["teams","womens"].includes(correction.kind)&&["name","city","country","league"].includes(correction.field))||(["leagues","womens/leagues"].includes(correction.kind)&&["name","country"].includes(correction.field)))||!correction.source)return null;
  async function run(action:"preview"|"apply"|"read"|"history"|"reject"){
   if(lock.current||!alive.current||action==="apply"&&(!receipt||receipt.status!=="preview"||!confirmed||!uuid.test(source)||value.trim().length<2||value.trim().length>120))return;
   if(action==="reject"&&(!receipt||receipt.status!=="preview"||reason.trim().length<2))return;
@@ -51,14 +51,14 @@ export default function DirectoryCorrectionApproval({ticketId,description,status
   finally{lock.current=false;if(alive.current)setBusy(false);}
  }
  return <section aria-label="Admin directory correction" style={{display:"grid",gap:8,marginTop:12}}>
-  <h3>Apply verified directory metadata correction</h3><p>Administrator only. Team name, city and country or league name and country corrections require an approved redistributable evidence source. No automatic application of member text.</p>
+  <h3>Apply verified directory metadata correction</h3><p>Administrator only. Team name, city, country and primary league corrections, and league name and country corrections, require an approved redistributable evidence source. No automatic application of member text.</p>
   <button type="button" className="btn" disabled={busy} onClick={()=>void run("history")}>Check recorded decision</button>
   {history?<div role="status"><strong>{history.status==="applied"?"Correction applied":"Correction rejected"}</strong><p>{new Date(history.reviewed_at).toLocaleString()} · Recorded value: {history.prior??"Not listed"}</p><p>{history.status==="applied"?`Replacement: ${history.value} · Source: ${history.source_id}`:`Reason: ${history.reason}`}</p></div>:null}
   {status==="closed"?null:status==="resolved"?<button type="button" className="btn" disabled={busy} onClick={()=>void run("read")}>Confirm applied receipt</button>:<button type="button" className="btn" disabled={busy} onClick={()=>void run("preview")}>Read current record</button>}
   {receipt?.status==="preview"?<>
    <p>Current value: {receipt.value??"Not listed"}</p>
    <label>Approved directory source UUID<input value={source} disabled={busy} maxLength={36} onChange={e=>{setSource(e.target.value);setConfirmed(false);}}/></label>
-   <label>Verified replacement {correction.field}<input value={value} disabled={busy} maxLength={120} onChange={e=>{setValue(e.target.value);setConfirmed(false);}}/></label>
+   <label>Verified replacement {correction.field==="league"?"league UUID":correction.field}<input value={value} disabled={busy} maxLength={120} onChange={e=>{setValue(e.target.value);setConfirmed(false);}}/></label>
    <label><input type="checkbox" checked={confirmed} disabled={busy||!uuid.test(source)||value.trim().length<2||value.trim()===receipt.value} onChange={e=>setConfirmed(e.target.checked)}/> I independently verified this exact record, public evidence, source rights and replacement value.</label>
    <button className="btn dark" type="button" disabled={busy||!confirmed||!uuid.test(source)||value.trim()===receipt.value||value.trim().length<2} onClick={()=>void run("apply")}>Apply correction and resolve ticket</button>
    <label>Reason for rejecting this request<input disabled={busy} value={reason} maxLength={240} onChange={e=>setReason(e.target.value)}/></label>

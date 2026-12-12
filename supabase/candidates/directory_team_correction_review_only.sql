@@ -1,6 +1,6 @@
 -- REVIEW ONLY: default off; no hosted execution authorized.
 -- Exact team name/city/country and league name/country corrections.
--- Relationship, season, logo and schedule changes remain separately reviewed.
+-- Primary league link corrections are scoped to the team directory. Season, logo and schedule remain separate.
 DO $guard$ BEGIN
  IF to_regnamespace('hoopcheck_directory_correction_private') IS NOT NULL
  OR to_regclass('public.support_tickets') IS NULL
@@ -21,7 +21,7 @@ CREATE TABLE hoopcheck_directory_correction_private.receipts(
  reviewer_id uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
  directory text NOT NULL CHECK(directory IN ('teams','womens','leagues','womens/leagues')),
  record_id uuid NOT NULL,
- field text NOT NULL CHECK(field IN ('name','city','country')),
+ field text NOT NULL CHECK(field IN ('name','city','country','league')),
  decision text NOT NULL DEFAULT 'applied' CHECK(decision IN ('applied','rejected')),
  prior_value text, applied_value text, source_id uuid, reason text,
  CHECK ((decision='applied' AND applied_value IS NOT NULL AND source_id IS NOT NULL AND reason IS NULL)
@@ -63,10 +63,10 @@ BEGIN
  OR ticket.description IS DISTINCT FROM p_description
  THEN RAISE EXCEPTION 'Correction changed or denied' USING ERRCODE='42501';END IF;
  parts:=regexp_match(ticket.description,
- E'^Directory record: https://hoopcheck[.]online/(teams|womens/leagues|womens|leagues)/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\\nField: (name|city|country)\\nProposed correction: ([^\\r\\n]+)\\nPublic evidence: ([^\\r\\n]+)$');
+ E'^Directory record: https://hoopcheck[.]online/(teams|womens/leagues|womens|leagues)/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\\nField: (name|city|country|league)\\nProposed correction: ([^\\r\\n]+)\\nPublic evidence: ([^\\r\\n]+)$');
  IF parts IS NULL THEN RAISE EXCEPTION 'Unsupported correction' USING ERRCODE='22023';END IF;
  target_kind:=parts[1];target_id:=parts[2]::uuid;target_field:=parts[3];evidence:=parts[5];
- IF target_kind IN ('leagues','womens/leagues') AND target_field='city' THEN RAISE EXCEPTION 'Unsupported league field' USING ERRCODE='22023';END IF;
+ IF target_kind IN ('leagues','womens/leagues') AND target_field IN ('city','league') THEN RAISE EXCEPTION 'Unsupported league field' USING ERRCODE='22023';END IF;
  SELECT * INTO receipt FROM hoopcheck_directory_correction_private.receipts r WHERE r.ticket_id=p_ticket_id;
  IF p_action='history' THEN
   IF NOT FOUND OR receipt.directory<>target_kind OR receipt.record_id<>target_id OR receipt.field<>target_field
@@ -76,10 +76,10 @@ BEGIN
     'reason',receipt.reason,'source_id',receipt.source_id,'reviewed_at',receipt.applied_at);
  END IF;
  IF target_kind='teams' THEN
-  SELECT CASE target_field WHEN 'name' THEN t.name WHEN 'city' THEN t.city ELSE t.country END,t.country,t.name INTO current_value,current_country,current_name
+  SELECT CASE target_field WHEN 'name' THEN t.name WHEN 'city' THEN t.city WHEN 'league' THEN t.league_id::text ELSE t.country END,t.country,t.name INTO current_value,current_country,current_name
   FROM public.teams t WHERE t.id=target_id AND t.active IS TRUE AND t.basketball_type='mens' AND t.source IS DISTINCT FROM 'womens_teams_mirror' FOR UPDATE;
  ELSIF target_kind='womens' THEN
-  SELECT CASE target_field WHEN 'name' THEN t.name WHEN 'city' THEN t.city ELSE t.country END,t.country,t.name INTO current_value,current_country,current_name
+  SELECT CASE target_field WHEN 'name' THEN t.name WHEN 'city' THEN t.city WHEN 'league' THEN t.league_id::text ELSE t.country END,t.country,t.name INTO current_value,current_country,current_name
   FROM public.womens_teams t WHERE t.id=target_id AND t.active IS TRUE FOR UPDATE;
  ELSIF target_kind='leagues' THEN
   SELECT CASE target_field WHEN 'name' THEN t.name ELSE t.country END,t.country,t.name INTO current_value,current_country,current_name
@@ -130,7 +130,23 @@ BEGIN
    OR (target_kind='womens/leagues' AND EXISTS(SELECT FROM public.womens_leagues t WHERE t.id<>target_id AND t.active IS TRUE AND lower(btrim(t.name))=lower(btrim(next_name)) AND lower(btrim(coalesce(t.country,'')))=lower(btrim(coalesce(next_country,'')))))
   THEN RAISE EXCEPTION 'Ambiguous directory identity' USING ERRCODE='40001';END IF;
  END IF;
- IF target_kind='teams' THEN
+ IF target_field='league' THEN
+  IF p_new_value !~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+  THEN RAISE EXCEPTION 'Exact league UUID required' USING ERRCODE='22023'; END IF;
+  -- Change the primary directory link only. Season memberships carry their own evidence.
+  IF target_kind='teams' THEN
+   SELECT l.name INTO next_name FROM public.leagues l WHERE l.id=p_new_value::uuid AND l.active IS TRUE
+     AND l.basketball_type='mens' FOR SHARE;
+   IF NOT FOUND THEN RAISE EXCEPTION 'Active mens league unavailable' USING ERRCODE='40001'; END IF;
+   PERFORM 1 FROM public.team_league_memberships m WHERE m.team_id=target_id AND m.league_id=p_new_value::uuid AND m.active IS TRUE FOR SHARE;
+   IF NOT FOUND THEN RAISE EXCEPTION 'Active membership required' USING ERRCODE='40001'; END IF;
+   UPDATE public.teams SET league_id=p_new_value::uuid,league_name=next_name WHERE id=target_id;
+  ELSE
+   SELECT l.name INTO next_name FROM public.womens_leagues l WHERE l.id=p_new_value::uuid AND l.active IS TRUE FOR SHARE;
+   IF NOT FOUND THEN RAISE EXCEPTION 'Active womens league unavailable' USING ERRCODE='40001'; END IF;
+   UPDATE public.womens_teams SET league_id=p_new_value::uuid,league_name=next_name WHERE id=target_id;
+  END IF;
+ ELSIF target_kind='teams' THEN
   UPDATE public.teams t SET name=next_name,country=next_country,city=CASE WHEN target_field='city' THEN p_new_value ELSE t.city END WHERE t.id=target_id AND t.basketball_type='mens' AND t.source IS DISTINCT FROM 'womens_teams_mirror';
  ELSIF target_kind='womens' THEN
   UPDATE public.womens_teams t SET name=next_name,country=next_country,city=CASE WHEN target_field='city' THEN p_new_value ELSE t.city END WHERE t.id=target_id;

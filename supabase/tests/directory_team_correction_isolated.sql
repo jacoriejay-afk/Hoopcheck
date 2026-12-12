@@ -20,6 +20,7 @@ CREATE TABLE hoopcheck_deletion_private.frozen_accounts(owner_id uuid);
 CREATE TABLE public.support_tickets(id uuid PRIMARY KEY,requester_id uuid,subject text,category text,description text,status text,resolved_at timestamptz,updated_at timestamptz);
 CREATE TABLE public.directory_sources(id uuid PRIMARY KEY,base_url text,active boolean,license_status text,commercial_use_allowed boolean,redistribution_allowed boolean,attribution_required boolean);
 CREATE TABLE public.teams(id uuid PRIMARY KEY,name text,city text,country text,active boolean,basketball_type text,source text);
+CREATE TABLE public.team_league_memberships(team_id uuid,league_id uuid,season text,active boolean);
 CREATE TABLE public.womens_teams(id uuid PRIMARY KEY,name text,city text,country text,active boolean);
 CREATE TABLE public.leagues(id uuid PRIMARY KEY,name text,country text,active boolean,basketball_type text);
 CREATE TABLE public.womens_leagues(id uuid PRIMARY KEY,name text,country text,active boolean);
@@ -38,7 +39,7 @@ INSERT INTO public.leagues VALUES(public.fixture_id(10),'Men League','Country',t
 INSERT INTO public.womens_leagues VALUES(public.fixture_id(10),'Women League','Country',true);
 UPDATE public.teams SET league_id=public.fixture_id(10),league_name='Men League' WHERE id=public.fixture_id(10);
 UPDATE public.womens_teams SET league_id=public.fixture_id(10),league_name='Women League';
-INSERT INTO public.support_tickets SELECT public.fixture_id(n),public.fixture_id(1),'Basketball data correction','team_request',public.fixture_ticket(kind,field),'open',NULL,now() FROM (VALUES (20,'womens','city'),(21,'teams','name'),(22,'teams','country'),(23,'womens/leagues','name'),(24,'leagues','name'),(25,'womens/leagues','country'),(26,'leagues','city'),(27,'teams','city')) q(n,kind,field);
+INSERT INTO public.support_tickets SELECT public.fixture_id(n),public.fixture_id(1),'Basketball data correction','team_request',public.fixture_ticket(kind,field),'open',NULL,now() FROM (VALUES (20,'womens','city'),(21,'teams','name'),(22,'teams','country'),(23,'womens/leagues','name'),(24,'leagues','name'),(25,'womens/leagues','country'),(26,'leagues','city'),(27,'teams','city'),(28,'teams','league'),(29,'womens','league')) q(n,kind,field);
 \ir ../candidates/directory_team_correction_review_only.sql
 DO $$ BEGIN IF has_function_privilege('anon','public.review_directory_team_correction(text,uuid,text,uuid,text,text,boolean)','EXECUTE') OR has_table_privilege('authenticated','hoopcheck_directory_correction_private.receipts','SELECT') THEN RAISE EXCEPTION 'ACL leaked';END IF;END $$;
 SET LOCAL ROLE authenticated;
@@ -123,6 +124,33 @@ DO $$ BEGIN
  OR (SELECT status FROM public.support_tickets WHERE id=public.fixture_id(27)) IS DISTINCT FROM 'closed'
  OR (SELECT count(*) FROM public.support_tickets WHERE status='resolved' AND resolved_at IS NOT NULL)<>6
  THEN RAISE EXCEPTION 'Persistence or cross-directory isolation failure';END IF;
+END $$;
+INSERT INTO public.womens_leagues VALUES(public.fixture_id(11),'Destination Women','Country',true);
+INSERT INTO public.team_league_memberships VALUES(public.fixture_id(10),public.fixture_id(10),'2024',false);
+SET LOCAL ROLE authenticated;
+DO $$ BEGIN
+ BEGIN PERFORM public.review_directory_team_correction('apply',public.fixture_id(28),public.fixture_ticket('teams','league'),public.fixture_id(4),public.fixture_id(10)::text,public.fixture_id(11)::text,true);
+ RAISE EXCEPTION 'Missing active membership accepted'; EXCEPTION WHEN serialization_failure THEN NULL; END;
+END $$;
+RESET ROLE;
+INSERT INTO public.team_league_memberships VALUES(public.fixture_id(10),public.fixture_id(11),'2026',true);
+SET LOCAL ROLE authenticated;
+DO $$ DECLARE kind text; t uuid; d text; r jsonb; BEGIN
+ FOREACH kind IN ARRAY ARRAY['teams','womens'] LOOP
+  t:=public.fixture_id(CASE kind WHEN 'teams' THEN 28 ELSE 29 END); d:=public.fixture_ticket(kind,'league');
+  r:=public.review_directory_team_correction('preview',t,d);
+  IF r->>'value' IS DISTINCT FROM public.fixture_id(10)::text THEN RAISE EXCEPTION 'Wrong prior league'; END IF;
+  r:=public.review_directory_team_correction('apply',t,d,public.fixture_id(4),r->>'value',public.fixture_id(11)::text,true);
+  IF public.review_directory_team_correction('read',t,d) IS DISTINCT FROM r OR r->>'value' IS DISTINCT FROM public.fixture_id(11)::text THEN RAISE EXCEPTION 'League readback mismatch'; END IF;
+ END LOOP;
+END $$;
+RESET ROLE;
+DO $$ BEGIN
+ IF (SELECT league_name FROM public.teams WHERE id=public.fixture_id(10)) IS DISTINCT FROM 'Other League'
+ OR (SELECT league_name FROM public.womens_teams WHERE id=public.fixture_id(10)) IS DISTINCT FROM 'Destination Women'
+ OR (SELECT count(*) FROM public.team_league_memberships)<>2
+ OR NOT EXISTS(SELECT FROM public.team_league_memberships WHERE season='2024' AND NOT active AND league_id=public.fixture_id(10))
+ THEN RAISE EXCEPTION 'Relationship or historical membership mismatch'; END IF;
 END $$;
 ROLLBACK;
 DO $$ BEGIN IF to_regnamespace('hoopcheck_directory_correction_private') IS NOT NULL OR to_regprocedure('public.review_directory_team_correction(text,uuid,text,uuid,text,text,boolean)') IS NOT NULL THEN RAISE EXCEPTION 'Rollback failed';END IF;END $$;
