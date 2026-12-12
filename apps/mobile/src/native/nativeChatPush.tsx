@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { AppState, Platform } from "react-native";
 import { useRouter } from "expo-router";
 import Constants from "expo-constants";
@@ -26,7 +26,7 @@ function installation() {
   return pendingInstallation;
 }
 
-let suspendRegistration: (() => void) | null = null;
+let suspendRegistration: (() => () => void) | null = null;
 let refreshRegistration: ((prompt?: boolean) => void) | null = null;
 export function refreshNativeChatPush(prompt = false) {
   refreshRegistration?.(prompt);
@@ -38,8 +38,8 @@ export function subscribeChatPushRefresh(refresh: (owner: string) => void) {
 }
 
 export async function revokeNativeChatPushBeforeSignOut() {
-  if (!accepted || Platform.OS === "web") return;
-  suspendRegistration?.();
+  if (!accepted || Platform.OS === "web") return undefined;
+  const resume = suspendRegistration?.();
   await withAlertDeadline(async signal => {
     const id = await getItemAsync(installKey);
     const result = await supabase.auth.getSession();
@@ -48,11 +48,13 @@ export async function revokeNativeChatPushBeforeSignOut() {
   }).catch(() => {
     // Proceed with sign-out. The server also binds registrations to the live Auth session.
   });
+  return resume;
 }
 
 export function NativeChatPush({ owner }: { owner: string | null }) {
   const router = useRouter();
   const { offline } = useNetwork();
+  const [registrationRevision, setRegistrationRevision] = useState(0);
   useEffect(() => {
     const platform = Platform.OS;
     if (!accepted || !owner || offline || (platform !== "ios" && platform !== "android")) return;
@@ -76,6 +78,13 @@ export function NativeChatPush({ owner }: { owner: string | null }) {
     }
     let dispose = () => {};
     let tail = Promise.resolve();
+    let mounted = true;
+    const suspend = () => {
+      controller.abort();
+      dispose();
+      return () => { if (mounted) setRegistrationRevision(revision => revision + 1); };
+    };
+    suspendRegistration = suspend;
 
     // Loading is guarded for previously installed native binaries, which lack
     // notifications. A missing module leaves the app and in-app Alerts usable.
@@ -130,16 +139,13 @@ export function NativeChatPush({ owner }: { owner: string | null }) {
         void notifications.clearLastNotificationResponseAsync().catch(() => {});
         if (reply.actionIdentifier === notifications.DEFAULT_ACTION_IDENTIFIER) void receive(reply.notification, true);
       };
-      const suspend = () => { controller.abort(); dispose(); };
       refreshRegistration = sync;
-      suspendRegistration = suspend;
       const changes = AppState.addEventListener("change", state => { if (state === "active") sync(); });
       const token = notifications.addPushTokenListener(() => sync());
       const foreground = notifications.addNotificationReceivedListener(notice => { if (isForeground()) void receive(notice, false); });
       const taps = notifications.addNotificationResponseReceivedListener(response);
       dispose = () => {
         if (refreshRegistration === sync) refreshRegistration = null;
-        if (suspendRegistration === suspend) suspendRegistration = null;
         changes.remove(); token.remove(); foreground.remove(); taps.remove();
       };
       sync();
@@ -148,7 +154,12 @@ export function NativeChatPush({ owner }: { owner: string | null }) {
         if (last && !scope.aborted) response(last);
       }
     }).catch(() => {});
-    return () => { controller.abort(); dispose(); };
-  }, [owner, offline, router]);
+    return () => {
+      mounted = false;
+      if (suspendRegistration === suspend) suspendRegistration = null;
+      controller.abort();
+      dispose();
+    };
+  }, [owner, offline, router, registrationRevision]);
   return null;
 }

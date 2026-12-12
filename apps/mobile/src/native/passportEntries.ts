@@ -39,7 +39,7 @@ export type PassportEntry = {
   current: boolean;
 };
 
-const STATE_LABELS: Record<PassportEntryState, string> = {
+export const passportStateLabels: Readonly<Record<PassportEntryState, string>> = {
   verified: "Verified",
   listed: "Listed",
   "self-reported": "Self-reported",
@@ -69,7 +69,7 @@ export function buildPassportEntries(sources: readonly PassportEntrySource[] | n
       country: cleanText(source.country, 80) || null,
       seasonLabel: cleanText(source.seasonLabel, 40) || null,
       state,
-      stateLabel: STATE_LABELS[state],
+      stateLabel: passportStateLabels[state],
       current: source.current === true,
     });
   }

@@ -1,4 +1,4 @@
-import type { NativeJsonFetch } from "./firstPartyJsonFetch.ts";
+import type { NativeJsonFetch } from "./firstPartyJsonTypes.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isReelId, resolveVideoSource, type ReelVideoSource } from "../../../../lib/hoopreels/video-source.ts";
 import { readWithDeadline } from "./readDeadline.ts";
