@@ -73,6 +73,6 @@ test("selected Pre-Sign club survives trusted native links and sign-in handoff w
  assert.equal(new Set(keys).size,9);
  assert.ok(keys.every(Boolean));
  assert.match(web,/const storageKey=nativePreSignProgressKey\(owner,team\)\?\?preSignChecklistKey\(team\)/);
- assert.match(web,/<PreSignChecklist key=\{storageKey\} storageKey=\{storageKey\} team=\{team\}\s*\/>/);
+ assert.match(web,/<PreSignChecklist key=\{storageKey\} storageKey=\{storageKey\} team=\{team\} owner=\{owner\}\s*\/>/);
  assert.match(web,/disabled=\{!ready\|\|busy\}/);
 });
