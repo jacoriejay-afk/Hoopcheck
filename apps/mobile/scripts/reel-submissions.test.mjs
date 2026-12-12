@@ -79,3 +79,9 @@ test("selected video gets exact progress and targeted mutation readback without 
  const h=fixture({state:"withdrawn"});assert.equal((await h.run({action:"withdraw",postId,targeted:true}))[0].state,"withdrawn");
  assert.deepEqual(h.calls.map(x=>x.p_action),["withdraw","get"]);
 });
+
+test("web source preflight requires a finite positive duration at most 60 seconds",async()=>{
+ const {reelSourceDurationValid}=await import("../src/native/reelSubmissionReceipts.ts");
+ for(const value of [0.01,30,60])assert.equal(reelSourceDurationValid(value),true);
+ for(const value of [0,-1,60.01,NaN,Infinity,undefined,null,"60"])assert.equal(reelSourceDurationValid(value),false);
+});

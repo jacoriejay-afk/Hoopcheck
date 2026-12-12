@@ -7,7 +7,7 @@ import BookmarkCollections from "../../components/BookmarkCollections";
 import { getEffectiveMembership } from "../../lib/billing/client-membership";
 
 import { useEffect, useRef, useState } from "react";
-import {canLinkReelSource} from "../../apps/mobile/src/native/reelSubmissionReceipts";
+import {canLinkReelSource,reelSourceDurationValid,reelSourceHint} from "../../apps/mobile/src/native/reelSubmissionReceipts";
 import Link from "next/link";
 import { supabase } from "../../lib/supabase";
 import { PageShell } from "../../components/LayoutSystem";
@@ -115,6 +115,9 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
   const [tag, setTag] = useState<EntityTag | null>(null);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [body,setBody]=useState(""); const [typeFilter,setTypeFilter]=useState<TypeFilter>("All Posts"); const [photos,setPhotos]=useState<File[]>([]); const [previews,setPreviews]=useState<string[]>([]); const [composerMode,setComposerMode]=useState<"post"|"poll"|"news">("post"); const [composerExpanded,setComposerExpanded]=useState(false); const [pollDraft,setPollDraft]=useState<string[]>(["",""]); const [votes,setVotes]=useState<Record<string,VoteState>>({}); const [savedMap,setSavedMap]=useState<Record<string,boolean>>({}); const [carouselIdx,setCarouselIdx]=useState<Record<string,number>>({}); const [video,setVideo]=useState<File|null>(null); const [videoPreview,setVideoPreview]=useState("");
+  const [reelSourceMode,setReelSourceMode]=useState(false);
+  const [reelVideoDuration,setReelVideoDuration]=useState<{preview:string;seconds:number}|null>(null);
+  const [reelHandoff,setReelHandoff]=useState<{owner:string;postId:string}|null>(null);
   const [user,setUser]=useState<any>(null); const [profile,setProfile]=useState<Profile|null>(null); const [adminRole,setAdminRole]=useState<string|null>(null); const [subscription,setSubscription]=useState<Subscription|null>(null);
   const [msg,setMsg]=useState(""); const [refreshing,setRefreshing]=useState(false); const [mediaPickerOpen,setMediaPickerOpen]=useState(false); const [loading,setLoading]=useState(true); const [posting,setPosting]=useState(false); const [now,setNow]=useState(0); const pendingChecksRef = useRef<Set<string>>(new Set()); const textareaRef = useRef<HTMLTextAreaElement|null>(null); const touchStartY = useRef<number|null>(null);
   const publication = useRef<"idle" | "sending" | "unconfirmed">("idle");
@@ -170,10 +173,12 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
   const [collections,setCollections]=useState<{owner:string;postId?:string}|null>(null);
   const access=getHoopCheckEntitlements({accountType:profile?.account_type,subscription,isAdmin:adminRole==="admin"}).canReadHoopFeed;
   const attendanceCanWrite=getHoopCheckEntitlements({accountType:profile?.account_type,subscription,isAdmin:adminRole==="admin"}).canWriteHoopFeed;
+  const canCreateReelSource=process.env.NEXT_PUBLIC_HOOPCHECK_REEL_SUBMISSIONS_ENABLED==="true"&&publicationReceiptsEnabled&&attendanceCanWrite&&profile?.account_type==="player"&&Boolean(user?.id&&user.id===expectedOwner);
+  const reelSourceReady=Boolean(video&&videoPreview&&reelVideoDuration?.preview===videoPreview&&reelSourceDurationValid(reelVideoDuration?.seconds));
   const attendanceDraftLatest=useRef({owner:"",blocked:true});
   useEffect(()=>{
-    attendanceDraftLatest.current={owner:user?.id??"",blocked:!attendanceHandoff||!attendanceCanWrite||posting||Boolean(body.trim()||photos.length||video||tag||location.trim()||composerMode!=="post")};
-  },[user?.id,attendanceHandoff,attendanceCanWrite,posting,body,photos.length,video,tag,location,composerMode]);
+    attendanceDraftLatest.current={owner:user?.id??"",blocked:!attendanceHandoff||!attendanceCanWrite||posting||reelSourceMode||Boolean(body.trim()||photos.length||video||tag||location.trim()||composerMode!=="post")};
+  },[user?.id,attendanceHandoff,attendanceCanWrite,posting,body,photos.length,video,tag,location,composerMode,reelSourceMode]);
   const attendanceImportPending=useRef(false);
 
   async function importAttendanceDraft(){
@@ -368,6 +373,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
   const photoSlotsRef=useRef(0);
   const photoGenerationRef=useRef(0);
   async function choosePhoto(f:File){
+    if(reelSourceMode)return;
     if(photoSlotsRef.current>=4){setMsg("Up to 4 photos per post.");return;}
     if(!["image/jpeg","image/png","image/webp","image/heic","image/heif"].includes(f.type)&&!( !f.type&&/\.(jpe?g|png|webp|heic|heif)$/i.test(f.name))){setMsg("Choose a JPG, PNG, WebP, or supported iPhone photo.");return;}
     if(f.size>30*1024*1024){setMsg("Choose a photo smaller than 30 MB. HoopCheck compresses photos to meet the 8 MB upload limit.");return;}
@@ -387,8 +393,9 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
   function removePhoto(i:number){photoSlotsRef.current=Math.max(0,photoSlotsRef.current-1);if(previews[i])URL.revokeObjectURL(previews[i]);setPreviews(x=>x.filter((_,j)=>j!==i));setPhotos(x=>x.filter((_,j)=>j!==i));}
   function clearPhotos(){photoGenerationRef.current+=1;photoSlotsRef.current=0;previews.forEach(u=>URL.revokeObjectURL(u));setPhotos([]);setPreviews([]);}
   function chooseVideo(f:File){
+    if(posting||publicationUnconfirmed||reelSourceMode&&!canCreateReelSource)return;
     if(f.size>50*1024*1024||!(["video/mp4","video/webm","video/quicktime"].includes(f.type)||(!f.type&&/\.(mp4|webm|mov)$/i.test(f.name)))){setMsg("Use MP4, WebM, or MOV up to 50 MB.");return;}
-    setVideo(f);if(videoPreview)URL.revokeObjectURL(videoPreview);setVideoPreview(URL.createObjectURL(f));clearPhotos();setMsg("Add a caption to your video before posting.");
+    setReelVideoDuration(null);setVideo(f);if(videoPreview)URL.revokeObjectURL(videoPreview);setVideoPreview(URL.createObjectURL(f));clearPhotos();setMsg("Add a caption to your video before posting.");
   }
 
   async function apiAction(fields:Record<string,string>):Promise<{ok:boolean;message?:string}>{
@@ -441,6 +448,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
   }
 
   function clearComposer() {
+    setReelSourceMode(false);setReelVideoDuration(null);
     setBody("");
     setVideo(null);
     if(videoPreview)URL.revokeObjectURL(videoPreview);
@@ -471,6 +479,8 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
   async function post(){
     const pollOptionsClean=pollDraft.map(o=>o.trim()).filter(Boolean);
     if(!user||!access||publication.current!=="idle")return;
+    if(reelSourceMode&&(!canCreateReelSource||!reelSourceReady||photos.length||composerMode!=="post"||!body.trim())){setMsg("Choose a confirmed video of up to 60 seconds and add a caption.");return;}
+    setReelHandoff(null);
     if(photoSlotsRef.current>photos.length){setMsg("Your photos are still processing. Wait a moment before posting.");return;}
     if(composerMode==="poll"&&(!body.trim()||pollOptionsClean.length<2))return;
     if(composerMode!=="poll"&&!body.trim()&&!photos.length&&!video)return;
@@ -535,6 +545,8 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
       }
       requirePublicationAck(publicationId,result);
       videoPath=null;
+      const reelPostId=reelSourceMode&&publicationId?reelSourceHint(result?.post_id):null;
+      if(reelPostId&&(await supabase.auth.getSession()).data.session?.user.id===user.id)setReelHandoff({owner:user.id,postId:reelPostId});
       if(publicationId && localStorage.getItem(publicationStorageKey(user.id))===publicationId)localStorage.removeItem(publicationStorageKey(user.id));
       clearComposer();
       setComposerExpanded(false);
@@ -734,6 +746,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
     <HoopFeedPhotoStories key={user.id} uid={user.id}/>
     {attendanceHandoff&&attendanceCanWrite&&<div className="card"><p>Prepare your self-reported attendance as a normal HoopFeed post. Nothing is published automatically.</p><button type="button" className="btn" disabled={posting} onClick={()=>void importAttendanceDraft()}>Load attendance draft</button></div>}
 
+    {canCreateReelSource&&!reelSourceMode&&<div id="reel-source" className="actions"><button type="button" className="btn" disabled={posting||publicationUnconfirmed} onClick={()=>{if(publication.current!=="idle"||body.trim()||video||photos.length||photoSlotsRef.current||tag||location.trim()||composerMode!=="post"){setMsg("Finish or clear your current draft before creating a Reel source.");return;}setReelHandoff(null);setReelSourceMode(true);setComposerExpanded(true);setMediaPickerOpen(true);setMsg("");}}>Record or choose a Reel source video</button></div>}
     {!composerExpanded && <button type="button" className="hc-feed-slim-composer" onClick={() => setComposerExpanded(true)} aria-controls="hc-feed-composer-fields">
       <span className="hc-feed-composer__avatar" aria-hidden="true">{profile?.avatar_url ? <img src={profile.avatar_url} alt="" /> : "HC"}</span>
       <span>Share something…<small>Post an update, photo or poll</small></span><span className="hc-remodel-compose-icon" aria-hidden="true"><HoopIcon name="edit" size={22}/></span>
@@ -743,12 +756,12 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
       requestAnimationFrame(() => document.getElementById("hc-feed-composer-fields")?.scrollIntoView({ block: "start" }));
     }}>+</button>}
     <section className="hc-feed-editor-surface" hidden={!composerExpanded}>
-      <div className="hc-feed-editor-heading"><h2>New post</h2><button type="button" aria-label="Close post composer" onClick={() => setComposerExpanded(false)}><HoopIcon name="x" size={18} /></button></div>
+      <div className="hc-feed-editor-heading"><h2>{reelSourceMode?"Create Reel source":"New post"}</h2><button type="button" aria-label="Close post composer" onClick={() => setComposerExpanded(false)}><HoopIcon name="x" size={18} /></button></div>
       <div id="hc-feed-composer-fields" className="hc-feed-composer__fields">
-      <div className="hf5-mode-row" role="group" aria-label="Choose what to create">{([["post","Post"],["poll","Poll"]] as const).map(([m,label])=><button type="button" key={m} className={"hf5-type-chip"+(composerMode===m?" is-active":"")} aria-pressed={composerMode===m} onClick={()=>setComposerMode(m)}>{label}</button>)}{isAdmin&&<button type="button" className={"hf5-type-chip"+(composerMode==="news"?" is-active":"")} aria-pressed={composerMode==="news"} onClick={()=>setComposerMode("news")}>News (official)</button>}</div>
+      {reelSourceMode?<div><p>Record or select a video up to 60 seconds and 50 MB. Trim it on your device before choosing it if needed. This creates a HoopFeed community post, not a private Reel draft or a published Reel.</p><button type="button" className="btn dark" disabled={posting||publicationUnconfirmed} onClick={()=>{setReelSourceMode(false);setReelVideoDuration(null);}}>Use ordinary HoopFeed composer</button></div>:<div className="hf5-mode-row" role="group" aria-label="Choose what to create">{([["post","Post"],["poll","Poll"]] as const).map(([m,label])=><button type="button" key={m} className={"hf5-type-chip"+(composerMode===m?" is-active":"")} aria-pressed={composerMode===m} onClick={()=>setComposerMode(m)}>{label}</button>)}{isAdmin&&<button type="button" className={"hf5-type-chip"+(composerMode==="news"?" is-active":"")} aria-pressed={composerMode==="news"} onClick={()=>setComposerMode("news")}>News (official)</button>}</div>}
       <div className="hc-feed-composer__editor"><div className="hc-feed-composer__avatar" aria-hidden="true">{user?.user_metadata?.avatar_url?<img src={user.user_metadata.avatar_url} alt="" />:"HC"}</div><textarea ref={textareaRef} value={body} onChange={e=>{setBody(e.target.value);e.currentTarget.style.height="auto";e.currentTarget.style.height=Math.min(e.currentTarget.scrollHeight,220)+"px";}} rows={2} maxLength={2000} placeholder={composerMode==="poll"?"Ask the community a question...":composerMode==="news"?"Write the official update...":"Start a post... (ask, share, discuss, update)"} /></div>
       {composerMode==="poll"&&<div className="hf5-poll-editor" aria-label="Poll options">{pollDraft.map((opt,i)=><div key={i} className="hf5-poll-editor__row"><input value={opt} onChange={e=>setPollDraft(x=>x.map((o,j)=>j===i?e.target.value:o))} maxLength={60} placeholder={"Option "+(i+1)} aria-label={"Poll option "+(i+1)} />{pollDraft.length>2&&<button type="button" className="hf5-poll-editor__remove" onClick={()=>setPollDraft(x=>x.filter((_,j)=>j!==i))} aria-label={"Remove option "+(i+1)}>✕</button>}</div>)}{pollDraft.length<4&&<button type="button" className="btn dark" onClick={()=>setPollDraft(x=>[...x,""])}>+ Add option</button>}<small className="muted">Polls are text only — 2 to 4 options. Members can change their vote.</small></div>}
-      <div className="hc-feed-composer__footer">{composerMode!=="poll"&&<><button type="button" className="hc-feed-photo-button" aria-expanded={mediaPickerOpen} aria-controls="hc-feed-media-picker" onClick={()=>setMediaPickerOpen(v=>!v)}><HoopIcon name="image" size={16}/> Media</button>{mediaPickerOpen&&<div id="hc-feed-media-picker" className="hc-feed-media-picker"><label className="hc-feed-photo-button" htmlFor="hoopfeed-camera">Take photo</label><label className="hc-feed-photo-button" htmlFor="hoopfeed-video-camera">Record video</label><label className="hc-feed-photo-button" htmlFor="hoopfeed-photo">Photo library{photos.length?` (${photos.length}/4)`:""}</label><label className="hc-feed-photo-button" htmlFor="hoopfeed-video">Video library</label></div>}<input id="hoopfeed-video-camera" type="file" accept="video/mp4,video/webm,video/quicktime" capture="environment" className="visually-hidden" onChange={e=>{const f=e.target.files?.[0];if(!f)return;chooseVideo(f);e.target.value="";setMediaPickerOpen(false);}} /><input id="hoopfeed-camera" type="file" accept="image/*" capture="environment" className="visually-hidden" onChange={e=>{const f=e.target.files?.[0];if(f)choosePhoto(f);e.target.value="";setMediaPickerOpen(false);}} /><input id="hoopfeed-photo" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" onChange={e=>{const f=e.target.files?.[0];if(f)choosePhoto(f);e.target.value="";setMediaPickerOpen(false);}} className="visually-hidden" /><input id="hoopfeed-video" className="visually-hidden" type="file" accept="video/mp4,video/webm,video/quicktime" onChange={e=>{const f=e.target.files?.[0];if(!f)return;chooseVideo(f);e.target.value="";setMediaPickerOpen(false);}} /></>}<span className="hc-feed-counter" aria-live="polite">{body.length}/2000</span><button className="btn hc-feed-post-button" onClick={post} disabled={posting||publicationUnconfirmed||(composerMode==="poll"?(!body.trim()||pollDraft.map(o=>o.trim()).filter(Boolean).length<2):(!body.trim()&&!photos.length&&!video)||(Boolean(video)&&!body.trim()))}>{posting?"Posting…":composerMode==="poll"?"POST POLL":"POST"}</button></div>
+      <div className="hc-feed-composer__footer">{composerMode!=="poll"&&<><button type="button" className="hc-feed-photo-button" aria-expanded={mediaPickerOpen} aria-controls="hc-feed-media-picker" onClick={()=>setMediaPickerOpen(v=>!v)}><HoopIcon name="image" size={16}/> Media</button>{mediaPickerOpen&&<div id="hc-feed-media-picker" className="hc-feed-media-picker">{!reelSourceMode&&<label className="hc-feed-photo-button" htmlFor="hoopfeed-camera">Take photo</label>}<label className="hc-feed-photo-button" htmlFor="hoopfeed-video-camera">Record video</label>{!reelSourceMode&&<label className="hc-feed-photo-button" htmlFor="hoopfeed-photo">Photo library{photos.length?` (${photos.length}/4)`:""}</label>}<label className="hc-feed-photo-button" htmlFor="hoopfeed-video">Video library</label></div>}<input id="hoopfeed-video-camera" type="file" accept="video/mp4,video/webm,video/quicktime" capture="environment" className="visually-hidden" onChange={e=>{const f=e.target.files?.[0];if(!f)return;chooseVideo(f);e.target.value="";setMediaPickerOpen(false);}} /><input id="hoopfeed-camera" type="file" accept="image/*" capture="environment" className="visually-hidden" onChange={e=>{const f=e.target.files?.[0];if(f)choosePhoto(f);e.target.value="";setMediaPickerOpen(false);}} /><input id="hoopfeed-photo" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" onChange={e=>{const f=e.target.files?.[0];if(f)choosePhoto(f);e.target.value="";setMediaPickerOpen(false);}} className="visually-hidden" /><input id="hoopfeed-video" className="visually-hidden" type="file" accept="video/mp4,video/webm,video/quicktime" onChange={e=>{const f=e.target.files?.[0];if(!f)return;chooseVideo(f);e.target.value="";setMediaPickerOpen(false);}} /></>}<span className="hc-feed-counter" aria-live="polite">{body.length}/2000</span><button className="btn hc-feed-post-button" onClick={post} disabled={posting||publicationUnconfirmed||(reelSourceMode&&(!canCreateReelSource||!reelSourceReady||!body.trim()))||(composerMode==="poll"?(!body.trim()||pollDraft.map(o=>o.trim()).filter(Boolean).length<2):(!body.trim()&&!photos.length&&!video)||(Boolean(video)&&!body.trim()))}>{posting?"Posting…":reelSourceMode?"POST SOURCE TO HOOPFEED":composerMode==="poll"?"POST POLL":"POST"}</button></div>
       <details className="hc-feed-extra-options">
         <summary>Location & tags <span>(optional)</span></summary>
         <div className="hc-feed-optional-fields">
@@ -771,10 +784,11 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
           setMsg("");
         }}>Discard uncertain draft</button>
       </div>}
-      {previews.length>0&&<div className="hf5-photo-grid" style={{marginTop:12}}>{previews.map((src,i)=><div key={i} className="hf5-photo-grid__item"><img src={src} alt={"Photo "+(i+1)+" preview"} /><button type="button" className="hf5-photo-grid__remove" onClick={()=>removePhoto(i)} aria-label={"Remove photo "+(i+1)}>✕</button></div>)}</div>}{videoPreview&&<div style={{marginTop:12}}><video src={videoPreview} controls playsInline style={{width:"100%",maxHeight:360,borderRadius:16}}/><button type="button" className="btn dark" style={{marginTop:8}} onClick={()=>{setVideo(null);if(videoPreview)URL.revokeObjectURL(videoPreview);setVideoPreview("");setMsg("");}}>Remove video</button><small>Video uploads require a caption for safety review.</small></div>}
+      {previews.length>0&&<div className="hf5-photo-grid" style={{marginTop:12}}>{previews.map((src,i)=><div key={i} className="hf5-photo-grid__item"><img src={src} alt={"Photo "+(i+1)+" preview"} /><button type="button" className="hf5-photo-grid__remove" onClick={()=>removePhoto(i)} aria-label={"Remove photo "+(i+1)}>✕</button></div>)}</div>}{videoPreview&&<div style={{marginTop:12}}><video key={videoPreview} src={videoPreview} controls playsInline onLoadedMetadata={event=>{setReelVideoDuration({preview:videoPreview,seconds:event.currentTarget.duration});}} onDurationChange={event=>{setReelVideoDuration({preview:videoPreview,seconds:event.currentTarget.duration});}} onError={()=>{setReelVideoDuration({preview:videoPreview,seconds:NaN});}} style={{width:"100%",maxHeight:360,borderRadius:16}}/>{reelSourceMode&&<p role="status">{reelSourceReady?"Video duration confirmed for source preflight.": "A supported video with a confirmed duration of up to 60 seconds is required."}</p>}<button type="button" className="btn dark" style={{marginTop:8}} onClick={()=>{setVideo(null);if(videoPreview)URL.revokeObjectURL(videoPreview);setVideoPreview("");setMsg("");}}>Remove video</button><small>Video uploads require a caption for safety review.</small></div>}
       </div>
     </section>
     {msg && <p className="hc-feed-message" role="status">{msg}</p>}
+    {reelHandoff&&reelHandoff.owner===user.id&&canCreateReelSource&&<div className="actions"><Link className="btn" href={"/reel-submissions?post="+encodeURIComponent(reelHandoff.postId)}>Continue to Reel review</Link><button type="button" className="btn dark" onClick={()=>setReelHandoff(null)}>Dismiss</button></div>}
     {refreshing && <p className="hc-feed-pull-loading" role="status">Updating HoopFeed…</p>}
     {segment === "All" && ready && <HoopFeedToday
       poll={posts.find(post => post.post_kind === "poll" && votes[post.id]?.mine == null)}

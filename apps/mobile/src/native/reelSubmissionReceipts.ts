@@ -47,3 +47,7 @@ export function parseExactReelSource(value:unknown,postId:string):ReelSubmission
  if(!reelSubmissionId(postId)||rows.length>1||rows.some(row=>row.post_id!==postId))throw fail();
  return rows;
 }
+/** Browser metadata is a preflight hint only; the reviewed worker verifies the actual bytes. */
+export function reelSourceDurationValid(seconds:unknown):boolean{
+ return typeof seconds==="number"&&Number.isFinite(seconds)&&seconds>0&&seconds<=60;
+}

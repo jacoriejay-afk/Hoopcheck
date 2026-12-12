@@ -37,7 +37,7 @@ function Panel(){
  }
  return <section className="dashboard-card"><p>Select one of your approved permanent HoopFeed videos. Submitting requests review for Reel processing; it does not publish the video. Only submit material you have permission to share, including audio. You can withdraw your submission, including after approval. Approval does not guarantee playback.</p>
  <label><input type="checkbox" checked={consent} disabled={busy} onChange={e=>setConsent(e.target.checked)}/> I confirm I have the necessary rights and consent to video processing and moderation by HoopCheck and its approved video provider.</label>
- <p><Link href="/feed">Create a video in HoopFeed</Link></p>
+ <p><Link href="/feed#reel-source">Record or choose a Reel source in HoopFeed</Link></p>
  {target&&<p>Selected HoopFeed video. Only an eligible video returned for your account can be submitted. <button type="button" className="btn" disabled={busy} onClick={()=>{setTarget(null);setRows(null);setConsent(false);setMessage("");}}>Show all my videos</button></p>}
  <p><button type="button" className="btn" disabled={busy} onClick={()=>void run("list")}>{busy?"Checking…":target?"Check selected video":"Load my videos"}</button></p>
  {message&&<p role="status">{message}</p>}
