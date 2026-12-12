@@ -139,12 +139,16 @@ export default function AccountScreen() {
   async function signOut() {
     if (signingOut) return;
     setSigningOut(true); setSignOutError("");
+    let resumePush: (() => void) | undefined;
     try {
-      await revokeNativeChatPushBeforeSignOut();
+      resumePush = await revokeNativeChatPushBeforeSignOut();
       const result = await supabase.auth.signOut({ scope: "local" });
       if (result.error) throw result.error;
       router.replace("/sign-in");
-    } catch { setSignOutError("Couldn’t sign out. Please try again."); }
+    } catch {
+      resumePush?.();
+      setSignOutError("Couldn’t sign out. Please try again.");
+    }
     finally { setSigningOut(false); }
   }
   const tier=account?.tier==="premium"?"Premium":account?.tier==="pro"?"Pro":"Free";
@@ -225,7 +229,7 @@ export default function AccountScreen() {
       {account?.user.accountType === "player" ? <>
         <GroupLabel>Career & basketball tools</GroupLabel>
         <AccountGroup>
-          <AccountRow icon="document-text-outline" title="Career Passport · My Journey" detail="Open your player profile and career tools" onPress={()=>router.push({ pathname: "/players/[id]", params: { id: account.user.id } })}/>
+          <AccountRow icon="document-text-outline" title="HoopJourney · Career Passport" detail="Open your player profile and career tools" onPress={()=>router.push({ pathname: "/players/[id]", params: { id: account.user.id } })}/>
           {nativeCareerClaimsEnabled ? <AccountRow icon="document-text-outline" title="Private career history" detail="Verified affiliations and career records" onPress={()=>router.push("/account/career-history")}/> : nativeVerifiedRosterEnabled ? <AccountRow icon="document-text-outline" title="My verified affiliations" detail="Roster sharing and private disputes" onPress={()=>router.push("/account/career-history")}/> : null}
           <AccountRow icon="shield-checkmark-outline" title="Pre-Sign Check" detail="Research clubs before signing" onPress={()=>router.push("/pre-sign")}/>
           {nativeReelSubmissionsEnabled ? <AccountRow icon="videocam-outline" title="My Reel submissions" detail="Submit or withdraw videos for review" onPress={()=>router.push("/account/reel-submissions")}/> : null}
@@ -235,7 +239,7 @@ export default function AccountScreen() {
         <GroupLabel>Social & connections</GroupLabel>
         <AccountGroup>
           <AccountRow icon="chatbubble-ellipses-outline" title="HoopChat" detail="Conversations and connections" onPress={()=>router.push({pathname:"/notifications",params:{tab:"chat"}})}/>
-          <AccountRow icon="people-outline" title="Connections" onPress={()=>router.push("/connections")} last/>
+          <AccountRow icon="people-outline" title="HoopConnections" detail="Followers and following" onPress={()=>router.push("/connections")} last/>
         </AccountGroup>
         <GroupLabel>Saved & followed</GroupLabel>
         <AccountGroup>

@@ -8,14 +8,6 @@ import HoopGroupsChannels from "../components/HoopGroupsChannels";
 import { useMotionSetting } from "../src/motion/Provider";
 import { useEntryTheme } from "../src/theme";
 
-const planned = [
-  { name: "World Basketball", category: "Global community", detail: "Hoopers everywhere, every level." },
-  { name: "Players Network", category: "Players", detail: "Career journeys and overseas experiences." },
-  { name: "Coaches Corner", category: "Coaches", detail: "Development, tactics and training." },
-  { name: "Scouting Room", category: "Agents & Scouts", detail: "Professional networking." },
-  { name: "Women’s Hoops", category: "Women’s basketball", detail: "Independent women's basketball conversations." },
-];
-
 export default function HoopGroups() {
   const theme = useEntryTheme();
   const reduced = useMotionSetting();
@@ -48,14 +40,6 @@ export default function HoopGroups() {
             These are upcoming independent communities, not club fan groups.
           </Text>
         </View>
-        {planned.map(space=><View key={space.name}
-          style={{borderBottomWidth:1,borderColor:theme.border,paddingVertical:10,gap:4}}>
-          <Text style={{color:theme.accent,fontSize:10,fontWeight:"800",letterSpacing:.8}}>
-            {space.category.toUpperCase()}
-          </Text>
-          <Text style={{color:theme.foreground,fontSize:16,fontWeight:"800"}}>{space.name}</Text>
-          <Text style={{color:theme.muted,fontSize:12}}>{space.detail}</Text>
-        </View>)}
       </>}
       </View>
     </ScrollView>

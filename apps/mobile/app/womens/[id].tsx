@@ -4,6 +4,7 @@ import { OfficialReply } from "../../components/OfficialReply";
 import { WomensClaimHandoff } from "../../components/WomensClaimHandoff";
 import { NativeWatchButton } from "../../components/NativeWatchButton";
 import { TeamTrustIndex } from "../../components/TeamTrustIndex";
+import { WomensLinkedPlayers } from "../../components/WomensLinkedPlayers";
 import { EntitySchedule } from "../../components/EntitySchedule";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, Text } from "react-native";
@@ -86,6 +87,7 @@ export default function WomensTeamScreen() {
       {loading ? <Skeleton profile /> : !current ? <Text accessibilityRole="alert" style={text}>Team unavailable. Pull to retry.</Text> : <>
         <EntityHero logoUrl={current.logo_url} logoBg={current.logo_bg} name={current.name} country={current.country} kind="women" label="WOMEN’S TEAM PROFILE" path={`/womens/${current.id}`} location={[current.city, current.country].filter(Boolean).join(", ") || "Location not listed"} />
           <NativeWatchButton targetType="team" targetId={current.id} />
+          <Pressable accessibilityRole="link" onPress={()=>router.push({pathname:"/pre-sign",params:{directory:"women",teamId:current.id}})} style={touch}><Text style={link}>Pre-Sign Check for this club</Text></Pressable>
           <WomensClaimHandoff key={current.id} teamId={current.id} />
           <ScopedFanGroupMembership directory="women" clubId={current.id}/>
           <EntitySchedule scope={{ kind: "team", id: current.id }} side="womens" refresh={refresh} />
@@ -93,6 +95,7 @@ export default function WomensTeamScreen() {
           {current.league_id ? <Pressable accessibilityRole="link" onPress={() => router.push({ pathname: "/womens/leagues/[id]", params: { id: current.league_id! } })} style={touch}><Text style={link}>Open league profile</Text></Pressable> : null}
         </GlassCard>
         <TeamTrustIndex key={current.id} id={current.id} entity="womens-team" refresh={refresh} />
+        <WomensLinkedPlayers key={current.id} teamId={current.id} offline={offline}/>
             <Text accessibilityRole="header" style={{ ...text, fontSize: 22, fontWeight: "800" }}>Latest reviews</Text>
         {accessLoading ? <Skeleton review /> : offline ? <Text style={text}>Reconnect to revalidate review access. Reviews are not saved offline.</Text> : accessError ? <Text accessibilityRole="alert" style={text}>Review access could not be verified. Pull to retry.</Text> : permissions?.canReadFull ? permissions.reviews.length ? permissions.reviews.map(review => <GlassCard key={review.id}>
           <Text style={link}>{review.overall_rating == null ? "Rating not listed" : `${review.overall_rating}/5 overall`}</Text>

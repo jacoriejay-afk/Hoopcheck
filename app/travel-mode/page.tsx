@@ -7,6 +7,7 @@
 // saved country, exactly as on mobile. This is a private preference.
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import TravelDirectory from "../../components/TravelDirectory";
 import { supabase } from "../../lib/supabase";
 import {
   isCountryCode,
@@ -101,7 +102,11 @@ function PrivatePage() {
     }
     const controller = new AbortController();
     pendingRef.current = controller;
-    const timeout = window.setTimeout(() => controller.abort(),15000);
+    const timeout = window.setTimeout(() => {
+      if (pendingRef.current !== controller) return;
+      controller.abort(); pendingRef.current = null; setBusy(false); setSaved(null);
+      setView({kind:"error",message:"Save not confirmed. Reload before retrying."});
+    },15000);
     setBusy(true);
     setMessage("");
     try {
@@ -116,7 +121,7 @@ function PrivatePage() {
         .select(FIELDS)
         .single();
       await assertCurrentScope(scope);
-      if (controller.signal.aborted || savedRow.error || savedRow.data?.user_id !== scope.owner) throw new Error("Travel preference could not be saved.");
+      if (pendingRef.current !== controller || controller.signal.aborted || savedRow.error || savedRow.data?.user_id !== scope.owner) throw new Error("Travel preference could not be saved.");
       const parsed = parseTravelPreference(savedRow.data);
       if (!parsed || parsed.enabled !== expected.enabled || parsed.countryCode !== expected.country_code || savedRow.data.country_code !== expected.country_code) throw new Error("Travel preference could not be saved.");
       setSaved(parsed);
@@ -149,12 +154,12 @@ function PrivatePage() {
       {view.kind === "ready" && (
         <div>
           <label>
-            <input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />
+            <input type="checkbox" checked={enabled} disabled={busy} onChange={(event) => {setEnabled(event.target.checked);if(!event.target.checked)setCountry("");}} />
             Enable manual Travel Mode
           </label>
           <label>
             Country code (for example US, AZ, PT)
-            <input type="text" value={country} maxLength={2} autoCapitalize="characters" onChange={(event) => setCountry(event.target.value)} />
+            <input type="text" value={country} maxLength={2} disabled={busy||!enabled} autoCapitalize="characters" onChange={(event) => setCountry(event.target.value)} />
           </label>
           <p>Saving while disabled clears your saved country.</p>
           <button type="button" disabled={busy || (enabled && !isCountryCode(country))} onClick={() => void save()}>
@@ -164,7 +169,8 @@ function PrivatePage() {
           {saved && (
             <p>Saved: Travel Mode {saved.enabled ? "on" : "off"}{saved.countryCode ? ", country " + saved.countryCode : ", no country saved"}.</p>
           )}
-          <p>Browse the <Link href="/leagues">leagues directory</Link> for the saved country.</p>
+          <p>Browse the <Link href="/leagues">leagues directory</Link> or the country-specific catalog below.</p>
+          {saved?.enabled && saved.countryCode && !busy && enabled && country.trim().toUpperCase()===saved.countryCode ? <TravelDirectory key={saved.countryCode} countryCode={saved.countryCode}/> : null}
         </div>
       )}
       {message && <p role="alert">{message}</p>}

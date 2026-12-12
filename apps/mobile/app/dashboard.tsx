@@ -63,15 +63,20 @@ export default function DashboardScreen() {
   }
 
   async function signOut() {
+    if (busy) return;
     setBusy(true);
-    await revokeNativeChatPushBeforeSignOut();
-    const { error } = await supabase.auth.signOut();
-    setBusy(false);
-    if (error) {
-      Alert.alert("Could not sign out", error.message);
-      return;
+    let resumePush: (() => void) | undefined;
+    try {
+      resumePush = await revokeNativeChatPushBeforeSignOut();
+      const { error } = await supabase.auth.signOut();
+      if (error) throw error;
+      router.replace("/");
+    } catch (error) {
+      resumePush?.();
+      Alert.alert("Could not sign out", error instanceof Error ? error.message : "Please try again.");
+    } finally {
+      setBusy(false);
     }
-    router.replace("/");
   }
 
   const panel = { backgroundColor: theme.surface, borderColor: theme.border, borderRadius: theme.cardRadius };
