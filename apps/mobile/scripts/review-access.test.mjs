@@ -92,3 +92,13 @@ test('review access rejects redirected and mismatched response URLs before readi
   await assert.rejects(readReviewAccess('https://sandbox.example','fixture-token',id,undefined,async()=>({ok:true,...response,json:()=>assert.fail('Unverified response parsed')})),/unavailable/);
  }
 });
+
+test('member review sessions tolerate same-session token rotation only', () => {
+ const sid='55555555-5555-4555-8555-555555555555', otherSid='66666666-6666-4666-8666-666666666666';
+ const jwt=(session_id,serial)=>'header.'+Buffer.from(JSON.stringify({session_id,serial})).toString('base64url')+'.fixture';
+ const original={user:{id:'player'},access_token:jwt(sid,0)};
+ assert.equal(sameReviewSession(original,{...original,access_token:jwt(sid,1)}),true);
+ assert.equal(sameReviewSession(original,{...original,access_token:jwt(otherSid,1)}),false);
+ assert.equal(sameReviewSession(original,{user:{id:'different'},access_token:jwt(sid,1)}),false);
+ assert.equal(sameReviewSession({user:{id:'player'},access_token:'legacy-a'},{user:{id:'player'},access_token:'legacy-b'}),false);
+});

@@ -1,4 +1,5 @@
 import { awaitAbortable } from "./awaitAbortable.ts";
+import { sameAuthSessionToken } from "../../../../lib/auth/mfa-core.ts";
 import { readWithDeadline } from "./readDeadline.ts";
 import { upcomingEntityGames, type ScheduleScope } from "./entitySchedule.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -124,7 +125,7 @@ export async function readLinkedLiveGame(client: SupabaseClient, id: string, own
   const bearer = "Bearer " + token;
   async function verifySession() {
     const { data, error } = await readWithDeadline(()=>client.auth.getSession(),5000);
-    if (timer.signal.aborted || error || data.session?.user.id !== owner || data.session.access_token !== token) {
+    if (timer.signal.aborted || error || data.session?.user.id !== owner || !sameAuthSessionToken(token, data.session.access_token)) {
       throw Error("Game session changed.");
     }
   }

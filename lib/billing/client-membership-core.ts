@@ -1,4 +1,5 @@
-import { parseEffectiveMembership, type EffectiveMembership } from "./membership";
+import { parseEffectiveMembership, type EffectiveMembership } from "./membership.ts";
+import { sameAuthSessionToken } from "../auth/mfa-core.ts";
 type SessionResult = { data: { session: { user: { id: string }; access_token: string } | null }; error: unknown };
 type Result = { data: EffectiveMembership | null; error: Error | null };
 export async function readDeadline<T>(work: () => PromiseLike<T>, milliseconds: number) {
@@ -30,7 +31,7 @@ export function createMembershipReader(deps: { session(): PromiseLike<SessionRes
             if (payload?.owner !== userId || !("subscription" in payload)) throw Error("Membership could not be verified.");
             const membership = parseEffectiveMembership(payload.subscription);
             const current = await readDeadline(deps.session, 10000);
-            if (current.error || current.data.session?.user.id !== userId || current.data.session.access_token !== token || captured !== revision) throw Error("Your account changed. Refresh to verify membership.");
+            if (current.error || current.data.session?.user.id !== userId || !sameAuthSessionToken(token, current.data.session.access_token) || captured !== revision) throw Error("Your account changed. Refresh to verify membership.");
             return { data: membership, error: null };
           } catch (error) { return { data: null, error: error instanceof Error ? error : Error("Membership could not be verified.") }; }
           finally { controller.abort(); }

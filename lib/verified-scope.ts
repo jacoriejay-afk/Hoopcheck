@@ -1,4 +1,5 @@
 import { supabase } from "./supabase";
+import { sameAuthSessionToken } from "./auth/mfa-core.ts";
 
 export type VerifiedScope = {
   owner: string;
@@ -26,11 +27,12 @@ export async function verified(): Promise<VerifiedScope | null> {
   return scope;
 }
 
-/** Fence every sensitive request to its initiating exact account and token. */
+/** Fence every sensitive request to its initiating account and auth session.
+ * Token rotation within that session is tolerated; a different session is not. */
 export async function assertCurrentScope(scope: VerifiedScope): Promise<void> {
   const current = await supabase.auth.getSession();
   if (current.error || current.data.session?.user.id !== scope.owner ||
-      !current.data.session.access_token || "Bearer " + current.data.session.access_token !== scope.bearer) {
+      !current.data.session.access_token || !sameAuthSessionToken(scope.bearer.slice("Bearer ".length), current.data.session.access_token)) {
     throw new Error("Account verification failed");
   }
 }

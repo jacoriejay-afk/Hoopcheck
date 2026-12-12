@@ -1,5 +1,6 @@
 import type { NativeJsonFetch } from "./firstPartyJsonTypes.ts";
 import {awaitAbortable} from "./awaitAbortable.ts";
+import { sameAuthSessionToken } from "../../../../lib/auth/mfa-core.ts";
 export type Review = { id: string; title: string | null; body: string | null; overall_rating: number | null; created_at: string };
 export type ReviewAccess = { canReadFull: boolean; canWrite: boolean; reviews: Review[] };
 export async function readReviewAccess(origin: string, token: string, id: string, signal?: AbortSignal, request: NativeJsonFetch = fetch, entityType: "womens-team" | "coach" = "womens-team"): Promise<ReviewAccess> {
@@ -22,8 +23,9 @@ export async function readReviewAccess(origin: string, token: string, id: string
   return { canReadFull: data.canReadFull, canWrite: data.canWrite, reviews };
 }
 
-/** A completed member-only read belongs to one exact session, not just a user ID. */
+/** A completed member-only read belongs to one auth session, not just a user ID.
+ * Token rotation within that session is tolerated; a different session is not. */
 type ReviewSession = { access_token: string; user: { id: string } };
 export function sameReviewSession(before: ReviewSession | null, after: ReviewSession | null): boolean {
-  return Boolean(before?.access_token && before.user.id && after && before.user.id === after.user.id && before.access_token === after.access_token);
+  return Boolean(before?.access_token && before.user.id && after && before.user.id === after.user.id && sameAuthSessionToken(before.access_token, after.access_token));
 }

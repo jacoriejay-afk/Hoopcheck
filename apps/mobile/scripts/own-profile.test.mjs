@@ -73,3 +73,20 @@ test('compatibility never recovers denied RPC or foreign profile, and rejects ch
  }});
  assert.equal(result.data,null);assert.ok(result.error);
 });
+
+test('same-session token rotation during a private read is tolerated; a replacement session or account is not',async()=>{
+ const sid='55555555-5555-4555-8555-555555555555',otherSid='66666666-6666-4666-8666-666666666666';
+ const jwt=(session_id,serial)=>'header.'+Buffer.from(JSON.stringify({session_id,serial})).toString('base64url')+'.fixture';
+ for(const [nextSession,ok] of [
+  [{user:{id:owner},access_token:jwt(sid,1)},true],
+  [{user:{id:owner},access_token:jwt(otherSid,1)},false],
+  [{user:{id:other},access_token:jwt(sid,1)},false],
+ ]){
+  let current={user:{id:owner},access_token:jwt(sid,0)};
+  const client=createClient('https://fixture.supabase.co','public-fixture',{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{fetch:async()=>{current=nextSession;return Response.json({id:owner});}}});
+  client.auth.getSession=async()=>({data:{session:current},error:null});
+  const result=await getOwnProfile(client,owner);
+  if(ok){assert.equal(result.error,null);assert.equal(result.data.id,owner);}
+  else{assert.equal(result.data,null);assert.match(result.error.message,/account changed/i);}
+ }
+});

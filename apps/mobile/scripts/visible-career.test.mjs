@@ -51,3 +51,15 @@ test("career display keeps the release gate, current account and foreground chec
  assert.match(ui,/snapshot\?\.scope === scope/);
  assert.match(ui,/These are not game averages/);
 });
+
+test("career reads tolerate same-session token rotation but not a replacement session",async()=>{
+ const sid='55555555-5555-4555-8555-555555555555', otherSid='66666666-6666-4666-8666-666666666666';
+ const jwt=(session_id,serial)=>'header.'+Buffer.from(JSON.stringify({session_id,serial})).toString('base64url')+'.fixture';
+ for(const [next,ok] of [[jwt(sid,1),true],[jwt(otherSid,1),false]]){
+  let reads=0;
+  const db=createClient("https://fixture.supabase.co","fixture",{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{fetch:async()=>Response.json([])}});
+  db.auth.getSession=async()=>({error:null,data:{session:{user:{id:id(1)},access_token:++reads===1?jwt(sid,0):next}}});
+  const run=()=>readVisibleCareer(db,id(1),{id:id(1),accountType:"player"},new AbortController().signal);
+  if(ok)assert.deepEqual((await run()).rows,[]);else await assert.rejects(run(),/Career access unavailable/);
+ }
+});

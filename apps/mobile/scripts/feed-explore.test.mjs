@@ -44,7 +44,7 @@ test("server Explore uses the existing RLS-visible projection and fixed session"
  assert.match(explore,/\.ilike\(target === "creators" \? "profiles.display_name" : "body"/);
  assert.match(explore,/\.eq\("user_id",userId\)/);
  assert.match(explore,/\.eq\("blocker_id",userId\)/);
- assert.match(explore,/current.data.session.access_token !== token/);
+ assert.match(explore,/!sameAuthSessionToken\(token, current\.data\.session\.access_token\)/);
  assert.match(explore,/\.setHeader\("Authorization",header\)/);
  assert.doesNotMatch(explore,/service_role|fetch\(/);
  const feed=readFileSync(new URL("../app/feed.tsx",import.meta.url),"utf8");
