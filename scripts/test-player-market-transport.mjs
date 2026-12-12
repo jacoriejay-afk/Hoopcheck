@@ -72,3 +72,29 @@ test("jobs rows carry the live recruiter card fields", ()=>{
   assert.equal(validMarketResponse("jobs", [legacy]), false);
   assert.equal(validMarketResponse("jobs", [{...job, recruiter_role:42}]), false);
 });
+
+test("apply and withdraw require owner-bound persisted application readback across both platforms",async()=>{
+ const row={id:other,opportunity_id:id,status:"submitted",submitted_at:"2026-12-12T00:00:00Z"};
+ for(const platform of ["web","native"]){
+  for(const [operation,write,confirmed] of [[{action:"apply",jobId:id,shareConsent:true},other,row],[{action:"withdraw",applicationId:other},true,{...row,status:"withdrawn"}]]){
+   const calls=[];const transport=createMarketTransport({...base,platform,fetcher:async(url,init)=>{
+    assert.equal(init.headers.Authorization,"Bearer fixture-token");const body=JSON.parse(init.body);calls.push(body);
+    return response(calls.length===1?write:[confirmed]);
+   }});
+   assert.deepEqual(await transport(operation),{ok:true,data:write});
+   assert.deepEqual(calls,[operation,{action:"my_applications"}]);
+  }
+ }
+});
+test("unconfirmed application changes fail closed without repeating mutations",async()=>{
+ const row={id:other,opportunity_id:id,status:"submitted",submitted_at:"2026-12-12T00:00:00Z"};
+ const operation={action:"apply",jobId:id,shareConsent:true};
+ for(const read of [[],[{...row,opportunity_id:other}],[{...row,status:"withdrawn"}],[row,row],[{...row,private_note:"secret"}]]){
+  const calls=[];const transport=createMarketTransport({...base,fetcher:async(url,init)=>{calls.push(JSON.parse(init.body));return response(calls.length===1?other:read);}});
+  const result=await transport(operation);
+  assert.equal(result.ok,false);assert.match(result.error,/Check Applications/);assert.deepEqual(calls,[operation,{action:"my_applications"}]);
+ }
+ let calls=0;let sessions=0;
+ const result=await createMarketTransport({...base,getSession:async()=>++sessions===4?{...session,userId:other}:session,fetcher:async()=>response(++calls===1?other:[row])})(operation);
+ assert.equal(result.ok,false);assert.equal(calls,2);
+});
