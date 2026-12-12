@@ -27,16 +27,30 @@ async function verifiedBearer(owner: string) {
 
 function SignedWebReel({reel}:{reel:Reel}){
  const [supported,setSupported]=useState(false),[error,setError]=useState(false);
- useEffect(()=>{const probe=document.createElement("video");setSupported(Boolean(probe.canPlayType("application/vnd.apple.mpegurl")||probe.canPlayType("application/x-mpegURL")));},[]);
+ const videoRef=useRef<HTMLVideoElement>(null);
+ useEffect(()=>{
+  const probe=document.createElement("video");setSupported(Boolean(probe.canPlayType("application/vnd.apple.mpegurl")||probe.canPlayType("application/x-mpegURL")));
+ },[]);
+ useEffect(()=>{
+  const node=videoRef.current;if(!node)return;
+  const stop=()=>{node.pause();node.removeAttribute("src");node.removeAttribute("poster");node.load();};
+  const visibility=()=>{if(document.hidden)stop();};
+  const remaining=reel.source.expiresAt-Date.now()-90000;
+  if(remaining<=0||document.hidden){stop();setError(true);return;}
+  const timer=window.setTimeout(()=>{stop();setError(true);},remaining);
+  document.addEventListener("visibilitychange",visibility);
+  return()=>{window.clearTimeout(timer);document.removeEventListener("visibilitychange",visibility);stop();};
+ },[supported,reel.source.expiresAt,reel.source.hlsUrl]);
  if(!supported)return <p role="status">Signed HLS playback is not supported by this browser. Use the HoopCheck mobile app or a supported browser.</p>;
  if(error)return <p role="alert">Approved playback could not start. Refresh Reels to verify access again.</p>;
- return <video className="hc-reel-player" aria-label="HoopReels approved signed video" src={reel.source.hlsUrl} poster={reel.source.posterUrl} playsInline muted autoPlay loop controls controlsList="nodownload noremoteplayback" disablePictureInPicture onError={()=>setError(true)}/>;
+ return <video ref={videoRef} className="hc-reel-player" aria-label="HoopReels approved signed video" src={reel.source.hlsUrl} poster={reel.source.posterUrl} playsInline muted autoPlay loop controls controlsList="nodownload noremoteplayback" disablePictureInPicture onError={()=>setError(true)}/>;
 }
 function ScopedReelsViewer({ owner }: { owner: string | null }) {
   const [status, setStatus] = useState<Status>("loading");
   const [viewerId, setViewerId] = useState("");
   const [reels, setReels] = useState<Reel[]>([]);
   const [deadline,setDeadline]=useState(0);
+  const [authorizationTime,setAuthorizationTime]=useState(0);
   const [revision,setRevision]=useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
   const [active, setActive] = useState<string | null>(null);
@@ -73,7 +87,7 @@ function ScopedReelsViewer({ owner }: { owner: string | null }) {
       const now=Date.now(),expires=reelCatalogDeadline(catalog.posts,now);
       if(expires<=now)throw Error("Reels access expired.");
       const incoming=eligibleCuratedReels(catalog.posts,locallyHidden,[...mutedCreators,...blockResult.data.map(v=>v.blocked_id)],now);
-      setReels(incoming);setDeadline(expires);setMessage("");setStatus("ready");
+      setAuthorizationTime(now);setReels(incoming);setDeadline(expires);setMessage("");setStatus("ready");
     }catch{
       if(mounted.current&&busy.current===c){setReels([]);setDeadline(0);setStatus("error");setMessage("Reels couldn't load. Please try again.");}
     }finally{
@@ -207,7 +221,7 @@ function ScopedReelsViewer({ owner }: { owner: string | null }) {
       {reels.length ? <div className="hc-reels-scroll" ref={viewport} aria-label="Basketball video Reels">
         {reels.map(post => <article key={post.id} className="hc-reel" data-reel-id={post.id}>
           <div className="hc-reel-video">
-            {!hidden&&active===post.id&&deadline>Date.now()&&shouldPlaySignedReel(true,"active",post.source.expiresAt,Date.now())?<SignedWebReel key={post.id+":"+post.source.expiresAt} reel={post}/>:<p>Scroll to view this approved Reel.</p>}
+            {!hidden&&active===post.id&&authorizationTime>0&&deadline>authorizationTime&&shouldPlaySignedReel(true,"active",post.source.expiresAt,authorizationTime)?<SignedWebReel key={post.id+":"+post.source.expiresAt} reel={post}/>:<p>Scroll to view this approved Reel.</p>}
           </div>
           <div className="hc-reel-caption">
             <div className="hc-remodel-reel-creator"><span className="hc-remodel-reel-avatar" aria-hidden="true">HC</span><strong>HoopCheck creator</strong>
