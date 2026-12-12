@@ -21,9 +21,13 @@ export async function GET(request:Request){
  try{
    const auth=await authenticate(request);
    if(!auth.ok)return auth.response;
+   const params=new URL(request.url).searchParams;
+   const offsets=params.getAll("offset"),raw=offsets[0]??"0";
+   if(offsets.length>1||!/^(0|[1-9][0-9]{0,4})$/.test(raw)||Number(raw)>10000||Number(raw)%100!==0)return reply({error:"Invalid career history page."},400);
+   const offset=Number(raw);
    const [claims,requests]=await Promise.all([
-     auth.db.from("player_team_season_claims").select(privateClaimFields).eq("player_id",auth.userId).order("created_at",{ascending:false}).order("id").limit(101),
-     auth.db.from("historical_club_requests").select(missingClubFields).eq("player_id",auth.userId).order("created_at",{ascending:false}).order("id").limit(101)
+     (offset===0?auth.db.from("player_team_season_claims").select(privateClaimFields).eq("player_id",auth.userId).order("created_at",{ascending:false}).order("id").limit(101):auth.db.from("player_team_season_claims").select(privateClaimFields).eq("player_id",auth.userId).order("created_at",{ascending:false}).order("id").range(offset,offset+100)),
+     (offset===0?auth.db.from("historical_club_requests").select(missingClubFields).eq("player_id",auth.userId).order("created_at",{ascending:false}).order("id").limit(101):auth.db.from("historical_club_requests").select(missingClubFields).eq("player_id",auth.userId).order("created_at",{ascending:false}).order("id").range(offset,offset+100))
    ]);
    if(claims.error||requests.error)return reply({error:"Career history could not load."},503);
    const rows=claims.data||[],missing=requests.data||[];
@@ -42,7 +46,7 @@ export async function GET(request:Request){
    return reply({claims:visible.map(row=>{
      const label=labels.find(s=>s.team_id===row.team_id&&s.womens_team_id===row.womens_team_id&&s.season_start_year===row.season_start_year&&s.season_end_year===row.season_end_year);
      return {...row,historicalClub:label?{name:label.historical_name,league:label.historical_league,division:label.historical_division,country:label.historical_country}:null};
-   }),missingClubs:missing.slice(0,100),hasMore:rows.length>100||missing.length>100});
+   }),missingClubs:missing.slice(0,100),hasMore:offset<10000&&(rows.length>100||missing.length>100)});
  }catch{return reply({error:"Career history could not load."},503);}
 }
 export async function POST(request:Request){
