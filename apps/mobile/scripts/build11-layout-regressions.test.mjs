@@ -140,7 +140,10 @@ test("Build 11 loading animations resolve statically with reduced motion enabled
 
 test("native Pre-Sign research steps open supported directory routes",()=>{
  const screen=read("../app/pre-sign.tsx");
- assert.match(screen,/accessibilityLabel=\{check.id === "reviews" \? "Find club reviews" : check.link\}/);
- assert.match(screen,/router.push\(check.href === "\/players" \? "\/players" : check.href === "\/directory" \? "\/search" : "\/teams"\)/);
+ assert.match(screen,/const selected\s*=\s*Boolean\(team\s*&&\s*\["identity","reviews","pay","roster"\]\.includes\(check.id\)\)/);
+ assert.match(screen,/const label\s*=\s*selected\s*\?\s*"Research selected club"\s*:\s*check.id\s*===\s*"reviews"\s*\?\s*"Find club reviews"\s*:\s*check.link/);
+ assert.match(screen,/accessibilityRole="link"\s+accessibilityLabel=\{label\}/);
+ assert.match(screen,/if\s*\(selected\s*&&\s*team\)\s*router\.push\(team.directory\s*===\s*"women"\s*\?\s*\{pathname:"\/womens\/\[id\]",params:\{id:team.id\}\}\s*:\s*\{pathname:"\/teams\/\[id\]",params:\{id:team.id\}\}\)/);
+ assert.match(screen,/else\s+router\.push\(check.href === "\/players" \? "\/players" : check.href === "\/directory" \? "\/search" : "\/teams"\)/);
  assert.match(screen,/not verification or a guarantee of a safe contract/);
 });
