@@ -47,7 +47,7 @@ function SupportContent({uid,topic,reel,correction}:{uid:string;topic:SupportTop
   submitLock.current=true;setSubmitting(true);setCorrectionMessage("");
   try{
    await submitOwnedSupportTicket(uid,ticket,()=>readWithDeadline(()=>supabase.auth.getSession()),(row,token,signal)=>
-    supabase.from("support_tickets").insert(row).setHeader("Authorization","Bearer "+token).select("id,requester_id").single().abortSignal(signal),()=>alive.current);
+    supabase.from("support_tickets").insert(row).setHeader("Authorization","Bearer "+token).select("id,requester_id").abortSignal(signal).single(),()=>alive.current);
    if(alive.current){setEntityId("");setProposed("");setSource("");setCorrectionMessage("Correction submitted for staff review. The directory has not been changed.");setRefresh(v=>v+1);}
   }catch{if(alive.current)setCorrectionMessage("Could not confirm submission. Check your existing tickets before retrying.");}
   finally{submitLock.current=false;if(alive.current)setSubmitting(false);}
@@ -66,7 +66,7 @@ function SupportContent({uid,topic,reel,correction}:{uid:string;topic:SupportTop
   inFlight.current=true;setSaving(true);setFeedback("");
   try{
    await submitOwnedSupportTicket(uid,{subject:cleanSubject,description:cleanDescription,category,priority:reel||topic==="scam"||topic==="compromised"?"high":"normal"},()=>readWithDeadline(()=>supabase.auth.getSession()),(row,token,signal)=>
-    supabase.from("support_tickets").insert(row).setHeader("Authorization","Bearer "+token).select("id,requester_id").single().abortSignal(signal),()=>alive.current);
+    supabase.from("support_tickets").insert(row).setHeader("Authorization","Bearer "+token).select("id,requester_id").abortSignal(signal).single(),()=>alive.current);
    setSubject("");setDescription("");setCategory("general");setFeedback("Ticket submitted to HoopCheck support.");setRefresh(v=>v+1);
   }catch{if(alive.current)setFeedback("Ticket submission could not be confirmed. Refresh your tickets before trying again.");}
   finally{inFlight.current=false;if(alive.current)setSaving(false);}

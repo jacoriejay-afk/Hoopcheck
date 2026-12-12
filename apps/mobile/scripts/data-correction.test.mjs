@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {correctionTicket,correctionSubject,correctionRecordFromPath,correctionRecordFromQuery,correctionSupportPath} from "../src/native/dataCorrection.ts";
+import {correctionTicket,correctionSubject,correctionRecordFromPath,correctionRecordFromQuery,correctionSupportPath,parseCorrectionForReview,confirmSupportReviewReadback} from "../src/native/dataCorrection.ts";
 const base={kind:"teams",entityId:"AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA",field:"name",correction:"Official club name is Example Club.",source:"https://example.invalid/club"};
 test("correction ticket uses existing private queue and canonical record URL",()=>{
  const ticket=correctionTicket(base);assert.equal(ticket.subject,correctionSubject);assert.equal(ticket.category,"team_request");assert.equal(ticket.priority,"normal");assert.match(ticket.description,/https:\/\/hoopcheck\.online\/teams\/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/);assert.match(ticket.description,/https:\/\/example\.invalid\/club/);
@@ -65,4 +65,25 @@ test("aborted support insert is uncertain and not retried, even if it later retu
   writes++;await new Promise(resolve=>signal.addEventListener("abort",resolve,{once:true}));return {data:{id:"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",requester_id:owner},error:null};
  },()=>true,5),/could not be confirmed/);
  assert.equal(writes,1);
+});
+
+test("staff review preserves all four directory identities and rejects ambiguous or forged correction text",()=>{
+ const id=base.entityId.toLowerCase();
+ for(const kind of ["teams","womens","leagues","womens/leagues"]){
+  const ticket=correctionTicket({...base,kind});
+  const parsed=parseCorrectionForReview(ticket);
+  assert.equal(parsed.path,"/"+kind+"/"+id);
+  assert.equal(parsed.proposed,base.correction);
+  assert.equal(parsed.source,base.source);
+  assert.equal(parseCorrectionForReview({...ticket,category:"general"}),null);
+  assert.equal(parseCorrectionForReview({...ticket,description:ticket.description.replace("hoopcheck.online","untrusted.invalid")}),null);
+  assert.equal(parseCorrectionForReview({...ticket,description:ticket.description.replace("Public evidence:","Public evidence: https://example.invalid/fake\nPublic evidence:")}),null);
+ }
+ assert.equal(parseCorrectionForReview(correctionTicket({...base,source:""})).source,"");
+});
+test("staff resolution requires exact persisted ticket and expected status",()=>{
+ const id=base.entityId.toLowerCase();
+ assert.equal(confirmSupportReviewReadback({id,status:"resolved"},id,"resolved"),true);
+ for(const row of [null,[],[{id,status:"resolved"}],{id:"foreign",status:"resolved"},{id,status:"open"},{id,status:"closed"}])assert.equal(confirmSupportReviewReadback(row,id,"resolved"),false);
+ assert.equal(confirmSupportReviewReadback({id,status:"open"},id,"open"),false);
 });

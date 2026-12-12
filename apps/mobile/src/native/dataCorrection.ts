@@ -62,3 +62,24 @@ export async function submitOwnedSupportTicket(
   return row.id;
  }finally{clearTimeout(timer);}
 }
+
+/** Staff display only: parse canonical correction intake without interpreting a
+ * member's free text as a trusted record, approval or automatic directory edit. */
+export function parseCorrectionForReview(ticket:{subject:string;category:string;description:string}){
+ if(ticket.subject!==correctionSubject||ticket.category!=="team_request"||typeof ticket.description!=="string")return null;
+ const match=/^Directory record: https:\/\/hoopcheck\.online\/(teams|womens\/leagues|womens|leagues)\/([0-9a-f-]{36})\nField: ([a-z]+)\nProposed correction: ([\s\S]+)\nPublic evidence: ([^\r\n]+)$/.exec(ticket.description);
+ if(!match)return null;
+ const record=correctionRecord(match[1],match[2]),field=match[3] as CorrectionField;
+ if(!record||!correctionFields.includes(field)||/(?:^|\n)(?:Directory record:|Field:|Proposed correction:|Public evidence:)/.test(match[4]))return null;
+ const source=match[5]==="Not supplied"?"":match[5];
+ const canonical=correctionTicket({...record,field,correction:match[4],source});
+ if(canonical?.description!==ticket.description)return null;
+ return {...record,field,proposed:match[4],source,path:"/"+record.kind+"/"+record.entityId};
+}
+export const supportReviewStatuses=["in_progress","waiting_on_user","resolved","closed"] as const;
+export type SupportReviewStatus=typeof supportReviewStatuses[number];
+export function confirmSupportReviewReadback(row:unknown,id:string,status:SupportReviewStatus){
+ if(!uuid.test(id)||!supportReviewStatuses.includes(status)||!row||typeof row!=="object"||Array.isArray(row))return false;
+ const receipt=row as {id?:unknown;status?:unknown};
+ return receipt.id===id&&receipt.status===status;
+}

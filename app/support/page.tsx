@@ -172,7 +172,7 @@ export default function SupportPage() {
 
       await submitOwnedSupportTicket(session.user.id,{subject:cleanSubject,category,priority,description:cleanDescription},
         ()=>readWithDeadline(()=>supabase.auth.getSession()),
-        (row,token,signal)=>supabase.from("support_tickets").insert(row).setHeader("Authorization", "Bearer " + token).select("id,requester_id").single().abortSignal(signal),
+        (row,token,signal)=>supabase.from("support_tickets").insert(row).setHeader("Authorization", "Bearer " + token).select("id,requester_id").abortSignal(signal).single(),
         ()=>scope.matches(session.user.id));
       if (!scope.active) return;
 
