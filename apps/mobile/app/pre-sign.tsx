@@ -5,6 +5,7 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { preSignChecks, preSignTeam, preSignChecklistKey, preSignNativeResearch, type PreSignTeam } from "../../../lib/pre-sign/checks";
+import {PreSignPayHistory} from "../components/PreSignPayHistory";
 import { Button, GlassCard } from "../src/primitives";
 import { NativeContractRedFlagCheck } from "../components/NativeContractRedFlagCheck";
 import { motion } from "../src/motion/config";
@@ -25,9 +26,9 @@ export default function PreSignScreen() {
   const team=preSignTeam(params.directory,params.teamId);
   const security=useMfaSession();
   const storageKey=nativePreSignProgressKey(security.phase==="ready"?security.owner:null,team);
-  return <PreSignChecklist key={storageKey??preSignChecklistKey(team)+":temporary:"+(security.owner??"guest")} team={team} storageKey={storageKey}/>;
+  return <PreSignChecklist key={storageKey??preSignChecklistKey(team)+":temporary:"+(security.owner??"guest")} team={team} storageKey={storageKey} owner={security.phase==="ready"?security.owner:null}/>;
 }
-function PreSignChecklist({team,storageKey}:{team:PreSignTeam|null;storageKey:string|null}) {
+function PreSignChecklist({team,storageKey,owner}:{team:PreSignTeam|null;storageKey:string|null;owner:string|null}) {
   const theme = useEntryTheme();
   const router = useRouter();
   const reduced = useMotionSetting();
@@ -88,6 +89,7 @@ function PreSignChecklist({team,storageKey}:{team:PreSignTeam|null;storageKey:st
           <GlassCard key={check.id} style={{ gap: theme.spacing.sm }}>
             <Text accessibilityRole="header" style={{ color: theme.foreground, ...theme.type.section }}>{check.title}</Text>
             <Text style={{ color: theme.muted, ...theme.type.body }}>{check.detail}</Text>
+            {check.id==="pay"&&team?.directory==="men"&&owner?<PreSignPayHistory key={owner+team.id} teamId={team.id} owner={owner}/>:null}
             <Pressable accessibilityRole="link" accessibilityLabel={label} onPress={() => {setLinkError("");if(research.kind==="web")void Linking.openURL(research.url).catch(()=>setLinkError("The website could not open. Try again or browse the club in HoopCheck."));else router.push(research.destination);}} style={{minHeight:44,flexDirection:"row",alignItems:"center",gap:8}}>
               <Text style={{color:theme.accent,fontWeight:"700"}}>{label}</Text><Ionicons name="arrow-forward" size={16} color={theme.accent}/>
             </Pressable>
