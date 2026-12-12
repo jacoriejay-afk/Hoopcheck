@@ -29,3 +29,22 @@ test("shared contract prompts resolve from the narrow Metro pre-sign watch direc
  assert.ok(native.includes("../../../lib/pre-sign/contract-review-prompts"));
  assert.doesNotMatch(native,/from ["\']\.\.\/\.\.\/\.\.\/lib\/contract-review-prompts["\']/);
 });
+
+test("club-specific pre-sign research separates colliding directory identities and personal progress",async()=>{
+ const {preSignTeam,preSignTeamFromQuery,preSignTeamPath,preSignTeamHref,preSignResearchHref,preSignChecklistKey,normalizePreSignProgress,preSignChecks}=await import("../../../lib/pre-sign/checks.ts");
+ const id="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+ const men=preSignTeam("men",id),women=preSignTeam("women",id);
+ assert.notEqual(preSignChecklistKey(men),preSignChecklistKey(women));
+ assert.notEqual(preSignChecklistKey(men),preSignChecklistKey(null));
+ assert.equal(preSignTeamPath(women),"/womens/"+id);
+ assert.deepEqual(preSignTeamFromQuery(new URL(preSignTeamHref(women),"https://hoopcheck.online").searchParams),women);
+ assert.equal(preSignTeamFromQuery(new URLSearchParams("directory=men&directory=women&teamId="+id)),null);
+ assert.equal(preSignTeam(["men","women"],id),null);
+ assert.equal(preSignTeam("men","../account"),null);
+ const find=id=>preSignChecks.find(check=>check.id===id);
+ assert.equal(preSignResearchHref(find("pay"),men),"/teams/"+id+"#pay-transparency");
+ assert.equal(preSignResearchHref(find("pay"),women),"/womens/"+id+"#reviews");
+ assert.equal(preSignResearchHref(find("roster"),women),"/womens/"+id+"#roster");
+ assert.equal(preSignResearchHref(find("references"),women),"/players");
+ assert.deepEqual(normalizePreSignProgress(["identity","identity","invalid","pay"]),["identity","pay"]);
+});

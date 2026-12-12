@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
-import { preSignChecks } from "../../../lib/pre-sign/checks";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { preSignChecks, preSignTeam, preSignChecklistKey, type PreSignTeam } from "../../../lib/pre-sign/checks";
 import { Button, GlassCard } from "../src/primitives";
 import { NativeContractRedFlagCheck } from "../components/NativeContractRedFlagCheck";
 import { motion } from "../src/motion/config";
@@ -15,6 +15,11 @@ const progressEasing = Easing.bezier(0.23, 1, 0.32, 1);
 type CheckId = (typeof preSignChecks)[number]["id"];
 
 export default function PreSignScreen() {
+  const params=useLocalSearchParams<{directory?:string|string[];teamId?:string|string[]}>();
+  const team=preSignTeam(params.directory,params.teamId);
+  return <PreSignChecklist key={preSignChecklistKey(team)} team={team}/>;
+}
+function PreSignChecklist({team}:{team:PreSignTeam|null}) {
   const theme = useEntryTheme();
   const router = useRouter();
   const reduced = useMotionSetting();
@@ -44,14 +49,17 @@ export default function PreSignScreen() {
           transformOrigin: "left center",
         }, fillStyle]} />
       </View>
+      {team?<GlassCard><Text accessibilityRole="header" style={{color:theme.foreground,...theme.type.section}}>{team.directory==="women"?"Women’s":"Men’s"} club research</Text><Text style={{color:theme.muted}}>Research the selected club using its available profile, roster and review information. Existing account permissions apply; missing information is not verification.</Text><Button secondary onPress={()=>router.push(team.directory==="women"?{pathname:"/womens/[id]",params:{id:team.id}}:{pathname:"/teams/[id]",params:{id:team.id}})}>Open selected club</Button><Button secondary onPress={()=>router.replace("/pre-sign")}>General checklist</Button></GlassCard>:null}
       {preSignChecks.map(check => {
         const checked = reviewed.includes(check.id);
+        const selected=Boolean(team&&["identity","reviews","pay","roster"].includes(check.id));
+        const label=selected?"Research selected club":check.id==="reviews"?"Find club reviews":check.link;
         return (
           <GlassCard key={check.id} style={{ gap: theme.spacing.sm }}>
             <Text accessibilityRole="header" style={{ color: theme.foreground, ...theme.type.section }}>{check.title}</Text>
             <Text style={{ color: theme.muted, ...theme.type.body }}>{check.detail}</Text>
-            <Pressable accessibilityRole="link" accessibilityLabel={check.id === "reviews" ? "Find club reviews" : check.link} onPress={() => router.push(check.href === "/players" ? "/players" : check.href === "/directory" ? "/search" : "/teams")} style={{minHeight:44,flexDirection:"row",alignItems:"center",gap:8}}>
-              <Text style={{color:theme.accent,fontWeight:"700"}}>{check.id === "reviews" ? "Find club reviews" : check.link}</Text><Ionicons name="arrow-forward" size={16} color={theme.accent}/>
+            <Pressable accessibilityRole="link" accessibilityLabel={label} onPress={() => {if(selected&&team)router.push(team.directory==="women"?{pathname:"/womens/[id]",params:{id:team.id}}:{pathname:"/teams/[id]",params:{id:team.id}});else router.push(check.href === "/players" ? "/players" : check.href === "/directory" ? "/search" : "/teams");}} style={{minHeight:44,flexDirection:"row",alignItems:"center",gap:8}}>
+              <Text style={{color:theme.accent,fontWeight:"700"}}>{label}</Text><Ionicons name="arrow-forward" size={16} color={theme.accent}/>
             </Pressable>
             <Pressable
               accessibilityRole="checkbox"

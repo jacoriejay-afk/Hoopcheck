@@ -6,3 +6,33 @@ export const preSignChecks=[
  {id:"contract",title:"Verify the offer in writing",detail:"Confirm salary, currency, dates, housing, travel, medical coverage, termination terms and dispute process.",href:"/directory",link:"Research the directory"},
  {id:"references",title:"Speak with former players",detail:"Independently verify at least two references and ask specific questions about daily operations.",href:"/players",link:"Find players"}
 ] as const;
+
+export type PreSignTeam={directory:"men"|"women";id:string};
+export function preSignTeam(directory:unknown,id:unknown):PreSignTeam|null{
+ if((directory!=="men"&&directory!=="women")||typeof id!=="string"||! /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id))return null;
+ return {directory,id:id.toLowerCase()};
+}
+export function preSignTeamFromQuery(query:URLSearchParams){
+ const directory=query.getAll("directory"),id=query.getAll("teamId");
+ return directory.length===1&&id.length===1?preSignTeam(directory[0],id[0]):null;
+}
+export function preSignTeamPath(team:PreSignTeam){
+ return (team.directory==="women"?"/womens/":"/teams/")+team.id;
+}
+export function preSignTeamHref(team:PreSignTeam){
+ return "/pre-sign?"+new URLSearchParams({directory:team.directory,teamId:team.id}).toString();
+}
+export function preSignResearchHref(check:(typeof preSignChecks)[number],team:PreSignTeam|null){
+ if(!team||check.id==="references"||check.id==="contract")return check.href;
+ const path=preSignTeamPath(team);
+ if(check.id==="reviews")return path+"#reviews";
+ if(check.id==="pay")return path+(team.directory==="men"?"#pay-transparency":"#reviews");
+ if(check.id==="roster")return path+"#roster";
+ return path;
+}
+export function preSignChecklistKey(team:PreSignTeam|null){
+ return "hc-presign-checks-v1"+(team?":"+team.directory+":"+team.id:"");
+}
+export function normalizePreSignProgress(value:unknown){
+ return Array.isArray(value)?preSignChecks.map(c=>c.id).filter(id=>value.includes(id)):[];
+}
