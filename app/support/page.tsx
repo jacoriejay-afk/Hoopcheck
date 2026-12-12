@@ -83,11 +83,12 @@ export default function SupportPage() {
         return query.setHeader("Authorization", "Bearer " + session.access_token);
       });
       const after = await readWithDeadline(() => supabase.auth.getSession());
-      if (!scope.active||version!==loadVersion.current) return;
+      if (!scope.active) return;
       if (after.error || !scope.matches(after.data.session?.user.id)) {
         invalidatePrivateScope(scope);
         return;
       }
+      if (version!==loadVersion.current) return;
       if (result.error || !Array.isArray(result.data) || result.data.some(row=>row.requester_id!==session.user.id)) throw Error("Tickets could not load");
       if(only){const validated=ownedCorrectionPage(result.data,session.user.id);if(!validated)throw Error("Invalid correction history");setTickets(validated.rows as Ticket[]);setHistoryMore(validated.more);}
       else setTickets(result.data as Ticket[]);

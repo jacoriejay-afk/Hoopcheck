@@ -12,6 +12,7 @@ export const careerIntakeEnabled=process.env.NEXT_PUBLIC_HOOPCHECK_CAREER_CLAIMS
 
 export default function CareerClaimIntake({userId,initialCategory="mens"}:{userId:string;initialCategory?:"mens"|"womens"}){
  const [name,setName]=useState(""),[season,setSeason]=useState(""),[category,setCategory]=useState(initialCategory);
+ const [searchCountry,setSearchCountry]=useState(""),[searchLeague,setSearchLeague]=useState("");
  const [country,setCountry]=useState(""),[city,setCity]=useState(""),[league,setLeague]=useState(""),[division,setDivision]=useState("");
  const [results,setResults]=useState<Club[]>([]),[searched,setSearched]=useState(false),[more,setMore]=useState(false),[missing,setMissing]=useState(false),[offset,setOffset]=useState(0);
  const [history,setHistory]=useState<History|null>(null),[historyError,setHistoryError]=useState(""),[historyOffset,setHistoryOffset]=useState(0);
@@ -39,7 +40,7 @@ export default function CareerClaimIntake({userId,initialCategory="mens"}:{userI
  useEffect(()=>{
   active.current=true;
   const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{
-   if(session?.user.id!==userId){active.current=false;sessionVersion.current++;setSessionInvalidated(true);cancelRequests();setHistory(null);setResults([]);setSearched(false);setMore(false);setOffset(0);setMissing(false);setName("");setSeason("");setCountry("");setCity("");setLeague("");setDivision("");setCategory(initialCategory);setMessage("");setError("");setHistoryError("");setBusy(false);}
+   if(session?.user.id!==userId){active.current=false;sessionVersion.current++;setSessionInvalidated(true);cancelRequests();setHistory(null);setResults([]);setSearched(false);setMore(false);setOffset(0);setMissing(false);setName("");setSeason("");setSearchCountry("");setSearchLeague("");setCountry("");setCity("");setLeague("");setDivision("");setCategory(initialCategory);setMessage("");setError("");setHistoryError("");setBusy(false);}
   });
   void refresh();
   return()=>{active.current=false;sessionVersion.current++;cancelRequests();subscription.unsubscribe();};
@@ -54,7 +55,7 @@ export default function CareerClaimIntake({userId,initialCategory="mens"}:{userI
  }
  async function search(nextOffset=0){
   if(!parseCareerSeason(season,new Date().getUTCFullYear())){setError("Enter one season, for example 2023-24 or 2024.");return;}
-  await perform(async()=>{setResults([]);setSearched(false);const data=await api<{results:Club[];hasMore:boolean}>("historical-clubs",{query:new URLSearchParams({q:name,season,basketballType:category,offset:String(nextOffset)})});setResults(data.results);setOffset(nextOffset);setMore(Boolean(data.hasMore));setSearched(true);});
+  await perform(async()=>{setResults([]);setSearched(false);const data=await api<{results:Club[];hasMore:boolean}>("historical-clubs",{query:new URLSearchParams({q:name,season,basketballType:category,offset:String(nextOffset),country:searchCountry,league:searchLeague})});setResults(data.results);setOffset(nextOffset);setMore(Boolean(data.hasMore));setSearched(true);});
  }
  async function save(body:object){
   await perform(async()=>{const ack=await api<{id:string;kind:string;status:string}>("claims",{body});const saved=await refresh();if(!confirmCareerClaim(body,ack,saved))throw Error("Claim could not be confirmed. Reload saved history before retrying.");setMessage("Saved privately. Verification is pending; this does not unlock reviews yet.");});
@@ -67,10 +68,12 @@ export default function CareerClaimIntake({userId,initialCategory="mens"}:{userI
   <fieldset disabled={busy}>
    <legend>Find a team for one season</legend>
    <label>Basketball category<select value={category} onChange={e=>{setCategory(e.target.value==="womens"?"womens":"mens");resetSearch();}}><option value="mens">Men’s</option><option value="womens">Women’s</option></select></label>
-   <label>Team name at the time<input value={name} maxLength={160} onChange={e=>{setName(e.target.value);resetSearch();}}/></label>
+   <label>Team name at the time<input value={name} maxLength={100} onChange={e=>{setName(e.target.value);resetSearch();}}/></label>
    <label>Season<input value={season} maxLength={24} placeholder="2023-24" onChange={e=>{setSeason(e.target.value);resetSearch();}}/></label>
+   <label>Historical country (optional)<input value={searchCountry} maxLength={100} onChange={e=>{setSearchCountry(e.target.value);resetSearch();}}/></label>
+   <label>Historical league (optional)<input value={searchLeague} maxLength={160} onChange={e=>{setSearchLeague(e.target.value);resetSearch();}}/></label>
    <button className="btn" type="button" onClick={()=>void search()} disabled={name.trim().length<2||!season.trim()}>Search historical teams</button>
-   {searched&&<div aria-live="polite">{results.length?results.map(row=><div key={row.id}><strong>{row.historical_name}</strong><p className="muted">{[row.historical_league,row.historical_division,row.historical_country,row.club_state==="archived"?"Archived":row.club_state==="renamed"?"Renamed":""].filter(Boolean).join(" · ")}</p><button className="btn dark" type="button" onClick={()=>void save({kind:"claim",id:row.team_id||row.womens_team_id,source:row.team_id?"teams":"womens_teams",season})}>Add pending claim</button></div>):<p>No historical match. You can request the missing club below.</p>}<div><button className="btn dark" type="button" disabled={offset===0||busy} onClick={()=>void search(Math.max(0,offset-30))}>Previous results</button><button className="btn dark" type="button" disabled={!more||busy} onClick={()=>void search(offset+30)}>Next results</button></div>{offset>=3000&&<p>Search limit reached. Refine the team name.</p>}</div>}
+   {searched&&<div aria-live="polite">{results.length?results.map(row=><div key={row.id}><strong>{row.historical_name}</strong><p className="muted">{[row.historical_league,row.historical_division,row.historical_country,row.club_state==="archived"?"Archived":row.club_state==="renamed"?"Renamed":""].filter(Boolean).join(" · ")}</p><button className="btn dark" type="button" onClick={()=>void save({kind:"claim",id:row.team_id||row.womens_team_id,source:row.team_id?"teams":"womens_teams",season})}>Add pending claim</button></div>):<p>No historical match. You can request the missing club below.</p>}<div><button className="btn dark" type="button" disabled={offset===0||busy} onClick={()=>void search(Math.max(0,offset-30))}>Previous results</button><button className="btn dark" type="button" disabled={!more||busy} onClick={()=>void search(offset+30)}>Next results</button></div>{offset>=3000&&<p>Search limit reached. Refine the team name, country or league.</p>}</div>}
    <button className="btn dark" type="button" aria-expanded={missing} onClick={()=>setMissing(v=>!v)}> {missing?"Hide missing club request":"Team not listed? Request a club"}</button>
    {missing&&<div><label>Country<input value={country} maxLength={100} onChange={e=>setCountry(e.target.value)}/></label><label>City (optional)<input value={city} maxLength={100} onChange={e=>setCity(e.target.value)}/></label><label>League at the time<input value={league} maxLength={160} onChange={e=>setLeague(e.target.value)}/></label><label>Division (optional)<input value={division} maxLength={100} onChange={e=>setDivision(e.target.value)}/></label><button className="btn" type="button" disabled={!name.trim()||!country.trim()||!league.trim()||!season.trim()} onClick={()=>void save({kind:"missing_club",name,country,city,league,division,basketballType:category,season})}>Request historical club</button></div>}
   </fieldset>

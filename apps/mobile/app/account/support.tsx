@@ -31,9 +31,8 @@ function SupportContent({uid,topic,reel,correction}:{uid:string;topic:SupportTop
   async function load(){try{
    if(offline)throw Error("Reconnect to load private tickets.");
    const before=await readWithDeadline(()=>supabase.auth.getSession());if(before.error||!before.data.session||before.data.session.user.id!==uid)throw Error("Verify your account again.");
-   let query=supabase.from("support_tickets").select(onlyCorrections?"id,subject,category,status,created_at,requester_id,description":"id,subject,category,status,created_at,requester_id").eq("requester_id",uid).order("created_at",{ascending:false}).order("id",{ascending:false});
-   query=onlyCorrections?query.eq("category","team_request").eq("subject",correctionSubject).range(historyPage*correctionHistoryPageSize,(historyPage+1)*correctionHistoryPageSize):query.limit(50);
-   const result=await query.setHeader("Authorization","Bearer "+before.data.session.access_token).abortSignal(ctrl.signal);
+   const base=supabase.from("support_tickets");
+   const result=await (onlyCorrections?base.select("id,subject,category,status,created_at,requester_id,description").eq("requester_id",uid).eq("category","team_request").eq("subject",correctionSubject).order("created_at",{ascending:false}).order("id",{ascending:false}).range(historyPage*correctionHistoryPageSize,(historyPage+1)*correctionHistoryPageSize).setHeader("Authorization","Bearer "+before.data.session.access_token).abortSignal(ctrl.signal):base.select("id,subject,category,status,created_at,requester_id").eq("requester_id",uid).order("created_at",{ascending:false}).order("id",{ascending:false}).limit(50).setHeader("Authorization","Bearer "+before.data.session.access_token).abortSignal(ctrl.signal));
    const after=await readWithDeadline(()=>supabase.auth.getSession());if(ctrl.signal.aborted||result.error||after.error||after.data.session?.user.id!==uid||!Array.isArray(result.data)||result.data.some(row=>row.requester_id!==uid))throw Error("Tickets could not load. Try again.");
    if(onlyCorrections){const validated=ownedCorrectionPage(result.data,uid);if(!validated)throw Error("Invalid correction history");if(live)setState({rows:validated.rows as Ticket[],error:"",more:validated.more});}
    else if(live)setState({rows:(result.data??[]) as Ticket[],error:""});
