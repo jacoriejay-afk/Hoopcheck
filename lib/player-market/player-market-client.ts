@@ -96,3 +96,16 @@ export async function confirmRecruiterMutation(transport:MarketTransport,op:Mark
   return {ok:true,data:"confirmed"};
  }catch{return uncertain;}
 }
+
+/** The owner history is bounded at 100 rows. A full page does not establish absence. */
+export const marketApplicationHistoryLimit=100;
+export function validMarketApplicationHistory(rows:readonly MarketApplication[]):boolean {
+ if(!Array.isArray(rows)||rows.length>marketApplicationHistoryLimit)return false;
+ const ids=new Set<string>(),jobs=new Set<string>();
+ for(const row of rows){
+  if(!row||!validMarketId(row.id)||!validMarketId(row.opportunity_id)||!["submitted","viewed","shortlisted","withdrawn","closed"].includes(row.status)||typeof row.submitted_at!=="string"||!Number.isFinite(Date.parse(row.submitted_at)))return false;
+  const id=row.id.toLowerCase(),job=row.opportunity_id.toLowerCase();if(ids.has(id)||jobs.has(job))return false;ids.add(id);jobs.add(job);
+ }
+ return true;
+}
+export function marketApplicationForJob(rows:readonly MarketApplication[],jobId:string){return rows.find(a=>a.opportunity_id.toLowerCase()===jobId.toLowerCase());}
