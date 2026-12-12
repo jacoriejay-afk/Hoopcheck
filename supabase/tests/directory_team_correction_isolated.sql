@@ -158,8 +158,8 @@ INSERT INTO public.support_tickets
  SELECT public.fixture_id(n),public.fixture_id(1),'Basketball data correction','team_request',description,'open',NULL,now()
  FROM (VALUES
   (30,replace(public.fixture_ticket('teams','city'),'https://league.invalid/club','Not supplied')),
-  (31,replace(public.fixture_ticket('teams','city'),'Official updated value.',E'Official updated value.\\nAdditional context for reviewer.')),
-  (32,replace(public.fixture_ticket('teams','city'),'Official updated value.',E'Official updated value.\\nField: name'))
+  (31,replace(public.fixture_ticket('teams','city'),'Official updated value.',E'Official updated value.\nAdditional context for reviewer.')),
+  (32,replace(public.fixture_ticket('teams','city'),'Official updated value.',E'Official updated value.\nField: name'))
  ) q(n,description);
 SET LOCAL ROLE authenticated;
 DO $ DECLARE d text; t uuid; r jsonb; BEGIN
@@ -169,11 +169,11 @@ DO $ DECLARE d text; t uuid; r jsonb; BEGIN
   RAISE EXCEPTION 'Missing evidence accepted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  PERFORM public.review_directory_team_correction('reject',t,d,NULL,r->>'value','No public evidence provided',true);
  IF public.review_directory_team_correction('history',t,d)->>'reason' IS DISTINCT FROM 'No public evidence provided' THEN RAISE EXCEPTION 'Missing evidence rejection history failed'; END IF;
- t:=public.fixture_id(31); d:=replace(public.fixture_ticket('teams','city'),'Official updated value.',E'Official updated value.\\nAdditional context for reviewer.');
+ t:=public.fixture_id(31); d:=replace(public.fixture_ticket('teams','city'),'Official updated value.',E'Official updated value.\nAdditional context for reviewer.');
  r:=public.review_directory_team_correction('preview',t,d);
  IF r->>'value' IS DISTINCT FROM 'Old city' THEN RAISE EXCEPTION 'Multi-line preview failed'; END IF;
  PERFORM public.review_directory_team_correction('reject',t,d,NULL,r->>'value','Evidence does not establish correction',true);
- t:=public.fixture_id(32); d:=replace(public.fixture_ticket('teams','city'),'Official updated value.',E'Official updated value.\\nField: name');
+ t:=public.fixture_id(32); d:=replace(public.fixture_ticket('teams','city'),'Official updated value.',E'Official updated value.\nField: name');
  BEGIN PERFORM public.review_directory_team_correction('preview',t,d); RAISE EXCEPTION 'Forged field accepted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
 END $;
 RESET ROLE;
