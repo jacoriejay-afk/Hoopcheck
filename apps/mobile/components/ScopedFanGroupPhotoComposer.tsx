@@ -1,3 +1,4 @@
+import {firstPartyMediaFetch} from "../src/native/firstPartyJsonFetch";
 import {useEffect,useRef,useState} from "react";
 import {Text,TextInput,View,Platform} from "react-native";
 import * as Crypto from "expo-crypto";
@@ -6,7 +7,7 @@ import {File} from "expo-file-system";
 import {Button} from "../src/primitives";
 import {useEntryTheme} from "../src/theme";
 import {supabase} from "../src/lib/supabase";
-import {preparePhoto,photoBody,type Photo} from "../src/native/mediaSelection";
+import {preparePhoto,expoPhotoBody,type Photo} from "../src/native/mediaSelection";
 import {scopedMembershipAuthTransition,type GroupMembership} from "../../../lib/team-hq/scoped-group-membership.mjs";
 import {validSubmissionText} from "../../../lib/team-hq/scoped-group-submission.mjs";
 import {requestScopedPhoto,validScopedPhotoFile} from "../../../lib/team-hq/scoped-group-photo.mjs";
@@ -36,11 +37,11 @@ export default function ScopedFanGroupPhotoComposer({membership}:{membership:Gro
     const target=new URL(process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online");
     if(target.protocol!=="https:"||target.username||target.password||target.search||target.hash||target.pathname!=="/")throw Error("Invalid media service");
     target.pathname="/api/fan-groups/scoped-photo";
-    const body=await photoBody(file);if(signal.aborted||!active.current||owner.current!==membership.userId||selected.current?.photo!==file)throw Error("Cancelled");
+    const body=await expoPhotoBody(file);if(signal.aborted||!active.current||owner.current!==membership.userId||selected.current?.photo!==file)throw Error("Cancelled");
     const latest=await supabase.auth.getSession();if(signal.aborted||latest.error||latest.data.session?.user.id!==membership.userId||!active.current||owner.current!==membership.userId||selected.current?.photo!==file)throw Error("Session changed");
     const currentToken=latest.data.session.access_token;if(!currentToken||currentToken.length>8192||/\s/.test(currentToken))throw Error("Session unavailable");
     const form=new FormData();form.append("directory",directory);form.append("clubId",clubId);form.append("groupId",groupId);form.append("requestId",requestId);form.append("caption",caption);form.append("photo",body,"photo.jpg");
-    const response=await fetch(target.toString(),{method:"POST",headers:{Authorization:"Bearer "+currentToken},body:form,signal,redirect:"error",cache:"no-store"});
+    const response=await firstPartyMediaFetch(target.toString(),{method:"POST",headers:{Authorization:"Bearer "+currentToken},body:form,signal,redirect:"error",cache:"no-store"});
     if(response.status!==201||response.url!==target.toString()||response.redirected===true)throw Error("Photo not confirmed");return response.json();
    }});
    if(pending.current===c&&!c.signal.aborted){clearPhoto();setPhoto(null);setCaption("");setMessage("Photo staged for review. Not published.");}

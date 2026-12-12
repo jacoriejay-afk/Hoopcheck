@@ -11,6 +11,7 @@ import type { PlayerViewer } from "../src/native/playerProfiles";
 import { readVisibleCareer, CareerConnectionRequired, type CareerStop } from "../src/native/visibleCareer";
 import { useNativeAccount } from "../src/native/useNativeAccount";
 import { useActiveScreen } from "../src/native/useActiveScreen";
+import { passportStateLabels } from "../src/native/passportEntries.ts";
 /** Existing website career contract and RLS; peer players also need an accepted connection. */
 export function PlayerCareer({ playerId, viewer }: { playerId: string; viewer: PlayerViewer }) {
   const t = useEntryTheme();
@@ -48,7 +49,7 @@ export function PlayerCareer({ playerId, viewer }: { playerId: string; viewer: P
   const stamps = careerCountryStamps(state.rows);
   return <View style={{ gap: t.spacing.md, marginBottom: t.spacing.xl }}>
     {!state.loading && !state.error ? <View style={{ gap: t.spacing.sm }}>
-      <SectionHeader>Career history summary</SectionHeader>
+      <SectionHeader>HoopMilestones · Career history</SectionHeader>
       <Text style={{ color: t.muted, ...t.type.caption }}>Based on the career records visible to your account. These are not game averages.</Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: t.spacing.sm }}>{[{ label: "Recorded stops", value: summary.stops }, { label: "Teams", value: summary.teams }, { label: "Countries", value: summary.countries }].map(item => <View key={item.label} style={{ flexGrow: 1, minWidth: 88, padding: t.spacing.md, borderRadius: t.radius.control, backgroundColor: t.surface, gap: t.spacing.xs }}><Text style={{ color: t.foreground, ...t.type.title, fontVariant: ["tabular-nums"] }}>{item.value}</Text><Text style={{ color: t.muted, ...t.type.caption }}>{item.label}</Text></View>)}</View>
       {state.limited ? <Text style={{ color: t.muted, ...t.type.caption }}>Showing totals for the first 100 visible career stops.</Text> : null}
@@ -63,7 +64,7 @@ export function PlayerCareer({ playerId, viewer }: { playerId: string; viewer: P
     <SectionHeader>Career journey</SectionHeader>
     {state.loading ? <Skeleton review /> : state.error ? <><Text accessibilityRole="alert" style={{ color: t.muted }}>{state.error}</Text><Button secondary onPress={() => setRevision(value => value + 1)}>Retry career history</Button></> : !state.rows.length ? <Text style={{ color: t.muted }}>No career stops are available to display. Playing history is supplied by the player.</Text> : state.rows.map((stop, index) => <View key={stop.id} style={{ flexDirection: "row", gap: t.spacing.md }}>
       <View style={{ width: 28, alignItems: "center", borderLeftWidth: 2, borderLeftColor: t.border }}><Text style={{ color: t.accent, ...t.type.caption }}>{String(index + 1).padStart(2, "0")}</Text></View>
-      <View style={{ flex: 1, padding: t.spacing.lg, backgroundColor: t.surface, borderRadius: t.radius.card, gap: t.spacing.sm }}><Text style={{ color: t.accent, ...t.type.caption }}>{stop.seasons}</Text><Text style={{ color: t.foreground, ...t.type.section }}>{stop.team_name}</Text><Text style={{ color: t.muted }}>{[stop.league_name, stop.country, stop.position].filter(Boolean).join(" · ")}</Text>{viewer.id === playerId ? <Text style={{ color: t.muted, ...t.type.caption }}>{stop.is_public ? "Public career stop" : "Private career stop · visible to you"}</Text> : null}</View>
+      <View style={{ flex: 1, padding: t.spacing.lg, backgroundColor: t.surface, borderRadius: t.radius.card, gap: t.spacing.sm }}><Text style={{ color: t.accent, ...t.type.caption }}>{stop.seasons} · {passportStateLabels["self-reported"]}</Text><Text style={{ color: t.foreground, ...t.type.section }}>{stop.team_name}</Text><Text style={{ color: t.muted }}>{[stop.league_name, stop.country, stop.position].filter(Boolean).join(" · ")}</Text>{viewer.id === playerId ? <Text style={{ color: t.muted, ...t.type.caption }}>{stop.is_public ? "Public career stop" : "Private career stop · visible to you"}</Text> : null}</View>
     </View>)}
   </View>;
 }
