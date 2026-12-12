@@ -11,7 +11,7 @@ function native(overrides={}) {
   'expo-image-picker':{VideoExportPreset:{MediumQuality:2,HighestQuality:3},launchImageLibraryAsync:async options=>{calls.push(['picker',options]);return {canceled:false,assets:[image]};},requestMediaLibraryPermissionsAsync:async()=>permission},
   'expo-image-manipulator':{SaveFormat:{JPEG:'jpeg'},ImageManipulator:{manipulate:()=>({rotate:value=>calls.push(['rotate',value]),crop:value=>calls.push(['crop',value]),resize:value=>calls.push(['resize',value]),release:()=>calls.push(['release-context']),renderAsync:async()=>({saveAsync:async options=>{calls.push(['save',options]);return {...image,uri:"file:///private/generated-"+(++saveIndex)+".jpg",width:720,height:720};},release:()=>calls.push(['release-image'])})})}},
   'expo-file-system':{File:class{constructor(uri){this.uri=uri;}get size(){return fileSize;}get exists(){return true;}delete(){calls.push(['delete',this.uri]);}}},
-  'expo-file-system/legacy':{FileSystemUploadType:{BINARY_CONTENT:0},FileSystemSessionType:{FOREGROUND:1}},
+  'expo/fetch':{fetch:async()=>{throw Error('Unexpected upload');}},
   './readDeadline':{readWithDeadline},...overrides,
  };
  const code=ts.transpileModule(readFileSync(new URL('../src/native/mediaSelection.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;const exports={};
@@ -41,11 +41,35 @@ test('library denial never opens a video picker; limited access and cancellation
 test('photo upload uses an existing local URI descriptor and refuses changed files',async()=>{
  const f=native();const photo={...f.image,type:'image/jpeg',name:'photo.jpg',size:500};assert.deepEqual(await f.api.photoBody(photo),{uri:photo.uri,name:photo.name,type:photo.type});f.setSize(600);await assert.rejects(f.api.photoBody(photo),/choose it again/);
 });
-test('native video upload is file-backed binary, foreground-only, abortable and does not read base64/bytes',async()=>{
- const controller=new AbortController();let resolve,cancelled=0,options;
- const f=native({'expo-file-system/legacy':{FileSystemUploadType:{BINARY_CONTENT:0},FileSystemSessionType:{FOREGROUND:1},createUploadTask:(url,uri,opts)=>{assert.equal(url,'https://storage.test/upload');assert.equal(uri,'file:///private/video.mov');options=opts;return {uploadAsync:()=>new Promise(yes=>resolve=yes),cancelAsync:async()=>{cancelled++;resolve(undefined);}};}}});
- const uploading=f.api.uploadVideoFile('https://storage.test/upload',{'Content-Type':'video/quicktime'},{uri:'file:///private/video.mov',size:500},controller.signal);
- controller.abort();await assert.rejects(uploading,/cancelled/);assert.equal(cancelled,1);assert.equal(options.uploadType,0);assert.equal(options.sessionType,1);assert.equal(options.httpMethod,'PUT');
+test('native video upload uses a bounded Expo File, blocks redirects and reports only observed completion',async()=>{
+ const video={uri:'file:///private/video.mov',size:500,type:'video/quicktime',name:'video.mov'};
+ const url='https://storage.test/upload?token=fixture';
+ const controller=new AbortController();let calls=0;const progress=[];
+ const f=native({'expo/fetch':{fetch:async(target,options)=>{
+  calls++;assert.equal(target,url);assert.equal(options.method,'PUT');assert.equal(options.body.uri,video.uri);
+  assert.equal(options.body.size,500);assert.equal(options.redirect,'error');assert.equal(options.credentials,'omit');
+  assert.equal(options.signal,controller.signal);assert.equal(options.headers['Content-Type'],video.type);
+  return {status:200,url,redirected:false};
+ }}});
+ assert.deepEqual(await f.api.uploadVideoFile(url,{'Content-Type':video.type},video,controller.signal,n=>progress.push(n)),{status:200});
+ assert.deepEqual(progress,[0,1]);assert.equal(calls,1);
+ for(const bad of [{...video,size:51*1024*1024},{...video,size:501},{...video,type:'text/html'}])await assert.rejects(f.api.uploadVideoFile(url,{},bad,controller.signal));
+ await assert.rejects(f.api.uploadVideoFile('http://storage.test/upload',{},video,controller.signal));
+ controller.abort();await assert.rejects(f.api.uploadVideoFile(url,{},video,controller.signal),/cancelled/);assert.equal(calls,1);
+});
+test('native video upload rejects changed-origin, redirected and cancelled results without claiming completion',async()=>{
+ const video={uri:'file:///private/video.mov',size:500,type:'video/quicktime',name:'video.mov'};
+ const url='https://storage.test/upload?token=fixture';
+ for(const mode of ['redirect','mismatch','cancel','non-success']){
+  const controller=new AbortController(),progress=[];let calls=0;
+  const f=native({'expo/fetch':{fetch:async()=>{
+   calls++;if(mode==='cancel'){controller.abort();throw Error('aborted');}
+   return {status:mode==='non-success'?503:200,url:mode==='mismatch'?url+'&changed=1':url,redirected:mode==='redirect'};
+  }}});
+  const result=f.api.uploadVideoFile(url,{},video,controller.signal,n=>progress.push(n));
+  if(mode==='non-success')assert.deepEqual(await result,{status:503});else await assert.rejects(result);
+  assert.deepEqual(progress,[0]);assert.equal(calls,1);
+ }
 });
 
 test('camera permission denial and cancellation never select or publish media',async()=>{

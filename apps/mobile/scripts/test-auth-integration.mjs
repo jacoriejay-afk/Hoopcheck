@@ -19,8 +19,11 @@ function recoveryModule() {
 }
 function nativeLinks() {
   return compile("src/native/deepLinks.ts", name => {
+    if (name === "./dataCorrection.ts") return compile("src/native/dataCorrection.ts", () => { throw new Error("Unexpected correction dependency"); });
     if (name === "./supportTopic.ts") return compile("src/native/supportTopic.ts", () => { throw new Error("Unexpected support dependency"); });
+    if (name === "./dataCorrection.ts") return compile("src/native/dataCorrection.ts", name => { throw new Error(`Unexpected correction dependency ${name}`); });
     if (name === "./hoopChatLink.ts") return compile("src/native/hoopChatLink.ts", () => { throw new Error("Unexpected HoopChat link dependency"); });
+    if (name.endsWith("/pre-sign/checks.ts")) return compile("../../lib/pre-sign/checks.ts", dependency=>{throw new Error(`Unexpected Pre-Sign dependency ${dependency}`);});
     if (name.endsWith("/password-recovery.ts")) return recoveryModule();
     throw new Error(`Unexpected link dependency ${name}`);
   });

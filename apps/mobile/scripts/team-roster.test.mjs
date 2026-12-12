@@ -122,3 +122,57 @@ test("club-listed openings can run without enabling career history, statistics o
  await assert.rejects(readTeamRoster(db,id(2),viewer,new Date(),undefined,false,false));
  assert.equal(paths.length,1);
 });
+
+test("women's linked player research validates scope, role, privacy and response identity",async()=>{
+ const {readWomensLinkedPlayers}=await import("../src/native/womensLinkedPlayers.ts");
+ const viewer={id:id(1),accountType:"player"},row={id:id(3),display_name:"Visible",username:null,position:"PG",account_type:"player",profile_visibility:"public",selected_womens_team_id:id(2)};
+ let calls=0;
+ const db=client(async(input,options)=>{
+  calls++;const url=new URL(String(input));assert.equal(url.pathname,"/rest/v1/profiles");
+  assert.equal(url.searchParams.get("selected_womens_team_id"),"eq."+id(2));assert.equal(url.searchParams.has("selected_team_id"),false);
+  assert.equal(url.searchParams.get("profile_visibility"),"eq.public");assert.equal(url.searchParams.get("account_type"),"eq.player");
+  assert.equal(new Headers(options.headers).get("authorization"),"Bearer fixture-token");return Response.json([row]);
+ });
+ const signal=new AbortController().signal;
+ assert.deepEqual(await readWomensLinkedPlayers(db,id(2),viewer,signal),{players:[{id:id(3),name:"Visible",position:"PG"}],limited:false});
+ await assert.rejects(readWomensLinkedPlayers(db,id(2),{...viewer,accountType:"fan"},signal));assert.equal(calls,1);
+ for(const rows of [[{...row,selected_womens_team_id:id(9)}],[{...row,profile_visibility:"private"}],[row,row],[{...row,account_type:"coach"}]]){
+  await assert.rejects(readWomensLinkedPlayers(client(async()=>Response.json(rows)),id(2),viewer,signal),/Unexpected roster/);
+ }
+});
+test("women's linked player research distinguishes empty, failed and changed sessions",async()=>{
+ const {readWomensLinkedPlayers}=await import("../src/native/womensLinkedPlayers.ts");
+ const viewer={id:id(1),accountType:"player"},signal=new AbortController().signal;
+ assert.deepEqual(await readWomensLinkedPlayers(client(async()=>Response.json([])),id(2),viewer,signal),{players:[],limited:false});
+ await assert.rejects(readWomensLinkedPlayers(client(async()=>new Response("unavailable",{status:503})),id(2),viewer,signal));
+ const db=client(async()=>Response.json([]));let reads=0;
+ db.auth.getSession=async()=>({error:null,data:{session:{user:{id:++reads===1?id(1):id(9)},access_token:"fixture-token"}}});
+ await assert.rejects(readWomensLinkedPlayers(db,id(2),viewer,signal),/changed/);
+});
+
+test("linked roster pages share exact men's and women's scope and reject untrusted lookahead rows",async()=>{
+ const {linkedRosterField,linkedRosterRange,projectLinkedRoster}=await import("../src/native/linkedRosterProjection.ts");
+ assert.deepEqual(linkedRosterRange(0),{start:0,end:100});assert.deepEqual(linkedRosterRange(1),{start:100,end:200});
+ assert.throws(()=>linkedRosterRange(-1));assert.throws(()=>linkedRosterRange(101));assert.throws(()=>linkedRosterField("other"));
+ const row={id:id(3),display_name:"Player",username:null,position:"PG",account_type:"player",profile_visibility:"public",selected_team_id:id(2),selected_womens_team_id:id(9)};
+ assert.equal(projectLinkedRoster([row],"teams",id(2)).players[0].name,"Player");
+ assert.throws(()=>projectLinkedRoster([row],"womens_teams",id(2)),/Unexpected roster/);
+ assert.equal(projectLinkedRoster([row],"womens_teams",id(9)).players.length,1);
+ const rows=Array.from({length:101},(_,i)=>({...row,id:id(i+20)}));
+ assert.equal(projectLinkedRoster(rows,"teams",id(2)).players.length,100);
+ assert.equal(projectLinkedRoster(rows,"teams",id(2)).limited,true);
+ assert.throws(()=>projectLinkedRoster([...rows.slice(0,100),{...rows[100],profile_visibility:"private"}],"teams",id(2)),/Unexpected roster/);
+});
+test("women's native linked roster fetches subsequent pages with stable ordering and unchanged session fences",async()=>{
+ const {readWomensLinkedPlayers}=await import("../src/native/womensLinkedPlayers.ts");
+ const viewer={id:id(1),accountType:"player"},signal=new AbortController().signal;
+ let calls=0;
+ const db=client(async(input,options)=>{
+  calls++;const url=new URL(String(input));
+  assert.equal(url.searchParams.get("offset"),"100");assert.equal(url.searchParams.get("limit"),"101");
+  assert.equal(url.searchParams.get("order"),"display_name.asc,id.asc");assert.equal(new Headers(options.headers).get("authorization"),"Bearer fixture-token");
+  return Response.json([]);
+ });
+ assert.deepEqual(await readWomensLinkedPlayers(db,id(2),viewer,signal,1),{players:[],limited:false});
+ await assert.rejects(readWomensLinkedPlayers(db,id(2),viewer,signal,101));assert.equal(calls,1);
+});

@@ -42,7 +42,11 @@ async function verify(browser,theme,role='fan',moderator=false){
   if(url.hostname==='fixture.supabase.co'){
    if(url.pathname==='/auth/v1/user')return json(user);
    const table=url.pathname.split('/').pop();
-   if(table==='team_fan_groups')return json([{team_id:team,group_name:'Fixture Club Group'}]);
+   if(table==='team_fan_groups'){
+    const joined=url.searchParams.get('team_fan_group_members.user_id');
+    if(joined!==null){assert.equal(joined,`eq.${uid}`);assert.ok(url.searchParams.get('select').includes('team_fan_group_members!inner(user_id)'));return json(member?[{team_id:team,group_name:'Fixture Club Group',team_fan_group_members:[{user_id:uid}]}]:[]);}
+    return json([{team_id:team,group_name:'Fixture Club Group'}]);
+   }
    if(table==='get_team_fan_group_summary')return json([{group_name:'Fixture Club Group',member_count:member?3:2,join_mode:'open',is_member:true,has_pending_request:false}]); // Deliberately untrusted membership hint.
    if(table==='team_fan_group_members'){assert.equal(url.searchParams.get('user_id'),`eq.${uid}`);assert.equal(url.searchParams.get('team_id'),`eq.${team}`);return json(member?{user_id:uid}:null);}
    if(table==='is_team_fan_group_moderator')return json(moderator);

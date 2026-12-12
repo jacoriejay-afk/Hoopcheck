@@ -56,6 +56,9 @@ test("late status replies cannot be accepted after cancellation", async () => {
 test("identity status fences session-bound results and cancels obsolete requests", () => {
   const screen = readFileSync(new URL("../app/account/verification.tsx", import.meta.url), "utf8");
   assert.match(screen, /scope\.current !== current \|\| controller\.signal\.aborted \|\| pendingCheck\.current !== controller/);
+  assert.match(screen, /onAuthStateChange\(\(event, session\)/);
+  assert.match(screen, /event !== "TOKEN_REFRESHED".*event !== "SIGNED_OUT"/);
+  assert.match(screen, /scope\.current\+\+;\s*pendingCheck\.current\?\.abort\(\);\s*pendingCheck\.current = null;\s*setStatus\(null\)/);
 });
 
 test("verification status rejects redirected or wrong-origin successful responses", async()=>{
