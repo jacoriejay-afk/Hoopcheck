@@ -83,17 +83,18 @@ export async function choosePhoto(avatar = false) {
   const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: avatar, ...(avatar ? { aspect: [1, 1] as [number, number] } : {}), quality: 1, exif: false, base64: false });
   return result.canceled ? null : preparePhoto(result.assets[0], avatar);
 }
-export async function chooseVideo(): Promise<Video | null> {
+export async function chooseVideo(maxSeconds: 60 | 180 = 180): Promise<Video | null> {
   // SDK 54 may need access to the original iOS video. Limited library access is
   // sufficient; never request a camera or microphone for library uploads.
   const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
   if (!permission.granted && permission.accessPrivileges !== "limited") throw new MediaPermissionError("Allow photo-library access in Settings to choose a video, then try again.");
-  const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["videos"], allowsEditing: true, videoMaxDuration: 180, videoExportPreset: ImagePicker.VideoExportPreset.HighestQuality, exif: false, base64: false });
+  const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["videos"], allowsEditing: true, videoMaxDuration: maxSeconds, videoExportPreset: ImagePicker.VideoExportPreset.HighestQuality, exif: false, base64: false });
   if (result.canceled) return null;
   const asset = result.assets[0];
   // Some library providers omit duration. Reject known invalid/over-limit clips
   // before upload, without assuming unknown metadata proves compatibility.
-  if (asset.duration != null && (!Number.isFinite(asset.duration) || asset.duration <= 0 || asset.duration > 180000)) throw new Error("Choose a video of up to 3 minutes.");
+  if (maxSeconds === 60 && (typeof asset.duration !== "number" || !Number.isFinite(asset.duration) || asset.duration <= 0 || asset.duration > 60000)) throw new Error("Choose or trim a video with a confirmed duration of up to 60 seconds.");
+  if (asset.duration != null && (!Number.isFinite(asset.duration) || asset.duration <= 0 || asset.duration > maxSeconds * 1000)) throw new Error("Choose a video of up to 3 minutes.");
   return prepareVideo(asset);
 }
 function prepareVideo(asset: ImagePicker.ImagePickerAsset): Video {

@@ -163,3 +163,11 @@ test('library video rejects known invalid or over-limit duration before upload',
  for(const value of [180001,0,-1,NaN]){duration=value;await assert.rejects(f.api.chooseVideo(),/3 minutes/);}
  duration=180000;assert.equal((await f.api.chooseVideo()).type,'video/quicktime');
 });
+test('Reel source picker uses 60 second system trimming and rejects unknown or over-limit durations without changing ordinary HoopFeed',async()=>{
+ let asset={uri:'file:///private/reel.mp4',mimeType:'video/mp4',duration:60000},options;
+ const f=native({'expo-image-picker':{VideoExportPreset:{HighestQuality:3},requestMediaLibraryPermissionsAsync:async()=>({granted:true}),launchImageLibraryAsync:async value=>{options=value;return {canceled:false,assets:[asset]};}}});
+ assert.equal((await f.api.chooseVideo(60)).durationMs,60000);
+ assert.equal(options.videoMaxDuration,60);assert.equal(options.allowsEditing,true);
+ for(const duration of [60001,undefined,0,NaN]){asset={...asset,duration};await assert.rejects(f.api.chooseVideo(60),/confirmed duration/);}
+ asset={...asset,duration:120000};assert.equal((await f.api.chooseVideo()).durationMs,120000);assert.equal(options.videoMaxDuration,180);
+});

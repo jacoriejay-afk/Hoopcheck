@@ -60,7 +60,7 @@ export async function publishMediaPost(api: string, project: string, owner: stri
     const result = await awaitAbortable(() => response.json().catch(() => null), signal, cancelled);
     ensureActive();
     const outcome = classifyFeedPublication(response.status, result?.allowed);
-    if (outcome === "published") { requirePublicationAck(publicationId,result); return; }
+    if (outcome === "published") { requirePublicationAck(publicationId,result); return publicationId ? result.post_id as string : null; }
     definitiveRejection = outcome === "rejected";
     if (!definitiveRejection) throw new PublicationUnconfirmed("Publication could not be confirmed. Refresh and review your feed before creating another post. Your draft is kept.");
     throw new Error(typeof result?.message === "string" ? result.message.slice(0, 300) : "This media could not be published. Your draft is unchanged.");

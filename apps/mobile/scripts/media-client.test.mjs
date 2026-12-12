@@ -172,3 +172,10 @@ test('uncertain redirected profile update never reads response or deletes a poss
   assert.deepEqual(calls,['POST','PATCH']);assert.equal(reads,0);
  }
 });
+test("confirmed media publication exposes exact receipt post only when the publication journal is enabled",async()=>{
+ const key="33333333-3333-4333-8333-333333333333",post="44444444-4444-4444-8444-444444444444";
+ const photo={uri:"file:///photo.jpg",name:"photo.jpg",type:"image/jpeg",size:5,width:1,height:1};
+ const transport={...base,request:async()=>Response.json({allowed:true,publication_id:key,post_id:post})};
+ assert.equal(await publishMediaPost("https://api.test","https://fixture.supabase.co",owner,"owner-token","Caption",[photo],null,signal(),transport,"",key),post);
+ assert.equal(await publishMediaPost("https://api.test","https://fixture.supabase.co",owner,"owner-token","Caption",[photo],null,signal(),transport),null);
+});
