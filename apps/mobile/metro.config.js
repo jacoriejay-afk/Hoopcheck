@@ -7,6 +7,7 @@ const config = getSentryExpoConfig(__dirname);
 // Share platform-neutral modules without loading alternate React/native dependency copies.
 config.watchFolders = [
   ...(config.watchFolders || []),
+  path.resolve(__dirname, "../../lib/alerts"),
   path.resolve(__dirname, "../../lib/auth"),
   path.resolve(__dirname, "../../lib/billing"),
   path.resolve(__dirname, "../../lib/pre-sign"),

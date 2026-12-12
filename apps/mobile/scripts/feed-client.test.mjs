@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createClient } from '@supabase/supabase-js';
-import { canRefreshPollAfterVote, withFeedMutationDeadline, readFeedPage, readExploreFeedPage, readSavedFeedPage, readSharedFeedPost, readFeedComments, moderateFeedText, publishFeedPoll, validatedPollOptions, authorizedFeedMedia, toggleFeedCheck, readFeedChecks, readPollTotals, readFeedSaved, feedAction, deleteOwnedFeedPost, sendFeedShare } from '../src/native/feedClient.ts';
+import { canRefreshPollAfterVote, withFeedMutationDeadline, readFeedPage, readExploreFeedPage, readSavedFeedPage, readSharedFeedPost, readFeedComments, moderateFeedText, publishFeedPoll, validatedPollOptions, authorizedFeedMedia, toggleFeedCheck, readFeedChecks, repostFeedPost, readPollTotals, readFeedSaved, feedAction, deleteOwnedFeedPost, sendFeedShare } from '../src/native/feedClient.ts';
 const uid = '11111111-1111-4111-8111-111111111111';
 const id = n => `22222222-2222-4222-8222-${String(n).padStart(12, '0')}`;
 const now = new Date('2026-11-18T12:00:00Z');
@@ -418,4 +418,19 @@ test('post-vote totals can refresh after same-session token rotation, not a new 
  assert.equal(canRefreshPollAfterVote(uid,first,{user:{id:uid},access_token:'unprovable'}),false);
  assert.equal(canRefreshPollAfterVote(uid,first,null),false);
  assert.equal(canRefreshPollAfterVote(uid,first,{user:{id:uid},access_token:first}),true);
+});
+
+test('native repost and quote require a distinct permanent-post acknowledgement', async () => {
+  for (const text of ['', ' Great finish ']) {
+    const result = await repostFeedPost('https://api.test', 'token', id(1), text, async (url, options) => {
+      assert.equal(url, 'https://api.test/api/hoopfeed/moderate');
+      assert.equal(options.headers.Authorization, 'Bearer token');
+      assert.deepEqual(Object.fromEntries(options.body), text ? {kind:'quote', post_id:id(1), text:text.trim()} : {kind:'share', post_id:id(1)});
+      return Response.json({allowed:true,post_id:id(2),expires_at:null});
+    });
+    assert.equal(result,id(2));
+  }
+  for (const receipt of [{allowed:false}, {allowed:true}, {allowed:true,post_id:id(1),expires_at:null}, {allowed:true,post_id:id(2),expires_at:'2026-12-10'}]) {
+    await assert.rejects(repostFeedPost('https://api.test','token',id(1),'quote',async()=>Response.json(receipt)));
+  }
 });

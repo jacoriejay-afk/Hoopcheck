@@ -78,3 +78,11 @@ test("moderation action validates id and decision before the flag gate and any R
   assert.equal(client.calls.length, 0);
   assert.ok(MODERATION_QUEUE_LIMIT >= 1 && MODERATION_QUEUE_LIMIT <= 100);
 });
+
+test("moderation UI clears queue and aborts mutation on session transition",async()=>{
+ const {readFileSync}=await import("node:fs");
+ const source=readFileSync(new URL("../components/HoopChatAttachmentModeration.tsx",import.meta.url),"utf8");
+ assert.match(source,/sessionGeneration.current\+\+;mutation.current\?\.abort\(\)/);
+ assert.match(source,/after.data.session.access_token!==before.data.session.access_token/);
+ assert.match(source,/generation===sessionGeneration.current&&mutation.current===controller/);
+});

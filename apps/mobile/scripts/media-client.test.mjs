@@ -147,3 +147,28 @@ test('stalled video authorization, ticket parsing and native transfer settle wit
   assert.equal(transfers,stage==='transfer'?1:0);assert.equal(moderations,0);assert.equal(cleanups,0);
  }
 });
+
+test('avatar rejects redirected or mismatched upload responses before updating the profile',async()=>{
+ for(const mode of ['redirected','mismatch']){
+  const calls=[];
+  await assert.rejects(saveOwnAvatar(authClient(),owner,photo,'https://fixture.supabase.co','public-key',base.photoBody,async(url,init)=>{
+   calls.push(init.method);
+   assert.equal(init.redirect,'error');assert.equal(init.cache,'no-store');
+   if(init.method==='POST')return {ok:true,status:200,url:mode==='mismatch'?String(url)+'?unexpected=1':String(url),redirected:mode==='redirected',json:async()=>({})};
+   assert.equal(init.method,'DELETE');return json({});
+  }));
+  assert.deepEqual(calls,['POST','DELETE']);
+ }
+});
+test('uncertain redirected profile update never reads response or deletes a possibly referenced avatar',async()=>{
+ for(const mode of ['redirected','mismatch']){
+  const calls=[];let reads=0;
+  await assert.rejects(saveOwnAvatar(authClient(),owner,photo,'https://fixture.supabase.co','public-key',base.photoBody,async(url,init)=>{
+   calls.push(init.method);
+   if(init.method==='POST')return json({Key:'uploaded'});
+   assert.equal(init.method,'PATCH');
+   return {ok:true,status:200,url:mode==='mismatch'?String(url)+'&unexpected=1':String(url),redirected:mode==='redirected',json:async()=>{reads++;return []}};
+  }),/could not be confirmed/);
+  assert.deepEqual(calls,['POST','PATCH']);assert.equal(reads,0);
+ }
+});
