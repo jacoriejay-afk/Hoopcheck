@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
 import {supabase} from "../lib/supabase";
+import ScopedFanGroupVideoComposer from "./ScopedFanGroupVideoComposer";
 import ScopedFanGroupPhotoComposer from "./ScopedFanGroupPhotoComposer";
 import type {GroupMembership} from "../lib/team-hq/scoped-group-membership.mjs";
 import {requestScopedSubmission,validSubmissionText} from "../lib/team-hq/scoped-group-submission.mjs";
@@ -24,5 +25,5 @@ export default function ScopedFanGroupComposer({membership,postId}:{membership:G
  }
  if(!submissionEnabled||!membership.member)return null;
 
- return <div><h4>{postId?"Write a comment":"Create a post"}</h4><input aria-label={postId?"Comment text":"Post text"} type="text" maxLength={2000} value={body} disabled={busy||retryLocked} onChange={e=>setBody(e.target.value)}/><button type="button" className="btn" disabled={busy||!validSubmissionText(body)} onClick={()=>void submit()}>{busy?"Submitting…":retryLocked?"Retry submission":"Submit for review"}</button><p role="status">{message}</p>{!postId&&<ScopedFanGroupPhotoComposer membership={membership}/>}</div>;
+ return <div><h4>{postId?"Write a comment":"Create a post"}</h4><input aria-label={postId?"Comment text":"Post text"} type="text" maxLength={2000} value={body} disabled={busy||retryLocked} onChange={e=>setBody(e.target.value)}/><button type="button" className="btn" disabled={busy||!validSubmissionText(body)} onClick={()=>void submit()}>{busy?"Submitting…":retryLocked?"Retry submission":"Submit for review"}</button><p role="status">{message}</p>{!postId&&<ScopedFanGroupPhotoComposer membership={membership}/>}{!postId && <ScopedFanGroupVideoComposer key={membership.userId + ":" + membership.groupId} membership={membership} />}</div>;
 }
