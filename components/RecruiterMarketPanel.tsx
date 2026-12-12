@@ -1,11 +1,12 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
-import {type MarketTransport,type MarketRecruiterTeam,type MarketRecruiterJob,type MarketRecruiterApplicant,marketStatusLabel,marketPageSize,validRecruiterPage,marketNextPageAllowed} from "../lib/player-market-client";
+import {type MarketTransport,type MarketRecruiterTeam,type MarketRecruiterJob,type MarketRecruiterApplicant,marketStatusLabel,marketPageSize,validRecruiterPage,marketNextPageAllowed,confirmRecruiterMutation} from "../lib/player-market-client";
 export default function RecruiterMarketPanel({transport}:{transport:MarketTransport}){
  const [teams,setTeams]=useState<MarketRecruiterTeam[]>([]),[jobs,setJobs]=useState<MarketRecruiterJob[]>([]),[applicants,setApplicants]=useState<MarketRecruiterApplicant[]>([]);
  const [team,setTeam]=useState(""),[title,setTitle]=useState(""),[position,setPosition]=useState(""),[description,setDescription]=useState(""),[deadline,setDeadline]=useState(""),[selected,setSelected]=useState("");
  const [error,setError]=useState(""),[notice,setNotice]=useState(""),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[revision,setRevision]=useState(0);
- const locked=useRef(false);
+ const locked=useRef(false),mutationRequest=useRef<AbortController|null>(null);
+ useEffect(()=>()=>{mutationRequest.current?.abort();mutationRequest.current=null;locked.current=false;},[transport]);
  const [jobOffset,setJobOffset]=useState(0),[applicantOffset,setApplicantOffset]=useState(0);
  useEffect(()=>{let live=true;const controller=new AbortController();setLoading(true);setTeams([]);setJobs([]);setApplicants([]);setError("");
  async function load(){try{
@@ -25,7 +26,18 @@ export default function RecruiterMarketPanel({transport}:{transport:MarketTransp
  function selectJob(id:string){if(busy||!jobs.some(j=>j.id===id))return;setApplicantOffset(0);setSelected(id);}
  function changeJobPage(step:-1|1){if(busy)return;setSelected("");setApplicantOffset(0);setJobOffset(n=>Math.max(0,n+step*marketPageSize));}
  function changeApplicantPage(step:-1|1){if(busy||!selected)return;setApplicantOffset(n=>Math.max(0,n+step*marketPageSize));}
- async function mutate(op:Parameters<MarketTransport>[0],message:string){if(locked.current)return;locked.current=true;setBusy(true);setError("");setNotice("");try{const r=await transport(op);if(r.ok){setNotice(message);if(op.action==="draft_job"){setSelected("");setApplicantOffset(0);setJobOffset(0);}setRevision(v=>v+1);}else setError(r.error);}catch{setError("Request failed. Refresh before retrying.");}finally{locked.current=false;setBusy(false);}}
+ async function mutate(op:Parameters<MarketTransport>[0],message:string){
+  if(locked.current||loading||error)return;locked.current=true;const c=new AbortController();mutationRequest.current=c;setBusy(true);setError("");setNotice("");
+  try{
+   const result=await confirmRecruiterMutation(transport,op,{jobOffset,applicantOffset,selected,jobs,applicants},c.signal);
+   if(mutationRequest.current!==c||c.signal.aborted)return;
+   if(result.ok){
+    setNotice(result.data==="acknowledged"?"Closure acknowledged. Closed applicants are not returned by the private list; persisted closure cannot be verified here.":message);
+    if(op.action==="draft_job"){setSelected("");setApplicantOffset(0);setJobOffset(0);setTitle("");setPosition("");setDescription("");setDeadline("");}
+    setRevision(v=>v+1);
+   }else setError(result.error);
+  }finally{if(mutationRequest.current===c){mutationRequest.current=null;locked.current=false;setBusy(false);}}
+ }
  return <section className="dashboard-card" aria-label="Recruiter HQ"><h1>Recruiter HQ</h1><p>Manage recruiting opportunities for authorized teams. Drafts require independent vacancy verification and moderation before publication.</p>
  {error&&<><p role="alert">{error}</p><button type="button" className="btn dark" disabled={busy} onClick={()=>setRevision(v=>v+1)}>Refresh and check status</button></>}{notice&&<p role="status">{notice}</p>}{loading&&<p role="status">Loading recruiting workspace…</p>}
  {!loading&&!error&&<><form onSubmit={e=>{e.preventDefault();const stamp=Date.parse(deadline+"T23:59:59Z");if(!teams.some(t=>t.team_id===team)||!Number.isFinite(stamp)||stamp<=Date.now()){setError("Select an authorized team and a future deadline.");return;}void mutate({action:"draft_job",teamId:team,title,position,description,deadline:new Date(stamp).toISOString()},"Draft saved for review.");}}>

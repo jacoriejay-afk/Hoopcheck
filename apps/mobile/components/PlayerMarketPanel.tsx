@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from "react";
 import {ScrollView,Text,View,Switch,Pressable} from "react-native";
 import {useEntryTheme} from "../src/theme";
 import {Button,GlassCard,Input} from "../src/primitives";
-import {type MarketTransport,type MarketJob,type MarketPlayer,type MarketApplication,marketStatusLabel,canWithdraw,validMarketId,normalizeRegions,validAvailability,marketPageSize} from "../../../lib/player-market/player-market-client";
+import {type MarketTransport,type MarketJob,type MarketPlayer,type MarketApplication,marketStatusLabel,canWithdraw,validMarketId,normalizeRegions,validAvailability,marketPageSize,marketNextPageAllowed} from "../../../lib/player-market/player-market-client";
 type Tab="jobs"|"players"|"applications"|"availability";
 export function PlayerMarketPanel({transport,canPlay,canRecruit}:{transport:MarketTransport;canPlay:boolean;canRecruit:boolean}){
  const t=useEntryTheme();
@@ -14,8 +14,8 @@ export function PlayerMarketPanel({transport,canPlay,canRecruit}:{transport:Mark
  useEffect(()=>{let active=true;const abort=new AbortController();
   setLoading(tab!=="availability");setError("");setJobs([]);setPlayers([]);setApplications([]);setConsent([]);setMore(false);
   async function load(){try{
-   if(tab==="jobs"){const r=await transport<MarketJob[]>({action:"jobs",position,offset},abort.signal);if(!active)return;if(r.ok){setJobs(r.data);setMore(r.data.length===marketPageSize);}else setError(r.error);}
-   else if(tab==="players"){const r=await transport<MarketPlayer[]>({action:"discover",position,region,offset},abort.signal);if(!active)return;if(r.ok){setPlayers(r.data);setMore(r.data.length===marketPageSize);}else setError(r.error);}
+   if(tab==="jobs"){const r=await transport<MarketJob[]>({action:"jobs",position,offset},abort.signal);if(!active)return;if(r.ok){setJobs(r.data);setMore(marketNextPageAllowed(offset,r.data.length));}else setError(r.error);}
+   else if(tab==="players"){const r=await transport<MarketPlayer[]>({action:"discover",position,region,offset},abort.signal);if(!active)return;if(r.ok){setPlayers(r.data);setMore(marketNextPageAllowed(offset,r.data.length));}else setError(r.error);}
    else if(tab==="applications"&&canPlay){const r=await transport<MarketApplication[]>({action:"my_applications"},abort.signal);if(!active)return;if(r.ok)setApplications(r.data);else setError(r.error);}
   }catch{if(active)setError("Player Market could not be loaded. Try again.");}finally{if(active)setLoading(false);}}
   const timer=setTimeout(()=>void load(),200);
@@ -34,6 +34,6 @@ export function PlayerMarketPanel({transport,canPlay,canRecruit}:{transport:Mark
  {!loading&&!error&&tab==="players"&&<>{!players.length?<Text style={muted}>No eligible available players found.</Text>:null}{players.map(p=><GlassCard key={p.player_id} style={{gap:10}}><Text style={{...label,fontSize:20,fontWeight:"700"}}>{p.display_name||p.username||"Player"}</Text><Text style={muted}>{p.position||"Position not listed"} · {p.years_pro??"—"} years pro</Text><Text style={muted}>Available from {p.available_from} · Self-reported</Text>{canRecruit&&<Button secondary disabled={busy||!validMarketId(p.player_id)} onPress={()=>void mutate({action:"save_player",playerId:p.player_id,save:true},"Player saved.")}>Save player</Button>}</GlassCard>)}</>}
  {!loading&&!error&&tab==="applications"&&canPlay&&<>{!applications.length?<Text style={muted}>No applications yet.</Text>:null}{applications.map(a=><GlassCard key={a.id}><Text style={label}>{marketStatusLabel(a.status)}</Text><Text style={muted}>{a.submitted_at}</Text>{canWithdraw(a.status)&&<Button secondary disabled={busy||!validMarketId(a.id)} onPress={()=>void mutate({action:"withdraw",applicationId:a.id},"Application withdrawn.")}>Withdraw</Button>}</GlassCard>)}</>}
  {tab==="availability"&&canPlay&&<GlassCard><Text style={label}>Open to offers</Text><Text style={muted}>Opt in for up to 90 days. Public profile visibility still applies.</Text><Input accessibilityLabel="Available from YYYY-MM-DD" placeholder="YYYY-MM-DD" value={from} maxLength={10} onChangeText={setFrom}/><Input accessibilityLabel="Consent duration in days" keyboardType="number-pad" maxLength={2} value={days} onChangeText={setDays}/><Input accessibilityLabel="Preferred regions comma separated" placeholder="Preferred regions" maxLength={960} value={regions} onChangeText={setRegions}/><Button disabled={busy} onPress={()=>{const list=normalizeRegions(regions);if(!validAvailability(Number(days),list,from)){setError("Enter a valid date and duration.");return;}void mutate({action:"set_availability",days:Number(days),regions:list,from},"Availability updated.");}}>Opt in</Button><Button secondary disabled={busy} onPress={()=>void mutate({action:"set_availability",days:0,regions:[],from:null},"Availability removed.")}>Opt out</Button></GlassCard>}
- {(tab==="jobs"||tab==="players")&&!loading&&!error&&<><Button secondary disabled={offset===0} onPress={()=>setOffset(v=>Math.max(0,v-marketPageSize))}>Previous</Button><Button secondary disabled={!more} onPress={()=>setOffset(v=>v+marketPageSize)}>Next</Button></>}
+ {(tab==="jobs"||tab==="players")&&!loading&&!error&&<><Button secondary disabled={busy||offset===0} onPress={()=>setOffset(v=>Math.max(0,v-marketPageSize))}>Previous</Button><Button secondary disabled={busy||!more} onPress={()=>setOffset(v=>v+marketPageSize)}>Next</Button></>}
  </ScrollView>;
 }

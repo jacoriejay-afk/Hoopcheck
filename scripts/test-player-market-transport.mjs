@@ -98,3 +98,13 @@ test("unconfirmed application changes fail closed without repeating mutations",a
  const result=await createMarketTransport({...base,getSession:async()=>++sessions===4?{...session,userId:other}:session,fetcher:async()=>response(++calls===1?other:[row])})(operation);
  assert.equal(result.ok,false);assert.equal(calls,2);
 });
+
+test("alert preference saves require exact owner-bound persisted readback without replay",async()=>{
+ const operation={action:"set_alert_preferences",enabled:true,position:" PG ",country:" Spain "};
+ for(const platform of ["web","native"]){
+  for(const [data,ok] of [[{enabled:true,position:"PG",country:"Spain"},true],[{enabled:false,position:"PG",country:"Spain"},false],[{enabled:true,position:"SG",country:"Spain"},false]]){
+   const calls=[];const transport=createMarketTransport({...base,platform,fetcher:async(url,init)=>{assert.equal(init.headers.Authorization,"Bearer fixture-token");calls.push(JSON.parse(init.body));return response(calls.length===1?null:data);}});
+   assert.equal((await transport(operation)).ok,ok);assert.deepEqual(calls,[operation,{action:"my_alert_preferences"}]);
+  }
+ }
+});

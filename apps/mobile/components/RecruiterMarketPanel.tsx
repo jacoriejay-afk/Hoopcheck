@@ -2,13 +2,14 @@ import {useEffect,useRef,useState} from "react";
 import {ScrollView,Text,View} from "react-native";
 import {Button,GlassCard,Input} from "../src/primitives";
 import {useEntryTheme} from "../src/theme";
-import {type MarketTransport,type MarketRecruiterTeam,type MarketRecruiterJob,type MarketRecruiterApplicant,marketStatusLabel,marketPageSize,validRecruiterPage,marketNextPageAllowed} from "../../../lib/player-market/player-market-client";
+import {type MarketTransport,type MarketRecruiterTeam,type MarketRecruiterJob,type MarketRecruiterApplicant,marketStatusLabel,marketPageSize,validRecruiterPage,marketNextPageAllowed,confirmRecruiterMutation} from "../../../lib/player-market/player-market-client";
 export function RecruiterMarketPanel({transport}:{transport:MarketTransport}){
  const t=useEntryTheme(),label={color:t.foreground,fontSize:16},muted={color:t.muted,fontSize:14};
  const [teams,setTeams]=useState<MarketRecruiterTeam[]>([]),[jobs,setJobs]=useState<MarketRecruiterJob[]>([]),[applicants,setApplicants]=useState<MarketRecruiterApplicant[]>([]);
  const [team,setTeam]=useState(""),[title,setTitle]=useState(""),[position,setPosition]=useState(""),[description,setDescription]=useState(""),[deadline,setDeadline]=useState(""),[selected,setSelected]=useState("");
  const [error,setError]=useState(""),[notice,setNotice]=useState(""),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[revision,setRevision]=useState(0);
- const locked=useRef(false);
+ const locked=useRef(false),mutationRequest=useRef<AbortController|null>(null);
+ useEffect(()=>()=>{mutationRequest.current?.abort();mutationRequest.current=null;locked.current=false;},[transport]);
  const [jobOffset,setJobOffset]=useState(0),[applicantOffset,setApplicantOffset]=useState(0);
  useEffect(()=>{let live=true;const controller=new AbortController();setLoading(true);setTeams([]);setJobs([]);setApplicants([]);setError("");
  async function load(){try{
@@ -28,7 +29,18 @@ export function RecruiterMarketPanel({transport}:{transport:MarketTransport}){
  function selectJob(id:string){if(busy||!jobs.some(j=>j.id===id))return;setApplicantOffset(0);setSelected(id);}
  function changeJobPage(step:-1|1){if(busy)return;setSelected("");setApplicantOffset(0);setJobOffset(n=>Math.max(0,n+step*marketPageSize));}
  function changeApplicantPage(step:-1|1){if(busy||!selected)return;setApplicantOffset(n=>Math.max(0,n+step*marketPageSize));}
- async function mutate(op:Parameters<MarketTransport>[0],message:string){if(locked.current)return;locked.current=true;setBusy(true);setError("");setNotice("");try{const r=await transport(op);if(r.ok){setNotice(message);if(op.action==="draft_job"){setSelected("");setApplicantOffset(0);setJobOffset(0);}setRevision(v=>v+1);}else setError(r.error);}catch{setError("Request failed. Refresh before retrying.");}finally{locked.current=false;setBusy(false);}}
+ async function mutate(op:Parameters<MarketTransport>[0],message:string){
+  if(locked.current||loading||error)return;locked.current=true;const c=new AbortController();mutationRequest.current=c;setBusy(true);setError("");setNotice("");
+  try{
+   const result=await confirmRecruiterMutation(transport,op,{jobOffset,applicantOffset,selected,jobs,applicants},c.signal);
+   if(mutationRequest.current!==c||c.signal.aborted)return;
+   if(result.ok){
+    setNotice(result.data==="acknowledged"?"Closure acknowledged. Closed applicants are not returned by the private list; persisted closure cannot be verified here.":message);
+    if(op.action==="draft_job"){setSelected("");setApplicantOffset(0);setJobOffset(0);setTitle("");setPosition("");setDescription("");setDeadline("");}
+    setRevision(v=>v+1);
+   }else setError(result.error);
+  }finally{if(mutationRequest.current===c){mutationRequest.current=null;locked.current=false;setBusy(false);}}
+ }
  function saveDraft(){const stamp=Date.parse(deadline+"T23:59:59Z");if(!/^\d{4}-\d{2}-\d{2}$/.test(deadline)||!Number.isFinite(stamp)||new Date(stamp).toISOString().slice(0,10)!==deadline||stamp<=Date.now()||!teams.some(x=>x.team_id===team)||title.trim().length<3||!position.trim()||!description.trim()){setError("Complete the required fields and choose a future UTC deadline.");return;}void mutate({action:"draft_job",teamId:team,title,position,description,deadline:new Date(stamp).toISOString()},"Draft saved for review.");}
  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:16,gap:12,backgroundColor:t.background}}>
  <View style={{backgroundColor:t.entityHero.background,borderRadius:t.radius.hero,padding:18,gap:8,borderLeftWidth:4,borderLeftColor:t.button}}><Text style={{color:t.accentSoft,fontWeight:"800",fontSize:11,letterSpacing:2}}>CLUB RECRUITMENT</Text><Text accessibilityRole="header" style={{...t.type.display,color:t.entityHero.ink}}>Recruiter HQ</Text><Text style={{...muted,color:t.entityHero.muted}}>Authorized teams only. New vacancies remain drafts until verification and moderation.</Text></View>

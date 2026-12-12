@@ -60,3 +60,39 @@ export function validRecruiterPage(rows:readonly {id:string;opportunity_id?:stri
  }
  return true;
 }
+
+type RecruiterMutation=Extract<MarketOperation,{action:"draft_job"|"close_job"|"recruiter_transition"}>;
+/** Verify the current authorized page before claiming persisted success.
+ * Closing an application removes it from the privacy-filtered API; absence
+ * cannot prove its state. Do not expand the projection or replay a write. */
+export async function confirmRecruiterMutation(transport:MarketTransport,op:MarketOperation,scope:{jobOffset:number;applicantOffset:number;selected:string;jobs:MarketRecruiterJob[];applicants:MarketRecruiterApplicant[]},signal:AbortSignal):Promise<MarketResult<"confirmed"|"acknowledged">>{
+ const uncertain:MarketResult<never>={ok:false,error:"Recruiting change could not be confirmed. Refresh and check status before retrying."};
+ if(signal.aborted||!["draft_job","close_job","recruiter_transition"].includes(op.action))return uncertain;
+ const action=op as RecruiterMutation;
+ if(action.action==="close_job"&&!scope.jobs.some(j=>j.id===action.jobId))return uncertain;
+ if(action.action==="recruiter_transition"&&(!scope.jobs.some(j=>j.id===scope.selected)||!scope.applicants.some(a=>a.id===action.applicationId&&a.opportunity_id===scope.selected)))return uncertain;
+ try{
+  const write=await transport<unknown>(action,signal);
+  if(signal.aborted)return uncertain;
+  if(!write.ok)return uncertain;
+  if(action.action==="draft_job"){
+   if(!validMarketId(write.data))return uncertain;
+   const id=write.data,read=await transport<MarketRecruiterJob[]>({action:"recruiter_jobs",offset:0},signal);
+   if(signal.aborted||!read.ok||!validRecruiterPage(read.data))return uncertain;
+   const row=read.data.find(j=>j.id.toLowerCase()===id.toLowerCase());
+   if(!row||row.team_id!==action.teamId||row.status!=="draft"||row.title!==action.title||row.position!==action.position||Date.parse(row.deadline)!==Date.parse(action.deadline))return uncertain;
+  }else if(action.action==="close_job"){
+   if(write.data!==true)return uncertain;
+   const read=await transport<MarketRecruiterJob[]>({action:"recruiter_jobs",offset:scope.jobOffset},signal);
+   if(signal.aborted||!read.ok||!validRecruiterPage(read.data)||!read.data.some(j=>j.id===action.jobId&&j.status===(action.filled?"filled":"closed")))return uncertain;
+  }else{
+   if(write.data!==true)return uncertain;
+   const read=await transport<MarketRecruiterApplicant[]>({action:"recruiter_applicants",jobId:scope.selected,offset:scope.applicantOffset},signal);
+   if(signal.aborted||!read.ok||!validRecruiterPage(read.data,scope.selected))return uncertain;
+   const row=read.data.find(a=>a.id===action.applicationId);
+   if(action.status==="closed")return row?uncertain:{ok:true,data:"acknowledged"};
+   if(!row||row.status!==action.status)return uncertain;
+  }
+  return {ok:true,data:"confirmed"};
+ }catch{return uncertain;}
+}
