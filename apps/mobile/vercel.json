@@ -132,7 +132,9 @@
       "qa/build24-independent-integration-20261212": false,
       "review/build24-social-experience-20261211": false,
       "qa/build24-post-pin-reconciliation-20261211": false,
-      "qa/build24-secure-media-main-20261211": false
+      "qa/build24-secure-media-main-20261211": false,
+      "fix/build24-joined-group-search-20261211": false,
+      "integration/final-candidate-2026-12-12": false
     }
   }
 }

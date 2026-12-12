@@ -1,18 +1,14 @@
 import assert from "node:assert/strict";
-import {mkdtemp,readFile,rm} from "node:fs/promises";
-import {tmpdir} from "node:os";
-import {join} from "node:path";
-import {execFileSync} from "node:child_process";
+import {readFile} from "node:fs/promises";
 import {createRequire} from "node:module";
 import {chromium} from "playwright";
 import ts from "typescript";
 
 const require=createRequire(import.meta.url);
-const directory=await mkdtemp(join(tmpdir(),"hc-hls-"));
+const fixture=JSON.parse(await readFile(new URL("./fixtures/reels-hls-synthetic.json",import.meta.url),"utf8"));
 let browser;
 try {
-  // A locally generated synthetic VOD, never a provider request or real user video.
-  execFileSync("ffmpeg",["-hide_banner","-loglevel","error","-f","lavfi","-i","color=c=black:s=160x96:r=25","-t","2","-c:v","libx264","-pix_fmt","yuv420p","-g","25","-hls_time","1","-hls_playlist_type","vod","-hls_segment_type","fmp4","-f","hls",join(directory,"index.m3u8")],{timeout:20000});
+  // Checked-in synthetic VOD; no runtime encoder, provider request or real user video.
   const code=ts.transpileModule(await readFile(new URL("../lib/hoopreels/web-signed-playback.ts",import.meta.url),"utf8"),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText;
   browser=await chromium.launch({channel:"chrome",headless:true,args:["--autoplay-policy=no-user-gesture-required"]});
   const page=await browser.newPage();
@@ -23,7 +19,7 @@ try {
       const name=url.pathname.slice(1);
       if(!/^(index\.m3u8|index\d+\.m4s|init\.mp4)$/.test(name)){await route.abort();return;}
       requests.push(name);
-      await route.fulfill({status:200,contentType:name.endsWith(".m3u8")?"application/vnd.apple.mpegurl":"video/mp4",headers:{"access-control-allow-origin":"*","cache-control":"no-store"},body:await readFile(join(directory,name))});
+      await route.fulfill({status:200,contentType:name.endsWith(".m3u8")?"application/vnd.apple.mpegurl":"video/mp4",headers:{"access-control-allow-origin":"*","cache-control":"no-store"},body:name.endsWith(".m3u8")?fixture[name]:Buffer.from(fixture[name],"base64")});
     }else if(url.hostname==="image.mux.com"){await route.fulfill({status:204});}
     else {await route.abort();}
   });
@@ -51,5 +47,4 @@ try {
   console.log("Signed Reel offline Chrome MSE manifest, segments, playback and teardown passed.");
 } finally {
   await browser?.close();
-  await rm(directory,{recursive:true,force:true});
 }
