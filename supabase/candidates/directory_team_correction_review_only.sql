@@ -1,11 +1,13 @@
 -- REVIEW ONLY: default off; no hosted execution authorized.
--- Exact team name/city corrections only. Other directory fields need separate
--- reviewed operations because they can alter relationships or media rights.
+-- Exact team name/city/country and league name/country corrections.
+-- Relationship, season, logo and schedule changes remain separately reviewed.
 DO $guard$ BEGIN
  IF to_regnamespace('hoopcheck_directory_correction_private') IS NOT NULL
  OR to_regclass('public.support_tickets') IS NULL
  OR to_regclass('public.directory_sources') IS NULL
  OR to_regclass('public.womens_teams') IS NULL
+ OR to_regclass('public.leagues') IS NULL
+ OR to_regclass('public.womens_leagues') IS NULL
  OR to_regprocedure('public.confirm_active_account_session()') IS NULL
  OR to_regprocedure('hoopcheck_security.mfa_satisfied()') IS NULL
  THEN RAISE EXCEPTION 'Directory correction baseline drift';END IF;
@@ -17,9 +19,9 @@ INSERT INTO hoopcheck_directory_correction_private.config DEFAULT VALUES;
 CREATE TABLE hoopcheck_directory_correction_private.receipts(
  ticket_id uuid PRIMARY KEY REFERENCES public.support_tickets(id) ON DELETE CASCADE,
  reviewer_id uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
- directory text NOT NULL CHECK(directory IN ('teams','womens')),
+ directory text NOT NULL CHECK(directory IN ('teams','womens','leagues','womens/leagues')),
  record_id uuid NOT NULL,
- field text NOT NULL CHECK(field IN ('name','city')),
+ field text NOT NULL CHECK(field IN ('name','city','country')),
  prior_value text, applied_value text NOT NULL, source_id uuid NOT NULL,
  evidence_url text NOT NULL, applied_at timestamptz NOT NULL DEFAULT clock_timestamp()
 );
@@ -34,7 +36,8 @@ CREATE FUNCTION public.review_directory_team_correction(
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
 DECLARE actor uuid:=auth.uid(); ticket public.support_tickets%ROWTYPE;
 DECLARE parts text[]; target_kind text; target_id uuid; target_field text; evidence text;
-DECLARE current_value text; current_country text; approved_origin text; enabled boolean;
+DECLARE current_value text; current_country text; current_name text; approved_origin text; enabled boolean;
+DECLARE next_country text; next_name text;
 DECLARE receipt hoopcheck_directory_correction_private.receipts%ROWTYPE;
 BEGIN
  IF actor IS NULL OR auth.jwt()->>'role' IS DISTINCT FROM 'authenticated'
@@ -50,20 +53,29 @@ BEGIN
  IF enabled IS DISTINCT FROM true THEN RAISE EXCEPTION 'Directory correction held' USING ERRCODE='42501';END IF;
  IF p_action IS NULL OR p_action NOT IN ('preview','apply','read') OR p_ticket_id IS NULL OR p_description IS NULL
  THEN RAISE EXCEPTION 'Invalid correction' USING ERRCODE='22023';END IF;
+ -- Serialize reviewed corrections before acquiring record locks.
+ PERFORM pg_catalog.pg_advisory_xact_lock(17043,1);
  SELECT * INTO ticket FROM public.support_tickets WHERE id=p_ticket_id FOR UPDATE;
  IF NOT FOUND OR ticket.requester_id=actor OR ticket.subject<>'Basketball data correction' OR ticket.category<>'team_request'
  OR ticket.description IS DISTINCT FROM p_description
  THEN RAISE EXCEPTION 'Correction changed or denied' USING ERRCODE='42501';END IF;
  parts:=regexp_match(ticket.description,
- E'^Directory record: https://hoopcheck[.]online/(teams|womens)/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\\nField: (name|city)\\nProposed correction: ([^\\r\\n]+)\\nPublic evidence: ([^\\r\\n]+)$');
+ E'^Directory record: https://hoopcheck[.]online/(teams|womens/leagues|womens|leagues)/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\\nField: (name|city|country)\\nProposed correction: ([^\\r\\n]+)\\nPublic evidence: ([^\\r\\n]+)$');
  IF parts IS NULL THEN RAISE EXCEPTION 'Unsupported correction' USING ERRCODE='22023';END IF;
  target_kind:=parts[1];target_id:=parts[2]::uuid;target_field:=parts[3];evidence:=parts[5];
+ IF target_kind IN ('leagues','womens/leagues') AND target_field='city' THEN RAISE EXCEPTION 'Unsupported league field' USING ERRCODE='22023';END IF;
  IF target_kind='teams' THEN
-  SELECT CASE WHEN target_field='name' THEN t.name ELSE t.city END,t.country INTO current_value,current_country
+  SELECT CASE target_field WHEN 'name' THEN t.name WHEN 'city' THEN t.city ELSE t.country END,t.country,t.name INTO current_value,current_country,current_name
   FROM public.teams t WHERE t.id=target_id AND t.active IS TRUE AND t.basketball_type='mens' AND t.source IS DISTINCT FROM 'womens_teams_mirror' FOR UPDATE;
- ELSE
-  SELECT CASE WHEN target_field='name' THEN t.name ELSE t.city END,t.country INTO current_value,current_country
+ ELSIF target_kind='womens' THEN
+  SELECT CASE target_field WHEN 'name' THEN t.name WHEN 'city' THEN t.city ELSE t.country END,t.country,t.name INTO current_value,current_country,current_name
   FROM public.womens_teams t WHERE t.id=target_id AND t.active IS TRUE FOR UPDATE;
+ ELSIF target_kind='leagues' THEN
+  SELECT CASE target_field WHEN 'name' THEN t.name ELSE t.country END,t.country,t.name INTO current_value,current_country,current_name
+  FROM public.leagues t WHERE t.id=target_id AND t.active IS TRUE AND t.basketball_type='mens' FOR UPDATE;
+ ELSIF target_kind='womens/leagues' THEN
+  SELECT CASE target_field WHEN 'name' THEN t.name ELSE t.country END,t.country,t.name INTO current_value,current_country,current_name
+  FROM public.womens_leagues t WHERE t.id=target_id AND t.active IS TRUE FOR UPDATE;
  END IF;
  IF NOT FOUND THEN RAISE EXCEPTION 'Exact directory record unavailable' USING ERRCODE='40001';END IF;
  SELECT * INTO receipt FROM hoopcheck_directory_correction_private.receipts r WHERE r.ticket_id=p_ticket_id;
@@ -89,19 +101,35 @@ BEGIN
  IF approved_origin IS NULL OR evidence !~ '^https://[a-zA-Z0-9.-]+(/[^?#[:space:]]*)?$'
  OR NOT (evidence=approved_origin OR left(evidence,char_length(approved_origin)+1)=approved_origin||'/')
  THEN RAISE EXCEPTION 'Approved evidence source required' USING ERRCODE='42501';END IF;
- IF target_field='name' THEN
-  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(target_kind||':'||lower(coalesce(current_country,'')),17043));
-  IF (target_kind='teams' AND EXISTS(SELECT FROM public.teams t WHERE t.id<>target_id AND t.active IS TRUE AND t.basketball_type='mens' AND lower(btrim(t.name))=lower(p_new_value) AND lower(coalesce(t.country,''))=lower(coalesce(current_country,''))))
-   OR (target_kind='womens' AND EXISTS(SELECT FROM public.womens_teams t WHERE t.id<>target_id AND t.active IS TRUE AND lower(btrim(t.name))=lower(p_new_value) AND lower(coalesce(t.country,''))=lower(coalesce(current_country,''))))
+ next_name:=CASE WHEN target_field='name' THEN p_new_value ELSE current_name END;
+ next_country:=CASE WHEN target_field='country' THEN p_new_value ELSE current_country END;
+ IF target_field IN ('name','country') THEN
+  IF (target_kind='teams' AND EXISTS(SELECT FROM public.teams t WHERE t.id<>target_id AND t.active IS TRUE AND t.basketball_type='mens' AND t.source IS DISTINCT FROM 'womens_teams_mirror' AND lower(btrim(t.name))=lower(btrim(next_name)) AND lower(btrim(coalesce(t.country,'')))=lower(btrim(coalesce(next_country,'')))))
+   OR (target_kind='womens' AND EXISTS(SELECT FROM public.womens_teams t WHERE t.id<>target_id AND t.active IS TRUE AND lower(btrim(t.name))=lower(btrim(next_name)) AND lower(btrim(coalesce(t.country,'')))=lower(btrim(coalesce(next_country,'')))))
+   OR (target_kind='leagues' AND EXISTS(SELECT FROM public.leagues t WHERE t.id<>target_id AND t.active IS TRUE AND t.basketball_type='mens' AND lower(btrim(t.name))=lower(btrim(next_name)) AND lower(btrim(coalesce(t.country,'')))=lower(btrim(coalesce(next_country,'')))))
+   OR (target_kind='womens/leagues' AND EXISTS(SELECT FROM public.womens_leagues t WHERE t.id<>target_id AND t.active IS TRUE AND lower(btrim(t.name))=lower(btrim(next_name)) AND lower(btrim(coalesce(t.country,'')))=lower(btrim(coalesce(next_country,'')))))
   THEN RAISE EXCEPTION 'Ambiguous directory identity' USING ERRCODE='40001';END IF;
  END IF;
  IF target_kind='teams' THEN
-  UPDATE public.teams SET name=CASE WHEN target_field='name' THEN p_new_value ELSE name END,
-   city=CASE WHEN target_field='city' THEN p_new_value ELSE city END WHERE id=target_id AND basketball_type='mens' AND source IS DISTINCT FROM 'womens_teams_mirror';
- ELSE
-  -- Canonical women's record only; existing mirror trigger remains responsible.
-  UPDATE public.womens_teams SET name=CASE WHEN target_field='name' THEN p_new_value ELSE name END,
-   city=CASE WHEN target_field='city' THEN p_new_value ELSE city END WHERE id=target_id;
+  UPDATE public.teams t SET name=next_name,country=next_country,city=CASE WHEN target_field='city' THEN p_new_value ELSE t.city END WHERE t.id=target_id AND t.basketball_type='mens' AND t.source IS DISTINCT FROM 'womens_teams_mirror';
+ ELSIF target_kind='womens' THEN
+  UPDATE public.womens_teams t SET name=next_name,country=next_country,city=CASE WHEN target_field='city' THEN p_new_value ELSE t.city END WHERE t.id=target_id;
+ ELSIF target_kind='leagues' THEN
+  IF target_field='name' THEN
+   PERFORM 1 FROM public.teams t WHERE t.league_id=target_id AND t.basketball_type='mens' AND t.source IS DISTINCT FROM 'womens_teams_mirror' ORDER BY t.id FOR UPDATE;
+   IF EXISTS(SELECT FROM public.teams t WHERE t.league_id=target_id AND t.basketball_type='mens' AND t.source IS DISTINCT FROM 'womens_teams_mirror' AND t.league_name IS NOT NULL AND t.league_name IS DISTINCT FROM current_name)
+    THEN RAISE EXCEPTION 'Linked club label requires reconciliation' USING ERRCODE='40001';END IF;
+   UPDATE public.teams t SET league_name=next_name WHERE t.league_id=target_id AND t.basketball_type='mens' AND t.source IS DISTINCT FROM 'womens_teams_mirror';
+  END IF;
+  UPDATE public.leagues t SET name=next_name,country=next_country WHERE t.id=target_id AND t.basketball_type='mens';
+ ELSIF target_kind='womens/leagues' THEN
+  IF target_field='name' THEN
+   PERFORM 1 FROM public.womens_teams t WHERE t.league_id=target_id ORDER BY t.id FOR UPDATE;
+   IF EXISTS(SELECT FROM public.womens_teams t WHERE t.league_id=target_id AND t.league_name IS NOT NULL AND t.league_name IS DISTINCT FROM current_name)
+    THEN RAISE EXCEPTION 'Linked club label requires reconciliation' USING ERRCODE='40001';END IF;
+   UPDATE public.womens_teams t SET league_name=next_name WHERE t.league_id=target_id;
+  END IF;
+  UPDATE public.womens_leagues t SET name=next_name,country=next_country WHERE t.id=target_id;
  END IF;
  IF NOT FOUND THEN RAISE EXCEPTION 'Correction not applied' USING ERRCODE='40001';END IF;
  INSERT INTO hoopcheck_directory_correction_private.receipts(ticket_id,reviewer_id,directory,record_id,field,prior_value,applied_value,source_id,evidence_url)

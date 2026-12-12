@@ -21,6 +21,10 @@ CREATE TABLE public.support_tickets(id uuid PRIMARY KEY,requester_id uuid,subjec
 CREATE TABLE public.directory_sources(id uuid PRIMARY KEY,base_url text,active boolean,license_status text,commercial_use_allowed boolean,redistribution_allowed boolean,attribution_required boolean);
 CREATE TABLE public.teams(id uuid PRIMARY KEY,name text,city text,country text,active boolean,basketball_type text,source text);
 CREATE TABLE public.womens_teams(id uuid PRIMARY KEY,name text,city text,country text,active boolean);
+CREATE TABLE public.leagues(id uuid PRIMARY KEY,name text,country text,active boolean,basketball_type text);
+CREATE TABLE public.womens_leagues(id uuid PRIMARY KEY,name text,country text,active boolean);
+ALTER TABLE public.teams ADD COLUMN league_id uuid, ADD COLUMN league_name text;
+ALTER TABLE public.womens_teams ADD COLUMN league_id uuid, ADD COLUMN league_name text;
 CREATE FUNCTION public.fixture_id(n int) RETURNS uuid LANGUAGE sql IMMUTABLE AS $$SELECT ('00000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid$$;
 CREATE FUNCTION public.fixture_ticket(kind text,field text) RETURNS text LANGUAGE sql IMMUTABLE AS $$
  SELECT 'Directory record: https://hoopcheck.online/'||kind||'/'||public.fixture_id(10)||E'\nField: '||field||E'\nProposed correction: Official updated value.\nPublic evidence: https://league.invalid/club'
@@ -28,9 +32,13 @@ $$;
 INSERT INTO public.profiles VALUES(public.fixture_id(1),true,'normal'),(public.fixture_id(2),true,'normal'),(public.fixture_id(3),true,'normal');
 INSERT INTO public.admin_roles VALUES(public.fixture_id(2),'admin'),(public.fixture_id(3),'moderator');
 INSERT INTO public.directory_sources VALUES(public.fixture_id(4),'https://league.invalid',true,'approved',true,true,false),(public.fixture_id(5),'https://league.invalid',true,'pending',true,true,false);
-INSERT INTO public.teams VALUES(public.fixture_id(10),'Men Club','Old city','Country',true,'mens',NULL),(public.fixture_id(11),'Duplicate','Other','Country',true,'mens',NULL);
-INSERT INTO public.womens_teams VALUES(public.fixture_id(10),'Women Club','Old city','Country',true);
-INSERT INTO public.support_tickets SELECT public.fixture_id(n),public.fixture_id(1),'Basketball data correction','team_request',public.fixture_ticket(kind,field),'open',NULL,now() FROM (VALUES (20,'womens','city'),(21,'teams','name')) q(n,kind,field);
+INSERT INTO public.teams(id,name,city,country,active,basketball_type,source) VALUES(public.fixture_id(10),'Men Club','Old city','Country',true,'mens',NULL),(public.fixture_id(11),'Duplicate','Other','Country',true,'mens',NULL);
+INSERT INTO public.womens_teams(id,name,city,country,active) VALUES(public.fixture_id(10),'Women Club','Old city','Country',true);
+INSERT INTO public.leagues VALUES(public.fixture_id(10),'Men League','Country',true,'mens'),(public.fixture_id(11),'Other League','Country',true,'mens');
+INSERT INTO public.womens_leagues VALUES(public.fixture_id(10),'Women League','Country',true);
+UPDATE public.teams SET league_id=public.fixture_id(10),league_name='Men League' WHERE id=public.fixture_id(10);
+UPDATE public.womens_teams SET league_id=public.fixture_id(10),league_name='Women League';
+INSERT INTO public.support_tickets SELECT public.fixture_id(n),public.fixture_id(1),'Basketball data correction','team_request',public.fixture_ticket(kind,field),'open',NULL,now() FROM (VALUES (20,'womens','city'),(21,'teams','name'),(22,'teams','country'),(23,'womens/leagues','name'),(24,'leagues','name'),(25,'womens/leagues','country'),(26,'leagues','city')) q(n,kind,field);
 \ir ../candidates/directory_team_correction_review_only.sql
 DO $$ BEGIN IF has_function_privilege('anon','public.review_directory_team_correction(text,uuid,text,uuid,text,text,boolean)','EXECUTE') OR has_table_privilege('authenticated','hoopcheck_directory_correction_private.receipts','SELECT') THEN RAISE EXCEPTION 'ACL leaked';END IF;END $$;
 SET LOCAL ROLE authenticated;
@@ -64,14 +72,41 @@ DO $$ DECLARE d text:=public.fixture_ticket('teams','name');t uuid:=public.fixtu
  BEGIN PERFORM public.review_directory_team_correction('apply',t,d,public.fixture_id(4),'Men Club','Duplicate',true);RAISE EXCEPTION 'Duplicate identity allowed';EXCEPTION WHEN serialization_failure THEN NULL;END;
  IF public.review_directory_team_correction('apply',t,d,public.fixture_id(4),'Men Club','New Men Club',true)->>'status' IS DISTINCT FROM 'applied' THEN RAISE EXCEPTION 'Men correction failed';END IF;
 END $$;
+DO $$ DECLARE d text; t uuid; r jsonb;BEGIN
+ d:=public.fixture_ticket('teams','country');t:=public.fixture_id(22);
+ 
+ r:=public.review_directory_team_correction('apply',t,d,public.fixture_id(4),'Country','Corrected country',true);
+ IF r->>'value' IS DISTINCT FROM 'Corrected country' OR public.review_directory_team_correction('read',t,d) IS DISTINCT FROM r THEN RAISE EXCEPTION 'Exact metadata readback failed';END IF;
+ d:=public.fixture_ticket('womens/leagues','name');t:=public.fixture_id(23);
+ 
+ r:=public.review_directory_team_correction('apply',t,d,public.fixture_id(4),'Women League','New Women League',true);
+ IF r->>'value' IS DISTINCT FROM 'New Women League' OR public.review_directory_team_correction('read',t,d) IS DISTINCT FROM r THEN RAISE EXCEPTION 'Exact metadata readback failed';END IF;
+ d:=public.fixture_ticket('leagues','name');t:=public.fixture_id(24);
+ BEGIN PERFORM public.review_directory_team_correction('apply',t,d,public.fixture_id(4),'Men League','Other League',true);RAISE EXCEPTION 'Duplicate league allowed';EXCEPTION WHEN serialization_failure THEN NULL;END;
+ r:=public.review_directory_team_correction('apply',t,d,public.fixture_id(4),'Men League','New Men League',true);
+ IF r->>'value' IS DISTINCT FROM 'New Men League' OR public.review_directory_team_correction('read',t,d) IS DISTINCT FROM r THEN RAISE EXCEPTION 'Exact metadata readback failed';END IF;
+ d:=public.fixture_ticket('womens/leagues','country');t:=public.fixture_id(25);
+ 
+ r:=public.review_directory_team_correction('apply',t,d,public.fixture_id(4),'Country','League country',true);
+ IF r->>'value' IS DISTINCT FROM 'League country' OR public.review_directory_team_correction('read',t,d) IS DISTINCT FROM r THEN RAISE EXCEPTION 'Exact metadata readback failed';END IF;
+ BEGIN PERFORM public.review_directory_team_correction('preview',public.fixture_id(26),public.fixture_ticket('leagues','city'));RAISE EXCEPTION 'Unsupported league city accepted';EXCEPTION WHEN invalid_parameter_value THEN NULL;END;
+END $$;
 RESET ROLE;
 DO $$ BEGIN
  IF (SELECT city FROM public.teams WHERE id=public.fixture_id(10)) IS DISTINCT FROM 'Old city'
  OR (SELECT city FROM public.womens_teams WHERE id=public.fixture_id(10)) IS DISTINCT FROM 'New city'
  OR (SELECT name FROM public.teams WHERE id=public.fixture_id(10)) IS DISTINCT FROM 'New Men Club'
  OR (SELECT name FROM public.womens_teams WHERE id=public.fixture_id(10)) IS DISTINCT FROM 'Women Club'
- OR (SELECT count(*) FROM hoopcheck_directory_correction_private.receipts)<>2
- OR (SELECT count(*) FROM public.support_tickets WHERE status='resolved' AND resolved_at IS NOT NULL)<>2
+ OR (SELECT country FROM public.teams WHERE id=public.fixture_id(10)) IS DISTINCT FROM 'Corrected country'
+ OR (SELECT country FROM public.womens_teams WHERE id=public.fixture_id(10)) IS DISTINCT FROM 'Country'
+ OR (SELECT league_name FROM public.teams WHERE id=public.fixture_id(10)) IS DISTINCT FROM 'New Men League'
+ OR (SELECT league_name FROM public.womens_teams WHERE id=public.fixture_id(10)) IS DISTINCT FROM 'New Women League'
+ OR (SELECT league_id FROM public.womens_teams WHERE id=public.fixture_id(10)) IS DISTINCT FROM public.fixture_id(10)
+ OR (SELECT league_id FROM public.teams WHERE id=public.fixture_id(10)) IS DISTINCT FROM public.fixture_id(10)
+ OR (SELECT country FROM public.womens_leagues WHERE id=public.fixture_id(10)) IS DISTINCT FROM 'League country'
+ OR (SELECT country FROM public.leagues WHERE id=public.fixture_id(10)) IS DISTINCT FROM 'Country'
+ OR (SELECT count(*) FROM hoopcheck_directory_correction_private.receipts)<>6
+ OR (SELECT count(*) FROM public.support_tickets WHERE status='resolved' AND resolved_at IS NOT NULL)<>6
  THEN RAISE EXCEPTION 'Persistence or cross-directory isolation failure';END IF;
 END $$;
 ROLLBACK;

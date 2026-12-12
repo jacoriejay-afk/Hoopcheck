@@ -10,7 +10,7 @@ export default function DirectoryCorrectionApproval({ticketId,description,status
  const [receipt,setReceipt]=useState<Receipt|null>(null),[source,setSource]=useState(""),[value,setValue]=useState(""),[confirmed,setConfirmed]=useState(false),[message,setMessage]=useState(""),[busy,setBusy]=useState(false);
  const lock=useRef(false),alive=useRef(true);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
- if(process.env.NEXT_PUBLIC_HOOPCHECK_DIRECTORY_CORRECTION_APPLY_ENABLED!=="true"||!["teams","womens"].includes(correction.kind)||!["name","city"].includes(correction.field)||!correction.source)return null;
+ if(process.env.NEXT_PUBLIC_HOOPCHECK_DIRECTORY_CORRECTION_APPLY_ENABLED!=="true"||!((["teams","womens"].includes(correction.kind)&&["name","city","country"].includes(correction.field))||(["leagues","womens/leagues"].includes(correction.kind)&&["name","country"].includes(correction.field)))||!correction.source)return null;
  async function run(action:"preview"|"apply"|"read"){
   if(lock.current||!alive.current||action==="apply"&&(!receipt||receipt.status!=="preview"||!confirmed||!uuid.test(source)||value.trim().length<2||value.trim().length>120))return;
   lock.current=true;setBusy(true);setMessage("");
@@ -31,7 +31,7 @@ export default function DirectoryCorrectionApproval({ticketId,description,status
   finally{lock.current=false;if(alive.current)setBusy(false);}
  }
  return <section aria-label="Admin directory correction" style={{display:"grid",gap:8,marginTop:12}}>
-  <h3>Apply verified team metadata correction</h3><p>Administrator only. Name and city corrections require an approved redistributable evidence source. No automatic application of member text.</p>
+  <h3>Apply verified directory metadata correction</h3><p>Administrator only. Team name, city and country or league name and country corrections require an approved redistributable evidence source. No automatic application of member text.</p>
   {status==="resolved"?<button type="button" className="btn" disabled={busy} onClick={()=>void run("read")}>Confirm applied receipt</button>:<button type="button" className="btn" disabled={busy} onClick={()=>void run("preview")}>Read current record</button>}
   {receipt?.status==="preview"?<>
    <p>Current value: {receipt.value??"Not listed"}</p>
