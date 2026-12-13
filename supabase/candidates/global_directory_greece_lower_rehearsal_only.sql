@@ -147,8 +147,8 @@ do $rehearsal$
 declare c record; l uuid; t uuid; inserted_count integer:=0;
 begin
  if (select count(*) from greek_candidates)<>132 then raise exception 'Unexpected candidate count'; end if;
- if exists(select 1 from greek_candidates c join public.teams x on x.basketball_type=c.gender and lower(x.country)='greece' and lower(normalize(x.name,NFKC))=lower(normalize(c.name,NFKC)))
- or exists(select 1 from greek_candidates c join public.womens_teams x on c.gender='womens' and lower(x.country)='greece' and lower(normalize(x.name,NFKC))=lower(normalize(c.name,NFKC))) then raise exception 'Potential existing identity'; end if;
+ if exists(select 1 from greek_candidates candidate_row join public.teams x on x.basketball_type=candidate_row.gender and lower(x.country)='greece' and lower(normalize(x.name,NFKC))=lower(normalize(candidate_row.name,NFKC)))
+ or exists(select 1 from greek_candidates candidate_row join public.womens_teams x on candidate_row.gender='womens' and lower(x.country)='greece' and lower(normalize(x.name,NFKC))=lower(normalize(candidate_row.name,NFKC))) then raise exception 'Potential existing identity'; end if;
  for c in select * from greek_candidates order by competition,name loop
    if c.gender='mens' then
      select id into strict l from public.leagues where name=c.competition and country='Greece' and basketball_type='mens' and season='2026-27' and active;
