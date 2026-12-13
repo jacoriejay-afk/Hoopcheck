@@ -27,8 +27,8 @@ actor ReelSegmentRenderer {
     return file
   }
 
-  func join(_ inputs: [String], _ output: String) async throws -> [String: Any] {
-    guard !busy, (2...6).contains(inputs.count), Set(inputs).count == inputs.count,
+  func join(_ inputs: [String], _ output: String, mute: Bool = false) async throws -> [String: Any] {
+    guard !busy, (mute ? inputs.count == 1 : (2...6).contains(inputs.count)), Set(inputs).count == inputs.count,
           let cache = fm.urls(for: .cachesDirectory, in: .userDomainMask).first else { throw ReelJoinError.unavailable }
     busy = true
     defer { busy = false }
@@ -66,7 +66,7 @@ actor ReelSegmentRenderer {
       guard bounds.width.isFinite, bounds.height.isFinite, bounds.width >= 16, bounds.height >= 16,
             bounds.width <= 4096, bounds.height <= 4096, bounds.width * bounds.height <= 4096 * 2160 else { throw ReelJoinError.unavailable }
       try target.insertTimeRange(range, of: video, at: cursor)
-      if let audio = audios.first {
+      if !mute, let audio = audios.first {
         let actual = CMTimeRangeGetIntersection(try await audio.load(.timeRange), otherRange: range)
         if actual.isValid && actual.duration.seconds > 0 {
           if audioTarget == nil { audioTarget = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) }
@@ -117,7 +117,10 @@ actor ReelSegmentRenderer {
     guard seconds.isFinite, seconds > 0, seconds <= 60, abs(seconds - cursor.seconds) <= 0.35,
           dimensions == canvas, !formats.isEmpty, formats.allSatisfy({ CMFormatDescriptionGetMediaSubType($0) == kCMVideoCodecType_H264 }),
           bytes > 0, bytes <= limit, !fm.fileExists(atPath: destination.path) else { throw ReelJoinError.unavailable }
+    if mute { guard try await final.loadTracks(withMediaType: .audio).isEmpty else { throw ReelJoinError.unavailable } }
     try fm.moveItem(at: rendered, to: destination)
-    return ["uri": output, "sources": inputs, "durationMs": Int(ceil(seconds * 1000)), "sizeBytes": bytes, "contentType": "video/mp4"]
+    var receipt: [String: Any] = ["uri": output, "sources": inputs, "durationMs": Int(ceil(seconds * 1000)), "sizeBytes": bytes, "contentType": "video/mp4"]
+    if mute { receipt["audioRemoved"] = true }
+    return receipt
   }
 }

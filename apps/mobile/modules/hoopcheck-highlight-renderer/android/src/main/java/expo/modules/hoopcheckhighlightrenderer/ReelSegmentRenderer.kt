@@ -30,7 +30,7 @@ internal class ReelSegmentRenderer {
   private val handler = Handler(Looper.getMainLooper())
   private val io = Executors.newSingleThreadExecutor()
   private var active: Job? = null
-  private data class Job(val context: Context, val inputs: List<String>, val output: String, val sources: List<File>, val destination: File, val work: File, val promise: Promise) {
+  private data class Job(val context: Context, val inputs: List<String>, val output: String, val sources: List<File>, val destination: File, val work: File, val promise: Promise, val mute: Boolean) {
     var transformer: Transformer? = null
     var timer: Runnable? = null
   }
@@ -63,17 +63,17 @@ internal class ReelSegmentRenderer {
     return f
   }
   private fun reject(p: Promise) { p.reject("REEL_JOIN_UNAVAILABLE","Local Reel export unavailable.",null) }
-  fun begin(context: Context?, inputs: List<String>, output: String, promise: Promise) {
+  fun begin(context: Context?, inputs: List<String>, output: String, promise: Promise, mute: Boolean = false) {
     if(active!=null || context==null){reject(promise);return}
     val job=try {
-      require(inputs.size in 2..6 && inputs.distinct().size==inputs.size)
+      require((if(mute) inputs.size == 1 else inputs.size in 2..6) && inputs.distinct().size==inputs.size)
       val root=context.cacheDir.canonicalFile
       val sources=inputs.map{local(it,root,false)}
       val destination=local(output,root,true)
       require(sources.distinct().size==sources.size && destination !in sources)
       val work=File(root,"hoopcheck-reel-work-"+UUID.randomUUID())
       require(work.mkdir())
-      Job(context,inputs.toList(),output,sources,destination,work,promise)
+      Job(context,inputs.toList(),output,sources,destination,work,promise,mute)
     }catch(_:Exception){reject(promise);return}
     active=job
     try {
@@ -103,10 +103,11 @@ internal class ReelSegmentRenderer {
     try {
       val clips=snapshots.map{(file,_)->
         EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(file)))
+          .setRemoveAudio(job.mute)
           .setEffects(Effects(emptyList(),listOf(Presentation.createForWidthAndHeight(720,1280,Presentation.LAYOUT_SCALE_TO_FIT))))
           .build()
       }
-      val hasAudio=snapshots.any{it.second.audio}
+      val hasAudio=!job.mute && snapshots.any{it.second.audio}
       val sequence=if(hasAudio)EditedMediaItemSequence.withAudioAndVideoFrom(clips) else EditedMediaItemSequence.withVideoFrom(clips)
       val composition=Composition.Builder(sequence).build()
       val rendered=File(job.work,"joined.mp4")
@@ -129,14 +130,16 @@ internal class ReelSegmentRenderer {
       try{
         val final=inspect(rendered)
         val bytes=rendered.length()
-        require(final.width==720 && final.height==1280 && final.video==MimeTypes.VIDEO_H264 && abs(final.ms-duration)<=350 && bytes in 1..maxBytes && (!hasAudio||final.audio))
+        require(final.width==720 && final.height==1280 && final.video==MimeTypes.VIDEO_H264 && abs(final.ms-duration)<=350 && bytes in 1..maxBytes && (!hasAudio||final.audio) && (!job.mute||!final.audio))
         handler.post{
           if(active!==job){job.work.deleteRecursively();return@post}
           try{
             require(!job.destination.exists())
             android.system.Os.link(rendered.path,job.destination.path)
             cleanup(job)
-            job.promise.resolve(mapOf("uri" to job.output,"sources" to job.inputs,"durationMs" to final.ms,"sizeBytes" to bytes,"contentType" to "video/mp4"))
+            val receipt=mutableMapOf<String,Any>("uri" to job.output,"sources" to job.inputs,"durationMs" to final.ms,"sizeBytes" to bytes,"contentType" to "video/mp4")
+            if(job.mute)receipt["audioRemoved"]=true
+            job.promise.resolve(receipt)
           }catch(_:Exception){fail(job)}
         }
       }catch(_:Exception){handler.post{if(active===job)fail(job) else job.work.deleteRecursively()}}

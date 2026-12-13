@@ -16,3 +16,11 @@ export function parseReelJoinReceipt(value:unknown,sources:readonly ReelSegment[
  if(Object.keys(r).length!==5||r.uri!==output||r.contentType!=="video/mp4"||!Array.isArray(r.sources)||r.sources.length!==sources.length||r.sources.some((v,i)=>v!==sources[i].uri)||typeof r.sizeBytes!=="number"||!Number.isSafeInteger(r.sizeBytes)||r.sizeBytes<1||r.sizeBytes>MAX_REEL_BYTES||typeof r.durationMs!=="number"||!Number.isSafeInteger(r.durationMs)||r.durationMs<1||r.durationMs>MAX_REEL_MS||Math.abs(r.durationMs-sources.reduce((n,s)=>n+s.durationMs,0))>350)throw Error("Reel export not confirmed.");
  return {uri:output,size:r.sizeBytes,durationMs:r.durationMs,type:"video/mp4" as const,name:"video.mp4"};
 }
+
+export function parseMutedReelReceipt(value:unknown,source:ReelSegment,output:string){
+ validateReelSegments([source]);
+ if(!value||typeof value!=="object"||Array.isArray(value))throw Error("Silent Reel export not confirmed.");
+ const r=value as Record<string,unknown>;
+ if(Object.keys(r).length!==6||r.audioRemoved!==true||r.uri!==output||output===source.uri||r.contentType!=="video/mp4"||!Array.isArray(r.sources)||r.sources.length!==1||r.sources[0]!==source.uri||typeof r.sizeBytes!=="number"||!Number.isSafeInteger(r.sizeBytes)||r.sizeBytes<1||r.sizeBytes>MAX_REEL_BYTES||typeof r.durationMs!=="number"||!Number.isSafeInteger(r.durationMs)||r.durationMs<1||r.durationMs>MAX_REEL_MS||Math.abs(r.durationMs-source.durationMs)>350)throw Error("Silent Reel export not confirmed.");
+ return {uri:output,size:r.sizeBytes,durationMs:r.durationMs,type:"video/mp4" as const,name:"video.mp4"};
+}

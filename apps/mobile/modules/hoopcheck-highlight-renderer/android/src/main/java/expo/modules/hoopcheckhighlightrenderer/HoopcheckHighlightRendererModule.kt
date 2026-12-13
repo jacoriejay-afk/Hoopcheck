@@ -60,6 +60,9 @@ class HoopcheckHighlightRendererModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("HoopcheckHighlightRenderer")
+    AsyncFunction("muteReelSource") { input: String, output: String, promise: Promise ->
+      handler.post { reelRenderer.begin(appContext.reactContext?.applicationContext, listOf(input), output, promise, true) }
+    }
     AsyncFunction("joinReelSegments") { inputs: List<String>, output: String, promise: Promise ->
       handler.post { reelRenderer.begin(appContext.reactContext?.applicationContext, inputs, output, promise) }
     }

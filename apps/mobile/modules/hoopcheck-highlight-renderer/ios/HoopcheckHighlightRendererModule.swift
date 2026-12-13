@@ -14,6 +14,9 @@ public class HoopcheckHighlightRendererModule: Module {
   private let reelRenderer = ReelSegmentRenderer()
   public func definition() -> ModuleDefinition {
     Name("HoopcheckHighlightRenderer")
+    AsyncFunction("muteReelSource") { (input: String, output: String) async throws -> [String: Any] in
+      try await self.reelRenderer.join([input], output, mute: true)
+    }
     AsyncFunction("joinReelSegments") { (inputs: [String], output: String) async throws -> [String: Any] in
       try await self.reelRenderer.join(inputs, output)
     }
