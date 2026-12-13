@@ -6,11 +6,11 @@ test("Account refreshes verified own appearance on return from edit and manual r
   const account = read("../app/account.tsx");
   assert.match(account, /const activeScreen=useActiveScreen\(\)/);
   assert.match(account, /if \(!activeScreen\) return/);
-  assert.match(account, /readOwnCover\(supabase, uid\)/);
-  assert.match(account, /if \(active\) setCover\(\{ owner: uid, value \}\)/);
+  assert.match(account, /readOwnAppearance\(supabase, uid\)/);
+  assert.match(account, /if \(active\) setAppearance\(\{ owner: uid, value \}\)/);
   assert.match(account, /\[account\?\.user\.id, activeScreen, appearanceRevision\]/);
   assert.match(account, /retry\(\);setAppearanceRevision\(value=>value\+1\)/);
-  assert.match(account, /cover\?\.owner===account\?\.user\.id\?profileCovers\.find/);
+  assert.match(account, /appearance\?\.owner===account\?\.user\.id\?appearance\?\.value/);
   assert.match(account, /identity\?\.owner === account\?\.user\.id/);
   assert.match(account, /ownIdentity\?\.avatarUrl/);
   assert.match(account, /profile.data.avatar_moderation_status === "approved"/);
@@ -21,7 +21,7 @@ test("Preset cover stays private to verified owner and is not added to public RP
   const client = read("../src/native/profileEditor.ts");
   const publicReader = read("../src/native/playerProfiles.ts");
   assert.match(editor, /This does not change your public player profile/);
-  assert.match(editor, /\.\.\.theme\.type\.title[^\n]+Edit your profile/);
+  assert.match(editor, /Manage your basketball identity, appearance and privacy/); assert.match(read("../app/_layout.tsx"), /name="account\/edit" options=\{\{ title: "Edit profile"/);
   assert.match(client, /data\.user\?\.id !== userId/);
   assert.match(client, /return profileCover\(data\.user\.user_metadata\?\.hoopcheck_profile_cover\)/);
   assert.doesNotMatch(publicReader, /hoopcheck_profile_cover|user_metadata/);
@@ -29,13 +29,13 @@ test("Preset cover stays private to verified owner and is not added to public RP
 
 test("Primary profile actions stay ahead of asynchronously loaded appearance and activity rows", () => {
   const account = read("../app/account.tsx");
-  const edit = account.indexOf('accessibilityLabel="Edit profile"');
+  const edit = account.indexOf('accessibilityLabel={nativeNavigationText(language,"Edit profile")}');
   const view = account.indexOf('accessibilityLabel="View my profile"');
   assert.ok(edit >= 0 && view > edit);
-  for (const marker of ['{ownCover?', '<ProfileAvatar size={64}', '<FoundingMemberBadge key=', '{stats?.owner===account.user.id?', '{ownIdentity && !ownIdentity.username ?']) {
+  for (const marker of ['{ownCover?', '<ProfileAvatar size={ownAppearance?.layout===', '<FoundingMemberBadge key=', '{stats?.owner===account.user.id?', '{ownIdentity && !ownIdentity.username ?']) {
     assert.ok(account.indexOf(marker) > view, marker + " must not move the primary action row");
   }
-  assert.match(account, /accessibilityLabel="Edit profile" onPress=\{\(\)=>router\.push\("\/account\/edit"\)\}/);
+  assert.match(account, /accessibilityLabel=\{nativeNavigationText\(language,"Edit profile"\)\} onPress=\{\(\)=>router\.push\("\/account\/edit"\)\}/);
 });
 
 

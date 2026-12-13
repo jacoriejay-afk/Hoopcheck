@@ -11,7 +11,7 @@ html body main.hc-entry-auth .signup-card {
 }
 html body main.hc-entry-auth .hc-sign-in-card::before {
   content: ""; position: absolute; inset-block-start: 0; inset-inline: 20px;
-  height: 3px; border-radius: 3px; background: var(--hc-orange, #ff5a1f); pointer-events: none;
+  height: 3px; border-radius: var(--hc-radius-control); background: var(--hc-orange, #ff5a1f); pointer-events: none;
 }
 html body main.hc-entry-auth .hc-sign-in-card h1,
 html body main.hc-entry-auth .signup-card h1 {
