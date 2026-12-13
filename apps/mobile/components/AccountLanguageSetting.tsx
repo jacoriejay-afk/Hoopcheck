@@ -3,6 +3,7 @@ import { Pressable, Text, View } from "react-native";
 import { getOwnProfile } from "../../../lib/auth/own-profile";
 import { supabase } from "../src/lib/supabase";
 import { useEntryTheme } from "../src/theme";
+import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeText, nativeDirection } from "../src/native/languageCopy";
 import { LanguagePicker, isAppLanguage, type AppLanguage } from "./LanguagePicker";
 
@@ -14,6 +15,7 @@ async function loadLanguage(owner:string):Promise<AppLanguage> {
 
 export function AccountLanguageSetting({owner}:{owner:string}) {
   const theme=useEntryTheme();
+  const {confirmLanguage}=useNativeLanguage();
   const [value,setValue]=useState<AppLanguage|null>(null);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
@@ -39,7 +41,7 @@ export function AccountLanguageSetting({owner}:{owner:string}) {
       if(result.error||result.data?.id!==owner)throw Error("Save not confirmed");
       const confirmed=await loadLanguage(owner);
       if(confirmed!==next)throw Error("Readback mismatch");
-      if(active.current)setValue(confirmed);
+      if(active.current){setValue(confirmed);confirmLanguage(owner,confirmed);}
     }catch{if(active.current){setError("Language save could not be confirmed. Reload your preference before trying again.");setValue(null);}}
     finally{clearTimeout(timer);writing.current=false;if(active.current)setBusy(false);}
   }
