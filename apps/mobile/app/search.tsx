@@ -1,3 +1,4 @@
+import { GlassSurface } from "../components/GlassSurface";
 import { IntelligenceGuide } from "../components/IntelligenceGuide";
 import { ExploreLinks } from "../components/ExploreLinks";
 import { useEffect, useRef, useState } from "react";
@@ -93,10 +94,10 @@ export default function SearchScreen() {
   const changePage = (directory:SearchKind,offset:number) => setPageState({key:searchKey,offsets:{...offsets,[directory]:Math.max(0,offset)}});
   return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.background }}>
     <ScrollView keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: theme.spacing.lg, paddingBottom: 100, gap: 12, maxWidth: 700, width: "100%", alignSelf: "center" }}>
-      <View style={{flexDirection:"row",alignItems:"center",gap:8}}>
-        <Input accessibilityLabel="Search basketball directory" placeholder="Team, country, league, coach or @username" value={term} maxLength={100} onChangeText={setTerm} returnKeyType="search" onSubmitEditing={() => remember(term)} style={{flex:1,minWidth:0}} />
+      <GlassSurface navigation branded style={{flexDirection:"row",alignItems:"center",gap:6,padding:4,borderRadius:22}}>
+        <Input accessibilityLabel="Search basketball directory" placeholder="Team, country, league, coach or @username" value={term} maxLength={100} onChangeText={setTerm} returnKeyType="search" onSubmitEditing={() => remember(term)} style={{flex:1,minWidth:0,backgroundColor:"transparent",borderWidth:0}} />
         {term.length > 0 ? <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={()=>{setTerm("");setKind("all");}} style={({pressed})=>({minWidth:48,minHeight:48,borderRadius:14,borderWidth:1,borderColor:theme.border,backgroundColor:pressed?theme.accentSurface:theme.surface,alignItems:"center",justifyContent:"center"})}><Text accessible={false} style={{color:theme.foreground,fontSize:23}}>×</Text></Pressable>:null}
-      </View>
+      </GlassSurface>
       {query.length >= 2 ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
         {(["all", ...Object.keys(labels).filter(value => value !== "players" || includePlayers)] as (SearchKind | "all")[]).map(value => <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: selectedKind === value }} onPress={() => setKind(value)} style={({ pressed }) => ({ minHeight: theme.courtside.navigation.touchTarget, paddingHorizontal: 12, maxWidth: "100%", justifyContent: "center", borderRadius: theme.radius.pill, borderWidth:1,borderColor:selectedKind===value?theme.accent:theme.border, backgroundColor: selectedKind === value ? theme.accentSurface : theme.surface, opacity: pressed ? .7 : 1 })}><Text style={{ color: selectedKind === value ? theme.accent : theme.onChip, ...theme.type.caption }}>{value === "all" ? "All" : labels[value]}</Text></Pressable>)}
       </View> : null}

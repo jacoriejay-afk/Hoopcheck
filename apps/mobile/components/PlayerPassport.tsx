@@ -1,3 +1,4 @@
+import { CourtsideHeroLight } from "./CourtsideHeroLight";
 import { useFocusEffect } from "expo-router";
 import { readWithDeadline } from "../src/native/readDeadline";
 import { sharePlayerPassport } from "../src/native/passportSharing";
@@ -80,8 +81,9 @@ export function PlayerPassport({ player }: { player: PlayerProfile }) {
     <Sheet dismissible={!busy} open={open} onClose={() => { if (!busy) setOpen(false); }} title="Your Player Passport">
       {open ? <Animated.View entering={reducedMotion ? undefined : FadeIn.duration(180)} style={{
         backgroundColor: t.entityHero.background, borderRadius: t.radius.hero, borderCurve: "continuous",
-        padding: 18, gap: 14, borderWidth: 1, borderColor: "rgba(255,255,255,.2)", borderTopWidth: 3, borderTopColor: t.button,
+        padding: 18, gap: 14, overflow:"hidden", borderWidth: 1, borderColor: "rgba(255,255,255,.2)", borderTopWidth: 3, borderTopColor: t.button,
       }}>
+        <CourtsideHeroLight />
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
           <BrandLogo onHero />
           <Text style={{ color: t.entityHero.muted, fontSize: 10, fontWeight: "800", letterSpacing: 1 }}>PLAYER PASSPORT</Text>

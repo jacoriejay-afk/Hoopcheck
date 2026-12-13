@@ -1,3 +1,4 @@
+import { CourtsideHeroLight } from "./CourtsideHeroLight";
 import {useRouter} from "expo-router";
 import {Button} from "../src/primitives";
 import {correctionRecordFromPath} from "../src/native/dataCorrection";
@@ -16,7 +17,8 @@ export function EntityHero({ name, country, kind, label, location, path, logoUrl
   const theme = useEntryTheme(),router=useRouter();
   const correction=correctionRecordFromPath(path);
   return <View style={{ backgroundColor: theme.surface, borderLeftWidth: 4, borderLeftColor: theme.button, padding: theme.spacing.md, gap: theme.spacing.md, borderRadius: theme.radius.hero }}>
-    <View style={{ minHeight: 100, padding: theme.spacing.md, backgroundColor: theme.entityHero.background, borderRadius: theme.radius.card, justifyContent: "space-between", flexDirection: "row", alignItems: "flex-start", gap: theme.spacing.md }}>
+    <View style={{ minHeight: 100, padding: theme.spacing.md, backgroundColor: theme.entityHero.background, borderRadius: theme.radius.card, overflow:"hidden", justifyContent: "space-between", flexDirection: "row", alignItems: "flex-start", gap: theme.spacing.md }}>
+      <CourtsideHeroLight />
       <Text style={{ ...theme.type.caption, color: theme.entityHero.ink, fontWeight: "700", letterSpacing: .8, flex: 1 }}>{label}</Text>
       <EntityArtwork name={name} kind={kind} size={64} logoUrl={logoUrl} logoBg={logoBg} />
     </View>

@@ -1,3 +1,4 @@
+import { CourtsideHeroLight } from "../../components/CourtsideHeroLight";
 import { OwnAffiliations } from "../../components/OwnAffiliations";
 import { PlayerCareer } from "../../components/PlayerCareer";
 import { PrivateContractCountdown } from "../../components/PrivateContractCountdown";
@@ -170,7 +171,8 @@ function PlayerProfileDetails({ viewer, id }: { viewer: PlayerViewer; id: string
           <>
             <View style={styles.hero}>
               <View style={{width:"100%",gap:theme.spacing.sm}}>
-                <View accessible={false} style={{minHeight:100,borderRadius:8,backgroundColor:theme.entityHero.background,padding:theme.spacing.md,flexDirection:"row",alignItems:"flex-start",justifyContent:"space-between"}}>
+                <View accessible={false} style={{minHeight:112,borderRadius:20,overflow:"hidden",backgroundColor:theme.entityHero.background,padding:theme.spacing.md,flexDirection:"row",alignItems:"flex-start",justifyContent:"space-between"}}>
+                  <CourtsideHeroLight />
                   <Text style={{...theme.type.caption,color:theme.entityHero.ink,letterSpacing:1.3,fontWeight:"700"}}>HOOPCHECK · PLAYER</Text>
                   <Ionicons name="basketball-outline" size={42} color={theme.entityHero.muted}/>
                 </View>

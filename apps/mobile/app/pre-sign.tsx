@@ -1,3 +1,4 @@
+import { GlassSurface } from "../components/GlassSurface";
 import { useEffect, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Linking, Platform, Pressable, ScrollView, Text, View } from "react-native";
@@ -67,7 +68,7 @@ function PreSignChecklist({team,storageKey,owner}:{team:PreSignTeam|null;storage
       <Text style={{ color: theme.muted, ...theme.type.body }}>Research the club and the offer before you commit.</Text>
       {!ready&&!storageError?<Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>Loading saved checklist…</Text>:null}
       {storageError?<><Text accessibilityRole="alert" style={{color:theme.foreground}}>{storageError}</Text><Button secondary disabled={busy} onPress={()=>{setStorageError("");setRevision(value=>value+1);}}>Reload checklist</Button></>:null}
-      <Text accessibilityLiveRegion="polite" style={{ color: theme.accent, fontWeight: "700" }}>
+      <GlassSurface navigation branded style={{padding:14,gap:10,borderRadius:20}}><Text accessibilityLiveRegion="polite" style={{ color: theme.accentText, fontWeight: "700" }}>
         {reviewed.length} of {preSignChecks.length} reviewed
       </Text>
       <View aria-hidden testID="pre-sign-progress" style={{
@@ -79,7 +80,7 @@ function PreSignChecklist({team,storageKey,owner}:{team:PreSignTeam|null;storage
           borderRadius: 3,
           transformOrigin: "left center",
         }, fillStyle]} />
-      </View>
+      </View></GlassSurface>
       {team?<GlassCard><Text accessibilityRole="header" style={{color:theme.foreground,...theme.type.section}}>{team.directory==="women"?"Women’s":"Men’s"} club research</Text><Text style={{color:theme.muted}}>Research the selected club using its available profile, roster and review information. Existing account permissions apply; missing information is not verification.</Text><Button secondary onPress={()=>router.push(team.directory==="women"?{pathname:"/womens/[id]",params:{id:team.id}}:{pathname:"/teams/[id]",params:{id:team.id}})}>Open selected club</Button><Button secondary onPress={()=>router.replace("/pre-sign")}>General checklist</Button></GlassCard>:null}
       {preSignChecks.map(check => {
         const checked = reviewed.includes(check.id);
