@@ -38,7 +38,17 @@ export const nativeLanguageCopy = {
     "device": "Device preferences",
     "loading": "Loading account language…",
     "unavailable": "Account language unavailable",
-    "reload": "Reload language preference"
+    "reload": "Reload language preference",
+    "welcomeBack": "Welcome back",
+    "signInSubtitle": "Sign in to your HoopCheck account.",
+    "forgotPassword": "Forgot password?",
+    "signingIn": "Signing in…",
+    "continueGoogle": "Continue with Google",
+    "newMember": "New to HoopCheck?",
+    "backWelcome": "Back to welcome",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "missingCredentials": "Enter your email and password."
   },
   "es": {
     "language": "Idioma preferido",
@@ -78,7 +88,17 @@ export const nativeLanguageCopy = {
     "device": "Preferencias del dispositivo",
     "loading": "Cargando idioma de la cuenta…",
     "unavailable": "Idioma de la cuenta no disponible",
-    "reload": "Recargar idioma"
+    "reload": "Recargar idioma",
+    "welcomeBack": "Bienvenido de nuevo",
+    "signInSubtitle": "Inicia sesión en tu cuenta de HoopCheck.",
+    "forgotPassword": "¿Olvidaste tu contraseña?",
+    "signingIn": "Iniciando sesión…",
+    "continueGoogle": "Continuar con Google",
+    "newMember": "¿Eres nuevo en HoopCheck?",
+    "backWelcome": "Volver al inicio",
+    "showPassword": "Mostrar contraseña",
+    "hidePassword": "Ocultar contraseña",
+    "missingCredentials": "Introduce tu correo y contraseña."
   },
   "fr": {
     "language": "Langue préférée",
@@ -118,7 +138,17 @@ export const nativeLanguageCopy = {
     "device": "Préférences de l’appareil",
     "loading": "Chargement de la langue du compte…",
     "unavailable": "Langue du compte indisponible",
-    "reload": "Recharger la langue"
+    "reload": "Recharger la langue",
+    "welcomeBack": "Bon retour",
+    "signInSubtitle": "Connectez-vous à votre compte HoopCheck.",
+    "forgotPassword": "Mot de passe oublié ?",
+    "signingIn": "Connexion…",
+    "continueGoogle": "Continuer avec Google",
+    "newMember": "Nouveau sur HoopCheck ?",
+    "backWelcome": "Retour à l’accueil",
+    "showPassword": "Afficher le mot de passe",
+    "hidePassword": "Masquer le mot de passe",
+    "missingCredentials": "Saisissez votre e-mail et votre mot de passe."
   },
   "de": {
     "language": "Bevorzugte Sprache",
@@ -158,7 +188,17 @@ export const nativeLanguageCopy = {
     "device": "Geräteeinstellungen",
     "loading": "Kontosprache wird geladen…",
     "unavailable": "Kontosprache nicht verfügbar",
-    "reload": "Sprache neu laden"
+    "reload": "Sprache neu laden",
+    "welcomeBack": "Willkommen zurück",
+    "signInSubtitle": "Melde dich bei deinem HoopCheck-Konto an.",
+    "forgotPassword": "Passwort vergessen?",
+    "signingIn": "Anmeldung läuft…",
+    "continueGoogle": "Mit Google fortfahren",
+    "newMember": "Neu bei HoopCheck?",
+    "backWelcome": "Zurück zur Startseite",
+    "showPassword": "Passwort anzeigen",
+    "hidePassword": "Passwort ausblenden",
+    "missingCredentials": "Gib deine E-Mail und dein Passwort ein."
   },
   "tr": {
     "language": "Tercih edilen dil",
@@ -198,7 +238,17 @@ export const nativeLanguageCopy = {
     "device": "Cihaz tercihleri",
     "loading": "Hesap dili yükleniyor…",
     "unavailable": "Hesap dili kullanılamıyor",
-    "reload": "Dili yeniden yükle"
+    "reload": "Dili yeniden yükle",
+    "welcomeBack": "Tekrar hoş geldiniz",
+    "signInSubtitle": "HoopCheck hesabınıza giriş yapın.",
+    "forgotPassword": "Şifrenizi mi unuttunuz?",
+    "signingIn": "Giriş yapılıyor…",
+    "continueGoogle": "Google ile devam et",
+    "newMember": "HoopCheck'te yeni misiniz?",
+    "backWelcome": "Karşılama ekranına dön",
+    "showPassword": "Şifreyi göster",
+    "hidePassword": "Şifreyi gizle",
+    "missingCredentials": "E-posta ve şifrenizi girin."
   },
   "pt": {
     "language": "Idioma preferido",
@@ -238,7 +288,17 @@ export const nativeLanguageCopy = {
     "device": "Preferências do dispositivo",
     "loading": "A carregar idioma da conta…",
     "unavailable": "Idioma da conta indisponível",
-    "reload": "Recarregar idioma"
+    "reload": "Recarregar idioma",
+    "welcomeBack": "Bem-vindo de volta",
+    "signInSubtitle": "Inicie sessão na sua conta HoopCheck.",
+    "forgotPassword": "Esqueceu-se da palavra-passe?",
+    "signingIn": "A iniciar sessão…",
+    "continueGoogle": "Continuar com Google",
+    "newMember": "Novo no HoopCheck?",
+    "backWelcome": "Voltar ao início",
+    "showPassword": "Mostrar palavra-passe",
+    "hidePassword": "Ocultar palavra-passe",
+    "missingCredentials": "Introduza o e-mail e a palavra-passe."
   },
   "it": {
     "language": "Lingua preferita",
@@ -278,7 +338,17 @@ export const nativeLanguageCopy = {
     "device": "Preferenze del dispositivo",
     "loading": "Caricamento lingua account…",
     "unavailable": "Lingua account non disponibile",
-    "reload": "Ricarica lingua"
+    "reload": "Ricarica lingua",
+    "welcomeBack": "Bentornato",
+    "signInSubtitle": "Accedi al tuo account HoopCheck.",
+    "forgotPassword": "Password dimenticata?",
+    "signingIn": "Accesso in corso…",
+    "continueGoogle": "Continua con Google",
+    "newMember": "Nuovo su HoopCheck?",
+    "backWelcome": "Torna alla schermata iniziale",
+    "showPassword": "Mostra password",
+    "hidePassword": "Nascondi password",
+    "missingCredentials": "Inserisci e-mail e password."
   },
   "el": {
     "language": "Προτιμώμενη γλώσσα",
@@ -318,7 +388,17 @@ export const nativeLanguageCopy = {
     "device": "Προτιμήσεις συσκευής",
     "loading": "Φόρτωση γλώσσας…",
     "unavailable": "Η γλώσσα δεν είναι διαθέσιμη",
-    "reload": "Επαναφόρτωση γλώσσας"
+    "reload": "Επαναφόρτωση γλώσσας",
+    "welcomeBack": "Καλώς ήρθατε ξανά",
+    "signInSubtitle": "Συνδεθείτε στον λογαριασμό HoopCheck.",
+    "forgotPassword": "Ξεχάσατε τον κωδικό;",
+    "signingIn": "Σύνδεση…",
+    "continueGoogle": "Συνέχεια με Google",
+    "newMember": "Νέος στο HoopCheck;",
+    "backWelcome": "Επιστροφή στην αρχική",
+    "showPassword": "Εμφάνιση κωδικού",
+    "hidePassword": "Απόκρυψη κωδικού",
+    "missingCredentials": "Εισαγάγετε email και κωδικό."
   },
   "ar": {
     "language": "اللغة المفضلة",
@@ -358,7 +438,17 @@ export const nativeLanguageCopy = {
     "device": "تفضيلات الجهاز",
     "loading": "جارٍ تحميل لغة الحساب…",
     "unavailable": "لغة الحساب غير متاحة",
-    "reload": "إعادة تحميل اللغة"
+    "reload": "إعادة تحميل اللغة",
+    "welcomeBack": "مرحبًا بعودتك",
+    "signInSubtitle": "سجّل الدخول إلى حساب HoopCheck.",
+    "forgotPassword": "هل نسيت كلمة المرور؟",
+    "signingIn": "جارٍ تسجيل الدخول…",
+    "continueGoogle": "المتابعة باستخدام Google",
+    "newMember": "جديد على HoopCheck؟",
+    "backWelcome": "العودة إلى شاشة الترحيب",
+    "showPassword": "إظهار كلمة المرور",
+    "hidePassword": "إخفاء كلمة المرور",
+    "missingCredentials": "أدخل بريدك الإلكتروني وكلمة المرور."
   },
   "ru": {
     "language": "Предпочитаемый язык",
@@ -398,7 +488,17 @@ export const nativeLanguageCopy = {
     "device": "Настройки устройства",
     "loading": "Загрузка языка аккаунта…",
     "unavailable": "Язык аккаунта недоступен",
-    "reload": "Загрузить язык заново"
+    "reload": "Загрузить язык заново",
+    "welcomeBack": "С возвращением",
+    "signInSubtitle": "Войдите в аккаунт HoopCheck.",
+    "forgotPassword": "Забыли пароль?",
+    "signingIn": "Вход…",
+    "continueGoogle": "Продолжить с Google",
+    "newMember": "Впервые в HoopCheck?",
+    "backWelcome": "Вернуться к началу",
+    "showPassword": "Показать пароль",
+    "hidePassword": "Скрыть пароль",
+    "missingCredentials": "Введите электронную почту и пароль."
   },
   "az": {
     "language": "Üstünlük verilən dil",
@@ -438,7 +538,17 @@ export const nativeLanguageCopy = {
     "device": "Cihaz seçimləri",
     "loading": "Hesab dili yüklənir…",
     "unavailable": "Hesab dili əlçatan deyil",
-    "reload": "Dili yenidən yüklə"
+    "reload": "Dili yenidən yüklə",
+    "welcomeBack": "Yenidən xoş gəlmisiniz",
+    "signInSubtitle": "HoopCheck hesabınıza daxil olun.",
+    "forgotPassword": "Şifrənizi unutmusunuz?",
+    "signingIn": "Giriş edilir…",
+    "continueGoogle": "Google ilə davam et",
+    "newMember": "HoopCheck-də yenisiniz?",
+    "backWelcome": "Başlanğıca qayıt",
+    "showPassword": "Şifrəni göstər",
+    "hidePassword": "Şifrəni gizlət",
+    "missingCredentials": "E-poçt və şifrənizi daxil edin."
   },
   "pl": {
     "language": "Preferowany język",
@@ -478,7 +588,17 @@ export const nativeLanguageCopy = {
     "device": "Preferencje urządzenia",
     "loading": "Wczytywanie języka konta…",
     "unavailable": "Język konta niedostępny",
-    "reload": "Wczytaj język ponownie"
+    "reload": "Wczytaj język ponownie",
+    "welcomeBack": "Witaj ponownie",
+    "signInSubtitle": "Zaloguj się do konta HoopCheck.",
+    "forgotPassword": "Nie pamiętasz hasła?",
+    "signingIn": "Logowanie…",
+    "continueGoogle": "Kontynuuj z Google",
+    "newMember": "Nowy w HoopCheck?",
+    "backWelcome": "Wróć do ekranu powitalnego",
+    "showPassword": "Pokaż hasło",
+    "hidePassword": "Ukryj hasło",
+    "missingCredentials": "Wprowadź e-mail i hasło."
   },
   "zh": {
     "language": "首选语言",
@@ -518,7 +638,17 @@ export const nativeLanguageCopy = {
     "device": "设备偏好设置",
     "loading": "正在加载账户语言…",
     "unavailable": "账户语言不可用",
-    "reload": "重新加载语言"
+    "reload": "重新加载语言",
+    "welcomeBack": "欢迎回来",
+    "signInSubtitle": "登录您的 HoopCheck 账户。",
+    "forgotPassword": "忘记密码？",
+    "signingIn": "正在登录…",
+    "continueGoogle": "通过 Google 继续",
+    "newMember": "初次使用 HoopCheck？",
+    "backWelcome": "返回欢迎页面",
+    "showPassword": "显示密码",
+    "hidePassword": "隐藏密码",
+    "missingCredentials": "请输入电子邮箱和密码。"
   },
   "ja": {
     "language": "優先言語",
@@ -558,7 +688,17 @@ export const nativeLanguageCopy = {
     "device": "端末の設定",
     "loading": "アカウント言語を読み込み中…",
     "unavailable": "アカウント言語を取得できません",
-    "reload": "言語を再読み込み"
+    "reload": "言語を再読み込み",
+    "welcomeBack": "おかえりなさい",
+    "signInSubtitle": "HoopCheckアカウントにログインしてください。",
+    "forgotPassword": "パスワードをお忘れですか？",
+    "signingIn": "ログイン中…",
+    "continueGoogle": "Googleで続行",
+    "newMember": "HoopCheckは初めてですか？",
+    "backWelcome": "ウェルカム画面に戻る",
+    "showPassword": "パスワードを表示",
+    "hidePassword": "パスワードを非表示",
+    "missingCredentials": "メールアドレスとパスワードを入力してください。"
   },
   "sr": {
     "language": "Željeni jezik",
@@ -598,7 +738,17 @@ export const nativeLanguageCopy = {
     "device": "Podešavanja uređaja",
     "loading": "Učitavanje jezika naloga…",
     "unavailable": "Jezik naloga nije dostupan",
-    "reload": "Ponovo učitaj jezik"
+    "reload": "Ponovo učitaj jezik",
+    "welcomeBack": "Dobro došli nazad",
+    "signInSubtitle": "Prijavite se na HoopCheck nalog.",
+    "forgotPassword": "Zaboravili ste lozinku?",
+    "signingIn": "Prijavljivanje…",
+    "continueGoogle": "Nastavi sa Google nalogom",
+    "newMember": "Novi ste na HoopCheck-u?",
+    "backWelcome": "Nazad na početak",
+    "showPassword": "Prikaži lozinku",
+    "hidePassword": "Sakrij lozinku",
+    "missingCredentials": "Unesite e-poštu i lozinku."
   },
   "fi": {
     "language": "Ensisijainen kieli",
@@ -638,7 +788,17 @@ export const nativeLanguageCopy = {
     "device": "Laitteen asetukset",
     "loading": "Ladataan tilin kieltä…",
     "unavailable": "Tilin kieli ei ole saatavilla",
-    "reload": "Lataa kieli uudelleen"
+    "reload": "Lataa kieli uudelleen",
+    "welcomeBack": "Tervetuloa takaisin",
+    "signInSubtitle": "Kirjaudu HoopCheck-tilillesi.",
+    "forgotPassword": "Unohditko salasanasi?",
+    "signingIn": "Kirjaudutaan…",
+    "continueGoogle": "Jatka Googlella",
+    "newMember": "Uusi HoopCheckissä?",
+    "backWelcome": "Palaa aloitusnäyttöön",
+    "showPassword": "Näytä salasana",
+    "hidePassword": "Piilota salasana",
+    "missingCredentials": "Anna sähköpostiosoite ja salasana."
   },
   "he": {
     "language": "שפה מועדפת",
@@ -678,7 +838,17 @@ export const nativeLanguageCopy = {
     "device": "העדפות מכשיר",
     "loading": "טוען את שפת החשבון…",
     "unavailable": "שפת החשבון אינה זמינה",
-    "reload": "טעינה מחדש של השפה"
+    "reload": "טעינה מחדש של השפה",
+    "welcomeBack": "ברוך שובך",
+    "signInSubtitle": "היכנס לחשבון HoopCheck שלך.",
+    "forgotPassword": "שכחת סיסמה?",
+    "signingIn": "מתבצעת כניסה…",
+    "continueGoogle": "המשך עם Google",
+    "newMember": "חדש ב־HoopCheck?",
+    "backWelcome": "חזרה למסך הפתיחה",
+    "showPassword": "הצג סיסמה",
+    "hidePassword": "הסתר סיסמה",
+    "missingCredentials": "הזן דוא״ל וסיסמה."
   },
   "lt": {
     "language": "Pageidaujama kalba",
@@ -718,7 +888,17 @@ export const nativeLanguageCopy = {
     "device": "Įrenginio nuostatos",
     "loading": "Įkeliama paskyros kalba…",
     "unavailable": "Paskyros kalba nepasiekiama",
-    "reload": "Įkelti kalbą iš naujo"
+    "reload": "Įkelti kalbą iš naujo",
+    "welcomeBack": "Sveiki sugrįžę",
+    "signInSubtitle": "Prisijunkite prie HoopCheck paskyros.",
+    "forgotPassword": "Pamiršote slaptažodį?",
+    "signingIn": "Prisijungiama…",
+    "continueGoogle": "Tęsti su Google",
+    "newMember": "Naujokas HoopCheck?",
+    "backWelcome": "Grįžti į pradžią",
+    "showPassword": "Rodyti slaptažodį",
+    "hidePassword": "Slėpti slaptažodį",
+    "missingCredentials": "Įveskite el. paštą ir slaptažodį."
   },
   "uk": {
     "language": "Бажана мова",
@@ -758,7 +938,17 @@ export const nativeLanguageCopy = {
     "device": "Налаштування пристрою",
     "loading": "Завантаження мови облікового запису…",
     "unavailable": "Мова облікового запису недоступна",
-    "reload": "Завантажити мову повторно"
+    "reload": "Завантажити мову повторно",
+    "welcomeBack": "З поверненням",
+    "signInSubtitle": "Увійдіть у свій обліковий запис HoopCheck.",
+    "forgotPassword": "Забули пароль?",
+    "signingIn": "Вхід…",
+    "continueGoogle": "Продовжити з Google",
+    "newMember": "Вперше в HoopCheck?",
+    "backWelcome": "Повернутися на початок",
+    "showPassword": "Показати пароль",
+    "hidePassword": "Приховати пароль",
+    "missingCredentials": "Введіть електронну пошту та пароль."
   }
 } as const;
 export type NativeLanguage = keyof typeof nativeLanguageCopy;
