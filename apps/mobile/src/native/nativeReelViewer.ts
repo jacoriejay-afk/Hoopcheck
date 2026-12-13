@@ -24,3 +24,13 @@ export function shouldPlaySignedReel(requested: boolean, appState: string | null
 export function shouldRenewReelCatalog(reason: string, live: boolean, aborted: boolean, appState: string | null): boolean {
   return live && !aborted && appState === "active" && (reason === "deadline" || reason === "token-refresh");
 }
+
+/** A mounted neighbour may buffer only under the current in-memory grant. */
+export function reelPageIndex(offset:number,height:number,count:number):number{
+ if(!Number.isFinite(offset)||!Number.isFinite(height)||height<=0||!Number.isSafeInteger(count)||count<1)return 0;
+ return Math.max(0,Math.min(count-1,Math.round(offset/height)));
+}
+export function reelPageMode(index:number,selected:number,count:number,foreground:boolean,deadline:number,now:number):"play"|"preload"|"poster"{
+ if(!foreground||!Number.isFinite(deadline)||!Number.isFinite(now)||deadline<=now||!Number.isSafeInteger(index)||!Number.isSafeInteger(selected)||index<0||index>=count||selected<0||selected>=count)return "poster";
+ return index===selected?"play":index===selected+1?"preload":"poster";
+}
