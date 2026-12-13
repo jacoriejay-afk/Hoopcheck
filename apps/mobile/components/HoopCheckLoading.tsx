@@ -27,10 +27,10 @@ export function HoopCheckLoading({ label = "Loading HoopCheck…", compact = fal
   const outer = useAnimatedStyle(() => ({ transform: [{ rotate: `${phase.get() * 360}deg` }] }));
   
 
-  const track = useAnimatedStyle(() => ({ transform: [{ translateX: reduced || !foreground ? 29 : -30 + phase.get() * 118 }] }));
+  const track = useAnimatedStyle(() => ({ transform: [{ translateX: reduced || !foreground ? (t.loading.trackWidth - t.loading.trackThumb) / 2 : -t.loading.trackThumb + phase.get() * (t.loading.trackWidth + t.loading.trackThumb) }] }));
   const size = compact ? t.loading.compactOrbit : t.loading.orbit;
   return <View accessible accessibilityRole="progressbar" accessibilityLabel={label}
-    accessibilityState={{ busy: true }} style={{ minHeight: compact ? t.loading.compactHeight : t.loading.height, flexDirection: compact ? "row" : "column", alignItems: "center", justifyContent: "center", gap: t.spacing.sm, padding: compact ? t.spacing.sm : t.spacing.lg }}>
+    accessibilityState={{ busy: true }} style={{ minHeight: compact ? t.loading.compactHeight : t.loading.height, flexDirection: compact ? "row" : "column", alignItems: "center", justifyContent: "center", gap: t.spacing.sm, width:"100%", maxWidth:640, alignSelf:"center", padding: compact ? t.spacing.sm : t.spacing.lg }}>
     <View accessible={false} importantForAccessibility="no-hide-descendants" pointerEvents="none"
       style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
       <Animated.View style={[{ position: "absolute", width: size, height: size, borderRadius: size / 2, borderWidth: 2, borderColor: t.border, borderTopColor: t.accent }, outer]} />

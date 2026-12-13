@@ -6,6 +6,7 @@ import {FeedVideo} from "./FeedVideo";
 import {ReelCoverPicker} from "./ReelCoverPicker";
 import {ReelAudioControls} from "./ReelAudioControls";
 import {ReelCaptionTools} from "./ReelCaptionTools";
+import {stageReelCover} from "../src/native/reelCoverHandoff";
 import {stageReelTags} from "../src/native/reelTagHandoff";
 import type {ReelPlayerTag} from "../src/native/reelDraftPolicy";
 import {savePrivateReelDraft} from "../src/native/privateReelDraft";
@@ -61,7 +62,7 @@ export function HoopCamFeedPublisher({owner,receipt,authorize,onClose,onPublishe
      }
     },"",publicationId,directoryTag);
    });
-   if(alive.current&&!abort.signal.aborted){const id=reelSourceHint(postId);if(reel&&id&&identityTagsEnabled&&mentionLookupEnabled&&playerTags.length)stageReelTags(owner,id,playerTags);onPublished(id??undefined,reel?false:tagAfter);}
+   if(alive.current&&!abort.signal.aborted){const id=reelSourceHint(postId);if(reel&&id&&coverMs!==undefined)stageReelCover(owner,id,coverMs);if(reel&&id&&identityTagsEnabled&&mentionLookupEnabled&&playerTags.length)stageReelTags(owner,id,playerTags);onPublished(id??undefined,reel?false:tagAfter);}
   }catch(error){if(alive.current){setUncertain(error instanceof PublicationUnconfirmed||abort.signal.aborted);setMessage(error instanceof Error?error.message:"Publication unavailable. Check the previous publication before retrying.");}}
   finally{clearTimeout(deadline);controller.current=null;working.current=false;if(alive.current){setBusy(false);setProgress(null);}}
  }

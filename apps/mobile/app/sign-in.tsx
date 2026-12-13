@@ -10,12 +10,10 @@ import { recordFreshSignIn } from "../src/native/lockPolicy";
 import { takeDestination } from "../src/native/pendingDestination";
 import { Input, Button } from "../src/primitives";
 import { BrandLogo } from "../components/BrandLogo";
-import { useMotionSetting } from "../src/motion/Provider";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
-import Animated, { useSharedValue, useAnimatedStyle, withTiming } from "react-native-reanimated";
 import { useEntryTheme, type EntryTheme } from "../src/theme";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Link, useRouter } from "expo-router";
 import * as Linking from "expo-linking";
@@ -35,13 +33,6 @@ export default function SignInScreen() {
   const inFlight = useRef(false);
   function updateBusy(value: boolean) { inFlight.current = value; setBusy(value); }
   const [showPassword, setShowPassword] = useState(false);
-  const reduced = useMotionSetting();
-  const entry = useSharedValue(reduced ? 1 : 0);
-  useEffect(() => { entry.set(withTiming(1, { duration: reduced ? 0 : 220 })); }, [entry, reduced]);
-  const heroMotion = useAnimatedStyle(() => ({ opacity: .94 + entry.get() * .06,
-    transform: [{ translateY: 6 * (1 - entry.get()) }] }));
-  const formMotion = useAnimatedStyle(() => ({ opacity: .96 + entry.get() * .04,
-    transform: [{ translateY: 8 * (1 - entry.get()) }] }));
 
   async function signIn() {
     if (inFlight.current) return;
@@ -95,10 +86,10 @@ export default function SignInScreen() {
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <ScrollView keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled"
           contentContainerStyle={[styles.scroll,{direction:nativeDirection(language)}]}>
-          <Animated.View style={[styles.brand, heroMotion]}>
+          <View style={styles.brand}>
             <BrandLogo />
-          </Animated.View>
-          <Animated.View style={[styles.container, formMotion]}>
+          </View>
+          <View style={styles.container}>
             <LinearGradient colors={[theme.elevatedSurface, theme.background]}
               start={{x:0,y:0}} end={{x:1,y:1}}
               style={[StyleSheet.absoluteFill, {borderRadius:theme.radius.hero}]}/>
@@ -147,7 +138,7 @@ export default function SignInScreen() {
             <Text style={styles.signupPrompt}>{t("newMember")}{" "}
               <Link href="/sign-up" style={styles.link}>{t("create")}</Link>
             </Text>
-          </Animated.View>
+          </View>
           <Link href="/" asChild><Pressable accessibilityRole="link" style={({pressed})=>[styles.linkTarget,pressed&&styles.buttonDim]}><Text style={styles.backLink}>{t("backWelcome")}</Text></Pressable></Link>
         </ScrollView>
       </KeyboardAvoidingView>

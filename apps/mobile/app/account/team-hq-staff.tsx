@@ -63,8 +63,8 @@ function StaffContent({owner}:{owner:string}){
  }
  const scope=clubs.find(x=>staffClubKey(x)===club);
  const copy={...t.type.body,color:t.foreground};
- return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:t.spacing.lg,paddingBottom:120,gap:t.spacing.lg}}>
- <Text accessibilityRole="header" style={{...t.type.title,color:t.foreground}}>{ft("Club staff")}</Text>
+ return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:t.spacing.lg,paddingBottom:120,gap:t.spacing.lg,maxWidth:680,width:"100%",alignSelf:"center"}}>
+ <View style={{padding:t.spacing.md,borderRadius:t.radius.hero,borderWidth:1,borderColor:t.border,backgroundColor:t.surface,gap:6}}><Text style={{color:t.accentText,fontWeight:"700",fontSize:11,letterSpacing:1.5}}>TEAM HQ</Text><Text accessibilityRole="header" style={{...t.type.title,color:t.foreground}}>{ft("Club staff")}</Text></View>
  <Text style={{...t.type.body,color:t.muted}}>{SCOPED?"Verified staff invitations for eligible men’s and women’s clubs.":"Verified staff invitations for eligible men's clubs."} Staff administration requires an approved owner claim.</Text>
  {active?<><GlassCard style={{gap:t.spacing.md}}>
  <Button disabled={busy} onPress={()=>void run({action:"list_clubs"})}>Load approved clubs</Button>

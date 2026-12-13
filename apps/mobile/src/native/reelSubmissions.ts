@@ -1,5 +1,6 @@
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {awaitAbortable} from "./awaitAbortable.ts";
+export const nativeReelCoversEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_REEL_CUSTOM_COVERS_ENABLED==="true";
 export const nativeReelSubmissionsEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_REEL_SUBMISSIONS_ENABLED==="true";
 import {parseReelSubmissions,parseExactReelSource,confirmReelSubmissionReceipt,reelMutationAcknowledgement,ReelMutationTransportUncertain,reelSubmissionId as uuid,type ReelSubmission,type ReelSubmissionAction} from "./reelSubmissionReceipts.ts";
 export {parseReelSubmissions,type ReelSubmission,type ReelSubmissionAction} from "./reelSubmissionReceipts.ts";
@@ -17,9 +18,11 @@ export async function requestReelSubmissions(client:SupabaseClient,owner:string,
  };
  const call=async(a:ReelSubmissionAction)=>{
   await current();
+  const custom=a.action==="submit"&&a.coverMs!==undefined;
+  if(custom&&(!nativeReelCoversEnabled||!Number.isSafeInteger(a.coverMs)||a.coverMs!<0||a.coverMs!>=60000))throw fail();
   let r;
   const mutation=a.action==="submit"||a.action==="withdraw";
-  try{r=await bounded(()=>client.rpc("reel_submission_execute",{p_action:a.action,p_post:a.action==="list"?null:a.postId,p_consent:a.action==="submit"}).setHeader("Authorization","Bearer "+token).abortSignal(signal));}
+  try{r=await bounded(()=>client.rpc(custom?"submit_reel_with_cover":"reel_submission_execute",custom?{p_post:a.postId,p_cover_ms:a.coverMs}:{p_action:a.action,p_post:a.action==="list"?null:a.postId,p_consent:a.action==="submit"}).setHeader("Authorization","Bearer "+token).abortSignal(signal));}
   catch(error){await current();if(mutation&&error instanceof TypeError)throw new ReelMutationTransportUncertain();throw error;}
   await current();
   if(r.error){if(mutation&&r.status===0)throw new ReelMutationTransportUncertain();throw fail();}return r.data;

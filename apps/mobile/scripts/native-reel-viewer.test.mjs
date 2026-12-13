@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { eligibleCuratedReels, reelCatalogDeadline, shouldPlaySignedReel, shouldRenewReelCatalog } from "../src/native/nativeReelViewer.ts";
+import { eligibleCuratedReels, reelCatalogDeadline, shouldPlaySignedReel, shouldRenewReelCatalog, reelPageMode, reelPageIndex } from "../src/native/nativeReelViewer.ts";
 const now=1000000;
 const row=(id,authorId,expiresAt=now+600000)=>({id,authorId,source:{expiresAt}});
 test("viewer excludes hidden and blocked creators without exposing expired streams",()=>{
@@ -31,7 +31,7 @@ test("Metro can resolve shared signed source validation and mute remains user co
  const viewer=readFileSync(new URL("../components/CuratedReels.tsx",import.meta.url),"utf8");
  assert.match(metro,/path\.resolve\(__dirname, "\.\.\/\.\.\/lib\/hoopreels"\)/);
  assert.match(viewer,/p\.muted = true/);
- assert.match(viewer,/player\.muted = !muted;\s*setMuted\(!muted\);/);
+ assert.match(viewer,/player\.muted=!active\|\|scrolling\|\|muted/);
 });
 
 test("playback requires requested foreground state and a valid unexpired grant",()=>{
@@ -40,12 +40,12 @@ test("playback requires requested foreground state and a valid unexpired grant",
  assert.equal(shouldPlaySignedReel(false,"active",now+600000,now),false);
  for(const expiry of [now+90000,now,NaN,Infinity]) assert.equal(shouldPlaySignedReel(true,"active",expiry,now),false);
 });
-test("viewer reports initial and subsequent player status without adding a second player",()=>{
+test("viewer reports initial and subsequent player status with one player component and bounded adjacent preload",()=>{
  const viewer=readFileSync(new URL("../components/CuratedReels.tsx",import.meta.url),"utf8");
  assert.match(viewer,/observe\(player.status\)/);
  assert.match(viewer,/statusChange/);
  assert.match(viewer,/Loading video…/);
- assert.match(viewer,/shouldPlaySignedReel\(playing, AppState.currentState, reel.source.expiresAt, Date.now\(\)\)/);
+ assert.match(viewer,/shouldPlaySignedReel\(active&&playing&&!scrolling,AppState.currentState,reel.source.expiresAt,Date.now\(\)\)/);
  assert.equal((viewer.match(/useVideoPlayer\(/g)||[]).length,1);
 });
 
@@ -66,9 +66,15 @@ test("catalog renewal is limited to a live foreground grant and normal refresh e
 test("social Reel controls use only the selected authorized catalog and real player state",()=>{
  const viewer=readFileSync(new URL("../components/CuratedReels.tsx",import.meta.url),"utf8");
  assert.match(viewer,/accessibilityLabel=\{playing\?"Pause Reel":"Play Reel"\}/);
- assert.match(viewer,/onPress=\{\(\) => setPlaying\(value => !value\)\}/);
+ assert.match(viewer,/onPress=\{\(\)=>setPlaying\(value=>!value\)\}/);
  assert.match(viewer,/accessibilityLabel="Next Reel"/);
- assert.match(viewer,/disabled=\{index>=posts.length-1\}/);
- assert.match(viewer,/setSelected\(posts\[index\+1\]\?\.id\?\?null\)/);
+ assert.match(viewer,/disabled=\{index>=posts.length-1\|\|scrolling\}/);
+ assert.match(viewer,/onPress=\{\(\)=>move\(index\+1\)\}/);
  assert.match(viewer,/eligibleCuratedReels\(state.posts, hiddenIds, excludedAuthors, now\)/);
+});
+
+test("vertical paging selects one player and at most one forward preload",()=>{
+ assert.equal(reelPageIndex(650,600,4),1);assert.equal(reelPageIndex(-50,600,4),0);assert.equal(reelPageIndex(9000,600,4),3);
+ assert.deepEqual([0,1,2,3].map(i=>reelPageMode(i,1,4,true,now+1000,now)),["poster","play","preload","poster"]);
+ assert.equal(reelPageMode(1,1,4,false,now+1000,now),"poster");assert.equal(reelPageMode(2,1,4,true,now,now),"poster");
 });

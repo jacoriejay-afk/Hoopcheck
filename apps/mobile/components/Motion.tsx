@@ -33,10 +33,9 @@ export function Skeleton({
   const shimmer = !reduced && !compact;
   const [foreground, setForeground] = useState(() => AppState.currentState !== "background" && AppState.currentState !== "inactive");
   useEffect(() => {
-    if (!shimmer) return;
     const listener = AppState.addEventListener("change", state => setForeground(state === "active"));
     return () => listener.remove();
-  }, [shimmer]);
+  }, []);
   const progress = useSharedValue(0);
   useEffect(() => { const timer = setTimeout(() => setVisible(true), motion.skeletonDelay); return () => clearTimeout(timer); }, []);
   useEffect(() => {
@@ -45,7 +44,7 @@ export function Skeleton({
     return () => cancelAnimation(progress);
   }, [visible, shimmer, foreground, progress]);
   return <View accessibilityLabel={label} accessibilityRole="progressbar" accessibilityState={{ busy: true }} accessible accessibilityLiveRegion="polite" style={{ padding: profile || compact ? 0 : theme.spacing.lg }}>
-    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ opacity: visible ? 1 : 0 }}><Shimmer.Provider value={shimmer ? progress : null}>
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ opacity: visible || reduced ? 1 : 0 }}><Shimmer.Provider value={shimmer ? progress : null}>
       {branded && <View accessible={false} importantForAccessibility="no-hide-descendants" style={{ height: 42, marginBottom: theme.spacing.md, flexDirection: "row", alignItems: "center", gap: theme.spacing.sm }}>
         {visible && <BrandMark size={34} animated={foreground && shimmer} />}
         <Text style={{ color: theme.muted, ...theme.type.metadata }}>Loading HoopCheck…</Text>

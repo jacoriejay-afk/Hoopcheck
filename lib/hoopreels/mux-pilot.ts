@@ -6,11 +6,11 @@ const idPattern = /^[A-Za-z0-9_-]{8,120}$/;
 const validId = (v: unknown): v is string => typeof v === "string" && idPattern.test(v);
 const disabled = () => ({ configured: false, assets: [] as ReelVideoSource[] });
 export const MUX_PILOT_LIMIT = 10;
-type Entry = { postId: string; assetId: string; playbackId: string; moderationJobId: string; reviewed: true };
+type Entry = { postId: string; assetId: string; playbackId: string; moderationJobId: string; reviewed: true; coverMs?:number };
 const validEntry = (v: unknown): v is Entry => {
-  if (!v || typeof v !== "object" || Array.isArray(v) || Object.keys(v).length !== 5) return false;
+  if (!v || typeof v !== "object" || Array.isArray(v) || Object.keys(v).some(key=>!["postId","assetId","playbackId","moderationJobId","reviewed","coverMs"].includes(key))) return false;
   const e = v as Record<string, unknown>;
-  return isReelId(e.postId) && validId(e.assetId) && validId(e.playbackId) && validId(e.moderationJobId) && e.reviewed === true;
+  return isReelId(e.postId) && validId(e.assetId) && validId(e.playbackId) && validId(e.moderationJobId) && e.reviewed === true && (e.coverMs===undefined||typeof e.coverMs==="number"&&Number.isSafeInteger(e.coverMs)&&e.coverMs>=0&&e.coverMs<60000);
 };
 export async function muxPilotCatalog(env: NodeJS.ProcessEnv, viewer: string, fetcher: typeof fetch = fetch, now = Date.now()) {
   if (env.HOOPREELS_STREAMING_PROVIDER !== "mux" || env.HOOPREELS_PILOT_ENABLED !== "true") return disabled();
@@ -31,8 +31,8 @@ export async function muxPilotCatalog(env: NodeJS.ProcessEnv, viewer: string, fe
     const authorization = "Basic " + Buffer.from(tokenId + ":" + tokenSecret).toString("base64");
     const exp = Math.floor(now / 1000) + 900;
     const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
-    function jwt(playbackId: string, aud: "v" | "t") {
-      const message = encode({ alg: "RS256", typ: "JWT", kid }) + "." + encode({ sub: playbackId, aud, exp, kid });
+    function jwt(playbackId: string, aud: "v" | "t", coverTime?:number) {
+      const message = encode({ alg: "RS256", typ: "JWT", kid }) + "." + encode({ sub: playbackId, aud, exp, kid, ...(aud==="t"&&coverTime!==undefined?{time:coverTime}:{}) });
       return message + "." + sign("RSA-SHA256", Buffer.from(message), key).toString("base64url");
     }
     async function read(path: string) {
@@ -57,9 +57,10 @@ export async function muxPilotCatalog(env: NodeJS.ProcessEnv, viewer: string, fe
             job.parameters?.asset_id !== e.assetId || job.parameters?.on_flagged?.action !== "delete_playback_ids" ||
             job.outputs?.exceeds_threshold !== false) return null;
         const track = Array.isArray(asset.tracks) ? asset.tracks.find((t: {type?:string}) => t.type === "video") : null;
+        const coverTime=e.coverMs!==undefined&&typeof asset.duration==="number"&&Number.isFinite(asset.duration)&&e.coverMs/1000<asset.duration?e.coverMs/1000:undefined;
         return resolveVideoSource({ provider: "mux", postId: e.postId, playbackId: e.playbackId,
           hlsUrl: "https://stream.mux.com/" + e.playbackId + ".m3u8?token=" + jwt(e.playbackId, "v"),
-          posterUrl: "https://image.mux.com/" + e.playbackId + "/thumbnail.jpg?token=" + jwt(e.playbackId, "t"),
+          posterUrl: "https://image.mux.com/" + e.playbackId + "/thumbnail.jpg?token=" + jwt(e.playbackId, "t", coverTime),
           duration: asset.duration, width: track?.max_width, height: track?.max_height, expiresAt: exp * 1000 }, now);
       } catch { return null; }
     }));

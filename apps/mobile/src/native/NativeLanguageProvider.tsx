@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import {createContext,useCallback,useContext,useEffect,useRef,useState,type ReactNode} from "react";
+import {createContext,useCallback,useContext,useEffect,useLayoutEffect,useRef,useState,type ReactNode} from "react";
 import {AppState} from "react-native";
 import {getOwnProfile} from "../../../../lib/auth/own-profile";
 import {supabase} from "../lib/supabase";
@@ -18,7 +18,8 @@ const Context=createContext<{language:NativeLanguage;confirmLanguage:(owner:stri
 export function NativeLanguageProvider({owner,children}:{owner:string|null;children:ReactNode}){
   const security=useMfaSession();
   const allowedOwner=security.phase==="ready"&&security.owner===owner?owner:null;
-  const currentOwner=useRef(allowedOwner);currentOwner.current=allowedOwner;
+  const currentOwner=useRef(allowedOwner);
+  useLayoutEffect(()=>{currentOwner.current=allowedOwner;return()=>{currentOwner.current=null;};},[allowedOwner]);
   const generation=useRef(0);
   const [snapshot,setSnapshot]=useState<{owner:string;language:NativeLanguage}|null>(null);
   const [guest,setGuest]=useState(deviceLocale);
