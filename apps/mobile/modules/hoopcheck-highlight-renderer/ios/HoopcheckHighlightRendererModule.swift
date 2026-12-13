@@ -17,6 +17,10 @@ public class HoopcheckHighlightRendererModule: Module {
     AsyncFunction("joinReelSegments") { (inputs: [String], output: String) async throws -> [String: Any] in
       try await self.reelRenderer.join(inputs, output)
     }
+    AsyncFunction("renderStyled") { (input: String, output: String, preset: String, caption: String, filter: String) async throws -> [String: Any] in
+      do { return try await self.renderer.render(input, output, preset: preset, caption: caption, filter: filter) }
+      catch { throw HighlightFailure.unavailable }
+    }
     AsyncFunction("renderEdited") { (input: String, output: String, preset: String, caption: String) async throws -> [String: Any] in
       do { return try await self.renderer.render(input, output, preset: preset, caption: caption) }
       catch { throw HighlightFailure.unavailable }
@@ -52,7 +56,9 @@ private actor HighlightRenderer {
     return normalized
   }
 
-  func render(_ input: String, _ output: String, preset: String = "none", caption: String = "") async throws -> [String: Any] {
+  func render(_ input: String, _ output: String, preset: String = "none", caption: String = "", filter: String = "original") async throws -> [String: Any] {
+    let tints: [String: [CGFloat]] = ["original": [0,0,0,0], "golden": [1,175/255,80/255,36/255], "arena": [80/255,139/255,1,30/255], "court": [1,87/255,51/255,26/255], "night": [36/255,44/255,80/255,48/255]]
+    guard let tint = tints[filter] else { throw HighlightFailure.unavailable }
     let titles = ["none": "", "gameday": "GAME DAY", "training": "TRAINING", "highlight": "HIGHLIGHT", "spotlight": "PLAYER SPOTLIGHT"]
     guard let title = titles[preset], caption.utf8.count <= 40, caption.utf8.allSatisfy({ $0 >= 32 && $0 <= 126 }) else { throw HighlightFailure.unavailable }
     guard !busy else { throw HighlightFailure.unavailable }
@@ -116,6 +122,11 @@ private actor HighlightRenderer {
     let videoLayer = CALayer()
     videoLayer.frame = parentLayer.bounds
     parentLayer.addSublayer(videoLayer)
+    if filter != "original" {
+      let colorLayer = CALayer(); colorLayer.frame = parentLayer.bounds
+      colorLayer.backgroundColor = CGColor(red: tint[0], green: tint[1], blue: tint[2], alpha: tint[3])
+      parentLayer.addSublayer(colorLayer)
+    }
     let logoLayer = CAShapeLayer()
     let logoHeight = CGFloat(220) * 305 / 1180
     logoLayer.frame = CGRect(x: 476, y: 32, width: 220, height: logoHeight)
@@ -182,7 +193,7 @@ private actor HighlightRenderer {
     try fm.moveItem(at: rendered, to: destination)
     return ["uri": output, "sourceUri": input, "brandRevision": "hoopcheck-wordmark-20261124",
             "watermarkApplied": true, "endCardApplied": true, "width": 720, "height": 1280,
-            "durationSeconds": finalDuration, "sourceDurationSeconds": seconds, "sizeBytes": byteSize, "contentType": "video/mp4", "editPreset": preset, "editCaption": caption]
+            "durationSeconds": finalDuration, "sourceDurationSeconds": seconds, "sizeBytes": byteSize, "contentType": "video/mp4", "editPreset": preset, "editCaption": caption, "editFilter": filter]
   }
 
   private func export(_ asset: AVAsset, to url: URL, videoComposition: AVVideoComposition?) async throws {

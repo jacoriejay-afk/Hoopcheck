@@ -2,7 +2,7 @@ import { firstPartyJsonFetch } from "../src/native/firstPartyJsonFetch";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {AppState,Platform,ScrollView,Text,TextInput,Pressable,View,useWindowDimensions} from "react-native";
 import {File} from "expo-file-system";
-import {highlightRendererAvailable,hoopCamEditorAvailable,renderPrivateHighlight,sharePrivateHighlight,discardPrivateHighlight} from "../src/native/highlightExport";
+import {highlightRendererAvailable,hoopCamEditorAvailable,hoopCamFiltersAvailable,renderPrivateHighlight,sharePrivateHighlight,discardPrivateHighlight} from "../src/native/highlightExport";
 import type {HighlightRenderReceipt} from "../src/native/highlightExportPolicy";
 import {nativeVerificationSubmissionEnabled,requestVerificationUpload,verificationStagingBucket,awaitVerificationOperation} from "../src/native/verificationVideoSubmission";
 import {useFocusEffect,useRouter} from "expo-router";
@@ -13,7 +13,7 @@ import {nativeCameraEnabled,discardCameraFile,isCameraCacheFile,prepareCameraVid
 import {privateCaptureAllowed,createCaptureEpoch,type PrivateCapturePurpose} from "../src/native/privateVideoCapture";
 import {HoopCheckCamera} from "./HoopCheckCamera";
 import {FeedVideo} from "./FeedVideo";
-import {HOOPCAM_PRESETS,hoopCamTitle,type HoopCamPreset} from "../src/native/hoopCamEdit";
+import {HOOPCAM_PRESETS,HOOPCAM_FILTERS,hoopCamTitle,type HoopCamPreset,type HoopCamFilter} from "../src/native/hoopCamEdit";
 import {supabase} from "../src/lib/supabase";
 import {readWithDeadline} from "../src/native/readDeadline";
 
@@ -27,7 +27,7 @@ export function PrivateVideoCapture({purpose}:{purpose:PrivateCapturePurpose}){
 function CaptureContent({owner,purpose}:{owner:string;purpose:PrivateCapturePurpose}){
  const t=useEntryTheme();
  const {height}=useWindowDimensions();
- const [preset,setPreset]=useState<HoopCamPreset>("none"),[caption,setCaption]=useState("");
+ const [preset,setPreset]=useState<HoopCamPreset>("none"),[caption,setCaption]=useState(""),[filter,setFilter]=useState<HoopCamFilter>("original");
  const [open,setOpen]=useState<number|null>(null),[uri,setUri]=useState<string|null>(null),[message,setMessage]=useState(""),[busy,setBusy]=useState(false),[invalid,setInvalid]=useState(false);
  const [consent,setConsent]=useState(false),[submitted,setSubmitted]=useState(false),[uploadAttempted,setUploadAttempted]=useState(false);
  const [branded,setBranded]=useState<HighlightRenderReceipt|null>(null);
@@ -36,7 +36,7 @@ function CaptureContent({owner,purpose}:{owner:string;purpose:PrivateCapturePurp
  const draft=useRef<string|null>(null),focused=useRef(false),generation=useRef(0),captureEpoch=useRef(createCaptureEpoch()),lock=useRef(false),invalidated=useRef(false),mounted=useRef(true);
  const discard=useCallback(()=>{const previous=draft.current;draft.current=null;if(previous)discardCameraFile(previous);},[]);
  const discardBranded=useCallback(()=>{const previous=brandedRef.current;brandedRef.current=null;brandToken.current=null;if(previous)discardPrivateHighlight(previous);},[]);
- const clear=useCallback(()=>{generation.current++;uploadAbort.current?.abort();captureEpoch.current.invalidate();discard();discardBranded();setBranded(null);setPreset("none");setCaption("");setUri(null);setOpen(null);setMessage("");setConsent(false);setSubmitted(false);attempted.current=false;setUploadAttempted(false);},[discard,discardBranded]);
+ const clear=useCallback(()=>{generation.current++;uploadAbort.current?.abort();captureEpoch.current.invalidate();discard();discardBranded();setBranded(null);setPreset("none");setCaption("");setFilter("original");setUri(null);setOpen(null);setMessage("");setConsent(false);setSubmitted(false);attempted.current=false;setUploadAttempted(false);},[discard,discardBranded]);
  useFocusEffect(useCallback(()=>{focused.current=true;return()=>{focused.current=false;clear();};},[clear]));
  useEffect(()=>{
   mounted.current=true;
@@ -78,7 +78,7 @@ function CaptureContent({owner,purpose}:{owner:string;purpose:PrivateCapturePurp
     const after=await readWithDeadline(()=>supabase.auth.getSession());
     return !verified.error&&verified.data.user?.id===owner&&!after.error&&after.data.session?.user.id===owner&&after.data.session?.access_token===token&&current(epoch)&&draft.current===local;
    };
-   const scope={owner,role:"player",purpose,consent,stillCurrent,...(preset!=="none"||caption.trim()?{edit:{preset,caption:caption.trim()}}:{})};
+   const scope={owner,role:"player",purpose,consent,stillCurrent,...(preset!=="none"||caption.trim()||filter!=="original"?{edit:{preset,caption:caption.trim(),filter}}:{})};
    if(action==="render"){
     const result=await renderPrivateHighlight(local,scope);
     if(!current(epoch)||draft.current!==local){discardPrivateHighlight(result);return;}
@@ -144,6 +144,13 @@ function CaptureContent({owner,purpose}:{owner:string;purpose:PrivateCapturePurp
    {uri?<><Text style={{color:t.muted}}>{branded?"Branded preview":"Original recording — private preview"}</Text><FeedVideo key={branded?.uri??uri} uri={branded?.uri??uri} enabled loop={false} onFailure={failure} height={purpose==="highlight"?Math.max(260,Math.min(500,height*.48)):220}/><Button secondary disabled={busy} onPress={clear}>Discard recording</Button>
    {purpose==="highlight"&&highlightRendererAvailable()?<>
     {hoopCamEditorAvailable()&&!branded?<View style={{gap:10}}>
+     {hoopCamFiltersAvailable()?<>
+      <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Color looks</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:10}}>
+       {HOOPCAM_FILTERS.map(option=><Pressable key={option.id} accessibilityRole="button" accessibilityLabel={option.label+" color look"} accessibilityState={{selected:filter===option.id,disabled:busy}} disabled={busy} onPress={()=>setFilter(option.id)} style={{width:92,alignItems:"center",gap:6,padding:6,borderWidth:2,borderRadius:14,borderColor:filter===option.id?t.accent:t.border}}><View style={{width:64,height:48,borderRadius:8,backgroundColor:option.swatch}}/><Text style={{color:t.foreground,fontSize:12,textAlign:"center"}}>{option.label}</Text></Pressable>)}
+      </ScrollView>
+      <Text style={{color:t.muted}}>Selected look is baked into your highlight. Render to preview the result.</Text>
+     </>:null}
      <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Basketball titles</Text>
      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{gap:8}}>
       {HOOPCAM_PRESETS.map(option=><Pressable key={option.id} accessibilityRole="button" accessibilityState={{selected:preset===option.id,disabled:busy}} disabled={busy} onPress={()=>setPreset(option.id)} style={{borderWidth:1,borderColor:preset===option.id?t.accent:t.border,borderRadius:22,paddingVertical:12,paddingHorizontal:16}}><Text style={{color:preset===option.id?t.accent:t.foreground,fontWeight:"700"}}>{option.label}</Text></Pressable>)}

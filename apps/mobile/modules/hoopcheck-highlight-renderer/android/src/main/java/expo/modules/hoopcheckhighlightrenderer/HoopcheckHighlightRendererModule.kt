@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.PorterDuff
 import android.graphics.Typeface
 import android.media.MediaExtractor
 import android.media.MediaFormat
@@ -44,7 +45,7 @@ class HoopcheckHighlightRendererModule : Module() {
   private var active: Job? = null
 
   private data class Job(val promise: Promise, val input: String, val output: String,
-    val source: File, val destination: File, val work: File, val context: Context, val preset: String, val caption: String) {
+    val source: File, val destination: File, val work: File, val context: Context, val preset: String, val caption: String, val filter: String) {
     var transformer: Transformer? = null
     var timer: Runnable? = null
     var watermark: Bitmap? = null
@@ -55,6 +56,9 @@ class HoopcheckHighlightRendererModule : Module() {
     Name("HoopcheckHighlightRenderer")
     AsyncFunction("joinReelSegments") { inputs: List<String>, output: String, promise: Promise ->
       handler.post { reelRenderer.begin(appContext.reactContext?.applicationContext, inputs, output, promise) }
+    }
+    AsyncFunction("renderStyled") { input: String, output: String, preset: String, caption: String, filter: String, promise: Promise ->
+      handler.post { begin(input, output, promise, preset, caption, filter) }
     }
     AsyncFunction("renderEdited") { input: String, output: String, preset: String, caption: String, promise: Promise ->
       handler.post { begin(input, output, promise, preset, caption) }
@@ -104,9 +108,10 @@ class HoopcheckHighlightRendererModule : Module() {
     } finally { extractor.release(); retriever.release() }
   }
 
+  private val tints = mapOf("original" to Color.TRANSPARENT, "golden" to Color.argb(36,255,175,80), "arena" to Color.argb(30,80,139,255), "court" to Color.argb(26,255,87,51), "night" to Color.argb(48,36,44,80))
   private val titles = mapOf("none" to "", "gameday" to "GAME DAY", "training" to "TRAINING", "highlight" to "HIGHLIGHT", "spotlight" to "PLAYER SPOTLIGHT")
-  private fun begin(input: String, output: String, promise: Promise, preset: String = "none", caption: String = "") {
-    if (preset !in titles || caption.length > 40 || caption.any { it.code !in 32..126 }) { reject(promise); return }
+  private fun begin(input: String, output: String, promise: Promise, preset: String = "none", caption: String = "", filter: String = "original") {
+    if (filter !in tints || preset !in titles || caption.length > 40 || caption.any { it.code !in 32..126 }) { reject(promise); return }
     if (active != null) { reject(promise); return }
     val job = try {
       val context = requireNotNull(appContext.reactContext).applicationContext
@@ -116,7 +121,7 @@ class HoopcheckHighlightRendererModule : Module() {
       require(source != destination)
       val work = File(root,"hoopcheck-render-" + UUID.randomUUID())
       require(work.mkdir())
-      Job(promise,input,output,source,destination,work,context,preset,caption)
+      Job(promise,input,output,source,destination,work,context,preset,caption,filter)
     } catch (_: Exception) { reject(promise); return }
     active = job
     try {
@@ -157,6 +162,7 @@ class HoopcheckHighlightRendererModule : Module() {
     try {
       val logo = HighlightWordmark.frame(false)
       job.watermark = logo
+      if (job.filter != "original") Canvas(logo).drawColor(tints.getValue(job.filter), PorterDuff.Mode.DST_OVER)
       val title = titles.getValue(job.preset)
       if (title.isNotEmpty() || job.caption.isNotEmpty()) {
         val canvas = Canvas(logo)
@@ -223,7 +229,7 @@ class HoopcheckHighlightRendererModule : Module() {
               complete(job,mapOf("uri" to job.output,"sourceUri" to job.input,"brandRevision" to "hoopcheck-wordmark-20261124",
                 "watermarkApplied" to true,"endCardApplied" to true,"width" to 720,"height" to 1280,
                 "durationSeconds" to final.duration/1000.0,"sourceDurationSeconds" to source.duration/1000.0,
-                "sizeBytes" to bytes,"contentType" to "video/mp4","editPreset" to job.preset,"editCaption" to job.caption))
+                "sizeBytes" to bytes,"contentType" to "video/mp4","editPreset" to job.preset,"editCaption" to job.caption,"editFilter" to job.filter))
             } catch (_: Exception) { fail(job) }
           }
         } catch (_: Exception) { handler.post { if (active === job) fail(job) else job.work.deleteRecursively() } }
