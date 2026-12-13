@@ -21,7 +21,7 @@ function SignedReelPlayer({ reel, onFailure }: { reel: CuratedNativeReel; onFail
   const [playbackStatus, setPlaybackStatus] = useState<string>("loading");
   const theme = useEntryTheme();
   const { height } = useWindowDimensions();
-  const videoHeight = Math.max(200, Math.min(700, Math.round(height * .66)));
+  const videoHeight = Math.max(200, Math.min(900, Math.round(height * .70)));
   useEffect(() => {
     const observe = (value: string) => {
       setPlaybackStatus(value);
@@ -38,7 +38,7 @@ function SignedReelPlayer({ reel, onFailure }: { reel: CuratedNativeReel; onFail
     return () => { app.remove(); status.remove(); try { player.pause(); } catch { /* native release may already have completed */ } };
   }, [player, playing, reel.source.expiresAt, onFailure]);
   return <View style={{ gap: 10 }}>
-    <View style={{ borderRadius: 18, overflow: "hidden", backgroundColor: "#0A0A0A" }}>
+    <View style={{ overflow: "hidden", backgroundColor: "#0A0A0A" }}>
       <VideoView accessibilityLabel="HoopReels signed video" player={player} style={{ width: "100%", height: videoHeight }} contentFit="contain" nativeControls={false} allowsFullscreen={false} allowsPictureInPicture={false} />
       {playbackStatus === "loading" || playbackStatus === "idle" ? <View pointerEvents="none" accessibilityLiveRegion="polite" style={{ position: "absolute", left: 0, right: 0, bottom: 20, alignItems: "center", gap: 6 }}><ActivityIndicator color="#F7F7F5" /><Text style={{color:"#F7F7F5", backgroundColor:"#171717", paddingHorizontal:10, paddingVertical:5, borderRadius:8}}>Loading video…</Text></View> : null}
     </View>
@@ -114,12 +114,11 @@ export function CuratedReels({ owner, origin, hiddenIds, excludedAuthors, onHide
   const posts = state.kind === "ready" && state.deadline > now && AppState.currentState === "active" ? eligibleCuratedReels(state.posts, hiddenIds, excludedAuthors, now) : [];
   const index = Math.max(0, posts.findIndex(post => post.id === selected));
   const reel = posts[index];
-  return <ScrollView testID="hoopreels-curated-viewer" style={{ flex: 1, backgroundColor: theme.surface }} contentContainerStyle={{ padding: 16, gap: 12 }}>
-    <View style={{gap:4}}><Text style={{color:theme.accent,fontSize:11,fontWeight:"800",letterSpacing:1.2}}>HOOPCHECK VIDEO</Text><Text accessibilityRole="header" style={{ color: theme.foreground, fontWeight: "800", fontSize: 26 }}>HoopReels</Text></View>
+  return <ScrollView testID="hoopreels-curated-viewer" style={{ flex: 1, backgroundColor: theme.background }} contentContainerStyle={{ paddingHorizontal: 0, paddingBottom: 24, gap: 8 }}>
     {reel ? <>
-      <View style={{flexDirection:"row",alignItems:"center",gap:10}}><Text accessibilityLiveRegion="polite" style={{ color: theme.muted, fontWeight:"700" }}>{index + 1} of {posts.length}</Text><View accessible={false} style={{flex:1,height:4,borderRadius:4,backgroundColor:theme.chip,overflow:"hidden"}}><View style={{width:`${((index+1)/posts.length)*100}%`,height:4,backgroundColor:theme.accent}}/></View></View>
+      <View style={{flexDirection:"row",alignItems:"center",gap:10,paddingHorizontal:16}}><Text accessibilityLiveRegion="polite" style={{ color: theme.muted, fontWeight:"700" }}>{index + 1} of {posts.length}</Text><View accessible={false} style={{flex:1,height:4,borderRadius:4,backgroundColor:theme.chip,overflow:"hidden"}}><View style={{width:`${((index+1)/posts.length)*100}%`,height:4,backgroundColor:theme.accent}}/></View></View>
       <SignedReelPlayer key={reel.id + ":" + reel.source.expiresAt} reel={reel} onFailure={fail} />
-      {reel.caption ? <Text style={{ color: theme.foreground }}>{reel.caption}</Text> : null}
+      {reel.caption ? <Text style={{ color: theme.foreground, paddingHorizontal:16, fontSize:15, lineHeight:21 }}>{reel.caption}</Text> : null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
         <Pressable accessibilityRole="button" accessibilityLabel="Previous Reel" accessibilityState={{disabled:index===0}} disabled={index===0} onPress={()=>setSelected(posts[index-1]?.id??null)} style={{flex:1,minHeight:48,borderRadius:24,flexDirection:"row",justifyContent:"center",alignItems:"center",gap:8,backgroundColor:theme.elevatedSurface,opacity:index===0?.45:1}}><Ionicons name="chevron-up" size={20} color={theme.foreground}/><Text style={{color:theme.foreground,fontWeight:"700"}}>Previous</Text></Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="Next Reel" accessibilityState={{disabled:index>=posts.length-1}} disabled={index>=posts.length-1} onPress={()=>setSelected(posts[index+1]?.id??null)} style={{flex:1,minHeight:48,borderRadius:24,flexDirection:"row",justifyContent:"center",alignItems:"center",gap:8,backgroundColor:theme.foreground,opacity:index>=posts.length-1?.45:1}}><Text style={{color:theme.background,fontWeight:"700"}}>Next</Text><Ionicons name="chevron-down" size={20} color={theme.background}/></Pressable>
