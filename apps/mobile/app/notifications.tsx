@@ -108,7 +108,7 @@ export default function Notifications() {
   useFocusEffect(useCallback(() => {
     focused.current = true; void load();
     return () => { focused.current = false; generation.current++; owner.current = null;setTotalUnread(null);setTagAlert(null);setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false); setRows([]); marking.current=false;paging.current=false;setBusy(false);setLoadingOlder(false); setQuery(""); setFilter("all"); };
-  }, [load]));
+  }, [load, setQuery, setFilter]));
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const { data } = supabase.auth.onAuthStateChange((event, session) => {

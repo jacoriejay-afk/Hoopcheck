@@ -1,3 +1,4 @@
+import courtsideArena from "../assets/courtside-arena.webp";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import Svg, { Circle, Path, Defs, RadialGradient, Stop, ClipPath, G } from "react-native-svg";
@@ -132,7 +133,7 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished}: {refreshVers
         <Ionicons name="search-outline" size={20} color={t.muted}/><Text style={{color:t.muted,fontSize:14,flex:1}}>Search basketball</Text><Ionicons name="chevron-forward" size={17} color={t.accentText}/>
       </Pressable></GlassSurface>
       <View style={{overflow:"hidden",borderRadius:20,backgroundColor:t.surface}}>
-        <Image accessible={false} source={require("../assets/courtside-arena.webp")} resizeMode="cover" style={[StyleSheet.absoluteFill,{width:"100%",height:"100%",opacity:t.dark ? .38 : .13}]}/>
+        <Image accessible={false} alt="" source={courtsideArena} resizeMode="cover" style={[StyleSheet.absoluteFill,{width:"100%",height:"100%",opacity:t.dark ? .38 : .13}]}/>
         <LinearGradient pointerEvents="none" colors={t.dark?["#101010","rgba(16,16,16,.9)","rgba(255,90,31,.22)"]:["#FFFFFF","rgba(255,255,255,.9)","rgba(255,90,31,.13)"]} start={{x:0,y:.5}} end={{x:1,y:.5}} style={StyleSheet.absoluteFill}/>
         <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={{position:"absolute",right:-28,top:-22,width:166,height:166,opacity:t.dark ? .56 : .16}}>
           <Svg width="100%" height="100%" viewBox="0 0 160 160">

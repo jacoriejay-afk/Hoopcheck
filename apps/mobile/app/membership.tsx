@@ -62,8 +62,8 @@ export default function MembershipScreen() {
     else setError(catalog.reason instanceof Error ? catalog.reason.message : "Membership options are unavailable. Try again later.");
     if (status.status === "rejected" && catalog.status === "fulfilled") setError("Your current membership could not be verified. Refresh before purchasing.");
     setLoading(false);
-  }, [store, owner, android]);
-  useFocusEffect(useCallback(() => { void load(); return () => { generation.current++; playGeneration.current++; setPrepared(null); setPlayRows([]); setPlayNotice(""); setPlayPrepared(null); playRuntime.invalidate(); }; }, [load,playRuntime]));
+  }, [store, owner, android, setMessage, setPrepared]);
+  useFocusEffect(useCallback(() => { void load(); return () => { generation.current++; playGeneration.current++; setPrepared(null); setPlayRows([]); setPlayNotice(""); setPlayPrepared(null); playRuntime.invalidate(); }; }, [load, playRuntime, setPrepared]));
   useLayoutEffect(() => { identity.current++; generation.current++; playGeneration.current++; setPlayRows([]); setPlayNotice(""); setPlayPrepared(null); setPlayNeedsRestore(false); setPrepared(null); setProducts([]); setMembership(null); setMessage(""); setError(""); setBillingMonths(1); }, [owner]);
   async function act(work: (live: () => boolean) => Promise<void>) {
     if (acting.current) return;
