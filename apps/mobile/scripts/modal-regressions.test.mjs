@@ -26,7 +26,7 @@ function load(name, state, overrides = {}) {
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
     '../src/native/preferences': { useDevicePreferences: () => state },
     '../src/native/themePreference': { themeIsDark },
-    '../src/theme': { useEntryTheme: () => ({}), getEntryTheme: (dark, midnight) => ({ background: midnight && dark ? '#000000' : dark ? '#080D16' : '#F5F7FB', surface: midnight && dark ? '#111111' : dark ? '#151E2D' : '#FFFFFF', foreground: dark ? '#F6F8FF' : '#131B2B', border: '#777777', muted: '#999999', accent: '#FF9A63' }) },
+    '../src/theme': { useEntryTheme: () => ({radius:{control:12,card:16,hero:20,pill:999},type:{body:{},title:{},section:{},metadata:{},caption:{},display:{},ui:{}},spacing:{xs:4,sm:8,md:12,lg:16,xl:24,xxl:32}}), getEntryTheme: (dark, midnight) => ({ background: midnight && dark ? '#000000' : dark ? '#080D16' : '#F5F7FB', surface: midnight && dark ? '#111111' : dark ? '#151E2D' : '#FFFFFF', foreground: dark ? '#F6F8FF' : '#131B2B', border: '#777777', muted: '#999999', accent: '#FF9A63' }) },
     '../src/native/mfa': { useMfaSession: () => ({ phase: 'ready', state: null, error: '', verifiedRevision: 0, retry() {} }) },
     './MfaChallenge': { MfaChallenge: 'MfaChallenge' },
     './Motion': { Reveal: ({ children }) => children },

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createClient } from '@supabase/supabase-js';
-import { canRefreshPollAfterVote, withFeedMutationDeadline, readFeedPage, readExploreFeedPage, readSavedFeedPage, readSharedFeedPost, readFeedComments, moderateFeedText, publishFeedPoll, validatedPollOptions, authorizedFeedMedia, toggleFeedCheck, readFeedChecks, readPollTotals, readFeedSaved, feedAction, deleteOwnedFeedPost, sendFeedShare } from '../src/native/feedClient.ts';
+import { canRefreshPollAfterVote, withFeedMutationDeadline, readFeedPage, readExploreFeedPage, readSavedFeedPage, readSharedFeedPost, readFeedComments, moderateFeedText, publishFeedPoll, validatedPollOptions, authorizedFeedMedia, toggleFeedCheck, readFeedChecks, repostFeedPost, readPollTotals, readFeedSaved, feedAction, deleteOwnedFeedPost, sendFeedShare } from '../src/native/feedClient.ts';
 const uid = '11111111-1111-4111-8111-111111111111';
 const id = n => `22222222-2222-4222-8222-${String(n).padStart(12, '0')}`;
 const now = new Date('2026-11-18T12:00:00Z');
@@ -418,4 +418,43 @@ test('post-vote totals can refresh after same-session token rotation, not a new 
  assert.equal(canRefreshPollAfterVote(uid,first,{user:{id:uid},access_token:'unprovable'}),false);
  assert.equal(canRefreshPollAfterVote(uid,first,null),false);
  assert.equal(canRefreshPollAfterVote(uid,first,{user:{id:uid},access_token:first}),true);
+});
+
+test('native repost and quote require a distinct permanent-post acknowledgement', async () => {
+  for (const text of ['', ' Great finish ']) {
+    const result = await repostFeedPost('https://api.test', 'token', id(1), text, async (url, options) => {
+      assert.equal(url, 'https://api.test/api/hoopfeed/moderate');
+      assert.equal(options.headers.Authorization, 'Bearer token');
+      assert.deepEqual(Object.fromEntries(options.body), text ? {kind:'quote', post_id:id(1), text:text.trim()} : {kind:'share', post_id:id(1)});
+      return Response.json({allowed:true,post_id:id(2),expires_at:null});
+    });
+    assert.equal(result,id(2));
+  }
+  for (const receipt of [{allowed:false}, {allowed:true}, {allowed:true,post_id:id(1),expires_at:null}, {allowed:true,post_id:id(2),expires_at:'2026-12-10'}]) {
+    await assert.rejects(repostFeedPost('https://api.test','token',id(1),'quote',async()=>Response.json(receipt)));
+  }
+});
+
+test('feed reads tolerate same-session token rotation, reject replacement sessions and foreign accounts', async () => {
+  const sid = '55555555-5555-4555-8555-555555555555', otherSid = '66666666-6666-4666-8666-666666666666', otherUser = '99999999-9999-4999-8999-999999999999';
+  const jwt = (session_id, serial) => 'e30.' + Buffer.from(JSON.stringify({ session_id, serial })).toString('base64url') + '.fixture';
+  const first = jwt(sid, 0);
+  const rotatingClient = (next, nextUser = uid) => {
+    let reads = 0;
+    const db = client(async input => {
+      const url = new URL(String(input));
+      return Response.json(url.pathname.endsWith('/feed_post_archives') ? [] : [post(1)]);
+    });
+    db.auth.getSession = async () => {
+      reads++;
+      return reads === 1
+        ? { data: { session: { user: { id: uid }, access_token: first } }, error: null }
+        : { data: { session: { user: { id: nextUser }, access_token: next } }, error: null };
+    };
+    return db;
+  };
+  const page = await readFeedPage(rotatingClient(jwt(sid, 1)), uid, undefined, false, now);
+  assert.equal(page.posts.length, 1);
+  await assert.rejects(readFeedPage(rotatingClient(jwt(otherSid, 1)), uid, undefined, false, now), /Account changed/);
+  await assert.rejects(readFeedPage(rotatingClient(jwt(sid, 1), otherUser), uid, undefined, false, now), /Account changed/);
 });

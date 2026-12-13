@@ -22,7 +22,7 @@ test("related routes select the proper navigation destination", () => {
 
 test("motion is bounded and icon previews use the original asset", () => {
   const loader = read("../components/HoopCheckLoading.tsx"), tab = read("../components/TabBar.tsx"), ui = read("../components/AlternateIcons.tsx"), plugin = read("../plugins/withAlternateIcons.cjs");
-  assert.ok(loader.includes("animated={false}") && loader.includes("!reduced && foreground"));
+  assert.ok(loader.includes("<BrandLogo />") && read("../components/BrandLogo.tsx").includes("animated = false") && loader.includes("!reduced && foreground"));
   assert.ok(loader.includes("cancelAnimation(phase)"));
   assert.doesNotMatch(tab, /withSpring|withTiming|AnimatedTabIcon/);
   assert.ok(ui.includes('require("../assets/app-icon.png")'));
@@ -31,7 +31,7 @@ test("motion is bounded and icon previews use the original asset", () => {
 });
 
 test("onboarding uses the existing reduced-motion-aware brand reveal", () => {
-  assert.ok(read("../components/Onboarding.tsx").includes("<BrandLogo animated />"));
+  const onboarding=read("../components/Onboarding.tsx"); assert.ok(onboarding.includes("<BrandLogo />") && onboarding.includes("<Reveal key={step}>")); assert.match(read("../components/Motion.tsx"),/entering=\{reduced \? undefined : FadeIn/);
   assert.ok(read("../components/BrandLockup.tsx").includes("animated && !reduced"));
 });
 

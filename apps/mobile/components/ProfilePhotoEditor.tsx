@@ -1,9 +1,10 @@
+import { firstPartyMediaFetch } from "../src/native/firstPartyJsonFetch";
 import { useEffect, useRef, useState } from "react";
 import { Image, Linking, Text, View } from "react-native";
 import { Button } from "../src/primitives";
 import { useEntryTheme } from "../src/theme";
 import { supabase } from "../src/lib/supabase";
-import { choosePhoto, MediaPermissionError, photoBody, preparePhoto, type Photo } from "../src/native/mediaSelection";
+import { choosePhoto, MediaPermissionError, expoPhotoBody, preparePhoto, type Photo } from "../src/native/mediaSelection";
 import { saveOwnAvatar } from "../src/native/avatarClient";
 export function ProfilePhotoEditor({ userId, enabled }: { userId: string; enabled: boolean }) {
   const theme = useEntryTheme(); const [photo, setPhoto] = useState<Photo | null>(null); const [busy, setBusy] = useState(false); const [message, setMessage] = useState(""); const [permissionDenied, setPermissionDenied] = useState(false);
@@ -16,7 +17,7 @@ export function ProfilePhotoEditor({ userId, enabled }: { userId: string; enable
       if (kind === "choose") { const selected = await choosePhoto(true); if (current === generation.current && selected) setPhoto(selected); }
       else if (photo && kind === "rotate") { const result = await preparePhoto(photo, true, true); if (current === generation.current) setPhoto(result); }
       else if (photo) {
-        const saved = await saveOwnAvatar(supabase, userId, photo, process.env.EXPO_PUBLIC_SUPABASE_URL || "", process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "", photoBody);
+        const saved = await saveOwnAvatar(supabase, userId, photo, process.env.EXPO_PUBLIC_SUPABASE_URL || "", process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "", expoPhotoBody, firstPartyMediaFetch);
         if (current === generation.current) { setPhoto(null); setMessage(saved.status === "approved" ? "Profile photo saved." : saved.status === "pending" ? "Profile photo saved and awaiting review." : "Photo saved. Your profile photo remains hidden under the current moderation decision."); }
       }
     } catch (error) { if (current === generation.current) { setMessage(error instanceof Error ? error.message : "Photo could not be saved. Try again."); setPermissionDenied(error instanceof MediaPermissionError); } }

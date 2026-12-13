@@ -66,7 +66,7 @@ export default function SearchBar({
         required={required}
         disabled={disabled}
       />
-      {currentValue && <button className="hc-searchbar__clear" type="button" aria-label="Clear search" onClick={() => change("")}>×</button>}
+      {currentValue && <button className="hc-searchbar__clear" type="button" aria-label="Clear search" disabled={disabled} onClick={() => change("")}>×</button>}
       <button className="hc-searchbar__submit" type="submit" disabled={disabled}>{buttonLabel}</button>
     </form>
   );

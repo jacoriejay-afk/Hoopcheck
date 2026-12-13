@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {readFileSync} from "node:fs";
-import { createChatPushReceipts, reconcileChatPush } from "../src/native/chatPushLifecycle.ts";
+import { createChatPushReceipts, createChatPushRefreshQueue, reconcileChatPush } from "../src/native/chatPushLifecycle.ts";
 
 const denied = { granted: false, canAskAgain: true };
 const granted = { granted: true, canAskAgain: true };
@@ -25,7 +25,7 @@ test("only explicit opt-in prompts; existing permission registers and refreshes 
   assert.deepEqual(calls, ["preference", "permission", null]);
   await reconcileChatPush(adapter, true, signal);
   await reconcileChatPush({ ...adapter, permission: async () => granted }, false, signal);
-  assert.deepEqual(calls.slice(3), ["preference", "permission", "prompt", "preference", "token", "preference", "synthetic", "preference", "preference", "token", "preference", "synthetic"]);
+  assert.deepEqual(calls.slice(3), ["preference", "permission", "preference", "prompt", "preference", "token", "preference", "synthetic", "preference", "preference", "token", "preference", "synthetic"]);
 });
 
 test("opt-out and revoked permissions never obtain a provider token", async () => {
@@ -92,4 +92,79 @@ test("failed final consent read or cancellation cannot register a token",async()
     else await assert.rejects(reconcileChatPush(adapter,false,controller.signal),/unavailable/);
     assert.deepEqual(writes,[]);
   }
+});
+
+
+test("revoked consent during permission lookup cannot trigger an OS prompt", async () => {
+  let enabled = true;
+  let prompts = 0;
+  const writes = [];
+  const { adapter } = port({
+    preference: async () => enabled,
+    permission: async () => { enabled = false; return denied; },
+    requestPermission: async () => { prompts++; return granted; },
+    sync: async value => { writes.push(value); },
+  });
+  await reconcileChatPush(adapter, true, new AbortController().signal);
+  assert.equal(prompts, 0);
+  assert.deepEqual(writes, [null]);
+});
+
+const turn = () => new Promise(resolve => setImmediate(resolve));
+test("refresh bursts are coalesced and preserve explicit queued consent prompts", async () => {
+  const calls = [];
+  let release;
+  const request = createChatPushRefreshQueue(async prompt => {
+    calls.push(prompt);
+    if (calls.length === 1) await new Promise(resolve => { release = resolve; });
+  }, new AbortController().signal);
+  for (let i = 0; i < 50; i++) request();
+  await turn();
+  assert.deepEqual(calls, [false]);
+  for (let i = 0; i < 50; i++) request();
+  request(true);
+  request();
+  await turn();
+  assert.deepEqual(calls, [false]);
+  release();
+  await turn();
+  assert.deepEqual(calls, [false, true]);
+});
+
+test("account disposal drops pending refreshes and ignores further events", async () => {
+  const controller = new AbortController();
+  const calls = [];
+  let release;
+  const request = createChatPushRefreshQueue(async prompt => {
+    calls.push(prompt);
+    await new Promise(resolve => { release = resolve; });
+  }, controller.signal);
+  request();
+  await turn();
+  request(true);
+  controller.abort();
+  release();
+  request();
+  await turn();
+  assert.deepEqual(calls, [false]);
+});
+
+test("failed refresh leaves queue usable without escalating permission", async () => {
+  const calls = [];
+  const request = createChatPushRefreshQueue(async prompt => {
+    calls.push(prompt);
+    if (calls.length === 1) throw Error("network unavailable");
+  }, new AbortController().signal);
+  request();
+  await turn();
+  request();
+  await turn();
+  assert.deepEqual(calls, [false, false]);
+});
+
+test("native push component uses the scope-bound coalescing queue", () => {
+  const source = readFileSync(new URL("../src/native/nativeChatPush.tsx", import.meta.url), "utf8");
+  assert.match(source, /const sync = createChatPushRefreshQueue\(prompt => bounded/);
+  assert.match(source, /\}, prompt, signal\);\s*\}\), scope\);/);
+  assert.doesNotMatch(source, /tail = tail\.catch/);
 });

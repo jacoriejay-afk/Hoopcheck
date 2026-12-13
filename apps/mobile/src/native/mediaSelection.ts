@@ -2,10 +2,11 @@ import { Platform } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { File } from "expo-file-system";
-import * as FileSystem from "expo-file-system/legacy";
+import { fetch as expoFetch } from "expo/fetch";
 import { readWithDeadline } from "./readDeadline";
 
 import type { Photo, Video } from "./mediaTypes";
+import {detectDeclaredImageAI} from "../../../../lib/hoopfeed/content-origin";
 export type { Photo, Video } from "./mediaTypes";
 export class MediaPermissionError extends Error {}
 function localUri(uri: string) {
@@ -39,9 +40,20 @@ function discardRejectedPhotoOutput(uri: string, source: string) {
     }
   } catch { /* Best effort: never let temporary cleanup mask the original error. */ }
 }
-export async function preparePhoto(input: { uri: string; width: number; height: number }, avatar = false, rotate = false, crop?: PhotoCrop): Promise<Photo> {
+export async function preparePhoto(input: { uri: string; width: number; height: number; originHint?:Photo["originHint"] }, avatar = false, rotate = false, crop?: PhotoCrop): Promise<Photo> {
   localUri(input.uri);
   if (!Number.isFinite(input.width) || !Number.isFinite(input.height) || input.width < 1 || input.height < 1 || input.width * input.height > 80_000_000) throw new Error("Choose a smaller photo (up to 80 megapixels).");
+  // Inspect original metadata before compression. Never upload the original for this check.
+  let originHint=input.originHint;
+  if(!avatar&&!originHint&&Platform.OS!=="web"&&/^(file:|content:)/.test(input.uri)){
+    try {
+      const original=new File(input.uri);
+      if(original.exists&&original.size>0&&original.size<=8*1024*1024){
+        const bytes=await readWithDeadline(()=>original.bytes(),5000);
+        if(bytes.byteLength<=8*1024*1024)originHint=detectDeclaredImageAI(bytes,"image/jpeg")??detectDeclaredImageAI(bytes,"image/png")??detectDeclaredImageAI(bytes,"image/webp")??undefined;
+      }
+    } catch { /* Missing metadata does not establish authenticity. */ }
+  }
   const context = ImageManipulator.manipulate(input.uri);
   try {
     if (rotate) context.rotate(90);
@@ -69,7 +81,7 @@ export async function preparePhoto(input: { uri: string; width: number; height: 
           const size = Platform.OS === "web" ? (await readWithDeadline(async () => (await (await fetch(result.uri)).blob()).size, 20000)) : new File(result.uri).size;
           if (Number.isSafeInteger(size) && size > 0 && size <= 750000) {
             keep = true;
-            return { ...result, name: "photo.jpg", type: "image/jpeg", size };
+            return { ...result, name: "photo.jpg", type: "image/jpeg", size, ...(originHint?{originHint}:{}) };
           }
         } finally { if (!keep) discardRejectedPhotoOutput(result.uri, input.uri); }
       }
@@ -83,17 +95,18 @@ export async function choosePhoto(avatar = false) {
   const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: avatar, ...(avatar ? { aspect: [1, 1] as [number, number] } : {}), quality: 1, exif: false, base64: false });
   return result.canceled ? null : preparePhoto(result.assets[0], avatar);
 }
-export async function chooseVideo(): Promise<Video | null> {
+export async function chooseVideo(maxSeconds: 60 | 180 = 180): Promise<Video | null> {
   // SDK 54 may need access to the original iOS video. Limited library access is
   // sufficient; never request a camera or microphone for library uploads.
   const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
   if (!permission.granted && permission.accessPrivileges !== "limited") throw new MediaPermissionError("Allow photo-library access in Settings to choose a video, then try again.");
-  const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["videos"], allowsEditing: true, videoMaxDuration: 180, videoExportPreset: ImagePicker.VideoExportPreset.HighestQuality, exif: false, base64: false });
+  const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["videos"], allowsEditing: true, videoMaxDuration: maxSeconds, videoExportPreset: ImagePicker.VideoExportPreset.HighestQuality, exif: false, base64: false });
   if (result.canceled) return null;
   const asset = result.assets[0];
   // Some library providers omit duration. Reject known invalid/over-limit clips
   // before upload, without assuming unknown metadata proves compatibility.
-  if (asset.duration != null && (!Number.isFinite(asset.duration) || asset.duration <= 0 || asset.duration > 180000)) throw new Error("Choose a video of up to 3 minutes.");
+  if (maxSeconds === 60 && (typeof asset.duration !== "number" || !Number.isFinite(asset.duration) || asset.duration <= 0 || asset.duration > 60000)) throw new Error("Choose or trim a video with a confirmed duration of up to 60 seconds.");
+  if (asset.duration != null && (!Number.isFinite(asset.duration) || asset.duration <= 0 || asset.duration > maxSeconds * 1000)) throw new Error("Choose a video of up to 3 minutes.");
   return prepareVideo(asset);
 }
 function prepareVideo(asset: ImagePicker.ImagePickerAsset): Video {
@@ -138,23 +151,53 @@ export async function photoBody(photo: Photo): Promise<Blob> {
   // React Native fetch/FormData supports a local file descriptor, not a web Blob.
   return { uri: photo.uri, name: photo.name, type: photo.type } as unknown as Blob;
 }
+/** Expo multipart requires a real file-backed Blob, not an RN URI descriptor.
+ * Prepared JPEG filenames may differ; the server uses MIME/bytes, not names.
+ * Never create another private copy or read an unbounded file into JS memory.
+ */
+export async function expoPhotoBody(photo: Photo): Promise<Blob> {
+  if (photo.type !== "image/jpeg" || !Number.isSafeInteger(photo.size) || photo.size < 1 || photo.size > 750000) throw new Error("Choose a valid JPEG photo.");
+  if (Platform.OS === "web") return photoBody(photo);
+  if (!/^(file:|content:)/.test(photo.uri)) throw new Error("Choose a local photo.");
+  const file = new File(photo.uri);
+  if (!file.exists || file.size !== photo.size || file.type !== photo.type) throw new Error("Photo changed. Please choose it again.");
+  return file;
+}
 export async function uploadVideoFile(url: string, headers: Record<string, string>, video: Video, signal: AbortSignal, onProgress?: (fraction: number) => void): Promise<{ status: number }> {
-  localUri(video.uri); if (signal.aborted) throw new Error("Media upload was cancelled. Your draft is unchanged.");
-  if (Platform.OS === "web") return fetch(url, { method: "PUT", headers, body: await (await fetch(video.uri)).blob(), signal, redirect: "error" });
-  const file = new File(video.uri);
-  if (!file.exists || file.size !== video.size) throw new Error("Video is no longer available. Choose it again.");
-  // SDK 54 expo/fetch buffers Blob/streams in JavaScript. Native binary upload
-  // uses a file-backed URLSession task so a 50 MB video is not base64/JS buffered.
-  const task = FileSystem.createUploadTask(url, video.uri, { httpMethod: "PUT", uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT, sessionType: FileSystem.FileSystemSessionType.FOREGROUND, headers }, progress => {
-    if (!signal.aborted && progress.totalBytesExpectedToSend > 0 && Number.isFinite(progress.totalBytesSent)) {
-      onProgress?.(Math.max(0, Math.min(1, progress.totalBytesSent / progress.totalBytesExpectedToSend)));
-    }
-  });
-  const cancel = () => { void task.cancelAsync().catch(() => {}); };
-  signal.addEventListener("abort", cancel, { once: true });
+  localUri(video.uri);
+  const cancelled = "Media upload was cancelled. Your draft is unchanged.";
+  if (signal.aborted) throw new Error(cancelled);
+  const target = new URL(url);
+  if (target.protocol !== "https:" || target.username || target.password || target.hash ||
+      !["video/mp4", "video/webm", "video/quicktime"].includes(video.type) ||
+      !Number.isSafeInteger(video.size) || video.size < 1 || video.size > 50 * 1024 * 1024) {
+    throw new Error("Choose a supported video up to 50 MB.");
+  }
+  // Expo File binary PUT passed the bounded 50 MiB iOS simulator fixture.
+  // Do not use legacy createUploadTask: it follows redirects. Expo SDK 54
+  // can buffer the file internally; the existing size cap remains mandatory.
+  // No invented intermediate byte counts or automatic upload retries.
+  let body: Blob;
+  if (Platform.OS === "web") {
+    body = await (await fetch(video.uri)).blob();
+  } else {
+    const file = new File(video.uri);
+    if (!file.exists || file.size !== video.size) throw new Error("Video is no longer available. Choose it again.");
+    body = file;
+  }
+  if (body.size !== video.size) throw new Error("Video is no longer available. Choose it again.");
+  if (signal.aborted) throw new Error(cancelled);
+  onProgress?.(0);
+  let response: Pick<Response, "status" | "url" | "redirected">;
   try {
-    const result = await task.uploadAsync(); if (signal.aborted) throw new Error("Media upload was cancelled. Your draft is unchanged.");
-    if (!result) throw new Error("Video upload was cancelled. Your draft is unchanged.");
-    return result;
-  } finally { signal.removeEventListener("abort", cancel); }
+    const options = { method: "PUT", headers, body, signal, redirect: "error" as const, credentials: "omit" as const };
+    response = Platform.OS === "web" ? await fetch(url, options) : await expoFetch(url, options);
+  } catch (error) {
+    if (signal.aborted) throw new Error(cancelled);
+    throw error;
+  }
+  if (signal.aborted) throw new Error(cancelled);
+  if (response.redirected || response.url !== url) throw new Error("Video upload could not be confirmed. Your draft is unchanged.");
+  if (response.status >= 200 && response.status < 300) onProgress?.(1);
+  return { status: response.status };
 }

@@ -56,7 +56,7 @@ export default function DirectoryPage() {
   }, [group, query, showPlayers]);
 
   return (
-    <main className="hc-directory-page">
+    <main className="hc-directory-page hc-unified-pro">
       <header className="hc-directory-intro hc-remodel-directory-banner">
         <div className="hc-remodel-directory-mark" aria-hidden="true"><svg viewBox="0 0 80 80" fill="none"><circle cx="40" cy="40" r="34"/><path d="m28 52 8-16 16-8-8 16-16 8Z"/><circle cx="40" cy="40" r="2"/></svg></div>
         <p className="hc-directory-kicker">Your next move starts here</p>

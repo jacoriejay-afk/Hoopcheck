@@ -46,7 +46,18 @@ assert.ok(viewer.includes('error.code !== "23505"') &&
   viewer.includes('.eq("blocker_id", viewerId).eq("blocked_id", authorId).maybeSingle()'),
   "Duplicate Reel blocks must be verified through owner-scoped SELECT before success");
 assert.match(viewer, /<ScopedReelsViewer key=\{userId \?\? "signed-out"\} owner=\{userId\}/);
-assert.match(viewer, /\.is\("expires_at", null\)\s*\.or\("post_kind.is.null,post_kind.neq.story"\)/);
+const reviewedCatalog = read("app/api/hoopreels/catalog/route.ts");
+assert.match(reviewedCatalog, /\.is\("expires_at", null\)\.or\("post_kind.is.null,post_kind.neq.story"\)/);
+assert.match(viewer,/readNativeReelCatalog\(supabase,window.location.origin,id,c.signal,current,fetch,true\)/);
+assert.doesNotMatch(viewer,/HoopFeedPrivateMedia|\.from\("feed_posts"\)|post\.video_url/);
+assert.match(viewer,/const source=reel\.source;/);
+assert.match(viewer,/startSignedWebPlayback\(node,source,document,setStatus\)/);
+const signedPlayback = read("lib/hoopreels/web-signed-playback.ts");
+assert.match(signedPlayback,/node\.src = source\.hlsUrl/);
+assert.match(signedPlayback,/engine\.loadSource\(source\.hlsUrl\)/);
+assert.match(signedPlayback,/engine\?\.destroy\(\)/);
+assert.match(signedPlayback,/source\.expiresAt - Date\.now\(\) - 90_000/);
+assert.doesNotMatch(signedPlayback,/feed_posts|video_url|localStorage/);
 assert.match(viewer, /\.setHeader\("Authorization", bearer\)/);
 assert.match(viewer, /if \(await verifiedBearer\(id\) !== bearer \|\| !mounted.current\) return;/);
 assert.match(viewer, /blockResult\.data\.length > 500/);

@@ -1,3 +1,6 @@
+import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
+import { nativeFeatureText } from "../src/native/featureCopy";
+import { formatNativeDate } from "../src/native/languageFormat";
 import { blockNativeAccount } from "../src/native/accountBlocking";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, AppState, Platform, Pressable, ScrollView, Share, Text, TextInput, View } from "react-native";
@@ -25,7 +28,7 @@ import { awaitAbortable } from "../src/native/awaitAbortable";
 import { readWithDeadline } from "../src/native/readDeadline";
 import { withHoopChatDeadline } from "../src/native/hoopChatLoad";
 import { setGroupMembership } from "../src/native/groupMembership";
-import { confirmGroupMutation, groupCreationSlug } from "../src/native/groupMutation";
+import { confirmGroupMutation, groupCreationSlug, groupChannelSlug } from "../src/native/groupMutation";
 import { findInvitedGroup, parseGroupInvite } from "../src/native/deepLinks";
 import { orderGroupsForRole, recommendedGroupIds } from "../../../lib/hoopgroups/discovery";
 
@@ -85,6 +88,8 @@ export default function HoopGroupsChannels({inviteSlug = null,invitationHint=nul
   return <ScopedHoopGroups key={JSON.stringify([userId,privateAccessEnabled&&(offline||!verifiedId),inviteSlug,discussionHint,invitationHint])} userId={userId} offline={offline||!verifiedId} role={verifiedRole||cached?.role||""} inviteSlug={inviteSlug} invitationHint={invitationHint} discussionHint={discussionHint} jumpToPost={jumpToPost} />;
 }
 function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discussionHint,jumpToPost}:{userId:string;offline:boolean;role:string;inviteSlug:string|null;invitationHint:string|null;discussionHint:string|null;jumpToPost:(post:View)=>void}) {
+  const {language}=useNativeLanguage();
+  const ft=(label:string)=>nativeFeatureText(language,label);
   const theme=useEntryTheme(),router=useRouter();
   const [spaces,setSpaces]=useState<Space[]>([]);
   const [channels,setChannels]=useState<Channel[]>([]);
@@ -515,13 +520,12 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
     finally{mutationLocked.current=false;setBusy(false);}
   }
   async function createChannel() {
-    const name=newChannel.trim();
+    const name=newChannel.trim().replace(/\s+/g," ");
     if(!selected||selected.owner_id!==userId||!userId||offline||busy||name.length<2||name.length>50||availableChannels.length>=12)return;
     if(mutationLocked.current)return;
     mutationLocked.current=true;setBusy(true);setError("");
     try{
-      const slug=name.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g,"")
-        .replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"").slice(0,40)||"discussion";
+      const slug=groupChannelSlug(name);
       const {data,error:channelError}=await runGroupWrite((token,signal)=>supabase.from("hoop_group_channels")
         .insert({space_id:selected.id,slug,name,sort_index:availableChannels.length}).setHeader("Authorization","Bearer "+token)
         .select("id,space_id,name,slug,sort_index").abortSignal(signal).single());
@@ -692,10 +696,10 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
       {creating?<GlassCard style={{gap:9}}>
         <Text style={{color:theme.foreground,fontWeight:"900",fontSize:17}}>Create an independent group</Text>
         <Text style={{color:theme.muted,fontSize:12}}>Choose a name, description and basketball topic. You can own up to three groups.</Text>
-        <TextInput accessibilityLabel="Group name" placeholder="Group name" placeholderTextColor={theme.muted}
+        <TextInput accessibilityLabel={ft("Group name")} placeholder={ft("Group name")} placeholderTextColor={theme.muted}
           maxLength={80} value={newName} onChangeText={setNewName}
           style={{color:theme.foreground,minHeight:44,backgroundColor:theme.input,borderRadius:10,paddingHorizontal:10}} />
-        <TextInput accessibilityLabel="Group description" placeholder="What is this group for?" placeholderTextColor={theme.muted}
+        <TextInput accessibilityLabel={ft("Group description")} placeholder="What is this group for?" placeholderTextColor={theme.muted}
           maxLength={300} value={newDescription} onChangeText={setNewDescription} multiline
           style={{color:theme.foreground,minHeight:62,backgroundColor:theme.input,borderRadius:10,padding:10,textAlignVertical:"top"}} />
         <Text style={{color:theme.muted,fontSize:12}}>Basketball topic</Text>
@@ -749,7 +753,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel="Share group invite" onPress={()=>void shareGroup()}
             style={{minHeight:44,minWidth:44,justifyContent:"center",alignItems:"center"}}>
-            <Text style={{color:theme.accent,fontSize:12,fontWeight:"800"}}>Share</Text>
+            <Text style={{color:theme.accent,fontSize:12,fontWeight:"800"}}>{ft("Share")}</Text>
           </Pressable>
         </View>
         {selected?.owner_id===userId?<Pressable accessibilityRole="button"
@@ -761,7 +765,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
           </Text>
         </Pressable>:null}
         {managing && selected?.owner_id===userId?<View style={{gap:10,paddingVertical:10,borderTopWidth:1,borderColor:theme.glassBorder}}>
-          <Text style={{color:theme.foreground,fontWeight:"900"}}>Group appearance</Text>
+          <Text style={{color:theme.foreground,fontWeight:"900"}}>{ft("Group appearance")}</Text>
           <TextInput accessibilityLabel="Edit group name" maxLength={80} value={editName} onChangeText={setEditName}
             style={{color:theme.foreground,backgroundColor:theme.input,minHeight:44,borderRadius:11,paddingHorizontal:10}} />
           <TextInput accessibilityLabel="Edit group description" maxLength={300} multiline value={editDescription}
@@ -795,9 +799,9 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
         </View>:null}
         {selected && selected.owner_id===userId && !offline?<GroupModerationPanel key={userId+":"+selected.id} userId={userId} spaceId={selected.id} onChanged={()=>setRevision(value=>value+1)}/>:null}
         {!member?<Button disabled={busy||offline} onPress={()=>void join()}>Join group</Button>:
-          <Pressable accessibilityRole="button" accessibilityLabel="Leave group" disabled={busy||offline}
+          <Pressable accessibilityRole="button" accessibilityLabel={ft("Leave group")} disabled={busy||offline}
             onPress={()=>void leaveGroup()} style={{minHeight:40,justifyContent:"center",alignItems:"flex-start"}}>
-            <Text style={{color:theme.accent,fontSize:12,fontWeight:"800"}}>Leave group</Text>
+            <Text style={{color:theme.accent,fontSize:12,fontWeight:"800"}}>{ft("Leave group")}</Text>
           </Pressable>}
         {member?<>
           <Text style={{color:theme.muted,fontSize:11,fontWeight:"800",letterSpacing:1}}>DISCUSSION CHANNELS</Text>
@@ -828,7 +832,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
           const parent = posts.find(p => p.id === post.reply_to_id && p.moderation_status === "approved");
           return <View key={post.id} collapsable={false} ref={view => rememberPost(post.id, view)}
           style={{borderWidth:1,borderLeftWidth:post.author_id===userId?3:1,borderColor:theme.border,borderLeftColor:post.author_id===userId?theme.accent:theme.border,borderRadius:14,backgroundColor:theme.surface,padding:12,gap:6}}>
-          <View style={{flexDirection:"row",alignItems:"center",gap:9}}><View style={{width:34,height:34,borderRadius:10,backgroundColor:theme.accentSurface,alignItems:"center",justifyContent:"center"}}><Text style={{color:theme.accent,fontWeight:"800",fontSize:10}}>{post.author_id===userId?"YOU":"HC"}</Text></View><View style={{flex:1,gap:2}}><Text style={{color:theme.foreground,fontWeight:"700",fontSize:13}}>{post.author_id===userId?"You":"Community member"}</Text><Text style={{color:theme.muted,fontSize:11}}>{new Date(post.created_at).toLocaleString()}</Text></View></View>
+          <View style={{flexDirection:"row",alignItems:"center",gap:9}}><View style={{width:34,height:34,borderRadius:10,backgroundColor:theme.accentSurface,alignItems:"center",justifyContent:"center"}}><Text style={{color:theme.accent,fontWeight:"800",fontSize:10}}>{post.author_id===userId?"YOU":"HC"}</Text></View><View style={{flex:1,gap:2}}><Text style={{color:theme.foreground,fontWeight:"700",fontSize:13}}>{post.author_id===userId?"You":"Community member"}</Text><Text style={{color:theme.muted,fontSize:11}}>{formatNativeDate(language,post.created_at,{dateStyle:"medium",timeStyle:"short"})}</Text></View></View>
           {repliesEnabled && post.was_reply ? (parent ? <Pressable accessibilityRole="button" accessibilityLabel="Jump to original message"
               onPress={() => jumpToVisiblePost(parent.id)}
               style={{minHeight:44,justifyContent:"center"}}>
@@ -849,8 +853,8 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
           <Button secondary disabled={offline||busy||delivering} onPress={()=>void deliverQueued(saved, channel.space_id, new AbortController())}>Retry submission</Button>
           <Button secondary disabled={busy||delivering} onPress={()=>void removeSaved(saved)}>Remove saved copy</Button>
         </View>:null}
-        <View style={{paddingTop:10,borderTopWidth:1,borderColor:theme.border,gap:6}}><Text style={{color:theme.foreground,fontSize:13,fontWeight:"800"}}>Join the discussion</Text><TextInput accessibilityLabel={"Message in "+channel.name} multiline maxLength={1200}
-          editable={!busy&&(!offline||Boolean(outbox))} value={draft} onChangeText={setDraft} placeholder="What’s on your mind?" placeholderTextColor={theme.muted}
+        <View style={{paddingTop:10,borderTopWidth:1,borderColor:theme.border,gap:6}}><Text style={{color:theme.foreground,fontSize:13,fontWeight:"800"}}>{ft("Join the discussion")}</Text><TextInput accessibilityLabel={"Message in "+channel.name} multiline maxLength={1200}
+          editable={!busy&&(!offline||Boolean(outbox))} value={draft} onChangeText={setDraft} placeholder={ft("What’s on your mind?")} placeholderTextColor={theme.muted}
           style={{backgroundColor:theme.input,color:theme.foreground,borderWidth:1,borderColor:theme.border,
             padding:12,minHeight:72,textAlignVertical:"top",borderRadius:14}} />
         <Text style={{color:theme.muted,fontSize:11}}>Reviewed before publication · {draft.length}/1200</Text><Button disabled={busy||!draft.trim()||(outbox?outboxReady!==channel.id||Boolean(saved):offline)} onPress={()=>void send()}>{busy?"Saving…":offline?"Queue for approval":"Post for approval"}</Button></View>

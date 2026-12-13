@@ -5,6 +5,12 @@ import { chromium } from "playwright";
 
 const baseURL = process.env.THEME_TEST_BASE_URL || "http://127.0.0.1:3000";
 const testLanguage = process.env.THEME_TEST_LANGUAGE || "en";
+const args = process.argv.slice(2);
+const dashboardOnly = args.length === 1 && args[0] === "--dashboard";
+const sweepFilter = args.length === 1 ? /^--route-sweep(?:=(dark|light))?$/.exec(args[0]) : null;
+if (args.length && !dashboardOnly && !sweepFilter) throw new Error("Usage: node scripts/theme-browser-check.mjs [--dashboard|--route-sweep[=dark|light]]");
+const requestedRoutes = process.env.THEME_TEST_ROUTES?.split(",").map(route => route.trim());
+if (requestedRoutes && !sweepFilter) throw new Error("THEME_TEST_ROUTES requires --route-sweep");
 const teamFixture = {
   id: "b79a5635-4531-4cc9-981d-103f9b61b9c2",
   name: "A.B.B Ego Spor",
@@ -123,7 +129,7 @@ assert.ok(serverReady, "Next production server did not become ready within 60 se
 const browser = await chromium.launch({ ...(process.env.CHROMIUM_EXECUTABLE_PATH ? { executablePath: process.env.CHROMIUM_EXECUTABLE_PATH } : { channel: "chrome" }), headless: true, args: ["--no-sandbox"] });
 const results = [];
 try {
-  for (const width of [390, 1440]) {
+  for (const width of args.length ? [] : [390, 1440]) {
     const context = await browser.newContext({ viewport: { width, height: 844 }, serviceWorkers: "block" });
     const counts = [];
     const desktopReads = [];
@@ -176,7 +182,7 @@ try {
   }
   // Public routes must not expose member-only mobile navigation when there is
   // no session. Keep this separate from the authenticated screenshot fixtures.
-  for (const theme of ["light", "dark", "system"]) {
+  for (const theme of args.length ? [] : ["light", "dark", "system"]) {
     const guestContext = await browser.newContext({
       viewport: { width: 390, height: 844 },
       colorScheme: theme === "light" ? "light" : "dark",
@@ -263,7 +269,7 @@ try {
       await bioDirectory.locator("summary").click();
       await bioDirectory.getByRole("link", { name: /men’s teams/i, exact: false }).first().waitFor({ state: "visible" });
       await bioDirectory.locator("summary").click();
-      const cta = guestPage.getByRole("link", { name: /create your free account/i });
+      const cta = guestPage.getByRole("link", { name: /create your account/i });
       assert.equal(await cta.getAttribute("href"), "/signup?utm_source=instagram&utm_medium=link_in_bio&utm_campaign=hoopcheck_links");
       assert.ok((await cta.boundingBox()).height >= 44, "Signup touch target");
       await guestPage.getByRole("button", { name: "Share HoopCheck links" }).click();
@@ -409,10 +415,10 @@ try {
     }
     await guestContext.close();
   }
-  console.log("GUEST_MOBILE_NAV=PASS; routes=login,signup,search; themes=light,dark,system");
+  if (!args.length) console.log("GUEST_MOBILE_NAV=PASS; routes=login,signup,search; themes=light,dark,system");
 
-  for (const theme of ["dark", "light"]) {
-    for (const routeName of ["dashboard", "feed", "admin"]) {
+  for (const theme of sweepFilter ? [] : ["dark", "light"]) {
+    for (const routeName of dashboardOnly ? ["dashboard"] : ["dashboard", "feed", "admin"]) {
       const context = await browser.newContext({
         // Fixture routes must reach Playwright rather than a service worker.
         serviceWorkers: "block",
@@ -449,6 +455,7 @@ try {
       await page.route("https://ci.invalid/**", async (route) => {
         const request = route.request();
         const url = new URL(request.url());
+        const single = request.headers()["accept"]?.includes("vnd.pgrst.object");
         const cors = {
           "access-control-allow-origin": baseURL,
           "access-control-allow-credentials": "true",
@@ -462,6 +469,11 @@ try {
         }
         let data = [];
         if (url.pathname === "/auth/v1/user") data = user;
+      else if (url.pathname.endsWith("/rpc/get_own_profile")) {
+        assert.equal(request.method(),"POST");assert.equal(request.headers().authorization,`Bearer ${session.access_token}`);
+        assert.deepEqual(request.postDataJSON()||{},{});
+        data={...profile,id:userId,preferred_language:testLanguage};
+      }
       else if (url.pathname.endsWith("/rpc/get_own_reviews_page")) {
         assert.equal(request.method(),"POST");assert.equal(request.headers().authorization,`Bearer ${session.access_token}`);
         assert.deepEqual(request.postDataJSON(),{p_expected_owner:userId,p_after:null});data={owner_id:userId,rows:[]};
@@ -700,6 +712,7 @@ try {
     "/signup", "/onboarding", "/fan-live", "/fan-feed", "/team-hub",
     "/team-hub/groups/" + teamFixture.id, "/live-games", "/theme-card-audit", "/partners", "/copyright",
   ];
+  if (requestedRoutes?.some(route => !mainRoutes.includes(route))) throw new Error("Unknown theme route in THEME_TEST_ROUTES");
   const themeComponentInventory = [
     { route: "/live-games", selector: ".hc-live-hub-hero", surface: "Hub hero surface/foreground pair" },
     { route: "/live-games", selector: ".hc-live-empty", surface: "Live and upcoming empty-state card" },
@@ -713,7 +726,7 @@ try {
     { route: "/live-games", selector: ".hc-live-card__meta", surface: "Game-card metadata" },
   ];
   const routeSweepResults = [];
-  for (const theme of ["dark", "light"]) {
+  for (const theme of dashboardOnly ? [] : sweepFilter?.[1] ? [sweepFilter[1]] : ["dark", "light"]) {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: "block" });
     const encodedSession = "base64-" + btoa(unescape(encodeURIComponent(JSON.stringify(session))))
       .replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
@@ -724,6 +737,7 @@ try {
     await context.addInitScript({ content: `globalThis.__hoopcheckThemeColorMath = (${makeThemeColorMath.toString()})();` });
     const page = await context.newPage();
     let activeRoutePath = "";
+    let persistedLanguage = testLanguage;
     let moderatorViewingGroup = false;
     let liveGameFixtureMode = "empty";
     const fixtureNow = Date.now();
@@ -786,6 +800,11 @@ try {
       let data = [];
       const single = request.headers()["accept"]?.includes("vnd.pgrst.object");
       if (url.pathname === "/auth/v1/user") data = user;
+      else if (url.pathname.endsWith("/rpc/get_own_profile")) {
+        assert.equal(request.method(),"POST");assert.equal(request.headers().authorization,`Bearer ${session.access_token}`);
+        assert.deepEqual(request.postDataJSON()||{},{});
+        data={...profile,id:userId,preferred_language:persistedLanguage};
+      }
       else if (url.pathname.endsWith("/rpc/get_own_reviews_page")) {
         assert.equal(request.method(),"POST");assert.equal(request.headers().authorization,`Bearer ${session.access_token}`);
         assert.deepEqual(request.postDataJSON(),{p_expected_owner:userId,p_after:null});data={owner_id:userId,rows:[]};
@@ -797,8 +816,15 @@ try {
       else if (url.pathname.includes("/rest/v1/profiles")) {
         const fanSurfaceRoute = activeRoutePath === "/fan-feed" || activeRoutePath === "/team-hub" || activeRoutePath.startsWith("/team-hub/groups/") || activeRoutePath.startsWith("/womens/");
         const accountTypeQuery = (url.searchParams.get("select") || "").includes("account_type") && (url.searchParams.get("id") || "").startsWith("eq.");
-        const fanProfile = { ...profile, account_type: "fan", preferred_basketball_side: "mens" };
-        data = accountTypeQuery ? (fanSurfaceRoute ? fanProfile : profile) : single ? profile : [];
+        const currentProfile = {...profile, preferred_language:persistedLanguage};
+        const fanProfile = { ...currentProfile, account_type: "fan", preferred_basketball_side: "mens" };
+        if(request.method()==="PATCH" && Object.hasOwn(request.postDataJSON()||{},"preferred_language")){
+          assert.equal(request.headers().authorization,`Bearer ${session.access_token}`);
+          assert.equal(url.searchParams.get("id"),`eq.${userId}`);
+          const update=request.postDataJSON();assert.deepEqual(Object.keys(update),["preferred_language"]);
+          assert.ok(["en","es"].includes(update.preferred_language));
+          persistedLanguage=update.preferred_language;data=single?{id:userId}:[{id:userId}];
+        }else data = accountTypeQuery ? (fanSurfaceRoute ? fanProfile : currentProfile) : single ? currentProfile : [];
       }
       else if (url.pathname.includes("/rest/v1/subscriptions")) {
         const subscriptionQuery = (url.searchParams.get("select") || "").includes("plan") && (url.searchParams.get("user_id") || "").startsWith("eq.");
@@ -817,7 +843,9 @@ try {
         const idFilter = url.searchParams.get("id") || "";
         if (idFilter.startsWith("eq.")) {
           const id = idFilter.slice(3);
-          const row = id === fallbackTeamFixture.id ? fallbackTeamFixture : teamFixture;
+          const row = id === fallbackTeamFixture.id
+            ? { ...fallbackTeamFixture, logo_url: "data:image/png;base64,AA==" }
+            : teamFixture;
           data = single ? row : [row];
         } else if (idFilter.startsWith("in.")) {
           const ids = idFilter.slice(3).replace(/^\(|\)$/g, "").split(",");
@@ -870,8 +898,47 @@ try {
       await route.fulfill({ json: { tier: "pro", canReadFull: true, canWrite: true, reviews: [] } });
     });
 
+    const openLanguageSettings = async () => {
+      await Promise.all([
+        page.waitForResponse(response => {
+          const url = new URL(response.url());
+          return url.hostname === "ci.invalid" && url.pathname === "/rest/v1/user_preferences"
+            && response.request().method() === "GET" && response.ok();
+        }, { timeout: 20000 }),
+        page.goto(baseURL + "/settings", { waitUntil: "domcontentloaded", timeout: 20000 }),
+      ]);
+    };
+
+    if (testLanguage === "en") {
+      await openLanguageSettings();
+      await page.locator("main:visible select.language-select:visible").waitFor({ state: "visible", timeout: 30000 });
+      const beforeSwitchOrigin = await page.evaluate(() => performance.timeOrigin);
+      await page.screenshot({ path: `${artifactsDir}/language-live-${theme}-01-settings-en.png`, fullPage: true, animations: "disabled" });
+      await page.locator("main:visible select.language-select:visible").selectOption("es");
+      await page.waitForFunction(() => document.documentElement.lang === "es", null, { timeout: 10000 });
+      await page.getByRole("heading", { name: "AJUSTES" }).waitFor({ state: "visible", timeout: 10000 });
+      await page.screenshot({ path: `${artifactsDir}/language-live-${theme}-02-settings-es.png`, fullPage: true, animations: "disabled" });
+      assert.equal(await page.evaluate(() => performance.timeOrigin), beforeSwitchOrigin, "language selection reloaded the document");
+      await page.locator("a.site-header-brand").click();
+      await page.waitForURL(/\/dashboard$/, { timeout: 15000 });
+      await page.getByRole("heading", { name: "ACCIONES RÁPIDAS" }).waitFor({ state: "visible", timeout: 15000 });
+      await page.getByText("Consultar un equipo", { exact: true }).waitFor({ state: "visible", timeout: 15000 });
+      await page.screenshot({ path: `${artifactsDir}/language-live-${theme}-03-dashboard-es.png`, fullPage: true, animations: "disabled" });
+      assert.equal(await page.evaluate(() => performance.timeOrigin), beforeSwitchOrigin, "dashboard navigation performed a full document reload");
+      await page.locator('a[href="/teams"]:visible').first().click();
+      await page.waitForURL(/\/teams$/, { timeout: 15000 });
+      await page.locator('a[href="/teams/' + teamFixture.id + '"]').first().click();
+      await page.waitForURL(new RegExp("/teams/" + teamFixture.id + "$"), { timeout: 15000 });
+      await page.waitForFunction(() => document.body.innerText.toLocaleUpperCase().includes("TABLERO DE PLANTILLA"), null, { timeout: 15000 });
+      const translatedTeamText = (await page.locator("body").innerText()).toLocaleUpperCase();
+      assert.ok(translatedTeamText.includes("TABLERO DE PLANTILLA"), "team page did not retain Spanish after client-side navigation");
+      await page.screenshot({ path: `${artifactsDir}/language-live-${theme}-04-team-es.png`, fullPage: true, animations: "disabled" });
+      assert.equal(await page.evaluate(() => performance.timeOrigin), beforeSwitchOrigin, "team navigation performed a full document reload");
+      console.log("LANGUAGE_LIVE_SWITCH=PASS; reloads=0; screenshots=4");
+    }
+
     // Exercise the real Settings language control before capturing every route.
-    await page.goto(baseURL + "/settings", { waitUntil: "domcontentloaded", timeout: 20000 });
+    await openLanguageSettings();
     const languageSelect = page.locator("main:visible select.language-select:visible");
     await languageSelect.waitFor({ state: "visible", timeout: 10000 });
     if (testLanguage === "en") {
@@ -891,7 +958,7 @@ try {
     assert.equal(await page.getByRole("navigation", { name: "Quick navigation" }).count(), 0);
     console.log("BIO_HUB_MEMBER_NAV=PASS");
 
-    for (const requestedPath of mainRoutes) {
+    for (const requestedPath of requestedRoutes ?? mainRoutes) {
       let navigationError = null;
       activeRoutePath = requestedPath;
       try {
@@ -907,8 +974,11 @@ try {
         // A route shell can render before its fixture data and controls. Audit
         // the populated page so timing does not hide contrast/copy findings.
         await page.locator("main:visible").waitFor({ state: "visible", timeout: 15000 });
-        await page.waitForFunction(() => [...document.querySelectorAll("main .hc-brand-loader--screen")].every(loader => !loader.checkVisibility()), null, { timeout: 15000 });
         await page.waitForTimeout(300);
+        await page.waitForFunction(() =>
+          [...document.querySelectorAll("main")].some(main => main.checkVisibility())
+          && [...document.querySelectorAll("main .hc-brand-loader--screen")].every(loader => !loader.checkVisibility()),
+          null, { timeout: 15000 });
         if (requestedPath === "/live-games") {
           await page.locator("main.hc-live-hub-page .hc-live-hub-filters").waitFor({ state: "visible", timeout: 15000 });
         }
@@ -931,6 +1001,22 @@ try {
       if (requestedPath === "/search") {
         await page.locator("main:visible").getByRole("combobox").waitFor({ state: "visible", timeout: 15000 });
         await page.locator(".hc-search-browse a[href='/teams']").waitFor({ state: "visible", timeout: 15000 });
+      }
+      if (requestedPath === "/notifications") {
+        const empty = page.locator(".hc-alerts-empty");
+        const search = page.getByRole("searchbox", { name: "Search loaded alerts" });
+        const clearLabel = testLanguage === "es" ? "Borrar filtros" : "Clear filters";
+        await empty.getByRole("link").waitFor({ state: "visible" });
+        await page.getByRole("navigation", { name: "Filter alerts" }).getByRole("button", { name: /^Unread/ }).click();
+        await search.fill("no matching alert");
+        await empty.getByText(testLanguage === "es" ? "No hay alertas que coincidan" : "No matching alerts").waitFor({ state: "visible" });
+        await empty.getByRole("button", { name: clearLabel }).click();
+        assert.equal(await search.inputValue(), "");
+        assert.equal(await page.getByRole("navigation", { name: "Filter alerts" }).getByRole("button", { name: /^All/ }).getAttribute("aria-pressed"), "true");
+        assert.equal(await empty.getByRole("link").getAttribute("href"), "/teams");
+      }
+      if (requestedPath === "/teams/" + fallbackTeamFixture.id) {
+        await page.getByRole("img", { name: fallbackTeamFixture.name + " initials placeholder; official team logo unavailable" }).first().waitFor({ state: "visible" });
       }
       const result = await page.evaluate(({ requestedPath, navigationError }) => {
         const main = Array.from(document.querySelectorAll("main")).find((element) => element.checkVisibility());
@@ -1259,37 +1345,12 @@ try {
       if (pageOverflow.length) errors.push("viewport overflow: " + JSON.stringify(pageOverflow));
       routeSweepResults.push({ theme, ...result, status: errors.length ? "FAIL" : result.pageWrapper ? "PASS" : "NO_MAIN", reason: errors.join("; ") || (result.pageWrapper ? "" : "route rendered no main element") });
     }
-    if (testLanguage === "en") {
-      await page.goto(baseURL + "/settings", { waitUntil: "domcontentloaded" });
-      await page.locator("main:visible select.language-select:visible").waitFor({ state: "visible", timeout: 30000 });
-      const beforeSwitchOrigin = await page.evaluate(() => performance.timeOrigin);
-      await page.screenshot({ path: `${artifactsDir}/language-live-01-settings-en.png`, fullPage: true, animations: "disabled" });
-      await page.locator("main:visible select.language-select:visible").selectOption("es");
-      await page.waitForFunction(() => document.documentElement.lang === "es", null, { timeout: 10000 });
-      await page.getByRole("heading", { name: "AJUSTES" }).waitFor({ state: "visible", timeout: 10000 });
-      await page.screenshot({ path: `${artifactsDir}/language-live-02-settings-es.png`, fullPage: true, animations: "disabled" });
-      assert.equal(await page.evaluate(() => performance.timeOrigin), beforeSwitchOrigin, "language selection reloaded the document");
-      await page.locator("a.site-header-brand").click();
-      await page.waitForURL(/\/dashboard$/, { timeout: 15000 });
-      await page.getByRole("heading", { name: "ACCIONES RÁPIDAS" }).waitFor({ state: "visible", timeout: 15000 });
-      await page.getByText("Consultar un equipo", { exact: true }).waitFor({ state: "visible", timeout: 15000 });
-      await page.screenshot({ path: `${artifactsDir}/language-live-03-dashboard-es.png`, fullPage: true, animations: "disabled" });
-      assert.equal(await page.evaluate(() => performance.timeOrigin), beforeSwitchOrigin, "dashboard navigation performed a full document reload");
-      await page.locator('a[href="/teams"]:visible').first().click();
-      await page.waitForURL(/\/teams$/, { timeout: 15000 });
-      await page.locator('a[href="/teams/' + teamFixture.id + '"]').first().click();
-      await page.waitForURL(new RegExp("/teams/" + teamFixture.id + "$"), { timeout: 15000 });
-      await page.waitForFunction(() => document.body.innerText.toLocaleUpperCase().includes("TABLERO DE PLANTILLA"), null, { timeout: 15000 });
-      const translatedTeamText = (await page.locator("body").innerText()).toLocaleUpperCase();
-      assert.ok(translatedTeamText.includes("TABLERO DE PLANTILLA"), "team page did not retain Spanish after client-side navigation");
-      await page.screenshot({ path: `${artifactsDir}/language-live-04-team-es.png`, fullPage: true, animations: "disabled" });
-      assert.equal(await page.evaluate(() => performance.timeOrigin), beforeSwitchOrigin, "team navigation performed a full document reload");
-      console.log("LANGUAGE_LIVE_SWITCH=PASS; reloads=0; screenshots=4");
-    }
     await context.close();
   }
-  console.log("THEME_COMPONENT_INVENTORY=" + JSON.stringify(themeComponentInventory, null, 2));
-  console.log("THEME_ROUTE_SWEEP=" + JSON.stringify(routeSweepResults, null, 2));
+  if (!dashboardOnly) {
+    console.log("THEME_COMPONENT_INVENTORY=" + JSON.stringify(themeComponentInventory, null, 2));
+    console.log("THEME_ROUTE_SWEEP=" + JSON.stringify(routeSweepResults, null, 2));
+  }
   const failures = routeSweepResults.filter(result => result.status === "FAIL");
   assert.equal(failures.length, 0, "Theme route failures: " + failures.map(result => `${result.theme} ${result.requestedPath}: ${result.reason}`).join("; "));
 

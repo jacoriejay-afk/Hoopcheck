@@ -8,6 +8,7 @@ export const profileCovers = [
   { id: "violet", label: "Violet", color: "#9d89f5" }, { id: "ocean", label: "Ocean", color: "#59b8cf" },
   { id: "forest", label: "Forest", color: "#2fa67b" }, { id: "gold", label: "Gold", color: "#e5b84c" },
   { id: "midnight", label: "Midnight", color: "#5266b5" }, { id: "coral", label: "Coral", color: "#ef745c" },
+  { id: "ice", label: "Ice", color: "#8bd8f2" }, { id: "sunset", label: "Sunset", color: "#ff9b4a" }, { id: "graphite", label: "Graphite", color: "#687080" }, { id: "neon", label: "Neon", color: "#b6e953" },
 ] as const;
 export type ProfileCover = typeof profileCovers[number]["id"];
 export const profileCover = (value: unknown): ProfileCover => profileCovers.find(item => item.id === value)?.id ?? "court";
@@ -86,4 +87,54 @@ export async function saveOwnCover(client: SupabaseClient, userId: string, cover
   const result = await deadline(signal => request(url.toString(), { method: "PUT", headers: { Authorization: `Bearer ${token}`, apikey: publishableKey, "Content-Type": "application/json" }, body: JSON.stringify({ data: { hoopcheck_profile_cover: cover } }), cache: "no-store", redirect: "error", signal }));
   const user = await result.json().catch(() => null);
   if (!result.ok || user?.id !== userId || user.user_metadata?.hoopcheck_profile_cover !== cover) throw new Error("Cover save could not be confirmed. Refresh before trying again.");
+}
+
+export const profileLayouts = ["standard","compact","showcase"] as const;
+export type ProfileLayout = typeof profileLayouts[number];
+export const profileSocialFields = [{key:"instagram",label:"Instagram",host:"instagram.com"},{key:"tiktok",label:"TikTok",host:"tiktok.com"},{key:"youtube",label:"YouTube",host:"youtube.com"},{key:"website",label:"Website",host:""}] as const;
+export type ProfileSocialKey = typeof profileSocialFields[number]["key"];
+export type ProfileAppearance = {cover:ProfileCover;layout:ProfileLayout;links:Record<ProfileSocialKey,string>};
+export function validProfileSocialUrl(value:string,key:ProfileSocialKey) {
+  if(!value)return true;
+  try {
+    const url=new URL(value),host=profileSocialFields.find(field=>field.key===key)?.host;
+    return value.length<=250&&url.protocol==="https:"&&!url.username&&!url.password&&!!url.hostname&&(!host||url.hostname===host||url.hostname==="www."+host||(key==="youtube"&&url.hostname==="youtu.be"));
+  }catch{return false;}
+}
+export function parseProfileAppearance(metadata:unknown):ProfileAppearance {
+  const source=metadata&&typeof metadata==="object"?metadata as Record<string,unknown>:{};
+  const stored=source.hoopcheck_social_links;
+  const links={instagram:"",tiktok:"",youtube:"",website:""};
+  if(stored&&typeof stored==="object")for(const field of profileSocialFields){
+    const value=(stored as Record<string,unknown>)[field.key];
+    if(typeof value==="string"&&validProfileSocialUrl(value.trim(),field.key))links[field.key]=value.trim();
+  }
+  return {cover:profileCover(source.hoopcheck_profile_cover),layout:profileLayouts.find(value=>value===source.hoopcheck_profile_layout)??"standard",links};
+}
+export async function readOwnAppearance(client:SupabaseClient,userId:string):Promise<ProfileAppearance>{
+  const {data,error}=await deadline(()=>client.auth.getUser());
+  if(error||!uuid.test(userId)||data.user?.id!==userId)throw new Error("Profile appearance could not be verified");
+  return parseProfileAppearance(data.user.user_metadata);
+}
+export async function saveOwnAppearance(client:SupabaseClient,userId:string,appearance:ProfileAppearance,projectOrigin:string,publishableKey:string,request:typeof fetch=fetch){
+  if(!profileCovers.some(item=>item.id===appearance.cover)||!profileLayouts.includes(appearance.layout))throw new Error("Invalid profile appearance");
+  const links={instagram:"",tiktok:"",youtube:"",website:""};
+  for(const field of profileSocialFields){
+    const value=appearance.links[field.key];
+    if(typeof value!=="string"||!validProfileSocialUrl(value.trim(),field.key))throw new Error("Enter a valid HTTPS "+field.label+" URL.");
+    links[field.key]=value.trim();
+  }
+  const url=new URL(projectOrigin);
+  if(url.protocol!=="https:"||url.username||url.password||url.pathname!=="/"||url.search||url.hash||!publishableKey)throw new Error("Invalid appearance configuration");
+  const {data:session,error:sessionError}=await deadline(()=>client.auth.getSession());
+  if(sessionError||!uuid.test(userId)||session.session?.user.id!==userId)throw new Error("Your account changed. Verify it before saving.");
+  const token=session.session.access_token;
+  const verified=await deadline(()=>client.auth.getUser(token));
+  if(verified.error||verified.data.user?.id!==userId)throw new Error("Your account could not be verified");
+  url.pathname="/auth/v1/user";
+  const metadata={hoopcheck_profile_cover:appearance.cover,hoopcheck_profile_layout:appearance.layout,hoopcheck_social_links:links};
+  const result=await deadline(signal=>request(url.toString(),{method:"PUT",headers:{Authorization:`Bearer ${token}`,apikey:publishableKey,"Content-Type":"application/json"},body:JSON.stringify({data:metadata}),cache:"no-store",redirect:"error",signal}));
+  const user=await result.json().catch(()=>null),returned=user?.user_metadata;
+  if(!result.ok||user?.id!==userId||returned?.hoopcheck_profile_cover!==appearance.cover||returned?.hoopcheck_profile_layout!==appearance.layout||!profileSocialFields.every(field=>returned?.hoopcheck_social_links?.[field.key]===links[field.key]))throw new Error("Appearance save could not be confirmed. Refresh before trying again.");
+  return {cover:appearance.cover,layout:appearance.layout,links};
 }

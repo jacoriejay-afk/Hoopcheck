@@ -7,7 +7,10 @@ import {useActiveScreen} from "../../src/native/useActiveScreen";
 import {supabase} from "../../src/lib/supabase";
 import {readWithDeadline} from "../../src/native/readDeadline";
 import {awaitAbortable} from "../../src/native/awaitAbortable";
-import {creatorCategories,readCreatorStudio,saveCreatorStudio,validCreatorWebsite,validateCreatorDraft,type CreatorCategory,type CreatorDraft} from "../../src/native/creatorStudio";
+import {HoopCheckLoading} from "../../components/HoopCheckLoading";
+import {sameAuthSessionToken} from "../../../../lib/auth/mfa-core";
+import {creatorCategories,readCreatorStudio,saveAndConfirmCreatorStudio,validCreatorWebsite,validateCreatorDraft,type CreatorCategory,type CreatorDraft} from "../../src/native/creatorStudio";
+import { firstPartyJsonFetch } from "../../src/native/firstPartyJsonFetch";
 
 const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online";
 const categoryLabels:Record<CreatorCategory,string>={media:"Media / journalist",podcast:"Podcaster",trainer:"Trainer",photographer:"Photographer",analyst:"Basketball analyst",other:"Other basketball creator"};
@@ -29,7 +32,7 @@ function CreatorStudioContent({owner}:{owner:string}){
   // Invalidate private studio state and abort in-flight work when the verified session changes.
   useEffect(()=>{
     const {data}=supabase.auth.onAuthStateChange((event,session)=>{
-      if(event==="SIGNED_OUT"||event==="USER_UPDATED"||event==="TOKEN_REFRESHED"||(event==="SIGNED_IN"&&session?.user.id!==owner)){
+      if(event==="SIGNED_OUT"||event==="USER_UPDATED"||(event==="SIGNED_IN"&&session?.user.id!==owner)){
         epoch.current++;pending.current?.abort();pending.current=null;saveLock.current=null;
         setReady(false);setLoading(true);setSaving(false);setNotice("");setError("");
         setPublicName("");setCountry("");setCategory("media");setHeadline("");setDescription("");setWebsite("");setPublished(false);
@@ -49,7 +52,8 @@ function CreatorStudioContent({owner}:{owner:string}){
   }
   async function confirmToken(signal:AbortSignal,token:string){
     const after=await awaitAbortable(()=>readWithDeadline(()=>supabase.auth.getSession()),signal,"Studio session unavailable");
-    if(after.error||after.data.session?.user.id!==owner||after.data.session?.access_token!==token)throw Error("Session changed");
+    const current=after.data.session;
+    if(after.error||current?.user.id!==owner||!sameAuthSessionToken(token,current.access_token))throw Error("Session changed");
   }
 
   async function load(){
@@ -61,7 +65,7 @@ function CreatorStudioContent({owner}:{owner:string}){
     try{
       const token=await verifiedToken(controller.signal);
       if(!current())return;
-      const state=await readCreatorStudio(origin,token,owner,controller.signal);
+      const state=await readCreatorStudio(origin,token,owner,controller.signal,firstPartyJsonFetch);
       await confirmToken(controller.signal,token);
       if(!current())return;
       setAccountNormal(state.moderationStatus==="normal");setReady(true);
@@ -71,16 +75,18 @@ function CreatorStudioContent({owner}:{owner:string}){
         setWebsite(state.creator.websiteUrl||"");setPublished(state.creator.isPublished);
       }
     }catch{
-      if(current())setError("Could not open Creator Studio. Retry to reload.");
+      // Blur and account changes advance the epoch. A timeout in this active
+      // view must still expose Retry instead of showing an unverified form.
+      if(mounted.current&&epoch.current===generation)setError("Could not open Creator Studio. Retry to reload.");
     }finally{
       clearTimeout(deadline);
       if(pending.current===controller){pending.current=null;if(mounted.current)setLoading(false);}
     }
   }
   useEffect(()=>{
-    epoch.current++;setReady(false);
+    epoch.current++;setReady(false);setSaving(false);
     if(active&&!pending.current)void load();
-    return()=>{epoch.current++;pending.current?.abort();};
+    return()=>{epoch.current++;pending.current?.abort();pending.current=null;saveLock.current=null;};
   },[active,owner,revision]);
 
   async function save(){
@@ -98,7 +104,7 @@ function CreatorStudioContent({owner}:{owner:string}){
     try{
       const token=await verifiedToken(controller.signal);
       if(!current())return;
-      const result=await saveCreatorStudio(origin,token,owner,draft,controller.signal);
+      const result=await saveAndConfirmCreatorStudio(origin,token,owner,draft,controller.signal,firstPartyJsonFetch);
       await confirmToken(controller.signal,token);
       if(!current())return;
       setNotice(published?(result.publiclyVisible?"Creator showcase published.":"Your showcase was saved, but a moderation hold prevents public discovery."):"Creator draft saved privately.");
@@ -106,13 +112,12 @@ function CreatorStudioContent({owner}:{owner:string}){
       if(current())setError("Could not confirm your creator profile save. Reload before retrying.");
     }finally{
       clearTimeout(deadline);
-      if(saveLock.current===generation)saveLock.current=null;
+      if(saveLock.current===generation){saveLock.current=null;if(mounted.current)setSaving(false);}
       if(pending.current===controller)pending.current=null;
-      if(mounted.current)setSaving(false);
     }
   }
 
-  if(loading)return <View style={{flex:1,padding:t.spacing.lg,backgroundColor:t.background}}><Text accessibilityRole="header" style={{...t.type.ui,...t.type.body,color:t.foreground}}>Loading studio…</Text></View>;
+  if(loading)return <View style={{flex:1,padding:t.spacing.lg,backgroundColor:t.background}}><HoopCheckLoading compact label="Loading Creator Studio…" /></View>;
   if(error&&!ready)return <View style={{flex:1,padding:t.spacing.lg,gap:t.spacing.md,backgroundColor:t.background}}><Text accessibilityRole="alert" style={{...t.type.ui,...t.type.body,color:t.foreground}}>{error}</Text><Button secondary onPress={()=>setRevision(v=>v+1)}>Retry</Button></View>;
   return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:t.spacing.lg,gap:t.spacing.lg}}>
     <View style={{gap:t.spacing.sm}}>
@@ -147,7 +152,7 @@ function CreatorStudioContent({owner}:{owner:string}){
       </View>
       {!accountNormal&&<Text style={{...t.type.ui,...t.type.body,color:t.muted}}>Publishing is unavailable while your account has a moderation restriction. You can keep this as a draft.</Text>}
       <Text style={{...t.type.ui,...t.type.body,color:t.muted}}>Publishing does not grant verified status, special posting permissions, or access to paid content. All existing membership and community rules still apply.</Text>
-      <Button disabled={saving} onPress={()=>void save()}>{saving?"Saving…":"Save creator profile"}</Button>
+      <Button disabled={saving||!ready} onPress={()=>void save()}>{saving?"Saving…":"Save creator profile"}</Button>
       {error?<Text accessibilityRole="alert" style={{...t.type.ui,...t.type.body,color:t.foreground}}>{error}</Text>:null}
       {notice?<Text accessibilityRole="alert" style={{...t.type.ui,...t.type.body,color:t.foreground}}>{notice}</Text>:null}
     </GlassCard>

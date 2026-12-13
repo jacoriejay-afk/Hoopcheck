@@ -11,11 +11,11 @@ test("old and malformed bootstrap grants default to denied",()=>{
 });
 test("private workspace reads have verified owner and no-store bearer request",async()=>{
  let args;const data={kind:"owner",owner,metrics:[],stripe:{paidInvoices:0,activeSubscriptions:null,grossPaidMinor:0,refundedMinor:null,incomplete:false,subscriptionsIncomplete:false,refundsIncomplete:false,error:"Stripe reporting unavailable"}};
- assert.deepEqual(await readWorkspace("https://fixture.example","token",owner,"owner",undefined,async(...a)=>{args=a;return Response.json(data);}),data);
+ assert.deepEqual(await readWorkspace("https://fixture.example","token",owner,"owner",undefined,async(...a)=>{args=a;return {ok:true,status:200,redirected:false,url:a[0],json:async()=>data};}),data);
  assert.equal(args[0],"https://fixture.example/api/mobile/workspaces?kind=owner");
  assert.equal(args[1].cache,"no-store");assert.equal(args[1].redirect,"error");assert.equal(args[1].headers.Authorization,"Bearer token");
- await assert.rejects(readWorkspace("https://fixture.example","token",owner,"owner",undefined,async()=>Response.json({...data,owner:"other"})));
- await assert.rejects(readWorkspace("https://fixture.example","token",owner,"owner",undefined,async()=>new Response("{}",{status:403})));
+ await assert.rejects(readWorkspace("https://fixture.example","token",owner,"owner",undefined,async(url)=>({ok:true,status:200,redirected:false,url,json:async()=>({...data,owner:"other"})})));
+ await assert.rejects(readWorkspace("https://fixture.example","token",owner,"owner",undefined,async(url)=>({ok:false,status:403,redirected:false,url,json:async()=>({})})));
 });
 
 import {readFileSync} from "node:fs";

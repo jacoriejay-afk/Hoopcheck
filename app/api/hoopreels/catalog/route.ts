@@ -44,15 +44,16 @@ export async function GET(request: Request) {
     // Never fall back to a manually configured environment catalog: all
     // signed sources must have current durable consent and review evidence.
     async function readManifest(){
-      const r=await manifestClient.rpc("read_durable_reel_catalog");
+      const covers=process.env.HOOPREELS_CUSTOM_COVERS_ENABLED==="true";
+      const r=await manifestClient.rpc(covers?"read_durable_reel_catalog_with_covers":"read_durable_reel_catalog");
       if(r.error||!Array.isArray(r.data)||r.data.length>10)throw Error("Reel manifest unavailable");
       const ids=new Set<string>(),assets=new Set<string>(),playbacks=new Set<string>(),jobs=new Set<string>();
       const providerId=(v:unknown):v is string=>typeof v==="string"&&/^[A-Za-z0-9_-]{8,120}$/.test(v);
       for(const e of r.data){
-        if(!e||Object.keys(e).length!==5||!validId(e.postId)||!providerId(e.assetId)||!providerId(e.playbackId)||!providerId(e.moderationJobId)||e.reviewed!==true||ids.has(e.postId)||assets.has(e.assetId)||playbacks.has(e.playbackId)||jobs.has(e.moderationJobId))throw Error("Reel manifest unavailable");
+        if(!e||Object.keys(e).some(key=>!["postId","assetId","playbackId","moderationJobId","reviewed",...(covers?["coverMs"]:[])].includes(key))||(e.coverMs!==undefined&&(!Number.isSafeInteger(e.coverMs)||e.coverMs<0||e.coverMs>=60000))||!validId(e.postId)||!providerId(e.assetId)||!providerId(e.playbackId)||!providerId(e.moderationJobId)||e.reviewed!==true||ids.has(e.postId)||assets.has(e.assetId)||playbacks.has(e.playbackId)||jobs.has(e.moderationJobId))throw Error("Reel manifest unavailable");
         ids.add(e.postId);assets.add(e.assetId);playbacks.add(e.playbackId);jobs.add(e.moderationJobId);
       }
-      return r.data.map(e=>({postId:e.postId,assetId:e.assetId,playbackId:e.playbackId,moderationJobId:e.moderationJobId,reviewed:true}));
+      return r.data.map(e=>({postId:e.postId,assetId:e.assetId,playbackId:e.playbackId,moderationJobId:e.moderationJobId,reviewed:true,...(covers&&e.coverMs!==undefined?{coverMs:e.coverMs}:{})}));
     }
     const manifest=await readManifest();
     const catalog = await muxPilotCatalog({...process.env,HOOPREELS_MUX_PILOT_ASSETS:JSON.stringify(manifest)}, account.user.id);

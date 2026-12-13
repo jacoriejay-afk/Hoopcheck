@@ -34,6 +34,7 @@ INSERT INTO storage.buckets VALUES('hoopfeed-private-videos',false);
 \ir ../candidates/hoopreels_user_submission_review_only.sql
 \ir ../candidates/hoopreels_reviewed_media_worker_review_only.sql
 \ir ../candidates/hoopreels_durable_publication_review_only.sql
+\ir ../candidates/hoopreels_custom_covers_review_only.sql
 \ir ../candidates/hoopreels_provider_cleanup_review_only.sql
 \ir ../candidates/hoopreels_account_erasure_review_only.sql
 CREATE FUNCTION public.fixture_id(n integer) RETURNS uuid LANGUAGE sql IMMUTABLE AS $$SELECT ('00000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid$$;
@@ -46,23 +47,28 @@ DO $$ BEGIN IF has_table_privilege('authenticated','hoopcheck_reel_submission_pr
 SET LOCAL ROLE authenticated;
 SELECT set_config('test.owner',public.fixture_id(1)::text,true),set_config('test.role','authenticated',true),set_config('test.paid','true',true),set_config('test.active','true',true),set_config('test.mfa','true',true);
 DO $$ BEGIN
- IF public.reel_submission_execute('list')<>'[]'::jsonb THEN RAISE EXCEPTION 'Held intake exposed eligible sources';END IF;
+ IF public.reel_submission_execute('list')<>'[]'::jsonb OR public.reel_submission_execute('get',public.fixture_id(11))<>'[]'::jsonb THEN RAISE EXCEPTION 'Held intake exposed eligible sources';END IF;
  BEGIN PERFORM public.reel_submission_execute('submit',public.fixture_id(11),true);RAISE EXCEPTION 'Hold bypassed';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
+ BEGIN PERFORM public.submit_reel_with_cover(public.fixture_id(11),1000);RAISE EXCEPTION 'Cover submission bypassed intake hold';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
 END $$;
 RESET ROLE;
 UPDATE hoopcheck_reel_submission_private.config SET enabled=true;
 SET LOCAL ROLE authenticated;
 DO $$ DECLARE r jsonb;BEGIN
  r:=public.reel_submission_execute('list');
- IF jsonb_array_length(r)<>1 OR r->0->>'post_id'<>public.fixture_id(11)::text OR r::text LIKE '%hoopfeed-private-videos%' THEN RAISE EXCEPTION 'Source projection incorrect';END IF;
+ IF jsonb_array_length(r)<>1 OR r->0->>'post_id'<>public.fixture_id(11)::text OR r->0->>'progress'<>'eligible' OR r::text LIKE '%hoopfeed-private-videos%' THEN RAISE EXCEPTION 'Source projection incorrect';END IF;
+ IF public.reel_submission_execute('get',public.fixture_id(11)) IS DISTINCT FROM r OR public.reel_submission_execute('get',public.fixture_id(12))<>'[]'::jsonb OR public.reel_submission_execute('get',public.fixture_id(13))<>'[]'::jsonb THEN RAISE EXCEPTION 'Exact source scope mismatch';END IF;
+ BEGIN PERFORM public.reel_submission_execute('get',public.fixture_id(11),true);RAISE EXCEPTION 'Consent on lookup accepted';EXCEPTION WHEN invalid_parameter_value THEN NULL;END;
  BEGIN PERFORM public.reel_submission_execute('submit',public.fixture_id(12),true);RAISE EXCEPTION 'Foreign submission allowed';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
  BEGIN PERFORM public.reel_submission_execute('submit',public.fixture_id(13),true);RAISE EXCEPTION 'Story submission allowed';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
  BEGIN PERFORM public.reel_submission_execute('submit',public.fixture_id(11),false);RAISE EXCEPTION 'Consent missing';EXCEPTION WHEN invalid_parameter_value THEN NULL;END;
  IF public.reel_submission_execute('submit',public.fixture_id(11),true)->>'state'<>'pending_review' THEN RAISE EXCEPTION 'Submission failed';END IF;
  BEGIN PERFORM public.reel_submission_execute('submit',public.fixture_id(11),true);RAISE EXCEPTION 'Duplicate accepted';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
  PERFORM set_config('test.paid','false',true);
- IF public.reel_submission_execute('list')->0->>'state'<>'pending_review' THEN RAISE EXCEPTION 'Expired member cannot find own request';END IF;
+ IF public.reel_submission_execute('list')->0->>'state'<>'pending_review' OR public.reel_submission_execute('list')->0->>'progress'<>'awaiting_review' THEN RAISE EXCEPTION 'Expired member cannot find own request';END IF;
+ IF public.reel_submission_execute('get',public.fixture_id(11))->0->>'state'<>'pending_review' THEN RAISE EXCEPTION 'Expired owner exact lookup lost';END IF;
  IF public.reel_submission_execute('withdraw',public.fixture_id(11))->>'state'<>'withdrawn' THEN RAISE EXCEPTION 'Withdrawal failed';END IF;
+ IF public.reel_submission_execute('get',public.fixture_id(11))->0->>'state'<>'withdrawn' THEN RAISE EXCEPTION 'Exact withdrawal readback failed';END IF;
  PERFORM set_config('test.paid','true',true);
  BEGIN PERFORM public.reel_submission_execute('submit',public.fixture_id(11),true);RAISE EXCEPTION 'Withdrawn submission replayed';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
  PERFORM set_config('test.active','false',true);
@@ -74,7 +80,16 @@ DO $$ BEGIN IF (SELECT count(*) FROM hoopcheck_reel_submission_private.requests 
 INSERT INTO public.membership_authorizations VALUES(public.fixture_id(2),'pro','active','active',now()+interval '1 day');
 SET LOCAL ROLE authenticated;
 SELECT set_config('test.owner',public.fixture_id(2)::text,true),set_config('test.active','true',true),set_config('test.role','authenticated',true),set_config('test.paid','true',true);
-DO $$ BEGIN IF public.reel_submission_execute('submit',public.fixture_id(12),true)->>'state'<>'pending_review' THEN RAISE EXCEPTION 'Second source submission failed';END IF;END $$;
+DO $$ BEGIN
+ BEGIN PERFORM public.submit_reel_with_cover(public.fixture_id(12),60000);RAISE EXCEPTION 'Invalid cover accepted';EXCEPTION WHEN invalid_parameter_value THEN NULL;END;
+ IF public.submit_reel_with_cover(public.fixture_id(12),1200) IS DISTINCT FROM jsonb_build_object('post_id',public.fixture_id(12),'state','pending_review') THEN RAISE EXCEPTION 'Second source submission failed';END IF;
+ BEGIN PERFORM public.submit_reel_with_cover(public.fixture_id(12),1400);RAISE EXCEPTION 'Duplicate cover submission accepted';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
+END $$;
+RESET ROLE;
+DO $$ BEGIN
+ IF (SELECT cover_ms FROM hoopcheck_reel_submission_private.requests WHERE post_id=public.fixture_id(12)) IS DISTINCT FROM 1200 OR (SELECT cover_ms FROM hoopcheck_reel_submission_private.requests WHERE post_id=public.fixture_id(11)) IS NOT NULL THEN RAISE EXCEPTION 'Cover persistence or legacy compatibility failed';END IF;
+ IF has_function_privilege('anon','public.submit_reel_with_cover(uuid,integer)','EXECUTE') OR has_function_privilege('service_role','public.submit_reel_with_cover(uuid,integer)','EXECUTE') OR has_function_privilege('authenticated','public.read_durable_reel_catalog_with_covers()','EXECUTE') THEN RAISE EXCEPTION 'Cover ACL regression';END IF;
+END $$;
 RESET ROLE;
 INSERT INTO hoopcheck_reel_submission_private.approved_sources VALUES(public.fixture_id(12),repeat('a',64));
 DO $$ BEGIN
@@ -93,6 +108,7 @@ INSERT INTO public.admin_roles VALUES(public.fixture_id(3),'admin');
 SET LOCAL ROLE service_role;
 DO $$ DECLARE j jsonb; f uuid; p uuid:=public.fixture_id(12);BEGIN
  j:=public.claim_reviewed_reel_work(p);
+ IF public.read_reviewed_reel_work(p) IS DISTINCT FROM j THEN RAISE EXCEPTION 'Pre-provider recovery did not preserve exact lease';END IF;
  IF j IS NULL OR j->>'approved_sha256'<>repeat('a',64) OR j->>'owner_id'<>public.fixture_id(2)::text THEN RAISE EXCEPTION 'Worker claim missing';END IF;
  f:=(j->>'fence')::uuid;
  IF public.claim_reviewed_reel_work(p) IS NOT NULL OR public.advance_reviewed_reel_work(p,gen_random_uuid(),'claimed','creating',repeat('a',64),NULL)
@@ -109,10 +125,17 @@ DO $$ DECLARE j jsonb; f uuid; p uuid:=public.fixture_id(12);BEGIN
  OR NOT public.advance_reviewed_reel_work(p,f,'moderation_creating','moderation_submitted','moderation_fixture',NULL)
  OR NOT public.advance_reviewed_reel_work(p,f,'moderation_submitted','human_review',NULL,NULL)
  THEN RAISE EXCEPTION 'Moderation phase chain failed';END IF;
- IF public.read_durable_reel_catalog()<>'[]'::jsonb THEN RAISE EXCEPTION 'Default publication hold failed';END IF;
+ IF public.read_durable_reel_catalog()<>'[]'::jsonb OR public.read_durable_reel_catalog_with_covers()<>'[]'::jsonb THEN RAISE EXCEPTION 'Default publication hold failed';END IF;
 END $$;
 RESET ROLE;
-UPDATE hoopcheck_reel_submission_private.config SET review_enabled=true,publication_enabled=true;
+SET LOCAL ROLE authenticated;
+SELECT set_config('test.role','authenticated',true),set_config('test.owner',public.fixture_id(2)::text,true);
+DO $$ DECLARE r jsonb;BEGIN
+ r:=public.reel_submission_execute('list');
+ IF jsonb_array_length(r)<>1 OR r->0->>'progress'<>'human_review' OR r::text ~ '(asset_fixture|playback_fixture|moderation_fixture|source_sha256)' THEN RAISE EXCEPTION 'Private owner progress incorrect';END IF;
+END $$;
+RESET ROLE;
+UPDATE hoopcheck_reel_submission_private.config SET review_enabled=true,publication_enabled=false;
 SET LOCAL ROLE authenticated;
 SELECT set_config('test.role','authenticated',true);
 DO $$ BEGIN
@@ -128,21 +151,34 @@ DO $$ DECLARE q jsonb; f uuid; sha text; a text; p uuid:=public.fixture_id(12);B
  IF public.review_reel_submission('approve',p,f,sha,a,true,true,true)->>'decision'<>'approved' THEN RAISE EXCEPTION 'Approval failed';END IF;
 END $$;
 RESET ROLE;
+SET LOCAL ROLE authenticated;
+SELECT set_config('test.role','authenticated',true),set_config('test.owner',public.fixture_id(2)::text,true);
+DO $$ BEGIN IF public.reel_submission_execute('list')->0->>'progress'<>'approved_held' THEN RAISE EXCEPTION 'Held approval mislabeled';END IF;END $$;
+RESET ROLE;
+UPDATE hoopcheck_reel_submission_private.config SET publication_enabled=true;
+SET LOCAL ROLE authenticated;
+DO $$ BEGIN IF public.reel_submission_execute('list')->0->>'progress'<>'publication_eligible' THEN RAISE EXCEPTION 'Publication eligibility missing';END IF;END $$;
+RESET ROLE;
 SET LOCAL ROLE service_role;
 SELECT set_config('test.role','service_role',true);
 DO $$ BEGIN
  IF jsonb_array_length(public.read_durable_reel_catalog())<>1 OR public.read_durable_reel_catalog()->0->>'postId'<>public.fixture_id(12)::text THEN RAISE EXCEPTION 'Approved manifest unavailable';END IF;
+ IF jsonb_array_length(public.read_durable_reel_catalog_with_covers())<>1 OR public.read_durable_reel_catalog_with_covers()->0->>'coverMs'<>'1200' OR ((public.read_durable_reel_catalog_with_covers()->0) - 'coverMs'::text) IS DISTINCT FROM public.read_durable_reel_catalog()->0 THEN RAISE EXCEPTION 'Cover manifest changed approved-source boundary';END IF;
 END $$;
 RESET ROLE;
 SET LOCAL ROLE authenticated;
 SELECT set_config('test.owner',public.fixture_id(2)::text,true);
 SELECT set_config('test.role','authenticated',true);
-DO $$ BEGIN IF public.reel_submission_execute('withdraw',public.fixture_id(12))->>'state'<>'withdrawn' THEN RAISE EXCEPTION 'Worker withdrawal failed';END IF;END $$;
+DO $$ BEGIN
+ IF public.reel_submission_execute('withdraw',public.fixture_id(12))->>'state'<>'withdrawn' THEN RAISE EXCEPTION 'Worker withdrawal failed';END IF;
+ IF public.reel_submission_execute('list')->0->>'progress'<>'withdrawn' THEN RAISE EXCEPTION 'Withdrawn owner progress missing';END IF;
+END $$;
 RESET ROLE;
 SET LOCAL ROLE service_role;
 SELECT set_config('test.role','service_role',true);
 DO $$ BEGIN
  IF public.read_reviewed_reel_work(public.fixture_id(12)) IS NOT NULL OR public.read_durable_reel_catalog()<>'[]'::jsonb
+ OR public.read_durable_reel_catalog_with_covers()<>'[]'::jsonb
  OR public.advance_reviewed_reel_work(public.fixture_id(12),gen_random_uuid(),'human_review','creating',NULL,NULL)
  THEN RAISE EXCEPTION 'Withdrawn source allowed';END IF;
 END $$;
@@ -216,4 +252,4 @@ DO $$ BEGIN
  THEN RAISE EXCEPTION 'Erasure scope or budget changed';END IF;
 END $$;
 ROLLBACK;
-DO $$ BEGIN IF to_regnamespace('hoopcheck_reel_submission_private') IS NOT NULL OR to_regprocedure('public.reel_submission_execute(text,uuid,boolean)') IS NOT NULL THEN RAISE EXCEPTION 'Rollback failed';END IF;END $$;
+DO $$ BEGIN IF to_regnamespace('hoopcheck_reel_submission_private') IS NOT NULL OR to_regprocedure('public.reel_submission_execute(text,uuid,boolean)') IS NOT NULL OR to_regprocedure('public.submit_reel_with_cover(uuid,integer)') IS NOT NULL OR to_regprocedure('public.read_durable_reel_catalog_with_covers()') IS NOT NULL THEN RAISE EXCEPTION 'Rollback failed';END IF;END $$;

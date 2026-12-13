@@ -21,7 +21,7 @@ test("composer only inserts a matching trailing username and preserves invalid d
 test("native lookup rejects changed account and malformed or foreign suggestions",async()=>{
  let calls=0;
  const client={auth:{getSession:async()=>({data:{session:{user:{id:id(++calls===1?1:9)},access_token:"token"}},error:null})}};
- const request=async()=>new Response(JSON.stringify({ok:true,suggestions:[{id:id(2),username:"hooper",display_name:null}]}),{status:200});
+ const request=async url=>({url,ok:true,status:200,redirected:false,json:async()=>({ok:true,suggestions:[{id:id(2),username:"hooper",display_name:null}]})});
  await assert.rejects(readMentionSuggestions(client,"https://hoopcheck.online",id(1),"ho",new AbortController().signal,request));
  const stable={auth:{getSession:async()=>({data:{session:{user:{id:id(1)},access_token:"token"}},error:null})}};
  assert.deepEqual(await readMentionSuggestions(stable,"https://hoopcheck.online",id(1),"ho",new AbortController().signal,request),[{id:id(2),username:"hooper",display_name:null}]);
@@ -41,4 +41,19 @@ test("server keeps suggestions disabled by default and checks real identity, mem
  const feed=readFileSync(new URL("../app/feed.tsx",import.meta.url),"utf8");
  assert.match(feed,/mentionLookupEnabled && uid && canWrite && focused && blocksVerified/);
  assert.match(feed,/current===draft\?insertMention/);
+});
+
+test("native mention results reject redirect and wrong or absent response URL before decoding",async()=>{
+ const client={auth:{getSession:async()=>({data:{session:{user:{id:id(1)},access_token:"token"}},error:null})}};
+ for(const mode of ["redirect","wrong","empty"]){
+  let reads=0;
+  await assert.rejects(readMentionSuggestions(client,"https://hoopcheck.online",id(1),"ho",new AbortController().signal,async(url,init)=>{
+   assert.equal(init.redirect,"error");assert.equal(init.cache,"no-store");
+   return {ok:true,status:200,url:mode==="wrong"?url+"&extra=1":mode==="empty"?"":url,redirected:mode==="redirect",json:async()=>{reads++;return {ok:true,suggestions:[]};}};
+  }));
+  assert.equal(reads,0);
+ }
+ const ui=readFileSync(new URL("../components/MentionSuggestions.tsx",import.meta.url),"utf8");
+ assert.match(ui,/readMentionSuggestions\([^\n]*firstPartyJsonFetch/);
+ assert.match(ui,/JSON.stringify\(\[owner,origin,prefix,draft\]\)/);
 });

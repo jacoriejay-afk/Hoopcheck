@@ -1,4 +1,6 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { adminPushSupported, adminPushStatus, refreshAdminPush, revokeAdminPushBeforeSignOut } from "./adminPushDevice";
+import { createAdminPushTapHandler } from "../../../../lib/adminPushTap";
 import { AppState, Platform } from "react-native";
 import { useRouter } from "expo-router";
 import Constants from "expo-constants";
@@ -8,7 +10,7 @@ import { supabase } from "../lib/supabase";
 import { useNetwork } from "./network";
 import { readChatPushPreference, syncChatPushDevice } from "./chatPush";
 import { withAlertDeadline } from "./notifications";
-import { createChatPushReceipts, reconcileChatPush } from "./chatPushLifecycle";
+import { createChatPushReceipts, createChatPushRefreshQueue, reconcileChatPush } from "./chatPushLifecycle";
 
 const accepted = process.env.EXPO_PUBLIC_HOOPCHECK_CHAT_PUSH_NATIVE_ENABLED === "true" &&
   process.env.EXPO_PUBLIC_HOOPCHECK_CHAT_PUSH_PROVIDER_ACCEPTED === "true";
@@ -26,7 +28,7 @@ function installation() {
   return pendingInstallation;
 }
 
-let suspendRegistration: (() => void) | null = null;
+let suspendRegistration: (() => () => void) | null = null;
 let refreshRegistration: ((prompt?: boolean) => void) | null = null;
 export function refreshNativeChatPush(prompt = false) {
   refreshRegistration?.(prompt);
@@ -38,8 +40,10 @@ export function subscribeChatPushRefresh(refresh: (owner: string) => void) {
 }
 
 export async function revokeNativeChatPushBeforeSignOut() {
-  if (!accepted || Platform.OS === "web") return;
-  suspendRegistration?.();
+  if ((!accepted && !adminPushSupported) || Platform.OS === "web") return undefined;
+  const resume = suspendRegistration?.();
+  await revokeAdminPushBeforeSignOut();
+  if (!accepted) return resume;
   await withAlertDeadline(async signal => {
     const id = await getItemAsync(installKey);
     const result = await supabase.auth.getSession();
@@ -48,18 +52,21 @@ export async function revokeNativeChatPushBeforeSignOut() {
   }).catch(() => {
     // Proceed with sign-out. The server also binds registrations to the live Auth session.
   });
+  return resume;
 }
 
 export function NativeChatPush({ owner }: { owner: string | null }) {
   const router = useRouter();
   const { offline } = useNetwork();
+  const [registrationRevision, setRegistrationRevision] = useState(0);
   useEffect(() => {
     const platform = Platform.OS;
-    if (!accepted || !owner || offline || (platform !== "ios" && platform !== "android")) return;
+    if ((!accepted && !adminPushSupported) || !owner || offline || (platform !== "ios" && platform !== "android")) return;
     const ownerId = owner;
     const controller = new AbortController();
     const scope = controller.signal;
     const received = createChatPushReceipts(), tapped = createChatPushReceipts();
+    const adminTap = createAdminPushTapHandler();
     function bounded<T>(task: (signal: AbortSignal) => Promise<T>) {
       return withAlertDeadline(async timeout => {
         const local = new AbortController();
@@ -75,7 +82,14 @@ export function NativeChatPush({ owner }: { owner: string | null }) {
       });
     }
     let dispose = () => {};
-    let tail = Promise.resolve();
+    let adminRefreshPending = false;
+    let mounted = true;
+    const suspend = () => {
+      controller.abort();
+      dispose();
+      return () => { if (mounted) setRegistrationRevision(revision => revision + 1); };
+    };
+    suspendRegistration = suspend;
 
     // Loading is guarded for previously installed native binaries, which lack
     // notifications. A missing module leaves the app and in-app Alerts usable.
@@ -85,8 +99,7 @@ export function NativeChatPush({ owner }: { owner: string | null }) {
       if (!projectId || !projectPattern.test(projectId)) return;
 
       const isForeground = () => AppState.currentState === "active" || AppState.currentState === null;
-      const sync = (prompt = false) => {
-        tail = tail.catch(() => {}).then(() => bounded(async signal => {
+      const syncChat = createChatPushRefreshQueue(prompt => bounded(async signal => {
           if (signal.aborted || !isForeground()) return;
           await reconcileChatPush({
             preference: s => readChatPushPreference(supabase, ownerId, null, s),
@@ -113,11 +126,20 @@ export function NativeChatPush({ owner }: { owner: string | null }) {
               if (!s.aborted) await syncChatPushDevice(supabase, ownerId, id, token ? { platform, token } : null, s);
             },
           }, prompt, signal);
-        })).catch(() => {});
+        }), scope);
+      const sync = (prompt = false) => {
+        if (adminPushSupported && !adminRefreshPending && !scope.aborted && isForeground()) {
+          adminRefreshPending = true;
+          void bounded(signal => refreshAdminPush(ownerId, signal)).catch(() => {}).finally(() => { adminRefreshPending = false; });
+        }
+        if (accepted) syncChat(prompt);
       };
 
       const receive = async (notice: import("expo-notifications").Notification, navigate: boolean) => {
-        if (scope.aborted || !(navigate ? tapped : received)(notice.request.identifier, notice.request.content.data)) return;
+        if (scope.aborted) return;
+        if (adminPushSupported && navigate && await adminTap(notice.request.identifier, notice.request.content.data, scope,
+          () => bounded(signal => adminPushStatus(ownerId, signal)), () => router.push("/settings"))) return;
+        if (!accepted || !(navigate ? tapped : received)(notice.request.identifier, notice.request.content.data)) return;
         try {
           const permitted = await bounded(signal => readChatPushPreference(supabase, ownerId, null, signal));
           if (!permitted || scope.aborted) return;
@@ -130,16 +152,13 @@ export function NativeChatPush({ owner }: { owner: string | null }) {
         void notifications.clearLastNotificationResponseAsync().catch(() => {});
         if (reply.actionIdentifier === notifications.DEFAULT_ACTION_IDENTIFIER) void receive(reply.notification, true);
       };
-      const suspend = () => { controller.abort(); dispose(); };
       refreshRegistration = sync;
-      suspendRegistration = suspend;
       const changes = AppState.addEventListener("change", state => { if (state === "active") sync(); });
       const token = notifications.addPushTokenListener(() => sync());
       const foreground = notifications.addNotificationReceivedListener(notice => { if (isForeground()) void receive(notice, false); });
       const taps = notifications.addNotificationResponseReceivedListener(response);
       dispose = () => {
         if (refreshRegistration === sync) refreshRegistration = null;
-        if (suspendRegistration === suspend) suspendRegistration = null;
         changes.remove(); token.remove(); foreground.remove(); taps.remove();
       };
       sync();
@@ -148,7 +167,12 @@ export function NativeChatPush({ owner }: { owner: string | null }) {
         if (last && !scope.aborted) response(last);
       }
     }).catch(() => {});
-    return () => { controller.abort(); dispose(); };
-  }, [owner, offline, router]);
+    return () => {
+      mounted = false;
+      if (suspendRegistration === suspend) suspendRegistration = null;
+      controller.abort();
+      dispose();
+    };
+  }, [owner, offline, router, registrationRevision]);
   return null;
 }

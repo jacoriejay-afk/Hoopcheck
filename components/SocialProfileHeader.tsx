@@ -21,12 +21,13 @@ export function profileCover(value: unknown) {
 }
 
 export default function SocialProfileHeader({
-  name, handle, avatarUrl, cover = "court", badge, actions, children,
+  name, handle, avatarUrl, cover = "court", coverPhoto, badge, actions, children,
 }: {
   name: string;
   handle?: string | null;
   avatarUrl?: string | null;
   cover?: ReturnType<typeof profileCover>;
+  coverPhoto?: ReactNode;
   badge?: ReactNode;
   actions?: ReactNode;
   children?: ReactNode;
@@ -34,8 +35,8 @@ export default function SocialProfileHeader({
   const initials = name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase() || "HC";
 
   return (
-    <Surface as="section" className="hc-social-profile" aria-labelledby="hc-social-profile-name" data-profile-cover={cover}>
-      <div className="hc-social-cover" aria-hidden="true"><svg className="hc-remodel-profile-court" viewBox="0 0 300 150" fill="none"><path d="M0 0h300v150H0zM150 0v150M0 30h65v90H0M300 30h-65v90h65"/><circle cx="150" cy="75" r="32"/><path d="M65 42a33 33 0 0 1 0 66M235 42a33 33 0 0 0 0 66"/></svg></div>
+    <Surface as="section" className="hc-social-profile hc-unified-profile-header" aria-labelledby="hc-social-profile-name" data-profile-cover={cover}>
+      <div className="hc-social-cover" aria-hidden="true" style={coverPhoto?{position:"relative",overflow:"hidden"}:undefined}><svg className="hc-remodel-profile-court" viewBox="0 0 300 150" fill="none"><path d="M0 0h300v150H0zM150 0v150M0 30h65v90H0M300 30h-65v90h65"/><circle cx="150" cy="75" r="32"/><path d="M65 42a33 33 0 0 1 0 66M235 42a33 33 0 0 0 0 66"/></svg>{coverPhoto}</div>
       <div className="hc-social-profile-body">
         <div className="hc-social-avatar-row">
           <div className="hc-social-avatar" aria-hidden="true">

@@ -19,6 +19,8 @@
 BEGIN; SET LOCAL lock_timeout='5s'; SET LOCAL statement_timeout='60s';
 DO $guard$ BEGIN
 IF current_user<>'postgres'
+OR inet_server_addr() IS NOT NULL
+OR current_database() NOT IN ('hoopcheck_scoped_staff_fixture','hoopcheck_phase19_acceptance')
 OR to_regprocedure('public.team_hq_can_manage(text,uuid)') IS NULL
 OR to_regprocedure('private.team_hq_scoped_owner(text,uuid,uuid)') IS NULL
 OR to_regprocedure('public.team_hq_publish_moderated_update(uuid,uuid,text,text)') IS NULL
@@ -27,7 +29,7 @@ OR to_regclass('private.team_hq_scoped_grants') IS NULL
 OR EXISTS(SELECT FROM pg_attribute WHERE attrelid='public.team_fanfeed_posts'::regclass AND attname='directory' AND NOT attisdropped)
 OR NOT EXISTS(SELECT FROM pg_constraint WHERE conrelid='public.team_fanfeed_posts'::regclass AND conname='team_fanfeed_posts_team_id_fkey')
 THEN RAISE EXCEPTION 'Scoped publish prerequisites changed'; END IF;
-IF (SELECT pg_get_expr(p.polqual,p.polrelid) FROM pg_policy p WHERE p.polrelid='public.team_fanfeed_posts'::regclass AND p.polname='approved team claimants delete own official updates') NOT LIKE '%team_hq_can_manage_men%'
+IF ((SELECT pg_get_expr(p.polqual,p.polrelid) FROM pg_policy p WHERE p.polrelid='public.team_fanfeed_posts'::regclass AND p.polname='approved team claimants delete own official updates') LIKE '%team_hq_can_manage_men%') IS NOT TRUE
 THEN RAISE EXCEPTION 'Delete policy drift'; END IF;
 END $guard$;
 
@@ -36,7 +38,19 @@ ALTER TABLE public.team_fanfeed_posts
 ALTER TABLE public.team_fanfeed_posts
   ADD CONSTRAINT team_fanfeed_posts_directory_check CHECK (directory IN ('men','women'));
 ALTER TABLE public.team_fanfeed_posts
-  DROP CONSTRAINT team_fanfeed_posts_team_id_fkey;
+  DROP CONSTRAINT team_fanfeed_posts_team_id_fkey,
+  ADD COLUMN men_team_id uuid GENERATED ALWAYS AS (CASE WHEN directory='men' THEN team_id END) STORED,
+  ADD COLUMN womens_team_id uuid GENERATED ALWAYS AS (CASE WHEN directory='women' THEN team_id END) STORED,
+  ADD CONSTRAINT team_fanfeed_posts_men_team_fkey FOREIGN KEY (men_team_id) REFERENCES public.teams(id) ON DELETE CASCADE,
+  ADD CONSTRAINT team_fanfeed_posts_womens_team_fkey FOREIGN KEY (womens_team_id) REFERENCES public.womens_teams(id) ON DELETE CASCADE;
+CREATE INDEX team_fanfeed_posts_men_ref_idx ON public.team_fanfeed_posts(men_team_id);
+CREATE INDEX team_fanfeed_posts_women_ref_idx ON public.team_fanfeed_posts(womens_team_id);
+
+-- Legacy follow reads use an ID-only join. Until the women's read contract
+-- is accepted, only the author and authorized moderators may see those rows.
+CREATE POLICY team_fanfeed_womens_read_hold ON public.team_fanfeed_posts
+ AS RESTRICTIVE FOR SELECT TO authenticated
+ USING (directory='men' OR author_id=(SELECT auth.uid()) OR public.is_current_user_admin_or_moderator());
 
 CREATE FUNCTION private.team_hq_fanfeed_target_guard() RETURNS trigger
 LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $fn$
@@ -59,6 +73,7 @@ CREATE FUNCTION public.team_hq_publish_moderated_update_scoped(p_actor uuid,p_di
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
 DECLARE p public.team_fanfeed_posts%ROWTYPE; c uuid;
 BEGIN
+ IF auth.jwt()->>'role' IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
  IF p_directory IS NULL OR p_directory NOT IN ('men','women') THEN RAISE EXCEPTION 'Invalid update' USING ERRCODE='22023'; END IF;
  IF p_actor IS NULL OR p_team IS NULL
  OR NOT EXISTS(SELECT FROM public.profiles u WHERE u.id=p_actor AND u.account_type IN ('coach','manager') AND u.is_adult IS TRUE AND u.moderation_status='normal')
@@ -67,11 +82,12 @@ BEGIN
  PERFORM pg_advisory_xact_lock(hashtextextended('team-hq:'||p_directory||':'||p_team::text,0));
  SELECT c0.id INTO c FROM public.profile_claim_requests c0
  WHERE c0.entity_type='team' AND c0.team_directory=p_directory AND c0.entity_id=p_team AND c0.status='approved'
- AND private.team_hq_scoped_owner(p_directory,p_team,c0.requester_id)=c0.id;
+ AND private.team_hq_scoped_owner(p_directory,p_team,c0.requester_id)=c0.id
+ FOR SHARE OF c0;
  IF c IS NULL
  OR private.team_hq_scoped_eligible(p_actor) IS NOT TRUE
  OR NOT (EXISTS(SELECT FROM public.profile_claim_requests WHERE id=c AND requester_id=p_actor)
- OR EXISTS(SELECT FROM private.team_hq_scoped_grants g WHERE g.claim_id=c AND g.user_id=p_actor AND g.revoked_at IS NULL))
+ OR EXISTS(SELECT FROM private.team_hq_scoped_grants g WHERE g.claim_id=c AND g.user_id=p_actor AND g.revoked_at IS NULL FOR SHARE OF g))
  THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
  IF p_body IS NULL OR char_length(btrim(p_body)) NOT BETWEEN 1 AND 1000
  OR (p_image IS NOT NULL AND p_image !~ ('^hoopfeed-private-images/team-posts/'||p_team::text||'/'||p_actor::text||'/[0-9a-f-]{36}[.](jpg|png|webp)$'))

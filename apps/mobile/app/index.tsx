@@ -22,20 +22,13 @@ export default function WelcomeScreen() {
       contentContainerStyle={{ paddingHorizontal: compact ? 12 : 16, paddingTop: 8, paddingBottom: 24 }}>
       <View style={{ width: "100%", maxWidth: 640, alignSelf: "center", gap: 12 }}>
         <View style={{ alignItems: "center", paddingVertical: 8 }}>
-          <BrandLogo onHero={theme.dark} animated />
-        </View>
-        <View style={{ flexDirection: stack ? "column" : "row", alignItems: stack ? "stretch" : "center", gap: 8 }}>
-          <Input accessibilityLabel="Search basketball directory: teams, leagues, coaches or players"
-            placeholder="Search basketball…" value={search} maxLength={100}
-            onChangeText={setSearch} returnKeyType="search" onSubmitEditing={searchDirectory}
-            style={{ minWidth: 0, ...(stack ? {} : { flex: 1 }), minHeight: 48, fontSize: 15 }} />
-          <Button accessibilityLabel="Search" onPress={searchDirectory} style={{ minWidth: 80 }}>Search</Button>
+          <BrandLogo />
         </View>
         <LinearGradient colors={["#080808", "#171717", "#29150D"]}
-          style={{ padding: compact ? 14 : 18, borderRadius: theme.radius.control, gap: 10 }}>
-          <Text style={{ color: "#FF9A63", fontSize: 11, fontWeight: "800", letterSpacing: .8 }}>THE GLOBAL BASKETBALL INTELLIGENCE HUB</Text>
+          style={{ padding: compact ? 16 : 20, borderRadius: theme.radius.hero, gap: 10 }}>
+          <Text style={{ color: "#FF9A63", fontSize: 11, fontWeight: "800", letterSpacing: .8 }}>YOUR GLOBAL COURT</Text>
           <Text accessibilityRole="header" style={{ color: theme.entityHero.ink, fontFamily: "HoopCheckDisplay", fontSize: compact ? 27 : 30, lineHeight: compact ? 32 : 35 }}>Know who you’re signing with.</Text>
-          <Text style={{ color: theme.entityHero.muted, fontSize: 15, lineHeight: 21 }}>Explore teams, coaches, leagues, and real basketball experiences. Built for players and fans worldwide.</Text>
+          <Text style={{ color: theme.entityHero.muted, fontSize: 15, lineHeight: 21 }}>Research your next team. Discover the game. Connect with the global basketball community.</Text>
           <View style={{ flexDirection: stack ? "column" : "row", gap: 8, marginTop: 4 }}>
             <Button accessibilityLabel="Create an account" onPress={() => router.push("/sign-up")} style={stack ? undefined : { flex: 3 }}>Create an account</Button>
             <Button secondary accessibilityLabel="Sign in" onPress={() => router.push("/sign-in")}
@@ -44,6 +37,13 @@ export default function WelcomeScreen() {
             </Button>
           </View>
         </LinearGradient>
+        <View style={{ flexDirection: stack ? "column" : "row", alignItems: stack ? "stretch" : "center", gap: 8 }}>
+          <Input accessibilityLabel="Search basketball directory: teams, leagues, coaches or players"
+            placeholder="Search basketball…" value={search} maxLength={100}
+            onChangeText={setSearch} returnKeyType="search" onSubmitEditing={searchDirectory}
+            style={{ minWidth: 0, ...(stack ? {} : { flex: 1 }), minHeight: 48, fontSize: 15 }} />
+          <Button accessibilityLabel="Search" onPress={searchDirectory} style={{ minWidth: 80 }}>Search</Button>
+        </View>
         <View style={{ backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border, borderRadius: theme.radius.control }}>
           {([
             { label: "Live Games", icon: "basketball-outline", action: () => router.push("/fan-live") },
@@ -57,7 +57,7 @@ export default function WelcomeScreen() {
           </Pressable>)}
         </View>
         <View style={{ marginTop: 4, gap: 8 }}><Text style={{ color: theme.accent, ...theme.type.caption }}>YOUR NEXT MOVE</Text><SectionHeader>Explore HoopCheck</SectionHeader><ExploreLinks publicOnly /></View>
-        <Pressable accessibilityRole="link" onPress={() => router.push("/about")} style={{ minHeight: 48, justifyContent: "center" }}><Text style={{ color: theme.accent }}>About HoopCheck™ →</Text></Pressable>
+        <Pressable accessibilityRole="link" onPress={() => router.push("/about")} style={{ minHeight: 48, justifyContent: "center" }}><Text style={{ color: theme.accentText, fontSize: 14, fontWeight: "700", textDecorationLine: "underline" }}>About HoopCheck™ →</Text></Pressable>
       </View>
     </ScrollView>
   </SafeAreaView>;

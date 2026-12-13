@@ -7,7 +7,7 @@ import { VideoView, useVideoPlayer } from "expo-video";
  * Replacing it on every viewability change caused a visible black flash and
  * rewound the stream when scrolling between reels.
  */
-export function FeedVideo({ uri, enabled, loop, onFailure, height }: { height: number; uri: string | null; enabled: boolean; loop: boolean; onFailure: () => void }) {
+export function FeedVideo({ uri, enabled, loop, onFailure, height, previewVolume=1 }: { previewVolume?:number;height: number; uri: string | null; enabled: boolean; loop: boolean; onFailure: () => void }) {
   const player = useVideoPlayer(null, value => { value.loop = loop; value.muted = loop; });
   const playback = useRef({ enabled, loop, uri });
   useEffect(() => { playback.current = { enabled, loop, uri }; }, [enabled, loop, uri]);
@@ -41,5 +41,9 @@ export function FeedVideo({ uri, enabled, loop, onFailure, height }: { height: n
     return () => { appState.remove(); status.remove(); player.pause(); };
   }, [enabled, loop, uri, player, onFailure]);
 
+  useEffect(()=>{
+    // eslint-disable-next-line react-hooks/immutability -- native player volume.
+    player.volume=Number.isFinite(previewVolume)?Math.max(0,Math.min(1,previewVolume)):1;
+  },[player,previewVolume]);
   return <VideoView accessibilityLabel={loop ? "HoopFeed Reel" : "HoopFeed video"} player={player} style={{ width: "100%", height }} contentFit="contain" nativeControls allowsFullscreen allowsPictureInPicture={false} />;
 }

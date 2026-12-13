@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import ts from "typescript";
 import vm from "node:vm";
+import {awaitAbortable} from "../src/native/awaitAbortable.ts";
 const source=readFileSync(new URL("../src/native/travelMode.ts",import.meta.url),"utf8");
 const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
 const exports={};
-vm.runInNewContext(code,{exports,Date,Error,require:id=>id.endsWith("/contracts")?{NATIVE2_ENABLED:{travelMode:false}}:id.endsWith("/policies")?{normalizeCountryCode:v=>/^[A-Z]{2}$/.test(v.trim().toUpperCase())?v.trim().toUpperCase():null}:id.endsWith("readDeadline")?{readWithDeadline:fn=>fn()}:undefined});
+vm.runInNewContext(code,{exports,Date,Error,AbortController,setTimeout,clearTimeout,require:id=>id.endsWith("/contracts")?{NATIVE2_ENABLED:{travelMode:false}}:id.endsWith("/policies")?{normalizeCountryCode:v=>/^[A-Z]{2}$/.test(v.trim().toUpperCase())?v.trim().toUpperCase():null}:id.endsWith("readDeadline")?{readWithDeadline:fn=>fn()}:id.endsWith("awaitAbortable")?{awaitAbortable}:undefined});
 const owner="11111111-1111-4111-8111-111111111111";
 test("manual travel opt-in and opt-out never contain location history",()=>{
  const value=exports.manualTravelPayload(owner,true," az ");

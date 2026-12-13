@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 export type LogoBackground = "transparent" | "light" | "dark";
 
@@ -11,8 +11,8 @@ const BLUR_TILE = "data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMzIiIGhlaWdodD0iMzI
 function initials(name: string) {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (!parts.length) return "HC";
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[1][0]).toUpperCase();
+  if (parts.length === 1) return Array.from(parts[0]).slice(0, 2).join("").toUpperCase();
+  return (Array.from(parts[0])[0] + Array.from(parts[1])[0]).toUpperCase();
 }
 
 function hashName(name: string) {
@@ -35,24 +35,29 @@ function isSupabaseStorageImage(value: string) {
   }
 }
 
-export default function TeamLogo({
-  name,
-  logoUrl,
-  logoBg = "transparent",
-  size = 48,
-  className = "",
-  priority = false,
-}: {
+type TeamLogoProps = {
   name: string;
   logoUrl?: string | null;
   logoBg?: LogoBackground | null;
   size?: number;
   className?: string;
   priority?: boolean;
-}) {
+};
+
+export default function TeamLogo(props: TeamLogoProps) {
+  return <TeamLogoTile key={props.logoUrl ?? ""} {...props} />;
+}
+
+function TeamLogoTile({
+  name,
+  logoUrl,
+  logoBg = "transparent",
+  size = 48,
+  className = "",
+  priority = false,
+}: TeamLogoProps) {
   const [imageFailed, setImageFailed] = useState(false);
   const fallbackColor = useMemo(() => PALETTE[hashName(name)], [name]);
-  useEffect(() => { setImageFailed(false); }, [logoUrl]);
   const showImage = Boolean(logoUrl && !imageFailed);
   const displaySize = Math.min(256, Math.max(24, size));
   const tileBackground = logoBg === "light" ? "#F7F7F5" : logoBg === "dark" ? "#0A0A0A" : "transparent";

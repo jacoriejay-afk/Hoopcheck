@@ -2,6 +2,11 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getHoopCheckEntitlements } from "../../../../lib/membership-tier";
 import { assuranceForVerifiedUser } from "../../../../lib/auth/mfa-core";
+import {detectDeclaredImageAI,readFeedDisclosure,hasSourceReviewDisclosure} from "../../../../lib/hoopfeed/content-origin";
+import {screenFeedCaption,screenRecentFeedPosts} from "../../../../lib/hoopfeed/post-screening";
+import {screenFeedTrust} from "../../../../lib/hoopfeed/trust-screening";
+import {reviewFeedImage} from "../../../../lib/hoopfeed/visual-review";
+import {feedVideoObjectPath,inspectFeedVideoHeader} from "../../../../lib/hoopfeed/video-source-review";
 
 export const runtime = "nodejs";
 
@@ -60,6 +65,10 @@ async function moderate(text: string, image: File | null) {
     return { allowed: false, status: 400, message: "Please remove profanity or abusive language before posting." };
   }
 
+  // Only reject explicit requests for account secrets. Recruitment and authority
+  // signals remain contextual warnings, never automatic fraud verdicts.
+  const trust = screenFeedTrust(text);
+  if (trust.blockCredentialRequest) return {allowed:false,status:400,message:"Do not request passwords, recovery phrases, or one-time security codes on HoopFeed."};
   const key = process.env.OPENAI_API_KEY;
   if (!key) {
     console.error("HoopFeed moderation is unavailable: OPENAI_API_KEY is not configured for this deployment.");
@@ -162,7 +171,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ allowed: false, message: "Invalid HoopFeed action." }, { status: 400 });
     }
     const kind = kindValues.length === 0 ? "post" : kindValues[0];
-    if (kind !== "post" && kind !== "edit" && kind !== "comment" && kind !== "share" && kind !== "vote" && kind !== "bookmark" && kind !== "pin") {
+    if (kind !== "post" && kind !== "edit" && kind !== "comment" && kind !== "share" && kind !== "quote" && kind !== "vote" && kind !== "bookmark" && kind !== "pin") {
       return NextResponse.json({ allowed: false, message: "Unsupported content type." }, { status: 400 });
     }
     const postIdValues = form.getAll("post_id");
@@ -221,7 +230,7 @@ export async function POST(request: Request) {
     if (image && !ALLOWED_IMAGE_TYPES.has(image.type)) {
       return NextResponse.json({ allowed: false, message: "Use a JPEG, PNG, or WebP image." }, { status: 400 });
     }
-    if (videoPath && (!ALLOWED_VIDEO_TYPES.has(videoType) || !videoPath.startsWith("hoopfeed-private-videos/" + user.id + "/") || videoPath.includes("..") || videoPath.length > 240)) return NextResponse.json({ allowed:false, message:"Invalid video upload. Choose a supported video and try again." }, { status:400 });
+    if (videoPath && (!ALLOWED_VIDEO_TYPES.has(videoType) || !feedVideoObjectPath(user.id,videoPath,videoType))) return NextResponse.json({ allowed:false, message:"Invalid video upload. Choose a supported video and try again." }, { status:400 });
     if (videoPath && allImages.length > 0) return NextResponse.json({ allowed: false, message: "Choose photos or a video for one post, not both." }, { status: 400 });
     if (videoPath && !text) return NextResponse.json({ allowed:false, message:"Add a caption so HoopCheck can run text safety checks before publishing a video." }, { status:400 });
     if ((kind === "comment" || kind === "edit") && (allImages.length > 0 || videoPath)) {
@@ -307,14 +316,14 @@ export async function POST(request: Request) {
         return NextResponse.json({ allowed: false, message: "This post is no longer available for pinning." }, { status: 404 });
       }
       if (targetPost.author_id !== user.id) return NextResponse.json({ allowed: false, message: "You can only pin your own posts." }, { status: 403 });
-      const { error } = await db.from("feed_posts").update({ is_pinned: pinned, pinned_at: pinned ? new Date().toISOString() : null }).eq("id", postId).eq("author_id", user.id);
-      if (error) return NextResponse.json({ allowed: false, message: "Couldn't update the pin. Please try again." }, { status: 400 });
+      const { data: updated, error } = await db.from("feed_posts").update({ is_pinned: pinned, pinned_at: pinned ? new Date().toISOString() : null }).eq("id", postId).eq("author_id", user.id).select("id,is_pinned").maybeSingle();
+      if (error || updated?.id !== postId || updated.is_pinned !== pinned) return NextResponse.json({ allowed: false, message: "Couldn't update the pin. Please try again." }, { status: 400 });
       return NextResponse.json({ allowed: true });
     }
 
     // Re-share permanent approved community posts only.
     // The source has already passed moderation; new user-authored content still uses moderate().
-    if (kind === "share") {
+    if (kind === "share" || kind === "quote") {
       if (!viewerDb) return NextResponse.json({ allowed: false, message: "Post unavailable." }, { status: 404 });
       const sourceId = actionPostId;
       if (!sourceId) return NextResponse.json({ allowed: false, message: "Couldn't share — try again." }, { status: 400 });
@@ -331,11 +340,18 @@ export async function POST(request: Request) {
       if (source.post_kind === "poll") {
         return NextResponse.json({ allowed: false, message: "Polls can't be shared — vote on the original instead." }, { status: 400 });
       }
+      if (kind === "quote") {
+        if (!user.email_confirmed_at || ["suspended","banned","removed"].includes(profile.moderation_status) || assuranceForVerifiedUser(token,user).required) return NextResponse.json({ allowed: false, message: "Verify your account before publishing." }, { status: 403 });
+        if (!text || videoPath || allImages.length) return NextResponse.json({ allowed: false, message: "Add text to quote this post." }, { status: 400 });
+        const decision = await moderate(text, null);
+        if (!decision.allowed) return NextResponse.json({ allowed: false, message: decision.message }, { status: decision.status });
+        if ((await viewerDb.rpc("confirm_active_account_session")).data !== true || !(await canInteractWithPost(source.id))) return NextResponse.json({ allowed: false, message: "Post unavailable." }, { status: 404 });
+      }
       const sharedAt = new Date();
       const expiresAt = null;
       const sourceImageUrls = Array.isArray(source.image_urls) && source.image_urls.length ? source.image_urls as string[] : (source.image_url ? [source.image_url] : []);
       const { data: shared, error: shareError } = await db.from("feed_posts").insert({
-        author_id: user.id, body: source.body, image_url: source.image_url, image_urls: sourceImageUrls, video_url: source.video_url, post_kind: "discussion",
+        author_id: user.id, body: kind === "quote" ? text : source.body, image_url: source.image_url, image_urls: sourceImageUrls, video_url: source.video_url, post_kind: "discussion",
         topic_tag: source.topic_tag, game_day_team: source.game_day_team,
         game_day_opponent: source.game_day_opponent, game_day_score_for: source.game_day_score_for,
         game_day_score_against: source.game_day_score_against, location_country: null,
@@ -498,6 +514,48 @@ export async function POST(request: Request) {
       const entries=await Promise.all(Array.from(form.entries()).filter(([key])=>key!=="publication_id").map(async ([key,value])=>[key,typeof value==="string"?value:{type:value.type,sha256:Buffer.from(await crypto.subtle.digest("SHA-256",await value.arrayBuffer())).toString("hex")} ]));
       digest=Buffer.from(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(entries)))).toString("hex");
     }
+    // Preserve receipt replay semantics: an already-published request must still
+    // reach the existing digest-verifying RPC rather than be treated as spam.
+    let isReplay = false;
+    if (!isStory && digest && typeof receiptKey === "string") {
+      const existing = await db.rpc("hoopfeed_publication_receipt",{p_owner:user.id,p_key:receiptKey,p_cancel_missing:false});
+      if(existing.error || !["missing","published","cancelled","removed"].includes(existing.data?.state))
+        return NextResponse.json({allowed:false,message:"Publication recovery unavailable. Check the existing request before retrying."},{status:503});
+      isReplay = existing.data.state === "published";
+      if(existing.data.state === "cancelled" || existing.data.state === "removed")
+        return NextResponse.json({allowed:false,message:"This publication request has already been resolved. Check its receipt."},{status:409});
+    }
+    if (!isStory && !isReplay) {
+      const captionDecision = screenFeedCaption([text,...(pollOptions??[]),location].join("\n"));
+      if(captionDecision) return NextResponse.json({allowed:false,message:captionDecision.message},{status:400});
+      const now = Date.now();
+      const recent = await db.from("feed_posts")
+        .select("body,created_at,post_kind,poll_options,post_location,topic_tag,game_day_team,game_day_opponent,game_day_score_for,game_day_score_against,club_id,womens_club_id,league_id,womens_league_id,image_url,image_urls,video_url,shared_post_id,community_visible,location_country")
+        .eq("author_id",user.id).eq("status","approved").is("expires_at",null)
+        .gte("created_at",new Date(now-10*60*1000).toISOString()).order("created_at",{ascending:false}).limit(25);
+      if(recent.error || !Array.isArray(recent.data))
+        return NextResponse.json({allowed:false,message:"Posting checks are temporarily unavailable. Your draft was not published."},{status:503});
+      const proposed = {body:text,post_kind:postKind,poll_options:pollOptions,post_location:location,topic_tag:submittedTopicTag,
+        game_day_team:submittedTopicTag==="Game Day"?gameDayTeam:null,game_day_opponent:submittedTopicTag==="Game Day"?gameDayOpponent:null,
+        game_day_score_for:submittedTopicTag==="Game Day"?scoreFor:null,game_day_score_against:submittedTopicTag==="Game Day"?scoreAgainst:null,
+        ...(tag?{[tag.column]:tag.id}:{}),community_visible:form.get("audience")==="community",
+        location_country:String(form.get("share_country")||"false")==="true"&&profile?.current_country_public!==false?(String(form.get("post_country")||"").trim().slice(0,100)||profile?.current_country||null):null,
+        image_url:allImages.length?"attached":null,video_url:videoPath||null};
+      const decision=screenRecentFeedPosts(proposed,recent.data,now);
+      if(decision) return NextResponse.json({allowed:false,message:decision.message},{status:decision.code==="rate"?429:409});
+    }
+    // Bounded storage-origin inspection. No untrusted video decoder runs inside the web request.
+    if(videoPath&&!isReplay&&process.env.HOOPCHECK_FEED_VIDEO_SOURCE_REVIEW_ENABLED==="true"){
+      const bucket=await db.storage.getBucket("hoopfeed-private-videos");
+      if(bucket.error||bucket.data?.public!==false)return NextResponse.json({allowed:false,message:"Private video validation is unavailable. Your draft was not published."},{status:503});
+      const source=await inspectFeedVideoHeader({origin:process.env.NEXT_PUBLIC_SUPABASE_URL??"",key:process.env.SUPABASE_SERVICE_ROLE_KEY??"",owner:user.id,reference:videoPath,type:videoType});
+      if(source.state==="unavailable")return NextResponse.json({allowed:false,message:"Private video validation is unavailable. Your draft was not published."},{status:503});
+      if(source.state==="invalid")return NextResponse.json({allowed:false,message:"The uploaded video is missing, unsupported or invalid. Choose the original clip again."},{status:400});
+      if(source.originHint&&!readFeedDisclosure(text))return NextResponse.json({allowed:false,message:"Video metadata contains a possible generative AI source declaration. Review the original and add an AI disclosure before posting."},{status:422});
+    }
+    // Unverified embedded declarations are a transparency prompt, never proof of AI creation.
+    const imageOriginHints = await Promise.all(allImages.map(async photo=>detectDeclaredImageAI(new Uint8Array(await photo.arrayBuffer()),photo.type)));
+    if(!isStory&&imageOriginHints.some(Boolean)&&!readFeedDisclosure(text))return NextResponse.json({allowed:false,message:"An image contains metadata indicating possible generative AI use. Review the source and add #AIGenerated, #AIEdited, or #AISourceUncertain before posting."},{status:400});
     const moderationText = [text, ...(postKind === "poll" ? pollOptions ?? [] : []), location].filter(Boolean).join("\n");
     const result = await moderate(moderationText, allImages[0] ?? null);
     if (!result.allowed) return NextResponse.json({ allowed: false, message: result.message }, { status: result.status });
@@ -507,6 +565,14 @@ export async function POST(request: Request) {
     const photoRejection = otherPhotoResults.find(decision => !decision.allowed);
     if (photoRejection) return NextResponse.json({ allowed: false, message: photoRejection.message }, { status: photoRejection.status });
 
+    // Additional visual triage is opt-in, not a forensic authenticity verdict.
+    if (!isStory && !isReplay && allImages.length && process.env.HOOPCHECK_FEED_VISUAL_REVIEW_ENABLED==="true") {
+      const options={key:process.env.OPENAI_API_KEY??"",model:process.env.HOOPCHECK_FEED_VISUAL_REVIEW_MODEL??""};
+      const reviews=await Promise.all(allImages.map(image=>reviewFeedImage(image,options)));
+      if(reviews.some(review=>review==="unavailable"))return NextResponse.json({allowed:false,message:"Image source review is temporarily unavailable. Your draft was not published."},{status:503});
+      if(reviews.some(review=>review==="review")&&!readFeedDisclosure(text)&&!hasSourceReviewDisclosure(text))
+        return NextResponse.json({allowed:false,message:"An image has visual inconsistencies that merit source review. This does not establish AI use. Check its source and use AI disclosure or #SourceReviewed if you have reviewed the source."},{status:422});
+    }
     // Recheck the pinned caller after potentially slow moderation, before privileged storage or publication.
     if (isStory || digest) {
       const active = await viewerDb!.rpc("confirm_active_account_session");

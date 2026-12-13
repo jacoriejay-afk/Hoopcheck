@@ -1,9 +1,8 @@
 # FanFeed scoped publish package — acceptance note (SP-1)
 
-Status: **prepared, NOT rehearsed, NOT applied.** Production remains
-under the owner's STOP order; scoped mode stays behind the existing
-default-off acceptance flags (`NEXT_PUBLIC_TEAM_HQ_DIRECTORY_ACCEPTED`
-+ `TEAM_HQ_CAPABILITIES_ACCEPTED`, both must agree or the route holds).
+Status: **isolated fixture passed.** Production remains on hold. Scoped
+mode requires the existing directory and staff capability flags.
+Women's writing also requires `TEAM_HQ_WOMENS_FANFEED_ACCEPTED`.
 
 ## Why this package exists
 
@@ -22,11 +21,10 @@ things blocked the women's directory outright:
 `fanfeed-scoped-publish-forward-rehearsal-only.sql` (sequenced after
 the scoped-staff foundation and staff-social packages):
 
-- Adds `directory` (`'men'|'women'`, default `'men'`) to
-  `team_fanfeed_posts`, drops the single-table FK, and installs a
-  directory-aware integrity trigger (men → `teams` with
-  `basketball_type='mens'`; women → `womens_teams`). Cross-directory
-  ID aliasing raises 23503 in both directions.
+- Adds `directory` and real cascading foreign keys to each directory
+  through generated columns. A directory-aware trigger rejects invalid
+  teams. A restrictive read policy keeps women's posts within the author
+  and moderator boundary while existing follow readers still use an ID-only join.
 - Creates `public.team_hq_publish_moderated_update_scoped(actor,
   directory, team, body, image)` — service_role-only, mirroring the
   men's writer's profile/deletion/advisory-lock/validation gates, with
@@ -55,13 +53,11 @@ the exact prior state and refuses to run if any women's rows exist.
 
 ## What remains before this can be called accepted
 
-1. **Rehearse the SQL** in the isolated database lane (disposable
-   PG 17 cluster + fixture suffix) — the fixture suffix for this
-   package is the next preparation step; the forward/rollback pair
-   has not yet been executed anywhere.
-2. **Read path check**: the fan read policy's follow arm keys on
-   `follow_relationships.target_id = team_id`; women's follows and
-   the `/womens/<id>` directory routes must be re-verified against
-   directory-tagged rows before scoped mode is enabled.
-3. Production application is a separate owner authorization, gated
-   on the STOP order lifting and the Phase 19 sequencing decision.
+1. Repeat the forward and rollback against the approved disposable
+   schema. The synthetic PostgreSQL 17 fixture passed wrong-directory
+   writer denial, legacy-follow isolation, author reads, cascades at a
+   colliding ID, and restoration of the prior FK and grants.
+2. Verify women's follow and directory routes against directory-tagged
+   rows before authorizing women's publication or fan reads.
+3. Production application requires separate owner authorization and the
+   Phase 19 sequencing decision.

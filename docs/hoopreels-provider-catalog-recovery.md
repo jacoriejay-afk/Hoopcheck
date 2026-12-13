@@ -25,3 +25,7 @@ The review-only cleanup candidate and `scripts/run-reel-provider-cleanup.mjs <po
 ## Held account-erasure sub-operations
 
 `hoopreels_account_erasure_review_only.sql` uses the existing frozen, fenced account-deletion request at step 7 to withdraw pending Reel consent after independent scope/legal approval. The existing provider cleanup runner handles exact known receipts separately. Step 8 can scrub derived Reel records only after confirmed provider removal and independent provider-retention clearance. A checkpoint trigger blocks incomplete media/relational erasure. The durable work owner survives source deletion until approved erasure, while an aggregate consumed-budget counter never reopens capacity on deletion. These are sub-operations, not full deletion step acknowledgements. The operator must reconcile ambiguous provider operations, prove moderation-data retention clearance, approve the policy version, and accept actual-schema worker/trigger integration and rollback before hosted use. No live erasure performed.
+
+## Recovery before the first provider operation
+
+Explicit `resume <post UUID>` reuses the existing claim, source, digest, fence and budget only in the `claimed` state. The existing locked transition to `creating` remains required. Later states require reconciliation, not replay. All original host, consent, provider and database gates remain in force. No activation authorized.

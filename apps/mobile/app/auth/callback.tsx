@@ -3,7 +3,10 @@ import { takeDestination } from "../../src/native/pendingDestination";
 import { recordFreshSignIn } from "../../src/native/lockPolicy";
 import { useEntryTheme, type EntryTheme } from "../../src/theme";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { HoopCheckLoading } from "../../components/HoopCheckLoading";
+import { BrandLogo } from "../../components/BrandLogo";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { supabase, supabaseConfigurationError } from "../../src/lib/supabase";
 
@@ -43,16 +46,16 @@ export default function AuthCallback() {
     return () => { active = false; };
   }, [code, error_description, oauthError, router]);
 
-  return <View style={styles.container}>
-    {!failed ? <ActivityIndicator color={theme.accent} /> : null}
-    <Text style={styles.message}>{message}</Text>
-    {failed ? <Pressable accessibilityRole="button" onPress={() => router.replace("/sign-in")} style={styles.retry}><Text style={styles.retryText}>Return to sign in</Text></Pressable> : null}
-  </View>;
+  return <SafeAreaView style={styles.container}>
+    {!failed ? <HoopCheckLoading label={message} /> : <View style={styles.errorCard}><BrandLogo /><Text accessibilityRole="header" style={styles.title}>Sign-in unavailable</Text><Text accessibilityRole="alert" style={styles.message}>{message}</Text><Pressable accessibilityRole="button" onPress={() => router.replace("/sign-in")} style={styles.retry}><Text style={styles.retryText}>Return to sign in</Text></Pressable></View>}
+  </SafeAreaView>;
 }
 
 const createStyles = (theme: EntryTheme) => StyleSheet.create({
   container: { flex: 1, backgroundColor: theme.background, justifyContent: "center", alignItems: "center", padding: 24 },
-  message: { color: theme.foreground, textAlign: "center", marginTop: 16 },
-  retry: { backgroundColor: theme.button, paddingVertical: 14, paddingHorizontal: 20, borderRadius: theme.radius.control, marginTop: 20 },
+  errorCard:{width:"100%",maxWidth:480,alignItems:"center",gap:12,padding:20,borderWidth:1,borderColor:theme.border,borderRadius:theme.radius.hero,backgroundColor:theme.surface},
+  title:{fontFamily:"HoopCheckDisplay",fontSize:28,lineHeight:34,color:theme.foreground,textAlign:"center"},
+  message: { color: theme.muted, textAlign: "center", lineHeight:22 },
+  retry: { minHeight:52, justifyContent:"center", alignItems:"center", width:"100%", backgroundColor: theme.button, paddingVertical: 14, paddingHorizontal: 20, borderRadius: theme.radius.control, marginTop: 20 },
   retryText: { color: theme.onButton, fontWeight: "700" },
 });

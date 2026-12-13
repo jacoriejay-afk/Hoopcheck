@@ -89,5 +89,38 @@ test("watchlist preserves actual mute state without inventing unsupported fields
  assert.equal(list.parseWatchlistListRow({...base,muted:true})?.muted,true);
  assert.equal(list.parseWatchlistListRow({...base,muted:false})?.muted,false);
  assert.equal(list.parseWatchlistListRow(base)?.muted,undefined);
- assert.match(route,/key === "muted"/);
+ assert.match(route,/key==="muted"/);
 });
+
+test("owned watchlist receipts reject foreign identity and unsupported schema shape",()=>{
+ const owner="11111111-1111-4111-8111-111111111111",id="22222222-2222-4222-8222-222222222222";
+ const row={id,user_id:owner,target_type:"team",target_id:id,created_at:"2026-12-11T00:00:00Z",notify:false,follow:true,alert_reviews:false,alert_ratings:false,alert_updates:false};
+ assert.deepEqual(list.parseOwnedWatchlistListRow(row,owner,"base",false).supportedAlerts,["alert_reviews","alert_ratings","alert_updates"]);
+ assert.equal(list.parseOwnedWatchlistListRow(row,id,"base",false),null);
+ assert.equal(list.parseOwnedWatchlistListRow(row,owner,"advanced",true),null);
+ assert.equal(list.parseOwnedWatchlistListRow({...row,notify:null},owner,"base",false),null);
+ const full={...row,alert_trust_score:false,alert_roster_spots:true,alert_pay_warning:false,muted:true};
+ assert.equal(list.parseOwnedWatchlistListRow(full,owner,"advanced",false).supportedAlerts.includes("alert_roster_spots"),false);
+ assert.equal(list.parseOwnedWatchlistListRow(full,owner,"advanced",true).alerts.alert_roster_spots,true);
+});
+test("preference changes preserve unrelated options and recompute only baseline notify",()=>{
+ const old={follow:true,notify:false,alert_reviews:false,alert_ratings:false,alert_updates:false,alert_trust_score:false,alert_roster_spots:false,alert_pay_warning:true,muted:true};
+ const allowed=list.watchlistSupportedAlerts("advanced","team",true);
+ const patch=list.watchlistPreferencePatch(old,"alert_reviews",true,allowed,true);
+ assert.deepEqual(patch,{alert_reviews:true,notify:true});
+ assert.deepEqual(list.watchlistPreferencePatch(old,"muted",false,allowed,true),{muted:false});
+ assert.equal(list.watchlistPreferencePatch(old,"alert_pay_warning",false,list.watchlistSupportedAlerts("base","team",false),false),null);
+ assert.equal(list.watchlistPreferencePatch({...old,follow:false},"alert_reviews",true,allowed,true),null);
+ assert.equal(list.confirmedOwnedWatchlistMutation(old,{...old,...patch},patch,"advanced"),true);
+ assert.equal(list.confirmedOwnedWatchlistMutation(old,{...old,...patch,muted:false},patch,"advanced"),false);
+ assert.match(route,/result.error\?\.code!=="42703"/);
+ assert.match(route,/query=query.eq\(field,previous\[field\]\)/);
+});
+
+ test("follow mutation uses only the validated owned entry identifier",()=>{
+  const post=route.slice(route.indexOf("export async function POST"),route.indexOf("export async function PATCH"));
+  assert.match(post,/const existingEntry=parseOwnedWatchlistListRow\(existing\.data,auth\.userId,schema,advancedEnabled\(\)\)/);
+  assert.match(post,/existingEntry\.targetType!==targetType\|\|existingEntry\.targetId!==targetId/);
+  assert.match(post,/\.eq\("id",existingEntry\.id\)/);
+  assert.doesNotMatch(post,/existing\.data\.id/);
+ });

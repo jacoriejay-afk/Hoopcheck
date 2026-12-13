@@ -40,7 +40,7 @@ test("Home safe-area header preserves glass controls without overlapping scrolli
   assert.doesNotMatch(home, /rgba\(255,135,67,\.65\)/);
   assert.doesNotMatch(home, /rgba\(255,255,255,\.75\)/);
   assert.match(home, /<SafeAreaView edges=\{\["top", "left", "right", "bottom"\]\}/);
-  assert.match(home, /<BrandLogo onHero=\{theme\.dark\} \/>/);
+  assert.match(home, /width < 360 \? <BrandLogo compact \/> : <BrandLogo \/>/);
   assert.match(home, /accessibilityLabel="Open account menu"/);
   assert.match(home, /item.label==="HoopChat"\) router\.push\(\{pathname:"\/notifications",params:\{tab:"chat"\}\}\)/);
   const account = read("../app/account.tsx");

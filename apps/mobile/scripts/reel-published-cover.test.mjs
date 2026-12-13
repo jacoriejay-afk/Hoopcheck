@@ -1,0 +1,4 @@
+import test from "node:test";import assert from "node:assert/strict";import {readFileSync} from "node:fs";import {stageReelCover,takeReelCover} from "../src/native/reelCoverHandoff.ts";
+const owner="11111111-1111-4111-8111-111111111111",post="22222222-2222-4222-8222-222222222222";
+test("cover preference is scoped to one confirmed source",()=>{stageReelCover(owner,post,0);assert.equal(takeReelCover(owner,post),0);assert.equal(takeReelCover(owner,post),undefined);stageReelCover(owner,post,1000);assert.equal(takeReelCover(post,post),undefined);for(const n of [-1,60000,NaN,1.2])assert.throws(()=>stageReelCover(owner,post,n));});
+test("signed thumbnail carries a bounded timestamp only in thumbnail JWT",()=>{const s=readFileSync(new URL("../../../lib/hoopreels/mux-pilot.ts",import.meta.url),"utf8");assert.match(s,/aud==="t"&&coverTime!==undefined/);assert.match(s,/e.coverMs\/1000<asset.duration/);assert.match(s,/jwt\(e.playbackId, "t", coverTime\)/);});

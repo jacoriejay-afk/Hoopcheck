@@ -1,3 +1,4 @@
+import { firstPartyJsonFetch } from "../src/native/firstPartyJsonFetch";
 import {useEffect,useRef,useState} from "react";
 import {AppState,Platform,Text,View} from "react-native";
 import {File,Paths} from "expo-file-system";
@@ -48,7 +49,7 @@ export function AccountExportJobs({owner,offline}:{owner:string;offline:boolean}
     if(identity.error||identity.data.user?.id!==owner||latest.error||latest.data.session?.user.id!==owner||latest.data.session.access_token!==token||!active())throw Error("Account changed.");
    };
    await verify();
-   const result=await requestDurableExport(origin,token,kind,id,cursor,c.signal);
+   const result=await requestDurableExport(origin,token,kind,id,cursor,c.signal,firstPartyJsonFetch);
    await verify();
    if(result.kind==="page"){
     if(Platform.OS==="web"||!await Sharing.isAvailableAsync())throw Error("Private sharing unavailable.");

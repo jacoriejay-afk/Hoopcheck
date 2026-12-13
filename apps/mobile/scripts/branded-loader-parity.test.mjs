@@ -6,9 +6,9 @@ const web = readFileSync(new URL('../../../components/HoopLoading.tsx', import.m
 test('native loader retains the website orbit, brand and indeterminate track structure', () => {
   assert.match(web, /hc-brand-loader__orbit/);
   assert.match(web, /hc-brand-loader__track/);
-  assert.match(native, /<BrandLockup size=\{32\}/);
+  assert.match(native, /<BrandLogo\s*\/>/);
   assert.match(native, /<BrandMark size=\{compact \? 17 : 23\}/);
-  assert.match(native, /translateX: reduced \|\| !foreground \? 29 :/);
+  assert.match(native, /translateX: reduced \|\| !foreground \? \(t\.loading\.trackWidth - t\.loading\.trackThumb\) \/ 2 :/);
   assert.match(native, /accessibilityRole="progressbar"/);
   assert.match(native, /accessibilityState=\{\{ busy: true \}\}/);
   assert.doesNotMatch(native, /accessibilityValue=|setTimeout\(/);

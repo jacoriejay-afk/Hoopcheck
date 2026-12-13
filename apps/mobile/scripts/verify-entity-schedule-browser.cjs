@@ -33,6 +33,7 @@ const matches=[
     }
     if(url.hostname!=="fixture.supabase.co")return route.abort();
     if(url.pathname==="/auth/v1/user")return json(user);
+    if(url.pathname==="/rest/v1/rpc/get_own_profile"){assert.equal(route.request().method(),"POST");assert.equal(route.request().headers().authorization,"Bearer "+token);assert.deepEqual(route.request().postDataJSON()||{},{});return json({id:uid,account_type:"fan",display_name:"Schedule Member",preferred_language:"en",preferred_basketball_side:"mens",avatar_url:null,avatar_moderation_status:"pending"});}
     const table=url.pathname.split("/").pop();
     if(table==="fan_live_games"){assert.equal(method,"GET");return json(matches);}
     if(table==="profiles")return json({preferred_basketball_side:"mens",avatar_url:null,avatar_moderation_status:"pending"});

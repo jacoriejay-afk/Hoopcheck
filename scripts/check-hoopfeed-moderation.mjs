@@ -10,6 +10,13 @@ const loadRoute = compileFunction(ts.transpileModule(route, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText, ['require', 'exports', 'fetch', 'process']);
 
+const screeningModules=new Map(["content-origin","post-screening","trust-screening","visual-review","video-source-review"].map(name=>{
+  const source=readFileSync(new URL(`../lib/hoopfeed/${name}.ts`,import.meta.url),"utf8");
+  const exports={};
+  compileFunction(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,["exports","require"])(exports,id=>{throw Error("Unexpected screening dependency "+id);});
+  return ["../../../../lib/hoopfeed/"+name,exports];
+}));
+
 function fixture(secondResult, failure = null, options = {}) {
   const events = [];
   const rows = [];
@@ -20,7 +27,10 @@ function fixture(secondResult, failure = null, options = {}) {
     from(table) {
       const records = { profiles: { account_type: 'player',moderation_status:options.suspended?'suspended':'active' }, membership_entitlements: { plan: 'premium', status: 'active' } };
       return {
-        select: () => ({ eq: () => table === 'admin_roles' ? { data: [] } : { maybeSingle: async () => ({ data: records[table] }) } }),
+        select: () => {
+          if(table==="feed_posts"){const q={eq:()=>q,is:()=>q,gte:()=>q,order:()=>q,limit:async()=>({data:options.recentPosts??[],error:options.recentError?{message:"fixture recent read failed"}:null})};return q;}
+          return {eq:()=>table==="admin_roles"?{data:[]}:{maybeSingle:async()=>({data:records[table]})}};
+        },
         insert: async (row) => { rows.push(row); events.push(['insert', table, row.image_urls.length]); return { error: failure === 'insert' ? { message: 'fixture insert failed' } : null }; },
         upsert: async () => ({ error: null }),
       };
@@ -37,6 +47,7 @@ function fixture(secondResult, failure = null, options = {}) {
     if (id === '@supabase/supabase-js') return { createClient: () => db };
     if (id.endsWith('/membership-tier')) return { getHoopCheckEntitlements: () => ({ canWriteHoopFeed: true }) };
     if (id.endsWith('/auth/mfa-core')) return {assuranceForVerifiedUser:()=>({required:!!options.mfa})};
+    if(screeningModules.has(id))return screeningModules.get(id);
     throw new Error(`Unexpected route dependency ${id}`);
   }, routeExports, async (url, options) => {
     assert.equal(url, 'https://api.openai.com/v1/moderations');
@@ -161,4 +172,67 @@ test("fan-group moderation preserves platform roles without inheriting a scoped 
   assert.equal(allowed({...base,isPlatformAdmin:true}),true);
   assert.equal(allowed({...base,isPlatformModerator:true}),false);
   assert.equal(allowed({...base,isPlatformModerator:true,hasPlatformAppointment:true}),true);
+});
+
+test('quotes preserve source visibility and require moderated text and a live session', async () => {
+  const sourceId = 'aaaaaaaa-0000-4000-8000-000000000001';
+  const publishedId = 'bbbbbbbb-0000-4000-8000-000000000002';
+  for (const scenario of ['approved', 'hidden', 'flagged', 'revoked']) {
+    const writes = [];
+    const source = { id: sourceId, status: 'approved', expires_at: null, body: 'Original', post_kind: 'discussion' };
+    const viewer = {
+      rpc: async name => {
+        assert.equal(name, 'confirm_active_account_session');
+        return {data:scenario !== 'revoked'};
+      },
+      from(table) {
+        assert.equal(table, 'feed_posts');
+        const query = {select:()=>query,eq:()=>query,or:()=>query,maybeSingle:async()=>({data:scenario === 'hidden' ? null : source})};
+        return query;
+      }
+    };
+    const admin = {
+      auth: {getUser:async()=>({data:{user:{id:'fixture-player',email_confirmed_at:'2026-11-27'}}})},
+      from(table) {
+        if (table === 'feed_posts') return {insert:row=>({select:()=>({single:async()=>{writes.push(row);return {data:{id:publishedId}};}})})};
+        const record = table === 'profiles' ? {account_type:'player',moderation_status:'active'} : {plan:'premium',status:'active'};
+        return {select:()=>({eq:()=>table === 'admin_roles' ? {data:[]} : {maybeSingle:async()=>({data:record})}})};
+      }
+    };
+    const handler = {};
+    loadRoute(id => {
+      if(id === 'next/server') return {NextResponse};
+      if(id === '@supabase/supabase-js') return {createClient:(_,key)=>key === 'admin' ? admin : viewer};
+      if(id.endsWith('/membership-tier')) return {getHoopCheckEntitlements:()=>({canWriteHoopFeed:true})};
+      if(id.endsWith('/auth/mfa-core')) return {assuranceForVerifiedUser:()=>({required:false})};
+      if(screeningModules.has(id))return screeningModules.get(id);
+      throw Error('Unexpected dependency '+id);
+    },handler,async(_,options)=>{
+      assert.deepEqual(JSON.parse(options.body).input,[{type:'text',text:'What a finish'}]);
+      return Response.json({results:[{flagged:scenario === 'flagged'}]});
+    },{env:{NEXT_PUBLIC_SUPABASE_URL:'https://fixture.invalid',NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:'viewer',SUPABASE_SERVICE_ROLE_KEY:'admin',OPENAI_API_KEY:'fixture'}});
+    const form = new FormData();
+    form.set('kind','quote');form.set('post_id',sourceId);form.set('text','What a finish');
+    const response = await handler.POST(new Request('http://localhost/api/hoopfeed/moderate',{method:'POST',headers:{Authorization:'Bearer fixture'},body:form}));
+    const receipt = await response.json();
+    assert.equal(receipt.allowed,scenario === 'approved');
+    assert.equal(writes.length,scenario === 'approved' ? 1 : 0);
+    if (writes.length) {
+      assert.equal(writes[0].shared_post_id,sourceId);
+      assert.equal(writes[0].body,'What a finish');
+      assert.equal(writes[0].expires_at,null);
+      assert.equal(receipt.post_id,publishedId);
+    }
+  }
+});
+
+
+test("recent-post screening failure stops moderation and uploads",async()=>{
+ const {submit,events,rows}=fixture({flagged:false},null,{recentError:true});
+ const result=await submit();assert.equal(result.status,503);assert.deepEqual(events,[]);assert.deepEqual(rows,[]);
+});
+test("rate-limited permanent posting stops before moderation and upload",async()=>{
+ const recentPosts=Array.from({length:25},()=>({created_at:new Date().toISOString(),body:"A different post"}));
+ const {submit,events,rows}=fixture({flagged:false},null,{recentPosts});
+ const result=await submit();assert.equal(result.status,429);assert.deepEqual(events,[]);assert.deepEqual(rows,[]);
 });

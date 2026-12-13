@@ -50,13 +50,21 @@ export function createChatOutbox(storage:Storage,lock:Lock,createId:()=>string){
     const row=await recover(client,owner,thread,id,bearer,signal,structured);
     if(row){
      await check(client,owner,bearer,signal);
-     if(await storage.get(key)===id)await storage.remove(key);
+     if(await storage.get(key)===id){
+      if(signal.aborted)throw Error("Delivery verification unavailable.");
+      await storage.remove(key);
+     }
+     if(signal.aborted)throw Error("Delivery verification unavailable.");
      return row.body===text&&(!structured||(row.reply_to_id??undefined)===reply)?"sent" as const:"previous_delivered" as const;
     }
    }else{
     id=createId();if(!uuid.test(id)||id.toLowerCase()===reply?.toLowerCase())throw Error("Invalid message identifier.");
     await storage.set(key,id);
    }
+   // A successful storage promise alone is not a durable retry fence. Confirm
+   // the exact opaque ID before allowing a write; a lost local write must not
+   // turn a later retry/restart into a second message with a fresh ID.
+   if(signal.aborted||await storage.get(key)!==id||signal.aborted)throw Error("Delivery verification unavailable. Retry before sending.");
    // Persist only the id, never the message or reply content. Retrying a
    // missing receipt deliberately reuses the id, even after an app restart.
    await check(client,owner,bearer,signal);
@@ -64,7 +72,11 @@ export function createChatOutbox(storage:Storage,lock:Lock,createId:()=>string){
    const confirmed=await recover(client,owner,thread,id,bearer,signal,structured);
    if(!confirmed)throw Error("Delivery receipt unavailable. Retry the same message.");
    await check(client,owner,bearer,signal);
-   if(await storage.get(key)===id)await storage.remove(key);
+   if(await storage.get(key)===id){
+    if(signal.aborted)throw Error("Delivery verification unavailable.");
+    await storage.remove(key);
+   }
+   if(signal.aborted)throw Error("Delivery verification unavailable.");
    return confirmed.body===text&&(!structured||(confirmed.reply_to_id??undefined)===reply)?"sent" as const:"previous_delivered" as const;
   });
  }
@@ -78,7 +90,11 @@ export function createChatOutbox(storage:Storage,lock:Lock,createId:()=>string){
    await check(client,owner,bearer,signal);
    // Do not discard an unresolved ID: a delayed insert can still commit.
    if(!row)return "unconfirmed" as const;
-   if(await storage.get(key)===id)await storage.remove(key);
+   if(await storage.get(key)===id){
+    if(signal.aborted)throw Error("Delivery verification unavailable.");
+    await storage.remove(key);
+   }
+   if(signal.aborted)throw Error("Delivery verification unavailable.");
    return "delivered" as const;
   });
  }

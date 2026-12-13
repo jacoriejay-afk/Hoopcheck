@@ -5,6 +5,7 @@ import { TeamTrustIndex } from "../../components/TeamTrustIndex";
 import { EntitySchedule } from "../../components/EntitySchedule";
 import { TeamRoster } from "../../components/TeamRoster";
 import { VerifiedClubRoster } from "../../components/VerifiedClubRoster";
+import { NativeClubClaim } from "../../components/NativeClubClaim";
 import { EntityHero } from "../../components/EntityHero";
 import { GlassCard, Button } from "../../src/primitives";
 import { useCachedRead, useNetwork } from "../../src/native/network";
@@ -117,6 +118,7 @@ export default function TeamDetailScreen() {
           <>
             <EntityHero logoUrl={team.logo_url} logoBg={team.logo_bg} name={team.name} country={team.country} kind="teams" label="TEAM PROFILE" path={`/teams/${team.id}`} location={[team.city, team.country].filter(Boolean).join(", ") || "Location not listed"} />
           <NativeWatchButton targetType="team" targetId={team.id} />
+          <Button secondary onPress={()=>router.push({pathname:"/pre-sign",params:{directory:"men",teamId:team.id}})}>Pre-Sign Check for this club</Button>
           <EntitySchedule scope={{ kind: "team", id: team.id }} side="mens" refresh={refreshId} />
             <GlassCard style={styles.card}>
               <Text style={styles.label}>LEAGUE</Text><Text style={styles.value}>{team.league_name || "Not listed"}</Text>
@@ -126,6 +128,7 @@ export default function TeamDetailScreen() {
             <Pressable onPress={() => router.push({ pathname: "/teams/[id]/review", params: { id: team.id, teamName: team.name } })} style={[styles.button, styles.reviewButton]}><Text style={styles.buttonText}>Write a team review</Text></Pressable>
             {scopedFanMembershipEnabled?<ScopedFanGroupMembership directory="men" clubId={team.id}/>:<View style={{ gap: theme.spacing.md, marginTop: theme.spacing.xl }}><Button secondary onPress={() => router.push({ pathname: "/team-hub/groups/[teamId]", params: { teamId: team.id } })}>Club fan group</Button></View>}
             <TeamTrustIndex key={team.id} id={team.id} entity="team" refresh={refreshId} />
+            <NativeClubClaim key={"claim:men:"+team.id} teamId={team.id} directory="men"/>
             <VerifiedClubRoster key={"verified:"+team.id} teamId={team.id} />
             <TeamRoster key={team.id} teamId={team.id} />
             <View style={styles.reviewsSection}>

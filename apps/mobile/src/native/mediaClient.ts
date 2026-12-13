@@ -1,4 +1,6 @@
+import type { NativeMediaFetch } from "./firstPartyJsonTypes.ts";
 import { requirePublicationAck } from "./publicationReceiptCore.ts";
+import {appendFeedDirectoryTag,type FeedDirectoryTag} from "./feedDirectoryTag.ts";
 import { appendPostLocation } from "./feedClient.ts";
 import type { Photo, Video } from "./mediaTypes.ts";
 import { classifyFeedPublication } from "./publicationResult.ts";
@@ -13,9 +15,9 @@ export class PublicationUnconfirmed extends Error {}
 export type MediaTransport = {
   photoBody: (photo: Photo) => Promise<Blob>;
   uploadVideo: (url: string, headers: Record<string, string>, video: Video, signal: AbortSignal) => Promise<{ status: number }>;
-  request?: typeof fetch;
+  request?: NativeMediaFetch;
 };
-export async function publishMediaPost(api: string, project: string, owner: string, token: string, caption: string, photos: Photo[], video: Video | null, signal: AbortSignal, transport: MediaTransport, location = "", publicationId?:string) {
+export async function publishMediaPost(api: string, project: string, owner: string, token: string, caption: string, photos: Photo[], video: Video | null, signal: AbortSignal, transport: MediaTransport, location = "", publicationId?:string,directoryTag?:FeedDirectoryTag) {
   const target = originUrl(api, "/api/hoopfeed/moderate");
   const storage = originUrl(project, "/storage/v1/object/upload/sign/");
   if (!uuid.test(owner) || !token || caption.trim().length > 2000 || (video && !caption.trim()) || (!photos.length && !video) || photos.length > 4 || (photos.length && video)) throw new Error("Choose up to four photos or one video with a caption.");
@@ -28,7 +30,7 @@ export async function publishMediaPost(api: string, project: string, owner: stri
   const ensureActive = () => { if (signal.aborted) throw new Error(cancelled); };
   try {
     ensureActive();
-    const form = new FormData(); form.append("kind", "post"); form.append("post_kind", "discussion"); form.append("audience", "community"); form.append("text", caption.trim()); appendPostLocation(form,location); if(publicationId)form.append("publication_id",publicationId);
+    const form = new FormData(); form.append("kind", "post"); form.append("post_kind", "discussion"); form.append("audience", "community"); form.append("text", caption.trim()); appendPostLocation(form,location); appendFeedDirectoryTag(form,directoryTag); if(publicationId)form.append("publication_id",publicationId);
     for (let index = 0; index < photos.length; index++) {
       ensureActive();
       const body = await awaitAbortable(() => transport.photoBody(photos[index]), signal, cancelled);
@@ -37,6 +39,7 @@ export async function publishMediaPost(api: string, project: string, owner: stri
     }
     if (video) {
       const response = await awaitAbortable(() => request(originUrl(api, "/api/hoopfeed/video-upload"), { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ content_type: video.type, size: video.size }), cache: "no-store", redirect: "error", signal }), signal, cancelled);
+      if (response.redirected || (response.url && response.url !== originUrl(api, "/api/hoopfeed/video-upload").toString())) throw new Error("Video upload could not be authorized. Your draft is unchanged.");
       const ticket = await awaitAbortable(() => response.json().catch(() => null), signal, cancelled);
       const extension = video.type === "video/mp4" ? "mp4" : video.type === "video/webm" ? "webm" : "mov";
       const parts = typeof ticket?.path === "string" ? ticket.path.split("/") : [];
@@ -54,10 +57,11 @@ export async function publishMediaPost(api: string, project: string, owner: stri
     }
     ensureActive(); moderationStarted = true;
     const response = await awaitAbortable(() => request(target, { method: "POST", headers, body: form, cache: "no-store", redirect: "error", signal }), signal, cancelled);
+    if (response.redirected || (response.url && response.url !== target.toString())) throw new PublicationUnconfirmed("Publication could not be confirmed. Refresh before retrying; your draft is kept.");
     const result = await awaitAbortable(() => response.json().catch(() => null), signal, cancelled);
     ensureActive();
     const outcome = classifyFeedPublication(response.status, result?.allowed);
-    if (outcome === "published") { requirePublicationAck(publicationId,result); return; }
+    if (outcome === "published") { requirePublicationAck(publicationId,result); return publicationId ? result.post_id as string : null; }
     definitiveRejection = outcome === "rejected";
     if (!definitiveRejection) throw new PublicationUnconfirmed("Publication could not be confirmed. Refresh and review your feed before creating another post. Your draft is kept.");
     throw new Error(typeof result?.message === "string" ? result.message.slice(0, 300) : "This media could not be published. Your draft is unchanged.");

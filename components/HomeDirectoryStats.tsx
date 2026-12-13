@@ -56,18 +56,22 @@ export function useHomeDirectoryStats() {
   const [stats, setStats] = useState<HomeDirectoryStat[]>([]);
   useEffect(() => {
     let active = true;
-    void Promise.all([
-      supabase.from("profiles").select("id", { count: "exact", head: true })
-        .eq("account_type", "player").eq("profile_visibility", "public")
-        .neq("moderation_status", "suspended").not("username", "is", null),
-      supabase.from("coaches").select("id", { count: "exact", head: true }),
-      supabase.from("teams").select("id", { count: "exact", head: true })
-        .eq("active", true).eq("basketball_type", "mens"),
-      supabase.from("leagues").select("id", { count: "exact", head: true }).eq("active", true),
-      supabase.from("profiles").select("id", { count: "exact", head: true })
-        .eq("account_type", "agent").eq("profile_visibility", "public")
-        .neq("moderation_status", "suspended").not("username", "is", null),
-    ]).then(([players, coaches, teams, leagues, agents]) => {
+    const load = async () => {
+      // An effect cleaned up before the next turn should not issue directory reads.
+      await Promise.resolve();
+      if (!active) return;
+      const [players, coaches, teams, leagues, agents] = await Promise.all([
+        supabase.from("profiles").select("id", { count: "exact", head: true })
+          .eq("account_type", "player").eq("profile_visibility", "public")
+          .neq("moderation_status", "suspended").not("username", "is", null),
+        supabase.from("coaches").select("id", { count: "exact", head: true }),
+        supabase.from("teams").select("id", { count: "exact", head: true })
+          .eq("active", true).eq("basketball_type", "mens"),
+        supabase.from("leagues").select("id", { count: "exact", head: true }).eq("active", true),
+        supabase.from("profiles").select("id", { count: "exact", head: true })
+          .eq("account_type", "agent").eq("profile_visibility", "public")
+          .neq("moderation_status", "suspended").not("username", "is", null),
+      ]);
       if (!active) return;
       const results = [
         { label: "Players", count: players.count },
@@ -83,7 +87,8 @@ export function useHomeDirectoryStats() {
         const value = item.count == null ? null : roundDown(item.count);
         return value == null ? [] : [{ label: item.label, value }];
       }));
-    }).catch(() => {
+    };
+    void load().catch(() => {
       if (active) setStats([]);
     });
     return () => { active = false; };

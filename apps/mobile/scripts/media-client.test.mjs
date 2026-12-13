@@ -147,3 +147,35 @@ test('stalled video authorization, ticket parsing and native transfer settle wit
   assert.equal(transfers,stage==='transfer'?1:0);assert.equal(moderations,0);assert.equal(cleanups,0);
  }
 });
+
+test('avatar rejects redirected or mismatched upload responses before updating the profile',async()=>{
+ for(const mode of ['redirected','mismatch']){
+  const calls=[];
+  await assert.rejects(saveOwnAvatar(authClient(),owner,photo,'https://fixture.supabase.co','public-key',base.photoBody,async(url,init)=>{
+   calls.push(init.method);
+   assert.equal(init.redirect,'error');assert.equal(init.cache,'no-store');
+   if(init.method==='POST')return {ok:true,status:200,url:mode==='mismatch'?String(url)+'?unexpected=1':String(url),redirected:mode==='redirected',json:async()=>({})};
+   assert.equal(init.method,'DELETE');return json({});
+  }));
+  assert.deepEqual(calls,['POST','DELETE']);
+ }
+});
+test('uncertain redirected profile update never reads response or deletes a possibly referenced avatar',async()=>{
+ for(const mode of ['redirected','mismatch']){
+  const calls=[];let reads=0;
+  await assert.rejects(saveOwnAvatar(authClient(),owner,photo,'https://fixture.supabase.co','public-key',base.photoBody,async(url,init)=>{
+   calls.push(init.method);
+   if(init.method==='POST')return json({Key:'uploaded'});
+   assert.equal(init.method,'PATCH');
+   return {ok:true,status:200,url:mode==='mismatch'?String(url)+'&unexpected=1':String(url),redirected:mode==='redirected',json:async()=>{reads++;return []}};
+  }),/could not be confirmed/);
+  assert.deepEqual(calls,['POST','PATCH']);assert.equal(reads,0);
+ }
+});
+test("confirmed media publication exposes exact receipt post only when the publication journal is enabled",async()=>{
+ const key="33333333-3333-4333-8333-333333333333",post="44444444-4444-4444-8444-444444444444";
+ const photo={uri:"file:///photo.jpg",name:"photo.jpg",type:"image/jpeg",size:5,width:1,height:1};
+ const transport={...base,request:async()=>Response.json({allowed:true,publication_id:key,post_id:post})};
+ assert.equal(await publishMediaPost("https://api.test","https://fixture.supabase.co",owner,"owner-token","Caption",[photo],null,signal(),transport,"",key),post);
+ assert.equal(await publishMediaPost("https://api.test","https://fixture.supabase.co",owner,"owner-token","Caption",[photo],null,signal(),transport),null);
+});

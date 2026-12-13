@@ -1,3 +1,4 @@
+import { firstPartyTextFormFetch } from "../src/native/firstPartyJsonFetch";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { supabase } from "../src/lib/supabase";
@@ -50,7 +51,7 @@ export function FeedPoll({ userId, postId, options, enabled }: { userId: string;
       if (!valid()) return;
       if (authError || !data.session || data.session.user.id !== userId || !data.session.access_token) throw new Error("Sign in again before voting.");
       const token = data.session.access_token;
-      await feedAction(origin, token, "vote", postId, index);
+      await feedAction(origin, token, "vote", postId, index, firstPartyTextFormFetch);
       if (!valid()) return;
       const after = await supabase.auth.getSession();
       if (!valid()) return;

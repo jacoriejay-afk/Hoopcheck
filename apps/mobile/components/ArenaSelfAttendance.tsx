@@ -1,3 +1,4 @@
+import {firstPartyJsonFetch} from "../src/native/firstPartyJsonFetch";
 import {useEffect,useRef,useState} from "react";
 import {Text,View,Platform} from "react-native";
 import {useRouter} from "expo-router";
@@ -40,12 +41,12 @@ export function ArenaSelfAttendance({owner,gameId,historyOnly=false}:{owner:stri
    if(initial.error||initial.data.session?.user.id!==owner||!token||!alive())throw Error("Session changed");
    const same=async()=>{const session=await awaitAbortable(()=>supabase.auth.getSession(),controller.signal,"Session unavailable");if(session.error||session.data.session?.user.id!==owner||session.data.session?.access_token!==token||!alive())throw Error("Session changed");};
    if(action==="history"){
-    const history=await readArenaSelfHistory(token,controller.signal);
+    const history=await readArenaSelfHistory(token,controller.signal,firstPartyJsonFetch);
     await same();
     const found=history.some(item=>item.gameId===gameId.toLowerCase());
     setState(old=>({...old,scope,history,recorded:old.recorded||found,uncertain:found?false:old.uncertain,consent:false,message:found?"Self-reported attendance recorded.":old.uncertain?"No matching record in the latest 50. Submission remains unconfirmed.":"Latest self-reported attendance loaded."}));
    }else{
-    attempted=true;await submitArenaSelf(gameId,value.consent,token,controller.signal);await same();
+    attempted=true;await submitArenaSelf(gameId,value.consent,token,controller.signal,firstPartyJsonFetch);await same();
     setState(old=>({...old,scope,recorded:true,uncertain:false,consent:false,message:"Self-reported attendance recorded — unverified."}));
    }
   }catch{

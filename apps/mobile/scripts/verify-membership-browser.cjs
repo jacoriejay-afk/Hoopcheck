@@ -10,6 +10,12 @@ async function verify(browser,theme,role){
   const json=(body,status=200)=>route.fulfill({status,contentType:'application/json',headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*'},body:JSON.stringify(body)});
   if(route.request().method()==='OPTIONS')return json({});calls.push(url.pathname);
   if(url.hostname==='fixture.supabase.co'&&url.pathname==='/auth/v1/user')return json(user);
+  if(url.hostname==='fixture.supabase.co'&&url.pathname==='/rest/v1/rpc/get_own_profile'){
+    assert.equal(route.request().method(),'POST');
+    assert.deepEqual(route.request().postDataJSON(),{});
+    assert.equal(route.request().headers().authorization,`Bearer ${token}`);
+    return json({id:uid,username:role==='player'?'fixture_player':'fixture_fan',display_name:'Fixture member',account_type:role,preferred_language:'en',profile_visibility:'public',avatar_url:null,avatar_moderation_status:'approved'});
+  }
   if(url.hostname==='fixture.supabase.co'&&url.pathname==='/rest/v1/profiles'){
     assert.equal(url.searchParams.get('id'),'eq.'+uid,'Avatar lookup stays owner-scoped');
     assert.equal(url.searchParams.get('select'),'username,avatar_url,avatar_moderation_status');
@@ -56,12 +62,12 @@ async function verify(browser,theme,role){
   assert.equal(await page.getByRole('button',{name:'Restore purchases',exact:true}).isDisabled(),true);assert.equal(await page.getByRole('button',{name:'Manage Apple subscription',exact:true}).isDisabled(),true);
   assert.equal(await page.getByRole('button',{name:/^Review (Pro|Premium)/}).count(),0);
   if(role==='fan')await page.getByText('No paid fan products are offered. Existing membership access and purchase restoration are preserved.',{exact:true}).waitFor();
-  for(const name of ['Refresh membership','Restore purchases','Manage Apple subscription','Terms of use','Privacy policy']){const button=page.getByRole('button',{name,exact:true});await button.scrollIntoViewIfNeeded();const box=await button.boundingBox();assert.ok(box&&box.height>=48,name+' touch target');}
+  for(const name of ['Refresh membership','Restore purchases','Manage Apple subscription','Terms of Service','Privacy Policy']){const button=page.getByRole('button',{name,exact:true});await button.scrollIntoViewIfNeeded();const box=await button.boundingBox();assert.ok(box&&box.height>=48,name+' touch target');}
   const expected=theme==='dark'?'rgb(10, 10, 10)':'rgb(244, 244, 241)';
   const fills=await page.getByRole('heading',{name:'Pro',exact:true}).evaluate(el=>{const values=[];while(el){const value=getComputedStyle(el).backgroundColor;if(value!=='rgba(0, 0, 0, 0)'&&value!=='transparent')values.push(value);el=el.parentElement;}return values;});assert.ok(fills.includes(expected),'Membership screen retains the theme background: '+fills.join(', '));
   assert.equal(calls.some(path=>path.startsWith('/api/mobile/purchases/')||path.startsWith('/api/stripe/')),false,'web/old native module absence must not begin billing');assert.deepEqual(errors,[]);
   await require("./compact-layout.cjs").capture(page, {path:`/tmp/hoopcheck-native-ui/${theme}-membership-${role}.png`,fullPage:true});
-  await page.getByRole('button',{name:'Terms of use',exact:true}).click();
+  await page.getByRole('button',{name:'Terms of Service',exact:true}).click();
   await page.waitForURL(url=>url.origin===new URL(base).origin&&url.pathname==='/legal'&&url.searchParams.get('document')==='terms');
   await page.emulateMedia({reducedMotion:role==='fan'?'reduce':'no-preference'});
   await page.goto(base+'/pre-sign');

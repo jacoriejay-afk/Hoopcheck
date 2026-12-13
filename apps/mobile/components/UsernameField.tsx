@@ -1,3 +1,5 @@
+import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
+import { nativeText,type NativeLanguageKey,type NativeLanguage } from "../src/native/languageCopy";
 import { useEntryTheme, type EntryTheme } from "../src/theme";
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { StyleSheet, Text, TextInput, View } from "react-native";
@@ -6,26 +8,28 @@ import { supabase } from "../src/lib/supabase";
 const USERNAME_PATTERN = /^[A-Za-z0-9_]{3,20}$/;
 type State = "idle" | "checking" | "available" | "taken" | "invalid" | "error";
 export type UsernameFieldHandle = { validate: () => Promise<{ valid: boolean; message?: string }>; focus: () => void };
-type Props = { value: string; onChange: (value: string) => void; disabled?: boolean };
+type Props = { value: string; onChange: (value: string) => void; disabled?: boolean;language?:NativeLanguage };
 
-const UsernameField = forwardRef<UsernameFieldHandle, Props>(function UsernameField({ value, onChange, disabled }, ref) {
+const UsernameField = forwardRef<UsernameFieldHandle, Props>(function UsernameField({ value, onChange, disabled,language:overrideLanguage }, ref) {
   const theme = useEntryTheme();
+  const {language:accountLanguage}=useNativeLanguage();
+  const language=overrideLanguage??accountLanguage;
   const styles = createStyles(theme);
   const inputRef = useRef<TextInput>(null);
   const requestRef = useRef(0);
   const inFlight = useRef<{ candidate: string; result: Promise<{ valid: boolean; message?: string }> } | null>(null);
   const [state, setState] = useState<State>("idle");
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState<NativeLanguageKey|"">("");
   const normalized = value.trim().toLowerCase();
 
   const check = useCallback((candidate: string): Promise<{ valid: boolean; message?: string }> => {
     if (inFlight.current?.candidate === candidate) return inFlight.current.result;
     const id = ++requestRef.current;
     if (!USERNAME_PATTERN.test(candidate)) {
-      const text = "Use 3–20 characters: letters, numbers, or underscores.";
+      const text = "usernameRule" as const;
       setState("invalid");
       setMessage(text);
-      return Promise.resolve({ valid: false, message: text });
+      return Promise.resolve({ valid: false, message: nativeText(language,text) });
     }
     setState("checking");
     setMessage("");
@@ -35,27 +39,27 @@ const UsernameField = forwardRef<UsernameFieldHandle, Props>(function UsernameFi
         if (id !== requestRef.current) return { valid: false };
         if (error) throw error;
         if (data !== true) {
-          const text = "That username is taken.";
+          const text = "usernameTaken" as const;
           setState("taken");
           setMessage(text);
-          return { valid: false, message: text };
+          return { valid: false, message: nativeText(language,text) };
         }
         setState("available");
-        setMessage("Available");
+        setMessage("usernameAvailable");
         return { valid: true };
       } catch {
         if (id !== requestRef.current) return { valid: false };
-        const text = "Availability could not be checked. Try again.";
+        const text = "usernameCheckFailed" as const;
         setState("error");
         setMessage(text);
-        return { valid: false, message: text };
+        return { valid: false, message: nativeText(language,text) };
       }
     })().finally(() => {
       if (inFlight.current?.result === result) inFlight.current = null;
     });
     inFlight.current = { candidate, result };
     return result;
-  }, []);
+  }, [language]);
 
   const invalidate = useCallback(() => {
     requestRef.current++;
@@ -65,7 +69,7 @@ const UsernameField = forwardRef<UsernameFieldHandle, Props>(function UsernameFi
   useEffect(() => {
     if (!normalized) { setState("idle"); setMessage(""); return invalidate; }
     if (!USERNAME_PATTERN.test(normalized)) {
-      setState("invalid"); setMessage("Use 3–20 characters: letters, numbers, or underscores."); return;
+      setState("invalid"); setMessage("usernameRule"); return;
     }
     const timer = setTimeout(() => { void check(normalized); }, 450);
     return () => { clearTimeout(timer); invalidate(); };
@@ -75,7 +79,7 @@ const UsernameField = forwardRef<UsernameFieldHandle, Props>(function UsernameFi
 
   return (
     <View style={styles.wrap}>
-      <Text style={styles.label}>USERNAME</Text>
+      <Text style={styles.label}>{nativeText(language,"username").toLocaleUpperCase(language)}</Text>
       <TextInput
         ref={inputRef}
         value={value}
@@ -88,14 +92,14 @@ const UsernameField = forwardRef<UsernameFieldHandle, Props>(function UsernameFi
         autoCapitalize="none"
         autoCorrect={false}
         autoComplete="username"
-        accessibilityLabel="Username"
+        accessibilityLabel={nativeText(language,"username")}
         editable={!disabled}
         style={[styles.input, (state === "invalid" || state === "taken" || state === "error") && styles.inputError]}
         placeholder="yourname"
         placeholderTextColor={theme.muted}
       />
-      <Text style={styles.rule}>3–20 characters — letters, numbers, underscores</Text>
-      {message ? <Text accessibilityLiveRegion="polite" style={[styles.feedback, state === "available" && styles.available, state === "checking" && styles.checking]}>{message}</Text> : null}
+      <Text style={styles.rule}>{nativeText(language,"usernameRule")}</Text>
+      {message ? <Text accessibilityLiveRegion="polite" style={[styles.feedback, state === "available" && styles.available, state === "checking" && styles.checking]}>{nativeText(language,message)}</Text> : null}
     </View>
   );
 });

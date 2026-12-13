@@ -1,3 +1,6 @@
+import { useNativeLanguage } from "../../src/native/NativeLanguageProvider";
+import { nativeFeatureText } from "../../src/native/featureCopy";
+import { formatNativeDate } from "../../src/native/languageFormat";
 import { useEffect, useRef, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { useRouter } from "expo-router";
@@ -16,6 +19,8 @@ export default function DeleteAccount() {
 }
 
 function DeletionForm({ owner }: { owner: string }) {
+  const {language}=useNativeLanguage();
+  const ft=(label:string)=>nativeFeatureText(language,label);
   const theme = useEntryTheme(), router = useRouter();
   const [mode, setMode] = useState<"as_soon_as_possible" | "after_30_days">("as_soon_as_possible");
   const [confirmation, setConfirmation] = useState("");
@@ -118,23 +123,23 @@ function DeletionForm({ owner }: { owner: string }) {
     finally { submitting.current = false; setBusy(false); }
   }
   return <ScrollView style={{ flex: 1, backgroundColor: theme.background }} contentContainerStyle={{ padding: 20, paddingBottom: 100, gap: 14 }}>
-    <Text accessibilityRole="header" style={{ color: theme.foreground, fontFamily: "HoopCheckDisplay", fontSize: 26 }}>Delete account</Text>
+    <Text accessibilityRole="header" style={{ color: theme.foreground, fontFamily: "HoopCheckDisplay", fontSize: 26 }}>{ft("Delete account")}</Text>
     <Text style={{ color: theme.foreground }}>Account deletion is different from signing out or hiding your profile. Once completed, your account and personal information will be removed except where lawful retention applies.</Text>
-    <Text style={{ color: theme.muted }}>Deleting your account does not automatically stop an Apple subscription. Manage your subscriptions separately to prevent future charges.</Text>
-    <Button secondary onPress={() => router.push("/membership")}>Manage membership</Button>
+    <Text style={{ color: theme.muted }}>{ft("Deleting your account does not automatically stop an Apple subscription. Manage your subscriptions separately to prevent future charges.")}</Text>
+    <Button secondary onPress={() => router.push("/membership")}>{ft("Manage membership")}</Button>
     {enabled ? <>
       {statusLoading ? <Text style={{color:theme.muted}}>Checking deletion request status…</Text> : statusError ? <Text style={{color:theme.muted}}>Could not verify request status. Refresh before submitting.</Text> : request ? <View style={{gap:8}}>
         <Text style={{color:theme.foreground,fontWeight:"700"}}>Request status: {request.status}</Text>
-        <Text style={{color:theme.muted}}>Scheduled processing: {new Date(request.scheduled_for).toLocaleString()}. This is not a completion date.</Text>
-        {request.status==="pending" ? <Button secondary disabled={busy} onPress={()=>void cancelRequest()}>Cancel pending deletion request</Button> : null}
+        <Text style={{color:theme.muted}}>Scheduled processing: {formatNativeDate(language,request.scheduled_for,{dateStyle:"medium",timeStyle:"short"})}. This is not a completion date.</Text>
+        {request.status==="pending" ? <Button secondary disabled={busy} onPress={()=>void cancelRequest()}>{ft("Cancel pending deletion request")}</Button> : null}
       </View> : <Text style={{color:theme.muted}}>No active deletion request.</Text>}
-      <Button secondary disabled={busy||statusLoading} onPress={()=>void refreshStatus()}>Refresh request status</Button>
-      <Text style={{ color: theme.foreground, fontWeight: "700" }}>When should processing begin?</Text>
-      <Button secondary disabled={busy} onPress={() => setMode("as_soon_as_possible")}>{mode === "as_soon_as_possible" ? "✓ " : ""}As soon as possible</Button>
-      <Button secondary disabled={busy} onPress={() => setMode("after_30_days")}>{mode === "after_30_days" ? "✓ " : ""}After 30 days</Button>
+      <Button secondary disabled={busy||statusLoading} onPress={()=>void refreshStatus()}>{ft("Refresh request status")}</Button>
+      <Text style={{ color: theme.foreground, fontWeight: "700" }}>{ft("When should processing begin?")}</Text>
+      <Button secondary disabled={busy} onPress={() => setMode("as_soon_as_possible")}>{mode === "as_soon_as_possible" ? "✓ " : ""}{ft("As soon as possible")}</Button>
+      <Button secondary disabled={busy} onPress={() => setMode("after_30_days")}>{mode === "after_30_days" ? "✓ " : ""}{ft("After 30 days")}</Button>
       <Text style={{ color: theme.muted }}>A request is not a completed deletion. Processing and legally required retention may take time. You may need to sign in again before submitting.</Text>
-      <Input accessibilityLabel="Type DELETE to confirm" placeholder="Type DELETE" autoCapitalize="characters" autoCorrect={false} value={confirmation} onChangeText={setConfirmation} editable={!busy} />
-      <Button disabled={busy || statusLoading || statusError || Boolean(request && request.status !== "pending") || confirmation !== "DELETE"} onPress={() => void submit()}>{busy ? "Submitting…" : "Request account deletion"}</Button>
+      <Input accessibilityLabel={ft("Type DELETE to confirm")} placeholder={ft("Type DELETE to confirm")} autoCapitalize="characters" autoCorrect={false} value={confirmation} onChangeText={setConfirmation} editable={!busy} />
+      <Button disabled={busy || statusLoading || statusError || Boolean(request && request.status !== "pending") || confirmation !== "DELETE"} onPress={() => void submit()}>{busy ? ft("Loading…") : ft("Request account deletion")}</Button>
     </> : <View style={{gap:12}}><Text style={{ color: theme.muted }}>Automated account deletion is currently unavailable. You can submit a deletion request for review in the Privacy Request Center. No account or subscription changes have been made.</Text><Button secondary onPress={() => router.push({pathname:"/account/privacy-center",params:{request:"deletion"}})}>Request deletion review</Button></View>}
     {message ? <Text accessibilityRole="alert" style={{ color: theme.foreground }}>{message}</Text> : null}
   </ScrollView>;

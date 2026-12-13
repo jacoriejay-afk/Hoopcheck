@@ -21,6 +21,15 @@
       "autoIncrement": true,
       "node": "22.23.5"
     },
+    "build24-acceptance": {
+      "extends": "production",
+      "channel": "build24-acceptance",
+      "environment": "preview",
+      "distribution": "store",
+      "env": {
+        "HOOPCHECK_ACCEPTANCE_BUILD": "1"
+      }
+    },
     "build20-hoopgroups-acceptance": {
       "extends": "preview",
       "channel": "build20-hoopgroups-acceptance",
