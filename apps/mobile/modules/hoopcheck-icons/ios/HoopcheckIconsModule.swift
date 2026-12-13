@@ -2,6 +2,16 @@ import ExpoModulesCore
 import UIKit
 
 public class HoopcheckIconsModule: Module {
+  private func installedIcons() -> [String] {
+    let names = Set(["Blackout","Orange","Whiteout","Gold","Chrome","ElectricBlue","Stealth","Court","RoyalPurple","Championship","Emerald","RoseGold","Ice","USA"])
+    let registered = ["CFBundleIcons", "CFBundleIcons~ipad"].flatMap { key -> [String] in
+      guard let icons = Bundle.main.object(forInfoDictionaryKey: key) as? [String: Any],
+            let alternates = icons["CFBundleAlternateIcons"] as? [String: Any] else { return [] }
+      return Array(alternates.keys)
+    }
+    return ["Classic"] + names.intersection(Set(registered)).sorted()
+  }
+
   public func definition() -> ModuleDefinition {
     Name("HoopcheckIcons")
 
@@ -9,12 +19,16 @@ public class HoopcheckIconsModule: Module {
       return UIApplication.shared.supportsAlternateIcons
     }.runOnQueue(.main)
 
+    AsyncFunction("available") { () -> [String] in
+      return self.installedIcons()
+    }.runOnQueue(.main)
+
     AsyncFunction("current") { () -> String in
       return UIApplication.shared.alternateIconName ?? "Classic"
     }.runOnQueue(.main)
 
     AsyncFunction("select") { (name: String, promise: Promise) in
-      guard ["Classic","Blackout","Orange","Whiteout","Gold","Chrome","ElectricBlue","Stealth","Court"].contains(name), UIApplication.shared.supportsAlternateIcons else {
+      guard self.installedIcons().contains(name), UIApplication.shared.supportsAlternateIcons else {
         promise.reject("ICON_UNAVAILABLE", "This icon is unavailable on this device.")
         return
       }
