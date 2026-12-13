@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
+import PrivateCoverPhoto from "./PrivateCoverPhoto";
 import { profileCover, profileCovers } from "./SocialProfileHeader";
 
 type Cover = ReturnType<typeof profileCover>;
@@ -22,7 +23,7 @@ function validSocialUrl(value: string, host?: string) {
   } catch { return false; }
 }
 
-export default function ProfileAppearance({ current, onSave }: { current: Cover; onSave: (cover: Cover) => void }) {
+export default function ProfileAppearance({ current, onSave, owner }: { current: Cover; onSave: (cover: Cover) => void; owner: string }) {
   const [choice, setChoice] = useState(current);
   const [saving, setSaving] = useState(false);
   const [layout, setLayout] = useState<"standard" | "compact" | "showcase">("standard");
@@ -86,6 +87,7 @@ export default function ProfileAppearance({ current, onSave }: { current: Cover;
       <h2>Profile appearance</h2>
       <p className="muted">Make your member profile your own. Choose a cover, layout and links. These options do not change your account visibility.</p>
       <div className="hc-social-cover hc-social-cover-preview" data-profile-cover={choice} aria-hidden="true" />
+      <PrivateCoverPhoto key={owner} owner={owner} edit />
       <fieldset>
         <legend>Cover color</legend>
         <div className="hc-cover-options">
