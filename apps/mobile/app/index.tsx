@@ -3,7 +3,6 @@ import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { LinearGradient } from "expo-linear-gradient";
 import { BrandLogo } from "../components/BrandLogo";
 import { ExploreLinks } from "../components/ExploreLinks";
 import { Button, Input, SectionHeader } from "../src/primitives";
@@ -24,19 +23,18 @@ export default function WelcomeScreen() {
         <View style={{ alignItems: "center", paddingVertical: 8 }}>
           <BrandLogo />
         </View>
-        <LinearGradient colors={["#080808", "#171717", "#29150D"]}
-          style={{ padding: compact ? 16 : 20, borderRadius: theme.radius.hero, gap: 10 }}>
-          <Text style={{ color: "#FF9A63", fontSize: 11, fontWeight: "800", letterSpacing: .8 }}>YOUR GLOBAL COURT</Text>
-          <Text accessibilityRole="header" style={{ color: theme.entityHero.ink, fontFamily: "HoopCheckDisplay", fontSize: compact ? 27 : 30, lineHeight: compact ? 32 : 35 }}>Know who you’re signing with.</Text>
-          <Text style={{ color: theme.entityHero.muted, fontSize: 15, lineHeight: 21 }}>Research your next team. Discover the game. Connect with the global basketball community.</Text>
+        <View style={{ paddingVertical: 18, gap: 10 }}>
+          <Text style={{ color: theme.accentText, fontSize: 12, fontWeight: "600" }}>YOUR GLOBAL COURT</Text>
+          <Text accessibilityRole="header" style={{ color: theme.foreground, fontFamily: theme.type.ui.fontFamily, fontWeight: "700", fontSize: compact ? 29 : 34, lineHeight: compact ? 35 : 40, letterSpacing: -1 }}>Know who you’re signing with.</Text>
+          <Text style={{ color: theme.muted, fontSize: 15, lineHeight: 21 }}>Research your next team. Discover the game. Connect with the global basketball community.</Text>
           <View style={{ flexDirection: stack ? "column" : "row", gap: 8, marginTop: 4 }}>
             <Button accessibilityLabel="Create an account" onPress={() => router.push("/sign-up")} style={stack ? undefined : { flex: 3 }}>Create an account</Button>
             <Button secondary accessibilityLabel="Sign in" onPress={() => router.push("/sign-in")}
-              style={{ ...(stack ? {} : { flex: 2 }), backgroundColor: "transparent", borderColor: theme.entityHero.muted }}>
-              <Text style={{ color: theme.entityHero.ink, fontWeight: "800", textAlign: "center" }}>Sign in</Text>
+              style={{ ...(stack ? {} : { flex: 2 }), backgroundColor: "transparent", borderColor: theme.border }}>
+              <Text style={{ color: theme.foreground, fontWeight: "700", textAlign: "center" }}>Sign in</Text>
             </Button>
           </View>
-        </LinearGradient>
+        </View>
         <View style={{ flexDirection: stack ? "column" : "row", alignItems: stack ? "stretch" : "center", gap: 8 }}>
           <Input accessibilityLabel="Search basketball directory: teams, leagues, coaches or players"
             placeholder="Search basketball…" value={search} maxLength={100}

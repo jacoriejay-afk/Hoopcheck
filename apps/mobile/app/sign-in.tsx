@@ -10,7 +10,6 @@ import { recordFreshSignIn } from "../src/native/lockPolicy";
 import { takeDestination } from "../src/native/pendingDestination";
 import { Input, Button } from "../src/primitives";
 import { BrandLogo } from "../components/BrandLogo";
-import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { useEntryTheme, type EntryTheme } from "../src/theme";
 import { useRef, useState } from "react";
@@ -81,8 +80,6 @@ export default function SignInScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <LinearGradient colors={[theme.background, theme.elevatedSurface, theme.accentSurface]} start={{ x:0, y:0 }}
-        end={{ x:1, y:1 }} style={StyleSheet.absoluteFill}/>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <ScrollView keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled"
           contentContainerStyle={[styles.scroll,{direction:nativeDirection(language)}]}>
@@ -90,10 +87,6 @@ export default function SignInScreen() {
             <BrandLogo />
           </View>
           <View style={styles.container}>
-            <LinearGradient colors={[theme.elevatedSurface, theme.background]}
-              start={{x:0,y:0}} end={{x:1,y:1}}
-              style={[StyleSheet.absoluteFill, {borderRadius:theme.radius.hero}]}/>
-            <View style={styles.edge} pointerEvents="none"/>
             <Text accessibilityRole="header" style={styles.title}>{t("welcomeBack")}</Text>
             <Text style={styles.subtitle}>{t("signInSubtitle")}</Text>
             <LanguagePicker value={language} onChange={setGuestLanguage} disabled={busy}/>
@@ -149,14 +142,12 @@ export default function SignInScreen() {
 
 const createStyles = (theme: EntryTheme) => StyleSheet.create({
   safeArea: { flex:1, backgroundColor:theme.background }, flex:{flex:1},
-  scroll: { flexGrow:1, justifyContent:"center", paddingHorizontal:16, paddingTop:18, paddingBottom:26, width:"100%", maxWidth:480, alignSelf:"center" },
+  scroll: { flexGrow:1, justifyContent:"flex-start", paddingHorizontal:24, paddingTop:24, paddingBottom:26, width:"100%", maxWidth:480, alignSelf:"center" },
   brand: { alignItems:"center", marginTop:12, marginBottom:18, gap:10 },
-  container: { borderRadius:theme.radius.hero, borderWidth:1, borderColor:theme.border,
-    paddingHorizontal:17, paddingVertical:20, overflow:"hidden" },
-  edge: { position:"absolute",left:19,right:19,top:0,height:3,borderRadius:4,backgroundColor:theme.accent },
-  title: { color:theme.foreground, fontSize:28, lineHeight:34, fontWeight:"400", fontFamily:theme.type.display.fontFamily },
+  container: { paddingVertical:12 },
+  title: { color:theme.foreground, fontSize:28, lineHeight:34, fontWeight:"700", fontFamily:theme.type.ui.fontFamily },
   subtitle: { color:theme.muted, fontSize:13, lineHeight:19, marginTop:3, marginBottom:10 },
-  label: { color:theme.foreground, fontSize:13, fontWeight:"700", marginBottom:7, marginTop:13 },
+  label: { color:theme.foreground, fontSize:13, fontWeight:"600", marginBottom:7, marginTop:13 },
   field: { minHeight:50, borderWidth:1, borderColor:theme.border,
     borderRadius:theme.radius.control, backgroundColor:theme.input, paddingLeft:13, paddingRight:4,
     flexDirection:"row", alignItems:"center", gap:8 },

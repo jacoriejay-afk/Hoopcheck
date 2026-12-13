@@ -90,3 +90,21 @@ html:is(.theme-light,.theme-dark) body main.hc-build25-dashboard :is(.hc-home3-s
   html:is(.theme-light,.theme-dark) body header.site-header-global.hc-build25-member-header .hc-header-mobile-group {background:transparent!important;border:0!important;border-top:1px solid var(--hc-border)!important;border-radius:0!important;}
   html:is(.theme-light,.theme-dark) body header.site-header-global.hc-build25-member-header .hc-header-mobile-group summary {font-family:var(--font-sans,system-ui),system-ui,sans-serif!important;font-size:14px!important;text-transform:none!important;letter-spacing:0!important;}
 }
+
+/* Entry and access screens: native-first visual hierarchy, unchanged auth and entitlement logic. */
+html:is(.theme-light,.theme-dark) body main.hc-entry-auth :is(.hc-sign-in-card,.signup-card) {background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;padding:clamp(16px,5vw,32px)!important;}
+html:is(.theme-light,.theme-dark) body main.hc-entry-auth .hc-sign-in-card::before {display:none!important;}
+html:is(.theme-light,.theme-dark) body main.hc-entry-auth :is(.hc-sign-in-card,.signup-card) h1 {font-family:var(--font-sans,system-ui),system-ui,sans-serif!important;font-weight:700!important;font-size:28px!important;line-height:1.2!important;letter-spacing:-.035em!important;text-transform:none!important;}
+html:is(.theme-light,.theme-dark) body main.hc-entry-auth :is(label,.hc-auth-submit,.hc-google-button,.submit) {font-family:var(--font-sans,system-ui),system-ui,sans-serif!important;text-transform:none!important;letter-spacing:0!important;}
+html:is(.theme-light,.theme-dark) body main.hc-entry-auth :is(.hc-auth-submit,.hc-google-button,.submit) {font-size:15px!important;font-weight:700!important;}
+html:is(.theme-light,.theme-dark) body main.hc-feed-page section.hc25-feed-access {padding:20px 0!important;background:transparent!important;border:0!important;box-shadow:none!important;border-radius:0!important;}
+html:is(.theme-light,.theme-dark) body main.hc-feed-page section.hc25-feed-access h2 {font-family:var(--font-sans,system-ui),system-ui,sans-serif!important;font-size:24px!important;text-transform:none!important;letter-spacing:-.03em!important;line-height:1.25!important;font-weight:700!important;}
+html:is(.theme-light,.theme-dark) body main.hc-feed-page section.hc25-feed-access .actions {display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:10px!important;}
+html:is(.theme-light,.theme-dark) body main.hc-feed-page section.hc25-feed-access .actions a {font-family:var(--font-sans,system-ui),system-ui,sans-serif!important;text-transform:none!important;letter-spacing:0!important;min-height:48px!important;font-size:14px!important;}
+@media(max-width:1023px) {
+ html:is(.theme-light,.theme-dark) body main.hc-ia-public-home header.hc-ia-welcome {background:transparent!important;color:var(--hc-foreground)!important;border:0!important;border-radius:0!important;box-shadow:none!important;min-height:0!important;padding:18px 0!important;}
+ html:is(.theme-light,.theme-dark) body main.hc-ia-public-home .hc-ia-welcome .hc-remodel-court-art {display:none!important;}
+ html:is(.theme-light,.theme-dark) body main.hc-ia-public-home .hc-ia-welcome h1 {font-family:var(--font-sans,system-ui),system-ui,sans-serif!important;font-weight:700!important;text-transform:none!important;font-size:clamp(29px,7vw,34px)!important;letter-spacing:-.035em!important;line-height:1.15!important;color:var(--hc-foreground)!important;}
+ html:is(.theme-light,.theme-dark) body main.hc-ia-public-home .hc-ia-welcome p.muted {color:var(--hc-foreground-muted)!important;}
+ html:is(.theme-light,.theme-dark) body main.hc-ia-public-home .hc-ia-welcome a.hc-home-signin {color:var(--hc-foreground)!important;border-color:var(--hc-border)!important;}
+}
