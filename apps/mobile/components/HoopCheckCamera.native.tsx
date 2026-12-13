@@ -15,7 +15,7 @@ function CameraControl({label,onPress,disabled=false,selected=false}:{label:stri
   return <Pressable accessibilityRole="button" accessibilityState={{disabled,selected}} disabled={disabled} onPress={onPress} style={{minHeight:44,paddingHorizontal:12,justifyContent:"center",borderRadius:20,borderWidth:1,borderColor:selected?tokens.brand.orange:"#777",opacity:disabled?.45:1}}><Text style={{color:"#fff",fontWeight:"700",textAlign:"center"}}>{label}</Text></Pressable>;
 }
 function IconControl({name,label,onPress,disabled=false,selected=false}:{name:ComponentProps<typeof Ionicons>["name"];label:string;onPress:()=>void;disabled?:boolean;selected?:boolean}) {
- return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled,selected}} disabled={disabled} onPress={onPress} style={{width:48,height:48,borderRadius:24,backgroundColor:"#0009",alignItems:"center",justifyContent:"center",opacity:disabled?.4:1,borderWidth:selected?2:0,borderColor:tokens.brand.orange}}><Ionicons name={name} size={24} color={selected?tokens.brand.orange:"#fff"}/></Pressable>;
+ return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled,selected}} disabled={disabled} onPress={onPress} style={{width:48,height:48,borderRadius:24,backgroundColor:"#0006",alignItems:"center",justifyContent:"center",opacity:disabled?.4:1}}><Ionicons name={name} size={24} color={selected?tokens.brand.orange:"#fff"}/></Pressable>;
 }
 export function HoopCheckCamera({onClose,onCapture,videoOnly=false,verification=false}:Props) {
   const [permission,requestPermission] = useCameraPermissions();
@@ -136,10 +136,10 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,verification=
         <SafeAreaView pointerEvents="box-none" style={{flex:1,justifyContent:"space-between"}}>
           <View pointerEvents="box-none" style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",padding:12}}>
             <IconControl name="close" label="Close camera" onPress={()=>{feedback();cancel();}}/>
-            <View style={{backgroundColor:"#0009",borderRadius:22,paddingHorizontal:15,paddingVertical:8}}><Text accessibilityRole="header" style={{color:"#fff",fontSize:19,fontWeight:"900"}}>{verification?"Private verification":"HoopCam"}</Text></View>
+            <View style={{backgroundColor:"#0007",borderRadius:8,paddingHorizontal:12,paddingVertical:6}}><Text accessibilityRole="header" style={{color:"#fff",fontSize:19,fontWeight:"900"}}>{verification?"Private verification":"HoopCam"}</Text></View>
             <IconControl name="camera-reverse-outline" label="Flip camera" onPress={()=>{feedback();flip();}} disabled={busy}/>
           </View>
-          <View pointerEvents="box-none" style={{alignSelf:"flex-end",gap:10,paddingHorizontal:12}}>
+          <View pointerEvents="box-none" style={{alignSelf:"flex-end",gap:6,paddingHorizontal:12}}>
             <IconControl name="remove" label="Zoom out" onPress={()=>{feedback();setZoom(z=>Math.max(0,Math.round((z-.1)*10)/10));}} disabled={busy||zoom===0}/>
             <IconControl name="add" label="Zoom in" onPress={()=>{feedback();setZoom(z=>Math.min(1,Math.round((z+.1)*10)/10));}} disabled={busy||zoom===1}/>
             {mode==="picture"?<>
@@ -149,9 +149,9 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,verification=
           </View>
           <View pointerEvents="box-none" style={{alignItems:"center",gap:12,paddingHorizontal:16,paddingBottom:16}}>
             {recording?<View style={{backgroundColor:"#000a",borderRadius:16,padding:8}}><Text accessibilityLiveRegion="none" style={{color:"#fff",fontVariant:["tabular-nums"]}}>● {Math.floor(elapsed/60)}:{String(elapsed%60).padStart(2,"0")} / 1:00</Text><View style={{height:3,width:110,backgroundColor:"#555",marginTop:4}}><View style={{height:3,width:`${elapsed/CAMERA_MAX_SECONDS*100}%`,backgroundColor:tokens.brand.orange}}/></View></View>:null}
-            {!videoOnly?<View style={{flexDirection:"row",gap:8,backgroundColor:"#0009",borderRadius:24,padding:4}}><CameraControl label="Photo" onPress={()=>setCameraMode("picture")} disabled={busy} selected={mode==="picture"}/><CameraControl label="Video" onPress={()=>setCameraMode("video")} disabled={busy} selected={mode==="video"}/></View>:null}
-            <Pressable accessibilityRole="button" accessibilityLabel={mode==="picture"?"Take photo":recording?"Stop recording":"Record video; tap to start or hold to record"} disabled={!ready||(busy&&!recording)} onPress={()=>{if(mode==="picture")photo();else if(running.current)stop();else if(!held.current)void startVideo();}} onLongPress={mode==="video"?()=>void startVideo(true):undefined} delayLongPress={250} onPressOut={()=>{if(held.current)stop();}} style={({pressed})=>({width:84,height:84,borderRadius:42,borderWidth:5,borderColor:recording?tokens.brand.orange:"#fff",backgroundColor:"#0006",opacity:!ready?.5:1,alignItems:"center",justifyContent:"center",transform:[{scale:pressed?.94:1}]})}>
-              <View style={{width:recording?30:64,height:recording?30:64,borderRadius:recording?7:32,backgroundColor:mode==="video"?tokens.brand.orange:"#fff"}}/>
+            {!videoOnly?<View style={{flexDirection:"row",gap:12,backgroundColor:"#0006",borderRadius:24,padding:4}}><CameraControl label="Photo" onPress={()=>setCameraMode("picture")} disabled={busy} selected={mode==="picture"}/><CameraControl label="Video" onPress={()=>setCameraMode("video")} disabled={busy} selected={mode==="video"}/></View>:null}
+            <Pressable accessibilityRole="button" accessibilityLabel={mode==="picture"?"Take photo":recording?"Stop recording":"Record video; tap to start or hold to record"} disabled={!ready||(busy&&!recording)} onPress={()=>{if(mode==="picture")photo();else if(running.current)stop();else if(!held.current)void startVideo();}} onLongPress={mode==="video"?()=>void startVideo(true):undefined} delayLongPress={250} onPressOut={()=>{if(held.current)stop();}} style={({pressed})=>({width:78,height:78,borderRadius:39,borderWidth:4,borderColor:recording?tokens.brand.orange:"#fff",backgroundColor:"#0006",opacity:!ready?.5:1,alignItems:"center",justifyContent:"center",transform:[{scale:pressed?.94:1}]})}>
+              <View style={{width:recording?30:60,height:recording?30:60,borderRadius:recording?7:30,backgroundColor:mode==="video"?tokens.brand.orange:"#fff"}}/>
             </Pressable>
             <Text style={{color:"#fff",textAlign:"center",backgroundColor:"#0009",borderRadius:12,paddingHorizontal:10,paddingVertical:5}}>{mode==="picture"?"Tap to capture":"Tap or hold to record"}</Text>
             {message?<Text accessibilityLiveRegion="polite" style={{color:"#fff",textAlign:"center",backgroundColor:"#000b",padding:8,borderRadius:12}}>{message}</Text>:null}

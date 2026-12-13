@@ -3,7 +3,7 @@ import { nativeFeatureText } from "../src/native/featureCopy";
 import { formatNativeDate } from "../src/native/languageFormat";
 import { blockNativeAccount } from "../src/native/accountBlocking";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, AppState, Platform, Pressable, ScrollView, Share, Text, TextInput, View } from "react-native";
+import { Alert, AppState, Platform, Pressable, Share, Text, TextInput, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { Button, GlassCard } from "../src/primitives";
 import { useEntryTheme } from "../src/theme";
@@ -679,9 +679,9 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
           accessibilityRole="tab" accessibilityState={{selected:filter===value}}
           accessibilityLabel={value==="discover"?"Discover groups":value==="recommended"?"Groups for your role":value==="joined"?"Joined groups":"My groups"}
           disabled={directoryEnabled&&(loading||busy||!!draft.trim())} onPress={()=>{if(directoryEnabled)navigateDirectory("search",value);else setFilter(value);}}
-          style={{minHeight:44,flex:1,justifyContent:"center",alignItems:"center",borderRadius:12,
-            backgroundColor:filter===value?theme.accentSurface:"transparent",
-            borderBottomWidth:filter===value?2:0,borderColor:theme.accent}}>
+          style={{minHeight:44,flex:1,justifyContent:"center",alignItems:"center",borderRadius:0,
+            backgroundColor:"transparent",
+            borderBottomWidth:2,borderColor:filter===value?theme.accent:"transparent"}}>
           <Text style={{color:filter===value?theme.accent:theme.foreground,fontWeight:"800",fontSize:12}}>
             {value==="discover"?"Discover":value==="recommended"?"For you":value==="joined"?"Joined":"My groups"}
           </Text>
@@ -721,11 +721,11 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
       <Text accessibilityRole="header" style={{color:theme.foreground,fontSize:17,fontWeight:"900"}}>
         {filter==="recommended"?"Groups for your role":filter==="joined"?"Joined groups":filter==="mine"?"Your groups":"Discover communities"}
       </Text>
-      <View accessibilityLabel="Community directory" style={{gap:12}}>
+      <View accessibilityLabel="Community directory" style={{gap:0}}>
         {filtered.filter(space=>parseGroupInvite(space.slug)).map(space=><Pressable key={space.id} accessibilityRole="button"
           accessibilityLabel={`Open ${space.name} group`}
           onPress={()=>router.push({pathname:"/hoopgroups/[slug]",params:{slug:space.slug}})}
-          style={{minHeight:100,borderWidth:1,borderColor:theme.border,borderLeftWidth:3,borderLeftColor:accent(space.accent_color),borderRadius:16,overflow:"hidden",backgroundColor:theme.surface,padding:12,gap:6,justifyContent:"center"}}>
+          style={{minHeight:88,borderBottomWidth:1,borderColor:theme.border,backgroundColor:theme.background,paddingVertical:12,paddingHorizontal:4,gap:4,justifyContent:"center"}}>
           <View style={{flexDirection:"row",alignItems:"center",gap:8}}>
             <View style={{width:42,height:42,borderRadius:21,alignItems:"center",justifyContent:"center",borderWidth:2,borderColor:accent(space.accent_color)}}><Text accessibilityLabel={space.icon_key+" group icon"} style={{fontSize:22}}>{emblem(space.icon_key)}</Text></View>
             <Text numberOfLines={2} style={{color:theme.foreground,fontWeight:"800",fontSize:17,flex:1}}>{space.name}</Text><Text accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{color:theme.accent,fontSize:20}}>›</Text>
@@ -739,8 +739,8 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
     </>}
     {selected&&(!offline||(!privateAccessEnabled&&Boolean(outbox)))&&<>
       <Button secondary onPress={()=>router.replace("/hoopgroups")}>← All HoopGroups</Button>
-      <View style={{borderRadius:18,backgroundColor:theme.surface,borderWidth:1,borderColor:theme.border,borderBottomWidth:3,borderBottomColor:accent(selected.accent_color),padding:14,flexDirection:"row",alignItems:"center",gap:12}}><View style={{height:54,width:54,borderRadius:16,backgroundColor:theme.accentSurface,alignItems:"center",justifyContent:"center"}}><Text style={{fontSize:30}} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{emblem(selected.icon_key)}</Text></View><View style={{flex:1,gap:4}}><Text style={{color:theme.accent,fontSize:10,fontWeight:"900",letterSpacing:1}}>HOOPGROUPS / {selected.category.toUpperCase()}</Text><Text accessibilityRole="header" style={{color:theme.foreground,fontSize:24,fontFamily:"HoopCheckDisplay"}}>{selected.name}</Text></View></View>
-      <GlassCard style={{gap:10,padding:14}}>
+      <View style={{backgroundColor:theme.background,borderBottomWidth:1,borderColor:theme.border,paddingVertical:12,flexDirection:"row",alignItems:"center",gap:12}}><View style={{height:54,width:54,borderRadius:16,backgroundColor:theme.accentSurface,alignItems:"center",justifyContent:"center"}}><Text style={{fontSize:30}} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{emblem(selected.icon_key)}</Text></View><View style={{flex:1,gap:4}}><Text style={{color:theme.accent,fontSize:10,fontWeight:"900",letterSpacing:1}}>HOOPGROUPS / {selected.category.toUpperCase()}</Text><Text accessibilityRole="header" style={{color:theme.foreground,fontSize:24,fontFamily:"HoopCheckDisplay"}}>{selected.name}</Text></View></View>
+      <View style={{gap:10,paddingVertical:8}}>
         <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:10}}>
           <View style={{flex:1,gap:4}}>
             <Text style={{color:theme.foreground,fontSize:14,fontWeight:"800"}}>{selected.owner_id===userId?"Your group":member?"Joined community":"About this group"}</Text>
@@ -805,15 +805,15 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
           </Pressable>}
         {member?<>
           <Text style={{color:theme.muted,fontSize:11,fontWeight:"800",letterSpacing:1}}>DISCUSSION CHANNELS</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:8}}>
+          <View accessibilityLabel="Discussion channels" style={{gap:2}}>
             {availableChannels.map(item=><Pressable key={item.id} accessibilityRole="button"
               accessibilityState={{selected:channel?.id===item.id}}
               onPress={()=>{setChannelId(item.id);setDraft("");}}
-              style={{minHeight:44,justifyContent:"center",paddingHorizontal:11,borderRadius:11,
-                backgroundColor:channel?.id===item.id?theme.accentSurface:theme.chip}}>
+              style={{minHeight:44,justifyContent:"center",paddingHorizontal:12,borderLeftWidth:3,borderLeftColor:channel?.id===item.id?theme.accent:"transparent",
+                backgroundColor:channel?.id===item.id?theme.accentSurface:"transparent"}}>
               <Text style={{color:channel?.id===item.id?theme.accent:theme.foreground,fontWeight:"700",fontSize:13}}># {item.name}{unread&&unread[item.id]>0?` · ${unread[item.id]} unread`:""}</Text>
             </Pressable>)}
-          </ScrollView>
+          </View>
           {selected?.owner_id===userId&&availableChannels.length<12?<View style={{flexDirection:"row",gap:8}}>
             <TextInput accessibilityLabel="New discussion channel" placeholder="New channel name" placeholderTextColor={theme.muted}
               maxLength={50} value={newChannel} onChangeText={setNewChannel}
@@ -822,8 +822,8 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
             <Button secondary disabled={busy||newChannel.trim().length<2} onPress={()=>void createChannel()}>Add topic</Button>
           </View>:null}
         </>:null}
-      </GlassCard>
-      {member&&channel?<GlassCard style={{gap:8,padding:14}}>
+      </View>
+      {member&&channel?<View style={{gap:8,paddingVertical:12,borderTopWidth:1,borderColor:theme.border}}>
         <View style={{flexDirection:"row",alignItems:"center",gap:10}}><View style={{flex:1,gap:3}}><Text style={{color:theme.foreground,fontSize:20,fontWeight:"800"}}># {channel.name}</Text><Text style={{color:theme.muted,fontSize:11}}>Members only · moderated · 20-second slow mode</Text></View><Pressable accessibilityRole="button" accessibilityLabel="Refresh channel messages" disabled={postLoading||busy||offline} onPress={()=>setPostRefresh(value=>value+1)} style={{minHeight:44,minWidth:44,justifyContent:"center",alignItems:"center",borderRadius:12,borderWidth:1,borderColor:theme.border}}><Text style={{color:theme.accent,fontSize:22,fontWeight:"700"}}>↻</Text></Pressable></View>
         {readStateEnabled?<Button secondary disabled={busy||postLoading||Boolean(postError)||!posts.length} onPress={()=>void markVisibleRead()}>Mark loaded messages read</Button>:null}
         {postLoading?<HoopCheckLoading compact label="Loading channel messages…" />:null}
@@ -831,8 +831,8 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
         {posts.length?posts.map(post=>{
           const parent = posts.find(p => p.id === post.reply_to_id && p.moderation_status === "approved");
           return <View key={post.id} collapsable={false} ref={view => rememberPost(post.id, view)}
-          style={{borderWidth:1,borderLeftWidth:post.author_id===userId?3:1,borderColor:theme.border,borderLeftColor:post.author_id===userId?theme.accent:theme.border,borderRadius:14,backgroundColor:theme.surface,padding:12,gap:6}}>
-          <View style={{flexDirection:"row",alignItems:"center",gap:9}}><View style={{width:34,height:34,borderRadius:10,backgroundColor:theme.accentSurface,alignItems:"center",justifyContent:"center"}}><Text style={{color:theme.accent,fontWeight:"800",fontSize:10}}>{post.author_id===userId?"YOU":"HC"}</Text></View><View style={{flex:1,gap:2}}><Text style={{color:theme.foreground,fontWeight:"700",fontSize:13}}>{post.author_id===userId?"You":"Community member"}</Text><Text style={{color:theme.muted,fontSize:11}}>{formatNativeDate(language,post.created_at,{dateStyle:"medium",timeStyle:"short"})}</Text></View></View>
+          style={{borderBottomWidth:1,borderColor:theme.border,backgroundColor:theme.background,paddingVertical:10,gap:6}}>
+          <View style={{flexDirection:"row",alignItems:"center",gap:9}}><View style={{width:34,height:34,borderRadius:17,backgroundColor:theme.accentSurface,alignItems:"center",justifyContent:"center"}}><Text style={{color:theme.accent,fontWeight:"800",fontSize:10}}>{post.author_id===userId?"YOU":"HC"}</Text></View><View style={{flex:1,gap:2}}><Text style={{color:theme.foreground,fontWeight:"700",fontSize:13}}>{post.author_id===userId?"You":"Community member"}</Text><Text style={{color:theme.muted,fontSize:11}}>{formatNativeDate(language,post.created_at,{dateStyle:"medium",timeStyle:"short"})}</Text></View></View>
           {repliesEnabled && post.was_reply ? (parent ? <Pressable accessibilityRole="button" accessibilityLabel="Jump to original message"
               onPress={() => jumpToVisiblePost(parent.id)}
               style={{minHeight:44,justifyContent:"center"}}>
@@ -858,7 +858,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
           style={{backgroundColor:theme.input,color:theme.foreground,borderWidth:1,borderColor:theme.border,
             padding:12,minHeight:72,textAlignVertical:"top",borderRadius:14}} />
         <Text style={{color:theme.muted,fontSize:11}}>Reviewed before publication · {draft.length}/1200</Text><Button disabled={busy||!draft.trim()||(outbox?outboxReady!==channel.id||Boolean(saved):offline)} onPress={()=>void send()}>{busy?"Saving…":offline?"Queue for approval":"Post for approval"}</Button></View>
-      </GlassCard>:null}
+      </View>:null}
     </>}
     {showDirectory&&!loading&&!filtered.length&&!error&&!offline?<Text style={{color:theme.muted}}>
       {filter==="recommended"?"No role-matched groups found here. Try Discover to explore other communities.":filter==="joined"?"You haven’t joined any groups yet.":filter==="mine"?"You haven’t created a group yet.":"No communities match this search."}
