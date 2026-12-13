@@ -90,12 +90,12 @@ const uid='11111111-1111-4111-8111-111111111111', team='22222222-2222-4222-8222-
   await page.waitForURL(url=>url.pathname==='/notifications'&&url.searchParams.get('tab')==='activity');
   await page.getByText('No notifications yet',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Trust & pay',exact:true}).click();
-  await page.getByText('No alerts in this category.',{exact:true}).waitFor();
+  await page.getByText('No alerts in this category',{exact:true}).waitFor();
   const alertSearch=page.getByRole('textbox',{name:'Search loaded alerts',exact:true});
   await alertSearch.fill('no matching alert');
-  await page.getByText('No loaded alerts match your search.',{exact:true}).waitFor();
+  await page.getByText('No matching alerts',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Clear filters',exact:true}).click();
-  await page.getByText('No notifications yet.',{exact:true}).waitFor();
+  await page.getByText('No notifications yet',{exact:true}).waitFor();
   assert.equal(await alertSearch.inputValue(),'');
   await page.goto(base+'/account');
   fail=true; // Home now reads the same follow contract; inject this failure at the intended screen.
