@@ -7,15 +7,17 @@ import {firstPartyJsonFetch} from "../src/native/firstPartyJsonFetch";
 import {identityTagRequest,readPostCollaborators,type IdentityTag,type TagCommand} from "../src/native/identityTags";
 import {MentionSuggestions} from "./MentionSuggestions";
 import {insertMention} from "../src/native/mentionSuggestions";
+import type {DraftPlayerTag} from "./FeedDraftTagPicker";
 type Attachment={kind:TagCommand["kind"];media_index:number;label:string};
-type Props={owner:string;origin:string;postId?:string;initialTab?:"requests"|"tagged";attachments:Attachment[];canCreate:boolean;blockedIds:readonly string[];active:()=>boolean;onClose:()=>void;onPost:(id:string)=>void;onProfile:(id:string)=>void};
-export function IdentityTagPanel({owner,origin,postId,initialTab="requests",attachments,canCreate,blockedIds,active,onClose,onPost,onProfile}:Props){
+type Props={owner:string;origin:string;postId?:string;initialTab?:"requests"|"tagged";initialTargets?:DraftPlayerTag[];attachments:Attachment[];canCreate:boolean;blockedIds:readonly string[];active:()=>boolean;onClose:()=>void;onPost:(id:string)=>void;onProfile:(id:string)=>void};
+export function IdentityTagPanel({owner,origin,postId,initialTab="requests",initialTargets,attachments,canCreate,blockedIds,active,onClose,onPost,onProfile}:Props){
  const theme=useEntryTheme();
  const [tab,setTab]=useState<"requests"|"tagged">(initialTab);
  const [credits,setCredits]=useState<string[]>([]);
  const [tags,setTags]=useState<IdentityTag[]>([]),[busy,setBusy]=useState(false),[message,setMessage]=useState(""),[query,setQuery]=useState("@");
  const [attachment,setAttachment]=useState<Attachment>(attachments[0]??{kind:"post",media_index:0,label:"Post"});
  const [target,setTarget]=useState<{id:string;username:string}|null>(null);
+ const [queued,setQueued]=useState<DraftPlayerTag[]>(()=>initialTargets??[]);
  const alive=useRef(false),lock=useRef(false),controller=useRef<AbortController|null>(null),access=useRef(active);
  useEffect(()=>{access.current=active;},[active]);
  async function execute(command?:TagCommand){
@@ -50,6 +52,7 @@ export function IdentityTagPanel({owner,origin,postId,initialTab="requests",atta
   <Button secondary onPress={onClose}>Close</Button>
   {!postId?<View accessibilityRole="tablist" style={{flexDirection:"row",gap:8}}>{(["requests","tagged"] as const).map(item=><Button key={item} secondary={tab!==item} onPress={()=>setTab(item)}>{item==="requests"?"Requests":"Tagged"}</Button>)}</View>:null}
   {canCreate&&postId?<View style={{gap:8}}>
+   {queued.length?<View style={{gap:8,borderWidth:1,borderColor:theme.border,borderRadius:12,padding:12}}><Text style={{color:theme.foreground,fontWeight:"800"}}>Players selected before posting</Text><Text style={{color:theme.muted}}>Review each request. Tags remain pending until accepted.</Text>{queued.filter(item=>!blockedIds.includes(item.id)&&item.id!==owner).map(item=><View key={item.id} style={{gap:4}}><Text style={{color:theme.foreground}}>@{item.username}</Text><View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}><Button disabled={busy} secondary onPress={()=>{setTarget({id:item.id,username:item.username});setQuery("@"+item.username);setAttachment(attachments[0]??{kind:"post",media_index:0,label:"Post"});setQueued(old=>old.filter(v=>v.id!==item.id));}}>Review tag</Button><Button disabled={busy} secondary onPress={()=>setQueued(old=>old.filter(v=>v.id!==item.id))}>Remove</Button></View></View>)}</View>:null}
    <Text style={{color:theme.foreground,fontWeight:"700"}}>{attachment.kind==="collaboration"?"Invite a co-author":"Tag a player"}</Text>
    <View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>{attachments.map(item=><Button key={item.kind+item.media_index} secondary={attachment.kind!==item.kind||attachment.media_index!==item.media_index} disabled={busy} onPress={()=>setAttachment(item)}>{item.label}</Button>)}</View>
    <TextInput accessibilityLabel="Find account to tag" value={query} onChangeText={text=>{setQuery(text);setTarget(null);}} editable={!busy} maxLength={21} autoCapitalize="none" autoCorrect={false} style={{borderWidth:1,borderColor:theme.border,color:theme.foreground,minHeight:44,padding:10,borderRadius:10}}/>

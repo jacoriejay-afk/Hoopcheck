@@ -15,10 +15,12 @@ import { nativeCameraEnabled } from "../src/native/cameraCapture";
 import {reelSegmentRendererAvailable} from "../src/native/reelSegmentExport";
 import {ReelSegmentEditor} from "./ReelSegmentEditor";
 
-type Props = { reelSourceOnly?: boolean; libraryOnly?: boolean; preferredSource?: "camera" | "library"; location?: string; userId: string; enabled: boolean; caption: string; token: () => Promise<string>; onPublished: (postId?: string | null) => void | Promise<void>; onRefresh: () => void | Promise<void> };
-export function MediaPostComposer({ userId, enabled, caption, token, onPublished, onRefresh, preferredSource = "library", location = "", libraryOnly = false, reelSourceOnly = false }: Props) {
+type Props = { onBusyChange?:(busy:boolean)=>void;onSelectionChange?:(selected:boolean)=>void;reelSourceOnly?: boolean; libraryOnly?: boolean; preferredSource?: "camera" | "library"; location?: string; userId: string; enabled: boolean; caption: string; token: () => Promise<string>; onPublished: (postId?: string | null) => void | Promise<void>; onRefresh: () => void | Promise<void> };
+export function MediaPostComposer({ userId, enabled, caption, token, onPublished, onRefresh, preferredSource = "library", location = "", libraryOnly = false, reelSourceOnly = false,onBusyChange,onSelectionChange }: Props) {
   const theme = useEntryTheme(); const [photos, setPhotos] = useState<Photo[]>([]); const [video, setVideo] = useState<Video | null>(null);
   const [busy, setBusy] = useState(false); const [uploading, setUploading] = useState(false); const [message, setMessage] = useState(""); const [permissionDenied, setPermissionDenied] = useState(false); const [unconfirmed, setUnconfirmed] = useState(false);
+  useEffect(()=>{onBusyChange?.(busy);return()=>onBusyChange?.(false);},[busy,onBusyChange]);
+  useEffect(()=>{onSelectionChange?.(Boolean(video||photos.length));return()=>onSelectionChange?.(false);},[video,photos.length,onSelectionChange]);
   const [transfer, setTransfer] = useState<number | null>(null);
   const [facing, setFacing] = useState<CameraFacing>("back");
   const [segmentsOpen,setSegmentsOpen]=useState(false);
