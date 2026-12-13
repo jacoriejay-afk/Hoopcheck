@@ -125,3 +125,16 @@ html body .hc-social-profile.hc-unified-profile-header .hc-social-profile-body h
 html body .hc-social-profile.hc-unified-profile-header .hc-social-actions { flex-wrap:wrap; min-width:0; }
 html body .hc-social-profile.hc-unified-profile-header .hc-social-actions :is(button,a) { min-height:44px; }
 @media(prefers-reduced-motion:reduce){html body main.hc-unified-dashboard .hc-home3-completion > span { transition:none; }}
+
+/* Consistent picker and appearance controls. */
+html body .hc-unified-appearance { border-radius:var(--hc-radius-card)!important; }
+html body .hc-unified-appearance .hc-social-cover-preview { height:clamp(82px,15vw,120px); border-radius:var(--hc-radius-hero)!important; }
+html body .hc-unified-appearance .hc-cover-options label { min-height:44px; padding:8px 12px; border-radius:var(--hc-radius-control); }
+html body .hc-unified-appearance .hc-cover-options label.is-selected { border-color:var(--hc-accent-text); background:color-mix(in srgb,var(--hc-accent-text) 8%,var(--hc-surface-raised)); }
+html body .hc-unified-appearance .hc-cover-options label:focus-within { outline:2px solid var(--hc-accent-text); outline-offset:2px; }
+html body .hc-unified-appearance input[type="url"] { min-height:48px; border-radius:var(--hc-radius-control); }
+html body .hc-unified-appearance > .btn { min-height:52px; border-radius:var(--hc-radius-control); }
+html body :is(.hc-shared-picker-dialog,.hc-passport-export__modal,dialog.hc-hoopfeed-comments) { border-radius:var(--hc-radius-hero)!important; }
+html body .hc-shared-picker-dialog :is(.hc-shared-picker-dialog-heading button,.hc-shared-picker-gender button,.hc-shared-picker-footer button,.hc-shared-picker-row) { min-height:44px; }
+html body .hc-shared-picker-dialog .hc-shared-picker-search-label input { min-height:48px; border-radius:var(--hc-radius-control); }
+html body :is(.hc-unified-appearance,.hc-shared-picker-dialog,.hc-passport-export__modal,dialog.hc-hoopfeed-comments) :is(a,button,input,select,textarea):focus-visible { outline:2px solid var(--hc-accent-text); outline-offset:2px; }

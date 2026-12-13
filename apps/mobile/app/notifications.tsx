@@ -219,26 +219,26 @@ export default function Notifications() {
           onPress={() => { haptic("tab"); setSection(tab.id); router.setParams({ tab: tab.id }); }}
           style={({pressed}) => ({
             minHeight: 44, flex: 1, alignItems: "center", justifyContent: "center",
-            borderRadius: 12, borderWidth: section === tab.id ? 1 : 0,
-            borderColor: theme.accent,
+            borderRadius: theme.radius.control, borderWidth: 1,
+            borderColor: section === tab.id ? theme.accent : theme.border,
             backgroundColor: section === tab.id ? theme.accentSurface : "transparent",
             opacity: pressed ? .8 : 1,
           })}>
-          <Text style={{ color: section === tab.id ? theme.accent : theme.foreground,
-            fontSize: 13, fontWeight: "800" }}>{tab.label}</Text>
+          <Text style={{ color: section === tab.id ? theme.accentText : theme.foreground,
+            fontSize: 13, fontWeight: "700", textAlign:"center", flexShrink:1 }}>{ft(tab.label)}</Text>
         </Pressable>)}
       </View>
     </View>
     {section !== "activity"
       ? <MessagesScreen embedded mode={section === "chat" ? "conversations" : "requests"} />
       : <FlatList ListHeaderComponent={<View style={{ gap: 8, paddingBottom: 9 }}>
-      <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8}}><Text accessibilityLiveRegion="polite" style={{ color: theme.muted, fontSize: 12,flex:1 }}>{loading ? "Checking activity…" : `${unreadCount} unread${totalUnread===null||offline?" in loaded alerts":""} · ${items.length} loaded${hasMore ? " · more available" : ""}`}</Text><Pressable accessibilityRole="button" disabled={!canMarkAll} accessibilityState={{disabled:!canMarkAll}} onPress={()=>void markAll()} style={{minHeight:44,justifyContent:"center",paddingHorizontal:5}}><Text style={{color:canMarkAll?theme.accent:theme.muted,fontSize:12,fontWeight:"700"}}>{busy?ft("Loading…"):ft("Mark all as read")}</Text></Pressable></View>
+      <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8}}><Text accessibilityLiveRegion="polite" style={{ color: theme.muted, fontSize: 12,flex:1 }}>{loading ? "Checking activity…" : `${unreadCount} unread${totalUnread===null||offline?" in loaded alerts":""} · ${items.length} loaded${hasMore ? " · more available" : ""}`}</Text><Pressable accessibilityRole="button" disabled={!canMarkAll} accessibilityState={{disabled:!canMarkAll}} onPress={()=>void markAll()} style={{minHeight:44,justifyContent:"center",paddingHorizontal:5}}><Text style={{color:canMarkAll?theme.accentText:theme.muted,fontSize:12,fontWeight:"700"}}>{busy?ft("Loading…"):ft("Mark all as read")}</Text></Pressable></View>
       {identityTagsEnabled&&mentionLookupEnabled&&!loading&&!failed&&!offline&&tagAlert&&tagAlert.count>0?<View style={{gap:6,borderWidth:1,borderColor:theme.border,borderRadius:12,padding:10}}><Text style={{color:theme.foreground,fontWeight:"800"}}>HoopFeed tag and collaboration requests</Text><Text style={{color:theme.muted}}>{tagAlert.count} pending {tagAlert.count===1?"request":"requests"} in the loaded list. Review them before accepting.</Text><Button secondary onPress={()=>{if(focused.current&&tagAlert.owner===owner.current)router.push({pathname:"/feed",params:{tags:"requests"}});}}>{ft("Review requests")}</Button></View>:null}
       {pushEnabled&&!loading&&!failed&&!offline?<View style={{gap:6}}><Text style={{color:theme.foreground,fontWeight:"700"}}>Private HoopChat push preference</Text><Text style={{color:theme.muted}}>Generic alerts only. Message content stays in HoopChat. Device registration and provider acceptance are required.</Text><Button secondary disabled={pushBusy} onPress={()=>void updatePush(pushPreference===null?null:!pushPreference)}>{pushPreference===null?"Check push preference":pushPreference?"Disable chat push":"Allow chat push"}</Button>{pushMessage?<Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{pushMessage}</Text>:null}</View>:null}
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{ALERT_FILTERS.map(([value, label]) => <Pressable key={value} accessibilityRole="button" aria-pressed={filter === value} accessibilityState={{ selected: filter === value }} onPress={() => setFilter(value)} style={{ minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center", paddingHorizontal: 9, borderRadius: 14, backgroundColor: filter === value ? theme.accentSurface : theme.chip }}><Text style={{ color: filter === value ? theme.accent : theme.foreground, fontSize: 12 }}>{label}</Text></Pressable>)}</View>
-      <View style={{flexDirection:"row",alignItems:"center",gap:8,borderWidth:1,borderColor:theme.glassBorder,borderRadius:12,paddingHorizontal:10}}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{ALERT_FILTERS.map(([value, label]) => <Pressable key={value} accessibilityRole="button" aria-pressed={filter === value} accessibilityState={{ selected: filter === value }} onPress={() => setFilter(value)} style={{ minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center", paddingHorizontal: 9, borderRadius: theme.radius.pill, backgroundColor: filter === value ? theme.accentSurface : theme.chip }}><Text style={{ color: filter === value ? theme.accentText : theme.foreground, fontSize: 12 }}>{label}</Text></Pressable>)}</View>
+      <View style={{flexDirection:"row",alignItems:"center",gap:8,minHeight:52,borderWidth:1,borderColor:theme.border,borderRadius:theme.radius.control,backgroundColor:theme.input,paddingHorizontal:10}}>
         <Ionicons name="search-outline" size={18} color={theme.muted}/>
-        <TextInput accessibilityLabel={ft("Search loaded alerts")} placeholder={ft("Search loaded alerts")} placeholderTextColor={theme.muted} value={query} onChangeText={setQuery} autoCorrect={false} autoCapitalize="none" maxLength={160} returnKeyType="search" style={{flex:1,minHeight:44,color:theme.foreground,fontSize:14}}/>
+        <TextInput accessibilityLabel={ft("Search loaded alerts")} placeholder={ft("Search loaded alerts")} placeholderTextColor={theme.muted} value={query} onChangeText={setQuery} autoCorrect={false} autoCapitalize="none" maxLength={160} returnKeyType="search" style={{flex:1,minHeight:44,color:theme.foreground,fontSize:16}}/>
         {query.length > 0 ? <Pressable accessibilityRole="button" accessibilityLabel="Clear alert search" onPress={()=>setQuery("")} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="close-circle-outline" size={19} color={theme.muted}/></Pressable> : null}
       </View>
       {query.trim() ? <Text accessibilityLiveRegion="polite" style={{color:theme.muted,fontSize:12}}>{visibleItems.length} matching loaded alerts{hasMore ? " · load older alerts to search more" : ""}</Text> : null}
