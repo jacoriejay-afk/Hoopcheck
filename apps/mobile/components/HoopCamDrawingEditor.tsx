@@ -35,7 +35,7 @@ export function HoopCamDrawingEditor({uri,busy,strokes,onChange}:{uri:string;bus
   <Pressable accessibilityRole="button" accessibilityState={{expanded,disabled:busy}} disabled={busy} onPress={()=>{cancel();setExpanded(v=>!v);setDrawing(false);}} style={{padding:12,borderRadius:12,borderWidth:1,borderColor:t.border}}><Text style={{color:t.foreground,fontWeight:"800"}}>{ct(expanded?"closeDrawing":"draw")} · {ct("strokeCount").replace("{count}",formatNativeNumber(language,strokes.length))}</Text></Pressable>
   {expanded?<View style={{gap:8}}>
    <View style={{width,height,alignSelf:"center",backgroundColor:"#111",overflow:"hidden"}}>
-    <FeedVideo uri={uri} enabled loop={false} onFailure={failure} height={height}/>
+    <FeedVideo uri={uri} enabled loop={false} editingOverlay onFailure={failure} height={height}/>
     <View pointerEvents="none" style={{position:"absolute",left:0,top:0,width,height}}><Svg width={width} height={height} viewBox="0 0 720 1280">
      {[...strokes,...(active?[active]:[])].map((stroke,i)=><Polyline key={i} points={stroke.points.map(p=>(p.x*.72)+","+(p.y*1.28)).join(" ")} stroke={HOOPCAM_INK.find(c=>c.id===stroke.color)?.hex??"#fff"} strokeWidth={12} strokeLinecap="round" strokeLinejoin="round" fill="none"/>)}
     </Svg></View>

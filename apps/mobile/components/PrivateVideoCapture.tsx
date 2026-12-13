@@ -26,7 +26,7 @@ import {HoopCamDrawingEditor} from "./HoopCamDrawingEditor";
 import {HoopCamTextEditor} from "./HoopCamTextEditor";
 import {HoopCamSpotlightEditor} from "./HoopCamSpotlightEditor";
 import {HoopCamBasketballOverlay} from "./HoopCamBasketballOverlay";
-import {cleanHoopCamOverlayText,HOOPCAM_PRESETS,HOOPCAM_FILTERS,HOOPCAM_SPEEDS,HOOPCAM_STICKERS,HOOPCAM_STICKER_POSITIONS,validateHoopCamEdit,parseHoopCamTrim,hoopCamTitle,type HoopCamPreset,type HoopCamFilter,type HoopCamSpeed,type HoopCamSticker,type HoopCamStroke,type HoopCamFloatingText,type HoopCamPoint} from "../src/native/hoopCamEdit";
+import {cleanHoopCamOverlayText,HOOPCAM_PRESETS,HOOPCAM_FILTERS,HOOPCAM_SPEEDS,HOOPCAM_STICKERS,HOOPCAM_STICKER_POSITIONS,validateHoopCamEdit,parseHoopCamTrim,type HoopCamPreset,type HoopCamFilter,type HoopCamSpeed,type HoopCamSticker,type HoopCamStroke,type HoopCamFloatingText,type HoopCamPoint} from "../src/native/hoopCamEdit";
 import {supabase} from "../src/lib/supabase";
 import {readWithDeadline} from "../src/native/readDeadline";
 
@@ -186,7 +186,7 @@ function CaptureContent({owner,purpose,canWriteFeed}:{owner:string;purpose:Priva
   <GlassCard>
    <Text style={{color:t.muted}}>{purpose==="highlight"?"Record and review a basketball clip. Only a successfully rendered branded highlight may be shared; your original stays private.":"Record only when you choose. Record professional basketball evidence only. This is not proof of identity or verification approval. Do not record documents or other sensitive information."}</Text>
    <Text style={{color:t.muted}}>Up to 60 seconds and 50 MB. Nothing is automatically uploaded or saved to your photo library. Discard the recording when finished.</Text>
-   {uri?<><Text style={{color:t.muted}}>{branded?"Branded preview":"Original recording — private preview"}</Text>{purpose==="highlight"?<View style={{width:previewWidth,height:previewHeight,alignSelf:"center",backgroundColor:"#111",overflow:"hidden",borderRadius:12}}><FeedVideo key={branded?.uri??uri} uri={branded?.uri??uri} enabled loop={false} onFailure={failure} height={previewHeight}/>{!branded?<HoopCamPreviewLayers width={previewWidth} filter={filter} sticker={sticker} drawing={drawing} floatingText={floatingText}/>:null}</View>:<FeedVideo key={uri} uri={uri} enabled loop={false} onFailure={failure} height={220}/>}<Button secondary disabled={busy} onPress={clear}>{ft("Discard recording")}</Button>
+   {uri?<><Text style={{color:t.muted}}>{branded?"Branded preview":"Original recording — private preview"}</Text>{purpose==="highlight"?<View style={{width:previewWidth,height:previewHeight,alignSelf:"center",backgroundColor:"#111",overflow:"hidden",borderRadius:12}}><FeedVideo key={branded?.uri??uri} uri={branded?.uri??uri} enabled loop={false} onFailure={failure} height={previewHeight} editingOverlay={!branded}/>{!branded?<HoopCamPreviewLayers width={previewWidth} filter={filter} sticker={sticker} drawing={drawing} floatingText={floatingText} preset={preset} caption={caption}/>:null}</View>:<FeedVideo key={uri} uri={uri} enabled loop={false} onFailure={failure} height={220}/>}<Button secondary disabled={busy} onPress={clear}>{ft("Discard recording")}</Button>
    {purpose==="highlight"&&highlightRendererAvailable()?<>
     {hoopCamEditorAvailable()&&!branded?<View style={{gap:10}}>
      {hoopCamSpotlightAvailable()?<HoopCamSpotlightEditor uri={uri} busy={busy} value={spotlight} onChange={setSpotlight}/>:null}
@@ -233,7 +233,7 @@ function CaptureContent({owner,purpose,canWriteFeed}:{owner:string;purpose:Priva
      <Text style={{color:t.muted}}>Add a short player, team or game caption (40 characters). Scores and statistics are entered by you, not verified game data.</Text>
      <Text style={{color:t.muted}}>{ct(hoopCamUnicodeAvailable()?"unicodeNotice":"asciiNotice")}</Text>
      <TextInput accessibilityLabel={ct("highlightCaption")} editable={!busy} value={caption} maxLength={40} onChangeText={value=>setCaption(cleanHoopCamOverlayText(value,hoopCamUnicodeAvailable()))} placeholder="e.g. #23 | 24 PTS" placeholderTextColor={t.muted} style={{color:t.foreground,borderWidth:1,borderColor:t.border,borderRadius:12,padding:12}}/>
-     {preset!=="none"||caption.trim()?<View style={{backgroundColor:"#12151c",padding:14,borderLeftWidth:5,borderColor:t.accent,borderRadius:8}}>{preset!=="none"?<Text style={{color:"#fff",fontWeight:"900",fontSize:18}}>{hoopCamTitle(preset)}</Text>:null}{caption.trim()?<Text style={{color:"#fff"}}>{caption.trim()}</Text>:null}<Text style={{color:"#bbb",fontSize:12}}>Title preview — rendered into the exported video.</Text></View>:null}
+
     </View>:null}
     <Text style={{color:t.muted}}>Create a local HoopCheck™ highlight with a watermark and branded end card. Nothing is shared unless you choose a destination.</Text>
     <Button secondary disabled={busy||!!branded} onPress={()=>setConsent(value=>!value)}>{ct(consent?"exportYes":"exportAsk")}</Button>

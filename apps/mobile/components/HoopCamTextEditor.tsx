@@ -23,7 +23,7 @@ export function HoopCamTextEditor({uri,busy,value,onChange}:{uri:string;busy:boo
    <Text style={{color:t.muted}}>{ct(unicode?"unicodeNotice":"asciiNotice")}</Text>
    <TextInput accessibilityLabel={ct("textLabel")} editable={!busy} value={current.text} onChangeText={text=>update({text:cleanHoopCamOverlayText(text,unicode)})} maxLength={24} placeholder={ct("textLabel")} placeholderTextColor={t.muted} style={{padding:12,borderWidth:1,borderColor:t.border,borderRadius:10,color:t.foreground}}/>
    <View style={{width,height,alignSelf:"center",overflow:"hidden",backgroundColor:"#111"}}>
-    <FeedVideo uri={uri} enabled loop={false} onFailure={failure} height={height}/>
+    <FeedVideo uri={uri} enabled loop={false} editingOverlay onFailure={failure} height={height}/>
     {value?<HoopCamTextLayer value={value} width={width}/>:null}
     {moving&&value?<View accessibilityLabel={ct("placement")} style={{position:"absolute",left:0,top:0,width,height}} onStartShouldSetResponder={()=>!busy} onMoveShouldSetResponder={()=>!busy} onResponderGrant={e=>move(e)} onResponderMove={e=>move(e)} onResponderTerminationRequest={()=>false}/>:null}
    </View>
