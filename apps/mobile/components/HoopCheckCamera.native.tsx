@@ -14,6 +14,9 @@ type Props = { onClose:()=>void; onCapture:(capture:NativeCapture)=>boolean; vid
 function CameraControl({label,onPress,disabled=false,selected=false}:{label:string;onPress:()=>void;disabled?:boolean;selected?:boolean}) {
   return <Pressable accessibilityRole="button" accessibilityState={{disabled,selected}} disabled={disabled} onPress={onPress} style={{minHeight:44,paddingHorizontal:12,justifyContent:"center",borderRadius:20,borderWidth:1,borderColor:selected?tokens.brand.orange:"#777",opacity:disabled?.45:1}}><Text style={{color:"#fff",fontWeight:"700",textAlign:"center"}}>{label}</Text></Pressable>;
 }
+function IconControl({name,label,onPress,disabled=false,selected=false}:{name:ComponentProps<typeof Ionicons>["name"];label:string;onPress:()=>void;disabled?:boolean;selected?:boolean}) {
+ return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled,selected}} disabled={disabled} onPress={onPress} style={{width:48,height:48,borderRadius:24,backgroundColor:"#0009",alignItems:"center",justifyContent:"center",opacity:disabled?.4:1,borderWidth:selected?2:0,borderColor:tokens.brand.orange}}><Ionicons name={name} size={24} color={selected?tokens.brand.orange:"#fff"}/></Pressable>;
+}
 export function HoopCheckCamera({onClose,onCapture,videoOnly=false,verification=false}:Props) {
   const [permission,requestPermission] = useCameraPermissions();
   const [microphone,requestMicrophone] = useMicrophonePermissions();
@@ -34,7 +37,7 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,verification=
   function feedback(){if(!verification)void Haptics.selectionAsync().catch(()=>{});}
   function beginGesture(e:GestureResponderEvent){const touches=e.nativeEvent.touches;const g=gesture.current;g.distance=touchDistance(touches);g.zoom=zoom;g.multi=touches.length>1;g.x=e.nativeEvent.pageX;g.y=e.nativeEvent.pageY;}
   function moveGesture(e:GestureResponderEvent){const touches=e.nativeEvent.touches;const g=gesture.current;if(locked.current||touches.length<2)return;const d=touchDistance(touches);g.multi=true;g.lastTap=0;if(!g.distance){g.distance=d;g.zoom=zoom;}else setZoom(pinchZoom(g.zoom,g.distance,d));}
-  function endGesture(e:GestureResponderEvent){const g=gesture.current;if(locked.current||g.multi||Math.hypot(e.nativeEvent.pageX-g.x,e.nativeEvent.pageY-g.y)>20){g.lastTap=0;return;}const now=Date.now();if(isDoubleTap(g.lastTap,now)){g.lastTap=0;flip();feedback();}else g.lastTap=now;}
+  function endGesture(e:GestureResponderEvent){const g=gesture.current;if(locked.current||g.multi||Math.hypot(e.nativeEvent.pageX-g.x,e.nativeEvent.pageY-g.y)>20){g.lastTap=0;return;}const now=e.nativeEvent.timestamp;if(isDoubleTap(g.lastTap,now)){g.lastTap=0;flip();feedback();}else g.lastTap=now;}
   const alive = useRef(true);
   const locked = useRef(false);
   const running = useRef(false);
@@ -117,7 +120,7 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,verification=
     catch {if(alive.current)setMessage("Microphone is unavailable. Silent video is available.");}
   }
 
-  const iconControl=(name:ComponentProps<typeof Ionicons>["name"],label:string,action:()=>void,disabled=false,selected=false)=><Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled,selected}} disabled={disabled} onPress={()=>{feedback();action();}} style={{width:48,height:48,borderRadius:24,backgroundColor:"#0009",alignItems:"center",justifyContent:"center",opacity:disabled?.4:1,borderWidth:selected?2:0,borderColor:tokens.brand.orange}}><Ionicons name={name} size={24} color={selected?tokens.brand.orange:"#fff"}/></Pressable>;
+
   return <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={cancel}>
     <View style={{flex:1,backgroundColor:"#090909"}}>
       {!permission?.granted ? <SafeAreaView style={{flex:1,padding:24,justifyContent:"center",gap:14}}>
@@ -132,17 +135,17 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,verification=
         {!verification?<View testID="hoopcam-gesture-surface" style={StyleSheet.absoluteFill} onStartShouldSetResponder={()=>!locked.current} onMoveShouldSetResponder={()=>!locked.current} onResponderGrant={beginGesture} onResponderMove={moveGesture} onResponderRelease={endGesture} onResponderTerminate={()=>{gesture.current.lastTap=0;gesture.current.multi=true;}}/>:null}
         <SafeAreaView pointerEvents="box-none" style={{flex:1,justifyContent:"space-between"}}>
           <View pointerEvents="box-none" style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",padding:12}}>
-            {iconControl("close","Close camera",cancel)}
+            <IconControl name="close" label="Close camera" onPress={()=>{feedback();cancel();}}/>
             <View style={{backgroundColor:"#0009",borderRadius:22,paddingHorizontal:15,paddingVertical:8}}><Text accessibilityRole="header" style={{color:"#fff",fontSize:19,fontWeight:"900"}}>{verification?"Private verification":"HoopCam"}</Text></View>
-            {iconControl("camera-reverse-outline","Flip camera",flip,busy)}
+            <IconControl name="camera-reverse-outline" label="Flip camera" onPress={()=>{feedback();flip();}} disabled={busy}/>
           </View>
           <View pointerEvents="box-none" style={{alignSelf:"flex-end",gap:10,paddingHorizontal:12}}>
-            {iconControl("remove","Zoom out",()=>setZoom(z=>Math.max(0,Math.round((z-.1)*10)/10)),busy||zoom===0)}
-            {iconControl("add","Zoom in",()=>setZoom(z=>Math.min(1,Math.round((z+.1)*10)/10)),busy||zoom===1)}
+            <IconControl name="remove" label="Zoom out" onPress={()=>{feedback();setZoom(z=>Math.max(0,Math.round((z-.1)*10)/10));}} disabled={busy||zoom===0}/>
+            <IconControl name="add" label="Zoom in" onPress={()=>{feedback();setZoom(z=>Math.min(1,Math.round((z+.1)*10)/10));}} disabled={busy||zoom===1}/>
             {mode==="picture"?<>
-              {iconControl(flash==="off"?"flash-off-outline":"flash-outline","Flash "+flash,()=>setFlash(f=>f==="off"?"auto":f==="auto"?"on":"off"),busy||facing==="front",flash!=="off")}
-              {iconControl("timer-outline",timer?`Timer ${timer} seconds`:"Timer off",()=>setTimer(t=>t===0?3:t===3?10:0),busy,timer>0)}
-            </>:iconControl(audio?"mic-outline":"mic-off-outline",audio?"Audio on":"Audio off",()=>void toggleAudio(),busy,audio)}
+              <IconControl name={flash==="off"?"flash-off-outline":"flash-outline"} label={"Flash "+flash} onPress={()=>{feedback();setFlash(f=>f==="off"?"auto":f==="auto"?"on":"off");}} disabled={busy||facing==="front"} selected={flash!=="off"}/>
+              <IconControl name="timer-outline" label={timer?`Timer ${timer} seconds`:"Timer off"} onPress={()=>{feedback();setTimer(t=>t===0?3:t===3?10:0);}} disabled={busy} selected={timer>0}/>
+            </>:<IconControl name={audio?"mic-outline":"mic-off-outline"} label={audio?"Audio on":"Audio off"} onPress={()=>{feedback();void toggleAudio();}} disabled={busy} selected={audio}/>}
           </View>
           <View pointerEvents="box-none" style={{alignItems:"center",gap:12,paddingHorizontal:16,paddingBottom:16}}>
             {recording?<View style={{backgroundColor:"#000a",borderRadius:16,padding:8}}><Text accessibilityLiveRegion="off" style={{color:"#fff",fontVariant:["tabular-nums"]}}>● {Math.floor(elapsed/60)}:{String(elapsed%60).padStart(2,"0")} / 1:00</Text><View style={{height:3,width:110,backgroundColor:"#555",marginTop:4}}><View style={{height:3,width:`${elapsed/CAMERA_MAX_SECONDS*100}%`,backgroundColor:tokens.brand.orange}}/></View></View>:null}

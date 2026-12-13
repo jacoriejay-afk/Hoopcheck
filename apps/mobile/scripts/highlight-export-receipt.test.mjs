@@ -27,6 +27,7 @@ function fixture({enabled=true,platform="ios",rendererAvailable=true}={}){
   if(name==="expo-sharing")return {isAvailableAsync:()=>control.availability(),shareAsync:async(uri,options)=>{shares.push({uri,options});}};
   if(name==="./cameraCapture")return {discardCameraFile:uri=>{deleted.push(uri);files.delete(uri);},isCameraCacheFile:uri=>uri.startsWith("file:///cache/"),prepareCameraVideo:uri=>({uri,type:"video/quicktime"})};
   if(name==="./highlightExportPolicy")return policy;
+  if(name==="./hoopCamEdit")return compile("hoopCamEdit.ts",()=>{throw Error("unexpected editor import");});
   throw Error("unexpected module "+name);
  });
  const scope=(extra={})=>({owner,role:"player",purpose:"highlight",consent:true,stillCurrent:async()=>true,...extra});
