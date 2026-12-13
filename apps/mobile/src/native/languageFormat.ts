@@ -9,3 +9,15 @@ export function formatNativeDate(language:NativeLanguage,value:Date|number|strin
  return new Intl.DateTimeFormat(nativeLocales[language]??"en-US",options).format(date);
 }
 // Locale changes presentation only, not country, currency, tax, membership, or canonical data.
+
+export function formatNativeRelativeTime(language:NativeLanguage,value:string|number|Date,now:number):string{
+ const date=value instanceof Date?value:new Date(value);
+ if(!Number.isFinite(date.getTime())||!Number.isFinite(now))return "";
+ const seconds=Math.floor((date.getTime()-now)/1000);
+ const age=Math.abs(seconds);
+ if(age>=604800)return formatNativeDate(language,date);
+ const [unit,size]:[Intl.RelativeTimeFormatUnit,number]=age>=86400?["day",86400]:age>=3600?["hour",3600]:["minute",60];
+ const count=Math.trunc(seconds/size);
+ if(typeof Intl.RelativeTimeFormat!=="function")return formatNativeDate(language,date);
+ return new Intl.RelativeTimeFormat(nativeLocales[language]??"en-US",{numeric:"auto"}).format(count===0?0:count,unit);
+}
