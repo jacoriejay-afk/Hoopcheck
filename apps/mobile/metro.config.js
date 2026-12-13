@@ -4,11 +4,21 @@ const { getSentryExpoConfig } = require("@sentry/react-native/metro");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const path = require("node:path");
 const config = getSentryExpoConfig(__dirname);
-// Watch the shared lib directory, including root-level localization catalogs.
-// Do not watch the repository root or its node_modules: native dependencies
-// must continue to come from the mobile project. Metro only bundles imports.
+// Share platform-neutral modules without loading alternate React/native dependency copies.
 config.watchFolders = [
   ...(config.watchFolders || []),
+  // Root-level shared localization catalogs; retain explicit feature paths.
   path.resolve(__dirname, "../../lib"),
+  path.resolve(__dirname, "../../lib/alerts"),
+  path.resolve(__dirname, "../../lib/auth"),
+  path.resolve(__dirname, "../../lib/billing"),
+  path.resolve(__dirname, "../../lib/pre-sign"),
+  path.resolve(__dirname, "../../lib/player-market"),
+  path.resolve(__dirname, "../../lib/hoopreels"),
+  path.resolve(__dirname, "../../lib/hoopfeed"),
+  path.resolve(__dirname, "../../lib/hoopgroups"),
+  path.resolve(__dirname, "../../lib/team-hq"),
+  path.resolve(__dirname, "../../lib/career"),
+  path.resolve(__dirname, "../../lib/directory"),
 ];
 module.exports = config;
