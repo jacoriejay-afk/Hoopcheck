@@ -1,3 +1,5 @@
+import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
+import { nativeFeatureText } from "../src/native/featureCopy";
 import { Pressable, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -20,6 +22,8 @@ const links = [
   { href: "/feed", title: "HoopFeed", detail: "Community, comments and Reels", icon: "basketball-outline", color: "button" },
 ] as const;
 export function ExploreLinks({ publicOnly = false, compact = false }: { publicOnly?: boolean; compact?: boolean }) {
+  const {language}=useNativeLanguage();
+  const ft=(label:string)=>nativeFeatureText(language,label);
   const theme = useEntryTheme(); const router = useRouter();
   const { account } = useNativeAccount();
   // Public and noncompact surfaces retain their original directory order.
@@ -35,7 +39,7 @@ export function ExploreLinks({ publicOnly = false, compact = false }: { publicOn
     {priority.length ? <Text accessibilityRole="header" style={{ width: "100%", color: theme.muted, fontSize: 12, fontWeight: "700" }}>Suggested for your role</Text> : null}
     {sections.map(section=><View key={section.title || "all"} style={{gap:8}}>{section.title?<Text accessibilityRole="header" style={{color:theme.foreground,fontFamily:theme.type.ui.fontFamily,fontSize:19,fontWeight:"700",letterSpacing:-.4}}>{section.title}</Text>:null}<View style={gridStyle}>
     {section.items.map((item) =>
-      <Pressable key={item.href} accessibilityRole="link" accessibilityLabel={item.title}
+      <Pressable key={item.href} accessibilityRole="link" accessibilityLabel={ft(item.title)}
         testID={`directory-${item.title.toLowerCase()}`} onPress={() => router.push(item.href)}
         style={({ pressed }) => ({
           flexDirection: compact ? "column" : "row", alignItems: compact ? "stretch" : "center",
@@ -48,7 +52,7 @@ export function ExploreLinks({ publicOnly = false, compact = false }: { publicOn
         <View style={{width:compact?38:42,height:compact?38:42,borderRadius:12,backgroundColor:theme.accentSurface,alignItems:"center",justifyContent:"center"}}><ArenaIcon name={directoryGlyphs[item.href]??"search"} size={compact?24:24} color={item.href==="/womens"&&compact?theme.brand.women:theme.accent}/></View>
         <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
           <Text numberOfLines={compact ? 2 : undefined} style={{ color: theme.foreground, fontSize: compact ? 15 : undefined,
-            fontWeight: compact ? "700" : undefined, ...(!compact ? theme.type.section : {}) }}>{item.title}</Text>
+            fontWeight: compact ? "700" : undefined, ...(!compact ? theme.type.section : {}) }}>{ft(item.title)}</Text>
           {!compact || priority.includes(item.href) ? <Text style={{ color: theme.muted, fontSize: 12, lineHeight: 17 }}>{item.detail}</Text> : null}
         </View>
         {!compact ? <Ionicons name="chevron-forward" size={17} color={theme.foreground} /> : null}
@@ -58,7 +62,7 @@ export function ExploreLinks({ publicOnly = false, compact = false }: { publicOn
       { kind: "creators", title: "Creators", detail: "Discover the basketball creator network", icon: "videocam-outline" },
       { kind: "safety", title: "Player Safety", detail: "Recognize and report suspicious offers", icon: "shield-checkmark-outline" },
     ] as const).map(item =>
-      <Pressable key={item.kind} accessibilityRole="link" accessibilityLabel={item.title}
+      <Pressable key={item.kind} accessibilityRole="link" accessibilityLabel={ft(item.title)}
         onPress={() => router.push({ pathname: "/account/network", params: { kind: item.kind } })}
         style={({ pressed }) => ({
           flexDirection: "row", alignItems: "center",
@@ -69,7 +73,7 @@ export function ExploreLinks({ publicOnly = false, compact = false }: { publicOn
         })}>
         <View style={{width:compact?34:42,height:compact?34:42,borderRadius:10,backgroundColor:theme.accentSurface,alignItems:"center",justifyContent:"center"}}><Ionicons name={item.icon} size={compact ? 20 : 23} color={theme.accent} /></View>
         <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
-          <Text numberOfLines={compact ? 2 : undefined} style={{ color: theme.foreground, fontSize: compact ? 14 : undefined, fontWeight: compact ? "700" : undefined, ...(!compact ? theme.type.section : {}) }}>{item.title}</Text>
+          <Text numberOfLines={compact ? 2 : undefined} style={{ color: theme.foreground, fontSize: compact ? 14 : undefined, fontWeight: compact ? "700" : undefined, ...(!compact ? theme.type.section : {}) }}>{ft(item.title)}</Text>
           {!compact ? <Text style={{ color: theme.muted, fontSize: 12, lineHeight: 17 }}>{item.detail}</Text> : null}
         </View>
         {!compact ? <Ionicons name="chevron-forward" size={17} color={theme.foreground} /> : null}
