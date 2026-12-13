@@ -1,3 +1,5 @@
+import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
+import { nativeFeatureText } from "../src/native/featureCopy";
 import { publicDirectoryShare } from "../src/native/directoryQuickActions";
 import { EntityArtwork } from "./EntityArtwork";
 import { CountryChip } from "../components/DirectoryIdentity";
@@ -21,6 +23,8 @@ type Team = { logo_url?: string | null; logo_bg?: string | null; id: string; nam
 const PAGE_SIZE = TEAM_PAGE_SIZE;
 
 export function TeamDirectoryScreen({ women = false }: { women?: boolean }) {
+  const {language}=useNativeLanguage();
+  const ft=(label:string)=>nativeFeatureText(language,label);
   const theme = useEntryTheme();
   const styles = createStyles(theme);
   const router = useRouter();
@@ -121,12 +125,12 @@ export function TeamDirectoryScreen({ women = false }: { women?: boolean }) {
         </View>
         <View style={{flexDirection:"row",alignItems:"center",gap:8}}>
           <Pressable accessibilityRole="button" accessibilityLabel="Filter teams by country and league" onPress={()=>setFilterOpen(true)} style={{flex:1,minHeight:44,justifyContent:"center"}}><Text numberOfLines={2} style={{color:theme.accent,fontWeight:"700"}}>{facet.country ? `${facet.country}${facet.league ? " · "+facet.league : " · All leagues"}` : "Country ▾  ·  League ▾"}</Text></Pressable>
-          {facet.country ? <Button secondary onPress={()=>updateFacet(EMPTY_TEAM_FACET)}>Clear</Button> : null}
+          {facet.country ? <Button secondary onPress={()=>updateFacet(EMPTY_TEAM_FACET)}>{ft("Clear")}</Button> : null}
         </View>
         {!term ? <RecentSearches items={recents} onSelect={updateTerm} onRemove={remove} onClear={clear} error={historyError} /> : null}
         <Text style={styles.count}>{loading ? "Loading teams…" : `${items.length}${hasMore ? "+" : ""} ${items.length === 1 && !hasMore ? "result" : "results"} shown`}</Text>
       </View>
-      {error ? <View style={styles.errorBox}><Text style={styles.error}>{error}</Text><Pressable onPress={refresh}><Text style={styles.retry}>Try again</Text></Pressable></View> : null}
+      {error ? <View style={styles.errorBox}><Text style={styles.error}>{error}</Text><Pressable onPress={refresh}><Text style={styles.retry}>{ft("Try again")}</Text></Pressable></View> : null}
           </>}
           data={items}
           keyExtractor={item => item.id}
@@ -146,8 +150,8 @@ export function TeamDirectoryScreen({ women = false }: { women?: boolean }) {
             </Pressable>
             </Reveal>
           )}
-          ListEmptyComponent={loading ? <Skeleton /> : (<View style={styles.empty}><Text style={styles.emptyTitle}>No teams found</Text><Text style={styles.emptyText}>Try a shorter name or another country.</Text></View>)}
-          ListFooterComponent={(loading && items.length === 0) ? null : hasMore ? <Button onPress={() => void nextPage()} style={styles.more}>{loading ? <ActivityIndicator color={theme.onButton} /> : <Text style={styles.moreText}>Load more teams</Text>}</Button> : <Text style={styles.footer}>Team data can change. Confirm contract details directly before signing.</Text>}
+          ListEmptyComponent={loading ? <Skeleton /> : (<View style={styles.empty}><Text style={styles.emptyTitle}>{ft("No teams found")}</Text><Text style={styles.emptyText}>Try a shorter name or another country.</Text></View>)}
+          ListFooterComponent={(loading && items.length === 0) ? null : hasMore ? <Button onPress={() => void nextPage()} style={styles.more}>{loading ? <ActivityIndicator color={theme.onButton} /> : <Text style={styles.moreText}>{ft("Load more")}</Text>}</Button> : <Text style={styles.footer}>Team data can change. Confirm contract details directly before signing.</Text>}
           onEndReachedThreshold={0.5}
           onEndReached={() => { if (hasMore && !loading) void nextPage(); }}
         />

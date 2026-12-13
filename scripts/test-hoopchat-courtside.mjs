@@ -74,9 +74,11 @@ test("Courtside layout is resilient at narrow screen sizes and honors both theme
 
 test("Messages tab does not wait on unrelated notification requests",()=>{
  const alerts=read("app/notifications/page.tsx");
- assert.match(alerts,/if\(loading&&section==="alerts"\)/);
- assert.doesNotMatch(alerts,/if\(loading\)return/);
- assert.match(alerts,/section==="messages"&&/);
+ assert.doesNotMatch(alerts,/if\([^\n]*\bloading\b[^\n]*\)\s*return\s*<main/);
+ const tabs=alerts.indexOf('aria-label="Inbox sections"');
+ const loading=alerts.indexOf('section==="alerts"&&loading&&<HoopLoading');
+ assert.ok(tabs>=0&&loading>tabs,"Inbox tabs stay available while alerts load");
+ assert.match(alerts,/section==="messages"&&<>[^\n]*<HoopChatInbox\s*\/>/);
 });
 test("Realtime channel does not reconnect on every inbox refresh",()=>{
  const ui=read("components/HoopChatCourtside.tsx");
@@ -113,7 +115,7 @@ test("Phone chat no longer forces oversized empty conversation blocks",()=>{
 });
 
 test("Alert search and category counts stay within the loaded caller-owned list",async()=>{
- const compiled=ts.transpileModule(read("lib/alert-list.ts"),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+ const compiled=ts.transpileModule(read("lib/alerts/list.ts"),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
  const {ALERT_LIST_LIMIT,matchesAlertFilter:filter,matchesAlertSearch:search}=await import("data:text/javascript;base64,"+Buffer.from(compiled).toString("base64"));
  const warning={title:"Pay warning",body:"Club review in Portugal",target_type:"team",notification_type:"pay_warning",read_at:null};
  assert.equal(ALERT_LIST_LIMIT,100);
@@ -124,6 +126,8 @@ test("Alert search and category counts stay within the loaded caller-owned list"
  assert.equal(filter(warning,"reviews"),true);
  assert.equal(filter(warning,"clubs"),false);
  assert.equal(filter(warning,"unread"),true);
+ assert.equal(search({...warning,title:"Payment",body:""}, "pay warning"),true);
+ assert.equal(filter({...warning,target_type:"feed_post",notification_type:"update"},"clubs"),false);
  assert.equal(filter({...warning,read_at:"2026-11-25"},"unread"),false);
  assert.equal(filter({...warning,target_type:"game",notification_type:"game_reminder"},"games"),true);
  const page=read("app/notifications/page.tsx");

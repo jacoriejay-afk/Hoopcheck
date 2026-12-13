@@ -122,3 +122,42 @@ GRANT EXECUTE ON FUNCTION public.read_durable_reel_catalog() TO service_role;
 -- Existing signed URLs may remain usable until expiry. Approved provider-side
 -- revocation/asset deletion and retention reconciliation must be accepted
 -- before public activation. No hosted execution.
+
+-- Review-only owner lifecycle projection; no provider secrets or public grant.
+CREATE FUNCTION hoopcheck_reel_submission_private.list_with_progress()
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
+DECLARE base jsonb; result jsonb;
+BEGIN
+ base:=hoopcheck_reel_submission_private.execute('list',NULL,false);
+ SELECT coalesce(jsonb_agg(entry.value || jsonb_build_object('progress',
+  CASE
+   WHEN entry.value->>'state'='eligible' THEN 'eligible'
+   WHEN entry.value->>'state'='withdrawn' THEN 'withdrawn'
+   WHEN d.revoked_at IS NOT NULL THEN 'revoked'
+   WHEN d.decision='rejected' OR w.state='flagged' THEN 'rejected'
+   WHEN w.post_id IS NULL THEN 'awaiting_review'
+   WHEN NOT hoopcheck_reel_submission_private.current_source(w.post_id) THEN 'unavailable'
+   WHEN d.decision='approved' AND hoopcheck_reel_submission_private.reviewable(w.post_id)
+     AND d.reviewer_id IS NOT NULL AND d.fence=w.fence AND d.source_sha256=w.approved_sha256
+     AND d.asset_id=w.asset_id AND d.playback_id=w.playback_id AND d.moderation_id=w.moderation_id
+    THEN CASE WHEN EXISTS(SELECT FROM hoopcheck_reel_submission_private.config WHERE singleton AND publication_enabled AND enabled)
+     THEN 'publication_eligible' ELSE 'approved_held' END
+   WHEN d.decision='approved' THEN 'unavailable'
+   WHEN w.state='human_review' THEN 'human_review'
+   WHEN w.state IN ('moderation_creating','moderation_submitted') THEN 'moderating'
+   ELSE 'processing'
+  END) ORDER BY entry.ordinality),'[]'::jsonb) INTO result
+ FROM jsonb_array_elements(base) WITH ORDINALITY AS entry(value,ordinality)
+ LEFT JOIN hoopcheck_reel_submission_private.work w ON w.post_id=(entry.value->>'post_id')::uuid AND w.owner_id=auth.uid()
+ LEFT JOIN hoopcheck_reel_submission_private.reviews d ON d.post_id=w.post_id;
+ RETURN result;
+END $f$;
+REVOKE ALL ON FUNCTION hoopcheck_reel_submission_private.list_with_progress() FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION hoopcheck_reel_submission_private.list_with_progress() TO authenticated;
+CREATE OR REPLACE FUNCTION public.reel_submission_execute(p_action text,p_post uuid DEFAULT NULL,p_consent boolean DEFAULT false)
+RETURNS jsonb LANGUAGE sql SECURITY INVOKER SET search_path='' AS $f$
+ SELECT CASE WHEN p_action='list' AND p_post IS NULL AND p_consent IS NOT TRUE
+  THEN hoopcheck_reel_submission_private.list_with_progress()
+  ELSE hoopcheck_reel_submission_private.execute(p_action,p_post,p_consent) END
+$f$;
+-- CREATE OR REPLACE preserves the restricted ACL and mutation receipts.

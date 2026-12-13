@@ -1,11 +1,13 @@
 import { supabase } from "./supabase";
+import { sameAuthSessionToken } from "./auth/mfa-core.ts";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Backwards-compatible, owner-only profile reader for the privacy rollout.
- * Keep the exact authenticated JWT across the legacy RLS projection and
- * protected owner RPC fallback so account switching cannot redirect reads.
+ * Keep the same authenticated session across the legacy RLS projection and
+ * protected owner RPC fallback so account switching cannot redirect reads;
+ * token rotation within that session is tolerated.
  * Only an actual SELECT permission denial permits trying the protected RPC;
  * a missing RPC, network error or unknown auth state must fail closed.
  */
@@ -32,7 +34,7 @@ export async function readOwnProfile<T = Record<string, unknown>>(userId: string
     // or another user signing in while the server request was in flight.
     const current = await supabase.auth.getSession();
     if (current.error || current.data.session?.user.id !== userId ||
-        current.data.session.access_token !== token)
+        !sameAuthSessionToken(token, current.data.session.access_token))
       return fail("Your account changed. Refresh your profile.");
 
     if (result.error) return { data: null as T | null, error: result.error };

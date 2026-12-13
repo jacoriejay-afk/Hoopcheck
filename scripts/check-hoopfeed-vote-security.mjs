@@ -5,8 +5,8 @@ import { readFileSync } from "node:fs";
 const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf8");
 const source = read("app/api/hoopfeed/moderate/route.ts");
 
-function action(kind, endMarker) {
-  const start = source.indexOf(`if (kind === "${kind}")`);
+function action(kind, endMarker, condition = `if (kind === "${kind}")`) {
+  const start = source.indexOf(condition);
   const end = source.indexOf(endMarker, start);
   assert(start >= 0 && end > start, `Expected ${kind} action`);
   return source.slice(start, end);
@@ -33,7 +33,7 @@ assert.doesNotMatch(bookmark, /db\.from\(/);
 assert.match(bookmark, /post\.status !== "approved"/);
 assert.match(bookmark, /post\.expires_at/);
 
-const share = action("share", "// Stage 2 post kinds:");
+const share = action("share", "// Stage 2 post kinds:", 'if (kind === "share" || kind === "quote")');
 assert.match(share, /viewerDb\.from\("feed_posts"\)\s*\.select\(/);
 assert.doesNotMatch(share, /db\.from\("feed_posts"\)\s*\.select\(/);
 assert.match(share, /source\.status !== "approved"/);

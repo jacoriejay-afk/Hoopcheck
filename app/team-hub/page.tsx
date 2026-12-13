@@ -118,7 +118,7 @@ export default function TeamHubPage(){
 
   if(loading)return <main className="page-shell hc-fan-feed-page"><div className="page-container"><HoopLoading label={labels.loading}/></div></main>;
   const directoryHref=basketballSide==="womens"?"/womens":"/teams";
-  return <main className="page-shell hc-fan-feed-page hc-role-hq"><div className="page-container">
+  return <main className="page-shell hc-fan-feed-page hc-role-hq hc-unified-pro"><div className="page-container">
     <section className="hero-card hc-feed-hero"><div><p className="eyebrow">{labels.kicker}</p><h1>{labels.title}</h1><p className="muted">{labels.description}</p></div><p className="hc-feed-expiry-note">{labels.yourTeams}<span>{labels.refreshNote}</span></p></section>
     {signedIn&&<FanBasketballSideSwitch lockedHint/>}
     {signedIn&&fanAccountId&&<FanPredictionXp key={fanAccountId} accountId={fanAccountId}/> }

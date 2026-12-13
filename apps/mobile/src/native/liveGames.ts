@@ -1,4 +1,6 @@
+import type { NativeJsonFetch } from "./firstPartyJsonTypes.ts";
 import { awaitAbortable } from "./awaitAbortable.ts";
+import { sameAuthSessionToken } from "../../../../lib/auth/mfa-core.ts";
 import { readWithDeadline } from "./readDeadline.ts";
 import { upcomingEntityGames, type ScheduleScope } from "./entitySchedule.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -53,7 +55,7 @@ function api(origin: string) {
   url.pathname = "/api/game-predictions";
   return url;
 }
-export async function readLiveGames(client: SupabaseClient, side: "mens" | "womens", predictionOnly: { origin: string; token: string } | null = null, now = new Date(), request: typeof fetch = fetch, schedule?: ScheduleScope) {
+export async function readLiveGames(client: SupabaseClient, side: "mens" | "womens", predictionOnly: { origin: string; token: string } | null = null, now = new Date(), request: NativeJsonFetch = fetch, schedule?: ScheduleScope) {
   const timer = deadline();
   try {
     // Query the useful window in PostgREST BEFORE the 500-row cap. A full
@@ -124,7 +126,7 @@ export async function readLinkedLiveGame(client: SupabaseClient, id: string, own
   const bearer = "Bearer " + token;
   async function verifySession() {
     const { data, error } = await readWithDeadline(()=>client.auth.getSession(),5000);
-    if (timer.signal.aborted || error || data.session?.user.id !== owner || data.session.access_token !== token) {
+    if (timer.signal.aborted || error || data.session?.user.id !== owner || !sameAuthSessionToken(token, data.session.access_token)) {
       throw Error("Game session changed.");
     }
   }
@@ -235,7 +237,7 @@ export async function reportGameMessage(client: SupabaseClient, gameId: string, 
     await gameSessionBearer(client,userId,timer.signal,bearer);
   } finally { timer.clear(); }
 }
-export async function readPrediction(origin: string, token: string, gameId: string, request: typeof fetch = fetch): Promise<Prediction> {
+export async function readPrediction(origin: string, token: string, gameId: string, request: NativeJsonFetch = fetch): Promise<Prediction> {
   const timer = deadline();
   try {
     validId(gameId); const url = api(origin); url.searchParams.set("gameId", gameId);
@@ -249,7 +251,7 @@ export async function readPrediction(origin: string, token: string, gameId: stri
     return { my_pick: data.my_pick, locked: data.locked, total_picks: data.total_picks, results: result ? { winner_team_id: result.winner_team_id, total_picks: result.total_picks, correct_picks: result.correct_picks, winner_percent: result.winner_percent } : null };
   } finally { timer.clear(); }
 }
-export async function pickGameWinner(origin: string, token: string, gameId: string, teamId: string, request: typeof fetch = fetch) {
+export async function pickGameWinner(origin: string, token: string, gameId: string, teamId: string, request: NativeJsonFetch = fetch) {
   const timer = deadline();
   try {
     validId(gameId); validId(teamId); const url = api(origin);

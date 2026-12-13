@@ -1,3 +1,5 @@
+import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
+import { nativeFeatureText } from "../src/native/featureCopy";
 import { publicDirectoryShare } from "../src/native/directoryQuickActions";
 import { Sheet } from "./Sheet";
 import { DirectoryCrest, CountryChip } from "./DirectoryIdentity";
@@ -20,6 +22,8 @@ type League = { id: string; name: string; country: string | null; level: string 
 const PAGE_SIZE = TEAM_PAGE_SIZE;
 
 export function LeagueDirectoryScreen({ women = false }: { women?: boolean }) {
+  const {language}=useNativeLanguage();
+  const ft=(label:string)=>nativeFeatureText(language,label);
   const theme = useEntryTheme();
   const styles = createStyles(theme);
   const router = useRouter();
@@ -101,11 +105,11 @@ export function LeagueDirectoryScreen({ women = false }: { women?: boolean }) {
         <View style={styles.searchRow}>
           <Input onSubmitEditing={() => remember(term)} value={term} onChangeText={updateTerm} returnKeyType="search" placeholder="League, country or level" placeholderTextColor={theme.muted} style={styles.input} />
         </View>
-        <View style={{flexDirection:"row",alignItems:"center",gap:8}}><Pressable accessibilityRole="button" accessibilityLabel="Filter leagues by country" onPress={()=>setCountryOpen(true)} style={{flex:1,minHeight:44,justifyContent:"center"}}><Text style={{color:theme.accent,fontWeight:"700"}}>{country||"All countries"} ▾</Text></Pressable>{country?<Button secondary onPress={()=>updateCountry("")}>Clear</Button>:null}</View>
+        <View style={{flexDirection:"row",alignItems:"center",gap:8}}><Pressable accessibilityRole="button" accessibilityLabel="Filter leagues by country" onPress={()=>setCountryOpen(true)} style={{flex:1,minHeight:44,justifyContent:"center"}}><Text style={{color:theme.accent,fontWeight:"700"}}>{country||"All countries"} ▾</Text></Pressable>{country?<Button secondary onPress={()=>updateCountry("")}>{ft("Clear")}</Button>:null}</View>
         {!term ? <RecentSearches items={recents} onSelect={updateTerm} onRemove={remove} onClear={clear} error={historyError} /> : null}
         <Text style={styles.count}>{loading ? "Loading leagues…" : error && !items.length ? "League results unavailable" : `${items.length}${hasMore ? "+" : ""} ${items.length === 1 && !hasMore ? "result" : "results"} shown`}</Text>
       </View>
-      {error ? <View style={styles.errorBox}><Text style={styles.error}>{error}</Text><Pressable onPress={refresh}><Text style={styles.retry}>Try again</Text></Pressable></View> : null}
+      {error ? <View style={styles.errorBox}><Text style={styles.error}>{error}</Text><Pressable onPress={refresh}><Text style={styles.retry}>{ft("Try again")}</Text></Pressable></View> : null}
           </>}
           data={items}
           keyExtractor={item => item.id}
@@ -126,8 +130,8 @@ export function LeagueDirectoryScreen({ women = false }: { women?: boolean }) {
             </Pressable>
             </Reveal>
           )}
-          ListEmptyComponent={loading ? <Skeleton /> : (error ? null : <View style={styles.empty}><Text style={styles.emptyTitle}>No leagues found</Text><Text style={styles.emptyText}>Try a shorter name or another country.</Text></View>)}
-          ListFooterComponent={(loading && items.length === 0) ? null : hasMore ? <Button onPress={() => void nextPage()} style={styles.more}>{loading ? <ActivityIndicator color={theme.onButton} /> : <Text style={styles.moreText}>Load more leagues</Text>}</Button> : <Text style={styles.footer}>Confirm league rules, payment terms and contract details independently before signing.</Text>}
+          ListEmptyComponent={loading ? <Skeleton /> : (error ? null : <View style={styles.empty}><Text style={styles.emptyTitle}>{ft("No matching results.")}</Text><Text style={styles.emptyText}>Try a shorter name or another country.</Text></View>)}
+          ListFooterComponent={(loading && items.length === 0) ? null : hasMore ? <Button onPress={() => void nextPage()} style={styles.more}>{loading ? <ActivityIndicator color={theme.onButton} /> : <Text style={styles.moreText}>{ft("Load more")}</Text>}</Button> : <Text style={styles.footer}>Confirm league rules, payment terms and contract details independently before signing.</Text>}
           onEndReachedThreshold={0.5}
           onEndReached={() => { if (hasMore && !loading) void nextPage(); }}
         />

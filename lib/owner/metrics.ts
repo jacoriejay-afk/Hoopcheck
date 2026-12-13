@@ -4,6 +4,7 @@ async function getReferralClickTotal(db: ReturnType<typeof ambassadorDb> | null)
   const label = "Ambassador referral clicks";
   if (!db) return { label, value: "Unavailable" };
 
+  const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
   const pageSize = 100;
   const maxPages = 100;
   let afterId: string | undefined;
@@ -12,15 +13,17 @@ async function getReferralClickTotal(db: ReturnType<typeof ambassadorDb> | null)
     const page = db.from("ambassador_clicks").select("ambassador_id, clicks")
       .order("ambassador_id").limit(pageSize);
     const { data, error } = await (afterId ? page.gt("ambassador_id", afterId) : page);
-    if (error || !data) return { label, value: "Unavailable" };
-    for (const { clicks } of data) {
-      if (!Number.isSafeInteger(clicks) || clicks < 0) return { label, value: "Unavailable" };
-      total += BigInt(clicks);
+    if (error || !Array.isArray(data) || data.length > pageSize) return { label, value: "Unavailable" };
+    // PostgreSQL UUID order matches canonical lowercase hexadecimal order.
+    // Reject duplicate or regressing keys even within the terminal page.
+    for (const row of data) {
+      if (!row || typeof row.ambassador_id !== "string" || !uuid.test(row.ambassador_id) || !Number.isSafeInteger(row.clicks) || row.clicks < 0) return { label, value: "Unavailable" };
+      const key = row.ambassador_id.toLowerCase();
+      if (afterId !== undefined && key <= afterId) return { label, value: "Unavailable" };
+      afterId = key;
+      total += BigInt(row.clicks);
     }
     if (data.length < pageSize) return { label, value: String(total) };
-    const nextId = data[data.length - 1].ambassador_id;
-    if (typeof nextId !== "string" || !nextId || nextId === afterId) return { label, value: "Unavailable" };
-    afterId = nextId;
   }
   return { label, value: "Unavailable" }; // bounded report, never a partial total
 }

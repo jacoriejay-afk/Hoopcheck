@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { supabase } from "../../lib/supabase";
+import { matchesDirectoryName } from "../../lib/directory/name-search";
 import FanBasketballSideSwitch from "../../components/FanBasketballSideSwitch";
 import "../hoopcheck-reference-team-list.css";
 import { useEffect, useMemo, useState } from "react";
@@ -73,7 +74,7 @@ export default function Womens() {
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
     return teams.filter(team =>
-      (!term || [team.name, team.city, team.country, team.league_name].join(" ").toLowerCase().includes(term)) &&
+      matchesDirectoryName(team, term, "womens") &&
       (!country || team.country === country) &&
       (!league || team.league_id === league)
     );

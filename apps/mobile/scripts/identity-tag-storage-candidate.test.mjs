@@ -9,12 +9,12 @@ test("identity tag candidate remains service-only, reference-only and consent-ba
  assert.match(sql,/primary key\(post_id,tagged_id,kind,media_index\)/);
  assert.match(sql,/state text not null default 'pending'/);
  assert.match(sql,/p_actor<>tag.tagged_id/);
- assert.match(sql,/existing_state='removed' or existing_revision is distinct from row_post.identity_tag_media_revision or existing_storage is distinct from current_storage then 'unavailable'/);
+ assert.match(sql,/existing_state='removed' or existing_revision is distinct from row_post.identity_tag_media_revision or existing_storage is distinct from current_storage or \(p_kind='collaboration' and existing_collaboration is distinct from row_post.collaboration_revision\) then 'unavailable'/);
  assert.match(sql,/p_actor not in\(tag.author_id,tag.tagged_id\)/);
  assert.match(sql,/p_actor in\(t.author_id,t.tagged_id\)/);
  assert.doesNotMatch(sql,/security definer/i);
- assert.equal((sql.match(/grant execute on function [^;]+ to service_role;/g)||[]).length,5);
- assert.equal((sql.match(/revoke all on function [^;]+ from public,anon,authenticated;/g)||[]).length,5);
+ assert.equal((sql.match(/grant execute on function [^;]+ to service_role;/g)||[]).length,6);
+ assert.equal((sql.match(/revoke all on function [^;]+ from public,anon,authenticated;/g)||[]).length,6);
  assert.doesNotMatch(sql,/grant (?:select|execute)[^;]+ to (?:anon|authenticated|public)\b/i);
 });
 test("candidate references existing eligibility, approved originals and atomic limits",()=>{

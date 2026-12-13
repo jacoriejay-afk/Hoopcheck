@@ -1,15 +1,17 @@
+import { firstPartyJsonFetch, firstPartyTextFormFetch } from "../src/native/firstPartyJsonFetch";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Share, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useEntryTheme } from "../src/theme";
 import { supabase } from "../src/lib/supabase";
 import { visibleConnections, type PublicConnection } from "../src/native/connectionPresentation";
-import { sendFeedShare } from "../src/native/feedClient";
-type Props={userId:string;role:string;postId:string;author:string;preview:string;origin:string;token:()=>Promise<string>;onClose:()=>void;active:()=>boolean};
-export function FeedSharePanel({userId,role,postId,author,preview,origin,token,onClose,active}:Props){
+import { repostFeedPost, sendFeedShare } from "../src/native/feedClient";
+type Props={canRepost:boolean;onReposted:(id:string)=>void;userId:string;role:string;postId:string;author:string;preview:string;origin:string;token:()=>Promise<string>;onClose:()=>void;active:()=>boolean};
+export function FeedSharePanel({canRepost,onReposted,userId,role,postId,author,preview,origin,token,onClose,active}:Props){
   const theme=useEntryTheme();
   const [people,setPeople]=useState<PublicConnection[]>([]);
   const [loading,setLoading]=useState(true);
+  const [quote, setQuote] = useState("");
   const [query,setQuery]=useState("");
   const [error,setError]=useState("");
   const [sent,setSent]=useState<string[]>([]);
@@ -47,10 +49,27 @@ export function FeedSharePanel({userId,role,postId,author,preview,origin,token,o
     try{
       const bearer=await token();
       if(!live.current||!active())return;
-      await sendFeedShare(origin,bearer,postId,recipient,controller.signal);
+      await sendFeedShare(origin,bearer,postId,recipient,controller.signal,firstPartyJsonFetch);
       if(live.current&&active())setSent(old=>[...old,recipient]);
     }catch(e){if(live.current&&active())setError(e instanceof Error?e.message:"Share could not be confirmed.");}
     finally{clearTimeout(timer);delivery.current=null;sending.current=false;if(live.current&&active())setBusy(false);}
+  }
+  async function repost() {
+    if (!canRepost || sending.current || !active()) return;
+    sending.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      const bearer = await token();
+      if (!live.current || !active()) return;
+      const id = await repostFeedPost(origin, bearer, postId, quote, firstPartyTextFormFetch);
+      if (live.current && active()) onReposted(id);
+    } catch (failure) {
+      if (live.current && active()) setError(failure instanceof Error ? failure.message : "Repost could not be confirmed.");
+    } finally {
+      sending.current = false;
+      if (live.current && active()) setBusy(false);
+    }
   }
   async function shareLink(){
     if(!active())return;
@@ -62,6 +81,14 @@ export function FeedSharePanel({userId,role,postId,author,preview,origin,token,o
     <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}><Text accessibilityRole="header" style={{color:theme.foreground,fontFamily:"HoopCheckDisplay",fontSize:20}}>Share post</Text><Pressable accessibilityRole="button" accessibilityLabel="Close share panel" onPress={onClose} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="close" size={22} color={theme.muted}/></Pressable></View>
     <View style={{padding:9,borderRadius:10,backgroundColor:theme.background,gap:3}}><Text style={{color:theme.foreground,fontWeight:"800"}} numberOfLines={1}>{author}</Text><Text style={{color:theme.muted,fontSize:12}} numberOfLines={2}>{preview||"HoopFeed post"}</Text></View>
     <Pressable accessibilityRole="button" accessibilityLabel="Share link" onPress={()=>void shareLink()} style={{minHeight:44,flexDirection:"row",alignItems:"center",gap:8}}><Ionicons name="share-outline" size={20} color={theme.accent}/><Text style={{color:theme.accent,fontWeight:"700"}}>Share link</Text></Pressable>
+    {canRepost && <View style={{gap: 6}}>
+      <TextInput accessibilityLabel="Quote text" placeholder="Add a quote (optional)" value={quote} onChangeText={setQuote}
+        editable={!busy} multiline maxLength={2000} placeholderTextColor={theme.muted}
+        style={{minHeight:44,color:theme.foreground,borderWidth:1,borderColor:theme.border,borderRadius:10,padding:10}} />
+      <Pressable accessibilityRole="button" disabled={busy} onPress={() => void repost()} style={{minHeight:44,justifyContent:"center"}}>
+        <Text style={{color:theme.accent,fontWeight:"700"}}>{quote.trim() ? "Publish quote" : "Repost to HoopFeed"}</Text>
+      </Pressable>
+    </View>}
     <Text style={{color:theme.foreground,fontWeight:"700"}}>Send to a HoopCheck connection</Text>
     <Text style={{color:theme.muted,fontSize:12}}>Only eligible connections who can access this post can receive it.</Text>
     <TextInput accessibilityLabel="Search share connections" placeholder="Search connections" placeholderTextColor={theme.muted} value={query} maxLength={100} onChangeText={setQuery} style={{minHeight:44,color:theme.foreground,paddingHorizontal:10,borderWidth:1,borderColor:theme.border,borderRadius:10}}/>

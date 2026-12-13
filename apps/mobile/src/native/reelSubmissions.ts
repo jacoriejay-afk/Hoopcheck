@@ -1,18 +1,10 @@
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {awaitAbortable} from "./awaitAbortable.ts";
+export const nativeReelCoversEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_REEL_CUSTOM_COVERS_ENABLED==="true";
 export const nativeReelSubmissionsEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_REEL_SUBMISSIONS_ENABLED==="true";
-export type ReelSubmission={post_id:string;caption:string;created_at:string;state:"eligible"|"pending_review"|"withdrawn"};
-export type ReelSubmissionAction={action:"list"}|{action:"submit";postId:string;consent:true}|{action:"withdraw";postId:string};
-const uuid=(x:unknown):x is string=>typeof x==="string"&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(x);
+import {parseReelSubmissions,parseExactReelSource,confirmReelSubmissionReceipt,reelMutationAcknowledgement,ReelMutationTransportUncertain,reelSubmissionId as uuid,type ReelSubmission,type ReelSubmissionAction} from "./reelSubmissionReceipts.ts";
+export {parseReelSubmissions,type ReelSubmission,type ReelSubmissionAction} from "./reelSubmissionReceipts.ts";
 const fail=()=>Error("Reel request not confirmed. Refresh before retrying.");
-export function parseReelSubmissions(value:unknown):ReelSubmission[]{
- if(!Array.isArray(value)||value.length>50)throw fail();
- const seen=new Set<string>();
- return value.map(r=>{
-  if(!r||typeof r!=="object"||Array.isArray(r)||Object.keys(r).length!==4||!uuid(r.post_id)||seen.has(r.post_id)||typeof r.caption!=="string"||r.caption.length>160||typeof r.created_at!=="string"||!Number.isFinite(Date.parse(r.created_at))||!["eligible","pending_review","withdrawn"].includes(r.state))throw fail();
-  seen.add(r.post_id);return {post_id:r.post_id,caption:r.caption,created_at:r.created_at,state:r.state};
- });
-}
 export async function requestReelSubmissions(client:SupabaseClient,owner:string,op:ReelSubmissionAction,signal:AbortSignal,enabled=nativeReelSubmissionsEnabled):Promise<ReelSubmission[]>{
  if(!enabled||!uuid(owner)||signal.aborted||op.action!=="list"&&!uuid(op.postId)||op.action==="submit"&&op.consent!==true)throw fail();
  const bounded=<T>(fn:()=>PromiseLike<T>)=>awaitAbortable(fn,signal,"Reel request not confirmed. Refresh before retrying.");
@@ -26,14 +18,21 @@ export async function requestReelSubmissions(client:SupabaseClient,owner:string,
  };
  const call=async(a:ReelSubmissionAction)=>{
   await current();
-  const r=await bounded(()=>client.rpc("reel_submission_execute",{p_action:a.action,p_post:a.action==="list"?null:a.postId,p_consent:a.action==="submit"}).setHeader("Authorization","Bearer "+token).abortSignal(signal));
+  const custom=a.action==="submit"&&a.coverMs!==undefined;
+  if(custom&&(!nativeReelCoversEnabled||!Number.isSafeInteger(a.coverMs)||a.coverMs!<0||a.coverMs!>=60000))throw fail();
+  let r;
+  const mutation=a.action==="submit"||a.action==="withdraw";
+  try{r=await bounded(()=>client.rpc(custom?"submit_reel_with_cover":"reel_submission_execute",custom?{p_post:a.postId,p_cover_ms:a.coverMs}:{p_action:a.action,p_post:a.action==="list"?null:a.postId,p_consent:a.action==="submit"}).setHeader("Authorization","Bearer "+token).abortSignal(signal));}
+  catch(error){await current();if(mutation&&error instanceof TypeError)throw new ReelMutationTransportUncertain();throw error;}
   await current();
-  if(r.error)throw fail();return r.data;
+  if(r.error){if(mutation&&r.status===0)throw new ReelMutationTransportUncertain();throw fail();}return r.data;
  };
  if(op.action==="list")return parseReelSubmissions(await call(op));
- const expected=op.action==="submit"?"pending_review":"withdrawn",ack=await call(op);
- if(!ack||ack.post_id!==op.postId||ack.state!==expected)throw fail();
- const list=parseReelSubmissions(await call({action:"list"}));
+ if(op.action==="get")return parseExactReelSource(await call(op),op.postId);
+ const expected=op.action==="submit"?"pending_review":"withdrawn";
+ const {uncertain,ack}=await reelMutationAcknowledgement(()=>call(op));
+ if(!uncertain&&!confirmReelSubmissionReceipt(ack,op.postId,expected))throw fail();
+ const list=op.targeted?parseExactReelSource(await call({action:"get",postId:op.postId}),op.postId):parseReelSubmissions(await call({action:"list"}));
  if(!list.some(r=>r.post_id===op.postId&&r.state===expected))throw fail();
  return list;
 }

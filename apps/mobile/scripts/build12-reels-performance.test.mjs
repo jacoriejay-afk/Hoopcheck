@@ -22,7 +22,7 @@ test("Only the next filtered eligible Reel can preauthorize media while playback
   assert.match(feed, /blockedCreators\.owner === uid && blockedCreators\.ready && !blockedCreators\.failed/);
   assert.match(media, /const shouldAuthorize = enabled \|\| \(preload && video\)/);
   assert.match(media, /data\.session\.user\.id !== userId/);
-  assert.match(media, /authorizedFeedMedia\(origin, project, data\.session\.access_token, postId, reference, controller\.signal\)/);
+  assert.match(media, /authorizedFeedMedia\(origin, project, data\.session\.access_token, postId, reference, controller\.signal, firstPartyJsonFetch\)/);
   assert.match(media, /<FeedVideo height=\{height\} uri=\{uri\} enabled=\{enabled\}/);
   assert.match(video, /if \(enabled && loop && uri && AppState\.currentState === "active"\) player\.play\(\)/);
   assert.match(video, /else player\.pause\(\)/);

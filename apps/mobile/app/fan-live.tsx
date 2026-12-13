@@ -2,6 +2,8 @@ import { GlassSurface } from "../components/GlassSurface";
 import { Scoreboard } from "../components/Scoreboard";
 import { Skeleton } from "../components/Motion";
 import { HoopCheckLoading } from "../components/HoopCheckLoading";
+import { firstPartyJsonFetch } from "../src/native/firstPartyJsonFetch";
+import { gamePredictionTransport } from "../src/native/gamePredictionSession";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { SectionList, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
@@ -82,7 +84,7 @@ export default function LiveGames() {
         if (authError || data.session?.user.id !== uid) throw new Error("Missing session");
         const games = exactId && account.features.canUseLiveGameHub
           ? await readLinkedLiveGame(supabase, exactId, uid, data.session.access_token)
-          : await readLiveGames(supabase, side, account.features.canUseLiveGameHub ? null : { origin, token: data.session.access_token });
+          : await readLiveGames(supabase, side, account.features.canUseLiveGameHub ? null : { origin, token: data.session.access_token }, new Date(), gamePredictionTransport(firstPartyJsonFetch));
         if (valid && viewer.current.scope === scope && viewer.current.allowed) {
           setSnapshot({ scope, data: games, checkedAtMs: Date.now() });
           hasSnapshot = true;

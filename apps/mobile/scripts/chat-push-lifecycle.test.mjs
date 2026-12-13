@@ -25,7 +25,7 @@ test("only explicit opt-in prompts; existing permission registers and refreshes 
   assert.deepEqual(calls, ["preference", "permission", null]);
   await reconcileChatPush(adapter, true, signal);
   await reconcileChatPush({ ...adapter, permission: async () => granted }, false, signal);
-  assert.deepEqual(calls.slice(3), ["preference", "permission", "prompt", "preference", "token", "preference", "synthetic", "preference", "preference", "token", "preference", "synthetic"]);
+  assert.deepEqual(calls.slice(3), ["preference", "permission", "preference", "prompt", "preference", "token", "preference", "synthetic", "preference", "preference", "token", "preference", "synthetic"]);
 });
 
 test("opt-out and revoked permissions never obtain a provider token", async () => {

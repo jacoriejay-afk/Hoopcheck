@@ -57,6 +57,7 @@ export default function HoopFeedReportAction({ uid, postId, authorId, commentId 
     </button>
     <div id={inputId + "-panel"} hidden={!open}>
       <label htmlFor={inputId}>Why are you reporting this content?</label>
+      <div className="actions">{["Suspected recruitment scam","Possible account impersonation","Suspicious payment request","Misleading or manipulated media","Spam or unwanted contact"].map(category=><button key={category} type="button" className="btn dark" disabled={busy} onClick={()=>setReason(old=>old.startsWith(category)?old:(category+": "+old).slice(0,500))}>{category}</button>)}</div>
       <textarea id={inputId} rows={3} maxLength={500} value={reason} disabled={busy} onChange={event => setReason(event.target.value)} />
       <div className="actions">
         <button type="button" className="btn" disabled={busy || reason.trim().length < 10} onClick={() => void submit()}>

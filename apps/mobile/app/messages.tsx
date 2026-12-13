@@ -1,3 +1,4 @@
+import { useHaptics } from "../src/native/haptics";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -60,6 +61,7 @@ async function verifyChatPeer(uid:string,peer:string,signal:AbortSignal){
 
 export default function MessagesScreen({ embedded = false, mode = "all" }: { embedded?: boolean; mode?: "all" | "conversations" | "requests" } = {}) {
   const theme = useEntryTheme();
+  const haptic = useHaptics();
   const router = useRouter();
   const params=useLocalSearchParams<{thread?:string|string[];conversation?:string|string[]}>();
   const threadHint=embedded||params.thread!==undefined&&params.conversation!==undefined?null:parseChatThread(params.conversation??params.thread);
@@ -497,8 +499,8 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
             const latest=messages.find(message=>message.request_id===row.id);
             const unread=syncedCounts?.get(row.id) ?? 0;
             return <Pressable key={row.id} accessibilityRole="button" accessibilityState={{selected:row.id===selectedId}}
-              accessibilityLabel={`Open ${name(row)} conversation${unread ? `, ${unread>99?"99+":unread} unread` : ""}`} disabled={sending} onPress={()=>{setSelectedId(row.id);setOpenedMode(mode);setOpenedId(row.id);}}
-              style={({pressed})=>({paddingVertical:12,paddingHorizontal:10,minHeight:78,flexDirection:"row",alignItems:"center",borderColor:theme.border,borderBottomWidth:1,gap:12,borderRadius:12,backgroundColor:pressed?theme.accentSurface:"transparent",opacity:sending?.6:1})}>
+              accessibilityLabel={`Open ${name(row)} conversation${unread ? `, ${unread>99?"99+":unread} unread` : ""}`} disabled={sending} onPress={()=>{haptic("tab");setSelectedId(row.id);setOpenedMode(mode);setOpenedId(row.id);}}
+              style={({pressed})=>({paddingVertical:12,paddingHorizontal:10,minHeight:78,flexDirection:"row",alignItems:"center",borderColor:theme.border,borderBottomWidth:1,gap:12,borderRadius:12,backgroundColor:pressed?theme.accentSurface:unread>0?theme.elevatedSurface:"transparent",opacity:sending?.6:1})}>
               <View style={{width:48,height:48,borderRadius:24,backgroundColor:theme.accentSurface,borderWidth:1,borderColor:theme.border,alignItems:"center",justifyContent:"center"}}><Text style={{color:theme.accent,fontSize:17,fontWeight:"800"}}>{name(row).slice(0,1).toUpperCase()}</Text></View>
               <View style={{flex:1,minWidth:0,gap:3}}>
               <Text numberOfLines={1} style={{color:theme.foreground,fontSize:16,fontWeight:unread>0?"800":"600"}}>{name(row)}</Text>

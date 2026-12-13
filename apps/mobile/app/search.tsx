@@ -33,15 +33,15 @@ export default function SearchScreen() {
   const [country, setCountry] = useState("");
   const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [countries, setCountries] = useState<string[]>([]);
-  const filtersKey = JSON.stringify([country, verifiedOnly]);
+  const filtersKey = JSON.stringify([country, verifiedOnly, kind]);
   const [pageState, setPageState] = useState<{key:string; offsets:Partial<Record<SearchKind,number>>}>({key:"",offsets:{}});
   const [retryId,setRetryId] = useState(0);
   const [failed,setFailed] = useState(false);
   const publicResults = useRef(new Map<string, { groups: SearchGroup[]; checkedAt: number }>());
   const query = cleanDirectorySearch(term);
-  const searchKey = JSON.stringify([scope,term,country,verifiedOnly]);
+  const searchKey = JSON.stringify([scope,term,country,verifiedOnly,kind]);
   const offsets = pageState.key === searchKey ? pageState.offsets : EMPTY_OFFSETS;
-  const resultKey = JSON.stringify([term, offsets, country, verifiedOnly]);
+  const resultKey = JSON.stringify([term, offsets, country, verifiedOnly,kind]);
   const retrySearch = () => { publicResults.current.delete(resultKey); setRetryId(value => value + 1); };
   const selectedKind = kind === "players" && !includePlayers ? "all" : kind;
   useEffect(()=>{if (!includePlayers && kind === "players") setKind("all");},[includePlayers,kind]);
@@ -52,9 +52,9 @@ export default function SearchScreen() {
   useEffect(() => { setCountry(""); setVerifiedOnly(false); }, [scope]);
   useEffect(() => {
     if (!focused) return;
-    let live = true;
-    void readSearchCountries(supabase).then(list => { if (live) setCountries(list); });
-    return () => { live = false; };
+    const controller = new AbortController();
+    void readSearchCountries(supabase,controller.signal).then(list => { if (!controller.signal.aborted) setCountries(list); });
+    return () => controller.abort();
   }, [focused, scope]);
   useEffect(() => {
     if (!focused) return;
@@ -69,7 +69,7 @@ export default function SearchScreen() {
     const controller = new AbortController();
     setLoading(true); setFailed(false);
     const timer = setTimeout(() => {
-      void searchDirectory(supabase, term, includePlayers, offsets, controller.signal, { country, verifiedOnly }).then(groups => {
+      void searchDirectory(supabase, term, includePlayers, offsets, controller.signal, { country, verifiedOnly }, selectedKind).then(groups => {
         if (controller.signal.aborted) return;
         // Player visibility stays server-verified. Only public directory results are reusable.
         if (!includePlayers && groups.every(group => !group.failed)) {
@@ -86,7 +86,7 @@ export default function SearchScreen() {
       }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     }, motion.searchDelay);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [focused, query, resultKey, term, offline, revision, includePlayers, scope, offsets, retryId, country, verifiedOnly, filtersKey]);
+  }, [focused, query, resultKey, term, offline, revision, includePlayers, scope, offsets, retryId, country, verifiedOnly, filtersKey, selectedKind]);
   const groups = result?.term === term && result.scope === scope && result.filtersKey === filtersKey && result.offsets === offsets && !offline ? result.groups : [];
   const countryOptions = [...new Set([...countries, ...groups.flatMap(group => group.rows.map(row => row.country).filter((value): value is string => typeof value === "string" && value.length > 0)), ...(country ? [country] : [])])].sort((a, b) => a.localeCompare(b));
   const visibleGroups = groups.filter(group => (group.kind !== "players" || includePlayers) && (selectedKind === "all" || selectedKind === group.kind));
@@ -118,7 +118,8 @@ export default function SearchScreen() {
           return <Pressable key={row.id} style={({ pressed }) => ({ minHeight: theme.courtside.navigation.touchTarget, opacity: !path ? .6 : pressed ? .8 : 1 })} accessibilityRole="link" accessibilityState={{disabled:!path}} disabled={!path} onPress={() => { remember(term); if (path) router.push(path as "/teams"); }}><GlassCard style={{ padding: 12, flexDirection:"row",alignItems:"center",gap:12,borderWidth:1,borderRadius:16 }}>
             <View style={{flex:1,minWidth:0,gap:4}}>
               <Text style={{ color: theme.foreground, fontSize: 16, fontWeight: "700" }}>{row.name || row.display_name || (row.username ? `@${row.username}` : "Player")}</Text>
-              {row.country ? <Text style={{ color: theme.muted,...theme.type.metadata }}>{row.country}</Text> : null}
+              {row.current_country || row.country ? <Text style={{ color: theme.muted,...theme.type.metadata }}>{row.current_country || row.country}</Text> : null}
+              {group.kind === "players" && row.player_verified === true ? <Text style={{color:theme.accent,...theme.type.metadata}}>Verified player</Text> : null}
             </View>
             {path ? <Text accessible={false} style={{color:theme.accent,fontSize:20}}>›</Text> : null}
           </GlassCard></Pressable>;

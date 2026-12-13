@@ -9,7 +9,7 @@ test("Build 11 Home hamburger opens a real owner menu in an isolated header isla
   assert.match(dashboard,/accessibilityState=\{\{expanded:menuOpen\}\}/);
   assert.match(dashboard,/setMenuOpen\(open=>!open\)/);
   assert.match(dashboard,/menuOpen && !searchOpen \? <Animated\.View entering=\{reduced \? undefined : menuEntering\}/);
-  assert.match(dashboard, /<BrandLogo onHero=\{theme\.dark\} \/>/, 'Header logo must remain legible in light and dark glass');
+  assert.match(dashboard, /width < 360 \? <BrandLogo compact \/> : <BrandLogo \/>/, 'Header logo must remain legible in light and dark glass');
   for (const route of ["/account","/messages","/hoopgroups","/settings","/about"]) {
     assert.ok(dashboard.includes(`path:"${route}"`), "Menu route "+route);
   }
@@ -38,14 +38,14 @@ test("Build 11 HoopFeed is compact, keeps Posts/Reels and owner-only confirmed d
 
 test("Build 11 Account owns its header and groups account, membership, safety, workspaces", () => {
   const account=read("../app/account.tsx"),layout=read("../app/_layout.tsx");
-  assert.match(account,/My Account/);
+  assert.match(account,/accessibilityRole="header"[^>]*>\{nativeNavigationText\(language,"Account"\)\}/);
   assert.match(account,/ProfileAvatar/);
   assert.match(account,/MembershipPreview/);
   assert.match(account,/Manage membership/);
   assert.match(account,/title="HoopChat"/);
   assert.match(account,/Two-factor authentication/);
   assert.doesNotMatch(account,/pathname:"\/web"/);
-  assert.match(account,/Career Passport · My Journey/);
+  assert.match(account,/HoopJourney · Career Passport/);
   assert.match(account,/signOut\(\{ scope: "local" \}\)/);
   assert.match(layout,/name="account" options=\{\{ headerShown: false \}\}/);
   assert.match(account,/<Skeleton profile compact/);
@@ -111,7 +111,9 @@ test("Build 11 does not flash Account loading on harmless token refresh",()=>{
   assert.ok(accountClient.includes("result.user.id !== owner"));
   assert.ok(accountClient.includes("refreshSession: () => Promise<BootstrapSessionRead>"));
   assert.ok(accountClient.includes("refreshedSession.access_token === initialSession.access_token"));
-  assert.ok(accountClient.includes("sessionBelongsToAccount(latest.data.session, owner)"));
+  assert.match(accountClient, /latest\.data\.session\?\.user\.id !== owner/);
+  assert.match(accountClient, /sameAuthSessionToken\(initialSession\.access_token, latest\.data\.session\.access_token\)/);
+  assert.match(provider, /!sameAuthSessionToken\(previousToken, nextToken\)/);
   assert.match(provider, /security\.phase !== "ready"/);
 });
 
@@ -130,15 +132,31 @@ test("Build 11 loading animations resolve statically with reduced motion enabled
   const loading=read("../components/HoopCheckLoading.tsx");
   assert.match(loading,/useMotionSetting\(\)/);
   assert.match(loading,/cancelAnimation\(phase\);\s*phase\.set\(0\);\s*if \(!reduced && foreground\) phase\.set\(withRepeat/);
-  assert.match(loading,/translateX: reduced \|\| !foreground \? 29 :/);
+  assert.match(loading,/translateX: reduced \|\| !foreground \? \(t\.loading\.trackWidth - t\.loading\.trackThumb\) \/ 2 :/);
   assert.match(loading,/return \(\) => cancelAnimation\(phase\)/);
   assert.match(loading,/withRepeat\(withTiming\(1,/);
   assert.match(loading,/accessibilityRole="progressbar"/);
 });
 
-test("native Pre-Sign research steps open supported directory routes",()=>{
+test("native Pre-Sign research steps open supported directory routes",async()=>{
  const screen=read("../app/pre-sign.tsx");
- assert.match(screen,/accessibilityLabel=\{check.id === "reviews" \? "Find club reviews" : check.link\}/);
- assert.match(screen,/router.push\(check.href === "\/players" \? "\/players" : check.href === "\/directory" \? "\/search" : "\/teams"\)/);
+ const {preSignChecks,preSignNativeResearch,preSignTeam}=await import("../../../lib/pre-sign/checks.ts");
+ const id="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+ const find=id=>preSignChecks.find(check=>check.id===id);
+ const men=preSignTeam("men",id),women=preSignTeam("women",id);
+ assert.equal(preSignNativeResearch(find("reviews"),null).label,"Find club reviews");
+ assert.equal(preSignNativeResearch(find("reviews"),null).destination,"/teams");
+ assert.equal(preSignNativeResearch(find("references"),women).destination,"/players");
+ assert.equal(preSignNativeResearch(find("contract"),men).destination,"/search");
+ assert.deepEqual(preSignNativeResearch(find("reviews"),women).destination,{pathname:"/womens/[id]",params:{id}});
+ assert.deepEqual(preSignNativeResearch(find("roster"),men).destination,{pathname:"/teams/[id]",params:{id}});
+ assert.deepEqual(preSignNativeResearch(find("pay"),men),{kind:"web",url:"https://hoopcheck.online/teams/"+id+"#pay-transparency",label:"Research payment reports on website"});
+ assert.deepEqual(preSignNativeResearch(find("roster"),women),{kind:"web",url:"https://hoopcheck.online/womens/"+id+"#roster",label:"Research roster on website"});
+ assert.equal(preSignNativeResearch(find("pay"),women).label,"Research available club reviews");
+ assert.deepEqual(preSignNativeResearch(find("roster"),women,true).destination,{pathname:"/womens/[id]",params:{id}});
+ assert.match(screen,/preSignNativeResearch\(check,team,courtsideFeatures\.teamRosterHistory,process\.env\.EXPO_PUBLIC_HOOPCHECK_API_URL\?\?""\)/);
+ assert.match(screen,/accessibilityRole="link"\s+accessibilityLabel=\{label\}/);
+ assert.match(screen,/Linking.openURL\(research.url\).catch/);
+ assert.match(screen,/router.push\(research.destination\)/);
  assert.match(screen,/not verification or a guarantee of a safe contract/);
 });

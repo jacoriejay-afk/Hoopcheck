@@ -1,3 +1,5 @@
+import {preSignTeamFromQuery,preSignTeamHref} from "../../../../lib/pre-sign/checks.ts";
+import {correctionRecordFromQuery,correctionSupportPath} from "./dataCorrection.ts";
 import { conversationLinkId } from "./hoopChatLink.ts";
 import { supportTopic } from "./supportTopic.ts";
 import { appRecoveryPath, recoveryLink } from "../../../../lib/auth/password-recovery.ts";
@@ -28,6 +30,7 @@ export function nativeDestination(path: string): string {
     if (url.protocol !== "https:" || url.hostname !== host || url.username || url.password || url.port) return "/";
     const parts = url.pathname.split("/").filter(Boolean);
     if (["/account/edit", "/account/security", "/account/career-history", "/account/owner-hq", "/account/ambassador-hq", "/account/creator-studio"].includes(url.pathname)) return url.pathname;
+    if (url.pathname === "/creator-studio") return "/account/creator-studio";
     if (url.pathname === "/account/network" || ["/agents", "/creators"].includes(url.pathname)) {
       const kind = url.pathname === "/agents" ? "agents" : url.pathname === "/creators" ? "creators" : url.searchParams.get("kind");
       return "/account/network" + (kind === "agents" || kind === "creators" || kind === "safety" ? "?kind=" + kind : "");
@@ -39,6 +42,8 @@ export function nativeDestination(path: string): string {
     if (url.pathname === "/support" || url.pathname === "/account/support") {
       const reel = url.searchParams.get("reportReel");
       if (reel && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(reel)) return "/account/support?reportReel=" + reel;
+      const correction=correctionRecordFromQuery(url.searchParams);
+      if(correction)return correctionSupportPath(correction,true)??"/account/support";
       const topic = supportTopic(url.searchParams.get("topic"))
         ?? (url.searchParams.get("scamAlert") === "1" ? "scam" : null)
         ?? (url.searchParams.get("accountCompromised") === "1" ? "compromised" : null)
@@ -55,7 +60,7 @@ export function nativeDestination(path: string): string {
       if (parts.length === 3 && safeId.test(parts[2])) return `/team-hub/groups/${parts[2]}`;
     }
     if (url.pathname === "/") return "/";
-    if (url.pathname === "/pre-sign") return "/pre-sign";
+    if (url.pathname === "/pre-sign") { const team=preSignTeamFromQuery(url.searchParams);return team?preSignTeamHref(team):"/pre-sign"; }
     if (url.pathname === "/copyright") return "/account/support?topic=copyright";
     if (url.pathname === "/company") return "/about";
     if (url.pathname === "/community-guidelines") return "/legal?document=community-guidelines";

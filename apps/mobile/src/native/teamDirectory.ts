@@ -1,7 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { directoryNameFilter } from "../../../../lib/directory/name-search.ts";
 export const TEAM_PAGE_SIZE = 40;
 export function cleanTeamSearch(search: string) {
-  return search.trim().slice(0, 120).replace(/[^\p{L}\p{N} '\-]/gu, " ").replace(/\s+/g, " ").trim();
+  return search.normalize("NFC").trim().slice(0, 120).replace(/[^\p{L}\p{N} '\-]/gu, " ").replace(/\s+/g, " ").trim();
 }
 export type TeamFacet = { country: string; league: string };
 export const EMPTY_TEAM_FACET: TeamFacet = { country: "", league: "" };
@@ -13,7 +14,7 @@ export function teamDirectoryQuery(client: SupabaseClient, women: boolean, searc
   if (facet.country && facet.league) query = query.eq("league_name", facet.league);
   query = query.order("name", { ascending: true }).order("id", { ascending: true }).range(start, start + TEAM_PAGE_SIZE);
   const clean = cleanTeamSearch(search);
-  if (clean) query = query.or(`name.ilike.%${clean}%,country.ilike.%${clean}%,city.ilike.%${clean}%,league_name.ilike.%${clean}%`);
+  if (clean) query = query.or(directoryNameFilter(clean, ["name","country","city","league_name"], women ? "womens" : "mens", facet.country));
   return query;
 }
 

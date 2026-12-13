@@ -121,6 +121,7 @@ export async function moderateAttachment(
   if (signal.aborted) throw Error("Moderation action could not be confirmed.");
   if (error) throw Error("Moderation action could not be confirmed.");
   const rows: unknown = data;
+  if(Array.isArray(rows)&&rows.length!==1)throw Error("Moderation action could not be confirmed.");
   const row = Array.isArray(rows) ? rows[0] : rows;
   if (!row || typeof row !== "object" || Array.isArray(row)
     || (row as Record<string, unknown>).id !== messageId

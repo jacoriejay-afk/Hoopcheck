@@ -10,6 +10,7 @@ import "../hoopcheck-reference-team-list.css";
 import Link from "next/link";
 
 import { supabase } from "../../lib/supabase";
+import { directoryNameFilter } from "../../lib/directory/name-search";
 import HoopLoading from "../../components/HoopLoading";
 import TeamDirectoryRow from "../../components/TeamDirectoryRow";
 import SearchBar from "../../components/SearchBar";
@@ -121,11 +122,8 @@ export default function TeamsPage() {
 
           const term = query.trim();
           if (term) {
-            const escaped = term.replace(/[%_]/g, (match) => "\\" + match);
-            request = request.or(
-              "name.ilike.%" + escaped + "%,country.ilike.%" + escaped +
-              "%,city.ilike.%" + escaped + "%,league_name.ilike.%" + escaped + "%"
-            );
+            const filter = directoryNameFilter(term, ["name","country","city","league_name"], "mens", country);
+            if (filter) request = request.or(filter);
           }
           if (country) request = request.eq("country", country);
           if (league) request = request.eq("league_id", league);
@@ -226,8 +224,8 @@ export default function TeamsPage() {
           .eq("active", true).eq("basketball_type", "mens").order("name").order("id");
         const term = query.trim();
         if (term) {
-          const escaped = term.replace(/[%_]/g, (match) => "\\" + match);
-          request = request.or("name.ilike.%" + escaped + "%,country.ilike.%" + escaped + "%,city.ilike.%" + escaped + "%,league_name.ilike.%" + escaped + "%");
+          const filter = directoryNameFilter(term, ["name","country","city","league_name"], "mens", country);
+            if (filter) request = request.or(filter);
         }
         if (country) request = request.eq("country", country);
         if (league) request = request.eq("league_id", league);

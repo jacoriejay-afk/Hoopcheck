@@ -16,7 +16,7 @@ function fixture(options = {}) {
   const db = {
     auth: { getUser: async token => { calls.push(['getUser', token]); return { data: { user }, error: options.authError ?? (options.invalid ? new Error('Rejected token') : null) }; } },
     from(table) { const chain = { select(columns) { calls.push(['select',table,columns]); return chain; }, eq(key,value) { calls.push(['eq',table,key,value]); return chain; }, async maybeSingle() {
-      return { data: table === 'profiles' ? (options.noProfile ? null : { account_type: options.accountType || 'player', display_name: 'Fixture', player_verified: true }) : (options.subscription || null), error: options.missingEntitlements && table === 'membership_entitlements' ? { code: '42P01', message: 'relation membership_entitlements does not exist' } : options.queryError ? new Error('private database error') : null };
+      return { data: table === 'profiles' ? (options.noProfile ? null : { account_type: options.accountType || 'player', display_name: 'Fixture', player_verified: true }) : (options.subscription || null), error: options.missingEntitlements && table === 'membership_entitlements' ? { code: '42P01', message: 'relation membership_entitlements does not exist' } : options.postgrestError ?? (options.queryError ? new Error('private database error') : null) };
     } }; return chain; },
     rpc: async name => { calls.push(['rpc',name]); return { data: options.role ?? null, error: options.roleError ? new Error('Role unavailable') : null }; },
   };
@@ -127,4 +127,20 @@ test('explicit invalid authentication still fails closed with 401', async () => 
   assert.equal(response.status, 401);
   assert.equal((await response.json()).code, 'AUTH_INVALID');
   assert.equal(f.calls.some(c => c[0] === 'select' || c[0] === 'rpc'), false);
+});
+
+test("a verified token expiring before PostgREST preserves bounded refresh recovery", async () => {
+  const bearer = (exp, issuer = "https://fixture.supabase.co/auth/v1") =>
+    "Bearer header." + Buffer.from(JSON.stringify({exp,iss:issuer,aud:"authenticated",role:"authenticated"})).toString("base64url") + ".signature";
+  const now = Math.floor(Date.now() / 1000);
+  for (const code of ["PGRST301", "PGRST303"]) {
+    const response = await fixture({postgrestError:{code}}).get(bearer(now-1));
+    assert.equal(response.status, 401);
+    assert.equal((await response.json()).code, "SESSION_EXPIRED");
+  }
+  for (const [token,code] of [[bearer(now+60),"PGRST301"],[bearer(now-1),"42501"],[bearer(now-1,"https://wrong.example/auth/v1"),"PGRST303"]]) {
+    assert.equal((await fixture({postgrestError:{code}}).get(token)).status,503);
+  }
+  const revoked=await fixture({authError:{code:"session_not_found",status:401}}).get(bearer(now-1));
+  assert.equal((await revoked.json()).code,"AUTH_INVALID");
 });

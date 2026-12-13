@@ -26,7 +26,7 @@ test("Build 18: shared directory screens use one stack Back control", () => {
     const page = read("../components/" + name + ".tsx");
     assert.doesNotMatch(page, /styles\.back|router\.back\(\)|‹ Back/);
   }
-  assert.match(read("../components/NativePageHeader.tsx"), /accessibilityLabel="Back"/);
+  assert.match(read("../components/NativePageHeader.tsx"), /accessibilityLabel=\{nativeNavigationText\(language,"Back"\)\}/);
 });
 
 test("Build 18: Home menu and search stay in flow with a dedicated scroll viewport", () => {
@@ -34,7 +34,7 @@ test("Build 18: Home menu and search stay in flow with a dedicated scroll viewpo
   assert.match(page, /styles\.pinnedHeader, \{ backgroundColor: theme\.background \}/);
   assert.match(page, /pinnedHeader: \{ flexShrink: 0/);
   assert.match(page, /scrollViewport: \{ flex: 1 \}/);
-  assert.match(page, /alignSelf: "flex-end", width: 232, maxWidth: "100%", marginTop: 6/);
+  assert.match(page, /alignSelf: "flex-end", width: 260, maxWidth: "100%", marginTop: 6/);
   assert.doesNotMatch(page, /position: "absolute"/);
   assert.match(page, /onScrollBeginDrag=\{\(\)=>setMenuOpen\(false\)\}/);
   assert.match(page, /scrollEnabled=\{!searchOpen\}/);

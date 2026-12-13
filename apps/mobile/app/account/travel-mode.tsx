@@ -19,22 +19,29 @@ export default function TravelModeScreen(){
 function TravelContent({owner}:{owner:string}){
  const t=useEntryTheme(),active=useActiveScreen();
  const [saved,setSaved]=useState<ManualTravel|null>(null),[enabled,setEnabled]=useState(false),[country,setCountry]=useState(""),[message,setMessage]=useState(""),[revision,setRevision]=useState(0),[busy,setBusy]=useState(false);
- const scope=useRef(0),lock=useRef(false),mounted=useRef(true);
+ const scope=useRef(0),lock=useRef(false),mounted=useRef(true),saveAbort=useRef<AbortController|null>(null);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
+ useEffect(()=>{
+  const {data}=supabase.auth.onAuthStateChange(event=>{
+   if(event==="INITIAL_SESSION")return;
+   scope.current++;saveAbort.current?.abort();setSaved(null);setEnabled(false);setCountry("");setMessage("");setRevision(v=>v+1);
+  });
+  return()=>data.subscription.unsubscribe();
+ },[]);
  useEffect(()=>{
   const epoch=++scope.current;
   const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),15000);
   setSaved(null);setEnabled(false);setCountry("");setMessage("");
   if(active&&!lock.current)void readManualTravel(supabase,owner,ctrl.signal,()=>scope.current===epoch).then(value=>{if(scope.current===epoch){setSaved(value);setEnabled(value.enabled);setCountry(value.countryCode??"");}}).catch(()=>{if(scope.current===epoch)setMessage("Unable to load your travel preferences.");}).finally(()=>clearTimeout(timer));
-  return()=>{scope.current++;ctrl.abort();clearTimeout(timer);};
+  return()=>{scope.current++;ctrl.abort();saveAbort.current?.abort();clearTimeout(timer);};
  },[owner,active,revision]);
  async function save(){
   if(!active||!saved||lock.current)return;
   lock.current=true;setBusy(true);setMessage("");
-  const epoch=scope.current;
-  try{const value=await saveManualTravel(supabase,owner,enabled,country,()=>scope.current===epoch);if(scope.current===epoch){setSaved(value);setEnabled(value.enabled);setCountry(value.countryCode??"");setMessage("Travel preference saved.");}}
+  const epoch=scope.current,controller=new AbortController();saveAbort.current=controller;
+  try{const value=await saveManualTravel(supabase,owner,enabled,country,()=>scope.current===epoch,controller.signal);if(scope.current===epoch){setSaved(value);setEnabled(value.enabled);setCountry(value.countryCode??"");setMessage("Travel preference saved.");}}
   catch{if(scope.current===epoch){setSaved(null);setMessage("Could not confirm your saved preference. Reload before trying again.");}}
-  finally{lock.current=false;if(mounted.current){setBusy(false);if(scope.current!==epoch)setRevision(v=>v+1);}}
+  finally{if(saveAbort.current===controller)saveAbort.current=null;lock.current=false;if(mounted.current){setBusy(false);if(scope.current!==epoch)setRevision(v=>v+1);}}
  }
  return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:t.spacing.lg,paddingBottom:120,gap:t.spacing.lg}}>
   <Text accessibilityRole="header" style={{...t.type.title,color:t.foreground}}>Travel Mode</Text>

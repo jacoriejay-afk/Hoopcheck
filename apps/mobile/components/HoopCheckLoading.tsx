@@ -4,7 +4,8 @@ import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, wi
 import { useMotionSetting } from "../src/motion/Provider";
 import { useEntryTheme } from "../src/theme";
 import { motion } from "../src/motion/config";
-import { BrandLockup, BrandMark } from "./BrandLockup";
+import { BrandMark } from "./BrandLockup";
+import { BrandLogo } from "./BrandLogo";
 
 /** Native counterpart of components/HoopLoading.tsx: orbit, official wordmark
  * and indeterminate track. No fake percentage or minimum loading delay. */
@@ -26,17 +27,17 @@ export function HoopCheckLoading({ label = "Loading HoopCheck…", compact = fal
   const outer = useAnimatedStyle(() => ({ transform: [{ rotate: `${phase.get() * 360}deg` }] }));
   
 
-  const track = useAnimatedStyle(() => ({ transform: [{ translateX: reduced || !foreground ? 29 : -30 + phase.get() * 118 }] }));
+  const track = useAnimatedStyle(() => ({ transform: [{ translateX: reduced || !foreground ? (t.loading.trackWidth - t.loading.trackThumb) / 2 : -t.loading.trackThumb + phase.get() * (t.loading.trackWidth + t.loading.trackThumb) }] }));
   const size = compact ? t.loading.compactOrbit : t.loading.orbit;
   return <View accessible accessibilityRole="progressbar" accessibilityLabel={label}
-    accessibilityState={{ busy: true }} style={{ minHeight: compact ? t.loading.compactHeight : t.loading.height, flexDirection: compact ? "row" : "column", alignItems: "center", justifyContent: "center", gap: t.spacing.sm, padding: compact ? t.spacing.sm : t.spacing.lg }}>
+    accessibilityState={{ busy: true }} style={{ minHeight: compact ? t.loading.compactHeight : t.loading.height, flexDirection: compact ? "row" : "column", alignItems: "center", justifyContent: "center", gap: t.spacing.sm, width:"100%", maxWidth:640, alignSelf:"center", padding: compact ? t.spacing.sm : t.spacing.lg }}>
     <View accessible={false} importantForAccessibility="no-hide-descendants" pointerEvents="none"
       style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
       <Animated.View style={[{ position: "absolute", width: size, height: size, borderRadius: size / 2, borderWidth: 2, borderColor: t.border, borderTopColor: t.accent }, outer]} />
       <BrandMark size={compact ? 17 : 23} />
     </View>
     <View style={{ flexShrink: 1, maxWidth: "100%", alignItems: compact ? "flex-start" : "center", gap: t.spacing.xs }}>
-      {!compact ? <View accessible={false} importantForAccessibility="no-hide-descendants" pointerEvents="none"><BrandLockup size={32} animated={false} /></View> : null}
+      {!compact ? <View accessible={false} importantForAccessibility="no-hide-descendants" pointerEvents="none"><BrandLogo /></View> : null}
       <Text style={{ ...t.type.metadata, fontWeight: "600", color: t.muted, textAlign: compact ? "left" : "center" }}>{label}</Text>
       {!compact ? <View accessible={false} pointerEvents="none" style={{ width: t.loading.trackWidth, height: t.loading.trackHeight, borderRadius: t.loading.trackHeight, overflow: "hidden", backgroundColor: t.border }}>
         <Animated.View style={[{ width: t.loading.trackThumb, height: t.loading.trackHeight, borderRadius: t.loading.trackHeight, backgroundColor: t.accent }, track]} />

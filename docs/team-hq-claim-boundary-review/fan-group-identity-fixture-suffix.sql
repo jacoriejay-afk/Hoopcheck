@@ -674,7 +674,7 @@ RELEASE SAVEPOINT pin_fixture;
 SAVEPOINT video_attempt_fixture;
 DO $$ BEGIN PERFORM set_config('fixture.role','authenticated',true); BEGIN PERFORM public.fan_group_scoped_video_work(gen_random_uuid()); RAISE EXCEPTION 'Member invoked video worker lease'; EXCEPTION WHEN insufficient_privilege THEN NULL; END; IF EXISTS(SELECT FROM (VALUES('anon'),('authenticated'),('service_role')) x(name) WHERE has_function_privilege(x.name,'public.fan_group_scoped_video_work(uuid)','EXECUTE')) THEN RAISE EXCEPTION 'Video worker lease ACL leak'; END IF; END $$;
 DO $video_attempt$
-DECLARE club uuid:='99999999-9999-4999-8999-999999999999'; co uuid:='55555555-5555-4555-8555-555555555555'; owner_id uuid:='22222222-2222-4222-8222-222222222222'; g uuid; req uuid:=gen_random_uuid(); plain uuid:=gen_random_uuid(); q uuid; m uuid; r jsonb; h text:=repeat('a',64);
+DECLARE club uuid:='99999999-9999-4999-8999-999999999999'; co uuid:='55555555-5555-4555-8555-555555555555'; owner_id uuid:='22222222-2222-4222-8222-222222222222'; g uuid; req uuid:=gen_random_uuid(); plain uuid:=gen_random_uuid(); discard_req uuid:=gen_random_uuid(); q uuid; m uuid; r jsonb; proof jsonb; h text:=repeat('a',64);
 BEGIN
  SELECT id INTO STRICT g FROM private.fan_group_scoped_identity WHERE women_team_id=club;
  PERFORM set_config('fixture.role','authenticated',true);
@@ -682,6 +682,23 @@ BEGIN
  PERFORM set_config('fixture.session','yes',true);
  PERFORM set_config('fixture.mfa','yes',true);
  PERFORM set_config('fixture.unblocked','yes',true);
+ IF public.fan_group_scoped_discard_video('women',club,g,discard_req,'Unconfirmed video',1000,h) IS NOT TRUE
+ THEN RAISE EXCEPTION 'Unconfirmed request could not be discarded'; END IF;
+ r:=public.fan_group_scoped_submit_video('women',club,g,discard_req,'Unconfirmed video',1000,h);
+ q:=(r->>'submissionId')::uuid;m:=(r->>'mediaId')::uuid;
+ IF public.fan_group_scoped_discard_video('women',club,g,discard_req,'Unconfirmed video',1000,h) IS NOT TRUE
+ OR public.fan_group_scoped_video_source_proof('women',club,g,q,m,h,'unissued') IS NOT FALSE
+ OR NOT EXISTS(SELECT FROM private.fan_group_scoped_media_cleanup WHERE media_id=m)
+ THEN RAISE EXCEPTION 'Discarded upload resumed or its cleanup was lost'; END IF;
+ PERFORM set_config('fixture.role','service_role',true);
+ IF public.fan_group_scoped_video_work(m) IS NOT NULL
+ OR public.fan_group_scoped_video_advance(m,g,co,q,h,'reserved','creating') IS NOT FALSE
+ THEN RAISE EXCEPTION 'Discarded upload remained eligible for processing'; END IF;
+ PERFORM set_config('fixture.role','authenticated',true);
+ PERFORM set_config('fixture.actor',owner_id::text,true);
+ IF EXISTS(SELECT FROM jsonb_array_elements(private.fan_group_scoped_review_queue('women',club,g,50)->'submissions') item WHERE item->>'id'=q::text)
+ THEN RAISE EXCEPTION 'Discarded upload reached the review queue'; END IF;
+ PERFORM set_config('fixture.actor',co::text,true);
  PERFORM public.fan_group_scoped_submit_text('women',club,g,'post',NULL,plain,'Video plain fixture');
  BEGIN PERFORM public.fan_group_scoped_submit_video('women',club,g,plain,'Video plain fixture',1000,h); RAISE EXCEPTION 'Plain post converted to video'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
  r:=public.fan_group_scoped_submit_video('women',club,g,req,'Video caption',1000,h);
@@ -702,12 +719,54 @@ BEGIN
  IF public.fan_group_scoped_video_advance(m,g,co,q,h,'reserved','issued','upload_001') IS NOT FALSE OR public.fan_group_scoped_video_advance(m,g,co,q,h,'reserved','creating') IS NOT TRUE OR public.fan_group_scoped_video_advance(m,g,co,q,h,'reserved','creating') IS NOT FALSE THEN RAISE EXCEPTION 'Video worker CAS failed'; END IF;
  IF public.fan_group_scoped_video_advance(m,g,co,q,h,'creating','issued','upload_001') IS NOT TRUE OR public.fan_group_scoped_video_advance(m,g,co,q,h,'issued','transferring') IS NOT TRUE OR public.fan_group_scoped_video_advance(m,g,co,q,h,'transferring','transferred') IS NOT TRUE OR public.fan_group_scoped_video_advance(m,g,co,q,h,'transferred','moderation_creating','asset_001','playback_001') IS NOT TRUE OR public.fan_group_scoped_video_advance(m,g,co,q,h,'moderation_creating','moderation_submitted','moderation_001') IS NOT TRUE OR public.fan_group_scoped_video_advance(m,g,co,q,h,'moderation_submitted','human_review') IS NOT TRUE THEN RAISE EXCEPTION 'Video state transition failed'; END IF;
  PERFORM set_config('fixture.role','authenticated',true);
+ IF public.fan_group_scoped_discard_video('women',club,g,req,'Video caption',1000,h) IS NOT FALSE
+ THEN RAISE EXCEPTION 'Client discarded processing media'; END IF;
  PERFORM set_config('fixture.actor',owner_id::text,true);
  BEGIN PERFORM private.fan_group_scoped_review_decide('women',club,g,q,'approved_for_publication'); RAISE EXCEPTION 'Video approved before playback acceptance'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ BEGIN PERFORM public.fan_group_scoped_video_read_proof('women',club,g,q,'review'); RAISE EXCEPTION 'Held video readable'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ UPDATE private.fan_group_scoped_video_release SET playback_accepted=true;
+ IF public.fan_group_scoped_video_read_proof('women',club,g,q,'review')->>'mediaId'<>m::text THEN RAISE EXCEPTION 'Reviewer playback missing'; END IF;
+ PERFORM set_config('fixture.actor',co::text,true);
+ BEGIN PERFORM public.fan_group_scoped_video_read_proof('women',club,g,q,'member'); RAISE EXCEPTION 'Unpublished video exposed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.actor',owner_id::text,true);
+ PERFORM private.fan_group_scoped_review_decide('women',club,g,q,'approved_for_publication');
+ UPDATE private.fan_group_scoped_video_release SET playback_accepted=false;
+ BEGIN PERFORM private.fan_group_scoped_publish_text('women',club,g,q); RAISE EXCEPTION 'Held video published'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ UPDATE private.fan_group_scoped_video_release SET playback_accepted=true;
+ PERFORM private.fan_group_scoped_publish_text('women',club,g,q);
+ PERFORM set_config('fixture.actor',co::text,true);
+ IF public.fan_group_scoped_video_read_proof('women',club,g,q,'member')->>'mediaId'<>m::text THEN RAISE EXCEPTION 'Published video missing'; END IF;
+ PERFORM set_config('fixture.session','no',true);
+ BEGIN PERFORM public.fan_group_scoped_video_read_proof('women',club,g,q,'member'); RAISE EXCEPTION 'Revoked viewer read video'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.session','yes',true);
+ IF EXISTS(SELECT FROM (VALUES('anon'),('authenticated'),('service_role')) x(name)
+ WHERE has_table_privilege(x.name,'private.fan_group_scoped_video_release','UPDATE')
+ OR has_function_privilege(x.name,'public.fan_group_scoped_video_read_proof(text,uuid,uuid,uuid,text)','EXECUTE'))
+ THEN RAISE EXCEPTION 'Video release ACL leak'; END IF;
  DELETE FROM private.fan_group_scoped_submissions WHERE id=q;
  IF NOT EXISTS(SELECT FROM private.fan_group_scoped_video_attempts WHERE media_id=m AND state='human_review' AND upload_id='upload_001' AND asset_id='asset_001') OR NOT EXISTS(SELECT FROM private.fan_group_scoped_media_cleanup WHERE media_id=m) THEN RAISE EXCEPTION 'Video cleanup inventory lost'; END IF;
  IF EXISTS(SELECT FROM (VALUES('anon'),('authenticated'),('service_role')) x(name) WHERE has_table_privilege(x.name,'private.fan_group_scoped_video_attempts','SELECT,INSERT,UPDATE,DELETE') OR has_function_privilege(x.name,'public.fan_group_scoped_submit_video(text,uuid,uuid,uuid,text,bigint,text)','EXECUTE') OR has_function_privilege(x.name,'public.fan_group_scoped_video_advance(uuid,uuid,uuid,uuid,text,text,text,text,text)','EXECUTE')) THEN RAISE EXCEPTION 'Video ACL leak'; END IF;
  RAISE NOTICE 'Atomic video reservation, exact digest, one-shot transitions, review fence and cleanup inventory passed';
+ IF EXISTS(SELECT FROM (VALUES('anon'),('authenticated'),('service_role')) x(name)
+ WHERE has_function_privilege(x.name,'public.fan_group_scoped_media_cleanup_work(uuid)','EXECUTE')
+ OR has_function_privilege(x.name,'public.fan_group_scoped_media_cleanup_confirm(uuid,jsonb)','EXECUTE'))
+ THEN RAISE EXCEPTION 'Media cleanup ACL leak'; END IF;
+ PERFORM set_config('fixture.role','service_role',true);
+ IF public.fan_group_scoped_media_cleanup_work(m) IS NOT NULL THEN RAISE EXCEPTION 'Cleanup raced a recent ticket'; END IF;
+ UPDATE private.fan_group_scoped_media_cleanup SET queued_at=clock_timestamp()-interval '4 hours' WHERE media_id=m;
+ IF public.fan_group_scoped_media_cleanup_work(m) IS NOT NULL THEN RAISE EXCEPTION 'Unexpired source ticket not fenced'; END IF;
+ UPDATE private.fan_group_scoped_video_attempts SET source_ticket_started_at=clock_timestamp()-interval '4 hours' WHERE media_id=m;
+ proof:=public.fan_group_scoped_media_cleanup_work(m);
+ IF proof->>'mediaId' IS DISTINCT FROM m::text OR proof->>'uploadId' IS DISTINCT FROM 'upload_001' OR proof->>'assetId' IS DISTINCT FROM 'asset_001' THEN RAISE EXCEPTION 'Cleanup proof mismatch'; END IF;
+ PERFORM set_config('fixture.role','authenticated',true);
+ IF public.fan_group_scoped_media_cleanup_work(m) IS NOT NULL OR public.fan_group_scoped_media_cleanup_confirm(m,proof) THEN RAISE EXCEPTION 'Member received or used cleanup proof'; END IF;
+ PERFORM set_config('fixture.role','service_role',true);
+ IF public.fan_group_scoped_media_cleanup_confirm(m,proof||'{"assetId":"asset_002"}'::jsonb)
+ THEN RAISE EXCEPTION 'Cleanup confirmed stale proof'; END IF;
+ IF public.fan_group_scoped_media_cleanup_confirm(m,proof) IS NOT TRUE THEN RAISE EXCEPTION 'Cleanup receipt rejected'; END IF;
+ IF EXISTS(SELECT FROM private.fan_group_scoped_video_attempts WHERE media_id=m)
+ OR public.fan_group_scoped_media_cleanup_work(m) IS NOT NULL THEN RAISE EXCEPTION 'Cleanup receipt did not consume the exact inventory'; END IF;
+ RAISE NOTICE 'Media cleanup hold, service proof, exact confirmation and locator erasure passed';
 END $video_attempt$;
 ROLLBACK TO SAVEPOINT video_attempt_fixture;
 RELEASE SAVEPOINT video_attempt_fixture;
@@ -872,10 +931,13 @@ DO $$ BEGIN IF to_regclass('private.fan_group_scoped_verified_photos') IS NOT NU
 
 DO $$ BEGIN IF to_regprocedure('public.fan_group_scoped_pin_queue(text,uuid,timestamptz,uuid)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_change_pin(text,uuid,uuid,uuid,text,timestamptz)') IS NOT NULL THEN RAISE EXCEPTION 'Pin management rollback leaked'; END IF; END $$;
 
-DO $$ BEGIN IF to_regclass('private.fan_group_scoped_video_attempts') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_submit_video(text,uuid,uuid,uuid,text,bigint,text)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_video_advance(uuid,uuid,uuid,uuid,text,text,text,text,text)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_video_review_guard()') IS NOT NULL THEN RAISE EXCEPTION 'Video rollback leaked'; END IF; END $$;
+DO $$ BEGIN IF to_regclass('private.fan_group_scoped_video_release') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_video_read_proof(text,uuid,uuid,uuid,text)') IS NOT NULL OR to_regclass('private.fan_group_scoped_video_attempts') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_submit_video(text,uuid,uuid,uuid,text,bigint,text)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_video_advance(uuid,uuid,uuid,uuid,text,text,text,text,text)') IS NOT NULL OR to_regprocedure('private.fan_group_scoped_video_review_guard()') IS NOT NULL THEN RAISE EXCEPTION 'Video rollback leaked'; END IF; END $$;
 
 DO $$ BEGIN IF to_regprocedure('public.fan_group_scoped_video_work(uuid)') IS NOT NULL THEN RAISE EXCEPTION 'Video worker lease rollback leaked'; END IF; END $$;
 
 DO $$ BEGIN IF to_regprocedure('public.fan_group_scoped_video_source_proof(text,uuid,uuid,uuid,uuid,text,text)') IS NOT NULL OR to_regprocedure('public.fan_group_scoped_video_source_ticket(uuid,uuid,uuid,uuid,text,text)') IS NOT NULL THEN RAISE EXCEPTION 'Video source ticket rollback leaked'; END IF; END $$;
 
 DO $$ BEGIN IF to_regprocedure('public.fan_group_scoped_video_source_ready(uuid)') IS NOT NULL THEN RAISE EXCEPTION 'Source readiness rollback leaked'; END IF; END $$;
+DO $$ BEGIN IF to_regprocedure('public.fan_group_scoped_media_cleanup_work(uuid)') IS NOT NULL
+ OR to_regprocedure('public.fan_group_scoped_media_cleanup_confirm(uuid,jsonb)') IS NOT NULL
+ OR to_regprocedure('private.fan_group_scoped_terminal_media_enqueue()') IS NOT NULL THEN RAISE EXCEPTION 'Media cleanup rollback leaked'; END IF; END $$;

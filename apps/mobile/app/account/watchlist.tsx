@@ -9,7 +9,7 @@ import {useActiveScreen} from "../../src/native/useActiveScreen";
 import {supabase} from "../../src/lib/supabase";
 import {readWithDeadline} from "../../src/native/readDeadline";
 import {awaitAbortable} from "../../src/native/awaitAbortable";
-import {requestWatchlist,alertKeys,type AlertKey,type WatchEntry} from "../../src/native/watchlistClient";
+import {requestWatchlist,confirmWatchlistReadback,alertKeys,type AlertKey,type WatchEntry} from "../../src/native/watchlistClient";
 const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online";
 const labels:Record<AlertKey,string>={alert_reviews:"Reviews",alert_ratings:"Ratings",alert_updates:"Updates",alert_trust_score:"Trust score",alert_roster_spots:"Roster openings",alert_pay_warning:"Payment warnings"};
 export default function WatchlistScreen(){
@@ -34,7 +34,8 @@ function WatchlistContent({owner}:{owner:string}){
   return()=>data.subscription.unsubscribe();
  },[owner]);
  async function run(action:Extract<Parameters<typeof requestWatchlist>[2],{kind:"read"|"update"|"remove"}>){
-  if(!active||pending.current)return;
+  const entry=action.kind==="read"?null:entries?.find(row=>row.id===action.id);
+  if(!active||pending.current||action.kind!=="read"&&!entry)return;
   const generation=epoch.current,controller=new AbortController();pending.current=controller;
   const deadline=setTimeout(()=>controller.abort(),15000);
   setBusy(true);setMessage("");
@@ -48,8 +49,14 @@ function WatchlistContent({owner}:{owner:string}){
    const after=await session();
    if(!current()||after.error||after.data.session?.user.id!==owner||after.data.session?.access_token!==token)throw Error("Session changed");
    if(action.kind==="read")setEntries(result);
-   else if(action.kind==="remove")setEntries(old=>old?.filter(e=>e.id!==action.id)??null);
-   else setEntries(old=>old?.map(e=>e.id===action.id?{...result[0],targetName:e.targetName,targetSide:e.targetSide}:e)??null);
+   else{
+    if(!entry)throw Error("Missing target");
+    const readback=await requestWatchlist(origin,token,{kind:"read-target",targetType:entry.targetType,targetId:entry.targetId},controller.signal,firstPartyJsonFetch);
+    const final=await session();
+    if(!current()||final.error||final.data.session?.user.id!==owner||final.data.session?.access_token!==token||!confirmWatchlistReadback(action,entry,result,readback))throw Error("Change not confirmed");
+    if(action.kind==="remove")setEntries(old=>old?.filter(e=>e.id!==action.id)??null);
+    else setEntries(old=>old?.map(e=>e.id===action.id?readback[0]:e)??null);
+   }
   }catch{
    if(mounted.current&&epoch.current===generation){setEntries(null);setMessage(action.kind==="read"?"Unable to load your watchlist.":"Change not confirmed. Reload before retrying.");}
   }finally{
@@ -79,8 +86,9 @@ function WatchlistContent({owner}:{owner:string}){
    {entry.targetName&&(entry.targetType!=="team"||entry.targetSide)?<Button secondary onPress={()=>open(entry)}>Open profile</Button>:null}
    <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:t.spacing.md,minHeight:t.touch.standard}}><Text style={{...t.type.ui,...t.type.body,flex:1,minWidth:0,color:t.foreground}}>Follow</Text><Switch accessibilityLabel="Follow" disabled={busy} value={entry.follow} onValueChange={value=>void run({kind:"update",id:entry.id,key:"follow",value})}/></View>
    <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:t.spacing.md,minHeight:t.touch.standard}}><Text style={{...t.type.ui,...t.type.body,flex:1,minWidth:0,color:t.foreground}}>Notifications</Text><Switch accessibilityLabel="Notifications" disabled={busy} value={entry.notify} onValueChange={value=>void run({kind:"update",id:entry.id,key:"notify",value})}/></View>
-   {alertKeys.map(key=><View key={key} style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:t.spacing.md,minHeight:t.touch.standard}}><Text style={{...t.type.ui,...t.type.body,flex:1,minWidth:0,color:t.foreground}}>{labels[key]}</Text><Switch accessibilityLabel={labels[key]} disabled={busy||!entry.follow} value={entry.alerts[key]} onValueChange={value=>void run({kind:"update",id:entry.id,key,value})}/></View>)}
-   {entry.targetType==="team"&&typeof entry.muted==="boolean"?<View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:t.spacing.md,minHeight:t.touch.standard}}><Text style={{...t.type.ui,...t.type.body,flex:1,minWidth:0,color:t.foreground}}>Pause advanced alerts</Text><Switch accessibilityLabel="Pause advanced alerts" disabled={busy||!entry.follow} value={entry.muted} onValueChange={value=>void run({kind:"update",id:entry.id,key:"muted",value})}/></View>:null}
+   {alertKeys.filter(key=>(entry.supportedAlerts??["alert_reviews","alert_ratings","alert_updates"]).includes(key)).map(key=><View key={key} style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:t.spacing.md,minHeight:t.touch.standard}}><Text style={{...t.type.ui,...t.type.body,flex:1,minWidth:0,color:t.foreground}}>{labels[key]}</Text><Switch accessibilityLabel={labels[key]} disabled={busy||!entry.follow} value={entry.alerts[key]} onValueChange={value=>void run({kind:"update",id:entry.id,key,value})}/></View>)}
+   {entry.targetType==="team"&&entry.supportedAlerts?.includes("alert_roster_spots")&&typeof entry.muted==="boolean"?<View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:t.spacing.md,minHeight:t.touch.standard}}><Text style={{...t.type.ui,...t.type.body,flex:1,minWidth:0,color:t.foreground}}>Pause advanced alerts</Text><Switch accessibilityLabel="Pause advanced alerts" disabled={busy||!entry.follow} value={entry.muted} onValueChange={value=>void run({kind:"update",id:entry.id,key:"muted",value})}/></View>:null}
+   {!entry.supportedAlerts?.includes("alert_roster_spots")?<Text style={{color:t.muted,...t.type.metadata}}>Advanced alerts are unavailable. Existing preferences are preserved.</Text>:null}
    <Button secondary disabled={busy} onPress={()=>Alert.alert("Remove from watchlist?","This removes the saved entry and its alert preferences.",[{text:"Cancel",style:"cancel"},{text:"Remove",style:"destructive",onPress:()=>void run({kind:"remove",id:entry.id})}])}>Remove</Button>
   </GlassCard>)}
  </ScrollView>;

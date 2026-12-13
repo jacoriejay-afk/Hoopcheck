@@ -2,12 +2,13 @@ import {useEffect,useState} from "react";
 import {Pressable,Text,View} from "react-native";
 import {useEntryTheme} from "../src/theme";
 import {supabase} from "../src/lib/supabase";
+import {firstPartyJsonFetch} from "../src/native/firstPartyJsonFetch";
 import {readMentionSuggestions,trailingMention,type MentionSuggestion} from "../src/native/mentionSuggestions";
 
 export function MentionSuggestions({owner,origin,draft,blockedIds,onSelect}:{owner:string;origin:string;draft:string;blockedIds:readonly string[];onSelect:(prefix:string,username:string,id:string)=>void}){
  const theme=useEntryTheme();
  const prefix=trailingMention(draft);
- const scope=JSON.stringify([owner,prefix,draft]);
+ const scope=JSON.stringify([owner,origin,prefix,draft]);
  const [result,setResult]=useState<{scope:string;rows:MentionSuggestion[];failed:boolean}|null>(null);
  useEffect(()=>{
   if(!prefix)return;
@@ -15,7 +16,7 @@ export function MentionSuggestions({owner,origin,draft,blockedIds,onSelect}:{own
   const controller=new AbortController();
   const deadline=setTimeout(()=>controller.abort(),10000);
   const debounce=setTimeout(()=>{
-   void readMentionSuggestions(supabase,origin,owner,prefix,controller.signal).then(rows=>{
+   void readMentionSuggestions(supabase,origin,owner,prefix,controller.signal,firstPartyJsonFetch).then(rows=>{
     if(alive&&!controller.signal.aborted)setResult({scope,rows,failed:false});
    }).catch(()=>{if(alive)setResult({scope,rows:[],failed:true});}).finally(()=>clearTimeout(deadline));
   },350);

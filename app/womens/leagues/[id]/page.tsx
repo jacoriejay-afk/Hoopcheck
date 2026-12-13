@@ -8,9 +8,10 @@ import { supabase } from "../../../../lib/supabase";
 import HoopFeedFromEntity from "../../../../components/HoopFeedFromEntity";
 import HoopLoading from "../../../../components/HoopLoading";
 import TeamLogo from "../../../../components/TeamLogo";
+import DirectoryCorrectionLink from "../../../../components/DirectoryCorrectionLink";
 import "../../../hoopcheck-brand-team.css";
 
-type League = { name: string; country: string | null; level: string | null };
+type League = { id:string; name: string; country: string | null; level: string | null };
 type Club = { id: string; name: string; city: string | null; country: string | null };
 
 export default function WomensLeaguePage() {
@@ -37,10 +38,10 @@ export default function WomensLeaguePage() {
       throw Error("Women's league club paging limit reached");
     }
     void (async()=>{
-      const leagueResult=await supabase.from("womens_leagues").select("name,country,level").eq("id", id).eq("active", true).abortSignal(controller.signal).maybeSingle();
+      const leagueResult=await supabase.from("womens_leagues").select("id,name,country,level").eq("id", id).eq("active", true).abortSignal(controller.signal).maybeSingle();
       if(!active)return;
-      setLeague(leagueResult.error?null:leagueResult.data);
-      if(leagueResult.error||!leagueResult.data)return;
+      setLeague(leagueResult.error||leagueResult.data?.id!==id?null:leagueResult.data);
+      if(leagueResult.error||leagueResult.data?.id!==id)return;
       try{
         const rows=await loadClubs();
         if(active)setClubs(rows);
@@ -57,7 +58,7 @@ export default function WomensLeaguePage() {
       <Link href="/leagues">Leagues</Link>
       <Link href="/search">Global Search</Link>
     </nav>
-    {league === undefined ? <HoopLoading /> : league ? <>
+    {league === undefined ? <HoopLoading /> : league?.id===id ? <>
       <section className="hero hc-team-look-hero hc-league-look-hero hc-league-look-hero--womens">
         <p className="eyebrow">Women’s League Research</p>
         <div className="hc-league-hero-id">
@@ -66,7 +67,7 @@ export default function WomensLeaguePage() {
         <h1>{league.name}</h1>
         <p className="hc-team-hero-location">{countryFlag(league.country)} {league.country || "Country not listed"}</p>
         {league.level && <p className="hc-team-hero-kicker">{league.level}</p>}
-        <div className="actions"><Link href="/womens" className="btn dark">Browse women’s teams</Link></div>
+        <div className="actions"><Link href="/womens" className="btn dark">Browse women’s teams</Link><DirectoryCorrectionLink kind="womens/leagues" id={league.id}/></div>
       </section>
       <section className="hero" aria-labelledby="womens-league-clubs">
         <p className="eyebrow">Teams in this league</p>

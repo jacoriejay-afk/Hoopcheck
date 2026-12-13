@@ -1,3 +1,5 @@
+import type { NativeJsonFetch } from "./firstPartyJsonTypes.ts";
+import { awaitAbortable } from "./awaitAbortable.ts";
 export type WorkspaceKind = "owner" | "ambassador";
 export type OwnerWorkspace = { kind: "owner"; owner: string; metrics: {label:string;value:string}[];
   stripe: { paidInvoices:number; activeSubscriptions:number|null; grossPaidMinor:number; refundedMinor:number|null;
@@ -59,13 +61,15 @@ export function parseWorkspace(input:unknown,owner:string,kind:WorkspaceKind):Wo
   }
   return input as unknown as Workspace;
 }
-export async function readWorkspace(origin:string, token:string, owner:string, kind:WorkspaceKind, signal?:AbortSignal, fetcher:typeof fetch=fetch):Promise<Workspace> {
+export async function readWorkspace(origin:string, token:string, owner:string, kind:WorkspaceKind, signal?:AbortSignal, fetcher:NativeJsonFetch=fetch):Promise<Workspace> {
   const url = new URL(origin);
-  if (url.protocol !== "https:" || url.username || url.password || url.pathname !== "/" || url.search || url.hash || !token || signal?.aborted) throw Error("Invalid workspace request.");
+  if (url.protocol !== "https:" || url.username || url.password || url.pathname !== "/" || url.search || url.hash || !token || token.length > 16384 || /\s/.test(token) || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(owner) || (kind!=="owner"&&kind!=="ambassador") || signal?.aborted) throw Error("Invalid workspace request.");
   url.pathname="/api/mobile/workspaces";url.searchParams.set("kind",kind);
-  const response=await fetcher(url.toString(),{headers:{Authorization:"Bearer "+token},cache:"no-store",redirect:"error",signal});
+  const endpoint=url.toString(), requestSignal=signal??new AbortController().signal;
+  const response=await awaitAbortable(()=>fetcher(endpoint,{headers:{Authorization:"Bearer "+token},cache:"no-store",redirect:"error",signal:requestSignal}),requestSignal,"Workspace request cancelled.");
+  if(response.redirected||response.url!==endpoint)throw Error("Workspace unavailable. Try again.");
   if (!response.ok) throw Error(response.status===403 ? "Workspace access could not be verified." : "Workspace unavailable. Try again.");
-  const payload: unknown = await response.json();
+  const payload: unknown = await awaitAbortable(()=>response.json(),requestSignal,"Workspace request cancelled.");
   if (signal?.aborted) throw Error("Workspace request cancelled.");
   return parseWorkspace(payload,owner,kind);
 }

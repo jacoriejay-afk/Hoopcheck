@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { awaitAbortable } from "./awaitAbortable.ts";
+import { directoryNameFilter } from "../../../../lib/directory/name-search.ts";
 export type SearchKind = "teams" | "women" | "leagues" | "womens-leagues" | "players" | "coaches";
 export type SearchRow = { id: string; name?: string | null; display_name?: string | null; username?: string | null; country?: string | null; current_country?: string | null; city?: string | null; player_verified?: boolean | null };
 export type DirectorySearchFilters = { country?: string | null; verifiedOnly?: boolean };
@@ -9,7 +10,7 @@ export function cleanDirectoryCountry(value: unknown): string {
 export type SearchGroup = { kind: SearchKind; rows: SearchRow[]; failed: boolean; hasMore: boolean };
 export const SEARCH_KINDS: SearchKind[] = ["teams", "women", "leagues", "womens-leagues", "players", "coaches"];
 export function cleanDirectorySearch(input: string) {
-  return input.trim().slice(0, 100).replace(/^@+/, "").replace(/[^\p{L}\p{N}_ '\-]/gu, " ").replace(/\s+/g, " ").trim();
+  return input.normalize("NFC").trim().slice(0, 100).replace(/^@+/, "").replace(/[^\p{L}\p{N}_ '\-]/gu, " ").replace(/\s+/g, " ").trim();
 }
 export function searchResultPath(kind: SearchKind, id: string): string | null {
   if (!/^[A-Za-z0-9_-]{1,100}$/.test(id)) return null;
@@ -22,7 +23,7 @@ const MAX_OFFSET = 5994;
 export function exactDirectoryUsername(input: string): string | null {
   return /^@[a-z0-9_]{3,20}$/i.test(input.trim()) ? input.trim().slice(1).toLowerCase() : null;
 }
-export async function searchDirectory(client: SupabaseClient, input: string, includePlayers = false, offsets: Partial<Record<SearchKind, number>> = {}, signal?: AbortSignal, filters: DirectorySearchFilters = {}): Promise<SearchGroup[]> {
+export async function searchDirectory(client: SupabaseClient, input: string, includePlayers = false, offsets: Partial<Record<SearchKind, number>> = {}, signal?: AbortSignal, filters: DirectorySearchFilters = {}, selectedKind: SearchKind | "all" = "all"): Promise<SearchGroup[]> {
   const clean = cleanDirectorySearch(input);
   const exact = exactDirectoryUsername(input);
   const country = cleanDirectoryCountry(filters.country);
@@ -39,6 +40,7 @@ export async function searchDirectory(client: SupabaseClient, input: string, inc
     const table = kind === "women" ? "womens_teams" : kind === "womens-leagues" ? "womens_leagues" : kind;
     const requestedOffset = offsets[kind] ?? 0;
     const offset = Number.isSafeInteger(requestedOffset) && requestedOffset >= 0 && requestedOffset <= MAX_OFFSET ? requestedOffset : 0;
+    if (selectedKind !== "all" && selectedKind !== kind) return empty(kind);
     if (exact && kind !== "players") return empty(kind);
     const searchTerm = clean.replace(/_/g, " ").replace(/\s+/g, " ").trim();
     if (!exact && searchTerm.length < 2) return empty(kind);
@@ -55,8 +57,8 @@ export async function searchDirectory(client: SupabaseClient, input: string, inc
     } else {
       query = client.from(table).select("id,name,country").eq("active", true);
       if (kind === "teams" || kind === "leagues") query = query.eq("basketball_type", "mens");
-      const fields = kind === "teams" || kind === "women" ? ["name", "country", "city", "league_name"] : kind === "coaches" ? ["name", "country", "city"] : kind === "leagues" ? ["name", "country", "level"] : ["name", "country"];
-      query = query.or(fields.map(field => field + ".ilike.%" + searchTerm + "%").join(","));
+      const fields = kind === "teams" || kind === "women" ? ["name", "country", "city", "league_name"] : kind === "coaches" ? ["name", "country", "city"] : (kind === "leagues" || kind === "womens-leagues") ? ["name", "country", "level"] : ["name", "country"];
+      query = query.or(directoryNameFilter(searchTerm, fields, kind === "teams" ? "mens" : kind === "women" ? "womens" : undefined, country));
       if (country) query = query.eq("country", country);
       query = query.order("name").order("id").range(offset, offset + PAGE_SIZE);
     }
@@ -90,4 +92,3 @@ export async function readSearchCountries(client: SupabaseClient, signal?: Abort
     return [...new Set(names)].sort((a, b) => a.localeCompare(b));
   } catch { return []; } finally { clearTimeout(timer); signal?.removeEventListener("abort", abort); }
 }
-

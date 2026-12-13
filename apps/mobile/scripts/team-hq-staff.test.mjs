@@ -66,3 +66,34 @@ test("expiry uses exact UTC date and scoped receipt, not locale or a different o
  assert.deepEqual(await run(receipt),receipt);
  for(const bad of [{...receipt,directory:"men"},{...receipt,id:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"},{...receipt,status:"closed"},{...receipt,expiresAt:"2027-01-02T23:59:59.999Z"},{...receipt,expiresAt:null}])await assert.rejects(run(bad));
 });
+
+import {requestStaffConfirmed} from "../../../lib/team-hq/staff-client.mjs";
+test("staff and roster actions require persisted same-directory readback without replay",async()=>{
+ const target="22222222-2222-4222-8222-222222222222",scope={clubId:owner,directory:"women"},session={userId:owner,token:"fixture"};
+ const opening={...scope,id:target,title:"Guard opening",season:null,description:null,status:"open",createdAt:"2026-12-10T00:00:00Z",expiresAt:null};
+ const invite={action:"invite",...scope,email:"STAFF@example.org"};
+ const invitation={invitationId:target,email:"staff@example.org",expiresAt:"2026-12-20T00:00:00Z"};
+ const cases=[
+  [{action:"roster_create",...scope,title:"Guard opening",season:"",description:""},opening,[opening],"roster_list"],
+  [{action:"roster_close",...scope,openingId:target},{...scope,id:target,status:"closed"},[{...opening,status:"closed"}],"roster_list"],
+  [{action:"roster_set_expiry",...scope,openingId:target,expiresAt:"2027-01-01T23:59:59.999Z"},{...scope,id:target,status:"open",expiresAt:"2027-01-01T23:59:59.999+00:00"},[{...opening,expiresAt:"2027-01-01T23:59:59.999Z"}],"roster_list"],
+  [invite,{invitationId:target},{staff:[],invitations:[invitation]},"list_staff"],
+  [{action:"revoke",...scope,userId:target},true,{staff:[],invitations:[]},"list_staff"],
+  [{action:"accept",invitationId:target},scope,[scope],"roster_clubs"]
+ ];
+ for(const [operation,receipt,readback,readAction] of cases){
+  const calls=[];const run=data=>requestStaffConfirmed({enabled:true,scoped:true,ownerId:owner,operation,getSession:async()=>session,rpc:async(op,token)=>{assert.equal(token,session.token);calls.push(op);return {data:op.action===operation.action?receipt:data,error:null};}});
+  assert.deepEqual(await run(readback),{receipt,readback});
+  assert.deepEqual(calls.map(x=>x.action),[operation.action,readAction]);
+  if(operation.action!=="revoke"){calls.length=0;await assert.rejects(run(Array.isArray(readback)?[]:{staff:[],invitations:[]}));assert.equal(calls.filter(x=>x.action===operation.action).length,1);}
+ }
+ const revoke={action:"revoke",...scope,userId:target};
+ const run=staff=>requestStaffConfirmed({enabled:true,scoped:true,ownerId:owner,operation:revoke,getSession:async()=>session,rpc:async(op)=>({data:op.action==="revoke"?true:{staff,invitations:[]},error:null})});
+ await assert.rejects(run([{userId:target,acceptedAt:"2026-12-10T00:00:00Z"}]));
+ await assert.rejects(run(Array.from({length:100},(_,i)=>({userId:"00000000-0000-4000-8000-"+String(i).padStart(12,"0"),acceptedAt:"2026-12-10T00:00:00Z"}))));
+});
+test("staff readback cannot switch bearers after a successful write",async()=>{
+ let reads=0,writes=0;
+ await assert.rejects(requestStaffConfirmed({enabled:true,scoped:true,ownerId:owner,operation:{action:"revoke",clubId:owner,directory:"women",userId:"22222222-2222-4222-8222-222222222222"},getSession:async()=>({userId:owner,token:++reads<=2?"fixture":"new-token"}),rpc:async()=>{writes++;return {data:true,error:null};}}));
+ assert.equal(writes,1);
+});

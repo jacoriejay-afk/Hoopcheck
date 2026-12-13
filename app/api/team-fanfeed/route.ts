@@ -9,6 +9,7 @@ export const runtime = "nodejs";
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 const MODE=teamFanfeedMode(process.env.NEXT_PUBLIC_TEAM_HQ_DIRECTORY_ACCEPTED,process.env.TEAM_HQ_CAPABILITIES_ACCEPTED);
 const STAFF_ACCEPTED=MODE==="scoped";
+const WOMENS_FANFEED_ACCEPTED=process.env.TEAM_HQ_WOMENS_FANFEED_ACCEPTED==="true";
 
 function adminClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -61,7 +62,7 @@ export async function POST(request: Request) {
     // directory-bound writer (team_hq_publish_moderated_update_scoped),
     // which binds directory + club inside the database; a women's grant
     // is still never used to publish into the men's ID-only feed.
-    if (!mayPublishTeamFanfeedDirectory(MODE,directory))
+    if (!mayPublishTeamFanfeedDirectory(MODE,directory,WOMENS_FANFEED_ACCEPTED))
       return NextResponse.json({ allowed:false, message:"Official posting is unavailable for this directory." }, { status:403 });
     const body = String(form.get("body") || "").trim();
     const image = form.get("image");
@@ -128,4 +129,3 @@ export async function POST(request: Request) {
     return NextResponse.json({ allowed: false, message: "Team FanFeed could not complete the request." }, { status: 500 });
   }
 }
-

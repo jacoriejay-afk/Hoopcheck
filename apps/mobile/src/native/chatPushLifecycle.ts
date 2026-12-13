@@ -17,7 +17,16 @@ export async function reconcileChatPush(registration: Registration, prompt: bool
   }
   let permission = await registration.permission();
   if (signal.aborted) return;
-  if (prompt && !permission.granted && permission.canAskAgain) permission = await registration.requestPermission();
+  if (prompt && !permission.granted && permission.canAskAgain) {
+    // Consent may have changed while reading native permission state.
+    const beforePrompt = await registration.preference(signal);
+    if (signal.aborted) return;
+    if (!beforePrompt) {
+      await registration.sync(null, signal);
+      return;
+    }
+    permission = await registration.requestPermission();
+  }
   if (signal.aborted) return;
   if (!permission.granted) {
     await registration.sync(null, signal);
@@ -35,6 +44,34 @@ export async function reconcileChatPush(registration: Registration, prompt: bool
   const stillEnabled = await registration.preference(signal);
   if (signal.aborted) return;
   await registration.sync(stillEnabled ? token : null, signal);
+}
+
+/** A foreground/token burst needs at most one pending refresh, not an
+ * unbounded queue. Only an explicit pending request may prompt for permission.
+ * The caller owns the deadline and must fence late native results. */
+export function createChatPushRefreshQueue(run: (prompt: boolean) => Promise<void>, signal: AbortSignal) {
+  let pending: boolean | null = null;
+  let running = false;
+  async function drain() {
+    try {
+      while (!signal.aborted && pending !== null) {
+        const prompt = pending;
+        pending = null;
+        try { await run(prompt); } catch { /* Next refresh may recover. */ }
+      }
+    } finally {
+      running = false;
+      if (signal.aborted) pending = null;
+    }
+  }
+  return (prompt = false) => {
+    if (signal.aborted) return;
+    pending = pending === true || prompt;
+    if (!running) {
+      running = true;
+      void Promise.resolve().then(drain);
+    }
+  };
 }
 
 export function createChatPushReceipts() {

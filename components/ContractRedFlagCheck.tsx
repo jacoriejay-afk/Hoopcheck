@@ -2,7 +2,7 @@
 
 import { useState, useId } from "react";
 import Link from "next/link";
-import { CONTRACT_REVIEW_PROMPTS, summarizeContractReview, type ContractAnswer } from "../lib/contract-review-prompts";
+import { CONTRACT_REVIEW_PROMPTS, summarizeContractReview, type ContractAnswer } from "../lib/pre-sign/contract-review-prompts";
 
 const choices = [["clear","Clear to me"],["concern","Concern / missing term"],["unsure","Not sure"]] as const;
 

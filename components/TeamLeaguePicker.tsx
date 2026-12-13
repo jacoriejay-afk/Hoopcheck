@@ -182,7 +182,7 @@ export default function TeamLeaguePicker({
     {label&&<label className="hc-shared-picker-label">{label}</label>}
     <div className="hc-shared-picker-values">
       {displayItems.map(item=><span key={item.id} className="hc-shared-picker-chip"><span>{item.name}</span><button type="button" aria-label={"Remove "+item.name} onClick={()=>remove(item)} disabled={disabled}>×</button></span>)}
-      <button type="button" className="hc-shared-picker-trigger" disabled={disabled} onClick={()=>setOpen(true)}>{displayItems.length?(multiple?"Add another":"Change selection"):(placeholder||(mode==="team"?"Choose a team":"Choose a league"))}</button>
+      <button type="button" className="hc-shared-picker-trigger" aria-haspopup="dialog" aria-expanded={open} disabled={disabled} onClick={()=>setOpen(true)}>{displayItems.length?(multiple?"Add another":"Change selection"):(placeholder||(mode==="team"?"Choose a team":"Choose a league"))}</button>
       {displayItems.length>0&&!multiple&&<button type="button" className="hc-shared-picker-clear" onClick={()=>remove(displayItems[0])} disabled={disabled}>Remove</button>}
     </div>
     {open&&<div className="hc-shared-picker-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setOpen(false);}}>

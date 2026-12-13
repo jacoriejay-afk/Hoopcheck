@@ -6,7 +6,7 @@ import {useEntryTheme} from "../../src/theme";
 import {useNativeAccount} from "../../src/native/useNativeAccount";
 import {useActiveScreen} from "../../src/native/useActiveScreen";
 import {supabase} from "../../src/lib/supabase";
-import {requestStaff,staffClubKey,rosterExpiryFromDate,type StaffOperation,type Club,type StaffData,type Opening} from "../../../../lib/team-hq/staff-client.mjs";
+import {requestStaffConfirmed,staffClubKey,rosterExpiryFromDate,type StaffOperation,type Club,type StaffData,type Opening} from "../../../../lib/team-hq/staff-client.mjs";
 
 const ENABLED=process.env.EXPO_PUBLIC_TEAM_HQ_STAFF_ACCEPTED==="true";
 const SCOPED=ENABLED&&process.env.EXPO_PUBLIC_TEAM_HQ_SCOPED_STAFF_ACCEPTED==="true";
@@ -41,7 +41,7 @@ function StaffContent({owner}:{owner:string}){
   if(operation.action==="list_clubs"||operation.action==="roster_clubs"){setRosterOnly(operation.action==="roster_clubs");clearRoster();setClubs([]);selected.current="";setClub("");setData(EMPTY);}
   if(operation.action==="list_staff")setData(EMPTY);
   try{
-   const result=await requestStaff({enabled:ENABLED,scoped:SCOPED,ownerId:owner,operation,signal:c.signal,
+   const {receipt:result,readback}=await requestStaffConfirmed({enabled:ENABLED,scoped:SCOPED,ownerId:owner,operation,signal:c.signal,
     getSession:async()=>{const {data:{session},error}=await supabase.auth.getSession();return !error&&session?{userId:session.user.id,token:session.access_token}:null;},
     rpc:(op,token,signal)=>(SCOPED?supabase.rpc("team_hq_scoped_staff_execute",{p_operation:op}):supabase.rpc("team_hq_staff_execute",{p_operation:op})).setHeader("Authorization","Bearer "+token).abortSignal(signal)});
    if(c.signal.aborted||!visible.current||!mounted.current)return;
@@ -49,11 +49,11 @@ function StaffContent({owner}:{owner:string}){
    else if(operation.action==="list_staff")setData(result as StaffData);
    else if(operation.action==="roster_list")setOpenings(result as Opening[]);
    else if(operation.action==="roster_create"||operation.action==="roster_close"||operation.action==="roster_set_expiry"){
-    clearRoster();setMessage(operation.action==="roster_create"?"Opening created. Refresh to view it.":operation.action==="roster_set_expiry"?"Opening expiry updated. Refresh to view it.":"Opening closed.");
+    clearRoster();setOpenings(readback as Opening[]);setMessage(operation.action==="roster_create"?"Opening created and confirmed.":operation.action==="roster_set_expiry"?"Opening expiry confirmed.":"Opening closure confirmed.");
    }
-   else if(operation.action==="invite"){setCreated((result as {invitationId:string}).invitationId);setEmail("");setData(EMPTY);setMessage("Invitation created. Share its ID privately with the intended verified email address.");}
-   else if(operation.action==="accept"){setInvite("");setMessage("Invitation accepted. Other staff capabilities require separate release acceptance.");}
-   else{setData(EMPTY);setMessage("Staff access revoked. Refresh staff list.");}
+   else if(operation.action==="invite"){setCreated((result as {invitationId:string}).invitationId);setEmail("");setData(readback as StaffData);setMessage("Invitation confirmed. Share its ID privately with the intended verified email address.");}
+   else if(operation.action==="accept"){setInvite("");setMessage(SCOPED?"Invitation accepted and club access confirmed. Other capabilities remain separately gated.":"Invitation acknowledged. Refresh access before using staff capabilities.");}
+   else{setData(readback as StaffData);setMessage("Staff grant revocation confirmed.");}
   }catch{if(mounted.current&&visible.current&&!c.signal.aborted){setOpenings(null);setData(EMPTY);setMessage("Request could not be confirmed. Refresh before retrying.");}}
   finally{if(pending.current===c){pending.current=null;if(mounted.current)setBusy(false);}}
  }

@@ -110,8 +110,8 @@ export default function TeamOnboardingPage() {
   const title=step===1?"Which teams have you played for?":step===2?"Thinking about signing somewhere?":"Suggested for you";
   if(loading)return <main className="page-shell"><HoopLoading label="Loading HoopCheck…" /></main>;
 
-  return <main className="page-shell hc-onboarding"><div className="page-container">
-    <header className="hc-onboarding-header"><Link href="/dashboard" className="hc-onboarding-skip" onClick={e=>{e.preventDefault();skip();}}>Skip setup</Link><span className="eyebrow">PERSONALIZE HOOPCHECK</span><div className="hc-progress-label">Step {step} of 3</div><div className="hc-progress"><span style={{width:`${step/3*100}%`}}/></div></header>
+  return <main className="page-shell hc-onboarding hc-entry-setup"><div className="page-container">
+    <header className="hc-onboarding-header"><Link href="/dashboard" className="hc-onboarding-skip" onClick={e=>{e.preventDefault();skip();}}>Skip setup</Link><span className="eyebrow">PERSONALIZE HOOPCHECK</span><div className="hc-progress-label">Step {step} of 3</div><div className="hc-progress" role="progressbar" aria-label="Team setup progress" aria-valuemin={1} aria-valuemax={3} aria-valuenow={step}><span style={{width:`${step/3*100}%`}}/></div></header>
     <section className="hc-onboarding-panel"><p className="eyebrow">{step===1?"YOUR TEAMS":step===2?"TEAMS YOU’RE WATCHING":"SUGGESTED FOR YOU"}</p><h1>{title}</h1>
       {step===1&&<p className="muted">{accountType==="player"&&careerIntakeEnabled?"Record your playing history. Review eligibility requires separate verification.":"Your reviews of these teams help the next player."}</p>}
       {step===2&&<p className="muted">Follow teams you’re considering. We’ll turn on alerts for new reviews.</p>}

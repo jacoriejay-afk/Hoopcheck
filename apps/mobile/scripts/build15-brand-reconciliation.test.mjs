@@ -26,7 +26,7 @@ test("shared headers and loading use the approved mark and stop repeating animat
  assert.match(logo,/<BrandMark size=\{32\} ink=\{ink\} animated=\{animated\}/);
  assert.doesNotMatch(logo,/M50 5 88 27/);
  assert.match(loading,/<BrandMark size=\{compact \? 17 : 23\}/);
- assert.match(loading,/<BrandLockup size=\{32\}/);
+ assert.match(loading,/<BrandLogo\s*\/>/);
  assert.match(read("../components/BrandLockup.tsx"),/<BrandMark size=\{size\} animated=\{animated\}/);
  assert.match(loading,/return \(\) => cancelAnimation\(phase\)/);
  assert.match(loading,/cancelAnimation\(phase\);\s*phase\.set\(0\);\s*if \(!reduced && foreground\) phase\.set\(withRepeat/);

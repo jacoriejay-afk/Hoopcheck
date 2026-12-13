@@ -2,7 +2,7 @@ import { Platform } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { File } from "expo-file-system";
-import * as FileSystem from "expo-file-system/legacy";
+import { fetch as expoFetch } from "expo/fetch";
 import { readWithDeadline } from "./readDeadline";
 
 import type { Photo, Video } from "./mediaTypes";
@@ -138,23 +138,53 @@ export async function photoBody(photo: Photo): Promise<Blob> {
   // React Native fetch/FormData supports a local file descriptor, not a web Blob.
   return { uri: photo.uri, name: photo.name, type: photo.type } as unknown as Blob;
 }
+/** Expo multipart requires a real file-backed Blob, not an RN URI descriptor.
+ * Prepared JPEG filenames may differ; the server uses MIME/bytes, not names.
+ * Never create another private copy or read an unbounded file into JS memory.
+ */
+export async function expoPhotoBody(photo: Photo): Promise<Blob> {
+  if (photo.type !== "image/jpeg" || !Number.isSafeInteger(photo.size) || photo.size < 1 || photo.size > 750000) throw new Error("Choose a valid JPEG photo.");
+  if (Platform.OS === "web") return photoBody(photo);
+  if (!/^(file:|content:)/.test(photo.uri)) throw new Error("Choose a local photo.");
+  const file = new File(photo.uri);
+  if (!file.exists || file.size !== photo.size || file.type !== photo.type) throw new Error("Photo changed. Please choose it again.");
+  return file;
+}
 export async function uploadVideoFile(url: string, headers: Record<string, string>, video: Video, signal: AbortSignal, onProgress?: (fraction: number) => void): Promise<{ status: number }> {
-  localUri(video.uri); if (signal.aborted) throw new Error("Media upload was cancelled. Your draft is unchanged.");
-  if (Platform.OS === "web") return fetch(url, { method: "PUT", headers, body: await (await fetch(video.uri)).blob(), signal, redirect: "error" });
-  const file = new File(video.uri);
-  if (!file.exists || file.size !== video.size) throw new Error("Video is no longer available. Choose it again.");
-  // SDK 54 expo/fetch buffers Blob/streams in JavaScript. Native binary upload
-  // uses a file-backed URLSession task so a 50 MB video is not base64/JS buffered.
-  const task = FileSystem.createUploadTask(url, video.uri, { httpMethod: "PUT", uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT, sessionType: FileSystem.FileSystemSessionType.FOREGROUND, headers }, progress => {
-    if (!signal.aborted && progress.totalBytesExpectedToSend > 0 && Number.isFinite(progress.totalBytesSent)) {
-      onProgress?.(Math.max(0, Math.min(1, progress.totalBytesSent / progress.totalBytesExpectedToSend)));
-    }
-  });
-  const cancel = () => { void task.cancelAsync().catch(() => {}); };
-  signal.addEventListener("abort", cancel, { once: true });
+  localUri(video.uri);
+  const cancelled = "Media upload was cancelled. Your draft is unchanged.";
+  if (signal.aborted) throw new Error(cancelled);
+  const target = new URL(url);
+  if (target.protocol !== "https:" || target.username || target.password || target.hash ||
+      !["video/mp4", "video/webm", "video/quicktime"].includes(video.type) ||
+      !Number.isSafeInteger(video.size) || video.size < 1 || video.size > 50 * 1024 * 1024) {
+    throw new Error("Choose a supported video up to 50 MB.");
+  }
+  // Expo File binary PUT passed the bounded 50 MiB iOS simulator fixture.
+  // Do not use legacy createUploadTask: it follows redirects. Expo SDK 54
+  // can buffer the file internally; the existing size cap remains mandatory.
+  // No invented intermediate byte counts or automatic upload retries.
+  let body: Blob;
+  if (Platform.OS === "web") {
+    body = await (await fetch(video.uri)).blob();
+  } else {
+    const file = new File(video.uri);
+    if (!file.exists || file.size !== video.size) throw new Error("Video is no longer available. Choose it again.");
+    body = file;
+  }
+  if (body.size !== video.size) throw new Error("Video is no longer available. Choose it again.");
+  if (signal.aborted) throw new Error(cancelled);
+  onProgress?.(0);
+  let response: Pick<Response, "status" | "url" | "redirected">;
   try {
-    const result = await task.uploadAsync(); if (signal.aborted) throw new Error("Media upload was cancelled. Your draft is unchanged.");
-    if (!result) throw new Error("Video upload was cancelled. Your draft is unchanged.");
-    return result;
-  } finally { signal.removeEventListener("abort", cancel); }
+    const options = { method: "PUT", headers, body, signal, redirect: "error" as const, credentials: "omit" as const };
+    response = Platform.OS === "web" ? await fetch(url, options) : await expoFetch(url, options);
+  } catch (error) {
+    if (signal.aborted) throw new Error(cancelled);
+    throw error;
+  }
+  if (signal.aborted) throw new Error(cancelled);
+  if (response.redirected || response.url !== url) throw new Error("Video upload could not be confirmed. Your draft is unchanged.");
+  if (response.status >= 200 && response.status < 300) onProgress?.(1);
+  return { status: response.status };
 }

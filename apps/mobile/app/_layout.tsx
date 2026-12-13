@@ -2,6 +2,7 @@ import "react-native-gesture-handler";
 import { StoreKitProvider } from "../src/native/storekit";
 import { NativeDraftProvider } from "../src/native/drafts";
 import { MfaSessionProvider } from "../src/native/mfa";
+import { NativeLanguageProvider } from "../src/native/NativeLanguageProvider";
 import { NativeAccountProvider } from "../src/native/useNativeAccount";
 import { useFonts } from "expo-font";
 import { Ionicons } from "@expo/vector-icons";
@@ -44,6 +45,7 @@ function hideNativeSplash() {
 const launchFonts = { ...Ionicons.font, HoopCheckDisplay: require("../assets/hoopcheck-display.ttf") };
 
 // Peer destinations switch directly. Use the native stack animation for drill-in screens.
+const entryRoutes = new Set(["sign-in", "sign-up", "forgot-password", "reset-password", "link-unavailable", "choose-username", "auth/callback"]);
 const detailRoutes = new Set([
   "players/[id]", "coaches/[id]", "teams/[id]", "leagues/[id]", "womens/[id]",
   "womens/leagues/[id]", "team-hub/groups/[teamId]", "hoopgroups/[slug]", "account/edit",
@@ -126,17 +128,17 @@ function RootLayout() {
   // Mount the navigator and hand off from the native splash at first layout.
   // Font loading and secure session restoration run independently.
   return (
-    <GestureHandlerRootView onLayout={hideNativeSplash} style={{ flex: 1, backgroundColor: theme.background }}><SafeAreaProvider initialMetrics={initialWindowMetrics}><DevicePreferences><NetworkProvider><MfaSessionProvider userId={session.userId}><NativeAccountProvider><StoreKitProvider><NativeDraftProvider><BottomSheetModalProvider>
+    <GestureHandlerRootView onLayout={hideNativeSplash} style={{ flex: 1, backgroundColor: theme.background }}><SafeAreaProvider initialMetrics={initialWindowMetrics}><DevicePreferences><NetworkProvider><MfaSessionProvider userId={session.userId}><NativeAccountProvider><NativeLanguageProvider owner={sessionReady && !session.pendingSocialSignup ? session.userId : null}><StoreKitProvider><NativeDraftProvider><BottomSheetModalProvider>
       <NativeChatPush owner={sessionReady && !session.pendingSocialSignup ? session.userId : null} />
       <StatusBar style={theme.dark ? "light" : "dark"} />
       <Stack
         screenOptions={({ route }) => ({
-          animation: !reduced && detailRoutes.has(route.name) ? "slide_from_right" : "none",
-          animationDuration: reduced ? 0 : motion.screenTransition,
+          animation: reduced ? "none" : entryRoutes.has(route.name) ? "fade" : detailRoutes.has(route.name) ? "slide_from_right" : "none",
+          animationDuration: reduced ? 0 : entryRoutes.has(route.name) ? motion.entryTransition : motion.screenTransition,
           header: ({ navigation, options, route, back }) => <NativePageHeader title={options.title || route.name} onBack={back ? () => navigation.goBack() : undefined} />,
           headerTransparent: false,
           headerStyle: { backgroundColor: theme.background },
-          headerTintColor: theme.accent,
+          headerTintColor: theme.accentText,
           headerShadowVisible: false,
           headerTitleStyle: { fontFamily: theme.type.navigationTitle.fontFamily, fontSize: theme.type.navigationTitle.fontSize, color: theme.foreground },
           contentStyle: { backgroundColor: theme.background },
@@ -165,21 +167,21 @@ function RootLayout() {
         <Stack.Screen name="account/team-hq-staff" options={{ title: "Club staff" }} />
         <Stack.Screen name="account/watchlist" options={{ title: "Watchlist" }} />
         <Stack.Screen name="account/reel-submissions" options={{ title: "My Reel submissions" }} />
-        <Stack.Screen name="account/highlight-camera" options={{ title: "Highlight Camera" }} />
+        <Stack.Screen name="account/highlight-camera" options={{ title: "HoopCam" }} />
         <Stack.Screen name="account/verification-video" options={{ title: "Verification Video" }} />
         <Stack.Screen name="account/owner-hq" options={{ title: "Owner HQ" }} />
         <Stack.Screen name="account/ambassador-hq" options={{ title: "Ambassador HQ" }} />
         <Stack.Screen name="settings" options={{ title: "Settings" }} />
         <Stack.Screen name="pre-sign" options={{ title: "Pre-sign check" }} />
-        <Stack.Screen name="link-unavailable" options={{ title: "Page unavailable" }} />
+        <Stack.Screen name="link-unavailable" options={{ title: "Page unavailable", headerShown: false }} />
         <Stack.Screen name="legal" options={{ title: "HoopCheck Legal" }} />
         <Stack.Screen name="index" options={{ title: "HoopCheck™", headerShown: false }} />
         <Stack.Screen name="sign-in" options={{ headerShown: false }} />
-        <Stack.Screen name="auth/callback" options={{ title: "Signing in" }} />
+        <Stack.Screen name="auth/callback" options={{ title: "Signing in", headerShown: false }} />
         <Stack.Screen name="sign-up" options={{ headerShown: false }} />
-        <Stack.Screen name="choose-username" options={{ title: "Choose username" }} />
-        <Stack.Screen name="forgot-password" options={{ title: "Reset password" }} />
-        <Stack.Screen name="reset-password" options={{ title: "Choose new password" }} />
+        <Stack.Screen name="choose-username" options={{ title: "Choose username", headerShown: false }} />
+        <Stack.Screen name="forgot-password" options={{ title: "Reset password", headerShown: false }} />
+        <Stack.Screen name="reset-password" options={{ title: "Choose new password", headerShown: false }} />
         <Stack.Screen name="dashboard" options={{ title: "Home", headerShown: false, contentStyle: { backgroundColor: theme.background } }} />
         <Stack.Screen name="players" options={{ title: "Find players" }} />
         <Stack.Screen name="players/[id]" options={{ title: "Player profile" }} />
@@ -200,7 +202,7 @@ function RootLayout() {
       </Stack>
       <PublicSystemNavigation ready={sessionReady && !session.error && !session.pendingSocialSignup} blocked={["auth","reset-password","forgot-password","sign-up","choose-username"].includes(segments[0] ?? "")} signedIn={signedIn} />
       {signedIn && !session.pendingSocialSignup ? <TabBar /> : null}<AppLock authReady={sessionReady} openingEligible={pathname === "/" || pathname === "/dashboard"} userId={session.userId} startupError={session.error} retryStartup={() => { void bootstrap.current?.retry(); }} protectedScreen={signedIn && !session.pendingSocialSignup && !["sign-in", "sign-up", "forgot-password", "reset-password", "auth"].includes(segments[0] ?? "")} allowOnboarding={!["forgot-password", "reset-password"].includes(segments[0] ?? "")} />
-    </BottomSheetModalProvider></NativeDraftProvider></StoreKitProvider></NativeAccountProvider></MfaSessionProvider></NetworkProvider></DevicePreferences></SafeAreaProvider></GestureHandlerRootView>
+    </BottomSheetModalProvider></NativeDraftProvider></StoreKitProvider></NativeLanguageProvider></NativeAccountProvider></MfaSessionProvider></NetworkProvider></DevicePreferences></SafeAreaProvider></GestureHandlerRootView>
 
 
   );

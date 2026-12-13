@@ -1,3 +1,4 @@
+import type { NativeJsonFetch, NativeJsonRequest } from "./firstPartyJsonTypes.ts";
 import {awaitAbortable} from "./awaitAbortable.ts";
 
 /**
@@ -58,30 +59,42 @@ export function parseCreatorStudio(value:unknown,ownerId:string):CreatorStudioSt
 
 function studioUrl(origin:string):string{
   const url=new URL(origin);
-  if(url.protocol!=="https:"||url.username||url.password||url.pathname!=="/"||url.search||url.hash)throw Error("Creator Studio unavailable");
+  if(url.protocol!=="https:"||url.username||url.password||url.port||url.pathname!=="/"||url.search||url.hash)throw Error("Creator Studio unavailable");
   url.pathname="/api/network/creator-studio";
   return url.toString();
 }
 
-async function send(origin:string,token:string,init:RequestInit,signal:AbortSignal,fetcher:typeof fetch):Promise<unknown>{
+async function send(origin:string,token:string,init:Pick<NativeJsonRequest,"method"|"body"> & {headers?:Record<string,string>},signal:AbortSignal,fetcher:NativeJsonFetch):Promise<unknown>{
   if(!token||token.length>8192||/\s/.test(token)||signal.aborted)throw Error("Creator Studio unavailable");
   const target=studioUrl(origin);
-  const response=await awaitAbortable(()=>fetcher(target,{...init,headers:{Authorization:"Bearer "+token,...(init.headers as Record<string,string>|undefined)},cache:"no-store",redirect:"error",signal}),signal,"Creator Studio request cancelled");
-  if(!response.ok||response.redirected||(response.url&&response.url!==target))throw Error("Creator Studio unavailable");
+  const response=await awaitAbortable(()=>fetcher(target,{...init,headers:{Authorization:"Bearer "+token,...init.headers},cache:"no-store",redirect:"error",signal}),signal,"Creator Studio request cancelled");
+  if(!response.ok||response.redirected||response.url!==target)throw Error("Creator Studio unavailable");
   const body:unknown=await awaitAbortable(()=>response.json(),signal,"Creator Studio request cancelled");
   if(signal.aborted)throw Error("Creator Studio unavailable");
   return body;
 }
 
-export async function readCreatorStudio(origin:string,token:string,ownerId:string,signal:AbortSignal,fetcher:typeof fetch=fetch):Promise<CreatorStudioState>{
+export async function readCreatorStudio(origin:string,token:string,ownerId:string,signal:AbortSignal,fetcher:NativeJsonFetch=fetch):Promise<CreatorStudioState>{
   if(!ownerId)throw Error("Creator Studio unavailable");
   return parseCreatorStudio(await send(origin,token,{method:"GET"},signal,fetcher),ownerId);
 }
 
-export async function saveCreatorStudio(origin:string,token:string,ownerId:string,draft:CreatorDraft,signal:AbortSignal,fetcher:typeof fetch=fetch):Promise<{publiclyVisible:boolean}>{
+export async function saveCreatorStudio(origin:string,token:string,ownerId:string,draft:CreatorDraft,signal:AbortSignal,fetcher:NativeJsonFetch=fetch):Promise<{publiclyVisible:boolean}>{
   if(!ownerId)throw Error("Creator Studio unavailable");
   const clean=validateCreatorDraft(draft);
   const body=await send(origin,token,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({public_name:clean.publicName.trim(),country:clean.country.trim(),category:clean.category,headline:clean.headline.trim(),description:clean.description.trim(),website_url:clean.websiteUrl,is_published:clean.isPublished})},signal,fetcher);
   if(!record(body)||body.ok!==true||typeof body.publicly_visible!=="boolean")throw Error("Save not confirmed");
   return {publiclyVisible:body.publicly_visible};
+}
+
+/** Confirm the saved projection before displaying a successful save. Do not
+ * retry the mutation if its acknowledgement or subsequent read is uncertain. */
+export async function saveAndConfirmCreatorStudio(origin:string,token:string,ownerId:string,draft:CreatorDraft,signal:AbortSignal,fetcher:NativeJsonFetch=fetch){
+  const clean=validateCreatorDraft(draft);
+  const expected={...clean,publicName:clean.publicName.trim(),country:clean.country.trim(),headline:clean.headline.trim(),description:clean.description.trim()};
+  const result=await saveCreatorStudio(origin,token,ownerId,expected,signal,fetcher);
+  const state=await readCreatorStudio(origin,token,ownerId,signal,fetcher);
+  const saved=state.creator;
+  if(!saved||signal.aborted||Object.keys(expected).some(key=>saved[key as keyof CreatorDraft]!==expected[key as keyof CreatorDraft])||result.publiclyVisible!==(saved.isPublished&&state.moderationStatus==="normal"))throw Error("Save not confirmed. Reload before retrying.");
+  return result;
 }

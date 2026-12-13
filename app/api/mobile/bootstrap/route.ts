@@ -27,8 +27,9 @@ function failure(
 }
 function safeTokenDiagnostics(token: string, supabaseUrl: string) {
   try {
-    const encodedPayload = token.split(".")[1];
-    if (!encodedPayload) return { tokenJwtShape: false };
+    const parts = token.split(".");
+    const encodedPayload = parts[1];
+    if (parts.length !== 3 || !parts.every(part => /^[A-Za-z0-9_-]+$/.test(part))) return { tokenJwtShape: false };
     const claims = JSON.parse(Buffer.from(encodedPayload, "base64url").toString("utf8")) as {
       iss?: unknown; exp?: unknown; aud?: unknown; role?: unknown;
     };
@@ -49,6 +50,12 @@ function safeTokenDiagnostics(token: string, supabaseUrl: string) {
     return { tokenJwtShape: false };
   }
 }
+function expiredAccountToken(token: string, url: string) {
+  const info = safeTokenDiagnostics(token, url);
+  return info.tokenExpired === true && info.tokenIssuerMatchesProject === true &&
+    info.tokenAudience === "authenticated" && info.tokenRole === "authenticated";
+}
+
 function safeAuthErrorDiagnostics(error: unknown) {
   if (!error || typeof error !== "object") return {};
   const value = error as { name?: unknown; status?: unknown; code?: unknown };
@@ -90,12 +97,9 @@ export async function GET(request: Request) {
       // Refresh only when the presented JWT's expiry is confirmed. A bad
       // signature, wrong project issuer/audience, revoked session, or malformed
       // token is not an expiry and must not be disguised as one.
-      const code: FailureCode = tokenDiagnostics.tokenExpired === true
-        && tokenDiagnostics.tokenIssuerMatchesProject === true
-        && tokenDiagnostics.tokenAudience === "authenticated"
-        && tokenDiagnostics.tokenRole === "authenticated"
-        ? "SESSION_EXPIRED"
-        : "AUTH_INVALID";
+      const expiryCompatible = !authDiagnostics.authErrorCode ||
+        ["bad_jwt", "jwt_expired"].includes(authDiagnostics.authErrorCode);
+      const code: FailureCode = expiryCompatible && expiredAccountToken(match[1], url) ? "SESSION_EXPIRED" : "AUTH_INVALID";
       return failure(reference, "authentication", code, 401, authError?.code, {
         ...tokenDiagnostics,
         ...safeAuthErrorDiagnostics(authError),
@@ -106,6 +110,12 @@ export async function GET(request: Request) {
       scoped.from("membership_entitlements").select("plan,status,access_status,current_period_end").eq("user_id", auth.user.id).maybeSingle(),
       scoped.rpc("get_current_user_admin_role"),
     ]);
+    // A token can expire after Auth admitted the request but before the Data API
+    // validates the same bearer. Preserve other permission and outage failures.
+    const jwtError = [profile.error, subscription.error, role.error].find(error => error?.code === "PGRST301" || error?.code === "PGRST303");
+    if (jwtError && expiredAccountToken(match[1], url)) {
+      return failure(reference, "database-session-expiry", "SESSION_EXPIRED", 401, jwtError.code);
+    }
     if (profile.error) return failure(reference, "profile-query", "ACCOUNT_PROFILE_UNAVAILABLE", 503, profile.error.code);
     if (subscription.error) return failure(reference, "membership-query", "ACCOUNT_ENTITLEMENTS_UNAVAILABLE", 503, subscription.error.code);
     if (role.error) return failure(reference, "role-query", "ACCOUNT_ROLE_UNAVAILABLE", 503, role.error.code);

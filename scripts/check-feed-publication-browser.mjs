@@ -98,6 +98,14 @@ try {
   await page.waitForFunction(() => !document.querySelector(".hc-feed-post-button").disabled);
   assert.equal(await draft.inputValue(), "Fixture caption");
   assert.deepEqual([posts, uploads, cleanup], [2, 2, 1]);
+  // The redesigned composer is modal: close it through its real control,
+  // verify the denied draft survives reopening, then exercise reporting.
+  await page.getByRole("button", { name: "Close post composer", exact: true }).click();
+  await page.getByRole("dialog", { name: "Create HoopFeed post", exact: true }).waitFor({state:"hidden"});
+  await page.locator(".hc-feed-slim-composer").click();
+  assert.equal(await draft.inputValue(), "Fixture caption");
+  await page.getByRole("button", { name: "Close post composer", exact: true }).click();
+  await page.getByRole("dialog", { name: "Create HoopFeed post", exact: true }).waitFor({state:"hidden"});
   console.log("PASS web HoopFeed double-submit guard, retained draft, and safe cleanup");
   async function report(kind) {
     await page.getByRole("button", { name: "Report this " + kind, exact: true }).click();
