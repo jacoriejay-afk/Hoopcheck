@@ -122,7 +122,7 @@ function SignupForm({ socialIdentity }: { socialIdentity?: PendingSignup }) {
     if (accountType === "player" && !["PG", "SG", "SF", "PF", "C"].includes(position)) { setErrorMessage(t("selectPosition")); return; }
     if (!socialIdentity && password.length < 6) { setErrorMessage(t("shortPassword")); return; }
     if (!socialIdentity && password !== confirmPassword) { setErrorMessage(t("passwordMismatch")); return; }
-    if (!accepted) { setErrorMessage("Please agree to the Terms of Service and acknowledge the Privacy Policy and Community Guidelines."); return; }
+    if (!accepted) { setErrorMessage(t("consentRequired")); return; }
 
     submitting.current = true;
     setBusy(true);
@@ -130,7 +130,7 @@ function SignupForm({ socialIdentity }: { socialIdentity?: PendingSignup }) {
       if (socialIdentity) {
         // The owner-bound completion RPC validates and reserves the username atomically.
         if (!/^[a-z0-9_]{3,20}$/.test(username.trim().toLowerCase())) {
-          setErrorMessage("Choose a username with 3–20 letters, numbers or underscores.");
+          setErrorMessage(t("usernameRule"));
           return;
         }
       } else {
@@ -218,7 +218,7 @@ function SignupForm({ socialIdentity }: { socialIdentity?: PendingSignup }) {
       }
     } catch (error) {
       if (error instanceof Error && error.message === "username_taken") {
-        setErrorMessage("That username is taken. Choose another username.");
+        setErrorMessage(t("usernameTaken"));
         usernameFieldRef.current?.focus();
       } else {
         setErrorMessage("Could not create the account. Please check your details and try again.");
@@ -248,7 +248,7 @@ function SignupForm({ socialIdentity }: { socialIdentity?: PendingSignup }) {
           <Input placeholderTextColor={theme.muted} value={firstName} onChangeText={setFirstName} autoComplete="given-name" style={styles.input} placeholder={t("firstName")} />
           <Text style={styles.label}>{t("lastName")}</Text>
           <Input placeholderTextColor={theme.muted} value={lastName} onChangeText={setLastName} autoComplete="family-name" style={styles.input} placeholder={t("lastName")} />
-          {socialIdentity ? <><Text style={styles.label}>{t("username")}</Text><Input value={username} onChangeText={setUsername} autoCapitalize="none" autoCorrect={false} maxLength={20} placeholder="yourname" style={styles.input} /><Text style={styles.hint}>3–20 letters, numbers or underscores. Availability is checked when you submit.</Text></> : <UsernameField ref={usernameFieldRef} value={username} onChange={setUsername} disabled={busy} />}
+          {socialIdentity ? <><Text style={styles.label}>{t("username")}</Text><Input value={username} onChangeText={setUsername} autoCapitalize="none" autoCorrect={false} maxLength={20} placeholder="yourname" style={styles.input} /><Text style={styles.hint}>{t("usernameRule")}</Text></> : <UsernameField ref={usernameFieldRef} value={username} onChange={setUsername} disabled={busy} />}
           <Text style={styles.label}>{t("birthdate")} (YYYY-MM-DD)</Text>
           <Input placeholderTextColor={theme.muted} value={birthdate} onChangeText={setBirthdate} keyboardType="numbers-and-punctuation" placeholder="1990-04-23" style={styles.input} maxLength={10} />
           <Text style={styles.hint}>Your birthdate is used to enforce HoopCheck’s 18+ account requirement.</Text>
@@ -286,12 +286,12 @@ function SignupForm({ socialIdentity }: { socialIdentity?: PendingSignup }) {
 
           <Pressable onPress={() => setAccepted(!accepted)} accessibilityRole="checkbox" accessibilityState={{ checked: accepted }} style={styles.consent}>
             <View style={[styles.checkbox, accepted && styles.checkboxChecked]}><Text style={styles.checkmark}>{accepted ? "✓" : ""}</Text></View>
-            <Text style={styles.consentText}>I agree to the Terms of Service and acknowledge the Privacy Policy and Community Guidelines.</Text>
+            <Text style={styles.consentText}>{t("consent")}</Text>
           </Pressable>
           <View style={styles.legalLinks}>
-            <Text onPress={() => router.push({ pathname: "/legal", params: { document: "terms" } })} style={styles.link}>Terms of Service</Text>
-            <Text onPress={() => router.push({ pathname: "/legal", params: { document: "privacy" } })} style={styles.link}>Privacy Policy</Text>
-            <Text onPress={() => router.push({ pathname: "/legal", params: { document: "community-guidelines" } })} style={styles.link}>Community Guidelines</Text>
+            <Text onPress={() => router.push({ pathname: "/legal", params: { document: "terms" } })} style={styles.link}>{t("terms")}</Text>
+            <Text onPress={() => router.push({ pathname: "/legal", params: { document: "privacy" } })} style={styles.link}>{t("privacy")}</Text>
+            <Text onPress={() => router.push({ pathname: "/legal", params: { document: "community-guidelines" } })} style={styles.link}>{t("guidelines")}</Text>
           </View>
           {errorMessage ? <Text accessibilityRole="alert" style={styles.error}>{errorMessage}</Text> : null}
           <Button onPress={createAccount} disabled={busy} style={[styles.button, busy && styles.dim]}><Text style={styles.buttonText}>{busy ? t("creating") : socialIdentity ? t("complete") : t("create")}</Text></Button>
