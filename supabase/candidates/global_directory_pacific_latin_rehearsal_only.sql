@@ -51,9 +51,9 @@ do $rehearsal$
 declare c record; l uuid; t uuid; n integer:=0;
 begin
  if (select count(*) from pacific_latin_candidates)<>36 then raise exception 'Unexpected candidate count'; end if;
- if exists(select 1 from pacific_latin_candidates c join public.teams x on x.basketball_type='mens' and (lower(x.country)=lower(c.country) or c.country='Taiwan' and lower(x.country)='chinese taipei')
+ if exists(select 1 from pacific_latin_candidates candidate_row join public.teams x on x.basketball_type='mens' and (lower(x.country)=lower(candidate_row.country) or candidate_row.country='Taiwan' and lower(x.country)='chinese taipei')
  cross join lateral (select trim(regexp_replace(regexp_replace(lower(normalize(x.name,NFKD)),'[̀-ͯ]','','g'),'[^[:alnum:]]+',' ','g')) k) z
- cross join lateral unnest(c.aliases) a(k)
+ cross join lateral unnest(candidate_row.aliases) a(k)
  where z.k=a.k or (least(length(z.k),length(a.k))>=6 and (strpos(' '||z.k||' ',' '||a.k||' ')>0 or strpos(' '||a.k||' ',' '||z.k||' ')>0))) then raise exception 'Potential existing club identity'; end if;
  for c in select * from pacific_latin_candidates order by country,name loop
    select id into strict l from public.leagues where name=c.competition and country=c.country and basketball_type='mens' and season=c.season and active;
