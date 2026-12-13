@@ -1,6 +1,7 @@
 -- REVIEW ONLY. Apply after reviewed submission, worker and durable-publication
 -- packages, on disposable actual-schema restore first. No provider writes.
-BEGIN;
+-- Caller must wrap this review-only package in a transaction, as for the other
+-- Reel candidate SQL packages. Do not commit a surrounding rehearsal.
 ALTER TABLE hoopcheck_reel_submission_private.requests ADD COLUMN cover_ms integer
  CHECK(cover_ms IS NULL OR cover_ms BETWEEN 0 AND 59999);
 -- Atomic submission and cover preference: the existing caller-bound execute
@@ -51,6 +52,5 @@ CREATE FUNCTION public.read_durable_reel_catalog_with_covers() RETURNS jsonb LAN
 $f$;
 REVOKE ALL ON FUNCTION public.read_durable_reel_catalog_with_covers() FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.read_durable_reel_catalog_with_covers() TO service_role;
-COMMIT;
 -- Rollback only after disabling cover flags: drop public wrappers, then private
 -- functions, then the nullable column. Existing catalog and submit stay intact.

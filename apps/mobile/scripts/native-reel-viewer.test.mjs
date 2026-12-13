@@ -31,7 +31,7 @@ test("Metro can resolve shared signed source validation and mute remains user co
  const viewer=readFileSync(new URL("../components/CuratedReels.tsx",import.meta.url),"utf8");
  assert.match(metro,/path\.resolve\(__dirname, "\.\.\/\.\.\/lib\/hoopreels"\)/);
  assert.match(viewer,/p\.muted = true/);
- assert.match(viewer,/player\.muted=!active\|\|scrolling\|\|muted/);
+ assert.match(viewer,/Reflect\.set\(player,"muted",!active\|\|scrolling\|\|muted\|\|AppState\.currentState!=="active"\)/);
 });
 
 test("playback requires requested foreground state and a valid unexpired grant",()=>{

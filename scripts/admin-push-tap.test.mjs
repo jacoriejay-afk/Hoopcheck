@@ -1,0 +1,8 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createAdminPushTapHandler} from '../lib/adminPushTap.ts';
+const payload={kind:'admin_alert'};
+test('admin tap opens fixed settings destination only after verification and only once',async()=>{const tap=createAdminPushTapHandler(),signal=new AbortController().signal,events=[];const verify=async()=>{events.push('verify');return true},open=()=>events.push('settings');assert.equal(await tap('id',payload,signal,verify,open),true);assert.equal(await tap('id',payload,signal,verify,open),false);assert.deepEqual(events,['verify','settings']);});
+test('chat and arbitrary deep links are not admin taps',async()=>{const tap=createAdminPushTapHandler(),signal=new AbortController().signal;for(const data of [{path:'/notifications'},{kind:'admin_alert',path:'/account/delete'},null,[],{kind:'other'}])assert.equal(await tap('id',data,signal,async()=>assert.fail('unexpected verify'),()=>assert.fail('unexpected navigation')),false);});
+test('revoked or unverified registration cannot navigate',async()=>{const tap=createAdminPushTapHandler(),signal=new AbortController().signal;assert.equal(await tap('one',payload,signal,async()=>false,()=>assert.fail('navigation')),false);assert.equal(await tap('two',payload,signal,async()=>{throw Error('denied')},()=>assert.fail('navigation')),false);});
+test('account scope cancellation during revalidation prevents navigation',async()=>{const tap=createAdminPushTapHandler(),ctrl=new AbortController();assert.equal(await tap('one',payload,ctrl.signal,async()=>{ctrl.abort();return true},()=>assert.fail('navigation')),false);});

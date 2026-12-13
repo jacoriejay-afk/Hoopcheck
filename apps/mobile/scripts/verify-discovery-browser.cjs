@@ -31,6 +31,7 @@ const rows = {
         const json = body => route.fulfill({ status: 200, contentType: 'application/json', headers: {'access-control-allow-origin':'*'}, body: JSON.stringify(body) });
         if (url.hostname === 'fixture.supabase.co') {
           if (url.pathname === '/auth/v1/user') return json(user);
+          if (url.pathname === '/rest/v1/rpc/get_own_profile') { const request=route.request();if(request.method()==='OPTIONS')return json({});assert.equal(request.method(),'POST');assert.equal(request.headers().authorization,'Bearer '+token);assert.deepEqual(request.postDataJSON()||{},{});return json({...rows.profiles[0],account_type:'player',preferred_language:'en'}); }
           if (['/rest/v1/rpc/search_public_players_by_username','/rest/v1/rpc/search_public_players_page'].includes(url.pathname)) return json(rows.profiles);
           if (url.pathname.startsWith('/rest/v1/')) return json(rows[url.pathname.split('/').pop()] || []);
         }

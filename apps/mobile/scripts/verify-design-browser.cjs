@@ -20,6 +20,12 @@ const uid='11111111-1111-4111-8111-111111111111', team='22222222-2222-4222-8222-
    if(url.hostname==='api.test'&&url.pathname==='/api/watchlist'){assert.equal(route.request().method(),'GET');assert.match(route.request().headers().authorization||'',/^Bearer /);assert.equal(url.searchParams.get('targetType'),'team');assert.equal(url.searchParams.get('targetId'),team);return json({entries:[]});}
    if(url.hostname==='fixture.supabase.co') {
     if(url.pathname==='/auth/v1/user')return json(user);
+    if(url.pathname==='/rest/v1/rpc/get_own_profile'){
+     assert.equal(route.request().method(),'POST');assert.deepEqual(JSON.parse(route.request().postData()||'{}'),{});
+     const bearer=route.request().headers().authorization||'';assert.match(bearer,/^Bearer /);
+     const claims=JSON.parse(Buffer.from(bearer.slice(7).split('.')[1],'base64url').toString('utf8'));assert.equal(claims.sub,uid);
+     return json({id:uid,username:'design',display_name:'Design Member',account_type:'fan',preferred_language:'en',profile_visibility:'public',avatar_url:null,avatar_moderation_status:null});
+    }
     if(url.pathname==='/rest/v1/rpc/get_public_follow_list'){
      rpcCalls++; const body=JSON.parse(route.request().postData()||'{}');assert.equal(body.p_mode==='following'?body.p_user_id:body.p_target_id,uid);assert.equal(body.p_target_type,body.p_mode==='followers'?'fan':null);
      // Use a terminal rejection so transport 503 retries cannot race the UI assertion.

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { supabase } from "../lib/supabase";
 import {withHoopChatDeadline} from "../apps/mobile/src/native/hoopChatLoad";
+import {groupChannelSlug} from "../apps/mobile/src/native/groupMutation";
 
 export type GroupSpace = {
   id:string; slug:string; name:string; category:string; description:string;
@@ -98,13 +99,12 @@ export default function HoopGroupsManage({userId,selected,channels,onCreated,onU
         onUpdated(data as GroupSpace);setMode("closed");
       } else if(mode==="channel" && selected) {
         if(channels.length>=12) throw new Error("This group already has the maximum 12 discussion topics.");
-        const slug=slugify(cleanName).slice(0,40);
-        if(slug.length<2) throw new Error("Topic name needs at least two letters or numbers.");
+        const slug=groupChannelSlug(cleanName);
         const {data,error}=await supabase.from("hoop_group_channels")
           .insert({space_id:selected.id,name:cleanName,slug,sort_index:channels.length})
           .select("id,space_id,slug,name,sort_index").setHeader("Authorization",header).abortSignal(signal).single();
         if(error || !data) throw new Error("Topic could not be created. Try a different name.");
-        await verify();if(data.space_id!==selected.id||data.slug!==slug)throw Error("Topic creation could not be confirmed.");
+        await verify();if(data.space_id!==selected.id||data.slug!==slug||data.name!==cleanName||data.sort_index!==channels.length)throw Error("Topic creation could not be confirmed.");
         onChannelCreated(data as GroupChannel);setMode("closed");
       } else if(mode==="rename" && selected) {
         const channel=channels.find(item=>item.id===channelId);

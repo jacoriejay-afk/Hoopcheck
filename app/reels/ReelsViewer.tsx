@@ -8,6 +8,10 @@ import {readNativeReelCatalog,type CuratedNativeReel} from "../../apps/mobile/sr
 import {eligibleCuratedReels,reelCatalogDeadline,shouldPlaySignedReel} from "../../apps/mobile/src/native/nativeReelViewer";
 import { supabase } from "../../lib/supabase";
 import { getHoopCheckEntitlements } from "../../lib/membership-tier";
+import {readReelDiscovery} from "../../apps/mobile/src/native/readReelDiscovery";
+import {reelDiscoveryOrder,type ReelDiscovery,type ReelDiscoveryTab} from "../../apps/mobile/src/native/reelDiscovery";
+import {canBrowsePlayers} from "../../apps/mobile/src/native/playerProfiles";
+import WebReelEngagement from "./WebReelEngagement";
 import {startSignedWebPlayback,type SignedPlaybackStatus} from "../../lib/hoopreels/web-signed-playback";
 import "./reels.css";
 
@@ -44,6 +48,9 @@ function SignedWebReel({reel}:{reel:Reel}){
 function ScopedReelsViewer({ owner }: { owner: string | null }) {
   const [status, setStatus] = useState<Status>("loading");
   const [viewerId, setViewerId] = useState("");
+  const [canWrite,setCanWrite]=useState(false),[canBrowse,setCanBrowse]=useState(false);
+  const [tab,setTab]=useState<ReelDiscoveryTab>("for-you");
+  const [discovery,setDiscovery]=useState<ReelDiscovery>({following:[],checks:{},ready:false,rankedAt:0});
   const [reels, setReels] = useState<Reel[]>([]);
   const [deadline,setDeadline]=useState(0);
   const [authorizationTime,setAuthorizationTime]=useState(0);
@@ -83,7 +90,13 @@ function ScopedReelsViewer({ owner }: { owner: string | null }) {
       const now=Date.now(),expires=reelCatalogDeadline(catalog.posts,now);
       if(expires<=now)throw Error("Reels access expired.");
       const incoming=eligibleCuratedReels(catalog.posts,locallyHidden,[...mutedCreators,...blockResult.data.map(v=>v.blocked_id)],now);
-      setAuthorizationTime(now);setReels(incoming);setDeadline(expires);setMessage("");setStatus("ready");
+      const d=new AbortController();const cancel=()=>d.abort();c.signal.addEventListener("abort",cancel,{once:true});
+      const limit=window.setTimeout(cancel,5000);
+      let ranked:ReelDiscovery={following:[],checks:{},ready:false,rankedAt:now};
+      try{ranked=await readReelDiscovery(supabase,id,incoming,d.signal,current);}catch{/* Explicit recency fallback. */}
+      finally{window.clearTimeout(limit);c.signal.removeEventListener("abort",cancel);}
+      if(!current()||Date.now()>=expires)throw Error("Reels authorization expired.");
+      setDiscovery(ranked);setAuthorizationTime(now);setReels(incoming);setDeadline(expires);setMessage("");setStatus("ready");
     }catch{
       if(mounted.current&&busy.current===c){setReels([]);setDeadline(0);setStatus("error");setMessage("Reels couldn't load. Please try again.");}
     }finally{
@@ -107,12 +120,13 @@ function ScopedReelsViewer({ owner }: { owner: string | null }) {
         ]);
         if (cancelled || await verifiedBearer(id) !== bearer || cancelled) return;
         if (profile.error || subscription.error || role.error) throw Error("Membership unavailable");
-        const canRead = getHoopCheckEntitlements({
+        const entitlements = getHoopCheckEntitlements({
           accountType: profile.data?.account_type,
           subscription: subscription.data,
           isAdmin: role.data === "admin",
-        }).canReadHoopFeed;
-        if (!canRead) { setStatus("locked"); return; }
+        });
+        setCanWrite(entitlements.canWriteHoopFeed);setCanBrowse(canBrowsePlayers(profile.data?.account_type));
+        if (!entitlements.canReadHoopFeed) { setStatus("locked"); return; }
         setViewerId(id);
         await load(id);
       } catch {
@@ -149,8 +163,11 @@ function ScopedReelsViewer({ owner }: { owner: string | null }) {
     }, { root, threshold: [0, 0.25, 0.5, 0.65, 0.75, 0.9, 1] });
     root.querySelectorAll("[data-reel-id]").forEach(element => observer.observe(element));
     return () => observer.disconnect();
-  }, [reels, status]);
+  }, [reels, status,tab,discovery]);
 
+  const ordered=reelDiscoveryOrder(reels,discovery,tab);
+  const activeIndex=ordered.findIndex(post=>post.id===active);
+  function changeTab(next:ReelDiscoveryTab){if(next===tab)return;setActive(null);setTab(next);viewport.current?.scrollTo({top:0,behavior:"instant"});}
   function hidePost(postId: string) {
     if (!viewerId) return;
     try {
@@ -192,6 +209,8 @@ function ScopedReelsViewer({ owner }: { owner: string | null }) {
   }
 
   async function sharePost(postId: string) {
+    if(!owner||owner!==viewerId||hidden||active!==postId||!reels.some(post=>post.id===postId))return;
+    try{await verifiedBearer(owner);}catch{setMessage("Verify your account before sharing.");return;}
     const url = `${window.location.origin}/feed#post-${postId}`;
     if (navigator.share) {
       try { await navigator.share({ title: "HoopReels™", text: "Shared via HoopCheck™", url }); }
@@ -214,18 +233,19 @@ function ScopedReelsViewer({ owner }: { owner: string | null }) {
     {status === "unavailable"&&<div className="hc-reels-state"><h2>HoopReels is not available yet.</h2><p>Reviewed playback is held until catalog acceptance.</p><Link href="/feed">Return to HoopFeed</Link></div>}
     {status === "ready" && <>
       {message && <p className="hc-reels-alert" role="status">{message}</p>}
-      {reels.length ? <div className="hc-reels-scroll" ref={viewport} aria-label="Basketball video Reels">
-        {reels.map(post => <article key={post.id} className="hc-reel" data-reel-id={post.id}>
+      <div className="hc-reels-tabs" role="tablist" aria-label="Reel discovery">{(["for-you","following"] as const).map(value=><button key={value} type="button" role="tab" aria-selected={tab===value} className={tab===value?"hc-reels-tab hc-reels-tab-active":"hc-reels-tab"} onClick={()=>changeTab(value)}>{value==="for-you"?"For You":"Following"}</button>)}</div>
+      {!discovery.ready&&tab==="for-you"?<p className="hc-reels-alert">Showing recent approved Reels · personalization unavailable</p>:null}
+      {ordered.length ? <div className="hc-reels-scroll" ref={viewport} aria-label="Basketball video Reels">
+        {ordered.map((post,index) => <article key={post.id} className="hc-reel" data-reel-id={post.id}>
           <div className="hc-reel-video">
-            {!hidden&&active===post.id&&authorizationTime>0&&deadline>authorizationTime&&shouldPlaySignedReel(true,"active",post.source.expiresAt,authorizationTime)?<SignedWebReel key={post.id+":"+post.source.expiresAt} reel={post}/>:<p>Scroll to view this approved Reel.</p>}
+            {!hidden&&active===post.id&&authorizationTime>0&&deadline>authorizationTime&&shouldPlaySignedReel(true,"active",post.source.expiresAt,authorizationTime)?<SignedWebReel key={post.id+":"+post.source.expiresAt} reel={post}/>:!hidden&&activeIndex>=0&&index===activeIndex+1&&deadline>authorizationTime&&shouldPlaySignedReel(true,"active",post.source.expiresAt,authorizationTime)?<div className="hc-reels-poster" style={{backgroundImage:"url("+JSON.stringify(post.source.posterUrl)+")"}} aria-label="Next approved Reel cover"/>:<p>Scroll to view this approved Reel.</p>}
           </div>
           <div className="hc-reel-caption">
-            <div className="hc-remodel-reel-creator"><span className="hc-remodel-reel-avatar" aria-hidden="true">HC</span><strong>HoopCheck creator</strong>
+            <div className="hc-remodel-reel-creator"><span className="hc-remodel-reel-avatar" aria-hidden="true">HC</span><strong>{post.creator?.name??"HoopCheck creator"}{post.creator?.username?" · @"+post.creator.username:""}</strong>
               <small>{new Date(post.createdAt).toLocaleDateString()}</small></div>
             {post.caption && <p>{post.caption.slice(0, 2000)}</p>}
             <nav aria-label="Reel actions">
-              <Link href={`/feed#post-${post.id}`}>Check & comment</Link>
-              <button type="button" onClick={() => void sharePost(post.id)}>Share</button>
+              {!hidden&&active===post.id&&owner===viewerId?<WebReelEngagement key={post.id+":"+post.source.expiresAt} owner={viewerId} reel={post} canWrite={canWrite} canBrowse={canBrowse} onShare={()=>void sharePost(post.id)}/>:null}
               <Link href={`/support?reportReel=${post.id}`} aria-label="Confidentially report this Reel to HoopCheck moderation">Report Reel</Link>
               <button type="button" onClick={() => hidePost(post.id)}>Hide</button>
               {post.authorId !== viewerId && <button type="button" onClick={() => hideCreator(post.authorId)}>Hide creator</button>}
@@ -233,7 +253,7 @@ function ScopedReelsViewer({ owner }: { owner: string | null }) {
             </nav>
           </div>
         </article>)}
-      </div> : <div className="hc-reels-state"><h2>No videos yet</h2><p>Only approved and reviewed Reels appear here.</p><Link href="/feed">Open HoopFeed</Link></div>}
+      </div> : <div className="hc-reels-state"><h2>{tab==="following"?"No following Reels":"No videos yet"}</h2><p>{tab==="following"?discovery.ready?"No approved Reels from creators or teams you follow.":"Following could not be verified. Refresh to retry.":"Only approved and reviewed Reels appear here."}</p><Link href="/feed">Open HoopFeed</Link></div>}
       <div className="hc-reels-more"><button type="button" disabled={loadingMore||hidden} onClick={()=>setRevision(n=>n+1)}>Refresh Reels</button></div>
     </>}
   </main></PageShell>;

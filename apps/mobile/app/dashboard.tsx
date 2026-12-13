@@ -1,5 +1,6 @@
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../src/native/featureCopy";
+import { PublicAnnouncement } from "../components/PublicAnnouncement";
 import { revokeNativeChatPushBeforeSignOut } from "../src/native/nativeChatPush";
 import { HomeCourtside } from "../components/HomeCourtside";
 import { RoleHub } from "../components/RoleHub";
@@ -134,6 +135,7 @@ export default function DashboardScreen() {
       </View>
       <ScrollView keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} keyboardShouldPersistTaps="handled" onScrollBeginDrag={()=>setMenuOpen(false)} scrollEnabled={!searchOpen} testID="dashboard-scroll" style={styles.scrollViewport} contentContainerStyle={styles.scroll}>
         <View style={styles.content}>
+          <PublicAnnouncement />
           <HomeCourtside />
           <RoleHub />
           {currentAccount ? <View style={{gap:5}}>

@@ -40,6 +40,10 @@ public class HoopcheckHighlightRendererModule: Module {
       do { return try await self.renderer.render(input, output, preset: options[0], caption: options[1], startMs: start, endMs: end, filter: options[2], speed: speed, stickerId: options[6], stickerPosition: options[7]) }
       catch { throw HighlightFailure.unavailable }
     }
+    AsyncFunction("renderRetimedOptions") { (input: String, output: String, options: [String]) async throws -> [String: Any] in
+      guard options.count == 6, let start = Int(options[3]), let end = Int(options[4]), let speed = Int(options[5]) else { throw NSError(domain: "HoopCheckHighlight", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid highlight options."]) }
+      return try await self.renderer.render(input, output, preset: options[0], caption: options[1], startMs: start, endMs: end, filter: options[2], speed: speed)
+    }
     AsyncFunction("renderRetimed") { (input: String, output: String, preset: String, caption: String, filter: String, startMs: Int, endMs: Int, speed: Int) async throws -> [String: Any] in
       do { return try await self.renderer.render(input, output, preset: preset, caption: caption, startMs: startMs, endMs: endMs, filter: filter, speed: speed) }
       catch { throw HighlightFailure.unavailable }

@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {confirmGroupMutation,groupCreationSlug} from "../src/native/groupMutation.ts";
+import {confirmGroupMutation,groupCreationSlug,groupChannelSlug} from "../src/native/groupMutation.ts";
 for(const stage of ["auth","write","recheck"])test(`group mutation cancels during ${stage} without acknowledging late results`,async()=>{
  const controller=new AbortController();let enter,release;const entered=new Promise(r=>enter=r);let calls=[];let tokens=0;
  const step=(name,value)=>{calls.push(name);if(name!==stage)return Promise.resolve(value);enter();return new Promise(r=>release=()=>r(value));};
@@ -17,4 +17,16 @@ test("confirmed changes require the same caller token and successful receipt",as
 });
 test("unchanged uncertain create drafts reuse their slug; edited drafts get a new one",()=>{
  const a=groupCreationSlug(null,"draft-a",()=>"slug-a");assert.equal(groupCreationSlug(a,"draft-a",()=>assert.fail()),a);assert.deepEqual(groupCreationSlug(a,"draft-b",()=>"slug-b"),{draft:"draft-b",slug:"slug-b"});
+});
+
+test("international channel names receive stable distinct ASCII routing slugs",()=>{
+ assert.equal(groupChannelSlug("Training tips"),"training-tips");
+ assert.equal(groupChannelSlug("  Training   tips "),"training-tips");
+ assert.equal(groupChannelSlug("Café"),"cafe");
+ const names=["篮球讨论","篮球新闻","كرة السلة","أخبار كرة السلة","バスケットボール","篮球","🏀🏀","🏀🔥"];
+ const slugs=names.map(groupChannelSlug);
+ assert.equal(new Set(slugs).size,names.length);
+ for(const slug of slugs)assert.match(slug,/^[a-z0-9-]{2,40}$/);
+ assert.equal(groupChannelSlug("篮球讨论"),groupChannelSlug("  篮球讨论 "));
+ assert.equal(groupChannelSlug("a".repeat(39)+" "+"b"),"a".repeat(39));
 });

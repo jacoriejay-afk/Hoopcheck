@@ -35,6 +35,7 @@ async function verify(browser,theme,role='fan',paid=true){
   }
   if(url.hostname==='fixture.supabase.co'){
    if(url.pathname==='/auth/v1/user')return json(user);
+   if(url.pathname==='/rest/v1/rpc/get_own_profile'){assert.equal(request.method(),'POST');assert.equal(request.headers().authorization,'Bearer '+token);assert.deepEqual(request.postDataJSON()||{},{});return json({id:uid,account_type:role,display_name:'Fixture Member',preferred_language:'en',preferred_basketball_side:side});}
    const table=url.pathname.split('/').pop();
    if(table==='profiles'){
     if(url.searchParams.get('select')==='preferred_basketball_side'){

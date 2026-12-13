@@ -16,7 +16,7 @@ export function ReelEngagement({owner,origin,reel,canWrite,enabled,onComments,on
   const first=await supabase.auth.getSession();
   if(first.error||first.data.session?.user.id!==owner||!first.data.session.access_token||!current())throw Error("Verify your account.");
   const post=await readSharedFeedPost(supabase,owner,reel.id);
-  if(!current()||!post||post.id!==reel.id||post.author_id!==reel.authorId||post.status!=="approved"||post.expires_at!==null||post.shared_post_id!==null||post.post_kind==="story"||!post.video_url)throw Error("Reel source unavailable.");
+  if(!current()||!post||post.id!==reel.id||post.author_id!==reel.authorId||post.expires_at!==null||post.shared_post_id!==null||post.post_kind==="story"||!post.video_url)throw Error("Reel source unavailable.");
   const after=await supabase.auth.getSession();
   if(after.error||after.data.session?.user.id!==owner||after.data.session.access_token!==first.data.session.access_token||!current())throw Error("Reel access changed.");
   return after.data.session.access_token;

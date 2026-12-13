@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { adminPushSupported, adminPushStatus, refreshAdminPush, revokeAdminPushBeforeSignOut } from "./adminPushDevice";
+import { createAdminPushTapHandler } from "../../../../lib/adminPushTap";
 import { AppState, Platform } from "react-native";
 import { useRouter } from "expo-router";
 import Constants from "expo-constants";
@@ -38,8 +40,10 @@ export function subscribeChatPushRefresh(refresh: (owner: string) => void) {
 }
 
 export async function revokeNativeChatPushBeforeSignOut() {
-  if (!accepted || Platform.OS === "web") return undefined;
+  if ((!accepted && !adminPushSupported) || Platform.OS === "web") return undefined;
   const resume = suspendRegistration?.();
+  await revokeAdminPushBeforeSignOut();
+  if (!accepted) return resume;
   await withAlertDeadline(async signal => {
     const id = await getItemAsync(installKey);
     const result = await supabase.auth.getSession();
@@ -57,11 +61,12 @@ export function NativeChatPush({ owner }: { owner: string | null }) {
   const [registrationRevision, setRegistrationRevision] = useState(0);
   useEffect(() => {
     const platform = Platform.OS;
-    if (!accepted || !owner || offline || (platform !== "ios" && platform !== "android")) return;
+    if ((!accepted && !adminPushSupported) || !owner || offline || (platform !== "ios" && platform !== "android")) return;
     const ownerId = owner;
     const controller = new AbortController();
     const scope = controller.signal;
     const received = createChatPushReceipts(), tapped = createChatPushReceipts();
+    const adminTap = createAdminPushTapHandler();
     function bounded<T>(task: (signal: AbortSignal) => Promise<T>) {
       return withAlertDeadline(async timeout => {
         const local = new AbortController();
@@ -77,6 +82,7 @@ export function NativeChatPush({ owner }: { owner: string | null }) {
       });
     }
     let dispose = () => {};
+    let adminRefreshPending = false;
     let mounted = true;
     const suspend = () => {
       controller.abort();
@@ -93,7 +99,7 @@ export function NativeChatPush({ owner }: { owner: string | null }) {
       if (!projectId || !projectPattern.test(projectId)) return;
 
       const isForeground = () => AppState.currentState === "active" || AppState.currentState === null;
-      const sync = createChatPushRefreshQueue(prompt => bounded(async signal => {
+      const syncChat = createChatPushRefreshQueue(prompt => bounded(async signal => {
           if (signal.aborted || !isForeground()) return;
           await reconcileChatPush({
             preference: s => readChatPushPreference(supabase, ownerId, null, s),
@@ -121,9 +127,19 @@ export function NativeChatPush({ owner }: { owner: string | null }) {
             },
           }, prompt, signal);
         }), scope);
+      const sync = (prompt = false) => {
+        if (adminPushSupported && !adminRefreshPending && !scope.aborted && isForeground()) {
+          adminRefreshPending = true;
+          void bounded(signal => refreshAdminPush(ownerId, signal)).catch(() => {}).finally(() => { adminRefreshPending = false; });
+        }
+        if (accepted) syncChat(prompt);
+      };
 
       const receive = async (notice: import("expo-notifications").Notification, navigate: boolean) => {
-        if (scope.aborted || !(navigate ? tapped : received)(notice.request.identifier, notice.request.content.data)) return;
+        if (scope.aborted) return;
+        if (adminPushSupported && navigate && await adminTap(notice.request.identifier, notice.request.content.data, scope,
+          () => bounded(signal => adminPushStatus(ownerId, signal)), () => router.push("/settings"))) return;
+        if (!accepted || !(navigate ? tapped : received)(notice.request.identifier, notice.request.content.data)) return;
         try {
           const permitted = await bounded(signal => readChatPushPreference(supabase, ownerId, null, signal));
           if (!permitted || scope.aborted) return;

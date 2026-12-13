@@ -25,5 +25,5 @@ test("Only confirmed publication closes the composer, preserving a newer draft",
  assert.match(feed,/draftSnapshot\.current\.draft !== text/);
  assert.match(feed,/draftSnapshot\.current\.location !== postedLocation/);
  assert.match(feed,/closePublishedComposer\(text, location\);\s*setDraft\(current => current === text \? "" : current\)/);
- assert.match(feed,/onPublished=\{async \(\) => \{ closePublishedComposer\(draft, location\)/);
+ assert.match(feed,/onPublished=\{async postId => \{ closePublishedComposer\(draft, location\)/);
 });
