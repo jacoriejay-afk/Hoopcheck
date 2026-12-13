@@ -113,7 +113,17 @@ export const featureCopy:Record<NativeLanguage,Record<string,string>> = {
     "Identity verification": "Identity verification",
     "Professional verification": "Professional verification",
     "Verification help": "Verification help",
-    "Verification Center": "Verification Center"
+    "Verification Center": "Verification Center",
+    "Six-digit authenticator code": "Six-digit authenticator code",
+    "Authenticator device name": "Authenticator device name",
+    "Use a different device name for each authenticator.": "Use a different device name for each authenticator.",
+    "Scan this QR code with your authenticator, then enter a current six-digit code.": "Scan this QR code with your authenticator, then enter a current six-digit code.",
+    "Verify and enable authenticator": "Verify and enable authenticator",
+    "Verify using a current code from a registered authenticator before removing this device.": "Verify using a current code from a registered authenticator before removing this device.",
+    "I understand this disables two-factor protection.": "I understand this disables two-factor protection.",
+    "Verify and remove authenticator": "Verify and remove authenticator",
+    "Keep authenticator": "Keep authenticator",
+    "Cancel incomplete setup": "Cancel incomplete setup"
   },
   "es": {
     "All": "Todo",
@@ -226,7 +236,17 @@ export const featureCopy:Record<NativeLanguage,Record<string,string>> = {
     "Identity verification": "Verificación de identidad",
     "Professional verification": "Verificación profesional",
     "Verification help": "Ayuda con la verificación",
-    "Verification Center": "Centro de verificación"
+    "Verification Center": "Centro de verificación",
+    "Six-digit authenticator code": "Código de seis dígitos del autenticador",
+    "Authenticator device name": "Nombre del dispositivo autenticador",
+    "Use a different device name for each authenticator.": "Usa un nombre de dispositivo distinto para cada autenticador.",
+    "Scan this QR code with your authenticator, then enter a current six-digit code.": "Escanea este código QR con tu autenticador e introduce un código actual de seis dígitos.",
+    "Verify and enable authenticator": "Verificar y activar autenticador",
+    "Verify using a current code from a registered authenticator before removing this device.": "Antes de eliminar este dispositivo, verifica con un código actual de un autenticador registrado.",
+    "I understand this disables two-factor protection.": "Entiendo que esto desactiva la protección de dos factores.",
+    "Verify and remove authenticator": "Verificar y eliminar autenticador",
+    "Keep authenticator": "Conservar autenticador",
+    "Cancel incomplete setup": "Cancelar configuración incompleta"
   },
   "fr": {
     "All": "Tout",
@@ -339,7 +359,17 @@ export const featureCopy:Record<NativeLanguage,Record<string,string>> = {
     "Identity verification": "Vérification d’identité",
     "Professional verification": "Vérification professionnelle",
     "Verification help": "Aide à la vérification",
-    "Verification Center": "Centre de vérification"
+    "Verification Center": "Centre de vérification",
+    "Six-digit authenticator code": "Code à six chiffres de l’authentificateur",
+    "Authenticator device name": "Nom de l’appareil d’authentification",
+    "Use a different device name for each authenticator.": "Utilisez un nom d’appareil différent pour chaque authentificateur.",
+    "Scan this QR code with your authenticator, then enter a current six-digit code.": "Scannez ce code QR avec votre authentificateur, puis saisissez un code actuel à six chiffres.",
+    "Verify and enable authenticator": "Vérifier et activer l’authentificateur",
+    "Verify using a current code from a registered authenticator before removing this device.": "Avant de supprimer cet appareil, vérifiez avec un code actuel d’un authentificateur enregistré.",
+    "I understand this disables two-factor protection.": "Je comprends que cela désactive la protection à deux facteurs.",
+    "Verify and remove authenticator": "Vérifier et supprimer l’authentificateur",
+    "Keep authenticator": "Conserver l’authentificateur",
+    "Cancel incomplete setup": "Annuler la configuration incomplète"
   },
   "de": {
     "All": "Alle",
@@ -452,7 +482,17 @@ export const featureCopy:Record<NativeLanguage,Record<string,string>> = {
     "Identity verification": "Identitätsprüfung",
     "Professional verification": "Berufliche Verifizierung",
     "Verification help": "Hilfe zur Verifizierung",
-    "Verification Center": "Verifizierungscenter"
+    "Verification Center": "Verifizierungscenter",
+    "Six-digit authenticator code": "Sechsstelliger Authenticator-Code",
+    "Authenticator device name": "Gerätename des Authenticators",
+    "Use a different device name for each authenticator.": "Verwende für jeden Authenticator einen anderen Gerätenamen.",
+    "Scan this QR code with your authenticator, then enter a current six-digit code.": "Scanne diesen QR-Code mit deinem Authenticator und gib einen aktuellen sechsstelligen Code ein.",
+    "Verify and enable authenticator": "Authenticator prüfen und aktivieren",
+    "Verify using a current code from a registered authenticator before removing this device.": "Bestätige vor dem Entfernen dieses Geräts mit einem aktuellen Code eines registrierten Authenticators.",
+    "I understand this disables two-factor protection.": "Ich verstehe, dass dadurch der Zwei-Faktor-Schutz deaktiviert wird.",
+    "Verify and remove authenticator": "Authenticator prüfen und entfernen",
+    "Keep authenticator": "Authenticator behalten",
+    "Cancel incomplete setup": "Unvollständige Einrichtung abbrechen"
   },
   "tr": {
     "All": "Tümü",
@@ -565,7 +605,17 @@ export const featureCopy:Record<NativeLanguage,Record<string,string>> = {
     "Identity verification": "Kimlik doğrulaması",
     "Professional verification": "Profesyonel doğrulama",
     "Verification help": "Doğrulama yardımı",
-    "Verification Center": "Doğrulama Merkezi"
+    "Verification Center": "Doğrulama Merkezi",
+    "Six-digit authenticator code": "Altı haneli doğrulama kodu",
+    "Authenticator device name": "Doğrulayıcı cihaz adı",
+    "Use a different device name for each authenticator.": "Her doğrulayıcı için farklı bir cihaz adı kullanın.",
+    "Scan this QR code with your authenticator, then enter a current six-digit code.": "Bu QR kodunu doğrulayıcınızla tarayın, ardından geçerli altı haneli kodu girin.",
+    "Verify and enable authenticator": "Doğrulayıcıyı doğrula ve etkinleştir",
+    "Verify using a current code from a registered authenticator before removing this device.": "Bu cihazı kaldırmadan önce kayıtlı bir doğrulayıcıdan güncel kodla doğrulayın.",
+    "I understand this disables two-factor protection.": "Bunun iki faktörlü korumayı devre dışı bıraktığını anlıyorum.",
+    "Verify and remove authenticator": "Doğrulayıcıyı doğrula ve kaldır",
+    "Keep authenticator": "Doğrulayıcıyı koru",
+    "Cancel incomplete setup": "Tamamlanmamış kurulumu iptal et"
   },
   "pt": {
     "All": "Todos",
@@ -678,7 +728,17 @@ export const featureCopy:Record<NativeLanguage,Record<string,string>> = {
     "Identity verification": "Verificação de identidade",
     "Professional verification": "Verificação profissional",
     "Verification help": "Ajuda com a verificação",
-    "Verification Center": "Centro de verificação"
+    "Verification Center": "Centro de verificação",
+    "Six-digit authenticator code": "Código de seis dígitos do autenticador",
+    "Authenticator device name": "Nome do dispositivo autenticador",
+    "Use a different device name for each authenticator.": "Utilize um nome de dispositivo diferente para cada autenticador.",
+    "Scan this QR code with your authenticator, then enter a current six-digit code.": "Leia este código QR com o autenticador e introduza um código atual de seis dígitos.",
+    "Verify and enable authenticator": "Verificar e ativar autenticador",
+    "Verify using a current code from a registered authenticator before removing this device.": "Antes de remover este dispositivo, confirme com um código atual de um autenticador registado.",
+    "I understand this disables two-factor protection.": "Compreendo que isto desativa a proteção de dois fatores.",
+    "Verify and remove authenticator": "Verificar e remover autenticador",
+    "Keep authenticator": "Manter autenticador",
+    "Cancel incomplete setup": "Cancelar configuração incompleta"
   },
   "it": {
     "All": "Tutti",
@@ -791,7 +851,17 @@ export const featureCopy:Record<NativeLanguage,Record<string,string>> = {
     "Identity verification": "Verifica dell’identità",
     "Professional verification": "Verifica professionale",
     "Verification help": "Assistenza per la verifica",
-    "Verification Center": "Centro di verifica"
+    "Verification Center": "Centro di verifica",
+    "Six-digit authenticator code": "Codice a sei cifre dell’autenticatore",
+    "Authenticator device name": "Nome del dispositivo di autenticazione",
+    "Use a different device name for each authenticator.": "Usa un nome di dispositivo diverso per ogni autenticatore.",
+    "Scan this QR code with your authenticator, then enter a current six-digit code.": "Scansiona questo codice QR con l’autenticatore, quindi inserisci un codice attuale di sei cifre.",
+    "Verify and enable authenticator": "Verifica e attiva autenticatore",
+    "Verify using a current code from a registered authenticator before removing this device.": "Prima di rimuovere il dispositivo, verifica con un codice attuale di un autenticatore registrato.",
+    "I understand this disables two-factor protection.": "Comprendo che questa azione disattiva la protezione a due fattori.",
+    "Verify and remove authenticator": "Verifica e rimuovi autenticatore",
+    "Keep authenticator": "Mantieni autenticatore",
+    "Cancel incomplete setup": "Annulla configurazione incompleta"
   },
   "el": {
     "All": "Όλα",
@@ -904,7 +974,17 @@ export const featureCopy:Record<NativeLanguage,Record<string,string>> = {
     "Identity verification": "Επαλήθευση ταυτότητας",
     "Professional verification": "Επαγγελματική επαλήθευση",
     "Verification help": "Βοήθεια επαλήθευσης",
-    "Verification Center": "Κέντρο επαλήθευσης"
+    "Verification Center": "Κέντρο επαλήθευσης",
+    "Six-digit authenticator code": "Εξαψήφιος κωδικός εφαρμογής ελέγχου ταυτότητας",
+    "Authenticator device name": "Όνομα συσκευής ελέγχου ταυτότητας",
+    "Use a different device name for each authenticator.": "Χρησιμοποιήστε διαφορετικό όνομα συσκευής για κάθε εφαρμογή ελέγχου ταυτότητας.",
+    "Scan this QR code with your authenticator, then enter a current six-digit code.": "Σαρώστε τον κωδικό QR με την εφαρμογή σας και εισαγάγετε έναν ισχύοντα εξαψήφιο κωδικό.",
+    "Verify and enable authenticator": "Επαλήθευση και ενεργοποίηση εφαρμογής",
+    "Verify using a current code from a registered authenticator before removing this device.": "Πριν αφαιρέσετε τη συσκευή, χρησιμοποιήστε έναν ισχύοντα κωδικό από καταχωρισμένη εφαρμογή.",
+    "I understand this disables two-factor protection.": "Κατανοώ ότι αυτό απενεργοποιεί την προστασία δύο παραγόντων.",
+    "Verify and remove authenticator": "Επαλήθευση και αφαίρεση εφαρμογής",
+    "Keep authenticator": "Διατήρηση εφαρμογής",
+    "Cancel incomplete setup": "Ακύρωση μη ολοκληρωμένης ρύθμισης"
   },
   "ar": {
     "All": "الكل",
@@ -1017,7 +1097,17 @@ export const featureCopy:Record<NativeLanguage,Record<string,string>> = {
     "Identity verification": "التحقق من الهوية",
     "Professional verification": "التحقق المهني",
     "Verification help": "مساعدة في التحقق",
-    "Verification Center": "مركز التحقق"
+    "Verification Center": "مركز التحقق",
+    "Six-digit authenticator code": "رمز المصادقة المكوّن من ستة أرقام",
+    "Authenticator device name": "اسم جهاز المصادقة",
+    "Use a different device name for each authenticator.": "استخدم اسم جهاز مختلفًا لكل تطبيق مصادقة.",
+    "Scan this QR code with your authenticator, then enter a current six-digit code.": "امسح رمز QR باستخدام تطبيق المصادقة ثم أدخل رمزًا حاليًا من ستة أرقام.",
+    "Verify and enable authenticator": "التحقق من المصادقة وتفعيلها",
+    "Verify using a current code from a registered authenticator before removing this device.": "تحقق باستخدام رمز حالي من تطبيق مصادقة مسجل قبل إزالة هذا الجهاز.",
+    "I understand this disables two-factor protection.": "أفهم أن هذا يعطل الحماية الثنائية.",
+    "Verify and remove authenticator": "التحقق من تطبيق المصادقة وإزالته",
+    "Keep authenticator": "الإبقاء على تطبيق المصادقة",
+    "Cancel incomplete setup": "إلغاء الإعداد غير المكتمل"
   },
   "ru": {
     "All": "Все",
@@ -1130,7 +1220,17 @@ export const featureCopy:Record<NativeLanguage,Record<string,string>> = {
     "Identity verification": "Проверка личности",
     "Professional verification": "Профессиональная верификация",
     "Verification help": "Помощь с верификацией",
-    "Verification Center": "Центр верификации"
+    "Verification Center": "Центр верификации",
+    "Six-digit authenticator code": "Шестизначный код приложения-аутентификатора",
+    "Authenticator device name": "Название устройства аутентификации",
+    "Use a different device name for each authenticator.": "Используйте разные названия устройств для каждого аутентификатора.",
+    "Scan this QR code with your authenticator, then enter a current six-digit code.": "Отсканируйте QR-код приложением-аутентификатором и введите действующий шестизначный код.",
+    "Verify and enable authenticator": "Проверить и включить аутентификатор",
+    "Verify using a current code from a registered authenticator before removing this device.": "Перед удалением устройства подтвердите действие действующим кодом зарегистрированного аутентификатора.",
+    "I understand this disables two-factor protection.": "Я понимаю, что это отключает двухфакторную защиту.",
+    "Verify and remove authenticator": "Проверить и удалить аутентификатор",
+    "Keep authenticator": "Сохранить аутентификатор",
+    "Cancel incomplete setup": "Отменить незавершённую настройку"
   },
   "az": {
     "All": "Hamısı",
@@ -1243,7 +1343,17 @@ export const featureCopy:Record<NativeLanguage,Record<string,string>> = {
     "Identity verification": "Şəxsiyyətin təsdiqlənməsi",
     "Professional verification": "Peşəkar təsdiqləmə",
     "Verification help": "Təsdiqləmə üzrə yardım",
-    "Verification Center": "Təsdiqləmə mərkəzi"
+    "Verification Center": "Təsdiqləmə mərkəzi",
+    "Six-digit authenticator code": "Altırəqəmli autentifikator kodu",
+    "Authenticator device name": "Autentifikator cihazının adı",
+    "Use a different device name for each authenticator.": "Hər autentifikator üçün fərqli cihaz adı istifadə edin.",
+    "Scan this QR code with your authenticator, then enter a current six-digit code.": "QR kodunu autentifikatorla skan edin, sonra cari altırəqəmli kodu daxil edin.",
+    "Verify and enable authenticator": "Autentifikatoru təsdiqlə və aktiv et",
+    "Verify using a current code from a registered authenticator before removing this device.": "Bu cihazı silməzdən əvvəl qeydiyyatdan keçmiş autentifikatorun cari kodu ilə təsdiqləyin.",
+    "I understand this disables two-factor protection.": "Bunun iki faktorlu qorumanı deaktiv etdiyini anlayıram.",
+    "Verify and remove authenticator": "Autentifikatoru təsdiqlə və sil",
+    "Keep authenticator": "Autentifikatoru saxla",
+    "Cancel incomplete setup": "Tamamlanmamış quraşdırmanı ləğv et"
   },
   "pl": {
     "All": "Wszystko",
@@ -1356,7 +1466,17 @@ export const featureCopy:Record<NativeLanguage,Record<string,string>> = {
     "Identity verification": "Weryfikacja tożsamości",
     "Professional verification": "Weryfikacja zawodowa",
     "Verification help": "Pomoc w weryfikacji",
-    "Verification Center": "Centrum weryfikacji"
+    "Verification Center": "Centrum weryfikacji",
+    "Six-digit authenticator code": "Sześciocyfrowy kod aplikacji uwierzytelniającej",
+    "Authenticator device name": "Nazwa urządzenia uwierzytelniającego",
+    "Use a different device name for each authenticator.": "Użyj innej nazwy urządzenia dla każdego uwierzytelniacza.",
+    "Scan this QR code with your authenticator, then enter a current six-digit code.": "Zeskanuj kod QR w aplikacji uwierzytelniającej, a następnie wpisz aktualny sześciocyfrowy kod.",
+    "Verify and enable authenticator": "Zweryfikuj i włącz uwierzytelniacz",
+    "Verify using a current code from a registered authenticator before removing this device.": "Przed usunięciem urządzenia potwierdź operację aktualnym kodem z zarejestrowanego uwierzytelniacza.",
+    "I understand this disables two-factor protection.": "Rozumiem, że to wyłącza ochronę dwuskładnikową.",
+    "Verify and remove authenticator": "Zweryfikuj i usuń uwierzytelniacz",
+    "Keep authenticator": "Zachowaj uwierzytelniacz",
+    "Cancel incomplete setup": "Anuluj nieukończoną konfigurację"
   },
   "zh": {
     "All": "全部",
@@ -1469,7 +1589,17 @@ export const featureCopy:Record<NativeLanguage,Record<string,string>> = {
     "Identity verification": "身份验证",
     "Professional verification": "职业认证",
     "Verification help": "验证帮助",
-    "Verification Center": "验证中心"
+    "Verification Center": "验证中心",
+    "Six-digit authenticator code": "六位身份验证器代码",
+    "Authenticator device name": "身份验证器设备名称",
+    "Use a different device name for each authenticator.": "为每个身份验证器使用不同的设备名称。",
+    "Scan this QR code with your authenticator, then enter a current six-digit code.": "使用身份验证器扫描此二维码，然后输入当前有效的六位代码。",
+    "Verify and enable authenticator": "验证并启用身份验证器",
+    "Verify using a current code from a registered authenticator before removing this device.": "移除此设备前，请使用已注册身份验证器的当前有效代码进行验证。",
+    "I understand this disables two-factor protection.": "我了解这会停用双重身份验证保护。",
+    "Verify and remove authenticator": "验证并移除身份验证器",
+    "Keep authenticator": "保留身份验证器",
+    "Cancel incomplete setup": "取消未完成的设置"
   },
   "ja": {
     "All": "すべて",
@@ -1582,7 +1712,17 @@ export const featureCopy:Record<NativeLanguage,Record<string,string>> = {
     "Identity verification": "本人確認",
     "Professional verification": "プロとしての認証",
     "Verification help": "認証のヘルプ",
-    "Verification Center": "認証センター"
+    "Verification Center": "認証センター",
+    "Six-digit authenticator code": "認証アプリの6桁コード",
+    "Authenticator device name": "認証デバイス名",
+    "Use a different device name for each authenticator.": "認証アプリごとに異なるデバイス名を使用してください。",
+    "Scan this QR code with your authenticator, then enter a current six-digit code.": "認証アプリでQRコードを読み取り、現在有効な6桁のコードを入力してください。",
+    "Verify and enable authenticator": "認証アプリを確認して有効にする",
+    "Verify using a current code from a registered authenticator before removing this device.": "このデバイスを削除する前に、登録済みの認証アプリの有効なコードで確認してください。",
+    "I understand this disables two-factor protection.": "二要素認証の保護が無効になることを理解しています。",
+    "Verify and remove authenticator": "認証アプリを確認して削除する",
+    "Keep authenticator": "認証アプリを保持",
+    "Cancel incomplete setup": "未完了の設定をキャンセル"
   },
   "sr": {
     "All": "Sve",
@@ -1695,7 +1835,17 @@ export const featureCopy:Record<NativeLanguage,Record<string,string>> = {
     "Identity verification": "Verifikacija identiteta",
     "Professional verification": "Profesionalna verifikacija",
     "Verification help": "Pomoć pri verifikaciji",
-    "Verification Center": "Centar za verifikaciju"
+    "Verification Center": "Centar za verifikaciju",
+    "Six-digit authenticator code": "Šestocifreni kod autentifikatora",
+    "Authenticator device name": "Naziv uređaja za autentifikaciju",
+    "Use a different device name for each authenticator.": "Koristi različit naziv uređaja za svaki autentifikator.",
+    "Scan this QR code with your authenticator, then enter a current six-digit code.": "Skeniraj QR kod autentifikatorom, zatim unesi važeći šestocifreni kod.",
+    "Verify and enable authenticator": "Potvrdi i aktiviraj autentifikator",
+    "Verify using a current code from a registered authenticator before removing this device.": "Pre uklanjanja uređaja potvrdi važećim kodom registrovanog autentifikatora.",
+    "I understand this disables two-factor protection.": "Razumem da ovo isključuje dvofaktorsku zaštitu.",
+    "Verify and remove authenticator": "Potvrdi i ukloni autentifikator",
+    "Keep authenticator": "Zadrži autentifikator",
+    "Cancel incomplete setup": "Otkaži nedovršeno podešavanje"
   },
   "fi": {
     "All": "Kaikki",
@@ -1808,7 +1958,17 @@ export const featureCopy:Record<NativeLanguage,Record<string,string>> = {
     "Identity verification": "Henkilöllisyyden vahvistaminen",
     "Professional verification": "Ammatillinen vahvistaminen",
     "Verification help": "Apua vahvistamiseen",
-    "Verification Center": "Vahvistuskeskus"
+    "Verification Center": "Vahvistuskeskus",
+    "Six-digit authenticator code": "Tunnistussovelluksen kuusinumeroinen koodi",
+    "Authenticator device name": "Tunnistuslaitteen nimi",
+    "Use a different device name for each authenticator.": "Käytä eri laitenimeä jokaiselle tunnistussovellukselle.",
+    "Scan this QR code with your authenticator, then enter a current six-digit code.": "Skannaa QR-koodi tunnistussovelluksella ja anna voimassa oleva kuusinumeroinen koodi.",
+    "Verify and enable authenticator": "Vahvista ja ota tunnistussovellus käyttöön",
+    "Verify using a current code from a registered authenticator before removing this device.": "Vahvista rekisteröidyn tunnistussovelluksen voimassa olevalla koodilla ennen laitteen poistamista.",
+    "I understand this disables two-factor protection.": "Ymmärrän, että tämä poistaa kaksivaiheisen suojauksen käytöstä.",
+    "Verify and remove authenticator": "Vahvista ja poista tunnistussovellus",
+    "Keep authenticator": "Säilytä tunnistussovellus",
+    "Cancel incomplete setup": "Peruuta keskeneräinen määritys"
   },
   "he": {
     "All": "הכול",
@@ -1921,7 +2081,17 @@ export const featureCopy:Record<NativeLanguage,Record<string,string>> = {
     "Identity verification": "אימות זהות",
     "Professional verification": "אימות מקצועי",
     "Verification help": "עזרה באימות",
-    "Verification Center": "מרכז האימות"
+    "Verification Center": "מרכז האימות",
+    "Six-digit authenticator code": "קוד בן שש ספרות מאפליקציית האימות",
+    "Authenticator device name": "שם מכשיר האימות",
+    "Use a different device name for each authenticator.": "השתמשו בשם מכשיר שונה עבור כל אפליקציית אימות.",
+    "Scan this QR code with your authenticator, then enter a current six-digit code.": "סרקו את קוד ה־QR באפליקציית האימות והזינו קוד תקף בן שש ספרות.",
+    "Verify and enable authenticator": "אימות והפעלת אפליקציית אימות",
+    "Verify using a current code from a registered authenticator before removing this device.": "לפני הסרת המכשיר, אמתו באמצעות קוד תקף מאפליקציית אימות רשומה.",
+    "I understand this disables two-factor protection.": "ברור לי שפעולה זו משביתה את ההגנה הדו-שלבית.",
+    "Verify and remove authenticator": "אימות והסרת אפליקציית אימות",
+    "Keep authenticator": "השארת אפליקציית האימות",
+    "Cancel incomplete setup": "ביטול הגדרה שלא הושלמה"
   },
   "lt": {
     "All": "Visi",
@@ -2034,7 +2204,17 @@ export const featureCopy:Record<NativeLanguage,Record<string,string>> = {
     "Identity verification": "Tapatybės patvirtinimas",
     "Professional verification": "Profesinis patvirtinimas",
     "Verification help": "Patvirtinimo pagalba",
-    "Verification Center": "Patvirtinimo centras"
+    "Verification Center": "Patvirtinimo centras",
+    "Six-digit authenticator code": "Šešiaženklis autentifikavimo kodas",
+    "Authenticator device name": "Autentifikavimo įrenginio pavadinimas",
+    "Use a different device name for each authenticator.": "Kiekvienam autentifikatoriui naudokite skirtingą įrenginio pavadinimą.",
+    "Scan this QR code with your authenticator, then enter a current six-digit code.": "Nuskaitykite QR kodą autentifikatoriumi ir įveskite galiojantį šešiaženklį kodą.",
+    "Verify and enable authenticator": "Patvirtinti ir įjungti autentifikatorių",
+    "Verify using a current code from a registered authenticator before removing this device.": "Prieš pašalindami įrenginį patvirtinkite galiojančiu registruoto autentifikatoriaus kodu.",
+    "I understand this disables two-factor protection.": "Suprantu, kad tai išjungia dviejų veiksnių apsaugą.",
+    "Verify and remove authenticator": "Patvirtinti ir pašalinti autentifikatorių",
+    "Keep authenticator": "Palikti autentifikatorių",
+    "Cancel incomplete setup": "Atšaukti nebaigtą nustatymą"
   },
   "uk": {
     "All": "Усі",
@@ -2147,7 +2327,17 @@ export const featureCopy:Record<NativeLanguage,Record<string,string>> = {
     "Identity verification": "Перевірка особи",
     "Professional verification": "Професійна верифікація",
     "Verification help": "Допомога з верифікацією",
-    "Verification Center": "Центр верифікації"
+    "Verification Center": "Центр верифікації",
+    "Six-digit authenticator code": "Шестизначний код автентифікатора",
+    "Authenticator device name": "Назва пристрою автентифікації",
+    "Use a different device name for each authenticator.": "Використовуйте різні назви пристроїв для кожного автентифікатора.",
+    "Scan this QR code with your authenticator, then enter a current six-digit code.": "Відскануйте QR-код автентифікатором і введіть чинний шестизначний код.",
+    "Verify and enable authenticator": "Перевірити й увімкнути автентифікатор",
+    "Verify using a current code from a registered authenticator before removing this device.": "Перед видаленням пристрою підтвердьте дію чинним кодом зареєстрованого автентифікатора.",
+    "I understand this disables two-factor protection.": "Я розумію, що це вимикає двофакторний захист.",
+    "Verify and remove authenticator": "Перевірити й видалити автентифікатор",
+    "Keep authenticator": "Зберегти автентифікатор",
+    "Cancel incomplete setup": "Скасувати незавершене налаштування"
   }
 };
 export function nativeFeatureText(language:NativeLanguage,label:string):string {
