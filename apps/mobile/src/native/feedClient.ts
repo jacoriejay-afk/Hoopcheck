@@ -223,6 +223,9 @@ async function moderatedFeedResponse(target: string, token: string, form: FormDa
     return { response, result };
   });
 }
+export function moderateFeedText(origin:string,token:string,kind:"post",text:string,postId?:string,request?:NativeTextFormFetch,parentId?:string,location?:string,publicationId?:string):Promise<string|undefined>;
+export function moderateFeedText(origin:string,token:string,kind:"comment",text:string,postId?:string,request?:NativeTextFormFetch,parentId?:string,location?:string,publicationId?:string):Promise<FeedComment|undefined>;
+export function moderateFeedText(origin:string,token:string,kind:"post"|"comment",text:string,postId?:string,request?:NativeTextFormFetch,parentId?:string,location?:string,publicationId?:string):Promise<string|FeedComment|undefined>;
 export async function moderateFeedText(origin: string, token: string, kind: "post" | "comment", text: string, postId?: string, request: NativeTextFormFetch = fetch, parentId?: string, location = "", publicationId?:string) {
   const target = apiUrl(origin, "/api/hoopfeed/moderate");
   const clean = text.trim();
@@ -236,6 +239,7 @@ export async function moderateFeedText(origin: string, token: string, kind: "pos
   const { response, result } = await moderatedFeedResponse(target, token, form, request);
   if (response.redirected || !response.ok || result?.allowed !== true) throw new Error(typeof result?.message === "string" ? result.message.slice(0, 300) : "This content could not be published. Your draft is unchanged.");
   requirePublicationAck(publicationId,result);
+  if(kind==="post")return publicationId&&typeof result?.post_id==="string"&&uuid.test(result.post_id)?result.post_id as string:undefined;
   const comment = result?.comment;
   if (kind === "comment" && comment && comment.post_id === postId && validCursor(comment) && uuid.test(comment.author_id) && typeof comment.body === "string") return {
     id: comment.id as string, author_id: comment.author_id as string, body: comment.body as string, created_at: comment.created_at as string,
@@ -256,6 +260,7 @@ export async function publishFeedPoll(origin: string, token: string, question: s
   const { response, result } = await moderatedFeedResponse(target, token, form, request);
   if (!response.ok || result?.allowed !== true) throw new Error(typeof result?.message === "string" ? result.message.slice(0, 300) : "Publication could not be confirmed. Refresh before retrying; your draft is kept.");
   requirePublicationAck(publicationId,result);
+  return publicationId&&typeof result?.post_id==="string"&&uuid.test(result.post_id)?result.post_id as string:undefined;
 }
 export async function authorizedFeedMedia(origin: string, projectOrigin: string, token: string, postId: string, reference: string, signal?: AbortSignal, request: NativeJsonFetch = fetch) {
   const target = apiUrl(origin, "/api/hoopfeed/media");

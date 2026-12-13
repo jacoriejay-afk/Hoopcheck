@@ -24,6 +24,7 @@ import { nativeReelSubmissionsEnabled } from "../src/native/reelSubmissions";
 import {canLinkReelSource} from "../src/native/reelSubmissionReceipts";
 import { FeedSharePanel } from "../components/FeedSharePanel";
 import { MediaPostComposer } from "../components/MediaPostComposer";
+import {FeedComposerTools,FeedDisclosureLabel} from "../components/FeedComposerTools";
 import { FeedPoll } from "../components/FeedPoll";
 import { FeedCheckAction } from "../components/FeedCheckAction";
 import { FeedSaveAction } from "../components/FeedSaveAction";
@@ -53,7 +54,7 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
   const ft=(label:string)=>nativeFeatureText(language,label);
   const theme = useEntryTheme();
   const router = useRouter();
-  const params = useLocalSearchParams<{ post?: string; comments?: string; collection?: string; tags?: string }>();
+  const params = useLocalSearchParams<{ post?: string; comments?: string; collection?: string; tags?: string; tagPost?: string }>();
   const linkedId = typeof params.post === "string" && isFeedId(params.post) ? params.post : undefined;
   const { account, loading: accountLoading, error: accountError, retry, refreshOnFocus } = useNativeAccount();
   const { offline } = useNetwork();
@@ -66,6 +67,8 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
   const [sharePanel,setSharePanel]=useState<{scope:string;id:string}|null>(null);
   const [tagPanel,setTagPanel]=useState<{scope:string;postId?:string;initialTab?:"requests"|"tagged"}|null>(null);
   const tagEntryConsumed=useRef(false);
+  const tagPostConsumed=useRef("");
+  const [tagAfter,setTagAfter]=useState<{owner:string;enabled:boolean}>({owner:"",enabled:false});
   const [mediaMode, setMediaMode] = useState(false);
   const [reels, setReels] = useState(initialReels);
   const [savedMode, setSavedMode] = useState<{ owner: string; enabled: boolean }>({ owner: "", enabled: false });
@@ -287,15 +290,15 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
     const text = draft;
     await action("post", async () => {
       if(!uid)throw Error("Sign in required.");
-      await sendWithPublicationReceipt(uid,async publicationId=>{
-        if (pollEnabled) await publishFeedPoll(origin, await token(), text, pollOptions, firstPartyTextFormFetch, location,publicationId);
-        else await moderateFeedText(origin, await token(), "post", text, undefined, firstPartyTextFormFetch, undefined, location,publicationId);
+      const posted=await sendWithPublicationReceipt(uid,async publicationId=>{
+        if (pollEnabled) return publishFeedPoll(origin, await token(), text, pollOptions, firstPartyTextFormFetch, location,publicationId);
+        return moderateFeedText(origin, await token(), "post", text, undefined, firstPartyTextFormFetch, undefined, location,publicationId);
       });
       closePublishedComposer(text, location);
       setDraft(current => current === text ? "" : current);
       setPoll(current => current.owner === uid ? { owner: uid!, enabled: false, options: ["", ""] } : current);
       setLocationDraft(current=>current.owner===uid&&current.text===location?{owner:uid!,text:"",open:false}:current);
-      if (viewer.current.scope === scope && viewer.current.canRead) { setMessage("Published after safety checks."); await load(); }
+      if (viewer.current.scope === scope && viewer.current.canRead) { setMessage("Published after safety checks."); await load(); if(tagAfter.owner===uid&&tagAfter.enabled&&typeof posted==="string"&&isFeedId(posted)&&identityTagsEnabled&&mentionLookupEnabled){setTagPanel({scope,postId:posted});} setTagAfter({owner:uid,enabled:false}); }
     });
   }
   async function recoverPublication(){
@@ -343,6 +346,11 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
   const collaborationEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_COLLABORATIVE_POSTS_ENABLED==="true";
   const tagPost=tagPanel?.postId?displayPosts.find(post=>post.id===tagPanel.postId&&(post.author_id===uid||collaborationEnabled)&&post.expires_at===null&&!post.shared_post_id):undefined;
   const tagVisible=identityTagsEnabled && mentionLookupEnabled && Boolean(uid && focused && canRead && blocksVerified && !reels && tagPanel?.scope===scope && (!tagPanel.postId || tagPost));
+  useEffect(()=>{
+   if(params.tagPost!=="1"||!linkedId||tagPostConsumed.current===linkedId||!uid||!canWrite||!focused||!blocksVerified||!identityTagsEnabled||!mentionLookupEnabled)return;
+   if(!displayPosts.some(post=>post.id===linkedId&&post.author_id===uid&&post.expires_at===null&&!post.shared_post_id))return;
+   tagPostConsumed.current=linkedId;setTagPanel({scope,postId:linkedId});
+  },[params.tagPost,linkedId,uid,canWrite,focused,blocksVerified,displayPosts,scope]);
   const tagAccess=useRef(false);
   useLayoutEffect(()=>{tagAccess.current=tagVisible;return()=>{tagAccess.current=false;};},[tagVisible]);
   useEffect(()=>setTagPanel(null),[scope,focused]);
@@ -497,12 +505,13 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
             <Pressable accessibilityRole="button" accessibilityLabel="Photo or video" accessibilityState={{selected:mediaMode}} disabled={pending.post} onPress={()=>{setMediaMode(true);setPoll(current=>({...current,owner:uid!,enabled:false}));}} style={{flex:1,minHeight:44,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:5,borderRadius:12,backgroundColor:mediaMode?theme.elevatedSurface:theme.surface}}><Ionicons name="images-outline" size={19} color={mediaMode?theme.accent:theme.muted}/><Text style={{color:theme.foreground,fontSize:12,fontWeight:"700"}}>Media</Text></Pressable>
           </View>
           <TextInput accessibilityLabel="Write a HoopFeed post" multiline maxLength={2000} editable={!pending.post} placeholder={pollEnabled ? "Ask your poll question…" : "Start a post... (ask, share, discuss, update)"} placeholderTextColor={theme.muted} value={draft} onChangeText={setDraft} style={{ ...textStyle, fontSize: 15, lineHeight: 23, minHeight: 66, maxHeight: 180, padding: 12, borderWidth: 1, borderColor: theme.border, borderRadius: theme.radius.control, backgroundColor: theme.input }} />
+          <FeedComposerTools draft={draft} onChange={setDraft} disabled={!canWrite||Boolean(pending.post)} canMention={mentionLookupEnabled&&blocksVerified&&!pollEnabled} tagAfter={tagAfter.owner===uid&&tagAfter.enabled} canTag={identityTagsEnabled&&mentionLookupEnabled&&publicationReceiptsEnabled&&blocksVerified} onTagAfter={enabled=>setTagAfter({owner:uid??"",enabled})}/>
           <Pressable accessibilityRole="button" accessibilityLabel="Add or edit post location" accessibilityState={{expanded:locationDraft.owner===uid&&locationDraft.open}} disabled={pending.post} onPress={()=>setLocationDraft(current=>({owner:uid!,text:current.owner===uid?current.text:"",open:current.owner!==uid||!current.open}))} style={{...touch,flexDirection:"row",alignItems:"center",justifyContent:"flex-start",gap:6}}><Ionicons name="location-outline" size={20} color={theme.accent}/><Text style={linkStyle}>{location?location:"Add location (optional)"}</Text></Pressable>
           {mentionLookupEnabled && uid && canWrite && focused && blocksVerified && !pending.post && !pollEnabled ? <MentionSuggestions key={scope} owner={uid} origin={origin} draft={draft} blockedIds={blockedCreators.ids} onSelect={(prefix,username)=>{if(viewer.current.uid===uid&&viewer.current.scope===scope&&viewer.current.canRead)setDraft(current=>current===draft?insertMention(current,prefix,username):current);}}/> : null}
           {locationDraft.owner===uid&&locationDraft.open?<View style={{gap:4}}><TextInput accessibilityLabel="Post location" placeholder="City, arena or region" placeholderTextColor={theme.muted} value={location} editable={!pending.post} maxLength={100} onChangeText={text=>setLocationDraft({owner:uid!,text,open:true})} style={{...textStyle,minHeight:44,borderWidth:1,borderColor:theme.border,borderRadius:10,paddingHorizontal:10}}/><Text style={{color:theme.muted,fontSize:11}}>Optional. Visible with your post; never uses GPS. Avoid sharing private addresses.</Text></View>:null}
           {pollEnabled && !mediaMode ? <View style={{ gap: 8 }}><Text style={{ color: theme.muted }}>Add 2–4 different answers, up to 60 characters each. Polls are text only.</Text>{pollOptions.map((option, index) => <View key={index} style={{ flexDirection: "row", gap: 8, alignItems: "center" }}><TextInput accessibilityLabel={`Poll answer ${index + 1}`} value={option} maxLength={60} editable={!pending.post} onChangeText={value => setPoll(current => current.owner === uid ? { ...current, options: current.options.map((item, i) => i === index ? value : item) } : current)} style={{ ...textStyle, flex: 1, minHeight: 48, padding: 12, borderWidth: 1, borderColor: theme.border, borderRadius: theme.radius.control, backgroundColor: theme.input }} />{pollOptions.length > 2 ? <Pressable accessibilityRole="button" accessibilityLabel={`Remove poll answer ${index + 1}`} disabled={pending.post} onPress={() => setPoll(current => current.owner === uid ? { ...current, options: current.options.filter((_, i) => i !== index) } : current)} style={touch}><Text style={linkStyle}>Remove</Text></Pressable> : null}</View>)}{pollOptions.length < 4 ? <Button secondary disabled={pending.post} onPress={() => setPoll(current => current.owner === uid ? { ...current, options: [...current.options, ""] } : current)}>Add poll answer</Button> : null}</View> : null}
           {publicationReceiptsEnabled?<Button secondary disabled={!canWrite||pending["publication-recovery"]} onPress={()=>void recoverPublication()}>Check previous publication / cancel if unfinished</Button>:null}
-          {mediaMode && uid ? <MediaPostComposer key={uid} libraryOnly userId={uid} enabled={canWrite} caption={draft} location={location} token={token} onRefresh={() => load()} onPublished={async () => { closePublishedComposer(draft, location); setDraft(current => current === draft ? "" : current); setLocationDraft(current=>current.owner===uid&&current.text===location?{owner:uid,text:"",open:false}:current); if (viewer.current.scope === scope && viewer.current.canRead) { setMessage("Published after safety checks."); await load(); } }} /> : <Button style={{ minHeight: 44, borderRadius: 999, alignSelf: "flex-end", paddingHorizontal: 24 }} disabled={!canWrite || pending.post || !draft.trim() || !pollValid} onPress={() => void publish()}>{pending.post ? "Checking safety…" : "Post"}</Button>}
+          {mediaMode && uid ? <MediaPostComposer key={uid} libraryOnly userId={uid} enabled={canWrite} caption={draft} location={location} token={token} onRefresh={() => load()} onPublished={async postId => { closePublishedComposer(draft, location); setDraft(current => current === draft ? "" : current); setLocationDraft(current=>current.owner===uid&&current.text===location?{owner:uid,text:"",open:false}:current); if (viewer.current.scope === scope && viewer.current.canRead) { setMessage("Published after safety checks."); await load(); if(tagAfter.owner===uid&&tagAfter.enabled&&postId&&isFeedId(postId)&&identityTagsEnabled&&mentionLookupEnabled){setTagPanel({scope,postId});} setTagAfter({owner:uid,enabled:false}); } }} /> : <Button style={{ minHeight: 44, borderRadius: 999, alignSelf: "flex-end", paddingHorizontal: 24 }} disabled={!canWrite || pending.post || !draft.trim() || !pollValid} onPress={() => void publish()}>{pending.post ? "Checking safety…" : "Post"}</Button>}
         </View>}
         {!canWrite ? <Text style={{ color: theme.muted, marginTop: 8 }}>Your membership does not include posting.</Text> : null}
       </View> : null}
@@ -545,6 +554,7 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
           {post.video_url ? <FeedMedia userId={uid!} postId={post.id} reference={post.video_url} video enabled={focused && visible.has(post.id)} preload={reels && focused && post.id === nextReelId} loop={reels} height={reels ? Math.max(120, height - 280) : 220} /> : photos.map(reference => <FeedMedia userId={uid!} key={reference} postId={post.id} reference={reference} enabled={focused && visible.has(post.id)} />)}
           {collaborationEnabled && identityTagsEnabled && mentionLookupEnabled && !post.shared_post_id && post.expires_at===null && <Pressable accessibilityRole="button" style={touch}
             onPress={() => setTagPanel({scope,postId:post.id})}><Text style={linkStyle}>Co-authors</Text></Pressable>}
+          {post.body?<FeedDisclosureLabel body={post.body}/>:null}
           {post.body ? <Text numberOfLines={reels ? 3 : undefined} style={{ ...textStyle, fontSize: 16, lineHeight: 24 }}>{socialText(post.body)}</Text> : null}
           {post.post_kind === "poll" && options.length ? <FeedPoll userId={uid!} postId={post.id} options={options} enabled={canWrite && focused} /> : null}
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4, paddingTop: 6, borderTopWidth: 1, borderColor: theme.border }}>

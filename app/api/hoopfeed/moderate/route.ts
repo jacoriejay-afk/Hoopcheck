@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getHoopCheckEntitlements } from "../../../../lib/membership-tier";
 import { assuranceForVerifiedUser } from "../../../../lib/auth/mfa-core";
+import {detectDeclaredImageAI,readFeedDisclosure} from "../../../../lib/hoopfeed/content-origin";
 
 export const runtime = "nodejs";
 
@@ -505,6 +506,9 @@ export async function POST(request: Request) {
       const entries=await Promise.all(Array.from(form.entries()).filter(([key])=>key!=="publication_id").map(async ([key,value])=>[key,typeof value==="string"?value:{type:value.type,sha256:Buffer.from(await crypto.subtle.digest("SHA-256",await value.arrayBuffer())).toString("hex")} ]));
       digest=Buffer.from(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(entries)))).toString("hex");
     }
+    // Unverified embedded declarations are a transparency prompt, never proof of AI creation.
+    const imageOriginHints = await Promise.all(allImages.map(async photo=>detectDeclaredImageAI(new Uint8Array(await photo.arrayBuffer()),photo.type)));
+    if(!isStory&&imageOriginHints.some(Boolean)&&!readFeedDisclosure(text))return NextResponse.json({allowed:false,message:"An image contains metadata indicating possible generative AI use. Review the source and add #AIGenerated, #AIEdited, or #AISourceUncertain before posting."},{status:400});
     const moderationText = [text, ...(postKind === "poll" ? pollOptions ?? [] : []), location].filter(Boolean).join("\n");
     const result = await moderate(moderationText, allImages[0] ?? null);
     if (!result.allowed) return NextResponse.json({ allowed: false, message: result.message }, { status: result.status });

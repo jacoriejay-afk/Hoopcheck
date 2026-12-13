@@ -1,0 +1,26 @@
+import {View,Text,Pressable} from "react-native";
+import {Ionicons} from "@expo/vector-icons";
+import {useEntryTheme} from "../src/theme";
+import {FEED_DISCLOSURES,feedCaptionSignals,setFeedDisclosure} from "../../../lib/hoopfeed/content-origin";
+import {useState} from "react";
+export function FeedComposerTools({draft,onChange,disabled,canMention,canTag,tagAfter,onTagAfter}:{draft:string;onChange:(text:string)=>void;disabled:boolean;canMention:boolean;canTag:boolean;tagAfter:boolean;onTagAfter:(enabled:boolean)=>void}){
+ const t=useEntryTheme(),[open,setOpen]=useState(false),[error,setError]=useState("");
+ const signals=feedCaptionSignals(draft);
+ function add(value:string){const next=draft+(draft&&!/\s$/.test(draft)?" ":"")+value;if(next.length<=2000){onChange(next);setError("");}else setError("Caption limit reached.");}
+ return <View style={{gap:8}}>
+  <View style={{flexDirection:"row",justifyContent:"space-between"}}><Text style={{color:t.muted,fontSize:12}}>Community post</Text><Text style={{color:t.muted,fontSize:12}}>{draft.length}/2000</Text></View>
+  <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>
+   {canMention?<Pressable disabled={disabled} accessibilityRole="button" onPress={()=>add("@")} style={{padding:10,borderWidth:1,borderColor:t.border,borderRadius:12,flexDirection:"row",gap:4,alignItems:"center"}}><Ionicons name="at-outline" size={18} color={t.accent}/><Text style={{color:t.foreground}}>Mention</Text></Pressable>:null}
+   <Pressable disabled={disabled} accessibilityRole="button" onPress={()=>add("#")} style={{padding:10,borderWidth:1,borderColor:t.border,borderRadius:12}}><Text style={{color:t.foreground}}># Topic</Text></Pressable>
+   {canTag?<Pressable disabled={disabled} accessibilityRole="checkbox" accessibilityState={{checked:tagAfter,disabled}} onPress={()=>onTagAfter(!tagAfter)} style={{padding:10,borderWidth:1,borderColor:tagAfter?t.accent:t.border,borderRadius:12,flexDirection:"row",gap:5,alignItems:"center"}}><Ionicons name="person-add-outline" size={18} color={t.accent}/><Text style={{color:t.foreground}}>{tagAfter?"Tag after posting ✓":"Tag people"}</Text></Pressable>:null}
+   <Pressable disabled={disabled} accessibilityRole="button" accessibilityState={{expanded:open}} onPress={()=>setOpen(v=>!v)} style={{padding:10,borderWidth:1,borderColor:signals.disclosure?t.accent:t.border,borderRadius:12}}><Text style={{color:t.foreground}}>AI disclosure{signals.disclosure?" ✓":""}</Text></Pressable>
+  </View>
+  {open?<View style={{padding:12,borderRadius:12,borderWidth:1,borderColor:t.border,gap:8}}><Text style={{color:t.muted}}>Disclose generative AI use or an uncertain source. Ordinary camera footage and standard edits do not require an AI label. No disclosure proves that a clip is authentic.</Text>
+   {FEED_DISCLOSURES.map(item=><Pressable key={item.id} accessibilityRole="radio" accessibilityState={{checked:signals.disclosure===item.id,disabled}} disabled={disabled} onPress={()=>{try{onChange(setFeedDisclosure(draft,signals.disclosure===item.id?null:item.id));setError("");}catch(e){setError(e instanceof Error?e.message:"Invalid disclosure");}}} style={{padding:10,borderWidth:1,borderColor:signals.disclosure===item.id?t.accent:t.border,borderRadius:10}}><Text style={{color:t.foreground}}>{item.label}</Text></Pressable>)}
+  </View>:null}
+  {tagAfter?<Text style={{color:t.muted,fontSize:12}}>Tag requests are sent after confirmed publication and require the other person's acceptance.</Text>:null}
+  {signals.mentions.length||signals.hashtags.length||signals.links?<Text style={{color:t.muted,fontSize:12}}>{signals.mentions.length} mentions · {signals.hashtags.length} hashtags · {signals.links} links</Text>:null}
+  {error?<Text accessibilityRole="alert" style={{color:t.foreground}}>{error}</Text>:null}
+ </View>;
+}
+export function FeedDisclosureLabel({body}:{body:string}){const t=useEntryTheme(),disclosure=FEED_DISCLOSURES.find(item=>item.id===feedCaptionSignals(body).disclosure);return disclosure?<View style={{alignSelf:"flex-start",borderWidth:1,borderColor:t.border,borderRadius:8,padding:6}}><Text style={{color:t.muted,fontSize:11}}>Author disclosure: {disclosure.label}</Text></View>:null;}

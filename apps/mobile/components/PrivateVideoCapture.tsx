@@ -31,7 +31,7 @@ export function PrivateVideoCapture({purpose}:{purpose:PrivateCapturePurpose}){
  return <CaptureContent key={account.user.id+":"+purpose} owner={account.user.id} purpose={purpose} canWriteFeed={account.features.canWriteHoopFeed===true}/>;
 }
 function CaptureContent({owner,purpose,canWriteFeed}:{owner:string;purpose:PrivateCapturePurpose;canWriteFeed:boolean}){
- const t=useEntryTheme();
+ const t=useEntryTheme(),router=useRouter();
  const {height}=useWindowDimensions();
  const [preset,setPreset]=useState<HoopCamPreset>("none"),[caption,setCaption]=useState(""),[filter,setFilter]=useState<HoopCamFilter>("original");
  const [spotlight,setSpotlight]=useState<HoopCamPoint[]|undefined>(undefined);
@@ -166,7 +166,7 @@ function CaptureContent({owner,purpose,canWriteFeed}:{owner:string;purpose:Priva
  }
  const failure=useCallback(()=>{setMessage("Preview unavailable. Discard and record again.");},[]);
  if(invalid)return <Text accessibilityRole="alert" style={{color:t.muted,padding:20}}>Your account changed. Reopen this screen.</Text>;
- if(feedOpen&&branded&&purpose==="highlight"&&canWriteFeed&&publicationReceiptsEnabled)return <HoopCamFeedPublisher key={branded.uri} owner={owner} receipt={branded} authorize={()=>authorizeFeed(branded)} onClose={()=>setFeedOpen(false)} onPublished={()=>{clear();setMessage("Published to HoopFeed after safety checks.");}}/>;
+ if(feedOpen&&branded&&purpose==="highlight"&&canWriteFeed&&publicationReceiptsEnabled)return <HoopCamFeedPublisher key={branded.uri} owner={owner} receipt={branded} authorize={()=>authorizeFeed(branded)} onClose={()=>setFeedOpen(false)} onPublished={(postId,tagAfter)=>{clear();setMessage("Published to HoopFeed after safety checks.");if(postId&&tagAfter)router.push({pathname:"/feed",params:{post:postId,tagPost:"1"}});}}/>;
  return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:t.spacing.lg,paddingBottom:120,gap:t.spacing.lg}}>
   <Text accessibilityRole="header" style={{...t.type.title,color:t.foreground}}>{purpose==="highlight"?(uri?"HoopCam Studio":"HoopCam"):"Private verification video"}</Text>
   <GlassCard>
