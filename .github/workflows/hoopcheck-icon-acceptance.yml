@@ -1,0 +1,64 @@
+name: HoopCheck unsigned icon acceptance
+on:
+  push:
+    branches: ["qa/hoopcheck-icon-acceptance-20261213"]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  EXPO_NO_TELEMETRY: "1"
+  EXPO_PUBLIC_SUPABASE_URL: https://fixture.supabase.co
+  EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: fixture-publishable-key
+  EXPO_PUBLIC_HOOPCHECK_API_URL: https://api.test
+  SENTRY_DISABLE_AUTO_UPLOAD: "true"
+jobs:
+  android:
+    if: github.ref == 'refs/heads/qa/hoopcheck-icon-acceptance-20261213'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - run: npm ci --no-audit
+      - run: node --test scripts/android-alternate-icons.test.mjs scripts/build16-icon-navigation-startup.test.mjs
+      - run: npm run typecheck
+      - run: npx --no-install expo prebuild --platform android --no-install
+      - run: node scripts/verify-generated-icon-artwork.mjs android
+      - name: Compile icon module and link Android resources (no release)
+        working-directory: apps/mobile/android
+        run: ./gradlew :hoopcheck-icons:compileDebugKotlin :app:processDebugResources --no-daemon --stacktrace
+  ios:
+    if: github.ref == 'refs/heads/qa/hoopcheck-icon-acceptance-20261213'
+    runs-on: macos-15
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - run: npm ci --no-audit
+      - run: npx --no-install expo prebuild --platform ios --no-install
+      - run: node scripts/verify-generated-icon-artwork.mjs ios
+      - run: pod install --project-directory=ios
+      - name: Compile simulator app without signing or EAS
+        run: xcodebuild -workspace ios/HoopCheck.xcworkspace -scheme HoopCheck -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/hoopcheck-icons-derived CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build
