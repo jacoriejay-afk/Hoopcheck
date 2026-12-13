@@ -14,12 +14,14 @@ import { HoopCheckCamera } from "./HoopCheckCamera";
 import { nativeCameraEnabled } from "../src/native/cameraCapture";
 import {reelSegmentRendererAvailable} from "../src/native/reelSegmentExport";
 import {ReelSegmentEditor} from "./ReelSegmentEditor";
+import {ReelCoverPicker} from "./ReelCoverPicker";
 
 import {readFeedDisclosure} from "../../../lib/hoopfeed/content-origin";
 import type {FeedDirectoryTag} from "../src/native/feedDirectoryTag";
-type Props = { draftVideo?:Video;onSaveDraft?:(video:Video)=>Promise<void>;directoryTag?:FeedDirectoryTag;onBusyChange?:(busy:boolean)=>void;onSelectionChange?:(selected:boolean)=>void;reelSourceOnly?: boolean; libraryOnly?: boolean; preferredSource?: "camera" | "library"; location?: string; userId: string; enabled: boolean; caption: string; token: () => Promise<string>; onPublished: (postId?: string | null) => void | Promise<void>; onRefresh: () => void | Promise<void> };
-export function MediaPostComposer({ userId, enabled, caption, token, onPublished, onRefresh, preferredSource = "library", location = "", libraryOnly = false, reelSourceOnly = false,onBusyChange,onSelectionChange,directoryTag,draftVideo,onSaveDraft }: Props) {
+type Props = { draftVideo?:Video;draftCoverMs?:number;onSaveDraft?:(video:Video,coverMs?:number)=>Promise<void>;directoryTag?:FeedDirectoryTag;onBusyChange?:(busy:boolean)=>void;onSelectionChange?:(selected:boolean)=>void;reelSourceOnly?: boolean; libraryOnly?: boolean; preferredSource?: "camera" | "library"; location?: string; userId: string; enabled: boolean; caption: string; token: () => Promise<string>; onPublished: (postId?: string | null) => void | Promise<void>; onRefresh: () => void | Promise<void> };
+export function MediaPostComposer({ userId, enabled, caption, token, onPublished, onRefresh, preferredSource = "library", location = "", libraryOnly = false, reelSourceOnly = false,onBusyChange,onSelectionChange,directoryTag,draftVideo,draftCoverMs,onSaveDraft }: Props) {
   const theme = useEntryTheme(); const [photos, setPhotos] = useState<Photo[]>([]); const [video, setVideo] = useState<Video | null>(draftVideo??null);
+  const [coverMs,setCoverMs]=useState<number|undefined>(draftCoverMs);
   const [busy, setBusy] = useState(false); const [uploading, setUploading] = useState(false); const [message, setMessage] = useState(""); const [permissionDenied, setPermissionDenied] = useState(false); const [unconfirmed, setUnconfirmed] = useState(false);
   useEffect(()=>{onBusyChange?.(busy);return()=>onBusyChange?.(false);},[busy,onBusyChange]);
   useEffect(()=>{onSelectionChange?.(Boolean(video||photos.length));return()=>onSelectionChange?.(false);},[video,photos.length,onSelectionChange]);
@@ -43,10 +45,10 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
     const canAccept = () => current === generation.current && captureScope.current.enabled && captureScope.current.revision === scope;
     working.current = true; setBusy(true); setMessage(""); setPermissionDenied(false);
     try {
-      if (kind === "video") { const selected = await (camera ? captureVideo(facing) : reelSourceOnly ? chooseVideo(60) : chooseVideo()); if (canAccept() && selected) { setVideo(selected); setPhotos([]); setUnconfirmed(false); } }
+      if (kind === "video") { const selected = await (camera ? captureVideo(facing) : reelSourceOnly ? chooseVideo(60) : chooseVideo()); if (canAccept() && selected) { setVideo(selected); setCoverMs(undefined); setPhotos([]); setUnconfirmed(false); } }
       else {
         const selected = rotate === undefined ? await (camera ? capturePhoto(facing) : choosePhoto()) : await preparePhoto(photos[rotate], false, true);
-        if (canAccept() && selected) { setPhotos(previous => rotate === undefined && retake === undefined ? [...previous, selected].slice(0, 4) : previous.map((photo, index) => index === (rotate ?? retake) ? selected : photo)); setVideo(null); setUnconfirmed(false); }
+        if (canAccept() && selected) { setPhotos(previous => rotate === undefined && retake === undefined ? [...previous, selected].slice(0, 4) : previous.map((photo, index) => index === (rotate ?? retake) ? selected : photo)); setVideo(null); setCoverMs(undefined); setUnconfirmed(false); }
       }
     } catch (error) { if (current === generation.current) { setMessage(error instanceof Error ? error.message : "Media selection failed. Try again."); setPermissionDenied(error instanceof MediaPermissionError); } }
     finally { if (current === generation.current) { working.current = false; setBusy(false); } }
@@ -86,7 +88,7 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
   async function saveDraft(){
     if(!onSaveDraft||!reelSourceOnly||!video||working.current||!enabled||unconfirmed||segmentsOpen)return;
     const current=generation.current;working.current=true;setBusy(true);setMessage("");
-    try{await onSaveDraft(video);if(current===generation.current)setMessage("Private draft saved on this device. Nothing was uploaded.");}
+    try{await onSaveDraft(video,coverMs);if(current===generation.current)setMessage("Private draft saved on this device. Nothing was uploaded.");}
     catch(error){if(current===generation.current)setMessage(error instanceof Error?error.message:"Draft could not be saved.");}
     finally{if(current===generation.current){working.current=false;setBusy(false);}}
   }
@@ -104,11 +106,11 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
   }
   return <View style={{ gap: 12 }}>
     {reelSourceOnly&&!draftVideo&&reelSegmentRendererAvailable()&&!segmentsOpen?<Button secondary disabled={busy||!enabled||unconfirmed||Boolean(video)} onPress={()=>setSegmentsOpen(true)}>Create from multiple clips</Button>:null}
-    {reelSourceOnly&&segmentsOpen&&enabled?<ReelSegmentEditor enabled={enabled} onClose={()=>setSegmentsOpen(false)} onComplete={clip=>{if(!captureScope.current.enabled||captureScope.current.userId!==userId||working.current)return false;setVideo(clip);setPhotos([]);setSegmentsOpen(false);setMessage("Combined video ready. Preview and add a caption before posting.");return true;}}/>:null}
+    {reelSourceOnly&&segmentsOpen&&enabled?<ReelSegmentEditor enabled={enabled} onClose={()=>setSegmentsOpen(false)} onComplete={clip=>{if(!captureScope.current.enabled||captureScope.current.userId!==userId||working.current)return false;setVideo(clip);setCoverMs(undefined);setPhotos([]);setSegmentsOpen(false);setMessage("Combined video ready. Preview and add a caption before posting.");return true;}}/>:null}
     {!reelSourceOnly && !libraryOnly && cameraOpen && enabled && nativeCameraEnabled && Platform.OS !== "web" ? <HoopCheckCamera key={userId} onClose={() => setCameraOpen(false)} onCapture={capture => {
       if (!captureScope.current.enabled || captureScope.current.userId !== userId || working.current) return false;
       if (capture.kind === "photo") { setPhotos([capture.photo]); setVideo(null); }
-      else { setVideo(capture.video); setPhotos([]); }
+      else { setVideo(capture.video); setCoverMs(undefined); setPhotos([]); }
       setUnconfirmed(false); setMessage("Review your capture and add a caption before posting."); setCameraOpen(false); return true;
     }} /> : null}
     <Text style={{ color: theme.muted }}>{reelSourceOnly?"Record or choose a video of up to 60 seconds and 50 MB. Trim using the device’s library editor where supported. This posts the source to HoopFeed, not HoopReels.":"Add up to four photos or one video up to 50 MB. Photos preserve their framing unless you crop them. Video quality depends on your device and file size."}</Text>
@@ -129,9 +131,10 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
     </View> : null}
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{!reelSourceOnly?<Button secondary disabled={busy || !enabled || photos.length >= 4 || Boolean(video)} onPress={() => void choose("photo")}>Add photo</Button>:null}<Button secondary disabled={busy || !enabled || Boolean(draftVideo) || photos.length > 0} onPress={() => void choose("video")}>{video ? "Replace video" : "Choose video"}</Button></View>
     {photos.map((photo, index) => <View key={`${photo.uri}:${index}`} style={{ gap: 8 }}><Text accessibilityRole="header" style={{ color: theme.foreground, fontWeight: "700" }}>Photo {index + 1} of {photos.length}</Text><Image alt={`Selected photo ${index + 1}`} accessibilityLabel={`Selected photo ${index + 1}`} source={{ uri: photo.uri }} style={{ height: 180, width: "100%", borderRadius: 12 }} resizeMode="contain" /><View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}><Button secondary disabled={busy || !enabled} onPress={() => void choose("photo", index)}>Rotate photo {index + 1}</Button>{!libraryOnly && Platform.OS !== "web" ? <Button secondary disabled={busy || !enabled} onPress={() => void choose("photo", undefined, true, index)}>Retake photo {index + 1}</Button> : null}<Button secondary disabled={busy} onPress={() => { setPhotos(previous => previous.filter((_, i) => i !== index)); setUnconfirmed(false); }}>Remove photo {index + 1}</Button></View><Text style={{ color: theme.muted }}>Center crop (applies to the current photo)</Text><View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{([{id:"square",label:"1:1"},{id:"portrait",label:"4:5"},{id:"landscape",label:"4:3"}] as const).map(preset => <Button key={preset.id} secondary accessibilityLabel={`Crop photo ${index + 1} to ${preset.label}`} disabled={busy || !enabled || unconfirmed} onPress={() => void cropPhoto(index, preset.id)}>{preset.label}</Button>)}</View>{photos.length > 1 ? <View style={{ flexDirection:"row", flexWrap:"wrap", gap:8 }}><Button secondary accessibilityLabel={`Move photo ${index + 1} earlier`} disabled={busy || !enabled || unconfirmed || index === 0} onPress={() => { if (!working.current) setPhotos(previous => movePhoto(previous, index, -1)); }}>Move earlier</Button><Button secondary accessibilityLabel={`Move photo ${index + 1} later`} disabled={busy || !enabled || unconfirmed || index === photos.length - 1} onPress={() => { if (!working.current) setPhotos(previous => movePhoto(previous, index, 1)); }}>Move later</Button></View> : null}</View>)}
-    {video ? <View style={{ gap: 8 }}>{enabled && !busy ? <FeedVideo key={video.uri} uri={video.uri} enabled={false} loop={false} height={220} onFailure={previewFailure} /> : null}<Text style={{ color: theme.foreground }}>Selected video · {(video.size / 1024 / 1024).toFixed(1)} MB. Use the system editor when choosing a video to trim it.</Text>{!draftVideo?<Button secondary disabled={busy} onPress={() => { setVideo(null); setUnconfirmed(false); }}>Remove video</Button>:null}</View> : null}
+    {video ? <View style={{ gap: 8 }}>{enabled && !busy ? <FeedVideo key={video.uri} uri={video.uri} enabled={false} loop={false} height={220} onFailure={previewFailure} /> : null}<Text style={{ color: theme.foreground }}>Selected video · {(video.size / 1024 / 1024).toFixed(1)} MB. Use the system editor when choosing a video to trim it.</Text>{!draftVideo?<Button secondary disabled={busy} onPress={() => { setVideo(null); setCoverMs(undefined); setUnconfirmed(false); }}>Remove video</Button>:null}</View> : null}
     {originReviewRequired?<Text accessibilityRole="alert" style={{color:theme.foreground}}>An original photo contains an unverified AI-source metadata hint. Review the source and add an AI disclosure in the caption.</Text>:null}
-    {reelSourceOnly&&!draftVideo&&onSaveDraft&&video?<Button secondary disabled={busy||!enabled||unconfirmed||segmentsOpen} onPress={()=>void saveDraft()}>Save private Reel draft</Button>:null}
+    {reelSourceOnly&&video&&typeof video.durationMs==="number"?<ReelCoverPicker key={video.uri} uri={video.uri} durationMs={video.durationMs} value={coverMs} onChange={setCoverMs} disabled={busy||!enabled||unconfirmed}/>:null}
+    {reelSourceOnly&&onSaveDraft&&video?<Button secondary disabled={busy||!enabled||unconfirmed||segmentsOpen} onPress={()=>void saveDraft()}>{draftVideo?"Save draft changes":"Save private Reel draft"}</Button>:null}
     <Button disabled={busy || !enabled || unconfirmed || segmentsOpen || originReviewRequired || (!photos.length && !video) || (Boolean(video) && !caption.trim())} onPress={() => void publish()}>{busy ? "Preparing and checking media…" : reelSourceOnly ? "Post source video to HoopFeed" : "Post to HoopFeed"}</Button>
     {uploading ? <View style={{ gap: 6 }}>
       <Text accessibilityLiveRegion="polite" style={{ color: theme.foreground }}>{transfer === null ? "Preparing media and checking access…" : transfer < 1 ? "Uploading video…" : "Transfer complete · waiting for safety checks…"}</Text>

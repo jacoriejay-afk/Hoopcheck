@@ -3,6 +3,7 @@ import {AppState,ScrollView,Text,TextInput,View} from "react-native";
 import {Button} from "../src/primitives";
 import {useEntryTheme} from "../src/theme";
 import {FeedVideo} from "./FeedVideo";
+import {ReelCoverPicker} from "./ReelCoverPicker";
 import {savePrivateReelDraft} from "../src/native/privateReelDraft";
 import {nativeReelSubmissionsEnabled} from "../src/native/reelSubmissions";
 import {hoopCamReelSourceEligible,reelSourceHint} from "../src/native/reelSubmissionReceipts";
@@ -28,6 +29,7 @@ export function HoopCamFeedPublisher({owner,receipt,authorize,onClose,onPublishe
  const t=useEntryTheme(),[caption,setCaption]=useState(""),[busy,setBusy]=useState(false),[message,setMessage]=useState(""),[uncertain,setUncertain]=useState(false),[progress,setProgress]=useState<number|null>(null);
  const [directoryTag,setDirectoryTag]=useState<FeedDirectoryTag|undefined>(undefined);
  const [tagAfter,setTagAfter]=useState(false);
+ const [coverMs,setCoverMs]=useState<number|undefined>(undefined);
  const [sourceConsent,setSourceConsent]=useState(false);
  const reel=destination==="reels";
  const reelAllowed=!reel||(nativeReelSubmissionsEnabled&&hoopCamReelSourceEligible(receipt));
@@ -63,7 +65,7 @@ export function HoopCamFeedPublisher({owner,receipt,authorize,onClose,onPublishe
   const abort=new AbortController();controller.current=abort;
   try{const auth=await awaitAbortable(authorize,abort.signal,"Draft save cancelled.");
    if(auth.video.uri!==receipt.uri||auth.video.uri===receipt.sourceUri)throw Error("Branded receipt changed.");
-   await savePrivateReelDraft(owner,auth.video,caption,()=>alive.current&&!abort.signal.aborted&&AppState.currentState==="active");
+   await savePrivateReelDraft(owner,auth.video,caption,()=>alive.current&&!abort.signal.aborted&&AppState.currentState==="active",coverMs);
    if(alive.current)setMessage("Private draft saved on this device. Open My Reel submissions to resume. Nothing was uploaded.");
   }catch(error){if(alive.current)setMessage(error instanceof Error?error.message:"Draft could not be saved.");}
   finally{working.current=false;controller.current=null;if(alive.current)setBusy(false);}
@@ -82,6 +84,7 @@ export function HoopCamFeedPublisher({owner,receipt,authorize,onClose,onPublishe
   <Text style={{color:t.muted}}>{reel?"Step 1 of 2 · Publish the branded highlight as a HoopFeed community video. Then review the eligible source and explicitly submit it for HoopReels moderation. This is not a private Reel draft or automatic Reel publication. Your original recording stays private.":"Review your branded highlight and write a caption. Posting is public to the HoopFeed community after membership and safety checks. Your original recording is not uploaded."}</Text>
   {!busy?<FeedVideo uri={receipt.uri} enabled loop={false} onFailure={failure} height={300}/>:null}
   <TextInput accessibilityLabel="HoopFeed caption" editable={!busy} multiline maxLength={2000} value={caption} onChangeText={setCaption} placeholder="Tell the community about this play…" placeholderTextColor={t.muted} style={{color:t.foreground,borderWidth:1,borderColor:t.border,borderRadius:12,padding:14,minHeight:100,textAlignVertical:"top"}}/>
+  {reel&&reelAllowed?<ReelCoverPicker uri={receipt.uri} durationMs={Math.ceil(receipt.durationSeconds*1000)} value={coverMs} onChange={setCoverMs} disabled={busy||uncertain}/>:null}
   <FeedDirectoryTagPicker value={directoryTag} disabled={busy||uncertain} onChange={setDirectoryTag}/>
   <FeedComposerTools draft={caption} onChange={setCaption} disabled={busy||uncertain} canMention={mentionLookupEnabled} canTag={!reel&&identityTagsEnabled&&mentionLookupEnabled&&publicationReceiptsEnabled} tagAfter={tagAfter} onTagAfter={setTagAfter}/>
   {mentionLookupEnabled&&!busy?<MentionSuggestions owner={owner} origin={origin} draft={caption} blockedIds={[]} onSelect={(prefix,username)=>setCaption(current=>current===caption?insertMention(current,prefix,username):current)}/>:null}
