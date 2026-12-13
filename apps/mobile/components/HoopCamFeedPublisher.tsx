@@ -23,6 +23,7 @@ import {mentionLookupEnabled,insertMention} from "../src/native/mentionSuggestio
 import {MentionSuggestions} from "./MentionSuggestions";
 import type {HighlightRenderReceipt} from "../src/native/highlightExportPolicy";
 import type {Video} from "../src/native/mediaTypes";
+import {PublicationRecoveryRequired} from "../src/native/publicationReceiptCore";
 import {publishMediaPost,PublicationUnconfirmed} from "../src/native/mediaClient";
 import {expoPhotoBody,uploadVideoFile} from "../src/native/mediaSelection";
 import {firstPartyMediaFetch} from "../src/native/firstPartyJsonFetch";
@@ -66,7 +67,7 @@ export function HoopCamFeedPublisher({owner,receipt,authorize,onClose,onPublishe
     },"",publicationId,directoryTag);
    });
    if(alive.current&&!abort.signal.aborted){const id=reelSourceHint(postId);if(reel&&id&&coverMs!==undefined)stageReelCover(owner,id,coverMs);if(reel&&id&&identityTagsEnabled&&mentionLookupEnabled&&playerTags.length)stageReelTags(owner,id,playerTags);onPublished(id??undefined,reel?false:tagAfter);}
-  }catch(error){if(alive.current){setUncertain(error instanceof PublicationUnconfirmed||abort.signal.aborted);setMessage("publishFailed");}}
+  }catch(error){if(alive.current){setUncertain(error instanceof PublicationUnconfirmed||error instanceof PublicationRecoveryRequired||abort.signal.aborted);setMessage("publishFailed");}}
   finally{clearTimeout(deadline);controller.current=null;working.current=false;if(alive.current){setBusy(false);setProgress(null);}}
  }
  async function saveDraft(){

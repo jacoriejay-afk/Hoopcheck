@@ -22,3 +22,22 @@ export function requirePublicationAck(key:string|undefined,result:unknown){
  if(row?.publication_id!==key||typeof row.post_id!=="string"||!publicationIdPattern.test(row.post_id))throw Error("Publication receipt missing. Check the previous request before retrying.");
 }
 export const recoveryMessage=(state:ReceiptState)=>state==="published"?"Your previous post was published. Review the feed before posting again.":state==="removed"?"The previous publication was removed. It cannot be replayed.":state==="cancelled"?"Unfinished publication cancelled. A delayed request cannot publish it. You may now post again.":"Publication is still unresolved.";
+
+/** Local journal errors mean a previous send may still need reconciliation. */
+export class PublicationRecoveryRequired extends Error {
+ constructor(){super("Check the previous publication before retrying. Your draft is kept.");this.name="PublicationRecoveryRequired";}
+}
+type PublicationJournalStorage={getItem:(key:string)=>Promise<string|null>;setItem:(key:string,value:string)=>Promise<void>;removeItem:(key:string)=>Promise<void>};
+/** Caller holds the owner lock. Persist the ID before sending and never clear
+ * an unconfirmed journal on rejection or transport failure. */
+export async function sendJournaledPublication<T>(storage:PublicationJournalStorage,storageKey:string,makeId:()=>string,send:(id:string)=>Promise<T>):Promise<T>{
+ try{
+  if(await storage.getItem(storageKey))throw new PublicationRecoveryRequired();
+  const id=makeId();if(!publicationIdPattern.test(id))throw new PublicationRecoveryRequired();
+  await storage.setItem(storageKey,id);
+  const result=await send(id);
+  if(await storage.getItem(storageKey)!==id)throw new PublicationRecoveryRequired();
+  await storage.removeItem(storageKey);
+  return result;
+ }catch{throw new PublicationRecoveryRequired();}
+}
