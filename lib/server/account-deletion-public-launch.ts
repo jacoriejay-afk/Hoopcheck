@@ -84,7 +84,16 @@ export function composePublicLaunchDeletionWorker(admin:SupabaseClient,input:Sco
    return confirmed("approved_non_arena_relational_erasure_verified");
   },
   delete_auth_identity:async(l)=>removeApprovedAuthIdentity(admin,l,scope.guards),
-  verify_erasure:async(l,k)=>{valid(await scope.verifyFullErasure(l,k),"full_non_arena_erasure_verified");return confirmed("full_non_arena_erasure_verified");},
+  verify_erasure:async(l,k)=>{
+   await boundary(l,true);
+   const proof=await admin.rpc("verify_approved_deletion_known_absence",bindings(l));
+   if(proof.error||proof.data!==true)throw Error("Known account records remain or proof unavailable.");
+   await boundary(l,true);
+   // This readback is deliberately partial. Independent residual and provider
+   // proof still must succeed before the full erasure receipt can be issued.
+   valid(await scope.verifyFullErasure(l,k),"full_non_arena_erasure_verified");
+   return confirmed("full_non_arena_erasure_verified");
+  },
   notify_completion:completion.notify_completion,
   remove_completion_contact:completion.remove_completion_contact,
  };
