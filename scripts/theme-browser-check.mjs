@@ -472,7 +472,7 @@ try {
       else if (url.pathname.endsWith("/rpc/get_own_profile")) {
         assert.equal(request.method(),"POST");assert.equal(request.headers().authorization,`Bearer ${session.access_token}`);
         assert.deepEqual(request.postDataJSON()||{},{});
-        data={...profile,id:userId,preferred_language:persistedLanguage};
+        data={...profile,id:userId,preferred_language:testLanguage};
       }
       else if (url.pathname.endsWith("/rpc/get_own_reviews_page")) {
         assert.equal(request.method(),"POST");assert.equal(request.headers().authorization,`Bearer ${session.access_token}`);
@@ -800,6 +800,11 @@ try {
       let data = [];
       const single = request.headers()["accept"]?.includes("vnd.pgrst.object");
       if (url.pathname === "/auth/v1/user") data = user;
+      else if (url.pathname.endsWith("/rpc/get_own_profile")) {
+        assert.equal(request.method(),"POST");assert.equal(request.headers().authorization,`Bearer ${session.access_token}`);
+        assert.deepEqual(request.postDataJSON()||{},{});
+        data={...profile,id:userId,preferred_language:persistedLanguage};
+      }
       else if (url.pathname.endsWith("/rpc/get_own_reviews_page")) {
         assert.equal(request.method(),"POST");assert.equal(request.headers().authorization,`Bearer ${session.access_token}`);
         assert.deepEqual(request.postDataJSON(),{p_expected_owner:userId,p_after:null});data={owner_id:userId,rows:[]};

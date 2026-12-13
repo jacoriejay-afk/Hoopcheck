@@ -30,6 +30,7 @@ async function verify(browser,theme,role){
   if(url.hostname==='fixture.supabase.co'){
    const table=url.pathname.split('/').pop();
    if(url.pathname==='/auth/v1/user')return json(user);
+   if(url.pathname==='/rest/v1/rpc/get_own_profile'){assert.equal(req.method(),'POST');assert.equal(req.headers().authorization,'Bearer '+token);assert.deepEqual(req.postDataJSON()||{},{});return json({id:uid,account_type:role,username:'research_member',display_name:'Research member',preferred_language:'en',avatar_url:null,avatar_moderation_status:'approved'});}
    if(table==='user_blocks'){assert.equal(role,'player');assert.equal(req.method(),'GET');assert.equal(req.headers().authorization,'Bearer '+token);assert.equal(url.searchParams.get('blocker_id'),'eq.'+uid);assert.equal(url.searchParams.get('blocked_id'),'eq.'+player);assert.equal(url.searchParams.get('select'),'blocked_id');return json([]);}
    if(table==='profiles'){
     assert.equal(url.searchParams.get('id'),'eq.'+uid,'Account avatar query must stay scoped to the signed-in owner');

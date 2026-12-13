@@ -13,6 +13,7 @@ async function verify(browser,theme,role='player'){
   if(url.hostname==='api.test'&&url.pathname==='/api/mobile/bootstrap')return json({user:{id:uid,displayName:'Fixture viewer',accountType:role},entitlements:{tier:'free',hasPaidMembership:false,canReadHoopFeed:role==='player',canWriteHoopFeed:role==='player',canUseLiveGameHub:false,canUseLiveGameChat:false,canSwitchBasketballSide:false,canUseFanGroups:role==='fan'}});
   if(url.hostname==='fixture.supabase.co'){
    if(url.pathname==='/auth/v1/user')return json(user);
+   if(url.pathname==='/rest/v1/rpc/get_own_profile'){assert.equal(request.method(),'POST');assert.equal(request.headers().authorization,'Bearer '+token);assert.deepEqual(request.postDataJSON()||{},{});return json({id:uid,account_type:role,username:'fixture',display_name:'Fixture viewer',preferred_language:'en'});}
    if(url.pathname.includes('/storage/v1/object/public/profile-avatars/'))return route.fulfill({status:200,contentType:'image/png',body:fs.readFileSync('/tmp/hoopcheck-fixture-avatar.png')});
    queries.push(url.pathname);assert.notEqual(role,'fan','Fan must not query any player data');
    if(url.pathname==='/rest/v1/user_blocks'){assert.equal(url.searchParams.get('blocker_id'),'eq.'+uid);assert.ok(['eq.'+target,'eq.'+privateId].includes(url.searchParams.get('blocked_id')));assert.equal(request.headers().authorization,'Bearer '+token);return json([]);}
