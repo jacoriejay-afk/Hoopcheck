@@ -1,3 +1,4 @@
+import { formatNativeRelativeTime } from "../src/native/languageFormat";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import { firstPartyTextFormFetch } from "../src/native/firstPartyJsonFetch";
@@ -49,7 +50,6 @@ import { IdentityTagPanel } from "../components/IdentityTagPanel";
 import { identityTagsEnabled } from "../src/native/identityTags";
 import { insertMention, mentionLookupEnabled } from "../src/native/mentionSuggestions";
 import { deleteOwnedFeedPost, feedAction, isFeedId, moderateFeedText, publishFeedPoll, readFeedChecks, readFeedComments, readFeedPage, readExploreFeedPage, readSavedFeedPage, readFeedSaved, readSharedFeedPost, toggleFeedCheck, validatedPollOptions, type FeedComment, type FeedCursor, type FeedPost } from "../src/native/feedClient";
-function relativeTime(value: string, now: number) { const time=Date.parse(value); if(!Number.isFinite(time))return "Unknown time";const minutes=Math.max(0,Math.floor((now-time)/60000));if(minutes<1)return "Just now";if(minutes<60)return `${minutes}m ago`;if(minutes<1440)return `${Math.floor(minutes/60)}h ago`;if(minutes<10080)return `${Math.floor(minutes/1440)}d ago`;return new Date(time).toLocaleDateString(); }
 const origin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online";
 type CommentPage = { rows: FeedComment[]; more: boolean; offset: number; loading: boolean; error: string };
 export function FeedScreen({ initialReels = false }: { initialReels?: boolean }) {
@@ -529,7 +529,7 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
         }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             <ProfileAvatar url={post.profiles?.avatar_moderation_status === "approved" ? post.profiles.avatar_url : null} name={post.profiles?.display_name || "HoopCheck member"} size={44} />
-            <View style={{ flex: 1, minWidth: 0, gap: 3 }}><Text style={{ ...textStyle, fontFamily: theme.type.ui.fontFamily, fontWeight: "700", fontSize: 16 }}>{post.profiles?.display_name || "HoopCheck member"}</Text><Text style={{ color: theme.muted, ...theme.type.caption }}>{relativeTime(post.created_at, now)}</Text></View>
+            <View style={{ flex: 1, minWidth: 0, gap: 3 }}><Text style={{ ...textStyle, fontFamily: theme.type.ui.fontFamily, fontWeight: "700", fontSize: 16 }}>{post.profiles?.display_name || "HoopCheck member"}</Text><Text style={{ color: theme.muted, ...theme.type.caption }}>{formatNativeRelativeTime(language,post.created_at,now)}</Text></View>
             {uid ? <Pressable accessibilityRole="button" accessibilityLabel="Post options" accessibilityState={{expanded:postMenu?.scope===scope&&postMenu.id===post.id}} onPress={()=>{setSharePanel(null);setPostMenu(current=>current?.scope===scope&&current.id===post.id?null:{scope,id:post.id});}} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="ellipsis-horizontal" size={23} color={theme.muted}/></Pressable>:null}
           </View>
           {courtsideFeatures.playerHighlightCollection && canWrite && account.user.accountType === "player" && post.author_id === uid && post.expires_at === null && typeof post.is_pinned === "boolean" && postMenu?.scope === scope && postMenu.id === post.id ?
