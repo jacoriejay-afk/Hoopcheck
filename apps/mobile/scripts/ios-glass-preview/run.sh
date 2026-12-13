@@ -19,7 +19,7 @@ device="$readarray_compatible"
 current=$(xcrun simctl list devices booted --json | python3 -c 'import json,sys; print("yes" if any(d["udid"]==sys.argv[1] for group in json.load(sys.stdin)["devices"].values() for d in group) else "no")' "$device")
 if [[ "$current" != "yes" ]]; then xcrun simctl boot "$device"; fi
 python3 scripts/ios-passport-smoke/run-bounded-xctest.py --log "$out/boot.log" --timeout-seconds 420 -- xcrun simctl bootstatus "$device" -b
-xcrun simctl status_bar "$device" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState unplugged --batteryLevel 100
+xcrun simctl status_bar "$device" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState discharging --batteryLevel 100 || echo "Simulator status-bar styling is unavailable; continuing with native captures."
 xcrun simctl ui "$device" appearance light
 ruby scripts/ios-glass-preview/add-ui-test.rb
 if ! python3 scripts/ios-passport-smoke/run-bounded-xctest.py \
