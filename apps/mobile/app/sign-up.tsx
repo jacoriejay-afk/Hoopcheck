@@ -1,3 +1,4 @@
+import { LanguagePicker, deviceLanguage, type AppLanguage } from "../components/LanguagePicker";
 import { useNativeCaptcha } from "../components/NativeCaptcha";
 import { nativeCareerClaimsEnabled } from "../src/native/careerClaims";
 import { rememberCareerSignup } from "../src/native/careerSignup";
@@ -87,6 +88,7 @@ function SignupForm({ socialIdentity }: { socialIdentity?: PendingSignup }) {
   const styles = createStyles(theme);
   const router = useRouter();
   const { preferences } = useDevicePreferences();
+  const [language, setLanguage] = useState<AppLanguage>(deviceLanguage);
   const [accountType, setAccountType] = useState<(typeof ACCOUNT_TYPES)[number]["value"]>("player");
   useEffect(() => { if (preferences.role) setAccountType(preferences.role); }, [preferences.role]);
   const [firstName, setFirstName] = useState("");
@@ -141,6 +143,7 @@ function SignupForm({ socialIdentity }: { socialIdentity?: PendingSignup }) {
           first_name: firstName.trim(),
           last_name: lastName.trim(),
           account_type: accountType,
+          preferred_language: language,
           username: username.trim().toLowerCase(),
           basketball_type: accountType === "player" && gender === "female" ? "womens" : accountType === "player" ? "mens" : null,
           position: accountType === "player" ? position : null,
@@ -226,6 +229,7 @@ function SignupForm({ socialIdentity }: { socialIdentity?: PendingSignup }) {
           <Text style={[styles.title, { fontFamily: "HoopCheckDisplay", fontWeight: "400" }]}>{socialIdentity ? "Finish account setup" : "Create your account"}</Text>
           <Text style={styles.subtitle}>Join the basketball community. You must be 18 or older.</Text>
 
+          <LanguagePicker value={language} onChange={setLanguage} disabled={busy} />
           <Text style={styles.label}>Account type</Text>
           <View style={styles.choices}>
             {ACCOUNT_TYPES.map((item) => (
