@@ -4,7 +4,7 @@ import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import { firstPartyJsonFetch } from "../src/native/firstPartyJsonFetch";
 import {useCallback,useEffect,useRef,useState} from "react";
-import {AppState,Platform,ScrollView,Text,TextInput,Pressable,View,useWindowDimensions} from "react-native";
+import {Alert,AppState,Platform,ScrollView,Text,TextInput,Pressable,View,useWindowDimensions} from "react-native";
 import {File} from "expo-file-system";
 import {highlightRendererAvailable,hoopCamEditorAvailable,hoopCamFiltersAvailable,hoopCamTrimAvailable,hoopCamSpeedAvailable,hoopCamStickersAvailable,hoopCamDrawingAvailable,hoopCamTextAvailable,hoopCamSpotlightAvailable,renderPrivateHighlight,sharePrivateHighlight,privateHighlightPublicationVideo,discardPrivateHighlight} from "../src/native/highlightExport";
 import type {HighlightRenderReceipt} from "../src/native/highlightExportPolicy";
@@ -28,6 +28,7 @@ import {HoopCamBasketballOverlay} from "./HoopCamBasketballOverlay";
 import {HOOPCAM_PRESETS,HOOPCAM_FILTERS,HOOPCAM_SPEEDS,HOOPCAM_STICKERS,HOOPCAM_STICKER_POSITIONS,validateHoopCamEdit,parseHoopCamTrim,hoopCamTitle,type HoopCamPreset,type HoopCamFilter,type HoopCamSpeed,type HoopCamSticker,type HoopCamStroke,type HoopCamFloatingText,type HoopCamPoint} from "../src/native/hoopCamEdit";
 import {supabase} from "../src/lib/supabase";
 import {readWithDeadline} from "../src/native/readDeadline";
+import {savePrivateHoopCamDraft,restorePrivateHoopCamDraft,deletePrivateHoopCamDraft} from "../src/native/privateHoopCamDraft";
 
 export function PrivateVideoCapture({purpose}:{purpose:PrivateCapturePurpose}){
  const t=useEntryTheme(),router=useRouter(),{account,loading,retry}=useNativeAccount();
@@ -74,6 +75,28 @@ function CaptureContent({owner,purpose,canWriteFeed}:{owner:string;purpose:Priva
   return()=>{mounted.current=false;generation.current++;uploadAbort.current?.abort();captureEpoch.current.invalidate();discard();discardBranded();app.remove();subscription.unsubscribe();};
  },[owner,purpose,clear,discard,discardBranded]);
  function current(epoch:number){return mounted.current&&focused.current&&!invalidated.current&&AppState.currentState==="active"&&generation.current===epoch;}
+ async function draftAction(action:"save"|"restore"|"delete"){
+  const epoch=generation.current,local=draft.current;
+  if(purpose!=="highlight"||lock.current||!current(epoch)||(action==="save"&&!local)||(action==="restore"&&local))return;
+  lock.current=true;setBusy(true);setMessage("");
+  const valid=()=>current(epoch);
+  try{
+   if(action==="save"&&local){
+    const edit=validateHoopCamEdit({preset,caption,filter,trim:parseHoopCamTrim(trimStart,trimEnd),speed,sticker,drawing,floatingText,spotlight});
+    await savePrivateHoopCamDraft(owner,local,edit,valid);
+    if(valid())setMessage(ct("draftSaved"));
+   }else if(action==="restore"){
+    const restored=await restorePrivateHoopCamDraft(owner,valid);
+    if(!restored){if(valid())setMessage(ct("noSavedDraft"));return;}
+    if(!valid()||draft.current){discardCameraFile(restored.uri);return;}
+    const edit=restored.edit;draft.current=restored.uri;setUri(restored.uri);setPreset(edit.preset);setCaption(edit.caption);setFilter(edit.filter??"original");setSpeed(edit.speed??100);setSticker(edit.sticker);setDrawing(edit.drawing??[]);setFloatingText(edit.floatingText);setSpotlight(edit.spotlight);setTrimStart(edit.trim?String(edit.trim.startMs/1000):"");setTrimEnd(edit.trim?String(edit.trim.endMs/1000):"");setConsent(false);setMessage("");
+   }else if(action==="delete"){
+    await deletePrivateHoopCamDraft(owner,valid);if(valid())setMessage(ct("draftDeleted"));
+   }
+  }catch(error){if(valid())setMessage(error instanceof Error?error.message:ct("draftFailed"));}
+  finally{lock.current=false;if(mounted.current)setBusy(false);}
+ }
+ function confirmDeleteDraft(){Alert.alert(ct("deleteSavedDraft"),ct("deleteDraftConfirm"),[{text:ct("closeCamera"),style:"cancel"},{text:ct("deleteSavedDraft"),style:"destructive",onPress:()=>void draftAction("delete")}]);}
  async function start(){
   const epoch=generation.current;
   if(lock.current||!current(epoch))return;
@@ -246,6 +269,11 @@ function CaptureContent({owner,purpose,canWriteFeed}:{owner:string;purpose:Priva
    </>:null}
    {purpose==="verification"&&nativeVerificationSubmissionEnabled?<><Text style={{color:t.muted}}>If you choose to submit, HoopCheck will upload this recording to private storage for processing and authorized review. It will not be published or automatically approve verification.</Text><Button secondary disabled={busy||uploadAttempted} onPress={()=>setConsent(value=>!value)}>{consent?"Consent confirmed — tap to revoke":"I consent to private processing and review"}</Button><Button disabled={busy||!consent||uploadAttempted} onPress={()=>void submit()}>{busy?"Uploading privately…":"Submit private video"}</Button></>:null}
    </>:submitted?<Text style={{color:t.foreground}}>Submission uploaded; verification decision pending.</Text>:<Button disabled={busy} onPress={()=>void start()}>{busy?"Checking access…":purpose==="highlight"?"Open HoopCam":"Open video camera"}</Button>}
+   {purpose==="highlight"?<View style={{gap:8}}>
+    {uri?<Button secondary disabled={busy||open!==null} onPress={()=>void draftAction("save")}>{ct("saveDraft")}</Button>:<Button secondary disabled={busy||open!==null} onPress={()=>void draftAction("restore")}>{ct("resumeDraft")}</Button>}
+    <Button secondary disabled={busy||open!==null} onPress={confirmDeleteDraft}>{ct("deleteSavedDraft")}</Button>
+    <Text style={{color:t.muted}}>{ct("draftLocalNotice")}</Text>
+   </View>:null}
    {message?<Text accessibilityRole="alert" style={{color:t.foreground}}>{message}</Text>:null}
   </GlassCard>
   {open!==null?<HoopCheckCamera videoOnly verification={purpose==="verification"} key={open} onClose={()=>{if(captureEpoch.current.matches(open)){captureEpoch.current.invalidate();setOpen(null);}}} onCapture={capture=>accept(open,capture)}/>:null}
