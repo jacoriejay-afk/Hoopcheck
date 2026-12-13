@@ -72,6 +72,17 @@ async function fixture(browser,theme,allowed=true){
         assert.ok(allowed,'Denied viewer must never query protected posts');
         return json(url.searchParams.has('video_url')?posts.filter(p=>p.video_url):posts);
       }
+      // Public singleton controls: no announcement and no publication pause in this fixture.
+      if(table==='hc_public_announcement'){
+        assert.equal(method,'GET');assert.equal(url.searchParams.get('id'),'eq.1');
+        assert.equal(url.searchParams.get('enabled'),'eq.true');
+        return json([]);
+      }
+      if(table==='hc_runtime_controls'){
+        assert.equal(method,'GET');assert.equal(url.searchParams.get('id'),'eq.1');
+        assert.equal(url.searchParams.get('select'),'feed_publication_paused,fan_feed_publication_paused,revision');
+        return json([{feed_publication_paused:false,fan_feed_publication_paused:false,revision:0}]);
+      }
       if(table==='feed_post_archives')return json([]);
       if(table==='user_blocks'){
         assert.ok(allowed,'Denied viewer cannot access account blocks');
