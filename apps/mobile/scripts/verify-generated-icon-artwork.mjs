@@ -43,5 +43,10 @@ if (platform === "ios") {
     assert.ok(xml.includes("@drawable/"+id+"_foreground") && xml.includes(hex));
   }
   assert.ok(manifest.includes(".HoopcheckIconClassic"));
+  const aliases = [...manifest.matchAll(/<activity-alias\b[^>]*>/g)].map(m=>m[0]).filter(tag=>tag.includes(".HoopcheckIcon"));
+  assert.equal(aliases.length,15);
+  const enabled = aliases.filter(tag=>tag.includes('android:enabled="true"'));
+  assert.equal(enabled.length,1);
+  assert.ok(enabled[0].includes(".HoopcheckIconClassic"));
 }
 console.log(platform + ": verified " + options.length + " generated alternate icon assets");
