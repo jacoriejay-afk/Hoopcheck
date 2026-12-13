@@ -42,12 +42,12 @@ test("malformed bearer is rejected without an RPC",async()=>{
 // Exercise the actual shared hook using a deterministic hook-state fixture.
 // No renderer, hosted database, provider, or native module is involved.
 function hookHost(){
- const slots=[];let index=0,pending=[];
- const react={useState(initial){const i=index++;if(!slots[i])slots[i]={value:typeof initial==="function"?initial():initial};return [slots[i].value,value=>{slots[i].value=typeof value==="function"?value(slots[i].value):value;}];},useRef(initial){const i=index++;return slots[i]??(slots[i]={current:initial});},useEffect(effect,deps){const i=index++;const prior=slots[i];if(!prior||deps.some((v,j)=>v!==prior.deps[j]))pending.push(()=>{prior?.cleanup?.();slots[i]={deps,cleanup:effect()};});}};
+ const slots=[];let index=0,layout=[];
+ const react={useState(initial){const i=index++;if(!slots[i])slots[i]={value:typeof initial==="function"?initial():initial};return [slots[i].value,value=>{slots[i].value=typeof value==="function"?value(slots[i].value):value;}];},useRef(initial){const i=index++;return slots[i]??(slots[i]={current:initial});},useLayoutEffect(effect,deps){const i=index++;const prior=slots[i];if(!prior||deps.some((v,j)=>v!==prior.deps[j]))layout.push(()=>{prior?.cleanup?.();slots[i]={deps,cleanup:effect()};});}};
  const source=readFileSync(new URL("../src/native/useGroupAccess.ts",import.meta.url),"utf8");
  const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
  const exports={};vm.runInNewContext(code,{exports,AbortController,require:name=>name==="react"?react:access});
- return {render(client,group=space,flush=true){index=0;const output=exports.useGroupAccess(client,uid,group,()=>{});if(flush){const effects=pending;pending=[];effects.forEach(run=>run());}return output;},cleanup(){for(const slot of slots)slot?.cleanup?.();}};
+ return {render(client,group=space){index=0;const output=exports.useGroupAccess(client,uid,group,()=>{});const effects=layout;layout=[];effects.forEach(run=>run());return output;},cleanup(){for(const slot of slots)slot?.cleanup?.();}};
 }
 test("failed next-page read retains last committed cursor; retry refreshes that page",async()=>{
  const rows=Array.from({length:50},(_,i)=>member(i+2));let failNext=true;
@@ -60,11 +60,11 @@ test("failed next-page read retains last committed cursor; retry refreshes that 
   await ui.pageRoster("previous");assert.equal(h.render(f.client).rosterPage,1);
  }finally{h.cleanup();}
 });
-test("old group snapshot and stale action closure are concealed before new effects run",async()=>{
+test("old group snapshot and stale action closure are concealed on a committed scope change",async()=>{
  const f=fixture((name,args)=>name==="hoop_group_access_snapshot"?ownerSnapshot(args.p_space):page([],false,args.p_space));
  const h=hookHost();try{
   h.render(f.client);await h.render(f.client).run();const old=h.render(f.client);assert.ok(old.snapshot);
-  const changed=h.render(f.client,other,false);assert.equal(changed.snapshot,null);const before=f.calls.length;
+  const changed=h.render(f.client,other);assert.equal(changed.snapshot,null);const before=f.calls.length;
   assert.equal(await old.run({action:"ban_member",target:id(2)}),false);assert.equal(f.calls.length,before);
   h.render(f.client,other);await h.render(f.client,other).run();assert.equal(h.render(f.client,other).snapshot.space_id,other);
  }finally{h.cleanup();}

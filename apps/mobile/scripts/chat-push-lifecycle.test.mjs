@@ -164,7 +164,8 @@ test("failed refresh leaves queue usable without escalating permission", async (
 
 test("native push component uses the scope-bound coalescing queue", () => {
   const source = readFileSync(new URL("../src/native/nativeChatPush.tsx", import.meta.url), "utf8");
-  assert.match(source, /const sync = createChatPushRefreshQueue\(prompt => bounded/);
+  assert.match(source, /const syncChat = createChatPushRefreshQueue\(prompt => bounded/);
   assert.match(source, /\}, prompt, signal\);\s*\}\), scope\);/);
+  assert.match(source, /if \(accepted\) syncChat\(prompt\)/);
   assert.doesNotMatch(source, /tail = tail\.catch/);
 });

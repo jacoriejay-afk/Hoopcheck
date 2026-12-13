@@ -25,6 +25,7 @@ export default function AdminClaimsPage() {
   const [claims,setClaims] = useState<Claim[]>([]);
   const [names,setNames] = useState<Record<string,string>>({});
   const [notes,setNotes] = useState<Record<string,string>>({});
+  const [queueVerified,setQueueVerified] = useState(false);
   const [loading,setLoading] = useState(true);
   const [busyId,setBusyId] = useState<string|null>(null);
   const [message,setMessage] = useState("");
@@ -32,7 +33,7 @@ export default function AdminClaimsPage() {
   const [revision,setRevision]=useState(0);
   const scopeRef=useRef<VerifiedScope|null>(null),pending=useRef<AbortController|null>(null),generation=useRef(0);
   const columns="id,entity_type,entity_id,requester_id,organization_email,verification_method,proof_document_path,status,admin_note,reviewed_by,reviewed_at,created_at"+(SCOPED?",team_directory":"");
-  function clearQueue(){scopeRef.current=null;setClaims([]);setNames({});setNotes({});setBusyId(null);}
+  function clearQueue(){scopeRef.current=null;setQueueVerified(false);setClaims([]);setNames({});setNotes({});setBusyId(null);}
   async function assertReviewer(scope:VerifiedScope,c:AbortController){
     if(c.signal.aborted)throw Error("Review cancelled");
     await awaitAbortable(()=>assertCurrentScope(scope),c.signal,"Review cancelled");
@@ -75,7 +76,7 @@ export default function AdminClaimsPage() {
         for(const row of teamResult.data||[]) entityNames["men:"+row.id]=row.name;
         for(const row of womensResult.data||[]) entityNames["women:"+row.id]=row.name;
         for(const row of coachResult.data||[]) entityNames["coach:"+row.id]=row.name;
-        scopeRef.current=scope;setClaims(rows);setNames(entityNames);setNotes(Object.fromEntries(rows.map(row=>[row.id,row.admin_note||""])));
+        scopeRef.current=scope;setQueueVerified(true);setClaims(rows);setNames(entityNames);setNotes(Object.fromEntries(rows.map(row=>[row.id,row.admin_note||""])));
       }catch{if(generation.current===epoch){clearQueue();setMessage("Claim queue unavailable. Verify reviewer access and refresh.");}}
       finally{clearTimeout(deadline);if(generation.current===epoch){if(pending.current===c)pending.current=null;setLoading(false);}}
     })();
@@ -122,7 +123,7 @@ export default function AdminClaimsPage() {
         {claim.proof_document_path && <p><EvidenceDownload bucket="profile-claim-proofs" path={claim.proof_document_path} /></p>}
         {claim.status==="pending"?<><label className="hc-claim-admin-note">Admin note<textarea value={notes[claim.id]||""} onChange={event=>setNotes(current=>({...current,[claim.id]:event.target.value}))} rows={2} maxLength={1000} placeholder="Reason, domain check, or decision notes…"/></label><div className="hc-claim-admin-actions"><button type="button" className="btn" disabled={!!busyId||!claimApprovalReady(claim,SCOPED)} onClick={()=>void decide(claim,"approved")}>{busyId===claim.id?"Saving…":claimApprovalReady(claim,SCOPED)?"Approve Claim":"Approval held"}</button><button type="button" className="btn dark" disabled={!!busyId} onClick={()=>void decide(claim,"rejected")}>Reject Claim</button></div></>:<p className="muted">Reviewed {claim.reviewed_at?new Date(claim.reviewed_at).toLocaleString():"—"}{claim.admin_note?" · "+claim.admin_note:""}</p>}
       </article>)}
-      {scopeRef.current&&!claims.length&&<div className="dashboard-card"><h2>No profile claims yet</h2><p className="muted">Submitted team and coach claim requests will appear here.</p></div>}
+      {queueVerified&&!claims.length&&<div className="dashboard-card"><h2>No profile claims yet</h2><p className="muted">Submitted team and coach claim requests will appear here.</p></div>}
     </section>
   </div></main>;
 }

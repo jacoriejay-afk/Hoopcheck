@@ -52,7 +52,8 @@ test('remaining JSON POST callers explicitly select redirect-blocking native tra
   assert.match(s,new RegExp(name+'\\([^\\n]*firstPartyJsonFetch'));
  }
  const market=read('../src/native/playerMarketTransport.ts');
- assert.match(market,/platform:"native",fetcher:firstPartyJsonFetch/);
+ assert.match(market,/import \{ fetch as expoFetch \} from "expo\/fetch"/);
+ assert.match(market,/platform:"native",apiOrigin:process\.env\.EXPO_PUBLIC_HOOPCHECK_API_URL,fetcher:\(url,init\)=>expoFetch\(url,\{\.\.\.init,credentials:"omit",redirect:"error",headers:\{\.\.\.init.headers,"Cache-Control":"no-store"\}\}\)/);
  assert.match(market,/MARKET_CLIENT_ACCEPTED:boolean=false/);
 });
 test('export and feed JSON contracts reject reported redirects without accepting protected results',async()=>{

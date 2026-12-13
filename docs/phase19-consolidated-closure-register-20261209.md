@@ -562,3 +562,9 @@ Counts: 33 I, 17 U, 4 E; 0 fully accepted, 0 unclassified provisional slots. Ful
 
 ## Combined candidate follow-up
 Reconciled PR #1374 8c207de4c1f963fa351d9b2d937a30dc204074e4 with fca4262c8a0e9aa43b2f5c4155d72d33608ccd04 using common ancestor 8af1662e422cc11df07435873ed79b14d1302cc3. 103 nonoverlapping paths copied by exact blob; three overlaps reconciled, retaining bounded HoopCam rendering, retimed native options, coalesced chat registration and independent admin registration, and both register histories. This is detached review only; production-main reconciliation, exact-head CI and current-schema runtime acceptance are not complete. Build 24 LOCKED.
+
+### Build 24 production-baseline reconciliation, December 13
+
+[PR #1375](https://github.com/jacoriejay-afk/Hoopcheck/pull/1375) combines production main `14f7637ac9b1e9b01cd104afb602f66a0d37056e`, candidate `37315e9203ba0c0f1d16940d74a93ebe4b4c33f1`, and the directory handoff `b6d381c28`. Candidate ancestor `524603728` differs from production in nine paths. Seven already match production in the candidate. The two MFA paths preserve the production session predicates and extend regression coverage. The combined migration tree `792115e17ed922ef655bc470c9d5a1705874b5ac` matches all 243 production files. The directory evidence and import holds are recorded in the [directory register](../data/directory/reconciliation/phase29-consolidation-register.md).
+
+The initial integrated head passed the entitlement matrix and exposed four native test failures and lint errors. The updated fixtures exercise the configured backend and coalesced chat queue. The admin claim queue and group directory now render from verified state. Production release remains pending the combined checks and integrated backend acceptance. The historical 54-item source is unavailable in this checkout; this entry records the verified subset.

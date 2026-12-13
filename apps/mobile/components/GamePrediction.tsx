@@ -71,8 +71,8 @@ function PredictionSurface({game,userId,homeName,awayName,active}:PredictionProp
   const teams = [{ id: game.team_id, name: homeName, side: "Home" }, { id: game.opponent_team_id, name: awayName, side: "Away" }];
   const bothMapped = predictionMatchupReady(game);
   const locked = !active || !data || data.locked || !bothMapped || game.status !== "scheduled" || !Number.isFinite(tip) || now >= tip;
-  async function pick(teamId: string) {
-    if (locked || pending.current || !teams.some(team => team.id === teamId) || Date.now() >= tip) return;
+  async function pick(teamId: string, pressedAt: number) {
+    if (locked || pending.current || !teams.some(team => team.id === teamId) || pressedAt >= tip) return;
     polling.current?.abort(); polling.current = null;
     const controller = new AbortController(); pending.current = controller;
     const epoch = generation.current, timer = setTimeout(() => controller.abort(), 15000);
@@ -96,7 +96,7 @@ function PredictionSurface({game,userId,homeName,awayName,active}:PredictionProp
   return <View style={{ gap: 10 }}>
     <Text accessibilityRole="header" style={{ color: theme.foreground, fontSize: 21, fontWeight: "800" }}>Pick the winner</Text>
     <Text style={{ color: theme.muted }}>{!bothMapped ? "Predictions unavailable until both teams are verified." : !data ? "Verifying predictions…" : locked ? "Picks are closed for this game." : "One pick per game. Change it until tip-off."}</Text>
-    {teams.map(team => <Pressable key={team.side} accessibilityRole="button" aria-pressed={Boolean(team.id && data?.my_pick === team.id)} accessibilityState={{ selected: Boolean(team.id && data?.my_pick === team.id), disabled: locked || busy }} disabled={locked || busy} onPress={() => { if(team.id) void pick(team.id); }} style={{ minHeight: 48, padding: 12, borderRadius: theme.radius.control, backgroundColor: Boolean(team.id && data?.my_pick === team.id) ? theme.accentSurface : theme.chip }}><Text style={{ color: theme.foreground }}>{team.name || team.side + " team"}{Boolean(team.id && data?.my_pick === team.id) ? " ✓ Your pick" : ""}</Text></Pressable>)}
+    {teams.map(team => <Pressable key={team.side} accessibilityRole="button" aria-pressed={Boolean(team.id && data?.my_pick === team.id)} accessibilityState={{ selected: Boolean(team.id && data?.my_pick === team.id), disabled: locked || busy }} disabled={locked || busy} onPress={() => { if(team.id) void pick(team.id, Date.now()); }} style={{ minHeight: 48, padding: 12, borderRadius: theme.radius.control, backgroundColor: Boolean(team.id && data?.my_pick === team.id) ? theme.accentSurface : theme.chip }}><Text style={{ color: theme.foreground }}>{team.name || team.side + " team"}{Boolean(team.id && data?.my_pick === team.id) ? " ✓ Your pick" : ""}</Text></Pressable>)}
     {data?.results ? <Text style={{ color: theme.foreground }}>{data.results.winner_percent}% picked the winner · {data.results.correct_picks} correct of {data.results.total_picks}</Text> : null}
     {message ? <Text accessibilityLiveRegion="polite" style={{ color: theme.muted }}>{message}</Text> : null}
   </View>;

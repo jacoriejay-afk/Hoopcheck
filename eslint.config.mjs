@@ -12,6 +12,10 @@ export default defineConfig([
       "react-hooks/set-state-in-effect": "off",
     },
   },
+  {
+    files: ["data/directory/reconciliation/build-import-preflight.cjs", "supabase/candidates/build-global-directory-rehearsal.cjs"],
+    rules: { "@typescript-eslint/no-require-imports": "off" },
+  },
   globalIgnores([
     ".next/**",
     // Audited upstream sources; checked by the mobile provenance verifier.

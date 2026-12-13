@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from "react";
+import {useLayoutEffect,useRef,useState} from "react";
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {readGroupAccess,mutateGroupAccess,readGroupMemberPage,readGroupInvitation,groupAlertPreference,groupAccessDeadline,type GroupAccessAction,type GroupAccessSnapshot} from "./groupAccess";
 export function useGroupAccess(client:SupabaseClient,uid:string,space:string|null,onChanged:()=>void,invitationHint:string|null=null,channel:string|null=null,alertsEnabled=false){
@@ -8,16 +8,19 @@ export function useGroupAccess(client:SupabaseClient,uid:string,space:string|nul
  const rosterQuery=useRef(""),rosterStack=useRef<(string|null)[]>([null]);
  const controller=useRef<AbortController|null>(null),generation=useRef(0),alive=useRef(false);
  const scope=JSON.stringify([uid,space,invitationHint,channel,alertsEnabled]);
- const renderedScope=useRef(scope),effectScope=useRef<string|null>(null);renderedScope.current=scope;
- const scopeCurrent=()=>renderedScope.current===scope&&effectScope.current===scope;
- const renderedGeneration=generation.current;
- useEffect(()=>{
-  effectScope.current=scope;alive.current=true;generation.current++;setSnapshot(null);setAlertPrefs(null);rosterQuery.current="";rosterStack.current=[null];setRosterNext(null);setRosterPage(1);setBusy(false);setNotice("");
+ const effectScope=useRef<string|null>(null);
+ const [view,setView]=useState<{scope:string;generation:number;alive:boolean}|null>(null);
+ const scopeCurrent=()=>effectScope.current===scope;
+ const renderedGeneration=view?.generation;
+ useLayoutEffect(()=>{
+  effectScope.current=scope;alive.current=true;generation.current++;
+  setView({scope,generation:generation.current,alive:true});
+  setSnapshot(null);setAlertPrefs(null);rosterQuery.current="";rosterStack.current=[null];setRosterNext(null);setRosterPage(1);setBusy(false);setNotice("");
   const subscription=client.auth.onAuthStateChange((event,session)=>{
-   if(event==="SIGNED_OUT"||event==="USER_UPDATED"||event==="SIGNED_IN"||session?.user.id!==uid){alive.current=session?.user.id===uid&&event!=="SIGNED_OUT";generation.current++;controller.current?.abort();controller.current=null;setSnapshot(null);setAlertPrefs(null);rosterQuery.current="";rosterStack.current=[null];setRosterNext(null);setRosterPage(1);setNotice("");setBusy(false);}
+   if(event==="SIGNED_OUT"||event==="USER_UPDATED"||event==="SIGNED_IN"||session?.user.id!==uid){alive.current=session?.user.id===uid&&event!=="SIGNED_OUT";generation.current++;setView({scope,generation:generation.current,alive:alive.current});controller.current?.abort();controller.current=null;setSnapshot(null);setAlertPrefs(null);rosterQuery.current="";rosterStack.current=[null];setRosterNext(null);setRosterPage(1);setNotice("");setBusy(false);}
   });
   return()=>{effectScope.current=null;alive.current=false;generation.current++;controller.current?.abort();controller.current=null;subscription.data.subscription.unsubscribe();};
- },[client,uid,space,invitationHint,channel,alertsEnabled]);
+ },[client,uid,scope]);
  async function run(action?:GroupAccessAction,roster?:{stack:(string|null)[];query:string}){
   if(!scopeCurrent()||!alive.current||controller.current||!uid||(action&&renderedGeneration!==generation.current))return false;
   const requested=roster??{stack:[...rosterStack.current],query:rosterQuery.current};
@@ -79,6 +82,6 @@ export function useGroupAccess(client:SupabaseClient,uid:string,space:string|nul
   }catch{if(current()){setAlertPrefs(null);setNotice("Notification preference could not be verified.");}}
   finally{if(controller.current===c){controller.current=null;if(alive.current&&rev===generation.current)setBusy(false);}}
  }
- const visible=scopeCurrent()&&alive.current;
+ const visible=view?.scope===scope&&view.alive;
  return {snapshot:visible?snapshot:null,busy:visible?busy:false,notice:visible?notice:"",run,rosterNext:visible?rosterNext:null,rosterPage:visible?rosterPage:1,pageRoster,alertPrefs:visible?alertPrefs:null,toggleAlert};
 }
