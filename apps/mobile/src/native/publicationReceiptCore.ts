@@ -6,15 +6,21 @@ export function publicationStorageKey(owner:string){
  return "hoopcheck:feed-publication:v1:"+owner;
 }
 export type ReceiptState="published"|"removed"|"cancelled"|"missing";
-export async function resolvePublication(origin:string,token:string,key:string,cancelMissing:boolean,request:typeof fetch=fetch):Promise<ReceiptState>{
+export type PublicationDetails={state:ReceiptState;postId:string|null};
+export async function resolvePublicationDetails(origin:string,token:string,key:string,cancelMissing:boolean,request:typeof fetch=fetch):Promise<PublicationDetails>{
  if(!publicationIdPattern.test(key)||!token)throw Error("Publication verification unavailable.");
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
  try{
   const response=await request(origin+"/api/hoopfeed/publication",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({publication_id:key,cancel_missing:cancelMissing}),cache:"no-store",redirect:"error",signal:controller.signal});
   const result=await response.json().catch(()=>null);
   if(!response.ok||result?.publication_id!==key||!["published","removed","cancelled","missing"].includes(result.state)||cancelMissing&&result.state==="missing")throw Error("Publication could not be verified. Your pending request was kept.");
-  return result.state;
+  const postId=result.post_id;
+  if(result.state==="published"&&(typeof postId!=="string"||!publicationIdPattern.test(postId)))throw Error("Published post could not be identified. Your pending request was kept.");
+  return {state:result.state,postId:result.state==="published"?postId:null};
  }finally{clearTimeout(timer);}
+}
+export async function resolvePublication(origin:string,token:string,key:string,cancelMissing:boolean,request:typeof fetch=fetch):Promise<ReceiptState>{
+ return (await resolvePublicationDetails(origin,token,key,cancelMissing,request)).state;
 }
 export function requirePublicationAck(key:string|undefined,result:unknown){
  if(!key)return;
