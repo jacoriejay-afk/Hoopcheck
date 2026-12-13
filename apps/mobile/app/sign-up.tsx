@@ -1,3 +1,4 @@
+import { nativeText, nativeDirection, type NativeLanguageKey } from "../src/native/languageCopy";
 import { LanguagePicker, deviceLanguage, type AppLanguage } from "../components/LanguagePicker";
 import { useNativeCaptcha } from "../components/NativeCaptcha";
 import { nativeCareerClaimsEnabled } from "../src/native/careerClaims";
@@ -89,6 +90,8 @@ function SignupForm({ socialIdentity }: { socialIdentity?: PendingSignup }) {
   const router = useRouter();
   const { preferences } = useDevicePreferences();
   const [language, setLanguage] = useState<AppLanguage>(deviceLanguage);
+  const t = (key: NativeLanguageKey) => nativeText(language,key);
+  const rtl = nativeDirection(language) === "rtl";
   const [accountType, setAccountType] = useState<(typeof ACCOUNT_TYPES)[number]["value"]>("player");
   useEffect(() => { if (preferences.role) setAccountType(preferences.role); }, [preferences.role]);
   const [firstName, setFirstName] = useState("");
@@ -224,33 +227,33 @@ function SignupForm({ socialIdentity }: { socialIdentity?: PendingSignup }) {
   return (
     <SafeAreaView style={styles.safe}>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={[styles.container,{direction:rtl?"rtl":"ltr"}]} keyboardShouldPersistTaps="handled">
           <ArenaBrand size={66} compact dark={theme.dark}/>
-          <Text style={[styles.title, { fontFamily: "HoopCheckDisplay", fontWeight: "400" }]}>{socialIdentity ? "Finish account setup" : "Create your account"}</Text>
-          <Text style={styles.subtitle}>Join the basketball community. You must be 18 or older.</Text>
+          <Text style={[styles.title, { fontFamily: "HoopCheckDisplay", fontWeight: "400" }]}>{socialIdentity ? t("finishTitle") : t("createTitle")}</Text>
+          <Text style={styles.subtitle}>{t("subtitle")}</Text>
 
           <LanguagePicker value={language} onChange={setLanguage} disabled={busy} />
-          <Text style={styles.label}>Account type</Text>
+          <Text style={styles.label}>{t("accountType")}</Text>
           <View style={styles.choices}>
             {ACCOUNT_TYPES.map((item) => (
               <Pressable key={item.value} accessibilityRole="radio" accessibilityState={{ selected: accountType === item.value }} onPress={() => setAccountType(item.value)} style={[styles.choice, accountType === item.value && styles.choiceSelected]}>
-                <Text style={[styles.choiceText, accountType === item.value && styles.choiceTextSelected]}>{item.label}</Text>
+                <Text style={[styles.choiceText, accountType === item.value && styles.choiceTextSelected]}>{t(item.value)}</Text>
               </Pressable>
             ))}
           </View>
 
-          <Text style={styles.label}>First name</Text>
-          <Input placeholderTextColor={theme.muted} value={firstName} onChangeText={setFirstName} autoComplete="given-name" style={styles.input} placeholder="First name" />
-          <Text style={styles.label}>Last name</Text>
-          <Input placeholderTextColor={theme.muted} value={lastName} onChangeText={setLastName} autoComplete="family-name" style={styles.input} placeholder="Last name" />
-          {socialIdentity ? <><Text style={styles.label}>Username</Text><Input value={username} onChangeText={setUsername} autoCapitalize="none" autoCorrect={false} maxLength={20} placeholder="yourname" style={styles.input} /><Text style={styles.hint}>3–20 letters, numbers or underscores. Availability is checked when you submit.</Text></> : <UsernameField ref={usernameFieldRef} value={username} onChange={setUsername} disabled={busy} />}
-          <Text style={styles.label}>Birthdate (YYYY-MM-DD)</Text>
+          <Text style={styles.label}>{t("firstName")}</Text>
+          <Input placeholderTextColor={theme.muted} value={firstName} onChangeText={setFirstName} autoComplete="given-name" style={styles.input} placeholder={t("firstName")} />
+          <Text style={styles.label}>{t("lastName")}</Text>
+          <Input placeholderTextColor={theme.muted} value={lastName} onChangeText={setLastName} autoComplete="family-name" style={styles.input} placeholder={t("lastName")} />
+          {socialIdentity ? <><Text style={styles.label}>{t("username")}</Text><Input value={username} onChangeText={setUsername} autoCapitalize="none" autoCorrect={false} maxLength={20} placeholder="yourname" style={styles.input} /><Text style={styles.hint}>3–20 letters, numbers or underscores. Availability is checked when you submit.</Text></> : <UsernameField ref={usernameFieldRef} value={username} onChange={setUsername} disabled={busy} />}
+          <Text style={styles.label}>{t("birthdate")} (YYYY-MM-DD)</Text>
           <Input placeholderTextColor={theme.muted} value={birthdate} onChangeText={setBirthdate} keyboardType="numbers-and-punctuation" placeholder="1990-04-23" style={styles.input} maxLength={10} />
           <Text style={styles.hint}>Your birthdate is used to enforce HoopCheck’s 18+ account requirement.</Text>
-          <Text style={styles.label}>Gender</Text>
+          <Text style={styles.label}>{t("gender")}</Text>
           <View style={styles.genderChoices}>
             {[
-              ["male", "Male"], ["female", "Female"], ["non_binary", "Non-binary"], ["prefer_not_to_say", "Prefer not to say"],
+              ["male", t("male")], ["female", t("female")], ["non_binary", t("non_binary")], ["prefer_not_to_say", t("prefer_not_to_say")],
             ].map(([value, label]) => (
               <Pressable key={value} accessibilityRole="radio" accessibilityState={{ selected: gender === value }} onPress={() => setGender(value)} style={[styles.choice, gender === value && styles.choiceSelected]}>
                 <Text style={[styles.choiceText, gender === value && styles.choiceTextSelected]}>{label}</Text>
@@ -259,7 +262,7 @@ function SignupForm({ socialIdentity }: { socialIdentity?: PendingSignup }) {
           </View>
           {accountType === "player" ? (
             <>
-              <Text style={styles.label}>Primary basketball position</Text>
+              <Text style={styles.label}>{t("position")}</Text>
               <View style={styles.choices}>
                 {[["PG", "Point guard"], ["SG", "Shooting guard"], ["SF", "Small forward"], ["PF", "Power forward"], ["C", "Center"]].map(([value, label]) => (
                   <Pressable key={value} accessibilityRole="radio" accessibilityState={{ selected: position === value }} onPress={() => setPosition(value)} style={[styles.choice, position === value && styles.choiceSelected]}>
@@ -271,11 +274,11 @@ function SignupForm({ socialIdentity }: { socialIdentity?: PendingSignup }) {
           ) : null}
           {nativeCareerClaimsEnabled && accountType === "player" ? <Text style={styles.hint}>After creating your account, add your past teams and seasons privately. You can also do this later from Account. Claims require independent verification.</Text> : null}
           {!socialIdentity ? <>
-          <Text style={styles.label}>Email</Text>
+          <Text style={styles.label}>{t("email")}</Text>
           <Input placeholderTextColor={theme.muted} value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" style={styles.input} placeholder="you@example.com" />
-          <Text style={styles.label}>Password</Text>
+          <Text style={styles.label}>{t("password")}</Text>
           <Input placeholderTextColor={theme.muted} value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" style={styles.input} placeholder="At least 6 characters" />
-          <Text style={styles.label}>Confirm password</Text>
+          <Text style={styles.label}>{t("confirmPassword")}</Text>
           <Input placeholderTextColor={theme.muted} value={confirmPassword} onChangeText={setConfirmPassword} secureTextEntry autoComplete="new-password" style={styles.input} placeholder="Enter password again" />
           </> : null}
 
@@ -289,8 +292,8 @@ function SignupForm({ socialIdentity }: { socialIdentity?: PendingSignup }) {
             <Text onPress={() => router.push({ pathname: "/legal", params: { document: "community-guidelines" } })} style={styles.link}>Community Guidelines</Text>
           </View>
           {errorMessage ? <Text accessibilityRole="alert" style={styles.error}>{errorMessage}</Text> : null}
-          <Button onPress={createAccount} disabled={busy} style={[styles.button, busy && styles.dim]}><Text style={styles.buttonText}>{busy ? "Creating account…" : socialIdentity ? "Complete account setup" : "Create account"}</Text></Button>
-          {socialIdentity ? <Button secondary disabled={busy} onPress={async () => { const r = await supabase.auth.getSession(); if (r.data.session?.user.id === socialIdentity.owner) await supabase.auth.signOut(); router.replace("/sign-in"); }}>Return to sign in</Button> : <Text style={styles.bottomText}>Already have an account? <Link href="/sign-in" style={styles.link}>Sign in</Link></Text>}
+          <Button onPress={createAccount} disabled={busy} style={[styles.button, busy && styles.dim]}><Text style={styles.buttonText}>{busy ? t("creating") : socialIdentity ? t("complete") : t("create")}</Text></Button>
+          {socialIdentity ? <Button secondary disabled={busy} onPress={async () => { const r = await supabase.auth.getSession(); if (r.data.session?.user.id === socialIdentity.owner) await supabase.auth.signOut(); router.replace("/sign-in"); }}>{t("returnSignIn")}</Button> : <Text style={styles.bottomText}>{t("existing")} <Link href="/sign-in" style={styles.link}>{t("signIn")}</Link></Text>}
         </ScrollView>
       </KeyboardAvoidingView>
       {captcha.challenge}
