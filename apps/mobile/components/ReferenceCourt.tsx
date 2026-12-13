@@ -102,7 +102,7 @@ export function ReferenceSearchField({ value, onChange, onSubmit, onFocus, onBlu
 }) {
   const theme = useEntryTheme();
   const { language } = useNativeLanguage();
-  const label = nativeFeatureText(language, "Search basketball directory");
+  const label = language === "en" ? "Search basketball directory" : nativeFeatureText(language, "Search basketball directory");
   return <View style={[styles.search, { direction: nativeDirection(language), backgroundColor: theme.input, borderColor: theme.dark ? theme.border : "#E2E3E5" }]}>
     <Ionicons accessible={false} name="search-outline" size={17} color={theme.muted} />
     <TextInput accessibilityLabel={label} value={value} onChangeText={onChange} onFocus={onFocus} onBlur={onBlur}
