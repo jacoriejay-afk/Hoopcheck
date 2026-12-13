@@ -91,8 +91,18 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,verification=
   function photo() {
     if(!alive.current||locked.current||!ready||!camera.current)return;
     feedback();locked.current=true;setBusy(true);setMessage(timer?seconds("photoCountdown",timer):ct("capturingPhoto"));
-    if(timer)delay.current=setTimeout(()=>{delay.current=null;void take();},timer*1000);
-    else void take();
+    if(timer){
+      const deadline=Date.now()+timer*1000;
+      const tick=()=>{
+        delay.current=null;
+        if(!alive.current||!locked.current)return;
+        const remaining=Math.ceil((deadline-Date.now())/1000);
+        if(remaining<=0){setMessage(ct("capturingPhoto"));void take();return;}
+        setMessage(seconds("photoCountdown",remaining));
+        delay.current=setTimeout(tick,Math.max(1,deadline-Date.now()-(remaining-1)*1000));
+      };
+      tick();
+    }else void take();
   }
   async function startVideo(fromHold=false) {
     const view=camera.current;
@@ -133,7 +143,7 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,verification=
         <Text style={{color:"#fff",fontSize:17}}>{ct("permissionIntro")}</Text>
         <CameraControl label={ct("allowCamera")} disabled={!permission} onPress={()=>{void requestPermission().catch(()=>{if(alive.current)setMessage(ct("cameraPermissionFailed"));});}} />
         {permission&&!permission.canAskAgain?<CameraControl label={ct("deviceSettings")} onPress={()=>{void Linking.openSettings().catch(()=>{if(alive.current)setMessage(ct("cameraSettingsFailed"));});}} />:null}
-        <CameraControl label="Close" onPress={cancel}/>
+        <CameraControl label={ct("closeCamera")} onPress={cancel}/>
         {message?<Text accessibilityLiveRegion="polite" style={{color:"#fff"}}>{message}</Text>:null}
       </SafeAreaView>:<>
         <CameraView key={mode+":"+facing} ref={camera} style={StyleSheet.absoluteFill} facing={facing} mode={mode} flash={facing==="back"&&mode==="picture"?flash:"off"} zoom={zoom} mute={!audio||!microphone?.granted} videoQuality="1080p" onCameraReady={()=>{if(alive.current)setReady(true);}} onMountError={()=>{if(alive.current){setReady(false);setMessage(ct("cameraPreviewFailed"));}}} />
