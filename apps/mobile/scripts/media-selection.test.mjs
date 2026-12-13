@@ -107,7 +107,7 @@ test('HoopFeed capture has explicit retake and preview without enabling Reel pub
  assert.match(composer,/capturePhoto\(facing\)/);
  assert.match(composer,/captureVideo\(facing\)/);
  assert.match(composer,/choose\("photo", undefined, true, index\)/);
- assert.match(composer,/uri=\{video\.uri\} enabled=\{false\} loop=\{false\}/);
+ assert.match(composer,/uri=\{video\.uri\} previewVolume=\{reelSourceOnly\?previewVolume:1\} enabled=\{false\} loop=\{false\}/);
  assert.match(composer,/Post to HoopFeed/);
  assert.doesNotMatch(composer,/HOOPREELS_CREATE_ENABLED\s*=/);
 });
