@@ -1,0 +1,11 @@
+import type { NativeLanguage } from "./languageCopy";
+export const nativeLocales:Record<NativeLanguage,string>={en:"en-US",es:"es-ES",fr:"fr-FR",de:"de-DE",tr:"tr-TR",pt:"pt-PT",it:"it-IT",el:"el-GR",ar:"ar",ru:"ru-RU",az:"az-AZ",pl:"pl-PL",zh:"zh-CN",ja:"ja-JP",sr:"sr-RS",fi:"fi-FI",he:"he-IL",lt:"lt-LT",uk:"uk-UA"};
+export function formatNativeNumber(language:NativeLanguage,value:number,options?:Intl.NumberFormatOptions):string{
+ return new Intl.NumberFormat(nativeLocales[language]??"en-US",options).format(value);
+}
+export function formatNativeDate(language:NativeLanguage,value:Date|number|string,options?:Intl.DateTimeFormatOptions):string{
+ const date=value instanceof Date?value:new Date(value);
+ if(!Number.isFinite(date.getTime()))return "";
+ return new Intl.DateTimeFormat(nativeLocales[language]??"en-US",options).format(date);
+}
+// Locale changes presentation only, not country, currency, tax, membership, or canonical data.
