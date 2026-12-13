@@ -11,14 +11,15 @@ function valid(value:unknown):value is NativeLanguage {
 function deviceLocale():NativeLanguage {
   try{const code=Intl.DateTimeFormat().resolvedOptions().locale.toLowerCase().split(/[-_]/)[0];return valid(code)?code:"en";}catch{return "en";}
 }
-const Context=createContext<{language:NativeLanguage;confirmLanguage:(owner:string,value:NativeLanguage)=>void}>({language:"en",confirmLanguage:()=>{}});
+const Context=createContext<{language:NativeLanguage;confirmLanguage:(owner:string,value:NativeLanguage)=>void;guestLanguage:NativeLanguage;setGuestLanguage:(value:NativeLanguage)=>void}>({language:"en",confirmLanguage:()=>{},guestLanguage:"en",setGuestLanguage:()=>{}});
 export function NativeLanguageProvider({owner,children}:{owner:string|null;children:ReactNode}){
   const security=useMfaSession();
   const allowedOwner=security.phase==="ready"&&security.owner===owner?owner:null;
   const currentOwner=useRef(allowedOwner);currentOwner.current=allowedOwner;
   const generation=useRef(0);
   const [snapshot,setSnapshot]=useState<{owner:string;language:NativeLanguage}|null>(null);
-  const [guest]=useState(deviceLocale);
+  const [guest,setGuest]=useState(deviceLocale);
+  const setGuestLanguage=useCallback((value:NativeLanguage)=>{if(valid(value))setGuest(value);},[]);
   const confirmLanguage=useCallback((user:string,value:NativeLanguage)=>{
     if(currentOwner.current!==user||!valid(value))return;
     generation.current++;setSnapshot({owner:user,language:value});
@@ -40,6 +41,6 @@ export function NativeLanguageProvider({owner,children}:{owner:string|null;child
     return()=>{alive=false;generation.current++;listener.remove();};
   },[owner,allowedOwner]);
   const language=allowedOwner&&snapshot?.owner===allowedOwner?snapshot.language:guest;
-  return <Context.Provider value={{language,confirmLanguage}}>{children}</Context.Provider>;
+  return <Context.Provider value={{language,confirmLanguage,guestLanguage:guest,setGuestLanguage}}>{children}</Context.Provider>;
 }
 export const useNativeLanguage=()=>useContext(Context);
