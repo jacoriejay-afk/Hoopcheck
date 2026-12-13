@@ -138,3 +138,14 @@ html body :is(.hc-shared-picker-dialog,.hc-passport-export__modal,dialog.hc-hoop
 html body .hc-shared-picker-dialog :is(.hc-shared-picker-dialog-heading button,.hc-shared-picker-gender button,.hc-shared-picker-footer button,.hc-shared-picker-row) { min-height:44px; }
 html body .hc-shared-picker-dialog .hc-shared-picker-search-label input { min-height:48px; border-radius:var(--hc-radius-control); }
 html body :is(.hc-unified-appearance,.hc-shared-picker-dialog,.hc-passport-export__modal,dialog.hc-hoopfeed-comments) :is(a,button,input,select,textarea):focus-visible { outline:2px solid var(--hc-accent-text); outline-offset:2px; }
+
+/* Core social surfaces share entry/navigation control tokens; no layout or
+   feature flag changes to the feed, private inbox, groups or reels viewer. */
+html body :is(.hc-feed-page,.hc-unified-community,.hc-reels-page) :is(.hc-feed-editor-heading h2,.hc-hoopgroups-header h1,.hc-group-page-hero h1,.hc-messages-heading h1,.hc-reels-top h1) {
+  font-family:var(--font-display),var(--font-sans),sans-serif; overflow-wrap:anywhere;
+}
+html body .hc-feed-page .hc-feed-editor-heading button { min-height:44px; min-width:44px; border-radius:var(--hc-radius-control); }
+html body .hc-feed-page .hc-liquid-glass-composer { border-radius:var(--hc-radius-card)!important; }
+html body .hc-unified-community :is(.hc-hoopgroups-header,.hc-group-page-hero) { border-radius:var(--hc-radius-hero)!important; }
+html body .hc-unified-community .hc-courtside-footer a, html body .hc-reels-page .hc-reels-back { display:inline-flex; min-height:44px; align-items:center; border-radius:var(--hc-radius-control); }
+html body :is(.hc-feed-page,.hc-unified-community,.hc-reels-page) :is(a,button,input,textarea,select):focus-visible { outline:2px solid var(--hc-accent-text); outline-offset:2px; }
