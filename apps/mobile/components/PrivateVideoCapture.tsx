@@ -1,3 +1,5 @@
+import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
+import { nativeFeatureText } from "../src/native/featureCopy";
 import { firstPartyJsonFetch } from "../src/native/firstPartyJsonFetch";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {AppState,Platform,ScrollView,Text,TextInput,Pressable,View,useWindowDimensions} from "react-native";
@@ -31,6 +33,8 @@ export function PrivateVideoCapture({purpose}:{purpose:PrivateCapturePurpose}){
  return <CaptureContent key={account.user.id+":"+purpose} owner={account.user.id} purpose={purpose} canWriteFeed={account.features.canWriteHoopFeed===true}/>;
 }
 function CaptureContent({owner,purpose,canWriteFeed}:{owner:string;purpose:PrivateCapturePurpose;canWriteFeed:boolean}){
+  const {language}=useNativeLanguage();
+  const ft=(label:string)=>nativeFeatureText(language,label);
  const t=useEntryTheme(),router=useRouter();
  const {height}=useWindowDimensions();
  const [preset,setPreset]=useState<HoopCamPreset>("none"),[caption,setCaption]=useState(""),[filter,setFilter]=useState<HoopCamFilter>("original");
@@ -172,7 +176,7 @@ function CaptureContent({owner,purpose,canWriteFeed}:{owner:string;purpose:Priva
   <GlassCard>
    <Text style={{color:t.muted}}>{purpose==="highlight"?"Record and review a basketball clip. Only a successfully rendered branded highlight may be shared; your original stays private.":"Record only when you choose. Record professional basketball evidence only. This is not proof of identity or verification approval. Do not record documents or other sensitive information."}</Text>
    <Text style={{color:t.muted}}>Up to 60 seconds and 50 MB. Nothing is automatically uploaded or saved to your photo library. Discard the recording when finished.</Text>
-   {uri?<><Text style={{color:t.muted}}>{branded?"Branded preview":"Original recording — private preview"}</Text><FeedVideo key={branded?.uri??uri} uri={branded?.uri??uri} enabled loop={false} onFailure={failure} height={purpose==="highlight"?Math.max(260,Math.min(500,height*.48)):220}/><Button secondary disabled={busy} onPress={clear}>Discard recording</Button>
+   {uri?<><Text style={{color:t.muted}}>{branded?"Branded preview":"Original recording — private preview"}</Text><FeedVideo key={branded?.uri??uri} uri={branded?.uri??uri} enabled loop={false} onFailure={failure} height={purpose==="highlight"?Math.max(260,Math.min(500,height*.48)):220}/><Button secondary disabled={busy} onPress={clear}>{ft("Discard recording")}</Button>
    {purpose==="highlight"&&highlightRendererAvailable()?<>
     {hoopCamEditorAvailable()&&!branded?<View style={{gap:10}}>
      {hoopCamSpotlightAvailable()?<HoopCamSpotlightEditor uri={uri} busy={busy} value={spotlight} onChange={setSpotlight}/>:null}
@@ -189,14 +193,14 @@ function CaptureContent({owner,purpose,canWriteFeed}:{owner:string;purpose:Priva
       <Text style={{color:t.muted}}>Choose one sticker and its position. Render the clip to preview the final placement.</Text>
      </View>:null}
      {hoopCamSpeedAvailable()?<View style={{gap:8}}>
-      <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Playback speed</Text>
+      <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>{ft("Playback speed")}</Text>
       <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>
        {HOOPCAM_SPEEDS.map(option=><Pressable key={option} accessibilityRole="button" accessibilityLabel={(option/100)+" times speed"} accessibilityState={{selected:speed===option,disabled:busy}} disabled={busy} onPress={()=>setSpeed(option)} style={{borderWidth:1,borderColor:speed===option?t.accent:t.border,borderRadius:22,paddingVertical:12,paddingHorizontal:16}}><Text style={{color:speed===option?t.accent:t.foreground,fontWeight:"700"}}>{option/100}×</Text></Pressable>)}
       </View>
       <Text style={{color:t.muted}}>Slow down a big play or speed up training clips. Trim longer recordings before slow motion; edited footage must stay within 60 seconds.</Text>
      </View>:null}
      {hoopCamTrimAvailable()?<View style={{gap:8}}>
-      <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Trim clip</Text>
+      <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>{ft("Trim clip")}</Text>
       <Text style={{color:t.muted}}>Use the video preview to find the desired start and end. Enter seconds (e.g. 2.5 to 12). Leave both blank for the entire recording.</Text>
       <View style={{flexDirection:"row",gap:10}}>
        <View style={{flex:1,gap:4}}><Text style={{color:t.foreground}}>Start (s)</Text><TextInput accessibilityLabel="Trim start seconds" keyboardType="decimal-pad" maxLength={6} editable={!busy} value={trimStart} onChangeText={setTrimStart} placeholder="0" placeholderTextColor={t.muted} style={{color:t.foreground,borderWidth:1,borderColor:t.border,borderRadius:12,padding:12}}/></View>
@@ -222,7 +226,7 @@ function CaptureContent({owner,purpose,canWriteFeed}:{owner:string;purpose:Priva
     </View>:null}
     <Text style={{color:t.muted}}>Create a local HoopCheck™ highlight with a watermark and branded end card. Nothing is shared unless you choose a destination.</Text>
     <Button secondary disabled={busy||!!branded} onPress={()=>setConsent(value=>!value)}>{consent?"Export consent confirmed":"I consent to local branded export"}</Button>
-    {branded?<><Button disabled={busy||!consent} onPress={()=>void highlightAction("share")}>{busy?"Checking access…":"Share branded highlight"}</Button>{canWriteFeed&&publicationReceiptsEnabled?<Button disabled={busy||!consent} onPress={()=>setFeedOpen(true)}>Post to HoopFeed</Button>:null}<Button secondary disabled={busy} onPress={()=>{discardBranded();setBranded(null);setMessage("");}}>Edit again</Button></>:<Button disabled={busy||!consent} onPress={()=>void highlightAction("render")}>{busy?"Rendering highlight…":"Create branded highlight"}</Button>}
+    {branded?<><Button disabled={busy||!consent} onPress={()=>void highlightAction("share")}>{busy?"Checking access…":"Share branded highlight"}</Button>{canWriteFeed&&publicationReceiptsEnabled?<Button disabled={busy||!consent} onPress={()=>setFeedOpen(true)}>{ft("Post to HoopFeed")}</Button>:null}<Button secondary disabled={busy} onPress={()=>{discardBranded();setBranded(null);setMessage("");}}>Edit again</Button></>:<Button disabled={busy||!consent} onPress={()=>void highlightAction("render")}>{busy?"Rendering highlight…":"Create branded highlight"}</Button>}
    </>:null}
    {purpose==="verification"&&nativeVerificationSubmissionEnabled?<><Text style={{color:t.muted}}>If you choose to submit, HoopCheck will upload this recording to private storage for processing and authorized review. It will not be published or automatically approve verification.</Text><Button secondary disabled={busy||uploadAttempted} onPress={()=>setConsent(value=>!value)}>{consent?"Consent confirmed — tap to revoke":"I consent to private processing and review"}</Button><Button disabled={busy||!consent||uploadAttempted} onPress={()=>void submit()}>{busy?"Uploading privately…":"Submit private video"}</Button></>:null}
    </>:submitted?<Text style={{color:t.foreground}}>Submission uploaded; verification decision pending.</Text>:<Button disabled={busy} onPress={()=>void start()}>{busy?"Checking access…":purpose==="highlight"?"Open HoopCam":"Open video camera"}</Button>}
