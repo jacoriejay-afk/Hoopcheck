@@ -34,7 +34,7 @@ const choices = [
   { name: "USA", label: "USA Edition", plate: "#192D59", dark: false },
 ] as const;
 type IconName = (typeof choices)[number]["name"];
-const native = Platform.OS === "ios" ? requireOptionalNativeModule<{
+const native = (Platform.OS === "ios" || Platform.OS === "android") ? requireOptionalNativeModule<{
   isSupported: () => Promise<boolean>; available?: () => Promise<string[]>; current: () => Promise<IconName>; select: (name: IconName) => Promise<IconName>;
 }>("HoopcheckIcons") : null;
 
@@ -89,6 +89,7 @@ export function AlternateIcons() {
   return <>
     <Pressable accessibilityRole="button" onPress={() => setOpen(true)} style={{ minHeight: 48, justifyContent: "center" }}><Text style={{ color: theme.accent, fontSize: 17 }}>App icon · {choices.find(choice => choice.name === selected)?.label ?? "Classic"}</Text></Pressable>
     <Sheet title="App icon" open={open} onClose={() => setOpen(false)}>
+      {Platform.OS === "android" ? <Text style={{ color: theme.muted }}>Your launcher may take a moment to refresh. Existing Home Screen shortcuts may need to be added again.</Text> : null}
       {choices.filter(choice => available.includes(choice.name)).map(({ name, label, plate, dark }) => <Pressable key={name} accessibilityRole="radio" accessibilityLabel={label} accessibilityState={{ checked: selected === name, disabled: busy || selected === name }} disabled={busy || selected === name} onPress={() => void select(name)} style={({ pressed }) => ({ minHeight: 48, flexDirection: "row", alignItems: "center", gap: 12, opacity: pressed ? .75 : 1 })}><View accessible={false} importantForAccessibility="no-hide-descendants" style={{ width: 44, height: 44, borderRadius: 10, backgroundColor: modern ? plate : ({ Classic: "#33363A", Blackout: "#101014", Orange: "#FF793D", Whiteout: "#F4F4F4", Gold: "#D4AF37", Chrome: "#BFC5CC", ElectricBlue: "#387CFF", Stealth: "#080808", Court: "#AC713B" } as Partial<Record<IconName, string>>)[name] ?? plate, borderWidth: 1, borderColor: theme.border, alignItems: "center", justifyContent: "center", overflow: "hidden" }}><Image accessible={false} alt="" source={name === "Classic" || !modern ? appIcon : dark ? darkMark : mark} resizeMode="contain" style={{ width: name === "Classic" ? 44 : 35.75, height: name === "Classic" ? 44 : 35.75 }} /></View><Text style={{ flex: 1, color: selected === name ? theme.accent : theme.foreground }}>{label}{selected === name ? " · selected" : ""}</Text>{selected === name ? <Animated.View accessible={false} entering={reduced ? undefined : FadeIn.duration(motion.fade)}><Ionicons name="checkmark-circle" size={22} color={theme.accent} /></Animated.View> : null}</Pressable>)}
       {error ? <Text accessibilityRole="alert" style={{ color: theme.error }}>{error}</Text> : null}
     </Sheet>
