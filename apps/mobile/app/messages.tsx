@@ -1,3 +1,8 @@
+import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
+import {nativeFeatureText} from "../src/native/featureCopy";
+import {chatControls} from "../../../lib/chat-controls-copy";
+import {groupAccessText} from "../../../lib/group-access-copy";
+import {composerText} from "../../../lib/feed-composer-copy";
 import { useHaptics } from "../src/native/haptics";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Pressable, ScrollView, Text, TextInput, View } from "react-native";
@@ -61,6 +66,8 @@ async function verifyChatPeer(uid:string,peer:string,signal:AbortSignal){
 }
 
 export default function MessagesScreen({ embedded = false, mode = "all" }: { embedded?: boolean; mode?: "all" | "conversations" | "requests" } = {}) {
+  const {language}=useNativeLanguage(),copy=chatControls(language);
+  const ft=(label:string)=>nativeFeatureText(language,label);
   const theme = useEntryTheme();
   const haptic = useHaptics();
   const router = useRouter();
@@ -477,7 +484,7 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
       {!embedded && !opened ? <Text style={{color:theme.muted}}>Private player connections and message requests. Players must accept before messaging opens.</Text> : null}
       {!opened ? <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>
         {!embedded ? <Button secondary onPress={()=>router.push("/notifications")}>Basketball alerts</Button> : null}
-        <Button secondary disabled={loading || offline || sending} onPress={()=>{if(!mutationLocked.current)void load();}}>Refresh</Button>
+        <Button secondary disabled={loading || offline || sending} onPress={()=>{if(!mutationLocked.current)void load();}}>{ft("Refresh")}</Button>
       </View>:null}
       {error?<Text accessibilityRole="alert" style={{color:theme.accent}}>{error}</Text>:null}
       {loading&&!visibleThreads.length?<HoopCheckLoading compact label="Loading conversations…" />:null}
@@ -488,7 +495,7 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
           {mode==="requests"?"No pending requests":mode==="conversations"?"No conversations yet":"No message threads yet"}
         </Text>
         <Text style={{color:theme.muted}}>Approved player connections and incoming requests will appear here.</Text>
-        <Button secondary onPress={()=>router.push("/players")}>Find players</Button>
+        <Button secondary onPress={()=>router.push("/players")}>{ft("Find players")}</Button>
       </View>:null}
       {!opened&&(visibleThreads.length>0||serverInboxEnabled)?<View style={{gap:4}}>
         <Text accessibilityRole="header" style={{color:theme.foreground,fontFamily:theme.type.display.fontFamily,fontSize:21}}>{mode==="requests"?"Contact requests":"Conversations"}</Text>
@@ -515,17 +522,17 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
       {!opened&&serverInboxEnabled&&(requests.length>0||serverPage>1||Boolean(nextCursor)||Boolean(appliedServerQuery))?<><Text style={{color:theme.muted}}>Page {serverPage} · {requests.length} conversations · {allUnread===null?"Account unread unavailable":`${allUnread} unread across account`}{appliedServerQuery?` · Search: ${appliedServerQuery}`:""}</Text><Button secondary disabled={loading||offline||sending||serverPage<=1} onPress={()=>navigateInbox("previous")}>Previous page</Button><Button secondary disabled={loading||offline||sending||!nextCursor} onPress={()=>navigateInbox("next")}>Next page</Button></>:null}
       {!opened&&!serverInboxEnabled&&(requests.length>0||inboxMore)?<><Text style={{color:theme.muted}}>{requests.length} conversations loaded{inboxLimit?" · loading limit reached":inboxMore?" · older conversations available":""}. Search covers loaded conversations.</Text>{inboxMore&&!inboxLimit?<Button secondary disabled={loading||offline||sending} onPress={()=>{if(mutationLocked.current||inboxPages.current>=CHAT_INBOX_MAX_PAGES)return;inboxPages.current++;void load();}}>Load older conversations</Button>:null}{syncReadMarkers&&!syncedCounts?<Text style={{color:theme.muted}}>Synced unread counts unavailable.</Text>:null}</>:null}
       {opened&&selected?<View style={{gap:8}}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Back to conversations" disabled={sending} onPress={()=>{setForwardSelection(null);setOpenedId("");}} style={{minHeight:44,flexDirection:"row",alignItems:"center",gap:6}}><Ionicons name="chevron-back" size={20} color={theme.accent}/><Text style={{color:theme.accent,fontWeight:"700"}}>Conversations</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back to conversations" disabled={sending} onPress={()=>{setForwardSelection(null);setOpenedId("");}} style={{minHeight:44,flexDirection:"row",alignItems:"center",gap:6}}><Ionicons name="chevron-back" size={20} color={theme.accent}/><Text style={{color:theme.accent,fontWeight:"700"}}>{ft("Conversations")}</Text></Pressable>
         <Text style={{color:theme.foreground,fontFamily:"HoopCheckDisplay",fontSize:26}}>{name(selected)}</Text>
         <Text style={{color:theme.muted,fontSize:12}}>{selected.status==="accepted"?"Private HoopChat":"Player contact request"}</Text>
-        {syncReadMarkers&&latestIncoming?<Button secondary disabled={sending||offline} onPress={()=>void markRead()}>Mark read</Button>:null}
+        {syncReadMarkers&&latestIncoming?<Button secondary disabled={sending||offline} onPress={()=>void markRead()}>{ft("Mark as read")}</Button>:null}
         <ConversationSafety key={`${userId}:${selected.id}`} uid={userId} requestId={selected.id} peerId={peerId(selected)} onBlocked={()=>{historyRequest.current++;setOpenedId("");setDraft("");setReplyTarget(null);setForwardSelection(null);setThreadPage(null);setRequests(rows=>rows.filter(row=>peerId(row)!==peerId(selected)));void load();}}/>
         {selected.message?<View style={{padding:12,borderRadius:12,backgroundColor:theme.chip}}><Text style={{color:theme.foreground}}>Introduction: {selected.message}</Text></View>:null}
         <View accessibilityLabel="Conversation history" style={{gap:10,marginVertical:10}}>
           {threadScope && !currentPage && !currentThreadError ? <HoopCheckLoading compact label="Loading conversation history…" /> : null}
           {currentThreadError ? <Text accessibilityRole="alert" style={{color:theme.accent}}>{currentThreadError}</Text> : null}
           {threadScope && selectedRequestId && (currentPage?.hasMore || currentThreadError) ? <Button secondary disabled={historyBusy || loading || offline || sending} onPress={()=>void loadThread(threadScope,selectedRequestId,userId,currentPage?.hasMore?currentPage.rows[currentPage.rows.length-1]:undefined)}>{historyBusy?"Loading history…":currentThreadError?"Retry history":"Load older messages"}</Button> : null}
-          {currentPage && !history.length && !historyBusy && !currentThreadError ? <Text style={{color:theme.muted}}>No messages yet.</Text> : null}
+          {currentPage && !history.length && !historyBusy && !currentThreadError ? <Text style={{color:theme.muted}}>{ft("No messages yet.")}</Text> : null}
           {history.map(item=><ChatMessageEnter key={item.id} fresh={freshIds.has(item.id)} incoming={item.sender_id!==userId} active={motionActive}><View style={{padding:12,borderRadius:18,borderBottomRightRadius:item.sender_id===userId?5:18,borderBottomLeftRadius:item.sender_id===userId?18:5,borderWidth:1,borderColor:theme.border,backgroundColor:item.sender_id===userId?theme.accentSurface:theme.surface,alignSelf:item.sender_id===userId?"flex-end":"flex-start",maxWidth:"92%",minWidth:0,gap:5}}>
             <Text style={{fontSize:12,fontWeight:"800",color:theme.foreground}}>{item.sender_id===userId?"You":name(selected)}</Text>
             {structuredReplies&&item.reply_to_id?<Text style={{color:theme.muted,fontSize:11}}>Reply to {history.some(row=>row.id===item.reply_to_id)?"a message in this conversation":"an earlier message"}</Text>:null}
@@ -545,18 +552,18 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
           </View></ChatMessageEnter>)}
         </View>
         {forwardSelection?.scope===threadScope&&currentPage?<View style={{gap:6}}><Text style={{color:theme.foreground,fontWeight:"700"}}>Choose forward recipient</Text><Text style={{color:theme.muted}}>Only your own plain text is copied into a draft. Review it before sending.</Text><Button secondary disabled={sending} onPress={()=>setForwardSelection(null)}>Cancel</Button>{forwardDestinations(visibleThreads,userId,selected.id).map(row=><Button secondary key={row.id} disabled={sending||offline} onPress={()=>void forwardTo(row.id)}>{name(row)}</Button>)}</View>:null}
-        {selected.status==="pending"&&selected.player_id===userId?<View style={{gap:8}}><Text style={{color:theme.muted}}>Approve this request to unlock messaging.</Text><Button disabled={sending||offline} onPress={()=>void respond("accepted")}>Accept request</Button><Button secondary disabled={sending||offline} onPress={()=>void respond("rejected")}>Decline</Button></View>:null}
+        {selected.status==="pending"&&selected.player_id===userId?<View style={{gap:8}}><Text style={{color:theme.muted}}>Approve this request to unlock messaging.</Text><Button disabled={sending||offline} onPress={()=>void respond("accepted")}>{copy.accept}</Button><Button secondary disabled={sending||offline} onPress={()=>void respond("rejected")}>{groupAccessText(language,"Decline")}</Button></View>:null}
         {selected.status==="accepted"?<View style={{gap:8}}>
           {process.env.EXPO_PUBLIC_HOOPCHECK_PLAYER_REFERENCES_ENABLED==="true"&&userId?<PlayerReferencePanel key={userId+":"+selected.id} userId={userId} connectionId={selected.id} offline={offline}/>:null}
-          {structuredReplies&&replyTarget?.scope===threadScope?<View style={{gap:4}}><Text style={{color:theme.muted}}>{replyId?"Reply linked to a message":"Reply target unavailable"}</Text><Button secondary disabled={sending} onPress={()=>setReplyTarget(null)}>Remove reply link</Button></View>:null}
+          {structuredReplies&&replyTarget?.scope===threadScope?<View style={{gap:4}}><Text style={{color:theme.muted}}>{replyId?"Reply linked to a message":"Reply target unavailable"}</Text><Button secondary disabled={sending} onPress={()=>setReplyTarget(null)}>{copy.removeReply}</Button></View>:null}
           <ChatTypingBasketball active={motionActive && Boolean(draft.trim()) && !sending} />
           {typingEnabled&&peerTyping?<Text accessibilityLiveRegion="polite" style={{color:theme.muted,fontSize:12}}>{name(selected)} is typing…</Text>:null}
-          {hoopChatAttachmentsEnabled?<Button secondary disabled={sending||offline} onPress={()=>void attachFile()}>Attach photo or file</Button>:null}
+          {hoopChatAttachmentsEnabled?<Button secondary disabled={sending||offline} onPress={()=>void attachFile()}>{copy.attachment}</Button>:null}
           {hoopChatVoiceEnabled?<VoiceMessageControls disabled={sending||offline} onSend={(descriptor,uri)=>void sendVoice(descriptor,uri)} onError={message=>setError(message)}/>:null}
-          <TextInput accessibilityLabel="Write private HoopChat message" editable={!sending && !offline} multiline maxLength={2000} value={draft} onChangeText={noteDraftChange} placeholder="Write a message…" placeholderTextColor={theme.muted}
+          <TextInput accessibilityLabel="Write private HoopChat message" editable={!sending && !offline} multiline maxLength={2000} value={draft} onChangeText={noteDraftChange} placeholder={ft("Write a message…")} placeholderTextColor={theme.muted}
             style={{minHeight:48,maxHeight:120,textAlignVertical:"top",padding:12,backgroundColor:theme.input,color:theme.foreground,borderWidth:1,borderColor:theme.border,borderRadius:theme.radius.card,...theme.type.body}} />
-          {durableDelivery?<Button secondary disabled={sending||offline} onPress={()=>void checkDelivery()}>Check previous delivery</Button>:null}
-          <Button accessibilityState={{disabled:sending||offline||!draft.trim(),busy:sending}} disabled={sending||offline||!draft.trim()} onPress={()=>void send()}>{sending?"Sending…":"Send"}</Button>
+          {durableDelivery?<Button secondary disabled={sending||offline} onPress={()=>void checkDelivery()}>{copy.delivery}</Button>:null}
+          <Button accessibilityState={{disabled:sending||offline||!draft.trim(),busy:sending}} disabled={sending||offline||!draft.trim()} onPress={()=>void send()}>{sending?copy.sending:composerText(language,"send")}</Button>
         </View>:selected.status==="pending"?<Text style={{color:theme.muted}}>Messaging opens once the player accepts.</Text>:<Text style={{color:theme.muted}}>This request is no longer active.</Text>}
       </View>:null}
     </ScrollView>

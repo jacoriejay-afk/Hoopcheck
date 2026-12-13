@@ -1,4 +1,9 @@
 "use client";
+import {useLanguage} from "./LanguageProvider";
+import {chatControls} from "../lib/chat-controls-copy";
+import {nativeFeatureText} from "../apps/mobile/src/native/featureCopy";
+import {groupAccessText} from "../lib/group-access-copy";
+import {composerText} from "../lib/feed-composer-copy";
 import PlayerReferencePanel from "./PlayerReferencePanel";
 import HoopChatSafety from "./HoopChatSafety";
 
@@ -46,6 +51,8 @@ import {readChatInbox,chatInboxBatches,CHAT_INBOX_MAX_PAGES} from "../apps/mobil
 import {readServerInbox,readAllUnread,type InboxCursor} from "../apps/mobile/src/native/hoopChatServerInbox";
 
 export default function HoopChatCourtside(){
+  const {language}=useLanguage(),copy=chatControls(language);
+  const ft=(label:string)=>nativeFeatureText(language,label);
   const [userId,setUserId]=useState("");
   const [sessionRevision,setSessionRevision]=useState(0);
   const [requests,setRequests]=useState<ChatRequest[]>([]);
@@ -571,13 +578,13 @@ export default function HoopChatCourtside(){
       <div className="hc-courtside-top-actions">
         {totalUnread>0&&<span className="hc-courtside-unread" aria-label={(syncedCounts&&totalUnread>99?"99+":totalUnread)+" unread items in loaded inbox"+(syncedCounts?" across devices":" on this device")}>{syncedCounts&&totalUnread>99?"99+":totalUnread} new in loaded inbox</span>}
         <button type="button" onClick={()=>void load()} disabled={syncing||sending}>{syncing?"Syncing…":"Refresh"}</button>
-        <button type="button" aria-expanded={settingsOpen} onClick={()=>setSettingsOpen(value=>!value)}>Customize <span aria-hidden="true">⚙</span></button>
+        <button type="button" aria-expanded={settingsOpen} onClick={()=>setSettingsOpen(value=>!value)}>{copy.customize} <span aria-hidden="true">⚙</span></button>
       </div>
     </div>
     {settingsOpen&&<div className="hc-courtside-settings" aria-label="Personalize Courtside">
       <div><strong>Bubble style</strong><div>{(["courtside","classic"] as const).map(v=><button type="button" key={v} aria-pressed={appearance.layout===v} onClick={()=>updateAppearance("layout",v)}>{v==="courtside"?"Courtside cards":"Clean lines"}</button>)}</div></div>
-      <div><strong>Message spacing</strong><div>{(["comfortable","compact"] as const).map(v=><button type="button" key={v} aria-pressed={appearance.density===v} onClick={()=>updateAppearance("density",v)}>{v==="comfortable"?"Comfort":"Compact"}</button>)}</div></div>
-      <div><strong>Text size</strong><div>{(["normal","large"] as const).map(v=><button type="button" key={v} aria-pressed={appearance.scale===v} onClick={()=>updateAppearance("scale",v)}>{v==="normal"?"Standard":"Large"}</button>)}</div></div>
+      <div><strong>{copy.spacing}</strong><div>{(["comfortable","compact"] as const).map(v=><button type="button" key={v} aria-pressed={appearance.density===v} onClick={()=>updateAppearance("density",v)}>{v==="comfortable"?copy.comfortable:copy.compact}</button>)}</div></div>
+      <div><strong>{copy.size}</strong><div>{(["normal","large"] as const).map(v=><button type="button" key={v} aria-pressed={appearance.scale===v} onClick={()=>updateAppearance("scale",v)}>{v==="normal"?copy.normal:copy.large}</button>)}</div></div>
       <div><strong>Accent</strong><div>{(["orange","blue","purple"] as const).map(v=><button className={"hc-courtside-color is-"+v} type="button" key={v} aria-label={v} aria-pressed={appearance.accent===v} onClick={()=>updateAppearance("accent",v)}/>)}</div></div>
       <p>{syncedCounts?"Mark read to sync your read marker across devices. Preferences and pinned threads stay on this device. Counts include conversations loaded in this inbox.":"Preferences, pinned threads, and unread markers stay on this device. Counts include only loaded inbox items, not all account messages. Your message content is never saved in appearance settings."}</p>
     </div>}
@@ -622,7 +629,7 @@ export default function HoopChatCourtside(){
           <div className="hc-courtside-identity"><span className="hc-courtside-avatar" aria-hidden="true">{initials(peerName(selected))}</span>
             <span><strong>{peerName(selected)}</strong><small>{selected.status==="accepted"?"Accepted contact · private HoopChat":"Contact request"}</small></span></div>
           <div className="hc-courtside-thread-actions">
-            {selected.status==="accepted"&&<button type="button" disabled={!selectedHistory||prefsOwner!==userId||(syncReadMarkers&&sending)} onClick={()=>void markRead(selected.id)}>Mark read</button>}
+            {selected.status==="accepted"&&<button type="button" disabled={!selectedHistory||prefsOwner!==userId||(syncReadMarkers&&sending)} onClick={()=>void markRead(selected.id)}>{ft("Mark as read")}</button>}
             <button type="button" aria-pressed={prefs.pinned.includes(selected.id)} onClick={()=>togglePinned(selected.id)}>
               {prefs.pinned.includes(selected.id)?"Unpin":"Pin"} <span aria-hidden="true">★</span></button>
             <button type="button" aria-pressed={prefs.muted.includes(selected.id)} onClick={()=>toggleMuted(selected.id)}>
@@ -664,20 +671,20 @@ export default function HoopChatCourtside(){
           <div className="hc-courtside-starters"><span>PLAYBOOK</span>
             {STARTERS.map(starter=><button type="button" key={starter.key} onClick={()=>applyStarter(starter.message)}
               title="Insert a suggestion into your draft; nothing sends automatically">{starter.emoji} {starter.label}</button>)}</div>
-          {durableDelivery?<button type="button" disabled={sending} onClick={()=>void checkDelivery()}>Check previous delivery</button>:null}
+          {durableDelivery?<button type="button" disabled={sending} onClick={()=>void checkDelivery()}>{copy.delivery}</button>:null}
           <form className="hc-courtside-compose" onSubmit={event=>void send(event)}>
-            {structuredReplies&&replyTarget?.scope===historyScope?<div><span>{replyId?"Reply linked to a message":"Reply target unavailable"}</span><button type="button" disabled={sending} onClick={()=>setReplyTarget(null)}>Remove reply link</button></div>:null}
+            {structuredReplies&&replyTarget?.scope===historyScope?<div><span>{replyId?"Reply linked to a message":"Reply target unavailable"}</span><button type="button" disabled={sending} onClick={()=>setReplyTarget(null)}>{copy.removeReply}</button></div>:null}
             {typingEnabled&&peerTyping?<p aria-live="polite">{peerName(selected)} is typing…</p>:null}
             <label htmlFor="hc-courtside-compose">Message {peerName(selected)}</label>
             <textarea id="hc-courtside-compose" value={currentDraft} maxLength={2000} rows={3}
               placeholder="Talk hoops, share an opportunity, reconnect…" onChange={event=>setDraft(event.target.value)}/>
             <div><span>{currentDraft.length}/2000 · Only you and this contact can read your messages</span>
-              <button type="submit" className="btn" disabled={sending||!currentDraft.trim()}>{sending?"Sending…":"Send message"}</button></div>
+              <button type="submit" className="btn" disabled={sending||!currentDraft.trim()}>{sending?copy.sending:composerText(language,"send")}</button></div>
           </form>
         </div>:selected.status==="pending"&&selected.player_id===userId?<div className="hc-courtside-request-actions">
           <p>This member wants to connect. Only accept if you want to open private messaging.</p>
-          <div><button type="button" className="btn" disabled={sending} onClick={()=>void respond("accepted")}>Accept connection</button>
-            <button type="button" disabled={sending} onClick={()=>void respond("rejected")}>Decline</button></div>
+          <div><button type="button" className="btn" disabled={sending} onClick={()=>void respond("accepted")}>{copy.accept}</button>
+            <button type="button" disabled={sending} onClick={()=>void respond("rejected")}>{groupAccessText(language,"Decline")}</button></div>
         </div>:<div className="hc-courtside-request-actions"><p>{selected.status==="pending"?
           "Awaiting the player's approval. Messaging is locked until they accept.":"This request was declined; messaging is unavailable."}</p></div>}
         </>:<div className="hc-courtside-no-selection"><span>🏀</span><strong>Pick your next conversation.</strong><p>Every great connection starts somewhere on the court.</p></div>}

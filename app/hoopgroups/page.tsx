@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
+import { useLanguage } from "../../components/LanguageProvider";
+import { composerText } from "../../lib/feed-composer-copy";
 import {usePathname,useRouter} from "next/navigation";
 import { supabase } from "../../lib/supabase";
 import { readGroupUnread,markGroupVisibleRead,type GroupUnread } from "../../apps/mobile/src/native/hoopGroupsRead";
@@ -52,6 +54,7 @@ const planned = [
 const validGroupSlug=(value:unknown):value is string=>typeof value==="string"&&/^[a-z0-9][a-z0-9-]{0,59}$/.test(value);
 const groupPath=(slug:string)=>"/hoopgroups/"+encodeURIComponent(slug);
 export default function HoopGroupsPage() {
+  const {language}=useLanguage();
   const pathname=usePathname()||"/hoopgroups",router=useRouter();
   const isGroupPage=pathname!=="/hoopgroups"&&pathname!=="/hoopgroups/";
   const pathSlug=pathname.split("/")[2];
@@ -446,7 +449,7 @@ export default function HoopGroupsPage() {
   }
 
   return <main className="page-shell hc-hoopgroups-page hc-groups-v3 hc-unified-community"><div className="page-container">
-    {!isGroupPage&&!selected&&<header className="hc-hoopgroups-header hc-remodel-groups-banner"><div><p className="eyebrow">HOOPCHECK / THE COMMUNITY</p><h1 className="hc-owner-community-title"><span className="hc-owner-community-icon" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M16 3 28 10v12L16 29 4 22V10Z"/><circle cx="16" cy="11" r="3"/><circle cx="10" cy="20" r="3"/><circle cx="22" cy="20" r="3"/><path d="m14 13-3 4m7-4 3 4m-8 3h6"/></svg></span>HoopGroups</h1><p className="muted">Your game. Your people. Your community.</p></div><Link className="btn" href="/messages">Private HoopChat</Link></header>}
+    {!isGroupPage&&!selected&&<header className="hc-hoopgroups-header hc-remodel-groups-banner"><div><p className="eyebrow">HOOPCHECK / THE COMMUNITY</p><h1 className="hc-owner-community-title"><span className="hc-owner-community-icon" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M16 3 28 10v12L16 29 4 22V10Z"/><circle cx="16" cy="11" r="3"/><circle cx="10" cy="20" r="3"/><circle cx="22" cy="20" r="3"/><path d="m14 13-3 4m7-4 3 4m-8 3h6"/></svg></span>HoopGroups</h1><p className="muted">{composerText(language,"groupTagline")}</p></div><Link className="btn" href="/messages">Private HoopChat</Link></header>}
     {!ready && <p role="status">Loading communities…</p>}
     {ready && enabled && !userId && !feedback && <section className="dashboard-card"><h2>Join the conversation</h2><p>Sign in to browse community channels.</p><Link href={"/login?returnTo="+encodeURIComponent(returnTo)} className="btn">Sign in</Link></section>}
     {ready && !enabled ? <section className="dashboard-card hc-hoopgroups-coming-soon" role="status"><p className="eyebrow">COMMUNITY STATUS</p><h2>HoopGroups are not open yet</h2><p className="muted">The independent community database and moderation system have not been activated on HoopCheck. You can explore the planned group categories below, but joining, creating and posting are not available yet.</p>

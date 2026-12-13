@@ -1,5 +1,7 @@
 "use client";
 
+import {useLanguage} from "../../components/LanguageProvider";
+import {launchAccountText} from "../../lib/launch-account-copy";
 import HoopLoading from "../../components/HoopLoading";
 import AccountExportJobs from "../../components/AccountExportJobs";
 import { useEffect, useRef, useState } from "react";
@@ -29,6 +31,7 @@ async function verifiedPrivacyToken(owner: string) {
 }
 
 export default function PrivacyCenterPage() {
+  const {language,formatDate}=useLanguage();
   const router = useRouter();
   const [userId,setUserId] = useState<string|null>(null);
   const [type,setType] = useState<RequestType>("access");
@@ -161,7 +164,7 @@ export default function PrivacyCenterPage() {
 
         <label>Request type</label>
         <select value={type} onChange={e=>setType(e.target.value as RequestType)} style={{width:"100%",margin:"8px 0 16px"}}>
-          {Object.entries(labels).map(([value,label])=><option key={value} value={value}>{label}</option>)}
+          {(Object.keys(labels) as RequestType[]).map(value=><option key={value} value={value}>{launchAccountText(language,value)}</option>)}
         </select>
 
         {type === "deletion" && <p role="note">You can submit a request for account deletion here for review. Submitting it does not immediately delete your account or cancel subscriptions. Account deletion fulfillment is not yet available through the automated workflow.</p>}
@@ -176,8 +179,8 @@ export default function PrivacyCenterPage() {
         <button className="btn" disabled={!userId || loading || submitting} onClick={() => { setError(""); setRefresh(value => value + 1); }}>Refresh requests</button>
         {loading ? <HoopLoading variant="inline" label="Loading..." /> : requests === null ? null : requests.length === 0 ? <p className="muted">You have not submitted a privacy request.</p> :
           <div>{requests.map(r=><div key={r.id} className="dashboard-card" style={{marginBottom:10}}>
-            <strong>{labels[r.request_type as RequestType] ?? r.request_type}</strong>
-            <div className="muted">{new Date(r.created_at).toLocaleString()} · Status: {r.status.replaceAll("_"," ")}</div>
+            <strong>{Object.hasOwn(labels,r.request_type)?launchAccountText(language,r.request_type):r.request_type}</strong>
+            <div className="muted">{formatDate(r.created_at,{dateStyle:"medium",timeStyle:"short"})} · Status: {r.status.replaceAll("_"," ")}</div>
             <p>{r.details}</p>
           </div>)}</div>
         }

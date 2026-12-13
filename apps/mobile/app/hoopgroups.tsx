@@ -1,5 +1,6 @@
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../src/native/featureCopy";
+import { composerText, type FeedComposerKey } from "../../../lib/feed-composer-copy";
 import { useRef } from "react";
 import { Platform, ScrollView, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -13,6 +14,7 @@ import { useEntryTheme } from "../src/theme";
 export default function HoopGroups() {
   const {language}=useNativeLanguage();
   const ft=(label:string)=>nativeFeatureText(language,label);
+  const ct=(key:FeedComposerKey)=>composerText(language,key);
   const theme = useEntryTheme();
   const reduced = useMotionSetting();
   const scroll = useRef<ScrollView>(null);
@@ -28,7 +30,7 @@ export default function HoopGroups() {
   const inviteSlug = parseGroupInvite(slug===undefined?group:slug);
   const invalidDetail=slug!==undefined&&!inviteSlug;
   const enabled = process.env.EXPO_PUBLIC_HOOPGROUPS_CHANNELS_ENABLED === "true";
-  if(invalidDetail)return <SafeAreaView style={{flex:1,backgroundColor:theme.background,padding:16,gap:12}}><Text accessibilityRole="header" style={{color:theme.foreground,fontSize:26,fontFamily:"HoopCheckDisplay",fontWeight:"400"}}>{ft("Group unavailable")}</Text><Text style={{color:theme.muted}}>This group address is not valid.</Text><Text accessibilityRole="button" onPress={()=>router.replace("/hoopgroups")} style={{color:theme.accentText,minHeight:44,textDecorationLine:"underline"}}>{ft("Browse HoopGroups")}</Text></SafeAreaView>;
+  if(invalidDetail)return <SafeAreaView style={{flex:1,backgroundColor:theme.background,padding:16,gap:12}}><Text accessibilityRole="header" style={{color:theme.foreground,fontSize:26,fontFamily:"HoopCheckDisplay",fontWeight:"400"}}>{ft("Group unavailable")}</Text><Text style={{color:theme.muted}}>{ct("groupInvalid")}</Text><Text accessibilityRole="button" onPress={()=>router.replace("/hoopgroups")} style={{color:theme.accentText,minHeight:44,textDecorationLine:"underline"}}>{ft("Browse HoopGroups")}</Text></SafeAreaView>;
   return <SafeAreaView edges={["bottom","left","right"]} style={{flex:1,backgroundColor:theme.background}}>
     <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} contentContainerStyle={{
       paddingHorizontal:theme.spacing.md,paddingTop:theme.spacing.sm,gap:theme.spacing.sm,paddingBottom:theme.spacing.xl,maxWidth:700,width:"100%",alignSelf:"center"}}>

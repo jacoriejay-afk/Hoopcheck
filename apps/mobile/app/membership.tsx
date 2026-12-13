@@ -16,6 +16,7 @@ import { useNativeAccount } from "../src/native/useNativeAccount";
 import { useMfaSession } from "../src/native/mfa";
 import { useStoreKit } from "../src/native/storekit";
 import {usePlayMembershipRuntime} from "../src/native/usePlayMembershipRuntime";
+import { launchPurchaseText } from "../../../lib/launch-account-copy";
 import { billingDisclosure } from "../../../lib/billing/regional-display";
 import { appleProduct } from "../../../lib/billing/apple-products";
 import { playReadOnlyNative } from "../modules/hoopcheck-play-billing";
@@ -173,7 +174,7 @@ export default function MembershipScreen() {
       </GlassCard>) : null}
       {!android && prepared ? <GlassCard style={{ gap: 12 }}>
         <Text accessibilityRole="header" style={{ ...text, fontSize: 22, fontWeight: "800" }}>{ft("Confirm your membership")}</Text>
-        <Text style={text}>{prepared.hasTrial ? `7 days free, then ${prepared.product.displayPrice} every ${periods[prepared.product.months]}.` : `${prepared.product.displayPrice} every ${periods[prepared.product.months]}. No free trial.`}</Text>
+        <Text style={text}>{launchPurchaseText(language,prepared.hasTrial,prepared.product.displayPrice,periods[prepared.product.months])}</Text>
         {prepared.trialEligibility === "unverified" ? <Text style={muted}>{ft("Trial eligibility could not be verified. This purchase is at the regular price without a free trial.")}</Text> : null}
         <Text style={muted}>Payment is charged to your Apple account. Your subscription renews automatically unless cancelled at least 24 hours before the current period ends. Manage or cancel in Apple subscriptions. A trial is available only once per user and only for first-time payers; Apple also checks eligibility for this subscription group.</Text>
         <Button disabled={busy || !account} onPress={() => void act(async live => {

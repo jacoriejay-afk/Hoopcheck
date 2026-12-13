@@ -1,4 +1,6 @@
 import { LinearGradient } from "expo-linear-gradient";
+import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
+import {cameraEditorText,type CameraEditorKey} from "../../../lib/camera-editor-copy";
 import { useCallback, useEffect, useRef, useState, type ComponentProps } from "react";
 import { AppState, Linking, Modal, Platform, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -19,6 +21,8 @@ function IconControl({name,label,onPress,disabled=false,selected=false}:{name:Co
  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled,selected}} disabled={disabled} onPress={onPress} style={{width:48,height:48,borderRadius:24,backgroundColor:"#181818C9",borderWidth:1,borderColor:selected?tokens.brand.orange:"#FFFFFF55",overflow:"hidden",alignItems:"center",justifyContent:"center",opacity:disabled?.4:1}}><LinearGradient pointerEvents="none" colors={["#FFFFFF26","#FFFFFF04","#FF6A0022"]} style={StyleSheet.absoluteFill}/><Ionicons name={name} size={24} color={selected?tokens.brand.orange:"#fff"}/></Pressable>;
 }
 export function HoopCheckCamera({onClose,onCapture,videoOnly=false,verification=false}:Props) {
+  const {language}=useNativeLanguage(),ct=(key:CameraEditorKey)=>cameraEditorText(language,key);
+  const seconds=(key:CameraEditorKey,value:number)=>ct(key).replace("{seconds}",new Intl.NumberFormat(language,{useGrouping:false}).format(value));
   const [permission,requestPermission] = useCameraPermissions();
   const [microphone,requestMicrophone] = useMicrophonePermissions();
   const [facing,setFacing] = useState<CameraType>("back");
@@ -76,8 +80,8 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,verification=
       const photo=await preparePhoto(picture);prepared=photo.uri;
       if(alive.current)accepted=captureRef.current({kind:"photo",photo});
       if(accepted)alive.current=false;
-      else if(alive.current)setMessage("Capture could not be kept. Try again.");
-    }catch(error){if(alive.current)setMessage(error instanceof Error?error.message:"Photo capture failed.");}
+      else if(alive.current)setMessage(ct("captureRetry"));
+    }catch{if(alive.current)setMessage(ct("photoFailed"));}
     finally {
       if(raw&&raw!==prepared)discardCameraFile(raw);
       if(prepared&&!accepted)discardCameraFile(prepared);
@@ -86,16 +90,16 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,verification=
   }
   function photo() {
     if(!alive.current||locked.current||!ready||!camera.current)return;
-    feedback();locked.current=true;setBusy(true);setMessage(timer?`Taking photo in ${timer} seconds…`:"Capturing photo…");
+    feedback();locked.current=true;setBusy(true);setMessage(timer?seconds("photoCountdown",timer):ct("capturingPhoto"));
     if(timer)delay.current=setTimeout(()=>{delay.current=null;void take();},timer*1000);
     else void take();
   }
   async function startVideo(fromHold=false) {
     const view=camera.current;
     if(!alive.current||locked.current||!ready||!view)return;
-    if(audio&&!microphone?.granted){setMessage("Allow microphone access or switch audio off.");return;}
+    if(audio&&!microphone?.granted){setMessage(ct("microphoneRequired"));return;}
     feedback();locked.current=true;running.current=true;held.current=fromHold;stopRequested.current=false;
-    setBusy(true);setRecording(true);setMessage("Recording · up to 60 seconds / 50 MB");
+    setBusy(true);setRecording(true);setMessage(ct("recordingStatus"));
     let raw:string|undefined,accepted=false;
     try {
       const result=await view.recordAsync({maxDuration:CAMERA_MAX_SECONDS,maxFileSize:CAMERA_MAX_BYTES,...(Platform.OS==="ios"?{codec:"avc1" as const}:{})});
@@ -104,8 +108,8 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,verification=
       const video=prepareCameraVideo(raw);
       if(alive.current)accepted=captureRef.current({kind:"video",video});
       if(accepted)alive.current=false;
-      else if(alive.current)setMessage("Recording could not be kept. Try again.");
-    }catch(error){if(alive.current)setMessage(error instanceof Error?error.message:"Video capture failed.");}
+      else if(alive.current)setMessage(ct("captureRetry"));
+    }catch{if(alive.current)setMessage(ct("videoFailed"));}
     finally{
       if(raw&&!accepted)discardCameraFile(raw);
       running.current=false;held.current=false;stopRequested.current=false;locked.current=false;
@@ -117,8 +121,8 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,verification=
   async function toggleAudio(){
     if(locked.current)return;
     if(audio){setAudio(false);return;}
-    try {const allowed=microphone?.granted?microphone:await requestMicrophone();if(!alive.current)return;setAudio(allowed.granted);if(!allowed.granted)setMessage("Microphone access was denied. Silent video is available.");}
-    catch {if(alive.current)setMessage("Microphone is unavailable. Silent video is available.");}
+    try {const allowed=microphone?.granted?microphone:await requestMicrophone();if(!alive.current)return;setAudio(allowed.granted);if(!allowed.granted)setMessage(ct("microphoneDenied"));}
+    catch {if(alive.current)setMessage(ct("microphoneUnavailable"));}
   }
 
 
@@ -126,35 +130,35 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,verification=
     <View style={{flex:1,backgroundColor:"#090909"}}>
       {!permission?.granted ? <SafeAreaView style={{flex:1,padding:24,justifyContent:"center",gap:14}}>
         <Text accessibilityRole="header" style={{color:"#fff",fontSize:24,fontWeight:"900"}}>{verification?"Private verification camera":"HoopCam"}</Text>
-        <Text style={{color:"#fff",fontSize:17}}>Allow camera access to record. Nothing is published automatically.</Text>
-        <CameraControl label="Allow camera" disabled={!permission} onPress={()=>{void requestPermission().catch(()=>{if(alive.current)setMessage("Camera permission is unavailable.");});}} />
-        {permission&&!permission.canAskAgain?<CameraControl label="Device Settings" onPress={()=>{void Linking.openSettings().catch(()=>{if(alive.current)setMessage("Open device Settings to allow camera access.");});}} />:null}
+        <Text style={{color:"#fff",fontSize:17}}>{ct("permissionIntro")}</Text>
+        <CameraControl label={ct("allowCamera")} disabled={!permission} onPress={()=>{void requestPermission().catch(()=>{if(alive.current)setMessage(ct("cameraPermissionFailed"));});}} />
+        {permission&&!permission.canAskAgain?<CameraControl label={ct("deviceSettings")} onPress={()=>{void Linking.openSettings().catch(()=>{if(alive.current)setMessage(ct("cameraSettingsFailed"));});}} />:null}
         <CameraControl label="Close" onPress={cancel}/>
         {message?<Text accessibilityLiveRegion="polite" style={{color:"#fff"}}>{message}</Text>:null}
       </SafeAreaView>:<>
-        <CameraView key={mode+":"+facing} ref={camera} style={StyleSheet.absoluteFill} facing={facing} mode={mode} flash={facing==="back"&&mode==="picture"?flash:"off"} zoom={zoom} mute={!audio||!microphone?.granted} videoQuality="1080p" onCameraReady={()=>{if(alive.current)setReady(true);}} onMountError={()=>{if(alive.current){setReady(false);setMessage("Camera preview could not start. Close and reopen or use the system camera.");}}} />
+        <CameraView key={mode+":"+facing} ref={camera} style={StyleSheet.absoluteFill} facing={facing} mode={mode} flash={facing==="back"&&mode==="picture"?flash:"off"} zoom={zoom} mute={!audio||!microphone?.granted} videoQuality="1080p" onCameraReady={()=>{if(alive.current)setReady(true);}} onMountError={()=>{if(alive.current){setReady(false);setMessage(ct("cameraPreviewFailed"));}}} />
         {!verification?<View testID="hoopcam-gesture-surface" style={StyleSheet.absoluteFill} onStartShouldSetResponder={()=>!locked.current} onMoveShouldSetResponder={()=>!locked.current} onResponderGrant={beginGesture} onResponderMove={moveGesture} onResponderRelease={endGesture} onResponderTerminate={()=>{gesture.current.lastTap=0;gesture.current.multi=true;}}/>:null}
         <SafeAreaView pointerEvents="box-none" style={{flex:1,justifyContent:"space-between"}}>
           <View pointerEvents="box-none" style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",padding:12}}>
-            <IconControl name="close" label="Close camera" onPress={()=>{feedback();cancel();}}/>
+            <IconControl name="close" label={ct("closeCamera")} onPress={()=>{feedback();cancel();}}/>
             <View style={{backgroundColor:"#181818D9",borderRadius:20,borderWidth:1,borderColor:"#FFFFFF55",paddingHorizontal:12,paddingVertical:8}}><Text accessibilityRole="header" style={{color:"#fff",fontSize:19,fontFamily:verification?undefined:"HoopCheckDisplay",fontWeight:verification?"700":"400"}}>{verification?"Private verification":"HoopCam"}</Text></View>
-            <IconControl name="camera-reverse-outline" label="Flip camera" onPress={()=>{feedback();flip();}} disabled={busy}/>
+            <IconControl name="camera-reverse-outline" label={ct("flipCamera")} onPress={()=>{feedback();flip();}} disabled={busy}/>
           </View>
           <View pointerEvents="box-none" style={{alignSelf:"flex-end",gap:6,paddingHorizontal:12}}>
-            <IconControl name="remove" label="Zoom out" onPress={()=>{feedback();setZoom(z=>Math.max(0,Math.round((z-.1)*10)/10));}} disabled={busy||zoom===0}/>
-            <IconControl name="add" label="Zoom in" onPress={()=>{feedback();setZoom(z=>Math.min(1,Math.round((z+.1)*10)/10));}} disabled={busy||zoom===1}/>
+            <IconControl name="remove" label={ct("zoomOut")} onPress={()=>{feedback();setZoom(z=>Math.max(0,Math.round((z-.1)*10)/10));}} disabled={busy||zoom===0}/>
+            <IconControl name="add" label={ct("zoomIn")} onPress={()=>{feedback();setZoom(z=>Math.min(1,Math.round((z+.1)*10)/10));}} disabled={busy||zoom===1}/>
             {mode==="picture"?<>
-              <IconControl name={flash==="off"?"flash-off-outline":"flash-outline"} label={"Flash "+flash} onPress={()=>{feedback();setFlash(f=>f==="off"?"auto":f==="auto"?"on":"off");}} disabled={busy||facing==="front"} selected={flash!=="off"}/>
-              <IconControl name="timer-outline" label={timer?`Timer ${timer} seconds`:"Timer off"} onPress={()=>{feedback();setTimer(t=>t===0?3:t===3?10:0);}} disabled={busy} selected={timer>0}/>
-            </>:<IconControl name={audio?"mic-outline":"mic-off-outline"} label={audio?"Audio on":"Audio off"} onPress={()=>{feedback();void toggleAudio();}} disabled={busy} selected={audio}/>}
+              <IconControl name={flash==="off"?"flash-off-outline":"flash-outline"} label={ct(flash==="off"?"flashOff":flash==="auto"?"flashAuto":"flashOn")} onPress={()=>{feedback();setFlash(f=>f==="off"?"auto":f==="auto"?"on":"off");}} disabled={busy||facing==="front"} selected={flash!=="off"}/>
+              <IconControl name="timer-outline" label={timer?seconds("timerSeconds",timer):ct("timerOff")} onPress={()=>{feedback();setTimer(t=>t===0?3:t===3?10:0);}} disabled={busy} selected={timer>0}/>
+            </>:<IconControl name={audio?"mic-outline":"mic-off-outline"} label={ct(audio?"audioOn":"audioOff")} onPress={()=>{feedback();void toggleAudio();}} disabled={busy} selected={audio}/>}
           </View>
           <View pointerEvents="box-none" style={{alignItems:"center",gap:12,paddingHorizontal:16,paddingBottom:16}}>
             {recording?<View style={{backgroundColor:"#000a",borderRadius:16,padding:8}}><Text accessibilityLiveRegion="none" style={{color:"#fff",fontVariant:["tabular-nums"]}}>● {Math.floor(elapsed/60)}:{String(elapsed%60).padStart(2,"0")} / 1:00</Text><View style={{height:3,width:110,backgroundColor:"#555",marginTop:4}}><View style={{height:3,width:`${elapsed/CAMERA_MAX_SECONDS*100}%`,backgroundColor:tokens.brand.orange}}/></View></View>:null}
-            {!videoOnly?<View style={{flexDirection:"row",gap:8,backgroundColor:"#181818D9",borderRadius:24,padding:4,borderWidth:1,borderColor:"#FFFFFF55"}}><CameraControl label="Photo" onPress={()=>setCameraMode("picture")} disabled={busy} selected={mode==="picture"}/><CameraControl label="Video" onPress={()=>setCameraMode("video")} disabled={busy} selected={mode==="video"}/></View>:null}
-            <Pressable accessibilityRole="button" accessibilityLabel={mode==="picture"?"Take photo":recording?"Stop recording":"Record video; tap to start or hold to record"} disabled={!ready||(busy&&!recording)} onPress={()=>{if(mode==="picture")photo();else if(running.current)stop();else if(!held.current)void startVideo();}} onLongPress={mode==="video"?()=>void startVideo(true):undefined} delayLongPress={250} onPressOut={()=>{if(held.current)stop();}} style={({pressed})=>({width:78,height:78,borderRadius:39,borderWidth:4,borderColor:recording?tokens.brand.orange:"#fff",backgroundColor:"#0006",opacity:!ready?.5:1,alignItems:"center",justifyContent:"center",transform:[{scale:pressed?.94:1}]})}>
+            {!videoOnly?<View style={{flexDirection:"row",flexWrap:"wrap",justifyContent:"center",gap:8,backgroundColor:"#181818D9",borderRadius:24,padding:4,borderWidth:1,borderColor:"#FFFFFF55"}}><CameraControl label={ct("photo")} onPress={()=>setCameraMode("picture")} disabled={busy} selected={mode==="picture"}/><CameraControl label={ct("video")} onPress={()=>setCameraMode("video")} disabled={busy} selected={mode==="video"}/></View>:null}
+            <Pressable accessibilityRole="button" accessibilityLabel={ct(mode==="picture"?"takePhoto":recording?"stopRecording":"recordVideo")} disabled={!ready||(busy&&!recording)} onPress={()=>{if(mode==="picture")photo();else if(running.current)stop();else if(!held.current)void startVideo();}} onLongPress={mode==="video"?()=>void startVideo(true):undefined} delayLongPress={250} onPressOut={()=>{if(held.current)stop();}} style={({pressed})=>({width:78,height:78,borderRadius:39,borderWidth:4,borderColor:recording?tokens.brand.orange:"#fff",backgroundColor:"#0006",opacity:!ready?.5:1,alignItems:"center",justifyContent:"center",transform:[{scale:pressed?.94:1}]})}>
               <View style={{width:recording?30:60,height:recording?30:60,borderRadius:recording?7:30,backgroundColor:mode==="video"?tokens.brand.orange:"#fff"}}/>
             </Pressable>
-            <Text style={{color:"#fff",textAlign:"center",backgroundColor:"#0009",borderRadius:12,paddingHorizontal:10,paddingVertical:5}}>{mode==="picture"?"Tap to capture":"Tap or hold to record"}</Text>
+            <Text style={{color:"#fff",textAlign:"center",backgroundColor:"#0009",borderRadius:12,paddingHorizontal:10,paddingVertical:5}}>{ct(mode==="picture"?"tapPhoto":"tapVideo")}</Text>
             {message?<Text accessibilityLiveRegion="polite" style={{color:"#fff",textAlign:"center",backgroundColor:"#000b",padding:8,borderRadius:12}}>{message}</Text>:null}
           </View>
         </SafeAreaView>

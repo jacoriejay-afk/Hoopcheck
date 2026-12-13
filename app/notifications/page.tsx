@@ -10,6 +10,8 @@ import HoopLoading from "../../components/HoopLoading";
 import WatchButton from "../../components/WatchButton";
 import { HoopIcon } from "../../components/HoopCheckUI";
 import HoopChatInbox from "../../components/HoopChatInbox";
+import {localizedAlerts,alertDirection} from "../../lib/alerts/localized-copy";
+import {nativeFeatureText} from "../../apps/mobile/src/native/featureCopy";
 import { useLanguage } from "../../components/LanguageProvider";
 import { ALERT_FILTERS, matchesAlertFilter, matchesAlertSearch, type AlertFilter } from "../../lib/alerts/list";
 import "./notifications-threads.css";
@@ -17,13 +19,10 @@ import "./notifications-threads.css";
 type Notice={id:string;target_type:"team"|"coach"|"league"|"game"|"conversation"|"group_invite"|"group_discussion";target_id:string;notification_type:"review"|"rating"|"update"|"trust_score"|"roster_spot"|"pay_warning"|"game_reminder"|"chat_message"|"group_invitation"|"group_channel_message";title:string;body:string;read_at:string|null;created_at:string};
 
 const pushEnabled=process.env.NEXT_PUBLIC_HOOPCHECK_CHAT_PUSH_PREFERENCES_ENABLED==="true";
-const emptyAlertCopy = {
-  en: { noMatches: "No matching alerts", noCategory: "No alerts in this category", noAlerts: "No notifications yet", searchOlder: "Load older alerts or clear your filters.", follow: "Follow a team to get updates here.", loadOlder: "Load older alerts", loadingOlder: "Loading older alerts…" },
-  es: { noMatches: "No hay alertas que coincidan", noCategory: "No hay alertas en esta categoría", noAlerts: "Todavía no hay notificaciones", searchOlder: "Carga alertas anteriores o borra los filtros.", follow: "Sigue a un equipo para recibir novedades aquí.", loadOlder: "Cargar alertas anteriores", loadingOlder: "Cargando alertas anteriores…" },
-};
 export default function NotificationsPage(){
-  const {language,t}=useLanguage();
-  const emptyCopy=emptyAlertCopy[language==="es"?"es":"en"];
+  const {language,t,formatDate}=useLanguage();
+  const emptyCopy=localizedAlerts(language);
+  const ft=(label:string)=>nativeFeatureText(language,label);
   const [items,setItems]=useState<Notice[]>([]);
   const [totalUnread,setTotalUnread]=useState<number|null>(null);
   const unreadRevision=useRef(0);
@@ -142,26 +141,26 @@ export default function NotificationsPage(){
   const searched=items.filter(n=>matchesAlertSearch(n,query));
   const filtered=searched.filter(n=>matchesAlertFilter(n,filter));
   const hasFilters=filter!=="all"||Boolean(query.trim());
-  return <main className="page-shell hc-notifications-page"><div className="page-container">
+  return <main className="page-shell hc-notifications-page" dir={alertDirection(language)}><div className="page-container">
     <header className="hc-alerts-heading">
-      <div className="hc-alerts-heading__title"><HoopIcon name="bell" size={21} /><h1>Alerts</h1>{unreadCount>0&&<span className="hc-alerts-heading__count" aria-label={totalUnread===null?"Unread alerts in loaded list":"Unread alerts"}>{unreadCount}</span>}</div>
+      <div className="hc-alerts-heading__title"><HoopIcon name="bell" size={21} /><h1>{ft("Alerts")}</h1>{unreadCount>0&&<span className="hc-alerts-heading__count" aria-label={totalUnread===null?"Unread alerts in loaded list":"Unread alerts"}>{unreadCount}</span>}</div>
       {section==="alerts"&&(unreadCount>0||hasMore)&&<button className="hc-alerts-heading__read" type="button" onClick={()=>void markRead()} disabled={marking||loadingOlder||loading||loadFailed}>{marking?"Updating…":"Mark all read"}</button>}
     </header>
     <nav className="hc-notifications-main-tabs" aria-label="Inbox sections">
       {(["alerts","messages"] as const).map(tab=><button key={tab} type="button" aria-pressed={section===tab} onClick={()=>{
         setSection(tab);const next=new URL(window.location.href);next.searchParams.set("tab",tab);window.history.replaceState(null,"",next.pathname+next.search+next.hash);
-      }}>{tab==="alerts"?"Alerts":"Messages"}</button>)}
+      }}>{tab==="alerts"?ft("Alerts"):emptyCopy.messages}</button>)}
     </nav>
-    {section==="alerts"&&loading&&<HoopLoading label="Loading notifications..." />}
+    {section==="alerts"&&loading&&<HoopLoading label={emptyCopy.checking} />}
     {section==="alerts"&&tagAlert&&tagAlert.count>0&&<aside className="card" aria-label="HoopFeed requests">
       <p>{tagAlert.count} pending tag or collaboration {tagAlert.count===1?"request":"requests"}</p>
       <Link href="/feed?tags=requests" className="btn">Review HoopFeed requests</Link>
     </aside>}
     {section==="messages"&&<><div className="hc-notifications-messages-link"><span>PRIVATE HOOPCHAT</span><Link href="/messages">Open full Courtside inbox</Link></div><HoopChatInbox /></>}
-    {section==="alerts"&&errorMessage&&<div role="alert" className="hc-smooth-inbox-error"><span>{errorMessage}</span> {loadFailed&&<button type="button" onClick={()=>setRetryKey(v=>v+1)}>Retry loading alerts</button>}</div>}
+    {section==="alerts"&&errorMessage&&<div role="alert" className="hc-smooth-inbox-error"><span>{errorMessage}</span> {loadFailed&&<button type="button" onClick={()=>setRetryKey(v=>v+1)}>{emptyCopy.retry}</button>}</div>}
     {pushEnabled&&section==="alerts"&&!loading&&!loadFailed&&<section className="dashboard-card" aria-label="Private HoopChat push preference"><strong>Private HoopChat push preference</strong><p>Generic alerts only. Message content stays in HoopChat. Device registration and provider acceptance are required.</p><button type="button" disabled={pushBusy} onClick={()=>void updatePush(pushPreference===null?null:!pushPreference)}>{pushPreference===null?"Check push preference":pushPreference?"Disable chat push":"Allow chat push"}</button>{pushMessage&&<p role="status">{pushMessage}</p>}</section>}
-    {section==="alerts"&&!loading&&!loadFailed&&<><div className="hc-alert-search"><label htmlFor="alert-search">Search loaded alerts</label><div><input id="alert-search" type="search" value={query} maxLength={120} placeholder="Search titles and messages" onChange={event=>setQuery(event.target.value)} />{query&&<button type="button" onClick={()=>setQuery("")}>Clear</button>}</div><small role="status">{filtered.length} matching {filtered.length===1?"alert":"alerts"} · {items.length+" loaded"+(hasMore?" · load older alerts to search more":"")}</small></div>
-    <nav className="hc-smooth-inbox-tabs hc-alerts-filters" aria-label="Filter alerts">{ALERT_FILTERS.map(([key,label])=><button key={key} type="button" aria-pressed={filter===key} className={filter===key?"is-active":""} onClick={()=>setFilter(key)}>{label}<span>{searched.filter(n=>matchesAlertFilter(n,key)).length}</span></button>)}</nav></>}
+    {section==="alerts"&&!loading&&!loadFailed&&<><div className="hc-alert-search"><label htmlFor="alert-search">{ft("Search loaded alerts")}</label><div><input id="alert-search" type="search" value={query} maxLength={120} placeholder={ft("Search loaded alerts")} onChange={event=>setQuery(event.target.value)} />{query&&<button type="button" onClick={()=>setQuery("")}>Clear</button>}</div><small role="status">{filtered.length} matching {filtered.length===1?"alert":"alerts"} · {items.length+" loaded"+(hasMore?" · load older alerts to search more":"")}</small></div>
+    <nav className="hc-smooth-inbox-tabs hc-alerts-filters" aria-label="Filter alerts">{ALERT_FILTERS.map(([key])=><button key={key} type="button" aria-pressed={filter===key} className={filter===key?"is-active":""} onClick={()=>setFilter(key)}>{emptyCopy[key]}<span>{searched.filter(n=>matchesAlertFilter(n,key)).length}</span></button>)}</nav></>}
     {section==="alerts"&&!loading&&!loadFailed&&<section className="hc-alert-list" aria-label="Basketball notifications">
       {filtered.length ? filtered.map(n => {
         const href=notificationPath(n,"web");
@@ -179,12 +178,12 @@ export default function NotificationsPage(){
         };
         const item = meta[n.notification_type] || meta.update;
         const details=<>
-            <span className={"hc-alert-type hc-alert-type--" + n.notification_type}><HoopIcon name={item.icon} size={14} />{item.label} · {new Date(n.created_at).toLocaleString()}</span>
-            <strong>{n.title}</strong><small>{n.body}</small>
+            <span className={"hc-alert-type hc-alert-type--" + n.notification_type}><HoopIcon name={item.icon} size={14} />{item.label} · {formatDate(n.created_at,{dateStyle:"medium",timeStyle:"short"})}</span>
+            <strong dir="auto">{n.title}</strong><small dir="auto">{n.body}</small>
         </>;
         return <article key={n.id} className={"hc-alert-card " + (!n.read_at ? "unread" : "")}>
           {href?<Link href={href} className="hc-alert-card__main">{details}</Link>:<div className="hc-alert-card__main">{details}</div>}
-          {(!n.read_at||(href&&(n.target_type==="team"||n.target_type==="coach"||n.target_type==="league")))&&<div className="hc-alert-card__controls">{!n.read_at&&<button type="button" disabled={marking||loadingOlder} onClick={()=>void markRead(n.id)} aria-label={"Mark alert as read: "+n.title}>Mark read</button>}{href&&(n.target_type==="team"||n.target_type==="coach"||n.target_type==="league")&&<WatchButton targetType={n.target_type} targetId={n.target_id} targetName={n.title}/>}</div>}
+          {(!n.read_at||(href&&(n.target_type==="team"||n.target_type==="coach"||n.target_type==="league")))&&<div className="hc-alert-card__controls">{!n.read_at&&<button type="button" disabled={marking||loadingOlder} onClick={()=>void markRead(n.id)} aria-label={"Mark alert as read: "+n.title}>{ft("Mark as read")}</button>}{href&&(n.target_type==="team"||n.target_type==="coach"||n.target_type==="league")&&<WatchButton targetType={n.target_type} targetId={n.target_id} targetName={n.title}/>}</div>}
         </article>;
       }) : <div className="hc-alerts-empty">
         <div role="status"><strong>{query.trim()?emptyCopy.noMatches:hasFilters?emptyCopy.noCategory:emptyCopy.noAlerts}</strong>
