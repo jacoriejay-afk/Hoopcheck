@@ -6,6 +6,7 @@ import {detectDeclaredImageAI,readFeedDisclosure,hasSourceReviewDisclosure} from
 import {screenFeedCaption,screenRecentFeedPosts} from "../../../../lib/hoopfeed/post-screening";
 import {screenFeedTrust} from "../../../../lib/hoopfeed/trust-screening";
 import {reviewFeedImage} from "../../../../lib/hoopfeed/visual-review";
+import {feedVideoObjectPath,inspectFeedVideoHeader} from "../../../../lib/hoopfeed/video-source-review";
 
 export const runtime = "nodejs";
 
@@ -229,7 +230,7 @@ export async function POST(request: Request) {
     if (image && !ALLOWED_IMAGE_TYPES.has(image.type)) {
       return NextResponse.json({ allowed: false, message: "Use a JPEG, PNG, or WebP image." }, { status: 400 });
     }
-    if (videoPath && (!ALLOWED_VIDEO_TYPES.has(videoType) || !videoPath.startsWith("hoopfeed-private-videos/" + user.id + "/") || videoPath.includes("..") || videoPath.length > 240)) return NextResponse.json({ allowed:false, message:"Invalid video upload. Choose a supported video and try again." }, { status:400 });
+    if (videoPath && (!ALLOWED_VIDEO_TYPES.has(videoType) || !feedVideoObjectPath(user.id,videoPath,videoType))) return NextResponse.json({ allowed:false, message:"Invalid video upload. Choose a supported video and try again." }, { status:400 });
     if (videoPath && allImages.length > 0) return NextResponse.json({ allowed: false, message: "Choose photos or a video for one post, not both." }, { status: 400 });
     if (videoPath && !text) return NextResponse.json({ allowed:false, message:"Add a caption so HoopCheck can run text safety checks before publishing a video." }, { status:400 });
     if ((kind === "comment" || kind === "edit") && (allImages.length > 0 || videoPath)) {
@@ -542,6 +543,15 @@ export async function POST(request: Request) {
         image_url:allImages.length?"attached":null,video_url:videoPath||null};
       const decision=screenRecentFeedPosts(proposed,recent.data,now);
       if(decision) return NextResponse.json({allowed:false,message:decision.message},{status:decision.code==="rate"?429:409});
+    }
+    // Bounded storage-origin inspection. No untrusted video decoder runs inside the web request.
+    if(videoPath&&!isReplay&&process.env.HOOPCHECK_FEED_VIDEO_SOURCE_REVIEW_ENABLED==="true"){
+      const bucket=await db.storage.getBucket("hoopfeed-private-videos");
+      if(bucket.error||bucket.data?.public!==false)return NextResponse.json({allowed:false,message:"Private video validation is unavailable. Your draft was not published."},{status:503});
+      const source=await inspectFeedVideoHeader({origin:process.env.NEXT_PUBLIC_SUPABASE_URL??"",key:process.env.SUPABASE_SERVICE_ROLE_KEY??"",owner:user.id,reference:videoPath,type:videoType});
+      if(source.state==="unavailable")return NextResponse.json({allowed:false,message:"Private video validation is unavailable. Your draft was not published."},{status:503});
+      if(source.state==="invalid")return NextResponse.json({allowed:false,message:"The uploaded video is missing, unsupported or invalid. Choose the original clip again."},{status:400});
+      if(source.originHint&&!readFeedDisclosure(text))return NextResponse.json({allowed:false,message:"Video metadata contains a possible generative AI source declaration. Review the original and add an AI disclosure before posting."},{status:422});
     }
     // Unverified embedded declarations are a transparency prompt, never proof of AI creation.
     const imageOriginHints = await Promise.all(allImages.map(async photo=>detectDeclaredImageAI(new Uint8Array(await photo.arrayBuffer()),photo.type)));
