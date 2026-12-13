@@ -113,7 +113,7 @@ export function HoopCamFeedPublisher({owner,receipt,authorize,onClose,onPublishe
   <Button disabled={busy||uncertain||!caption.trim()||!reelAllowed||(reel&&!sourceConsent)} onPress={()=>void publish()}>{busy?"Checking publication…":reel?"Post source and continue to HoopReels":"Post branded highlight"}</Button>
   {busy?<View style={{gap:8}}><Text accessibilityLiveRegion="polite" style={{color:t.muted}}>{progress===null?"Checking access…":progress<1?"Uploading "+Math.floor(progress*100)+"%":"Waiting for safety checks…"}</Text><Button secondary onPress={()=>controller.current?.abort()}>Cancel operation</Button></View>:null}
   <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}><Button secondary disabled={busy} onPress={()=>void recover()}>Check status</Button><Button secondary disabled={busy} onPress={()=>void recover(true)}>Cancel pending</Button></View>
-  <Button secondary disabled={busy||Boolean(ownId.current)} onPress={onClose}>Back to HoopCam</Button>
+  <Button secondary disabled={busy||Boolean(pendingId)} onPress={onClose}>Back to HoopCam</Button>
   {message?<Text accessibilityRole="alert" style={{color:t.foreground}}>{message}</Text>:null}
  </ScrollView>;
 }

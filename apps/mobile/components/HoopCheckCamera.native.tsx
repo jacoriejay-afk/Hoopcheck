@@ -93,14 +93,14 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,verification=
     if(!alive.current||locked.current||!ready||!camera.current)return;
     feedback();locked.current=true;setBusy(true);setMessage(timer?seconds("photoCountdown",timer):ct("capturingPhoto"));
     if(timer){
-      const deadline=Date.now()+timer*1000;
+      let remaining=timer;
       const tick=()=>{
         delay.current=null;
         if(!alive.current||!locked.current)return;
-        const remaining=Math.ceil((deadline-Date.now())/1000);
         if(remaining<=0){setMessage(ct("capturingPhoto"));void take();return;}
         setMessage(seconds("photoCountdown",remaining));
-        delay.current=setTimeout(tick,Math.max(1,deadline-Date.now()-(remaining-1)*1000));
+        remaining--;
+        delay.current=setTimeout(tick,1000);
       };
       tick();
     }else void take();

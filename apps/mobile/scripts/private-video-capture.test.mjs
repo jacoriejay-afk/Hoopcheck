@@ -25,7 +25,9 @@ test("private camera keeps existing capture bounds and never publishes or shares
  assert.match(screen,/prepareCameraVideo\(capture\.video\.uri\)/);
  assert.match(screen,/discardCameraFile\(previous\)/);
  assert.match(screen,/onAuthStateChange/);
- assert.match(screen,/state==="background"/);
+ assert.match(screen,/if\(state!=="background"\)return;/);
+ assert.match(screen,/if\(purpose!=="highlight"\)\{clear\(\);return;\}/);
+ assert.match(screen,/generation\.current\+\+;uploadAbort\.current\?\.abort\(\);captureEpoch\.current\.invalidate\(\);setOpen\(null\)/);
  // Explicit, gated verification staging is the sole network exception.
  const start=screen.indexOf(" async function submit(){"),end=screen.indexOf(" function accept(",start);
  assert.ok(start>=0&&end>start);
