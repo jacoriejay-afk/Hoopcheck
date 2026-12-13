@@ -1,3 +1,6 @@
+import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
+import { LanguagePicker } from "../components/LanguagePicker";
+import { nativeText,nativeDirection,type NativeLanguageKey } from "../src/native/languageCopy";
 import { useNativeCaptcha } from "../components/NativeCaptcha";
 import AppleSignIn from "../components/AppleSignIn";
 import { nativeCareerClaimsEnabled } from "../src/native/careerClaims";
@@ -20,6 +23,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { supabase, supabaseConfigurationError } from "../src/lib/supabase";
 
 export default function SignInScreen() {
+  const {guestLanguage:language,setGuestLanguage}=useNativeLanguage();
+  const t=(key:NativeLanguageKey)=>nativeText(language,key);
   const captcha = useNativeCaptcha();
   const theme = useEntryTheme();
   const styles = createStyles(theme);
@@ -41,7 +46,7 @@ export default function SignInScreen() {
   async function signIn() {
     if (inFlight.current) return;
     if (supabaseConfigurationError) { Alert.alert("Setup required", supabaseConfigurationError); return; }
-    if (!email.trim() || !password) { Alert.alert("Missing details", "Enter your email and password."); return; }
+    if (!email.trim() || !password) { Alert.alert(t("signIn"), t("missingCredentials")); return; }
     updateBusy(true);
     let stage: "authentication" | "profile" = "authentication";
     try {
@@ -89,7 +94,7 @@ export default function SignInScreen() {
         end={{ x:1, y:1 }} style={StyleSheet.absoluteFill}/>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <ScrollView keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled"
-          contentContainerStyle={styles.scroll}>
+          contentContainerStyle={[styles.scroll,{direction:nativeDirection(language)}]}>
           <Animated.View style={[styles.brand, heroMotion]}>
             <ArenaBrand size={98} compact />
             <Text style={styles.brandTagline}>YOUR COURT. YOUR CREDENTIALS.</Text>
@@ -99,27 +104,28 @@ export default function SignInScreen() {
               start={{x:0,y:0}} end={{x:1,y:1}}
               style={[StyleSheet.absoluteFill, {borderRadius:theme.radius.hero}]}/>
             <View style={styles.edge} pointerEvents="none"/>
-            <Text accessibilityRole="header" style={styles.title}>Welcome back</Text>
-            <Text style={styles.subtitle}>Sign in to your HoopCheck account.</Text>
-            <Text style={styles.label}>Email</Text>
+            <Text accessibilityRole="header" style={styles.title}>{t("welcomeBack")}</Text>
+            <Text style={styles.subtitle}>{t("signInSubtitle")}</Text>
+            <LanguagePicker value={language} onChange={setGuestLanguage} disabled={busy}/>
+            <Text style={styles.label}>{t("email")}</Text>
             <View style={styles.field}>
               <Ionicons name="mail-outline" size={20} color={theme.accentSoft}/>
               <Input autoCapitalize="none" autoComplete="email" keyboardType="email-address"
                 value={email} onChangeText={setEmail} placeholder="you@example.com"
-                placeholderTextColor={theme.muted} style={styles.input} accessibilityLabel="Email"/>
+                placeholderTextColor={theme.muted} style={styles.input} accessibilityLabel={t("email")}/>
             </View>
             <View style={styles.passwordHeader}>
-              <Text style={styles.label}>Password</Text>
-              <Link href="/forgot-password" style={styles.link}>Forgot password?</Link>
+              <Text style={styles.label}>{t("password")}</Text>
+              <Link href="/forgot-password" style={styles.link}>{t("forgotPassword")}</Link>
             </View>
             <View style={styles.field}>
               <Ionicons name="lock-closed-outline" size={20} color={theme.accentSoft}/>
               <Input value={password} onChangeText={setPassword}
-                placeholder="Your password" placeholderTextColor={theme.muted}
+                placeholder={t("password")} placeholderTextColor={theme.muted}
                 secureTextEntry={!showPassword} autoComplete="password"
-                style={styles.input} accessibilityLabel="Password"/>
+                style={styles.input} accessibilityLabel={t("password")}/>
               <Pressable accessibilityRole="button"
-                accessibilityLabel={showPassword ? "Hide password" : "Show password"}
+                accessibilityLabel={showPassword ? t("hidePassword") : t("showPassword")}
                 onPress={() => setShowPassword(v => !v)}
                 style={styles.eye}>
                 <Ionicons name={showPassword ? "eye-off-outline" : "eye-outline"}
@@ -129,21 +135,21 @@ export default function SignInScreen() {
             <Button onPress={signIn} disabled={busy} style={({pressed}) => [
               styles.button, (pressed || busy) && styles.buttonDim,
             ]}>
-              <Text style={styles.buttonText}>{busy ? "Signing in…" : "Sign in"}</Text>
+              <Text style={styles.buttonText}>{busy ? t("signingIn") : t("signIn")}</Text>
             </Button>
             <View style={styles.dividerRow}><View style={styles.line}/>
               <Text style={styles.dividerText}>OR</Text><View style={styles.line}/></View>
-            <Button secondary accessibilityLabel="Continue with Google"
+            <Button secondary accessibilityLabel={t("continueGoogle")}
               onPress={signInWithGoogle} disabled={busy} style={styles.googleButton}>
               <Ionicons name="logo-google" size={18} color={theme.foreground}/>
-              <Text style={styles.googleText}>Continue with Google</Text>
+              <Text style={styles.googleText}>{t("continueGoogle")}</Text>
             </Button>
             <AppleSignIn disabled={busy} onBusyChange={updateBusy} />
-            <Text style={styles.signupPrompt}>New to HoopCheck?{" "}
-              <Link href="/sign-up" style={styles.link}>Create an account</Link>
+            <Text style={styles.signupPrompt}>{t("newMember")}{" "}
+              <Link href="/sign-up" style={styles.link}>{t("create")}</Link>
             </Text>
           </Animated.View>
-          <Link href="/" style={styles.backLink}>Back to welcome</Link>
+          <Link href="/" style={styles.backLink}>{t("backWelcome")}</Link>
         </ScrollView>
       </KeyboardAvoidingView>
       {captcha.challenge}
