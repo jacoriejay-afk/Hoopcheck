@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 import { readWithDeadline } from '../src/native/readDeadline.ts';
+import { detectDeclaredImageAI } from '../../../lib/hoopfeed/content-origin.ts';
 function native(overrides={}) {
  const calls=[];let fileSize=500,permission={granted:true},saveIndex=0;
  const image={uri:'file:///private/image.jpg',width:4000,height:3000};
@@ -12,7 +13,8 @@ function native(overrides={}) {
   'expo-image-manipulator':{SaveFormat:{JPEG:'jpeg'},ImageManipulator:{manipulate:()=>({rotate:value=>calls.push(['rotate',value]),crop:value=>calls.push(['crop',value]),resize:value=>calls.push(['resize',value]),release:()=>calls.push(['release-context']),renderAsync:async()=>({saveAsync:async options=>{calls.push(['save',options]);return {...image,uri:"file:///private/generated-"+(++saveIndex)+".jpg",width:720,height:720};},release:()=>calls.push(['release-image'])})})}},
   'expo-file-system':{File:class{constructor(uri){this.uri=uri;}get size(){return fileSize;}get exists(){return true;}delete(){calls.push(['delete',this.uri]);}}},
   'expo/fetch':{fetch:async()=>{throw Error('Unexpected upload');}},
-  './readDeadline':{readWithDeadline},...overrides,
+  './readDeadline':{readWithDeadline},
+  '../../../../lib/hoopfeed/content-origin':{detectDeclaredImageAI},...overrides,
  };
  const code=ts.transpileModule(readFileSync(new URL('../src/native/mediaSelection.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;const exports={};
  new Function('require','exports',code)(id=>{assert.ok(id in stubs,id);return stubs[id];},exports);

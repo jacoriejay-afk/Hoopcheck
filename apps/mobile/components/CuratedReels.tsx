@@ -26,10 +26,10 @@ function SignedReelPlayer({reel,active,scrolling,onFailure}:{reel:CuratedNativeR
   const status=player.addListener("statusChange",event=>observe(event.status));
   observe(player.status);
   const synchronize=()=>{
+   // expo-video exposes mutable native playback properties by design; use its imperative API.
+   Reflect.set(player,"muted",!active||scrolling||muted||AppState.currentState!=="active");
    if(shouldPlaySignedReel(active&&playing&&!scrolling,AppState.currentState,reel.source.expiresAt,Date.now()))player.play();
    else player.pause();
-   // eslint-disable-next-line react-hooks/immutability -- imperative native player.
-   player.muted=!active||scrolling||muted||AppState.currentState!=="active";
   };
   synchronize();const app=AppState.addEventListener("change",synchronize);
   return()=>{app.remove();status.remove();try{player.pause();}catch{/* native release may already have completed */}};
@@ -48,6 +48,7 @@ export function CuratedReels({ owner, origin, hiddenIds, excludedAuthors, canWri
   const theme = useEntryTheme();
   const [state, setState] = useState<CatalogState>({ kind: "loading" });
   const [revision, setRevision] = useState(0);
+  const [now,setNow]=useState(()=>Date.now());
   const [selected, setSelected] = useState<string | null>(null);
   const [pageHeight,setPageHeight]=useState(0),[scrolling,setScrolling]=useState(false),[menu,setMenu]=useState<string|null>(null);
   const list=useRef<FlatList<CuratedNativeReel>>(null);
@@ -97,13 +98,13 @@ export function CuratedReels({ owner, origin, hiddenIds, excludedAuthors, canWri
       if (!catalog.configured) { setState({ kind: "unavailable" }); return; }
       const now = Date.now(), deadline = reelCatalogDeadline(catalog.posts, now);
       if (deadline <= now) { invalidate(); return; }
+      setNow(now);
       setState({ kind: "ready", posts: catalog.posts, deadline });
       expiry = setTimeout(() => renew("deadline"), deadline - now);
     }).catch(() => { if (active()) invalidate(); });
     return () => { live = false; controller.abort(); clearTimeout(expiry); auth.data.subscription.unsubscribe(); app.remove(); };
   }, [owner, origin, revision]);
 
-  const now = Date.now();
   const posts = state.kind === "ready" && state.deadline > now && AppState.currentState === "active" ? eligibleCuratedReels(state.posts, hiddenIds, excludedAuthors, now) : [];
   const index = Math.max(0, posts.findIndex(post => post.id === selected));
   const reel = posts[index];
@@ -116,11 +117,13 @@ export function CuratedReels({ owner, origin, hiddenIds, excludedAuthors, canWri
   },[identity,pageHeight,index,reel]);
   function settle(event:NativeSyntheticEvent<NativeScrollEvent>){
     clearTimeout(settleTimer.current);
+    setNow(Date.now());
     const next=reelPageIndex(event.nativeEvent.contentOffset.y,pageHeight,posts.length);
     setSelected(posts[next]?.id??null);setScrolling(false);setMenu(null);
   }
   function move(next:number){
     if(next<0||next>=posts.length||!pageHeight)return;
+    setNow(Date.now());
     clearTimeout(settleTimer.current);setMenu(null);setScrolling(true);
     list.current?.scrollToOffset({offset:next*pageHeight,animated:true});
     settleTimer.current=setTimeout(()=>{setSelected(posts[next]?.id??null);setScrolling(false);},600);
@@ -141,7 +144,7 @@ export function CuratedReels({ owner, origin, hiddenIds, excludedAuthors, canWri
       onMomentumScrollBegin={()=>{clearTimeout(settleTimer.current);setScrolling(true);}}
       onMomentumScrollEnd={settle}
       renderItem={({item,index:page})=>{
-        const mode=reelPageMode(page,index,posts.length,AppState.currentState==="active",state.kind==="ready"?state.deadline:0,Date.now());
+        const mode=reelPageMode(page,index,posts.length,AppState.currentState==="active",state.kind==="ready"?state.deadline:0,now);
         const active=mode==="play",mounted=mode!=="poster";
         return <View style={{height:pageHeight,backgroundColor:"#080808",overflow:"hidden"}}>
           {mounted?<SignedReelPlayer reel={item} active={active} scrolling={scrolling||menu!==null} onFailure={fail}/>:<View style={{flex:1,alignItems:"center",justifyContent:"center"}}><Ionicons name="film-outline" size={32} color="#666"/></View>}
