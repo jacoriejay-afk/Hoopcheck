@@ -35,8 +35,8 @@ do $rehearse$
 declare c record; l uuid; w uuid; t uuid; n integer; inserted_count integer:=0;
 begin
  if (select count(*) from reviewed_central)<>20 then raise exception 'Expected 20 squads'; end if;
- if exists(select 1 from reviewed_central c join public.teams t on t.basketball_type=c.gender and lower(t.country)='australia' and (lower(t.name)=lower(c.name) or strpos(lower(t.name),lower(c.name))>0 or strpos(lower(c.name),lower(t.name))>0))
- or exists(select 1 from reviewed_central c join public.womens_teams t on c.gender='womens' and lower(t.country)='australia' and (lower(t.name)=lower(c.name) or strpos(lower(t.name),lower(c.name))>0 or strpos(lower(c.name),lower(t.name))>0)) then raise exception 'Possible existing squad; reconcile before rehearsal'; end if;
+ if exists(select 1 from reviewed_central candidate_row join public.teams existing_row on existing_row.basketball_type=candidate_row.gender and lower(existing_row.country)='australia' and (lower(existing_row.name)=lower(candidate_row.name) or strpos(lower(existing_row.name),lower(candidate_row.name))>0 or strpos(lower(candidate_row.name),lower(existing_row.name))>0))
+ or exists(select 1 from reviewed_central candidate_row join public.womens_teams existing_row on candidate_row.gender='womens' and lower(existing_row.country)='australia' and (lower(existing_row.name)=lower(candidate_row.name) or strpos(lower(existing_row.name),lower(candidate_row.name))>0 or strpos(lower(candidate_row.name),lower(existing_row.name))>0)) then raise exception 'Possible existing squad; reconcile before rehearsal'; end if;
  select count(*) into n from public.leagues where lower(country)='australia' and basketball_type='mens' and lower(name)='nbl1 central';
  if n=0 then insert into public.leagues(name,country,basketball_type,season,source,active) values('NBL1 Central','Australia','mens','2026','https://www.nbl1.com.au/news/2026-nbl1-central-roster-tracker',true); elsif n<>1 then raise exception 'Ambiguous men league'; end if;
  select id into strict l from public.leagues where country='Australia' and name='NBL1 Central' and basketball_type='mens' and season='2026' and active;
