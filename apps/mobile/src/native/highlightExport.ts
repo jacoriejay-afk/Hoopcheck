@@ -3,6 +3,7 @@ import {File, Paths} from "expo-file-system";
 import {randomUUID} from "expo-crypto";
 import {Platform} from "react-native";
 import * as Sharing from "expo-sharing";
+import type {Video} from "./mediaTypes";
 import {discardCameraFile,isCameraCacheFile,prepareCameraVideo} from "./cameraCapture";
 import {highlightExportAllowed,nativeHighlightExportEnabled,parseHighlightRenderReceipt,type HighlightRenderReceipt} from "./highlightExportPolicy";
 
@@ -95,6 +96,19 @@ export async function sharePrivateHighlight(receipt:HighlightRenderReceipt,scope
   assertReceipt();
   await Sharing.shareAsync(receipt.uri,{mimeType:"video/mp4",UTI:"public.mpeg-4",dialogTitle:"Share HoopCheck highlight"});
  }finally{sharingReceipts.delete(receipt);}
+}
+/** Only an in-process, owner-bound branded receipt can enter an explicit composer.
+ * This function itself never uploads or publishes anything. */
+export async function privateHighlightPublicationVideo(receipt:HighlightRenderReceipt,scope:Scope):Promise<Video>{
+ const owner=scope.owner;
+ const assertReceipt=()=>{
+  if(scope.owner!==owner||!trustedReceipts.has(receipt)||trustedReceipts.get(receipt)!==owner||!isCameraCacheFile(receipt.uri)||receipt.uri===receipt.sourceUri||sharingReceipts.has(receipt))throw unavailable();
+  const file=new File(receipt.uri);
+  if(!file.exists||file.size!==receipt.sizeBytes)throw unavailable();
+ };
+ await allowed(scope);assertReceipt();
+ await allowed(scope);assertReceipt();
+ return {uri:receipt.uri,type:"video/mp4",name:"hoopcam.mp4",size:receipt.sizeBytes,durationMs:Math.ceil(receipt.durationSeconds*1000)};
 }
 export function discardPrivateHighlight(receipt:HighlightRenderReceipt){
  if(trustedReceipts.delete(receipt))discardCameraFile(receipt.uri);

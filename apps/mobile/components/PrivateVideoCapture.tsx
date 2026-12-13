@@ -2,7 +2,7 @@ import { firstPartyJsonFetch } from "../src/native/firstPartyJsonFetch";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {AppState,Platform,ScrollView,Text,TextInput,Pressable,View,useWindowDimensions} from "react-native";
 import {File} from "expo-file-system";
-import {highlightRendererAvailable,hoopCamEditorAvailable,hoopCamFiltersAvailable,hoopCamTrimAvailable,hoopCamSpeedAvailable,hoopCamStickersAvailable,hoopCamDrawingAvailable,hoopCamTextAvailable,hoopCamSpotlightAvailable,renderPrivateHighlight,sharePrivateHighlight,discardPrivateHighlight} from "../src/native/highlightExport";
+import {highlightRendererAvailable,hoopCamEditorAvailable,hoopCamFiltersAvailable,hoopCamTrimAvailable,hoopCamSpeedAvailable,hoopCamStickersAvailable,hoopCamDrawingAvailable,hoopCamTextAvailable,hoopCamSpotlightAvailable,renderPrivateHighlight,sharePrivateHighlight,privateHighlightPublicationVideo,discardPrivateHighlight} from "../src/native/highlightExport";
 import type {HighlightRenderReceipt} from "../src/native/highlightExportPolicy";
 import {nativeVerificationSubmissionEnabled,requestVerificationUpload,verificationStagingBucket,awaitVerificationOperation} from "../src/native/verificationVideoSubmission";
 import {useFocusEffect,useRouter} from "expo-router";
@@ -13,6 +13,8 @@ import {nativeCameraEnabled,discardCameraFile,isCameraCacheFile,prepareCameraVid
 import {privateCaptureAllowed,createCaptureEpoch,type PrivateCapturePurpose} from "../src/native/privateVideoCapture";
 import {HoopCheckCamera} from "./HoopCheckCamera";
 import {FeedVideo} from "./FeedVideo";
+import {HoopCamFeedPublisher} from "./HoopCamFeedPublisher";
+import {publicationReceiptsEnabled} from "../src/native/publicationReceipt";
 import {HoopCamDrawingEditor} from "./HoopCamDrawingEditor";
 import {HoopCamTextEditor} from "./HoopCamTextEditor";
 import {HoopCamSpotlightEditor} from "./HoopCamSpotlightEditor";
@@ -26,9 +28,9 @@ export function PrivateVideoCapture({purpose}:{purpose:PrivateCapturePurpose}){
  if(loading&&!account)return <View style={{flex:1,padding:20,backgroundColor:t.background}}><Text style={{color:t.foreground}}>Checking account…</Text><Button secondary onPress={retry}>Retry account access</Button></View>;
  if(!account||!privateCaptureAllowed(purpose,account.user.accountType,Platform.OS,nativeCameraEnabled))return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:t.spacing.lg}}><GlassCard style={{gap:t.spacing.md}}><Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Private video capture is unavailable for this account or release.</Text><Text style={{...t.type.body,color:t.muted}}>Recording and uploads remain unavailable until access is verified.</Text><Button secondary onPress={()=>router.replace("/account")}>Back to account</Button></GlassCard></ScrollView>;
  if(purpose==="highlight"&&!highlightRendererAvailable())return <View style={{flex:1,padding:t.spacing.lg,gap:t.spacing.md,backgroundColor:t.background}}><Text accessibilityRole="alert" style={{color:t.foreground}}>Branded highlight export is unavailable on this device. No original video will be recorded for export.</Text><Button secondary onPress={()=>router.replace("/settings")}>Back to settings</Button></View>;
- return <CaptureContent key={account.user.id+":"+purpose} owner={account.user.id} purpose={purpose}/>;
+ return <CaptureContent key={account.user.id+":"+purpose} owner={account.user.id} purpose={purpose} canWriteFeed={account.features.canWriteHoopFeed===true}/>;
 }
-function CaptureContent({owner,purpose}:{owner:string;purpose:PrivateCapturePurpose}){
+function CaptureContent({owner,purpose,canWriteFeed}:{owner:string;purpose:PrivateCapturePurpose;canWriteFeed:boolean}){
  const t=useEntryTheme();
  const {height}=useWindowDimensions();
  const [preset,setPreset]=useState<HoopCamPreset>("none"),[caption,setCaption]=useState(""),[filter,setFilter]=useState<HoopCamFilter>("original");
@@ -40,13 +42,14 @@ function CaptureContent({owner,purpose}:{owner:string;purpose:PrivateCapturePurp
  const [trimStart,setTrimStart]=useState(""),[trimEnd,setTrimEnd]=useState("");
  const [open,setOpen]=useState<number|null>(null),[uri,setUri]=useState<string|null>(null),[message,setMessage]=useState(""),[busy,setBusy]=useState(false),[invalid,setInvalid]=useState(false);
  const [consent,setConsent]=useState(false),[submitted,setSubmitted]=useState(false),[uploadAttempted,setUploadAttempted]=useState(false);
+ const [feedOpen,setFeedOpen]=useState(false);
  const [branded,setBranded]=useState<HighlightRenderReceipt|null>(null);
  const brandedRef=useRef<HighlightRenderReceipt|null>(null),brandToken=useRef<string|null>(null);
  const uploadAbort=useRef<AbortController|null>(null),attempted=useRef(false);
  const draft=useRef<string|null>(null),focused=useRef(false),generation=useRef(0),captureEpoch=useRef(createCaptureEpoch()),lock=useRef(false),invalidated=useRef(false),mounted=useRef(true);
  const discard=useCallback(()=>{const previous=draft.current;draft.current=null;if(previous)discardCameraFile(previous);},[]);
  const discardBranded=useCallback(()=>{const previous=brandedRef.current;brandedRef.current=null;brandToken.current=null;if(previous)discardPrivateHighlight(previous);},[]);
- const clear=useCallback(()=>{generation.current++;uploadAbort.current?.abort();captureEpoch.current.invalidate();discard();discardBranded();setBranded(null);setPreset("none");setCaption("");setFilter("original");setSpeed(100);setSticker(undefined);setDrawing([]);setFloatingText(undefined);setSpotlight(undefined);setTrimStart("");setTrimEnd("");setUri(null);setOpen(null);setMessage("");setConsent(false);setSubmitted(false);attempted.current=false;setUploadAttempted(false);},[discard,discardBranded]);
+ const clear=useCallback(()=>{generation.current++;uploadAbort.current?.abort();captureEpoch.current.invalidate();discard();discardBranded();setBranded(null);setFeedOpen(false);setPreset("none");setCaption("");setFilter("original");setSpeed(100);setSticker(undefined);setDrawing([]);setFloatingText(undefined);setSpotlight(undefined);setTrimStart("");setTrimEnd("");setUri(null);setOpen(null);setMessage("");setConsent(false);setSubmitted(false);attempted.current=false;setUploadAttempted(false);},[discard,discardBranded]);
  useFocusEffect(useCallback(()=>{focused.current=true;return()=>{focused.current=false;clear();};},[clear]));
  useEffect(()=>{
   mounted.current=true;
@@ -146,8 +149,24 @@ function CaptureContent({owner,purpose}:{owner:string;purpose:PrivateCapturePurp
   if(capture.kind!=="video"||!current(generation.current)||!captureEpoch.current.matches(epoch)||!isCameraCacheFile(capture.video.uri))return false;
   try{const video=prepareCameraVideo(capture.video.uri);discard();discardBranded();setBranded(null);setConsent(false);setSubmitted(false);attempted.current=false;setUploadAttempted(false);draft.current=video.uri;captureEpoch.current.invalidate();setUri(video.uri);setOpen(null);setMessage("");return true;}catch{return false;}
  }
+ async function authorizeFeed(receipt:HighlightRenderReceipt){
+  const epoch=generation.current,local=draft.current;
+  if(purpose!=="highlight"||!canWriteFeed||!publicationReceiptsEnabled||!consent||!local||receipt!==brandedRef.current||receipt.sourceUri!==local||!current(epoch))throw Error("HoopFeed access unavailable");
+  const initial=await readWithDeadline(()=>supabase.auth.getSession());
+  const token=initial.data.session?.access_token;
+  if(initial.error||initial.data.session?.user.id!==owner||!token||token!==brandToken.current)throw Error("Session changed");
+  const stillCurrent=async()=>{
+   if(!current(epoch)||draft.current!==local||brandedRef.current!==receipt||brandToken.current!==token)return false;
+   const verified=await readWithDeadline(()=>supabase.auth.getUser(token));
+   const after=await readWithDeadline(()=>supabase.auth.getSession());
+   return !verified.error&&verified.data.user?.id===owner&&!after.error&&after.data.session?.user.id===owner&&after.data.session?.access_token===token&&current(epoch)&&brandedRef.current===receipt;
+  };
+  const video=await privateHighlightPublicationVideo(receipt,{owner,role:"player",purpose,consent,stillCurrent});
+  return {video,token};
+ }
  const failure=useCallback(()=>{setMessage("Preview unavailable. Discard and record again.");},[]);
  if(invalid)return <Text accessibilityRole="alert" style={{color:t.muted,padding:20}}>Your account changed. Reopen this screen.</Text>;
+ if(feedOpen&&branded&&purpose==="highlight"&&canWriteFeed&&publicationReceiptsEnabled)return <HoopCamFeedPublisher key={branded.uri} owner={owner} receipt={branded} authorize={()=>authorizeFeed(branded)} onClose={()=>setFeedOpen(false)} onPublished={()=>{clear();setMessage("Published to HoopFeed after safety checks.");}}/>;
  return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:t.spacing.lg,paddingBottom:120,gap:t.spacing.lg}}>
   <Text accessibilityRole="header" style={{...t.type.title,color:t.foreground}}>{purpose==="highlight"?(uri?"HoopCam Studio":"HoopCam"):"Private verification video"}</Text>
   <GlassCard>
@@ -203,7 +222,7 @@ function CaptureContent({owner,purpose}:{owner:string;purpose:PrivateCapturePurp
     </View>:null}
     <Text style={{color:t.muted}}>Create a local HoopCheck™ highlight with a watermark and branded end card. Nothing is shared unless you choose a destination.</Text>
     <Button secondary disabled={busy||!!branded} onPress={()=>setConsent(value=>!value)}>{consent?"Export consent confirmed":"I consent to local branded export"}</Button>
-    {branded?<><Button disabled={busy||!consent} onPress={()=>void highlightAction("share")}>{busy?"Checking access…":"Share branded highlight"}</Button><Button secondary disabled={busy} onPress={()=>{discardBranded();setBranded(null);setMessage("");}}>Edit again</Button></>:<Button disabled={busy||!consent} onPress={()=>void highlightAction("render")}>{busy?"Rendering highlight…":"Create branded highlight"}</Button>}
+    {branded?<><Button disabled={busy||!consent} onPress={()=>void highlightAction("share")}>{busy?"Checking access…":"Share branded highlight"}</Button>{canWriteFeed&&publicationReceiptsEnabled?<Button disabled={busy||!consent} onPress={()=>setFeedOpen(true)}>Post to HoopFeed</Button>:null}<Button secondary disabled={busy} onPress={()=>{discardBranded();setBranded(null);setMessage("");}}>Edit again</Button></>:<Button disabled={busy||!consent} onPress={()=>void highlightAction("render")}>{busy?"Rendering highlight…":"Create branded highlight"}</Button>}
    </>:null}
    {purpose==="verification"&&nativeVerificationSubmissionEnabled?<><Text style={{color:t.muted}}>If you choose to submit, HoopCheck will upload this recording to private storage for processing and authorized review. It will not be published or automatically approve verification.</Text><Button secondary disabled={busy||uploadAttempted} onPress={()=>setConsent(value=>!value)}>{consent?"Consent confirmed — tap to revoke":"I consent to private processing and review"}</Button><Button disabled={busy||!consent||uploadAttempted} onPress={()=>void submit()}>{busy?"Uploading privately…":"Submit private video"}</Button></>:null}
    </>:submitted?<Text style={{color:t.foreground}}>Submission uploaded; verification decision pending.</Text>:<Button disabled={busy} onPress={()=>void start()}>{busy?"Checking access…":purpose==="highlight"?"Open HoopCam":"Open video camera"}</Button>}
