@@ -10,7 +10,7 @@ import { useNativeDraft } from "../../src/native/drafts";
 import { useDevicePreferences } from "../../src/native/preferences";
 import { heightPreview } from "../../src/native/heightPreview";
 import { useActiveScreen } from "../../src/native/useActiveScreen";
-import { parseProfileDraft, privateProfileRole, profileCovers, readOwnCover, readOwnProfile, saveOwnCover, saveOwnProfile, type EditableProfile, type OwnProfile, type ProfileCover } from "../../src/native/profileEditor";
+import { parseProfileDraft, privateProfileRole, profileCovers, profileLayouts, profileSocialFields, readOwnAppearance, readOwnProfile, saveOwnAppearance, saveOwnProfile, type EditableProfile, type OwnProfile, type ProfileAppearance } from "../../src/native/profileEditor";
 
 export default function ProfileEditorScreen() {
   const theme = useEntryTheme(); const { account, loading: accountLoading, retry: retryAccount } = useNativeAccount(); const active = useActiveScreen();
@@ -21,9 +21,9 @@ export default function ProfileEditorScreen() {
   const values = useMemo(() => { try { return parseProfileDraft(JSON.parse(draft)); } catch { return null; } }, [draft]);
   const [profile, setProfile] = useState<OwnProfile | null>(null); const [revision, setRevision] = useState(0);
   const [pending, setPending] = useState(false); const [message, setMessage] = useState(""); const [loading, setLoading] = useState(false);
-  const [cover, setCover] = useState<{ owner: string; value: ProfileCover } | null>(null); const [coverError, setCoverError] = useState("");
+  const [appearance,setAppearance]=useState<{owner:string;value:ProfileAppearance}|null>(null); const appearanceEdited=useRef(false); const [coverError, setCoverError] = useState("");
   const actionScope = useRef(0);
-  useEffect(() => { const scope = ++actionScope.current; setPending(false); setMessage(""); return () => { actionScope.current = scope + 1; }; }, [uid]);
+  useEffect(() => { const scope = ++actionScope.current; setPending(false); setMessage(""); setAppearance(null); setCoverError(""); appearanceEdited.current=false; return () => { actionScope.current = scope + 1; }; }, [uid]);
   useEffect(() => {
     if (!uid || !active) return;
     let alive = true; setLoading(true); setMessage(""); setProfile(null);
@@ -35,18 +35,20 @@ export default function ProfileEditorScreen() {
         return JSON.stringify(result);
       });
     }).catch(() => { if (alive) setMessage("Your profile could not be loaded. Try again."); }).finally(() => { if (alive) setLoading(false); });
-    void readOwnCover(supabase, uid).then(value => { if (alive) { setCover({ owner: uid, value }); setCoverError(""); } }).catch(() => { if (alive) { setCover(null); setCoverError("Your profile cover could not be loaded. Try again."); } });
+    void readOwnAppearance(supabase,uid).then(value=>{if(alive){if(!appearanceEdited.current)setAppearance({owner:uid,value});setCoverError("");}}).catch(()=>{if(alive){if(!appearanceEdited.current)setAppearance(null);setCoverError("Your profile appearance could not be loaded. Try again.");}});
     return () => { alive = false; };
     // The functional draft setter reads the latest account-scoped value.
   }, [uid, active, revision, setDraft]);
   function change<K extends keyof EditableProfile>(key: K, value: EditableProfile[K]) { if (values) setDraft(JSON.stringify({ ...values, [key]: value })); }
+  const ownAppearance=appearance?.owner===uid?appearance?.value:null;
+  function changeAppearance(value:ProfileAppearance){if(!uid||pending)return;appearanceEdited.current=true;setAppearance({owner:uid,value});setMessage("");}
   async function save(kind: "profile" | "cover") {
     if (!uid || pending || !values || profile?.id !== uid) return;
     const owner = uid; const scope = actionScope.current; setPending(true); setMessage("");
     try {
-      if (kind === "cover") { if (cover?.owner !== owner) return; await saveOwnCover(supabase, owner, cover.value, process.env.EXPO_PUBLIC_SUPABASE_URL || "", process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || ""); }
+      if(kind==="cover"){if(!ownAppearance)return;const saved=await saveOwnAppearance(supabase,owner,ownAppearance,process.env.EXPO_PUBLIC_SUPABASE_URL||"",process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY||"");if(scope===actionScope.current){appearanceEdited.current=false;setAppearance({owner,value:saved});}}
       else await saveOwnProfile(supabase, owner, values);
-      if (scope === actionScope.current) setMessage(kind === "cover" ? "Profile cover saved." : "Profile saved.");
+      if (scope === actionScope.current) setMessage(kind === "cover" ? "Profile style and links saved." : "Profile saved.");
     } catch (error) { if (scope === actionScope.current) setMessage(error instanceof Error ? error.message : "Save could not be confirmed. Your draft is unchanged."); }
     finally { if (scope === actionScope.current) setPending(false); }
   }
@@ -58,7 +60,7 @@ export default function ProfileEditorScreen() {
     {!canShow ? <><Text accessibilityRole="progressbar" accessibilityState={{ busy: accountLoading || loading }} accessibilityLiveRegion="polite" style={{ color: theme.muted }}>{accountLoading || loading ? "Loading your profile…" : "Your profile is unavailable. Reconnect and verify your account."}</Text><Button secondary onPress={() => { if (!uid) retryAccount(); setRevision(value => value + 1); }}>Retry profile</Button></> : <>
       <GlassCard style={{gap:theme.spacing.md}}>
         <Text accessibilityRole="header" style={{...theme.type.section,color:theme.foreground}}>Profile preview</Text>
-        <View accessibilityLabel="Profile cover preview" style={{minHeight:120,borderRadius:theme.radius.hero,backgroundColor:cover?.owner === uid ? profileCovers.find(item => item.id === cover.value)?.color || theme.entityHero.background : theme.entityHero.background}}/>
+        <View accessibilityLabel="Profile cover preview" style={{minHeight:ownAppearance?.layout==="compact"?76:ownAppearance?.layout==="showcase"?164:120,borderRadius:theme.radius.hero,backgroundColor:profileCovers.find(item=>item.id===ownAppearance?.cover)?.color||theme.entityHero.background}}/>
         <Text testID="profile-draft-name-preview" style={{...theme.type.title,color:theme.foreground}}>{values.display_name.trim() || "Your display name"}</Text>
         {profile.username?<Text style={{...theme.type.metadata,color:theme.muted}}>@{profile.username}</Text>:null}
         {values.bio.trim()?<Text testID="profile-draft-bio-preview" style={{...theme.type.body,color:theme.foreground}}>{values.bio}</Text>:<Text style={{...theme.type.body,color:theme.muted}}>Your bio preview will appear here.</Text>}
@@ -66,8 +68,8 @@ export default function ProfileEditorScreen() {
       </GlassCard>
       <GlassCard style={{gap:theme.spacing.md}}>
         <Text accessibilityRole="header" style={{...theme.type.section,color:theme.foreground}}>Profile photo & appearance</Text><ProfilePhotoEditor key={uid} userId={uid} enabled={!pending && !accountLoading} />
-        {cover?.owner === uid ? <><Text accessibilityRole="header" style={{...theme.type.section,color:theme.foreground}}>Profile cover</Text><Text style={{...theme.type.body,color:theme.muted}}>Choose a color for your private Account screen. This does not change your public player profile.</Text>
-        <View accessibilityRole="radiogroup" accessibilityLabel="Profile cover color" style={{flexDirection:"row",flexWrap:"wrap",gap:theme.spacing.sm}}>{profileCovers.map(item => <Pressable key={item.id} accessibilityRole="radio" accessibilityLabel={`${item.label} cover`} accessibilityState={{checked:cover.value===item.id,disabled:pending}} disabled={pending} onPress={()=>setCover({owner:uid,value:item.id})} style={{flexGrow:1,flexBasis:92,minHeight:theme.touch.prominent,padding:theme.spacing.sm,borderWidth:2,borderColor:cover.value===item.id?theme.accent:theme.border,borderRadius:theme.radius.card,gap:theme.spacing.xs,backgroundColor:theme.surface}}><View accessible={false} style={{height:30,borderRadius:theme.radius.control,backgroundColor:item.color}}/><Text style={{...theme.type.caption,color:theme.foreground,fontWeight:cover.value===item.id?"700":"400"}}>{item.label}{cover.value===item.id?" · Selected":""}</Text></Pressable>)}</View><Button secondary disabled={pending} onPress={()=>void save("cover")}>Save profile cover</Button></>:null}
+        {ownAppearance ? <><Text accessibilityRole="header" style={{...theme.type.section,color:theme.foreground}}>Profile cover</Text><Text style={{...theme.type.body,color:theme.muted}}>Choose a cover, layout and social links for your member account. This does not change your public player profile or visibility.</Text>
+        <View accessibilityRole="radiogroup" accessibilityLabel="Profile cover color" style={{flexDirection:"row",flexWrap:"wrap",gap:theme.spacing.sm}}>{profileCovers.map(item => <Pressable key={item.id} accessibilityRole="radio" accessibilityLabel={`${item.label} cover`} accessibilityState={{checked:ownAppearance.cover===item.id,disabled:pending}} disabled={pending} onPress={()=>changeAppearance({...ownAppearance,cover:item.id})} style={{flexGrow:1,flexBasis:92,minHeight:theme.touch.prominent,padding:theme.spacing.sm,borderWidth:2,borderColor:ownAppearance.cover===item.id?theme.accent:theme.border,borderRadius:theme.radius.card,gap:theme.spacing.xs,backgroundColor:theme.surface}}><View accessible={false} style={{height:30,borderRadius:theme.radius.control,backgroundColor:item.color}}/><Text style={{...theme.type.caption,color:theme.foreground,fontWeight:ownAppearance.cover===item.id?"700":"400"}}>{item.label}{ownAppearance.cover===item.id?" · Selected":""}</Text></Pressable>)}</View><Text accessibilityRole="header" style={{...theme.type.section,color:theme.foreground}}>Profile layout</Text><View accessibilityRole="radiogroup" accessibilityLabel="Profile layout" style={{gap:8}}>{profileLayouts.map(layout=><Pressable key={layout} accessibilityRole="radio" accessibilityState={{checked:ownAppearance.layout===layout,disabled:pending}} disabled={pending} onPress={()=>changeAppearance({...ownAppearance,layout})} style={{minHeight:48,padding:12,borderRadius:theme.radius.control,borderWidth:1,borderColor:ownAppearance.layout===layout?theme.accent:theme.border,backgroundColor:ownAppearance.layout===layout?theme.accentSurface:theme.surface}}><Text style={{color:theme.foreground,fontWeight:"700"}}>{layout==="compact"?"Compact · more on screen":layout==="showcase"?"Showcase · bold player identity":"Standard · balanced"}{ownAppearance.layout===layout?" ✓":""}</Text></Pressable>)}</View><Text accessibilityRole="header" style={{...theme.type.section,color:theme.foreground}}>Social links</Text>{profileSocialFields.map(field=><View key={field.key} style={{gap:5}}><Text style={{color:theme.foreground,fontWeight:"700"}}>{field.label}</Text><TextInput accessibilityLabel={field.label+" URL"} keyboardType="url" autoCapitalize="none" autoCorrect={false} maxLength={250} editable={!pending} value={ownAppearance.links[field.key]} onChangeText={value=>changeAppearance({...ownAppearance,links:{...ownAppearance.links,[field.key]:value}})} placeholder={field.host?"https://"+field.host+"/yourprofile":"https://yourwebsite.com"} placeholderTextColor={theme.muted} style={{minHeight:48,borderWidth:1,borderColor:theme.border,borderRadius:theme.radius.control,paddingHorizontal:12,color:theme.foreground,backgroundColor:theme.input}}/></View>)}<Button disabled={pending} onPress={()=>void save("cover")}>{pending?"Saving…":"Save profile style"}</Button></>:null}
       </GlassCard>
       <View style={{gap:theme.spacing.xs,padding:theme.spacing.md,borderRadius:theme.radius.card,backgroundColor:theme.surface}}><Text style={{...theme.type.section,color:theme.foreground}}>Verified identity</Text><Text style={{...theme.type.body,color:theme.foreground}}>{[profile.first_name, profile.last_name].filter(Boolean).join(" ") || "Name managed by HoopCheck"}</Text><Text style={{...theme.type.metadata,color:theme.muted}}>{profile.username ? `@${profile.username} · ` : ""}{profile.account_type.replaceAll("_", " ")}</Text><Text style={{...theme.type.caption,color:theme.muted}}>Identity, role and verification details are managed through verification.</Text></View>
       {coverError ? <Text accessibilityRole="alert" style={{ color: theme.foreground }}>{coverError}</Text> : null}
@@ -77,7 +79,7 @@ export default function ProfileEditorScreen() {
       {profile.account_type === "coach" ? <View style={{gap:theme.spacing.md,padding:theme.spacing.md,borderRadius:theme.radius.card,backgroundColor:theme.surface,borderWidth:1,borderColor:theme.border}}><Text accessibilityRole="header" style={{...theme.type.section,color:theme.foreground}}>Coaching career</Text>{field("experience_summary", 1000, true)}</View> : null}
       <Text accessibilityRole="header" style={{...theme.type.section,color:theme.foreground}}>Privacy & visibility</Text>{privateProfileRole(profile.account_type) ? <Text style={{ color: theme.muted }}>Your account uses a private profile.</Text> : <View style={{ gap: 8 }}><Text style={{ color: theme.muted }}>Profile visibility</Text>{(["public", "players_only"] as const).map(value => <Pressable key={value} accessibilityRole="radio" accessibilityState={{ checked: values.profile_visibility === value }} disabled={pending} onPress={() => change("profile_visibility", value)} style={{ minHeight: 48, justifyContent: "center", padding: 12, borderWidth: 1, borderColor: values.profile_visibility === value ? theme.accent : theme.border, borderRadius: 12 }}><Text style={{ color: theme.foreground }}>{value === "public" ? "Public profile" : "Players only"}</Text></Pressable>)}</View>}
       <View style={{gap:theme.spacing.sm,padding:theme.spacing.md,borderRadius:theme.radius.card,backgroundColor:theme.surface}}><Text style={{...theme.type.section,color:theme.foreground}}>Save your changes</Text><Button disabled={pending} onPress={() => void save("profile")}>{pending ? "Saving…" : "Save profile"}</Button>
-      <Button secondary disabled={pending} onPress={() => { setDraft(""); setRevision(value => value + 1); }}>Discard draft and reload</Button>
+      <Button secondary disabled={pending} onPress={() => { setDraft(""); appearanceEdited.current=false; setRevision(value => value + 1); }}>Discard draft and reload</Button>
       <Text style={{...theme.type.caption,color:theme.muted}}>Unsent profile edits stay on this device during this session and clear when you sign out.</Text></View>
     </>}
     {message && uid ? <Text accessibilityRole="alert" style={{ color: theme.foreground }}>{message}</Text> : null}
