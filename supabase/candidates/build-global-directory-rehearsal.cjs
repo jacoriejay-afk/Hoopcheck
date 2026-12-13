@@ -36,42 +36,42 @@ const pins=[
   ],
   [
     "nbl1_central",
-    "72ef199a1cbcd226cae5eed94d44c11008ac77d4",
+    "b56b03e766c3f81424646101bbd28d66d815f437",
     20
   ],
   [
     "bleague",
-    "b6190540f8d4932157781fd2f0fb19c6236510fa",
+    "992565fe197deb8d705f9ce0a0998ae88911eaeb",
     49
   ],
   [
     "tercera_feb",
-    "41aaffefce77c9c099f614aaa64afd5c2ad9fe6f",
+    "de233e3612220074ce6eba19c63b96e935d0b467",
     127
   ],
   [
     "nbl1_remaining",
-    "ab4ba60ae54097b8c8086ef98f256da55e02dc23",
+    "854f982d23e128d61f3c47913f01d25fce8a16cb",
     117
   ],
   [
     "greece_lower",
-    "81d4ad3675acc876c95712416ad28a591423e39f",
+    "2147895f801be2388be577379534ef2e1b077029",
     132
   ],
   [
     "four_country",
-    "c5a9adf4c86d2f3c0d92b92d957e3cbc299c7e74",
+    "7d0fbe611db836234c2911afc680a1d9cd739a69",
     83
   ],
   [
     "pacific_latin",
-    "2b0d696bd2abaed18ceedf56e203e11b33f64618",
+    "0ff1d37642a5d697f732b674a8d8abe3d51eddd6",
     36
   ],
   [
     "qatar",
-    "66b8dc401b71cb2e3e347f692d926a9c480d48c1",
+    "b32af5226c79b02684c7ca1b599504ea539677ea",
     5
   ]
 ];
