@@ -1,3 +1,5 @@
+import { useNativeLanguage } from "../../src/native/NativeLanguageProvider";
+import { nativeFeatureText } from "../../src/native/featureCopy";
 import { firstPartyJsonFetch } from "../../src/native/firstPartyJsonFetch";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
@@ -29,6 +31,8 @@ export default function VerificationCenter() {
 }
 
 function VerificationContent({ owner, role }: { owner: string; role: string }) {
+  const {language}=useNativeLanguage();
+  const ft=(label:string)=>nativeFeatureText(language,label);
   const t = useEntryTheme(), router = useRouter(), active = useActiveScreen();
   const [busy, setBusy] = useState(false), [message, setMessage] = useState("");
   const [status, setStatus] = useState<VerificationStatus | null>(null);
@@ -117,15 +121,15 @@ function VerificationContent({ owner, role }: { owner: string; role: string }) {
   }
   useEffect(() => { if (active && !locked.current) setBusy(false); }, [active]);
   return <ScrollView style={{ flex: 1, backgroundColor: t.background }} contentContainerStyle={{ padding: t.spacing.lg, paddingBottom: 120, gap: t.spacing.lg }}>
-    <Text accessibilityRole="header" style={{ ...t.type.title, color: t.foreground }}>Verification Center</Text>
+    <Text accessibilityRole="header" style={{ ...t.type.title, color: t.foreground }}>{ft("Verification Center")}</Text>
     <GlassCard>
-      <Text style={{ ...t.type.ui, ...t.type.section, color: t.foreground }}>Identity verification</Text>
+      <Text style={{ ...t.type.ui, ...t.type.section, color: t.foreground }}>{ft("Identity verification")}</Text>
       <Text style={{ ...t.type.ui, ...t.type.body, color: t.muted }}>Use your government ID or passport and a live selfie through HoopCheck’s existing secure verification provider. Sign in to the same HoopCheck account in the browser. The website checks eligibility and accepts documents. You can check the current identity status here after completing the secure process.</Text>
       <Text accessibilityLiveRegion="polite" style={{ color: t.foreground, fontWeight: "700" }}>{active && status ? verificationStatusLabel(status) : checking ? "Checking identity status…" : "Status not checked"}</Text>
       <Button secondary disabled={!active || busy || checking} onPress={() => void refreshStatus()}>{checking ? "Checking status…" : "Check identity verification status"}</Button>
     </GlassCard>
     <GlassCard>
-      <Text style={{ ...t.type.ui, ...t.type.section, color: t.foreground }}>Professional verification</Text>
+      <Text style={{ ...t.type.ui, ...t.type.section, color: t.foreground }}>{ft("Professional verification")}</Text>
       <Text style={{ ...t.type.ui, ...t.type.body, color: t.muted }}>{role === "player" ? "Use the verification website to submit eligible professional evidence and check your request status. Career history alone does not establish verification." : "The verification website checks your coach eligibility and verification status."}</Text>
     </GlassCard>
     <Button disabled={!active || busy} onPress={() => void openVerification()}>{busy ? "Opening secure website…" : "Open secure verification website"}</Button>
@@ -134,6 +138,6 @@ function VerificationContent({ owner, role }: { owner: string; role: string }) {
     {role === "player" ? <Button secondary onPress={() => router.push({ pathname: "/players/[id]", params: { id: owner } })}>My Career Passport</Button> : null}
     {role === "player" && nativeCareerClaimsEnabled ? <Button secondary onPress={() => router.push("/account/career-history")}>Manage my career history</Button> : null}
     {role === "player" && NATIVE2_ENABLED.verificationVideo ? <Button secondary onPress={() => router.push("/account/verification-video")}>Record private verification video</Button> : null}
-    <Button secondary onPress={() => router.push("/account/support")}>Verification help</Button>
+    <Button secondary onPress={() => router.push("/account/support")}>{ft("Verification help")}</Button>
   </ScrollView>;
 }
