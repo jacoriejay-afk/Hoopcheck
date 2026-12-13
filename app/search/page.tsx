@@ -95,6 +95,7 @@ function SearchContent() {
   const [teams, setTeams] = useState<Team[]>([]);
   const [womensTeams, setWomensTeams] = useState<WomensTeam[]>([]);
   const [leagues, setLeagues] = useState<League[]>([]);
+  const [womensLeagues, setWomensLeagues] = useState<League[]>([]);
   const [players, setPlayers] = useState<Player[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -151,6 +152,7 @@ function SearchContent() {
         setTeams([]);
         setWomensTeams([]);
         setLeagues([]);
+        setWomensLeagues([]);
         setPlayers([]);
         setLoading(false);
         setHasMore(false);
@@ -172,6 +174,7 @@ function SearchContent() {
           setTeams([]);
           setWomensTeams([]);
           setLeagues([]);
+        setWomensLeagues([]);
           return;
         }
         const wantsPlayers = roleReady && !isFanAccount && (typeFilter === "all" || typeFilter === "players");
@@ -180,7 +183,7 @@ function SearchContent() {
         const wantsWomensTeams = !username && (typeFilter === "all" || typeFilter === "womens-teams");
         const wantsLeagues = !username && (typeFilter === "all" || typeFilter === "leagues");
 
-        const [playerResult, coachResult, teamResult, womensTeamResult, leagueResult, usernameResult] = await Promise.all([
+        const [playerResult, coachResult, teamResult, womensTeamResult, leagueResult, womensLeagueResult, usernameResult] = await Promise.all([
           wantsPlayers && !username
             ? supabase.rpc("search_public_players_page", {
                 p_query: normalizedQuery,
@@ -224,6 +227,17 @@ function SearchContent() {
           wantsLeagues
             ? (() => {
                 let request = supabase.from("leagues").select("id, name, country, level")
+                  .eq("active", true).eq("basketball_type", "mens")
+                  .or(`name.ilike.${searchTerm},country.ilike.${searchTerm},level.ilike.${searchTerm}`)
+                  .order("name").order("id").range(offset, offset + pageSize);
+                if (countryFilter) request = request.eq("country", countryFilter);
+                return request;
+              })()
+            : Promise.resolve({ data: [], error: null }),
+          wantsLeagues
+            ? (() => {
+                let request = supabase.from("womens_leagues").select("id, name, country, level")
+                  .eq("active", true)
                   .or(`name.ilike.${searchTerm},country.ilike.${searchTerm},level.ilike.${searchTerm}`)
                   .order("name").order("id").range(offset, offset + pageSize);
                 if (countryFilter) request = request.eq("country", countryFilter);
@@ -237,7 +251,7 @@ function SearchContent() {
         ]);
 
         if (!active) return;
-        const failures = [playerResult, coachResult, teamResult, womensTeamResult, leagueResult, usernameResult].filter(result => result.error);
+        const failures = [playerResult, coachResult, teamResult, womensTeamResult, leagueResult, womensLeagueResult, usernameResult].filter(result => result.error);
         if (failures.length) {
           console.error("Some search categories failed:", failures.map(result => result.error));
           setError("Some directories are temporarily unavailable. Available results are shown below; try another category or search again.");
@@ -245,13 +259,14 @@ function SearchContent() {
         const playerMatches = (playerResult.error ? [] : playerResult.data ?? []) as Player[];
         const usernameMatch = usernameResult.data as Player | null;
         const exactPlayer = usernameMatch && (!verifiedOnly || usernameMatch.player_verified) ? usernameMatch : null;
-        setHasMore([playerResult, coachResult, teamResult, womensTeamResult, leagueResult]
+        setHasMore([playerResult, coachResult, teamResult, womensTeamResult, leagueResult, womensLeagueResult]
           .some(result => !result.error && (result.data?.length ?? 0) > pageSize));
         setPlayers(exactPlayer ? [exactPlayer] : playerMatches.slice(0, pageSize));
         setCoaches(coachResult.error ? [] : (coachResult.data ?? []).slice(0, pageSize));
         setTeams(teamResult.error ? [] : (teamResult.data ?? []).slice(0, pageSize));
         setWomensTeams(womensTeamResult.error ? [] : (womensTeamResult.data ?? []).slice(0, pageSize));
         setLeagues(leagueResult.error ? [] : (leagueResult.data ?? []).slice(0, pageSize));
+        setWomensLeagues(womensLeagueResult.error ? [] : (womensLeagueResult.data ?? []).slice(0, pageSize));
       } catch (err) {
         console.error(err);
         if (active) setError("Something went wrong while searching. Please try again.");
@@ -294,8 +309,9 @@ function SearchContent() {
     ...teams.map((x) => x.country),
     ...womensTeams.map((x) => x.country),
     ...leagues.map((x) => x.country),
+    ...womensLeagues.map((x) => x.country),
     countryFilter,
-  ].filter(Boolean) as string[])).sort(), [players, coaches, teams, womensTeams, leagues, countryFilter, overview]);
+  ].filter(Boolean) as string[])).sort(), [players, coaches, teams, womensTeams, leagues, womensLeagues, countryFilter, overview]);
 
   const visiblePlayers = roleReady && !isFanAccount && (typeFilter === "all" || typeFilter === "players")
     ? players.filter((x) => !countryFilter || x.country === countryFilter || x.current_country === countryFilter)
@@ -310,7 +326,10 @@ function SearchContent() {
     ? womensTeams.filter((x) => !countryFilter || x.country === countryFilter)
     : [];
   const visibleLeagues = typeFilter === "all" || typeFilter === "leagues"
-    ? leagues.filter((x) => !countryFilter || x.country === countryFilter)
+    ? [...leagues.map(league => ({ ...league, kind: "mens" as const })),
+       ...womensLeagues.map(league => ({ ...league, kind: "womens" as const }))]
+      .filter((x) => !countryFilter || x.country === countryFilter)
+      .sort((a, b) => a.name.localeCompare(b.name) || a.kind.localeCompare(b.kind) || a.id.localeCompare(b.id))
     : [];
 
   const totalResults = (roleReady && !isFanAccount ? visiblePlayers.length : 0) + visibleCoaches.length + visibleTeams.length + visibleWomensTeams.length + visibleLeagues.length;
@@ -335,7 +354,7 @@ function SearchContent() {
       href: `/coaches/${coach.id}`, title: coach.name, detail: coach.country,
     })) },
     { label: t("leagues"), rows: visibleLeagues.slice(0, 2).map(league => ({
-      href: `/leagues/${league.id}`, title: league.name, detail: league.country,
+      href: league.kind === "womens" ? `/womens/leagues/${league.id}` : `/leagues/${league.id}`, title: league.name, detail: league.country,
     })) },
   ].filter(group => group.rows.length > 0);
   const rows = suggestionGroups.flatMap(group => group.rows);
@@ -606,8 +625,8 @@ function SearchContent() {
               <div className="group-heading"><h3>{t("leagues")}</h3></div>
               <div className="result-grid">
                 {visibleLeagues.map((league) => (
-                  <Link href={`/leagues/${league.id}`} key={league.id} className="result-card">
-                    <div className="result-type">{t("leagues").toUpperCase()}</div>
+                  <Link href={league.kind === "womens" ? `/womens/leagues/${league.id}` : `/leagues/${league.id}`} key={`${league.kind}:${league.id}`} className="result-card">
+                    <div className="result-type">{t("leagues").toUpperCase()} · {t(league.kind === "womens" ? "womensTeams" : "mensTeams")}</div>
                     <h4>{league.name}</h4>
                     <p>{league.country || t("countryUnavailable")}</p>
                     {league.level && <div className="result-meta">{t("level")}: {league.level}</div>}
