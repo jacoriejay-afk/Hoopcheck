@@ -118,6 +118,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
   const [msg,setMsg]=useState(""); const [refreshing,setRefreshing]=useState(false); const [mediaPickerOpen,setMediaPickerOpen]=useState(false); const [loading,setLoading]=useState(true); const [posting,setPosting]=useState(false); const [now,setNow]=useState(0); const pendingChecksRef = useRef<Set<string>>(new Set()); const textareaRef = useRef<HTMLTextAreaElement|null>(null); const touchStartY = useRef<number|null>(null);
   const publication = useRef<"idle" | "sending" | "unconfirmed">("idle");
   const [publicationUnconfirmed, setPublicationUnconfirmed] = useState(false);
+  const [accessCheckFailed, setAccessCheckFailed] = useState(false);
   const [feedLoadFailed,setFeedLoadFailed]=useState(false);
   const [attendanceHandoff,setAttendanceHandoff]=useState(false);
   const attendanceImportOwner=useRef<string|null>(null);
@@ -211,6 +212,10 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
       supabase.from("feed_post_archives").select("post_id").eq("user_id", currentUser.id),
       supabase.from("follow_relationships").select("target_id").eq("follower_id", currentUser.id).in("target_type", ["player", "fan"]),
     ]);
+    if (archiveResult.error) {
+      setFeedLoadFailed(true);
+      throw archiveResult.error;
+    }
     const archiveIds = new Set((archiveResult.data ?? []).map(row => row.post_id));
     if (!followResult.error) setFollowingIds((followResult.data ?? []).map(row => row.target_id));
     const feedRows: NonNullable<Awaited<ReturnType<typeof readablePosts>>["data"]> = [];
@@ -333,13 +338,20 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
   useEffect(()=>{setNow(Date.now());const timer=window.setInterval(()=>setNow(Date.now()),60000);return()=>window.clearInterval(timer);},[]);
 
   useEffect(()=>{setLinkedPostId(window.location.hash.match(SHARED_POST_HASH)?.[1]?.toLowerCase());(async()=>{const {data:{session}}=await supabase.auth.getSession();const u=session?.user;if((u?.id??null)!==expectedOwner||!u){setLoading(false);return;}setUser(u);
-    const [{data:p},{data:s,error:membershipError}]=await Promise.all([
+    const [{data:p,error:profileError},{data:s,error:membershipError}]=await Promise.all([
       supabase.from("profiles").select("account_type,display_name,avatar_url,selected_team_id,selected_womens_team_id,basketball_type").eq("id",u.id).maybeSingle(),
       getEffectiveMembership(u.id)
     ]);
-    if (membershipError) throw membershipError;
+    if (profileError || membershipError) {
+      setAccessCheckFailed(true);
+      throw profileError ?? membershipError;
+    }
     setProfile(p);setSubscription(s);
-    const {data:roleData}=await supabase.rpc("get_current_user_admin_role");
+    const {data:roleData,error:roleError}=await supabase.rpc("get_current_user_admin_role");
+    if (roleError) {
+      setAccessCheckFailed(true);
+      throw roleError;
+    }
     const resolvedAdminRole=roleData==="admin"||roleData==="moderator"?roleData:null;
     setAdminRole(resolvedAdminRole);
     const memberActive= getHoopCheckEntitlements({ accountType:p?.account_type, subscription:s, isAdmin:resolvedAdminRole==="admin" }).canReadHoopFeed;
@@ -695,6 +707,11 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
 
   if(loading)return <PageShell><main className="page-shell hc-feed-page"><div className="page-container"><HoopLoading label="Loading HoopFeed..." /><FeedLoadingSkeleton count={3} /></div></main></PageShell>;
   if(!user)return <PageShell><main className="page-shell hc-feed-page"><div className="page-container">{title}<section className="hero-card"><p className="eyebrow">HOOPFEED</p><h2>One community. Every role.</h2><p className="muted">Players, fans, teams, coaches and agents — HoopFeed is where the global basketball community talks. Join to post, comment and Check.</p><div className="actions"><Link href="/signup" className="btn">+ Join Community</Link><Link href={linkedPostId ? `/login?returnTo=${encodeURIComponent(`/feed#post-${linkedPostId}`)}` : "/login"} className="btn dark">Sign In</Link></div></section></div></main></PageShell>;
+  if (accessCheckFailed) return <PageShell><main className="page-shell hc-feed-page"><div className="page-container">{title}
+    <section className="hero-card" role="status"><h2>Couldn’t check your HoopFeed access</h2>
+      <button type="button" className="btn" onClick={() => window.location.reload()}>Try again</button>
+    </section>
+  </div></main></PageShell>;
   if(!access)return <PageShell><main className="page-shell hc-feed-page"><div className="page-container">{title}<section className="hero-card hc25-feed-access"><p className="eyebrow">HOOPFEED</p><h2>The global basketball community</h2><p className="muted">An active Pro or Premium membership is required to enter HoopFeed — one feed for players, fans, teams, coaches and agents.</p><div className="actions"><Link href="/membership" className="btn">View membership</Link><Link href="/dashboard" className="btn dark">Back to Dashboard</Link></div></section></div></main></PageShell>;
 
   return <PageShell><main className="page-shell hc-feed-page" onTouchStart={(event)=>{touchStartY.current=window.scrollY===0?(event.touches[0]?.clientY??null):null;}} onTouchEnd={(event)=>{const start=touchStartY.current;touchStartY.current=null;const end=event.changedTouches[0]?.clientY??0;if(start!==null&&end-start>80&&user&&profile&&!refreshing){void(async()=>{setRefreshing(true);try{await load(user);setNow(Date.now());}catch(error){console.error("HoopFeed refresh failed",error);setMsg("Could not refresh HoopFeed. Please try again.");}finally{setRefreshing(false);}})();}}}><div className="page-container">
