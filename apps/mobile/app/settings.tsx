@@ -1,3 +1,4 @@
+import { AccountLanguageSetting } from "../components/AccountLanguageSetting";
 import { PublicSystemLinksSetting } from "../components/PublicSystemLinks";
 import { StaffAccessCheck } from "../components/StaffAccessCheck";
 import { BlockedAccounts } from "../components/BlockedAccounts";
@@ -63,6 +64,7 @@ export default function Settings() {
         <View accessible={false} style={{width:34,height:26,borderRadius:5,borderWidth:1,borderColor:theme.border,backgroundColor:value==="light"?"#F4F4F1":value==="dark"?"#192331":value==="midnight"?"#000000":theme.elevatedSurface,alignItems:"center",justifyContent:"center"}}>{value==="system"?<Ionicons name="contrast-outline" size={18} color={theme.foreground}/>:<View style={{width:14,height:3,backgroundColor:theme.button,borderRadius:2}}/>}</View><Text style={{ color: theme.foreground,flex:1,fontWeight:"600" }}>{value === "system" ? "Use device theme" : value === "midnight" ? "Midnight Black" : value === "light" ? "Light" : "Dark"}{preferences.theme === value ? " ✓" : ""}</Text>
       </Pressable>)}
     </View>
+    {account ? <AccountLanguageSetting key={account.user.id} owner={account.user.id} /> : null}
     <View style={{gap:8}}>
       <Text accessibilityRole="header" style={{...theme.type.title,color:theme.foreground}}>Account & membership</Text>
       {([{title:"Account and profile",path:"/account",open:()=>router.push("/account"),icon:"person-circle-outline"},{title:"Edit profile",path:"/account/edit",open:()=>router.push("/account/edit"),icon:"create-outline"},{title:"Creator Studio",path:"/account/creator-studio",open:()=>router.push("/account/creator-studio"),icon:"videocam-outline"},{title:"Connections",path:"/connections",open:()=>router.push("/connections"),icon:"people-outline"},{title:"Membership & billing",path:"/membership",open:()=>router.push("/membership"),icon:"card-outline"},{title:"Notifications & messages",path:"/notifications",open:()=>router.push("/notifications"),icon:"notifications-outline"},{title:"Account security",path:"/account/security",open:()=>router.push("/account/security"),icon:"lock-closed-outline"},{title:"Help & Support",path:"/account/support",open:()=>router.push("/account/support"),icon:"help-circle-outline"},{title:"Privacy Request Center",path:"/account/privacy-center",open:()=>router.push("/account/privacy-center"),icon:"shield-checkmark-outline"}] as const).map(item=>
