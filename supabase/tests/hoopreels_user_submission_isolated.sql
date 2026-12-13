@@ -80,16 +80,16 @@ DO $$ BEGIN IF (SELECT count(*) FROM hoopcheck_reel_submission_private.requests 
 INSERT INTO public.membership_authorizations VALUES(public.fixture_id(2),'pro','active','active',now()+interval '1 day');
 SET LOCAL ROLE authenticated;
 SELECT set_config('test.owner',public.fixture_id(2)::text,true),set_config('test.active','true',true),set_config('test.role','authenticated',true),set_config('test.paid','true',true);
-DO $ BEGIN
+DO $$ BEGIN
  BEGIN PERFORM public.submit_reel_with_cover(public.fixture_id(12),60000);RAISE EXCEPTION 'Invalid cover accepted';EXCEPTION WHEN invalid_parameter_value THEN NULL;END;
  IF public.submit_reel_with_cover(public.fixture_id(12),1200) IS DISTINCT FROM jsonb_build_object('post_id',public.fixture_id(12),'state','pending_review') THEN RAISE EXCEPTION 'Second source submission failed';END IF;
  BEGIN PERFORM public.submit_reel_with_cover(public.fixture_id(12),1400);RAISE EXCEPTION 'Duplicate cover submission accepted';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
-END $;
+END $$;
 RESET ROLE;
-DO $ BEGIN
+DO $$ BEGIN
  IF (SELECT cover_ms FROM hoopcheck_reel_submission_private.requests WHERE post_id=public.fixture_id(12)) IS DISTINCT FROM 1200 OR (SELECT cover_ms FROM hoopcheck_reel_submission_private.requests WHERE post_id=public.fixture_id(11)) IS NOT NULL THEN RAISE EXCEPTION 'Cover persistence or legacy compatibility failed';END IF;
  IF has_function_privilege('anon','public.submit_reel_with_cover(uuid,integer)','EXECUTE') OR has_function_privilege('service_role','public.submit_reel_with_cover(uuid,integer)','EXECUTE') OR has_function_privilege('authenticated','public.read_durable_reel_catalog_with_covers()','EXECUTE') THEN RAISE EXCEPTION 'Cover ACL regression';END IF;
-END $;
+END $$;
 RESET ROLE;
 INSERT INTO hoopcheck_reel_submission_private.approved_sources VALUES(public.fixture_id(12),repeat('a',64));
 DO $$ BEGIN
