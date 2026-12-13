@@ -51,3 +51,8 @@ export function parseExactReelSource(value:unknown,postId:string):ReelSubmission
 export function reelSourceDurationValid(seconds:unknown):boolean{
  return typeof seconds==="number"&&Number.isFinite(seconds)&&seconds>0&&seconds<=60;
 }
+
+/** Branded export duration includes the mandatory end card; the worker still validates the actual bytes. */
+export function hoopCamReelSourceEligible(receipt:{durationSeconds:unknown;sizeBytes:unknown;contentType:unknown;watermarkApplied:unknown;endCardApplied:unknown}):boolean{
+ return reelSourceDurationValid(receipt.durationSeconds)&&typeof receipt.sizeBytes==="number"&&Number.isSafeInteger(receipt.sizeBytes)&&receipt.sizeBytes>0&&receipt.sizeBytes<=50*1024*1024&&receipt.contentType==="video/mp4"&&receipt.watermarkApplied===true&&receipt.endCardApplied===true;
+}
