@@ -1,0 +1,3 @@
+import test from "node:test";import assert from "node:assert/strict";import {parseMutedReelReceipt} from "../src/native/reelSegmentPolicy.ts";
+const source={uri:"file:///cache/input.mp4",size:1024,durationMs:3000},out="file:///cache/hoopcheck-reel-test.mp4",receipt={uri:out,sources:[source.uri],durationMs:3000,sizeBytes:1000,contentType:"video/mp4",audioRemoved:true};
+test("silent export requires exact source and explicit native audio-removal confirmation",()=>{assert.equal(parseMutedReelReceipt(receipt,source,out).uri,out);for(const change of [{audioRemoved:false},{sources:["file:///other.mp4"]},{durationMs:60000},{sizeBytes:0},{uri:source.uri}])assert.throws(()=>parseMutedReelReceipt({...receipt,...change},source,out));});

@@ -4,6 +4,7 @@ import {Button} from "../src/primitives";
 import {useEntryTheme} from "../src/theme";
 import {FeedVideo} from "./FeedVideo";
 import {ReelCoverPicker} from "./ReelCoverPicker";
+import {ReelAudioControls} from "./ReelAudioControls";
 import {ReelCaptionTools} from "./ReelCaptionTools";
 import {stageReelTags} from "../src/native/reelTagHandoff";
 import type {ReelPlayerTag} from "../src/native/reelDraftPolicy";
@@ -33,6 +34,7 @@ export function HoopCamFeedPublisher({owner,receipt,authorize,onClose,onPublishe
  const [directoryTag,setDirectoryTag]=useState<FeedDirectoryTag|undefined>(undefined);
  const [tagAfter,setTagAfter]=useState(false);
  const [playerTags,setPlayerTags]=useState<ReelPlayerTag[]>([]);
+ const [previewVolume,setPreviewVolume]=useState(1);
  const [coverMs,setCoverMs]=useState<number|undefined>(undefined);
  const [sourceConsent,setSourceConsent]=useState(false);
  const reel=destination==="reels";
@@ -86,8 +88,9 @@ export function HoopCamFeedPublisher({owner,receipt,authorize,onClose,onPublishe
  return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:20,paddingBottom:100,gap:14}}>
   <Text accessibilityRole="header" style={{...t.type.title,color:t.foreground}}>{reel?"Create HoopReels source":"Share to HoopFeed"}</Text>
   <Text style={{color:t.muted}}>{reel?"Step 1 of 2 · Publish the branded highlight as a HoopFeed community video. Then review the eligible source and explicitly submit it for HoopReels moderation. This is not a private Reel draft or automatic Reel publication. Your original recording stays private.":"Review your branded highlight and write a caption. Posting is public to the HoopFeed community after membership and safety checks. Your original recording is not uploaded."}</Text>
-  {!busy?<FeedVideo uri={receipt.uri} enabled loop={false} onFailure={failure} height={300}/>:null}
+  {!busy?<FeedVideo uri={receipt.uri} previewVolume={reel?previewVolume:1} enabled loop={false} onFailure={failure} height={300}/>:null}
   <TextInput accessibilityLabel="HoopFeed caption" editable={!busy} multiline maxLength={2000} value={caption} onChangeText={setCaption} placeholder="Tell the community about this play…" placeholderTextColor={t.muted} style={{color:t.foreground,borderWidth:1,borderColor:t.border,borderRadius:12,padding:14,minHeight:100,textAlignVertical:"top"}}/>
+  {reel?<ReelAudioControls volume={previewVolume} onVolume={setPreviewVolume} disabled={busy||uncertain}/>:null}
   {reel&&reelAllowed?<ReelCoverPicker uri={receipt.uri} durationMs={Math.ceil(receipt.durationSeconds*1000)} value={coverMs} onChange={setCoverMs} disabled={busy||uncertain}/>:null}
   {reel?<ReelCaptionTools owner={owner} caption={caption} onCaption={setCaption} tags={playerTags} onTags={setPlayerTags} directoryTag={directoryTag} onDirectory={setDirectoryTag} disabled={busy||uncertain}/>:<><FeedDirectoryTagPicker value={directoryTag} disabled={busy||uncertain} onChange={setDirectoryTag}/>
   <FeedComposerTools draft={caption} onChange={setCaption} disabled={busy||uncertain} canMention={mentionLookupEnabled} canTag={!reel&&identityTagsEnabled&&mentionLookupEnabled&&publicationReceiptsEnabled} tagAfter={tagAfter} onTagAfter={setTagAfter}/>
