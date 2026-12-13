@@ -6,7 +6,9 @@ import { identityTagRequest, readPostCollaborators, type IdentityTag, type TagCo
 import { pinFeedSession } from "../lib/hoopfeed/feed-session";
 import { mentionPrefix, visibleMentionCandidates, type MentionCandidate } from "../lib/hoopfeed/mention-lookup";
 
+import type {WebDraftTag} from "./WebFeedComposerTools";
 type Props = {
+  initialTargets?:WebDraftTag[];
   owner: string;
   postId?: string;
   attachments: {kind:TagCommand["kind"]; media_index:number; label:string}[];
@@ -15,7 +17,8 @@ type Props = {
   onClose: () => void;
 };
 
-export default function HoopFeedIdentityPanel({owner,postId,attachments,canCreate,collaborations,onClose}:Props) {
+export default function HoopFeedIdentityPanel({owner,postId,attachments,canCreate,collaborations,onClose,initialTargets}:Props) {
+  const [queued,setQueued]=useState<WebDraftTag[]>(()=>initialTargets??[]);
   const [rows,setRows]=useState<IdentityTag[]>([]);
   const [credits,setCredits]=useState<string[]>([]);
   const [query,setQuery]=useState("");
@@ -109,6 +112,7 @@ export default function HoopFeedIdentityPanel({owner,postId,attachments,canCreat
     <p>The original author manages the post and its audience. A co-author can withdraw their credit.</p>
     <button className="btn" type="button" onClick={onClose}>Close</button>
     {canCreate&&postId&&attachments.length>0&&<>
+      {queued.length>0&&<div><p>Players selected before posting. Confirm each invitation using the selected attachment.</p>{queued.map(target=><div key={target.id} className="actions"><span>@{target.username}</span><button type="button" className="btn" disabled={busy} onClick={()=>{const selected=attachments[attachment];if(!selected)return;void run(async signal=>{await load(signal,{action:"create",post_id:postId,tagged_id:target.id,kind:selected.kind,media_index:selected.media_index});if(!signal.aborted)setQueued(old=>old.filter(item=>item.id!==target.id));});}}>Send invitation</button><button type="button" className="btn dark" disabled={busy} onClick={()=>setQueued(old=>old.filter(item=>item.id!==target.id))}>Remove</button></div>)}</div>}
       <label>Invitation type <select disabled={busy} value={attachment} onChange={event=>setAttachment(Number(event.target.value))}>
         {attachments.map((item,index)=><option key={item.kind+item.media_index} value={index}>{item.label}</option>)}
       </select></label>
