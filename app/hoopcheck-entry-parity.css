@@ -76,3 +76,23 @@ html body main.hc-entry-auth .hc-entry-recovery-card input.input {
 html body main.hc-entry-auth :is(.hc-entry-recovery-card,.hc-entry-unavailable-card) .btn {
   min-height:52px!important; border-radius:var(--hc-radius-control)!important;
 }
+
+/* Personalization and security entry share the same visual rhythm. */
+html body main.hc-entry-setup .page-container { max-width:760px; }
+html body main.hc-entry-setup :is(.hero-card,.dashboard-card,.hc-onboarding-panel,.hc-entry-verification) {
+  border-radius:var(--hc-radius-hero)!important;
+  background:var(--hc-surface-raised)!important; color:var(--hc-foreground)!important;
+  border:1px solid var(--hc-border)!important;
+  padding:clamp(16px,4vw,28px)!important;
+}
+html body main.hc-entry-setup :is(.hero-card,.hc-onboarding-panel,.hc-entry-verification) h1 {
+  font-family:var(--font-display),var(--font-sans),sans-serif; font-weight:400;
+  font-size:clamp(1.7rem,5vw,2.5rem); line-height:1.15; overflow-wrap:anywhere;
+}
+html body main.hc-entry-setup .hc-entry-verification { width:min(calc(100% - 32px),480px); box-sizing:border-box; margin:20px auto; text-align:center; }
+html body main.hc-entry-setup :is(.btn,.hc-onboarding-skip) { min-height:44px; border-radius:var(--hc-radius-control)!important; }
+html body main.hc-entry-setup :is(a,button,input,select,textarea):focus-visible { outline:2px solid var(--hc-accent-text); outline-offset:3px; }
+html body main.hc-entry-setup :is(.hc-onboarding-skip,.hc-request-team a) { color:var(--hc-accent-text)!important; font-weight:700; text-decoration:underline; text-underline-offset:3px; }
+html body main.hc-entry-setup .hc-progress { border-radius:999px; overflow:hidden; }
+html body main.hc-entry-setup .hc-progress > span { transition:width 220ms ease; }
+@media(prefers-reduced-motion:reduce){html body main.hc-entry-setup .hc-progress > span { transition:none; }}

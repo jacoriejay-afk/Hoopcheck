@@ -1,5 +1,6 @@
 "use client";
 import { useEffect } from "react";
+import HoopLoading from "../../../components/HoopLoading";
 import { useMfaSession } from "../../../components/MfaSession";
 export default function VerifyPage() {
   const security = useMfaSession();
@@ -9,5 +10,5 @@ export default function VerifyPage() {
     const valid = /^\/(?!\/)/.test(target) && !/[\\\u0000-\u001f]/.test(target) && !/^\/(?:auth|login|signup)(?:[/?#]|$)/i.test(target);
     window.location.replace(valid ? target : "/dashboard");
   }, [security.phase, security.owner]);
-  return <section className="hc-security-page"><h1>Finish signing in</h1><p>{security.owner ? "Verifying your account…" : "Sign in to continue."}</p>{!security.owner ? <a href="/login">Return to sign-in</a> : null}</section>;
+  return <main className="page-shell hc-entry-setup"><section className="hc-security-page hc-entry-verification"><h1>Finish signing in</h1>{security.owner ? <HoopLoading label="Verifying your account…" variant="inline" /> : <><p>Sign in to continue.</p><a className="btn" href="/login">Return to sign in</a></>}</section></main>;
 }

@@ -66,11 +66,11 @@ export default function OnboardingPage(){
   finally{setSaving(false);}
  }
 
- if(loading)return <main className="page-shell"><HoopLoading label="Loading HoopCheck…" /></main>;
- if(loadFailed||!owner)return <main className="page-shell"><div className="page-container"><section className="hero-card"><h1>Profile setup unavailable</h1><p role="alert">Your account profile could not be verified. Sign in again or contact support.</p><div className="actions"><Link className="btn" href="/login">Sign in</Link><Link className="btn dark" href="/support">Contact support</Link></div></section></div></main>;
+ if(loading)return <main className="page-shell hc-entry-setup"><HoopLoading label="Loading HoopCheck…" /></main>;
+ if(loadFailed||!owner)return <main className="page-shell hc-entry-setup"><div className="page-container"><section className="hero-card"><h1>Profile setup unavailable</h1><p role="alert">Your account profile could not be verified. Sign in again or contact support.</p><div className="actions"><Link className="btn" href="/login">Sign in</Link><Link className="btn dark" href="/support">Contact support</Link></div></section></div></main>;
  const label={player:"Player",coach:"Coach",scout:"Scout",agent:"Agent",fan:"Fan",manager:"Team Manager"}[accountType];
  const nonPlayer=accountType!=="player";
- return <main className="page-shell hc-onboarding-page"><div className="page-container signup-complete-shell">
+ return <main className="page-shell hc-onboarding-page hc-entry-setup"><div className="page-container signup-complete-shell">
   <nav aria-label="Profile setup links" className="actions"><Link href="/support" className="btn dark">Help</Link><Link href="/login" className="btn dark">Sign in</Link></nav>
   <section className="hero-card"><p className="eyebrow">PROFILE SETUP · {label.toUpperCase()}</p><h1>Make HoopCheck yours.</h1><p className="muted">{nonPlayer?"A research-first profile with no player-only questions.":"A professional-player profile with structured basketball information."}</p></section>
   <section className="dashboard-card" style={{marginTop:18,display:"grid",gap:12}}>

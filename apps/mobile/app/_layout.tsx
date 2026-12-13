@@ -45,7 +45,7 @@ function hideNativeSplash() {
 const launchFonts = { ...Ionicons.font, HoopCheckDisplay: require("../assets/hoopcheck-display.ttf") };
 
 // Peer destinations switch directly. Use the native stack animation for drill-in screens.
-const entryRoutes = new Set(["sign-in", "sign-up", "forgot-password", "reset-password", "link-unavailable"]);
+const entryRoutes = new Set(["sign-in", "sign-up", "forgot-password", "reset-password", "link-unavailable", "choose-username", "auth/callback"]);
 const detailRoutes = new Set([
   "players/[id]", "coaches/[id]", "teams/[id]", "leagues/[id]", "womens/[id]",
   "womens/leagues/[id]", "team-hub/groups/[teamId]", "hoopgroups/[slug]", "account/edit",
@@ -177,7 +177,7 @@ function RootLayout() {
         <Stack.Screen name="legal" options={{ title: "HoopCheck Legal" }} />
         <Stack.Screen name="index" options={{ title: "HoopCheck™", headerShown: false }} />
         <Stack.Screen name="sign-in" options={{ headerShown: false }} />
-        <Stack.Screen name="auth/callback" options={{ title: "Signing in" }} />
+        <Stack.Screen name="auth/callback" options={{ title: "Signing in", headerShown: false }} />
         <Stack.Screen name="sign-up" options={{ headerShown: false }} />
         <Stack.Screen name="choose-username" options={{ title: "Choose username" }} />
         <Stack.Screen name="forgot-password" options={{ title: "Reset password" }} />

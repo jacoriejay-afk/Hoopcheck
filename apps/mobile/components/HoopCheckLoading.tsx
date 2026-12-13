@@ -4,7 +4,8 @@ import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, wi
 import { useMotionSetting } from "../src/motion/Provider";
 import { useEntryTheme } from "../src/theme";
 import { motion } from "../src/motion/config";
-import { BrandLockup, BrandMark } from "./BrandLockup";
+import { BrandMark } from "./BrandLockup";
+import { BrandLogo } from "./BrandLogo";
 
 /** Native counterpart of components/HoopLoading.tsx: orbit, official wordmark
  * and indeterminate track. No fake percentage or minimum loading delay. */
@@ -36,7 +37,7 @@ export function HoopCheckLoading({ label = "Loading HoopCheck…", compact = fal
       <BrandMark size={compact ? 17 : 23} />
     </View>
     <View style={{ flexShrink: 1, maxWidth: "100%", alignItems: compact ? "flex-start" : "center", gap: t.spacing.xs }}>
-      {!compact ? <View accessible={false} importantForAccessibility="no-hide-descendants" pointerEvents="none"><BrandLockup size={32} animated={false} /></View> : null}
+      {!compact ? <View accessible={false} importantForAccessibility="no-hide-descendants" pointerEvents="none"><BrandLogo /></View> : null}
       <Text style={{ ...t.type.metadata, fontWeight: "600", color: t.muted, textAlign: compact ? "left" : "center" }}>{label}</Text>
       {!compact ? <View accessible={false} pointerEvents="none" style={{ width: t.loading.trackWidth, height: t.loading.trackHeight, borderRadius: t.loading.trackHeight, overflow: "hidden", backgroundColor: t.border }}>
         <Animated.View style={[{ width: t.loading.trackThumb, height: t.loading.trackHeight, borderRadius: t.loading.trackHeight, backgroundColor: t.accent }, track]} />
