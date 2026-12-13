@@ -110,5 +110,65 @@ begin
  end if;
 end $combined_guard$;
 select pg_advisory_xact_lock(hashtext('hoopcheck:directory:combined-rehearsal'));
+-- Fail before candidate writes if directory shape or key trigger behavior is absent.
+do $schema_gate$
+declare missing text;
+begin
+ select string_agg(v.tbl||'.'||v.col, ', ' order by v.tbl,v.col) into missing
+ from (values
+      ('leagues','id'),
+      ('leagues','name'),
+      ('leagues','country'),
+      ('leagues','basketball_type'),
+      ('leagues','season'),
+      ('leagues','source'),
+      ('leagues','active'),
+      ('womens_leagues','id'),
+      ('womens_leagues','name'),
+      ('womens_leagues','country'),
+      ('womens_leagues','active'),
+      ('teams','id'),
+      ('teams','name'),
+      ('teams','country'),
+      ('teams','city'),
+      ('teams','basketball_type'),
+      ('teams','league_name'),
+      ('teams','league_id'),
+      ('teams','source'),
+      ('teams','active'),
+      ('womens_teams','id'),
+      ('womens_teams','name'),
+      ('womens_teams','country'),
+      ('womens_teams','city'),
+      ('womens_teams','league_name'),
+      ('womens_teams','league_id'),
+      ('womens_teams','active')
+ ) v(tbl,col)
+ where not exists(select 1 from information_schema.columns c where c.table_schema='public' and c.table_name=v.tbl and c.column_name=v.col);
+ if missing is not null then raise exception 'Incompatible directory schema; missing %',missing; end if;
+ if not exists(select 1 from information_schema.triggers where event_object_schema='public' and event_object_table='teams' and trigger_name='teams_ensure_fan_group' and event_manipulation='INSERT')
+ or not exists(select 1 from information_schema.triggers where event_object_schema='public' and event_object_table='womens_teams' and trigger_name='womens_teams_sync_fan_group_mirror' and event_manipulation='INSERT') then
+  raise exception 'Required fan-group or women-team mirror insert trigger missing';
+ end if;
+ if not exists(select 1 from pg_constraint c join pg_attribute a on a.attrelid=c.conrelid and a.attnum=c.conkey[1] where c.contype='f' and c.conrelid='public.teams'::regclass and c.confrelid='public.leagues'::regclass and cardinality(c.conkey)=1 and a.attname='league_id')
+ or not exists(select 1 from pg_constraint c join pg_attribute a on a.attrelid=c.conrelid and a.attnum=c.conkey[1] where c.contype='f' and c.conrelid='public.womens_teams'::regclass and c.confrelid='public.womens_leagues'::regclass and cardinality(c.conkey)=1 and a.attname='league_id') then
+  raise exception 'Incorrect gender-specific league foreign key';
+ end if;
+end $schema_gate$;
+-- Record complete row values in transaction-local snapshots. Never return row contents.
+create temporary table directory_before_teams on commit drop as select id,to_jsonb(t) as row_value from public.teams t;
+create temporary table directory_before_womens on commit drop as select id,to_jsonb(t) as row_value from public.womens_teams t;
 `;
-process.stdout.write(header+'\n'+blocks.join('\n\n')+'\nrollback;\n');
+const finalAcceptance=String.raw`-- Verify the cumulative result, not merely independent package notices.
+do $final_acceptance$
+begin
+ if (select count(*) from public.teams t where not exists(select 1 from directory_before_teams b where b.id=t.id) and t.basketball_type='mens')<>417 then raise exception 'Expected 417 new men team rows'; end if;
+ if (select count(*) from public.teams t where not exists(select 1 from directory_before_teams b where b.id=t.id) and t.basketball_type='womens')<>167 then raise exception 'Expected 167 new women mirror rows'; end if;
+ if (select count(*) from public.teams t where not exists(select 1 from directory_before_teams b where b.id=t.id))<>584 then raise exception 'Unexpected main directory row delta'; end if;
+ if (select count(*) from public.womens_teams t where not exists(select 1 from directory_before_womens b where b.id=t.id))<>167 then raise exception 'Expected 167 authoritative women rows'; end if;
+ if exists(select 1 from public.womens_teams w where not exists(select 1 from directory_before_womens b where b.id=w.id) and not exists(select 1 from public.teams t where t.id=w.id and t.basketball_type='womens' and t.name=w.name and t.country=w.country)) then raise exception 'Missing same-ID women mirror'; end if;
+ if exists(select 1 from directory_before_teams b left join public.teams t on t.id=b.id where t.id is null or to_jsonb(t) is distinct from b.row_value) or exists(select 1 from directory_before_womens b left join public.womens_teams t on t.id=b.id where t.id is null or to_jsonb(t) is distinct from b.row_value) then raise exception 'Existing club records changed'; end if;
+ raise notice 'Directory rehearsal: 584 new team identities, 167 authoritative women mirrors, existing team rows preserved. Rolling back.';
+end $final_acceptance$;
+`;
+process.stdout.write(header+'\n'+blocks.join('\n\n')+'\n'+finalAcceptance+'\nrollback;\n');
