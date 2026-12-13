@@ -45,6 +45,7 @@ function hideNativeSplash() {
 const launchFonts = { ...Ionicons.font, HoopCheckDisplay: require("../assets/hoopcheck-display.ttf") };
 
 // Peer destinations switch directly. Use the native stack animation for drill-in screens.
+const entryRoutes = new Set(["sign-in", "sign-up", "forgot-password", "reset-password", "link-unavailable"]);
 const detailRoutes = new Set([
   "players/[id]", "coaches/[id]", "teams/[id]", "leagues/[id]", "womens/[id]",
   "womens/leagues/[id]", "team-hub/groups/[teamId]", "hoopgroups/[slug]", "account/edit",
@@ -132,8 +133,8 @@ function RootLayout() {
       <StatusBar style={theme.dark ? "light" : "dark"} />
       <Stack
         screenOptions={({ route }) => ({
-          animation: !reduced && detailRoutes.has(route.name) ? "slide_from_right" : "none",
-          animationDuration: reduced ? 0 : motion.screenTransition,
+          animation: reduced ? "none" : entryRoutes.has(route.name) ? "fade" : detailRoutes.has(route.name) ? "slide_from_right" : "none",
+          animationDuration: reduced ? 0 : entryRoutes.has(route.name) ? 220 : motion.screenTransition,
           header: ({ navigation, options, route, back }) => <NativePageHeader title={options.title || route.name} onBack={back ? () => navigation.goBack() : undefined} />,
           headerTransparent: false,
           headerStyle: { backgroundColor: theme.background },

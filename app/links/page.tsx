@@ -51,9 +51,9 @@ export default async function LinksPage({ searchParams }: { searchParams: Promis
       <Logo variant="full" size={54} title="HoopCheck™" />
       <p className={styles.eyebrow}>YOUR GLOBAL COURT · OFFICIAL LINKS</p>
       <h1>Know who you’re signing with.</h1>
-      <p className={styles.intro}>Explore global basketball. Connect with the game.</p>
-      <Link className={styles.primary} href={signupLink(params.utm_source)}>Create your free account <span aria-hidden="true">↗</span></Link>
-      <Link className={styles.signin} href="/login">Already a member? Sign in</Link>
+      <p className={styles.intro}>Research your next team. Discover the game. Connect with the global basketball community.</p>
+      <div className={styles.entryActions}><Link className={styles.primary} href={signupLink(params.utm_source)}>Create your account <HoopIcon name="arrow-right" size={17}/></Link>
+      <Link className={styles.signin} href="/login">Sign in <HoopIcon name="arrow-right" size={17}/></Link></div>
     </div>
     <div className={styles.hubGrid}>{groups.map(group => {
       const links = <ul>{group.links.map(item => <li key={item.href}><Link className={styles.link} href={item.href}>

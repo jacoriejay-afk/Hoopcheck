@@ -58,3 +58,21 @@ html body main.hc-ia-public-home .hc-home-hero-actions > :is(a.hc-home-cta, a.hc
 @media (prefers-reduced-motion:reduce) {
   html body main.hc-ia-public-home .hc-home-hero-actions > a { transition: none !important; }
 }
+
+/* Recovery and unavailable-link states use the same calm entry surface. */
+html body main.hc-entry-auth :is(.hc-entry-recovery-card,.hc-entry-unavailable-card) {
+  position:relative; box-sizing:border-box; width:100%; max-width:480px; margin-inline:auto;
+  padding:clamp(18px,4vw,30px)!important; border:1px solid var(--hc-border)!important;
+  border-radius:var(--hc-radius-hero)!important; background:var(--hc-surface-raised)!important;
+  color:var(--hc-foreground)!important;
+}
+html body main.hc-entry-auth :is(.hc-entry-recovery-card,.hc-entry-unavailable-card) h1 {
+  font-family:var(--font-display),var(--font-sans),sans-serif; font-weight:400; line-height:1.2;
+  font-size:clamp(1.65rem,5vw,2rem); overflow-wrap:anywhere; margin:0 0 8px;
+}
+html body main.hc-entry-auth .hc-entry-recovery-card input.input {
+  min-height:48px; border-radius:var(--hc-radius-control)!important;
+}
+html body main.hc-entry-auth :is(.hc-entry-recovery-card,.hc-entry-unavailable-card) .btn {
+  min-height:52px!important; border-radius:var(--hc-radius-control)!important;
+}
