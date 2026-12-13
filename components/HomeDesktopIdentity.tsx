@@ -83,7 +83,7 @@ export default function HomeDesktopIdentity({ enabled, stats }: { enabled: boole
           <h1>Know who you’re <em>signing with.</em></h1>
           <p className="hc-d3-hero__sub">Research your next team. Discover the game. Connect with the global basketball community.</p>
           <HomeDirectoryStats stats={enabled ? stats : []}/>
-          <div className="hc-home-hero-actions"><Link href="/signup" className="hc-template-cta hc-home-cta">CREATE YOUR ACCOUNT</Link><Link href="/login" className="hc-home-signin">SIGN IN</Link></div>
+          <div className="hc-home-hero-actions"><Link href="/signup" className="hc-template-cta hc-home-cta">Create your account</Link><Link href="/login" className="hc-home-signin">Sign in</Link></div>
         </div>
         <div className="hc-d3-hero__visual">
           <div className="hc-d3-map" aria-label="World map showing countries with active teams">

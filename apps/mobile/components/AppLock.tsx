@@ -1,4 +1,5 @@
 import { AppOpening } from "./AppOpening";
+import { BrandLogo } from "./BrandLogo";
 import { HoopCheckLoading } from "./HoopCheckLoading";
 import { MfaChallenge } from "./MfaChallenge";
 import { useMfaSession } from "../src/native/mfa";
@@ -93,16 +94,17 @@ export function AppLock({ authReady, openingEligible = false, protectedScreen, u
   const recoveryMessage = startupError || restoreError || (userId && security.phase === "error" ? security.error : "");
   // One native presentation owns hydration, recovery, locking and onboarding.
   if (!needsLock && !needsOnboarding) return null;
-  return <Modal visible={true} animationType="none" onRequestClose={() => {}}>{authReady && ready && userId && security.phase === "challenge" && security.state?.owner === userId ? <MfaChallenge key={userId} state={security.state} onVerified={security.retry} /> : !needsLock ? <Onboarding key={userId ?? "guest"} signedIn={Boolean(userId)} /> : <View style={{ flex: 1, justifyContent: "center", backgroundColor: theme.background, padding: 28, gap: 24 }}>
+  return <Modal visible={true} animationType="none" onRequestClose={() => {}}>{authReady && ready && userId && security.phase === "challenge" && security.state?.owner === userId ? <MfaChallenge key={userId} state={security.state} onVerified={security.retry} /> : !needsLock ? <Onboarding key={userId ?? "guest"} signedIn={Boolean(userId)} /> : <View style={{ flex: 1, justifyContent: "center", backgroundColor: theme.background, padding: 20, gap: 16 }}>
     {bootstrapping ? <>
       {recoveryMessage ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ color: theme.foreground }}>{recoveryMessage}</Text> : <HoopCheckLoading label="Preparing HoopCheck…" />}
-      {recoveryMessage ? <Pressable accessibilityRole="button" onPress={() => { if (startupError) retryStartup?.(); if (restoreError) void retryRestore(); if (security.phase === "error") security.retry(); }} style={{ minHeight: 48, justifyContent: "center" }}><Text style={{ color: theme.accent, fontSize: 18 }}>Try again</Text></Pressable> : null}
-      {recoveryMessage ? <Pressable accessibilityRole="button" accessibilityState={{ busy, disabled: busy }} disabled={busy} onPress={() => void normalSignIn()} style={{ minHeight: 48, justifyContent: "center" }}><Text accessibilityLiveRegion="polite" style={{ color: theme.accent, fontSize: 18 }}>{busy ? "Preparing sign-in…" : "Use normal sign-in"}</Text></Pressable> : null}
+      {recoveryMessage ? <Pressable accessibilityRole="button" onPress={() => { if (startupError) retryStartup?.(); if (restoreError) void retryRestore(); if (security.phase === "error") security.retry(); }} style={{ minHeight: 48, justifyContent: "center" }}><Text style={{ color: theme.accentText, fontSize: 16, fontWeight:"700" }}>Try again</Text></Pressable> : null}
+      {recoveryMessage ? <Pressable accessibilityRole="button" accessibilityState={{ busy, disabled: busy }} disabled={busy} onPress={() => void normalSignIn()} style={{ minHeight: 48, justifyContent: "center" }}><Text accessibilityLiveRegion="polite" style={{ color: theme.accentText, fontSize: 16, fontWeight:"700" }}>{busy ? "Preparing sign-in…" : "Use normal sign-in"}</Text></Pressable> : null}
     </> : <>
-    <Text accessibilityRole="header" style={{ color: theme.foreground, fontSize: 28, fontWeight: "900" }}>Unlock HoopCheck</Text>
+    <View style={{alignItems:"center",marginBottom:8}}><BrandLogo /></View>
+    <Text accessibilityRole="header" style={{ color: theme.foreground, fontFamily:"HoopCheckDisplay", fontSize: 28, lineHeight:34 }}>Unlock HoopCheck</Text>
     <Text style={{ color: theme.muted }}>Use Face ID, fingerprint, or your device passcode.</Text>
-    <Pressable accessibilityRole="button" disabled={busy} onPress={() => void unlock()} style={{ minHeight: 48 }}><Text style={{ color: theme.accent, fontSize: 18 }}>{busy ? "Please wait…" : "Unlock"}</Text></Pressable>
-    <Pressable accessibilityRole="button" disabled={busy} onPress={() => void normalSignIn()} style={{ minHeight: 48 }}><Text style={{ color: theme.accent, fontSize: 18 }}>Use normal sign-in</Text></Pressable>
+    <Pressable accessibilityRole="button" disabled={busy} onPress={() => void unlock()} style={{ minHeight: 48 }}><Text style={{ color: theme.accentText, fontSize: 16, fontWeight:"700" }}>{busy ? "Please wait…" : "Unlock"}</Text></Pressable>
+    <Pressable accessibilityRole="button" disabled={busy} onPress={() => void normalSignIn()} style={{ minHeight: 48 }}><Text style={{ color: theme.accentText, fontSize: 16, fontWeight:"700" }}>Use normal sign-in</Text></Pressable>
     </>}
     {message ? <Text accessibilityRole="alert" style={{ color: theme.foreground }}>{message}</Text> : null}
     <AppOpening ready={!bootstrapping || Boolean(recoveryMessage)} disabled={!openingEligible} />

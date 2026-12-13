@@ -1,3 +1,4 @@
+import {nativeText} from "../src/native/languageCopy.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -14,6 +15,8 @@ test("overlapping checks share one normalized request and stale results cannot v
   const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } });
   const requests = [];
   const stubs = {
+    '../src/native/NativeLanguageProvider':{useNativeLanguage:()=>({language:'en'})},
+    '../src/native/languageCopy':{nativeText},
     "react-native": { StyleSheet: { create: value => value }, Text: "Text", TextInput: "TextInput", View: "View" },
     "../src/theme": { useEntryTheme: () => ({ radius: { control: 8 } }) },
     "../src/lib/supabase": {

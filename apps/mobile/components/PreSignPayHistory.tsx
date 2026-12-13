@@ -6,7 +6,8 @@ import {useActiveScreen} from "../src/native/useActiveScreen";
 import {supabase} from "../src/lib/supabase";
 import {firstPartyJsonFetch} from "../src/native/firstPartyJsonFetch";
 import {awaitAbortable} from "../src/native/awaitAbortable";
-import {parsePayHistory,type PayMonth} from "../../../lib/pre-sign/pay-history";
+import type {PayMonth} from "../../../lib/pre-sign/pay-history";
+import {readPreSignPayHistory} from "../src/native/preSignPayHistoryClient";
 
 export function PreSignPayHistory({teamId,owner}:{teamId:string;owner:string}){
  const theme=useEntryTheme(),active=useActiveScreen();
@@ -30,14 +31,10 @@ export function PreSignPayHistory({teamId,owner}:{teamId:string;owner:string}){
    return s.access_token;
   }
   try{
-   const bearer=await token(),url="https://hoopcheck.online/api/team-pay-checkins?teamId="+encodeURIComponent(teamId);
-   const response=await bounded(()=>firstPartyJsonFetch(url,{method:"GET",headers:{Authorization:"Bearer "+bearer},cache:"no-store",redirect:"error",signal:c.signal}));
-   if(response.redirected||response.url!==url||await token()!==bearer)throw Error();
-   if(response.status===403){setMessage("Payment reports are unavailable for this account.");return;}
-   if(!response.ok)throw Error();
-   const rows=parsePayHistory(await bounded(()=>response.json()));
-   if(await token()!==bearer||pending.current!==c)throw Error();
-   setMonths(rows);
+   const result=await readPreSignPayHistory({origin:process.env.EXPO_PUBLIC_HOOPCHECK_API_URL,teamId,getToken:token,request:firstPartyJsonFetch,signal:c.signal});
+   if(pending.current!==c||c.signal.aborted)throw Error();
+   if(result.kind==="denied"){setMessage("Payment reports are unavailable for this account.");return;}
+   setMonths(result.months);
   }catch{if(pending.current===c)setMessage("Payment reports could not be loaded. Try again.");}
   finally{clearTimeout(timer);if(pending.current===c){pending.current=null;setBusy(false);}}
  }

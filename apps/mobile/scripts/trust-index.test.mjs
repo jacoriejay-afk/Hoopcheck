@@ -30,7 +30,7 @@ test("read uses HTTPS, exact bearer, requested entity, batch no-store and no red
     assert.equal(opts.cache, "no-store");
     assert.equal(opts.redirect, "error");
     assert.equal(opts.signal, controller.signal);
-    return new Response(JSON.stringify(payload(valid)), { status: 200 });
+    return { ok: true, status: 200, url, redirected: false, json: async () => payload(valid) };
   };
   assert.equal((await readTrustIndex("https://hoopcheck.online", "test-token", "womens-team", id, controller.signal, request)).status, "available");
 });

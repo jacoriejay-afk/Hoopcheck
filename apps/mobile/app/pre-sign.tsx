@@ -83,7 +83,7 @@ function PreSignChecklist({team,storageKey,owner}:{team:PreSignTeam|null;storage
       {team?<GlassCard><Text accessibilityRole="header" style={{color:theme.foreground,...theme.type.section}}>{team.directory==="women"?"Women’s":"Men’s"} club research</Text><Text style={{color:theme.muted}}>Research the selected club using its available profile, roster and review information. Existing account permissions apply; missing information is not verification.</Text><Button secondary onPress={()=>router.push(team.directory==="women"?{pathname:"/womens/[id]",params:{id:team.id}}:{pathname:"/teams/[id]",params:{id:team.id}})}>Open selected club</Button><Button secondary onPress={()=>router.replace("/pre-sign")}>General checklist</Button></GlassCard>:null}
       {preSignChecks.map(check => {
         const checked = reviewed.includes(check.id);
-        const research=preSignNativeResearch(check,team,courtsideFeatures.teamRosterHistory);
+        const research=preSignNativeResearch(check,team,courtsideFeatures.teamRosterHistory,process.env.EXPO_PUBLIC_HOOPCHECK_API_URL??"");
         const label=research.label;
         return (
           <GlassCard key={check.id} style={{ gap: theme.spacing.sm }}>

@@ -9,7 +9,7 @@ test("Build 11 Home hamburger opens a real owner menu in an isolated header isla
   assert.match(dashboard,/accessibilityState=\{\{expanded:menuOpen\}\}/);
   assert.match(dashboard,/setMenuOpen\(open=>!open\)/);
   assert.match(dashboard,/menuOpen && !searchOpen \? <Animated\.View entering=\{reduced \? undefined : menuEntering\}/);
-  assert.match(dashboard, /<BrandLogo onHero=\{theme\.dark\} \/>/, 'Header logo must remain legible in light and dark glass');
+  assert.match(dashboard, /width < 360 \? <BrandLogo compact \/> : <BrandLogo \/>/, 'Header logo must remain legible in light and dark glass');
   for (const route of ["/account","/messages","/hoopgroups","/settings","/about"]) {
     assert.ok(dashboard.includes(`path:"${route}"`), "Menu route "+route);
   }
@@ -38,7 +38,7 @@ test("Build 11 HoopFeed is compact, keeps Posts/Reels and owner-only confirmed d
 
 test("Build 11 Account owns its header and groups account, membership, safety, workspaces", () => {
   const account=read("../app/account.tsx"),layout=read("../app/_layout.tsx");
-  assert.match(account,/My Account/);
+  assert.match(account,/accessibilityRole="header"[^>]*>\{nativeNavigationText\(language,"Account"\)\}/);
   assert.match(account,/ProfileAvatar/);
   assert.match(account,/MembershipPreview/);
   assert.match(account,/Manage membership/);
@@ -132,7 +132,7 @@ test("Build 11 loading animations resolve statically with reduced motion enabled
   const loading=read("../components/HoopCheckLoading.tsx");
   assert.match(loading,/useMotionSetting\(\)/);
   assert.match(loading,/cancelAnimation\(phase\);\s*phase\.set\(0\);\s*if \(!reduced && foreground\) phase\.set\(withRepeat/);
-  assert.match(loading,/translateX: reduced \|\| !foreground \? 29 :/);
+  assert.match(loading,/translateX: reduced \|\| !foreground \? \(t\.loading\.trackWidth - t\.loading\.trackThumb\) \/ 2 :/);
   assert.match(loading,/return \(\) => cancelAnimation\(phase\)/);
   assert.match(loading,/withRepeat\(withTiming\(1,/);
   assert.match(loading,/accessibilityRole="progressbar"/);
@@ -154,7 +154,7 @@ test("native Pre-Sign research steps open supported directory routes",async()=>{
  assert.deepEqual(preSignNativeResearch(find("roster"),women),{kind:"web",url:"https://hoopcheck.online/womens/"+id+"#roster",label:"Research roster on website"});
  assert.equal(preSignNativeResearch(find("pay"),women).label,"Research available club reviews");
  assert.deepEqual(preSignNativeResearch(find("roster"),women,true).destination,{pathname:"/womens/[id]",params:{id}});
- assert.match(screen,/preSignNativeResearch\(check,team,courtsideFeatures.teamRosterHistory\)/);
+ assert.match(screen,/preSignNativeResearch\(check,team,courtsideFeatures\.teamRosterHistory,process\.env\.EXPO_PUBLIC_HOOPCHECK_API_URL\?\?""\)/);
  assert.match(screen,/accessibilityRole="link"\s+accessibilityLabel=\{label\}/);
  assert.match(screen,/Linking.openURL\(research.url\).catch/);
  assert.match(screen,/router.push\(research.destination\)/);

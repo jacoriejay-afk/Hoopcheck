@@ -8,8 +8,9 @@ import {supabase} from "../../src/lib/supabase";
 import {readWithDeadline} from "../../src/native/readDeadline";
 import {awaitAbortable} from "../../src/native/awaitAbortable";
 import {readAgentStudio,saveAgentStudio,validAgentWebsite,validateAgentDraft,type AgentDraft} from "../../src/native/agentStudio";
+import { firstPartyJsonFetch } from "../../src/native/firstPartyJsonFetch";
 
-const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online";
+const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"";
 
 /**
  * BD-6 / BA-4 — native Agent Studio: the agent/scout counterpart of
@@ -66,7 +67,7 @@ function AgentStudioContent({owner}:{owner:string}){
     try{
       const token=await verifiedToken(controller.signal);
       if(!current())return;
-      const state=await readAgentStudio(origin,token,controller.signal);
+      const state=await readAgentStudio(origin,token,owner,controller.signal,firstPartyJsonFetch);
       await confirmToken(controller.signal,token);
       if(!current())return;
       setAccountType(state.accountType);setIdentityChecked(state.identityChecked);setReviewStatus(state.reviewStatus);
@@ -75,22 +76,25 @@ function AgentStudioContent({owner}:{owner:string}){
         setPublicName(state.showcase.publicName);setAgencyName(state.showcase.agencyName);
         setHeadline(state.showcase.headline);setDescription(state.showcase.description);
         setCountry(state.showcase.country);setWebsite(state.showcase.websiteUrl||"");setPublished(state.showcase.isPublished);
+      }else{
+        setPublicName("");setAgencyName("");setHeadline("");setDescription("");
+        setCountry("");setWebsite("");setPublished(false);
       }
     }catch{
-      if(current())setError("Could not open Agent Studio. Only agent and scout accounts can publish professional showcases; retry to reload.");
+      if(mounted.current&&epoch.current===generation)setError("Could not open Agent Studio. Only agent and scout accounts can publish professional showcases; retry to reload.");
     }finally{
       clearTimeout(deadline);
       if(pending.current===controller){pending.current=null;if(mounted.current)setLoading(false);}
     }
   }
   useEffect(()=>{
-    epoch.current++;setReady(false);
+    epoch.current++;setReady(false);setSaving(false);
     if(active&&!pending.current)void load();
-    return()=>{epoch.current++;pending.current?.abort();};
+    return()=>{epoch.current++;pending.current?.abort();pending.current=null;saveLock.current=null;};
   },[active,owner,revision]);
 
   async function save(){
-    if(!ready||saving||saveLock.current!==null)return;
+    if(!active||!ready||saving||pending.current||saveLock.current!==null)return;
     const generation=epoch.current;
     const current=()=>mounted.current&&epoch.current===generation;
     setNotice("");setError("");
@@ -104,18 +108,17 @@ function AgentStudioContent({owner}:{owner:string}){
     try{
       const token=await verifiedToken(controller.signal);
       if(!current())return;
-      const result=await saveAgentStudio(origin,token,draft,controller.signal);
+      const result=await saveAgentStudio(origin,token,owner,draft,controller.signal,firstPartyJsonFetch);
       await confirmToken(controller.signal,token);
       if(!current())return;
       setReviewStatus(result.reviewStatus);
       setNotice(published?(result.publiclyVisible?"Professional showcase published.":"Your showcase was saved, but it is not publicly visible right now."):"Showcase draft saved privately.");
     }catch{
-      if(current())setError("Could not confirm your showcase save. Reload before retrying.");
+      if(current()){setReady(false);setError("Could not confirm your showcase save. Reload before retrying.");}
     }finally{
       clearTimeout(deadline);
-      if(saveLock.current===generation)saveLock.current=null;
+      if(saveLock.current===generation){saveLock.current=null;if(mounted.current)setSaving(false);}
       if(pending.current===controller)pending.current=null;
-      if(mounted.current)setSaving(false);
     }
   }
 
@@ -150,7 +153,7 @@ function AgentStudioContent({owner}:{owner:string}){
       </View>
       {!accountNormal&&<Text style={{...t.type.ui,...t.type.body,color:t.muted}}>Publishing is unavailable while your account has a moderation restriction. You can keep this as a draft.</Text>}
       <Text style={{...t.type.ui,...t.type.body,color:t.muted}}>Changing your public name, agency or website returns the showcase to unreviewed until HoopCheck reviews it again. Publishing does not grant verified status or access to paid content.</Text>
-      <Button disabled={saving} onPress={()=>void save()}>{saving?"Saving…":"Save professional showcase"}</Button>
+      <Button disabled={saving||!ready||!active} onPress={()=>void save()}>{saving?"Saving…":"Save professional showcase"}</Button>
       {error?<Text accessibilityRole="alert" style={{...t.type.ui,...t.type.body,color:t.foreground}}>{error}</Text>:null}
       {notice?<Text accessibilityRole="alert" style={{...t.type.ui,...t.type.body,color:t.foreground}}>{notice}</Text>:null}
     </GlassCard>

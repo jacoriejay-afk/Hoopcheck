@@ -44,6 +44,10 @@ function screen(path, { state = [], params = {}, segments = [], pathname = "/", 
     if (name === "expo-font") return { useFonts: () => [fontsLoaded, null] };
     if (name === "expo-status-bar") return { StatusBar: "StatusBar" };
     if (name === "react-native-safe-area-context") return { SafeAreaView: "SafeAreaView", SafeAreaProvider: "SafeAreaProvider" };
+    if (name.endsWith("/NativeLanguageProvider")) return {NativeLanguageProvider:"NativeLanguageProvider",useNativeLanguage:()=>({language:"en",guestLanguage:"en",setGuestLanguage:()=>{}})};
+    if (name.endsWith("/LanguagePicker")) return {LanguagePicker:"LanguagePicker"};
+    if (name.endsWith("/languageCopy")) return compile("src/native/languageCopy.ts",dependency=>{throw Error("Unexpected language dependency "+dependency);});
+    if (name.endsWith("/HoopCheckLoading")) return {HoopCheckLoading:"HoopCheckLoading"};
     if (name.endsWith("/theme")) return { useEntryTheme: () => theme };
     if (name === "expo-linear-gradient") return { LinearGradient: "LinearGradient" };
     if (name.endsWith("/BrandLogo")) return { BrandLogo: "BrandLogo" };

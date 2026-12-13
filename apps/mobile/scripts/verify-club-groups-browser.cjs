@@ -41,6 +41,7 @@ async function verify(browser,theme,role='fan',moderator=false){
   }
   if(url.hostname==='fixture.supabase.co'){
    if(url.pathname==='/auth/v1/user')return json(user);
+   if(url.pathname==='/rest/v1/rpc/get_own_profile'){assert.equal(request.method(),'POST');assert.equal(request.headers().authorization,'Bearer '+token);assert.deepEqual(request.postDataJSON()||{},{});return json({id:uid,account_type:role,display_name:'Fixture Member',preferred_language:'en'});}
    const table=url.pathname.split('/').pop();
    if(table==='team_fan_groups'){
     const joined=url.searchParams.get('team_fan_group_members.user_id');

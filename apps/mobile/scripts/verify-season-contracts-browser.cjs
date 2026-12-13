@@ -26,6 +26,7 @@ async function verify(browser,theme){
   if(u.hostname==='fixture.supabase.co'){
    const table=u.pathname.split('/').pop();
    if(u.pathname==='/auth/v1/user')return json(user);
+   if(u.pathname==='/rest/v1/rpc/get_own_profile'){assert.equal(req.method(),'POST');assert.equal(req.headers().authorization,'Bearer '+token);assert.deepEqual(req.postDataJSON()||{},{});return json({id:uid,account_type:'player',display_name:'Owner Player',preferred_language:'en',username:'owner_player',player_position:'PG',player_verified:true,years_pro:3,current_team:'Current Club',bio:'Profile reported'});}
    if(table==='leagues')return json({id:league,name:'Season League',country:'Spain',level:'Professional',season:'2026–27',website:null});
    if(table==='reviews')return json([]);
    if(table==='team_league_memberships'){

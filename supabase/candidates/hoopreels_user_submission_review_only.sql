@@ -63,7 +63,7 @@ BEGIN
  OR EXISTS(SELECT FROM public.account_deletion_requests WHERE user_id=caller AND status IN ('pending','processing','failed','completed'))
  OR EXISTS(SELECT FROM hoopcheck_deletion_private.frozen_accounts WHERE owner_id=caller)
  THEN RAISE EXCEPTION 'Reel submission unavailable' USING ERRCODE='42501';END IF;
- IF p_action IS NULL OR p_action NOT IN ('list','submit','withdraw') OR ((p_action='list') IS DISTINCT FROM (p_post IS NULL))
+ IF p_action IS NULL OR p_action NOT IN ('list','get','submit','withdraw') OR ((p_action='list') IS DISTINCT FROM (p_post IS NULL))
  OR ((p_action='submit') IS DISTINCT FROM (p_consent IS TRUE))
  THEN RAISE EXCEPTION 'Invalid Reel request' USING ERRCODE='22023';END IF;
  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(caller::text,17001));
@@ -76,12 +76,12 @@ BEGIN
  END IF;
  SELECT enabled INTO intake_enabled FROM hoopcheck_reel_submission_private.config WHERE singleton FOR SHARE;
  intake_enabled:=coalesce(intake_enabled,false) AND public.can_use_unified_hoopfeed() IS TRUE;
- IF p_action='list' THEN
+ IF p_action IN ('list','get') THEN
   SELECT coalesce(jsonb_agg(to_jsonb(q)),'[]'::jsonb) INTO result FROM (
    SELECT p.id AS post_id,left(coalesce(p.body,''),160) AS caption,p.created_at,
     coalesce(r.state,'eligible') AS state
    FROM public.feed_posts p LEFT JOIN hoopcheck_reel_submission_private.requests r ON r.post_id=p.id AND r.owner_id=caller
-   WHERE p.author_id=caller AND (r.post_id IS NOT NULL OR (intake_enabled AND EXISTS(SELECT FROM hoopcheck_reel_submission_private.source(caller,p.id))))
+   WHERE p.author_id=caller AND (p_action='list' OR p.id=p_post) AND (r.post_id IS NOT NULL OR (intake_enabled AND EXISTS(SELECT FROM hoopcheck_reel_submission_private.source(caller,p.id))))
    ORDER BY p.created_at DESC,p.id LIMIT 51
   ) q;
   IF jsonb_array_length(result)>50 THEN RAISE EXCEPTION 'Reel list exceeds bound';END IF;

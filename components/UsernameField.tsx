@@ -2,6 +2,8 @@
 
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
+import { useLanguage } from "./LanguageProvider";
+import { nativeText,type NativeLanguage,type NativeLanguageKey } from "../apps/mobile/src/native/languageCopy";
 
 const USERNAME_PATTERN = /^[A-Za-z0-9_]{3,20}$/;
 type Availability = "idle" | "checking" | "available" | "taken" | "invalid" | "error";
@@ -15,23 +17,26 @@ type Props = {
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
+  language?:NativeLanguage;
 };
 
 const UsernameField = forwardRef<UsernameFieldHandle, Props>(function UsernameField(
-  { value, onChange, disabled = false }, ref
+  { value, onChange, disabled = false,language:overrideLanguage }, ref
 ) {
+  const {language:accountLanguage}=useLanguage();
+  const language=overrideLanguage??accountLanguage;
   const inputRef = useRef<HTMLInputElement>(null);
   const requestRef = useRef(0);
   const [availability, setAvailability] = useState<Availability>("idle");
-  const [error, setError] = useState("");
+  const [error, setError] = useState<NativeLanguageKey|"">("");
 
   const normalized = value.trim().toLowerCase();
 
   const checkAvailability = useCallback(async (candidate: string): Promise<{ valid: boolean; message?: string }> => {
     if (!USERNAME_PATTERN.test(candidate)) {
       setAvailability("invalid");
-      setError("Use 3–20 characters: letters, numbers, or underscores.");
-      return { valid: false, message: "Use 3–20 characters: letters, numbers, or underscores." };
+      setError("usernameRule");
+      return { valid: false, message: nativeText(language,"usernameRule") };
     }
     const requestId = ++requestRef.current;
     setAvailability("checking");
@@ -44,8 +49,8 @@ const UsernameField = forwardRef<UsernameFieldHandle, Props>(function UsernameFi
       if (rpcError) throw rpcError;
       if (data !== true) {
         setAvailability("taken");
-        setError("That username is taken.");
-        return { valid: false, message: "That username is taken." };
+        setError("usernameTaken");
+        return { valid: false, message: nativeText(language,"usernameTaken") };
       }
       setAvailability("available");
       setError("");
@@ -54,10 +59,10 @@ const UsernameField = forwardRef<UsernameFieldHandle, Props>(function UsernameFi
       if (requestId !== requestRef.current) return { valid: false };
       console.error("Username availability check failed:", checkError);
       setAvailability("error");
-      setError("We couldn't check availability. Please try again.");
-      return { valid: false, message: "We couldn't check availability. Please try again." };
+      setError("usernameCheckFailed");
+      return { valid: false, message: nativeText(language,"usernameCheckFailed") };
     }
-  }, []);
+  }, [language]);
 
   useEffect(() => {
     if (!normalized) {
@@ -69,7 +74,7 @@ const UsernameField = forwardRef<UsernameFieldHandle, Props>(function UsernameFi
     if (!USERNAME_PATTERN.test(normalized)) {
       requestRef.current++;
       setAvailability("invalid");
-      setError("Use 3–20 characters: letters, numbers, or underscores.");
+      setError("usernameRule");
       return;
     }
     const timer = window.setTimeout(() => { void checkAvailability(normalized); }, 450);
@@ -84,16 +89,16 @@ const UsernameField = forwardRef<UsernameFieldHandle, Props>(function UsernameFi
     },
   }), [normalized, checkAvailability]);
 
-  const message = error || (availability === "available" ? "✓ available" : "");
+  const message = error ? nativeText(language,error) : availability === "available" ? "✓ "+nativeText(language,"usernameAvailable") : "";
   return (
     <div className="hc-username-field">
-      <label htmlFor="username">USERNAME</label>
+      <label htmlFor="username">{nativeText(language,"username").toLocaleUpperCase(language)}</label>
       <input
         ref={inputRef}
         id="username"
         name="username"
         value={value}
-        onChange={(event) => onChange(event.target.value.replace(/\s+/g, "").toLowerCase())}
+        onChange={(event) => { requestRef.current++; onChange(event.target.value.replace(/\s+/g, "").toLowerCase()); }}
         onBlur={() => { if (normalized) void checkAvailability(normalized); }}
         autoComplete="username"
         autoCapitalize="none"
@@ -106,7 +111,7 @@ const UsernameField = forwardRef<UsernameFieldHandle, Props>(function UsernameFi
         aria-describedby="username-rule username-feedback"
         className={error ? "is-invalid" : ""}
       />
-      <p id="username-rule" className="hc-username-rule">3–20 characters — letters, numbers, underscores</p>
+      <p id="username-rule" className="hc-username-rule">{nativeText(language,"usernameRule")}</p>
       <p
         id="username-feedback"
         className={availability === "available" ? "hc-username-feedback is-available" : "hc-username-feedback"}

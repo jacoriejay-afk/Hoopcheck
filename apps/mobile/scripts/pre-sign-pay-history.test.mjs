@@ -9,6 +9,8 @@ import ts from "typescript";
 import {parsePayHistory} from "../../../lib/pre-sign/pay-history.ts";
 import {awaitAbortable} from "../src/native/awaitAbortable.ts";
 
+import {readPreSignPayHistory} from "../src/native/preSignPayHistoryClient.ts";
+
 globalThis.IS_REACT_ACT_ENVIRONMENT=true;
 const require=createRequire(import.meta.url);
 const month={month:"2026-09-01",total:3,on_time:1,late:2,missing:0};
@@ -21,6 +23,7 @@ test("native Pre-Sign recovers from denial, distinguishes empty history and clea
  let status=403,months=[],event;
  const owner="00000000-0000-4000-8000-000000000001",teamId="00000000-0000-4000-8000-000000000002";
  const stubs={
+  "../src/native/preSignPayHistoryClient":{readPreSignPayHistory},
   "react-native":{View:"View",Text:"Text"},
   "../src/theme":{useEntryTheme:()=>({})},
   "../src/primitives":{Button:"Button"},
@@ -29,13 +32,13 @@ test("native Pre-Sign recovers from denial, distinguishes empty history and clea
   "../../../lib/pre-sign/pay-history":{parsePayHistory},
   "../src/lib/supabase":{supabase:{auth:{getSession:async()=>({data:{session:{user:{id:owner},access_token:"test"}}}),onAuthStateChange:fn=>{event=fn;return {data:{subscription:{unsubscribe(){}}}};}}}},
   "../src/native/firstPartyJsonFetch":{firstPartyJsonFetch:async(url,init)=>{
-   assert.equal(url,"https://hoopcheck.online/api/team-pay-checkins?teamId="+teamId);
+   assert.equal(url,"https://fixture.invalid/api/team-pay-checkins?teamId="+teamId);
    assert.equal(init.headers.Authorization,"Bearer test");
    return {url,status,ok:status===200,redirected:false,json:async()=>({months})};
   }},
  };
  const code=ts.transpileModule(readFileSync(new URL("../components/PreSignPayHistory.tsx",import.meta.url),"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022}}).outputText;
- const exports={};vm.runInNewContext(code,{exports,require:id=>stubs[id]??require(id),setTimeout,clearTimeout,AbortController});
+ const exports={};vm.runInNewContext(code,{exports,require:id=>stubs[id]??require(id),setTimeout,clearTimeout,AbortController,process:{env:{EXPO_PUBLIC_HOOPCHECK_API_URL:"https://fixture.invalid"}}});
  let tree;await act(()=>{tree=create(React.createElement(exports.PreSignPayHistory,{teamId,owner}));});
  const load=()=>act(async()=>{tree.root.findByType("Button").props.onPress();});
  try{

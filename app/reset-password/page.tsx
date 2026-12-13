@@ -152,10 +152,11 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <main className="hc-auth-page">
+    <main className="hc-auth-page hc-entry-auth">
       <section className="hc-auth-form-section" aria-labelledby="reset-title">
-        <div className="hc-auth-card">
+        <div className="hc-auth-card hc-entry-recovery-card">
           <h1 id="reset-title">Reset your password</h1>
+          <p className="hc-entry-subtitle">Recover access to your HoopCheck account.</p>
           {checking ? (
             <p role="status">Verifying your password reset link…</p>
           ) : confirmLink ? (

@@ -37,13 +37,26 @@ export function normalizePreSignProgress(value:unknown){
  return Array.isArray(value)?preSignChecks.map(c=>c.id).filter(id=>value.includes(id)):[];
 }
 
+/** The configured first-party HTTPS origin only; invalid or missing settings
+ * must not cause an authenticated request or research handoff to production. */
+export function preSignConfiguredOrigin(value:unknown):string|null{
+ if(typeof value!=="string"||!value.trim())return null;
+ try{
+  const url=new URL(value.trim());
+  if(url.protocol!=="https:"||url.username||url.password||url.pathname!=="/"||url.search||url.hash||url.port)return null;
+  return url.origin;
+ }catch{return null;}
+}
+
 /** Native navigation uses only known routes; missing native evidence remains a
  * clearly identified handoff to the existing first-party web evidence surface. */
-export function preSignNativeResearch(check:(typeof preSignChecks)[number],team:PreSignTeam|null,womensRosterAvailable=false){
+export function preSignNativeResearch(check:(typeof preSignChecks)[number],team:PreSignTeam|null,womensRosterAvailable=false,configuredOrigin:unknown="https://hoopcheck.online"){
  const selected=team&&["identity","reviews","pay","roster"].includes(check.id);
  if(selected&&team){
   if(check.id==="pay"&&team.directory==="men"||check.id==="roster"&&team.directory==="women"&&!womensRosterAvailable){
-   return {kind:"web" as const,url:"https://hoopcheck.online"+preSignResearchHref(check,team),label:check.id==="pay"?"Research payment reports on website":"Research roster on website"};
+   const origin=preSignConfiguredOrigin(configuredOrigin);
+   if(origin)return {kind:"web" as const,url:origin+preSignResearchHref(check,team),label:check.id==="pay"?"Research payment reports on website":"Research roster on website"};
+   return {kind:"native" as const,destination:team.directory==="women"?{pathname:"/womens/[id]" as const,params:{id:team.id}}:{pathname:"/teams/[id]" as const,params:{id:team.id}},label:"Open selected club (web research unavailable)"};
   }
   const label=check.id==="reviews"?"Read selected club reviews":check.id==="roster"?"Research selected club roster":check.id==="pay"?"Research available club reviews":"Open selected club";
   return {kind:"native" as const,destination:team.directory==="women"?{pathname:"/womens/[id]" as const,params:{id:team.id}}:{pathname:"/teams/[id]" as const,params:{id:team.id}},label};

@@ -16,7 +16,7 @@ export type ReelSubmission={post_id:string;caption:string;created_at:string;stat
 export function reelProgressLabel(row:ReelSubmission){
  return reelProgressLabels[row.progress??(row.state==="pending_review"?"awaiting_review":row.state)];
 }
-export type ReelSubmissionAction={action:"list"}|{action:"submit";postId:string;consent:true}|{action:"withdraw";postId:string};
+export type ReelSubmissionAction={action:"list"}|{action:"get";postId:string}|{action:"submit";postId:string;consent:true;targeted?:true;coverMs?:number}|{action:"withdraw";postId:string;targeted?:true};
 export const reelSubmissionId=(x:unknown):x is string=>typeof x==="string"&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(x);
 const fail=()=>Error("Reel request not confirmed. Refresh before retrying.");
 export function parseReelSubmissions(value:unknown):ReelSubmission[]{
@@ -36,4 +36,39 @@ export function confirmReelSubmissionReceipt(value:unknown,postId:string,state:"
  if(!value||typeof value!=="object"||Array.isArray(value)||!reelSubmissionId(postId))return false;
  const row=value as Record<string,unknown>;
  return Object.keys(row).length===2&&row.post_id===postId&&row.state===state;
+}
+/** Navigation selects a public post ID only; the caller-bound RPC decides eligibility. */
+export const reelSourceHint=(value:unknown):string|null=>reelSubmissionId(value)?value.toLowerCase():null;
+export function canLinkReelSource(enabled:boolean,canWrite:boolean,role:unknown,owner:unknown,post:{id:unknown;author_id:unknown;expires_at?:unknown;shared_post_id?:unknown;post_kind?:unknown;video_url?:unknown}):boolean{
+ return enabled&&canWrite&&role==="player"&&reelSubmissionId(owner)&&reelSubmissionId(post.id)&&post.author_id===owner&&post.expires_at===null&&!post.shared_post_id&&post.post_kind!=="story"&&typeof post.video_url==="string"&&new RegExp("^hoopfeed-private-videos/"+owner+"/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}[.](mp4|mov|webm)$").test(post.video_url);
+}
+export function parseExactReelSource(value:unknown,postId:string):ReelSubmission[]{
+ const rows=parseReelSubmissions(value);
+ if(!reelSubmissionId(postId)||rows.length>1||rows.some(row=>row.post_id!==postId))throw fail();
+ return rows;
+}
+/** Browser metadata is a preflight hint only; the reviewed worker verifies the actual bytes. */
+export function reelSourceDurationValid(seconds:unknown):boolean{
+ return typeof seconds==="number"&&Number.isFinite(seconds)&&seconds>0&&seconds<=60;
+}
+
+/** Branded export duration includes the mandatory end card; the worker still validates the actual bytes. */
+export function hoopCamReelSourceEligible(receipt:{durationSeconds:unknown;sizeBytes:unknown;contentType:unknown;watermarkApplied:unknown;endCardApplied:unknown}):boolean{
+ return reelSourceDurationValid(receipt.durationSeconds)&&typeof receipt.sizeBytes==="number"&&Number.isSafeInteger(receipt.sizeBytes)&&receipt.sizeBytes>0&&receipt.sizeBytes<=50*1024*1024&&receipt.contentType==="video/mp4"&&receipt.watermarkApplied===true&&receipt.endCardApplied===true;
+}
+
+/** Only transport failures can have committed a mutation without an ACK.
+ * Permission errors and malformed receipts never take this recovery path. */
+export class ReelMutationTransportUncertain extends Error {}
+export async function reelMutationAcknowledgement(mutate:()=>Promise<unknown>):Promise<{uncertain:false;ack:unknown}|{uncertain:true;ack:undefined}>{
+ try{return {uncertain:false,ack:await mutate()};}
+ catch(error){if(!(error instanceof ReelMutationTransportUncertain))throw error;return {uncertain:true,ack:undefined};}
+}
+
+/** A private view of explicitly approved owner submissions, not a playable or public catalog.
+ * The caller must supply the current, owner-authorized list response. Legacy
+ * submissions without explicit progress never count as approved highlights. */
+export function approvedHighlightCollection(rows: readonly ReelSubmission[]): ReelSubmission[] {
+ return rows.filter(row => row.state === "pending_review" &&
+  (row.progress === "approved_held" || row.progress === "publication_eligible"));
 }

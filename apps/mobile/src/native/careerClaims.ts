@@ -1,10 +1,11 @@
 import type { NativeJsonFetch } from "./firstPartyJsonTypes.ts";
 import {awaitAbortable} from "./awaitAbortable.ts";
+import {parseCareerSeason} from "../../../../lib/career/claim-input.ts";
 export const nativeCareerClaimsEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_CAREER_CLAIMS_ENABLED==="true";
 export type Club={id:string;team_id:string|null;womens_team_id:string|null;historical_name:string;historical_league:string;historical_division:string|null;historical_country:string;club_state:string};
 export type HistoricalClubLabel={name:string;league:string;division:string|null;country:string};
 export type Claim={id:string;start_date?:string|null;end_date?:string|null;season_start_year:number;season_end_year:number;verification_status:string;team_id:string|null;womens_team_id:string|null;historicalClub?:HistoricalClubLabel|null};
-export type MissingClub={id:string;historical_name:string;season_start_year:number;season_end_year:number;status:string};
+export type MissingClub={id:string;historical_name:string;season_start_year:number;season_end_year:number;status:string;country?:string;city?:string|null;league_name?:string;division?:string|null;basketball_type?:"mens"|"womens"};
 export type History={claims:Claim[];missingClubs:MissingClub[];hasMore:boolean};
 export function careerRequestUrl(origin:string,path:"claims"|"historical-clubs",query?:URLSearchParams){
  const u=new URL(origin);
@@ -82,4 +83,21 @@ export function verifiedCareerPassport(rows: readonly Claim[], partial: boolean)
   if (!countries.has(key)) countries.set(key,country);
  }
  return { clubs: clubs.size, seasons: records.size, countries: [...countries.values()].sort((a,b)=>a.localeCompare(b)), unresolved, partial };
+}
+
+export function careerHistoryPage(offset:number){
+ if(!Number.isSafeInteger(offset)||offset<0||offset>10000||offset%100!==0)throw Error("Invalid career history page.");
+ return new URLSearchParams({offset:String(offset)});
+}
+export function confirmCareerClaim(body:object,ack:{id:string;kind:string;status:string},saved:History|null,nowYear=new Date().getUTCFullYear()){
+ const input=body as Record<string,unknown>,season=parseCareerSeason(input.season,nowYear);
+ if(!season||!saved||ack.status!=="pending"||ack.kind!==input.kind||!ack.id)return false;
+ const years=(r:{season_start_year:number;season_end_year:number})=>r.season_start_year===season.startYear&&r.season_end_year===season.endYear;
+ if(ack.kind==="claim"){
+  const matches=saved.claims.filter(r=>r.id===ack.id);
+  return matches.length===1&&matches[0].verification_status==="pending"&&years(matches[0])&&(input.source==="teams"?matches[0].team_id===input.id&&matches[0].womens_team_id===null:input.source==="womens_teams"&&matches[0].womens_team_id===input.id&&matches[0].team_id===null);
+ }
+ if(ack.kind!=="missing_club")return false;
+ const matches=saved.missingClubs.filter(r=>r.id===ack.id),clean=(v:unknown)=>typeof v==="string"?v.trim()||null:null;
+ return matches.length===1&&matches[0].status==="pending"&&years(matches[0])&&matches[0].historical_name===clean(input.name)&&matches[0].country===clean(input.country)&&matches[0].league_name===clean(input.league)&&matches[0].city===clean(input.city)&&matches[0].division===clean(input.division)&&matches[0].basketball_type===input.basketballType;
 }

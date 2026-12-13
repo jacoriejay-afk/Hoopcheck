@@ -1,3 +1,4 @@
+import { firstPartyJsonFetch } from "../src/native/firstPartyJsonFetch";
 import { useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { GlassCard } from "../src/primitives";
@@ -44,7 +45,7 @@ export function TeamTrustIndex({ id, entity, refresh }: { id: string; entity: Tr
         const session = await readWithDeadline(() => supabase.auth.getSession());
         if (session.error || session.data.session?.user.id !== uid) throw new Error("Account changed");
         const token = session.data.session.access_token;
-        const value = await readTrustIndex(origin, token, entity, id, controller.signal);
+        const value = await readTrustIndex(origin, token, entity, id, controller.signal, firstPartyJsonFetch);
         const current = await readWithDeadline(() => supabase.auth.getSession());
         if (current.error || current.data.session?.user.id !== uid || current.data.session.access_token !== token) throw new Error("Account changed");
         if (live && generation.current === epoch && !controller.signal.aborted) setReceipt({ scope, value });

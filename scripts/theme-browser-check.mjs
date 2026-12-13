@@ -269,7 +269,7 @@ try {
       await bioDirectory.locator("summary").click();
       await bioDirectory.getByRole("link", { name: /men’s teams/i, exact: false }).first().waitFor({ state: "visible" });
       await bioDirectory.locator("summary").click();
-      const cta = guestPage.getByRole("link", { name: /create your free account/i });
+      const cta = guestPage.getByRole("link", { name: /create your account/i });
       assert.equal(await cta.getAttribute("href"), "/signup?utm_source=instagram&utm_medium=link_in_bio&utm_campaign=hoopcheck_links");
       assert.ok((await cta.boundingBox()).height >= 44, "Signup touch target");
       await guestPage.getByRole("button", { name: "Share HoopCheck links" }).click();
@@ -469,6 +469,11 @@ try {
         }
         let data = [];
         if (url.pathname === "/auth/v1/user") data = user;
+      else if (url.pathname.endsWith("/rpc/get_own_profile")) {
+        assert.equal(request.method(),"POST");assert.equal(request.headers().authorization,`Bearer ${session.access_token}`);
+        assert.deepEqual(request.postDataJSON()||{},{});
+        data={...profile,id:userId,preferred_language:testLanguage};
+      }
       else if (url.pathname.endsWith("/rpc/get_own_reviews_page")) {
         assert.equal(request.method(),"POST");assert.equal(request.headers().authorization,`Bearer ${session.access_token}`);
         assert.deepEqual(request.postDataJSON(),{p_expected_owner:userId,p_after:null});data={owner_id:userId,rows:[]};
@@ -732,6 +737,7 @@ try {
     await context.addInitScript({ content: `globalThis.__hoopcheckThemeColorMath = (${makeThemeColorMath.toString()})();` });
     const page = await context.newPage();
     let activeRoutePath = "";
+    let persistedLanguage = testLanguage;
     let moderatorViewingGroup = false;
     let liveGameFixtureMode = "empty";
     const fixtureNow = Date.now();
@@ -794,6 +800,11 @@ try {
       let data = [];
       const single = request.headers()["accept"]?.includes("vnd.pgrst.object");
       if (url.pathname === "/auth/v1/user") data = user;
+      else if (url.pathname.endsWith("/rpc/get_own_profile")) {
+        assert.equal(request.method(),"POST");assert.equal(request.headers().authorization,`Bearer ${session.access_token}`);
+        assert.deepEqual(request.postDataJSON()||{},{});
+        data={...profile,id:userId,preferred_language:persistedLanguage};
+      }
       else if (url.pathname.endsWith("/rpc/get_own_reviews_page")) {
         assert.equal(request.method(),"POST");assert.equal(request.headers().authorization,`Bearer ${session.access_token}`);
         assert.deepEqual(request.postDataJSON(),{p_expected_owner:userId,p_after:null});data={owner_id:userId,rows:[]};
@@ -805,8 +816,15 @@ try {
       else if (url.pathname.includes("/rest/v1/profiles")) {
         const fanSurfaceRoute = activeRoutePath === "/fan-feed" || activeRoutePath === "/team-hub" || activeRoutePath.startsWith("/team-hub/groups/") || activeRoutePath.startsWith("/womens/");
         const accountTypeQuery = (url.searchParams.get("select") || "").includes("account_type") && (url.searchParams.get("id") || "").startsWith("eq.");
-        const fanProfile = { ...profile, account_type: "fan", preferred_basketball_side: "mens" };
-        data = accountTypeQuery ? (fanSurfaceRoute ? fanProfile : profile) : single ? profile : [];
+        const currentProfile = {...profile, preferred_language:persistedLanguage};
+        const fanProfile = { ...currentProfile, account_type: "fan", preferred_basketball_side: "mens" };
+        if(request.method()==="PATCH" && Object.hasOwn(request.postDataJSON()||{},"preferred_language")){
+          assert.equal(request.headers().authorization,`Bearer ${session.access_token}`);
+          assert.equal(url.searchParams.get("id"),`eq.${userId}`);
+          const update=request.postDataJSON();assert.deepEqual(Object.keys(update),["preferred_language"]);
+          assert.ok(["en","es"].includes(update.preferred_language));
+          persistedLanguage=update.preferred_language;data=single?{id:userId}:[{id:userId}];
+        }else data = accountTypeQuery ? (fanSurfaceRoute ? fanProfile : currentProfile) : single ? currentProfile : [];
       }
       else if (url.pathname.includes("/rest/v1/subscriptions")) {
         const subscriptionQuery = (url.searchParams.get("select") || "").includes("plan") && (url.searchParams.get("user_id") || "").startsWith("eq.");

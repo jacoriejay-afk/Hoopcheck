@@ -1,0 +1,174 @@
+/* Build 24: one entry hierarchy for web and native. Keep authentication behavior unchanged. */
+html body main.hc-entry-auth .hc-sign-in-card,
+html body main.hc-entry-auth .signup-card {
+  position: relative;
+  box-sizing: border-box;
+  background: var(--hc-surface-raised) !important;
+  color: var(--hc-foreground) !important;
+  border: 1px solid var(--hc-border) !important;
+  border-radius: var(--hc-radius-hero) !important;
+  padding: clamp(18px, 4vw, 30px) !important;
+}
+html body main.hc-entry-auth .hc-sign-in-card::before {
+  content: ""; position: absolute; inset-block-start: 0; inset-inline: 20px;
+  height: 3px; border-radius: var(--hc-radius-control); background: var(--hc-orange, #ff5a1f); pointer-events: none;
+}
+html body main.hc-entry-auth .hc-sign-in-card h1,
+html body main.hc-entry-auth .signup-card h1 {
+  font-family: var(--font-display), var(--font-sans), sans-serif;
+  font-weight: 400; line-height: 1.2; margin: 0 0 5px;
+  font-size: clamp(1.65rem, 5vw, 2rem);
+  overflow-wrap: anywhere;
+}
+html body main.hc-entry-auth .hc-entry-subtitle {
+  color: var(--hc-foreground-muted) !important;
+  margin: 0 0 16px; font-size: .9375rem; line-height: 1.45;
+}
+html body main.hc-entry-auth .hc-sign-in-card input.input,
+html body main.hc-entry-auth .signup-card :is(input:not([type="checkbox"]), select) {
+  min-height: 48px; border-radius: var(--hc-radius-control) !important;
+}
+html body main.hc-entry-auth .hc-sign-in-card :is(.hc-auth-submit, .hc-google-button),
+html body main.hc-entry-auth .signup-card :is(.submit, .hc-google-button) {
+  min-height: 52px !important; border-radius: var(--hc-radius-control) !important;
+}
+html body main.hc-entry-auth :is(.hc-auth-action, .hc-entry-link, .login-link a, .legal-consent a) {
+  color: var(--hc-accent-text) !important;
+  font-size: .875rem; font-weight: 700;
+  text-decoration: underline; text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+html body main.hc-entry-auth :is(.hc-auth-action, .hc-entry-link, .login-link a) {
+  display: inline-flex; align-items: center; min-height: 44px;
+}
+html body main.hc-entry-auth :is(a, button):focus-visible,
+html body main.hc-ia-public-home :is(.hc-home-cta, .hc-home-signin, .hc-public-quick-link, .hc-home-category-tile):focus-visible {
+  outline: 2px solid var(--hc-accent-text); outline-offset: 3px;
+}
+html body main.hc-ia-public-home .hc-home-hero-actions > :is(a.hc-home-cta, a.hc-home-signin) {
+  min-height: 52px !important; border-radius: var(--hc-radius-control) !important;
+  font-size: .9375rem !important; text-transform: none !important;
+  letter-spacing: 0 !important; font-weight: 750; text-decoration: none;
+  transition: opacity 160ms ease, border-color 160ms ease, background-color 160ms ease;
+}
+@media (hover:hover) {
+  html body main.hc-ia-public-home .hc-home-hero-actions > a:hover { opacity: .88; }
+  html body main.hc-entry-auth :is(.hc-auth-action,.hc-entry-link,.login-link a,.legal-consent a):hover { text-decoration-thickness: 2px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  html body main.hc-ia-public-home .hc-home-hero-actions > a { transition: none !important; }
+}
+
+/* Recovery and unavailable-link states use the same calm entry surface. */
+html body main.hc-entry-auth :is(.hc-entry-recovery-card,.hc-entry-unavailable-card) {
+  position:relative; box-sizing:border-box; width:100%; max-width:480px; margin-inline:auto;
+  padding:clamp(18px,4vw,30px)!important; border:1px solid var(--hc-border)!important;
+  border-radius:var(--hc-radius-hero)!important; background:var(--hc-surface-raised)!important;
+  color:var(--hc-foreground)!important;
+}
+html body main.hc-entry-auth :is(.hc-entry-recovery-card,.hc-entry-unavailable-card) h1 {
+  font-family:var(--font-display),var(--font-sans),sans-serif; font-weight:400; line-height:1.2;
+  font-size:clamp(1.65rem,5vw,2rem); overflow-wrap:anywhere; margin:0 0 8px;
+}
+html body main.hc-entry-auth .hc-entry-recovery-card input.input {
+  min-height:48px; border-radius:var(--hc-radius-control)!important;
+}
+html body main.hc-entry-auth :is(.hc-entry-recovery-card,.hc-entry-unavailable-card) .btn {
+  min-height:52px!important; border-radius:var(--hc-radius-control)!important;
+}
+
+/* Personalization and security entry share the same visual rhythm. */
+html body main.hc-entry-setup .page-container { max-width:760px; }
+html body main.hc-entry-setup :is(.hero-card,.dashboard-card,.hc-onboarding-panel,.hc-entry-verification) {
+  border-radius:var(--hc-radius-hero)!important;
+  background:var(--hc-surface-raised)!important; color:var(--hc-foreground)!important;
+  border:1px solid var(--hc-border)!important;
+  padding:clamp(16px,4vw,28px)!important;
+}
+html body main.hc-entry-setup :is(.hero-card,.hc-onboarding-panel,.hc-entry-verification) h1 {
+  font-family:var(--font-display),var(--font-sans),sans-serif; font-weight:400;
+  font-size:clamp(1.7rem,5vw,2.5rem); line-height:1.15; overflow-wrap:anywhere;
+}
+html body main.hc-entry-setup .hc-entry-verification { width:min(calc(100% - 32px),480px); box-sizing:border-box; margin:20px auto; text-align:center; }
+html body main.hc-entry-setup :is(.btn,.hc-onboarding-skip) { min-height:44px; border-radius:var(--hc-radius-control)!important; }
+html body main.hc-entry-setup :is(a,button,input,select,textarea):focus-visible { outline:2px solid var(--hc-accent-text); outline-offset:3px; }
+html body main.hc-entry-setup :is(.hc-onboarding-skip,.hc-request-team a) { color:var(--hc-accent-text)!important; font-weight:700; text-decoration:underline; text-underline-offset:3px; }
+html body main.hc-entry-setup .hc-progress { border-radius:999px; overflow:hidden; }
+html body main.hc-entry-setup .hc-progress > span { transition:width 220ms ease; }
+@media(prefers-reduced-motion:reduce){html body main.hc-entry-setup .hc-progress > span { transition:none; }}
+
+/* Shared dashboard, search and navigation controls. Existing layout ownership is unchanged. */
+html body main.hc-unified-dashboard .hc-home3-search {
+  min-height:52px!important; border-radius:var(--hc-radius-control)!important;
+  border:1px solid var(--hc-border)!important; background:var(--hc-surface-raised)!important;
+  color:var(--hc-foreground-muted)!important; gap:10px;
+}
+html body main.hc-unified-dashboard .hc-home3-search span { min-width:0; overflow-wrap:anywhere; }
+html body main.hc-unified-dashboard .hc-home3-heading h2 { text-transform:none; letter-spacing:normal; }
+html body main.hc-unified-dashboard :is(.hc-home3-greeting,.hc-home3-game,.hc-home3-rated-team,.hc-home3-post,.hc-home3-team,.hc-dashboard-explore>a) { border-radius:var(--hc-radius-card)!important; }
+html body main.hc-unified-dashboard .hc-home3-heading a { display:inline-flex; min-height:44px; align-items:center; color:var(--hc-accent-text)!important; font-weight:700; }
+html body main.hc-unified-dashboard .hc-home3-completion > span { transition:width 220ms ease; }
+html body form.hc-searchbar { border-radius:var(--hc-radius-control)!important; min-height:52px; }
+html body form.hc-searchbar :is(.hc-searchbar__submit,.hc-searchbar__clear) { min-height:44px; border-radius:var(--hc-radius-control)!important; }
+html body form.hc-searchbar .hc-searchbar__clear { min-width:44px; }
+html body form.hc-searchbar .hc-searchbar__input { min-width:0; }
+html body :is(form.hc-searchbar,main.hc-unified-dashboard,.hc-social-profile,.hc-unified-tabbar) :is(a,button,input):focus-visible {
+  outline:2px solid var(--hc-accent-text); outline-offset:2px;
+}
+@media(max-width:700px) {
+  html body nav.hc-unified-tabbar > a.hc-lm2f-tab .hc-lm2f-tab-icon { border-radius:var(--hc-radius-control); }
+  html body nav.hc-unified-tabbar > a.hc-lm2f-tab.active .hc-lm2f-tab-icon { background:var(--hc-surface-soft,var(--hc-surface-raised)); }
+  html body nav.hc-unified-tabbar > a.hc-lm2f-tab:focus-visible { outline-offset:-3px; }
+}
+html body .hc-social-profile.hc-unified-profile-header .hc-social-profile-body { min-width:0; }
+html body .hc-social-profile.hc-unified-profile-header .hc-social-profile-body h1 { overflow-wrap:anywhere; }
+html body .hc-social-profile.hc-unified-profile-header .hc-social-actions { flex-wrap:wrap; min-width:0; }
+html body .hc-social-profile.hc-unified-profile-header .hc-social-actions :is(button,a) { min-height:44px; }
+@media(prefers-reduced-motion:reduce){html body main.hc-unified-dashboard .hc-home3-completion > span { transition:none; }}
+
+/* Consistent picker and appearance controls. */
+html body .hc-unified-appearance { border-radius:var(--hc-radius-card)!important; }
+html body .hc-unified-appearance .hc-social-cover-preview { height:clamp(82px,15vw,120px); border-radius:var(--hc-radius-hero)!important; }
+html body .hc-unified-appearance .hc-cover-options label { min-height:44px; padding:8px 12px; border-radius:var(--hc-radius-control); }
+html body .hc-unified-appearance .hc-cover-options label.is-selected { border-color:var(--hc-accent-text); background:color-mix(in srgb,var(--hc-accent-text) 8%,var(--hc-surface-raised)); }
+html body .hc-unified-appearance .hc-cover-options label:focus-within { outline:2px solid var(--hc-accent-text); outline-offset:2px; }
+html body .hc-unified-appearance input[type="url"] { min-height:48px; border-radius:var(--hc-radius-control); }
+html body .hc-unified-appearance > .btn { min-height:52px; border-radius:var(--hc-radius-control); }
+html body :is(.hc-shared-picker-dialog,.hc-passport-export__modal,dialog.hc-hoopfeed-comments) { border-radius:var(--hc-radius-hero)!important; }
+html body .hc-shared-picker-dialog :is(.hc-shared-picker-dialog-heading button,.hc-shared-picker-gender button,.hc-shared-picker-footer button,.hc-shared-picker-row) { min-height:44px; }
+html body .hc-shared-picker-dialog .hc-shared-picker-search-label input { min-height:48px; border-radius:var(--hc-radius-control); }
+html body :is(.hc-unified-appearance,.hc-shared-picker-dialog,.hc-passport-export__modal,dialog.hc-hoopfeed-comments) :is(a,button,input,select,textarea):focus-visible { outline:2px solid var(--hc-accent-text); outline-offset:2px; }
+
+/* Core social surfaces share entry/navigation control tokens; no layout or
+   feature flag changes to the feed, private inbox, groups or reels viewer. */
+html body :is(.hc-feed-page,.hc-unified-community,.hc-reels-page) :is(.hc-feed-editor-heading h2,.hc-hoopgroups-header h1,.hc-group-page-hero h1,.hc-messages-heading h1,.hc-reels-top h1) {
+  font-family:var(--font-display),var(--font-sans),sans-serif; overflow-wrap:anywhere;
+}
+html body .hc-feed-page .hc-feed-editor-heading button { min-height:44px; min-width:44px; border-radius:var(--hc-radius-control); }
+html body .hc-feed-page .hc-liquid-glass-composer { border-radius:var(--hc-radius-card)!important; }
+html body .hc-unified-community :is(.hc-hoopgroups-header,.hc-group-page-hero) { border-radius:var(--hc-radius-hero)!important; }
+html body .hc-unified-community .hc-courtside-footer a, html body .hc-reels-page .hc-reels-back { display:inline-flex; min-height:44px; align-items:center; border-radius:var(--hc-radius-control); }
+html body :is(.hc-feed-page,.hc-unified-community,.hc-reels-page) :is(a,button,input,textarea,select):focus-visible { outline:2px solid var(--hc-accent-text); outline-offset:2px; }
+
+/* Professional tools: shared control hierarchy, without changing permissions or content. */
+html body .hc-unified-pro :is(.hero-card,.hc-directory-intro,.hc-smooth-presign-hero) { border-radius:var(--hc-radius-hero)!important; }
+html body .hc-unified-pro :is(.dashboard-card,.hc-directory-row) { border-radius:var(--hc-radius-card)!important; min-width:0; }
+html body .hc-unified-pro :is(h1,h2) { overflow-wrap:anywhere; }
+html body .hc-unified-pro :is(.hero-card h1,.hc-directory-intro h1,.hc-smooth-presign-hero h1) { font-family:var(--font-display),var(--font-sans),sans-serif; }
+html body .hc-unified-pro :is(.btn,.hc-directory-filter,.hc-market-tabs button) { min-height:44px; border-radius:var(--hc-radius-control)!important; }
+html body .hc-unified-pro :is(input:not([type="checkbox"]):not([type="radio"]),select,textarea) { border-radius:var(--hc-radius-control); }
+html body .hc-market-panel { display:grid; gap:12px; }
+html body .hc-market-panel .hc-market-tabs button[aria-pressed="true"] { color:var(--hc-accent-text)!important; border-color:var(--hc-accent-text)!important; background:color-mix(in srgb,var(--hc-accent-text) 10%,var(--hc-surface-raised))!important; }
+html body .hc-market-panel label { overflow-wrap:anywhere; }
+html body .hc-market-panel :is(input:not([type="checkbox"]),select) { min-height:48px; max-width:100%; }
+html body .hc-market-panel article.dashboard-card { margin:0; }
+html body .hc-unified-pro :is(button,a,input,select,textarea):focus-visible { outline:2px solid var(--hc-accent-text); outline-offset:2px; }
+
+/* Final shared chrome: avoid a second loading wordmark in compact states and
+   allow translated controls to wrap without clipping or widening the page. */
+html body .hc-brand-loader--inline .hoop-loading-copy { min-width:0; max-width:100%; }
+html body .hc-brand-loader .hoop-loading-copy small { overflow-wrap:anywhere; }
+html body .hc-brand-loader--screen .hoop-loading-copy { min-width:0; max-width:100%; }
+html body .hc-route-transition { min-width:0; }
+html body :is(.hc-entry-auth,.hc-entry-setup,.hc-unified-pro,.hc-unified-community,.hc-unified-dashboard,.hc-unified-inbox) :is(.btn,button) { overflow-wrap:anywhere; }
+@media (prefers-reduced-motion:reduce) { html body .hc-brand-loader :is(.hc-brand-loader__orbit,.hc-brand-loader__orbit i,.hc-brand-loader__track i) { animation:none!important; } }

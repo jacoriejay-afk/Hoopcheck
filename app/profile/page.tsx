@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import PrivateCoverPhoto from "../../components/PrivateCoverPhoto";
 import SocialProfileHeader, { profileCover } from "../../components/SocialProfileHeader";
 import OwnProfilePostsGrid from "../../components/OwnProfilePostsGrid";
 import ProfileLatestPost from "../../components/ProfileLatestPost";
@@ -172,7 +173,7 @@ export default function ProfilePage() {
   return (
     <main className="page-shell hc-member-profile-page" data-profile-layout={profileLayout}>
       <div className="page-container">
-        <SocialProfileHeader name={name} handle={p.username} avatarUrl={p.avatar_url} cover={cover}
+        <SocialProfileHeader name={name} handle={p.username} avatarUrl={p.avatar_url} cover={cover} coverPhoto={<PrivateCoverPhoto key={p.id} owner={p.id} />}
           badge={(p.player_verified || p.coach_verified) && <VerifiedBadge label={p.player_verified ? "Verified player" : "Verified coach"} />}
           actions={<><Link href="/account#profile-editor" className="btn">{t("editProfile")}</Link>{p.account_type === "player" && p.profile_visibility === "public" && <ProfileShareButton path={"/players/" + encodeURIComponent(p.id)} title={name + " on HoopCheck"} />}</>}>
           {p.avatar_url && p.avatar_moderation_status === "pending" && <p className="muted">{t("photoReview")}</p>}

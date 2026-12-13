@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { awaitAbortable } from "./awaitAbortable.ts";
+import { directoryNameFilter } from "../../../../lib/directory/name-search.ts";
 export type SearchKind = "teams" | "women" | "leagues" | "womens-leagues" | "players" | "coaches";
 export type SearchRow = { id: string; name?: string | null; display_name?: string | null; username?: string | null; country?: string | null; current_country?: string | null; city?: string | null; player_verified?: boolean | null };
 export type DirectorySearchFilters = { country?: string | null; verifiedOnly?: boolean };
@@ -9,7 +10,7 @@ export function cleanDirectoryCountry(value: unknown): string {
 export type SearchGroup = { kind: SearchKind; rows: SearchRow[]; failed: boolean; hasMore: boolean };
 export const SEARCH_KINDS: SearchKind[] = ["teams", "women", "leagues", "womens-leagues", "players", "coaches"];
 export function cleanDirectorySearch(input: string) {
-  return input.trim().slice(0, 100).replace(/^@+/, "").replace(/[^\p{L}\p{N}_ '\-]/gu, " ").replace(/\s+/g, " ").trim();
+  return input.normalize("NFC").trim().slice(0, 100).replace(/^@+/, "").replace(/[^\p{L}\p{N}_ '\-]/gu, " ").replace(/\s+/g, " ").trim();
 }
 export function searchResultPath(kind: SearchKind, id: string): string | null {
   if (!/^[A-Za-z0-9_-]{1,100}$/.test(id)) return null;
@@ -56,8 +57,8 @@ export async function searchDirectory(client: SupabaseClient, input: string, inc
     } else {
       query = client.from(table).select("id,name,country").eq("active", true);
       if (kind === "teams" || kind === "leagues") query = query.eq("basketball_type", "mens");
-      const fields = kind === "teams" || kind === "women" ? ["name", "country", "city", "league_name"] : kind === "coaches" ? ["name", "country", "city"] : kind === "leagues" ? ["name", "country", "level"] : ["name", "country"];
-      query = query.or(fields.map(field => field + ".ilike.%" + searchTerm + "%").join(","));
+      const fields = kind === "teams" || kind === "women" ? ["name", "country", "city", "league_name"] : kind === "coaches" ? ["name", "country", "city"] : (kind === "leagues" || kind === "womens-leagues") ? ["name", "country", "level"] : ["name", "country"];
+      query = query.or(directoryNameFilter(searchTerm, fields, kind === "teams" ? "mens" : kind === "women" ? "womens" : undefined, country));
       if (country) query = query.eq("country", country);
       query = query.order("name").order("id").range(offset, offset + PAGE_SIZE);
     }

@@ -23,16 +23,18 @@ test("flag on: issue response is strictly validated; revoke requires confirmatio
     const tokenId = "11111111-1111-4111-8111-111111111111";
     const good = { tokenId, token, shareUrl: "https://hoopcheck.online/api/passport-share/public/" + token,
       expiresAt: new Date(Date.now() + 720 * 3600000).toISOString() };
-    const io = { request: async (method, body) => {
+    const endpoint = "https://hoopcheck.online/api/passport-share";
+    const io = { request: async (method, body, target) => {
+      if (target !== endpoint) throw Error("incorrect target");
       if (method === "POST" && body.expiresInHours !== 720) throw Error("bad body");
-      return { ok: true, json: async () => method === "POST" ? good : { revoked: true } };
+      return { ok: true, url: endpoint, redirected: false, json: async () => method === "POST" ? good : { revoked: true } };
     } };
     const link = await createPassportShareLink(io);
     if (link.tokenId !== tokenId || link.shareUrl !== good.shareUrl) throw Error("bad link");
     await revokePassportShareLink(io, tokenId);
-    const badIo = { request: async () => ({ ok: true, json: async () => ({ ...good, token: "short" }) }) };
+    const badIo = { request: async () => ({ ok: true, url: endpoint, redirected: false, json: async () => ({ ...good, token: "short" }) }) };
     await createPassportShareLink(badIo).then(() => { throw Error("bad token accepted"); }, () => {});
-    const unconfirmed = { request: async () => ({ ok: true, json: async () => ({ revoked: false }) }) };
+    const unconfirmed = { request: async () => ({ ok: true, url: endpoint, redirected: false, json: async () => ({ revoked: false }) }) };
     await revokePassportShareLink(unconfirmed, tokenId).then(() => { throw Error("unconfirmed revoke accepted"); }, () => {});
     console.log("passport-child-ok");
   `;
@@ -40,7 +42,7 @@ test("flag on: issue response is strictly validated; revoke requires confirmatio
     ["--experimental-strip-types", "--input-type=module", "-e", script],
     {
       cwd: new URL("..", import.meta.url).pathname,
-      env: { ...process.env, EXPO_PUBLIC_HOOPCHECK_PASSPORT_SHARE_LINKS_ENABLED: "true" },
+      env: { ...process.env, EXPO_PUBLIC_HOOPCHECK_PASSPORT_SHARE_LINKS_ENABLED: "true", EXPO_PUBLIC_HOOPCHECK_API_URL: "https://hoopcheck.online" },
       encoding: "utf8",
     });
   assert.match(out, /passport-child-ok/);

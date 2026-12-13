@@ -30,8 +30,9 @@ export function decodeGroupAccessSnapshot(v:unknown,space:string|null):GroupAcce
 async function verified(client:SupabaseClient,uid:string,signal:AbortSignal){
  if(!id(uid)||signal.aborted)throw Error("Group account unavailable.");
  const session=await client.auth.getSession(),token=session.data.session?.access_token;
- if(session.error||session.data.session?.user.id!==uid||!token||signal.aborted)throw Error("Sign in again.");
+ if(session.error||session.data.session?.user.id!==uid||typeof token!=="string"||!token||token.length>16384||/\s/.test(token)||signal.aborted)throw Error("Sign in again.");
  const check=async()=>{
+  if(signal.aborted)throw Error("Account changed.");
   const identity=await client.auth.getUser(token),latest=await client.auth.getSession();
   if(signal.aborted||identity.error||identity.data.user?.id!==uid||latest.error||latest.data.session?.user.id!==uid||latest.data.session.access_token!==token)throw Error("Account changed.");
  };
@@ -56,15 +57,17 @@ export async function mutateGroupAccess(client:SupabaseClient,uid:string,space:s
 export function groupAccessDeadline<T>(fn:(signal:AbortSignal)=>Promise<T>,controller:AbortController){return withHoopChatDeadline(fn,20000,controller);}
 
 export async function readGroupMemberPage(client:SupabaseClient,uid:string,space:string,after:string|null,query:string,signal:AbortSignal){
- if(!id(space)||after!==null&&!id(after)||query.length>80)throw Error("Invalid roster request.");
+ if(!id(space)||after!==null&&!id(after)||typeof query!=="string"||query.length>80)throw Error("Invalid roster request.");
  const {header,check}=await verified(client,uid,signal);
  const r=await client.rpc("hoop_group_member_page",{p_space:space,p_after:after,p_query:query}).setHeader("Authorization",header).abortSignal(signal);
  const v=r.data;
  if(signal.aborted||r.error||!record(v)||v.space_id!==space||typeof v.has_more!=="boolean"||!Array.isArray(v.rows)||v.rows.length>50||v.has_more&&v.rows.length!==50)throw Error("Group roster unavailable.");
- const members:Member[]=[],seen=new Set<string>();let next:string|null=null;
+ const members:Member[]=[];let next:string|null=null;
+ let previous=after?.toLowerCase()??"";
  for(const x of v.rows){
-  if(!record(x)||!id(x.user_id)||x.user_id===after||seen.has(x.user_id)||!label(x.name)||!(x.role==="owner"||x.role==="moderator"||x.role==="member")||!Array.isArray(x.channels)||x.channels.length>12||!x.channels.every(id))throw Error("Invalid group roster.");
-  seen.add(x.user_id);next=x.user_id;members.push({user_id:x.user_id,name:x.name,role:x.role,channels:x.channels as string[]});
+  if(!record(x)||!id(x.user_id)||x.user_id.toLowerCase()<=previous||!label(x.name)||!(x.role==="owner"||x.role==="moderator"||x.role==="member")||!Array.isArray(x.channels)||x.channels.length>12||!x.channels.every(id))throw Error("Invalid group roster.");
+  if((x.role==="owner")!==(x.user_id.toLowerCase()===uid.toLowerCase())||new Set(x.channels.map(channel=>channel.toLowerCase())).size!==x.channels.length)throw Error("Invalid group roster.");
+  previous=x.user_id.toLowerCase();next=x.user_id;members.push({user_id:x.user_id,name:x.name,role:x.role,channels:x.channels as string[]});
  }
  await check();return {members,next:v.has_more?next:null};
 }

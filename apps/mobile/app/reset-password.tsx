@@ -1,8 +1,8 @@
 import { GlassCard, Input, Button } from "../src/primitives";
-import { ArenaBrand } from "../components/ArenaBrand";
+import { BrandLogo } from "../components/BrandLogo";
 import { useEntryTheme, type EntryTheme } from "../src/theme";
 import { useEffect, useRef, useState } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text } from "react-native";
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View, Pressable } from "react-native";
 import { Link, useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { supabase, supabaseConfigurationError } from "../src/lib/supabase";
@@ -99,10 +99,10 @@ export default function ResetPasswordScreen() {
   return (
     <SafeAreaView style={styles.safe}>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, justifyContent: "center" }}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding:16 }}>
         <GlassCard style={styles.container}>
-          <ArenaBrand size={62} compact dark={theme.dark}/>
-          <Text style={[styles.title, { fontFamily: "HoopCheckDisplay", fontWeight: "400" }]}>Choose a new password</Text>
+          <View style={{alignItems:"center",marginBottom:18}}><BrandLogo /></View>
+          <Text accessibilityRole="header" style={[styles.title, { fontFamily: "HoopCheckDisplay", fontWeight: "400" }]}>Choose a new password</Text>
           <Text style={styles.subtitle}>Use at least 8 characters. This updates the password for your HoopCheck account.</Text>
           {phase === "checking" ? <Text accessibilityRole="progressbar" style={styles.subtitle}>Validating recovery link…</Text> : null}
           {phase === "confirm" ? <Button onPress={() => void confirmLink()} disabled={busy} style={styles.button}><Text style={styles.buttonText}>Continue to reset password</Text></Button> : null}
@@ -112,12 +112,12 @@ export default function ResetPasswordScreen() {
             <Text style={styles.subtitle}>{password.length >= 8 ? "Minimum length met" : "At least 8 characters required"}</Text>
             <Text style={styles.label}>Confirm new password</Text>
             <Input accessibilityLabel="Confirm new password" placeholderTextColor={theme.muted} value={confirmation} onChangeText={setConfirmation} secureTextEntry={!visible} autoComplete="new-password" textContentType="newPassword" style={styles.input} placeholder="Enter it again" />
-            <Text accessibilityRole="button" onPress={() => setVisible(value => !value)} style={styles.link}>{visible ? "Hide passwords" : "Show passwords"}</Text>
+            <Pressable accessibilityRole="button" onPress={() => setVisible(value => !value)} style={styles.linkTarget}><Text style={styles.link}>{visible ? "Hide passwords" : "Show passwords"}</Text></Pressable>
             <Button onPress={() => void savePassword()} disabled={busy} style={[styles.button, busy && styles.dim]}><Text style={styles.buttonText}>{busy ? "Saving…" : "Update password"}</Text></Button>
           </> : null}
           {message ? <Text accessibilityRole="alert" style={styles.subtitle}>{message}</Text> : null}
-          {phase === "failed" ? <Link href="/forgot-password" style={styles.link}>Request a new recovery email</Link> : null}
-          {phase === "failed" || phase === "done" ? <Text accessibilityRole="button" onPress={() => router.replace("/sign-in")} style={styles.link}>Back to sign in</Text> : null}
+          {phase === "failed" ? <Link href="/forgot-password" asChild><Pressable accessibilityRole="link" style={styles.linkTarget}><Text style={styles.link}>Request a new recovery email</Text></Pressable></Link> : null}
+          {phase === "failed" || phase === "done" ? <Pressable accessibilityRole="button" onPress={() => router.replace("/sign-in")} style={styles.linkTarget}><Text style={styles.link}>Back to sign in</Text></Pressable> : null}
         </GlassCard>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -127,12 +127,13 @@ export default function ResetPasswordScreen() {
 
 const createStyles = (theme: EntryTheme) => StyleSheet.create({
   safe: { flex: 1, backgroundColor: theme.background }, flex: { flex: 1 },
-  container: { margin: 24, justifyContent: "center", padding: 24 },
+  container: { width: "100%", maxWidth: 480, alignSelf: "center", justifyContent: "center", padding: 20, borderRadius: theme.radius.hero },
   title: { fontSize: 28, fontWeight: "800", color: theme.foreground },
   subtitle: { color: theme.muted, fontSize: 15, lineHeight: 22, marginTop: 8, marginBottom: 20 },
   label: { color: theme.foreground, fontWeight: "700", marginBottom: 8, marginTop: 14 },
   input: { minHeight: 50, borderColor: theme.border, borderWidth: 1, borderRadius: theme.radius.control, backgroundColor: theme.input, paddingHorizontal: 14, color: theme.foreground, fontSize: 16 },
   button: { minHeight: 52, borderRadius: theme.radius.control, backgroundColor: theme.button, alignItems: "center", justifyContent: "center", marginTop: 24 },
-  link: { color: theme.accent, fontWeight: "700", textAlign: "center", marginTop: 18 },
+  linkTarget: { minHeight:44, justifyContent:"center", marginTop:8 },
+  link: { color: theme.accentText, fontWeight: "700", textAlign: "center", fontSize:14, textDecorationLine:"underline" },
   dim: { opacity: 0.65 }, buttonText: { color: theme.onButton, fontWeight: "800" },
 });
