@@ -1,4 +1,5 @@
 "use client";
+import {launchAccountText} from "../../lib/launch-account-copy";
 import { useLanguage } from "../../components/LanguageProvider";
 import WebLanguagePicker from "../../components/WebLanguagePicker";
 import { nativeText,type NativeLanguageKey } from "../../apps/mobile/src/native/languageCopy";
@@ -131,7 +132,7 @@ export default function LoginPage() {
 
             <AuthCaptcha key={captcha.revision} onToken={captcha.onToken} />
             <button type="button" onClick={handlePasswordReset} disabled={loading || resetLoading || !captcha.ready} className="hc-auth-action hc-reset-link">
-              {resetLoading ? "Sending reset link…" : resetRequested ? "Resend reset link" : t("forgotPassword")}
+              {resetLoading ? launchAccountText(language,"sendingReset") : resetRequested ? launchAccountText(language,"resendReset") : t("forgotPassword")}
             </button>
 
             <button type="submit" className="btn hc-auth-submit" disabled={loading || resetLoading || !captcha.ready}>
@@ -141,7 +142,7 @@ export default function LoginPage() {
 
           {message && <p className="hc-auth-feedback" role={messageIsSuccess ? "status" : "alert"}>{message}</p>}
 
-          <div className="hc-auth-divider">or</div>
+          <div className="hc-auth-divider">{launchAccountText(language,"or")}</div>
           <GoogleSignInButton disabled={loading || resetLoading} />
 
           <p className="hc-auth-footer">
