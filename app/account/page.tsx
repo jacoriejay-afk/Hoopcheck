@@ -345,8 +345,7 @@ export default function AccountPage() {
       const supportedLanguages: Language[] = ["en","es","fr","de","tr","pt","it","el","ar","ru","az","pl","zh","ja","sr","fi","he","lt","uk"];
       const language = supportedLanguages.includes(data.preferred_language as Language) ? data.preferred_language as Language : "en";
       setPreferredLanguage(language);
-      localStorage.setItem("hoopcheck-language", language);
-      applyLanguage(language);
+      // The root provider reads the verified account preference independently.
       const notifications = data.notification_preferences && typeof data.notification_preferences === "object" ? data.notification_preferences as Record<string, unknown> : {};
       setNotificationPreferences({
         game_chat_alerts: notifications.game_chat_alerts !== false,
@@ -358,7 +357,7 @@ export default function AccountPage() {
       setCountryPublic(Boolean(data.current_country_public));
     })();
     return () => { alive = false; };
-  }, [userId, setGlobalTheme, applyLanguage]);
+  }, [userId, setGlobalTheme]);
 
   async function saveSetting(values: Record<string, unknown>, success: string) {
     setSettingsMessage("");
@@ -378,8 +377,8 @@ export default function AccountPage() {
     if (!supportedLanguages.includes(next as Language)) return;
     const language = next as Language;
     setPreferredLanguage(language);
-    applyLanguage(language); // Update the root provider immediately so mounted screens re-render.
-    await saveSetting({ preferred_language: language }, t("languageSaved"));
+    const saved=await saveSetting({ preferred_language: language }, t("languageSaved"));
+    if(saved)applyLanguage(language);
   }
 
   async function changeNotification(key: keyof typeof notificationPreferences, checked: boolean) {
