@@ -1,3 +1,5 @@
+import {cameraEditorText,type CameraEditorKey} from "../../../lib/camera-editor-copy";
+import {formatNativeNumber} from "../src/native/languageFormat";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import { firstPartyJsonFetch } from "../src/native/firstPartyJsonFetch";
@@ -37,6 +39,7 @@ export function PrivateVideoCapture({purpose}:{purpose:PrivateCapturePurpose}){
 function CaptureContent({owner,purpose,canWriteFeed}:{owner:string;purpose:PrivateCapturePurpose;canWriteFeed:boolean}){
   const {language}=useNativeLanguage();
   const ft=(label:string)=>nativeFeatureText(language,label);
+  const ct=(key:CameraEditorKey)=>cameraEditorText(language,key);
  const t=useEntryTheme(),router=useRouter();
  const {height}=useWindowDimensions();
  const [preset,setPreset]=useState<HoopCamPreset>("none"),[caption,setCaption]=useState(""),[filter,setFilter]=useState<HoopCamFilter>("original");
@@ -187,19 +190,19 @@ function CaptureContent({owner,purpose,canWriteFeed}:{owner:string;purpose:Priva
      {hoopCamTextAvailable()?<HoopCamTextEditor uri={uri} busy={busy} value={floatingText} onChange={setFloatingText}/>:null}
      {hoopCamDrawingAvailable()?<HoopCamDrawingEditor uri={uri} busy={busy} strokes={drawing} onChange={setDrawing}/>:null}
      {hoopCamStickersAvailable()?<View style={{gap:8}}>
-      <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Basketball stickers</Text>
+      <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>{ct("stickers")}</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:8}}>
-       <Pressable accessibilityRole="button" accessibilityState={{selected:!sticker,disabled:busy}} disabled={busy} onPress={()=>setSticker(undefined)} style={{padding:12,borderWidth:1,borderRadius:16,borderColor:!sticker?t.accent:t.border}}><Text style={{color:t.foreground}}>None</Text></Pressable>
+       <Pressable accessibilityRole="button" accessibilityState={{selected:!sticker,disabled:busy}} disabled={busy} onPress={()=>setSticker(undefined)} style={{padding:12,borderWidth:1,borderRadius:16,borderColor:!sticker?t.accent:t.border}}><Text style={{color:t.foreground}}>{ct("none")}</Text></Pressable>
        {HOOPCAM_STICKERS.map(option=><Pressable key={option.id} accessibilityRole="button" accessibilityState={{selected:sticker?.id===option.id,disabled:busy}} disabled={busy} onPress={()=>setSticker(old=>({id:option.id,position:old?.position??"middle"}))} style={{padding:12,borderRadius:16,borderWidth:2,borderColor:sticker?.id===option.id?t.accent:t.border,backgroundColor:"#18202c"}}><Text style={{color:"#fff",fontWeight:"900"}}>{option.label}</Text></Pressable>)}
       </ScrollView>
       {sticker?<><View style={{height:144,aspectRatio:9/16,backgroundColor:"#151b24",borderRadius:12,alignSelf:"center",padding:8,justifyContent:sticker.position==="upper"?"flex-start":sticker.position==="lower"?"flex-end":"center"}}><Text style={{color:"#fff",backgroundColor:"#c84b12",fontSize:10,fontWeight:"900",textAlign:"center",padding:4,borderRadius:5}}>{HOOPCAM_STICKERS.find(s=>s.id===sticker.id)?.label}</Text></View>
-      <View style={{flexDirection:"row",gap:6,flexWrap:"wrap"}}>{HOOPCAM_STICKER_POSITIONS.map(position=><Pressable key={position} accessibilityRole="button" accessibilityLabel={position+" sticker placement"} accessibilityState={{selected:sticker.position===position,disabled:busy}} disabled={busy} onPress={()=>setSticker(old=>old?{...old,position}:old)} style={{padding:10,borderWidth:1,borderRadius:12,borderColor:sticker.position===position?t.accent:t.border}}><Text style={{color:t.foreground}}>{position}</Text></Pressable>)}</View></>:null}
+      <View style={{flexDirection:"row",gap:6,flexWrap:"wrap"}}>{HOOPCAM_STICKER_POSITIONS.map(position=><Pressable key={position} accessibilityRole="button" accessibilityLabel={ct(position)} accessibilityState={{selected:sticker.position===position,disabled:busy}} disabled={busy} onPress={()=>setSticker(old=>old?{...old,position}:old)} style={{padding:10,borderWidth:1,borderRadius:12,borderColor:sticker.position===position?t.accent:t.border}}><Text style={{color:t.foreground}}>{ct(position)}</Text></Pressable>)}</View></>:null}
       <Text style={{color:t.muted}}>Choose one sticker and its position. Render the clip to preview the final placement.</Text>
      </View>:null}
      {hoopCamSpeedAvailable()?<View style={{gap:8}}>
       <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>{ft("Playback speed")}</Text>
       <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>
-       {HOOPCAM_SPEEDS.map(option=><Pressable key={option} accessibilityRole="button" accessibilityLabel={(option/100)+" times speed"} accessibilityState={{selected:speed===option,disabled:busy}} disabled={busy} onPress={()=>setSpeed(option)} style={{borderWidth:1,borderColor:speed===option?t.accent:t.border,borderRadius:22,paddingVertical:12,paddingHorizontal:16}}><Text style={{color:speed===option?t.accent:t.foreground,fontWeight:"700"}}>{option/100}×</Text></Pressable>)}
+       {HOOPCAM_SPEEDS.map(option=><Pressable key={option} accessibilityRole="button" accessibilityLabel={ft("Playback speed")+" "+formatNativeNumber(language,option/100)+"×"} accessibilityState={{selected:speed===option,disabled:busy}} disabled={busy} onPress={()=>setSpeed(option)} style={{borderWidth:1,borderColor:speed===option?t.accent:t.border,borderRadius:22,paddingVertical:12,paddingHorizontal:16}}><Text style={{color:speed===option?t.accent:t.foreground,fontWeight:"700"}}>{formatNativeNumber(language,option/100)}×</Text></Pressable>)}
       </View>
       <Text style={{color:t.muted}}>Slow down a big play or speed up training clips. Trim longer recordings before slow motion; edited footage must stay within 60 seconds.</Text>
      </View>:null}
@@ -207,25 +210,26 @@ function CaptureContent({owner,purpose,canWriteFeed}:{owner:string;purpose:Priva
       <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>{ft("Trim clip")}</Text>
       <Text style={{color:t.muted}}>Use the video preview to find the desired start and end. Enter seconds (e.g. 2.5 to 12). Leave both blank for the entire recording.</Text>
       <View style={{flexDirection:"row",gap:10}}>
-       <View style={{flex:1,gap:4}}><Text style={{color:t.foreground}}>Start (s)</Text><TextInput accessibilityLabel="Trim start seconds" keyboardType="decimal-pad" maxLength={6} editable={!busy} value={trimStart} onChangeText={setTrimStart} placeholder="0" placeholderTextColor={t.muted} style={{color:t.foreground,borderWidth:1,borderColor:t.border,borderRadius:12,padding:12}}/></View>
-       <View style={{flex:1,gap:4}}><Text style={{color:t.foreground}}>End (s)</Text><TextInput accessibilityLabel="Trim end seconds" keyboardType="decimal-pad" maxLength={6} editable={!busy} value={trimEnd} onChangeText={setTrimEnd} placeholder="12" placeholderTextColor={t.muted} style={{color:t.foreground,borderWidth:1,borderColor:t.border,borderRadius:12,padding:12}}/></View>
+       <View style={{flex:1,gap:4}}><Text style={{color:t.foreground}}>{ct("trimStart")}</Text><TextInput accessibilityLabel={ct("trimStart")} keyboardType="decimal-pad" maxLength={6} editable={!busy} value={trimStart} onChangeText={setTrimStart} placeholder="0" placeholderTextColor={t.muted} style={{color:t.foreground,borderWidth:1,borderColor:t.border,borderRadius:12,padding:12}}/></View>
+       <View style={{flex:1,gap:4}}><Text style={{color:t.foreground}}>{ct("trimEnd")}</Text><TextInput accessibilityLabel={ct("trimEnd")} keyboardType="decimal-pad" maxLength={6} editable={!busy} value={trimEnd} onChangeText={setTrimEnd} placeholder="12" placeholderTextColor={t.muted} style={{color:t.foreground,borderWidth:1,borderColor:t.border,borderRadius:12,padding:12}}/></View>
       </View>
-      <Button secondary disabled={busy} onPress={()=>{setTrimStart("");setTrimEnd("");}}>Use full recording</Button>
+      <Button secondary disabled={busy} onPress={()=>{setTrimStart("");setTrimEnd("");}}>{ct("fullRecording")}</Button>
      </View>:null}
      {hoopCamFiltersAvailable()?<>
-      <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Color looks</Text>
+      <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>{ct("looks")}</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:10}}>
        {HOOPCAM_FILTERS.map(option=><Pressable key={option.id} accessibilityRole="button" accessibilityLabel={option.label+" color look"} accessibilityState={{selected:filter===option.id,disabled:busy}} disabled={busy} onPress={()=>setFilter(option.id)} style={{width:92,alignItems:"center",gap:6,padding:6,borderWidth:2,borderRadius:14,borderColor:filter===option.id?t.accent:t.border}}><View style={{width:64,height:48,borderRadius:8,backgroundColor:option.swatch}}/><Text style={{color:t.foreground,fontSize:12,textAlign:"center"}}>{option.label}</Text></Pressable>)}
       </ScrollView>
       <Text style={{color:t.muted}}>Selected look is baked into your highlight. Render to preview the result.</Text>
      </>:null}
-     <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Basketball titles</Text>
+     <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>{ct("titles")}</Text>
      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{gap:8}}>
       {HOOPCAM_PRESETS.map(option=><Pressable key={option.id} accessibilityRole="button" accessibilityState={{selected:preset===option.id,disabled:busy}} disabled={busy} onPress={()=>{if(option.id!==preset&&(option.id==="scoreboard"||option.id==="stats"))setCaption("");setPreset(option.id);}} style={{borderWidth:1,borderColor:preset===option.id?t.accent:t.border,borderRadius:22,paddingVertical:12,paddingHorizontal:16}}><Text style={{color:preset===option.id?t.accent:t.foreground,fontWeight:"700"}}>{option.label}</Text></Pressable>)}
      </ScrollView>
      {(preset==="scoreboard"||preset==="stats")?<HoopCamBasketballOverlay key={preset} kind={preset} busy={busy} onApply={setCaption}/>:null}
      <Text style={{color:t.muted}}>Add a short player, team or game caption (40 characters). Scores and statistics are entered by you, not verified game data.</Text>
-     <TextInput accessibilityLabel="Highlight caption" editable={!busy} value={caption} maxLength={40} onChangeText={value=>setCaption(value.replace(/[^\x20-\x7e]/g,""))} placeholder="e.g. #23 | 24 PTS" placeholderTextColor={t.muted} style={{color:t.foreground,borderWidth:1,borderColor:t.border,borderRadius:12,padding:12}}/>
+     <Text style={{color:t.muted}}>{ct("asciiNotice")}</Text>
+     <TextInput accessibilityLabel={ct("highlightCaption")} editable={!busy} value={caption} maxLength={40} onChangeText={value=>setCaption(value.replace(/[^\x20-\x7e]/g,""))} placeholder="e.g. #23 | 24 PTS" placeholderTextColor={t.muted} style={{color:t.foreground,borderWidth:1,borderColor:t.border,borderRadius:12,padding:12}}/>
      {preset!=="none"||caption.trim()?<View style={{backgroundColor:"#12151c",padding:14,borderLeftWidth:5,borderColor:t.accent,borderRadius:8}}>{preset!=="none"?<Text style={{color:"#fff",fontWeight:"900",fontSize:18}}>{hoopCamTitle(preset)}</Text>:null}{caption.trim()?<Text style={{color:"#fff"}}>{caption.trim()}</Text>:null}<Text style={{color:"#bbb",fontSize:12}}>Title preview — rendered into the exported video.</Text></View>:null}
     </View>:null}
     <Text style={{color:t.muted}}>Create a local HoopCheck™ highlight with a watermark and branded end card. Nothing is shared unless you choose a destination.</Text>
