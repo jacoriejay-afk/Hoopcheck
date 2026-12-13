@@ -143,9 +143,9 @@ declare c record; l uuid; t uuid; n integer; inserted_count integer:=0;
 begin
  if (select count(*) from tercera_candidates)<>127 then raise exception 'Unexpected candidate count'; end if;
  -- Conservative runtime collision check; abort entire batch if new ambiguity discovered.
- if exists(select 1 from tercera_candidates c join public.teams t on lower(t.country)='spain' and t.basketball_type='mens' where
- regexp_replace(lower(normalize(t.name,NFKD)),'[^[:alnum:]]','','g') in (regexp_replace(lower(normalize(c.name,NFKD)),'[^[:alnum:]]','','g'),regexp_replace(lower(normalize(c.source_name,NFKD)),'[^[:alnum:]]','','g'))
- or (least(length(t.name),length(c.source_name))>=6 and (strpos(lower(t.name),lower(c.source_name))>0 or strpos(lower(c.source_name),lower(t.name))>0))) then raise exception 'Potential existing team identity'; end if;
+ if exists(select 1 from tercera_candidates candidate_row join public.teams existing_row on lower(existing_row.country)='spain' and existing_row.basketball_type='mens' where
+ regexp_replace(lower(normalize(existing_row.name,NFKD)),'[^[:alnum:]]','','g') in (regexp_replace(lower(normalize(candidate_row.name,NFKD)),'[^[:alnum:]]','','g'),regexp_replace(lower(normalize(candidate_row.source_name,NFKD)),'[^[:alnum:]]','','g'))
+ or (least(length(existing_row.name),length(candidate_row.source_name))>=6 and (strpos(lower(existing_row.name),lower(candidate_row.source_name))>0 or strpos(lower(candidate_row.source_name),lower(existing_row.name))>0))) then raise exception 'Potential existing team identity'; end if;
  select count(*) into n from public.leagues where country='Spain' and basketball_type='mens' and lower(name)='tercera feb';
  if n=0 then insert into public.leagues(name,country,basketball_type,season,source,active) values('Tercera FEB','Spain','mens','2026-27','https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx',true); elsif n<>1 then raise exception 'Ambiguous Tercera FEB league'; end if;
  select id into strict l from public.leagues where country='Spain' and name='Tercera FEB' and basketball_type='mens' and season='2026-27' and active;
