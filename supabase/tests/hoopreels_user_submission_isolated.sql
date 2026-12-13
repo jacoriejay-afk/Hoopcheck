@@ -163,7 +163,7 @@ SET LOCAL ROLE service_role;
 SELECT set_config('test.role','service_role',true);
 DO $$ BEGIN
  IF jsonb_array_length(public.read_durable_reel_catalog())<>1 OR public.read_durable_reel_catalog()->0->>'postId'<>public.fixture_id(12)::text THEN RAISE EXCEPTION 'Approved manifest unavailable';END IF;
- IF jsonb_array_length(public.read_durable_reel_catalog_with_covers())<>1 OR public.read_durable_reel_catalog_with_covers()->0->>'coverMs'<>'1200' OR (public.read_durable_reel_catalog_with_covers()->0 - 'coverMs') IS DISTINCT FROM public.read_durable_reel_catalog()->0 THEN RAISE EXCEPTION 'Cover manifest changed approved-source boundary';END IF;
+ IF jsonb_array_length(public.read_durable_reel_catalog_with_covers())<>1 OR public.read_durable_reel_catalog_with_covers()->0->>'coverMs'<>'1200' OR ((public.read_durable_reel_catalog_with_covers()->0) - 'coverMs'::text) IS DISTINCT FROM public.read_durable_reel_catalog()->0 THEN RAISE EXCEPTION 'Cover manifest changed approved-source boundary';END IF;
 END $$;
 RESET ROLE;
 SET LOCAL ROLE authenticated;
