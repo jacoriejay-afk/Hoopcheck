@@ -248,7 +248,7 @@ function SignupForm({ socialIdentity }: { socialIdentity?: PendingSignup }) {
           <Input placeholderTextColor={theme.muted} value={firstName} onChangeText={setFirstName} autoComplete="given-name" style={styles.input} placeholder={t("firstName")} />
           <Text style={styles.label}>{t("lastName")}</Text>
           <Input placeholderTextColor={theme.muted} value={lastName} onChangeText={setLastName} autoComplete="family-name" style={styles.input} placeholder={t("lastName")} />
-          {socialIdentity ? <><Text style={styles.label}>{t("username")}</Text><Input value={username} onChangeText={setUsername} autoCapitalize="none" autoCorrect={false} maxLength={20} placeholder="yourname" style={styles.input} /><Text style={styles.hint}>{t("usernameRule")}</Text></> : <UsernameField ref={usernameFieldRef} value={username} onChange={setUsername} disabled={busy} />}
+          {socialIdentity ? <><Text style={styles.label}>{t("username")}</Text><Input value={username} onChangeText={setUsername} autoCapitalize="none" autoCorrect={false} maxLength={20} placeholder="yourname" style={styles.input} /><Text style={styles.hint}>{t("usernameRule")}</Text></> : <UsernameField ref={usernameFieldRef} value={username} onChange={setUsername} disabled={busy} language={language} />}
           <Text style={styles.label}>{t("birthdate")} (YYYY-MM-DD)</Text>
           <Input placeholderTextColor={theme.muted} value={birthdate} onChangeText={setBirthdate} keyboardType="numbers-and-punctuation" placeholder="1990-04-23" style={styles.input} maxLength={10} />
           <Text style={styles.hint}>Your birthdate is used to enforce HoopCheck’s 18+ account requirement.</Text>
