@@ -4,6 +4,9 @@ import {Button} from "../src/primitives";
 import {useEntryTheme} from "../src/theme";
 import {FeedVideo} from "./FeedVideo";
 import {ReelCoverPicker} from "./ReelCoverPicker";
+import {ReelCaptionTools} from "./ReelCaptionTools";
+import {stageReelTags} from "../src/native/reelTagHandoff";
+import type {ReelPlayerTag} from "../src/native/reelDraftPolicy";
 import {savePrivateReelDraft} from "../src/native/privateReelDraft";
 import {nativeReelSubmissionsEnabled} from "../src/native/reelSubmissions";
 import {hoopCamReelSourceEligible,reelSourceHint} from "../src/native/reelSubmissionReceipts";
@@ -29,6 +32,7 @@ export function HoopCamFeedPublisher({owner,receipt,authorize,onClose,onPublishe
  const t=useEntryTheme(),[caption,setCaption]=useState(""),[busy,setBusy]=useState(false),[message,setMessage]=useState(""),[uncertain,setUncertain]=useState(false),[progress,setProgress]=useState<number|null>(null);
  const [directoryTag,setDirectoryTag]=useState<FeedDirectoryTag|undefined>(undefined);
  const [tagAfter,setTagAfter]=useState(false);
+ const [playerTags,setPlayerTags]=useState<ReelPlayerTag[]>([]);
  const [coverMs,setCoverMs]=useState<number|undefined>(undefined);
  const [sourceConsent,setSourceConsent]=useState(false);
  const reel=destination==="reels";
@@ -55,7 +59,7 @@ export function HoopCamFeedPublisher({owner,receipt,authorize,onClose,onPublishe
      }
     },"",publicationId,directoryTag);
    });
-   if(alive.current&&!abort.signal.aborted)onPublished(reelSourceHint(postId)??undefined,reel?false:tagAfter);
+   if(alive.current&&!abort.signal.aborted){const id=reelSourceHint(postId);if(reel&&id&&identityTagsEnabled&&mentionLookupEnabled&&playerTags.length)stageReelTags(owner,id,playerTags);onPublished(id??undefined,reel?false:tagAfter);}
   }catch(error){if(alive.current){setUncertain(error instanceof PublicationUnconfirmed||abort.signal.aborted);setMessage(error instanceof Error?error.message:"Publication unavailable. Check the previous publication before retrying.");}}
   finally{clearTimeout(deadline);controller.current=null;working.current=false;if(alive.current){setBusy(false);setProgress(null);}}
  }
@@ -65,7 +69,7 @@ export function HoopCamFeedPublisher({owner,receipt,authorize,onClose,onPublishe
   const abort=new AbortController();controller.current=abort;
   try{const auth=await awaitAbortable(authorize,abort.signal,"Draft save cancelled.");
    if(auth.video.uri!==receipt.uri||auth.video.uri===receipt.sourceUri)throw Error("Branded receipt changed.");
-   await savePrivateReelDraft(owner,auth.video,caption,()=>alive.current&&!abort.signal.aborted&&AppState.currentState==="active",coverMs);
+   await savePrivateReelDraft(owner,auth.video,caption,()=>alive.current&&!abort.signal.aborted&&AppState.currentState==="active",coverMs,playerTags);
    if(alive.current)setMessage("Private draft saved on this device. Open My Reel submissions to resume. Nothing was uploaded.");
   }catch(error){if(alive.current)setMessage(error instanceof Error?error.message:"Draft could not be saved.");}
   finally{working.current=false;controller.current=null;if(alive.current)setBusy(false);}
@@ -85,9 +89,10 @@ export function HoopCamFeedPublisher({owner,receipt,authorize,onClose,onPublishe
   {!busy?<FeedVideo uri={receipt.uri} enabled loop={false} onFailure={failure} height={300}/>:null}
   <TextInput accessibilityLabel="HoopFeed caption" editable={!busy} multiline maxLength={2000} value={caption} onChangeText={setCaption} placeholder="Tell the community about this play…" placeholderTextColor={t.muted} style={{color:t.foreground,borderWidth:1,borderColor:t.border,borderRadius:12,padding:14,minHeight:100,textAlignVertical:"top"}}/>
   {reel&&reelAllowed?<ReelCoverPicker uri={receipt.uri} durationMs={Math.ceil(receipt.durationSeconds*1000)} value={coverMs} onChange={setCoverMs} disabled={busy||uncertain}/>:null}
-  <FeedDirectoryTagPicker value={directoryTag} disabled={busy||uncertain} onChange={setDirectoryTag}/>
+  {reel?<ReelCaptionTools owner={owner} caption={caption} onCaption={setCaption} tags={playerTags} onTags={setPlayerTags} directoryTag={directoryTag} onDirectory={setDirectoryTag} disabled={busy||uncertain}/>:<><FeedDirectoryTagPicker value={directoryTag} disabled={busy||uncertain} onChange={setDirectoryTag}/>
   <FeedComposerTools draft={caption} onChange={setCaption} disabled={busy||uncertain} canMention={mentionLookupEnabled} canTag={!reel&&identityTagsEnabled&&mentionLookupEnabled&&publicationReceiptsEnabled} tagAfter={tagAfter} onTagAfter={setTagAfter}/>
   {mentionLookupEnabled&&!busy?<MentionSuggestions owner={owner} origin={origin} draft={caption} blockedIds={[]} onSelect={(prefix,username)=>setCaption(current=>current===caption?insertMention(current,prefix,username):current)}/>:null}
+  </>}
   {reel?<View style={{gap:8}}><Button secondary disabled={busy||uncertain||!reelAllowed} onPress={()=>setSourceConsent(value=>!value)}>{sourceConsent?"Community posting confirmed":"I agree to post this video to HoopFeed"}</Button><Text style={{color:t.muted}}>Reel processing and media-rights consent are requested separately on the next screen.</Text></View>:null}
   {reel?<Button secondary disabled={busy||uncertain||!reelAllowed} onPress={()=>void saveDraft()}>Save private Reel draft</Button>:null}
   <Button disabled={busy||uncertain||!caption.trim()||!reelAllowed||(reel&&!sourceConsent)} onPress={()=>void publish()}>{busy?"Checking publication…":reel?"Post source and continue to HoopReels":"Post branded highlight"}</Button>

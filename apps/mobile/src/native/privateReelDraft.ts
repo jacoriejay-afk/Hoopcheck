@@ -3,7 +3,7 @@ import {Platform} from "react-native";
 import {supabase} from "../lib/supabase";
 import {isCameraCacheFile} from "./cameraCapture";
 import {readWithDeadline} from "./readDeadline";
-import {parseReelDraft,reelDraftExtensions,type ReelDraftMetadata} from "./reelDraftPolicy";
+import {parseReelDraft,reelDraftExtensions,type ReelDraftMetadata,type ReelPlayerTag} from "./reelDraftPolicy";
 import type {Video} from "./mediaTypes";
 export type PrivateReelDraft={metadata:ReelDraftMetadata;video:Video};
 const locks=new Set<string>();
@@ -23,10 +23,10 @@ function localVideo(dir:Directory,metadata:ReelDraftMetadata):Video{
 }
 /** One local cache slot per account. No storage grants, network uploads, or
  * publication calls. Cache may be evicted by the operating system. */
-export async function savePrivateReelDraft(owner:string,video:Video,caption:string,current:()=>boolean,coverMs?:number):Promise<void>{
+export async function savePrivateReelDraft(owner:string,video:Video,caption:string,current:()=>boolean,coverMs?:number,playerTags?:ReelPlayerTag[]):Promise<void>{
  return exclusive(owner,async()=>{
   await verify(owner,current);
-  const metadata=parseReelDraft({version:1,owner,caption,type:video.type,size:video.size,durationMs:video.durationMs,createdAt:new Date().toISOString(),...(coverMs!==undefined?{coverMs}:{})},owner);
+  const metadata=parseReelDraft({version:1,owner,caption,type:video.type,size:video.size,durationMs:video.durationMs,createdAt:new Date().toISOString(),...(coverMs!==undefined?{coverMs}:{}),...(playerTags!==undefined?{playerTags}:{})},owner);
   if(!isCameraCacheFile(video.uri))throw Error("Choose a local camera or library video first.");
   const source=new File(video.uri),dir=folder(owner);
   if(!source.exists||source.size!==metadata.size)throw fail();
@@ -54,14 +54,14 @@ export async function deletePrivateReelDraft(owner:string,current:()=>boolean):P
 }
 
 /** Resume may update the existing local manifest, but cannot change its clip. */
-export async function updatePrivateReelDraft(owner:string,video:Video,caption:string,current:()=>boolean,coverMs?:number):Promise<void>{
+export async function updatePrivateReelDraft(owner:string,video:Video,caption:string,current:()=>boolean,coverMs?:number,playerTags?:ReelPlayerTag[]):Promise<void>{
  return exclusive(owner,async()=>{
   await verify(owner,current);const dir=folder(owner),manifest=new File(dir,"draft.json");
   if(!manifest.exists||manifest.size<1||manifest.size>16384)throw fail();
   const old=await readWithDeadline(()=>manifest.text());const existing=parseReelDraft(JSON.parse(old),owner);
   const local=localVideo(dir,existing);
   if(local.uri!==video.uri||local.size!==video.size||local.type!==video.type||local.durationMs!==video.durationMs)throw fail();
-  const next=parseReelDraft({...existing,caption,coverMs},owner);
+  const next=parseReelDraft({...existing,caption,coverMs,playerTags},owner);
   await verify(owner,current);
   try{manifest.write(JSON.stringify(next));await verify(owner,current);}catch(error){try{manifest.write(old);}catch{/* Incomplete manifest remains unavailable. */}throw error;}
  });
