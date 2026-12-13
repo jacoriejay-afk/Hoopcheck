@@ -224,7 +224,7 @@ export default function AccountScreen() {
           {(account.user.accountType === "player" || account.user.accountType === "coach") ? <AccountRow icon="shield-checkmark-outline" title="Verification Center" detail="Passport, ID and professional verification" onPress={()=>router.push("/account/verification")}/> : null}
           <AccountRow icon="people-outline" title="HoopGroups" detail={process.env.EXPO_PUBLIC_HOOPGROUPS_CHANNELS_ENABLED === "true" ? "Independent basketball communities" : "Community availability and status"} onPress={()=>router.push("/hoopgroups")}/>
           {NATIVE2_ENABLED.travelMode ? <AccountRow icon="globe-outline" title="Travel Mode" detail="Choose your basketball country manually" onPress={()=>router.push("/account/travel-mode")}/> : null}
-          {account.user.accountType === "player" && NATIVE2_ENABLED.highlightCamera ? <AccountRow icon="videocam-outline" title="Highlight Camera" detail="Record and create branded highlights" onPress={()=>router.push("/account/highlight-camera")} last/> : null}
+          {account.user.accountType === "player" && NATIVE2_ENABLED.highlightCamera ? <AccountRow icon="videocam-outline" title="HoopCam" detail="Record and create branded highlights" onPress={()=>router.push("/account/highlight-camera")} last/> : null}
         </AccountGroup>
       {account?.user.accountType === "player" ? <>
         <GroupLabel>Career & basketball tools</GroupLabel>
