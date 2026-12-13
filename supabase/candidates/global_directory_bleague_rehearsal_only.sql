@@ -67,7 +67,7 @@ do $rehearse$
 declare c record; league uuid; team uuid; inserted_count integer:=0;
 begin
  if (select count(*) from candidate_japan)<>49 then raise exception 'Unexpected candidate count'; end if;
- if exists(select 1 from candidate_japan c join public.teams t on t.basketball_type='mens' and lower(t.country)='japan' where trim(regexp_replace(regexp_replace(lower(normalize(t.name,NFKD)),'[̀-ͯ]','','g'),'[^[:alnum:]]+',' ','g'))=any(c.aliases)) then
+ if exists(select 1 from candidate_japan candidate_row join public.teams t on t.basketball_type='mens' and lower(t.country)='japan' where trim(regexp_replace(regexp_replace(lower(normalize(t.name,NFKD)),'[̀-ͯ]','','g'),'[^[:alnum:]]+',' ','g'))=any(candidate_row.aliases)) then
    raise exception 'Existing potential club identity; abort and reconcile';
  end if;
  for c in select * from candidate_japan order by division,name loop
