@@ -1,3 +1,4 @@
+import {reelEditorText} from "../../../../lib/reel-editor-copy.ts";
 export const reelProgressLabels={
  eligible:"Eligible to submit",
  awaiting_review:"Awaiting source review",
@@ -13,8 +14,9 @@ export const reelProgressLabels={
 } as const;
 export type ReelProgress=keyof typeof reelProgressLabels;
 export type ReelSubmission={post_id:string;caption:string;created_at:string;state:"eligible"|"pending_review"|"withdrawn";progress?:ReelProgress};
-export function reelProgressLabel(row:ReelSubmission){
- return reelProgressLabels[row.progress??(row.state==="pending_review"?"awaiting_review":row.state)];
+export function reelProgressLabel(row:ReelSubmission,language="en"){
+ const progress=row.progress??(row.state==="pending_review"?"awaiting_review":row.state);
+ return reelEditorText(language,`progress_${progress}`);
 }
 export type ReelSubmissionAction={action:"list"}|{action:"get";postId:string}|{action:"submit";postId:string;consent:true;targeted?:true;coverMs?:number}|{action:"withdraw";postId:string;targeted?:true};
 export const reelSubmissionId=(x:unknown):x is string=>typeof x==="string"&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(x);
