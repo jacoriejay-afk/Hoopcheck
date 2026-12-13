@@ -1,3 +1,5 @@
+import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
+import { nativeFeatureText } from "../src/native/featureCopy";
 import { useEffect, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Linking, Platform, Pressable, ScrollView, Text, View } from "react-native";
@@ -29,6 +31,8 @@ export default function PreSignScreen() {
   return <PreSignChecklist key={storageKey??preSignChecklistKey(team)+":temporary:"+(security.owner??"guest")} team={team} storageKey={storageKey} owner={security.phase==="ready"?security.owner:null}/>;
 }
 function PreSignChecklist({team,storageKey,owner}:{team:PreSignTeam|null;storageKey:string|null;owner:string|null}) {
+  const {language}=useNativeLanguage();
+  const ft=(label:string)=>nativeFeatureText(language,label);
   const theme = useEntryTheme();
   const router = useRouter();
   const reduced = useMotionSetting();
@@ -80,7 +84,7 @@ function PreSignChecklist({team,storageKey,owner}:{team:PreSignTeam|null;storage
           transformOrigin: "left center",
         }, fillStyle]} />
       </View>
-      {team?<GlassCard><Text accessibilityRole="header" style={{color:theme.foreground,...theme.type.section}}>{team.directory==="women"?"Women’s":"Men’s"} club research</Text><Text style={{color:theme.muted}}>Research the selected club using its available profile, roster and review information. Existing account permissions apply; missing information is not verification.</Text><Button secondary onPress={()=>router.push(team.directory==="women"?{pathname:"/womens/[id]",params:{id:team.id}}:{pathname:"/teams/[id]",params:{id:team.id}})}>Open selected club</Button><Button secondary onPress={()=>router.replace("/pre-sign")}>General checklist</Button></GlassCard>:null}
+      {team?<GlassCard><Text accessibilityRole="header" style={{color:theme.foreground,...theme.type.section}}>{team.directory==="women"?"Women’s":"Men’s"} club research</Text><Text style={{color:theme.muted}}>Research the selected club using its available profile, roster and review information. Existing account permissions apply; missing information is not verification.</Text><Button secondary onPress={()=>router.push(team.directory==="women"?{pathname:"/womens/[id]",params:{id:team.id}}:{pathname:"/teams/[id]",params:{id:team.id}})}>Open selected club</Button><Button secondary onPress={()=>router.replace("/pre-sign")}>{ft("General checklist")}</Button></GlassCard>:null}
       {preSignChecks.map(check => {
         const checked = reviewed.includes(check.id);
         const research=preSignNativeResearch(check,team,courtsideFeatures.teamRosterHistory);
@@ -113,7 +117,7 @@ function PreSignChecklist({team,storageKey,owner}:{team:PreSignTeam|null;storage
       })}
       {linkError?<Text accessibilityRole="alert" style={{color:theme.foreground}}>{linkError}</Text>:null}
       <Text style={{ color: theme.muted, ...theme.type.body }}>This checklist is personal research, not verification or a guarantee of a safe contract. {storageKey?"Checklist selections are saved on this device for your account, not synced to HoopCheck. Reset to clear them.":"Selections are temporary until a verified account is available."}</Text>
-      <Button secondary disabled={busy||(!ready&&!storageError)||(ready&&reviewed.length===0)} onPress={() => void changeChecklist(null)}>Reset checklist</Button>
+      <Button secondary disabled={busy||(!ready&&!storageError)||(ready&&reviewed.length===0)} onPress={() => void changeChecklist(null)}>{ft("Reset checklist")}</Button>
       <NativeContractRedFlagCheck />
     </ScrollView>
   );
