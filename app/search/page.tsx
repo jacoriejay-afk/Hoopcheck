@@ -169,7 +169,7 @@ function SearchContent() {
         const normalizedQuery = query.replace(/[,%"()\\*]/g, " ").trim();
         const username = /^@[a-z0-9_]{3,20}$/i.test(query) ? query.slice(1).toLowerCase() : null;
         const searchTerm = `%${normalizedQuery.replace(/_/g, " ")}%`;
-        if (!normalizedQuery) {
+        if (!normalizedQuery.replace(/_/g, " ").trim()) {
           setPlayers([]);
           setCoaches([]);
           setTeams([]);
