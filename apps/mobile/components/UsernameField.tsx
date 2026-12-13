@@ -1,5 +1,5 @@
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
-import { nativeText,type NativeLanguageKey } from "../src/native/languageCopy";
+import { nativeText,type NativeLanguageKey,type NativeLanguage } from "../src/native/languageCopy";
 import { useEntryTheme, type EntryTheme } from "../src/theme";
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { StyleSheet, Text, TextInput, View } from "react-native";
@@ -8,11 +8,12 @@ import { supabase } from "../src/lib/supabase";
 const USERNAME_PATTERN = /^[A-Za-z0-9_]{3,20}$/;
 type State = "idle" | "checking" | "available" | "taken" | "invalid" | "error";
 export type UsernameFieldHandle = { validate: () => Promise<{ valid: boolean; message?: string }>; focus: () => void };
-type Props = { value: string; onChange: (value: string) => void; disabled?: boolean };
+type Props = { value: string; onChange: (value: string) => void; disabled?: boolean;language?:NativeLanguage };
 
-const UsernameField = forwardRef<UsernameFieldHandle, Props>(function UsernameField({ value, onChange, disabled }, ref) {
+const UsernameField = forwardRef<UsernameFieldHandle, Props>(function UsernameField({ value, onChange, disabled,language:overrideLanguage }, ref) {
   const theme = useEntryTheme();
-  const {language}=useNativeLanguage();
+  const {language:accountLanguage}=useNativeLanguage();
+  const language=overrideLanguage??accountLanguage;
   const styles = createStyles(theme);
   const inputRef = useRef<TextInput>(null);
   const requestRef = useRef(0);
