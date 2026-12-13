@@ -23,3 +23,8 @@
 - Rollback snapshots expanded from six to ten tables. Existing pinned SQL and all staged source records unchanged.
 - Workflow 49100427346: not yet complete at observation. Do not claim full production acceptance from this scoped fixture.
 - No production or persistent test database writes, migrations, imports, merges, deployments or release builds. Build 24 locked.
+
+## Phase 32 — policy composition
+
+- Production-derived fixture workflow 49100427346 passed; all ten snapshots restored, 584 team identities including 167 same-ID women mirrors.
+- Added disposable test of 19 captured directory policies and anon/authenticated table grants. Synthetic session, MFA and admin functions test composition only, not underlying production authorization implementations. Market-executor grants are not modeled or accepted. No database or production changes.

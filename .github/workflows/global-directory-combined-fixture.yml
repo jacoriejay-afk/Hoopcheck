@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/global-directory-combined-fixture.yml'
       - 'supabase/tests/global_directory_combined_fixture.sql'
+      - 'supabase/tests/global_directory_policy_fixture.sql'
       - 'supabase/candidates/build-global-directory-rehearsal.cjs'
   workflow_dispatch:
 permissions:
@@ -60,4 +61,5 @@ jobs:
           snapshot > /tmp/directory-after
           cmp /tmp/directory-before /tmp/directory-after
           echo 'PASS: combined SQL completed on disposable PostgreSQL 17 fixture; all ten table snapshots restored by rollback.'
+          sql < supabase/tests/global_directory_policy_fixture.sql
           echo 'Production-derived schema slice only; not full restore, RLS, source-identity, or web/native acceptance.'
