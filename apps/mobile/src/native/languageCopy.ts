@@ -55,7 +55,16 @@ export const nativeLanguageCopy = {
     "selectGender": "Select a gender option.",
     "selectPosition": "Select your primary basketball position.",
     "shortPassword": "Password must be at least 6 characters.",
-    "passwordMismatch": "Passwords do not match."
+    "passwordMismatch": "Passwords do not match.",
+    "consent": "I agree to the Terms of Service and acknowledge the Privacy Policy and Community Guidelines.",
+    "consentRequired": "Please agree to the Terms of Service and acknowledge the Privacy Policy and Community Guidelines.",
+    "terms": "Terms of Service",
+    "privacy": "Privacy Policy",
+    "guidelines": "Community Guidelines",
+    "usernameRule": "Use 3–20 characters: letters, numbers, or underscores.",
+    "usernameTaken": "That username is taken.",
+    "usernameAvailable": "Available",
+    "usernameCheckFailed": "Availability could not be checked. Try again."
   },
   "es": {
     "language": "Idioma preferido",
@@ -112,7 +121,16 @@ export const nativeLanguageCopy = {
     "selectGender": "Selecciona una opción de género.",
     "selectPosition": "Selecciona tu posición principal de baloncesto.",
     "shortPassword": "La contraseña debe tener al menos 6 caracteres.",
-    "passwordMismatch": "Las contraseñas no coinciden."
+    "passwordMismatch": "Las contraseñas no coinciden.",
+    "consent": "Acepto los Términos del servicio y reconozco la Política de privacidad y las Normas de la comunidad.",
+    "consentRequired": "Acepta los Términos del servicio y reconoce la Política de privacidad y las Normas de la comunidad.",
+    "terms": "Términos del servicio",
+    "privacy": "Política de privacidad",
+    "guidelines": "Normas de la comunidad",
+    "usernameRule": "Usa de 3 a 20 caracteres: letras, números o guiones bajos.",
+    "usernameTaken": "Ese nombre de usuario ya está en uso.",
+    "usernameAvailable": "Disponible",
+    "usernameCheckFailed": "No se pudo comprobar la disponibilidad. Inténtalo de nuevo."
   },
   "fr": {
     "language": "Langue préférée",
@@ -169,7 +187,16 @@ export const nativeLanguageCopy = {
     "selectGender": "Sélectionnez une option de genre.",
     "selectPosition": "Sélectionnez votre poste principal au basketball.",
     "shortPassword": "Le mot de passe doit comporter au moins 6 caractères.",
-    "passwordMismatch": "Les mots de passe ne correspondent pas."
+    "passwordMismatch": "Les mots de passe ne correspondent pas.",
+    "consent": "J’accepte les Conditions d’utilisation et reconnais avoir pris connaissance de la Politique de confidentialité et des Règles de la communauté.",
+    "consentRequired": "Veuillez accepter les Conditions d’utilisation et prendre connaissance de la Politique de confidentialité et des Règles de la communauté.",
+    "terms": "Conditions d’utilisation",
+    "privacy": "Politique de confidentialité",
+    "guidelines": "Règles de la communauté",
+    "usernameRule": "Utilisez 3 à 20 caractères : lettres, chiffres ou tirets bas.",
+    "usernameTaken": "Ce nom d’utilisateur est déjà pris.",
+    "usernameAvailable": "Disponible",
+    "usernameCheckFailed": "Impossible de vérifier la disponibilité. Réessayez."
   },
   "de": {
     "language": "Bevorzugte Sprache",
@@ -226,7 +253,16 @@ export const nativeLanguageCopy = {
     "selectGender": "Wähle eine Geschlechtsoption.",
     "selectPosition": "Wähle deine Hauptposition im Basketball.",
     "shortPassword": "Das Passwort muss mindestens 6 Zeichen lang sein.",
-    "passwordMismatch": "Die Passwörter stimmen nicht überein."
+    "passwordMismatch": "Die Passwörter stimmen nicht überein.",
+    "consent": "Ich akzeptiere die Nutzungsbedingungen und nehme die Datenschutzerklärung und Community-Richtlinien zur Kenntnis.",
+    "consentRequired": "Bitte akzeptiere die Nutzungsbedingungen und nimm die Datenschutzerklärung und Community-Richtlinien zur Kenntnis.",
+    "terms": "Nutzungsbedingungen",
+    "privacy": "Datenschutzerklärung",
+    "guidelines": "Community-Richtlinien",
+    "usernameRule": "Verwende 3–20 Zeichen: Buchstaben, Zahlen oder Unterstriche.",
+    "usernameTaken": "Dieser Benutzername ist bereits vergeben.",
+    "usernameAvailable": "Verfügbar",
+    "usernameCheckFailed": "Die Verfügbarkeit konnte nicht geprüft werden. Versuche es erneut."
   },
   "tr": {
     "language": "Tercih edilen dil",
@@ -283,7 +319,16 @@ export const nativeLanguageCopy = {
     "selectGender": "Bir cinsiyet seçeneği belirleyin.",
     "selectPosition": "Basketboldaki ana pozisyonunuzu seçin.",
     "shortPassword": "Şifre en az 6 karakter olmalıdır.",
-    "passwordMismatch": "Şifreler eşleşmiyor."
+    "passwordMismatch": "Şifreler eşleşmiyor.",
+    "consent": "Hizmet Şartlarını kabul ediyor, Gizlilik Politikasını ve Topluluk Kurallarını okuduğumu onaylıyorum.",
+    "consentRequired": "Lütfen Hizmet Şartlarını kabul edin, Gizlilik Politikasını ve Topluluk Kurallarını okuduğunuzu onaylayın.",
+    "terms": "Hizmet Şartları",
+    "privacy": "Gizlilik Politikası",
+    "guidelines": "Topluluk Kuralları",
+    "usernameRule": "3–20 karakter kullanın: harf, rakam veya alt çizgi.",
+    "usernameTaken": "Bu kullanıcı adı alınmış.",
+    "usernameAvailable": "Kullanılabilir",
+    "usernameCheckFailed": "Kullanılabilirlik kontrol edilemedi. Tekrar deneyin."
   },
   "pt": {
     "language": "Idioma preferido",
@@ -340,7 +385,16 @@ export const nativeLanguageCopy = {
     "selectGender": "Selecione uma opção de género.",
     "selectPosition": "Selecione a sua posição principal no basquetebol.",
     "shortPassword": "A palavra-passe deve ter pelo menos 6 caracteres.",
-    "passwordMismatch": "As palavras-passe não coincidem."
+    "passwordMismatch": "As palavras-passe não coincidem.",
+    "consent": "Aceito os Termos de Serviço e declaro ter tomado conhecimento da Política de Privacidade e das Diretrizes da Comunidade.",
+    "consentRequired": "Aceite os Termos de Serviço e tome conhecimento da Política de Privacidade e das Diretrizes da Comunidade.",
+    "terms": "Termos de Serviço",
+    "privacy": "Política de Privacidade",
+    "guidelines": "Diretrizes da Comunidade",
+    "usernameRule": "Use 3 a 20 caracteres: letras, números ou underscores.",
+    "usernameTaken": "Esse nome de utilizador já está em uso.",
+    "usernameAvailable": "Disponível",
+    "usernameCheckFailed": "Não foi possível verificar a disponibilidade. Tente novamente."
   },
   "it": {
     "language": "Lingua preferita",
@@ -397,7 +451,16 @@ export const nativeLanguageCopy = {
     "selectGender": "Seleziona un’opzione di genere.",
     "selectPosition": "Seleziona il tuo ruolo principale nel basket.",
     "shortPassword": "La password deve contenere almeno 6 caratteri.",
-    "passwordMismatch": "Le password non coincidono."
+    "passwordMismatch": "Le password non coincidono.",
+    "consent": "Accetto i Termini di servizio e dichiaro di aver preso visione dell’Informativa sulla privacy e delle Linee guida della community.",
+    "consentRequired": "Accetta i Termini di servizio e prendi visione dell’Informativa sulla privacy e delle Linee guida della community.",
+    "terms": "Termini di servizio",
+    "privacy": "Informativa sulla privacy",
+    "guidelines": "Linee guida della community",
+    "usernameRule": "Usa 3–20 caratteri: lettere, numeri o trattini bassi.",
+    "usernameTaken": "Questo nome utente è già in uso.",
+    "usernameAvailable": "Disponibile",
+    "usernameCheckFailed": "Impossibile verificare la disponibilità. Riprova."
   },
   "el": {
     "language": "Προτιμώμενη γλώσσα",
@@ -454,7 +517,16 @@ export const nativeLanguageCopy = {
     "selectGender": "Επιλέξτε μια επιλογή φύλου.",
     "selectPosition": "Επιλέξτε την κύρια θέση σας στο μπάσκετ.",
     "shortPassword": "Ο κωδικός πρέπει να έχει τουλάχιστον 6 χαρακτήρες.",
-    "passwordMismatch": "Οι κωδικοί δεν ταιριάζουν."
+    "passwordMismatch": "Οι κωδικοί δεν ταιριάζουν.",
+    "consent": "Αποδέχομαι τους Όρους χρήσης και αναγνωρίζω την Πολιτική απορρήτου και τις Οδηγίες κοινότητας.",
+    "consentRequired": "Αποδεχτείτε τους Όρους χρήσης και αναγνωρίστε την Πολιτική απορρήτου και τις Οδηγίες κοινότητας.",
+    "terms": "Όροι χρήσης",
+    "privacy": "Πολιτική απορρήτου",
+    "guidelines": "Οδηγίες κοινότητας",
+    "usernameRule": "Χρησιμοποιήστε 3–20 χαρακτήρες: γράμματα, αριθμούς ή κάτω παύλες.",
+    "usernameTaken": "Αυτό το όνομα χρήστη χρησιμοποιείται ήδη.",
+    "usernameAvailable": "Διαθέσιμο",
+    "usernameCheckFailed": "Δεν ήταν δυνατός ο έλεγχος διαθεσιμότητας. Δοκιμάστε ξανά."
   },
   "ar": {
     "language": "اللغة المفضلة",
@@ -511,7 +583,16 @@ export const nativeLanguageCopy = {
     "selectGender": "حدد خيارًا للنوع الاجتماعي.",
     "selectPosition": "حدد مركزك الأساسي في كرة السلة.",
     "shortPassword": "يجب أن تتكون كلمة المرور من 6 أحرف على الأقل.",
-    "passwordMismatch": "كلمتا المرور غير متطابقتين."
+    "passwordMismatch": "كلمتا المرور غير متطابقتين.",
+    "consent": "أوافق على شروط الخدمة وأقر بالاطلاع على سياسة الخصوصية وإرشادات المجتمع.",
+    "consentRequired": "يرجى الموافقة على شروط الخدمة والإقرار بالاطلاع على سياسة الخصوصية وإرشادات المجتمع.",
+    "terms": "شروط الخدمة",
+    "privacy": "سياسة الخصوصية",
+    "guidelines": "إرشادات المجتمع",
+    "usernameRule": "استخدم من 3 إلى 20 حرفًا أو رقمًا أو شرطة سفلية (الأحرف اللاتينية فقط).",
+    "usernameTaken": "اسم المستخدم هذا مستخدم بالفعل.",
+    "usernameAvailable": "متاح",
+    "usernameCheckFailed": "تعذر التحقق من التوفر. حاول مجددًا."
   },
   "ru": {
     "language": "Предпочитаемый язык",
@@ -568,7 +649,16 @@ export const nativeLanguageCopy = {
     "selectGender": "Выберите вариант пола.",
     "selectPosition": "Выберите свою основную позицию в баскетболе.",
     "shortPassword": "Пароль должен содержать не менее 6 символов.",
-    "passwordMismatch": "Пароли не совпадают."
+    "passwordMismatch": "Пароли не совпадают.",
+    "consent": "Я принимаю Условия использования и подтверждаю ознакомление с Политикой конфиденциальности и Правилами сообщества.",
+    "consentRequired": "Примите Условия использования и подтвердите ознакомление с Политикой конфиденциальности и Правилами сообщества.",
+    "terms": "Условия использования",
+    "privacy": "Политика конфиденциальности",
+    "guidelines": "Правила сообщества",
+    "usernameRule": "Используйте 3–20 символов: латинские буквы, цифры или подчёркивания.",
+    "usernameTaken": "Это имя пользователя уже занято.",
+    "usernameAvailable": "Доступно",
+    "usernameCheckFailed": "Не удалось проверить доступность. Повторите попытку."
   },
   "az": {
     "language": "Üstünlük verilən dil",
@@ -625,7 +715,16 @@ export const nativeLanguageCopy = {
     "selectGender": "Cins seçimini edin.",
     "selectPosition": "Basketbolda əsas mövqeyinizi seçin.",
     "shortPassword": "Şifrə ən azı 6 simvoldan ibarət olmalıdır.",
-    "passwordMismatch": "Şifrələr uyğun gəlmir."
+    "passwordMismatch": "Şifrələr uyğun gəlmir.",
+    "consent": "Xidmət Şərtlərini qəbul edirəm və Məxfilik Siyasəti ilə İcma Qaydaları ilə tanış olduğumu təsdiqləyirəm.",
+    "consentRequired": "Xidmət Şərtlərini qəbul edin və Məxfilik Siyasəti ilə İcma Qaydaları ilə tanış olduğunuzu təsdiqləyin.",
+    "terms": "Xidmət Şərtləri",
+    "privacy": "Məxfilik Siyasəti",
+    "guidelines": "İcma Qaydaları",
+    "usernameRule": "3–20 simvoldan istifadə edin: A–Z hərfləri, rəqəmlər və ya alt xətt.",
+    "usernameTaken": "Bu istifadəçi adı artıq götürülüb.",
+    "usernameAvailable": "Mövcuddur",
+    "usernameCheckFailed": "Mövcudluğu yoxlamaq mümkün olmadı. Yenidən cəhd edin."
   },
   "pl": {
     "language": "Preferowany język",
@@ -682,7 +781,16 @@ export const nativeLanguageCopy = {
     "selectGender": "Wybierz opcję dotyczącą płci.",
     "selectPosition": "Wybierz swoją główną pozycję w koszykówce.",
     "shortPassword": "Hasło musi mieć co najmniej 6 znaków.",
-    "passwordMismatch": "Hasła nie są zgodne."
+    "passwordMismatch": "Hasła nie są zgodne.",
+    "consent": "Akceptuję Warunki świadczenia usług i potwierdzam zapoznanie się z Polityką prywatności oraz Wytycznymi dla społeczności.",
+    "consentRequired": "Zaakceptuj Warunki świadczenia usług i potwierdź zapoznanie się z Polityką prywatności oraz Wytycznymi dla społeczności.",
+    "terms": "Warunki świadczenia usług",
+    "privacy": "Polityka prywatności",
+    "guidelines": "Wytyczne dla społeczności",
+    "usernameRule": "Użyj 3–20 znaków: liter A–Z, cyfr lub podkreśleń.",
+    "usernameTaken": "Ta nazwa użytkownika jest już zajęta.",
+    "usernameAvailable": "Dostępna",
+    "usernameCheckFailed": "Nie udało się sprawdzić dostępności. Spróbuj ponownie."
   },
   "zh": {
     "language": "首选语言",
@@ -739,7 +847,16 @@ export const nativeLanguageCopy = {
     "selectGender": "请选择性别选项。",
     "selectPosition": "请选择您的主要篮球场上位置。",
     "shortPassword": "密码至少需要6个字符。",
-    "passwordMismatch": "两次输入的密码不一致。"
+    "passwordMismatch": "两次输入的密码不一致。",
+    "consent": "我同意服务条款，并确认已了解隐私政策和社区准则。",
+    "consentRequired": "请同意服务条款，并确认已了解隐私政策和社区准则。",
+    "terms": "服务条款",
+    "privacy": "隐私政策",
+    "guidelines": "社区准则",
+    "usernameRule": "使用3–20个字符：英文字母、数字或下划线。",
+    "usernameTaken": "该用户名已被使用。",
+    "usernameAvailable": "可用",
+    "usernameCheckFailed": "无法检查可用性。请重试。"
   },
   "ja": {
     "language": "優先言語",
@@ -796,7 +913,16 @@ export const nativeLanguageCopy = {
     "selectGender": "性別の選択肢を選んでください。",
     "selectPosition": "バスケットボールでの主なポジションを選んでください。",
     "shortPassword": "パスワードは6文字以上にしてください。",
-    "passwordMismatch": "パスワードが一致しません。"
+    "passwordMismatch": "パスワードが一致しません。",
+    "consent": "利用規約に同意し、プライバシーポリシーとコミュニティガイドラインを確認しました。",
+    "consentRequired": "利用規約に同意し、プライバシーポリシーとコミュニティガイドラインを確認してください。",
+    "terms": "利用規約",
+    "privacy": "プライバシーポリシー",
+    "guidelines": "コミュニティガイドライン",
+    "usernameRule": "半角英数字またはアンダースコアを3〜20文字使用してください。",
+    "usernameTaken": "このユーザー名は既に使用されています。",
+    "usernameAvailable": "使用可能",
+    "usernameCheckFailed": "利用可能か確認できませんでした。再試行してください。"
   },
   "sr": {
     "language": "Željeni jezik",
@@ -853,7 +979,16 @@ export const nativeLanguageCopy = {
     "selectGender": "Izaberite opciju za pol.",
     "selectPosition": "Izaberite svoju glavnu košarkašku poziciju.",
     "shortPassword": "Lozinka mora imati najmanje 6 znakova.",
-    "passwordMismatch": "Lozinke se ne podudaraju."
+    "passwordMismatch": "Lozinke se ne podudaraju.",
+    "consent": "Prihvatam Uslove korišćenja i potvrđujem da sam upoznat sa Politikom privatnosti i Smernicama zajednice.",
+    "consentRequired": "Prihvatite Uslove korišćenja i potvrdite da ste upoznati sa Politikom privatnosti i Smernicama zajednice.",
+    "terms": "Uslovi korišćenja",
+    "privacy": "Politika privatnosti",
+    "guidelines": "Smernice zajednice",
+    "usernameRule": "Koristite 3–20 znakova: slova A–Z, brojeve ili donje crte.",
+    "usernameTaken": "Ovo korisničko ime je zauzeto.",
+    "usernameAvailable": "Dostupno",
+    "usernameCheckFailed": "Dostupnost nije mogla biti proverena. Pokušajte ponovo."
   },
   "fi": {
     "language": "Ensisijainen kieli",
@@ -910,7 +1045,16 @@ export const nativeLanguageCopy = {
     "selectGender": "Valitse sukupuolivaihtoehto.",
     "selectPosition": "Valitse ensisijainen pelipaikkasi koripallossa.",
     "shortPassword": "Salasanassa on oltava vähintään 6 merkkiä.",
-    "passwordMismatch": "Salasanat eivät täsmää."
+    "passwordMismatch": "Salasanat eivät täsmää.",
+    "consent": "Hyväksyn käyttöehdot ja vahvistan tutustuneeni tietosuojakäytäntöön ja yhteisön sääntöihin.",
+    "consentRequired": "Hyväksy käyttöehdot ja vahvista tutustuneesi tietosuojakäytäntöön ja yhteisön sääntöihin.",
+    "terms": "Käyttöehdot",
+    "privacy": "Tietosuojakäytäntö",
+    "guidelines": "Yhteisön säännöt",
+    "usernameRule": "Käytä 3–20 merkkiä: kirjaimia A–Z, numeroita tai alaviivoja.",
+    "usernameTaken": "Käyttäjänimi on jo varattu.",
+    "usernameAvailable": "Vapaa",
+    "usernameCheckFailed": "Saatavuutta ei voitu tarkistaa. Yritä uudelleen."
   },
   "he": {
     "language": "שפה מועדפת",
@@ -967,7 +1111,16 @@ export const nativeLanguageCopy = {
     "selectGender": "בחר אפשרות מגדר.",
     "selectPosition": "בחר את עמדת הכדורסל העיקרית שלך.",
     "shortPassword": "הסיסמה חייבת להכיל לפחות 6 תווים.",
-    "passwordMismatch": "הסיסמאות אינן תואמות."
+    "passwordMismatch": "הסיסמאות אינן תואמות.",
+    "consent": "אני מסכים לתנאי השירות ומאשר שקראתי את מדיניות הפרטיות ואת הנחיות הקהילה.",
+    "consentRequired": "יש להסכים לתנאי השירות ולאשר את העיון במדיניות הפרטיות ובהנחיות הקהילה.",
+    "terms": "תנאי השירות",
+    "privacy": "מדיניות הפרטיות",
+    "guidelines": "הנחיות הקהילה",
+    "usernameRule": "יש להשתמש ב־3–20 תווים: אותיות באנגלית, ספרות או קווים תחתונים.",
+    "usernameTaken": "שם המשתמש הזה כבר תפוס.",
+    "usernameAvailable": "זמין",
+    "usernameCheckFailed": "לא ניתן היה לבדוק זמינות. נסה שוב."
   },
   "lt": {
     "language": "Pageidaujama kalba",
@@ -1024,7 +1177,16 @@ export const nativeLanguageCopy = {
     "selectGender": "Pasirinkite lyties parinktį.",
     "selectPosition": "Pasirinkite pagrindinę krepšinio poziciją.",
     "shortPassword": "Slaptažodį turi sudaryti bent 6 simboliai.",
-    "passwordMismatch": "Slaptažodžiai nesutampa."
+    "passwordMismatch": "Slaptažodžiai nesutampa.",
+    "consent": "Sutinku su Paslaugų teikimo sąlygomis ir patvirtinu, kad susipažinau su Privatumo politika ir Bendruomenės gairėmis.",
+    "consentRequired": "Sutikite su Paslaugų teikimo sąlygomis ir patvirtinkite, kad susipažinote su Privatumo politika ir Bendruomenės gairėmis.",
+    "terms": "Paslaugų teikimo sąlygos",
+    "privacy": "Privatumo politika",
+    "guidelines": "Bendruomenės gairės",
+    "usernameRule": "Naudokite 3–20 simbolių: A–Z raides, skaičius arba pabraukimus.",
+    "usernameTaken": "Šis naudotojo vardas jau užimtas.",
+    "usernameAvailable": "Galimas",
+    "usernameCheckFailed": "Nepavyko patikrinti prieinamumo. Bandykite dar kartą."
   },
   "uk": {
     "language": "Бажана мова",
@@ -1081,7 +1243,16 @@ export const nativeLanguageCopy = {
     "selectGender": "Виберіть варіант статі.",
     "selectPosition": "Виберіть свою основну позицію в баскетболі.",
     "shortPassword": "Пароль повинен містити щонайменше 6 символів.",
-    "passwordMismatch": "Паролі не збігаються."
+    "passwordMismatch": "Паролі не збігаються.",
+    "consent": "Я приймаю Умови користування та підтверджую ознайомлення з Політикою конфіденційності й Правилами спільноти.",
+    "consentRequired": "Прийміть Умови користування та підтвердьте ознайомлення з Політикою конфіденційності й Правилами спільноти.",
+    "terms": "Умови користування",
+    "privacy": "Політика конфіденційності",
+    "guidelines": "Правила спільноти",
+    "usernameRule": "Використовуйте 3–20 символів: латинські літери, цифри або підкреслення.",
+    "usernameTaken": "Це ім’я користувача вже зайняте.",
+    "usernameAvailable": "Доступне",
+    "usernameCheckFailed": "Не вдалося перевірити доступність. Спробуйте ще раз."
   }
 } as const;
 export type NativeLanguage = keyof typeof nativeLanguageCopy;
