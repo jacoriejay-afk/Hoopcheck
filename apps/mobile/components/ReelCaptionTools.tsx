@@ -1,3 +1,5 @@
+import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
+import {reelEditorText,type ReelEditorKey} from "../../../lib/reel-editor-copy";
 import {useState,useRef,useEffect} from "react";
 import {View,Text,AppState} from "react-native";
 import {Button} from "../src/primitives";
@@ -24,7 +26,8 @@ export function ReelCaptionTools({owner,caption,onCaption,tags,onTags,directoryT
  </View>;
 }
 export function ReelTagReview({owner,postId,tags,onClose,enabled}:{owner:string;postId:string;tags:ReelPlayerTag[];onClose:()=>void;enabled:boolean}){
- const t=useEntryTheme(),[remaining,setRemaining]=useState(tags),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
+ const {language}=useNativeLanguage(),ct=(key:ReelEditorKey)=>reelEditorText(language,key);
+ const t=useEntryTheme(),[remaining,setRemaining]=useState(tags),[busy,setBusy]=useState(false),[message,setMessage]=useState<""|"duplicate"|"sent"|"unconfirmed">("");
  const pending=useRef<AbortController|null>(null),alive=useRef(false);
  useEffect(()=>{alive.current=true;const sub=AppState.addEventListener("change",s=>{if(s!=="active")pending.current?.abort();});return()=>{alive.current=false;pending.current?.abort();sub.remove();};},[]);
  async function send(tag:ReelPlayerTag){
@@ -32,14 +35,14 @@ export function ReelTagReview({owner,postId,tags,onClose,enabled}:{owner:string;
   const abort=new AbortController();pending.current=abort;setBusy(true);setMessage("");
   const deadline=setTimeout(()=>abort.abort(),12000);
   try{const result=await identityTagRequest(supabase,origin,owner,abort.signal,undefined,{action:"create",post_id:postId,tagged_id:tag.id,kind:"video",media_index:0},firstPartyJsonFetch);
-   if(alive.current&&!abort.signal.aborted){setRemaining(old=>old.filter(row=>row.id!==tag.id));setMessage(result.status==="duplicate"?"Request already recorded.":"Tag request sent; recipient acceptance is required.");}
-  }catch{if(alive.current)setMessage("Request not confirmed. Review tags in HoopFeed before retrying.");}
+   if(alive.current&&!abort.signal.aborted){setRemaining(old=>old.filter(row=>row.id!==tag.id));setMessage(result.status==="duplicate"?"duplicate":"sent");}
+  }catch{if(alive.current)setMessage("unconfirmed");}
   finally{clearTimeout(deadline);pending.current=null;if(alive.current)setBusy(false);}
  }
  return <View style={{gap:8,padding:12,borderWidth:1,borderColor:t.border,borderRadius:12}}>
-  <Text accessibilityRole="header" style={{color:t.foreground,fontWeight:"800"}}>Review video tags</Text><Text style={{color:t.muted}}>The source was confirmed. Send individual requests; access and eligibility are checked again by the server. No tag is accepted automatically.</Text>
-  {remaining.map(tag=><View key={tag.id} style={{gap:5}}><Text style={{color:t.foreground}}>@{tag.username}</Text><Button secondary disabled={busy||!enabled} onPress={()=>void send(tag)}>Send tag request</Button><Button secondary disabled={busy} onPress={()=>setRemaining(old=>old.filter(row=>row.id!==tag.id))}>Skip</Button></View>)}
-  {message?<Text accessibilityLiveRegion="polite" style={{color:t.foreground}}>{message}</Text>:null}
-  <Button disabled={busy} onPress={onClose}>{remaining.length?"Continue without remaining tags":"Continue to Reel review"}</Button>
+  <Text accessibilityRole="header" style={{color:t.foreground,fontWeight:"800"}}>{ct("reviewTags")}</Text><Text style={{color:t.muted}}>{ct("tagNote")}</Text>
+  {remaining.map(tag=><View key={tag.id} style={{gap:5}}><Text style={{color:t.foreground}}>@{tag.username}</Text><Button secondary disabled={busy||!enabled} onPress={()=>void send(tag)}>{ct("sendTag")}</Button><Button secondary disabled={busy} onPress={()=>setRemaining(old=>old.filter(row=>row.id!==tag.id))}>{ct("skip")}</Button></View>)}
+  {message?<Text accessibilityLiveRegion="polite" style={{color:t.foreground}}>{ct(message)}</Text>:null}
+  <Button disabled={busy} onPress={onClose}>{ct(remaining.length?"continueWithout":"continueReview")}</Button>
  </View>;
 }
