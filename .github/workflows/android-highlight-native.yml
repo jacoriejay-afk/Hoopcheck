@@ -1,5 +1,15 @@
 name: Android Highlight unsigned native compilation
 on:
+  push:
+    branches: ["qa/build25-regional-billing-20261213"]
+    paths:
+      - "apps/mobile/modules/hoopcheck-highlight-renderer/**"
+      - "apps/mobile/package.json"
+      - "apps/mobile/package-lock.json"
+      - "apps/mobile/app.config.*"
+      - "apps/mobile/app.json"
+      - "apps/mobile/plugins/**"
+      - ".github/workflows/android-highlight-native.yml"
   pull_request:
     branches: ["integration/build17-development", "qa/hoopcheck-master-acceptance", "main"]
     paths:
@@ -13,7 +23,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: android-highlight-${{ github.event.pull_request.number }}
+  group: android-highlight-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 jobs:
   android-highlight-compile:
@@ -31,8 +41,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+      - name: Verify exact candidate source
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: test -n "$EXPECTED_SHA" && test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
       - uses: actions/setup-node@v4
         with:
           node-version: 22

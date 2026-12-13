@@ -19,6 +19,7 @@ on:
       - "integration/build9-backend-completion-20261121"
       - "integration/build16-launch-candidate"
       - "integration/build17-development"
+      - "qa/build25-regional-billing-20261213"
 
 jobs:
   mobile-typecheck:
