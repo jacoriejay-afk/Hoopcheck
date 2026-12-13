@@ -14,6 +14,14 @@ async function verify(browser,theme){
   if(url.hostname==='api.test'&&url.pathname==='/api/mobile/bootstrap'){assert.ok(level==='aal2'||!factors.some(f=>f.status==='verified'),'bootstrap must wait for challenge');bootstrap++;return json({user:{id:uid,displayName:'Fixture',accountType:'player'},entitlements:{tier:'free',hasPaidMembership:false}});}
   if(url.hostname==='fixture.supabase.co'){
    if(url.pathname==='/auth/v1/user')return json(user());
+   if(url.pathname==='/rest/v1/rpc/get_own_profile'){
+    assert.equal(method,'POST');assert.deepEqual(request.postDataJSON()||{},{});
+    const bearer=request.headers().authorization||'';assert.match(bearer,/^Bearer /);
+    const claims=JSON.parse(Buffer.from(bearer.slice(7).split('.')[1],'base64url').toString('utf8'));
+    assert.equal(claims.sub,uid);
+    if(factors.some(f=>f.status==='verified')&&(claims.aal!=='aal2'||level!=='aal2'))return json({code:'42501',message:'MFA required'},403);
+    return json({id:uid,account_type:'player',display_name:'Fixture',preferred_language:'en'});
+   }
    if(url.pathname==='/auth/v1/token')return json(session());
    if(url.pathname==='/auth/v1/factors'&&method==='POST'){const body=request.postDataJSON();factors.push({id:extra,factor_type:'totp',status:'unverified',friendly_name:body.friendly_name});return json({id:extra,type:'totp',totp:{secret:'JBSWY3DPEHPK3PXP',qr_code:'<svg xmlns="http://www.w3.org/2000/svg" width="220" height="220"><rect width="220" height="220" fill="white"/></svg>'}});}
    if(url.pathname.endsWith('/challenge'))return json({id:'55555555-5555-4555-8555-555555555555',expires_at:Math.floor(Date.now()/1000)+60});
