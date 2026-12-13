@@ -18,11 +18,10 @@ export function HoopCamTextEditor({uri,busy,value,onChange}:{uri:string;busy:boo
  return <View style={{gap:8}}>
   <Pressable accessibilityRole="button" accessibilityState={{expanded,disabled:busy}} disabled={busy} onPress={()=>{setExpanded(v=>!v);setMoving(false);}} style={{padding:12,borderRadius:12,borderWidth:1,borderColor:t.border}}><Text style={{color:t.foreground,fontWeight:"800"}}>{ct(expanded?"closeText":"addText")}{value?" · Added":""}</Text></Pressable>
   {expanded?<View style={{gap:8}}>
-   <Text style={{color:t.muted}}>{ct("asciiNotice")}</Text>
-   <TextInput accessibilityLabel={ct("textLabel")} editable={!busy} value={current.text} onChangeText={text=>update({text:text.replace(/[^\x20-\x7e]/g,"")})} maxLength={24} placeholder={ct("textLabel")} placeholderTextColor={t.muted} style={{padding:12,borderWidth:1,borderColor:t.border,borderRadius:10,color:t.foreground}}/>
+   <TextInput accessibilityLabel={ct("textLabel")} editable={!busy} value={current.text} onChangeText={text=>update({text})} maxLength={24} placeholder={ct("textLabel")} placeholderTextColor={t.muted} style={{padding:12,borderWidth:1,borderColor:t.border,borderRadius:10,color:t.foreground}}/>
    <View style={{width,height,alignSelf:"center",overflow:"hidden",backgroundColor:"#111"}}>
     <FeedVideo uri={uri} enabled loop={false} onFailure={failure} height={height}/>
-    {value?<View pointerEvents="none" style={{position:"absolute",left:(value.x/1000-.25)*width,top:value.y/1000*height-40*width/720,width:width/2,height:80*width/720,backgroundColor:"#000d",borderRadius:4,alignItems:"center",justifyContent:"center"}}><Text numberOfLines={1} style={{color:ink,fontSize:Math.min(value.size,332/Math.max(1,value.text.length))*width/720}}>{value.text}</Text></View>:null}
+    {value?<View pointerEvents="none" style={{position:"absolute",left:(value.x/1000-.25)*width,top:value.y/1000*height-40*width/720,width:width/2,height:80*width/720,backgroundColor:"#000d",borderRadius:4,alignItems:"center",justifyContent:"center"}}><Text numberOfLines={1} style={{color:ink,textAlign:"center",fontSize:Math.min(value.size,332/Math.max(1,value.text.length))*width/720}}>{value.text}</Text></View>:null}
     {moving&&value?<View accessibilityLabel="Text placement surface" style={{position:"absolute",left:0,top:0,width,height}} onStartShouldSetResponder={()=>!busy} onMoveShouldSetResponder={()=>!busy} onResponderGrant={e=>move(e)} onResponderMove={e=>move(e)} onResponderTerminationRequest={()=>false}/>:null}
    </View>
    {error?<Text style={{color:t.muted}}>{ct("previewError")}</Text>:null}

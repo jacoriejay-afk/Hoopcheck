@@ -29,8 +29,13 @@ export function clampHoopCamTextPoint(x:number,y:number):HoopCamPoint{
  if(!Number.isFinite(x)||!Number.isFinite(y))throw Error("Invalid text position");
  return {x:Math.max(250,Math.min(750,Math.round(x))),y:Math.max(200,Math.min(800,Math.round(y)))};
 }
+/** Match native UTF-16 limits and reject control characters and unpaired surrogates.
+ * Keep combining marks, emoji joiners and right-to-left writing intact. */
+export function validHoopCamOverlayText(value:unknown,max:number):value is string{
+ return typeof value==="string"&&value.length<=max&&!/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(value)&&![...value].some(c=>/^[\ud800-\udfff]$/.test(c));
+}
 export function validateHoopCamFloatingText(value:HoopCamFloatingText):HoopCamFloatingText{
- if(!value||typeof value.text!=="string"||!value.text.trim()||value.text.length>24||/[^\x20-\x7e]/.test(value.text)||!Number.isInteger(value.x)||value.x<250||value.x>750||!Number.isInteger(value.y)||value.y<200||value.y>800||!HOOPCAM_INK.some(c=>c.id===value.color)||!HOOPCAM_TEXT_SIZES.some(s=>s===value.size))throw Error("Invalid movable text");
+ if(!value||!validHoopCamOverlayText(value.text,24)||!value.text.trim()||!Number.isInteger(value.x)||value.x<250||value.x>750||!Number.isInteger(value.y)||value.y<200||value.y>800||!HOOPCAM_INK.some(c=>c.id===value.color)||!HOOPCAM_TEXT_SIZES.some(s=>s===value.size))throw Error("Invalid movable text");
  return {text:value.text,x:value.x,y:value.y,color:value.color,size:value.size};
 }
 export function encodeHoopCamFloatingText(value:HoopCamFloatingText):string[]{
@@ -66,7 +71,7 @@ export function parseHoopCamTrim(start:string,end:string):HoopCamTrim|undefined{
 }
 export function hoopCamTitle(preset:HoopCamPreset){return HOOPCAM_PRESETS.find(p=>p.id===preset)?.title??"";}
 export function validateHoopCamEdit(value:HoopCamEdit):HoopCamEdit{
- if(!value||!HOOPCAM_PRESETS.some(p=>p.id===value.preset)||typeof value.caption!=="string"||value.caption.length>40||/[^\x20-\x7e]/.test(value.caption))throw Error("Invalid HoopCam title");
+ if(!value||!HOOPCAM_PRESETS.some(p=>p.id===value.preset)||!validHoopCamOverlayText(value.caption,40))throw Error("Invalid HoopCam title");
  if(value.filter!==undefined&&!HOOPCAM_FILTERS.some(f=>f.id===value.filter))throw Error("Invalid HoopCam filter");
  if(value.speed!==undefined&&!HOOPCAM_SPEEDS.some(s=>s===value.speed))throw Error("Invalid HoopCam speed");
  const trim=value.trim===undefined?undefined:validateHoopCamTrim(value.trim);

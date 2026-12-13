@@ -4,10 +4,26 @@ import CoreVideo
 import ExpoModulesCore
 import Foundation
 import QuartzCore
+import UIKit
 
 private enum HighlightFailure: Error { case unavailable }
 private let canvas = CGSize(width: 720, height: 1280)
 private let byteLimit = 50 * 1024 * 1024
+
+private func validOverlayText(_ value: String, limit: Int) -> Bool {
+  value.utf16.count <= limit && value.unicodeScalars.allSatisfy {
+    let n = $0.value
+    return n >= 32 && !(127...159).contains(n) && n != 0x2028 && n != 0x2029
+  }
+}
+
+private func overlayString(_ value: String, size: CGFloat, color: CGColor, centered: Bool) -> NSAttributedString {
+  let paragraph = NSMutableParagraphStyle()
+  paragraph.alignment = centered ? .center : .natural
+  paragraph.baseWritingDirection = .natural
+  paragraph.lineBreakMode = .byTruncatingTail
+  return NSAttributedString(string: value, attributes: [.font: UIFont.systemFont(ofSize: size), .foregroundColor: UIColor(cgColor: color), .paragraphStyle: paragraph])
+}
 
 public class HoopcheckHighlightRendererModule: Module {
   private let renderer = HighlightRenderer()
@@ -102,7 +118,7 @@ private actor HighlightRenderer {
     let stickerY: [String: CGFloat] = ["upper": 936, "middle": 598, "lower": 260]
     guard let stickerLabel = stickerLabels[stickerId], let y = stickerY[stickerPosition] else { throw HighlightFailure.unavailable }
     let titles = ["none": "", "gameday": "GAME DAY", "training": "TRAINING", "highlight": "HIGHLIGHT", "spotlight": "PLAYER SPOTLIGHT", "scoreboard": "SCOREBOARD", "stats": "PLAYER STATS"]
-    guard let title = titles[preset], caption.utf8.count <= 40, caption.utf8.allSatisfy({ $0 >= 32 && $0 <= 126 }) else { throw HighlightFailure.unavailable }
+    guard let title = titles[preset], validOverlayText(caption, limit: 40) else { throw HighlightFailure.unavailable }
     guard !busy else { throw HighlightFailure.unavailable }
     busy = true
     defer { busy = false }
@@ -214,7 +230,15 @@ private actor HighlightRenderer {
       panel.addSublayer(accent)
       func line(_ value: String, y: CGFloat, size: CGFloat) {
         guard !value.isEmpty else { return }
-        let text = CATextLayer(); text.string = value; text.fontSize = size; text.foregroundColor = CGColor(gray: 1, alpha: 1)
+        let text = CATextLayer()
+        let color = CGColor(gray: 1, alpha: 1)
+        var fittedSize = size
+        var attributed = overlayString(value, size: fittedSize, color: color, centered: false)
+        while attributed.size().width > 608 && fittedSize > 12 {
+          fittedSize -= 1
+          attributed = overlayString(value, size: fittedSize, color: color, centered: false)
+        }
+        text.string = attributed; text.alignmentMode = .natural
         text.frame = CGRect(x: 24, y: y, width: 608, height: 50); text.truncationMode = .end; text.contentsScale = 2
         panel.addSublayer(text)
       }
@@ -278,12 +302,13 @@ private actor HighlightRenderer {
   private func makeFloatingText(_ fields: [String]) throws -> CALayer? {
     if fields.isEmpty { return nil }
     let colors: [String: CGColor] = ["orange": CGColor(red: 1, green: 107/255, blue: 33/255, alpha: 1), "white": CGColor(gray: 1, alpha: 1), "blue": CGColor(red: 79/255, green: 163/255, blue: 1, alpha: 1), "green": CGColor(red: 67/255, green: 224/255, blue: 123/255, alpha: 1)]
-    guard fields.count == 5, !fields[0].trimmingCharacters(in: .whitespaces).isEmpty, fields[0].utf8.count <= 24, fields[0].utf8.allSatisfy({ $0 >= 32 && $0 <= 126 }), let x = Int(fields[1]), (250...750).contains(x), let y = Int(fields[2]), (200...800).contains(y), let color = colors[fields[3]], let size = Int(fields[4]), [24,32,40].contains(size) else { throw HighlightFailure.unavailable }
+    guard fields.count == 5, !fields[0].trimmingCharacters(in: .whitespaces).isEmpty, validOverlayText(fields[0], limit: 24), let x = Int(fields[1]), (250...750).contains(x), let y = Int(fields[2]), (200...800).contains(y), let color = colors[fields[3]], let size = Int(fields[4]), [24,32,40].contains(size) else { throw HighlightFailure.unavailable }
     let panel = CALayer(); panel.frame = CGRect(x: CGFloat(x)*720/1000-180, y: CGFloat(1000-y)*1280/1000-40, width: 360, height: 80)
     panel.cornerRadius = 12; panel.backgroundColor = CGColor(gray: 0, alpha: 0.82)
-    let label = CATextLayer(); label.string = fields[0]; label.foregroundColor = color
-    let font = min(CGFloat(size), 332 / CGFloat(max(1, fields[0].count)))
-    label.fontSize = font; label.alignmentMode = .center; label.contentsScale = 2; label.truncationMode = .end
+    let label = CATextLayer()
+    let font = min(CGFloat(size), 332 / CGFloat(max(1, fields[0].utf16.count)))
+    label.string = overlayString(fields[0], size: font, color: color, centered: true)
+    label.alignmentMode = .center; label.contentsScale = 2; label.truncationMode = .end
     label.frame = CGRect(x: 12, y: (80-font*1.4)/2, width: 336, height: font*1.4)
     panel.addSublayer(label); return panel
   }
