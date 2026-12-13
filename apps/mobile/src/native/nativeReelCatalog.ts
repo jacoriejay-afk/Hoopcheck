@@ -9,7 +9,7 @@ import { awaitAbortable } from "./awaitAbortable.ts";
 export const nativeCuratedReelsEnabled = process.env.EXPO_PUBLIC_HOOPCHECK_CURATED_REELS_ENABLED === "true";
 const maxRows = 10;
 type Row = Record<string, unknown>;
-export type CuratedNativeReel = { id: string; authorId: string; caption: string | null; createdAt: string; source: ReelVideoSource };
+export type CuratedNativeReel = { id: string; authorId: string; caption: string | null; createdAt: string; creator?:{name:string;username:string|null;player:boolean}; source: ReelVideoSource };
 export type NativeReelCatalog = { configured: boolean; posts: CuratedNativeReel[] };
 const object = (v: unknown): v is Row => !!v && typeof v === "object" && !Array.isArray(v);
 const invalid = () => new Error("Reels catalog unavailable.");
@@ -28,7 +28,9 @@ export function parseNativeReelCatalog(input: unknown, now = Date.now()): Native
     const source = resolveVideoSource(row.reel_source, now);
     if (!source || source.postId !== row.id) throw invalid();
     seen.add(row.id.toLowerCase());
-    posts.push({ id: row.id, authorId: row.author_id, caption: row.body as string | null, createdAt: row.created_at, source });
+    const profile=object(row.profiles)?row.profiles:null;
+    const creator=profile&&typeof profile.display_name==="string"&&profile.display_name.trim()&&profile.display_name.length<=120?{name:profile.display_name,username:typeof profile.username==="string"&&/^[a-z0-9_]{3,20}$/i.test(profile.username)?profile.username:null,player:profile.account_type==="player"}:undefined;
+    posts.push({ ...(creator?{creator}:{}), id: row.id, authorId: row.author_id, caption: row.body as string | null, createdAt: row.created_at, source });
   }
   return { configured: input.configured, posts };
 }

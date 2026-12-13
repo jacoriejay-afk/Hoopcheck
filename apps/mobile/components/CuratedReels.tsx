@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, AppState, FlatList, Image, Pressable, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { VideoView, useVideoPlayer } from "expo-video";
 import { Ionicons } from "@expo/vector-icons";
+import {ReelEngagement} from "./ReelEngagement";
 import { Button } from "../src/primitives";
 import { useEntryTheme } from "../src/theme";
 import { supabase } from "../src/lib/supabase";
@@ -10,6 +11,7 @@ import { nativeCuratedReelsEnabled, readNativeReelCatalog, type CuratedNativeRee
 import { eligibleCuratedReels, reelCatalogDeadline, shouldPlaySignedReel, shouldRenewReelCatalog, reelPageIndex, reelPageMode } from "../src/native/nativeReelViewer";
 
 type Props = { owner: string; origin: string; hiddenIds: readonly string[]; excludedAuthors: readonly string[];
+  canWrite:boolean; canBrowseProfiles:boolean; onComments:(id:string)=>void;onShare:(id:string)=>void;onProfile:(id:string)=>void;
   onHide: (id: string) => void; onHideCreator: (id: string) => void; onBlock: (id: string) => void; onReport: (id: string) => void; onBack: () => void };
 type CatalogState = { kind: "loading" | "unavailable" | "error" } | { kind: "ready"; posts: CuratedNativeReel[]; deadline: number };
 
@@ -42,7 +44,7 @@ function SignedReelPlayer({reel,active,scrolling,onFailure}:{reel:CuratedNativeR
 }
 
 /** Mount only inside a foreground, verified, entitled owner scope in FeedScreen. */
-export function CuratedReels({ owner, origin, hiddenIds, excludedAuthors, onHide, onHideCreator, onBlock, onReport, onBack }: Props) {
+export function CuratedReels({ owner, origin, hiddenIds, excludedAuthors, canWrite,canBrowseProfiles,onComments,onShare,onProfile,onHide, onHideCreator, onBlock, onReport, onBack }: Props) {
   const theme = useEntryTheme();
   const [state, setState] = useState<CatalogState>({ kind: "loading" });
   const [revision, setRevision] = useState(0);
@@ -147,6 +149,7 @@ export function CuratedReels({ owner, origin, hiddenIds, excludedAuthors, onHide
             <View style={{backgroundColor:"rgba(0,0,0,.78)",padding:14,gap:8}}>
               <Text style={{color:"#fff",fontWeight:"700"}}>{page+1} of {posts.length} · Swipe up for next</Text>
               {item.caption?<Text numberOfLines={3} style={{color:"#fff",fontSize:15,lineHeight:21}}>{item.caption}</Text>:null}
+              {!scrolling&&!menu?<ReelEngagement key={item.id+":"+item.source.expiresAt} owner={owner} origin={origin} reel={item} enabled={active} canWrite={canWrite} onComments={()=>onComments(item.id)} onShare={()=>onShare(item.id)} onProfile={canBrowseProfiles&&item.creator?.player?()=>onProfile(item.authorId):undefined}/>:null}
               <View style={{flexDirection:"row",justifyContent:"space-between",alignItems:"center"}}>
                 <Pressable accessibilityRole="button" accessibilityLabel="Previous Reel" disabled={index===0||scrolling} onPress={()=>move(index-1)} style={{minHeight:44,minWidth:44,justifyContent:"center",alignItems:"center",opacity:index===0?.4:1}}><Ionicons name="chevron-up" size={24} color="#fff"/></Pressable>
                 <Pressable accessibilityRole="button" accessibilityLabel="Reel options" onPress={()=>setMenu(menu===item.id?null:item.id)} style={{minHeight:44,minWidth:44,justifyContent:"center",alignItems:"center"}}><Ionicons name="ellipsis-horizontal" size={24} color="#fff"/></Pressable>

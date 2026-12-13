@@ -57,7 +57,7 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
   const ft=(label:string)=>nativeFeatureText(language,label);
   const theme = useEntryTheme();
   const router = useRouter();
-  const params = useLocalSearchParams<{ post?: string; comments?: string; collection?: string; tags?: string; tagPost?: string }>();
+  const params = useLocalSearchParams<{ post?: string; comments?: string; share?:string; collection?: string; tags?: string; tagPost?: string }>();
   const linkedId = typeof params.post === "string" && isFeedId(params.post) ? params.post : undefined;
   const { account, loading: accountLoading, error: accountError, retry, refreshOnFocus } = useNativeAccount();
   const { offline } = useNetwork();
@@ -71,6 +71,7 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
   const [tagPanel,setTagPanel]=useState<{scope:string;postId?:string;initialTab?:"requests"|"tagged";selected?:DraftPlayerTag[]}|null>(null);
   const tagEntryConsumed=useRef(false);
   const tagPostConsumed=useRef("");
+  const shareEntryConsumed=useRef("");
   const [tagAfter,setTagAfter]=useState<{owner:string;enabled:boolean}>({owner:"",enabled:false});
   const [directoryDraft,setDirectoryDraft]=useState<{owner:string;tag?:FeedDirectoryTag}>({owner:""});
   const directoryTag=directoryDraft.owner===uid?directoryDraft.tag:undefined;
@@ -355,6 +356,7 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
   const sharePost = uid && focused && canRead && blocksVerified && !reels && sharePanel?.scope === scope ? displayPosts.find(post => post.id === sharePanel.id) : undefined;
   const collaborationEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_COLLABORATIVE_POSTS_ENABLED==="true";
   const tagPost=tagPanel?.postId?displayPosts.find(post=>post.id===tagPanel.postId&&(post.author_id===uid||collaborationEnabled)&&post.expires_at===null&&!post.shared_post_id):undefined;
+  useEffect(()=>{if(params.share!=="1"||!linkedId||shareEntryConsumed.current===linkedId||reels||!uid||!focused||!canRead||!blocksVerified||!displayPosts.some(post=>post.id===linkedId))return;shareEntryConsumed.current=linkedId;setSharePanel({scope,id:linkedId});},[params.share,linkedId,reels,uid,focused,canRead,blocksVerified,displayPosts,scope]);
   const tagVisible=identityTagsEnabled && mentionLookupEnabled && Boolean(uid && focused && canRead && blocksVerified && !reels && tagPanel?.scope===scope && (!tagPanel.postId || tagPost));
   useEffect(()=>{
    if(params.tagPost!=="1"||!linkedId||tagPostConsumed.current===linkedId||!uid||!canWrite||!focused||!blocksVerified||!identityTagsEnabled||!mentionLookupEnabled)return;
@@ -495,7 +497,7 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
     </View>:null}
     {message || loadError ? <Text accessibilityLiveRegion="polite"
       style={{ color: theme.muted, paddingHorizontal: 18, marginTop: 4 }}>{loadError || message}</Text> : null}
-    {reels ? (nativeCuratedReelsEnabled && uid && focused && blocksVerified && hiddenReels.owner === uid && mutedCreators.owner === uid ? <CuratedReels key={uid} owner={uid} origin={origin} hiddenIds={hiddenReels.ids} excludedAuthors={[...blockedCreators.ids, ...mutedCreators.ids]} onHide={id=>void hideReel(id)} onHideCreator={id=>void hideCreator(id)} onBlock={id=>void blockAccount(id)} onReport={id=>router.push({pathname:"/account/support",params:{reportReel:id}})} onBack={()=>setReels(false)} /> : <View testID="hoopreels-provider-hold" style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 16, padding: 24, paddingBottom: 100, backgroundColor:theme.surface }}>
+    {reels ? (nativeCuratedReelsEnabled && uid && focused && blocksVerified && hiddenReels.owner === uid && mutedCreators.owner === uid ? <CuratedReels key={uid} owner={uid} origin={origin} canWrite={canWrite} canBrowseProfiles={canBrowsePlayers(account.user.accountType)} onComments={id=>router.push({pathname:"/feed",params:{post:id,comments:"1"}})} onShare={id=>router.push({pathname:"/feed",params:{post:id,share:"1"}})} onProfile={id=>router.push({pathname:"/players/[id]",params:{id}})} hiddenIds={hiddenReels.ids} excludedAuthors={[...blockedCreators.ids, ...mutedCreators.ids]} onHide={id=>void hideReel(id)} onHideCreator={id=>void hideCreator(id)} onBlock={id=>void blockAccount(id)} onReport={id=>router.push({pathname:"/account/support",params:{reportReel:id}})} onBack={()=>setReels(false)} /> : <View testID="hoopreels-provider-hold" style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 16, padding: 24, paddingBottom: 100, backgroundColor:theme.surface }}>
       <Ionicons name="play-circle-outline" size={64} color={theme.accent} />
       <CommunityWordmark reels size={22} />
       <Text accessibilityLiveRegion="polite" style={{ color: theme.muted, textAlign: "center" }}>{!nativeCuratedReelsEnabled ? "HoopReels is not available yet." : blockedCreators.owner === uid && blockedCreators.failed ? "Reels safety preferences could not be verified. Refresh to retry." : "Checking Reels access and preferences…"}</Text>
