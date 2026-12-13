@@ -38,7 +38,7 @@ function screen(path, { state = [], params = {}, segments = [], pathname = "/", 
   Stack.Screen = "Screen";
   const imports = name => {
     if (name === "react") return { useRef: value => ({ current: value }), useState: initial => [state[slot++] ?? initial, () => {}], useEffect: f => effects.push(f) };
-    if (name === "react-native") return { useWindowDimensions: () => ({ width, fontScale, height: 852, scale: 3 }), Platform: { OS: "ios", select: options => options.ios }, StyleSheet: { create: s => s, absoluteFill: {} }, Alert: { alert: (...args) => calls.alerts.push(args) }, AccessibilityInfo: { isReduceMotionEnabled: async () => false }, Image: "Image", ScrollView: "ScrollView", Text: "Text", View: "View", Pressable: "Pressable", KeyboardAvoidingView: "KeyboardAvoidingView", ActivityIndicator: "ActivityIndicator" };
+    if (name === "react-native") return { useWindowDimensions: () => ({ width, fontScale, height: 852, scale: 3 }), Platform: { OS: "ios", select: options => options.ios }, StyleSheet: { create: s => s, absoluteFill: {} }, Alert: { alert: (...args) => calls.alerts.push(args) }, AccessibilityInfo: { isReduceMotionEnabled: async () => false }, Image: "Image", ScrollView: "ScrollView", Text: "Text", TextInput: "TextInput", View: "View", Pressable: "Pressable", KeyboardAvoidingView: "KeyboardAvoidingView", ActivityIndicator: "ActivityIndicator" };
     if (name === "expo-router") return { Stack, Link: "Link", useRouter: () => router, useLocalSearchParams: () => params, useGlobalSearchParams: () => params, useSegments: () => segments, usePathname: () => pathname };
     if (name === "expo-linking") return { createURL: p => `hoopcheck://${p}`, openURL: async url => calls.oauthUrls.push(url) };
     if (name === "expo-font") return { useFonts: () => [fontsLoaded, null] };
@@ -50,6 +50,9 @@ function screen(path, { state = [], params = {}, segments = [], pathname = "/", 
     if (name.endsWith("/HoopCheckLoading")) return {HoopCheckLoading:"HoopCheckLoading"};
     if (name.endsWith("/theme")) return { useEntryTheme: () => theme };
     if (name === "expo-linear-gradient") return { LinearGradient: "LinearGradient" };
+    if (name.endsWith("/ReferenceCourt")) return compile("components/ReferenceCourt.tsx", imports);
+    if (name.endsWith("/featureCopy")) return { nativeFeatureText: (_, label) => label };
+    if (name.endsWith("/native/playerProfiles")) return { canBrowsePlayers: () => false };
     if (name.endsWith("/BrandLogo")) return { BrandLogo: "BrandLogo" };
     if (name.endsWith("/GlassSurface")) return { GlassSurface: "GlassSurface" };
     if (name.endsWith("/CourtsideHeroLight")) return { CourtsideHeroLight: "CourtsideHeroLight" };
@@ -81,7 +84,7 @@ function screen(path, { state = [], params = {}, segments = [], pathname = "/", 
     if (name.endsWith("/native/mfa")) return { MfaSessionProvider: "MfaSessionProvider" };
     if (name.endsWith("/native/preferences")) return { DevicePreferences: "DevicePreferences" };
     if (name.endsWith("/native/drafts")) return { NativeDraftProvider: "NativeDraftProvider" };
-    if (name.endsWith("/native/useNativeAccount")) return { NativeAccountProvider: "NativeAccountProvider" };
+    if (name.endsWith("/native/useNativeAccount")) return { NativeAccountProvider: "NativeAccountProvider", useNativeAccount: () => ({ account: null }) };
     if (name.endsWith("/native/network")) return { NetworkProvider: "NetworkProvider" };
       if (name.endsWith("/nativeChatPush")) return { NativeChatPush: () => null };
     if (name.endsWith("/motion/Provider")) return { MotionProvider: "MotionProvider", useMotionSetting: () => true };
@@ -93,14 +96,14 @@ function screen(path, { state = [], params = {}, segments = [], pathname = "/", 
     if (name.endsWith("/NativePageHeader")) return { NativePageHeader: "NativePageHeader" };
     if (name.endsWith("/TabBar")) return { TabBar: "TabBar" };
     if (name.endsWith("/supportTopic")) return { supportTopic: value => value === "scam" ? value : null };
-    if (/\.(png|ttf)$/.test(name)) return 1;
+    if (/\.(png|ttf|webp)$/.test(name)) return 1;
     return require(name);
   };
   const Component = compile(path, imports).default;
   const tree = Component();
   function nodes(node) {
     if (!node || typeof node !== "object") return [];
-    const children = node.type?.name === "RootLayout" ? node.type(node.props) : node.props?.children;
+    const children = ["RootLayout", "ReferenceHero", "ReferenceCategories", "ReferenceSearchField"].includes(node.type?.name) ? node.type(node.props) : node.props?.children;
     return [node, ...[children].flat(Infinity).flatMap(nodes)];
   }
   return { calls, effects, nodes: nodes(tree) };
@@ -109,32 +112,36 @@ const profile = username => ({ from: () => ({ select: () => ({ eq: () => ({ mayb
 
 test("themed welcome buttons navigate explicitly to sign-in and sign-up", () => {
   const f = screen("app/index.tsx");
-  const buttons = f.nodes.filter(n => n.type === "Button" && ["Sign in", "Create an account"].includes(n.props.accessibilityLabel));
+  const buttons = f.nodes.filter(n => n.type === "Button" && ["Sign in", "Create an account"].includes(n.props.children));
   assert.equal(buttons.length, 2);
-  buttons.find(b => b.props.accessibilityLabel === "Sign in").props.onPress();
-  buttons.find(b => b.props.accessibilityLabel === "Create an account").props.onPress();
+  buttons.find(b => b.props.children === "Sign in").props.onPress();
+  buttons.find(b => b.props.children === "Create an account").props.onPress();
   assert.deepEqual(f.calls.push, ["/sign-in", "/sign-up"]);
   assert.ok(f.nodes.some(n => n.props.accessibilityRole === "header"));
 });
 
-test("welcome adapts search and account actions to narrow screens and large text without changing destinations", () => {
-  for (const [width, fontScale, expected] of [[393, 1, "row"], [320, 1, "column"], [393, 1.6, "column"], [768, 1, "row"]]) {
+test("welcome keeps usable search and account actions on small screens and at large text sizes", () => {
+  for (const [width, fontScale, expected] of [[393, 1, "row"], [320, 1, "row"], [393, 1.6, "column"], [768, 1, "row"]]) {
     const f = screen("app/index.tsx", { width, fontScale, state: ["  basketball  "] });
-    const search = f.nodes.find(n => n.type === "Input");
-    const searchRow = f.nodes.find(n => n.type === "View" && [n.props.children].flat().includes(search));
-    const accountRow = f.nodes.find(n => n.type === "View" && [n.props.children].flat().some(child => child?.props?.accessibilityLabel === "Create an account"));
-    assert.equal(searchRow.props.style.flexDirection, expected);
+    const search = f.nodes.find(n => n.type === "TextInput" && n.props.accessibilityLabel === "Search basketball directory");
+    const searchButton = f.nodes.find(n => n.type === "Pressable" && n.props.accessibilityLabel === "Search");
+    const accountRow = f.nodes.find(n => n.type === "View" && [n.props.children].flat().some(child => child?.type === "Button" && child.props.children === "Create an account"));
     assert.equal(accountRow.props.style.flexDirection, expected);
+    assert.ok(search.props.style.minHeight >= 44);
+    assert.ok(searchButton.props.style({ pressed: false }).height >= 44);
     search.props.onSubmitEditing();
-    f.nodes.find(n => n.type === "Button" && n.props.accessibilityLabel === "Search").props.onPress();
+    searchButton.props.onPress();
     assert.deepEqual(f.calls.push, [
       { pathname: "/search", params: { q: "basketball" } },
       { pathname: "/search", params: { q: "basketball" } },
     ]);
-    const shortcuts = f.nodes.filter(n => n.type === "Pressable" && n.props.accessibilityRole === "button");
+    const appearance = f.nodes.find(n => n.props.testID === "welcome-appearance");
+    assert.ok(appearance.props.style.minHeight >= 44);
+    appearance.props.onPress();
+    const shortcuts = f.nodes.filter(n => n.type === "Pressable" && [n.props.children].flat().some(child => child?.type === "Text" && ["Live Games", "Pre-sign check"].includes(child.props.children)));
     assert.equal(shortcuts.length, 2);
     shortcuts.forEach(n => n.props.onPress());
-    assert.deepEqual(f.calls.push.slice(2), ["/fan-live", "/pre-sign"]);
+    assert.deepEqual(f.calls.push.slice(2), ["/appearance", "/fan-live", "/pre-sign"]);
     assert.ok(shortcuts.every(n => n.props.style({ pressed: false }).minHeight >= 44));
   }
 });

@@ -1,4 +1,4 @@
-import {cameraEditorText,type CameraEditorKey} from "../../../lib/camera-editor-copy";
+import {cameraEditorText,type CameraEditorKey} from "../../../lib/mobile-copy/camera-editor-copy";
 import {formatNativeNumber} from "../src/native/languageFormat";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../src/native/featureCopy";

@@ -1,4 +1,4 @@
-import {launchAccountText} from "../../../../lib/launch-account-copy";
+import {launchAccountText} from "../../../../lib/mobile-copy/launch-account-copy";
 import { useNativeLanguage } from "../../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../../src/native/featureCopy";
 import { formatNativeDate } from "../../src/native/languageFormat";

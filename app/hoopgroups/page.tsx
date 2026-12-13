@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { useLanguage } from "../../components/LanguageProvider";
-import { composerText } from "../../lib/feed-composer-copy";
+import { composerText } from "../../lib/mobile-copy/feed-composer-copy";
 import {usePathname,useRouter} from "next/navigation";
 import { supabase } from "../../lib/supabase";
 import { readGroupUnread,markGroupVisibleRead,type GroupUnread } from "../../apps/mobile/src/native/hoopGroupsRead";

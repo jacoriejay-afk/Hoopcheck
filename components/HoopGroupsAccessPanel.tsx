@@ -1,6 +1,6 @@
 "use client";
 import {useLanguage} from "./LanguageProvider";
-import {groupAccessText,type GroupAccessLabel} from "../lib/group-access-copy";
+import {groupAccessText,type GroupAccessLabel} from "../lib/mobile-copy/group-access-copy";
 import {useEffect,useRef,useState} from "react";
 import {supabase} from "../lib/supabase";
 import {useGroupAccess} from "../apps/mobile/src/native/useGroupAccess";

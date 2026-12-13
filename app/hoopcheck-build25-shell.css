@@ -198,8 +198,12 @@ html:is(.theme-dark,.theme-light) body :is(.hc-feed-segments,.hc-feed-sorts,.hc-
 @media(forced-colors:active){html:is(.theme-dark,.theme-light) body :is(.hc-remodel-feed-top,.hc-remodel-feed-controls,.hc-feed-slim-composer,.hc-remodel-groups-banner,.hc-remodel-message-heading,.hc-remodel-reels-banner){background:Canvas!important;color:CanvasText!important;border-color:CanvasText!important;box-shadow:none!important;}}
 
 /* Professional surfaces: preserve dark hero ink and avoid blur on lists or forms. */
-html:is(.theme-dark,.theme-light) body :is(.hc-remodel-directory-banner,.hc-remodel-search-banner,.hc-remodel-game-banner,.hc-team-look-hero,main.hc-membership-page .membership-hero) {
+/* The women’s team hero already has its own dark arena artwork. Keep the
+   shared rim, but don’t replace its image with the generic gradient. */
+html:is(.theme-dark,.theme-light) body :is(.hc-remodel-directory-banner,.hc-remodel-search-banner,.hc-remodel-game-banner,.hc-team-look-hero:not(.hc-womens-branded-hero),main.hc-membership-page .membership-hero) {
  background:radial-gradient(ellipse at 96% 0%,rgba(255,106,0,.26),transparent 56%),linear-gradient(135deg,#282828,#111111 56%,#351d12)!important;
+}
+html:is(.theme-dark,.theme-light) body :is(.hc-remodel-directory-banner,.hc-remodel-search-banner,.hc-remodel-game-banner,.hc-team-look-hero,main.hc-membership-page .membership-hero) {
  border:1px solid rgba(255,255,255,.3)!important;border-radius:20px!important;box-shadow:inset 0 1px 1px rgba(255,255,255,.25),0 6px 18px rgba(0,0,0,.18)!important;
 }
 html:is(.theme-dark,.theme-light) body :is(.hc-remodel-directory-banner,.hc-remodel-search-banner,.hc-remodel-game-banner,main.hc-membership-page .membership-hero) :is(h1,h2) {color:#fff!important;font-family:var(--font-display),var(--font-sans),sans-serif!important;}

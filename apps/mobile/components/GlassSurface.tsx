@@ -6,6 +6,7 @@ import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, wi
 import { useMotionSetting } from "../src/motion/Provider";
 import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from "expo-glass-effect";
 import { useEntryTheme } from "../src/theme";
+import { glassMaterial } from "../src/native/glassPreference";
 import { observeReducedTransparency } from "../src/native/reducedTransparency";
 
 /**
@@ -14,11 +15,12 @@ import { observeReducedTransparency } from "../src/native/reducedTransparency";
  * alternatives. Never blur a long scrolling list item by default.
  */
 export function GlassSurface({
-  children, style, intensity, solid = false, native = true, navigation = false, branded = false, motionKey,
+  children, style, intensity, solid = false, native = true, navigation = false, branded = false, darkChrome = false, motionKey,
 }: {
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
   intensity?: number;
+  darkChrome?: boolean;
   solid?: boolean;
   native?: boolean;
   navigation?: boolean;
@@ -38,17 +40,19 @@ export function GlassSurface({
       setReduceTransparency,
     );
   }, []);
-  // Content surfaces remain solid; glass is reserved for navigation and its controls.
-  // One platform rule for glass (shared with TabBar): native GlassView is iOS-only;
-  // every other platform gets the BlurView translucent fallback below. Reduce
-  // Transparency forces the opaque fallback on iOS, where that setting is observed.
-  const opaque = solid || !navigation || (Platform.OS === "ios" && reduceTransparency);
-  // Guard both compiler and runtime API capability: older iOS 26 betas can crash.
+  const material = theme.glass.material;
+  // Only a few navigation surfaces render an effect; content lists stay solid.
+  const policy = glassMaterial(material, Platform.OS !== "ios" || reduceTransparency, navigation && !solid);
+  const opaque = policy.opaque;
+  const dark = darkChrome || theme.dark;
+  const shape = StyleSheet.flatten(style)?.borderRadius ?? (navigation ? theme.glass.navigationRadius : theme.radius.card);
+  const fill = darkChrome ? "#09090B" : theme.surface;
+  const tint = policy.brandTint ? theme.glassBrandTint : undefined;
   const nativeGlass = native && !opaque && Platform.OS === "ios"
     && isGlassEffectAPIAvailable() && isLiquidGlassAvailable();
   const reduced = useMotionSetting();
   const reflection = useSharedValue(1);
-  const animateReflection = branded && !opaque && !reduced && motionKey !== undefined;
+  const animateReflection = branded && !opaque && !reduced && material === "system" && motionKey !== undefined;
   useEffect(() => {
     cancelAnimation(reflection);
     reflection.set(animateReflection ? 0 : 1);
@@ -58,15 +62,16 @@ export function GlassSurface({
   const reflectionStyle = useAnimatedStyle(() => ({ opacity: Math.sin(Math.PI * reflection.get()) * .24, transform: [{ translateX: (reflection.get() - .5) * 180 }, { skewX: "-24deg" }] }));
   return <View style={[{
     borderRadius: navigation ? theme.glass.navigationRadius : theme.radius.card, borderCurve: "continuous", overflow: "hidden",
-    backgroundColor: opaque ? theme.surface : branded ? (theme.dark ? "rgba(20,20,20,.32)" : "rgba(255,255,255,.24)") : "transparent",
-    borderWidth: theme.glass.borderWidth, borderColor: opaque ? theme.border : branded ? (theme.dark ? "rgba(255,255,255,.36)" : "rgba(255,255,255,.96)") : theme.glassBorder,
+    backgroundColor: opaque ? fill : "transparent",
+    borderWidth: theme.glass.borderWidth, borderColor: opaque ? theme.border : branded && material === "system" ? (dark ? "rgba(255,255,255,.36)" : "rgba(255,255,255,.96)") : theme.glassBorder,
   }, style]}>
     {nativeGlass ? <GlassView pointerEvents="none" accessible={false}
-      glassEffectStyle={branded ? "regular" : "clear"} tintColor={branded ? (theme.dark ? "rgba(22,20,19,.18)" : "rgba(255,255,255,.18)") : undefined}
-      style={[StyleSheet.absoluteFill, { borderRadius: theme.glass.navigationRadius }]} /> :
+      glassEffectStyle={material === "tinted" || (branded && material === "system") ? "regular" : "clear"} tintColor={tint} colorScheme={dark ? "dark" : "light"}
+      style={[StyleSheet.absoluteFill, { borderRadius: shape }]} /> :
       !opaque ? <BlurView pointerEvents="none" accessible={false}
-        intensity={intensity ?? (branded ? 72 : theme.glass.blurIntensity)} tint={theme.dark ? "dark" : "light"} style={StyleSheet.absoluteFill} /> : null}
-    {branded && !opaque ? <View pointerEvents="none" accessible={false} style={StyleSheet.absoluteFill}>
+        intensity={intensity ?? theme.glass.blurIntensity} tint={dark ? "dark" : "light"} style={StyleSheet.absoluteFill} /> : null}
+    {!opaque && !nativeGlass && tint ? <View pointerEvents="none" accessible={false} style={[StyleSheet.absoluteFill, { backgroundColor: tint }]} /> : null}
+    {branded && !opaque && material === "system" ? <View pointerEvents="none" accessible={false} style={StyleSheet.absoluteFill}>
       <LinearGradient colors={theme.dark ? ["rgba(255,255,255,.24)","rgba(255,255,255,.06)","rgba(12,12,12,.18)","rgba(255,90,31,.20)"] : ["rgba(255,255,255,.86)","rgba(255,255,255,.32)","rgba(255,255,255,.12)","rgba(255,90,31,.10)"]} locations={[0,.19,.64,1]} start={{x:.12,y:0}} end={{x:.9,y:1}} style={StyleSheet.absoluteFill}/>
       <LinearGradient colors={["transparent",theme.dark?"rgba(255,144,82,.50)":"rgba(255,106,0,.24)","transparent"]} locations={[0,.55,1]} start={{x:0,y:0}} end={{x:1,y:0}} style={{position:"absolute",bottom:0,left:0,right:0,height:1.5}}/>
       <LinearGradient colors={["transparent",theme.dark?"rgba(255,255,255,.70)":"#FFFFFF","transparent"]} start={{x:0,y:0}} end={{x:1,y:0}} style={{position:"absolute",top:0,left:0,right:0,height:1}}/>

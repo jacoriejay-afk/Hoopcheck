@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import {useLanguage} from "./LanguageProvider";
 import {nativeFeatureText} from "../apps/mobile/src/native/featureCopy";
-import {reportText,reportCategoryText,type ReportCopyKey} from "../lib/feed-report-copy";
+import {reportText,reportCategoryText,type ReportCopyKey} from "../lib/mobile-copy/feed-report-copy";
 import { useAuthState } from "./AuthProvider";
 import { supabase } from "../lib/supabase";
 import { reportVisibleFeedContent, validFeedReportTarget } from "../apps/mobile/src/native/feedReport";

@@ -1,7 +1,7 @@
 "use client";
 import {useLanguage} from "./LanguageProvider";
-import {chatSafetyText,type ChatSafetyKey} from "../lib/chat-safety-copy";
-import {reportText} from "../lib/feed-report-copy";
+import {chatSafetyText,type ChatSafetyKey} from "../lib/mobile-copy/chat-safety-copy";
+import {reportText} from "../lib/mobile-copy/feed-report-copy";
 import {nativeFeatureText} from "../apps/mobile/src/native/featureCopy";
 import {useEffect,useRef,useState} from "react";
 import {supabase} from "../lib/supabase";

@@ -1,0 +1,58 @@
+name: Mobile Liquid Glass iOS screenshots
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/mobile-glass-preview.yml"
+      - "apps/mobile/scripts/ios-glass-preview/**"
+      - "apps/mobile/components/glass-appearance-picker.tsx"
+      - "apps/mobile/src/native/glassPreference.ts"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: mobile-glass-preview-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  ios-screenshot:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: macos-26
+    timeout-minutes: 65
+    defaults:
+      run:
+        working-directory: apps/mobile
+    env:
+      EXPO_NO_TELEMETRY: "1"
+      EXPO_PUBLIC_SUPABASE_URL: https://fixture.supabase.co
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: fixture-publishable-key
+      EXPO_PUBLIC_HOOPCHECK_API_URL: https://api.test
+      SENTRY_DISABLE_AUTO_UPLOAD: "true"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - run: npm ci --no-audit
+      - run: npx --no-install expo prebuild --platform ios --no-install
+      - run: pod install --project-directory=ios
+      - run: bash scripts/ios-glass-preview/run.sh
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: hoopcheck-native-ios-glass-screenshots
+          path: /tmp/hoopcheck-glass-ios/screens
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: hoopcheck-native-ios-glass-diagnostics
+          path: /tmp/hoopcheck-glass-ios/*.log
+          if-no-files-found: ignore
+          retention-days: 7

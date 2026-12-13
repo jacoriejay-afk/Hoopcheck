@@ -12,7 +12,7 @@ test("primary navigation exposes tab semantics and honours reduced transparency"
   assert.match(tabBar,/accessibilityLabel=\{label\}/);
   assert.match(tabBar,/<GlassSurface navigation branded/);
   assert.match(read("../components/GlassSurface.tsx"),/AccessibilityInfo\.isReduceTransparencyEnabled\(\)/);
-  assert.match(read("../components/GlassSurface.tsx"),/Platform\.OS === "ios" && reduceTransparency/);
+  assert.match(read("../components/GlassSurface.tsx"),/glassMaterial\(material, Platform\.OS !== "ios" \|\| reduceTransparency, navigation && !solid\)/);
 });
 
 test("shared primitives carry button semantics and labelled inputs",()=>{

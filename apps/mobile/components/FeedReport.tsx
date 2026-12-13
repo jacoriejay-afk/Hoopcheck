@@ -1,6 +1,6 @@
 import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
 import {nativeFeatureText} from "../src/native/featureCopy";
-import {reportText,reportCategoryText,type ReportCopyKey} from "../../../lib/feed-report-copy";
+import {reportText,reportCategoryText,type ReportCopyKey} from "../../../lib/mobile-copy/feed-report-copy";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { supabase } from "../src/lib/supabase";

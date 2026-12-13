@@ -1,5 +1,5 @@
 import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
-import {cameraEditorText,type CameraEditorKey} from "../../../lib/camera-editor-copy";
+import {cameraEditorText,type CameraEditorKey} from "../../../lib/mobile-copy/camera-editor-copy";
 import {useCallback,useState} from "react";
 import {View,Text,TextInput,Pressable,useWindowDimensions,type GestureResponderEvent} from "react-native";
 import {FeedVideo} from "./FeedVideo";

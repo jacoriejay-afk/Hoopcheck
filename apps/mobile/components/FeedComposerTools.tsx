@@ -1,5 +1,5 @@
 import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
-import {composerText,type FeedComposerKey} from "../../../lib/feed-composer-copy";
+import {composerText,type FeedComposerKey} from "../../../lib/mobile-copy/feed-composer-copy";
 import {View,Text,Pressable} from "react-native";
 import {Ionicons} from "@expo/vector-icons";
 import {useEntryTheme} from "../src/theme";

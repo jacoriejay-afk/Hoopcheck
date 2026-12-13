@@ -1,9 +1,9 @@
 "use client";
 import {useLanguage} from "./LanguageProvider";
-import {chatControls} from "../lib/chat-controls-copy";
+import {chatControls} from "../lib/mobile-copy/chat-controls-copy";
 import {nativeFeatureText} from "../apps/mobile/src/native/featureCopy";
-import {groupAccessText} from "../lib/group-access-copy";
-import {composerText} from "../lib/feed-composer-copy";
+import {groupAccessText} from "../lib/mobile-copy/group-access-copy";
+import {composerText} from "../lib/mobile-copy/feed-composer-copy";
 import PlayerReferencePanel from "./PlayerReferencePanel";
 import HoopChatSafety from "./HoopChatSafety";
 

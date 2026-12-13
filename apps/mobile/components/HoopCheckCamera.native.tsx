@@ -1,6 +1,6 @@
 import { LinearGradient } from "expo-linear-gradient";
 import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
-import {cameraEditorText,type CameraEditorKey} from "../../../lib/camera-editor-copy";
+import {cameraEditorText,type CameraEditorKey} from "../../../lib/mobile-copy/camera-editor-copy";
 import { useCallback, useEffect, useRef, useState, type ComponentProps } from "react";
 import { AppState, Linking, Modal, Platform, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";

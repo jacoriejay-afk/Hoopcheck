@@ -1,6 +1,6 @@
 import test from "node:test";import assert from "node:assert/strict";import {readFileSync} from "node:fs";
-import {feedComposerCopy,composerText} from "../lib/feed-composer-copy.ts";
-import {feedReportCopy} from "../lib/feed-report-copy.ts";
+import {feedComposerCopy,composerText} from "../lib/mobile-copy/feed-composer-copy.ts";
+import {feedReportCopy} from "../lib/mobile-copy/feed-report-copy.ts";
 import {FEED_DISCLOSURES,readFeedDisclosure,setFeedDisclosure} from "../lib/hoopfeed/content-origin.ts";
 test("composer controls cover all locales; source disclosures retain canonical tags",()=>{
  assert.deepEqual(Object.keys(feedComposerCopy).sort(),Object.keys(feedReportCopy).sort());

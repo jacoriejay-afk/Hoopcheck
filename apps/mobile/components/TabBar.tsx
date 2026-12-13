@@ -3,7 +3,7 @@ import { Platform, Keyboard, Pressable, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { usePathname, useRouter } from "expo-router";
 import { ArenaIcon } from "./ArenaIcon";
-import { BrandMark } from "./BrandLockup";
+import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useHaptics } from "../src/native/haptics";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
@@ -118,7 +118,7 @@ export const TabBar = memo(function TabBar() {
             borderRadius: 18, overflow: "hidden",
           })}>
             {selected ? <LinearGradient pointerEvents="none" colors={theme.dark?["rgba(255,106,0,.28)","rgba(255,106,0,.03)"]:["rgba(255,106,0,.17)","rgba(255,106,0,.02)"]} style={{position:"absolute",top:3,bottom:3,left:3,right:3,borderRadius:18}}/> : null}
-            <View style={{width:42,maxWidth:"90%",minHeight:theme.courtside.navigation.iconSize+5,borderRadius:theme.radius.control,backgroundColor:"transparent",alignItems:"center",justifyContent:"center"}}>{tab.icon === "home" ? <BrandMark size={theme.courtside.navigation.iconSize} ink={selected ? theme.accent : theme.muted} /> : <ArenaIcon name={tab.icon} size={theme.courtside.navigation.iconSize} active={selected} color={selected ? theme.accent : theme.muted}/>}</View>
+            <View style={{width:42,maxWidth:"90%",minHeight:theme.courtside.navigation.iconSize+5,borderRadius:theme.radius.control,backgroundColor:"transparent",alignItems:"center",justifyContent:"center"}}>{tab.icon === "home" ? <Ionicons name={selected ? "home" : "home-outline"} size={theme.courtside.navigation.iconSize - 2} color={selected ? theme.accent : theme.muted} /> : tab.icon === "search" ? <Ionicons name={selected ? "search" : "search-outline"} size={theme.courtside.navigation.iconSize - 2} color={selected ? theme.accent : theme.muted} /> : <ArenaIcon name={tab.icon} size={theme.courtside.navigation.iconSize} active={selected} color={selected ? theme.accent : theme.muted}/>}</View>
             <Text testID={`tab-label-${tab.label.toLowerCase()}`} style={{
               fontFamily: theme.type.ui.fontFamily, ...theme.type.navigationLabel, textAlign: "center", maxWidth: "100%", flexShrink: 1,
               fontSize: compactLabels ? 10 : theme.type.navigationLabel.fontSize,

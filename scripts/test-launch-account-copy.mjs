@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {launchAccountCopy,launchAccountText,launchPurchaseText} from "../lib/launch-account-copy.ts";
+import {launchAccountCopy,launchAccountText,launchPurchaseText} from "../lib/mobile-copy/launch-account-copy.ts";
 import {regionalBillingCopy} from "../lib/billing/regional-display.ts";
 test("all 19 languages share complete privacy labels and purchase templates",()=>{
  assert.deepEqual(Object.keys(launchAccountCopy).sort(),Object.keys(regionalBillingCopy).sort());

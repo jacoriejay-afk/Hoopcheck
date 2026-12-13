@@ -1,6 +1,6 @@
 import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
-import {chatSafetyText,type ChatSafetyKey} from "../../../lib/chat-safety-copy";
-import {reportText} from "../../../lib/feed-report-copy";
+import {chatSafetyText,type ChatSafetyKey} from "../../../lib/mobile-copy/chat-safety-copy";
+import {reportText} from "../../../lib/mobile-copy/feed-report-copy";
 import {nativeFeatureText} from "../src/native/featureCopy";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";

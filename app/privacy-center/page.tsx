@@ -1,7 +1,7 @@
 "use client";
 
 import {useLanguage} from "../../components/LanguageProvider";
-import {launchAccountText} from "../../lib/launch-account-copy";
+import {launchAccountText} from "../../lib/mobile-copy/launch-account-copy";
 import HoopLoading from "../../components/HoopLoading";
 import AccountExportJobs from "../../components/AccountExportJobs";
 import { useEffect, useRef, useState } from "react";

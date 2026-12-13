@@ -9,13 +9,14 @@ test("Build 18: stack headers reserve space and block scrolling content behind t
   assert.match(layout, /headerTransparent: false/);
   assert.doesNotMatch(layout, /headerTransparent: true/);
   assert.match(layout, /headerStyle: \{ backgroundColor: theme\.background \}/);
-  assert.match(header, /backgroundColor: theme\.background/);
+  assert.match(header, /backgroundColor: onArena \? "#09090B" : theme\.background/);
   assert.match(header, /paddingTop: insets\.top/);
   assert.match(header, /<GlassSurface navigation/);
   for (const route of ["teams/[id]", "leagues/[id]", "womens/[id]", "womens/leagues/[id]", "players/[id]"]) {
     const page = read("../app/" + route + ".tsx");
     assert.doesNotMatch(page, /insets\.top/);
-    assert.match(page, /paddingTop: 12/);
+    if (route === "teams/[id]" || route === "womens/[id]") assert.match(page, /<TeamReferenceHero/);
+    else assert.match(page, /paddingTop: 12/);
     assert.match(page, /edges=\{\["left", "right", "bottom"\]\}/);
     assert.match(page, /paddingBottom: 100/);
   }

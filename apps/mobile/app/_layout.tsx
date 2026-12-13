@@ -87,7 +87,7 @@ function RootLayout() {
     }
     // Static public policy documents are readable during signup; private account screens remain restricted.
     if (pathname === "/account/policies") return;
-    if (["about", "pre-sign", "link-unavailable", "legal", "sign-in", "sign-up", "forgot-password"].includes(currentRoute)) return;
+    if (["about", "appearance", "pre-sign", "link-unavailable", "legal", "sign-in", "sign-up", "forgot-password"].includes(currentRoute)) return;
     const onPasswordRecovery = currentRoute === "reset-password";
     // Let the OAuth callback exchange its PKCE code and choose the destination.
     const onAuthCallback = currentRoute === "auth";
@@ -127,12 +127,12 @@ function RootLayout() {
   return (
     <GestureHandlerRootView onLayout={hideNativeSplash} style={{ flex: 1, backgroundColor: theme.background }}><SafeAreaProvider initialMetrics={initialWindowMetrics}><DevicePreferences><NetworkProvider><MfaSessionProvider userId={session.userId}><NativeAccountProvider><NativeLanguageProvider owner={sessionReady && !session.pendingSocialSignup ? session.userId : null}><StoreKitProvider><NativeDraftProvider><BottomSheetModalProvider>
       <NativeChatPush owner={sessionReady && !session.pendingSocialSignup ? session.userId : null} />
-      <StatusBar style={theme.dark ? "light" : "dark"} />
+      <StatusBar style={theme.dark || /^\/(teams|womens)\/(?!leagues$)[^/]+$/.test(pathname) ? "light" : "dark"} />
       <Stack
         screenOptions={({ route }) => ({
           animation: reduced ? "none" : entryRoutes.has(route.name) ? "fade" : peerRoutes.has(route.name) ? "none" : "slide_from_right",
           animationDuration: reduced ? 0 : entryRoutes.has(route.name) ? motion.entryTransition : motion.screenTransition,
-          header: ({ navigation, options, route, back }) => <NativePageHeader title={options.title || route.name} onBack={back ? () => navigation.goBack() : undefined} />,
+          header: ({ navigation, options, route, back }) => <NativePageHeader title={options.title || route.name} branded={route.name === "search"} onArena={route.name === "teams/[id]" || route.name === "womens/[id]"} onBack={back ? () => navigation.goBack() : undefined} />,
           headerTransparent: false,
           headerStyle: { backgroundColor: theme.background },
           headerTintColor: theme.accentText,
@@ -143,6 +143,7 @@ function RootLayout() {
       >
         <Stack.Screen name="connections" options={{ title: "Connections" }} />
         <Stack.Screen name="about" options={{ title: "About HoopCheck" }} />
+        <Stack.Screen name="appearance" options={{ title: "Appearance" }} />
         <Stack.Screen name="team-hub/groups/index" options={{ title: "HoopGroups" }} />
         <Stack.Screen name="team-hub/groups/[teamId]" options={{ title: "Club group" }} />
         <Stack.Screen name="fan-live" options={{ title: "Live Games" }} />

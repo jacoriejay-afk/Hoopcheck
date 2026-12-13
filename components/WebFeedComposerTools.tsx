@@ -1,6 +1,6 @@
 "use client";
 import {useLanguage} from "./LanguageProvider";
-import {composerText,type FeedComposerKey} from "../lib/feed-composer-copy";
+import {composerText,type FeedComposerKey} from "../lib/mobile-copy/feed-composer-copy";
 import {useEffect,useRef,useState,type ReactNode} from "react";
 import {supabase} from "../lib/supabase";
 import {readMentionSuggestions,trailingMention,insertMention,type MentionSuggestion} from "../apps/mobile/src/native/mentionSuggestions";

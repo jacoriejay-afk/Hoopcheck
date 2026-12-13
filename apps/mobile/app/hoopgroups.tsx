@@ -1,6 +1,6 @@
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../src/native/featureCopy";
-import { composerText, type FeedComposerKey } from "../../../lib/feed-composer-copy";
+import { composerText, type FeedComposerKey } from "../../../lib/mobile-copy/feed-composer-copy";
 import { useRef } from "react";
 import { Platform, ScrollView, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";

@@ -12,13 +12,13 @@ import {readWithDeadline} from "../src/native/readDeadline";
 import {awaitAbortable} from "../src/native/awaitAbortable";
 import {requestWatchlist,type WatchTargetType,type WatchEntry,type WatchAction} from "../src/native/watchlistClient";
 const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online";
-export function NativeWatchButton({targetType,targetId}:{targetType:WatchTargetType;targetId:string}){
+export function NativeWatchButton({targetType,targetId,prominent=false}:{targetType:WatchTargetType;targetId:string;prominent?:boolean}){
  const {account}=useNativeAccount();
  const active=useActiveScreen(),{offline}=useNetwork();
  if(!account||!active||offline)return null;
- return <FollowControl key={JSON.stringify([account.user.id,targetType,targetId])} owner={account.user.id} targetType={targetType} targetId={targetId}/>;
+ return <FollowControl key={JSON.stringify([account.user.id,targetType,targetId])} owner={account.user.id} targetType={targetType} targetId={targetId} prominent={prominent}/>;
 }
-function FollowControl({owner,targetType,targetId}:{owner:string;targetType:WatchTargetType;targetId:string}){
+function FollowControl({owner,targetType,targetId,prominent}:{owner:string;targetType:WatchTargetType;targetId:string;prominent:boolean}){
  const t=useEntryTheme(),router=useRouter();
  const [entry,setEntry]=useState<WatchEntry|null>(null),[ready,setReady]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
  const pending=useRef<AbortController|null>(null),generation=useRef(0);
@@ -52,8 +52,8 @@ function FollowControl({owner,targetType,targetId}:{owner:string;targetType:Watc
  },[owner,targetType,targetId]);
  useEffect(()=>{reload();},[owner,targetType,targetId,authRevision]);
  return <View style={{gap:6}}>
-  <Button secondary disabled={busy} onPress={()=>{if(!ready){reload();return;}if(entry?.follow){void run({kind:"update",id:entry.id,key:"follow",value:false});return;}void run({kind:"follow-target",targetType,targetId});}}>{busy?"Checking follow settings…":!ready?"Load follow settings":entry?.follow?"Following · Unfollow":"Follow"}</Button>
+  <Button secondary={!prominent} style={prominent ? { minHeight: 44, paddingVertical: 7, borderRadius: 7 } : undefined} disabled={busy} onPress={()=>{if(!ready){reload();return;}if(entry?.follow){void run({kind:"update",id:entry.id,key:"follow",value:false});return;}void run({kind:"follow-target",targetType,targetId});}}>{busy?"Checking follow settings…":!ready?"Load follow settings":entry?.follow?"Following · Unfollow":"Follow"}</Button>
   {ready&&entry?.follow?<Button secondary onPress={()=>router.push("/account/watchlist")}>Manage watchlist</Button>:null}
-  {message?<Text accessibilityRole="alert" style={{color:t.muted}}>{message}</Text>:null}
+  {message?<Text accessibilityRole="alert" style={{color:prominent ? "#FFF" : t.muted}}>{message}</Text>:null}
  </View>;
 }

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
-import { getThemePreference, getServerThemePreference, subscribeThemePreference, themeIsDark } from "./native/themePreference";
+import { getThemePreference, getServerThemePreference, getGlassPreference, getServerGlassPreference, subscribeThemePreference, themeIsDark } from "./native/themePreference";
+import type { GlassPreference } from "./native/glassPreference";
 import { Platform, useColorScheme } from "react-native";
 
 // Canonical source: app/hoopcheck-theme-tokens.css and app/styles/liquid-glass.css.
@@ -45,10 +46,16 @@ export const tokens = {
     fontFamily: Platform.select({ ios: "System", android: "sans-serif", default: "system-ui" }),
   },
 };
-export function getEntryTheme(dark: boolean, midnight = false) {
+export function getEntryTheme(dark: boolean, midnight = false, material: GlassPreference = "system") {
   midnight = dark && midnight;
   return {
     ...tokens, dark, midnight,
+    glass: {
+      ...tokens.glass,
+      material,
+      blurIntensity: material === "clear" ? 30 : material === "tinted" ? 70 : tokens.glass.blurIntensity,
+      backdropIntensity: material === "clear" ? 16 : material === "tinted" ? 35 : tokens.glass.backdropIntensity,
+    },
     background: midnight ? "#000000" : dark ? tokens.brand.black : "#F4F4F1",
     surface: midnight ? "#111111" : dark ? "#171717" : "#FFFFFF",
     elevatedSurface: midnight ? "#1B1B1B" : dark ? "#1B1B1B" : "#FFFFFF",
@@ -61,6 +68,7 @@ export function getEntryTheme(dark: boolean, midnight = false) {
     // accentText mirrors web --hc-accent-text (#B83E14 on light).
     accentSoft: "#FF9A63",
     accentText: midnight ? "#FF9A63" : dark ? tokens.brand.orange : "#B83E14",
+    glassBrandTint: dark ? "rgba(255,90,31,0.27)" : "rgba(255,118,57,0.20)",
     glassTint: midnight ? "rgba(10,10,10,0.6)" : dark ? "rgba(23,23,23,0.6)" : "rgba(247,247,245,0.6)",
     accentSurface: midnight ? "#321D14" : dark ? "#321D14" : "#FFEEE3",
     chip: midnight ? "#242424" : dark ? "#242424" : "#EFEFEA",
@@ -76,13 +84,17 @@ export function getEntryTheme(dark: boolean, midnight = false) {
     shadow: { shadowColor: "#000000", shadowOffset: { width: 0, height: 12 }, shadowRadius: 32, shadowOpacity: dark ? .32 : .12, elevation: 8 },
   };
 }
-const lightTheme = getEntryTheme(false);
-const darkTheme = getEntryTheme(true);
-const midnightTheme = getEntryTheme(true, true);
+const themes = {
+  system: [getEntryTheme(false), getEntryTheme(true), getEntryTheme(true, true)],
+  clear: [getEntryTheme(false, false, "clear"), getEntryTheme(true, false, "clear"), getEntryTheme(true, true, "clear")],
+  tinted: [getEntryTheme(false, false, "tinted"), getEntryTheme(true, false, "tinted"), getEntryTheme(true, true, "tinted")],
+  solid: [getEntryTheme(false, false, "solid"), getEntryTheme(true, false, "solid"), getEntryTheme(true, true, "solid")],
+};
 
 export function useEntryTheme() {
   const preference = useSyncExternalStore(subscribeThemePreference, getThemePreference, getServerThemePreference);
+  const glass = useSyncExternalStore(subscribeThemePreference, getGlassPreference, getServerGlassPreference);
   const dark = themeIsDark(preference, useColorScheme());
-  return preference === "midnight" ? midnightTheme : dark ? darkTheme : lightTheme;
+  return themes[glass][preference === "midnight" ? 2 : dark ? 1 : 0];
 }
 export type EntryTheme = ReturnType<typeof getEntryTheme>;

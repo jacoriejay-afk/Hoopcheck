@@ -2,13 +2,15 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {test} from "node:test";
 const read = path=>readFileSync(new URL(path,import.meta.url),"utf8");
-test("Home delegates directories to Search and collapses duplicate account support links",()=>{
+test("Home offers quick access and keeps Search directories and collapses duplicate account support links",()=>{
  const home=read("../app/dashboard.tsx");
  assert.doesNotMatch(home,/<ExploreLinks/);
+ assert.match(home,/<ReferenceCategories grid \/>/);
+ assert.match(read("../app/search.tsx"),/<ReferenceCategories \/>/);
  assert.match(home,/accessibilityLabel="Explore basketball directories"/);
  assert.match(home,/\[supportExpanded, setSupportExpanded\] = useState\(false\)/);
  assert.match(home,/supportExpanded \? <><View/);
- assert.match(read("../app/search.tsx"),/<ExploreLinks compact \/>/);
+ assert.match(read("../app/search.tsx"),/<ExploreLinks compact hideCoreDirectories \/>/);
 });
 test("Share is a single scoped modal outside the virtualized list",()=>{
  const feed=read("../app/feed.tsx");

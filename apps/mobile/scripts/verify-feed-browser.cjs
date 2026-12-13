@@ -131,7 +131,7 @@ async function fixture(browser,theme,allowed=true){
     await page.getByRole('link',{name:'Explore #Courtside',exact:true}).first().click();
     await page.getByRole('textbox',{name:'Search authorized HoopFeed posts or creators'}).waitFor();
     assert.equal(await page.getByRole('textbox',{name:'Search authorized HoopFeed posts or creators'}).inputValue(),'#Courtside');
-    await page.getByRole('tab',{name:'All posts',exact:true}).click();
+    await page.getByTestId('feed-tab-all').click();
     await page.getByRole('button',{name:'Create HoopFeed post',exact:true}).click();
     const composer=page.getByRole('textbox',{name:'Write a HoopFeed post'});
     await composer.fill('Fixture draft stays');await page.getByRole('button',{name:'Post',exact:true}).click();
@@ -146,7 +146,7 @@ async function fixture(browser,theme,allowed=true){
     await page.getByRole('button',{name:'Share',exact:true}).first().click();
     await page.getByRole('heading',{name:'Share post',exact:true}).waitFor();
     await page.getByRole('button',{name:'Repost to HoopFeed',exact:true}).waitFor();
-    await page.getByRole('textbox',{name:'Quote text'}).fill('Fixture quote');
+    await page.getByRole('textbox',{name:'Add a quote (optional)'}).fill('Fixture quote');
     await page.getByRole('button',{name:'Publish quote',exact:true}).waitFor();
     await page.screenshot({path:`/tmp/hoopcheck-native-ui/quote-${theme}.png`});
     await page.getByRole('button',{name:'Share link',exact:true}).click();
@@ -168,8 +168,8 @@ async function fixture(browser,theme,allowed=true){
     await page.getByRole('tab',{name:'Alerts',exact:true}).click();await page.getByText('Fixture team review',{exact:true}).waitFor();
     await page.getByRole('button',{name:'Mark all as read',exact:true}).click();await page.getByRole('button',{name:'Unread',exact:true}).click();await page.getByText('No alerts in this category.',{exact:true}).waitFor();
     await page.getByRole('tab',{name:'Account',exact:true}).click();await page.getByText('Active access verified by HoopCheck',{exact:true}).waitFor();
-    await page.getByRole('tab',{name:'Search',exact:true}).click();await page.getByRole('heading',{name:'Search & Explore',exact:true}).waitFor();
-    await page.getByRole('tab',{name:'Home',exact:true}).click();await page.getByText('Explore basketball',{exact:true}).waitFor();
+    await page.getByRole('tab',{name:'Search',exact:true}).click();await page.getByRole('heading',{name:'Browse categories',exact:true}).waitFor();
+    await page.getByRole('tab',{name:'Home',exact:true}).click();await page.getByRole('heading',{name:'Quick access',exact:true}).waitFor();
     assert.deepEqual(errors,[]);await page.screenshot({path:`/tmp/hoopcheck-native-ui/feed-${theme}.png`,fullPage:true});
     console.log(`PASS ${theme}: native feed moderation/draft/reply/check/save/poll/Reels provider hold/alerts/account/search/home`);
   }catch(error){console.log('Fixture failure URL:',page.url());console.log(await page.locator('body').innerText());throw error;}finally{await context.close();}

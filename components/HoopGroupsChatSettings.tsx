@@ -1,7 +1,7 @@
 "use client";
 
 import {useLanguage} from "./LanguageProvider";
-import {chatControls} from "../lib/chat-controls-copy";
+import {chatControls} from "../lib/mobile-copy/chat-controls-copy";
 import { useEffect, useState } from "react";
 
 export type ChatPrefs = {density:"cozy"|"compact";style:"cards"|"plain";scale:"normal"|"large"};

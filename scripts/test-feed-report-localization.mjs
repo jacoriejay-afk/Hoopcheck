@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {feedReportCopy,reportText,reportCategoryText} from "../lib/feed-report-copy.ts";
-import {launchAccountCopy} from "../lib/launch-account-copy.ts";
+import {feedReportCopy,reportText,reportCategoryText} from "../lib/mobile-copy/feed-report-copy.ts";
+import {launchAccountCopy} from "../lib/mobile-copy/launch-account-copy.ts";
 test("all 19 languages localize reporting UI and preserve canonical category prefixes",()=>{
  assert.deepEqual(Object.keys(feedReportCopy).sort(),Object.keys(launchAccountCopy).sort());
  for(const [lang,row] of Object.entries(feedReportCopy)){

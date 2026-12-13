@@ -2,15 +2,15 @@ import { firstPartyJsonFetch } from "../../src/native/firstPartyJsonFetch";
 import {ScopedFanGroupMembership} from "../../components/ScopedFanGroupMembership";
 import { OfficialReply } from "../../components/OfficialReply";
 import { WomensClaimHandoff } from "../../components/WomensClaimHandoff";
-import { NativeWatchButton } from "../../components/NativeWatchButton";
 import { TeamTrustIndex } from "../../components/TeamTrustIndex";
 import { WomensLinkedPlayers } from "../../components/WomensLinkedPlayers";
 import { EntitySchedule } from "../../components/EntitySchedule";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, RefreshControl, ScrollView, Text } from "react-native";
+import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { EntityHero } from "../../components/EntityHero";
+import { TeamReferenceActions, TeamReferenceHero, TeamReferenceTabs, TeamReviewStars, type TeamReferenceTab } from "../../components/team-reference";
+import { referenceHeading } from "../../components/ReferenceCourt";
 import { OfflineBanner } from "../../components/OfflineBanner";
 import { Skeleton } from "../../components/Motion";
 import { GlassCard } from "../../src/primitives";
@@ -25,8 +25,10 @@ const origin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoo
 export default function WomensTeamScreen() {
   const theme = useEntryTheme();
   const router = useRouter();
-  const params = useLocalSearchParams<{ id?: string | string[] }>();
+  const params = useLocalSearchParams<{ id?: string | string[]; tab?: string }>();
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
+  const [panel, setPanel] = useState<{ id: string | undefined; value: TeamReferenceTab }>();
+  const tab = panel && panel.id === id ? panel.value : params.tab === "reviews" ? "Reviews" : "Overview";
   const { read, savedAt } = useCachedRead();
   const { revision, offline } = useNetwork();
   const [team, setTeam] = useState<Team | null>(null);
@@ -82,29 +84,38 @@ export default function WomensTeamScreen() {
   const link = { color: theme.accent };
   const touch = { minHeight: 48, justifyContent: "center" as const };
   return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.background }}>
-    <ScrollView contentContainerStyle={{ padding: 12, paddingTop: 12, paddingBottom: 100, gap: 10 }} refreshControl={<RefreshControl refreshing={loading && refresh > 0} onRefresh={() => setRefresh(value => value + 1)} />}>
+    <ScrollView contentContainerStyle={{ width: "100%", alignSelf: "center", maxWidth: 680, paddingBottom: 100 }} refreshControl={<RefreshControl refreshing={loading && refresh > 0} onRefresh={() => setRefresh(value => value + 1)} />}>
       <OfflineBanner savedAt={savedAt} />
       {loading ? <Skeleton profile /> : !current ? <Text accessibilityRole="alert" style={text}>Team unavailable. Pull to retry.</Text> : <>
-        <EntityHero logoUrl={current.logo_url} logoBg={current.logo_bg} name={current.name} country={current.country} kind="women" label="WOMEN’S TEAM PROFILE" path={`/womens/${current.id}`} location={[current.city, current.country].filter(Boolean).join(", ") || "Location not listed"} />
-          <NativeWatchButton targetType="team" targetId={current.id} />
+        <TeamReferenceHero team={current} women />
+        <TeamReferenceTabs value={tab} onChange={value => setPanel({ id, value })} />
+        <View style={{ paddingHorizontal: 13, paddingTop: 10, gap: 10 }}>
+        {tab === "Overview" ? <>
+          <TeamReferenceActions id={current.id} name={current.name} women />
           <Pressable accessibilityRole="link" onPress={()=>router.push({pathname:"/pre-sign",params:{directory:"women",teamId:current.id}})} style={touch}><Text style={link}>Pre-Sign Check for this club</Text></Pressable>
           <WomensClaimHandoff key={current.id} teamId={current.id} />
           <ScopedFanGroupMembership directory="women" clubId={current.id}/>
-          <EntitySchedule scope={{ kind: "team", id: current.id }} side="womens" refresh={refresh} />
         <GlassCard><Text style={{ color: theme.muted, fontSize: 11, fontWeight: "800", letterSpacing: 1 }}>LEAGUE</Text><Text style={{ ...text, fontSize: 16, fontWeight: "700", marginTop: 7 }}>{current.league_name || "Not listed"}</Text>
           {current.league_id ? <Pressable accessibilityRole="link" onPress={() => router.push({ pathname: "/womens/leagues/[id]", params: { id: current.league_id! } })} style={touch}><Text style={link}>Open league profile</Text></Pressable> : null}
         </GlassCard>
-        <TeamTrustIndex key={current.id} id={current.id} entity="womens-team" refresh={refresh} />
-        <WomensLinkedPlayers key={current.id} teamId={current.id} offline={offline}/>
-            <Text accessibilityRole="header" style={{ ...text, fontSize: 22, fontWeight: "800" }}>Latest reviews</Text>
+        </> : null}
+        {tab === "Stats" ? <>
+          <EntitySchedule scope={{ kind: "team", id: current.id }} side="womens" refresh={refresh} />
+          <TeamTrustIndex key={current.id} id={current.id} entity="womens-team" refresh={refresh} />
+        </> : null}
+        {tab === "Roster" ? <WomensLinkedPlayers key={current.id} teamId={current.id} offline={offline} /> : null}
+        {tab === "Reviews" ? <>
+          <Text accessibilityRole="header" style={referenceHeading(theme.foreground, 23)}>Team reviews</Text>
         {accessLoading ? <Skeleton review /> : offline ? <Text style={text}>Reconnect to revalidate review access. Reviews are not saved offline.</Text> : accessError ? <Text accessibilityRole="alert" style={text}>Review access could not be verified. Pull to retry.</Text> : permissions?.canReadFull ? permissions.reviews.length ? permissions.reviews.map(review => <GlassCard key={review.id}>
-          <Text style={link}>{review.overall_rating == null ? "Rating not listed" : `${review.overall_rating}/5 overall`}</Text>
+          <TeamReviewStars rating={review.overall_rating} />
           {review.title ? <Text style={{ ...text, fontWeight: "700", marginTop: 8 }}>{review.title}</Text> : null}
           {review.body ? <Text style={{ ...text, marginTop: 8 }}>{review.body}</Text> : null}
           <Text style={{ color: theme.muted, marginTop: 8 }}>{new Date(review.created_at).toLocaleDateString()}</Text>
         <OfficialReply clubId={current.id} directory="women" reviewId={review.id} />
                 </GlassCard>) : <Text style={text}>No approved reviews are available.</Text> : <Text style={text}>Review access follows your HoopCheck membership and account permissions.</Text>}
         {permissions?.canWrite && nativeExactSeasonReviewsEnabled ? <Pressable accessibilityRole="link" onPress={() => router.push({pathname:"/teams/[id]/review",params:{id:current.id,teamName:current.name,directory:"womens-team"}})} style={touch}><Text style={link}>Write a team review</Text></Pressable> : null}
+        </> : null}
+        </View>
       </>}
     </ScrollView>
   </SafeAreaView>;

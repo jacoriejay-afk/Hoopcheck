@@ -1,8 +1,8 @@
 import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
 import {nativeFeatureText} from "../src/native/featureCopy";
-import {chatControls} from "../../../lib/chat-controls-copy";
-import {groupAccessText} from "../../../lib/group-access-copy";
-import {composerText} from "../../../lib/feed-composer-copy";
+import {chatControls} from "../../../lib/mobile-copy/chat-controls-copy";
+import {groupAccessText} from "../../../lib/mobile-copy/group-access-copy";
+import {composerText} from "../../../lib/mobile-copy/feed-composer-copy";
 import { useHaptics } from "../src/native/haptics";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Pressable, ScrollView, Text, TextInput, View } from "react-native";

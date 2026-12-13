@@ -1,6 +1,6 @@
 import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
 import {formatNativeDate} from "../src/native/languageFormat";
-import {groupAccessText,type GroupAccessLabel} from "../../../lib/group-access-copy";
+import {groupAccessText,type GroupAccessLabel} from "../../../lib/mobile-copy/group-access-copy";
 import {useEffect,useRef,useState} from "react";
 import {Alert,Text,TextInput,View} from "react-native";
 import {randomUUID} from "expo-crypto";

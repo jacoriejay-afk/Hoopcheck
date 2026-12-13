@@ -1,5 +1,5 @@
 import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
-import {composerText,type FeedComposerKey} from "../../../lib/feed-composer-copy";
+import {composerText,type FeedComposerKey} from "../../../lib/mobile-copy/feed-composer-copy";
 import {formatNativeNumber} from "../src/native/languageFormat";
 import {View,Text,Pressable} from "react-native";
 import {Button} from "../src/primitives";

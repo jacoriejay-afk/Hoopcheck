@@ -1,5 +1,5 @@
 import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
-import {cameraEditorText,type CameraEditorKey} from "../../../lib/camera-editor-copy";
+import {cameraEditorText,type CameraEditorKey} from "../../../lib/mobile-copy/camera-editor-copy";
 import {useCallback,useRef,useState} from "react";
 import {View,Text,Pressable,type GestureResponderEvent,useWindowDimensions} from "react-native";
 import Svg,{Polyline} from "react-native-svg";

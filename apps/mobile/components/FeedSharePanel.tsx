@@ -1,5 +1,5 @@
 import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
-import {composerText,type FeedComposerKey} from "../../../lib/feed-composer-copy";
+import {composerText,type FeedComposerKey} from "../../../lib/mobile-copy/feed-composer-copy";
 import { firstPartyJsonFetch, firstPartyTextFormFetch } from "../src/native/firstPartyJsonFetch";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Share, Text, TextInput, View } from "react-native";

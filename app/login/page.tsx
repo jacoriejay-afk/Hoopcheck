@@ -1,5 +1,5 @@
 "use client";
-import {launchAccountText} from "../../lib/launch-account-copy";
+import {launchAccountText} from "../../lib/mobile-copy/launch-account-copy";
 import { useLanguage } from "../../components/LanguageProvider";
 import WebLanguagePicker from "../../components/WebLanguagePicker";
 import { nativeText,type NativeLanguageKey } from "../../apps/mobile/src/native/languageCopy";

@@ -55,10 +55,12 @@ async function verify(browser,theme,role){
  const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
  try{
   await page.goto(base+'/teams/'+team);await page.getByRole('heading',{name:'Research Club',exact:true}).waitFor();
+  await page.getByRole('tab',{name:'Stats',exact:true}).click();
   await page.getByText('Trust Index access follows your HoopCheck membership.',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Follow',exact:true}).click();await page.getByRole('button',{name:'Following · Unfollow',exact:true}).waitFor();assert.equal(followed,true);
   await page.getByRole('button',{name:'Following · Unfollow',exact:true}).click();await page.getByRole('button',{name:'Follow',exact:true}).waitFor();assert.equal(followed,false);
   if(role==='player'){
+   await page.getByRole('tab',{name:'Roster',exact:true}).click();
    await page.getByText('Visible career player',{exact:true}).scrollIntoViewIfNeeded();await page.getByText('Import guard opening',{exact:true}).waitFor();
    assert.equal(await page.getByText('PRIVATE',{exact:true}).count(),0);assert.equal(await page.getByText('HIDDEN LOCATION',{exact:true}).count(),0);
    await require('./compact-layout.cjs').capture(page,{path:`${output}/roster-${theme}.png`,fullPage:true});

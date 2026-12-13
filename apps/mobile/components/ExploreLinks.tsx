@@ -22,7 +22,7 @@ const links = [
   { href: "/fan-live", title: "Live Games", detail: "Games, chat and predictions", icon: "radio-outline", color: "button" },
   { href: "/feed", title: "HoopFeed", detail: "Community, comments and Reels", icon: "basketball-outline", color: "button" },
 ] as const;
-export function ExploreLinks({ publicOnly = false, compact = false }: { publicOnly?: boolean; compact?: boolean }) {
+export function ExploreLinks({ publicOnly = false, compact = false, hideCoreDirectories = false }: { publicOnly?: boolean; compact?: boolean; hideCoreDirectories?: boolean }) {
   const {language}=useNativeLanguage();
   const ft=(label:string)=>nativeFeatureText(language,label);
   const theme = useEntryTheme(); const router = useRouter();
@@ -30,15 +30,15 @@ export function ExploreLinks({ publicOnly = false, compact = false }: { publicOn
   // Public and noncompact surfaces retain their original directory order.
   const role = compact && !publicOnly ? account?.user.accountType : undefined;
   const priority = discoveryPriority(role);
-  const visibleLinks = orderDiscoveryLinks(links.filter((_, index) => !publicOnly || index < 5), role);
+  const visibleLinks = orderDiscoveryLinks(links.filter((_, index) => (!publicOnly || index < 5) && (!hideCoreDirectories || index >= 5)), role);
   const grouped = compact && !publicOnly;
   const eligibleLinks = visibleLinks.filter(item => !grouped || !account || item.href !== "/players" || canBrowsePlayers(role));
   const sections = grouped ? [{title:"Basketball directories",items:eligibleLinks.filter(item=>!["/hoopgroups","/fan-live","/feed"].includes(item.href))},{title:"Community & games",items:eligibleLinks.filter(item=>["/hoopgroups","/fan-live","/feed"].includes(item.href))}] : [{title:"",items:eligibleLinks}];
   const gridStyle = compact ? { flexDirection: "row" as const, flexWrap: "wrap" as const, gap: 8 } : { gap: theme.spacing.sm };
   return <View style={{gap:18,direction:nativeDirection(language)}}>
     {grouped && account ? <HoopWorld /> : null}
-    {priority.length ? <Text accessibilityRole="header" style={{ width: "100%", color: theme.muted, fontSize: 12, fontWeight: "700" }}>{ft("Suggested for your role")}</Text> : null}
-    {sections.map(section=><View key={section.title || "all"} style={{gap:8}}>{section.title?<Text accessibilityRole="header" style={{color:theme.foreground,fontFamily:theme.type.ui.fontFamily,fontSize:19,fontWeight:"700",letterSpacing:-.4}}>{ft(section.title)}</Text>:null}<View style={gridStyle}>
+    {priority.length && !hideCoreDirectories ? <Text accessibilityRole="header" style={{ width: "100%", color: theme.muted, fontSize: 12, fontWeight: "700" }}>{ft("Suggested for your role")}</Text> : null}
+    {sections.filter(section => section.items.length > 0).map(section=><View key={section.title || "all"} style={{gap:8}}>{section.title?<Text accessibilityRole="header" style={{color:theme.foreground,fontFamily:theme.type.ui.fontFamily,fontSize:19,fontWeight:"700",letterSpacing:-.4}}>{ft(section.title)}</Text>:null}<View style={gridStyle}>
     {section.items.map((item) =>
       <Pressable key={item.href} accessibilityRole="link" accessibilityLabel={ft(item.title)}
         testID={`directory-${item.title.toLowerCase()}`} onPress={() => router.push(item.href)}

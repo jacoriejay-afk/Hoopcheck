@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {alertCopy,localizedAlerts,alertDirection} from "../lib/alerts/localized-copy.ts";
 import {ALERT_FILTERS} from "../lib/alerts/list.ts";
-import {launchAccountCopy} from "../lib/launch-account-copy.ts";
+import {launchAccountCopy} from "../lib/mobile-copy/launch-account-copy.ts";
 test("all 19 languages cover canonical alert filter IDs and empty states",()=>{
  assert.deepEqual(Object.keys(alertCopy).sort(),Object.keys(launchAccountCopy).sort());
  for(const [lang,row] of Object.entries(alertCopy)){

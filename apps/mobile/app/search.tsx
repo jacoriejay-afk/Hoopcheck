@@ -1,5 +1,6 @@
 import { GlassSurface } from "../components/GlassSurface";
 import { IntelligenceGuide } from "../components/IntelligenceGuide";
+import { ReferenceCategories, referenceHeading } from "../components/ReferenceCourt";
 import { ExploreLinks } from "../components/ExploreLinks";
 import { useEffect, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
@@ -94,6 +95,10 @@ export default function SearchScreen() {
   const changePage = (directory:SearchKind,offset:number) => setPageState({key:searchKey,offsets:{...offsets,[directory]:Math.max(0,offset)}});
   return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.background }}>
     <ScrollView keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: theme.spacing.lg, paddingBottom: 100, gap: 12, maxWidth: 700, width: "100%", alignSelf: "center" }}>
+      {!term.trim() ? <View style={{ gap: 4 }}>
+        <Text accessibilityRole="header" style={referenceHeading(theme.foreground, 28)}>Browse categories</Text>
+        <Text style={{ color: theme.muted, fontSize: 14 }}>Explore teams, coaches, leagues and more.</Text>
+      </View> : null}
       <GlassSurface navigation branded style={{flexDirection:"row",alignItems:"center",gap:6,padding:4,borderRadius:22}}>
         <Input accessibilityLabel="Search basketball directory" placeholder="Team, country, league, coach or @username" value={term} maxLength={100} onChangeText={setTerm} returnKeyType="search" onSubmitEditing={() => remember(term)} style={{flex:1,minWidth:0,backgroundColor:"transparent",borderWidth:0}} />
         {term.length > 0 ? <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={()=>{setTerm("");setKind("all");}} style={({pressed})=>({minWidth:48,minHeight:48,borderRadius:14,borderWidth:1,borderColor:theme.border,backgroundColor:pressed?theme.accentSurface:theme.surface,alignItems:"center",justifyContent:"center"})}><Text accessible={false} style={{color:theme.foreground,fontSize:23}}>×</Text></Pressable>:null}
@@ -107,9 +112,10 @@ export default function SearchScreen() {
       {query.length >= 2 && countryOptions.length > 0 ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
         {["", ...countryOptions].map(value => <Pressable key={value || "all-countries"} accessibilityRole="button" accessibilityState={{ selected: country === value }} onPress={() => setCountry(value)} style={({ pressed }) => ({ minHeight: theme.courtside.navigation.touchTarget, paddingHorizontal: 12, maxWidth: "100%", justifyContent: "center", borderRadius: theme.radius.pill, borderWidth:1,borderColor:country===value?theme.accent:theme.border, backgroundColor: country === value ? theme.accentSurface : theme.surface, opacity: pressed ? .7 : 1 })}><Text style={{ color: country === value ? theme.accent : theme.onChip, ...theme.type.caption }}>{value === "" ? "All countries" : value}</Text></Pressable>)}
       </View> : null}
+      {!term.trim() ? <ReferenceCategories /> : null}
       {process.env.EXPO_PUBLIC_HOOPCHECK_INTELLIGENCE_ENABLED === "true" && !term.trim() ? <IntelligenceGuide /> : null}
       {!term.trim() ? <RecentSearches items={recents} onSelect={setTerm} onRemove={remove} onClear={clear} error={historyError} /> : null}
-      {!term.trim() ? <View style={{ gap: 7 }}><Text accessibilityRole="header" style={{ fontFamily: theme.type.ui.fontFamily, color: theme.foreground, fontSize: 21, fontWeight:"700",letterSpacing:-.5 }}>EXPLORE</Text><ExploreLinks compact /></View> : null}
+      {!term.trim() ? <View style={{ gap: 7 }}><Text accessibilityRole="header" style={{ fontFamily: theme.type.ui.fontFamily, color: theme.foreground, fontSize: 21, fontWeight:"700",letterSpacing:-.5 }}>EXPLORE</Text><ExploreLinks compact hideCoreDirectories /></View> : null}
       {offline ? <Text accessibilityRole="alert" style={{ color: theme.muted }}>Reconnect to search the directories.</Text> : query.length < 2 ? (term.trim().length > 0 ? <Text style={{ color: theme.muted }}>Enter at least two characters.</Text> : null) : loading ? <Skeleton compact rows={3} label="Searching the basketball directory" /> : failed ? <View><Text accessibilityRole="alert" style={{color:theme.muted}}>Search could not load.</Text><Button secondary onPress={retrySearch}>Retry search</Button></View> : result?.offsets === offsets && result.term === term && result.scope === scope && result.filtersKey === filtersKey && visibleGroups.every(group => !group.rows.length && !group.failed) ? <Text style={{ color: theme.muted }}>No matching results.</Text> : null}
       {visibleGroups.map(group => <View key={group.kind} style={{ gap: 8 }}>
         <Text accessibilityRole="header" style={{ color: theme.foreground, fontSize: 19, fontFamily: theme.type.ui.fontFamily,fontWeight:"700" }}>{labels[group.kind]}</Text>

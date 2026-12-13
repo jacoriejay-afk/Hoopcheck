@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import vm from 'node:vm';
 import ts from 'typescript';
 import React from 'react';
+import { glassMaterial } from "../src/native/glassPreference.ts";
 import { observeReducedTransparency } from '../src/native/reducedTransparency.ts';
 import { act, create } from 'react-test-renderer';
 
@@ -23,7 +24,7 @@ async function render(accountType, path, platform = "ios") {
     'expo-blur': { BlurView: 'BlurView' },
     'expo-linear-gradient': { LinearGradient: 'LinearGradient' },
     'expo-glass-effect': { GlassView: 'GlassView', isGlassEffectAPIAvailable: () => false, isLiquidGlassAvailable: () => false },
-    'react-native': { Platform: { OS: platform }, StyleSheet: { absoluteFill: {}, hairlineWidth: 1 }, AccessibilityInfo: { isReduceTransparencyEnabled: platform === "ios" ? async () => true : undefined, addEventListener: () => ({ remove() {} }) }, Keyboard: { addListener: () => ({ remove() {} }) }, Pressable: ({ children, ...props }) => React.createElement('Pressable', props, typeof children === 'function' ? children({ pressed: false }) : children), Text: 'Text', View: 'View' },
+    'react-native': { Platform: { OS: platform }, StyleSheet: { absoluteFill: {}, hairlineWidth: 1, flatten: style => Array.isArray(style) ? Object.assign({}, ...style.filter(Boolean)) : style }, AccessibilityInfo: { isReduceTransparencyEnabled: platform === "ios" ? async () => true : undefined, addEventListener: () => ({ remove() {} }) }, Keyboard: { addListener: () => ({ remove() {} }) }, Pressable: ({ children, ...props }) => React.createElement('Pressable', props, typeof children === 'function' ? children({ pressed: false }) : children), Text: 'Text', View: 'View' },
     'react-native-gesture-handler': {
       GestureDetector: 'GestureDetector',
       Gesture: { Pan: () => {
@@ -36,8 +37,9 @@ async function render(accountType, path, platform = "ios") {
     },
     'expo-router': { usePathname: () => path, useRouter: () => ({ navigate: route => navigations.push(route) }) },
     './ArenaIcon': { ArenaIcon: 'ArenaIcon' },
-    './BrandLockup': { BrandMark: 'BrandMark' },
+    '@expo/vector-icons': { Ionicons: 'Ionicons' },
     '../src/native/reducedTransparency': { observeReducedTransparency },
+    '../src/native/glassPreference': { glassMaterial },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ left: 0, right: 0, bottom: 0 }) },
     'react-native-reanimated': {
       __esModule: true, default: { View: 'AnimatedView' },
@@ -48,7 +50,7 @@ async function render(accountType, path, platform = "ios") {
     '../src/motion/Provider': { useMotionSetting: () => true },
     '../src/motion/config': { motion: { shortFade: 0, spring: {} } },
     '../src/native/haptics': { useHaptics: () => () => {} },
-    '../src/theme': { useEntryTheme: () => ({ courtside: { navigation: { radius: 24, height: 56, iconSize: 24, safeBottom: 9, tabHeight: 52, indicatorHeight: 2, horizontalInset: 9, tabPadding: 5, tabGap: 2 } }, spacing: {lg:16,xs:4}, radius: {control:10}, glass: {navigationRadius:24,blurIntensity:55}, navigationShadow: {shadowOpacity:.09}, surface: '#fff', background: '#fff', border: '#ddd', muted: '#333', foreground: '#000', accent: '#f60', accentSurface: '#fee', glassFill: 'rgba(255,255,255,.6)', glassBorder: '#eee', dark: false, type: { ui: { fontFamily: 'System' }, navigationLabel: {fontSize:11,lineHeight:15} } }) },
+    '../src/theme': { useEntryTheme: () => ({ courtside: { navigation: { radius: 24, height: 56, iconSize: 24, safeBottom: 9, tabHeight: 52, indicatorHeight: 2, horizontalInset: 9, tabPadding: 5, tabGap: 2 } }, spacing: {lg:16,xs:4}, radius: {control:10}, glass: {navigationRadius:24,blurIntensity:55,material:"system"}, navigationShadow: {shadowOpacity:.09}, surface: '#fff', background: '#fff', border: '#ddd', muted: '#333', foreground: '#000', accent: '#f60', accentSurface: '#fee', glassFill: 'rgba(255,255,255,.6)', glassBorder: '#eee', dark: false, type: { ui: { fontFamily: 'System' }, navigationLabel: {fontSize:11,lineHeight:15} } }) },
     '../src/native/useNativeAccount': { useNativeAccount: () => ({ account: accountType ? { user: { accountType } } : null }) },
   };
   const compile = input => ts.transpileModule(input, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
@@ -70,10 +72,12 @@ test('tab accessible names match visible labels for fans, other accounts and loa
       for (const tab of tabs) {
         assert.equal(tab.props.accessibilityRole, 'tab');
         assert.equal(tab.props.accessibilityLabel, tab.findByType('Text').props.children);
-        if (tab.props.accessibilityLabel === 'Home') {
-          const mark = tab.findByType('BrandMark');
-          assert.equal(mark.props.size, 24);
-          assert.equal(mark.props.ink, tab.props.accessibilityState.selected ? '#f60' : '#333');
+        if (['Home', 'Search'].includes(tab.props.accessibilityLabel)) {
+          const icon = tab.findByType('Ionicons');
+          const glyph = tab.props.accessibilityLabel.toLowerCase();
+          assert.equal(icon.props.size, 22);
+          assert.equal(icon.props.name, tab.props.accessibilityState.selected ? glyph : glyph + '-outline');
+          assert.equal(icon.props.color, tab.props.accessibilityState.selected ? '#f60' : '#333');
         } else {
           const icon = tab.findByType('ArenaIcon');
           assert.equal(icon.props.active, tab.props.accessibilityState.selected);

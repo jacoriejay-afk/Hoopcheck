@@ -1,5 +1,5 @@
 import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
-import {reelEditorText,type ReelEditorKey} from "../../../lib/reel-editor-copy";
+import {reelEditorText,type ReelEditorKey} from "../../../lib/mobile-copy/reel-editor-copy";
 import {formatNativeNumber} from "../src/native/languageFormat";
 import {useEffect,useState} from "react";
 import {AppState,Text,View,Pressable} from "react-native";

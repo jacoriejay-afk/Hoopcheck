@@ -13,7 +13,7 @@ test("native Liquid Glass requires runtime capability and respects Reduce Transp
     assert.match(src, /isReduceTransparencyEnabled\(\)/);
     assert.match(src, /BlurView/);
   }
-  assert.match(glass, /const opaque = solid \|\| !navigation \|\| \(Platform\.OS === "ios" && reduceTransparency\)/);
+  assert.match(glass, /glassMaterial\(material, Platform\.OS !== "ios" \|\| reduceTransparency, navigation && !solid\)/);
   assert.match(tabs, /if \(keyboardVisible\) return null/);
   assert.match(tabs, /accessibilityRole="tablist"/);
   assert.match(tabs, /testID=\{/);

@@ -16,7 +16,7 @@ import { useNativeAccount } from "../src/native/useNativeAccount";
 import { useMfaSession } from "../src/native/mfa";
 import { useStoreKit } from "../src/native/storekit";
 import {usePlayMembershipRuntime} from "../src/native/usePlayMembershipRuntime";
-import { launchPurchaseText } from "../../../lib/launch-account-copy";
+import { launchPurchaseText } from "../../../lib/mobile-copy/launch-account-copy";
 import { billingDisclosure } from "../../../lib/billing/regional-display";
 import { appleProduct } from "../../../lib/billing/apple-products";
 import { playReadOnlyNative } from "../modules/hoopcheck-play-billing";

@@ -1,7 +1,16 @@
+import type { GlassPreference } from "./glassPreference.ts";
 export type ThemePreference = "system" | "light" | "dark" | "midnight";
 let preference: ThemePreference = "system";
+let glassPreference: GlassPreference = "system";
 const listeners = new Set<() => void>();
 export const getThemePreference = () => preference;
+export const getGlassPreference = () => glassPreference;
+export const getServerGlassPreference = (): GlassPreference => "system";
+export function setGlassPreference(next: GlassPreference) {
+  if (next === glassPreference) return;
+  glassPreference = next;
+  for (const listener of listeners) listener();
+}
 export const getServerThemePreference = (): ThemePreference => "system";
 export function subscribeThemePreference(listener: () => void) {
   listeners.add(listener);
