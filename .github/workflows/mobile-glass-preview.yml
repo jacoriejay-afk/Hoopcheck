@@ -40,7 +40,12 @@ jobs:
           cache-dependency-path: apps/mobile/package-lock.json
       - run: npm ci --no-audit
       - run: npx --no-install expo prebuild --platform ios --no-install
-      - run: pod install --project-directory=ios
+      - name: Install native pods (retry a transient CDN failure)
+        run: |
+          if ! pod install --project-directory=ios; then
+            sleep 12
+            pod install --project-directory=ios
+          fi
       - run: bash scripts/ios-glass-preview/run.sh
       - uses: actions/upload-artifact@v4
         if: success()
