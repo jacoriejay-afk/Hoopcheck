@@ -75,10 +75,9 @@ export function MyCourtActions({ userId, role, feedEnabled }: {
 
   return <View style={{ gap: 6 }}>
     <View style={{ flexDirection: "row", alignItems: "center", minHeight: 44, gap: 9 }}>
-      <View style={{ width: 3, height: 19, borderRadius: 3, backgroundColor: theme.accent }} />
       <Text accessibilityRole="header" accessibilityLabel="MY COURT" style={{
-        flex: 1, minWidth: 0, fontFamily: theme.type.ui.fontFamily, fontSize: 21, fontWeight:"700", letterSpacing:-.5,
-        lineHeight: 27, color: theme.foreground,
+        flex: 1, minWidth: 0, fontFamily: theme.type.ui.fontFamily, fontSize: 17, fontWeight:"700", letterSpacing:-.3,
+        lineHeight: 23, color: theme.foreground,
       }}>My Court</Text>
       <Pressable accessibilityRole="button" accessibilityLabel={editing ? "Finish customizing My Court" : "Customize My Court"}
         accessibilityState={{ disabled: !ready }}
@@ -86,7 +85,7 @@ export function MyCourtActions({ userId, role, feedEnabled }: {
         style={({ pressed }) => ({ minHeight: 44, paddingHorizontal: 9, justifyContent: "center",
           borderRadius: 12, opacity: pressed ? .72 : ready ? 1 : .5, flexDirection: "row", alignItems: "center", gap: 5 })}>
         <Ionicons name={editing ? "checkmark" : "options-outline"} size={18} color={theme.accent} />
-        <Text style={{ color: theme.accent, fontSize: 12, fontWeight: "800" }}>{editing ? "Done" : "Customize"}</Text>
+        <Text style={{ color: theme.accent, fontSize: 12, fontWeight: "800" }}>{editing ? "Done" : "Edit"}</Text>
       </Pressable>
     </View>
     <View style={{flexDirection:"row",gap:8,alignItems:"stretch",paddingVertical:2}}>
@@ -94,10 +93,10 @@ export function MyCourtActions({ userId, role, feedEnabled }: {
         const accent=colors[action.tone][theme.dark?"dark":"light"];
         return <Pressable key={action.id} accessibilityRole="link" accessibilityLabel={action.label} onPress={()=>action.id==="chat"?router.push({pathname:"/notifications",params:{tab:"chat"}}):router.push(action.href)}
           style={({pressed})=>({flex:1,minWidth:0,minHeight:77,alignItems:"center",justifyContent:"flex-start",gap:6,paddingVertical:4,opacity:pressed?.65:1})}>
-          <View style={{width:48,maxWidth:"100%",height:48,borderRadius:14,alignItems:"center",justifyContent:"center",backgroundColor:theme.elevatedSurface,borderWidth:1,borderColor:theme.border}}>
+          <View style={{width:44,maxWidth:"100%",height:44,borderRadius:14,alignItems:"center",justifyContent:"center",backgroundColor:theme.elevatedSurface}}>
             <ArenaIcon name={actionIcons[action.id]} size={25} color={accent}/>
           </View>
-          <Text style={{color:theme.foreground,fontFamily:theme.type.ui.fontFamily,fontSize:12,lineHeight:16,textAlign:"center",fontWeight:"600"}}>{action.label}</Text>
+          <Text style={{color:theme.foreground,fontFamily:theme.type.ui.fontFamily,fontSize:11,lineHeight:15,textAlign:"center",fontWeight:"600"}}>{action.label}</Text>
         </Pressable>
       })}
     </View>

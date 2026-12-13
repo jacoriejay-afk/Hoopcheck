@@ -4,7 +4,6 @@ import { revokeNativeChatPushBeforeSignOut } from "../src/native/nativeChatPush"
 import { HomeCourtside } from "../components/HomeCourtside";
 import { RoleHub } from "../components/RoleHub";
 import { useNativeAccount } from "../src/native/useNativeAccount";
-import { GlassSurface } from "../components/GlassSurface";
 import { BrandLogo } from "../components/BrandLogo";
 import { Input, Chip, SectionHeader } from "../src/primitives";
 import { useCallback, useState } from "react";
@@ -90,7 +89,7 @@ export default function DashboardScreen() {
 
   return (
     <SafeAreaView edges={["top", "left", "right", "bottom"]} style={[styles.safe, { backgroundColor: theme.background }]}>
-      {/* Keep the glass controls in their own safe-area row, outside the scrolling viewport. */}
+      {/* Keep navigation in a separate safe-area row. */}
       <View style={[styles.pinnedHeader, { backgroundColor: theme.background }]}>
           <View style={{backgroundColor:theme.background,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}>
             {searchOpen ? <Animated.View entering={reduced ? undefined : FadeIn.duration(150)} style={{ minHeight:52, paddingHorizontal:10, flexDirection:"row", alignItems:"center", gap:4 }}>
@@ -115,10 +114,7 @@ export default function DashboardScreen() {
           </View>
           {menuOpen && !searchOpen ? <Animated.View entering={reduced ? undefined : menuEntering}
             style={{ alignSelf: "flex-end", width: 260, maxWidth: "100%", marginTop: 6 }}>
-            <GlassSurface style={{
-              padding:6,borderRadius:theme.radius.card,borderColor:theme.glassBorder,
-              shadowColor:"#000",shadowOpacity:.3,shadowRadius:14,shadowOffset:{width:0,height:8},
-            }}>
+            <View style={{padding:6,borderRadius:theme.radius.control,backgroundColor:theme.surface,borderWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}>
               {([
                 {label:"My account",path:"/account",icon:"person-circle-outline"},
                 {label:"HoopChat",path:"/messages",icon:"chatbubbles-outline"},
@@ -132,7 +128,7 @@ export default function DashboardScreen() {
                 <Ionicons name={item.icon} size={19} color={theme.accent}/>
                 <Text style={{flex:1,minWidth:0,color:theme.foreground,fontWeight:"700",fontSize:15}}>{ft(item.label)}</Text>
               </Pressable>)}
-            </GlassSurface>
+            </View>
           </Animated.View> : null}
       </View>
       <ScrollView keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} keyboardShouldPersistTaps="handled" onScrollBeginDrag={()=>setMenuOpen(false)} scrollEnabled={!searchOpen} testID="dashboard-scroll" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>{if(!currentAccount){retryAccount();return;}setRefreshing(true);setRefreshVersion(v=>v+1);}} tintColor={theme.accent} colors={[theme.accent]}/>} style={styles.scrollViewport} contentContainerStyle={styles.scroll}>
@@ -150,9 +146,9 @@ export default function DashboardScreen() {
               <Ionicons name="chevron-forward" size={17} color={theme.muted}/>
             </Pressable>
           </View>:null}
-          <Pressable accessibilityRole="link" accessibilityLabel="Explore basketball directories" onPress={()=>router.push("/search")} style={({pressed})=>({minHeight:52,flexDirection:"row",alignItems:"center",gap:10,paddingVertical:10,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border,opacity:pressed?.7:1})}>
+          {supportExpanded ? <Pressable accessibilityRole="link" accessibilityLabel="Explore basketball directories" onPress={()=>router.push("/search")} style={({pressed})=>({minHeight:52,flexDirection:"row",alignItems:"center",gap:10,paddingVertical:10,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border,opacity:pressed?.7:1})}>
             <Ionicons name="compass-outline" size={theme.courtside.navigation.iconSize} color={theme.accent}/><View style={{flex:1}}><Text style={{color:theme.foreground,fontWeight:"700"}}>Explore basketball</Text><Text style={{color:theme.muted,fontSize:12}}>Teams, players, leagues and more</Text></View><Ionicons name="chevron-forward" size={17} color={theme.muted}/>
-          </Pressable>
+          </Pressable> : null}
 
           {supportExpanded ? <><View style={[styles.account, panel]}>
             {identityLabel ? (
@@ -188,7 +184,7 @@ const styles = StyleSheet.create({
   pinnedHeader: { flexShrink: 0, width: "100%", maxWidth: 664, alignSelf: "center", paddingHorizontal: 16, paddingTop: 3, paddingBottom: 4 },
   scrollViewport: { flex: 1 },
   scroll: { flexGrow: 1, padding: 16, paddingTop: 8, paddingBottom: 24 },
-  content: { width: "100%", maxWidth: 640, alignSelf: "center", gap: 20 },
+  content: { width: "100%", maxWidth: 640, alignSelf: "center", gap: 16 },
   title: { fontSize: 32, fontWeight: "900", letterSpacing: -0.7, marginBottom: 16 },
   directories: { gap: 8, marginTop: 6 },
   directory: { minHeight: 70, flexDirection: "row", alignItems: "center", gap: 12, borderWidth: 1, padding: 12 },
