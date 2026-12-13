@@ -1,3 +1,5 @@
+import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
+import { nativeFeatureText } from "../src/native/featureCopy";
 import { MembershipExitFeedback } from "../components/MembershipExitFeedback";
 import { MembershipPreview } from "../components/MembershipPreview";
 import { Reveal } from "../components/Motion";
@@ -19,6 +21,8 @@ import type { EffectiveMembership } from "../../../lib/billing/membership";
 import type { PreparedPurchase, StoreProduct } from "../src/native/storekitClient";
 const periods: Record<number, string> = { 1: "month", 6: "6 months", 12: "year" };
 export default function MembershipScreen() {
+  const {language}=useNativeLanguage();
+  const ft=(label:string)=>nativeFeatureText(language,label);
   const router = useRouter();
   const android = Platform.OS === "android";
   // Deliberately development-only; a release binary cannot enable this via JS environment alone.
@@ -127,7 +131,7 @@ export default function MembershipScreen() {
   const text = { color: theme.foreground }, muted = { color: theme.muted };
   return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.background }}>
     <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 110 }}>
-      <View style={{backgroundColor:theme.entityHero.background,borderRadius:18,borderBottomWidth:4,borderBottomColor:theme.button,padding:20,gap:8}}><Text style={{color:theme.accentSoft,fontSize:11,fontWeight:"800",letterSpacing:2}}>HOOPCHECK MEMBERSHIP</Text><Text accessibilityRole="header" style={{...theme.type.display,color:theme.entityHero.ink}}>Your membership</Text><Text style={{color:theme.entityHero.muted,fontSize:14,lineHeight:21}}>Compare plans and manage your membership.</Text></View>
+      <View style={{backgroundColor:theme.entityHero.background,borderRadius:18,borderBottomWidth:4,borderBottomColor:theme.button,padding:20,gap:8}}><Text style={{color:theme.accentSoft,fontSize:11,fontWeight:"800",letterSpacing:2}}>HOOPCHECK MEMBERSHIP</Text><Text accessibilityRole="header" style={{...theme.type.display,color:theme.entityHero.ink}}>{ft("Your membership")}</Text><Text style={{color:theme.entityHero.muted,fontSize:14,lineHeight:21}}>{ft("Compare plans and manage your membership.")}</Text></View>
       <Reveal><GlassCard style={{gap:8}}><Text accessibilityRole="header" style={{ ...text, fontSize: 24, fontWeight: "800" }}>{account?.tier === "premium" ? "Premium" : account?.tier === "pro" ? "Pro" : account?.tier === "free" ? "Free" : "Membership status"}</Text>
         <Text style={muted}>{membership ? `${membership.provider === "apple" ? "Apple" : membership.provider === "stripe" ? "Stripe" : "HoopCheck"} · ${membership.status.replaceAll("_", " ")}` : account?.hasPaidMembership ? "Active access verified by HoopCheck" : "Refresh to verify current membership"}</Text>
         {membership?.current_period_end ? <Text style={muted}>{membership.cancel_at_period_end ? "Access ends" : "Current period ends"} {new Date(membership.current_period_end).toLocaleDateString()}</Text> : null}
@@ -149,7 +153,7 @@ export default function MembershipScreen() {
       </GlassCard> : null}
       {account?.user.accountType === "fan" ? <Text style={muted}>No paid fan products are offered. Existing membership access and purchase restoration are preserved.</Text> : null}
       {!android && !prepared && account?.user.accountType !== "fan" && products.length>0 ? <View style={{gap:8}}>
-        <Text accessibilityRole="header" style={{...theme.type.section,color:theme.foreground}}>Choose a billing period</Text>
+        <Text accessibilityRole="header" style={{...theme.type.section,color:theme.foreground}}>{ft("Choose a billing period")}</Text>
         <View accessibilityRole="radiogroup" accessibilityLabel="Billing period" style={{flexDirection:"row",gap:6}}>
           {([1,6,12] as const).map(months=><Pressable key={months} accessibilityRole="radio" accessibilityLabel={periods[months]} accessibilityState={{checked:billingMonths===months}} disabled={busy||loading} onPress={()=>setBillingMonths(months)} style={{flex:1,minHeight:44,borderRadius:12,alignItems:"center",justifyContent:"center",backgroundColor:billingMonths===months?theme.accentSurface:theme.surface,borderWidth:1,borderColor:billingMonths===months?theme.accent:theme.border}}><Text style={{color:theme.foreground,fontWeight:"700"}}>{months===1?"Monthly":months===6?"6 months":"Annual"}</Text></Pressable>)}
         </View>
@@ -176,15 +180,15 @@ export default function MembershipScreen() {
         })}>{busy ? "Waiting for Apple…" : prepared.hasTrial ? "Start 7-day free trial" : `Subscribe for ${prepared.product.displayPrice} / ${periods[prepared.product.months]}`}</Button>
         <Button secondary disabled={busy} onPress={() => setPrepared(null)}>Cancel</Button>
       </GlassCard> : null}
-      <Button secondary disabled={busy || loading} onPress={() => { setMessage(""); void load(); }}>Refresh membership</Button>
+      <Button secondary disabled={busy || loading} onPress={() => { setMessage(""); void load(); }}>{ft("Refresh membership")}</Button>
       {!android && <Button secondary disabled={busy || !store.supported || !account} onPress={() => void act(async live => {
         setPrepared(null); const result = await store.restore(); if (!live()) return;
         retry(); await load();
         if (!live()) return;
         setMessage(result.failed ? "Some purchases still need verification. Please restore again." : result.restored ? `Verified ${result.restored} Apple purchase${result.restored === 1 ? "" : "s"}.` : result.foreign ? "These purchases belong to another HoopCheck account. Sign in to the original account to restore them." : "No restorable Apple purchases were found for this account.");
-      })}>Restore purchases</Button>}
+      })}>{ft("Restore purchases")}</Button>}
       {!android && <Button secondary disabled={busy || !store.supported || !account} onPress={() => void act(async live => { setPrepared(null); await store.manage(); if (live()) { retry(); await load(); } })}>Manage Apple subscription</Button>}
-      {membership?.provider === "stripe" ? <><Text style={muted}>Your membership is billed through Stripe.</Text><Button secondary onPress={() => router.push({ pathname: "/account/support", params: { topic: "billing" } })}>Get billing help</Button></> : null}
+      {membership?.provider === "stripe" ? <><Text style={muted}>Your membership is billed through Stripe.</Text><Button secondary onPress={() => router.push({ pathname: "/account/support", params: { topic: "billing" } })}>{ft("Get billing help")}</Button></> : null}
       {process.env.EXPO_PUBLIC_HOOPCHECK_EXIT_FEEDBACK_ENABLED === "true" && owner && account?.user.id && membership && !loading ? <MembershipExitFeedback key={account.user.id} uid={account.user.id} /> : null}
       <View style={{ flexDirection: "row", gap: 18, flexWrap: "wrap" }}>
         <Button secondary onPress={() => router.push({pathname:"/legal",params:{document:"terms"}})}>Terms of use</Button>
