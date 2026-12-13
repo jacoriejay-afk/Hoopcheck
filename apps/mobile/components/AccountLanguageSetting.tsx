@@ -15,7 +15,7 @@ async function loadLanguage(owner:string):Promise<AppLanguage> {
 
 export function AccountLanguageSetting({owner}:{owner:string}) {
   const theme=useEntryTheme();
-  const {confirmLanguage}=useNativeLanguage();
+  const {language,confirmLanguage}=useNativeLanguage();
   const [value,setValue]=useState<AppLanguage|null>(null);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
@@ -23,10 +23,10 @@ export function AccountLanguageSetting({owner}:{owner:string}) {
   const writing=useRef(false);
   const reload=useCallback(async()=>{
     setBusy(true);setError("");
-    try {const next=await loadLanguage(owner);if(active.current)setValue(next);}
+    try {const next=await loadLanguage(owner);if(active.current){setValue(next);confirmLanguage(owner,next);}}
     catch {if(active.current){setValue(null);setError("Language preference could not be loaded. Try again.");}}
     finally {if(active.current)setBusy(false);}
-  },[owner]);
+  },[owner,confirmLanguage]);
   useEffect(()=>{active.current=true;void reload();return()=>{active.current=false;};},[reload]);
   async function save(next:AppLanguage){
     if(writing.current||busy||!isAppLanguage(next)||next===value)return;
@@ -45,9 +45,9 @@ export function AccountLanguageSetting({owner}:{owner:string}) {
     }catch{if(active.current){setError("Language save could not be confirmed. Reload your preference before trying again.");setValue(null);}}
     finally{clearTimeout(timer);writing.current=false;if(active.current)setBusy(false);}
   }
-  return <View style={{gap:8,direction:nativeDirection(value)}}>
-    <Text accessibilityRole="header" style={{...theme.type.section,color:theme.foreground}}>{nativeText(value,"region")}</Text>
-    {value?<LanguagePicker value={value} disabled={busy} onChange={next=>void save(next)}/>:<Text style={{color:theme.muted}}>{nativeText(value,busy?"loading":"unavailable")}</Text>}
-    {error?<><Text accessibilityRole="alert" style={{color:theme.foreground}}>{error}</Text><Pressable accessibilityRole="button" disabled={busy} onPress={()=>void reload()} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:theme.accent}}>{nativeText(value,"reload")}</Text></Pressable></>:null}
+  return <View style={{gap:8,direction:nativeDirection(value??language)}}>
+    <Text accessibilityRole="header" style={{...theme.type.section,color:theme.foreground}}>{nativeText(value??language,"region")}</Text>
+    {value?<LanguagePicker value={value} disabled={busy} onChange={next=>void save(next)}/>:<Text style={{color:theme.muted}}>{nativeText(value??language,busy?"loading":"unavailable")}</Text>}
+    {error?<><Text accessibilityRole="alert" style={{color:theme.foreground}}>{error}</Text><Pressable accessibilityRole="button" disabled={busy} onPress={()=>void reload()} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:theme.accent}}>{nativeText(value??language,"reload")}</Text></Pressable></>:null}
   </View>;
 }
