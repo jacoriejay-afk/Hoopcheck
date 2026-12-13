@@ -85,3 +85,6 @@ Both the Phase 12 group-access candidate (49143055919) and newer concurrent safe
 
 ### Phase 13 reconciliation
 Preserved concurrent HoopCam editor package at 637f0b04f555b2acc4e424700ce084496b9f0e55; imported five non-overlapping chat implementation/test files and combined the workflow and register. Exact-head combined acceptance required. No force push or production change.
+
+## Phase 14 — Camera capture controls (partial)
+Prior reconciled exact-head CI 49150093602 passed at f7736615, preserving both camera editor and concurrent chat localization. Added 16 camera capture keys in all 19 locales (304 entries), covering permission intro and action, device settings, flip/zoom, photo/video selection, shutter labels, recording gesture guidance and audio toggle. Capture mode buttons wrap. Existing permission requests, capture limits, microphone gating, gestures, release and cleanup logic remain unchanged. Extended isolated source regression test. Remaining camera errors, flash/timer labels, editing controls, Unicode renderer support and device/RTL/linguistic acceptance remain open; no production changes.
