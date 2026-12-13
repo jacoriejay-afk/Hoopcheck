@@ -1,3 +1,5 @@
+import { CourtsideHeroLight } from "../components/CourtsideHeroLight";
+import { GlassSurface } from "../components/GlassSurface";
 import { useState } from "react";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -20,18 +22,18 @@ export default function WelcomeScreen() {
     <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
       contentContainerStyle={{ paddingHorizontal: compact ? 12 : 16, paddingTop: 8, paddingBottom: 24 }}>
       <View style={{ width: "100%", maxWidth: 640, alignSelf: "center", gap: 12 }}>
-        <View style={{ alignItems: "center", paddingVertical: 8 }}>
+        <GlassSurface navigation branded style={{alignItems:"center",paddingVertical:10,borderRadius:24}}>
           <BrandLogo />
-        </View>
-        <View style={{ paddingVertical: 18, gap: 10 }}>
-          <Text style={{ color: theme.accentText, fontSize: 12, fontWeight: "600" }}>YOUR GLOBAL COURT</Text>
-          <Text accessibilityRole="header" style={{ color: theme.foreground, fontFamily: theme.type.ui.fontFamily, fontWeight: "700", fontSize: compact ? 29 : 34, lineHeight: compact ? 35 : 40, letterSpacing: -1 }}>Know who you’re signing with.</Text>
-          <Text style={{ color: theme.muted, fontSize: 15, lineHeight: 21 }}>Research your next team. Discover the game. Connect with the global basketball community.</Text>
+        </GlassSurface>
+        <View style={{padding:18,gap:10,borderRadius:22,backgroundColor:"#171717",overflow:"hidden"}}><CourtsideHeroLight/>
+          <Text style={{ color:"#FFAC72", fontSize:12,fontWeight:"700" }}>YOUR GLOBAL COURT</Text>
+          <Text accessibilityRole="header" style={{ color:"#F7F7F5",fontFamily:theme.type.display.fontFamily,fontSize:compact?29:34,lineHeight:compact?35:40 }}>Know who you’re signing with.</Text>
+          <Text style={{ color:"#E5E0DD",fontSize:15,lineHeight:21 }}>Research your next team. Discover the game. Connect with the global basketball community.</Text>
           <View style={{ flexDirection: stack ? "column" : "row", gap: 8, marginTop: 4 }}>
             <Button accessibilityLabel="Create an account" onPress={() => router.push("/sign-up")} style={stack ? undefined : { flex: 3 }}>Create an account</Button>
             <Button secondary accessibilityLabel="Sign in" onPress={() => router.push("/sign-in")}
-              style={{ ...(stack ? {} : { flex: 2 }), backgroundColor: "transparent", borderColor: theme.border }}>
-              <Text style={{ color: theme.foreground, fontWeight: "700", textAlign: "center" }}>Sign in</Text>
+              style={{ ...(stack ? {} : { flex: 2 }), backgroundColor:"#FFFFFF14",borderColor:"#FFFFFF66" }}>
+              <Text style={{color:"#FFFFFF",fontWeight:"700",textAlign:"center"}}>Sign in</Text>
             </Button>
           </View>
         </View>

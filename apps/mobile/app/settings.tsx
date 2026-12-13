@@ -1,3 +1,4 @@
+import { GlassSurface } from "../components/GlassSurface";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeText } from "../src/native/languageCopy";
@@ -60,15 +61,15 @@ export default function Settings() {
     finally { setBusy(false); }
   }
   return <ScrollView style={{ flex: 1, backgroundColor: theme.background }} contentContainerStyle={{ padding: theme.spacing.lg, gap: theme.spacing.xl }}>
-    <View accessibilityRole="radiogroup" accessibilityLabel={nativeText(language,"appearance")} style={{ gap: 8 }}>
+    <GlassSurface navigation branded style={{padding:12,borderRadius:22,gap:8}}><View accessibilityRole="radiogroup" accessibilityLabel={nativeText(language,"appearance")} style={{gap:8}}>
       <Text style={{ color: theme.foreground, ...theme.type.section }}>{nativeText(language,"appearance")}</Text>
       {(["system", "light", "dark", "midnight"] as const).map(value => <Pressable key={value} accessibilityRole="radio" accessibilityLabel={value === "system" ? "Use device theme" : `${value === "midnight" ? "Midnight Black" : value === "light" ? "Light" : "Dark"} theme`} accessibilityState={{ checked: preferences.theme === value, disabled: themeBusy }} aria-checked={preferences.theme === value} aria-disabled={themeBusy} disabled={themeBusy} onPress={() => {
         setThemeBusy(true); setError("");
         void update({ theme: value }).catch(() => setError("Couldn’t save appearance. Please try again.")).finally(() => setThemeBusy(false));
       }} style={{ minHeight: 58, flexDirection:"row", alignItems:"center", gap:12, borderRadius: theme.radius.control, paddingHorizontal: 12, backgroundColor: preferences.theme === value ? theme.accentSurface : theme.surface, borderWidth: 1, borderColor: preferences.theme === value ? theme.accent : theme.border }}>
-        <View accessible={false} style={{width:34,height:26,borderRadius:5,borderWidth:1,borderColor:theme.border,backgroundColor:value==="light"?"#F4F4F1":value==="dark"?"#192331":value==="midnight"?"#000000":theme.elevatedSurface,alignItems:"center",justifyContent:"center"}}>{value==="system"?<Ionicons name="contrast-outline" size={18} color={theme.foreground}/>:<View style={{width:14,height:3,backgroundColor:theme.button,borderRadius:2}}/>}</View><Text style={{ color: theme.foreground,flex:1,fontWeight:"600" }}>{value === "system" ? "Use device theme" : value === "midnight" ? "Midnight Black" : value === "light" ? "Light" : "Dark"}{preferences.theme === value ? " ✓" : ""}</Text>
+        <View accessible={false} style={{width:34,height:26,borderRadius:5,borderWidth:1,borderColor:theme.border,backgroundColor:value==="light"?"#F4F4F1":value==="dark"?"#171717":value==="midnight"?"#000000":theme.elevatedSurface,alignItems:"center",justifyContent:"center"}}>{value==="system"?<Ionicons name="contrast-outline" size={18} color={theme.foreground}/>:<View style={{width:14,height:3,backgroundColor:theme.button,borderRadius:2}}/>}</View><Text style={{ color: theme.foreground,flex:1,fontWeight:"600" }}>{value === "system" ? "Use device theme" : value === "midnight" ? "Midnight Black" : value === "light" ? "Light" : "Dark"}{preferences.theme === value ? " ✓" : ""}</Text>
       </Pressable>)}
-    </View>
+    </View></GlassSurface>
     {account ? <AccountLanguageSetting key={account.user.id} owner={account.user.id} /> : null}
     <View style={{gap:8}}>
       <Text accessibilityRole="header" style={{...theme.type.title,color:theme.foreground}}>{nativeText(language,"membership")}</Text>

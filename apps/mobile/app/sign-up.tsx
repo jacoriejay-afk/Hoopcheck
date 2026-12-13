@@ -1,3 +1,4 @@
+import { GlassSurface } from "../components/GlassSurface";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeText, nativeDirection, type NativeLanguageKey } from "../src/native/languageCopy";
 import { LanguagePicker, type AppLanguage } from "../components/LanguagePicker";
@@ -230,8 +231,8 @@ function SignupForm({ socialIdentity }: { socialIdentity?: PendingSignup }) {
     <SafeAreaView style={styles.safe}>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <ScrollView contentContainerStyle={[styles.container,{direction:rtl?"rtl":"ltr"}]} keyboardShouldPersistTaps="handled">
-          <View style={{alignItems:"center",marginBottom:18}}><BrandLogo /></View>
-          <Text style={[styles.title, { fontFamily: "HoopCheckDisplay", fontWeight: "400" }]}>{socialIdentity ? t("finishTitle") : t("createTitle")}</Text>
+          <GlassSurface navigation branded style={{alignItems:"center",paddingVertical:12,marginBottom:18,borderRadius:24}}><BrandLogo /></GlassSurface>
+          <Text accessibilityRole="header" style={[styles.title,{fontFamily:theme.type.ui.fontFamily,fontWeight:"700"}]}>{socialIdentity ? t("finishTitle") : t("createTitle")}</Text>
           <Text style={styles.subtitle}>{t("subtitle")}</Text>
 
           <LanguagePicker value={language} onChange={setLanguage} disabled={busy} />
@@ -312,7 +313,7 @@ const createStyles = (theme: EntryTheme) => StyleSheet.create({
   input: { minHeight: 48, borderColor: theme.border, borderWidth: 1, borderRadius: theme.radius.control, backgroundColor: theme.input, paddingHorizontal: 13, color: theme.foreground, fontSize: 16 },
   choices: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   genderChoices: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  choice: { borderWidth: 1, borderColor: theme.border, borderRadius: theme.radius.pill, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: theme.surface },
+  choice: { minHeight:44,maxWidth:"100%",justifyContent:"center",borderWidth: 1, borderColor: theme.border, borderRadius: theme.radius.pill, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: theme.surface },
   choiceSelected: { borderColor: theme.button, backgroundColor: theme.accentSurface },
   choiceText: { color: theme.foreground, fontWeight: "600" }, choiceTextSelected: { color: theme.foreground },
   hint: { color: theme.muted, fontSize: 12, lineHeight: 17, marginTop: 5 },

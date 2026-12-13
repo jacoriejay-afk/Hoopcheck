@@ -27,7 +27,7 @@ export default async function OwnerHQ() {
   ]);
   const observation = parseReleaseObservation(process.env.HOOPCHECK_RELEASE_OBSERVATION_JSON);
   const comparisons = observation ? compareReleaseObservations(observation) : [];
-  return <main className="page-shell">
+  return <main className="page-shell hc25-owner-workspace">
     <div className="page-container" style={{ display: "grid", gap: 20, paddingBlock: 24 }}>
       <header className="hero-card">
         <p style={{ textTransform: "uppercase", letterSpacing: ".12em" }}>HoopCheck™ · Private owner workspace</p>

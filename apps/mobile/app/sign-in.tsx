@@ -1,3 +1,4 @@
+import { GlassSurface } from "../components/GlassSurface";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { LanguagePicker } from "../components/LanguagePicker";
 import { nativeText,nativeDirection,type NativeLanguageKey } from "../src/native/languageCopy";
@@ -83,9 +84,9 @@ export default function SignInScreen() {
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <ScrollView keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled"
           contentContainerStyle={[styles.scroll,{direction:nativeDirection(language)}]}>
-          <View style={styles.brand}>
+          <GlassSurface navigation branded style={styles.brand}>
             <BrandLogo />
-          </View>
+          </GlassSurface>
           <View style={styles.container}>
             <Text accessibilityRole="header" style={styles.title}>{t("welcomeBack")}</Text>
             <Text style={styles.subtitle}>{t("signInSubtitle")}</Text>
@@ -143,17 +144,17 @@ export default function SignInScreen() {
 const createStyles = (theme: EntryTheme) => StyleSheet.create({
   safeArea: { flex:1, backgroundColor:theme.background }, flex:{flex:1},
   scroll: { flexGrow:1, justifyContent:"flex-start", paddingHorizontal:24, paddingTop:24, paddingBottom:26, width:"100%", maxWidth:480, alignSelf:"center" },
-  brand: { alignItems:"center", marginTop:12, marginBottom:18, gap:10 },
+  brand: { alignItems:"center", marginTop:4, marginBottom:18, paddingVertical:12,gap:10,borderRadius:24 },
   container: { paddingVertical:12 },
   title: { color:theme.foreground, fontSize:28, lineHeight:34, fontWeight:"700", fontFamily:theme.type.ui.fontFamily },
   subtitle: { color:theme.muted, fontSize:13, lineHeight:19, marginTop:3, marginBottom:10 },
   label: { color:theme.foreground, fontSize:13, fontWeight:"600", marginBottom:7, marginTop:13 },
   field: { minHeight:50, borderWidth:1, borderColor:theme.border,
-    borderRadius:theme.radius.control, backgroundColor:theme.input, paddingLeft:13, paddingRight:4,
+    borderRadius:theme.radius.control, backgroundColor:theme.input, paddingStart:13, paddingEnd:4,
     flexDirection:"row", alignItems:"center", gap:8 },
   input: { flex:1, minWidth:0, borderWidth:0, minHeight:48, paddingHorizontal:0,
     backgroundColor:"transparent", color:theme.foreground, fontSize:15 },
-  passwordHeader: { flexDirection:"row", alignItems:"center", justifyContent:"space-between" },
+  passwordHeader: { flexDirection:"row",flexWrap:"wrap",gap:8,alignItems:"center",justifyContent:"space-between" },
   eye: { width:44, height:48, justifyContent:"center", alignItems:"center" },
   link: { color:theme.accentText, fontWeight:"700", fontSize:14, textDecorationLine:"underline" },
   button: { minHeight:52, borderRadius:theme.radius.control, backgroundColor:theme.button,
