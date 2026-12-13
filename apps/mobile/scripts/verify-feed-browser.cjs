@@ -48,6 +48,11 @@ async function fixture(browser,theme,allowed=true){
       if(url.pathname==='/auth/v1/user')return json(user);
       if(url.pathname.startsWith('/storage/v1/object/sign/'))return route.fulfill({status:200,contentType:url.pathname.endsWith('.webm')?'video/webm':'image/png',headers:{'access-control-allow-origin':'*'},body:url.pathname.endsWith('.webm')?fs.readFileSync(videoPath):png});
       const table=url.pathname.split('/').pop();
+      if(url.pathname==='/rest/v1/rpc/get_own_profile'){
+        assert.equal(method,'POST');assert.deepEqual(JSON.parse(body||'{}'),{});
+        assert.equal(request.headers().authorization,`Bearer ${token}`);
+        return json({id:uid,username:'fixture',display_name:'Fixture Member',account_type:'player',preferred_language:'en',profile_visibility:'public',avatar_url:null,avatar_moderation_status:null});
+      }
       if(table==='get_own_review_count'){
         assert.equal(method,'POST');assert.deepEqual(JSON.parse(body),{p_expected_owner:uid});
         assert.equal(request.headers().authorization,`Bearer ${token}`);return json({owner_id:uid,count:3});
