@@ -46,10 +46,7 @@ const launchFonts = { ...Ionicons.font, HoopCheckDisplay: require("../assets/hoo
 
 // Peer destinations switch directly. Use the native stack animation for drill-in screens.
 const entryRoutes = new Set(["sign-in", "sign-up", "forgot-password", "reset-password", "link-unavailable", "choose-username", "auth/callback"]);
-const detailRoutes = new Set([
-  "players/[id]", "coaches/[id]", "teams/[id]", "leagues/[id]", "womens/[id]",
-  "womens/leagues/[id]", "team-hub/groups/[teamId]", "hoopgroups/[slug]", "account/edit",
-]);
+const peerRoutes = new Set(["index", "dashboard", "feed", "fan-feed", "reels", "search", "notifications", "account"]);
 
 function RootLayout() {
   const router = useRouter();
@@ -133,7 +130,7 @@ function RootLayout() {
       <StatusBar style={theme.dark ? "light" : "dark"} />
       <Stack
         screenOptions={({ route }) => ({
-          animation: reduced ? "none" : entryRoutes.has(route.name) ? "fade" : detailRoutes.has(route.name) ? "slide_from_right" : "none",
+          animation: reduced ? "none" : entryRoutes.has(route.name) ? "fade" : peerRoutes.has(route.name) ? "none" : "slide_from_right",
           animationDuration: reduced ? 0 : entryRoutes.has(route.name) ? motion.entryTransition : motion.screenTransition,
           header: ({ navigation, options, route, back }) => <NativePageHeader title={options.title || route.name} onBack={back ? () => navigation.goBack() : undefined} />,
           headerTransparent: false,
