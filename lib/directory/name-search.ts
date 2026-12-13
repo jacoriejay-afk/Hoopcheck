@@ -38,3 +38,11 @@ export function directoryNameFilter(input:string, fields:readonly string[], gend
   }
   return [...parts,...seen].join(",");
 }
+
+/** Client-side matching for already-loaded, active women's directory records. */
+export function matchesDirectoryName(row:{id:string;name:string;country?:string|null;city?:string|null;league_name?:string|null},input:string,gender:DirectoryGender):boolean {
+  const key=fold(input);
+  if(!key) return true;
+  if([row.name,row.country??"",row.city??"",row.league_name??""].some(value=>searchable(value).some(k=>k.includes(key)))) return true;
+  return key.length>=4 && hints.some(h=>h.gender===gender&&h.country===row.country&&(h.id?h.id===row.id:h.name===row.name)&&h.keys.some(k=>k.includes(key)));
+}
