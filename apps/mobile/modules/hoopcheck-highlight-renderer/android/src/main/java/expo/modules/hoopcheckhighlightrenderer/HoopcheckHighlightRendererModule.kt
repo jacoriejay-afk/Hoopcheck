@@ -96,8 +96,13 @@ class HoopcheckHighlightRendererModule : Module() {
         begin(input, output, promise, options[0], options[1], options[2], start, end, speed, options[6], options[7])
       }
     }
-    AsyncFunction("renderRetimed") { input: String, output: String, preset: String, caption: String, filter: String, startMs: Int, endMs: Int, speed: Int, promise: Promise ->
-      handler.post { begin(input, output, promise, preset, caption, filter, startMs, endMs, speed) }
+    AsyncFunction("renderRetimedOptions") { input: String, output: String, options: List<String>, promise: Promise ->
+      handler.post {
+        if (options.size != 6) { reject(promise); return@post }
+        val start = options[3].toIntOrNull(); val end = options[4].toIntOrNull(); val speed = options[5].toIntOrNull()
+        if (start == null || end == null || speed == null) { reject(promise); return@post }
+        begin(input, output, promise, options[0], options[1], options[2], start, end, speed)
+      }
     }
     AsyncFunction("renderTrimmed") { input: String, output: String, preset: String, caption: String, filter: String, startMs: Int, endMs: Int, promise: Promise ->
       handler.post { begin(input, output, promise, preset, caption, filter, startMs, endMs) }
