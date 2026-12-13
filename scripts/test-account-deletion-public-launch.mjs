@@ -1,0 +1,28 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {composePublicLaunchDeletionWorker} from "../lib/server/account-deletion-public-launch.ts";
+const fixture=()=>{
+ const calls=[];const admin={rpc:async(name)=>{calls.push(name);return {data:[],error:null};}};
+ const never=async()=>{throw Error("unexpected effect");};
+ const scope={policyVersion:"fixture-v1",approveScope:never,freezeAllWrites:never,preserveBilling:never,removeProviderMedia:never,removeRemainingRows:never,verifyFullErasure:never,storagePlan:never,privatePlan:never,readUser:never,guards:{assertLease:never,assertFrozen:never,readObject:never,assertNoRemainingMedia:never,assertReadyForAuthDeletion:never,assertApprovedCategory:never},apple:{encryptionKey:Buffer.alloc(32).toString("base64"),config:{}},completion:{key:Buffer.alloc(32),apiKey:"fixture",from:"privacy@hoopcheck.online"}};
+ return {admin,scope,calls};
+};
+const keys=["ACCOUNT_DELETION_WORKER_ENABLED","ACCOUNT_DELETION_PUBLIC_LAUNCH_COMPOSITION_ENABLED"];
+test("public composition refuses missing residual effects or guard functions",()=>{
+ const f=fixture();assert.throws(()=>composePublicLaunchDeletionWorker(f.admin,{...f.scope,verifyFullErasure:undefined}),/Incomplete deletion composition/);
+ assert.throws(()=>composePublicLaunchDeletionWorker(f.admin,{...f.scope,guards:{...f.scope.guards,assertReadyForAuthDeletion:undefined}}),/Incomplete deletion proof/);
+ assert.deepEqual(f.calls,[]);
+});
+test("public composition remains disabled without both switches",async()=>{
+ const f=fixture(),prior=keys.map(k=>process.env[k]);
+ try {
+  keys.forEach(k=>delete process.env[k]);
+  const tick=composePublicLaunchDeletionWorker(f.admin,f.scope,{enabled:true});
+  assert.deepEqual(await tick(),{status:"disabled",completed:0});
+  process.env[keys[0]]="true";
+  // The existing outer worker checks the global switch. A second kill switch
+  // must also stop claims, not merely individual effect dispatch.
+  assert.deepEqual(await tick(),{status:"disabled",completed:0});
+  assert.deepEqual(f.calls,[]);
+ }finally{keys.forEach((k,i)=>prior[i]===undefined?delete process.env[k]:process.env[k]=prior[i]);}
+});
