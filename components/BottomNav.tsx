@@ -100,7 +100,7 @@ export default function BottomNav() {
 
   const activeTab = getWebTabOwner(pathname);
   return (
-    <nav className="bottom-nav hc-bottom-tab-bar hc-mobile-tabbar-repair hc-lm2f-bottom-nav hc-liquid-glass-nav" aria-label="Mobile navigation">
+    <nav className="bottom-nav hc-bottom-tab-bar hc-mobile-tabbar-repair hc-lm2f-bottom-nav hc-liquid-glass-nav hc-unified-tabbar" aria-label="Mobile navigation">
       {items.map(([href, translationKey, label]) => {
         const destination = href === "/" ? "/dashboard" : href === "/feed" && accountType === "fan" ? "/fan-feed" : href;
         const feedResolving = href === "/feed" && accountTypeLoading;

@@ -125,7 +125,7 @@ export const TabBar = memo(function TabBar() {
               fontSize: compactLabels ? 10 : theme.type.navigationLabel.fontSize,
               letterSpacing: compactLabels ? 0 : theme.type.navigationLabel.letterSpacing,
               fontWeight: selected ? (compactLabels ? "600" : "700") : "500",
-              color: selected ? theme.accent : theme.muted,
+              color: selected ? theme.accentText : theme.muted,
             }}>{label}</Text>
         </Pressable>;
       })}

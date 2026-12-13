@@ -96,3 +96,32 @@ html body main.hc-entry-setup :is(.hc-onboarding-skip,.hc-request-team a) { colo
 html body main.hc-entry-setup .hc-progress { border-radius:999px; overflow:hidden; }
 html body main.hc-entry-setup .hc-progress > span { transition:width 220ms ease; }
 @media(prefers-reduced-motion:reduce){html body main.hc-entry-setup .hc-progress > span { transition:none; }}
+
+/* Shared dashboard, search and navigation controls. Existing layout ownership is unchanged. */
+html body main.hc-unified-dashboard .hc-home3-search {
+  min-height:52px!important; border-radius:var(--hc-radius-control)!important;
+  border:1px solid var(--hc-border)!important; background:var(--hc-surface-raised)!important;
+  color:var(--hc-foreground-muted)!important; gap:10px;
+}
+html body main.hc-unified-dashboard .hc-home3-search span { min-width:0; overflow-wrap:anywhere; }
+html body main.hc-unified-dashboard .hc-home3-heading h2 { text-transform:none; letter-spacing:normal; }
+html body main.hc-unified-dashboard :is(.hc-home3-greeting,.hc-home3-game,.hc-home3-rated-team,.hc-home3-post,.hc-home3-team,.hc-dashboard-explore>a) { border-radius:var(--hc-radius-card)!important; }
+html body main.hc-unified-dashboard .hc-home3-heading a { display:inline-flex; min-height:44px; align-items:center; color:var(--hc-accent-text)!important; font-weight:700; }
+html body main.hc-unified-dashboard .hc-home3-completion > span { transition:width 220ms ease; }
+html body form.hc-searchbar { border-radius:var(--hc-radius-control)!important; min-height:52px; }
+html body form.hc-searchbar :is(.hc-searchbar__submit,.hc-searchbar__clear) { min-height:44px; border-radius:var(--hc-radius-control)!important; }
+html body form.hc-searchbar .hc-searchbar__clear { min-width:44px; }
+html body form.hc-searchbar .hc-searchbar__input { min-width:0; }
+html body :is(form.hc-searchbar,main.hc-unified-dashboard,.hc-social-profile,.hc-unified-tabbar) :is(a,button,input):focus-visible {
+  outline:2px solid var(--hc-accent-text); outline-offset:2px;
+}
+@media(max-width:700px) {
+  html body nav.hc-unified-tabbar > a.hc-lm2f-tab .hc-lm2f-tab-icon { border-radius:var(--hc-radius-control); }
+  html body nav.hc-unified-tabbar > a.hc-lm2f-tab.active .hc-lm2f-tab-icon { background:var(--hc-surface-soft,var(--hc-surface-raised)); }
+  html body nav.hc-unified-tabbar > a.hc-lm2f-tab:focus-visible { outline-offset:-3px; }
+}
+html body .hc-social-profile.hc-unified-profile-header .hc-social-profile-body { min-width:0; }
+html body .hc-social-profile.hc-unified-profile-header .hc-social-profile-body h1 { overflow-wrap:anywhere; }
+html body .hc-social-profile.hc-unified-profile-header .hc-social-actions { flex-wrap:wrap; min-width:0; }
+html body .hc-social-profile.hc-unified-profile-header .hc-social-actions :is(button,a) { min-height:44px; }
+@media(prefers-reduced-motion:reduce){html body main.hc-unified-dashboard .hc-home3-completion > span { transition:none; }}

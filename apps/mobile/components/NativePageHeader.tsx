@@ -22,10 +22,10 @@ export const NativePageHeader = memo(function NativePageHeader({ title, onBack }
       flexDirection: "row", direction:rtl?"rtl":"ltr", alignItems: "center", paddingHorizontal: theme.spacing.sm, paddingVertical: theme.spacing.xs, gap: theme.spacing.xs }}>
       {onBack ? <View style={{ width: navigation.touchTarget }}> <Pressable accessibilityRole="button" accessibilityLabel={nativeNavigationText(language,"Back")}
         onPress={onBack} style={({ pressed }) => ({ width: navigation.touchTarget, height: navigation.touchTarget, alignItems: "center", justifyContent: "center", opacity: pressed ? .65 : 1 })}>
-        <Ionicons name={rtl?"chevron-forward":"chevron-back"} size={navigation.iconSize} color={theme.accent} />
+        <Ionicons name={rtl?"chevron-forward":"chevron-back"} size={navigation.iconSize} color={theme.accentText} />
       </Pressable></View> : null}
       <Text accessibilityRole="header" accessibilityLabel={localizedTitle}
-        style={{ flex: 1, minWidth: 0, textAlign: onBack ? (rtl?"right":"left") : "center", color: theme.foreground, ...theme.type.navigationTitle, fontSize: localizedTitle.length > 18 ? 18 : 21, lineHeight: localizedTitle.length > 18 ? 24 : 27 }}>{localizedTitle.toLocaleUpperCase(language)}</Text>
+        style={{ flex: 1, minWidth: 0, textAlign: onBack ? (rtl?"right":"left") : "center", color: theme.foreground, ...theme.type.navigationTitle, fontSize: localizedTitle.length > 18 ? 18 : 21, lineHeight: localizedTitle.length > 18 ? 24 : 27 }}>{localizedTitle}</Text>
     </GlassSurface>
   </View>;
 });
