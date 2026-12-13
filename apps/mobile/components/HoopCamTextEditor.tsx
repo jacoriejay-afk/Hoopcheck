@@ -4,6 +4,7 @@ import {hoopCamUnicodeAvailable,hoopCamRotationAvailable} from "../src/native/hi
 import {useCallback,useState} from "react";
 import {View,Text,TextInput,Pressable,useWindowDimensions,type GestureResponderEvent} from "react-native";
 import {FeedVideo} from "./FeedVideo";
+import {HoopCamTextLayer} from "./HoopCamPreviewLayers";
 import {useEntryTheme} from "../src/theme";
 import {cleanHoopCamOverlayText,rotateHoopCamText,HOOPCAM_INK,HOOPCAM_TEXT_SIZES,clampHoopCamTextPoint,hoopCamPoint,type HoopCamFloatingText} from "../src/native/hoopCamEdit";
 
@@ -16,7 +17,6 @@ export function HoopCamTextEditor({uri,busy,value,onChange}:{uri:string;busy:boo
  const current:HoopCamFloatingText=value??{text:"",x:500,y:500,color:"white" as const,size:32 as const};
  function update(next:Partial<HoopCamFloatingText>){const v={...current,...next};onChange(v.text.trim()?v:undefined);}
  function move(e:GestureResponderEvent){if(busy||!moving||!value)return;const p=hoopCamPoint(e.nativeEvent.locationX,e.nativeEvent.locationY,width,height);update(clampHoopCamTextPoint(p.x,p.y));}
- const ink=HOOPCAM_INK.find(c=>c.id===current.color)?.hex??"#fff";
  return <View style={{gap:8}}>
   <Pressable accessibilityRole="button" accessibilityState={{expanded,disabled:busy}} disabled={busy} onPress={()=>{setExpanded(v=>!v);setMoving(false);}} style={{padding:12,borderRadius:12,borderWidth:1,borderColor:t.border}}><Text style={{color:t.foreground,fontWeight:"800"}}>{ct(expanded?"closeText":"addText")}{value?" · "+ct("textAdded"):""}</Text></Pressable>
   {expanded?<View style={{gap:8}}>
@@ -24,7 +24,7 @@ export function HoopCamTextEditor({uri,busy,value,onChange}:{uri:string;busy:boo
    <TextInput accessibilityLabel={ct("textLabel")} editable={!busy} value={current.text} onChangeText={text=>update({text:cleanHoopCamOverlayText(text,unicode)})} maxLength={24} placeholder={ct("textLabel")} placeholderTextColor={t.muted} style={{padding:12,borderWidth:1,borderColor:t.border,borderRadius:10,color:t.foreground}}/>
    <View style={{width,height,alignSelf:"center",overflow:"hidden",backgroundColor:"#111"}}>
     <FeedVideo uri={uri} enabled loop={false} onFailure={failure} height={height}/>
-    {value?<View pointerEvents="none" style={{position:"absolute",left:(value.x/1000-.25)*width,top:value.y/1000*height-40*width/720,width:width/2,height:80*width/720,backgroundColor:"#000d",borderRadius:4,alignItems:"center",justifyContent:"center",transform:[{rotate:`${value.rotation??0}deg`}]}}><Text numberOfLines={1} style={{color:ink,textAlign:"center",fontSize:Math.min(value.size,332/Math.max(1,value.text.length))*width/720}}>{value.text}</Text></View>:null}
+    {value?<HoopCamTextLayer value={value} width={width}/>:null}
     {moving&&value?<View accessibilityLabel={ct("placement")} style={{position:"absolute",left:0,top:0,width,height}} onStartShouldSetResponder={()=>!busy} onMoveShouldSetResponder={()=>!busy} onResponderGrant={e=>move(e)} onResponderMove={e=>move(e)} onResponderTerminationRequest={()=>false}/>:null}
    </View>
    {error?<Text style={{color:t.muted}}>{ct("previewError")}</Text>:null}

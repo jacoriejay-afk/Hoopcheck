@@ -100,3 +100,9 @@ export function formatHoopCamStats(points:string,rebounds:string,assists:string,
  if(!parts.length)throw Error("Enter at least one statistic.");
  return parts.join(" ");
 }
+
+// Preview coordinates use the same 720 × 1280 canvas as the native renderers.
+export const HOOPCAM_CANVAS={width:720,height:1280} as const;
+export const HOOPCAM_PREVIEW_TINTS:Record<HoopCamFilter,string>={original:"transparent",golden:"rgba(255,175,80,0.141176)",arena:"rgba(80,139,255,0.117647)",court:"rgba(255,87,51,0.101961)",night:"rgba(36,44,80,0.188235)"};
+export function hoopCamStickerFrame(position:HoopCamSticker["position"]){return {x:192,y:({upper:260,middle:598,lower:936} as const)[position],width:336,height:84};}
+export function hoopCamTextFrame(value:HoopCamFloatingText){const v=validateHoopCamFloatingText(value);return {x:v.x*720/1000-180,y:v.y*1280/1000-40,width:360,height:80,fontSize:legacyHoopCamOverlayText(v.text)?Math.min(v.size,332/Math.max(1,v.text.length)):v.size,rotation:v.rotation??0};}

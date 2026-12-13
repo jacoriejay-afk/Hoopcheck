@@ -12,3 +12,6 @@ test("native edited output must attest to selected title and still use private b
  assert.match(bridge,/parseHighlightRenderReceipt/);
  assert.match(bridge,/trustedReceipts.set\(receipt,owner\)/);
 });
+
+import {hoopCamStickerFrame,HOOPCAM_PREVIEW_TINTS,HOOPCAM_CANVAS} from "../src/native/hoopCamEdit.ts";
+test("sticker preview uses export canvas and tint definitions",()=>{assert.deepEqual(HOOPCAM_CANVAS,{width:720,height:1280});for(const [position,y] of Object.entries({upper:260,middle:598,lower:936}))assert.deepEqual(hoopCamStickerFrame(position),{x:192,y,width:336,height:84});assert.equal(HOOPCAM_PREVIEW_TINTS.original,"transparent");const studio=readFileSync(new URL("../components/PrivateVideoCapture.tsx",import.meta.url),"utf8");assert.ok(studio.includes('!branded?<HoopCamPreviewLayers')&&studio.includes('filter={filter} sticker={sticker} drawing={drawing} floatingText={floatingText}'));});
