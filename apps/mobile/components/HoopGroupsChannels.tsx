@@ -28,7 +28,7 @@ import { awaitAbortable } from "../src/native/awaitAbortable";
 import { readWithDeadline } from "../src/native/readDeadline";
 import { withHoopChatDeadline } from "../src/native/hoopChatLoad";
 import { setGroupMembership } from "../src/native/groupMembership";
-import { confirmGroupMutation, groupCreationSlug } from "../src/native/groupMutation";
+import { confirmGroupMutation, groupCreationSlug, groupChannelSlug } from "../src/native/groupMutation";
 import { findInvitedGroup, parseGroupInvite } from "../src/native/deepLinks";
 import { orderGroupsForRole, recommendedGroupIds } from "../../../lib/hoopgroups/discovery";
 
@@ -520,13 +520,12 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
     finally{mutationLocked.current=false;setBusy(false);}
   }
   async function createChannel() {
-    const name=newChannel.trim();
+    const name=newChannel.trim().replace(/\s+/g," ");
     if(!selected||selected.owner_id!==userId||!userId||offline||busy||name.length<2||name.length>50||availableChannels.length>=12)return;
     if(mutationLocked.current)return;
     mutationLocked.current=true;setBusy(true);setError("");
     try{
-      const slug=name.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g,"")
-        .replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"").slice(0,40)||"discussion";
+      const slug=groupChannelSlug(name);
       const {data,error:channelError}=await runGroupWrite((token,signal)=>supabase.from("hoop_group_channels")
         .insert({space_id:selected.id,slug,name,sort_index:availableChannels.length}).setHeader("Authorization","Bearer "+token)
         .select("id,space_id,name,slug,sort_index").abortSignal(signal).single());
