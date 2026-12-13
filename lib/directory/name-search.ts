@@ -21,7 +21,7 @@ export function directoryNameFilter(input:string, fields:readonly string[], gend
   const parts=fields.filter(field=>fieldsAllowed.has(field)).map(field=>field+".ilike.%"+clean+"%");
   if(!gender||!fields.includes("name")) return parts.join(",");
   const key=fold(clean);
-  if(key.length<4) return parts.join(",");
+  if(key.length<3) return parts.join(",");
   const target=country?fold(country):"";
   const ranked=hints.filter(row=>row.gender===gender&&(!target||fold(row.country)===target))
     .map(row=>({row,rank:row.keys.some(k=>k===key)?0:row.keys.some(k=>(" "+k+" ").includes(" "+key+" "))?1:row.keys.some(k=>k.includes(key))?2:3}))
@@ -42,7 +42,7 @@ export function directoryNameFilter(input:string, fields:readonly string[], gend
 /** Client-side matching for already-loaded, active women's directory records. */
 export function matchesDirectoryName(row:{id:string;name:string;country?:string|null;city?:string|null;league_name?:string|null},input:string,gender:DirectoryGender):boolean {
   const key=fold(input);
-  if(!key) return true;
+  if(!key) return !input.trim();
   if([row.name,row.country??"",row.city??"",row.league_name??""].some(value=>searchable(value).some(k=>k.includes(key)))) return true;
-  return key.length>=4 && hints.some(h=>h.gender===gender&&h.country===row.country&&(h.id?h.id===row.id:h.name===row.name)&&h.keys.some(k=>k.includes(key)));
+  return key.length>=3 && hints.some(h=>h.gender===gender&&h.country===row.country&&(h.id?h.id===row.id:h.name===row.name)&&h.keys.some(k=>k.includes(key)));
 }
