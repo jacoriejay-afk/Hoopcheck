@@ -2,6 +2,7 @@ import "react-native-gesture-handler";
 import { StoreKitProvider } from "../src/native/storekit";
 import { NativeDraftProvider } from "../src/native/drafts";
 import { MfaSessionProvider } from "../src/native/mfa";
+import { NativeLanguageProvider } from "../src/native/NativeLanguageProvider";
 import { NativeAccountProvider } from "../src/native/useNativeAccount";
 import { useFonts } from "expo-font";
 import { Ionicons } from "@expo/vector-icons";
@@ -126,7 +127,7 @@ function RootLayout() {
   // Mount the navigator and hand off from the native splash at first layout.
   // Font loading and secure session restoration run independently.
   return (
-    <GestureHandlerRootView onLayout={hideNativeSplash} style={{ flex: 1, backgroundColor: theme.background }}><SafeAreaProvider initialMetrics={initialWindowMetrics}><DevicePreferences><NetworkProvider><MfaSessionProvider userId={session.userId}><NativeAccountProvider><StoreKitProvider><NativeDraftProvider><BottomSheetModalProvider>
+    <GestureHandlerRootView onLayout={hideNativeSplash} style={{ flex: 1, backgroundColor: theme.background }}><SafeAreaProvider initialMetrics={initialWindowMetrics}><DevicePreferences><NetworkProvider><MfaSessionProvider userId={session.userId}><NativeAccountProvider><NativeLanguageProvider owner={sessionReady && !session.pendingSocialSignup ? session.userId : null}><StoreKitProvider><NativeDraftProvider><BottomSheetModalProvider>
       <NativeChatPush owner={sessionReady && !session.pendingSocialSignup ? session.userId : null} />
       <StatusBar style={theme.dark ? "light" : "dark"} />
       <Stack
@@ -200,7 +201,7 @@ function RootLayout() {
       </Stack>
       <PublicSystemNavigation ready={sessionReady && !session.error && !session.pendingSocialSignup} blocked={["auth","reset-password","forgot-password","sign-up","choose-username"].includes(segments[0] ?? "")} signedIn={signedIn} />
       {signedIn && !session.pendingSocialSignup ? <TabBar /> : null}<AppLock authReady={sessionReady} openingEligible={pathname === "/" || pathname === "/dashboard"} userId={session.userId} startupError={session.error} retryStartup={() => { void bootstrap.current?.retry(); }} protectedScreen={signedIn && !session.pendingSocialSignup && !["sign-in", "sign-up", "forgot-password", "reset-password", "auth"].includes(segments[0] ?? "")} allowOnboarding={!["forgot-password", "reset-password"].includes(segments[0] ?? "")} />
-    </BottomSheetModalProvider></NativeDraftProvider></StoreKitProvider></NativeAccountProvider></MfaSessionProvider></NetworkProvider></DevicePreferences></SafeAreaProvider></GestureHandlerRootView>
+    </BottomSheetModalProvider></NativeDraftProvider></StoreKitProvider></NativeLanguageProvider></NativeAccountProvider></MfaSessionProvider></NetworkProvider></DevicePreferences></SafeAreaProvider></GestureHandlerRootView>
 
 
   );
