@@ -1,5 +1,6 @@
 import type { NativeMediaFetch } from "./firstPartyJsonTypes.ts";
 import { requirePublicationAck } from "./publicationReceiptCore.ts";
+import {appendFeedDirectoryTag,type FeedDirectoryTag} from "./feedDirectoryTag.ts";
 import { appendPostLocation } from "./feedClient.ts";
 import type { Photo, Video } from "./mediaTypes.ts";
 import { classifyFeedPublication } from "./publicationResult.ts";
@@ -16,7 +17,7 @@ export type MediaTransport = {
   uploadVideo: (url: string, headers: Record<string, string>, video: Video, signal: AbortSignal) => Promise<{ status: number }>;
   request?: NativeMediaFetch;
 };
-export async function publishMediaPost(api: string, project: string, owner: string, token: string, caption: string, photos: Photo[], video: Video | null, signal: AbortSignal, transport: MediaTransport, location = "", publicationId?:string) {
+export async function publishMediaPost(api: string, project: string, owner: string, token: string, caption: string, photos: Photo[], video: Video | null, signal: AbortSignal, transport: MediaTransport, location = "", publicationId?:string,directoryTag?:FeedDirectoryTag) {
   const target = originUrl(api, "/api/hoopfeed/moderate");
   const storage = originUrl(project, "/storage/v1/object/upload/sign/");
   if (!uuid.test(owner) || !token || caption.trim().length > 2000 || (video && !caption.trim()) || (!photos.length && !video) || photos.length > 4 || (photos.length && video)) throw new Error("Choose up to four photos or one video with a caption.");
@@ -29,7 +30,7 @@ export async function publishMediaPost(api: string, project: string, owner: stri
   const ensureActive = () => { if (signal.aborted) throw new Error(cancelled); };
   try {
     ensureActive();
-    const form = new FormData(); form.append("kind", "post"); form.append("post_kind", "discussion"); form.append("audience", "community"); form.append("text", caption.trim()); appendPostLocation(form,location); if(publicationId)form.append("publication_id",publicationId);
+    const form = new FormData(); form.append("kind", "post"); form.append("post_kind", "discussion"); form.append("audience", "community"); form.append("text", caption.trim()); appendPostLocation(form,location); appendFeedDirectoryTag(form,directoryTag); if(publicationId)form.append("publication_id",publicationId);
     for (let index = 0; index < photos.length; index++) {
       ensureActive();
       const body = await awaitAbortable(() => transport.photoBody(photos[index]), signal, cancelled);

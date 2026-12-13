@@ -4,6 +4,8 @@ import {Button} from "../src/primitives";
 import {useEntryTheme} from "../src/theme";
 import {FeedVideo} from "./FeedVideo";
 import {FeedComposerTools} from "./FeedComposerTools";
+import {FeedDirectoryTagPicker} from "./FeedDirectoryTagPicker";
+import type {FeedDirectoryTag} from "../src/native/feedDirectoryTag";
 import {identityTagsEnabled} from "../src/native/identityTags";
 import {mentionLookupEnabled,insertMention} from "../src/native/mentionSuggestions";
 import {MentionSuggestions} from "./MentionSuggestions";
@@ -21,6 +23,7 @@ type Authorization={video:Video;token:string};
 /** Deliberately locked to the rendered receipt. No camera/library picker or raw URI path. */
 export function HoopCamFeedPublisher({owner,receipt,authorize,onClose,onPublished}:{owner:string;receipt:HighlightRenderReceipt;authorize:()=>Promise<Authorization>;onClose:()=>void;onPublished:(postId?:string,tagAfter?:boolean)=>void}){
  const t=useEntryTheme(),[caption,setCaption]=useState(""),[busy,setBusy]=useState(false),[message,setMessage]=useState(""),[uncertain,setUncertain]=useState(false),[progress,setProgress]=useState<number|null>(null);
+ const [directoryTag,setDirectoryTag]=useState<FeedDirectoryTag|undefined>(undefined);
  const [tagAfter,setTagAfter]=useState(false);
  const working=useRef(false),controller=useRef<AbortController|null>(null),alive=useRef(true);
  const failure=useCallback(()=>setMessage("Preview unavailable. Return to HoopCam and check the clip."),[]);
@@ -42,7 +45,7 @@ export function HoopCamFeedPublisher({owner,receipt,authorize,onClose,onPublishe
       if(checked.token!==fresh.token||checked.video.uri!==clip.uri||checked.video.size!==clip.size||signal.aborted)throw Error("Session or clip changed.");
       return uploadVideoFile(url,headers,checked.video,signal,fraction=>{if(alive.current&&!signal.aborted)setProgress(fraction);});
      }
-    },"",publicationId);
+    },"",publicationId,directoryTag);
    });
    if(alive.current&&!abort.signal.aborted)onPublished(postId??undefined,tagAfter);
   }catch(error){if(alive.current){setUncertain(error instanceof PublicationUnconfirmed||abort.signal.aborted);setMessage(error instanceof Error?error.message:"Publication unavailable. Check the previous publication before retrying.");}}
@@ -62,6 +65,7 @@ export function HoopCamFeedPublisher({owner,receipt,authorize,onClose,onPublishe
   <Text style={{color:t.muted}}>Review your branded highlight and write a caption. Posting is public to the HoopFeed community after membership and safety checks. Your original recording is not uploaded.</Text>
   {!busy?<FeedVideo uri={receipt.uri} enabled loop={false} onFailure={failure} height={300}/>:null}
   <TextInput accessibilityLabel="HoopFeed caption" editable={!busy} multiline maxLength={2000} value={caption} onChangeText={setCaption} placeholder="Tell the community about this play…" placeholderTextColor={t.muted} style={{color:t.foreground,borderWidth:1,borderColor:t.border,borderRadius:12,padding:14,minHeight:100,textAlignVertical:"top"}}/>
+  <FeedDirectoryTagPicker value={directoryTag} disabled={busy||uncertain} onChange={setDirectoryTag}/>
   <FeedComposerTools draft={caption} onChange={setCaption} disabled={busy||uncertain} canMention={mentionLookupEnabled} canTag={identityTagsEnabled&&mentionLookupEnabled&&publicationReceiptsEnabled} tagAfter={tagAfter} onTagAfter={setTagAfter}/>
   {mentionLookupEnabled&&!busy?<MentionSuggestions owner={owner} origin={origin} draft={caption} blockedIds={[]} onSelect={(prefix,username)=>setCaption(current=>current===caption?insertMention(current,prefix,username):current)}/>:null}
   <Button disabled={busy||uncertain||!caption.trim()} onPress={()=>void publish()}>{busy?"Checking publication…":"Post branded highlight"}</Button>

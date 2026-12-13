@@ -1,3 +1,4 @@
+import {appendFeedDirectoryTag,type FeedDirectoryTag} from "./feedDirectoryTag.ts";
 import type { NativeJsonFetch, NativeTextFormFetch } from "./firstPartyJsonTypes.ts";
 import { sessionIdOf, sameAuthSessionToken } from "../../../../lib/auth/mfa-core.ts";
 import { awaitAbortable } from "./awaitAbortable.ts";
@@ -11,7 +12,7 @@ function validFeedToken(value: unknown): value is string {
   return typeof value === "string" && value.length > 0 && value.length <= 16384 && !/\s/.test(value);
 }
 export type FeedCursor = { id: string; created_at: string };
-export type FeedPost = FeedCursor & { shared_post_id?: string | null; is_pinned?: boolean; author_id: string; body: string | null; image_url: string | null; image_urls: string[] | null; video_url: string | null; post_kind: string; post_location?: string | null; poll_options: string[] | null; expires_at: string | null; profiles: { display_name: string | null; account_type: string | null; avatar_url?: string | null; avatar_moderation_status?: string | null } | null };
+export type FeedPost = FeedCursor & { shared_post_id?: string | null; is_pinned?: boolean; author_id: string; body: string | null; image_url: string | null; image_urls: string[] | null; video_url: string | null; post_kind: string; post_location?: string | null; club_id?:string|null; womens_club_id?:string|null; league_id?:string|null; womens_league_id?:string|null; poll_options: string[] | null; expires_at: string | null; profiles: { display_name: string | null; account_type: string | null; avatar_url?: string | null; avatar_moderation_status?: string | null } | null };
 export type FeedComment = FeedCursor & { author_id: string; body: string; parent_id: string | null; profiles: { display_name: string | null; avatar_url?: string | null; avatar_moderation_status?: string | null } | null };
 function apiUrl(origin: string, path: string) {
   const url = new URL(origin);
@@ -23,7 +24,7 @@ function validCursor(cursor: FeedCursor) {
   return uuid.test(cursor.id) && /^\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d\d:\d\d)$/.test(cursor.created_at) && Number.isFinite(Date.parse(cursor.created_at));
 }
 function readablePosts(client: SupabaseClient, now: Date, creatorSearch = false) {
-  return client.from("feed_posts").select("id,shared_post_id,is_pinned,author_id,body,image_url,image_urls,video_url,post_kind,post_location,poll_options,created_at,expires_at,profiles:profiles!feed_posts_author_id_fkey" + (creatorSearch ? "!inner" : "") + "(display_name,account_type,avatar_url,avatar_moderation_status)").eq("status", "approved").or(`expires_at.is.null,expires_at.gt.${now.toISOString()}`);
+  return client.from("feed_posts").select("id,shared_post_id,is_pinned,author_id,body,image_url,image_urls,video_url,post_kind,post_location,club_id,womens_club_id,league_id,womens_league_id,poll_options,created_at,expires_at,profiles:profiles!feed_posts_author_id_fkey" + (creatorSearch ? "!inner" : "") + "(display_name,account_type,avatar_url,avatar_moderation_status)").eq("status", "approved").or(`expires_at.is.null,expires_at.gt.${now.toISOString()}`);
 }
 /** Fixed caller identity across multi-query reads; never return partial private state. */
 async function withFeedReadSession<T>(client:SupabaseClient,userId:string,read:(header:string,signal:AbortSignal)=>Promise<T>):Promise<T>{
@@ -223,18 +224,18 @@ async function moderatedFeedResponse(target: string, token: string, form: FormDa
     return { response, result };
   });
 }
-export function moderateFeedText(origin:string,token:string,kind:"post",text:string,postId?:string,request?:NativeTextFormFetch,parentId?:string,location?:string,publicationId?:string):Promise<string|undefined>;
-export function moderateFeedText(origin:string,token:string,kind:"comment",text:string,postId?:string,request?:NativeTextFormFetch,parentId?:string,location?:string,publicationId?:string):Promise<FeedComment|undefined>;
-export function moderateFeedText(origin:string,token:string,kind:"post"|"comment",text:string,postId?:string,request?:NativeTextFormFetch,parentId?:string,location?:string,publicationId?:string):Promise<string|FeedComment|undefined>;
-export async function moderateFeedText(origin: string, token: string, kind: "post" | "comment", text: string, postId?: string, request: NativeTextFormFetch = fetch, parentId?: string, location = "", publicationId?:string) {
+export function moderateFeedText(origin:string,token:string,kind:"post",text:string,postId?:string,request?:NativeTextFormFetch,parentId?:string,location?:string,publicationId?:string,directoryTag?:FeedDirectoryTag):Promise<string|undefined>;
+export function moderateFeedText(origin:string,token:string,kind:"comment",text:string,postId?:string,request?:NativeTextFormFetch,parentId?:string,location?:string,publicationId?:string,directoryTag?:FeedDirectoryTag):Promise<FeedComment|undefined>;
+export function moderateFeedText(origin:string,token:string,kind:"post"|"comment",text:string,postId?:string,request?:NativeTextFormFetch,parentId?:string,location?:string,publicationId?:string,directoryTag?:FeedDirectoryTag):Promise<string|FeedComment|undefined>;
+export async function moderateFeedText(origin: string, token: string, kind: "post" | "comment", text: string, postId?: string, request: NativeTextFormFetch = fetch, parentId?: string, location = "", publicationId?:string,directoryTag?:FeedDirectoryTag) {
   const target = apiUrl(origin, "/api/hoopfeed/moderate");
   const clean = text.trim();
   if (!validFeedToken(token) || !clean || clean.length > (kind === "comment" ? 1000 : 2000) || (kind === "comment" && (!postId || !uuid.test(postId)))) throw new Error("Invalid post or comment");
   if (parentId && (kind !== "comment" || !uuid.test(parentId))) throw new Error("Invalid reply target");
   const form = new FormData(); form.append("kind", kind); form.append("text", clean); if(publicationId)form.append("publication_id",publicationId);
   if (parentId) form.append("parent_id", parentId);
-  if (kind === "post") { form.append("audience", "community"); form.append("post_kind", "discussion"); appendPostLocation(form,location); }
-  else if(location.trim())throw new Error("Location is only available on posts.");
+  if (kind === "post") { form.append("audience", "community"); form.append("post_kind", "discussion"); appendPostLocation(form,location); appendFeedDirectoryTag(form,directoryTag); }
+  else if(location.trim()||directoryTag)throw new Error("Location is only available on posts.");
   else form.append("post_id", postId!);
   const { response, result } = await moderatedFeedResponse(target, token, form, request);
   if (response.redirected || !response.ok || result?.allowed !== true) throw new Error(typeof result?.message === "string" ? result.message.slice(0, 300) : "This content could not be published. Your draft is unchanged.");
@@ -252,11 +253,11 @@ export function validatedPollOptions(input: unknown): string[] {
   if (new Set(options.map(value => value.toLowerCase())).size !== options.length) throw new Error("Poll answers must be different.");
   return options;
 }
-export async function publishFeedPoll(origin: string, token: string, question: string, input: readonly string[], request: NativeTextFormFetch = fetch, location = "", publicationId?:string) {
+export async function publishFeedPoll(origin: string, token: string, question: string, input: readonly string[], request: NativeTextFormFetch = fetch, location = "", publicationId?:string,directoryTag?:FeedDirectoryTag) {
   const target = apiUrl(origin, "/api/hoopfeed/moderate"); const text = question.trim();
   const options = validatedPollOptions(input);
   if (!validFeedToken(token) || !text || text.length > 2000) throw new Error("Add a poll question of up to 2,000 characters.");
-  const form = new FormData(); form.append("kind", "post"); form.append("text", text); form.append("post_kind", "poll"); form.append("poll_options", JSON.stringify(options)); if(publicationId)form.append("publication_id",publicationId); form.append("audience", "community"); appendPostLocation(form,location);
+  const form = new FormData(); form.append("kind", "post"); form.append("text", text); form.append("post_kind", "poll"); form.append("poll_options", JSON.stringify(options)); if(publicationId)form.append("publication_id",publicationId); form.append("audience", "community"); appendPostLocation(form,location); appendFeedDirectoryTag(form,directoryTag);
   const { response, result } = await moderatedFeedResponse(target, token, form, request);
   if (!response.ok || result?.allowed !== true) throw new Error(typeof result?.message === "string" ? result.message.slice(0, 300) : "Publication could not be confirmed. Refresh before retrying; your draft is kept.");
   requirePublicationAck(publicationId,result);
