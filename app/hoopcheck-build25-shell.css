@@ -77,3 +77,16 @@ html:is(.theme-light,.theme-dark) body header.site-header-global.hc-build25-memb
 }
 @media(max-width:340px){.hc25-shortcuts {grid-template-columns:repeat(4,minmax(0,1fr));}}
 @media(min-width:1024px){.hc25-identity,.hc25-search {grid-column:1/-1;}}
+
+/* Owner screen-recording revision: shared calm typography, secondary navigation. */
+html:is(.theme-light,.theme-dark) body main.hc-build25-dashboard :is(.hc-home3-section h2,.hc-home3-heading h2,.hc25-section-title h2) {font-family:var(--font-sans,system-ui),system-ui,sans-serif!important;font-size:17px!important;font-weight:700!important;letter-spacing:-.02em!important;text-transform:none!important;line-height:1.3!important;}
+html:is(.theme-light,.theme-dark) body main.hc-build25-dashboard :is(.hc-home3-section,.hc25-game) {padding-block:0!important;}
+.hc25-discovery {min-width:0;border-bottom:1px solid var(--hc-border);}
+.hc25-discovery>summary {font-size:14px;font-weight:650;cursor:pointer;padding:12px 0;min-height:44px;}
+.hc25-discovery[open]>summary {margin-bottom:8px;}
+@media(max-width:767px){
+  html:is(.theme-light,.theme-dark) body header.site-header-global.hc-build25-member-header .hc-header-mobile-links {gap:0!important;background:var(--hc-surface-raised)!important;border-radius:12px!important;padding:6px!important;}
+  html:is(.theme-light,.theme-dark) body header.site-header-global.hc-build25-member-header .hc-header-mobile-links>a {min-height:44px!important;padding:10px 12px!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;font-family:var(--font-sans,system-ui),system-ui,sans-serif!important;font-size:14px!important;letter-spacing:0!important;text-transform:none!important;font-weight:600!important;}
+  html:is(.theme-light,.theme-dark) body header.site-header-global.hc-build25-member-header .hc-header-mobile-group {background:transparent!important;border:0!important;border-top:1px solid var(--hc-border)!important;border-radius:0!important;}
+  html:is(.theme-light,.theme-dark) body header.site-header-global.hc-build25-member-header .hc-header-mobile-group summary {font-family:var(--font-sans,system-ui),system-ui,sans-serif!important;font-size:14px!important;text-transform:none!important;letter-spacing:0!important;}
+}

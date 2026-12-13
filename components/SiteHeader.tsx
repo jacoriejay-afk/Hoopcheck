@@ -28,6 +28,8 @@ export default function SiteHeader() {
   const directoryPaths = new Set(["/teams", "/womens", "/coaches", "/agents", "/creators", "/leagues", "/players", "/reviews"]);
   const companyPaths = new Set(["/founder", "/company", "/partners"]);
   const mobilePrimary = visibleLinks.filter(item => !directoryPaths.has(item.href) && !companyPaths.has(item.href));
+  const mobileTabPaths = new Set(["/dashboard", "/feed", "/fan-feed", "/search", "/notifications", "/account"]);
+  const mobileMenuLinks = signedIn ? mobilePrimary.filter(item => !mobileTabPaths.has(item.href)) : mobilePrimary;
   const navigationLink = (item: { href: string; label: string }, extraClass = "") => (
     <Link key={item.href} href={item.href}
       className={`${extraClass} ${active(item.href) ? "is-active" : ""}`.trim()}
@@ -42,7 +44,7 @@ export default function SiteHeader() {
     <nav className={menuOpen?"hc-header-nav is-open":"hc-header-nav"} aria-label="Primary navigation">
       <div className="hc-header-links">
         <div className="hc-header-mobile-links">
-          {mobilePrimary.map(item => navigationLink(item))}
+          {mobileMenuLinks.map(item => navigationLink(item))}
           <details className="hc-header-mobile-group" key={`directory-${pathname}`}>
             <summary>Basketball directories</summary>
             <div className="hc-header-mobile-group-links">{visibleLinks.filter(item => directoryPaths.has(item.href)).map(item => navigationLink(item))}</div>
