@@ -98,12 +98,12 @@ do $rehearsal$
 declare c record; l uuid; t uuid; inserted_count integer:=0;
 begin
  if (select count(*) from four_country_candidates)<>83 then raise exception 'Unexpected candidate count'; end if;
- if exists(select 1 from four_country_candidates c join (
+ if exists(select 1 from four_country_candidates candidate_row join (
  select id,name,country,basketball_type as gender from public.teams
  union all select id,name,country,'womens' from public.womens_teams
- ) x on lower(x.country)=lower(c.country) and x.gender=c.gender
+ ) x on lower(x.country)=lower(candidate_row.country) and x.gender=candidate_row.gender
  cross join lateral (select trim(regexp_replace(regexp_replace(lower(normalize(x.name,NFKD)),'[̀-ͯ]','','g'),'[^[:alnum:]]+',' ','g')) as k) n
- where n.k=c.normalized_name or (least(length(n.k),length(c.normalized_name))>=6 and (strpos(' '||n.k||' ',' '||c.normalized_name||' ')>0 or strpos(' '||c.normalized_name||' ',' '||n.k||' ')>0))) then
+ where n.k=candidate_row.normalized_name or (least(length(n.k),length(candidate_row.normalized_name))>=6 and (strpos(' '||n.k||' ',' '||candidate_row.normalized_name||' ')>0 or strpos(' '||candidate_row.normalized_name||' ',' '||n.k||' ')>0))) then
  raise exception 'Possible existing identity; stop entire batch'; end if;
  for c in select * from four_country_candidates order by country,competition,gender,name loop
    if c.gender='mens' then
