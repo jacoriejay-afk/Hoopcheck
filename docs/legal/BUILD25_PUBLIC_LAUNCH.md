@@ -79,3 +79,9 @@ Prior exact-head isolated CI 49143099346 passed at 75b3a5ec. Added 9 shared conv
 
 ## Phase 13 — Native camera editor localization (partial)
 Prior exact-head isolated CI 49149647881 passed at f30d1489. Added nine camera editor keys in 19 locales (171 entries), applied text editor labels, drawing open/close and clear actions, and preview error copy; drawing buttons wrap. Explicit localized warning describes existing ASCII-only overlay restriction before text entry. Existing native input validation, renderer, edit receipts and publication logic unchanged. Added source localization checks and existing HoopCam edit/text regression tests to isolated acceptance. Full Unicode overlay support requires coordinated JS/iOS/Android validation and on-device font/render verification; remaining camera controls, recording, publishing and Reels work open. No production changes.
+
+## Phase 13 — Chat appearance and message actions
+Both the Phase 12 group-access candidate (49143055919) and newer concurrent safety candidate f30d1489 (49149647881) passed isolated CI. Continued from the newer branch head, preserving all prior work. Added 17 controls across 19 languages (323 entries) for web group chat appearance, web HoopChat and native message actions. Stored preference values, delivery and attachment callbacks, acceptance and rejection actions unchanged. Some appearance labels, conversation instructions, error states, HoopCam and remaining RTL/runtime/linguistic review still open. No production activation.
+
+### Phase 13 reconciliation
+Preserved concurrent HoopCam editor package at 637f0b04f555b2acc4e424700ce084496b9f0e55; imported five non-overlapping chat implementation/test files and combined the workflow and register. Exact-head combined acceptance required. No force push or production change.
