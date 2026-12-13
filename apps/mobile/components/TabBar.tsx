@@ -9,6 +9,8 @@ import { BrandMark } from "./BrandLockup";
 import { observeReducedTransparency } from "../src/native/reducedTransparency";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useHaptics } from "../src/native/haptics";
+import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
+import { nativeNavigationText } from "../src/native/navigationCopy";
 import { useEntryTheme } from "../src/theme";
 
 const tabs = [
@@ -20,6 +22,7 @@ const tabs = [
 ] as const;
 export const TabBar = memo(function TabBar() {
   const path = usePathname();
+  const {language} = useNativeLanguage();
   // Start opaque until the accessibility preference is known.
   const [reduceTransparency, setReduceTransparency] = useState(true);
   useEffect(() => {
@@ -107,7 +110,7 @@ export const TabBar = memo(function TabBar() {
     <GestureDetector gesture={slide} touchAction="pan-y"><View accessibilityRole="tablist" style={{ flexDirection: "row", paddingVertical: theme.courtside.navigation.tabPadding }}>
       {tabs.map((tab, i) => {
         const selected = index === i;
-        const label = tab.label;
+        const label = nativeNavigationText(language,tab.label);
         return <Pressable key={tab.route} testID={`tab-${tab.label.toLowerCase()}`}
           accessibilityRole="tab" accessibilityState={{ selected }} accessibilityLabel={label}
           onPress={() => select(tab.route)}
