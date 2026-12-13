@@ -1,3 +1,5 @@
+import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
+import { nativeFeatureText } from "../src/native/featureCopy";
 import {useEffect,useMemo,useState} from "react";
 import {Text,View} from "react-native";
 import {SafeAreaView} from "react-native-safe-area-context";
@@ -11,8 +13,10 @@ import {MarketAlertsPanel} from "../components/MarketAlertsPanel";
 import {nativeMarketTransport} from "../src/native/playerMarketTransport";
 import {PLAYER_MARKET_NAVIGATION_ACCEPTED,marketRole} from "../../../lib/player-market/player-market-release";
 export default function PlayerMarketScreen(){
+  const {language}=useNativeLanguage();
+  const ft=(label:string)=>nativeFeatureText(language,label);
  const theme=useEntryTheme(),router=useRouter();
- if(!PLAYER_MARKET_NAVIGATION_ACCEPTED)return <SafeAreaView style={{flex:1,backgroundColor:theme.background,padding:16,gap:12}}><Text accessibilityRole="header" style={{color:theme.foreground,fontSize:24}}>Player Market</Text><Text style={{color:theme.muted}}>Player Market is not available yet.</Text><Button onPress={()=>router.replace("/players")}>Player directory</Button></SafeAreaView>;
+ if(!PLAYER_MARKET_NAVIGATION_ACCEPTED)return <SafeAreaView style={{flex:1,backgroundColor:theme.background,padding:16,gap:12}}><Text accessibilityRole="header" style={{color:theme.foreground,fontSize:24}}>Player Market</Text><Text style={{color:theme.muted}}>Player Market is not available yet.</Text><Button onPress={()=>router.replace("/players")}>{ft("Player directory")}</Button></SafeAreaView>;
  return <MarketAccount/>;
 }
 function MarketAccount(){
