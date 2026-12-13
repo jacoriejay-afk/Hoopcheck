@@ -1,0 +1,246 @@
+{
+  "version": 1,
+  "status": "source_corroborated_pending_rehearsal_not_activation",
+  "source_commit": "bd862ed57da6433f9ca161ec02074b3a0d738cbf",
+  "source_overlay_blob": "fb4df25d7e846ac90a25e00d9521dc9eab9b43fb",
+  "checked_on": "2026-12-13",
+  "entries": [
+    {
+      "ref": [
+        1,
+        343
+      ],
+      "original_name": "Talents BonnRhöndorf",
+      "name": "Talents BonnRhöndorf",
+      "aliases": [
+        "Bonn Rhöndorf"
+      ],
+      "country": "Germany",
+      "gender": "womens",
+      "competition": "2. DBBL",
+      "division": "Nord",
+      "season": "2026-27",
+      "status": "source_corroborated_pending_isolated_rehearsal",
+      "source": "https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/teams/",
+      "season_source": "https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/der-norden-beginnt-nun-im-suedlichen-rheinland/",
+      "current_results_source": "https://www.sofascore.com/basketball/tournament/germany/2-dbbl/38335"
+    },
+    {
+      "ref": [
+        1,
+        344
+      ],
+      "original_name": "Leverkusen",
+      "name": "WINGS Leverkusen",
+      "aliases": [
+        "Leverkusen",
+        "Wings Basketball"
+      ],
+      "country": "Germany",
+      "gender": "womens",
+      "competition": "2. DBBL",
+      "division": "Nord",
+      "season": "2026-27",
+      "status": "source_corroborated_pending_isolated_rehearsal",
+      "source": "https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/teams/",
+      "season_source": "https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/der-norden-beginnt-nun-im-suedlichen-rheinland/",
+      "current_results_source": "https://www.sofascore.com/basketball/tournament/germany/2-dbbl/38335"
+    },
+    {
+      "ref": [
+        1,
+        345
+      ],
+      "original_name": "Göttingen",
+      "name": "BG74 Veilchen Ladies Göttingen",
+      "aliases": [
+        "Göttingen",
+        "BG 74 Göttingen",
+        "Veilchen Ladies"
+      ],
+      "country": "Germany",
+      "gender": "womens",
+      "competition": "2. DBBL",
+      "division": "Nord",
+      "season": "2026-27",
+      "status": "source_corroborated_pending_isolated_rehearsal",
+      "source": "https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/teams/",
+      "season_source": "https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/der-norden-beginnt-nun-im-suedlichen-rheinland/",
+      "current_results_source": "https://www.sofascore.com/basketball/tournament/germany/2-dbbl/38335"
+    },
+    {
+      "ref": [
+        1,
+        346
+      ],
+      "original_name": "Bochum",
+      "name": "VfL VIACTIV-AstroLadies Bochum",
+      "aliases": [
+        "Bochum",
+        "AstroLadies Bochum",
+        "VfL Bochum"
+      ],
+      "country": "Germany",
+      "gender": "womens",
+      "competition": "2. DBBL",
+      "division": "Nord",
+      "season": "2026-27",
+      "status": "source_corroborated_pending_isolated_rehearsal",
+      "source": "https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/teams/",
+      "season_source": "https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/der-norden-beginnt-nun-im-suedlichen-rheinland/",
+      "current_results_source": "https://www.sofascore.com/basketball/tournament/germany/2-dbbl/38335"
+    },
+    {
+      "ref": [
+        1,
+        348
+      ],
+      "original_name": "Chemnitz",
+      "name": "ChemCats Chemnitz",
+      "aliases": [
+        "Chemnitz",
+        "ChemCats"
+      ],
+      "country": "Germany",
+      "gender": "womens",
+      "competition": "2. DBBL",
+      "division": "Nord",
+      "season": "2026-27",
+      "status": "source_corroborated_pending_isolated_rehearsal",
+      "source": "https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/teams/",
+      "season_source": "https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/der-norden-beginnt-nun-im-suedlichen-rheinland/",
+      "current_results_source": "https://www.sofascore.com/basketball/tournament/germany/2-dbbl/38335"
+    },
+    {
+      "ref": [
+        1,
+        349
+      ],
+      "original_name": "Oberhausen",
+      "name": "New Basket 92 Oberhausen",
+      "aliases": [
+        "Oberhausen",
+        "New Basket Oberhausen",
+        "New Baskets Oberhausen"
+      ],
+      "country": "Germany",
+      "gender": "womens",
+      "competition": "2. DBBL",
+      "division": "Nord",
+      "season": "2026-27",
+      "status": "source_corroborated_pending_isolated_rehearsal",
+      "source": "https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/teams/",
+      "season_source": "https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/der-norden-beginnt-nun-im-suedlichen-rheinland/",
+      "current_results_source": "https://www.sofascore.com/basketball/tournament/germany/2-dbbl/38335"
+    },
+    {
+      "ref": [
+        1,
+        350
+      ],
+      "original_name": "Lichterfelde",
+      "name": "TuS Lichterfelde",
+      "aliases": [
+        "Lichterfelde",
+        "TuSLi"
+      ],
+      "country": "Germany",
+      "gender": "womens",
+      "competition": "2. DBBL",
+      "division": "Nord",
+      "season": "2026-27",
+      "status": "source_corroborated_pending_isolated_rehearsal",
+      "source": "https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/teams/",
+      "season_source": "https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/der-norden-beginnt-nun-im-suedlichen-rheinland/",
+      "current_results_source": "https://www.sofascore.com/basketball/tournament/germany/2-dbbl/38335"
+    },
+    {
+      "ref": [
+        1,
+        351
+      ],
+      "original_name": "Rotenburg",
+      "name": "BG 89 AVIDES Hurricanes",
+      "aliases": [
+        "Rotenburg",
+        "AVIDES Hurricanes",
+        "Rotenburg Scheeßel"
+      ],
+      "country": "Germany",
+      "gender": "womens",
+      "competition": "2. DBBL",
+      "division": "Nord",
+      "season": "2026-27",
+      "status": "source_corroborated_pending_isolated_rehearsal",
+      "source": "https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/teams/",
+      "season_source": "https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/der-norden-beginnt-nun-im-suedlichen-rheinland/",
+      "current_results_source": "https://www.sofascore.com/basketball/tournament/germany/2-dbbl/38335"
+    },
+    {
+      "ref": [
+        1,
+        352
+      ],
+      "original_name": "Eimsbütteler TV",
+      "name": "Eimsbütteler Turnverband",
+      "aliases": [
+        "Eimsbütteler TV",
+        "ETV Hamburg",
+        "ETV Hamburg Basketball"
+      ],
+      "country": "Germany",
+      "gender": "womens",
+      "competition": "2. DBBL",
+      "division": "Nord",
+      "season": "2026-27",
+      "status": "source_corroborated_pending_isolated_rehearsal",
+      "source": "https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/teams/",
+      "season_source": "https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/der-norden-beginnt-nun-im-suedlichen-rheinland/",
+      "current_results_source": "https://www.sofascore.com/basketball/tournament/germany/2-dbbl/38335"
+    },
+    {
+      "ref": [
+        1,
+        353
+      ],
+      "original_name": "UBC Münster",
+      "name": "UBC Münster",
+      "aliases": [
+        "UBC Muenster"
+      ],
+      "country": "Germany",
+      "gender": "womens",
+      "competition": "2. DBBL",
+      "division": "Nord",
+      "season": "2026-27",
+      "status": "source_corroborated_pending_isolated_rehearsal",
+      "source": "https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/teams/",
+      "season_source": "https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/der-norden-beginnt-nun-im-suedlichen-rheinland/",
+      "current_results_source": "https://www.sofascore.com/basketball/tournament/germany/2-dbbl/38335"
+    },
+    {
+      "ref": [
+        1,
+        354
+      ],
+      "original_name": "SCALA Longhorns Hamburg",
+      "name": "SCALA Hamburg",
+      "aliases": [
+        "SCALA Longhorns Hamburg",
+        "SCALA Longhorns"
+      ],
+      "country": "Germany",
+      "gender": "womens",
+      "competition": "2. DBBL",
+      "division": "Nord",
+      "season": "2026-27",
+      "status": "source_corroborated_pending_isolated_rehearsal",
+      "source": "https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/teams/",
+      "season_source": "https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/der-norden-beginnt-nun-im-suedlichen-rheinland/",
+      "current_results_source": "https://www.sofascore.com/basketball/tournament/germany/2-dbbl/38335"
+    }
+  ],
+  "notes": [
+    "All 11 were previously held; no new staged rows. Current results corroborate membership, not legal identity or complete sponsor lineage. Read-only production women's directory contained four German rows (two ALBA Berlin, Keltern, Saarlouis), no obvious conflict. No production authorization. Existing 2. DBBL league plan reused."
+  ]
+}

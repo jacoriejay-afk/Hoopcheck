@@ -46,3 +46,8 @@
 - Original 2,101 entries plus three separately preserved NBL1 supplemental records = 2,104. Verified absence by name and gender in the original NBL1 source, and presence in the subsequent 123-entry NBL1 reconciliation. Centre of Excellence (men) remains held; Rockhampton Rockets (men) and Gold Coast Rollers (women) already belong to the 117-row historical-season rehearsal. Do not double-count them.
 - Added staged-season-reconciliation.json with source blob pins and per-package season labels. 378 of 584 rehearsal candidates carry 2026-27 labels, 206 carry calendar-year 2026 labels. Neither label proves current membership or authorizes active listings.
 - No source rows, SQL packages or production changes. Remaining canonical/affiliation and final runtime gates remain open.
+
+## Phase 36 — German women's affiliation overlay
+
+- Corroborated 11 previously held DBBL Nord 2026–27 entries with official division/season sources and current results. Corrected playing names and retained aliases; no obvious conflict in four existing authoritative German women's rows. The 11 are already included in 2,104 staged total, not additional source entries.
+- Added separate rollback-only package, pending integration and rehearsal; previously accepted 584 package remains unchanged. Reuses existing planned German 2. DBBL league. No activation or legal identity clearance.
