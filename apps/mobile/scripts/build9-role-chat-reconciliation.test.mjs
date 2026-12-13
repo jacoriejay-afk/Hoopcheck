@@ -7,7 +7,7 @@ test("owner-approved Arena UI and secure opening survive role + chat reconciliat
   const dash=read("../app/dashboard.tsx"),opening=read("../components/AppOpening.native.tsx");
   const layout=read("../app/_layout.tsx"),home=read("../components/HomeCourtside.tsx");
   assert.match(dash,/width < 410 \? <BrandLogo compact \/> : <BrandLogo \/>/);
-  assert.match(dash,/<HomeCourtside \/>/);
+  assert.match(dash,/<HomeCourtside refreshVersion=\{refreshVersion\} onRefreshFinished=\{finishRefresh\}\/>/);
   assert.match(dash,/<RoleHub \/>/);
   assert.match(home,/ArenaHeading/);
   assert.match(layout,/openingEligible/);
