@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
+import { nativeText, nativeDirection } from "../src/native/languageCopy";
 import { useEntryTheme } from "../src/theme";
 
 export const appLanguages = [
@@ -22,14 +23,14 @@ export function LanguagePicker({value,onChange,disabled=false}:{value:AppLanguag
   const theme = useEntryTheme();
   const [expanded,setExpanded] = useState(false);
   const selected = appLanguages.find(([code])=>code===value)?.[1] ?? "English";
-  return <View style={{gap:8}}>
-    <Text accessibilityRole="header" style={{color:theme.foreground,fontWeight:"700"}}>Preferred language</Text>
-    <Pressable accessibilityRole="button" accessibilityLabel={`Preferred language: ${selected}`} accessibilityState={{expanded,disabled}} disabled={disabled} onPress={()=>setExpanded(old=>!old)} style={{minHeight:48,justifyContent:"center",paddingHorizontal:12,borderWidth:1,borderColor:theme.border,borderRadius:12}}>
+  return <View style={{gap:8,direction:nativeDirection(value)}}>
+    <Text accessibilityRole="header" style={{color:theme.foreground,fontWeight:"700"}}>{nativeText(value,"language")}</Text>
+    <Pressable accessibilityRole="button" accessibilityLabel={`${nativeText(value,"language")}: ${selected}`} accessibilityState={{expanded,disabled}} disabled={disabled} onPress={()=>setExpanded(old=>!old)} style={{minHeight:48,justifyContent:"center",paddingHorizontal:12,borderWidth:1,borderColor:theme.border,borderRadius:12}}>
       <Text style={{color:theme.foreground,fontWeight:"700"}}>{selected} {expanded?"▴":"▾"}</Text>
     </Pressable>
-    {expanded?<View accessibilityRole="radiogroup" accessibilityLabel="Preferred language" style={{gap:4}}>
+    {expanded?<View accessibilityRole="radiogroup" accessibilityLabel={nativeText(value,"language")} style={{gap:4}}>
       {appLanguages.map(([code,label])=><Pressable key={code} accessibilityRole="radio" accessibilityState={{checked:code===value,disabled}} disabled={disabled} onPress={()=>{setExpanded(false);onChange(code);}} style={{minHeight:44,justifyContent:"center",paddingHorizontal:12,borderRadius:10,backgroundColor:code===value?theme.accentSurface:theme.surface}}><Text style={{color:theme.foreground}}>{label}{code===value?" ✓":""}</Text></Pressable>)}
     </View>:null}
-    <Text style={{color:theme.muted,fontSize:12}}>Some screens may still appear in English.</Text>
+    <Text style={{color:theme.muted,fontSize:12}}>{nativeText(value,"partial")}</Text>
   </View>;
 }
