@@ -149,3 +149,17 @@ html body .hc-feed-page .hc-liquid-glass-composer { border-radius:var(--hc-radiu
 html body .hc-unified-community :is(.hc-hoopgroups-header,.hc-group-page-hero) { border-radius:var(--hc-radius-hero)!important; }
 html body .hc-unified-community .hc-courtside-footer a, html body .hc-reels-page .hc-reels-back { display:inline-flex; min-height:44px; align-items:center; border-radius:var(--hc-radius-control); }
 html body :is(.hc-feed-page,.hc-unified-community,.hc-reels-page) :is(a,button,input,textarea,select):focus-visible { outline:2px solid var(--hc-accent-text); outline-offset:2px; }
+
+/* Professional tools: shared control hierarchy, without changing permissions or content. */
+html body .hc-unified-pro :is(.hero-card,.hc-directory-intro,.hc-smooth-presign-hero) { border-radius:var(--hc-radius-hero)!important; }
+html body .hc-unified-pro :is(.dashboard-card,.hc-directory-row) { border-radius:var(--hc-radius-card)!important; min-width:0; }
+html body .hc-unified-pro :is(h1,h2) { overflow-wrap:anywhere; }
+html body .hc-unified-pro :is(.hero-card h1,.hc-directory-intro h1,.hc-smooth-presign-hero h1) { font-family:var(--font-display),var(--font-sans),sans-serif; }
+html body .hc-unified-pro :is(.btn,.hc-directory-filter,.hc-market-tabs button) { min-height:44px; border-radius:var(--hc-radius-control)!important; }
+html body .hc-unified-pro :is(input:not([type="checkbox"]):not([type="radio"]),select,textarea) { border-radius:var(--hc-radius-control); }
+html body .hc-market-panel { display:grid; gap:12px; }
+html body .hc-market-panel .hc-market-tabs button[aria-pressed="true"] { color:var(--hc-accent-text)!important; border-color:var(--hc-accent-text)!important; background:color-mix(in srgb,var(--hc-accent-text) 10%,var(--hc-surface-raised))!important; }
+html body .hc-market-panel label { overflow-wrap:anywhere; }
+html body .hc-market-panel :is(input:not([type="checkbox"]),select) { min-height:48px; max-width:100%; }
+html body .hc-market-panel article.dashboard-card { margin:0; }
+html body .hc-unified-pro :is(button,a,input,select,textarea):focus-visible { outline:2px solid var(--hc-accent-text); outline-offset:2px; }

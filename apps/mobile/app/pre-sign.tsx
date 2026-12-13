@@ -66,15 +66,15 @@ function PreSignChecklist({team,storageKey,owner}:{team:PreSignTeam|null;storage
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: theme.background }}
-      contentContainerStyle={{ padding: theme.spacing.lg, gap: theme.spacing.md }}
+      contentContainerStyle={{ padding: theme.spacing.lg, gap: theme.spacing.md, maxWidth:680,width:"100%",alignSelf:"center" }}
     >
-      <Text style={{ color: theme.muted, ...theme.type.body }}>Research the club and the offer before you commit.</Text>
+      <GlassCard style={{gap:theme.spacing.sm,borderRadius:theme.radius.hero}}><Text style={{color:theme.accentText,fontSize:11,fontWeight:"700",letterSpacing:1.4}}>HOOPCHECK · PLAYER INTELLIGENCE</Text><Text accessibilityRole="header" style={{...theme.type.display,color:theme.foreground}}>Research before you commit.</Text><Text style={{ color: theme.muted, ...theme.type.body }}>One decision. Six checks. Research the club and the offer before you commit.</Text></GlassCard>
       {!ready&&!storageError?<Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>Loading saved checklist…</Text>:null}
       {storageError?<><Text accessibilityRole="alert" style={{color:theme.foreground}}>{storageError}</Text><Button secondary disabled={busy} onPress={()=>{setStorageError("");setRevision(value=>value+1);}}>Reload checklist</Button></>:null}
-      <Text accessibilityLiveRegion="polite" style={{ color: theme.accent, fontWeight: "700" }}>
+      <Text accessibilityLiveRegion="polite" style={{ color: theme.accentText, fontWeight: "700" }}>
         {reviewed.length} of {preSignChecks.length} reviewed
       </Text>
-      <View aria-hidden testID="pre-sign-progress" style={{
+      <View accessibilityRole="progressbar" accessibilityLabel="Pre-sign checklist progress" accessibilityValue={{min:0,max:preSignChecks.length,now:reviewed.length}} testID="pre-sign-progress" style={{
         height: 6, backgroundColor: theme.border, borderRadius: 3, overflow: "hidden",
       }}>
         <Animated.View testID="pre-sign-progress-fill" style={[{
@@ -96,7 +96,7 @@ function PreSignChecklist({team,storageKey,owner}:{team:PreSignTeam|null;storage
             {check.id==="pay"&&team?.directory==="men"&&owner?<PreSignPayHistory key={owner+team.id} teamId={team.id} owner={owner}/>:null}
             {check.id==="references"&&owner&&process.env.EXPO_PUBLIC_HOOPCHECK_PLAYER_REFERENCES_ENABLED==="true"?<><Text style={{color:theme.muted}}>Request private consent in HoopChat from an accepted, eligible verified player connection. Consent is not an endorsement.</Text><Button secondary onPress={()=>router.push("/messages")}>Open private reference conversations</Button></>:null}
             <Pressable accessibilityRole="link" accessibilityLabel={label} onPress={() => {setLinkError("");if(research.kind==="web")void Linking.openURL(research.url).catch(()=>setLinkError("The website could not open. Try again or browse the club in HoopCheck."));else router.push(research.destination);}} style={{minHeight:44,flexDirection:"row",alignItems:"center",gap:8}}>
-              <Text style={{color:theme.accent,fontWeight:"700"}}>{label}</Text><Ionicons name="arrow-forward" size={16} color={theme.accent}/>
+              <Text style={{color:theme.accentText,fontWeight:"700"}}>{label}</Text><Ionicons name="arrow-forward" size={16} color={theme.accent}/>
             </Pressable>
             <Pressable
               accessibilityRole="checkbox"

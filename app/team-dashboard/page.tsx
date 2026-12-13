@@ -138,7 +138,7 @@ export default function TeamDashboardPage() {
   const approvedCount = claims.filter(c => c.status === "approved").length;
   const pendingCount = claims.filter(c => c.status === "pending").length;
 
-  return <main className="page-shell hc-role-hq"><div className="page-container">
+  return <main className="page-shell hc-role-hq hc-unified-pro"><div className="page-container">
     <section className="hero-card">
       <p className="eyebrow">HOOPCHECK · TEAM PARTNERSHIPS</p>
       <h1>Team HQ</h1>
