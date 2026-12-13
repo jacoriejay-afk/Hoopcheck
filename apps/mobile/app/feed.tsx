@@ -4,6 +4,7 @@ import { courtsideFeatures } from "../src/native/courtsideFeatures";
 import { publicationReceiptsEnabled,recoverNativePublication,sendWithPublicationReceipt } from "../src/native/publicationReceipt";
 import { recoveryMessage } from "../src/native/publicationReceiptCore";
 import { BrandMark, CommunityWordmark } from "../components/BrandLockup";
+import { GlassSurface } from "../components/GlassSurface";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Alert, FlatList, Keyboard, KeyboardAvoidingView, Modal, Pressable, RefreshControl, ScrollView, Text, TextInput, View, Platform, type ViewToken } from "react-native";
@@ -435,7 +436,7 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
     <Button secondary onPress={() => router.push("/account")}>Your account</Button>
   </View>;
   return <SafeAreaView edges={["top", "left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.background }}>
-    <View style={{paddingHorizontal:16,minHeight:52,flexDirection:"row",alignItems:"center",gap:8}}><BrandMark size={26}/><CommunityWordmark size={24}/><View style={{flex:1}}/><Pressable accessibilityRole="button" accessibilityLabel="Open messages" onPress={()=>router.push({pathname:"/notifications",params:{tab:"chat"}})} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="chatbubble-outline" size={24} color={theme.foreground}/></Pressable></View>
+    <GlassSurface navigation branded style={{marginHorizontal:10,marginTop:3,paddingHorizontal:12,minHeight:52,flexDirection:"row",alignItems:"center",gap:8}}><BrandMark size={26}/><CommunityWordmark size={24}/><View style={{flex:1}}/><Pressable accessibilityRole="button" accessibilityLabel="Open messages" onPress={()=>router.push({pathname:"/notifications",params:{tab:"chat"}})} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="chatbubble-outline" size={24} color={theme.foreground}/></Pressable></GlassSurface>
     <View accessibilityRole="tablist" style={{flexDirection:"row",paddingHorizontal:12,borderBottomWidth:1,borderColor:theme.border}}>
       {(["all","explore","saved","reels"] as const).map(value=>{
         const selected=value==="reels"?reels:!reels&&(value==="explore"?exploring:value==="saved"?savedOnly:!savedOnly&&!exploring);

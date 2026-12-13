@@ -9,6 +9,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { FoundingMemberBadge } from "../components/FoundingMemberBadge";
 import { BrandMark } from "../components/BrandLockup";
+import { GlassSurface } from "../components/GlassSurface";
 import { MembershipPreview } from "../components/MembershipPreview";
 import { PrivateCoverPhoto } from "../components/PrivateCoverPhoto";
 import { ProfileAvatar } from "../components/ProfileAvatar";
@@ -170,7 +171,7 @@ export default function AccountScreen() {
   const coverHeight=ownAppearance?.layout==="compact"?76:ownAppearance?.layout==="showcase"?164:112;
   return <SafeAreaView edges={["top","left","right","bottom"]} style={{flex:1,backgroundColor:theme.background}}>
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingHorizontal:theme.spacing.lg,paddingTop:theme.spacing.sm,paddingBottom:theme.spacing.xl,gap:theme.spacing.sm,maxWidth:680,width:"100%",alignSelf:"center"}}>
-      <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginBottom:1}}>
+      <GlassSurface navigation branded style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginBottom:1,paddingHorizontal:10,minHeight:52}}>
         <Text accessibilityRole="header" style={{...theme.type.title,color:theme.foreground,flex:1}}>{ownIdentity?.username ? `@${ownIdentity.username}` : nativeNavigationText(language,"Account")}</Text>
         <View style={{flexDirection:"row",alignItems:"center",gap:4}}>
           <Pressable accessibilityRole="button" accessibilityLabel="Refresh account" onPress={()=>{retry();setAppearanceRevision(value=>value+1);}}
@@ -183,7 +184,7 @@ export default function AccountScreen() {
             <Text style={{color:theme.foreground,fontSize:13,fontWeight:"700"}}>{nativeNavigationText(language,"Settings")}</Text>
           </Pressable>
         </View>
-      </View>
+      </GlassSurface>
       {loading&&!account?<Skeleton profile compact rows={1} label="Checking your HoopCheck account" />:account?<>
         <View style={{gap:theme.spacing.md,backgroundColor:theme.background}}>
           <View style={{gap:8}}>

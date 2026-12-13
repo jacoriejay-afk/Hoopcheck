@@ -131,12 +131,12 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished}: {refreshVers
         <Ionicons name="search-outline" size={20} color={t.muted}/><Text style={{color:t.muted,fontSize:14,flex:1}}>Search basketball</Text><Ionicons name="chevron-forward" size={17} color={t.accentText}/>
       </Pressable></GlassSurface>
       <View style={{overflow:"hidden",borderRadius:20,backgroundColor:t.surface}}>
-        <Image accessible={false} source={require("../assets/courtside-arena.webp")} resizeMode="cover" style={[StyleSheet.absoluteFill,{width:"100%",height:"100%",opacity:t.dark?.38:.13}]}/>
+        <Image accessible={false} source={require("../assets/courtside-arena.webp")} resizeMode="cover" style={[StyleSheet.absoluteFill,{width:"100%",height:"100%",opacity:t.dark ? .38 : .13}]}/>
         <LinearGradient pointerEvents="none" colors={t.dark?["#101010","rgba(16,16,16,.9)","rgba(255,90,31,.22)"]:["#FFFFFF","rgba(255,255,255,.9)","rgba(255,90,31,.13)"]} start={{x:0,y:.5}} end={{x:1,y:.5}} style={StyleSheet.absoluteFill}/>
         <View style={{padding:14,gap:5,minHeight:112,justifyContent:"center"}}>
           <Text style={{color:t.accentText,fontSize:11,fontWeight:"700",letterSpacing:1.1}}>WELCOME BACK</Text>
           <View style={{flexDirection:"row",alignItems:"center",gap:9}}><View pointerEvents="none" style={{width:5,height:34,backgroundColor:t.accent,borderRadius:2,transform:[{skewX:"-15deg"}]}}/><Text accessibilityRole="header" style={{flex:1,minWidth:0,color:t.foreground,fontFamily:/^[A-Za-z0-9 ._'-]+$/.test(account.user.displayName)?t.type.display.fontFamily:t.type.ui.fontFamily,fontSize:29,lineHeight:35}}>{account.user.displayName||"Your court"}</Text></View>
-          <Text style={{color:t.muted,fontSize:12}}>Your global court</Text>
+          <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8}}><Text style={{flex:1,color:t.muted,fontSize:12}}>Your global court</Text><Pressable accessibilityRole="link" accessibilityLabel="View membership" onPress={()=>router.push("/membership")} style={{minHeight:44,justifyContent:"center",paddingHorizontal:4}}><Text style={{color:t.accentText,fontWeight:"700",fontSize:12}}>{account.tier==="free"?"Membership":account.tier==="pro"?"Pro":"Premium"}</Text></Pressable></View>
         </View>
       </View>
       <GlassSurface navigation branded style={{borderRadius:16}}><Pressable accessibilityRole="link" onPress={()=>router.push("/account/edit")} style={{minHeight:58,flexDirection:"row",alignItems:"center",paddingHorizontal:12,gap:10}}><Ionicons name="person-circle-outline" size={32} color={t.accentText}/><View style={{flex:1,minWidth:0,gap:3}}><Text style={{color:t.foreground,fontWeight:"700",fontSize:14}}>Your profile</Text><Text style={{color:t.muted,fontSize:12}}>Update your basketball details</Text></View><Ionicons name="chevron-forward" size={18} color={t.accentText}/></Pressable></GlassSurface>
