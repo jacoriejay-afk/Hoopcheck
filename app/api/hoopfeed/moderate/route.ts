@@ -4,6 +4,7 @@ import { getHoopCheckEntitlements } from "../../../../lib/membership-tier";
 import { assuranceForVerifiedUser } from "../../../../lib/auth/mfa-core";
 import {detectDeclaredImageAI,readFeedDisclosure} from "../../../../lib/hoopfeed/content-origin";
 import {screenFeedCaption,screenRecentFeedPosts} from "../../../../lib/hoopfeed/post-screening";
+import {screenFeedTrust} from "../../../../lib/hoopfeed/trust-screening";
 
 export const runtime = "nodejs";
 
@@ -62,6 +63,10 @@ async function moderate(text: string, image: File | null) {
     return { allowed: false, status: 400, message: "Please remove profanity or abusive language before posting." };
   }
 
+  // Only reject explicit requests for account secrets. Recruitment and authority
+  // signals remain contextual warnings, never automatic fraud verdicts.
+  const trust = screenFeedTrust(text);
+  if (trust.blockCredentialRequest) return {allowed:false,status:400,message:"Do not request passwords, recovery phrases, or one-time security codes on HoopFeed."};
   const key = process.env.OPENAI_API_KEY;
   if (!key) {
     console.error("HoopFeed moderation is unavailable: OPENAI_API_KEY is not configured for this deployment.");

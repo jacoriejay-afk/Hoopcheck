@@ -24,7 +24,7 @@ import { nativeReelSubmissionsEnabled } from "../src/native/reelSubmissions";
 import {canLinkReelSource} from "../src/native/reelSubmissionReceipts";
 import { FeedSharePanel } from "../components/FeedSharePanel";
 import { MediaPostComposer } from "../components/MediaPostComposer";
-import {FeedComposerTools,FeedDisclosureLabel} from "../components/FeedComposerTools";
+import {FeedComposerTools,FeedDisclosureLabel,FeedTrustNotice} from "../components/FeedComposerTools";
 import {FeedDirectoryTagPicker,FeedDirectoryTagLabel} from "../components/FeedDirectoryTagPicker";
 import type {FeedDirectoryTag} from "../src/native/feedDirectoryTag";
 import {FeedDraftTagPicker,type DraftPlayerTag} from "../components/FeedDraftTagPicker";
@@ -552,7 +552,7 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
           {collaborationEnabled && identityTagsEnabled && mentionLookupEnabled && !post.shared_post_id && post.expires_at===null && <Pressable accessibilityRole="button" style={touch}
             onPress={() => setTagPanel({scope,postId:post.id})}><Text style={linkStyle}>Co-authors</Text></Pressable>}
           <FeedDirectoryTagLabel post={post}/>
-          {post.body?<FeedDisclosureLabel body={post.body}/>:null}
+          {post.body?<><FeedDisclosureLabel body={post.body}/><FeedTrustNotice body={post.body}/></>:null}
           {post.body ? <Text numberOfLines={reels ? 3 : undefined} style={{ ...textStyle, fontSize: 16, lineHeight: 24 }}>{socialText(post.body)}</Text> : null}
           {post.post_kind === "poll" && options.length ? <FeedPoll userId={uid!} postId={post.id} options={options} enabled={canWrite && focused} /> : null}
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4, paddingTop: 6, borderTopWidth: 1, borderColor: theme.border }}>
