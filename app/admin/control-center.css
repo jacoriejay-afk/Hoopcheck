@@ -1,0 +1,12 @@
+.hc-admin-center { display: grid; gap: 18px; }
+.hc-admin-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.hc-admin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px; }
+.hc-admin-action { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 12px; min-height: 52px; text-decoration: none; overflow-wrap: anywhere; }
+.hc-admin-action strong { font-size: 2rem; font-variant-numeric: tabular-nums; }
+.hc-admin-action:focus-visible, .hc-admin-search input:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.hc-admin-search { display: grid; gap: 8px; }
+.hc-admin-search input { min-height: 44px; width: 100%; font-size: 16px; }
+.hc-admin-inbox { display: grid; gap: 12px; }
+.hc-admin-inbox select { min-height: 44px; max-width: 100%; font-size: 16px; }
+.hc-admin-alert { display: flex; gap: 12px; flex-wrap: wrap; justify-content: space-between; align-items: center; border-top: 1px solid currentColor; padding-top: 12px; }
+.hc-admin-alert p { margin: 4px 0; }

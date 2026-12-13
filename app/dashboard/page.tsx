@@ -1,5 +1,7 @@
 "use client";
 
+import PublicAnnouncement from "../../components/PublicAnnouncement";
+
 import { readOwnProfile } from "../../lib/read-own-profile";
 import { getEffectiveMembership } from "../../lib/billing/client-membership";
 
@@ -256,6 +258,7 @@ export default function DashboardPage() {
   return (
     <main className="page-shell hc-home3 hc-courtside-dashboard hc-unified-dashboard">
       <div className="page-container hc-home3-stack">
+        <PublicAnnouncement />
         <Link href="/search" className="hc-home3-search" aria-label="Search basketball directory"><HoopIcon name="search" size={20}/> <span>Search players, coaches, teams, or leagues…</span></Link>
         <section className="hc-home3-greeting" aria-label="Your global court">
           <div className="hc-dashboard-court-art" aria-hidden="true"><svg viewBox="0 0 240 240" fill="none"><circle cx="120" cy="120" r="104"/><ellipse cx="120" cy="120" rx="48" ry="104"/><ellipse cx="120" cy="120" rx="104" ry="48"/><path d="M16 120h208M120 16v208"/></svg></div><p className="hc-home3-court-label">YOUR GLOBAL COURT</p>
