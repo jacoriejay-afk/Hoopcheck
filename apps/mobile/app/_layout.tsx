@@ -134,11 +134,11 @@ function RootLayout() {
       <Stack
         screenOptions={({ route }) => ({
           animation: reduced ? "none" : entryRoutes.has(route.name) ? "fade" : detailRoutes.has(route.name) ? "slide_from_right" : "none",
-          animationDuration: reduced ? 0 : entryRoutes.has(route.name) ? 220 : motion.screenTransition,
+          animationDuration: reduced ? 0 : entryRoutes.has(route.name) ? motion.entryTransition : motion.screenTransition,
           header: ({ navigation, options, route, back }) => <NativePageHeader title={options.title || route.name} onBack={back ? () => navigation.goBack() : undefined} />,
           headerTransparent: false,
           headerStyle: { backgroundColor: theme.background },
-          headerTintColor: theme.accent,
+          headerTintColor: theme.accentText,
           headerShadowVisible: false,
           headerTitleStyle: { fontFamily: theme.type.navigationTitle.fontFamily, fontSize: theme.type.navigationTitle.fontSize, color: theme.foreground },
           contentStyle: { backgroundColor: theme.background },
@@ -173,15 +173,15 @@ function RootLayout() {
         <Stack.Screen name="account/ambassador-hq" options={{ title: "Ambassador HQ" }} />
         <Stack.Screen name="settings" options={{ title: "Settings" }} />
         <Stack.Screen name="pre-sign" options={{ title: "Pre-sign check" }} />
-        <Stack.Screen name="link-unavailable" options={{ title: "Page unavailable" }} />
+        <Stack.Screen name="link-unavailable" options={{ title: "Page unavailable", headerShown: false }} />
         <Stack.Screen name="legal" options={{ title: "HoopCheck Legal" }} />
         <Stack.Screen name="index" options={{ title: "HoopCheck™", headerShown: false }} />
         <Stack.Screen name="sign-in" options={{ headerShown: false }} />
         <Stack.Screen name="auth/callback" options={{ title: "Signing in", headerShown: false }} />
         <Stack.Screen name="sign-up" options={{ headerShown: false }} />
-        <Stack.Screen name="choose-username" options={{ title: "Choose username" }} />
-        <Stack.Screen name="forgot-password" options={{ title: "Reset password" }} />
-        <Stack.Screen name="reset-password" options={{ title: "Choose new password" }} />
+        <Stack.Screen name="choose-username" options={{ title: "Choose username", headerShown: false }} />
+        <Stack.Screen name="forgot-password" options={{ title: "Reset password", headerShown: false }} />
+        <Stack.Screen name="reset-password" options={{ title: "Choose new password", headerShown: false }} />
         <Stack.Screen name="dashboard" options={{ title: "Home", headerShown: false, contentStyle: { backgroundColor: theme.background } }} />
         <Stack.Screen name="players" options={{ title: "Find players" }} />
         <Stack.Screen name="players/[id]" options={{ title: "Player profile" }} />

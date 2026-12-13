@@ -163,3 +163,12 @@ html body .hc-market-panel label { overflow-wrap:anywhere; }
 html body .hc-market-panel :is(input:not([type="checkbox"]),select) { min-height:48px; max-width:100%; }
 html body .hc-market-panel article.dashboard-card { margin:0; }
 html body .hc-unified-pro :is(button,a,input,select,textarea):focus-visible { outline:2px solid var(--hc-accent-text); outline-offset:2px; }
+
+/* Final shared chrome: avoid a second loading wordmark in compact states and
+   allow translated controls to wrap without clipping or widening the page. */
+html body .hc-brand-loader--inline .hoop-loading-copy { min-width:0; max-width:100%; }
+html body .hc-brand-loader .hoop-loading-copy small { overflow-wrap:anywhere; }
+html body .hc-brand-loader--screen .hoop-loading-copy { min-width:0; max-width:100%; }
+html body .hc-route-transition { min-width:0; }
+html body :is(.hc-entry-auth,.hc-entry-setup,.hc-unified-pro,.hc-unified-community,.hc-unified-dashboard,.hc-unified-inbox) :is(.btn,button) { overflow-wrap:anywhere; }
+@media (prefers-reduced-motion:reduce) { html body .hc-brand-loader :is(.hc-brand-loader__orbit,.hc-brand-loader__orbit i,.hc-brand-loader__track i) { animation:none!important; } }

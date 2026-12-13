@@ -14,7 +14,7 @@ export default function PageTransition({ children }: { children: React.ReactNode
   useEffect(() => {
     if (previousPath.current === pathname) return;
     previousPath.current = pathname;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (document.visibilityState === "hidden" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const node = frame.current;
     // Navigation must remain usable without the Web Animations API.
     if (!node || typeof node.animate !== "function") return;
