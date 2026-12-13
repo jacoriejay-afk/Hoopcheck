@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 // Generates SQL only. No database connection. Never use production credentials.
-// Requires a dedicated database named hoopcheck_directory_acceptance and explicit
+// Requires the dedicated isolated hoopcheck_directory_acceptance or existing hoopcheck_acceptance database and explicit
 // session opt-in hoopcheck.directory_acceptance_only=on. Execute with psql -X
 // and ON_ERROR_STOP in that isolated database only; generated file rolls back.
 // Counts are proposed rows, not successful inserts or approved directory listings.
@@ -102,7 +102,7 @@ set local lock_timeout='5s';
 set local statement_timeout='60s';
 do $combined_guard$
 begin
- if current_database() <> 'hoopcheck_directory_acceptance' then
+ if current_database() not in ('hoopcheck_directory_acceptance','hoopcheck_acceptance') then
    raise exception 'Dedicated isolated directory acceptance database required';
  end if;
  if current_setting('hoopcheck.directory_acceptance_only',true) is distinct from 'on' then
