@@ -67,3 +67,6 @@ Exact-head Phase 10 isolated run 49136090966 passed. Added 361 localized entries
 
 ### Phase 11 reconciliation — Reel audio controls
 Concurrent Phase 11 composer/share work advanced the acceptance branch to 47469f8a102a129e337cfe9eb82273e50b8ef0ab. Preserved that work in full rather than introducing a duplicate translation catalog; merged four additional Reel audio keys in 19 locales (76 entries), using localized percentage formatting and existing silent-export/restore callbacks. New combined catalog contains 23 keys per language (437 entries). Re-run isolated CI. No production changes.
+
+## Phase 12 — Community access and moderation localization
+Phase 11 reconciled exact-head run 49141281378 passed. Added 23 group-access labels in 19 languages (437 entries), wired to website/native invitation, private community/channel creation, membership, roster, role management, ban and moderation controls. Invitation dates localized; original group names, message evidence, server actions, role gates and confirmation behavior unchanged. Remaining instructions, destructive confirmation prose, chat customization, HoopChat and HoopCam localization and full device/linguistic review remain open. No activation or deployment.
