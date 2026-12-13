@@ -1,3 +1,5 @@
+import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
+import { nativeText } from "../src/native/languageCopy";
 import { AccountLanguageSetting } from "../components/AccountLanguageSetting";
 import { PublicSystemLinksSetting } from "../components/PublicSystemLinks";
 import { StaffAccessCheck } from "../components/StaffAccessCheck";
@@ -17,6 +19,7 @@ import { NATIVE2_ENABLED } from "../src/lib/native2/contracts";
 
 export default function Settings() {
   const theme = useEntryTheme();
+  const {language}=useNativeLanguage();
   const router = useRouter();
   const { preferences, update } = useDevicePreferences();
   const { account, loading: accountLoading, error: accountError, retry: retryAccount } = useNativeAccount();
@@ -55,8 +58,8 @@ export default function Settings() {
     finally { setBusy(false); }
   }
   return <ScrollView style={{ flex: 1, backgroundColor: theme.background }} contentContainerStyle={{ padding: theme.spacing.lg, gap: theme.spacing.xl }}>
-    <View accessibilityRole="radiogroup" accessibilityLabel="Appearance" style={{ gap: 8 }}>
-      <Text style={{ color: theme.foreground, ...theme.type.section }}>Appearance</Text>
+    <View accessibilityRole="radiogroup" accessibilityLabel={nativeText(language,"appearance")} style={{ gap: 8 }}>
+      <Text style={{ color: theme.foreground, ...theme.type.section }}>{nativeText(language,"appearance")}</Text>
       {(["system", "light", "dark", "midnight"] as const).map(value => <Pressable key={value} accessibilityRole="radio" accessibilityLabel={value === "system" ? "Use device theme" : `${value === "midnight" ? "Midnight Black" : value === "light" ? "Light" : "Dark"} theme`} accessibilityState={{ checked: preferences.theme === value, disabled: themeBusy }} aria-checked={preferences.theme === value} aria-disabled={themeBusy} disabled={themeBusy} onPress={() => {
         setThemeBusy(true); setError("");
         void update({ theme: value }).catch(() => setError("Couldn’t save appearance. Please try again.")).finally(() => setThemeBusy(false));
@@ -66,7 +69,7 @@ export default function Settings() {
     </View>
     {account ? <AccountLanguageSetting key={account.user.id} owner={account.user.id} /> : null}
     <View style={{gap:8}}>
-      <Text accessibilityRole="header" style={{...theme.type.title,color:theme.foreground}}>Account & membership</Text>
+      <Text accessibilityRole="header" style={{...theme.type.title,color:theme.foreground}}>{nativeText(language,"membership")}</Text>
       {([{title:"Account and profile",path:"/account",open:()=>router.push("/account"),icon:"person-circle-outline"},{title:"Edit profile",path:"/account/edit",open:()=>router.push("/account/edit"),icon:"create-outline"},{title:"Creator Studio",path:"/account/creator-studio",open:()=>router.push("/account/creator-studio"),icon:"videocam-outline"},{title:"Connections",path:"/connections",open:()=>router.push("/connections"),icon:"people-outline"},{title:"Membership & billing",path:"/membership",open:()=>router.push("/membership"),icon:"card-outline"},{title:"Notifications & messages",path:"/notifications",open:()=>router.push("/notifications"),icon:"notifications-outline"},{title:"Account security",path:"/account/security",open:()=>router.push("/account/security"),icon:"lock-closed-outline"},{title:"Help & Support",path:"/account/support",open:()=>router.push("/account/support"),icon:"help-circle-outline"},{title:"Privacy Request Center",path:"/account/privacy-center",open:()=>router.push("/account/privacy-center"),icon:"shield-checkmark-outline"}] as const).map(item=>
         <Pressable key={item.path} accessibilityRole="button" onPress={item.open}
           style={({pressed})=>({minHeight:56,flexDirection:"row",alignItems:"center",gap:12,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border,paddingHorizontal:4,backgroundColor:pressed?theme.accentSurface:"transparent"})}>
@@ -91,7 +94,7 @@ export default function Settings() {
     </View>
     <AdminSafetyCenter />
     <StaffAccessCheck />
-    <Text accessibilityRole="header" style={{color:theme.foreground,fontSize:24,fontFamily:"HoopCheckDisplay"}}>Device preferences</Text>
+    <Text accessibilityRole="header" style={{color:theme.foreground,fontSize:24,fontFamily:"HoopCheckDisplay"}}>{nativeText(language,"device")}</Text>
     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 16 }}><Text style={{ color: theme.foreground, fontSize: 17 }}>Haptics</Text><Switch accessibilityLabel="Haptics" value={preferences.haptics} onValueChange={value => void update({ haptics: value }).catch(() => setError("Couldn’t save haptics preference."))} /></View>
     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 16 }}><Text style={{ color: theme.foreground, fontSize: 17 }}>Face ID / device app lock</Text><Switch accessibilityLabel="Device app lock" disabled={busy} value={preferences.appLock} onValueChange={value => void setLock(value)} /></View>
     <Text style={{ color: theme.muted, lineHeight: 22 }}>Lock after five minutes in the background. Device passcode and normal sign-in remain available. Motion follows your device’s Reduce Motion setting.</Text>
