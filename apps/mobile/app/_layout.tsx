@@ -90,7 +90,7 @@ function RootLayout() {
     }
     // Static public policy documents are readable during signup; private account screens remain restricted.
     if (pathname === "/account/policies") return;
-    if (["about", "pre-sign", "link-unavailable", "legal", "sign-in", "sign-up", "forgot-password"].includes(currentRoute)) return;
+    if (["about", "appearance", "pre-sign", "link-unavailable", "legal", "sign-in", "sign-up", "forgot-password"].includes(currentRoute)) return;
     const onPasswordRecovery = currentRoute === "reset-password";
     // Let the OAuth callback exchange its PKCE code and choose the destination.
     const onAuthCallback = currentRoute === "auth";
@@ -146,6 +146,7 @@ function RootLayout() {
       >
         <Stack.Screen name="connections" options={{ title: "Connections" }} />
         <Stack.Screen name="about" options={{ title: "About HoopCheck" }} />
+        <Stack.Screen name="appearance" options={{ title: "Appearance" }} />
         <Stack.Screen name="team-hub/groups/index" options={{ title: "HoopGroups" }} />
         <Stack.Screen name="team-hub/groups/[teamId]" options={{ title: "Club group" }} />
         <Stack.Screen name="fan-live" options={{ title: "Live Games" }} />

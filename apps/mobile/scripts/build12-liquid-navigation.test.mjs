@@ -6,23 +6,23 @@ const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 test("native glass navigation is clear without opaque overlays; content remains solid", () => {
   const glass = read("../components/GlassSurface.tsx");
   assert.match(glass, /navigation = false/);
-  assert.match(glass, /backgroundColor: opaque \? theme\.surface : navigation \? "transparent" : theme\.glassFill/);
-  assert.match(glass, /glassEffectStyle=\{navigation \? "clear" : "regular"\}/);
+  assert.match(glass, /backgroundColor: opaque \? fill : "transparent"/);
+  assert.match(glass, /glassEffectStyle=\{material === "tinted" \? "regular" : "clear"\}/);
   assert.doesNotMatch(glass, /LinearGradient/);
   assert.match(glass, /borderRadius: navigation \? theme\.glass\.navigationRadius : theme\.radius\.card/);
-  assert.match(glass, /const opaque = solid \|\| !navigation \|\| \(Platform\.OS === "ios" && reduceTransparency\)/);
+  assert.match(glass, /glassMaterial\(material, Platform\.OS !== "ios" \|\| reduceTransparency, navigation && !solid\)/);
   assert.match(glass, /isGlassEffectAPIAvailable\(\) && isLiquidGlassAvailable\(\)/);
   assert.match(glass, /<BlurView pointerEvents="none" accessible=\{false\}/);
 });
 
-test("bottom navigation uses a legible surface, regular iOS glass and reduced transparency fallback", () => {
+test("bottom navigation uses a legible surface, customizable iOS glass and reduced transparency fallback", () => {
   const tabs = read("../components/TabBar.tsx");
   assert.match(tabs, /backgroundColor: nativeGlass \? "transparent" : translucent \? theme\.glassFill : theme\.surface/);
-  assert.match(tabs, /glassEffectStyle="regular"/);
-  assert.doesNotMatch(tabs, /colorScheme=/);
+  assert.match(tabs, /glassEffectStyle=\{policy\.style\}/);
+  assert.match(tabs, /colorScheme=\{theme\.dark \? "dark" : "light"\}/);
   assert.doesNotMatch(tabs, /LinearGradient/);
   assert.match(tabs, /AccessibilityInfo\.isReduceTransparencyEnabled\(\)/);
-  assert.match(tabs, /const translucent = Platform\.OS === "ios" && !reduceTransparency/);
+  assert.match(tabs, /glassMaterial\(theme\.glass\.material, Platform\.OS !== "ios" \|\| reduceTransparency\)/);
   assert.match(tabs, /position: "absolute" as const, left: 0, right: 0, bottom: 0/);
   assert.match(tabs, /marginBottom: Math\.max\(theme\.courtside\.navigation\.safeBottom, insets\.bottom\)/);
   assert.match(tabs, /<GestureDetector gesture=\{slide\} touchAction="pan-y"><View accessibilityRole="tablist"/);

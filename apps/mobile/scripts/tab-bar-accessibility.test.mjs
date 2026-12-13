@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import vm from 'node:vm';
 import ts from 'typescript';
 import React from 'react';
+import { glassMaterial } from "../src/native/glassPreference.ts";
 import { observeReducedTransparency } from '../src/native/reducedTransparency.ts';
 import { act, create } from 'react-test-renderer';
 
@@ -37,6 +38,7 @@ async function render(accountType, path, platform = "ios") {
     './ArenaIcon': { ArenaIcon: 'ArenaIcon' },
     '@expo/vector-icons': { Ionicons: 'Ionicons' },
     '../src/native/reducedTransparency': { observeReducedTransparency },
+    '../src/native/glassPreference': { glassMaterial },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ left: 0, right: 0, bottom: 0 }) },
     'react-native-reanimated': {
       __esModule: true, default: { View: 'AnimatedView' },

@@ -113,11 +113,12 @@ export default function DashboardScreen() {
           </GlassSurface>
           {menuOpen && !searchOpen ? <Animated.View entering={reduced ? undefined : menuEntering}
             style={{ alignSelf: "flex-end", width: 260, maxWidth: "100%", marginTop: 6 }}>
-            <GlassSurface style={{
+            <GlassSurface navigation style={{
               padding:6,borderRadius:theme.radius.card,borderColor:theme.glassBorder,
               shadowColor:"#000",shadowOpacity:.3,shadowRadius:14,shadowOffset:{width:0,height:8},
             }}>
               {([
+                {label:"Appearance",path:"/appearance",icon:"contrast-outline"},
                 {label:"Search",path:"/search",icon:"search-outline"},
                 {label:"My account",path:"/account",icon:"person-circle-outline"},
                 {label:"HoopChat",path:"/messages",icon:"chatbubbles-outline"},

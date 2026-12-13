@@ -4,6 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ReferenceCategories, ReferenceHero, ReferenceSearchField, referenceHeading } from "../components/ReferenceCourt";
+import { GlassSurface } from "../components/GlassSurface";
 import { BrandLogo } from "../components/BrandLogo";
 import { Button } from "../src/primitives";
 import { useEntryTheme } from "../src/theme";
@@ -19,12 +20,17 @@ export default function WelcomeScreen() {
     <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
       contentContainerStyle={{ paddingBottom: 24 }}>
       <View style={{ width: "100%", maxWidth: 640, alignSelf: "center", gap: 12 }}>
-        <View style={{ paddingHorizontal: 14, flexDirection: "row", justifyContent: "space-between", alignItems: "center", minHeight: 53 }}>
+        <GlassSurface navigation style={{ borderWidth: 0, borderRadius: 0, paddingHorizontal: 14, flexDirection: "row", justifyContent: "space-between", alignItems: "center", minHeight: 53 }}>
           <BrandLogo markFirst />
+          <View style={{ flexDirection: "row", alignItems: "center" }}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Appearance" testID="welcome-appearance" onPress={() => router.push("/appearance")} style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}>
+            <Ionicons name="contrast-outline" size={22} color={theme.foreground} />
+          </Pressable>
           <Pressable accessibilityRole="link" accessibilityLabel="Sign in" onPress={() => router.push("/sign-in")} style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}>
             <Ionicons name="person-circle-outline" size={24} color={theme.foreground} />
           </Pressable>
-        </View>
+          </View>
+        </GlassSurface>
         <ReferenceHero />
         <View style={{ paddingHorizontal: 13, gap: 10 }}>
           <ReferenceSearchField value={search} onChange={setSearch} onSubmit={searchDirectory} />

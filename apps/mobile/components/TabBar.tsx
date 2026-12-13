@@ -6,6 +6,7 @@ import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { usePathname, useRouter } from "expo-router";
 import { ArenaIcon } from "./ArenaIcon";
 import { Ionicons } from "@expo/vector-icons";
+import { glassMaterial } from "../src/native/glassPreference";
 import { observeReducedTransparency } from "../src/native/reducedTransparency";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useHaptics } from "../src/native/haptics";
@@ -80,7 +81,8 @@ export const TabBar = memo(function TabBar() {
     }), [width, index, select]);
   if (keyboardVisible) return null;
   if (["/", "/sign-in", "/sign-up", "/forgot-password", "/reset-password", "/auth/callback", "/choose-username", "/pre-sign", "/link-unavailable", "/legal"].includes(path)) return null;
-  const translucent = Platform.OS === "ios" && !reduceTransparency;
+  const policy = glassMaterial(theme.glass.material, Platform.OS !== "ios" || reduceTransparency);
+  const translucent = !policy.opaque;
   const nativeGlass = translucent && isGlassEffectAPIAvailable() && isLiquidGlassAvailable();
   const activeWidth = width > 0 ? width / tabs.length : 0;
   // At compact phone widths keep the full brand label on one line at default text scale.
@@ -99,9 +101,10 @@ export const TabBar = memo(function TabBar() {
       borderWidth: nativeGlass ? 0 : StyleSheet.hairlineWidth, borderColor: translucent ? theme.glassBorder : theme.border,
       ...theme.navigationShadow, shadowOpacity: nativeGlass ? 0 : theme.navigationShadow.shadowOpacity,
     }}>
-    {nativeGlass ? <GlassView pointerEvents="none" accessible={false} glassEffectStyle="regular" style={[StyleSheet.absoluteFill, { borderRadius: theme.glass.navigationRadius }]} /> :
+    {nativeGlass ? <GlassView pointerEvents="none" accessible={false} glassEffectStyle={policy.style} tintColor={policy.brandTint ? theme.glassBrandTint : undefined} colorScheme={theme.dark ? "dark" : "light"} style={[StyleSheet.absoluteFill, { borderRadius: theme.glass.navigationRadius }]} /> :
       translucent ? <BlurView pointerEvents="none" accessible={false} intensity={theme.glass.blurIntensity}
         tint={theme.dark ? "dark" : "light"} style={StyleSheet.absoluteFill} /> : null}
+    {translucent && !nativeGlass && policy.brandTint ? <View accessible={false} pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: theme.glassBrandTint }]} /> : null}
     {index >= 0 && activeWidth > 0 ? <View pointerEvents="none" style={{
       position: "absolute", left: index * activeWidth + activeWidth * .30, top: 0, height: theme.courtside.navigation.indicatorHeight,
       width: activeWidth * .40, borderRadius: 2,

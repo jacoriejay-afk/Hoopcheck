@@ -19,7 +19,7 @@ export const NativePageHeader = memo(function NativePageHeader({ title, onBack, 
   const navigation = theme.courtside.navigation;
   return <View testID="native-page-header" style={{ paddingTop: insets.top + theme.spacing.xs, paddingBottom: onArena ? 0 : theme.spacing.xs,
     paddingLeft: Math.max(theme.spacing.sm, insets.left), paddingRight: Math.max(theme.spacing.sm, insets.right), backgroundColor: onArena ? "#09090B" : theme.background }}>
-    <GlassSurface navigation={!onArena} solid={onArena} style={{ minHeight: theme.touch.prominent, borderRadius: branded ? 0 : navigation.radius, ...(branded || onArena ? { borderWidth: 0 } : {}), ...(onArena ? { borderRadius: 0, backgroundColor: "#09090B" } : {}),
+    <GlassSurface navigation darkChrome={onArena} style={{ minHeight: theme.touch.prominent, borderRadius: branded ? 0 : navigation.radius, ...(branded || onArena ? { borderWidth: 0 } : {}), ...(onArena ? { borderRadius: 0 } : {}),
       flexDirection: "row", direction:rtl?"rtl":"ltr", alignItems: "center", paddingHorizontal: theme.spacing.sm, paddingVertical: theme.spacing.xs, gap: theme.spacing.xs }}>
       {onBack ? <View style={{ width: navigation.touchTarget }}> <Pressable accessibilityRole="button" accessibilityLabel={nativeNavigationText(language,"Back")}
         onPress={onBack} style={({ pressed }) => ({ width: navigation.touchTarget, height: navigation.touchTarget, alignItems: "center", justifyContent: "center", opacity: pressed ? .65 : 1 })}>

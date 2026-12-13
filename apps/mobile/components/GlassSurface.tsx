@@ -3,6 +3,7 @@ import { AccessibilityInfo, Platform, StyleSheet, View, type StyleProp, type Vie
 import { BlurView } from "expo-blur";
 import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from "expo-glass-effect";
 import { useEntryTheme } from "../src/theme";
+import { glassMaterial } from "../src/native/glassPreference";
 import { observeReducedTransparency } from "../src/native/reducedTransparency";
 
 /**
@@ -11,11 +12,12 @@ import { observeReducedTransparency } from "../src/native/reducedTransparency";
  * alternatives. Never blur a long scrolling list item by default.
  */
 export function GlassSurface({
-  children, style, intensity, solid = false, native = true, navigation = false,
+  children, style, intensity, solid = false, native = true, navigation = false, darkChrome = false,
 }: {
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
   intensity?: number;
+  darkChrome?: boolean;
   solid?: boolean;
   native?: boolean;
   navigation?: boolean;
@@ -31,24 +33,27 @@ export function GlassSurface({
       setReduceTransparency,
     );
   }, []);
-  // Content surfaces remain solid; glass is reserved for navigation and its controls.
-  // One platform rule for glass (shared with TabBar): native GlassView is iOS-only;
-  // every other platform gets the BlurView translucent fallback below. Reduce
-  // Transparency forces the opaque fallback on iOS, where that setting is observed.
-  const opaque = solid || !navigation || (Platform.OS === "ios" && reduceTransparency);
-  // Guard both compiler and runtime API capability: older iOS 26 betas can crash.
+  const material = theme.glass.material;
+  // Only a few navigation surfaces render an effect; content lists stay solid.
+  const policy = glassMaterial(material, Platform.OS !== "ios" || reduceTransparency, navigation && !solid);
+  const opaque = policy.opaque;
+  const dark = darkChrome || theme.dark;
+  const shape = StyleSheet.flatten(style)?.borderRadius ?? (navigation ? theme.glass.navigationRadius : theme.radius.card);
+  const fill = darkChrome ? "#09090B" : theme.surface;
+  const tint = policy.brandTint ? theme.glassBrandTint : undefined;
   const nativeGlass = native && !opaque && Platform.OS === "ios"
     && isGlassEffectAPIAvailable() && isLiquidGlassAvailable();
   return <View style={[{
     borderRadius: navigation ? theme.glass.navigationRadius : theme.radius.card, borderCurve: "continuous", overflow: "hidden",
-    backgroundColor: opaque ? theme.surface : navigation ? "transparent" : theme.glassFill,
+    backgroundColor: opaque ? fill : "transparent",
     borderWidth: theme.glass.borderWidth, borderColor: opaque ? theme.border : theme.glassBorder,
   }, style]}>
     {nativeGlass ? <GlassView pointerEvents="none" accessible={false}
-      glassEffectStyle={navigation ? "clear" : "regular"} tintColor={navigation ? undefined : theme.glassTint}
-      style={[StyleSheet.absoluteFill, { borderRadius: theme.glass.navigationRadius }]} /> :
+      glassEffectStyle={material === "tinted" ? "regular" : "clear"} tintColor={tint} colorScheme={dark ? "dark" : "light"}
+      style={[StyleSheet.absoluteFill, { borderRadius: shape }]} /> :
       !opaque ? <BlurView pointerEvents="none" accessible={false}
-        intensity={intensity ?? theme.glass.blurIntensity} tint={theme.dark ? "dark" : "light"} style={StyleSheet.absoluteFill} /> : null}
+        intensity={intensity ?? theme.glass.blurIntensity} tint={dark ? "dark" : "light"} style={StyleSheet.absoluteFill} /> : null}
+    {!opaque && !nativeGlass && tint ? <View pointerEvents="none" accessible={false} style={[StyleSheet.absoluteFill, { backgroundColor: tint }]} /> : null}
     {children}
   </View>;
 }

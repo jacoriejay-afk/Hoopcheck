@@ -4,11 +4,8 @@ import { useEntryTheme } from "./theme";
 
 export function GlassCard({ style, children, ...props }: ViewProps) {
   const t = useEntryTheme();
-  // GlassCard renders the theme's translucent glass fill (glassFill) so the
-  // name matches the treatment; the solid surface remains the fallback if a
-  // theme ever omits the fill. Backdrop blur stays reserved for navigation
-  // chrome (see GlassSurface) — this is translucency, not a BlurView.
-  const frame = [{ borderRadius: t.radius.card, borderCurve: "continuous" as const, borderWidth: 1, borderColor: t.border, overflow: "hidden" as const, padding: t.spacing.md, minWidth: 0, backgroundColor: t.glassFill ?? t.surface }, style];
+  // Content retains an opaque reading surface; app-wide glass styles live on chrome.
+  const frame = [{ borderRadius: t.radius.card, borderCurve: "continuous" as const, borderWidth: 1, borderColor: t.border, overflow: "hidden" as const, padding: t.spacing.md, minWidth: 0, backgroundColor: t.surface }, style];
   return <View {...props} style={frame}>
     {children}
   </View>;

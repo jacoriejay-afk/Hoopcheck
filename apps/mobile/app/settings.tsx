@@ -6,6 +6,7 @@ import { PublicSystemLinksSetting } from "../components/PublicSystemLinks";
 import { StaffAccessCheck } from "../components/StaffAccessCheck";
 import { BlockedAccounts } from "../components/BlockedAccounts";
 import { AdminSafetyCenter } from "../components/AdminSafetyCenter";
+import { GlassAppearancePicker } from "../components/glass-appearance-picker";
 import { AlternateIcons } from "../components/AlternateIcons";
 import { useRef, useState } from "react";
 import { clearPublicCache } from "../src/native/cache";
@@ -69,6 +70,7 @@ export default function Settings() {
         <View accessible={false} style={{width:34,height:26,borderRadius:5,borderWidth:1,borderColor:theme.border,backgroundColor:value==="light"?"#F4F4F1":value==="dark"?"#192331":value==="midnight"?"#000000":theme.elevatedSurface,alignItems:"center",justifyContent:"center"}}>{value==="system"?<Ionicons name="contrast-outline" size={18} color={theme.foreground}/>:<View style={{width:14,height:3,backgroundColor:theme.button,borderRadius:2}}/>}</View><Text style={{ color: theme.foreground,flex:1,fontWeight:"600" }}>{value === "system" ? "Use device theme" : value === "midnight" ? "Midnight Black" : value === "light" ? "Light" : "Dark"}{preferences.theme === value ? " ✓" : ""}</Text>
       </Pressable>)}
     </View>
+    <GlassAppearancePicker />
     {account ? <AccountLanguageSetting key={account.user.id} owner={account.user.id} /> : null}
     <View style={{gap:8}}>
       <Text accessibilityRole="header" style={{...theme.type.title,color:theme.foreground}}>{nativeText(language,"membership")}</Text>
