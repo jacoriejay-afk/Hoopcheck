@@ -1,3 +1,5 @@
+import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
+import { nativeFeatureText } from "../src/native/featureCopy";
 import { useRef } from "react";
 import { Platform, ScrollView, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -9,6 +11,8 @@ import { useMotionSetting } from "../src/motion/Provider";
 import { useEntryTheme } from "../src/theme";
 
 export default function HoopGroups() {
+  const {language}=useNativeLanguage();
+  const ft=(label:string)=>nativeFeatureText(language,label);
   const theme = useEntryTheme();
   const reduced = useMotionSetting();
   const scroll = useRef<ScrollView>(null);
@@ -24,7 +28,7 @@ export default function HoopGroups() {
   const inviteSlug = parseGroupInvite(slug===undefined?group:slug);
   const invalidDetail=slug!==undefined&&!inviteSlug;
   const enabled = process.env.EXPO_PUBLIC_HOOPGROUPS_CHANNELS_ENABLED === "true";
-  if(invalidDetail)return <SafeAreaView style={{flex:1,backgroundColor:theme.background,padding:16,gap:12}}><Text accessibilityRole="header" style={{color:theme.foreground,fontSize:22,fontWeight:"800"}}>Group unavailable</Text><Text style={{color:theme.muted}}>This group address is not valid.</Text><Text accessibilityRole="button" onPress={()=>router.replace("/hoopgroups")} style={{color:theme.accent,minHeight:44}}>Browse HoopGroups</Text></SafeAreaView>;
+  if(invalidDetail)return <SafeAreaView style={{flex:1,backgroundColor:theme.background,padding:16,gap:12}}><Text accessibilityRole="header" style={{color:theme.foreground,fontSize:22,fontWeight:"800"}}>{ft("Group unavailable")}</Text><Text style={{color:theme.muted}}>This group address is not valid.</Text><Text accessibilityRole="button" onPress={()=>router.replace("/hoopgroups")} style={{color:theme.accent,minHeight:44}}>{ft("Browse HoopGroups")}</Text></SafeAreaView>;
   return <SafeAreaView edges={["bottom","left","right"]} style={{flex:1,backgroundColor:theme.background}}>
     <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} contentContainerStyle={{
       paddingHorizontal:theme.spacing.md,paddingTop:theme.spacing.sm,gap:theme.spacing.sm,paddingBottom:theme.spacing.xl,maxWidth:700,width:"100%",alignSelf:"center"}}>
