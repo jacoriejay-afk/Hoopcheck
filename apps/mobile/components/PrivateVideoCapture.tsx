@@ -102,7 +102,8 @@ function CaptureContent({owner,purpose,canWriteFeed}:{owner:string;purpose:Priva
     return !verified.error&&verified.data.user?.id===owner&&!after.error&&after.data.session?.user.id===owner&&after.data.session?.access_token===token&&current(epoch)&&draft.current===local;
    };
    let trim;
-   try{trim=parseHoopCamTrim(trimStart,trimEnd);validateHoopCamEdit({preset,caption:caption.trim(),filter,trim,speed,sticker,drawing,floatingText,spotlight});}catch(error){if(current(epoch))setMessage(error instanceof Error?error.message:"Invalid trim");return;}
+   try{trim=parseHoopCamTrim(trimStart,trimEnd);}catch{if(current(epoch))setMessage(ct("trimInvalid"));return;}
+   try{validateHoopCamEdit({preset,caption:caption.trim(),filter,trim,speed,sticker,drawing,floatingText,spotlight});}catch(error){if(current(epoch))setMessage(error instanceof Error?error.message:"Invalid trim");return;}
    const scope={owner,role:"player",purpose,consent,stillCurrent,signal:controller.signal,...(preset!=="none"||caption.trim()||filter!=="original"||trim||speed!==100||sticker||drawing.length||floatingText||spotlight?{edit:{preset,caption:caption.trim(),filter,trim,speed,sticker,drawing,floatingText,spotlight}}:{})};
    if(action==="render"){
     const result=await renderPrivateHighlight(local,scope);

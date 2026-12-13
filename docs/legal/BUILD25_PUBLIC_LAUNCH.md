@@ -109,3 +109,6 @@ Prior exact-head isolated CI 49153249840 passed at 24254bcd. Added 18 publicatio
 
 ### Phase 18 reconciliation
 Preserved concurrent international overlay capability package at 496a410e and combined publisher catalog, tests and register. Exact-head combined CI and native device acceptance required.
+
+## Phase 19 — International trim input and text positioning acceptance
+Prior consolidated isolated CI 49154119397 passed at 4dcbc5e4. Added 12 editor controls/status messages in 19 languages (228 entries), including positioning, size, movement and invalid trim guidance. Trim input now accepts comma decimals, Arabic decimal separator, Arabic-Indic, Persian and full-width digits; canonical milliseconds, strict range checks, and render receipt validation remain unchanged. Added localized input regression and existing trim receipt test to isolated acceptance. Text rotation, native compile and physical render comparison, remaining controls, website parity and linguistic/visual review remain open. No production changes or release builds.

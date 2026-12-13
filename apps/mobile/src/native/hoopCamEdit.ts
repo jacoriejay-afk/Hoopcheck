@@ -63,10 +63,15 @@ export function validateHoopCamTrim(trim:HoopCamTrim):HoopCamTrim{
  if(!trim||!Number.isSafeInteger(trim.startMs)||!Number.isSafeInteger(trim.endMs)||trim.startMs<0||trim.endMs>60000||trim.endMs-trim.startMs<500)throw Error("Select a clip of at least 0.5 seconds within the recording.");
  return {startMs:trim.startMs,endMs:trim.endMs};
 }
+// Accept decimal input from common localized keyboards; never accept grouping, signs or exponents.
+function normalizeTrimInput(value:string):string {
+ return value.trim().replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g,c=>String(c.charCodeAt(0)-(c.charCodeAt(0)<=0x0669?0x0660:c.charCodeAt(0)<=0x06f9?0x06f0:0xff10))).replace(/[,\u066b\uff0e]/g,".");
+}
 export function parseHoopCamTrim(start:string,end:string):HoopCamTrim|undefined{
- if(start.trim()===""&&end.trim()==="")return undefined;
- if(!/^\d{1,2}(\.\d{1,3})?$/.test(start.trim())||!/^\d{1,2}(\.\d{1,3})?$/.test(end.trim()))throw Error("Enter start and end times in seconds.");
- return validateHoopCamTrim({startMs:Math.round(Number(start)*1000),endMs:Math.round(Number(end)*1000)});
+ const a=normalizeTrimInput(start),b=normalizeTrimInput(end);
+ if(a===""&&b==="")return undefined;
+ if(!/^\d{1,2}(\.\d{1,3})?$/.test(a)||!/^\d{1,2}(\.\d{1,3})?$/.test(b))throw Error("Enter start and end times in seconds.");
+ return validateHoopCamTrim({startMs:Math.round(Number(a)*1000),endMs:Math.round(Number(b)*1000)});
 }
 export function hoopCamTitle(preset:HoopCamPreset){return HOOPCAM_PRESETS.find(p=>p.id===preset)?.title??"";}
 export function validateHoopCamEdit(value:HoopCamEdit):HoopCamEdit{
