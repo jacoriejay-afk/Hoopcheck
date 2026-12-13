@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, AppState, FlatList, Image, Pressable, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { VideoView, useVideoPlayer } from "expo-video";
 import { Ionicons } from "@expo/vector-icons";
+import {readReelDiscovery} from "../src/native/readReelDiscovery";
+import {reelDiscoveryOrder,type ReelDiscovery,type ReelDiscoveryTab} from "../src/native/reelDiscovery";
 import {ReelEngagement} from "./ReelEngagement";
 import { Button } from "../src/primitives";
 import { useEntryTheme } from "../src/theme";
@@ -13,7 +15,7 @@ import { eligibleCuratedReels, reelCatalogDeadline, shouldPlaySignedReel, should
 type Props = { owner: string; origin: string; hiddenIds: readonly string[]; excludedAuthors: readonly string[];
   canWrite:boolean; canBrowseProfiles:boolean; onComments:(id:string)=>void;onShare:(id:string)=>void;onProfile:(id:string)=>void;
   onHide: (id: string) => void; onHideCreator: (id: string) => void; onBlock: (id: string) => void; onReport: (id: string) => void; onBack: () => void };
-type CatalogState = { kind: "loading" | "unavailable" | "error" } | { kind: "ready"; posts: CuratedNativeReel[]; deadline: number };
+type CatalogState = { kind: "loading" | "unavailable" | "error" } | { kind: "ready"; posts: CuratedNativeReel[]; deadline: number; discovery:ReelDiscovery };
 
 /** Only the selected page and its next neighbour allocate a signed player.
  * A preloaded neighbour remains paused and muted; no persistent video cache. */
@@ -26,10 +28,10 @@ function SignedReelPlayer({reel,active,scrolling,onFailure}:{reel:CuratedNativeR
   const status=player.addListener("statusChange",event=>observe(event.status));
   observe(player.status);
   const synchronize=()=>{
-   // expo-video exposes mutable native playback properties by design; use its imperative API.
-   Reflect.set(player,"muted",!active||scrolling||muted||AppState.currentState!=="active");
    if(shouldPlaySignedReel(active&&playing&&!scrolling,AppState.currentState,reel.source.expiresAt,Date.now()))player.play();
    else player.pause();
+   // expo-video exposes mutable native playback properties by design; use its imperative API.
+   Reflect.set(player,"muted",!active||scrolling||muted||AppState.currentState!=="active");
   };
   synchronize();const app=AppState.addEventListener("change",synchronize);
   return()=>{app.remove();status.remove();try{player.pause();}catch{/* native release may already have completed */}};
@@ -49,6 +51,7 @@ export function CuratedReels({ owner, origin, hiddenIds, excludedAuthors, canWri
   const [state, setState] = useState<CatalogState>({ kind: "loading" });
   const [revision, setRevision] = useState(0);
   const [now,setNow]=useState(()=>Date.now());
+  const [tab,setTab]=useState<ReelDiscoveryTab>("for-you");
   const [selected, setSelected] = useState<string | null>(null);
   const [pageHeight,setPageHeight]=useState(0),[scrolling,setScrolling]=useState(false),[menu,setMenu]=useState<string|null>(null);
   const list=useRef<FlatList<CuratedNativeReel>>(null);
@@ -93,22 +96,26 @@ export function CuratedReels({ owner, origin, hiddenIds, excludedAuthors, canWri
     const app = AppState.addEventListener("change", value => { if (value !== "active") invalidate(); });
     const active = () => live && !controller.signal.aborted && AppState.currentState === "active";
     setState({ kind: "loading" });
-    void readNativeReelCatalog(supabase, origin, owner, controller.signal, active, firstPartyJsonFetch).then(catalog => {
+    void readNativeReelCatalog(supabase, origin, owner, controller.signal, active, firstPartyJsonFetch).then(async catalog => {
       if (!active()) return;
       if (!catalog.configured) { setState({ kind: "unavailable" }); return; }
       const now = Date.now(), deadline = reelCatalogDeadline(catalog.posts, now);
       if (deadline <= now) { invalidate(); return; }
-      setNow(now);
-      setState({ kind: "ready", posts: catalog.posts, deadline });
       expiry = setTimeout(() => renew("deadline"), deadline - now);
+      const discoveryAbort=new AbortController();const cancel=()=>discoveryAbort.abort();controller.signal.addEventListener("abort",cancel,{once:true});
+      const timer=setTimeout(cancel,8000);
+      let discovery:ReelDiscovery={following:[],checks:{},ready:false,rankedAt:now};
+      try{discovery=await readReelDiscovery(supabase,owner,catalog.posts,discoveryAbort.signal,active);}catch{/* Recency fallback is explicit; Following stays unavailable. */}
+      finally{clearTimeout(timer);controller.signal.removeEventListener("abort",cancel);}
+      if(active()&&Date.now()<deadline){setNow(Date.now());setState({ kind:"ready",posts:catalog.posts,deadline,discovery });}
     }).catch(() => { if (active()) invalidate(); });
     return () => { live = false; controller.abort(); clearTimeout(expiry); auth.data.subscription.unsubscribe(); app.remove(); };
   }, [owner, origin, revision]);
 
-  const posts = state.kind === "ready" && state.deadline > now && AppState.currentState === "active" ? eligibleCuratedReels(state.posts, hiddenIds, excludedAuthors, now) : [];
+  const posts = state.kind === "ready" && state.deadline > now && AppState.currentState === "active" ? reelDiscoveryOrder(eligibleCuratedReels(state.posts, hiddenIds, excludedAuthors, now),state.discovery,tab) : [];
   const index = Math.max(0, posts.findIndex(post => post.id === selected));
   const reel = posts[index];
-  const identity=posts.map(post=>post.id).join(":");
+  const identity=tab+":"+posts.map(post=>post.id).join(":");
   const lastLayout=useRef("");
   useEffect(()=>{
     if(!reel||!pageHeight)return;
@@ -134,9 +141,11 @@ export function CuratedReels({ owner, origin, hiddenIds, excludedAuthors, canWri
       <Pressable accessibilityRole="button" accessibilityLabel="Refresh Reels" disabled={state.kind==="loading"} onPress={refresh} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="refresh" size={22} color={theme.foreground}/></Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel="Back to HoopFeed" onPress={onBack} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="close" size={24} color={theme.foreground}/></Pressable>
     </View>
+    <View accessibilityRole="tablist" style={{flexDirection:"row",justifyContent:"center",gap:18,backgroundColor:theme.surface}}>{(["for-you","following"] as const).map(value=><Pressable key={value} accessibilityRole="tab" accessibilityState={{selected:tab===value}} onPress={()=>{if(tab===value)return;clearTimeout(settleTimer.current);setSelected(null);setMenu(null);setScrolling(false);lastLayout.current="";setTab(value);}} style={{minHeight:44,paddingHorizontal:16,justifyContent:"center",borderBottomWidth:2,borderBottomColor:tab===value?theme.accent:"transparent"}}><Text style={{color:tab===value?theme.foreground:theme.muted,fontWeight:"700"}}>{value==="for-you"?"For You":"Following"}</Text></Pressable>)}</View>
+    {state.kind==="ready"&&!state.discovery.ready&&tab==="for-you"?<Text style={{color:theme.muted,backgroundColor:theme.surface,paddingHorizontal:12,paddingBottom:6,fontSize:11}}>Showing recent approved Reels · personalization unavailable</Text>:null}
     <View style={{flex:1}} onLayout={event=>setPageHeight(Math.round(event.nativeEvent.layout.height))}>
     {reel&&pageHeight>0?<FlatList ref={list} data={posts} keyExtractor={item=>item.id+":"+item.source.expiresAt}
-      extraData={JSON.stringify([selected,index,scrolling,menu,pageHeight])} pagingEnabled snapToInterval={pageHeight} snapToAlignment="start" decelerationRate="fast" disableIntervalMomentum
+      extraData={JSON.stringify([tab,selected,index,scrolling,menu,pageHeight])} pagingEnabled snapToInterval={pageHeight} snapToAlignment="start" decelerationRate="fast" disableIntervalMomentum
       showsVerticalScrollIndicator={false} initialNumToRender={2} maxToRenderPerBatch={2} windowSize={3} removeClippedSubviews={false}
       getItemLayout={(_items,i)=>({length:pageHeight,offset:pageHeight*i,index:i})}
       onScrollBeginDrag={()=>{clearTimeout(settleTimer.current);setScrolling(true);setMenu(null);}}
@@ -162,7 +171,7 @@ export function CuratedReels({ owner, origin, hiddenIds, excludedAuthors, canWri
             </View>
           </View>:null}
         </View>;
-      }}/>:<View style={{flex:1,padding:24,justifyContent:"center",gap:16,backgroundColor:theme.surface}}>{state.kind==="loading"?<ActivityIndicator color={theme.accent}/>:null}<Text accessibilityLiveRegion="polite" style={{color:theme.muted,textAlign:"center"}}>{state.kind==="loading"?"Checking approved Reels…":state.kind==="unavailable"?"HoopReels is not available yet.":state.kind==="error"||state.kind==="ready"&&state.deadline<=now?"Playback access needs to be verified again.":"No approved Reels are available."}</Text><Button secondary disabled={state.kind==="loading"} onPress={refresh}>Refresh Reels</Button><Button secondary onPress={onBack}>Back to HoopFeed</Button></View>}
+      }}/>:<View style={{flex:1,padding:24,justifyContent:"center",gap:16,backgroundColor:theme.surface}}>{state.kind==="loading"?<ActivityIndicator color={theme.accent}/>:null}<Text accessibilityLiveRegion="polite" style={{color:theme.muted,textAlign:"center"}}>{state.kind==="loading"?"Checking approved Reels…":state.kind==="unavailable"?"HoopReels is not available yet.":state.kind==="error"||state.kind==="ready"&&state.deadline<=now?"Playback access needs to be verified again.":tab==="following"?state.kind==="ready"&&!state.discovery.ready?"Following could not be verified. Refresh to try again.":"No approved Reels from creators or teams you follow.":"No approved Reels are available."}</Text><Button secondary disabled={state.kind==="loading"} onPress={refresh}>Refresh Reels</Button><Button secondary onPress={onBack}>Back to HoopFeed</Button></View>}
     </View>
   </View>;
 }
