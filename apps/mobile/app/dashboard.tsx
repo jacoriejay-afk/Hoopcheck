@@ -1,3 +1,5 @@
+import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
+import { nativeFeatureText } from "../src/native/featureCopy";
 import { revokeNativeChatPushBeforeSignOut } from "../src/native/nativeChatPush";
 import { HomeCourtside } from "../components/HomeCourtside";
 import { RoleHub } from "../components/RoleHub";
@@ -30,6 +32,8 @@ const accountLinks = [
 ];
 
 export default function DashboardScreen() {
+  const {language}=useNativeLanguage();
+  const ft=(label:string)=>nativeFeatureText(language,label);
   const router = useRouter();
   const theme = useEntryTheme();
   const { width } = useWindowDimensions();
@@ -95,7 +99,7 @@ export default function DashboardScreen() {
             </Animated.View> : <Animated.View entering={reduced ? undefined : FadeIn.duration(150)} style={{minHeight:51,paddingHorizontal:2,paddingVertical:3,
               flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8}}>
               <View style={{ flex:1, minWidth:0 }}>{width < 360 ? <BrandLogo compact onHero={theme.dark} /> : <BrandLogo onHero={theme.dark} />}</View>
-              <Pressable accessibilityRole="button" accessibilityLabel="Search" onPress={()=>{ setMenuOpen(false); setSearchOpen(true); }} style={{ width:44, height:44, justifyContent:"center", alignItems:"center" }}><Ionicons name="search-outline" size={23} color={theme.foreground}/></Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel={ft("Search")} onPress={()=>{ setMenuOpen(false); setSearchOpen(true); }} style={{ width:44, height:44, justifyContent:"center", alignItems:"center" }}><Ionicons name="search-outline" size={23} color={theme.foreground}/></Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel="Open account menu"
                 accessibilityState={{expanded:menuOpen}} onPress={()=>setMenuOpen(open=>!open)}
                 style={({pressed})=>({width:44,height:44,borderRadius:19,
@@ -119,11 +123,11 @@ export default function DashboardScreen() {
                 {label:"Settings",path:"/settings",icon:"settings-outline"},
                 {label:"About HoopCheck",path:"/about",icon:"help-circle-outline"},
               ] as const).map(item=><Pressable key={item.path} accessibilityRole="menuitem"
-                accessibilityLabel={item.label} onPress={()=>{setMenuOpen(false); if(item.label==="HoopChat") router.push({pathname:"/notifications",params:{tab:"chat"}}); else router.push(item.path);}}
+                accessibilityLabel={ft(item.label)} onPress={()=>{setMenuOpen(false); if(item.label==="HoopChat") router.push({pathname:"/notifications",params:{tab:"chat"}}); else router.push(item.path);}}
                 style={({pressed})=>({flexDirection:"row",alignItems:"center",gap:10,minHeight:47,
                   paddingHorizontal:12,borderRadius:12,backgroundColor:pressed?theme.accentSurface:"transparent"})}>
                 <Ionicons name={item.icon} size={19} color={theme.accent}/>
-                <Text style={{color:theme.foreground,fontWeight:"700",fontSize:14}}>{item.label}</Text>
+                <Text style={{color:theme.foreground,fontWeight:"700",fontSize:14}}>{ft(item.label)}</Text>
               </Pressable>)}
             </GlassSurface>
           </Animated.View> : null}
@@ -166,7 +170,7 @@ export default function DashboardScreen() {
           </View>
           <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy, busy }} onPress={signOut} disabled={busy}
             style={({ pressed }) => [styles.signOut, (pressed || busy) && { opacity: 0.65 }]}>
-            <Text style={[styles.rowLabel, { color: theme.accent }]}>{busy ? "Signing out…" : "Sign out"}</Text>
+            <Text style={[styles.rowLabel, { color: theme.accent }]}>{busy ? "Signing out…" : ft("Sign out")}</Text>
           </Pressable></>:null}
         </View>
       </ScrollView>
