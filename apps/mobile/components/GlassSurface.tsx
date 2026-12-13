@@ -44,15 +44,19 @@ export function GlassSurface({
     && isGlassEffectAPIAvailable() && isLiquidGlassAvailable();
   return <View style={[{
     borderRadius: navigation ? theme.glass.navigationRadius : theme.radius.card, borderCurve: "continuous", overflow: "hidden",
-    backgroundColor: opaque ? theme.surface : navigation ? "transparent" : theme.glassFill,
-    borderWidth: theme.glass.borderWidth, borderColor: opaque ? theme.border : theme.glassBorder,
+    backgroundColor: opaque ? theme.surface : branded ? (theme.dark ? "rgba(20,20,20,.32)" : "rgba(255,255,255,.24)") : "transparent",
+    borderWidth: theme.glass.borderWidth, borderColor: opaque ? theme.border : branded ? (theme.dark ? "rgba(255,255,255,.36)" : "rgba(255,255,255,.96)") : theme.glassBorder,
   }, style]}>
     {nativeGlass ? <GlassView pointerEvents="none" accessible={false}
-      glassEffectStyle={navigation ? "clear" : "regular"} tintColor={navigation ? undefined : theme.glassTint}
+      glassEffectStyle={branded ? "regular" : "clear"} tintColor={branded ? (theme.dark ? "rgba(22,20,19,.18)" : "rgba(255,255,255,.18)") : undefined}
       style={[StyleSheet.absoluteFill, { borderRadius: theme.glass.navigationRadius }]} /> :
       !opaque ? <BlurView pointerEvents="none" accessible={false}
-        intensity={intensity ?? theme.glass.blurIntensity} tint={theme.dark ? "dark" : "light"} style={StyleSheet.absoluteFill} /> : null}
-    {branded && !opaque ? <LinearGradient pointerEvents="none" accessible={false} colors={theme.dark?["rgba(255,255,255,.12)","rgba(10,10,10,.20)","rgba(255,90,31,.16)"]:["rgba(255,255,255,.40)","rgba(255,255,255,.14)","rgba(255,90,31,.07)"]} locations={[0,.55,1]} start={{x:0,y:0}} end={{x:1,y:1}} style={StyleSheet.absoluteFill}/> : null}
+        intensity={intensity ?? (branded ? 72 : theme.glass.blurIntensity)} tint={theme.dark ? "dark" : "light"} style={StyleSheet.absoluteFill} /> : null}
+    {branded && !opaque ? <View pointerEvents="none" accessible={false} style={StyleSheet.absoluteFill}>
+      <LinearGradient colors={theme.dark ? ["rgba(255,255,255,.24)","rgba(255,255,255,.06)","rgba(12,12,12,.18)","rgba(255,90,31,.20)"] : ["rgba(255,255,255,.86)","rgba(255,255,255,.32)","rgba(255,255,255,.12)","rgba(255,90,31,.10)"]} locations={[0,.19,.64,1]} start={{x:.12,y:0}} end={{x:.9,y:1}} style={StyleSheet.absoluteFill}/>
+      <LinearGradient colors={["transparent",theme.dark?"rgba(255,144,82,.50)":"rgba(255,106,0,.24)","transparent"]} locations={[0,.55,1]} start={{x:0,y:0}} end={{x:1,y:0}} style={{position:"absolute",bottom:0,left:0,right:0,height:1.5}}/>
+      <LinearGradient colors={["transparent",theme.dark?"rgba(255,255,255,.70)":"#FFFFFF","transparent"]} start={{x:0,y:0}} end={{x:1,y:0}} style={{position:"absolute",top:0,left:0,right:0,height:1}}/>
+    </View> : null}
     {children}
   </View>;
 }

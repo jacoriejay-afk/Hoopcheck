@@ -1,7 +1,8 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
 import { Reveal } from "./Motion";
 import { ArenaIcon, type ArenaIconName } from "./ArenaIcon";
@@ -21,6 +22,7 @@ export function MyCourtActions({ userId, role, feedEnabled }: {
   userId: string; role: string; feedEnabled: boolean;
 }) {
   const theme = useEntryTheme();
+  const {fontScale} = useWindowDimensions();
   const router = useRouter();
   const features = useMemo<CourtFeatures>(() => ({
     feed: feedEnabled,
@@ -82,11 +84,12 @@ export function MyCourtActions({ userId, role, feedEnabled }: {
         <Text style={{ color: theme.accent, fontSize: 12, fontWeight: "800" }}>{editing ? "Done" : "Edit"}</Text>
       </Pressable>
     </View>
-    <View style={{flexDirection:"row",gap:8,alignItems:"stretch",paddingVertical:2}}>
-      {cards.map(action=>{
+    <View style={{flexDirection:"row",flexWrap:fontScale>1.25?"wrap":"nowrap",gap:8,alignItems:"stretch",paddingVertical:2}}>
+      {cards.map((action,index)=>{
         const accent=theme.accentText;
         return <Pressable key={action.id} accessibilityRole="link" accessibilityLabel={action.label} onPress={()=>action.id==="chat"?router.push({pathname:"/notifications",params:{tab:"chat"}}):router.push(action.href)}
-          style={({pressed})=>({flex:1,minWidth:0,minHeight:84,alignItems:"center",justifyContent:"center",gap:5,padding:5,borderRadius:16,borderWidth:1,borderColor:theme.border,backgroundColor:theme.surface,opacity:pressed?.65:1})}>
+          style={({pressed})=>({flex:fontScale>1.25?undefined:1,width:fontScale>1.25?"47%":undefined,minWidth:0,minHeight:88,alignItems:"center",justifyContent:"center",gap:5,padding:6,borderRadius:18,borderWidth:1,borderColor:index===0?theme.accent:theme.border,backgroundColor:theme.surface,overflow:"hidden",opacity:pressed?.65:1})}>
+          <LinearGradient pointerEvents="none" colors={theme.dark ? (index===0?["#512710","#241810","#3B2014"]:["#393939","#1A1A1A","#24201D"]) : (index===0?["#FFF7F0","#FFE9D9","#FFF7F0"]:["#FFFFFF","#F1F1EF","#FFFFFF"])} start={{x:0,y:0}} end={{x:1,y:1}} style={StyleSheet.absoluteFill}/>
           <View style={{width:44,maxWidth:"100%",height:44,borderRadius:14,alignItems:"center",justifyContent:"center",backgroundColor:"transparent"}}>
             <ArenaIcon name={actionIcons[action.id]} size={25} color={accent}/>
           </View>

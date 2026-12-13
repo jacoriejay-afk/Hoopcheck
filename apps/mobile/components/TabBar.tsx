@@ -10,6 +10,7 @@ import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeNavigationText } from "../src/native/navigationCopy";
 import { useEntryTheme } from "../src/theme";
 import { GlassSurface } from "./GlassSurface";
+import { LinearGradient } from "expo-linear-gradient";
 
 const tabs = [
   { route: "/dashboard", label: "Home", icon: "home" },
@@ -86,7 +87,7 @@ export const TabBar = memo(function TabBar() {
     {index >= 0 && activeWidth > 0 ? <View pointerEvents="none" style={{
       position: "absolute", left: index * activeWidth + activeWidth * .30, bottom: 2, height: theme.courtside.navigation.indicatorHeight,
       width: activeWidth * .40, borderRadius: 2,
-      backgroundColor: theme.accent,
+      backgroundColor: theme.accent, zIndex: 1,
     }} /> : null}
     <GestureDetector gesture={slide} touchAction="pan-y"><View accessibilityRole="tablist" style={{ flexDirection: "row", paddingVertical: theme.courtside.navigation.tabPadding }}>
       {tabs.map((tab, i) => {
@@ -99,7 +100,9 @@ export const TabBar = memo(function TabBar() {
             flex: 1, minWidth: 0, minHeight: theme.courtside.navigation.tabHeight,
             paddingVertical: 3, alignItems: "center", justifyContent: "center",
             gap: theme.courtside.navigation.tabGap, opacity: pressed ? .72 : 1,
+            borderRadius: 18, overflow: "hidden",
           })}>
+            {selected ? <LinearGradient pointerEvents="none" colors={theme.dark?["rgba(255,106,0,.28)","rgba(255,106,0,.03)"]:["rgba(255,106,0,.17)","rgba(255,106,0,.02)"]} style={{position:"absolute",top:3,bottom:3,left:3,right:3,borderRadius:18}}/> : null}
             <View style={{width:42,maxWidth:"90%",minHeight:theme.courtside.navigation.iconSize+5,borderRadius:theme.radius.control,backgroundColor:"transparent",alignItems:"center",justifyContent:"center"}}>{tab.icon === "home" ? <BrandMark size={theme.courtside.navigation.iconSize} ink={selected ? theme.accent : theme.muted} /> : <ArenaIcon name={tab.icon} size={theme.courtside.navigation.iconSize} active={selected} color={selected ? theme.accent : theme.muted}/>}</View>
             <Text testID={`tab-label-${tab.label.toLowerCase()}`} style={{
               fontFamily: theme.type.ui.fontFamily, ...theme.type.navigationLabel, textAlign: "center", maxWidth: "100%", flexShrink: 1,

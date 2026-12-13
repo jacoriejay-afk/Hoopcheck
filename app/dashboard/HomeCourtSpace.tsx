@@ -146,7 +146,7 @@ export default function HomeCourtSpace({profileId,role,hasFeedAccess,language}:{
   return <section className="hc-my-court" data-layout="compact" style={{"--hc-court-accent":prefs.accent==="blue"?"#2563eb":prefs.accent==="purple"?"#7c3aed":"#f65b21"} as CSSProperties} aria-label="Your personalized court space">
     <div className="hc25-section-title"><h2>{prefs.name.trim()||"My Court"}</h2><button type="button" onClick={()=>setEditing(value=>!value)} aria-expanded={editing} aria-controls="hc-court-editor"><HoopIcon name={editing?"x":"settings"} size={16}/>{editing?"Done":"Edit"}</button></div>
     <nav className="hc25-shortcuts" aria-label="My Court quick actions">
-      {[featured,...selected].map(action=><Link key={action.id} href={destination(action.id,hasFeedAccess)} title={action.label} aria-label={action.id==="hoopfeed"&&!hasFeedAccess?"Unlock HoopFeed":action.label}>
+      {[featured,...selected].map(action=><Link key={action.id} data-featured={action.id===featured.id?"true":undefined} href={destination(action.id,hasFeedAccess)} title={action.label} aria-label={action.id==="hoopfeed"&&!hasFeedAccess?"Unlock HoopFeed":action.label}>
         <span className="hc25-shortcut-icon"><HoopIcon name={action.icon} size={24}/></span><span>{action.id==="hoopfeed"&&!hasFeedAccess?"Unlock HoopFeed":spanish?(spanishLabels[action.id]??action.label):action.label}</span>
       </Link>)}
     </nav>
