@@ -40,3 +40,9 @@
 - Screened all ten pinned team packages (211 + 373 = 584 proposed rows) against production authoritative men's and women's tables, including inactive records, using normalized exact names, available parsed package aliases and selected regex patterns, country/gender scoping and Taiwan/Chinese Taipei equivalence for the Pacific package. No matches returned. This is a limited read-only collision screen, not complete execution of every package guard or canonical/source clearance; no-match does not establish a unique club.
 - All 45 league plans screened by case-insensitive exact name/country/gender against production: no matches returned. Alternate league names, season validity and actual affiliation require independent evidence.
 - No source datasets, SQL package pins, existing records or production settings changed. No import authorization. Build 24 locked.
+
+## Phase 35 — staged total reconciled
+
+- Original 2,101 entries plus three separately preserved NBL1 supplemental records = 2,104. Verified absence by name and gender in the original NBL1 source, and presence in the subsequent 123-entry NBL1 reconciliation. Centre of Excellence (men) remains held; Rockhampton Rockets (men) and Gold Coast Rollers (women) already belong to the 117-row historical-season rehearsal. Do not double-count them.
+- Added staged-season-reconciliation.json with source blob pins and per-package season labels. 378 of 584 rehearsal candidates carry 2026-27 labels, 206 carry calendar-year 2026 labels. Neither label proves current membership or authorizes active listings.
+- No source rows, SQL packages or production changes. Remaining canonical/affiliation and final runtime gates remain open.
