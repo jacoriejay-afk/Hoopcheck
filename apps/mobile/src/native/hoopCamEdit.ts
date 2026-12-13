@@ -1,4 +1,4 @@
-export const HOOPCAM_PRESETS=[{id:"none",label:"Original",title:""},{id:"gameday",label:"Game day",title:"GAME DAY"},{id:"training",label:"Training",title:"TRAINING"},{id:"highlight",label:"Highlight",title:"HIGHLIGHT"},{id:"spotlight",label:"Spotlight",title:"PLAYER SPOTLIGHT"}] as const;
+export const HOOPCAM_PRESETS=[{id:"none",label:"Original",title:""},{id:"gameday",label:"Game day",title:"GAME DAY"},{id:"training",label:"Training",title:"TRAINING"},{id:"highlight",label:"Highlight",title:"HIGHLIGHT"},{id:"spotlight",label:"Spotlight",title:"PLAYER SPOTLIGHT"},{id:"scoreboard",label:"Scoreboard",title:"SCOREBOARD"},{id:"stats",label:"Player stats",title:"PLAYER STATS"}] as const;
 export type HoopCamPreset=typeof HOOPCAM_PRESETS[number]["id"];
 export const HOOPCAM_FILTERS=[{id:"original",label:"Original",swatch:"#777777"},{id:"golden",label:"Golden Hour",swatch:"#FFAF50"},{id:"arena",label:"Arena Lights",swatch:"#508BFF"},{id:"court",label:"Court Heat",swatch:"#FF5733"},{id:"night",label:"Night Game",swatch:"#242C50"}] as const;
 export type HoopCamFilter=typeof HOOPCAM_FILTERS[number]["id"];
@@ -23,4 +23,18 @@ export function validateHoopCamEdit(value:HoopCamEdit):HoopCamEdit{
  const trim=value.trim===undefined?undefined:validateHoopCamTrim(value.trim);
  if(trim&&(trim.endMs-trim.startMs)/(value.speed??100)*100>60000)throw Error("Trim the clip to keep the edited video within 60 seconds.");
  return {preset:value.preset,caption:value.caption,...(value.filter!==undefined?{filter:value.filter}:{}),...(trim?{trim}:{}),...(value.speed!==undefined?{speed:value.speed}:{})};
+}
+
+export function formatHoopCamScore(home:string,away:string,homeScore:string,awayScore:string,period:string):string{
+ const team=(value:string)=>{const v=value.trim().toUpperCase();if(!/^[A-Z0-9]{1,5}$/.test(v))throw Error("Enter team abbreviations of 1–5 letters or numbers.");return v;};
+ const score=(value:string)=>{if(!/^\d{1,3}$/.test(value.trim()))throw Error("Enter scores from 0 to 999.");return Number(value.trim());};
+ const p=period.trim().toUpperCase();
+ if(!["","Q1","Q2","Q3","Q4","H1","H2","OT","FINAL"].includes(p))throw Error("Choose a valid period.");
+ return team(home)+" "+score(homeScore)+" - "+score(awayScore)+" "+team(away)+(p?" | "+p:"");
+}
+export function formatHoopCamStats(points:string,rebounds:string,assists:string,steals:string,blocks:string):string{
+ const values=[[points,"PTS"],[rebounds,"REB"],[assists,"AST"],[steals,"STL"],[blocks,"BLK"]];
+ const parts=values.filter(([v])=>v.trim()!=="").map(([v,label])=>{if(!/^\d{1,3}$/.test(v.trim()))throw Error("Enter stats from 0 to 999.");return Number(v.trim())+" "+label;});
+ if(!parts.length)throw Error("Enter at least one statistic.");
+ return parts.join(" ");
 }

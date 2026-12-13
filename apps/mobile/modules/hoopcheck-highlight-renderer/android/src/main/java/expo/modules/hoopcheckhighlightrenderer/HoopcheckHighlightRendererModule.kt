@@ -117,7 +117,7 @@ class HoopcheckHighlightRendererModule : Module() {
   }
 
   private val tints = mapOf("original" to Color.TRANSPARENT, "golden" to Color.argb(36,255,175,80), "arena" to Color.argb(30,80,139,255), "court" to Color.argb(26,255,87,51), "night" to Color.argb(48,36,44,80))
-  private val titles = mapOf("none" to "", "gameday" to "GAME DAY", "training" to "TRAINING", "highlight" to "HIGHLIGHT", "spotlight" to "PLAYER SPOTLIGHT")
+  private val titles = mapOf("none" to "", "gameday" to "GAME DAY", "training" to "TRAINING", "highlight" to "HIGHLIGHT", "spotlight" to "PLAYER SPOTLIGHT", "scoreboard" to "SCOREBOARD", "stats" to "PLAYER STATS")
   private fun begin(input: String, output: String, promise: Promise, preset: String = "none", caption: String = "", filter: String = "original", startMs: Int = 0, endMs: Int = -1, speed: Int = 100) {
     if (speed !in setOf(50,100,150,200)) { reject(promise); return }
     if (startMs < 0 || !(endMs == -1 && startMs == 0 || endMs in 500..60000 && startMs <= endMs - 500)) { reject(promise); return }

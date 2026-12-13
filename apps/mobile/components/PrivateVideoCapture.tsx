@@ -13,6 +13,7 @@ import {nativeCameraEnabled,discardCameraFile,isCameraCacheFile,prepareCameraVid
 import {privateCaptureAllowed,createCaptureEpoch,type PrivateCapturePurpose} from "../src/native/privateVideoCapture";
 import {HoopCheckCamera} from "./HoopCheckCamera";
 import {FeedVideo} from "./FeedVideo";
+import {HoopCamBasketballOverlay} from "./HoopCamBasketballOverlay";
 import {HOOPCAM_PRESETS,HOOPCAM_FILTERS,HOOPCAM_SPEEDS,validateHoopCamEdit,parseHoopCamTrim,hoopCamTitle,type HoopCamPreset,type HoopCamFilter,type HoopCamSpeed} from "../src/native/hoopCamEdit";
 import {supabase} from "../src/lib/supabase";
 import {readWithDeadline} from "../src/native/readDeadline";
@@ -173,9 +174,10 @@ function CaptureContent({owner,purpose}:{owner:string;purpose:PrivateCapturePurp
      </>:null}
      <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Basketball titles</Text>
      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{gap:8}}>
-      {HOOPCAM_PRESETS.map(option=><Pressable key={option.id} accessibilityRole="button" accessibilityState={{selected:preset===option.id,disabled:busy}} disabled={busy} onPress={()=>setPreset(option.id)} style={{borderWidth:1,borderColor:preset===option.id?t.accent:t.border,borderRadius:22,paddingVertical:12,paddingHorizontal:16}}><Text style={{color:preset===option.id?t.accent:t.foreground,fontWeight:"700"}}>{option.label}</Text></Pressable>)}
+      {HOOPCAM_PRESETS.map(option=><Pressable key={option.id} accessibilityRole="button" accessibilityState={{selected:preset===option.id,disabled:busy}} disabled={busy} onPress={()=>{if(option.id!==preset&&(option.id==="scoreboard"||option.id==="stats"))setCaption("");setPreset(option.id);}} style={{borderWidth:1,borderColor:preset===option.id?t.accent:t.border,borderRadius:22,paddingVertical:12,paddingHorizontal:16}}><Text style={{color:preset===option.id?t.accent:t.foreground,fontWeight:"700"}}>{option.label}</Text></Pressable>)}
      </ScrollView>
-     <Text style={{color:t.muted}}>Add a short player, team or game caption (40 characters).</Text>
+     {(preset==="scoreboard"||preset==="stats")?<HoopCamBasketballOverlay key={preset} kind={preset} busy={busy} onApply={setCaption}/>:null}
+     <Text style={{color:t.muted}}>Add a short player, team or game caption (40 characters). Scores and statistics are entered by you, not verified game data.</Text>
      <TextInput accessibilityLabel="Highlight caption" editable={!busy} value={caption} maxLength={40} onChangeText={value=>setCaption(value.replace(/[^\x20-\x7e]/g,""))} placeholder="e.g. #23 | 24 PTS" placeholderTextColor={t.muted} style={{color:t.foreground,borderWidth:1,borderColor:t.border,borderRadius:12,padding:12}}/>
      {preset!=="none"||caption.trim()?<View style={{backgroundColor:"#12151c",padding:14,borderLeftWidth:5,borderColor:t.accent,borderRadius:8}}>{preset!=="none"?<Text style={{color:"#fff",fontWeight:"900",fontSize:18}}>{hoopCamTitle(preset)}</Text>:null}{caption.trim()?<Text style={{color:"#fff"}}>{caption.trim()}</Text>:null}<Text style={{color:"#bbb",fontSize:12}}>Title preview — rendered into the exported video.</Text></View>:null}
     </View>:null}

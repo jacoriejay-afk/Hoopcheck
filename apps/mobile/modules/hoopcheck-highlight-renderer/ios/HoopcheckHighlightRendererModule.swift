@@ -67,7 +67,7 @@ private actor HighlightRenderer {
   func render(_ input: String, _ output: String, preset: String = "none", caption: String = "", startMs: Int = 0, endMs: Int = -1, filter: String = "original", speed: Int = 100) async throws -> [String: Any] {
     let tints: [String: [CGFloat]] = ["original": [0,0,0,0], "golden": [1,175/255,80/255,36/255], "arena": [80/255,139/255,1,30/255], "court": [1,87/255,51/255,26/255], "night": [36/255,44/255,80/255,48/255]]
     guard let tint = tints[filter] else { throw HighlightFailure.unavailable }
-    let titles = ["none": "", "gameday": "GAME DAY", "training": "TRAINING", "highlight": "HIGHLIGHT", "spotlight": "PLAYER SPOTLIGHT"]
+    let titles = ["none": "", "gameday": "GAME DAY", "training": "TRAINING", "highlight": "HIGHLIGHT", "spotlight": "PLAYER SPOTLIGHT", "scoreboard": "SCOREBOARD", "stats": "PLAYER STATS"]
     guard let title = titles[preset], caption.utf8.count <= 40, caption.utf8.allSatisfy({ $0 >= 32 && $0 <= 126 }) else { throw HighlightFailure.unavailable }
     guard !busy else { throw HighlightFailure.unavailable }
     busy = true
