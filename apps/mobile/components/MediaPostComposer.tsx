@@ -26,7 +26,7 @@ import {discardCameraFile} from "../src/native/cameraCapture";
 
 import {readFeedDisclosure} from "../../../lib/hoopfeed/content-origin";
 import type {FeedDirectoryTag} from "../src/native/feedDirectoryTag";
-type Props = { draftVideo?:Video;draftCoverMs?:number;onSaveDraft?:(video:Video,coverMs?:number)=>Promise<void>;directoryTag?:FeedDirectoryTag;onBusyChange?:(busy:boolean)=>void;onSelectionChange?:(selected:boolean)=>void;reelSourceOnly?: boolean; libraryOnly?: boolean; preferredSource?: "camera" | "library"; location?: string; userId: string; enabled: boolean; caption: string; token: () => Promise<string>; onPublished: (postId?: string | null, coverMs?:number) => void | Promise<void>; onRefresh: () => void | Promise<void> };
+type Props = { draftVideo?:Video;draftCoverMs?:number;onSaveDraft?:(video:Video,coverMs?:number)=>Promise<Video>;directoryTag?:FeedDirectoryTag;onBusyChange?:(busy:boolean)=>void;onSelectionChange?:(selected:boolean)=>void;reelSourceOnly?: boolean; libraryOnly?: boolean; preferredSource?: "camera" | "library"; location?: string; userId: string; enabled: boolean; caption: string; token: () => Promise<string>; onPublished: (postId?: string | null, coverMs?:number, backedUp?:boolean) => void | Promise<void>; onRefresh: () => void | Promise<void> };
 export function MediaPostComposer({ userId, enabled, caption, token, onPublished, onRefresh, preferredSource = "library", location = "", libraryOnly = false, reelSourceOnly = false,onBusyChange,onSelectionChange,directoryTag,draftVideo,draftCoverMs,onSaveDraft }: Props) {
   const {language}=useNativeLanguage(),ct=(key:CameraEditorKey)=>cameraEditorText(language,key),rt=(key:ReelEditorKey)=>reelEditorText(language,key);
   const theme = useEntryTheme(); const [photos, setPhotos] = useState<Photo[]>([]); const [video, setVideo] = useState<Video | null>(draftVideo??null);
@@ -89,10 +89,18 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
     try {
       const authorization = await awaitAbortable(token, abort.signal, "Media upload was cancelled. Your draft is unchanged.");
       if (current !== generation.current || abort.signal.aborted || !captureScope.current.enabled) return;
-      const postId=await sendWithPublicationReceipt(userId,publicationId=>publishMediaPost(process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online", process.env.EXPO_PUBLIC_SUPABASE_URL || "", userId, authorization, caption, photos, video, abort.signal, { photoBody: expoPhotoBody, request: firstPartyMediaFetch, uploadVideo: (url, headers, clip, signal) => uploadVideoFile(url, headers, clip, signal, fraction => {
+      // Save an account-scoped local copy before any native Reel source transfer.
+      // A failed save (including an occupied draft slot) prevents publication.
+      let uploadClip=video,backedUp=false;
+      if(reelSourceOnly&&video&&onSaveDraft){
+        uploadClip=await onSaveDraft(video,coverMs);
+        if(current!==generation.current||abort.signal.aborted||!captureScope.current.enabled)return;
+        setVideo(uploadClip);setAudioOriginal(null);backedUp=true;
+      }
+      const postId=await sendWithPublicationReceipt(userId,publicationId=>publishMediaPost(process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online", process.env.EXPO_PUBLIC_SUPABASE_URL || "", userId, authorization, caption, photos, uploadClip, abort.signal, { photoBody: expoPhotoBody, request: firstPartyMediaFetch, uploadVideo: (url, headers, clip, signal) => uploadVideoFile(url, headers, clip, signal, fraction => {
         if (current === generation.current && captureScope.current.enabled && !signal.aborted) setTransfer(fraction);
       }) }, location,publicationId,directoryTag));
-      if (current === generation.current && captureScope.current.enabled) { setPhotos([]); setVideo(null); setMessage(rt("publishedSafety")); try{await onPublished(postId,reelSourceOnly?coverMs:undefined);}catch{if(current===generation.current)setMessage(rt("recoveryPublished"));} }
+      if (current === generation.current && captureScope.current.enabled) { setPhotos([]); setVideo(null); setMessage(rt("publishedSafety")); try{await onPublished(postId,reelSourceOnly?coverMs:undefined,backedUp);}catch{if(current===generation.current)setMessage(rt("recoveryPublished"));} }
     } catch (error) { if (current === generation.current) { const pending=error instanceof PublicationUnconfirmed||error instanceof PublicationRecoveryRequired||abort.signal.aborted;setMessage(pending?ct("publishFailed"):error instanceof Error?error.message:ct("captureRetry"));setUnconfirmed(pending); } }
     finally { clearTimeout(deadline); if (current === generation.current) { controller.current = null; working.current = false; setBusy(false); setUploading(false); setTransfer(null); } }
   }
@@ -108,7 +116,7 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
   async function saveDraft(){
     if(!onSaveDraft||!reelSourceOnly||!video||working.current||!enabled||unconfirmed||segmentsOpen)return;
     const current=generation.current;working.current=true;setBusy(true);setMessage("");
-    try{await onSaveDraft(video,coverMs);if(current===generation.current)setMessage("Private draft saved on this device. Nothing was uploaded.");}
+    try{const saved=await onSaveDraft(video,coverMs);if(current===generation.current&&captureScope.current.enabled){setVideo(saved);setAudioOriginal(null);setMessage(ct("draftSaved"));}}
     catch(error){if(current===generation.current)setMessage(error instanceof Error?error.message:"Draft could not be saved.");}
     finally{if(current===generation.current){working.current=false;setBusy(false);}}
   }
@@ -157,6 +165,7 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
     {originReviewRequired?<Text accessibilityRole="alert" style={{color:theme.foreground}}>An original photo contains an unverified AI-source metadata hint. Review the source and add an AI disclosure in the caption.</Text>:null}
     {reelSourceOnly&&video?<ReelAudioControls volume={previewVolume} onVolume={setPreviewVolume} disabled={busy||!enabled||unconfirmed} onMute={!draftVideo&&!audioOriginal&&reelMuteAvailable()&&typeof video.durationMs==="number"&&/\.(mp4|mov)$/i.test(video.uri)?()=>void muteAudio():undefined} onRestore={audioOriginal&&!draftVideo&&!unconfirmed?()=>{discardCameraFile(video.uri);setVideo(audioOriginal);setAudioOriginal(null);setCoverMs(undefined);setPreviewVolume(1);}:undefined}/>:null}
     {reelSourceOnly&&video&&typeof video.durationMs==="number"?<ReelCoverPicker key={video.uri} uri={video.uri} durationMs={video.durationMs} value={coverMs} onChange={setCoverMs} disabled={busy||!enabled||unconfirmed}/>:null}
+    {reelSourceOnly&&onSaveDraft&&video?<Text style={{color:theme.muted}}>{rt("backupBeforeUpload")}</Text>:null}
     {reelSourceOnly&&onSaveDraft&&video?<Button secondary disabled={busy||!enabled||unconfirmed||segmentsOpen} onPress={()=>void saveDraft()}>{draftVideo?"Save draft changes":"Save private Reel draft"}</Button>:null}
     <Button disabled={busy || !enabled || unconfirmed || segmentsOpen || originReviewRequired || (!photos.length && !video) || (Boolean(video) && !caption.trim())} onPress={() => void publish()}>{busy?ct("checkingPublication"):reelSourceOnly?ct("postSource"):nativeFeatureText(language,"Post to HoopFeed")}</Button>
     {uploading ? <View style={{ gap: 6 }}>

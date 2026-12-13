@@ -1,6 +1,7 @@
 // Display copy only: cover times, recipient IDs and publication state remain canonical.
 export const reelEditorCopy={
   "en": {
+    "backupBeforeUpload": "Before posting, a private copy is saved on this device. If the draft slot is occupied, resume or delete the existing draft first. Device cache may be cleared.",
     "draftTitle": "Private Reel draft",
     "draftResume": "Resume saved draft",
     "draftDelete": "Delete saved draft",
@@ -61,6 +62,7 @@ export const reelEditorCopy={
     "unconfirmed": "Request not confirmed. Review tags in HoopFeed before retrying."
   },
   "es": {
+    "backupBeforeUpload": "Antes de publicar se guarda una copia privada en este dispositivo. Si ya hay un borrador, reanúdalo o elimínalo primero. La caché puede borrarse.",
     "draftTitle": "Borrador privado de Reel",
     "draftResume": "Reanudar borrador guardado",
     "draftDelete": "Eliminar borrador guardado",
@@ -121,6 +123,7 @@ export const reelEditorCopy={
     "unconfirmed": "Solicitud no confirmada. Revisa las etiquetas en HoopFeed antes de reintentar."
   },
   "fr": {
+    "backupBeforeUpload": "Avant la publication, une copie privée est enregistrée sur cet appareil. Si un brouillon existe, reprenez-le ou supprimez-le d’abord. Le cache peut être effacé.",
     "draftTitle": "Brouillon de Reel privé",
     "draftResume": "Reprendre le brouillon enregistré",
     "draftDelete": "Supprimer le brouillon enregistré",
@@ -181,6 +184,7 @@ export const reelEditorCopy={
     "unconfirmed": "Demande non confirmée. Vérifiez les identifications dans HoopFeed avant de réessayer."
   },
   "de": {
+    "backupBeforeUpload": "Vor dem Posten wird eine private Kopie auf diesem Gerät gespeichert. Falls bereits ein Entwurf vorhanden ist, setze ihn fort oder lösche ihn zuerst. Der Cache kann gelöscht werden.",
     "draftTitle": "Privater Reel-Entwurf",
     "draftResume": "Gespeicherten Entwurf fortsetzen",
     "draftDelete": "Gespeicherten Entwurf löschen",
@@ -241,6 +245,7 @@ export const reelEditorCopy={
     "unconfirmed": "Anfrage nicht bestätigt. Prüfe Markierungen in HoopFeed vor einem erneuten Versuch."
   },
   "tr": {
+    "backupBeforeUpload": "Paylaşmadan önce bu cihaza özel bir kopya kaydedilir. Kayıtlı bir taslak varsa önce onu sürdürün veya silin. Cihaz önbelleği temizlenebilir.",
     "draftTitle": "Özel Reel taslağı",
     "draftResume": "Kayıtlı taslağı sürdür",
     "draftDelete": "Kayıtlı taslağı sil",
@@ -301,6 +306,7 @@ export const reelEditorCopy={
     "unconfirmed": "İstek doğrulanamadı. Tekrar denemeden önce HoopFeed etiketlerini kontrol et."
   },
   "pt": {
+    "backupBeforeUpload": "Antes de publicar, é guardada uma cópia privada neste dispositivo. Se já existir um rascunho, retoma-o ou elimina-o primeiro. A cache pode ser limpa.",
     "draftTitle": "Rascunho privado de Reel",
     "draftResume": "Retomar rascunho guardado",
     "draftDelete": "Eliminar rascunho guardado",
@@ -361,6 +367,7 @@ export const reelEditorCopy={
     "unconfirmed": "Pedido não confirmado. Revê as identificações no HoopFeed antes de tentar novamente."
   },
   "it": {
+    "backupBeforeUpload": "Prima della pubblicazione viene salvata una copia privata su questo dispositivo. Se esiste già una bozza, riprendila o eliminala prima. La cache può essere svuotata.",
     "draftTitle": "Bozza privata del Reel",
     "draftResume": "Riprendi bozza salvata",
     "draftDelete": "Elimina bozza salvata",
@@ -421,6 +428,7 @@ export const reelEditorCopy={
     "unconfirmed": "Richiesta non confermata. Controlla i tag in HoopFeed prima di riprovare."
   },
   "el": {
+    "backupBeforeUpload": "Πριν από τη δημοσίευση αποθηκεύεται ιδιωτικό αντίγραφο στη συσκευή. Αν υπάρχει πρόχειρο, συνεχίστε το ή διαγράψτε το πρώτα. Η προσωρινή μνήμη μπορεί να εκκαθαριστεί.",
     "draftTitle": "Ιδιωτικό πρόχειρο Reel",
     "draftResume": "Συνέχιση αποθηκευμένου προχείρου",
     "draftDelete": "Διαγραφή αποθηκευμένου προχείρου",
@@ -481,6 +489,7 @@ export const reelEditorCopy={
     "unconfirmed": "Το αίτημα δεν επιβεβαιώθηκε. Έλεγξε τις επισημάνσεις στο HoopFeed πριν δοκιμάσεις ξανά."
   },
   "ar": {
+    "backupBeforeUpload": "تُحفظ نسخة خاصة على هذا الجهاز قبل النشر. إذا كانت هناك مسودة محفوظة، فاستأنفها أو احذفها أولًا. قد تُمسح ذاكرة التخزين المؤقت.",
     "draftTitle": "مسودة Reel خاصة",
     "draftResume": "استئناف المسودة المحفوظة",
     "draftDelete": "حذف المسودة المحفوظة",
@@ -541,6 +550,7 @@ export const reelEditorCopy={
     "unconfirmed": "لم يتم تأكيد الطلب. راجع الإشارات في HoopFeed قبل إعادة المحاولة."
   },
   "ru": {
+    "backupBeforeUpload": "Перед публикацией на устройстве сохраняется личная копия. Если черновик уже существует, сначала откройте или удалите его. Кэш устройства может быть очищен.",
     "draftTitle": "Личный черновик Reel",
     "draftResume": "Продолжить сохранённый черновик",
     "draftDelete": "Удалить сохранённый черновик",
@@ -601,6 +611,7 @@ export const reelEditorCopy={
     "unconfirmed": "Запрос не подтверждён. Проверьте отметки в HoopFeed перед повторной попыткой."
   },
   "az": {
+    "backupBeforeUpload": "Paylaşmadan əvvəl bu cihazda şəxsi nüsxə saxlanılır. Qaralama varsa, əvvəlcə ona davam edin və ya silin. Cihazın keşi təmizlənə bilər.",
     "draftTitle": "Şəxsi Reel qaralaması",
     "draftResume": "Saxlanmış qaralamaya davam et",
     "draftDelete": "Saxlanmış qaralamanı sil",
@@ -661,6 +672,7 @@ export const reelEditorCopy={
     "unconfirmed": "Sorğu təsdiqlənmədi. Yenidən cəhd etməzdən əvvəl HoopFeed etiketlərini yoxla."
   },
   "pl": {
+    "backupBeforeUpload": "Przed publikacją na urządzeniu zapisywana jest prywatna kopia. Jeśli istnieje wersja robocza, najpierw wznów ją lub usuń. Pamięć podręczna może zostać wyczyszczona.",
     "draftTitle": "Prywatna wersja robocza Reel",
     "draftResume": "Wznów zapisaną wersję roboczą",
     "draftDelete": "Usuń zapisaną wersję roboczą",
@@ -721,6 +733,7 @@ export const reelEditorCopy={
     "unconfirmed": "Nie potwierdzono prośby. Sprawdź oznaczenia w HoopFeed przed ponowną próbą."
   },
   "zh": {
+    "backupBeforeUpload": "发布前会在此设备上保存私人副本。如果已有草稿，请先继续编辑或删除。设备缓存可能被清除。",
     "draftTitle": "私人 Reel 草稿",
     "draftResume": "继续已保存的草稿",
     "draftDelete": "删除已保存的草稿",
@@ -781,6 +794,7 @@ export const reelEditorCopy={
     "unconfirmed": "请求未确认。重试前请检查 HoopFeed 中的标签。"
   },
   "ja": {
+    "backupBeforeUpload": "投稿前に端末に非公開のコピーを保存します。既存の下書きがある場合は、先に再開するか削除してください。キャッシュは消去される場合があります。",
     "draftTitle": "非公開 Reel 下書き",
     "draftResume": "保存した下書きを再開",
     "draftDelete": "保存した下書きを削除",
@@ -841,6 +855,7 @@ export const reelEditorCopy={
     "unconfirmed": "リクエストを確認できませんでした。再試行前に HoopFeed のタグを確認してください。"
   },
   "sr": {
+    "backupBeforeUpload": "Pre objavljivanja privatna kopija se čuva na ovom uređaju. Ako već postoji skica, prvo je nastavi ili izbriši. Keš uređaja može biti obrisan.",
     "draftTitle": "Privatna Reel skica",
     "draftResume": "Nastavi sačuvanu skicu",
     "draftDelete": "Izbriši sačuvanu skicu",
@@ -901,6 +916,7 @@ export const reelEditorCopy={
     "unconfirmed": "Zahtev nije potvrđen. Proveri oznake u HoopFeed-u pre ponovnog pokušaja."
   },
   "fi": {
+    "backupBeforeUpload": "Ennen julkaisua laitteelle tallennetaan yksityinen kopio. Jos luonnos on jo olemassa, jatka tai poista se ensin. Välimuisti voidaan tyhjentää.",
     "draftTitle": "Yksityinen Reel-luonnos",
     "draftResume": "Jatka tallennettua luonnosta",
     "draftDelete": "Poista tallennettu luonnos",
@@ -961,6 +977,7 @@ export const reelEditorCopy={
     "unconfirmed": "Pyyntöä ei vahvistettu. Tarkista merkinnät HoopFeedissä ennen uutta yritystä."
   },
   "he": {
+    "backupBeforeUpload": "לפני הפרסום נשמר עותק פרטי במכשיר זה. אם קיימת טיוטה, המשיכו אותה או מחקו אותה תחילה. המטמון עשוי להימחק.",
     "draftTitle": "טיוטת Reel פרטית",
     "draftResume": "המשך טיוטה שמורה",
     "draftDelete": "מחיקת טיוטה שמורה",
@@ -1021,6 +1038,7 @@ export const reelEditorCopy={
     "unconfirmed": "הבקשה לא אומתה. בדקו את התגיות ב-HoopFeed לפני ניסיון נוסף."
   },
   "lt": {
+    "backupBeforeUpload": "Prieš skelbiant šiame įrenginyje išsaugoma privati kopija. Jei juodraštis jau yra, pirmiausia tęskite arba ištrinkite jį. Talpykla gali būti išvalyta.",
     "draftTitle": "Privatus Reel juodraštis",
     "draftResume": "Tęsti išsaugotą juodraštį",
     "draftDelete": "Ištrinti išsaugotą juodraštį",
@@ -1081,6 +1099,7 @@ export const reelEditorCopy={
     "unconfirmed": "Užklausa nepatvirtinta. Prieš bandydami dar kartą patikrinkite žymas HoopFeed."
   },
   "uk": {
+    "backupBeforeUpload": "Перед публікацією на пристрої зберігається приватна копія. Якщо чернетка вже існує, спочатку продовжте або видаліть її. Кеш пристрою може бути очищено.",
     "draftTitle": "Приватна чернетка Reel",
     "draftResume": "Продовжити збережену чернетку",
     "draftDelete": "Видалити збережену чернетку",
