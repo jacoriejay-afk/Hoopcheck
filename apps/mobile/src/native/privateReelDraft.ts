@@ -23,7 +23,7 @@ function localVideo(dir:Directory,metadata:ReelDraftMetadata):Video{
 }
 /** One local cache slot per account. No storage grants, network uploads, or
  * publication calls. Cache may be evicted by the operating system. */
-export async function savePrivateReelDraft(owner:string,video:Video,caption:string,current:()=>boolean,coverMs?:number,playerTags?:ReelPlayerTag[]):Promise<void>{
+export async function savePrivateReelDraft(owner:string,video:Video,caption:string,current:()=>boolean,coverMs?:number,playerTags?:ReelPlayerTag[]):Promise<PrivateReelDraft>{
  return exclusive(owner,async()=>{
   await verify(owner,current);
   const metadata=parseReelDraft({version:1,owner,caption,type:video.type,size:video.size,durationMs:video.durationMs,createdAt:new Date().toISOString(),...(coverMs!==undefined?{coverMs}:{}),...(playerTags!==undefined?{playerTags}:{})},owner);
@@ -40,6 +40,7 @@ export async function savePrivateReelDraft(owner:string,video:Video,caption:stri
    await verify(owner,current);
    const manifest=new File(dir,"draft.json");manifest.create();manifest.write(JSON.stringify(metadata));
    await verify(owner,current);
+   return {metadata,video:localVideo(dir,metadata)};
   }catch(error){if(created){try{dir.delete();}catch{/* Incomplete draft cannot be loaded. */}}throw error;}
  });
 }
@@ -54,7 +55,7 @@ export async function deletePrivateReelDraft(owner:string,current:()=>boolean):P
 }
 
 /** Resume may update the existing local manifest, but cannot change its clip. */
-export async function updatePrivateReelDraft(owner:string,video:Video,caption:string,current:()=>boolean,coverMs?:number,playerTags?:ReelPlayerTag[]):Promise<void>{
+export async function updatePrivateReelDraft(owner:string,video:Video,caption:string,current:()=>boolean,coverMs?:number,playerTags?:ReelPlayerTag[]):Promise<PrivateReelDraft>{
  return exclusive(owner,async()=>{
   await verify(owner,current);const dir=folder(owner),manifest=new File(dir,"draft.json");
   if(!manifest.exists||manifest.size<1||manifest.size>16384)throw fail();
@@ -63,6 +64,6 @@ export async function updatePrivateReelDraft(owner:string,video:Video,caption:st
   if(local.uri!==video.uri||local.size!==video.size||local.type!==video.type||local.durationMs!==video.durationMs)throw fail();
   const next=parseReelDraft({...existing,caption,coverMs,playerTags},owner);
   await verify(owner,current);
-  try{manifest.write(JSON.stringify(next));await verify(owner,current);}catch(error){try{manifest.write(old);}catch{/* Incomplete manifest remains unavailable. */}throw error;}
+  try{manifest.write(JSON.stringify(next));await verify(owner,current);return {metadata:next,video:local};}catch(error){try{manifest.write(old);}catch{/* Incomplete manifest remains unavailable. */}throw error;}
  });
 }
