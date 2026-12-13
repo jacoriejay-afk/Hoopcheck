@@ -33,3 +33,10 @@
 
 - Workflow 49100761208 passed all 19 production-derived policy-composition checks with synthetic authorization inputs, plus the 584-team rehearsal and ten-table rollback.
 - Fixed missing native women's league level search. Added executable native global/team query-chain regressions for country, gender, active status, aliases and paging. Physical-device/browser runtime and full authorization dependency acceptance remain outstanding.
+
+## Phase 34 — read-only candidate collision preflight
+
+- Search workflow 49101638148 passed 10/10, including three native query-chain tests. Device/browser runtime not established.
+- Screened all ten pinned team packages (211 + 373 = 584 proposed rows) against production authoritative men's and women's tables, including inactive records, using normalized exact names, available parsed package aliases and selected regex patterns, country/gender scoping and Taiwan/Chinese Taipei equivalence for the Pacific package. No matches returned. This is a limited read-only collision screen, not complete execution of every package guard or canonical/source clearance; no-match does not establish a unique club.
+- All 45 league plans screened by case-insensitive exact name/country/gender against production: no matches returned. Alternate league names, season validity and actual affiliation require independent evidence.
+- No source datasets, SQL package pins, existing records or production settings changed. No import authorization. Build 24 locked.
