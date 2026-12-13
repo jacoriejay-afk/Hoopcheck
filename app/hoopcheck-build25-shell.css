@@ -1,0 +1,43 @@
+/* Build 25: signed-in shell only. Preserve guest marketing and all route permissions. */
+html:is(.theme-light,.theme-dark) body main.hc-build25-dashboard .hc-home3-greeting {
+  background:var(--hc-page-bg,var(--hc-surface-raised)) !important;
+  color:var(--hc-foreground) !important;
+  border:0 !important; border-bottom:1px solid var(--hc-border) !important;
+  border-radius:0 !important; padding:12px 0 16px !important;
+  min-height:0 !important; box-shadow:none !important;
+}
+html:is(.theme-light,.theme-dark) body main.hc-build25-dashboard .hc-home3-greeting h1 {
+  color:var(--hc-foreground) !important; max-width:none;
+  font-family:var(--font-sans),sans-serif; font-size:clamp(24px,4vw,32px) !important;
+  font-weight:700; line-height:1.2;
+}
+html:is(.theme-light,.theme-dark) body main.hc-build25-dashboard .hc-home3-greeting :is(p,.hc-home3-progress-label) {color:var(--hc-foreground-muted) !important;}
+html:is(.theme-light,.theme-dark) body main.hc-build25-dashboard .hc-home3-tier {color:var(--hc-accent-text,var(--hc-foreground)) !important;background:transparent !important;border:0 !important;}
+html:is(.theme-light,.theme-dark) body main.hc-build25-dashboard :is(.hc-home3-post,.hc-home3-team,.hc-home3-rated-team,.hc-dashboard-explore > a) {
+  background:transparent !important; border:0 !important;
+  border-bottom:1px solid var(--hc-border) !important;
+  border-radius:0 !important; box-shadow:none !important; padding-inline:4px !important;
+}
+html:is(.theme-light,.theme-dark) body main.hc-build25-dashboard .hc-dashboard-explore > a {min-height:58px;}
+html:is(.theme-light,.theme-dark) body main.hc-build25-dashboard .hc-home3-section {
+  background:transparent !important; border:0 !important; border-radius:0 !important; box-shadow:none !important;
+}
+.hc-build25-tools {min-width:0;border-bottom:1px solid var(--hc-border);}
+.hc-build25-tools > summary {padding:14px 0;min-height:44px;cursor:pointer;font-weight:700;color:var(--hc-foreground);}
+.hc-build25-tools > summary:focus-visible {outline:2px solid var(--hc-accent-text,var(--hc-orange));outline-offset:3px;}
+.hc-build25-tools[open] > summary {margin-bottom:8px;}
+html:is(.theme-light,.theme-dark) body header.site-header-global.hc-build25-member-header {
+  background:var(--hc-page-bg,var(--hc-surface-raised)) !important;
+  border-radius:0 !important; box-shadow:none !important;
+  border-bottom:1px solid var(--hc-border) !important;
+  backdrop-filter:none !important; -webkit-backdrop-filter:none !important;
+}
+@media(max-width:767px) {
+  html:is(.theme-light,.theme-dark) body nav.hc-lm2f-bottom-nav.hc-unified-tabbar {
+    inset-inline:0 !important; inset-block-end:0 !important; width:100% !important;
+    max-width:none !important; margin:0 !important; border-radius:0 !important;
+    background:var(--hc-tab-bg,var(--hc-surface-raised)) !important;
+    box-shadow:none !important; backdrop-filter:none !important; -webkit-backdrop-filter:none !important;
+    border:0 !important; border-top:1px solid var(--hc-border) !important;
+  }
+}
