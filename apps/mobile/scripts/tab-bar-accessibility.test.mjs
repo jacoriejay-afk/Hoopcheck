@@ -1,3 +1,4 @@
+import {nativeNavigationText} from "../src/native/navigationCopy.ts";
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -16,6 +17,8 @@ async function render(accountType, path, platform = "ios") {
   const navigations = [];
   const exports = {};
   const stubs = {
+    '../src/native/NativeLanguageProvider': {useNativeLanguage:()=>({language:'en'})},
+    '../src/native/navigationCopy': {nativeNavigationText},
     'expo-blur': { BlurView: 'BlurView' },
     'expo-linear-gradient': { LinearGradient: 'LinearGradient' },
     'expo-glass-effect': { GlassView: 'GlassView', isGlassEffectAPIAvailable: () => false, isLiquidGlassAvailable: () => false },
