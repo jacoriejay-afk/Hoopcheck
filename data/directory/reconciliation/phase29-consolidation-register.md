@@ -7,3 +7,12 @@
 - 45 league proposals and 584 team proposals in pinned rollback-only SQL; not authorized inserts. 417 men's rows and 167 authoritative women's rows with same-ID mirrors expected by combined fixture.
 - Canonical identities, sponsor aliases, current league affiliations, unresolved collisions and live-schema/RLS acceptance remain open. Disposable fixture is not production-schema acceptance.
 - No production imports, migrations, merges, deployments, OTA or release builds authorized. Build 24 locked.
+
+## Phase 30 — read-only production screening
+
+- Verified the original 23 raw datasets contain 2,101 source entries in total; the owner-reported 2,104 is not supported by this frozen source. Preserve all rows unchanged.
+- Combined disposable PostgreSQL workflow 49098313177 passed on consolidated commit `3c14b636e934e0d139e99d733ff5dbae72eee918`.
+- Read-only production catalog confirms required directory tables/columns, both named insert triggers, gender-specific league foreign keys and RLS enabled on the four directory tables. Existing PR17 test environment lacks the women's league table, required trigger and FK definitions, and several required league columns. No separate production preview branch exists. Do not use it as a production replica.
+- All 487 ID-bearing hints out of 619 total matched active authoritative rows with identical country, gender and name. 132 null-ID hints remain discovery-only, not confirmed identities.
+- Greek read-only screen: 151 opening-roster entries against 56 existing authoritative Greek rows (men's teams and women's teams, including inactive). Exact normalized spelling, transliteration, supplied alternative names and existing ID hints found 10 entries with existing matches, all already held. None of 132 proposed entries matched by those limited rules. No-match is not proof of unique identity; preserve existing holds and require independent current affiliation and alias evidence before activation.
+- Production-schema restore, production-equivalent rollback rehearsal and website/native runtime acceptance still outstanding. No production or test database writes, provisioning, migration, deployment, OTA, or release build performed.
