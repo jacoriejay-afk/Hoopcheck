@@ -259,6 +259,7 @@ export default function DashboardPage() {
       <div className="page-container hc-home3-stack">
         <Link href="/search" className="hc25-search" aria-label="Search basketball directory"><HoopIcon name="search" size={20}/><span>Search basketball</span></Link>
         <section className="hc25-identity" aria-label="Your global court">
+          <svg className="hc25-ball-art" aria-hidden="true" viewBox="0 0 160 160"><defs><radialGradient id="hc25-ball-light" cx="30%" cy="23%" r="82%"><stop offset="0" stopColor="#FFAC68"/><stop offset=".46" stopColor="#DC5B1D"/><stop offset="1" stopColor="#38170D"/></radialGradient><clipPath id="hc25-ball-clip"><circle cx="80" cy="80" r="76"/></clipPath></defs><circle cx="80" cy="80" r="76" fill="url(#hc25-ball-light)" stroke="#FF8D47" strokeWidth="1"/><g clipPath="url(#hc25-ball-clip)" fill="none" stroke="#271710" strokeWidth="4"><path d="M80 1 C32 38 32 115 80 159 M80 1 C128 38 128 115 80 159 M2 80 C44 63 116 63 158 80 M9 40 C65 99 101 99 151 40"/></g></svg>
           <Link href="/account" className="hc25-avatar" aria-label="Your account">{displayName.trim().slice(0,1).toUpperCase() || "H"}</Link>
           <div className="hc25-identity-copy"><span>Welcome back</span><h1>{displayName}</h1></div>
           <Link href="/membership" className="hc25-tier">{membershipTier === "free" ? "Membership" : membershipTier === "pro" ? "Pro" : "Premium"}</Link>

@@ -11,6 +11,8 @@ import { nativeNavigationText } from "../src/native/navigationCopy";
 import { useEntryTheme } from "../src/theme";
 import { GlassSurface } from "./GlassSurface";
 import { LinearGradient } from "expo-linear-gradient";
+import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { useMotionSetting } from "../src/motion/Provider";
 
 const tabs = [
   { route: "/dashboard", label: "Home", icon: "home" },
@@ -40,6 +42,19 @@ export const TabBar = memo(function TabBar() {
   const account = /^\/(settings|membership|connections|about)(\/|$)/.test(path);
   const index = community ? 1 : /^\/messages(\/|$)/.test(path) ? 3 : path === "/fan-live" ? 0 : account ? 4 : directory ? 2 : tabs.findIndex(tab => path === tab.route || path.startsWith(tab.route + "/"));
   useEffect(() => { pending.current = null; }, [path]);
+  const reduced = useMotionSetting();
+  const indicatorX = useSharedValue(0);
+  const previousLayout = useRef({width:0,index:-1});
+  useEffect(() => {
+    const previous = previousLayout.current;
+    previousLayout.current = {width,index};
+    cancelAnimation(indicatorX);
+    const destination = Math.max(0,index) * width / tabs.length;
+    if (reduced || previous.width !== width || previous.index < 0 || index < 0) indicatorX.set(destination);
+    else indicatorX.set(withTiming(destination,{duration:220,easing:Easing.out(Easing.cubic)}));
+    return () => cancelAnimation(indicatorX);
+  }, [width,index,reduced,indicatorX]);
+  const indicatorStyle = useAnimatedStyle(() => ({transform:[{translateX:indicatorX.get()}]}));
   const select = useCallback((route: (typeof tabs)[number]["route"]) => {
     if (route === path) return;
     // Suppress double taps without permanently blocking a stalled destination.
@@ -83,12 +98,12 @@ export const TabBar = memo(function TabBar() {
       paddingBottom: insets.bottom, paddingTop: 2,
       backgroundColor: floating ? "transparent" : theme.background,
     }}>
-    <GlassSurface navigation branded style={{borderRadius:24}}><View onLayout={event => setWidth(event.nativeEvent.layout.width)}>
-    {index >= 0 && activeWidth > 0 ? <View pointerEvents="none" style={{
-      position: "absolute", left: index * activeWidth + activeWidth * .30, bottom: 2, height: theme.courtside.navigation.indicatorHeight,
+    <GlassSurface navigation branded motionKey={index} style={{borderRadius:24}}><View onLayout={event => setWidth(event.nativeEvent.layout.width)}>
+    {index >= 0 && activeWidth > 0 ? <Animated.View pointerEvents="none" style={[{
+      position: "absolute", left: activeWidth * .30, bottom: 2, height: theme.courtside.navigation.indicatorHeight,
       width: activeWidth * .40, borderRadius: 2,
       backgroundColor: theme.accent, zIndex: 1,
-    }} /> : null}
+    },indicatorStyle]} /> : null}
     <GestureDetector gesture={slide} touchAction="pan-y"><View accessibilityRole="tablist" style={{ flexDirection: "row", paddingVertical: theme.courtside.navigation.tabPadding }}>
       {tabs.map((tab, i) => {
         const selected = index === i;

@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
+import Svg, { Circle, Path, Defs, RadialGradient, Stop, ClipPath, G } from "react-native-svg";
 import { GlassSurface } from "./GlassSurface";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
@@ -133,6 +134,14 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished}: {refreshVers
       <View style={{overflow:"hidden",borderRadius:20,backgroundColor:t.surface}}>
         <Image accessible={false} source={require("../assets/courtside-arena.webp")} resizeMode="cover" style={[StyleSheet.absoluteFill,{width:"100%",height:"100%",opacity:t.dark ? .38 : .13}]}/>
         <LinearGradient pointerEvents="none" colors={t.dark?["#101010","rgba(16,16,16,.9)","rgba(255,90,31,.22)"]:["#FFFFFF","rgba(255,255,255,.9)","rgba(255,90,31,.13)"]} start={{x:0,y:.5}} end={{x:1,y:.5}} style={StyleSheet.absoluteFill}/>
+        <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={{position:"absolute",right:-28,top:-22,width:166,height:166,opacity:t.dark ? .56 : .16}}>
+          <Svg width="100%" height="100%" viewBox="0 0 160 160">
+            <Defs><RadialGradient id="hcBallLight" cx="30%" cy="23%" r="82%"><Stop offset="0" stopColor="#FFAC68"/><Stop offset=".46" stopColor="#DC5B1D"/><Stop offset="1" stopColor="#38170D"/></RadialGradient><ClipPath id="hcBallClip"><Circle cx="80" cy="80" r="76"/></ClipPath></Defs>
+            <Circle cx="80" cy="80" r="76" fill="url(#hcBallLight)" stroke="#FF8D47" strokeWidth="1"/>
+            <G clipPath="url(#hcBallClip)" fill="none" stroke="#271710" strokeWidth="4"><Path d="M80 1 C32 38 32 115 80 159 M80 1 C128 38 128 115 80 159 M2 80 C44 63 116 63 158 80 M9 40 C65 99 101 99 151 40"/></G>
+          </Svg>
+        </View>
+        <LinearGradient pointerEvents="none" colors={t.dark?["#101010","rgba(16,16,16,.96)","rgba(16,16,16,.30)"]:["#FFFFFF","rgba(255,255,255,.96)","rgba(255,255,255,.30)"]} locations={[0,.52,1]} start={{x:0,y:.5}} end={{x:1,y:.5}} style={StyleSheet.absoluteFill}/>
         <View style={{padding:14,gap:5,minHeight:112,justifyContent:"center"}}>
           <Text style={{color:t.accentText,fontSize:11,fontWeight:"700",letterSpacing:1.1}}>WELCOME BACK</Text>
           <View style={{flexDirection:"row",alignItems:"center",gap:9}}><View pointerEvents="none" style={{width:5,height:34,backgroundColor:t.accent,borderRadius:2,transform:[{skewX:"-15deg"}]}}/><Text accessibilityRole="header" style={{flex:1,minWidth:0,color:t.foreground,fontFamily:/^[A-Za-z0-9 ._'-]+$/.test(account.user.displayName)?t.type.display.fontFamily:t.type.ui.fontFamily,fontSize:29,lineHeight:35}}>{account.user.displayName||"Your court"}</Text></View>

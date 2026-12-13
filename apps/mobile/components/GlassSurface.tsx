@@ -2,6 +2,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Platform, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
+import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { useMotionSetting } from "../src/motion/Provider";
 import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from "expo-glass-effect";
 import { useEntryTheme } from "../src/theme";
 import { observeReducedTransparency } from "../src/native/reducedTransparency";
@@ -12,7 +14,7 @@ import { observeReducedTransparency } from "../src/native/reducedTransparency";
  * alternatives. Never blur a long scrolling list item by default.
  */
 export function GlassSurface({
-  children, style, intensity, solid = false, native = true, navigation = false, branded = false,
+  children, style, intensity, solid = false, native = true, navigation = false, branded = false, motionKey,
 }: {
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
@@ -22,6 +24,8 @@ export function GlassSurface({
   navigation?: boolean;
   /** Restrained orange reflection on glass chrome, never on accessibility fallback. */
   branded?: boolean;
+  /** Opt-in single reflection when a stable navigation destination changes. */
+  motionKey?: string | number;
 }) {
   const theme = useEntryTheme();
   // The safe initial state is opaque until the OS accessibility setting loads.
@@ -42,6 +46,16 @@ export function GlassSurface({
   // Guard both compiler and runtime API capability: older iOS 26 betas can crash.
   const nativeGlass = native && !opaque && Platform.OS === "ios"
     && isGlassEffectAPIAvailable() && isLiquidGlassAvailable();
+  const reduced = useMotionSetting();
+  const reflection = useSharedValue(1);
+  const animateReflection = branded && !opaque && !reduced && motionKey !== undefined;
+  useEffect(() => {
+    cancelAnimation(reflection);
+    reflection.set(animateReflection ? 0 : 1);
+    if (animateReflection) reflection.set(withTiming(1, { duration: 650, easing: Easing.out(Easing.cubic) }));
+    return () => cancelAnimation(reflection);
+  }, [animateReflection, motionKey, reflection]);
+  const reflectionStyle = useAnimatedStyle(() => ({ opacity: Math.sin(Math.PI * reflection.get()) * .24, transform: [{ translateX: (reflection.get() - .5) * 180 }, { skewX: "-24deg" }] }));
   return <View style={[{
     borderRadius: navigation ? theme.glass.navigationRadius : theme.radius.card, borderCurve: "continuous", overflow: "hidden",
     backgroundColor: opaque ? theme.surface : branded ? (theme.dark ? "rgba(20,20,20,.32)" : "rgba(255,255,255,.24)") : "transparent",
@@ -57,6 +71,7 @@ export function GlassSurface({
       <LinearGradient colors={["transparent",theme.dark?"rgba(255,144,82,.50)":"rgba(255,106,0,.24)","transparent"]} locations={[0,.55,1]} start={{x:0,y:0}} end={{x:1,y:0}} style={{position:"absolute",bottom:0,left:0,right:0,height:1.5}}/>
       <LinearGradient colors={["transparent",theme.dark?"rgba(255,255,255,.70)":"#FFFFFF","transparent"]} start={{x:0,y:0}} end={{x:1,y:0}} style={{position:"absolute",top:0,left:0,right:0,height:1}}/>
     </View> : null}
+    {animateReflection ? <Animated.View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={[{position:"absolute",top:0,bottom:0,left:"28%",width:"44%"},reflectionStyle]}><LinearGradient colors={["transparent","#FFFFFF","transparent"]} start={{x:0,y:0}} end={{x:1,y:0}} style={StyleSheet.absoluteFill}/></Animated.View> : null}
     {children}
   </View>;
 }

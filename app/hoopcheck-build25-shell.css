@@ -171,3 +171,16 @@ html:is(.theme-light,.theme-dark) body main.hc-build25-dashboard :is(.hc25-game-
 @media(forced-colors:active){
  html:is(.theme-light,.theme-dark) body :is(header.site-header-global.hc-build25-member-header,nav.hc-lm2f-bottom-nav.hc-unified-tabbar,main.hc-build25-dashboard .hc25-search,main.hc-build25-dashboard .hc25-profile-progress,main.hc-build25-dashboard .hc25-shortcuts>a){background:Canvas!important;color:CanvasText!important;border-color:CanvasText!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}
 }
+
+/* Finite, non-interactive visual accents. No continuous animation or fake live state. */
+html:is(.theme-dark,.theme-light) body main.hc-build25-dashboard .hc25-identity>.hc25-ball-art {position:absolute;inline-size:166px;block-size:166px;inset-inline-end:-28px;inset-block-start:-22px;opacity:.56;pointer-events:none;z-index:-2;}
+html.theme-light body main.hc-build25-dashboard .hc25-identity>.hc25-ball-art {opacity:.16;}
+html:is(.theme-dark,.theme-light) body main.hc-build25-dashboard .hc25-identity::after {content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;background:linear-gradient(90deg,var(--hc-surface-raised),color-mix(in srgb,var(--hc-surface-raised) 95%,transparent) 52%,color-mix(in srgb,var(--hc-surface-raised) 28%,transparent));}
+html:is(.theme-dark,.theme-light) body main.hc-build25-dashboard .hc25-identity:dir(rtl)::after {transform:scaleX(-1);}
+@keyframes hc25-tab-arrival {from {opacity:.25;transform:scaleX(.45);}to {opacity:1;transform:scaleX(1);}}
+@media(prefers-reduced-motion:no-preference) and (prefers-reduced-transparency:no-preference) and (forced-colors:none){
+ html:is(.theme-dark,.theme-light) body nav.hc-lm2f-bottom-nav.hc-unified-tabbar .hc-lm2f-active-indicator {animation:hc25-tab-arrival 220ms cubic-bezier(.2,.8,.2,1) both;}
+ html:is(.theme-dark,.theme-light) body main.hc-build25-dashboard .hc25-shortcuts>a {transition:transform 150ms ease,box-shadow 180ms ease;}
+ html:is(.theme-dark,.theme-light) body main.hc-build25-dashboard .hc25-shortcuts>a:active {transform:scale(.97);}
+}
+@media(forced-colors:active){html:is(.theme-dark,.theme-light) body main.hc-build25-dashboard .hc25-identity>.hc25-ball-art,html:is(.theme-dark,.theme-light) body main.hc-build25-dashboard .hc25-identity::after{display:none;}}
