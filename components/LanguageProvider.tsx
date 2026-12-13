@@ -86,6 +86,8 @@ type LanguageContextValue = {
   formatDate: (value: string | number | Date, options?: Intl.DateTimeFormatOptions) => string;
   formatRelativeTime: (value: string | number | Date) => string;
   setLanguage: (language: Language) => void;
+  guestLanguage: Language;
+  setGuestLanguage: (language: Language) => void;
 };
 const validLanguage = (value: unknown): value is Language => typeof value === "string" && Object.prototype.hasOwnProperty.call(locales, value);
 
@@ -112,83 +114,68 @@ const fallbackContext: LanguageContextValue = {
   formatNumber:(value, options)=>new Intl.NumberFormat("en-US", options).format(value),
   formatDate:(value, options)=>new Intl.DateTimeFormat("en-US", options).format(new Date(value)),
   formatRelativeTime:(value)=>new Intl.RelativeTimeFormat("en-US",{numeric:"auto"}).format(Math.round((new Date(value).getTime()-Date.now())/3600000),"hour"),
-  setLanguage:()=>undefined,
+  setLanguage:()=>undefined, guestLanguage:"en", setGuestLanguage:()=>undefined,
 };
 const LanguageContext = createContext<LanguageContextValue>(fallbackContext);
 export function useLanguage() { return useContext(LanguageContext); }
 
 export default function LanguageProvider({ children, initialLanguage = "en" }: { children: React.ReactNode; initialLanguage?: Language }) {
   const [language, setLanguageState] = useState<Language>(validLanguage(initialLanguage) ? initialLanguage : "en");
-  // Protect explicit user changes from a stale profile fetch finishing afterward.
-  const manualLanguageChoice = useRef<Language | null>(null);
-  const setLanguage = useCallback((next: Language) => {
-    if (!validLanguage(next)) return;
-    manualLanguageChoice.current = next;
+  // Guest choice is device-local. Authenticated preference writes belong to settings.
+  const [guestLanguage,setGuestState]=useState<Language>(initialLanguage);
+  const currentOwner=useRef<string|null>(null);
+  const revision=useRef(0);
+  const guestRef=useRef<Language>(initialLanguage);
+  const apply=useCallback((next:Language)=>{
     setLanguageState(next);
-    if (typeof document !== "undefined") {
-      document.documentElement.lang = next;
-      document.documentElement.dir = (next === "ar" || next === "he") ? "rtl" : "ltr";
+    if(typeof document!=="undefined"){
+      document.documentElement.lang=next;
+      document.documentElement.dir=next==="ar"||next==="he"?"rtl":"ltr";
+      document.cookie="hoopcheck-language="+encodeURIComponent(next)+"; Path=/; Max-Age=31536000; SameSite=Lax"+(location.protocol==="https:"?"; Secure":"");
     }
-    if (typeof window !== "undefined") {
-      localStorage.setItem("hoopcheck-language", next);
-      document.cookie = "hoopcheck-language=" + encodeURIComponent(next) + "; Path=/; Max-Age=31536000; SameSite=Lax";
-      window.dispatchEvent(new CustomEvent("hoopcheck-language-change", { detail: next }));
-      void supabase.auth.getUser().then(({ data }) => {
-        if (data.user) void supabase.from("profiles").update({ preferred_language: next }).eq("id", data.user.id);
-      });
-    }
-  }, []);
-  useEffect(() => {
-    let mounted = true;
-    const apply = (value: unknown, persist = true) => {
-      if (!mounted || !validLanguage(value)) return;
-      setLanguageState(value);
-      document.documentElement.lang = value;
-      document.documentElement.dir = (value === "ar" || value === "he") ? "rtl" : "ltr";
-      if (persist) {
-        localStorage.setItem("hoopcheck-language", value);
-        document.cookie = "hoopcheck-language=" + encodeURIComponent(value) + "; Path=/; Max-Age=31536000; SameSite=Lax";
-      }
+  },[]);
+  const setGuestLanguage=useCallback((next:Language)=>{
+    if(!validLanguage(next))return;
+    guestRef.current=next;setGuestState(next);
+    try{localStorage.setItem("hoopcheck-guest-language",next);}catch{/* storage may be disabled */}
+    if(!currentOwner.current)apply(next);
+  },[apply]);
+  // This setter changes presentation only; callers must persist account preferences.
+  const setLanguage=useCallback((next:Language)=>{
+    if(!validLanguage(next))return;
+    revision.current++;
+    apply(next);
+  },[apply]);
+  useEffect(()=>{
+    let mounted=true;
+    let timer:ReturnType<typeof setTimeout>|undefined;
+    let saved:unknown;
+    try{saved=localStorage.getItem("hoopcheck-guest-language");}catch{/* storage may be disabled */}
+    const guest=validLanguage(saved)?saved:browserLanguage();
+    guestRef.current=guest;setGuestState(guest);
+    const load=async(owner:string)=>{
+      const request=++revision.current;
+      try{
+        const {data:profile}=await getOwnProfile(supabase,owner);
+        if(mounted&&request===revision.current&&currentOwner.current===owner&&validLanguage(profile?.preferred_language))apply(profile.preferred_language);
+      }catch{/* Retain current display language on read failure. */}
     };
-    const onLanguageChange = (event: Event) => apply((event as CustomEvent<Language>).detail);
-    window.addEventListener("hoopcheck-language-change", onLanguageChange);
-    const loadProfileLanguage = async (userId: string) => {
-      const { data: profile } = await getOwnProfile(supabase, userId);
-      if (mounted) {
-        // A user's in-tab selection beats any profile read started before it.
-        // Otherwise the account setting remains authoritative across devices.
-        if (manualLanguageChoice.current) {
-          apply(manualLanguageChoice.current);
-          return;
-        }
-        // The account setting is authoritative across devices. Local storage is only
-        // a fallback for accounts that have not selected a language yet.
-        const accountLanguage = profile?.preferred_language;
-        const localLanguage = localStorage.getItem("hoopcheck-language");
-        apply(validLanguage(accountLanguage) ? accountLanguage : validLanguage(localLanguage) ? localLanguage : browserLanguage());
-      }
+    const bind=(owner:string|null)=>{
+      if(!mounted)return;
+      if(currentOwner.current!==owner){revision.current++;currentOwner.current=owner;apply(guestRef.current);}
+      if(!owner){apply(guestRef.current);return;}
+      if(timer)clearTimeout(timer);
+      timer=setTimeout(()=>{if(mounted&&currentOwner.current===owner)void load(owner);},0);
     };
-    void supabase.auth.getUser().then(({ data }) => {
-      if (data.user) void loadProfileLanguage(data.user.id);
-      else apply(validLanguage(localStorage.getItem("hoopcheck-language")) ? localStorage.getItem("hoopcheck-language") : browserLanguage());
-    });
-    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === "SIGNED_IN" && session?.user) void loadProfileLanguage(session.user.id);
-      if (event === "SIGNED_OUT") {
-        manualLanguageChoice.current = null;
-        apply(validLanguage(localStorage.getItem("hoopcheck-language")) ? localStorage.getItem("hoopcheck-language") : browserLanguage());
-      }
-    });
-    return () => {
-      mounted = false;
-      window.removeEventListener("hoopcheck-language-change", onLanguageChange);
-      listener.subscription.unsubscribe();
-    };
-  }, []);
+    const {data:listener}=supabase.auth.onAuthStateChange((_event,session)=>bind(session?.user.id??null));
+    const onFocus=()=>{if(currentOwner.current)void load(currentOwner.current);};
+    window.addEventListener("focus",onFocus);
+    return()=>{mounted=false;revision.current++;if(timer)clearTimeout(timer);window.removeEventListener("focus",onFocus);listener.subscription.unsubscribe();};
+  },[apply]);
   const value = useMemo<LanguageContextValue>(() => {
     const locale = locales[language];
     return {
-      language, setLanguage, t: (key) => dashboardTranslations[language]?.[key] ?? sharedUiTranslations[language]?.[key] ?? extraLabels[language]?.[key] ?? labels[language]?.[key] ?? dashboardTranslations.en?.[key] ?? sharedUiTranslations.en?.[key] ?? extraLabels.en?.[key] ?? labels.en?.[key] ?? readableFallback(key),
+      language, setLanguage, guestLanguage, setGuestLanguage, t: (key) => dashboardTranslations[language]?.[key] ?? sharedUiTranslations[language]?.[key] ?? extraLabels[language]?.[key] ?? labels[language]?.[key] ?? dashboardTranslations.en?.[key] ?? sharedUiTranslations.en?.[key] ?? extraLabels.en?.[key] ?? labels.en?.[key] ?? readableFallback(key),
       formatNumber: (number, options) => new Intl.NumberFormat(locale, options).format(number),
       formatDate: (date, options) => new Intl.DateTimeFormat(locale, options).format(new Date(date)),
       formatRelativeTime: (date) => {
@@ -199,6 +186,6 @@ export default function LanguageProvider({ children, initialLanguage = "en" }: {
         return new Intl.RelativeTimeFormat(locale,{numeric:"auto"}).format(Math.round(deltaSeconds / size),unit);
       },
     };
-  }, [language, setLanguage]);
+  }, [language, setLanguage, guestLanguage, setGuestLanguage]);
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
 }
