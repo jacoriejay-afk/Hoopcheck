@@ -9,7 +9,7 @@ test("Build 11 Home hamburger opens a real owner menu in an isolated header isla
   assert.match(dashboard,/accessibilityState=\{\{expanded:menuOpen\}\}/);
   assert.match(dashboard,/setMenuOpen\(open=>!open\)/);
   assert.match(dashboard,/menuOpen && !searchOpen \? <Animated\.View entering=\{reduced \? undefined : menuEntering\}/);
-  assert.match(dashboard, /width < 360 \? <BrandLogo compact \/> : <BrandLogo \/>/, 'Header logo must remain legible in light and dark glass');
+  assert.match(dashboard, /width < 410 \? <BrandLogo compact \/> : <BrandLogo \/>/, 'Header logo must remain legible in light and dark glass');
   for (const route of ["/account","/messages","/hoopgroups","/settings","/about"]) {
     assert.ok(dashboard.includes(`path:"${route}"`), "Menu route "+route);
   }
@@ -21,8 +21,8 @@ test("Build 11 Home hamburger opens a real owner menu in an isolated header isla
 test("Build 11 HoopFeed is compact, keeps Posts/Reels and owner-only confirmed deletion", () => {
   const feed=read("../app/feed.tsx");
   assert.doesNotMatch(feed,/CourtsideBanner/);
-  assert.match(feed,/accessibilityLabel=\{value \? "Reels" : "HoopFeed"\}/);
-  assert.match(feed,/\{value \? "REELS" : "POSTS"\}/);
+  assert.match(feed,/accessibilityLabel=\{value==="all"\?"HoopFeed":value==="saved"\?"Saved posts":value==="explore"\?"Explore":"Reels"\}/);
+  assert.match(feed,/\{value==="all"\?"Posts":value==="saved"\?"Saved":value==="explore"\?"Explore":"Reels"\}/);
   assert.match(feed,/accessibilityLabel="Delete your HoopFeed post"/);
   assert.match(feed,/if \(!uid \|\| post\.author_id !== uid\) return/);
   assert.match(feed,/Alert\.alert\("Delete your post\?"/);
@@ -38,7 +38,7 @@ test("Build 11 HoopFeed is compact, keeps Posts/Reels and owner-only confirmed d
 
 test("Build 11 Account owns its header and groups account, membership, safety, workspaces", () => {
   const account=read("../app/account.tsx"),layout=read("../app/_layout.tsx");
-  assert.match(account,/accessibilityRole="header"[^>]*>\{nativeNavigationText\(language,"Account"\)\}/);
+  assert.match(account,/accessibilityRole="header"[^>]*>\{ownIdentity\?\.username \? .* : nativeNavigationText\(language,"Account"\)\}/);
   assert.match(account,/ProfileAvatar/);
   assert.match(account,/MembershipPreview/);
   assert.match(account,/Manage membership/);
@@ -53,17 +53,21 @@ test("Build 11 Account owns its header and groups account, membership, safety, w
 
 test("Build 11 keeps nav tabs accessible and preserves one floating island with the Courtside active tab treatment",()=>{
   const nav=read("../components/TabBar.tsx");
-  assert.match(nav,/isLiquidGlassAvailable\(\)/);
-  assert.match(nav,/marginHorizontal: theme\.courtside\.navigation\.horizontalInset \+ Math\.max/);
-  assert.match(nav,/borderRadius: theme\.glass\.navigationRadius/);
-  assert.match(nav,/left: index \* activeWidth \+ activeWidth \* \.30, top: 0, height: theme\.courtside\.navigation\.indicatorHeight/);
+  const glass=read("../components/GlassSurface.tsx");
+  assert.match(nav,/<GlassSurface navigation branded/);
+  assert.match(glass,/isGlassEffectAPIAvailable\(\) && isLiquidGlassAvailable\(\)/);
+  assert.match(nav,/paddingHorizontal: Math\.max\(10, insets\.left, insets\.right\)/);
+  assert.match(nav,/<GlassSurface navigation branded motionKey=\{index\} style=\{\{borderRadius:24\}\}/);
+  assert.match(nav,/left: activeWidth \* \.30, bottom: 2, height: theme\.courtside\.navigation\.indicatorHeight/);
+  assert.match(nav,/translateX:indicatorX\.get\(\)/);
+  assert.match(nav,/destination = Math\.max\(0,index\) \* width \/ tabs\.length/);
   assert.match(nav,/width: activeWidth \* \.40, borderRadius: 2/);
   assert.match(nav,/pointerEvents="none"/);
   assert.match(nav,/route: "\/feed", label: "HoopFeed", icon: "feed"/);
   assert.match(nav,/route: "\/account", label: "Account", icon: "account"/);
   assert.match(nav,/<ArenaIcon name=\{tab\.icon\} size=\{theme\.courtside\.navigation\.iconSize\} active=\{selected\}/);
   assert.match(nav,/accessibilityRole="tablist"/);
-  assert.match(nav,/backgroundColor:selected\?theme\.accentSurface:"transparent"/);
+  assert.match(nav,/\{selected \? <LinearGradient pointerEvents="none"/);
   assert.match(nav,/accessibilityState=\{\{ selected \}\}/);
   assert.doesNotMatch(nav,/backgroundColor: theme\.dark \? "rgba\(255,112,39,\.22\)"/);
 });

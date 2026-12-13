@@ -207,7 +207,6 @@ export default function AccountScreen() {
                 <View style={{flexDirection:"row",alignItems:"center",gap:5,paddingHorizontal:theme.spacing.sm,paddingVertical:theme.spacing.xs,borderRadius:theme.radius.control,backgroundColor:theme.accentSurface}}><Ionicons name={account.hasPaidMembership?"diamond-outline":"person-outline"} size={13} color={theme.accent}/><Text style={{...theme.type.caption,color:theme.accent,fontWeight:"700"}}>{tier.toUpperCase()} MEMBER</Text></View>
               </View>
             </View>
-            {stats?.owner===account.user.id?activeScreen?<View accessibilityLabel="Account activity" style={{flexDirection:"row",flexWrap:"wrap",paddingVertical:6,borderTopWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}>{([{label:"Posts",value:stats.posts},{label:"Followers",value:stats.followers},{label:"Following",value:stats.people},{label:"Teams followed",value:stats.teams},{label:"Reviews",value:stats.reviews}]).filter(item=>item.value!==null).map(item=><View key={item.label} style={{flexGrow:1,flexBasis:76,minWidth:0,alignItems:"center",gap:theme.spacing.xs,paddingVertical:theme.spacing.sm}}><Text style={{...theme.type.section,...theme.type.numbers,color:theme.foreground}}>{item.value}</Text><Text style={{...theme.type.caption,color:theme.muted,textAlign:"center"}}>{item.label}</Text></View>)}</View>:null:null}
             <View style={{flexDirection:"row",gap:9}}>
               <Pressable accessibilityRole="button" accessibilityLabel={nativeNavigationText(language,"Edit profile")} onPress={()=>router.push("/account/edit")}
                 style={({pressed})=>({flex:1,minHeight:44,borderRadius:13,alignItems:"center",justifyContent:"center",flexDirection:"row",gap:7,
@@ -223,6 +222,7 @@ export default function AccountScreen() {
                 <Text style={{color:theme.foreground,fontSize:13,fontWeight:"800",flexShrink:1,textAlign:"center"}}>{ft("Public profile")}</Text>
               </Pressable> : null}
             </View>
+            {stats?.owner===account.user.id?activeScreen?<View accessibilityLabel="Account activity" style={{flexDirection:"row",flexWrap:"wrap",paddingVertical:6,borderTopWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}>{([{label:"Posts",value:stats.posts},{label:"Followers",value:stats.followers},{label:"Following",value:stats.people},{label:"Teams followed",value:stats.teams},{label:"Reviews",value:stats.reviews}]).filter(item=>item.value!==null).map(item=><View key={item.label} style={{flexGrow:1,flexBasis:76,minWidth:0,alignItems:"center",gap:theme.spacing.xs,paddingVertical:theme.spacing.sm}}><Text style={{...theme.type.section,...theme.type.numbers,color:theme.foreground}}>{item.value}</Text><Text style={{...theme.type.caption,color:theme.muted,textAlign:"center"}}>{item.label}</Text></View>)}</View>:null:null}
             {ownIdentity && !ownIdentity.username ? <AccountRow icon="at-outline" title="Choose a unique username" onPress={() => router.push("/choose-username")} /> : null}
           </View>
         </View>

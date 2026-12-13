@@ -26,7 +26,7 @@ test("Explore is downstream of existing account, expiry, block and saved gates",
   assert.match(feed,/const displayPosts = exploring \? posts\.filter/);
   assert.match(feed,/data=\{displayPosts\}/);
   assert.match(feed,/const exploring = !reels && !savedOnly && explore\.owner === uid/);
-  assert.match(feed,/\["all","saved","explore"\]/);
+  assert.match(feed,/\["all","explore","saved","reels"\]/);
   assert.match(feed,/ListHeaderComponent=\{!reels && !savedOnly && !exploring/);
 });
 

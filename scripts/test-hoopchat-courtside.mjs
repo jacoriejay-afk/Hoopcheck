@@ -137,7 +137,7 @@ test("Alert search and category counts stay within the loaded caller-owned list"
  assert.match(helper,/setHeader\("Authorization",scope\.bearer\)\.abortSignal\(scope\.signal\)/);
  assert.ok(page.includes("searched.filter(n=>matchesAlertFilter(n,key))"));
  assert.ok(page.includes("load older alerts to search more"));
- assert.ok(page.includes("Load older alerts"));
+ assert.match(page,/loadingOlder\?emptyCopy\.loadingOlder:emptyCopy\.loadOlder/);
  assert.ok(page.includes("readNotifications(supabase,uid,cursor,scope)"));
  assert.match(page,/appendNotificationPage\(items,older as Notice\[\]\)/);
  assert.match(page,/setHasMore\(page\.hasMore\)/);

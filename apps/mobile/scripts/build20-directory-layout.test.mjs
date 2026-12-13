@@ -13,5 +13,7 @@ for(const path of ['../components/TeamDirectoryScreen.tsx','../components/League
 });
 test('directory list navigation is in flow',()=>{
  const src=read('../components/TabBar.tsx');
- assert.match(src,/const floating = \["\/dashboard", "\/fan-feed", "\/reels", "\/search"\]/);
+ assert.match(src,/const floating = \["\/fan-feed", "\/reels", "\/search"\]\.includes\(path\)/);
+ assert.match(src,/path !== "\/womens\/leagues"/);
+ assert.doesNotMatch(src,/const floating = \[[^\]]*"\/dashboard"/);
 });

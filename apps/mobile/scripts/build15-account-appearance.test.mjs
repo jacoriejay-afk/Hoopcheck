@@ -32,7 +32,11 @@ test("Primary profile actions stay ahead of asynchronously loaded appearance and
   const edit = account.indexOf('accessibilityLabel={nativeNavigationText(language,"Edit profile")}');
   const view = account.indexOf('accessibilityLabel="View my profile"');
   assert.ok(edit >= 0 && view > edit);
-  for (const marker of ['{ownCover?', '<ProfileAvatar size={ownAppearance?.layout===', '<FoundingMemberBadge key=', '{stats?.owner===account.user.id?', '{ownIdentity && !ownIdentity.username ?']) {
+  // The approved profile hero puts the cover and avatar above its actions.
+  for (const marker of ['{ownCover?', '<ProfileAvatar size={ownAppearance?.layout===', '<FoundingMemberBadge key=']) {
+    assert.ok(account.indexOf(marker)>=0 && account.indexOf(marker)<edit, marker+" belongs in the profile hero");
+  }
+  for (const marker of ['{stats?.owner===account.user.id?', '{ownIdentity && !ownIdentity.username ?']) {
     assert.ok(account.indexOf(marker) > view, marker + " must not move the primary action row");
   }
   assert.match(account, /accessibilityLabel=\{nativeNavigationText\(language,"Edit profile"\)\} onPress=\{\(\)=>router\.push\("\/account\/edit"\)\}/);
