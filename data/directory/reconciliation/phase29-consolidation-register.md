@@ -60,3 +60,13 @@
 ## Phase 38 — confirmed DBBL rehearsal defect
 
 - Workflow 49103941886 failed at the DBBL preflight because SQL alias c shadowed the PL/pgSQL record c before assignment. Renamed only the SQL alias to candidate_row and re-pinned that package (25747228ad3e8f822bbd1b8ebf90a7354d7480b7); all other package blobs preserved. No change to candidate names, affiliations, guards or counts. Corrected workflow pending verification.
+
+## Final directory handoff — Phase 39 (2026-12-13)
+
+**Frozen technical candidate:** `7d9dea2d23de358ba38344292bc174ee3568df25`. Production main baseline `14f7637ac9b1e9b01cd104afb602f66a0d37056e`; 29 commits ahead, zero behind, 72 changed files, zero migration changes. This handoff is documentation-only and does not authorize production activation.
+
+- Final combined workflow 49104593217, job 151050185635: SUCCESS. 595 team identities (417 men, 178 women), 45 proposed league records, 11 DBBL Nord candidates, women's same-ID mirror and league affiliation checks, new club fan-group/platform moderator assertions, all ten rollback snapshots restored. Synthetic directory policy composition also passed.
+- Search workflow 49101638148: 10/10 passed, including native query-chain regressions; no subsequent search implementation changes in frozen candidate. Prior 487 ID-bearing hints verified read-only. The 132 null-ID hints remain discovery-only.
+- Staged total 2,104 (2,101 immutable indexed entries + three NBL1 supplemental records). 595 rehearsal candidates are a subset, not a second count or authorization to publish; other 1,509 staged entries are outside the rehearsal scope (including existing, historical, duplicate-risk and held records). 389 candidates carry 2026–27 labels, 206 carry calendar-year 2026 labels; these are evidence periods, not proof of present membership.
+- Technical rehearsal and scoped search regression workstream closed; production activation **HOLD**. Do not run further redundant fixture cycles. Before any import, confirm canonical identity and current affiliation for the intended rows, revalidate conflicts against current production, obtain production-equivalent authorization/dependency acceptance and complete final website/iOS/Android runtime acceptance on the integrated release candidate. The isolated schema slice and synthetic authorization inputs do not substitute for those gates. Rehearsal SQL is rollback-only, not an activation artifact. No additional regional expansion or African expansion in this handoff.
+- No production imports, merges, deployments, migrations, OTA publications, or release builds performed. Build 24 remains LOCKED.
