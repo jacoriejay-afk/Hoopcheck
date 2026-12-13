@@ -17,6 +17,11 @@ public class HoopcheckHighlightRendererModule: Module {
     AsyncFunction("joinReelSegments") { (inputs: [String], output: String) async throws -> [String: Any] in
       try await self.reelRenderer.join(inputs, output)
     }
+    AsyncFunction("renderTextOverlay") { (input: String, output: String, options: [String], drawing: [String], floatingText: [String]) async throws -> [String: Any] in
+      guard options.count == 8, let start = Int(options[3]), let end = Int(options[4]), let speed = Int(options[5]) else { throw HighlightFailure.unavailable }
+      do { return try await self.renderer.render(input, output, preset: options[0], caption: options[1], startMs: start, endMs: end, filter: options[2], speed: speed, stickerId: options[6], stickerPosition: options[7], drawing: drawing, floatingText: floatingText) }
+      catch { throw HighlightFailure.unavailable }
+    }
     AsyncFunction("renderAnnotated") { (input: String, output: String, options: [String], drawing: [String]) async throws -> [String: Any] in
       guard options.count == 8, let start = Int(options[3]), let end = Int(options[4]), let speed = Int(options[5]) else { throw HighlightFailure.unavailable }
       do { return try await self.renderer.render(input, output, preset: options[0], caption: options[1], startMs: start, endMs: end, filter: options[2], speed: speed, stickerId: options[6], stickerPosition: options[7], drawing: drawing) }
@@ -74,10 +79,11 @@ private actor HighlightRenderer {
     return normalized
   }
 
-  func render(_ input: String, _ output: String, preset: String = "none", caption: String = "", startMs: Int = 0, endMs: Int = -1, filter: String = "original", speed: Int = 100, stickerId: String = "", stickerPosition: String = "middle", drawing: [String] = []) async throws -> [String: Any] {
+  func render(_ input: String, _ output: String, preset: String = "none", caption: String = "", startMs: Int = 0, endMs: Int = -1, filter: String = "original", speed: Int = 100, stickerId: String = "", stickerPosition: String = "middle", drawing: [String] = [], floatingText: [String] = []) async throws -> [String: Any] {
     let tints: [String: [CGFloat]] = ["original": [0,0,0,0], "golden": [1,175/255,80/255,36/255], "arena": [80/255,139/255,1,30/255], "court": [1,87/255,51/255,26/255], "night": [36/255,44/255,80/255,48/255]]
     guard let tint = tints[filter] else { throw HighlightFailure.unavailable }
     let drawingLayers = try makeDrawingLayers(drawing)
+    let floatingLayer = try makeFloatingText(floatingText)
     let stickerLabels = ["": "", "bucket": "BUCKET", "andone": "AND ONE", "clutch": "CLUTCH", "defense": "LOCKDOWN", "three": "3 POINTS", "work": "WORK MODE"]
     let stickerY: [String: CGFloat] = ["upper": 936, "middle": 598, "lower": 260]
     guard let stickerLabel = stickerLabels[stickerId], let y = stickerY[stickerPosition] else { throw HighlightFailure.unavailable }
@@ -158,6 +164,7 @@ private actor HighlightRenderer {
       parentLayer.addSublayer(colorLayer)
     }
     for layer in drawingLayers { parentLayer.addSublayer(layer) }
+    if let floatingLayer = floatingLayer { parentLayer.addSublayer(floatingLayer) }
     let logoLayer = CAShapeLayer()
     let logoHeight = CGFloat(220) * 305 / 1180
     logoLayer.frame = CGRect(x: 476, y: 32, width: 220, height: logoHeight)
@@ -232,7 +239,20 @@ private actor HighlightRenderer {
     try fm.moveItem(at: rendered, to: destination)
     return ["uri": output, "sourceUri": input, "brandRevision": "hoopcheck-wordmark-20261124",
             "watermarkApplied": true, "endCardApplied": true, "width": 720, "height": 1280,
-            "durationSeconds": finalDuration, "sourceDurationSeconds": sourceSeconds, "sizeBytes": byteSize, "contentType": "video/mp4", "editPreset": preset, "editCaption": caption, "editFilter": filter, "trimStartMs": startMs, "trimEndMs": endMs, "editSpeed": speed, "stickerId": stickerId, "stickerPosition": stickerPosition, "drawingReceipt": drawing.joined(separator: "|")]
+            "durationSeconds": finalDuration, "sourceDurationSeconds": sourceSeconds, "sizeBytes": byteSize, "contentType": "video/mp4", "editPreset": preset, "editCaption": caption, "editFilter": filter, "trimStartMs": startMs, "trimEndMs": endMs, "editSpeed": speed, "stickerId": stickerId, "stickerPosition": stickerPosition, "drawingReceipt": drawing.joined(separator: "|"), "floatingTextReceipt": floatingText]
+  }
+
+  private func makeFloatingText(_ fields: [String]) throws -> CALayer? {
+    if fields.isEmpty { return nil }
+    let colors: [String: CGColor] = ["orange": CGColor(red: 1, green: 107/255, blue: 33/255, alpha: 1), "white": CGColor(gray: 1, alpha: 1), "blue": CGColor(red: 79/255, green: 163/255, blue: 1, alpha: 1), "green": CGColor(red: 67/255, green: 224/255, blue: 123/255, alpha: 1)]
+    guard fields.count == 5, !fields[0].trimmingCharacters(in: .whitespaces).isEmpty, fields[0].utf8.count <= 24, fields[0].utf8.allSatisfy({ $0 >= 32 && $0 <= 126 }), let x = Int(fields[1]), (250...750).contains(x), let y = Int(fields[2]), (200...800).contains(y), let color = colors[fields[3]], let size = Int(fields[4]), [24,32,40].contains(size) else { throw HighlightFailure.unavailable }
+    let panel = CALayer(); panel.frame = CGRect(x: CGFloat(x)*720/1000-180, y: CGFloat(1000-y)*1280/1000-40, width: 360, height: 80)
+    panel.cornerRadius = 12; panel.backgroundColor = CGColor(gray: 0, alpha: 0.82)
+    let label = CATextLayer(); label.string = fields[0]; label.foregroundColor = color
+    let font = min(CGFloat(size), 332 / CGFloat(max(1, fields[0].count)))
+    label.fontSize = font; label.alignmentMode = .center; label.contentsScale = 2; label.truncationMode = .end
+    label.frame = CGRect(x: 12, y: (80-font*1.4)/2, width: 336, height: font*1.4)
+    panel.addSublayer(label); return panel
   }
 
   private func makeDrawingLayers(_ drawing: [String]) throws -> [CAShapeLayer] {

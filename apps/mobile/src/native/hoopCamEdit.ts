@@ -12,7 +12,20 @@ export const HOOPCAM_INK=[{id:"orange",hex:"#FF6B21"},{id:"white",hex:"#FFFFFF"}
 export const HOOPCAM_MAX_STROKES=12,HOOPCAM_MAX_POINTS=80;
 export type HoopCamPoint={x:number;y:number};
 export type HoopCamStroke={color:typeof HOOPCAM_INK[number]["id"];points:HoopCamPoint[]};
-export type HoopCamEdit={preset:HoopCamPreset;caption:string;filter?:HoopCamFilter;trim?:HoopCamTrim;speed?:HoopCamSpeed;sticker?:HoopCamSticker;drawing?:HoopCamStroke[]};
+export type HoopCamEdit={preset:HoopCamPreset;caption:string;filter?:HoopCamFilter;trim?:HoopCamTrim;speed?:HoopCamSpeed;sticker?:HoopCamSticker;drawing?:HoopCamStroke[];floatingText?:HoopCamFloatingText};
+export const HOOPCAM_TEXT_SIZES=[24,32,40] as const;
+export type HoopCamFloatingText={text:string;x:number;y:number;color:HoopCamStroke["color"];size:typeof HOOPCAM_TEXT_SIZES[number]};
+export function clampHoopCamTextPoint(x:number,y:number):HoopCamPoint{
+ if(!Number.isFinite(x)||!Number.isFinite(y))throw Error("Invalid text position");
+ return {x:Math.max(250,Math.min(750,Math.round(x))),y:Math.max(200,Math.min(800,Math.round(y)))};
+}
+export function validateHoopCamFloatingText(value:HoopCamFloatingText):HoopCamFloatingText{
+ if(!value||typeof value.text!=="string"||!value.text.trim()||value.text.length>24||/[^\x20-\x7e]/.test(value.text)||!Number.isInteger(value.x)||value.x<250||value.x>750||!Number.isInteger(value.y)||value.y<200||value.y>800||!HOOPCAM_INK.some(c=>c.id===value.color)||!HOOPCAM_TEXT_SIZES.some(s=>s===value.size))throw Error("Invalid movable text");
+ return {text:value.text,x:value.x,y:value.y,color:value.color,size:value.size};
+}
+export function encodeHoopCamFloatingText(value:HoopCamFloatingText):string[]{
+ const t=validateHoopCamFloatingText(value);return [t.text,String(t.x),String(t.y),t.color,String(t.size)];
+}
 export function validateHoopCamDrawing(value:HoopCamStroke[]):HoopCamStroke[]{
  if(!Array.isArray(value)||value.length>HOOPCAM_MAX_STROKES)throw Error("Invalid HoopCam drawing");
  return value.map(stroke=>{
@@ -48,7 +61,7 @@ export function validateHoopCamEdit(value:HoopCamEdit):HoopCamEdit{
  if(value.speed!==undefined&&!HOOPCAM_SPEEDS.some(s=>s===value.speed))throw Error("Invalid HoopCam speed");
  const trim=value.trim===undefined?undefined:validateHoopCamTrim(value.trim);
  if(trim&&(trim.endMs-trim.startMs)/(value.speed??100)*100>60000)throw Error("Trim the clip to keep the edited video within 60 seconds.");
- return {preset:value.preset,caption:value.caption,...(value.filter!==undefined?{filter:value.filter}:{}),...(trim?{trim}:{}),...(value.speed!==undefined?{speed:value.speed}:{}),...(value.sticker!==undefined?{sticker:validateHoopCamSticker(value.sticker)}:{}),...(value.drawing!==undefined?{drawing:validateHoopCamDrawing(value.drawing)}:{})};
+ return {preset:value.preset,caption:value.caption,...(value.filter!==undefined?{filter:value.filter}:{}),...(trim?{trim}:{}),...(value.speed!==undefined?{speed:value.speed}:{}),...(value.sticker!==undefined?{sticker:validateHoopCamSticker(value.sticker)}:{}),...(value.drawing!==undefined?{drawing:validateHoopCamDrawing(value.drawing)}:{}),...(value.floatingText!==undefined?{floatingText:validateHoopCamFloatingText(value.floatingText)}:{})};
 }
 
 export function formatHoopCamScore(home:string,away:string,homeScore:string,awayScore:string,period:string):string{

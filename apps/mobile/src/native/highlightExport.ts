@@ -6,8 +6,8 @@ import * as Sharing from "expo-sharing";
 import {discardCameraFile,isCameraCacheFile,prepareCameraVideo} from "./cameraCapture";
 import {highlightExportAllowed,nativeHighlightExportEnabled,parseHighlightRenderReceipt,type HighlightRenderReceipt} from "./highlightExportPolicy";
 
-import {validateHoopCamEdit,encodeHoopCamDrawing,type HoopCamEdit} from "./hoopCamEdit";
-type NativeHighlightRenderer={render(inputUri:string,outputUri:string):Promise<unknown>;renderEdited?:(inputUri:string,outputUri:string,preset:string,caption:string)=>Promise<unknown>;renderStyled?:(inputUri:string,outputUri:string,preset:string,caption:string,filter:string)=>Promise<unknown>;renderTrimmed?:(inputUri:string,outputUri:string,preset:string,caption:string,filter:string,startMs:number,endMs:number)=>Promise<unknown>;renderRetimed?:(inputUri:string,outputUri:string,preset:string,caption:string,filter:string,startMs:number,endMs:number,speed:number)=>Promise<unknown>;renderDecorated?:(inputUri:string,outputUri:string,options:string[])=>Promise<unknown>;renderAnnotated?:(inputUri:string,outputUri:string,options:string[],drawing:string[])=>Promise<unknown>};
+import {validateHoopCamEdit,encodeHoopCamDrawing,encodeHoopCamFloatingText,type HoopCamEdit} from "./hoopCamEdit";
+type NativeHighlightRenderer={render(inputUri:string,outputUri:string):Promise<unknown>;renderEdited?:(inputUri:string,outputUri:string,preset:string,caption:string)=>Promise<unknown>;renderStyled?:(inputUri:string,outputUri:string,preset:string,caption:string,filter:string)=>Promise<unknown>;renderTrimmed?:(inputUri:string,outputUri:string,preset:string,caption:string,filter:string,startMs:number,endMs:number)=>Promise<unknown>;renderRetimed?:(inputUri:string,outputUri:string,preset:string,caption:string,filter:string,startMs:number,endMs:number,speed:number)=>Promise<unknown>;renderDecorated?:(inputUri:string,outputUri:string,options:string[])=>Promise<unknown>;renderAnnotated?:(inputUri:string,outputUri:string,options:string[],drawing:string[])=>Promise<unknown>;renderTextOverlay?:(inputUri:string,outputUri:string,options:string[],drawing:string[],floatingText:string[])=>Promise<unknown>};
 const renderer=requireOptionalNativeModule<NativeHighlightRenderer>("HoopcheckHighlightRenderer");
 const unavailable=()=>Error("Branded highlight export unavailable");
 type Scope={owner:string;role:string;purpose:string;consent:boolean;stillCurrent:()=>Promise<boolean>;edit?:HoopCamEdit};
@@ -24,6 +24,7 @@ export function hoopCamTrimAvailable(){return hoopCamFiltersAvailable()&&typeof 
 export function hoopCamSpeedAvailable(){return hoopCamTrimAvailable()&&typeof renderer?.renderRetimed==="function";}
 export function hoopCamStickersAvailable(){return hoopCamSpeedAvailable()&&typeof renderer?.renderDecorated==="function";}
 export function hoopCamDrawingAvailable(){return hoopCamStickersAvailable()&&typeof renderer?.renderAnnotated==="function";}
+export function hoopCamTextAvailable(){return hoopCamDrawingAvailable()&&typeof renderer?.renderTextOverlay==="function";}
 export function highlightRendererAvailable(){
  return nativeHighlightExportEnabled&&!!renderer&&(Platform.OS==="ios"||Platform.OS==="android");
 }
@@ -51,12 +52,15 @@ export async function renderPrivateHighlight(sourceUri:string,scope:Scope):Promi
   if(sticker&&!hoopCamStickersAvailable())throw unavailable();
   const drawing=edit?.drawing?.length?encodeHoopCamDrawing(edit.drawing):null;
   if(drawing&&!hoopCamDrawingAvailable())throw unavailable();
-  const result=edit&&drawing?await renderer!.renderAnnotated!(sourceUri,destination.uri,[edit.preset,edit.caption,filter,String(trim?.startMs??0),String(trim?.endMs??-1),String(speed),sticker?.id??"",sticker?.position??"middle"],drawing):edit&&sticker?await renderer!.renderDecorated!(sourceUri,destination.uri,[edit.preset,edit.caption,filter,String(trim?.startMs??0),String(trim?.endMs??-1),String(speed),sticker.id,sticker.position]):edit&&speed!==100?await renderer!.renderRetimed!(sourceUri,destination.uri,edit.preset,edit.caption,filter,trim?.startMs??0,trim?.endMs??-1,speed):edit&&trim?await renderer!.renderTrimmed!(sourceUri,destination.uri,edit.preset,edit.caption,filter,trim.startMs,trim.endMs):edit&&filter!=="original"?await renderer!.renderStyled!(sourceUri,destination.uri,edit.preset,edit.caption,filter):edit?await renderer!.renderEdited!(sourceUri,destination.uri,edit.preset,edit.caption):await renderer!.render(sourceUri,destination.uri);
+  const floatingText=edit?.floatingText?encodeHoopCamFloatingText(edit.floatingText):null;
+  if(floatingText&&!hoopCamTextAvailable())throw unavailable();
+  const result=edit&&floatingText?await renderer!.renderTextOverlay!(sourceUri,destination.uri,[edit.preset,edit.caption,filter,String(trim?.startMs??0),String(trim?.endMs??-1),String(speed),sticker?.id??"",sticker?.position??"middle"],drawing??[],floatingText):edit&&drawing?await renderer!.renderAnnotated!(sourceUri,destination.uri,[edit.preset,edit.caption,filter,String(trim?.startMs??0),String(trim?.endMs??-1),String(speed),sticker?.id??"",sticker?.position??"middle"],drawing):edit&&sticker?await renderer!.renderDecorated!(sourceUri,destination.uri,[edit.preset,edit.caption,filter,String(trim?.startMs??0),String(trim?.endMs??-1),String(speed),sticker.id,sticker.position]):edit&&speed!==100?await renderer!.renderRetimed!(sourceUri,destination.uri,edit.preset,edit.caption,filter,trim?.startMs??0,trim?.endMs??-1,speed):edit&&trim?await renderer!.renderTrimmed!(sourceUri,destination.uri,edit.preset,edit.caption,filter,trim.startMs,trim.endMs):edit&&filter!=="original"?await renderer!.renderStyled!(sourceUri,destination.uri,edit.preset,edit.caption,filter):edit?await renderer!.renderEdited!(sourceUri,destination.uri,edit.preset,edit.caption):await renderer!.render(sourceUri,destination.uri);
   if(filter!=="original"&&(!result||(result as Record<string,unknown>).editFilter!==filter))throw unavailable();
   if(edit){const details=result as Record<string,unknown>|null;if(!details||details.editPreset!==edit.preset||details.editCaption!==edit.caption)throw unavailable();}
   if(trim&&(!result||(result as Record<string,unknown>).trimStartMs!==trim.startMs||(result as Record<string,unknown>).trimEndMs!==trim.endMs))throw unavailable();
   if(sticker&&(!result||(result as Record<string,unknown>).stickerId!==sticker.id||(result as Record<string,unknown>).stickerPosition!==sticker.position))throw unavailable();
   if(drawing&&(!result||(result as Record<string,unknown>).drawingReceipt!==drawing.join("|")))throw unavailable();
+  if(floatingText&&(!result||!Array.isArray((result as Record<string,unknown>).floatingTextReceipt)||JSON.stringify((result as Record<string,unknown>).floatingTextReceipt)!==JSON.stringify(floatingText)))throw unavailable();
   // Copy the validated native result so later mutations cannot redirect sharing.
   const receipt=Object.freeze({...parseHighlightRenderReceipt(result,sourceUri,destination.uri,trim,speed)});
   if(!destination.exists||destination.size!==receipt.sizeBytes)throw unavailable();
