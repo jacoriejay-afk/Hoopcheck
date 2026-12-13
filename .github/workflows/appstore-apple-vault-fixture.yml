@@ -1,7 +1,7 @@
 name: Apple authorization vault rehearsal (synthetic)
 on:
   pull_request:
-    branches: ["fix/appstore-native-social-onboarding","integration/appstore-compliance-candidate", "qa/post16-reconcile-repair-compliance", "integration/post16-release-reconciliation", "qa/hoopcheck-master-acceptance", "integration/build17-development"]
+    branches: ["fix/appstore-native-social-onboarding","integration/appstore-compliance-candidate", "qa/post16-reconcile-repair-compliance", "integration/post16-release-reconciliation", "qa/hoopcheck-master-acceptance", "integration/build17-development", "review/build24-social-experience-20261211"]
     paths:
       - "reports/launch/final-qa-gates.md"
       - "supabase/candidates/appstore_apple_pending_signup.sql"
@@ -9,6 +9,8 @@ on:
       - "supabase/candidates/appstore_apple_authorization_vault.sql"
       - "supabase/tests/appstore_apple_vault_fixture.sql"
       - "supabase/tests/appstore_apple_signup_vault_combined_fixture.sql"
+      - "supabase/tests/signup_language_persistence_isolated.sql"
+      - "supabase/candidates/signup_language_persistence_review_only.sql"
       - "supabase/candidates/appstore_apple_signup_vault_gate.sql"
       - ".github/workflows/appstore-apple-vault-fixture.yml"
   workflow_dispatch:
@@ -50,3 +52,4 @@ jobs:
           psql -X -Atqc 'SHOW server_version_num' | grep '^17'
           psql -X -v ON_ERROR_STOP=1 -f supabase/tests/appstore_apple_vault_fixture.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/tests/appstore_apple_signup_vault_combined_fixture.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/signup_language_persistence_isolated.sql
