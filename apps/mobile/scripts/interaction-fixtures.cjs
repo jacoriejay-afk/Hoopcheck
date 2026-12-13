@@ -51,7 +51,8 @@ const fs = require('fs');
   await page.getByText(/saved.*min ago/).filter({visible:true}).first().waitFor();
   await page.screenshot({path:'/tmp/hoopcheck-motion-qa/'+theme+'-offline-team.png'});
   await context.setOffline(false);
-  await page.getByText('Latest reviews',{exact:true}).filter({visible:true}).first().waitFor();
+  await page.getByRole('tab',{name:'Reviews',exact:true}).filter({visible:true}).click();
+  await page.getByRole('heading',{name:'Team reviews',exact:true}).filter({visible:true}).first().waitFor();
   results.push({theme,search:'pass',shareSheet:'pass',offlineCache:'pass',errors:[...errors]});
   await context.close();
  }

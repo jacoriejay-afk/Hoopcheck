@@ -33,24 +33,25 @@ test("Home safe-area header preserves glass controls without overlapping scrolli
   assert.match(home, /<GlassSurface navigation style=/);
   assert.match(home, /pinnedHeader: \{ flexShrink: 0/);
   assert.match(home, /scrollViewport: \{ flex: 1 \}/);
-  assert.match(home, /paddingTop: 8, paddingBottom: 100/);
+  assert.match(home, /scroll: \{ flexGrow: 1, paddingBottom: 100/);
   assert.doesNotMatch(home, /pinnedHeader: \{[^\n]*position: "absolute"/);
   assert.doesNotMatch(home, /insets\.top/);
   assert.match(home, /style=\{styles\.scrollViewport\} contentContainerStyle=\{styles\.scroll\}/);
   assert.doesNotMatch(home, /rgba\(255,135,67,\.65\)/);
   assert.doesNotMatch(home, /rgba\(255,255,255,\.75\)/);
   assert.match(home, /<SafeAreaView edges=\{\["top", "left", "right", "bottom"\]\}/);
-  assert.match(home, /width < 360 \? <BrandLogo compact \/> : <BrandLogo \/>/);
+  assert.match(home, /width < 300 \? <BrandLogo compact \/> : <BrandLogo markFirst \/>/);
   assert.match(home, /accessibilityLabel="Open account menu"/);
   assert.match(home, /item.label==="HoopChat"\) router\.push\(\{pathname:"\/notifications",params:\{tab:"chat"\}\}\)/);
   const account = read("../app/account.tsx");
   assert.match(account, /title="HoopChat"[^\n]*params:\{tab:"chat"\}/);
 });
 
-test("HoopCheck navigation uses the official Home mark and consistent authored icon sizing", () => {
+test("HoopCheck navigation uses recognizable Home and Search glyphs with consistent authored icon sizing", () => {
   const tabs = read("../components/TabBar.tsx");
-  assert.match(tabs, /import \{ BrandMark \} from "\.\/BrandLockup"/);
-  assert.match(tabs, /tab\.icon === "home" \? <BrandMark size=\{theme\.courtside\.navigation\.iconSize\}/);
+  assert.match(tabs, /import \{ Ionicons \} from "@expo\/vector-icons"/);
+  assert.match(tabs, /tab\.icon === "home" \? <Ionicons name=\{selected \? "home" : "home-outline"\}/);
+  assert.match(tabs, /tab\.icon === "search" \? <Ionicons name=\{selected \? "search" : "search-outline"\}/);
   assert.match(tabs, /<ArenaIcon name=\{tab\.icon\} size=\{theme\.courtside\.navigation\.iconSize\}/);
   assert.match(tabs, /const nativeGlass = translucent && isGlassEffectAPIAvailable\(\) && isLiquidGlassAvailable\(\)/);
   assert.match(tabs, /observeReducedTransparency\(/);

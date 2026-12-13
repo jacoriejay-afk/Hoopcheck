@@ -5,7 +5,7 @@ import { AccessibilityInfo, Platform, StyleSheet, Keyboard, Pressable, Text, Vie
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { usePathname, useRouter } from "expo-router";
 import { ArenaIcon } from "./ArenaIcon";
-import { BrandMark } from "./BrandLockup";
+import { Ionicons } from "@expo/vector-icons";
 import { observeReducedTransparency } from "../src/native/reducedTransparency";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useHaptics } from "../src/native/haptics";
@@ -119,7 +119,7 @@ export const TabBar = memo(function TabBar() {
             paddingVertical: 3, alignItems: "center", justifyContent: "center",
             gap: theme.courtside.navigation.tabGap, opacity: pressed ? .72 : 1,
           })}>
-            <View style={{width:42,maxWidth:"90%",minHeight:theme.courtside.navigation.iconSize+5,borderRadius:theme.radius.control,backgroundColor:selected?theme.accentSurface:"transparent",alignItems:"center",justifyContent:"center"}}>{tab.icon === "home" ? <BrandMark size={theme.courtside.navigation.iconSize} ink={selected ? theme.accent : theme.muted} /> : <ArenaIcon name={tab.icon} size={theme.courtside.navigation.iconSize} active={selected} color={selected ? theme.accent : theme.muted}/>}</View>
+            <View style={{width:42,maxWidth:"90%",minHeight:theme.courtside.navigation.iconSize+5,borderRadius:theme.radius.control,backgroundColor:selected?theme.accentSurface:"transparent",alignItems:"center",justifyContent:"center"}}>{tab.icon === "home" ? <Ionicons name={selected ? "home" : "home-outline"} size={theme.courtside.navigation.iconSize - 2} color={selected ? theme.accent : theme.muted} /> : tab.icon === "search" ? <Ionicons name={selected ? "search" : "search-outline"} size={theme.courtside.navigation.iconSize - 2} color={selected ? theme.accent : theme.muted} /> : <ArenaIcon name={tab.icon} size={theme.courtside.navigation.iconSize} active={selected} color={selected ? theme.accent : theme.muted}/>}</View>
             <Text testID={`tab-label-${tab.label.toLowerCase()}`} style={{
               fontFamily: theme.type.ui.fontFamily, ...theme.type.navigationLabel, textAlign: "center", maxWidth: "100%", flexShrink: 1,
               fontSize: compactLabels ? 10 : theme.type.navigationLabel.fontSize,

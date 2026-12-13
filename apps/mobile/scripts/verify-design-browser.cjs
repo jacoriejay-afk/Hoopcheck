@@ -129,7 +129,7 @@ const uid='11111111-1111-4111-8111-111111111111', team='22222222-2222-4222-8222-
   await page.getByRole('tab',{name:'Home',exact:true}).click();
   await page.getByRole('link',{name:'Explore basketball directories',exact:true}).click();
   await page.waitForURL(url=>url.pathname==='/search');
-  await page.getByRole('heading',{name:'Basketball directories',exact:true}).waitFor();
+  await page.getByRole('heading',{name:'Browse categories',exact:true}).waitFor();
   await page.getByRole('heading',{name:'Community & games',exact:true}).waitFor();
   await page.getByRole('heading',{name:'Professional network & safety',exact:true}).waitFor();
   assert.equal(await page.getByTestId('directory-players').count(),0,'Fan discovery excludes inaccessible player directory');

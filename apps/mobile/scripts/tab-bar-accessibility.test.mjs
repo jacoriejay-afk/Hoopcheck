@@ -35,7 +35,7 @@ async function render(accountType, path, platform = "ios") {
     },
     'expo-router': { usePathname: () => path, useRouter: () => ({ navigate: route => navigations.push(route) }) },
     './ArenaIcon': { ArenaIcon: 'ArenaIcon' },
-    './BrandLockup': { BrandMark: 'BrandMark' },
+    '@expo/vector-icons': { Ionicons: 'Ionicons' },
     '../src/native/reducedTransparency': { observeReducedTransparency },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ left: 0, right: 0, bottom: 0 }) },
     'react-native-reanimated': {
@@ -66,10 +66,12 @@ test('tab accessible names match visible labels for fans, other accounts and loa
       for (const tab of tabs) {
         assert.equal(tab.props.accessibilityRole, 'tab');
         assert.equal(tab.props.accessibilityLabel, tab.findByType('Text').props.children);
-        if (tab.props.accessibilityLabel === 'Home') {
-          const mark = tab.findByType('BrandMark');
-          assert.equal(mark.props.size, 24);
-          assert.equal(mark.props.ink, tab.props.accessibilityState.selected ? '#f60' : '#333');
+        if (['Home', 'Search'].includes(tab.props.accessibilityLabel)) {
+          const icon = tab.findByType('Ionicons');
+          const glyph = tab.props.accessibilityLabel.toLowerCase();
+          assert.equal(icon.props.size, 22);
+          assert.equal(icon.props.name, tab.props.accessibilityState.selected ? glyph : glyph + '-outline');
+          assert.equal(icon.props.color, tab.props.accessibilityState.selected ? '#f60' : '#333');
         } else {
           const icon = tab.findByType('ArenaIcon');
           assert.equal(icon.props.active, tab.props.accessibilityState.selected);

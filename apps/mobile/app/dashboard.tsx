@@ -1,6 +1,7 @@
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import { revokeNativeChatPushBeforeSignOut } from "../src/native/nativeChatPush";
+import { ReferenceCategories, ReferenceHero, ReferenceSearchField, referenceHeading } from "../components/ReferenceCourt";
 import { HomeCourtside } from "../components/HomeCourtside";
 import { RoleHub } from "../components/RoleHub";
 import { useNativeAccount } from "../src/native/useNativeAccount";
@@ -89,7 +90,7 @@ export default function DashboardScreen() {
     <SafeAreaView edges={["top", "left", "right", "bottom"]} style={[styles.safe, { backgroundColor: theme.background }]}>
       {/* Keep the glass controls in their own safe-area row, outside the scrolling viewport. */}
       <View style={[styles.pinnedHeader, { backgroundColor: theme.background }]}>
-          <GlassSurface navigation style={{borderRadius:theme.radius.card,borderWidth:1,borderColor:theme.border,backgroundColor:theme.surface}}>
+          <GlassSurface navigation style={{borderRadius:0,borderWidth:0}}>
             {searchOpen ? <Animated.View entering={reduced ? undefined : FadeIn.duration(150)} style={{ minHeight:52, paddingHorizontal:10, flexDirection:"row", alignItems:"center", gap:4 }}>
               <Ionicons name="search-outline" size={21} color={theme.accent} />
               <Input autoFocus accessibilityLabel="Search basketball directory" placeholder="Search basketball…" value={search} maxLength={100} autoCapitalize="none" autoCorrect={false} returnKeyType="search" onChangeText={setSearch} onSubmitEditing={submitSearch}
@@ -98,8 +99,8 @@ export default function DashboardScreen() {
               <Pressable accessibilityRole="button" accessibilityLabel="Cancel search" onPress={closeSearch} style={{ minHeight:44, minWidth:44, justifyContent:"center", alignItems:"center" }}><Ionicons name="close" size={23} color={theme.foreground}/></Pressable>
             </Animated.View> : <Animated.View entering={reduced ? undefined : FadeIn.duration(150)} style={{minHeight:51,paddingHorizontal:2,paddingVertical:3,
               flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8}}>
-              <View style={{ flex:1, minWidth:0 }}>{width < 360 ? <BrandLogo compact /> : <BrandLogo />}</View>
-              <Pressable accessibilityRole="button" accessibilityLabel={ft("Search")} onPress={()=>{ setMenuOpen(false); setSearchOpen(true); }} style={{ width:44, height:44, justifyContent:"center", alignItems:"center" }}><Ionicons name="search-outline" size={23} color={theme.foreground}/></Pressable>
+              <View style={{ flex:1, minWidth:0 }}>{width < 300 ? <BrandLogo compact /> : <BrandLogo markFirst />}</View>
+              <Pressable accessibilityRole="button" accessibilityLabel={ft("Alerts")} onPress={()=>router.push("/notifications")} style={{ width:44, height:44, justifyContent:"center", alignItems:"center" }}><Ionicons name="notifications-outline" size={23} color={theme.foreground}/></Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel="Open account menu"
                 accessibilityState={{expanded:menuOpen}} onPress={()=>setMenuOpen(open=>!open)}
                 style={({pressed})=>({width:44,height:44,borderRadius:theme.radius.control,
@@ -117,13 +118,14 @@ export default function DashboardScreen() {
               shadowColor:"#000",shadowOpacity:.3,shadowRadius:14,shadowOffset:{width:0,height:8},
             }}>
               {([
+                {label:"Search",path:"/search",icon:"search-outline"},
                 {label:"My account",path:"/account",icon:"person-circle-outline"},
                 {label:"HoopChat",path:"/messages",icon:"chatbubbles-outline"},
                 {label:"HoopGroups",path:"/hoopgroups",icon:"people-outline"},
                 {label:"Settings",path:"/settings",icon:"settings-outline"},
                 {label:"About HoopCheck",path:"/about",icon:"help-circle-outline"},
               ] as const).map(item=><Pressable key={item.path} accessibilityRole="menuitem"
-                accessibilityLabel={ft(item.label)} onPress={()=>{setMenuOpen(false); if(item.label==="HoopChat") router.push({pathname:"/notifications",params:{tab:"chat"}}); else router.push(item.path);}}
+                accessibilityLabel={ft(item.label)} onPress={()=>{setMenuOpen(false); if(item.label==="Search") { setSearchOpen(true); } else if(item.label==="HoopChat") router.push({pathname:"/notifications",params:{tab:"chat"}}); else router.push(item.path);}}
                 style={({pressed})=>({flexDirection:"row",alignItems:"center",gap:10,minHeight:48,
                   paddingHorizontal:12,borderRadius:theme.radius.control,backgroundColor:pressed?theme.accentSurface:"transparent"})}>
                 <Ionicons name={item.icon} size={19} color={theme.accent}/>
@@ -134,6 +136,13 @@ export default function DashboardScreen() {
       </View>
       <ScrollView keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} keyboardShouldPersistTaps="handled" onScrollBeginDrag={()=>setMenuOpen(false)} scrollEnabled={!searchOpen} testID="dashboard-scroll" style={styles.scrollViewport} contentContainerStyle={styles.scroll}>
         <View style={styles.content}>
+          <ReferenceHero />
+          <View style={{ paddingHorizontal: 13, gap: 10 }}>
+            {!searchOpen ? <ReferenceSearchField value={search} onChange={setSearch} onSubmit={submitSearch} /> : null}
+            <Text accessibilityRole="header" style={referenceHeading(theme.foreground, 22)}>{ft("Quick access")}</Text>
+            <ReferenceCategories grid />
+          </View>
+          <View style={styles.members}>
           <HomeCourtside />
           <RoleHub />
           {currentAccount ? <View style={{gap:5}}>
@@ -172,6 +181,7 @@ export default function DashboardScreen() {
             style={({ pressed }) => [styles.signOut, (pressed || busy) && { opacity: 0.65 }]}>
             <Text style={[styles.rowLabel, { color: theme.accent }]}>{busy ? "Signing out…" : ft("Sign out")}</Text>
           </Pressable></>:null}
+          </View>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -182,7 +192,8 @@ const styles = StyleSheet.create({
   safe: { flex: 1 },
   pinnedHeader: { flexShrink: 0, width: "100%", maxWidth: 664, alignSelf: "center", paddingHorizontal: 16, paddingTop: 3, paddingBottom: 4 },
   scrollViewport: { flex: 1 },
-  scroll: { flexGrow: 1, padding: 16, paddingTop: 8, paddingBottom: 100 },
+  scroll: { flexGrow: 1, paddingBottom: 100 },
+  members: { gap: 20, paddingHorizontal: 13, paddingTop: 6 },
   content: { width: "100%", maxWidth: 640, alignSelf: "center", gap: 20 },
   title: { fontSize: 32, fontWeight: "900", letterSpacing: -0.7, marginBottom: 16 },
   directories: { gap: 8, marginTop: 6 },

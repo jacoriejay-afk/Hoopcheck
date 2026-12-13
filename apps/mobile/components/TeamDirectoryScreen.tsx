@@ -14,7 +14,9 @@ import { useEntryTheme, type EntryTheme } from "../src/theme";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, Share, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
+import { nativeDirection } from "../src/native/languageCopy";
 import { teamDirectoryQuery, cleanTeamSearch, TEAM_PAGE_SIZE, mergeTeamDirectoryRows, teamDirectoryScope, EMPTY_TEAM_FACET, type TeamFacet } from "../src/native/teamDirectory";
 import { TeamDirectoryFilters } from "./TeamDirectoryFilters";
 import { supabase } from "../src/lib/supabase";
@@ -28,6 +30,9 @@ export function TeamDirectoryScreen({ women = false }: { women?: boolean }) {
   const theme = useEntryTheme();
   const styles = createStyles(theme);
   const router = useRouter();
+  const { view } = useLocalSearchParams<{ view?: string }>();
+  const reviewMode = view === "reviews";
+  const profileRoute = (id: string) => ({ pathname: women ? "/womens/[id]" as const : "/teams/[id]" as const, params: reviewMode ? { id, tab: "reviews" } : { id } });
   const { read, savedAt } = useCachedRead();
   const { revision } = useNetwork();
   const { recents, remember, remove, clear, error: historyError } = useRecentSearches();
@@ -110,11 +115,10 @@ export function TeamDirectoryScreen({ women = false }: { women?: boolean }) {
           ListHeaderComponent={<>
 <OfflineBanner savedAt={savedAt} />
       <View style={styles.header}>
-        <Text style={styles.kicker}>DIRECTORY</Text>
-        <Text style={styles.title}>Find a team</Text>
+        <Text accessibilityRole="header" style={styles.title}>{ft(reviewMode ? "Find team reviews" : women ? "Women’s teams" : "Men’s teams")}</Text>
         <Text style={styles.subtitle}>{women ? "Explore women’s professional basketball teams before you sign." : "Explore men’s professional basketball teams before you sign."}</Text>
         <Pressable accessibilityRole="link" style={styles.womensLink}
-          onPress={() => router.push(women ? "/teams" : "/womens")}>
+          onPress={() => router.push({ pathname: women ? "/teams" : "/womens", params: reviewMode ? { view: "reviews" } : {} })}>
           <Text style={styles.womensLinkText}>{women ? "Browse men’s teams" : "Browse women’s teams"}</Text>
         </Pressable>
         {women && <Pressable accessibilityRole="link" style={styles.womensLink} onPress={() => router.push("/womens/leagues")}>
@@ -138,15 +142,16 @@ export function TeamDirectoryScreen({ women = false }: { women?: boolean }) {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={theme.accent} colors={[theme.accent]} progressBackgroundColor={theme.surface} />}
           renderItem={({ item, index }) => (
             <Reveal key={`${appliedTerm}:${item.id}`} index={index}>
-            <Pressable accessibilityRole="link" accessibilityHint="Hold or use actions to preview and share this team" accessibilityActions={[{name:"teamActions",label:"Team actions"}]} onAccessibilityAction={event => { if (event.nativeEvent.actionName === "teamActions") setPreview(item); }} onLongPress={() => setPreview(item)} onPress={() => router.push({ pathname: women ? "/womens/[id]" : "/teams/[id]", params: { id: item.id } })} style={styles.card}>
-              <EntityArtwork name={item.name} kind={women ? "women" : "teams"} size={48} logoUrl={item.logo_url} logoBg={item.logo_bg} />
+            <Pressable accessibilityRole="link" accessibilityHint="Hold or use actions to preview and share this team" accessibilityActions={[{name:"teamActions",label:"Team actions"}]} onAccessibilityAction={event => { if (event.nativeEvent.actionName === "teamActions") setPreview(item); }} onLongPress={() => setPreview(item)} onPress={() => router.push(profileRoute(item.id))} style={styles.card}>
+              <EntityArtwork name={item.name} kind={women ? "women" : "teams"} size={38} logoUrl={item.logo_url} logoBg={item.logo_bg} />
               <View style={styles.cardBody}>
                 <Text style={styles.teamName}>{item.name}</Text>
-                <CountryChip country={item.country} />
-                <Text style={styles.meta}>{[item.city, item.country].filter(Boolean).join(", ") || "Location not listed"}</Text>
-                {item.league_name ? <Text style={styles.league}>{item.league_name}</Text> : null}
-                <Text style={styles.openProfile}>View profile →</Text>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 7, flexWrap: "wrap" }}>
+                  {item.country ? <CountryChip country={item.country} /> : null}
+                  {item.league_name || item.city ? <Text style={styles.meta}>{[item.league_name, item.city].filter(Boolean).join(" · ")}</Text> : null}
+                </View>
               </View>
+              <Ionicons accessible={false} name={nativeDirection(language) === "rtl" ? "chevron-back" : "chevron-forward"} size={17} color={theme.muted} />
             </Pressable>
             </Reveal>
           )}
@@ -159,7 +164,7 @@ export function TeamDirectoryScreen({ women = false }: { women?: boolean }) {
       <Sheet open={Boolean(preview)} onClose={() => setPreview(null)} title={preview?.name ?? "Team preview"}>
         <Text style={{ color: theme.muted }}>{[preview?.city, preview?.country, preview?.league_name].filter(Boolean).join(" · ") || "Location and league not listed"}</Text>
         {preview ? <Pressable accessibilityRole="button" onPress={() => { const payload = publicDirectoryShare(women ? "womens" : "teams", preview.id, preview.name); if (!payload) { Alert.alert("Link unavailable"); return; } void Share.share(payload).catch(() => Alert.alert("Unable to share", "Try again.")); }} style={{minHeight:48,justifyContent:"center"}}><Text style={{color:theme.accent}}>Share team profile</Text></Pressable> : null}
-        {preview ? <Pressable accessibilityRole="button" onPress={() => { const id = preview.id; setPreview(null); router.push({ pathname: women ? "/womens/[id]" : "/teams/[id]", params: { id } }); }} style={{ minHeight: 48, justifyContent: "center" }}><Text style={{ color: theme.accent }}>Open team profile</Text></Pressable> : null}
+        {preview ? <Pressable accessibilityRole="button" onPress={() => { const id = preview.id; setPreview(null); router.push(profileRoute(id)); }} style={{ minHeight: 48, justifyContent: "center" }}><Text style={{ color: theme.accent }}>Open team profile</Text></Pressable> : null}
       </Sheet>
     </SafeAreaView>
   );
@@ -169,7 +174,7 @@ const createStyles = (theme: EntryTheme) => StyleSheet.create({
   safe: { flex: 1, backgroundColor: theme.background },
   header: { paddingHorizontal: 4, paddingTop: 6, paddingBottom: 8, backgroundColor: theme.background },
   kicker: { color: theme.accent, fontSize: 11, fontWeight: "900", letterSpacing: 1.5 },
-  title: { color: theme.foreground, fontSize: 24, lineHeight: 29, fontWeight: "700", fontFamily: theme.type.ui.fontFamily, letterSpacing: -.7, marginTop: 5 },
+  title: { color: theme.foreground, fontSize: 24, lineHeight: 29, fontFamily: "HoopCheckDisplay", textTransform: "uppercase", marginTop: 5 },
   subtitle: { color: theme.muted, fontSize: 14, lineHeight: 18, marginTop: 4 },
   womensLink: { minHeight: 44, alignSelf: "flex-start", justifyContent: "center" },
   womensLinkText: { color: theme.accent, fontWeight: "700", textDecorationLine: "underline" },
@@ -179,12 +184,12 @@ const createStyles = (theme: EntryTheme) => StyleSheet.create({
   searchButtonText: { color: theme.onButton, fontWeight: "900" },
   count: { color: theme.muted, fontSize: 12, marginTop: 6 },
   list: { padding: 12, paddingBottom: 12, gap: 4 },
-  card: { flexDirection: "row", alignItems: "center", backgroundColor: theme.surface, borderRadius: theme.radius.card, paddingVertical: 10, paddingHorizontal: 8, borderWidth: StyleSheet.hairlineWidth, borderColor: theme.border, gap: 12 },
+  card: { flexDirection: "row", alignItems: "center", backgroundColor: theme.surface, minHeight: 56, paddingVertical: 8, paddingHorizontal: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: theme.border, gap: 10 },
   logo: { width: 44, height: 44, borderRadius: 12, backgroundColor: theme.surface, alignItems: "center", justifyContent: "center" },
   logoText: { color: theme.foreground, fontSize: 19, fontWeight: "900" },
   cardBody: { flex: 1, minWidth: 0 },
-  teamName: { color: theme.foreground, fontSize: 17, fontWeight: "800" },
-  meta: { color: theme.muted, fontSize: 12, marginTop: 4 },
+  teamName: { color: theme.foreground, fontSize: 15, fontWeight: "800" },
+  meta: { color: theme.muted, fontSize: 12 },
   league: { color: theme.muted, fontSize: 12, fontWeight: "700", marginTop: 5 },
   openProfile: { color: theme.accent, fontSize: 12, fontWeight: "900", marginTop: 8 },
   loader: { marginTop: 45 },

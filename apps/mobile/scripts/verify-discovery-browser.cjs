@@ -47,11 +47,11 @@ const rows = {
       page.on('pageerror', error => console.log('PAGEERROR',error.message));
       await page.goto(baseUrl);
       await page.getByText('Explore basketball',{exact:true}).waitFor({timeout:15000}).catch(async e=>{console.log('URL',page.url());console.log('BODY',await page.locator('body').innerText()); console.log('REQUESTS',requests); await require("./compact-layout.cjs").capture(page, {path:'/tmp/hoopcheck-native-ui/failure.png'}); throw e;});
-      await page.getByRole('button',{name:'Search',exact:true}).click();
+      await page.getByRole('button',{name:'Open account menu',exact:true}).click();
+      await page.getByRole('menuitem',{name:'Search',exact:true}).click();
       await page.getByRole('textbox',{name:'Search basketball directory'}).waitFor();
       await page.getByRole('button',{name:'Cancel search',exact:true}).click();
       await page.getByRole('button',{name:'Open account menu',exact:true}).waitFor();
-      await page.getByRole('button',{name:'Search',exact:true}).click();
       await page.getByRole('textbox',{name:'Search basketball directory'}).fill('Olympia');
       await page.getByRole('textbox',{name:'Search basketball directory'}).press('Enter');
       await page.waitForURL(url => url.pathname === '/search');
@@ -60,9 +60,11 @@ const rows = {
       await require("./compact-layout.cjs").capture(page, {path:`/tmp/hoopcheck-native-ui/search-${theme}.png`,fullPage:true});
       await page.getByText('Olympia Women',{exact:true}).filter({visible:true}).click();
       await page.getByRole('heading',{name:'Olympia Women',exact:true}).waitFor();
+      await page.getByRole('tab',{name:'Reviews',exact:true}).filter({visible:true}).click();
       await page.getByText('Review access follows your HoopCheck membership and account permissions.',{exact:true}).waitFor();
       assert.equal(await page.getByText('MUST NOT RENDER PRIVATE REVIEW').count(),0);
       await require("./compact-layout.cjs").capture(page, {path:`/tmp/hoopcheck-native-ui/womens-profile-${theme}.png`,fullPage:true});
+      await page.getByRole('tab',{name:'Overview',exact:true}).filter({visible:true}).click();
       await page.getByText('Open league profile',{exact:true}).click();
       await page.getByRole('heading',{name:'Olympia Women League',exact:true}).waitFor();
       await require("./compact-layout.cjs").capture(page, {path:`/tmp/hoopcheck-native-ui/womens-league-${theme}.png`,fullPage:true});

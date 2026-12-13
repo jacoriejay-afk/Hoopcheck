@@ -13,7 +13,7 @@ test("Home header stays pinned below iPhone's top safe area", () => {
   assert.match(dash, /edges=\{\["top", "left", "right", "bottom"\]\}/);
   const pinned = dash.indexOf('<View style={[styles.pinnedHeader,');
   const scroll = dash.indexOf('testID="dashboard-scroll"');
-  const brand = dash.indexOf("<BrandLogo />", pinned);
+  const brand = dash.indexOf("<BrandLogo markFirst />", pinned);
   const menu = dash.indexOf('accessibilityLabel="Open account menu"', pinned);
   assert.ok(pinned > 0 && brand > pinned && menu > pinned && brand < scroll && menu < scroll,
     "Header and account menu stay outside the scrolling content");
@@ -57,10 +57,10 @@ test("Home excludes unknown kickoffs and avoids old score panels when no active 
   assert.match(home, /Scoreboard game=\{game\}/);
 });
 
-test("Home delegates directories to Search without changing directory navigation", () => {
+test("Home offers quick access and keeps Search directories without changing directory navigation", () => {
   assert.match(dash, /accessibilityLabel="Explore basketball directories"/);
   assert.match(dash, /router\.push\("\/search"\)/);
-  assert.match(readFileSync(new URL("../app/search.tsx", import.meta.url), "utf8"), /<ExploreLinks compact \/>/);
+  assert.match(readFileSync(new URL("../app/search.tsx", import.meta.url), "utf8"), /<ExploreLinks compact hideCoreDirectories \/>/);
   assert.match(explore, /compact = false/);
   assert.match(explore, /flexWrap: "wrap"/);
   assert.match(explore, /width: "48%"/);
