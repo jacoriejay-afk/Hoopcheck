@@ -1,0 +1,151 @@
+{
+  "version": 1,
+  "status": "candidate_rehearsal_unexecuted",
+  "source_commit": "e1b2fc06e7b3757e4722bcaa603a264e052e2b2e",
+  "checked_on": "2026-12-13",
+  "summary": {
+    "candidates": 5,
+    "preserved_existing": 8
+  },
+  "sources": [
+    "https://www.qatarbasketball.qa/news/announcement-of-the-first-round-schedule-for-the-mens-general-league-championship/",
+    "https://www.qatarbasketball.qa/news/qatar-basketball-federation-announces-schedule-for-completion-of-the-general-league-and-final-stages/",
+    "https://aze.basketball/News/News/abl-klublar-2026-2027-yekun-klublar-abl",
+    "https://www.mbkhandlova.sk/pripravne-zapasy-1.html"
+  ],
+  "entries": [
+    {
+      "name": "Al Khor",
+      "aliases": [
+        "Al Khor",
+        "Al-Khor",
+        "Al Khor SC"
+      ],
+      "country": "Qatar",
+      "gender": "mens",
+      "season": "2026-27",
+      "league_id": "5979f4ac-46e4-4bbc-bbf3-469ef34ccc76",
+      "source": "https://www.qatarbasketball.qa/news/announcement-of-the-first-round-schedule-for-the-mens-general-league-championship/",
+      "status": "candidate_pending_isolated_rehearsal"
+    },
+    {
+      "name": "Al Gharafa",
+      "aliases": [
+        "Al Gharafa",
+        "Al Gharafa SC",
+        "Al-Gharafa"
+      ],
+      "country": "Qatar",
+      "gender": "mens",
+      "season": "2026-27",
+      "league_id": "5979f4ac-46e4-4bbc-bbf3-469ef34ccc76",
+      "source": "https://www.qatarbasketball.qa/news/announcement-of-the-first-round-schedule-for-the-mens-general-league-championship/",
+      "status": "candidate_pending_isolated_rehearsal"
+    },
+    {
+      "name": "Al Ahli",
+      "aliases": [
+        "Al Ahli",
+        "Al Ahli SC",
+        "Al-Ahli"
+      ],
+      "country": "Qatar",
+      "gender": "mens",
+      "season": "2026-27",
+      "league_id": "5979f4ac-46e4-4bbc-bbf3-469ef34ccc76",
+      "source": "https://www.qatarbasketball.qa/news/announcement-of-the-first-round-schedule-for-the-mens-general-league-championship/",
+      "status": "candidate_pending_isolated_rehearsal"
+    },
+    {
+      "name": "Al Shamal",
+      "aliases": [
+        "Al Shamal",
+        "Al Shamal SC",
+        "Al-Shamal"
+      ],
+      "country": "Qatar",
+      "gender": "mens",
+      "season": "2026-27",
+      "league_id": "5979f4ac-46e4-4bbc-bbf3-469ef34ccc76",
+      "source": "https://www.qatarbasketball.qa/news/announcement-of-the-first-round-schedule-for-the-mens-general-league-championship/",
+      "status": "candidate_pending_isolated_rehearsal"
+    },
+    {
+      "name": "Al Wakrah",
+      "aliases": [
+        "Al Wakrah",
+        "Al Wakrah SC",
+        "Al-Wakrah"
+      ],
+      "country": "Qatar",
+      "gender": "mens",
+      "season": "2026-27",
+      "league_id": "5979f4ac-46e4-4bbc-bbf3-469ef34ccc76",
+      "source": "https://www.qatarbasketball.qa/news/announcement-of-the-first-round-schedule-for-the-mens-general-league-championship/",
+      "status": "candidate_pending_isolated_rehearsal"
+    }
+  ],
+  "preserved": [
+    {
+      "country": "Azerbaijan",
+      "staged_name": "Sabah BC",
+      "existing_name": "Sabah BK",
+      "id": "16ec24d3-bf74-4bc2-9a2d-b15c5e4e27e8",
+      "status": "preserve_existing_identity"
+    },
+    {
+      "country": "Azerbaijan",
+      "staged_name": "Ganja BC",
+      "existing_name": "Gence BC",
+      "id": "a8785ea3-bcf1-4d7d-850f-fb73cd34672f",
+      "status": "preserve_existing_identity"
+    },
+    {
+      "country": "Azerbaijan",
+      "staged_name": "Ordu SC",
+      "existing_name": "Ordu IK",
+      "id": "71fa7dc8-9044-482c-979a-8935ddf8039a",
+      "status": "preserve_existing_identity"
+    },
+    {
+      "country": "Azerbaijan",
+      "staged_name": "Nakhchivan BC",
+      "existing_name": "Nakhchivan BK",
+      "id": "052a8ee3-4c02-4932-bfc8-174bfb8578ae",
+      "status": "preserve_existing_identity"
+    },
+    {
+      "country": "Azerbaijan",
+      "staged_name": "NTD BC",
+      "existing_name": "NTD BK",
+      "id": "6773b937-41b3-406e-b2e1-ab48cb1d8bc7",
+      "status": "preserve_existing_identity"
+    },
+    {
+      "country": "Azerbaijan",
+      "staged_name": "Sumqayit BC",
+      "existing_name": "Sumqayit BK",
+      "id": "3cb30a4c-3b54-4db2-84d7-0fff3a20a9a1",
+      "status": "preserve_existing_identity"
+    },
+    {
+      "country": "Qatar",
+      "staged_name": "Qatar",
+      "existing_name": "Qatar SC",
+      "id": "1dc8a726-7b2a-40cd-876a-338171a410af",
+      "status": "preserve_existing_identity"
+    },
+    {
+      "country": "Slovakia",
+      "staged_name": "MBK Baník Handlová",
+      "existing_name": "MBK Handlová",
+      "id": "b87646a2-3421-4181-8dfb-2a0e3dded238",
+      "status": "preserve_existing_identity"
+    }
+  ],
+  "notes": [
+    "Qatar federation schedule and December fixtures corroborate five entries. Existing record comparison is not an exhaustive alias guarantee.",
+    "Azerbaijan federation search snippet confirms Sumqayit ABL membership; full page not accessible. All six names have existing identity hints; no update proposed.",
+    "No production changes or actual rehearsal execution. Nordic flagged entries remain held."
+  ]
+}

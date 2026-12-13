@@ -1,5 +1,6 @@
 "use client";
 
+import { directoryNameFilter } from "../../lib/directory/name-search";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import FanBasketballSideSwitch from "../../components/FanBasketballSideSwitch";
 import Link from "next/link";
@@ -162,7 +163,7 @@ function SearchContent() {
         const normalizedQuery = query.replace(/[,%"()\\*]/g, " ").trim();
         const username = /^@[a-z0-9_]{3,20}$/i.test(query) ? query.slice(1).toLowerCase() : null;
         const searchTerm = `%${normalizedQuery.replace(/_/g, " ")}%`;
-        if (normalizedQuery.length < 2 || (query.startsWith("@") && !username)) {
+        if (normalizedQuery.length < 2 || !normalizedQuery.replace(/_/g, " ").trim() || (query.startsWith("@") && !username)) {
           setPlayers([]);
           setCoaches([]);
           setTeams([]);
@@ -203,7 +204,7 @@ function SearchContent() {
                 let request = supabase.from("teams").select("id, name, country, city, league_name, logo_url, logo_bg")
                   .eq("basketball_type", "mens")
                   .eq("active", true)
-                  .or(`name.ilike.${searchTerm},country.ilike.${searchTerm},city.ilike.${searchTerm},league_name.ilike.${searchTerm}`)
+                  .or(directoryNameFilter(normalizedQuery, ["name","country","city","league_name"], "mens", countryFilter))
                   .order("name").order("id").range(offset, offset + pageSize);
                 if (countryFilter) request = request.eq("country", countryFilter);
                 return request.abortSignal(signal);
@@ -213,7 +214,7 @@ function SearchContent() {
             ? (() => {
                 let request = supabase.from("womens_teams").select("id, name, country, city, league_name, logo_url, logo_bg")
                   .eq("active", true)
-                  .or(`name.ilike.${searchTerm},country.ilike.${searchTerm},city.ilike.${searchTerm},league_name.ilike.${searchTerm}`)
+                  .or(directoryNameFilter(normalizedQuery, ["name","country","city","league_name"], "womens", countryFilter))
                   .order("name").order("id").range(offset, offset + pageSize);
                 if (countryFilter) request = request.eq("country", countryFilter);
                 return request.abortSignal(signal);
@@ -232,7 +233,7 @@ function SearchContent() {
           wantsWomensLeagues
              ? (() => {
                  let request = supabase.from("womens_leagues").select("id, name, country, level")
-                   .eq("active", true).or(`name.ilike.${searchTerm},country.ilike.${searchTerm}`)
+                   .eq("active", true).or(`name.ilike.${searchTerm},country.ilike.${searchTerm},level.ilike.${searchTerm}`)
                    .order("name").order("id").range(offset, offset + pageSize);
                  if (countryFilter) request = request.eq("country", countryFilter);
                  return request.abortSignal(signal);

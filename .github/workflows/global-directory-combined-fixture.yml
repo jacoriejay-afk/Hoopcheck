@@ -1,0 +1,66 @@
+name: Global directory combined disposable rehearsal
+on:
+  push:
+    branches:
+      - fix/global-directory-search-parity-20261213
+    paths:
+      - '.github/workflows/global-directory-combined-fixture.yml'
+      - 'supabase/tests/global_directory_combined_fixture.sql'
+      - 'supabase/tests/global_directory_policy_fixture.sql'
+      - 'supabase/candidates/build-global-directory-rehearsal.cjs'
+      - 'supabase/candidates/global_directory_*_rehearsal_only.sql'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  rollback-fixture:
+    if: github.ref == 'refs/heads/fix/global-directory-search-parity-20261213'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: disposable_fixture_only
+          POSTGRES_DB: hoopcheck_directory_acceptance
+        options: >-
+          --health-cmd "pg_isready -U postgres -d hoopcheck_directory_acceptance"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Execute combined rollback-only candidate SQL in disposable fixture
+        env:
+          FIXTURE_CONTAINER: ${{ job.services.postgres.id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --check supabase/candidates/build-global-directory-rehearsal.cjs
+          node supabase/candidates/build-global-directory-rehearsal.cjs > /tmp/directory-rehearsal.sql
+          sql() { docker exec -i -e 'PGOPTIONS=-c hoopcheck.directory_acceptance_only=on' "$FIXTURE_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d hoopcheck_directory_acceptance "$@"; }
+          sql < supabase/tests/global_directory_combined_fixture.sql
+          snapshot() {
+            sql -qAt <<'SQL'
+          select 'leagues|'||count(*)||'|'||md5(coalesce(string_agg(to_jsonb(t)::text,E'\n' order by id),'')) from public.leagues t;
+          select 'womens_leagues|'||count(*)||'|'||md5(coalesce(string_agg(to_jsonb(t)::text,E'\n' order by id),'')) from public.womens_leagues t;
+          select 'teams|'||count(*)||'|'||md5(coalesce(string_agg(to_jsonb(t)::text,E'\n' order by id),'')) from public.teams t;
+          select 'womens_teams|'||count(*)||'|'||md5(coalesce(string_agg(to_jsonb(t)::text,E'\n' order by id),'')) from public.womens_teams t;
+          select 'fan_groups|'||count(*)||'|'||md5(coalesce(string_agg(to_jsonb(t)::text,E'\n' order by team_id),'')) from public.team_fan_groups t;
+          select 'fan_group_moderators|'||count(*)||'|'||md5(coalesce(string_agg(to_jsonb(t)::text,E'\n' order by team_id,moderator_type),'')) from public.team_fan_group_moderators t;
+          select 'directory_sources|'||count(*)||'|'||md5(coalesce(string_agg(to_jsonb(t)::text,E'\n' order by id),'')) from public.directory_sources t;
+          select 'notifications|'||count(*)||'|'||md5(coalesce(string_agg(to_jsonb(t)::text,E'\n' order by id),'')) from public.notifications t;
+          select 'user_watchlists|'||count(*)||'|'||md5(coalesce(string_agg(to_jsonb(t)::text,E'\n' order by id),'')) from public.user_watchlists t;
+          select 'user_preferences|'||count(*)||'|'||md5(coalesce(string_agg(to_jsonb(t)::text,E'\n' order by user_id),'')) from public.user_preferences t;
+          SQL
+          }
+          snapshot > /tmp/directory-before
+          sql < /tmp/directory-rehearsal.sql 2>&1 | tee /tmp/directory-rehearsal.log
+          grep -Fq 'Directory rehearsal: 595 new team identities, 178 authoritative women mirrors, existing team rows preserved. Rolling back.' /tmp/directory-rehearsal.log
+          snapshot > /tmp/directory-after
+          cmp /tmp/directory-before /tmp/directory-after
+          echo 'PASS: combined SQL completed on disposable PostgreSQL 17 fixture; all ten table snapshots restored by rollback.'
+          sql < supabase/tests/global_directory_policy_fixture.sql
+          echo 'Production-derived schema slice only; not full restore, RLS, source-identity, or web/native acceptance.'

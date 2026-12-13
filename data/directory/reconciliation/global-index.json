@@ -1,0 +1,635 @@
+{
+  "version": 1,
+  "status": "review_only_no_database_match_performed",
+  "source_commit": "a7a09c08929b808201d8f3c0b31ef2fcdf59cf65",
+  "index_commit": "2c264008bb2b906658d7a672ce4f5e1616a13e89",
+  "summary": {
+    "total_entries": 2101,
+    "counts": {
+      "mens": 1276,
+      "womens": 825
+    },
+    "source_batches": 23,
+    "normalized_identity_keys": 2081,
+    "collision_groups": 19,
+    "entries_in_collision_groups": 39,
+    "repeated_competition_groups": 0,
+    "flag_counts": {
+      "current_membership_unconfirmed": 173,
+      "secondary_or_reporting": 317,
+      "squad_identity_review": 474,
+      "season_unconfirmed": 21,
+      "license_holder_not_playing_name": 18,
+      "future_membership": 30,
+      "three_on_three": 8
+    },
+    "entries_with_flags": 894,
+    "distinct_source_country_labels": 92,
+    "automatic_merges": 0,
+    "production_imports": 0
+  },
+  "parts": [
+    {
+      "path": "data/directory/reconciliation/index-part-01.json",
+      "blob_sha": "8cd064aa006d0e5613dfb37512dcd6e3721a918a"
+    },
+    {
+      "path": "data/directory/reconciliation/index-part-02.json",
+      "blob_sha": "d6d6784f2cb86ed0f7caf4a01308d657539d6fd8"
+    },
+    {
+      "path": "data/directory/reconciliation/index-part-03.json",
+      "blob_sha": "5b1fabf6581d43050d68a06ca059c11f7633fa17"
+    }
+  ],
+  "notes": [
+    "All 2,101 entries retained in original 23 datasets. Zero-based refs [part,batch,entry] resolve to original immutable blob references. Normalized keys are matching hints, not canonical identity; no automatic merges or deletions.",
+    "Flags are non-exhaustive and overlap. Every candidate must be matched against existing database IDs and reviewed before import; absence of a flag does not imply source or season clearance.",
+    "No further African expansion. No production changes."
+  ],
+  "collision_groups": [
+    {
+      "key": "argentina|womens|ferro",
+      "entries": [
+        {
+          "ref": [
+            0,
+            5,
+            53
+          ],
+          "name": "Ferro",
+          "competition": "Liga Femenina de Básquetbol",
+          "season": "2026-27",
+          "group": "B",
+          "city": null
+        },
+        {
+          "ref": [
+            1,
+            3,
+            37
+          ],
+          "name": "Ferro",
+          "competition": "Women's Basketball League Americas",
+          "season": "2026",
+          "group": null,
+          "city": null
+        }
+      ],
+      "decision": "manual_identity_review_no_auto_merge"
+    },
+    {
+      "key": "bahrain|mens|al muharraq",
+      "entries": [
+        {
+          "ref": [
+            2,
+            0,
+            2
+          ],
+          "name": "Al Muharraq",
+          "competition": "Premier League",
+          "season": "2026-27",
+          "group": null,
+          "city": null
+        },
+        {
+          "ref": [
+            2,
+            0,
+            36
+          ],
+          "name": "Al Muharraq",
+          "competition": "FIBA WASL Gulf League",
+          "season": "2026-27",
+          "group": "B",
+          "city": null
+        }
+      ],
+      "decision": "manual_identity_review_no_auto_merge"
+    },
+    {
+      "key": "brazil|mens|pinheiros",
+      "entries": [
+        {
+          "ref": [
+            0,
+            4,
+            14
+          ],
+          "name": "Pinheiros",
+          "competition": "NBB",
+          "season": "2026-27",
+          "group": null,
+          "city": null
+        },
+        {
+          "ref": [
+            1,
+            3,
+            29
+          ],
+          "name": "Pinheiros",
+          "competition": "Basketball Champions League Americas",
+          "season": "2026-27",
+          "group": null,
+          "city": null
+        }
+      ],
+      "decision": "manual_identity_review_no_auto_merge"
+    },
+    {
+      "key": "brazil|mens|sesi franca",
+      "entries": [
+        {
+          "ref": [
+            0,
+            4,
+            8
+          ],
+          "name": "Sesi Franca",
+          "competition": "NBB",
+          "season": "2026-27",
+          "group": null,
+          "city": null
+        },
+        {
+          "ref": [
+            1,
+            3,
+            27
+          ],
+          "name": "SESI Franca",
+          "competition": "Basketball Champions League Americas",
+          "season": "2026-27",
+          "group": null,
+          "city": null
+        }
+      ],
+      "decision": "manual_identity_review_no_auto_merge"
+    },
+    {
+      "key": "chile|womens|sportiva italiana",
+      "entries": [
+        {
+          "ref": [
+            0,
+            4,
+            35
+          ],
+          "name": "Sportiva Italiana",
+          "competition": "LNF Primera División",
+          "season": "2026",
+          "group": null,
+          "city": null
+        },
+        {
+          "ref": [
+            1,
+            3,
+            39
+          ],
+          "name": "Sportiva Italiana",
+          "competition": "Women's Basketball League Americas",
+          "season": "2026",
+          "group": null,
+          "city": null
+        }
+      ],
+      "decision": "manual_identity_review_no_auto_merge"
+    },
+    {
+      "key": "japan|womens|denso iris",
+      "entries": [
+        {
+          "ref": [
+            1,
+            3,
+            45
+          ],
+          "name": "Denso Iris",
+          "competition": "Women's Basketball League Asia",
+          "season": "2026",
+          "group": null,
+          "city": null
+        },
+        {
+          "ref": [
+            1,
+            5,
+            55
+          ],
+          "name": "Denso Iris",
+          "competition": "W League Premier",
+          "season": "2026-27",
+          "group": null,
+          "city": null
+        }
+      ],
+      "decision": "manual_identity_review_no_auto_merge"
+    },
+    {
+      "key": "kenya|womens|kenya ports authority",
+      "entries": [
+        {
+          "ref": [
+            0,
+            1,
+            44
+          ],
+          "name": "Kenya Ports Authority",
+          "competition": "KBF Premier League",
+          "season": "2026",
+          "group": null,
+          "city": null
+        },
+        {
+          "ref": [
+            1,
+            3,
+            18
+          ],
+          "name": "Kenya Ports Authority",
+          "competition": "Women's Basketball League Africa",
+          "season": "2026",
+          "group": null,
+          "city": null
+        }
+      ],
+      "decision": "manual_identity_review_no_auto_merge"
+    },
+    {
+      "key": "mexico|mens|astros de jalisco",
+      "entries": [
+        {
+          "ref": [
+            1,
+            3,
+            30
+          ],
+          "name": "Astros de Jalisco",
+          "competition": "Basketball Champions League Americas",
+          "season": "2026-27",
+          "group": null,
+          "city": null
+        },
+        {
+          "ref": [
+            1,
+            7,
+            1
+          ],
+          "name": "Astros de Jalisco",
+          "competition": "LNBP",
+          "season": "2026",
+          "group": null,
+          "city": null
+        },
+        {
+          "ref": [
+            1,
+            7,
+            14
+          ],
+          "name": "Astros de Jalisco",
+          "competition": "CIBACOPA",
+          "season": "2026",
+          "group": null,
+          "city": null
+        }
+      ],
+      "decision": "manual_identity_review_no_auto_merge"
+    },
+    {
+      "key": "mongolia|mens|darkhan united",
+      "entries": [
+        {
+          "ref": [
+            2,
+            1,
+            1
+          ],
+          "name": "Darkhan United",
+          "competition": "National Basketball League",
+          "season": "2026-27",
+          "group": null,
+          "city": null
+        },
+        {
+          "ref": [
+            2,
+            1,
+            22
+          ],
+          "name": "Darkhan United",
+          "competition": "M Development League",
+          "season": "2026-27",
+          "group": "East",
+          "city": null
+        }
+      ],
+      "decision": "manual_identity_review_no_auto_merge"
+    },
+    {
+      "key": "qatar|mens|al arabi",
+      "entries": [
+        {
+          "ref": [
+            2,
+            0,
+            33
+          ],
+          "name": "Al Arabi",
+          "competition": "FIBA WASL Gulf League",
+          "season": "2026-27",
+          "group": "A",
+          "city": null
+        },
+        {
+          "ref": [
+            2,
+            1,
+            48
+          ],
+          "name": "Al Arabi",
+          "competition": "Men's General League",
+          "season": "2026-27",
+          "group": null,
+          "city": null
+        }
+      ],
+      "decision": "manual_identity_review_no_auto_merge"
+    },
+    {
+      "key": "qatar|mens|al rayyan",
+      "entries": [
+        {
+          "ref": [
+            2,
+            0,
+            38
+          ],
+          "name": "Al Rayyan",
+          "competition": "FIBA WASL Gulf League",
+          "season": "2026-27",
+          "group": "B",
+          "city": null
+        },
+        {
+          "ref": [
+            2,
+            1,
+            41
+          ],
+          "name": "Al Rayyan",
+          "competition": "Men's General League",
+          "season": "2026-27",
+          "group": null,
+          "city": null
+        }
+      ],
+      "decision": "manual_identity_review_no_auto_merge"
+    },
+    {
+      "key": "south korea|womens|cheongju kb stars",
+      "entries": [
+        {
+          "ref": [
+            1,
+            0,
+            10
+          ],
+          "name": "Cheongju KB Stars",
+          "competition": "WKBL",
+          "season": "2026-27",
+          "group": null,
+          "city": null
+        },
+        {
+          "ref": [
+            1,
+            3,
+            46
+          ],
+          "name": "Cheongju KB Stars",
+          "competition": "Women's Basketball League Asia",
+          "season": "2026",
+          "group": null,
+          "city": null
+        }
+      ],
+      "decision": "manual_identity_review_no_auto_merge"
+    },
+    {
+      "key": "spain|womens|spar gran canaria",
+      "entries": [
+        {
+          "ref": [
+            1,
+            1,
+            208
+          ],
+          "name": "SPAR Gran Canaria",
+          "competition": "LF Challenge",
+          "season": "2026-27",
+          "group": null,
+          "city": null
+        },
+        {
+          "ref": [
+            1,
+            1,
+            224
+          ],
+          "name": "SPAR Gran Canaria",
+          "competition": "Liga Femenina 2",
+          "season": "2026-27",
+          "group": "A",
+          "city": null
+        }
+      ],
+      "decision": "manual_identity_review_no_auto_merge"
+    },
+    {
+      "key": "sweden|mens|fryshuset",
+      "entries": [
+        {
+          "ref": [
+            2,
+            5,
+            6
+          ],
+          "name": "Fryshuset",
+          "competition": "Superettan",
+          "season": "2026-27",
+          "group": null,
+          "city": null
+        },
+        {
+          "ref": [
+            2,
+            5,
+            16
+          ],
+          "name": "Fryshuset",
+          "competition": "Basketettan",
+          "season": "2026-27",
+          "group": "North",
+          "city": null
+        }
+      ],
+      "decision": "manual_identity_review_no_auto_merge"
+    },
+    {
+      "key": "sweden|mens|malbas",
+      "entries": [
+        {
+          "ref": [
+            2,
+            5,
+            8
+          ],
+          "name": "Malbas",
+          "competition": "Superettan",
+          "season": "2026-27",
+          "group": null,
+          "city": null
+        },
+        {
+          "ref": [
+            2,
+            5,
+            36
+          ],
+          "name": "Malbas",
+          "competition": "Basketettan",
+          "season": "2026-27",
+          "group": "South",
+          "city": null
+        }
+      ],
+      "decision": "manual_identity_review_no_auto_merge"
+    },
+    {
+      "key": "uruguay|mens|aguada",
+      "entries": [
+        {
+          "ref": [
+            0,
+            5,
+            31
+          ],
+          "name": "Aguada",
+          "competition": "Liga Uruguaya de Básquetbol",
+          "season": "2026-27",
+          "group": null,
+          "city": null
+        },
+        {
+          "ref": [
+            1,
+            3,
+            32
+          ],
+          "name": "Aguada",
+          "competition": "Basketball Champions League Americas",
+          "season": "2026-27",
+          "group": null,
+          "city": null
+        }
+      ],
+      "decision": "manual_identity_review_no_auto_merge"
+    },
+    {
+      "key": "uruguay|mens|bigua",
+      "entries": [
+        {
+          "ref": [
+            0,
+            5,
+            33
+          ],
+          "name": "Biguá",
+          "competition": "Liga Uruguaya de Básquetbol",
+          "season": "2026-27",
+          "group": null,
+          "city": null
+        },
+        {
+          "ref": [
+            1,
+            3,
+            33
+          ],
+          "name": "Biguá",
+          "competition": "Basketball Champions League Americas",
+          "season": "2026-27",
+          "group": null,
+          "city": null
+        }
+      ],
+      "decision": "manual_identity_review_no_auto_merge"
+    },
+    {
+      "key": "uruguay|mens|penarol",
+      "entries": [
+        {
+          "ref": [
+            0,
+            5,
+            40
+          ],
+          "name": "Peñarol",
+          "competition": "Liga Uruguaya de Básquetbol",
+          "season": "2026-27",
+          "group": null,
+          "city": null
+        },
+        {
+          "ref": [
+            1,
+            3,
+            34
+          ],
+          "name": "Peñarol",
+          "competition": "Basketball Champions League Americas",
+          "season": "2026-27",
+          "group": null,
+          "city": null
+        }
+      ],
+      "decision": "manual_identity_review_no_auto_merge"
+    },
+    {
+      "key": "venezuela|mens|guaiqueries de margarita",
+      "entries": [
+        {
+          "ref": [
+            0,
+            7,
+            10
+          ],
+          "name": "Guaiqueríes de Margarita",
+          "competition": "SPB",
+          "season": "2026",
+          "group": "Oriental",
+          "city": null
+        },
+        {
+          "ref": [
+            1,
+            3,
+            35
+          ],
+          "name": "Guaiqueríes de Margarita",
+          "competition": "Basketball Champions League Americas",
+          "season": "2026-27",
+          "group": null,
+          "city": null
+        }
+      ],
+      "decision": "manual_identity_review_no_auto_merge"
+    }
+  ],
+  "repeated_competition_groups": []
+}
