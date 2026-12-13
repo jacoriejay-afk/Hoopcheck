@@ -58,7 +58,7 @@ export default function SignupForm({ googleEmail, referralToken, referralUnavail
 
     const metadata = {
       full_name: `${firstName.trim()} ${lastName.trim()}`, first_name: firstName.trim(), last_name: lastName.trim(),
-      account_type: accountType, username: username.trim().toLowerCase(),
+      account_type: accountType, preferred_language: language, username: username.trim().toLowerCase(),
       basketball_type: isPlayer ? (gender === "female" ? "womens" : "mens") : null,
       position: isPlayer ? position : null, years_pro: isPlayer ? Number(yearsPro) : null,
       professional_experience: isPlayer && professionalExperience,
