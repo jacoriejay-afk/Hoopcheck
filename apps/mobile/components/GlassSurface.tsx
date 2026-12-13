@@ -11,7 +11,7 @@ import { observeReducedTransparency } from "../src/native/reducedTransparency";
  * alternatives. Never blur a long scrolling list item by default.
  */
 export function GlassSurface({
-  children, style, intensity, solid = false, native = true, navigation = false,
+  children, style, intensity, solid = false, native = true, navigation = false, mediaDark = false,
 }: {
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
@@ -19,6 +19,7 @@ export function GlassSurface({
   solid?: boolean;
   native?: boolean;
   navigation?: boolean;
+  mediaDark?: boolean;
 }) {
   const theme = useEntryTheme();
   // The safe initial state is opaque until the OS accessibility setting loads.
@@ -43,12 +44,12 @@ export function GlassSurface({
     borderRadius: navigation ? theme.glass.navigationRadius : theme.radius.card, borderCurve: "continuous", overflow: "hidden",
     backgroundColor: opaque ? theme.surface : navigation ? "transparent" : theme.glassFill,
     borderWidth: theme.glass.borderWidth, borderColor: opaque ? theme.border : theme.glassBorder,
-  }, style]}>
+  }, mediaDark ? {backgroundColor: opaque ? "#171717" : "rgba(0,0,0,0.42)",borderColor:"rgba(255,255,255,0.35)"} : null, style]}>
     {nativeGlass ? <GlassView pointerEvents="none" accessible={false}
       glassEffectStyle={navigation ? "clear" : "regular"} tintColor={navigation ? undefined : theme.glassTint}
       style={[StyleSheet.absoluteFill, { borderRadius: theme.glass.navigationRadius }]} /> :
       !opaque ? <BlurView pointerEvents="none" accessible={false}
-        intensity={intensity ?? theme.glass.blurIntensity} tint={theme.dark ? "dark" : "light"} style={StyleSheet.absoluteFill} /> : null}
+        intensity={intensity ?? theme.glass.blurIntensity} tint={mediaDark || theme.dark ? "dark" : "light"} style={StyleSheet.absoluteFill} /> : null}
     {children}
   </View>;
 }

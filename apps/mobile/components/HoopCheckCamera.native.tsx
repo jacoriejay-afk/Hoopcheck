@@ -8,6 +8,7 @@ import { CameraView, useCameraPermissions, useMicrophonePermissions, type Camera
 import { preparePhoto } from "../src/native/mediaSelection";
 import { CAMERA_MAX_BYTES, CAMERA_MAX_SECONDS, discardCameraFile, isCameraCacheFile, prepareCameraVideo, type NativeCapture } from "../src/native/cameraCapture";
 import { tokens } from "../src/theme";
+import { GlassSurface } from "./GlassSurface";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { pinchZoom, touchDistance, isDoubleTap } from "../src/native/hoopCamGestures";
@@ -27,6 +28,7 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,verification=
   const [facing,setFacing] = useState<CameraType>("back");
   const [mode,setMode] = useState<CameraMode>(videoOnly?"video":"picture");
   const [flash,setFlash] = useState<FlashMode>("off");
+  const [torch,setTorch] = useState(false);
   const [zoom,setZoom] = useState(0);
   const [timer,setTimer] = useState(0);
   const [audio,setAudio] = useState(false);
@@ -115,8 +117,8 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,verification=
       if(alive.current){setRecording(false);setBusy(false);}
     }
   }
-  function setCameraMode(value:CameraMode){if(locked.current||mode===value)return;setReady(false);setMessage("");setMode(value);}
-  function flip(){if(locked.current)return;setReady(false);setZoom(0);setFlash("off");setFacing(f=>f==="back"?"front":"back");}
+  function setCameraMode(value:CameraMode){if(locked.current||mode===value)return;setReady(false);setMessage("");setTorch(false);setMode(value);}
+  function flip(){if(locked.current)return;setReady(false);setZoom(0);setFlash("off");setTorch(false);setFacing(f=>f==="back"?"front":"back");}
   async function toggleAudio(){
     if(locked.current)return;
     if(audio){setAudio(false);return;}
@@ -135,25 +137,25 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,verification=
         <CameraControl label="Close" onPress={cancel}/>
         {message?<Text accessibilityLiveRegion="polite" style={{color:"#fff"}}>{message}</Text>:null}
       </SafeAreaView>:<>
-        <CameraView key={mode+":"+facing} ref={camera} style={StyleSheet.absoluteFill} facing={facing} mode={mode} flash={facing==="back"&&mode==="picture"?flash:"off"} zoom={zoom} mute={!audio||!microphone?.granted} videoQuality="1080p" onCameraReady={()=>{if(alive.current)setReady(true);}} onMountError={()=>{if(alive.current){setReady(false);setMessage(ct("cameraPreviewFailed"));}}} />
+        <CameraView key={mode+":"+facing} ref={camera} style={StyleSheet.absoluteFill} facing={facing} mode={mode} flash={facing==="back"&&mode==="picture"?flash:"off"} enableTorch={!verification&&facing==="back"&&mode==="video"&&torch} zoom={zoom} mute={!audio||!microphone?.granted} videoQuality="1080p" onCameraReady={()=>{if(alive.current)setReady(true);}} onMountError={()=>{if(alive.current){setReady(false);setMessage(ct("cameraPreviewFailed"));}}} />
         {!verification?<View testID="hoopcam-gesture-surface" style={StyleSheet.absoluteFill} onStartShouldSetResponder={()=>!locked.current} onMoveShouldSetResponder={()=>!locked.current} onResponderGrant={beginGesture} onResponderMove={moveGesture} onResponderRelease={endGesture} onResponderTerminate={()=>{gesture.current.lastTap=0;gesture.current.multi=true;}}/>:null}
         <SafeAreaView pointerEvents="box-none" style={{flex:1,justifyContent:"space-between"}}>
           <View pointerEvents="box-none" style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",padding:12}}>
             <IconControl name="close" label={ct("closeCamera")} onPress={()=>{feedback();cancel();}}/>
-            <View style={{backgroundColor:"#0009",borderRadius:22,paddingHorizontal:15,paddingVertical:8}}><Text accessibilityRole="header" style={{color:"#fff",fontSize:19,fontWeight:"900"}}>{verification?"Private verification":"HoopCam"}</Text></View>
+            <GlassSurface navigation mediaDark solid={verification} style={{borderRadius:22,paddingHorizontal:15,paddingVertical:8,flexShrink:1}}><Text accessibilityRole="header" style={{color:"#fff",fontSize:verification?17:24,fontFamily:verification?tokens.type.ui.fontFamily:"HoopCheckDisplay",textAlign:"center"}}>{verification?"Private verification":"HoopCam"}</Text></GlassSurface>
             <IconControl name="camera-reverse-outline" label={ct("flipCamera")} onPress={()=>{feedback();flip();}} disabled={busy}/>
           </View>
-          <View pointerEvents="box-none" style={{alignSelf:"flex-end",gap:10,paddingHorizontal:12}}>
+          <View pointerEvents="box-none" style={{alignSelf:"flex-end",paddingHorizontal:12}}><GlassSurface navigation mediaDark solid={verification} style={{borderRadius:30,padding:4,gap:6}}>
             <IconControl name="remove" label={ct("zoomOut")} onPress={()=>{feedback();setZoom(z=>Math.max(0,Math.round((z-.1)*10)/10));}} disabled={busy||zoom===0}/>
             <IconControl name="add" label={ct("zoomIn")} onPress={()=>{feedback();setZoom(z=>Math.min(1,Math.round((z+.1)*10)/10));}} disabled={busy||zoom===1}/>
             {mode==="picture"?<>
               <IconControl name={flash==="off"?"flash-off-outline":"flash-outline"} label={ct(flash==="off"?"flashOff":flash==="auto"?"flashAuto":"flashOn")} onPress={()=>{feedback();setFlash(f=>f==="off"?"auto":f==="auto"?"on":"off");}} disabled={busy||facing==="front"} selected={flash!=="off"}/>
               <IconControl name="timer-outline" label={timer?seconds("timerSeconds",timer):ct("timerOff")} onPress={()=>{feedback();setTimer(t=>t===0?3:t===3?10:0);}} disabled={busy} selected={timer>0}/>
-            </>:<IconControl name={audio?"mic-outline":"mic-off-outline"} label={ct(audio?"audioOn":"audioOff")} onPress={()=>{feedback();void toggleAudio();}} disabled={busy} selected={audio}/>}
-          </View>
+            </>:<>{!verification&&facing==="back"?<IconControl name={torch?"flashlight":"flashlight-outline"} label={ct(torch?"torchOn":"torchOff")} onPress={()=>{feedback();setTorch(v=>!v);}} disabled={busy&&!recording} selected={torch}/>:null}<IconControl name={audio?"mic-outline":"mic-off-outline"} label={ct(audio?"audioOn":"audioOff")} onPress={()=>{feedback();void toggleAudio();}} disabled={busy} selected={audio}/></>}
+          </GlassSurface></View>
           <View pointerEvents="box-none" style={{alignItems:"center",gap:12,paddingHorizontal:16,paddingBottom:16}}>
             {recording?<View style={{backgroundColor:"#000a",borderRadius:16,padding:8}}><Text accessibilityLiveRegion="none" style={{color:"#fff",fontVariant:["tabular-nums"]}}>● {Math.floor(elapsed/60)}:{String(elapsed%60).padStart(2,"0")} / 1:00</Text><View style={{height:3,width:110,backgroundColor:"#555",marginTop:4}}><View style={{height:3,width:`${elapsed/CAMERA_MAX_SECONDS*100}%`,backgroundColor:tokens.brand.orange}}/></View></View>:null}
-            {!videoOnly?<View style={{flexDirection:"row",flexWrap:"wrap",justifyContent:"center",gap:8,backgroundColor:"#0009",borderRadius:24,padding:4}}><CameraControl label={ct("photo")} onPress={()=>setCameraMode("picture")} disabled={busy} selected={mode==="picture"}/><CameraControl label={ct("video")} onPress={()=>setCameraMode("video")} disabled={busy} selected={mode==="video"}/></View>:null}
+            {!videoOnly?<GlassSurface navigation mediaDark solid={verification} style={{flexDirection:"row",flexWrap:"wrap",justifyContent:"center",gap:8,borderRadius:24,padding:4}}><CameraControl label={ct("photo")} onPress={()=>setCameraMode("picture")} disabled={busy} selected={mode==="picture"}/><CameraControl label={ct("video")} onPress={()=>setCameraMode("video")} disabled={busy} selected={mode==="video"}/></GlassSurface>:null}
             <Pressable accessibilityRole="button" accessibilityLabel={ct(mode==="picture"?"takePhoto":recording?"stopRecording":"recordVideo")} disabled={!ready||(busy&&!recording)} onPress={()=>{if(mode==="picture")photo();else if(running.current)stop();else if(!held.current)void startVideo();}} onLongPress={mode==="video"?()=>void startVideo(true):undefined} delayLongPress={250} onPressOut={()=>{if(held.current)stop();}} style={({pressed})=>({width:84,height:84,borderRadius:42,borderWidth:5,borderColor:recording?tokens.brand.orange:"#fff",backgroundColor:"#0006",opacity:!ready?.5:1,alignItems:"center",justifyContent:"center",transform:[{scale:pressed?.94:1}]})}>
               <View style={{width:recording?30:64,height:recording?30:64,borderRadius:recording?7:32,backgroundColor:mode==="video"?tokens.brand.orange:"#fff"}}/>
             </Pressable>

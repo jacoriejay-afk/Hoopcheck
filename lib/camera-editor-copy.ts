@@ -1,6 +1,8 @@
 // Camera UI presentation. Unicode notice is selected only when native capability is available.
 export const cameraEditorCopy={
   "en": {
+    "torchOff": "Video light off",
+    "torchOn": "Video light on",
     "unicodeNotice": "Use international text and emoji on one line. Render the video to check the final appearance.",
     "flashOff": "Flash off",
     "flashAuto": "Flash auto",
@@ -116,6 +118,8 @@ export const cameraEditorCopy={
     "resetRotation": "Reset rotation"
   },
   "es": {
+    "torchOff": "Luz de vídeo apagada",
+    "torchOn": "Luz de vídeo encendida",
     "unicodeNotice": "Usa texto internacional y emojis en una línea. Renderiza el vídeo para comprobar el resultado.",
     "flashOff": "Flash desactivado",
     "flashAuto": "Flash automático",
@@ -231,6 +235,8 @@ export const cameraEditorCopy={
     "resetRotation": "Restablecer giro"
   },
   "fr": {
+    "torchOff": "Éclairage vidéo désactivé",
+    "torchOn": "Éclairage vidéo activé",
     "unicodeNotice": "Utilisez du texte international et des émojis sur une ligne. Générez la vidéo pour vérifier le résultat.",
     "flashOff": "Flash désactivé",
     "flashAuto": "Flash automatique",
@@ -346,6 +352,8 @@ export const cameraEditorCopy={
     "resetRotation": "Réinitialiser la rotation"
   },
   "de": {
+    "torchOff": "Videolicht aus",
+    "torchOn": "Videolicht an",
     "unicodeNotice": "Internationaler Text und Emojis in einer Zeile. Das Video rendern, um das Ergebnis zu prüfen.",
     "flashOff": "Blitz aus",
     "flashAuto": "Blitz automatisch",
@@ -461,6 +469,8 @@ export const cameraEditorCopy={
     "resetRotation": "Drehung zurücksetzen"
   },
   "tr": {
+    "torchOff": "Video ışığı kapalı",
+    "torchOn": "Video ışığı açık",
     "unicodeNotice": "Tek satırda uluslararası metin ve emoji kullanın. Son görünümü kontrol etmek için videoyu oluşturun.",
     "flashOff": "Flaş kapalı",
     "flashAuto": "Otomatik flaş",
@@ -576,6 +586,8 @@ export const cameraEditorCopy={
     "resetRotation": "Döndürmeyi sıfırla"
   },
   "pt": {
+    "torchOff": "Luz de vídeo desligada",
+    "torchOn": "Luz de vídeo ligada",
     "unicodeNotice": "Use texto internacional e emojis numa linha. Renderize o vídeo para verificar o resultado.",
     "flashOff": "Flash desligado",
     "flashAuto": "Flash automático",
@@ -691,6 +703,8 @@ export const cameraEditorCopy={
     "resetRotation": "Repor rotação"
   },
   "it": {
+    "torchOff": "Luce video spenta",
+    "torchOn": "Luce video accesa",
     "unicodeNotice": "Usa testo internazionale ed emoji su una riga. Genera il video per verificare il risultato.",
     "flashOff": "Flash disattivato",
     "flashAuto": "Flash automatico",
@@ -806,6 +820,8 @@ export const cameraEditorCopy={
     "resetRotation": "Reimposta rotazione"
   },
   "el": {
+    "torchOff": "Φως βίντεο ανενεργό",
+    "torchOn": "Φως βίντεο ενεργό",
     "unicodeNotice": "Χρησιμοποιήστε διεθνές κείμενο και emoji σε μία γραμμή. Αποδώστε το βίντεο για να ελέγξετε το αποτέλεσμα.",
     "flashOff": "Φλας απενεργοποιημένο",
     "flashAuto": "Αυτόματο φλας",
@@ -921,6 +937,8 @@ export const cameraEditorCopy={
     "resetRotation": "Επαναφορά περιστροφής"
   },
   "ar": {
+    "torchOff": "إضاءة الفيديو متوقفة",
+    "torchOn": "إضاءة الفيديو قيد التشغيل",
     "unicodeNotice": "استخدم نصًا بلغات مختلفة ورموزًا تعبيرية في سطر واحد. صدّر الفيديو للتحقق من المظهر النهائي.",
     "flashOff": "الفلاش متوقف",
     "flashAuto": "فلاش تلقائي",
@@ -1036,6 +1054,8 @@ export const cameraEditorCopy={
     "resetRotation": "إعادة ضبط التدوير"
   },
   "ru": {
+    "torchOff": "Подсветка видео выключена",
+    "torchOn": "Подсветка видео включена",
     "unicodeNotice": "Используйте текст на разных языках и эмодзи в одной строке. Выполните рендеринг видео, чтобы проверить результат.",
     "flashOff": "Вспышка выключена",
     "flashAuto": "Автовспышка",
@@ -1151,6 +1171,8 @@ export const cameraEditorCopy={
     "resetRotation": "Сбросить поворот"
   },
   "az": {
+    "torchOff": "Video işığı sönülüdür",
+    "torchOn": "Video işığı yanır",
     "unicodeNotice": "Bir sətirdə müxtəlif dillərdə mətn və emoji istifadə edin. Son görünüşü yoxlamaq üçün videonu hazırlayın.",
     "flashOff": "Flaş sönülü",
     "flashAuto": "Avtomatik flaş",
@@ -1266,6 +1288,8 @@ export const cameraEditorCopy={
     "resetRotation": "Fırlanmanı sıfırla"
   },
   "pl": {
+    "torchOff": "Światło wideo wyłączone",
+    "torchOn": "Światło wideo włączone",
     "unicodeNotice": "Użyj tekstu w różnych językach i emoji w jednym wierszu. Wyrenderuj film, aby sprawdzić efekt.",
     "flashOff": "Lampa wyłączona",
     "flashAuto": "Lampa automatyczna",
@@ -1381,6 +1405,8 @@ export const cameraEditorCopy={
     "resetRotation": "Resetuj obrót"
   },
   "zh": {
+    "torchOff": "视频补光灯关闭",
+    "torchOn": "视频补光灯开启",
     "unicodeNotice": "在一行中使用多语言文字和表情符号。生成视频以检查最终效果。",
     "flashOff": "闪光灯关闭",
     "flashAuto": "自动闪光灯",
@@ -1496,6 +1522,8 @@ export const cameraEditorCopy={
     "resetRotation": "重置旋转"
   },
   "ja": {
+    "torchOff": "動画ライト オフ",
+    "torchOn": "動画ライト オン",
     "unicodeNotice": "多言語のテキストと絵文字を1行で使用できます。動画を書き出して仕上がりを確認してください。",
     "flashOff": "フラッシュオフ",
     "flashAuto": "自動フラッシュ",
@@ -1611,6 +1639,8 @@ export const cameraEditorCopy={
     "resetRotation": "回転をリセット"
   },
   "sr": {
+    "torchOff": "Video svetlo isključeno",
+    "torchOn": "Video svetlo uključeno",
     "unicodeNotice": "Koristite tekst na različitim jezicima i emodžije u jednom redu. Renderujte video da proverite rezultat.",
     "flashOff": "Blic isključen",
     "flashAuto": "Automatski blic",
@@ -1726,6 +1756,8 @@ export const cameraEditorCopy={
     "resetRotation": "Resetuj rotaciju"
   },
   "fi": {
+    "torchOff": "Videovalo pois",
+    "torchOn": "Videovalo päällä",
     "unicodeNotice": "Käytä eri kielten tekstiä ja emojeja yhdellä rivillä. Tarkista lopputulos renderöimällä video.",
     "flashOff": "Salama pois",
     "flashAuto": "Automaattinen salama",
@@ -1841,6 +1873,8 @@ export const cameraEditorCopy={
     "resetRotation": "Palauta kierto"
   },
   "he": {
+    "torchOff": "תאורת וידאו כבויה",
+    "torchOn": "תאורת וידאו מופעלת",
     "unicodeNotice": "השתמשו בטקסט בשפות שונות ובאימוג׳י בשורה אחת. הפיקו את הווידאו כדי לבדוק את התוצאה.",
     "flashOff": "מבזק כבוי",
     "flashAuto": "מבזק אוטומטי",
@@ -1956,6 +1990,8 @@ export const cameraEditorCopy={
     "resetRotation": "איפוס סיבוב"
   },
   "lt": {
+    "torchOff": "Vaizdo apšvietimas išjungtas",
+    "torchOn": "Vaizdo apšvietimas įjungtas",
     "unicodeNotice": "Naudokite įvairių kalbų tekstą ir jaustukus vienoje eilutėje. Sugeneruokite vaizdo įrašą ir patikrinkite rezultatą.",
     "flashOff": "Blykstė išjungta",
     "flashAuto": "Automatinė blykstė",
@@ -2071,6 +2107,8 @@ export const cameraEditorCopy={
     "resetRotation": "Atkurti pasukimą"
   },
   "uk": {
+    "torchOff": "Підсвічування відео вимкнено",
+    "torchOn": "Підсвічування відео увімкнено",
     "unicodeNotice": "Використовуйте текст різними мовами та емодзі в одному рядку. Виконайте рендеринг відео, щоб перевірити результат.",
     "flashOff": "Спалах вимкнено",
     "flashAuto": "Автоматичний спалах",

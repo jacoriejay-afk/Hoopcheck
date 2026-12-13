@@ -88,7 +88,7 @@ const uid='11111111-1111-4111-8111-111111111111', team='22222222-2222-4222-8222-
   await page.waitForURL(url=>url.pathname==='/notifications'&&url.searchParams.get('tab')==='chat');
   await page.getByRole('tab',{name:'Activity',exact:true}).click();
   await page.waitForURL(url=>url.pathname==='/notifications'&&url.searchParams.get('tab')==='activity');
-  await page.getByText('No notifications yet.',{exact:true}).waitFor();
+  await page.getByText('No notifications yet',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Trust & pay',exact:true}).click();
   await page.getByText('No alerts in this category.',{exact:true}).waitFor();
   const alertSearch=page.getByRole('textbox',{name:'Search loaded alerts',exact:true});

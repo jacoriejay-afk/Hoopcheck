@@ -7,6 +7,7 @@ import { ActivityIndicator, AppState, Pressable, ScrollView, Share, Text, View, 
 import { VideoView, useVideoPlayer } from "expo-video";
 import { Ionicons } from "@expo/vector-icons";
 import { Button } from "../src/primitives";
+import { GlassSurface } from "./GlassSurface";
 import { useEntryTheme } from "../src/theme";
 import { supabase } from "../src/lib/supabase";
 import { nativeCuratedReelsEnabled, readNativeReelCatalog, type CuratedNativeReel } from "../src/native/nativeReelCatalog";
@@ -47,7 +48,7 @@ function SignedReelPlayer({ reel, onFailure }: { reel: CuratedNativeReel; onFail
       {playbackStatus === "loading" || playbackStatus === "idle" ? <View pointerEvents="none" accessibilityLiveRegion="polite" style={{ position: "absolute", left: 0, right: 0, bottom: 20, alignItems: "center", gap: 6 }}><ActivityIndicator color="#F7F7F5" /><Text style={{color:"#F7F7F5", backgroundColor:"#171717", paddingHorizontal:10, paddingVertical:5, borderRadius:8}}>{ct("loadingVideo")}</Text></View> : null}
     </View>
     <Text accessibilityLiveRegion="polite" style={{ color: theme.muted, fontSize: 12 }}>{ct(!playing ? "paused" : playbackStatus === "readyToPlay" ? "readyToPlay" : "preparingPlayback")}</Text>
-    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+    <GlassSurface navigation style={{flexDirection:"row",flexWrap:"wrap",gap:8,padding:4}}>
       <Pressable accessibilityRole="button" accessibilityLabel={ct(playing?"pauseReel":"playReel")} onPress={() => setPlaying(value => !value)} style={{flex:1,minHeight:44,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:8,borderRadius:22,backgroundColor:theme.elevatedSurface}}><Ionicons name={playing?"pause":"play"} size={20} color={theme.foreground}/><Text style={{color:theme.foreground,fontWeight:"700"}}>{ct(playing?"pauseReel":"playReel")}</Text></Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={ct(muted?"soundOn":"muteReel")} style={{flex:1,minHeight:44,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:8,borderRadius:22,backgroundColor:theme.elevatedSurface}} onPress={() => {
         // Expo VideoPlayer is an imperative native shared object, not React state.
@@ -55,7 +56,7 @@ function SignedReelPlayer({ reel, onFailure }: { reel: CuratedNativeReel; onFail
         player.muted = !muted;
         setMuted(!muted);
       }}><Ionicons name={muted?"volume-mute-outline":"volume-high-outline"} size={20} color={theme.foreground}/><Text style={{color:theme.foreground,fontWeight:"700"}}>{ct(muted?"soundOn":"muteReel")}</Text></Pressable>
-    </View>
+    </GlassSurface>
   </View>;
 }
 
@@ -128,7 +129,7 @@ export function CuratedReels({ owner, origin, hiddenIds, excludedAuthors, onHide
     try{setShareError(false);await Share.share({title:"HoopReels · HoopCheck",message:"https://hoopcheck.online/feed#post-"+reel.id});}catch{setShareError(true);}
   }
   return <ScrollView testID="hoopreels-curated-viewer" style={{ flex: 1, backgroundColor: theme.surface }} contentContainerStyle={{ padding: 16, gap: 12 }}>
-    <View style={{gap:4}}><Text style={{color:theme.accent,fontSize:11,fontWeight:"800",letterSpacing:1.2}}>HOOPCHECK VIDEO</Text><Text accessibilityRole="header" style={{ color: theme.foreground, fontWeight: "800", fontSize: 26 }}>HoopReels</Text></View>
+    <View style={{gap:4}}><Text style={{color:theme.accent,fontSize:11,fontWeight:"800",letterSpacing:1.2}}>HOOPCHECK VIDEO</Text><Text accessibilityRole="header" style={{ color: theme.foreground, fontFamily:"HoopCheckDisplay", fontSize:30 }}>HoopReels</Text></View>
     {reel ? <>
       <View style={{flexDirection:"row",alignItems:"center",gap:10}}><Text accessibilityLiveRegion="polite" style={{ color: theme.muted, fontWeight:"700" }}>{ct("reelCount").replace("{index}",formatNativeNumber(language,index+1)).replace("{total}",formatNativeNumber(language,posts.length))}</Text><View accessible={false} style={{flex:1,height:4,borderRadius:4,backgroundColor:theme.chip,overflow:"hidden"}}><View style={{width:`${((index+1)/posts.length)*100}%`,height:4,backgroundColor:theme.accent}}/></View></View>
       <SignedReelPlayer key={reel.id + ":" + reel.source.expiresAt} reel={reel} onFailure={fail} />
