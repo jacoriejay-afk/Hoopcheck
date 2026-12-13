@@ -1,6 +1,7 @@
 // Camera UI presentation only. Native renderer limits are not changed.
 export const cameraEditorCopy={
   "en": {
+    "rotation": "Rotation",
     "flashOff": "Flash off",
     "flashAuto": "Flash auto",
     "flashOn": "Flash on",
@@ -65,6 +66,7 @@ export const cameraEditorCopy={
     "applied": "Overlay applied to caption."
   },
   "es": {
+    "rotation": "Rotación",
     "flashOff": "Flash desactivado",
     "flashAuto": "Flash automático",
     "flashOn": "Flash activado",
@@ -129,6 +131,7 @@ export const cameraEditorCopy={
     "applied": "Superposición aplicada al texto."
   },
   "fr": {
+    "rotation": "Rotation",
     "flashOff": "Flash désactivé",
     "flashAuto": "Flash automatique",
     "flashOn": "Flash activé",
@@ -193,6 +196,7 @@ export const cameraEditorCopy={
     "applied": "Superposition appliquée à la légende."
   },
   "de": {
+    "rotation": "Drehung",
     "flashOff": "Blitz aus",
     "flashAuto": "Blitz automatisch",
     "flashOn": "Blitz an",
@@ -257,6 +261,7 @@ export const cameraEditorCopy={
     "applied": "Einblendung auf Text angewendet."
   },
   "tr": {
+    "rotation": "Döndürme",
     "flashOff": "Flaş kapalı",
     "flashAuto": "Otomatik flaş",
     "flashOn": "Flaş açık",
@@ -321,6 +326,7 @@ export const cameraEditorCopy={
     "applied": "Kaplama metne uygulandı."
   },
   "pt": {
+    "rotation": "Rotação",
     "flashOff": "Flash desligado",
     "flashAuto": "Flash automático",
     "flashOn": "Flash ligado",
@@ -385,6 +391,7 @@ export const cameraEditorCopy={
     "applied": "Sobreposição aplicada à legenda."
   },
   "it": {
+    "rotation": "Rotazione",
     "flashOff": "Flash disattivato",
     "flashAuto": "Flash automatico",
     "flashOn": "Flash attivato",
@@ -449,6 +456,7 @@ export const cameraEditorCopy={
     "applied": "Sovrimpressione applicata alla didascalia."
   },
   "el": {
+    "rotation": "Περιστροφή",
     "flashOff": "Φλας απενεργοποιημένο",
     "flashAuto": "Αυτόματο φλας",
     "flashOn": "Φλας ενεργό",
@@ -513,6 +521,7 @@ export const cameraEditorCopy={
     "applied": "Η επικάλυψη εφαρμόστηκε στη λεζάντα."
   },
   "ar": {
+    "rotation": "تدوير",
     "flashOff": "الفلاش متوقف",
     "flashAuto": "فلاش تلقائي",
     "flashOn": "الفلاش يعمل",
@@ -577,6 +586,7 @@ export const cameraEditorCopy={
     "applied": "تم تطبيق التراكب على النص."
   },
   "ru": {
+    "rotation": "Поворот",
     "flashOff": "Вспышка выключена",
     "flashAuto": "Автовспышка",
     "flashOn": "Вспышка включена",
@@ -641,6 +651,7 @@ export const cameraEditorCopy={
     "applied": "Наложение применено к подписи."
   },
   "az": {
+    "rotation": "Döndərmə",
     "flashOff": "Flaş sönülü",
     "flashAuto": "Avtomatik flaş",
     "flashOn": "Flaş aktivdir",
@@ -705,6 +716,7 @@ export const cameraEditorCopy={
     "applied": "Örtük mətnə tətbiq edildi."
   },
   "pl": {
+    "rotation": "Obrót",
     "flashOff": "Lampa wyłączona",
     "flashAuto": "Lampa automatyczna",
     "flashOn": "Lampa włączona",
@@ -769,6 +781,7 @@ export const cameraEditorCopy={
     "applied": "Nałożono element na podpis."
   },
   "zh": {
+    "rotation": "旋转",
     "flashOff": "闪光灯关闭",
     "flashAuto": "自动闪光灯",
     "flashOn": "闪光灯开启",
@@ -833,6 +846,7 @@ export const cameraEditorCopy={
     "applied": "叠加内容已应用到文字。"
   },
   "ja": {
+    "rotation": "回転",
     "flashOff": "フラッシュオフ",
     "flashAuto": "自動フラッシュ",
     "flashOn": "フラッシュオン",
@@ -897,6 +911,7 @@ export const cameraEditorCopy={
     "applied": "オーバーレイをキャプションに適用しました。"
   },
   "sr": {
+    "rotation": "Ротација",
     "flashOff": "Blic isključen",
     "flashAuto": "Automatski blic",
     "flashOn": "Blic uključen",
@@ -961,6 +976,7 @@ export const cameraEditorCopy={
     "applied": "Preklop je primenjen na opis."
   },
   "fi": {
+    "rotation": "Kierto",
     "flashOff": "Salama pois",
     "flashAuto": "Automaattinen salama",
     "flashOn": "Salama päällä",
@@ -1025,6 +1041,7 @@ export const cameraEditorCopy={
     "applied": "Peite lisättiin kuvatekstiin."
   },
   "he": {
+    "rotation": "סיבוב",
     "flashOff": "מבזק כבוי",
     "flashAuto": "מבזק אוטומטי",
     "flashOn": "מבזק מופעל",
@@ -1089,6 +1106,7 @@ export const cameraEditorCopy={
     "applied": "השכבה הוחלה על הכיתוב."
   },
   "lt": {
+    "rotation": "Pasukimas",
     "flashOff": "Blykstė išjungta",
     "flashAuto": "Automatinė blykstė",
     "flashOn": "Blykstė įjungta",
@@ -1153,6 +1171,7 @@ export const cameraEditorCopy={
     "applied": "Perdanga pritaikyta tekstui."
   },
   "uk": {
+    "rotation": "Поворот",
     "flashOff": "Спалах вимкнено",
     "flashAuto": "Автоматичний спалах",
     "flashOn": "Спалах увімкнено",

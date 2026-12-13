@@ -63,10 +63,16 @@ function CaptureContent({owner,purpose,canWriteFeed}:{owner:string;purpose:Priva
  useFocusEffect(useCallback(()=>{focused.current=true;return()=>{focused.current=false;clear();};},[clear]));
  useEffect(()=>{
   mounted.current=true;
-  const app=AppState.addEventListener("change",state=>{if(state==="background")clear();});
+  const app=AppState.addEventListener("change",state=>{
+   if(state!=="background")return;
+   if(purpose!=="highlight"){clear();return;}
+   // Interrupt active work, but keep the private recording and edits in this
+   // mounted screen. Account changes, explicit discard and leaving still clear.
+   generation.current++;uploadAbort.current?.abort();captureEpoch.current.invalidate();setOpen(null);
+  });
   const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{if(session?.user.id!==owner){invalidated.current=true;clear();setInvalid(true);}});
   return()=>{mounted.current=false;generation.current++;uploadAbort.current?.abort();captureEpoch.current.invalidate();discard();discardBranded();app.remove();subscription.unsubscribe();};
- },[owner,clear,discard,discardBranded]);
+ },[owner,purpose,clear,discard,discardBranded]);
  function current(epoch:number){return mounted.current&&focused.current&&!invalidated.current&&AppState.currentState==="active"&&generation.current===epoch;}
  async function start(){
   const epoch=generation.current;

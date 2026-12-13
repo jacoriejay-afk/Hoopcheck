@@ -9,5 +9,8 @@ test("movable text is bounded and encoded without delimiter ambiguity",()=>{
  for(const text of ["Azərbaycan 🏀","Ελλάδα","العربية 🏀","日本語","e\u0301"])assert.equal(encodeHoopCamFloatingText({...floatingText,text})[0],text);
  assert.throws(()=>encodeHoopCamFloatingText({...floatingText,text:"bad\u2028text"}));
  assert.throws(()=>encodeHoopCamFloatingText({...floatingText,text:"\ud800"}));
+ assert.deepEqual(encodeHoopCamFloatingText({...floatingText,rotation:45}),["#23 | 24 PTS","500","400","white","32","45"]);
+ assert.deepEqual(encodeHoopCamFloatingText({...floatingText,rotation:0}),encodeHoopCamFloatingText(floatingText));
+ for(const rotation of [-181,181,NaN,1.5])assert.throws(()=>encodeHoopCamFloatingText({...floatingText,rotation}));
  for(const change of [{text:" "},{text:"x".repeat(25)},{text:"bad\ntext"},{x:249},{y:801},{size:99},{color:"bad"}])assert.throws(()=>encodeHoopCamFloatingText({...floatingText,...change}));
 });

@@ -240,9 +240,13 @@ class HoopcheckHighlightRendererModule : Module() {
       if (job.floatingText.isNotEmpty()) {
         val f=job.floatingText; val canvas=Canvas(logo); val x=f[1].toInt()*720f/1000; val y=f[2].toInt()*1280f/1000
         val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=Color.argb(209,0,0,0) }
-        canvas.drawRoundRect(x-180,y-40,x+180,y+40,12f,12f,paint)
-        val size = minOf(f[4].toFloat(),332f/f[0].length.coerceAtLeast(1))
-        drawOverlayLine(canvas, f[0], x-168f, y, 336, size, textColors.getValue(f[3]), true)
+        canvas.save()
+        try {
+          canvas.rotate(f.getOrNull(5)?.toFloat() ?: 0f,x,y)
+          canvas.drawRoundRect(x-180,y-40,x+180,y+40,12f,12f,paint)
+          val size = minOf(f[4].toFloat(),332f/f[0].length.coerceAtLeast(1))
+          drawOverlayLine(canvas, f[0], x-168f, y, 336, size, textColors.getValue(f[3]), true)
+        } finally { canvas.restore() }
       }
       if (job.stickerId.isNotEmpty()) {
         val canvas = Canvas(logo); val y = stickerY.getValue(job.stickerPosition)
@@ -361,7 +365,8 @@ class HoopcheckHighlightRendererModule : Module() {
 
   private fun validateFloatingText(f: List<String>) {
     if (f.isEmpty()) return
-    require(f.size == 5 && f[0].isNotBlank() && validOverlayText(f[0], 24))
+    require(f.size in 5..6 && f[0].isNotBlank() && validOverlayText(f[0], 24))
+    if (f.size == 6) require(requireNotNull(f[5].toIntOrNull()) in -180..180)
     require(requireNotNull(f[1].toIntOrNull()) in 250..750 && requireNotNull(f[2].toIntOrNull()) in 200..800 && f[3] in textColors && f[4].toIntOrNull() in setOf(24,32,40))
   }
 

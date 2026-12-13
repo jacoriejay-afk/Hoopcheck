@@ -302,7 +302,7 @@ private actor HighlightRenderer {
   private func makeFloatingText(_ fields: [String]) throws -> CALayer? {
     if fields.isEmpty { return nil }
     let colors: [String: CGColor] = ["orange": CGColor(red: 1, green: 107/255, blue: 33/255, alpha: 1), "white": CGColor(gray: 1, alpha: 1), "blue": CGColor(red: 79/255, green: 163/255, blue: 1, alpha: 1), "green": CGColor(red: 67/255, green: 224/255, blue: 123/255, alpha: 1)]
-    guard fields.count == 5, !fields[0].trimmingCharacters(in: .whitespaces).isEmpty, validOverlayText(fields[0], limit: 24), let x = Int(fields[1]), (250...750).contains(x), let y = Int(fields[2]), (200...800).contains(y), let color = colors[fields[3]], let size = Int(fields[4]), [24,32,40].contains(size) else { throw HighlightFailure.unavailable }
+    guard (fields.count == 5 || fields.count == 6), !fields[0].trimmingCharacters(in: .whitespaces).isEmpty, validOverlayText(fields[0], limit: 24), let x = Int(fields[1]), (250...750).contains(x), let y = Int(fields[2]), (200...800).contains(y), let color = colors[fields[3]], let size = Int(fields[4]), [24,32,40].contains(size) else { throw HighlightFailure.unavailable }
     let panel = CALayer(); panel.frame = CGRect(x: CGFloat(x)*720/1000-180, y: CGFloat(1000-y)*1280/1000-40, width: 360, height: 80)
     panel.cornerRadius = 12; panel.backgroundColor = CGColor(gray: 0, alpha: 0.82)
     let label = CATextLayer()
@@ -310,6 +310,9 @@ private actor HighlightRenderer {
     label.string = overlayString(fields[0], size: font, color: color, centered: true)
     label.alignmentMode = .center; label.contentsScale = 2; label.truncationMode = .end
     label.frame = CGRect(x: 12, y: (80-font*1.4)/2, width: 336, height: font*1.4)
+    let angle = fields.count == 6 ? Int(fields[5]) : 0
+    guard let angle = angle, (-180...180).contains(angle) else { throw HighlightFailure.unavailable }
+    panel.setAffineTransform(CGAffineTransform(rotationAngle: -CGFloat(angle) * .pi / 180))
     panel.addSublayer(label); return panel
   }
 

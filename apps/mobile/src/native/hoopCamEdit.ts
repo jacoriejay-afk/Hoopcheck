@@ -24,7 +24,7 @@ export function hoopCamSpotlightAt(points:HoopCamPoint[],fraction:number):HoopCa
  return {x:p[i].x+(p[i+1].x-p[i].x)*f,y:p[i].y+(p[i+1].y-p[i].y)*f};
 }
 export const HOOPCAM_TEXT_SIZES=[24,32,40] as const;
-export type HoopCamFloatingText={text:string;x:number;y:number;color:HoopCamStroke["color"];size:typeof HOOPCAM_TEXT_SIZES[number]};
+export type HoopCamFloatingText={text:string;x:number;y:number;color:HoopCamStroke["color"];size:typeof HOOPCAM_TEXT_SIZES[number];rotation?:number};
 export function clampHoopCamTextPoint(x:number,y:number):HoopCamPoint{
  if(!Number.isFinite(x)||!Number.isFinite(y))throw Error("Invalid text position");
  return {x:Math.max(250,Math.min(750,Math.round(x))),y:Math.max(200,Math.min(800,Math.round(y)))};
@@ -35,11 +35,11 @@ export function validHoopCamOverlayText(value:unknown,max:number):value is strin
  return typeof value==="string"&&value.length<=max&&!/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(value)&&![...value].some(c=>/^[\ud800-\udfff]$/.test(c));
 }
 export function validateHoopCamFloatingText(value:HoopCamFloatingText):HoopCamFloatingText{
- if(!value||!validHoopCamOverlayText(value.text,24)||!value.text.trim()||!Number.isInteger(value.x)||value.x<250||value.x>750||!Number.isInteger(value.y)||value.y<200||value.y>800||!HOOPCAM_INK.some(c=>c.id===value.color)||!HOOPCAM_TEXT_SIZES.some(s=>s===value.size))throw Error("Invalid movable text");
- return {text:value.text,x:value.x,y:value.y,color:value.color,size:value.size};
+ if(!value||!validHoopCamOverlayText(value.text,24)||!value.text.trim()||!Number.isInteger(value.x)||value.x<250||value.x>750||!Number.isInteger(value.y)||value.y<200||value.y>800||!HOOPCAM_INK.some(c=>c.id===value.color)||!HOOPCAM_TEXT_SIZES.some(s=>s===value.size)||(value.rotation!==undefined&&(!Number.isInteger(value.rotation)||value.rotation< -180||value.rotation>180)))throw Error("Invalid movable text");
+ return {text:value.text,x:value.x,y:value.y,color:value.color,size:value.size,...(value.rotation!==undefined?{rotation:value.rotation}:{})};
 }
 export function encodeHoopCamFloatingText(value:HoopCamFloatingText):string[]{
- const t=validateHoopCamFloatingText(value);return [t.text,String(t.x),String(t.y),t.color,String(t.size)];
+ const t=validateHoopCamFloatingText(value);return [t.text,String(t.x),String(t.y),t.color,String(t.size),...(t.rotation?[String(t.rotation)]:[])];
 }
 export function validateHoopCamDrawing(value:HoopCamStroke[]):HoopCamStroke[]{
  if(!Array.isArray(value)||value.length>HOOPCAM_MAX_STROKES)throw Error("Invalid HoopCam drawing");
