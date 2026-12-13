@@ -1,0 +1,52 @@
+name: Build 24 isolated production-main reconciliation
+
+on:
+  push:
+    branches: ["qa/build24-production-main-acceptance-20261213"]
+    paths: [".github/workflows/build24-production-main-reconcile.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  reconcile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    if: github.repository == 'jacoriejay-afk/Hoopcheck' && github.ref == 'refs/heads/qa/build24-production-main-acceptance-20261213'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '6254ade4dc8fcf2780bcd22acafd6982a5da7009'
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Compute exact three-way merge without modifying any remote ref
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '6254ade4dc8fcf2780bcd22acafd6982a5da7009'
+          git cat-file -e '14f7637ac9b1e9b01cd104afb602f66a0d37056e^{commit}'
+          mkdir -p /tmp/build24-reconcile
+          set +e
+          git -c core.hooksPath=/dev/null merge-tree --write-tree --name-only --no-messages '6254ade4dc8fcf2780bcd22acafd6982a5da7009' '14f7637ac9b1e9b01cd104afb602f66a0d37056e' > /tmp/build24-reconcile/merge-tree.txt
+          status=$?
+          set -e
+          test "$status" -le 1
+          tree="$(head -n 1 /tmp/build24-reconcile/merge-tree.txt)"
+          git cat-file -e "$tree^{tree}"
+          printf 'Candidate: %s\nProduction: %s\nMerge status: %s\nMerged tree: %s\n' '6254ade4dc8fcf2780bcd22acafd6982a5da7009' '14f7637ac9b1e9b01cd104afb602f66a0d37056e' "$status" "$tree"
+          git diff --name-status '6254ade4dc8fcf2780bcd22acafd6982a5da7009' "$tree" > /tmp/build24-reconcile/changed-paths.txt
+          git diff --binary '6254ade4dc8fcf2780bcd22acafd6982a5da7009' "$tree" > /tmp/build24-reconcile/merge-review.patch
+          git ls-tree -r "$tree" > /tmp/build24-reconcile/merged-tree-manifest.txt
+          tail -n +2 /tmp/build24-reconcile/merge-tree.txt | sed '/^$/d' > /tmp/build24-reconcile/conflicts.txt
+          printf 'Conflicting paths:\n'
+          cat /tmp/build24-reconcile/conflicts.txt
+          printf 'Changed paths:\n'
+          cat /tmp/build24-reconcile/changed-paths.txt
+          printf 'Conflict markers are review-only. No branch writes, deployments, or source execution occurred.\n'
+      - name: Preserve merge outputs for conflict resolution
+        uses: actions/upload-artifact@v4
+        with:
+          name: build24-exact-three-way-merge-review
+          path: /tmp/build24-reconcile/
+          retention-days: 3
+          if-no-files-found: error
