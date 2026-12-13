@@ -46,18 +46,18 @@ export default function SignupForm({ googleEmail, referralToken, referralUnavail
   async function handleSignup(event:FormEvent){
     event.preventDefault(); if (loading) return; setLoading(true); setError("");
     if(!accountType){setError("Choose an account type first.");setLoading(false);return;}
-    if(firstName.trim().length<2||lastName.trim().length<2){setError("Please enter your first and last name.");setLoading(false);return;}
+    if(firstName.trim().length<2||lastName.trim().length<2){setError(t("invalidName"));setLoading(false);return;}
     const usernameCheck=await usernameFieldRef.current?.validate();
-    if(!usernameCheck?.valid){setError("Username: "+(usernameCheck?.message||"Please check your username."));usernameFieldRef.current?.focus();setLoading(false);return;}
-    if(!isGoogleSignup && password.length<6){setError("Password must be at least 6 characters.");setLoading(false);return;}
-    if(!isGoogleSignup && password!==confirmPassword){setError("Passwords do not match.");setLoading(false);return;}
-    if(!birthMonth||!birthDay||!birthYear){setError("Birthdate is required.");setLoading(false);return;}
+    if(!usernameCheck?.valid){setError(t("username")+": "+(usernameCheck?.message||t("usernameCheckFailed")));usernameFieldRef.current?.focus();setLoading(false);return;}
+    if(!isGoogleSignup && password.length<6){setError(t("shortPassword"));setLoading(false);return;}
+    if(!isGoogleSignup && password!==confirmPassword){setError(t("passwordMismatch"));setLoading(false);return;}
+    if(!birthMonth||!birthDay||!birthYear){setError(t("invalidBirthdate"));setLoading(false);return;}
     const birthdate=`${birthYear}-${birthMonth.padStart(2,"0")}-${birthDay.padStart(2,"0")}`; const maxDay=new Date(Date.UTC(Number(birthYear),Number(birthMonth),0)).getUTCDate();
-    if(!Number.isInteger(Number(birthYear)) || Number(birthYear) < 1900 || Number(birthYear) > new Date().getFullYear() || !Number.isInteger(Number(birthMonth)) || Number(birthMonth) < 1 || Number(birthMonth) > 12 || !Number.isInteger(Number(birthDay)) || Number(birthDay) < 1 || Number(birthDay) > maxDay){setError("Please enter a valid birthdate.");setLoading(false);return;}
+    if(!Number.isInteger(Number(birthYear)) || Number(birthYear) < 1900 || Number(birthYear) > new Date().getFullYear() || !Number.isInteger(Number(birthMonth)) || Number(birthMonth) < 1 || Number(birthMonth) > 12 || !Number.isInteger(Number(birthDay)) || Number(birthDay) < 1 || Number(birthDay) > maxDay){setError(t("invalidBirthdate"));setLoading(false);return;}
     const today=new Date(); let age=today.getFullYear()-Number(birthYear); const birthdayPassed=(today.getMonth()+1>Number(birthMonth))||(today.getMonth()+1===Number(birthMonth)&&today.getDate()>=Number(birthDay)); if(!birthdayPassed) age--;
-    if(age<18){setError("You must be 18 or older.");setLoading(false);return;}
-    if(!gender){setError("Gender is required.");setLoading(false);return;}
-    if(!agreedToTerms){setError("Please agree to the Terms of Service and acknowledge the Privacy Policy.");setLoading(false);return;}
+    if(age<18){setError(t("minimumAge"));setLoading(false);return;}
+    if(!gender){setError(t("selectGender"));setLoading(false);return;}
+    if(!agreedToTerms){setError(t("consentRequired"));setLoading(false);return;}
 
     const metadata = {
       full_name: `${firstName.trim()} ${lastName.trim()}`, first_name: firstName.trim(), last_name: lastName.trim(),
@@ -75,7 +75,7 @@ export default function SignupForm({ googleEmail, referralToken, referralUnavail
     if (isGoogleSignup) {
       const { error: profileError } = await supabase.rpc("complete_google_signup", { signup: metadata });
       if (profileError?.code === "23505") {
-        setError("That username is taken. Choose another username.");
+        setError(t("usernameTaken"));
         usernameFieldRef.current?.focus();
         setLoading(false);
         return;
@@ -139,12 +139,12 @@ export default function SignupForm({ googleEmail, referralToken, referralUnavail
         </div>
 
         {accountType && <form onSubmit={handleSignup} className="signup-form">
-          <div className="signup-account-badge"><strong>{ACCOUNT_TYPES.find(x=>x.value===accountType)?.title}</strong>{accountType === "player" && gender === "female" && <span className="women-category-badge">Women’s HoopCheck</span>}</div>
+          <div className="signup-account-badge"><strong>{t(accountType)}</strong>{accountType === "player" && gender === "female" && <span className="women-category-badge">Women’s HoopCheck</span>}</div>
           <div className="signup-two-col">
             <div><label htmlFor="first-name">{t("firstName")}</label><input id="first-name" value={firstName} onChange={e=>setFirstName(e.target.value)} autoComplete="given-name" required /></div>
             <div><label htmlFor="last-name">{t("lastName")}</label><input id="last-name" value={lastName} onChange={e=>setLastName(e.target.value)} autoComplete="family-name" required /></div>
           </div>
-          <UsernameField ref={usernameFieldRef} value={username} onChange={setUsername} disabled={loading} />
+          <UsernameField ref={usernameFieldRef} value={username} onChange={setUsername} disabled={loading} language={language} />
 
           {isPlayer ? <>
             <div className="signup-two-col">
@@ -172,7 +172,8 @@ export default function SignupForm({ googleEmail, referralToken, referralUnavail
           </>}
           <div className="legal-consent">
             <p className="form-hint">Your birthdate is required to verify that you are 18 or older and is stored securely on your HoopCheck profile.</p>
-            <label className="checkbox-row"><input type="checkbox" checked={agreedToTerms} onChange={e=>setAgreedToTerms(e.target.checked)}/><span>I agree to the <Link href="/terms">Terms of Service</Link> and acknowledge the <Link href="/privacy">Privacy Policy</Link> and <Link href="/community-guidelines">Community Guidelines</Link>.</span></label>
+            <label className="checkbox-row"><input type="checkbox" checked={agreedToTerms} onChange={e=>setAgreedToTerms(e.target.checked)}/><span>{t("consent")}</span></label>
+            <nav aria-label={t("consent")} style={{display:"flex",flexWrap:"wrap",gap:12}}><Link href="/terms">{t("terms")}</Link><Link href="/privacy">{t("privacy")}</Link><Link href="/community-guidelines">{t("guidelines")}</Link></nav>
           </div>
           {error&&<p className="hc-auth-feedback" role="alert">{error}</p>}
           {!isGoogleSignup && <AuthCaptcha key={captcha.revision} onToken={captcha.onToken} />}
