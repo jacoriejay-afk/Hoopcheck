@@ -1,7 +1,7 @@
 // Only a verified service RPC may supply this locator; never accept a caller
 // path, URL, owner ID, bucket, filename, MIME type or byte limit.
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-const buckets=new Set(["fan-group-images","feed-images","feed-videos","hoopfeed-private-images","hoopfeed-private-videos","player-verification-documents","profile-avatars","profile-claim-proofs"]);
+const buckets=new Set(["fan-group-images","feed-images","feed-videos","hoopfeed-private-images","hoopfeed-private-videos","player-verification-documents",profile-avatars","profile-claim-proofs","profile-private-covers"]);
 export type ExportMediaLocator={id:string;bucket:string;path:string;version:string;object_id:string;bytes:number;expires_at:string};
 export function validMediaLocator(value:unknown,id:string,now=Date.now()):ExportMediaLocator{
  if(!value||typeof value!=="object"||Array.isArray(value))throw Error("Media unavailable.");

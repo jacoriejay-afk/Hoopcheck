@@ -1,3 +1,4 @@
+import { nativeFeatureText } from "../src/native/featureCopy";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeText } from "../src/native/languageCopy";
 import { AccountLanguageSetting } from "../components/AccountLanguageSetting";
@@ -20,6 +21,7 @@ import { NATIVE2_ENABLED } from "../src/lib/native2/contracts";
 export default function Settings() {
   const theme = useEntryTheme();
   const {language}=useNativeLanguage();
+  const ft=(label:string)=>nativeFeatureText(language,label);
   const router = useRouter();
   const { preferences, update } = useDevicePreferences();
   const { account, loading: accountLoading, error: accountError, retry: retryAccount } = useNativeAccount();
@@ -86,7 +88,7 @@ export default function Settings() {
     {!account && !accountLoading && accountError ? <View style={{gap:6}}><Text accessibilityRole="alert" style={{color:theme.muted}}>{accountError}</Text><Pressable accessibilityRole="button" onPress={retryAccount} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:theme.accent,fontWeight:"700"}}>Retry account verification</Text></Pressable></View> : null}
     {account && NATIVE2_ENABLED.travelMode ? <Pressable accessibilityRole="button" onPress={()=>router.push("/account/travel-mode")} style={{minHeight:48,flexDirection:"row",alignItems:"center",gap:10,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}><Ionicons name="globe-outline" size={20} color={theme.accent}/><Text style={{flex:1,color:theme.foreground,fontWeight:"700"}}>Travel Mode</Text><Ionicons name="chevron-forward" size={16} color={theme.muted}/></Pressable> : null}
     {account?.user.accountType==="player" && NATIVE2_ENABLED.highlightCamera ? <Pressable accessibilityRole="button" onPress={()=>router.push("/account/highlight-camera")} style={{minHeight:48,flexDirection:"row",alignItems:"center",gap:10,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}><Ionicons name="videocam-outline" size={20} color={theme.accent}/><Text style={{flex:1,color:theme.foreground,fontWeight:"700"}}>HoopCam</Text><Ionicons name="chevron-forward" size={16} color={theme.muted}/></Pressable> : null}
-    <Text accessibilityRole="header" style={{...theme.type.section,color:theme.foreground}}>Privacy & safety</Text>
+    <Text accessibilityRole="header" style={{...theme.type.section,color:theme.foreground}}>{ft("Privacy & safety")}</Text>
     <BlockedAccounts />
     <View style={{gap:5}}>
       <Text accessibilityRole="header" style={{color:theme.foreground,fontSize:24,fontFamily:"HoopCheckDisplay"}}>Policies</Text>
@@ -107,9 +109,9 @@ export default function Settings() {
       {cacheMessage ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ color: theme.foreground }}>{cacheMessage}</Text> : null}
     </View>
     <PublicSystemLinksSetting />
-    {process.env.EXPO_PUBLIC_ACCOUNT_DELETION_ENABLED === "true" ? <Pressable accessibilityRole="button" accessibilityLabel="Delete account" onPress={() => router.push("/account/delete")}
+    {process.env.EXPO_PUBLIC_ACCOUNT_DELETION_ENABLED === "true" ? <Pressable accessibilityRole="button" accessibilityLabel={ft("Delete account")} onPress={() => router.push("/account/delete")}
       style={{ minHeight: 48, justifyContent: "center", borderWidth: 1, borderColor: theme.border, borderRadius: theme.radius.control, paddingHorizontal: 14 }}>
-      <Text style={{ color: theme.foreground, fontWeight: "700" }}>Delete account</Text>
+      <Text style={{ color: theme.foreground, fontWeight: "700" }}>{ft("Delete account")}</Text>
     </Pressable> : null}
     <AlternateIcons />
     {error ? <Text accessibilityRole="alert" style={{ color: theme.accent }}>{error}</Text> : null}

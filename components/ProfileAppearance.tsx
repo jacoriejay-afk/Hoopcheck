@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
+import PrivateCoverPhoto from "./PrivateCoverPhoto";
 import { profileCover, profileCovers } from "./SocialProfileHeader";
 
 type Cover = ReturnType<typeof profileCover>;
@@ -22,7 +23,7 @@ function validSocialUrl(value: string, host?: string) {
   } catch { return false; }
 }
 
-export default function ProfileAppearance({ current, onSave }: { current: Cover; onSave: (cover: Cover) => void }) {
+export default function ProfileAppearance({ current, onSave, owner }: { current: Cover; onSave: (cover: Cover) => void; owner: string }) {
   const [choice, setChoice] = useState(current);
   const [saving, setSaving] = useState(false);
   const [layout, setLayout] = useState<"standard" | "compact" | "showcase">("standard");
@@ -82,15 +83,16 @@ export default function ProfileAppearance({ current, onSave }: { current: Cover;
   }
 
   return (
-    <section className="dashboard-card hc-profile-appearance" id="profile-appearance">
+    <section className="dashboard-card hc-profile-appearance hc-unified-appearance" id="profile-appearance">
       <h2>Profile appearance</h2>
       <p className="muted">Make your member profile your own. Choose a cover, layout and links. These options do not change your account visibility.</p>
       <div className="hc-social-cover hc-social-cover-preview" data-profile-cover={choice} aria-hidden="true" />
+      <PrivateCoverPhoto key={owner} owner={owner} edit />
       <fieldset>
         <legend>Cover color</legend>
         <div className="hc-cover-options">
           {profileCovers.map(cover => (
-            <label key={cover.id} data-profile-cover={cover.id}>
+            <label key={cover.id} data-profile-cover={cover.id} className={choice===cover.id?"is-selected":undefined}>
               <input type="radio" name="profile-cover" value={cover.id} checked={choice === cover.id} disabled={saving}
                 onChange={() => { setChoice(cover.id); setMessage(""); }} />
               <span className="hc-cover-swatch" aria-hidden="true" /> {cover.label}
@@ -101,7 +103,7 @@ export default function ProfileAppearance({ current, onSave }: { current: Cover;
       <fieldset>
         <legend>Profile layout</legend>
         <div className="hc-cover-options">
-          {(["standard", "compact", "showcase"] as const).map(option => <label key={option}>
+          {(["standard", "compact", "showcase"] as const).map(option => <label key={option} className={layout===option?"is-selected":undefined}>
             <input type="radio" name="profile-layout" value={option} checked={layout === option} disabled={saving}
               onChange={() => { layoutEdited.current = true; setLayout(option); setMessage(""); }} />
             {option === "standard" ? "Standard · balanced" : option === "compact" ? "Compact · more on screen" : "Showcase · bold player identity"}

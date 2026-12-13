@@ -89,20 +89,20 @@ export default function DashboardScreen() {
     <SafeAreaView edges={["top", "left", "right", "bottom"]} style={[styles.safe, { backgroundColor: theme.background }]}>
       {/* Keep the glass controls in their own safe-area row, outside the scrolling viewport. */}
       <View style={[styles.pinnedHeader, { backgroundColor: theme.background }]}>
-          <GlassSurface navigation style={{borderRadius:0,borderWidth:0,borderBottomWidth:1,borderBottomColor:theme.border,backgroundColor:theme.background}}>
-            {searchOpen ? <Animated.View entering={reduced ? undefined : FadeIn.duration(150)} style={{ minHeight:54, paddingHorizontal:8, flexDirection:"row", alignItems:"center", gap:4 }}>
+          <GlassSurface navigation style={{borderRadius:theme.radius.card,borderWidth:1,borderColor:theme.border,backgroundColor:theme.surface}}>
+            {searchOpen ? <Animated.View entering={reduced ? undefined : FadeIn.duration(150)} style={{ minHeight:52, paddingHorizontal:10, flexDirection:"row", alignItems:"center", gap:4 }}>
               <Ionicons name="search-outline" size={21} color={theme.accent} />
               <Input autoFocus accessibilityLabel="Search basketball directory" placeholder="Search basketball…" value={search} maxLength={100} autoCapitalize="none" autoCorrect={false} returnKeyType="search" onChangeText={setSearch} onSubmitEditing={submitSearch}
-                style={{ flex:1, minWidth:0, paddingHorizontal:4, backgroundColor:"transparent", borderWidth:0, fontSize:14 }} />
+                style={{ flex:1, minWidth:0, paddingHorizontal:4, backgroundColor:"transparent", borderWidth:0, fontSize:16 }} />
               <Pressable accessibilityRole="button" accessibilityLabel="Show search results" onPress={submitSearch} style={{ width:44, height:44, justifyContent:"center", alignItems:"center" }}><Ionicons name="arrow-forward" size={20} color={theme.accent}/></Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel="Cancel search" onPress={closeSearch} style={{ minHeight:44, minWidth:44, justifyContent:"center", alignItems:"center" }}><Ionicons name="close" size={23} color={theme.foreground}/></Pressable>
             </Animated.View> : <Animated.View entering={reduced ? undefined : FadeIn.duration(150)} style={{minHeight:51,paddingHorizontal:2,paddingVertical:3,
               flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8}}>
-              <View style={{ flex:1, minWidth:0 }}>{width < 360 ? <BrandLogo compact onHero={theme.dark} /> : <BrandLogo onHero={theme.dark} />}</View>
+              <View style={{ flex:1, minWidth:0 }}>{width < 360 ? <BrandLogo compact /> : <BrandLogo />}</View>
               <Pressable accessibilityRole="button" accessibilityLabel={ft("Search")} onPress={()=>{ setMenuOpen(false); setSearchOpen(true); }} style={{ width:44, height:44, justifyContent:"center", alignItems:"center" }}><Ionicons name="search-outline" size={23} color={theme.foreground}/></Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel="Open account menu"
                 accessibilityState={{expanded:menuOpen}} onPress={()=>setMenuOpen(open=>!open)}
-                style={({pressed})=>({width:44,height:44,borderRadius:19,
+                style={({pressed})=>({width:44,height:44,borderRadius:theme.radius.control,
                   borderWidth:menuOpen?1:0,borderColor:theme.accent,
                   backgroundColor:menuOpen?theme.accentSurface:"transparent",
                   alignItems:"center",justifyContent:"center",opacity:pressed?.72:1})}>
@@ -111,9 +111,9 @@ export default function DashboardScreen() {
             </Animated.View>}
           </GlassSurface>
           {menuOpen && !searchOpen ? <Animated.View entering={reduced ? undefined : menuEntering}
-            style={{ alignSelf: "flex-end", width: 232, maxWidth: "100%", marginTop: 6 }}>
+            style={{ alignSelf: "flex-end", width: 260, maxWidth: "100%", marginTop: 6 }}>
             <GlassSurface style={{
-              padding:6,borderRadius:18,borderColor:theme.glassBorder,
+              padding:6,borderRadius:theme.radius.card,borderColor:theme.glassBorder,
               shadowColor:"#000",shadowOpacity:.3,shadowRadius:14,shadowOffset:{width:0,height:8},
             }}>
               {([
@@ -124,10 +124,10 @@ export default function DashboardScreen() {
                 {label:"About HoopCheck",path:"/about",icon:"help-circle-outline"},
               ] as const).map(item=><Pressable key={item.path} accessibilityRole="menuitem"
                 accessibilityLabel={ft(item.label)} onPress={()=>{setMenuOpen(false); if(item.label==="HoopChat") router.push({pathname:"/notifications",params:{tab:"chat"}}); else router.push(item.path);}}
-                style={({pressed})=>({flexDirection:"row",alignItems:"center",gap:10,minHeight:47,
-                  paddingHorizontal:12,borderRadius:12,backgroundColor:pressed?theme.accentSurface:"transparent"})}>
+                style={({pressed})=>({flexDirection:"row",alignItems:"center",gap:10,minHeight:48,
+                  paddingHorizontal:12,borderRadius:theme.radius.control,backgroundColor:pressed?theme.accentSurface:"transparent"})}>
                 <Ionicons name={item.icon} size={19} color={theme.accent}/>
-                <Text style={{color:theme.foreground,fontWeight:"700",fontSize:14}}>{ft(item.label)}</Text>
+                <Text style={{flex:1,minWidth:0,color:theme.foreground,fontWeight:"700",fontSize:15}}>{ft(item.label)}</Text>
               </Pressable>)}
             </GlassSurface>
           </Animated.View> : null}
@@ -192,7 +192,7 @@ const styles = StyleSheet.create({
   rowLabel: { fontSize: 16, fontWeight: "800" },
   detail: { fontSize: 14, lineHeight: 19, marginTop: 2 },
   sectionTitle: { fontSize: 18, fontWeight: "700", marginTop: 18, marginBottom: 8 },
-  account: { borderWidth: 0, overflow: "hidden" },
+  account: { borderWidth: 1, overflow: "hidden" },
   identity: { padding: 14, gap: 4 },
   role: { fontSize: 14, textTransform: "capitalize" },
   accountLink: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 10 },

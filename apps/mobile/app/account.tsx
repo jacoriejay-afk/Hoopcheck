@@ -3,13 +3,14 @@ import { nativeFeatureText } from "../src/native/featureCopy";
 import { nativeNavigationText } from "../src/native/navigationCopy";
 import { revokeNativeChatPushBeforeSignOut } from "../src/native/nativeChatPush";
 import { useEffect, useState, type ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { FoundingMemberBadge } from "../components/FoundingMemberBadge";
 import { BrandMark } from "../components/BrandLockup";
 import { MembershipPreview } from "../components/MembershipPreview";
+import { PrivateCoverPhoto } from "../components/PrivateCoverPhoto";
 import { ProfileAvatar } from "../components/ProfileAvatar";
 import { verifiedSocialCount } from "../src/native/socialProfileStats";
 import { Skeleton } from "../components/Motion";
@@ -24,7 +25,7 @@ import { useActiveScreen } from "../src/native/useActiveScreen";
 import { readWithDeadline } from "../src/native/readDeadline";
 import { visibleConnections } from "../src/native/connectionPresentation";
 import { canBrowsePlayers } from "../src/native/playerProfiles";
-import { profileCovers, readOwnCover, type ProfileCover } from "../src/native/profileEditor";
+import { profileCovers, profileSocialFields, readOwnAppearance, validProfileSocialUrl, type ProfileAppearance } from "../src/native/profileEditor";
 
 type AccountGlyph = keyof typeof Ionicons.glyphMap;
 function AccountRow({ icon, title, detail, onPress, last = false }: {
@@ -68,12 +69,12 @@ export default function AccountScreen() {
   const [signingOut, setSigningOut] = useState(false);
   const activeScreen=useActiveScreen();
   const [appearanceRevision,setAppearanceRevision]=useState(0);
-  const [cover,setCover]=useState<{owner:string;value:ProfileCover}|null>(null);
+  const [appearance,setAppearance]=useState<{owner:string;value:ProfileAppearance}|null>(null);
   const [stats,setStats]=useState<{owner:string;people:number|null;teams:number|null;posts:number|null;reviews:number|null;followers:number|null}|null>(null);
   const [identity, setIdentity] = useState<{ owner: string; avatarUrl: string | null; username: string | null } | null>(null);
   useEffect(() => {
     const uid = account?.user.id;
-    if (!uid) { setIdentity(null); setCover(null); return; }
+    if (!uid) { setIdentity(null); setAppearance(null); return; }
     if (!activeScreen) return;
     let active = true;
     const controller = new AbortController();
@@ -95,9 +96,9 @@ export default function AccountScreen() {
       finally { clearTimeout(deadline); }
     }
     void loadIdentity();
-    void readOwnCover(supabase, uid)
-      .then(value => { if (active) setCover({ owner: uid, value }); })
-      .catch(() => { if (active) setCover(null); });
+    void readOwnAppearance(supabase, uid)
+      .then(value => { if (active) setAppearance({ owner: uid, value }); })
+      .catch(() => { if (active) setAppearance(null); });
     return () => { active = false; clearTimeout(deadline); controller.abort(); };
   }, [account?.user.id, activeScreen, appearanceRevision]);
   useEffect(()=>{
@@ -159,7 +160,9 @@ export default function AccountScreen() {
   const tier=account?.tier==="premium"?"Premium":account?.tier==="pro"?"Pro":"Free";
   const role=account?.user.accountType.replaceAll("_"," ")||"Member";
   const ownIdentity = identity?.owner === account?.user.id ? identity : null;
-  const ownCover=cover?.owner===account?.user.id?profileCovers.find(item=>item.id===cover?.value):undefined;
+  const ownAppearance=appearance?.owner===account?.user.id?appearance?.value:undefined;
+  const ownCover=profileCovers.find(item=>item.id===ownAppearance?.cover);
+  const coverHeight=ownAppearance?.layout==="compact"?76:ownAppearance?.layout==="showcase"?164:112;
   return <SafeAreaView edges={["top","left","right","bottom"]} style={{flex:1,backgroundColor:theme.background}}>
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingHorizontal:theme.spacing.lg,paddingTop:theme.spacing.sm,paddingBottom:theme.spacing.xl,gap:theme.spacing.sm,maxWidth:680,width:"100%",alignSelf:"center"}}>
       <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginBottom:1}}>
@@ -196,17 +199,19 @@ export default function AccountScreen() {
                 <Text style={{color:theme.foreground,fontSize:13,fontWeight:"800",flexShrink:1,textAlign:"center"}}>{ft("Public profile")}</Text>
               </Pressable> : null}
             </View>
-            {ownCover?<Pressable accessibilityRole="button" accessibilityLabel={`Edit ${ownCover.label} profile appearance`} onPress={()=>router.push("/account/edit")} style={{minHeight:112,borderRadius:theme.radius.card,backgroundColor:ownCover.color,padding:theme.spacing.md,alignItems:"flex-end",justifyContent:"flex-start"}}>
+            {ownCover?<Pressable accessibilityRole="button" accessibilityLabel={`Edit ${ownCover.label} profile appearance`} onPress={()=>router.push("/account/edit")} style={{minHeight:coverHeight,borderRadius:theme.radius.card,backgroundColor:ownCover.color,padding:theme.spacing.md,alignItems:"flex-end",justifyContent:"flex-start",overflow:"hidden"}}>
+              <PrivateCoverPhoto key={account.user.id} owner={account.user.id} />
               <View style={{flexDirection:"row",alignItems:"center",gap:theme.spacing.xs,backgroundColor:"#111111",borderRadius:theme.radius.pill,paddingHorizontal:theme.spacing.sm,minHeight:44}}>
                 <Ionicons name="color-palette-outline" size={16} color="#FFFFFF"/><Text style={{...theme.type.caption,color:"#FFFFFF"}}>Profile appearance</Text>
               </View>
             </Pressable>:<View accessible={false} style={{minHeight:112,borderRadius:theme.radius.card,backgroundColor:theme.entityHero.background,justifyContent:"center",alignItems:"flex-end",padding:theme.spacing.md}}><BrandMark size={42} ink={theme.entityHero.ink}/></View>}
             <View style={{gap:theme.spacing.sm,paddingHorizontal:theme.spacing.xs}}>
               <View style={{alignSelf:"flex-start",marginTop:-34,padding:4,borderRadius:40,backgroundColor:theme.surface}}>
-                <ProfileAvatar size={64} name={account.user.displayName || "HoopCheck member"} url={ownIdentity?.avatarUrl ?? null}/>
+                <ProfileAvatar size={ownAppearance?.layout==="compact"?52:ownAppearance?.layout==="showcase"?80:64} name={account.user.displayName || "HoopCheck member"} url={ownIdentity?.avatarUrl ?? null}/>
               </View>
               <Text accessibilityRole="header" style={{...theme.type.title,color:theme.foreground}}>{account.user.displayName || "HoopCheck member"}</Text>
               {ownIdentity?.username ? <Text style={{...theme.type.metadata,color:theme.muted}}>@{ownIdentity.username}</Text> : null}
+              {ownAppearance ? <View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>{profileSocialFields.filter(field=>Boolean(ownAppearance.links[field.key])&&validProfileSocialUrl(ownAppearance.links[field.key],field.key)).map(field=><Pressable key={field.key} accessibilityRole="link" accessibilityLabel={"Open "+field.label} onPress={()=>{void Linking.openURL(ownAppearance.links[field.key]).catch(()=>Alert.alert("Link unavailable","Could not open this link."));}} style={{minHeight:44,paddingHorizontal:12,justifyContent:"center",borderRadius:theme.radius.control,borderWidth:1,borderColor:theme.border}}><Text style={{color:theme.accentText,fontWeight:"700"}}>{field.label} ↗</Text></Pressable>)}</View>:null}
               <View style={{flexDirection:"row",alignItems:"center",flexWrap:"wrap",gap:theme.spacing.sm}}>
                 <Text style={{...theme.type.metadata,color:theme.muted,textTransform:"capitalize"}}>{role} account</Text>
                 <FoundingMemberBadge key={account.user.id} userId={account.user.id} activeScreen={activeScreen} revision={appearanceRevision}/>

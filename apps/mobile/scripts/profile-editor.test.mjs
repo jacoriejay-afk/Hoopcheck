@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createClient} from '@supabase/supabase-js';
-import {parseProfileDraft,profileCover,readOwnProfile,saveOwnProfile,saveOwnCover} from '../src/native/profileEditor.ts';
+import {parseProfileDraft,profileCover,readOwnProfile,saveOwnProfile,saveOwnCover,readOwnAppearance,saveOwnAppearance,parseProfileAppearance,validProfileSocialUrl} from '../src/native/profileEditor.ts';
 const uid='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8222-222222222222';
 const row={id:uid,account_type:'player',first_name:'Locked',last_name:'Identity',username:'fixture',years_pro:4,display_name:'Member',bio:'Bio',hometown:'Town',nationality:'US',favorite_teams:'Club',favorite_leagues:'League',interests:'Interest',experience_summary:'Experience',position:'PG',height:'193 cm',current_country:'France',current_team:'Fixture',free_agent:false,current_country_public:false,profile_visibility:'players_only'};
 const db=request=>{const client=createClient('https://fixture.supabase.co','fixture-key',{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{fetch:request}});client.auth.getSession=async()=>({data:{session:{user:{id:uid},access_token:'fixture-owner-token'}},error:null});return client;};
@@ -69,4 +69,24 @@ test('international names and bios survive profile reads, drafts and writes with
  await saveOwnProfile(client,uid,{...row,display_name:name,bio:'مرحبا 🏀'});
  assert.equal(body.display_name,name);
  assert.equal(body.bio,'مرحبا 🏀');
+});
+
+test('appearance matches web palette and safely filters invalid links',()=>{
+ const value=parseProfileAppearance({hoopcheck_profile_cover:'neon',hoopcheck_profile_layout:'showcase',hoopcheck_social_links:{instagram:'https://instagram.com/hooper',tiktok:'https://tiktok.com.evil.test/a',youtube:'https://youtu.be/abc',website:'javascript:alert(1)'}});
+ assert.equal(value.cover,'neon');assert.equal(value.layout,'showcase');assert.deepEqual(value.links,{instagram:'https://instagram.com/hooper',tiktok:'',youtube:'https://youtu.be/abc',website:''});
+ assert.equal(validProfileSocialUrl('https://user:pass@instagram.com/a','instagram'),false);
+ assert.equal(parseProfileAppearance({hoopcheck_profile_layout:'forged'}).layout,'standard');
+});
+test('full appearance save pins owner, limits metadata, confirms response and rejects invalid links',async()=>{
+ const appearance={cover:'ice',layout:'compact',links:{instagram:'https://instagram.com/hooper',tiktok:'',youtube:'',website:'https://example.com'}};
+ const metadata={hoopcheck_profile_cover:'ice',hoopcheck_profile_layout:'compact',hoopcheck_social_links:appearance.links};
+ let writes=0;
+ const client={auth:{getSession:async()=>({data:{session:{access_token:'owner-token',user:{id:uid}}},error:null}),getUser:async()=>({data:{user:{id:uid,user_metadata:metadata}},error:null})}};
+ assert.deepEqual(await readOwnAppearance(client,uid),appearance);
+ await assert.rejects(readOwnAppearance(client,other));
+ const request=async(url,options)=>{writes++;assert.equal(options.headers.Authorization,'Bearer owner-token');assert.deepEqual(JSON.parse(options.body),{data:metadata});return Response.json({id:uid,user_metadata:metadata});};
+ assert.deepEqual(await saveOwnAppearance(client,uid,appearance,'https://fixture.supabase.co','key',request),appearance);
+ await assert.rejects(saveOwnAppearance(client,uid,{...appearance,links:{...appearance.links,instagram:'https://evil.test'}},'https://fixture.supabase.co','key',request),/valid HTTPS/);
+ assert.equal(writes,1);
+ await assert.rejects(saveOwnAppearance(client,uid,appearance,'https://fixture.supabase.co','key',async()=>Response.json({id:other,user_metadata:metadata})),/could not be confirmed/);
 });

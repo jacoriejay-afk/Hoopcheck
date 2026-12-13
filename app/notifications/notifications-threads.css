@@ -112,3 +112,16 @@ html:is(.theme-light,.theme-dark) .hc-notifications-page .hc-alert-list .hc-aler
 .hc-notifications-page .hc-alert-search input{flex:1;min-width:0;min-height:44px;padding:8px 12px;border:1px solid var(--hc-card-border,var(--border));border-radius:12px;background:var(--hc-card-surface,var(--surface));color:var(--hc-on-card,var(--hc-foreground));font:inherit}
 .hc-notifications-page .hc-alert-search button{min-height:44px;padding:6px 10px;background:transparent;border:1px solid var(--hc-card-border,var(--border));border-radius:10px;color:var(--hc-foreground);cursor:pointer}
 .hc-notifications-page .hc-alert-search small{color:var(--hc-foreground-muted);font-size:12px}
+
+/* Shared inbox controls. */
+html body .hc-unified-inbox .hc-alerts-heading { flex-wrap:wrap; }
+html body .hc-unified-inbox .hc-alerts-heading__title h1 { font-family:var(--font-display),var(--font-sans),sans-serif; font-weight:400; }
+html body .hc-unified-inbox .hc-notifications-main-tabs { gap:8px; border:0; padding-block:6px; }
+html body .hc-unified-inbox .hc-notifications-main-tabs button { flex:1 0 auto; padding:8px 12px; border:1px solid var(--hc-border); border-radius:var(--hc-radius-control); text-align:center; }
+html body .hc-unified-inbox .hc-notifications-main-tabs button[aria-pressed="true"] { color:var(--hc-accent-text); border-color:var(--hc-accent-text); background:color-mix(in srgb,var(--orange) 10%,var(--hc-surface-raised)); }
+html body .hc-unified-inbox nav.hc-alerts-filters button { min-height:44px; }
+html body .hc-unified-inbox .hc-alert-search :is(input,button) { min-height:48px; border-radius:var(--hc-radius-control); }
+html body .hc-unified-inbox .hc-alert-card__controls :is(button,.btn) { min-height:44px; }
+html body .hc-unified-inbox .hc-alert-card__main { min-width:0; overflow-wrap:anywhere; }
+html body .hc-unified-inbox :is(a,button,input,textarea):focus-visible { outline:2px solid var(--hc-accent-text); outline-offset:2px; }
+@media(max-width:380px){html body .hc-unified-inbox .hc-alert-list .hc-alert-card { grid-template-columns:minmax(0,1fr); }}
