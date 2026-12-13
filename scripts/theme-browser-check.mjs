@@ -538,14 +538,14 @@ try {
       await page.waitForTimeout(750);
       await page.locator(wrapperSelector).filter({ visible: true }).first().waitFor({ state: "visible", timeout: 30000 });
       if (routeName === "dashboard") {
-        await page.locator(".hc-home3-greeting").waitFor({ state: "visible", timeout: 30000 });
-        await page.locator(".hc-home3-search").first().waitFor({ state: "visible", timeout: 30000 });
+        await page.locator(".hc25-identity").waitFor({ state: "visible", timeout: 30000 });
+        await page.locator(".hc25-search").first().waitFor({ state: "visible", timeout: 30000 });
       }
 
       if (routeName === "dashboard") {
         const court = page.locator(".hc-home3 section.hc-my-court");
         await court.waitFor({ state: "visible", timeout: 30000 });
-        await court.locator(".hc-court-head > button").click();
+        await court.locator(".hc25-section-title > button").click();
         const courtLayout = await page.evaluate(() => {
           const panel = document.querySelector("main.hc-home3 section.hc-my-court");
           const editor = panel.querySelector(".hc-court-editor");
@@ -588,7 +588,7 @@ try {
         assert.ok(courtLayout.scrollWidth <= courtLayout.viewportWidth + 2,
           `My Court must not create horizontal scrolling: ${JSON.stringify(courtLayout)}`);
         await page.screenshot({ path: `${artifactsDir}/routes/dashboard-court-editor-${theme}.png`, fullPage: true, animations: "disabled" });
-        await court.locator(".hc-court-head > button").click();
+        await court.locator(".hc25-section-title > button").click();
       }
 
       const computed = await page.evaluate(({ wrapperSelector, routeName }) => {
@@ -611,8 +611,8 @@ try {
           discoveryHeading: routeName === "feed" ? (() => { const logo = document.querySelector(".hc-header-feed-artwork"); return logo && logo.getBoundingClientRect().width > 0 && getComputedStyle(logo).visibility === "visible" ? "visible" : null; })() : null,
           composerBorder: routeName === "feed" ? getComputedStyle(document.querySelector(".hc-feed-slim-composer")).borderTopWidth : null,
           filterChip: routeName === "feed" ? color(".hf5-type-chip:not(.is-active)") : null,
-          dashboardHeroHeadline: routeName === "dashboard" ? (() => { const element = document.querySelector("main.hc-home3 .hc-home3-greeting-line h1"); return element ? getComputedStyle(element).color : null; })() : null,
-          homePairs: routeName === "dashboard" ? [".hc-home3-greeting", ".hc-home3-section", ".hc-home3-search"].map((selector) => {
+          dashboardHeroHeadline: routeName === "dashboard" ? (() => { const element = document.querySelector("main.hc-home3 .hc25-identity-copy h1"); return element ? getComputedStyle(element).color : null; })() : null,
+          homePairs: routeName === "dashboard" ? [".hc25-identity", ".hc-home3-section", ".hc25-search"].map((selector) => {
             const element = document.querySelector(selector);
             if (!element) return { selector, missing: true };
             const style = getComputedStyle(element);
