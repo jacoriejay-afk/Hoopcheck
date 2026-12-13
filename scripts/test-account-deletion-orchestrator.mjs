@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
 import { deletionSteps, runDeletionCandidate, createDeletionWorkerAdapter, createDeletionWorkerTick, revokeDeletionAppleAuthorizations, createCompletionEffects } from "../lib/server/account-deletion-orchestrator.ts";
 const lease={requestId:"11111111-1111-4111-8111-111111111111",ownerId:"22222222-2222-4222-8222-222222222222",fence:"33333333-3333-4333-8333-333333333333",policyVersion:"fixture-v1",completed:[]};
 function fixture(completed=[]){
@@ -78,14 +79,14 @@ test("bridge rejects false acknowledgements, RPC errors and malformed claims",as
 });
 
 test("Apple revocation acknowledges exact owner and encrypted credential only after provider success",async()=>{
- const row={apple_subject:"subject",envelope:"v1.fixtureIV.fixtureTag.fixtureCiphertext",envelope_digest:"a".repeat(64)};
+ const row={apple_subject:"subject",envelope:"v1.fixtureIV.fixtureTag.fixtureCiphertext",envelope_digest:createHash("sha256").update("v1.fixtureIV.fixtureTag.fixtureCiphertext").digest("hex")};
  const calls=[];let remaining=[row];
  const rpc={rpc:async(name,args)=>{assert.equal(args.p_owner,lease.ownerId);assert.equal(args.p_request,lease.requestId);assert.equal(args.p_fence,lease.fence);calls.push(name);if(name==="list_account_deletion_apple_revocations")return {data:remaining,error:null};if(name==="ack_account_deletion_apple_revocation"){assert.equal(args.p_subject,row.apple_subject);assert.equal(args.p_digest,row.envelope_digest);remaining=[];}return {data:true,error:null};}};
  assert.equal((await revokeDeletionAppleAuthorizations(rpc,lease,async(env,owner,subject)=>{assert.equal(env,row.envelope);assert.equal(owner,lease.ownerId);assert.equal(subject,row.apple_subject);calls.push("apple_200");})).confirmed,true);
- assert.deepEqual(calls,["list_account_deletion_apple_revocations","assert_account_deletion_worker","apple_200","ack_account_deletion_apple_revocation","list_account_deletion_apple_revocations"]);
+ assert.deepEqual(calls,["list_account_deletion_apple_revocations","assert_account_deletion_worker","apple_200","assert_account_deletion_worker","ack_account_deletion_apple_revocation","assert_account_deletion_worker","list_account_deletion_apple_revocations","assert_account_deletion_worker"]);
 });
 test("provider error, stale acknowledgement and unrecognized vault scope fail closed",async()=>{
- const row={apple_subject:"subject",envelope:"v1.fixtureIV.fixtureTag.fixtureCiphertext",envelope_digest:"b".repeat(64)};
+ const row={apple_subject:"subject",envelope:"v1.fixtureIV.fixtureTag.fixtureCiphertext",envelope_digest:createHash("sha256").update("v1.fixtureIV.fixtureTag.fixtureCiphertext").digest("hex")};
  let acked=0;
  const rpc={rpc:async(name)=>{if(name==="list_account_deletion_apple_revocations")return {data:[row],error:null};if(name==="ack_account_deletion_apple_revocation"){acked++;return{data:false,error:null};}return {data:true,error:null};}};
  await assert.rejects(revokeDeletionAppleAuthorizations(rpc,lease,async()=>{throw Error("Apple unavailable");}),/Apple unavailable/);assert.equal(acked,0);
@@ -264,4 +265,21 @@ test("scheduler errors expose only controlled aggregate status and release the l
   assert.deepEqual(await tick(),{status:"error",completed:0});
   assert.deepEqual(await tick(),{status:"idle",completed:0});
  });
+});
+
+test("digest mismatch rejects complete batch before any provider side effect",async()=>{
+ const envelope="v1.fixtureIV.fixtureTag.fixtureCiphertext";
+ const valid={apple_subject:"first",envelope,envelope_digest:createHash("sha256").update(envelope).digest("hex")};
+ let effects=0;
+ const rpc={rpc:async()=>({data:[valid,{...valid,apple_subject:"second",envelope_digest:"0".repeat(64)}],error:null})};
+ await assert.rejects(revokeDeletionAppleAuthorizations(rpc,lease,async()=>{effects++;}),/Invalid Apple revocation scope/);
+ assert.equal(effects,0);
+});
+test("lease expiry after provider response does not acknowledge or clear vault",async()=>{
+ const envelope="v1.fixtureIV.fixtureTag.fixtureCiphertext";
+ const row={apple_subject:"subject",envelope,envelope_digest:createHash("sha256").update(envelope).digest("hex")};
+ let live=true,acks=0;
+ const rpc={rpc:async(name)=>{if(name==="list_account_deletion_apple_revocations")return{data:[row],error:null};if(name==="assert_account_deletion_worker")return{data:live,error:null};acks++;return{data:true,error:null};}};
+ await assert.rejects(revokeDeletionAppleAuthorizations(rpc,lease,async()=>{live=false;}),/Deletion lease lost/);
+ assert.equal(acks,0);
 });

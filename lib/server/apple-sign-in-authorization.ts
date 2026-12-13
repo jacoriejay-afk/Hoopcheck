@@ -37,7 +37,7 @@ async function postApple(path: "/auth/token" | "/auth/revoke", values: Record<st
   try {
     const response = await request(APPLE + path, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ client_id: CLIENT_ID, client_secret: checkedSecret(config, now), ...values }), redirect: "error", cache: "no-store", signal: ctrl.signal });
-    if (!response.ok) throw Error("Apple authentication request was not confirmed.");
+    if (!response.ok || (path === "/auth/revoke" && response.status !== 200)) throw Error("Apple authentication request was not confirmed.");
     if (path === "/auth/revoke") return null;
     const result: unknown = await response.json();
     if (!result || typeof result !== "object") throw Error("Invalid Apple token response.");

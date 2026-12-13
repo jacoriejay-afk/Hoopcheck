@@ -1,0 +1,51 @@
+# Build 25 — final public-launch candidate
+Owner direction 2026-12-13: begin public-launch workstream now, separate from Build 24. Build 25 is the intended first public release; not authorization to submit, merge, deploy, change live billing or enable countries.
+
+Baseline: provisional Build 24 consolidation cb5eb00fa7df8c0ef20c4303bc86682877807409. Build 24 not yet merged as of preparation. Reconcile onto accepted production main before final acceptance. Preserve existing functionality, prices, membership tiers, activation holds and migration history. Do not restart completed audits.
+
+## Closure register
+| Gate | Evidence required | State |
+|---|---|---|
+| PL-01 | Accepted Build 24 lineage and SB-1/security evidence | Pending |
+| PL-02 | Website/iOS/Android end-to-end core feature parity; disable unaccepted features | Pending |
+| PL-03 | Signed-device purchases, restore, renewal, cancellation, refunds, regional prices and entitlement checks | Pending |
+| PL-04 | Web/native policy parity and legal review | First draft implemented; pending review |
+| PL-05 | Privacy data map, provider inventory, consent/rights, transfer and retention review | Pending |
+| PL-06 | Actual account deletion and export, Apple revocation, Google web deletion entry | Public entry implemented; fulfillment held |
+| PL-07 | Reports, block, moderation, appeals, 18+ enforcement, child safety | Published standards candidate and report entry implemented; operations unverified |
+| PL-08 | 19-language coverage, regional formats, RTL, accessibility, honest listing | Pending |
+| PL-09 | International club directory, search and recruitment safeguards | Pending |
+| PL-10 | Store developer verification, trader status, privacy/data safety, ratings, approved territories | Owner/console evidence |
+| PL-11 | Store listing screenshots, descriptions, reviewer accounts, support links | Pending |
+| PL-12 | Regional performance, crash monitoring, support and incident response, backup recovery | Pending |
+| PL-13 | Exact-head mandatory CI, unsigned native builds, signed candidate device acceptance | Pending |
+| PL-14 | Owner/legal approval, eligible market list, App Review/Play approval, controlled public release | Held |
+
+Reference: docs/legal/INTERNATIONAL_LAUNCH_READINESS.md. Reuse closed evidence where the exact code and operational state remain valid. Do not mark gates passed based on file existence.
+
+## First implementation
+Draft Google Play billing privacy, cancellation/refund and deletion disclosures in canonical website policy and synchronized native snapshot. Clarify USD reference prices versus actual checkout price. No pricing or feature flag changes. Legal review required before publication; retain existing published effective date until approved revision is scheduled. Actual provider data map and regional requirements remain open.
+
+## Public privacy and safety entry points (candidate only)
+- Proposed public URLs /delete-account and /child-safety, linked from public policies and sitemap. Existing verified-account request flow reused; no deletion flags or legacy destructive endpoint changes.
+- Child safety report prefill routes into existing high-priority security support queue. Existing copyright contact address reused as proposed fallback, but owner must confirm monitoring, designated safety contact, trained escalation and reporting process before submission. Public availability and reporting end-to-end remain unverified.
+- Blocking evidence: legacy deletion API returns 409 and newer request endpoint/worker remain gated. The landing page is not evidence of actual erasure. Before launch, test owner isolation, reauthentication, cancellation independence, provider revocation, deletion/export fulfillment, receipts, retention exceptions and external access.
+- Policy references: https://support.google.com/googleplay/android-developer/answer/13327111 ; https://developer.apple.com/go/?id=ar-ad-support ; https://support.google.com/googleplay/android-developer/answer/14747720 .
+
+## Phase 2 — Apple provider revocation hardening
+The reviewed Apple revocation adapter already exists; its production composition and scheduler remain unavailable. Hardened the adapter to validate the SHA-256 digest of every encrypted credential before dispatching any provider call, snapshot credentials, recheck worker lease after provider response and around final reconciliation, and require the exact documented HTTP 200 response before acknowledging revocation. Added regression tests for malformed digests, stale leases and non-final HTTP status. No provider secrets or real accounts touched. PL-06 remains open: full worker composition, production-compatible disposable schema rehearsal, provider and storage coverage, relay-only completion-contact reconciliation and actual fulfillment evidence are required. No activation authorized.
+
+## Phase 3 — Integrated deletion composition (review only)
+Added a scheduler-callable composition for the existing Apple revocation, session blocking, storage removal, export scrub/review retention, approved private rows, Arena, Auth deletion and completion delivery adapters, with explicit Mux prepare/scrub and external absence checks. A second disabled-by-default server switch guards claims and effects. All unresolved data categories must have reviewed residual effects and durable independent proof; composition does not provide those production adapters or declare their scope complete. No scheduler, secrets, migrations, real provider calls or flag activation. PL-06 remains open pending residual effect implementations, full freeze proof, retention/legal approval, relay contact handling, disposable current-schema rehearsal and CI. Added offline registration and disabled-state tests.
+
+## Phase 4 — Export request and activation-boundary hardening
+Bounded UTF-8 JSON body reads to 1024 bytes under a request deadline; reject invalid content types, malformed bodies and oversized streaming bodies before RPC dispatch. Recheck fulfillment/media/range switches before owner proofs, storage access and response delivery. Export worker rechecks global enablement before secondary media inventory. Added three synthetic input regression tests; full runtime and current-schema acceptance not yet established. Existing export scope intentionally incomplete; no legal retention period or new scope invented. PL-06 remains open.
+
+## Phase 5 — Independent known-record verification and isolated acceptance
+Added service-only, step-10 fenced SQL proof of absence across 18 known owner-linked categories, requiring matching freeze and policy-bound export/review/Reel receipts. Worker invokes this proof before independent residual/provider verification. This is read-only with respect to user data and explicitly partial; missing schemas, unexpected drift or unresolved owner rows stop completion. Added a disposable synthetic PG17 fixture plus offline privacy test workflow. Existing retention proposal is not an approved policy: no durations or purge activation changed. Actual production-current schema rehearsal, full owner-linked inventory, external provider absence and operational/legal sign-off remain necessary. PL-06 held.
+
+## Phase 6 — Main reconciliation and isolated acceptance
+- Previous exact candidate 186d7f86981355fdcd6fe2bf4d223fecc9442211 passed both offline and synthetic PG17 jobs in Actions run 49129316799. This does not establish production-current schema or complete fulfillment.
+- Production main observed at 54b34ec1e9203a43286d1730330c252624a5fe25; transplant the 27 privacy package files only, preserving main's existing code and deployment config. Separate icon candidate cb5eb00fa7df8c0ef20c4303bc86682877807409 failed its own acceptance (49124032330); not imported or discarded. It requires independent correction/reconciliation.
+- Existing six-table private preference cleanup RPC now required in step 8 before remaining-row effect. Existing step-10 proof verifies corresponding rows. No approval seeded or activation performed.
+- Isolated exact-head CI required again for this reconciled candidate. Retention approval, full residual/provider adapters, current-schema acceptance, verified completion contact and actual fulfillment still outstanding. PL-06 remains open.

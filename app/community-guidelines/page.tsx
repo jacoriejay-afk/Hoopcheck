@@ -193,7 +193,9 @@ return (
         obligations concerning platform content and user
         information.
       </p>
-      <h2>20. Changes to These Guidelines</h2>
+      <h2>20. Child Safety</h2>
+      <p>HoopCheck prohibits child sexual abuse and exploitation (CSAE), including child sexual abuse material (CSAM), grooming and sexual exploitation of minors. Read our <Link href="/child-safety">Child Safety Standards and reporting instructions</Link>.</p>
+      <h2>21. Changes to These Guidelines</h2>
       <p>
         These Community Guidelines may be updated as
         HoopCheck grows and as platform rules or applicable

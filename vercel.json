@@ -160,7 +160,11 @@
       "qa/build24-independent-integration-20261212": false,
       "qa/build24-independent-provider-readiness-20261211": false,
       "fix/build24-joined-group-search-20261211": false,
-      "integration/final-candidate-2026-12-12": false
+      "integration/final-candidate-2026-12-12": false,
+      "qa/hoopcheck-icon-acceptance-20261213": false,
+      "qa/build24-with-icons-20261213": false,
+      "qa/build25-privacy-acceptance-20261213": false,
+      "qa/build25-privacy-main-reconciled-20261213": false
     }
   }
 }

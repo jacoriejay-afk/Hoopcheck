@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 // Review-only orchestration. No production adapter or scheduler is supplied.
 // All effects must use a durable request/step idempotency key and lease fencing.
 // Never infer completion from a timeout, a missing row, or an HTTP 202.
@@ -167,7 +167,12 @@ export function createDeletionWorkerTick(client:Rpc,effects:DeletionEffects,opti
  * Apple documents that /auth/revoke returns 200 for previously invalidated tokens.
  */
 export async function revokeDeletionAppleAuthorizations(client:Rpc,lease:DeletionLease,revoke:(envelope:string,owner:string,subject:string)=>Promise<void>) {
- const args=bindings(lease);
+ const args=Object.freeze(bindings(lease));
+ const owner=lease.ownerId;
+ async function assertLease(){
+  const check=await client.rpc("assert_account_deletion_worker",args);
+  if(check.error||check.data!==true)throw Error("Deletion lease lost.");
+ }
  async function list(){
   const r=await client.rpc("list_account_deletion_apple_revocations",args);
   if(r.error||!Array.isArray(r.data)||r.data.length>32)throw Error("Apple revocation scope not confirmed.");
@@ -175,20 +180,25 @@ export async function revokeDeletionAppleAuthorizations(client:Rpc,lease:Deletio
   for(const row of r.data){
    if(!row||typeof row.apple_subject!=="string"||!row.apple_subject||row.apple_subject.length>255||
       typeof row.envelope!=="string"||row.envelope.length>12000||!/^v1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(row.envelope)||
-      typeof row.envelope_digest!=="string"||!/^[a-f0-9]{64}$/.test(row.envelope_digest)||seen.has(row.apple_subject))throw Error("Invalid Apple revocation scope.");
+      typeof row.envelope_digest!=="string"||!/^[a-f0-9]{64}$/.test(row.envelope_digest)||seen.has(row.apple_subject)||
+      createHash("sha256").update(row.envelope,"utf8").digest("hex")!==row.envelope_digest)throw Error("Invalid Apple revocation scope.");
    seen.add(row.apple_subject);
   }
-  return r.data as {apple_subject:string;envelope:string;envelope_digest:string}[];
+  return Object.freeze(r.data.map(row=>Object.freeze({apple_subject:row.apple_subject as string,envelope:row.envelope as string,envelope_digest:row.envelope_digest as string})));
  }
  const rows=await list();
  for(const row of rows){
-  const check=await client.rpc("assert_account_deletion_worker",args);
-  if(check.error||check.data!==true)throw Error("Deletion lease lost.");
-  await revoke(row.envelope,lease.ownerId,row.apple_subject);
+  await assertLease();
+  await revoke(row.envelope,owner,row.apple_subject);
+  // An external response can arrive after the lease expires. Keep the vault
+  // credential for a fenced retry rather than acknowledging a stale worker.
+  await assertLease();
   const ack=await client.rpc("ack_account_deletion_apple_revocation",{...args,p_subject:row.apple_subject,p_digest:row.envelope_digest});
   if(ack.error||ack.data!==true)throw Error("Apple revocation acknowledgement failed.");
  }
+ await assertLease();
  if((await list()).length!==0)throw Error("Apple authorizations remain.");
+ await assertLease();
  return {confirmed:true as const,receipt:"apple_revocations_verified"};
 }
 
