@@ -360,3 +360,13 @@ html:is(.theme-light,.theme-dark) body main:is(.hc-member-profile-page,.hc-accou
 html:is(.theme-light,.theme-dark) body main:is(.hc-member-profile-page,.hc-account-page) .hc-ux2b-completion-heading {gap:8px;min-width:0;}
 html:is(.theme-light,.theme-dark) body main:is(.hc-member-profile-page,.hc-account-page) .hc-ux2b-completion-heading strong {font-size:1rem!important;overflow-wrap:anywhere;}
 html:is(.theme-light,.theme-dark) body main:is(.hc-member-profile-page,.hc-account-page) .hc-ux2b-completion-percent {font-size:1.125rem!important;}
+
+/* Keep the mobile feed header in layout flow and recovery actions readable. */
+@media(max-width:767px){
+ html body:has(main.hc-feed-page) header.site-header-global.hc-liquid-glass-header{position:relative!important;top:auto!important;inset-block-start:auto!important;}
+ html body main.hc-feed-page .hc-remodel-feed-controls{position:relative!important;top:auto!important;}
+}
+.hc-feed-recovery{padding:12px;margin-block:12px;border:1px solid var(--hc-border);border-radius:16px;background:var(--hc-surface-raised);}
+.hc-feed-recovery p{margin:0 0 8px;overflow-wrap:anywhere;}
+.hc-feed-recovery .actions{display:flex;flex-wrap:wrap;gap:8px;}
+.hc-feed-recovery button{min-height:44px;white-space:normal;}

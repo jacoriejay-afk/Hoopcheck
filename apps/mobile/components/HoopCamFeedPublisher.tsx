@@ -77,12 +77,12 @@ export function HoopCamFeedPublisher({owner,receipt,authorize,onClose,onPublishe
   }catch(error){if(alive.current)setMessage(error instanceof Error?error.message:"Draft could not be saved.");}
   finally{working.current=false;controller.current=null;if(alive.current)setBusy(false);}
  }
- async function recover(){
+ async function recover(cancelMissing=false){
   if(working.current||!publicationReceiptsEnabled)return;
   working.current=true;setBusy(true);setMessage("");
   const abort=new AbortController();controller.current=abort;const deadline=setTimeout(()=>abort.abort(),15000);
-  try{const auth=await awaitAbortable(authorize,abort.signal,"Recovery cancelled.");const state=await awaitAbortable(()=>recoverNativePublication(origin,owner,auth.token),abort.signal,"Recovery could not be confirmed.");
-   if(alive.current&&!abort.signal.aborted){if(state==="published"){onPublished();return;}setUncertain(false);setMessage(state?recoveryMessage(state):"No pending publication.");}
+  try{const auth=await awaitAbortable(authorize,abort.signal,"Recovery cancelled.");const state=await awaitAbortable(()=>recoverNativePublication(origin,owner,auth.token,cancelMissing),abort.signal,"Recovery could not be confirmed.");
+   if(alive.current&&!abort.signal.aborted){if(state==="published"){onPublished();return;}setUncertain(state==="missing");setMessage(state?recoveryMessage(state):"No pending publication.");}
   }catch(error){if(alive.current)setMessage(error instanceof Error?error.message:"Recovery unavailable.");}
   finally{clearTimeout(deadline);controller.current=null;working.current=false;if(alive.current)setBusy(false);}
  }
@@ -101,7 +101,7 @@ export function HoopCamFeedPublisher({owner,receipt,authorize,onClose,onPublishe
   {reel?<Button secondary disabled={busy||uncertain||!reelAllowed} onPress={()=>void saveDraft()}>Save private Reel draft</Button>:null}
   <Button disabled={busy||uncertain||!caption.trim()||!reelAllowed||(reel&&!sourceConsent)} onPress={()=>void publish()}>{busy?"Checking publication…":reel?"Post source and continue to HoopReels":"Post branded highlight"}</Button>
   {busy?<View style={{gap:8}}><Text accessibilityLiveRegion="polite" style={{color:t.muted}}>{progress===null?"Checking access…":progress<1?"Uploading "+Math.floor(progress*100)+"%":"Waiting for safety checks…"}</Text><Button secondary onPress={()=>controller.current?.abort()}>Cancel operation</Button></View>:null}
-  <Button secondary disabled={busy} onPress={()=>void recover()}>Check previous publication</Button>
+  <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}><Button secondary disabled={busy} onPress={()=>void recover()}>Check status</Button><Button secondary disabled={busy} onPress={()=>void recover(true)}>Cancel pending</Button></View>
   <Button secondary disabled={busy} onPress={onClose}>Back to HoopCam</Button>
   {message?<Text accessibilityRole="alert" style={{color:t.foreground}}>{message}</Text>:null}
  </ScrollView>;

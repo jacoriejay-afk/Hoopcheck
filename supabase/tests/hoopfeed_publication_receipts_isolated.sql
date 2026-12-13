@@ -11,8 +11,8 @@ CREATE TABLE public.womens_teams(id uuid PRIMARY KEY);
 CREATE TABLE public.leagues(id uuid PRIMARY KEY);
 CREATE TABLE public.womens_leagues(id uuid PRIMARY KEY);
 -- Column types, nullability, defaults and FK/check shapes transcribed from production
--- catalog on 2026-12-10. Referenced tables are synthetic ID-only stubs; no triggers
--- or full production RLS are claimed by this fixture.
+-- catalog on 2026-12-10, rechecked 2026-12-13. Referenced tables are synthetic
+-- ID-only stubs; the current video trigger is mirrored below, not full production RLS.
 CREATE TABLE public.feed_posts(
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
  author_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
@@ -36,6 +36,22 @@ CREATE TABLE public.feed_posts(
  CHECK((game_day_score_for IS NULL AND game_day_score_against IS NULL) OR
        (game_day_score_for IS NOT NULL AND game_day_score_against IS NOT NULL AND game_day_score_for BETWEEN 0 AND 300 AND game_day_score_against BETWEEN 0 AND 300 AND game_day_team IS NOT NULL AND game_day_opponent IS NOT NULL))
 );
+-- Production trigger definition read from the catalog on 2026-12-13.
+CREATE SCHEMA hoopcheck_story_inspection;
+CREATE FUNCTION hoopcheck_story_inspection.guard_published_video()
+RETURNS trigger LANGUAGE plpgsql SET search_path TO '' AS $function$
+BEGIN
+ IF TG_OP='UPDATE' AND ((OLD.post_kind='story' AND OLD.video_url IS NOT NULL) OR coalesce(OLD.video_url,'') LIKE '%story-processed/%') THEN
+  IF (to_jsonb(OLD)-'status') IS DISTINCT FROM (to_jsonb(NEW)-'status') OR (NEW.status IS DISTINCT FROM OLD.status AND NEW.status<>'rejected') THEN RAISE EXCEPTION 'Reviewed video immutable' USING ERRCODE='42501';END IF;
+  RETURN NEW;
+ END IF;
+ IF (NEW.post_kind='story' AND NEW.video_url IS NOT NULL) OR coalesce(NEW.video_url,'') LIKE '%story-processed/%' THEN
+  IF TG_OP<>'INSERT' OR current_user IN ('anon','authenticated','service_role') THEN RAISE EXCEPTION 'Use reviewed publication' USING ERRCODE='42501';END IF;
+ END IF;
+ RETURN NEW;
+END
+$function$;
+CREATE TRIGGER reviewed_story_video_write_guard BEFORE INSERT OR UPDATE ON public.feed_posts FOR EACH ROW EXECUTE FUNCTION hoopcheck_story_inspection.guard_published_video();
 INSERT INTO auth.users VALUES ('00000000-0000-4000-8000-000000000001'),('00000000-0000-4000-8000-000000000002');
 INSERT INTO public.profiles SELECT id FROM auth.users;
 INSERT INTO public.feed_posts(id,author_id,body) VALUES ('30000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','baseline');
@@ -53,6 +69,8 @@ BEGIN
  ASSERT public.hoopfeed_publish_once(a,k,repeat('b',64),payload)->>'state'='conflict';
  ASSERT public.hoopfeed_publication_receipt(b,k,false)->>'state'='missing';
  ASSERT public.hoopfeed_publication_receipt(a,k,true)->>'state'='published';
+ ASSERT public.hoopfeed_publication_receipt(a,k2,false)->>'state'='missing';
+ ASSERT public.hoopfeed_publication_receipt(a,k2,false)->>'state'='missing';
  ASSERT public.hoopfeed_publication_receipt(a,k2,true)->>'state'='cancelled';
  ASSERT public.hoopfeed_publish_once(a,k2,repeat('a',64),payload)->>'state'='cancelled';
  DELETE FROM public.feed_posts WHERE id=(first->>'post_id')::uuid;
@@ -79,8 +97,14 @@ END $test$;
 -- Execute the actual function as service_role, not merely as a superuser with a fixture JWT.
 SET LOCAL ROLE service_role;
 DO $service$
+DECLARE owner_id uuid:='00000000-0000-4000-8000-000000000001'; key_id uuid:='10000000-0000-4000-8000-000000000004'; payload jsonb; first jsonb;
 BEGIN
- ASSERT public.hoopfeed_publication_receipt('00000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000002',false)->>'state'='cancelled';
+ ASSERT public.hoopfeed_publication_receipt(owner_id,'10000000-0000-4000-8000-000000000002',false)->>'state'='cancelled';
+ payload:=jsonb_build_object('author_id',owner_id,'body','service fixture','status','approved','post_kind','discussion','community_visible',true,'video_url','https://fixture.invalid/feed-videos/test.mp4');
+ first:=public.hoopfeed_publish_once(owner_id,key_id,repeat('c',64),payload);
+ ASSERT first->>'state'='created';
+ ASSERT public.hoopfeed_publish_once(owner_id,key_id,repeat('c',64),payload)->>'state'='replayed';
+ ASSERT public.hoopfeed_publication_receipt(owner_id,key_id,false)->>'post_id'=first->>'post_id';
 END $service$;
 RESET ROLE;
 SET LOCAL ROLE authenticated;
