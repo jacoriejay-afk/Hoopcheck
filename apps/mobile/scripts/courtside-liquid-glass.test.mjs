@@ -6,7 +6,8 @@ const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 test("native Liquid Glass requires runtime capability and respects Reduce Transparency", () => {
   const glass = read("../components/GlassSurface.tsx");
   const tabs = read("../components/TabBar.tsx");
-  for (const src of [glass, tabs]) {
+  assert.match(tabs, /<GlassSurface navigation branded/);
+  for (const src of [glass]) {
     assert.match(src, /isGlassEffectAPIAvailable\(\)/);
     assert.match(src, /isLiquidGlassAvailable\(\)/);
     assert.match(src, /isReduceTransparencyEnabled\(\)/);
@@ -54,7 +55,8 @@ test("all five requested screens use the shared design language", () => {
   assert.match(banner, /HoopCheckDisplay/);
   assert.doesNotMatch(player, /LinearGradient/);
   assert.match(player, /fontFamily: "HoopCheckDisplay"[^\n]*color: theme.foreground/);
-  assert.match(player, /hero: \{backgroundColor: theme.surface,borderWidth:StyleSheet.hairlineWidth,borderColor:theme.border,borderRadius:theme.radius.hero/);
+  assert.match(player, /hero: \{backgroundColor: theme.background,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border/);
+  assert.match(player, /<CourtsideHeroLight/);
   assert.match(player, /accessibilityRole="header" style=\{\{\.\.\.theme\.type\.title,color:theme\.foreground\}\}>\{name\}/);
   assert.match(player, /backgroundColor:theme\.entityHero\.background/);
   assert.match(player, /ProfileAvatar/);

@@ -98,7 +98,7 @@ export const TabBar = memo(function TabBar() {
       paddingBottom: insets.bottom, paddingTop: 2,
       backgroundColor: floating ? "transparent" : theme.background,
     }}>
-    <GlassSurface navigation branded motionKey={index} style={{borderRadius:24}}><View onLayout={event => setWidth(event.nativeEvent.layout.width)}>
+    <GlassSurface navigation branded motionKey={index} style={{borderRadius:24}}><View testID="native-tab-bar-content" onLayout={event => setWidth(event.nativeEvent.layout.width)}>
     {index >= 0 && activeWidth > 0 ? <Animated.View pointerEvents="none" style={[{
       position: "absolute", left: activeWidth * .30, bottom: 2, height: theme.courtside.navigation.indicatorHeight,
       width: activeWidth * .40, borderRadius: 2,

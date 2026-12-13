@@ -12,6 +12,7 @@ import { act, create } from 'react-test-renderer';
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const require = createRequire(import.meta.url);
 const source = readFileSync(new URL('../components/TabBar.tsx', import.meta.url), 'utf8');
+const glassSource = readFileSync(new URL('../components/GlassSurface.tsx', import.meta.url), 'utf8');
 
 async function render(accountType, path, platform = "ios") {
   const navigations = [];
@@ -40,7 +41,8 @@ async function render(accountType, path, platform = "ios") {
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ left: 0, right: 0, bottom: 0 }) },
     'react-native-reanimated': {
       __esModule: true, default: { View: 'AnimatedView' },
-      useAnimatedStyle: fn => fn(), useSharedValue: value => ({ get: () => value, set() {} }),
+      useAnimatedStyle: fn => fn(), useSharedValue: value => React.useRef({value,get(){return this.value;},set(next){this.value=next;}}).current,
+      Easing: {out: fn=>fn,cubic: value=>value},
       cancelAnimation: () => {}, withSpring: value => value, withTiming: value => value, withSequence: (...values) => values[values.length - 1],
     },
     '../src/motion/Provider': { useMotionSetting: () => true },
@@ -49,8 +51,10 @@ async function render(accountType, path, platform = "ios") {
     '../src/theme': { useEntryTheme: () => ({ courtside: { navigation: { radius: 24, height: 56, iconSize: 24, safeBottom: 9, tabHeight: 52, indicatorHeight: 2, horizontalInset: 9, tabPadding: 5, tabGap: 2 } }, spacing: {lg:16,xs:4}, radius: {control:10}, glass: {navigationRadius:24,blurIntensity:55}, navigationShadow: {shadowOpacity:.09}, surface: '#fff', background: '#fff', border: '#ddd', muted: '#333', foreground: '#000', accent: '#f60', accentSurface: '#fee', glassFill: 'rgba(255,255,255,.6)', glassBorder: '#eee', dark: false, type: { ui: { fontFamily: 'System' }, navigationLabel: {fontSize:11,lineHeight:15} } }) },
     '../src/native/useNativeAccount': { useNativeAccount: () => ({ account: accountType ? { user: { accountType } } : null }) },
   };
-  const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
-  vm.runInNewContext(code, { exports, require: id => Object.hasOwn(stubs, id) ? stubs[id] : require(id) });
+  const compile = input => ts.transpileModule(input, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
+  const load = (input, output) => vm.runInNewContext(compile(input), { exports:output, require: id => Object.hasOwn(stubs, id) ? stubs[id] : require(id) });
+  const glassExports = {}; load(glassSource,glassExports); stubs['./GlassSurface']=glassExports;
+  load(source,exports);
   let tree;
   await act(async () => { tree = create(React.createElement(exports.TabBar)); });
   return { tree, navigations };
@@ -108,7 +112,7 @@ test('web navigation does not call iOS-only transparency APIs', async () => {
 test("horizontal slide navigates one tab while vertical scrolling does not capture", async () => {
   const {tree,navigations}=await render("player","/dashboard");
   try {
-    await act(async()=>tree.root.findByProps({testID:"native-tab-bar"}).props.onLayout({nativeEvent:{layout:{width:350}}}));
+    await act(async()=>tree.root.findByProps({testID:"native-tab-bar-content"}).props.onLayout({nativeEvent:{layout:{width:350}}}));
     const { gesture } = tree.root.findByType("GestureDetector").props;
     assert.equal(gesture.enabledValue, true);
     assert.deepEqual([...gesture.activeOffsetXValue], [-12, 12]);
@@ -125,7 +129,7 @@ test("directory lists, scrolling input and account routes reserve navigation spa
     const { tree } = await render("player", path);
     try {
       const style = tree.root.findByProps({testID:"native-tab-bar"}).props.style;
-      if (["/feed", "/notifications", "/account", "/teams/example/review", "/womens/leagues", "/players", "/teams", "/coaches", "/leagues", "/womens"].includes(path)) assert.notEqual(style.position, "absolute");
+      if (["/dashboard", "/feed", "/notifications", "/account", "/teams/example/review", "/womens/leagues", "/players", "/teams", "/coaches", "/leagues", "/womens"].includes(path)) assert.notEqual(style.position, "absolute");
       else {
         assert.equal(style.position, "absolute");
         assert.equal(style.bottom, 0);

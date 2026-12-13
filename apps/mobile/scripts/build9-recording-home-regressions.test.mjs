@@ -44,7 +44,7 @@ test("Home game preview prioritizes live, then next tip-off, excluding old final
   assert.deepEqual(selectHomePreviewGames(data, now, 4).map(g => g.id), ["live", "soon", "tomorrow"]);
   assert.deepEqual(selectHomePreviewGames([data[0], data[1], data[5]], now), []);
   assert.match(home, /selectHomePreviewGames\(games \?\? \[\], clockMs\)/);
-  assert.match(home, /title="Game Day Mode"/);
+  assert.match(home, /title="Game center"/);
 });
 
 test("Home excludes unknown kickoffs and avoids old score panels when no active games", () => {
@@ -53,7 +53,8 @@ test("Home excludes unknown kickoffs and avoids old score panels when no active 
     fixture("invalid", "live", "unknown"),
     fixture("future-final", "final", "2026-11-24T18:00:00Z"),
   ], now), []);
-  assert.match(home, /No live or upcoming games/);
+  assert.match(home, /No upcoming games in your current view/);
+  assert.match(home, /Explore live &amp; upcoming games/);
   assert.match(home, /Scoreboard game=\{game\}/);
 });
 

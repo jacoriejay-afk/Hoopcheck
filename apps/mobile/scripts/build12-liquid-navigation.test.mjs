@@ -6,9 +6,10 @@ const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 test("native glass navigation is clear without opaque overlays; content remains solid", () => {
   const glass = read("../components/GlassSurface.tsx");
   assert.match(glass, /navigation = false/);
-  assert.match(glass, /backgroundColor: opaque \? theme\.surface : navigation \? "transparent" : theme\.glassFill/);
-  assert.match(glass, /glassEffectStyle=\{navigation \? "clear" : "regular"\}/);
-  assert.doesNotMatch(glass, /LinearGradient/);
+  assert.match(glass, /backgroundColor: opaque \? theme\.surface : branded \?/);
+  assert.match(glass, /glassEffectStyle=\{branded \? "regular" : "clear"\}/);
+  assert.match(glass, /branded && !opaque \? <View pointerEvents="none"/);
+  assert.match(glass, /animateReflection = branded && !opaque && !reduced/);
   assert.match(glass, /borderRadius: navigation \? theme\.glass\.navigationRadius : theme\.radius\.card/);
   assert.match(glass, /const opaque = solid \|\| !navigation \|\| \(Platform\.OS === "ios" && reduceTransparency\)/);
   assert.match(glass, /isGlassEffectAPIAvailable\(\) && isLiquidGlassAvailable\(\)/);
@@ -17,23 +18,25 @@ test("native glass navigation is clear without opaque overlays; content remains 
 
 test("bottom navigation uses a legible surface, regular iOS glass and reduced transparency fallback", () => {
   const tabs = read("../components/TabBar.tsx");
-  assert.match(tabs, /backgroundColor: nativeGlass \? "transparent" : translucent \? theme\.glassFill : theme\.surface/);
-  assert.match(tabs, /glassEffectStyle="regular"/);
+  const glass = read("../components/GlassSurface.tsx");
+  assert.match(tabs, /<GlassSurface navigation branded/);
+  assert.match(glass, /glassEffectStyle=\{branded \? "regular" : "clear"\}/);
   assert.doesNotMatch(tabs, /colorScheme=/);
-  assert.doesNotMatch(tabs, /LinearGradient/);
-  assert.match(tabs, /AccessibilityInfo\.isReduceTransparencyEnabled\(\)/);
-  assert.match(tabs, /const translucent = Platform\.OS === "ios" && !reduceTransparency/);
+  assert.match(glass, /AccessibilityInfo\.isReduceTransparencyEnabled\(\)/);
+  assert.match(glass, /Platform\.OS === "ios" && reduceTransparency/);
+  assert.match(tabs, /if \(reduced \|\| previous\.width !== width/);
   assert.match(tabs, /position: "absolute" as const, left: 0, right: 0, bottom: 0/);
-  assert.match(tabs, /marginBottom: Math\.max\(theme\.courtside\.navigation\.safeBottom, insets\.bottom\)/);
+  assert.match(tabs, /paddingBottom: insets\.bottom/);
   assert.match(tabs, /<GestureDetector gesture=\{slide\} touchAction="pan-y"><View accessibilityRole="tablist"/);
 });
 
 test("Home safe-area header preserves glass controls without overlapping scrolling content", () => {
   const home = read("../app/dashboard.tsx");
-  assert.match(home, /<GlassSurface navigation style=/);
+  assert.match(home, /<GlassSurface navigation branded/);
   assert.match(home, /pinnedHeader: \{ flexShrink: 0/);
   assert.match(home, /scrollViewport: \{ flex: 1 \}/);
-  assert.match(home, /paddingTop: 8, paddingBottom: 100/);
+  assert.match(home, /paddingTop: 8, paddingBottom: 24/);
+  assert.doesNotMatch(read("../components/TabBar.tsx"), /const floating = \[[^\]]*"\/dashboard"/);
   assert.doesNotMatch(home, /pinnedHeader: \{[^\n]*position: "absolute"/);
   assert.doesNotMatch(home, /insets\.top/);
   assert.match(home, /style=\{styles\.scrollViewport\} contentContainerStyle=\{styles\.scroll\}/);
@@ -52,8 +55,8 @@ test("HoopCheck navigation uses the official Home mark and consistent authored i
   assert.match(tabs, /import \{ BrandMark \} from "\.\/BrandLockup"/);
   assert.match(tabs, /tab\.icon === "home" \? <BrandMark size=\{theme\.courtside\.navigation\.iconSize\}/);
   assert.match(tabs, /<ArenaIcon name=\{tab\.icon\} size=\{theme\.courtside\.navigation\.iconSize\}/);
-  assert.match(tabs, /const nativeGlass = translucent && isGlassEffectAPIAvailable\(\) && isLiquidGlassAvailable\(\)/);
-  assert.match(tabs, /observeReducedTransparency\(/);
+  assert.match(tabs, /<GlassSurface navigation branded/);
+  assert.match(read("../components/GlassSurface.tsx"), /isGlassEffectAPIAvailable\(\) && isLiquidGlassAvailable\(\)/);
   assert.match(read("../components/GlassSurface.tsx"), /observeReducedTransparency\(/);
 });
 
