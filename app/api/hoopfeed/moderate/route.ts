@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { getHoopCheckEntitlements } from "../../../../lib/membership-tier";
 import { assuranceForVerifiedUser } from "../../../../lib/auth/mfa-core";
 import {detectDeclaredImageAI,readFeedDisclosure} from "../../../../lib/hoopfeed/content-origin";
+import {screenFeedCaption,screenRecentFeedPosts} from "../../../../lib/hoopfeed/post-screening";
 
 export const runtime = "nodejs";
 
@@ -505,6 +506,36 @@ export async function POST(request: Request) {
       if(!viewerDb || !user.email_confirmed_at || assuranceForVerifiedUser(token,user).required || (await viewerDb.rpc("confirm_active_account_session")).data!==true) return NextResponse.json({allowed:false,message:"Verify your account before publishing."},{status:403});
       const entries=await Promise.all(Array.from(form.entries()).filter(([key])=>key!=="publication_id").map(async ([key,value])=>[key,typeof value==="string"?value:{type:value.type,sha256:Buffer.from(await crypto.subtle.digest("SHA-256",await value.arrayBuffer())).toString("hex")} ]));
       digest=Buffer.from(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(entries)))).toString("hex");
+    }
+    // Preserve receipt replay semantics: an already-published request must still
+    // reach the existing digest-verifying RPC rather than be treated as spam.
+    let isReplay = false;
+    if (!isStory && digest && typeof receiptKey === "string") {
+      const existing = await db.rpc("hoopfeed_publication_receipt",{p_owner:user.id,p_key:receiptKey,p_cancel_missing:false});
+      if(existing.error || !["missing","published","cancelled","removed"].includes(existing.data?.state))
+        return NextResponse.json({allowed:false,message:"Publication recovery unavailable. Check the existing request before retrying."},{status:503});
+      isReplay = existing.data.state === "published";
+      if(existing.data.state === "cancelled" || existing.data.state === "removed")
+        return NextResponse.json({allowed:false,message:"This publication request has already been resolved. Check its receipt."},{status:409});
+    }
+    if (!isStory && !isReplay) {
+      const captionDecision = screenFeedCaption([text,...(pollOptions??[]),location].join("\n"));
+      if(captionDecision) return NextResponse.json({allowed:false,message:captionDecision.message},{status:400});
+      const now = Date.now();
+      const recent = await db.from("feed_posts")
+        .select("body,created_at,post_kind,poll_options,post_location,topic_tag,game_day_team,game_day_opponent,game_day_score_for,game_day_score_against,club_id,womens_club_id,league_id,womens_league_id,image_url,image_urls,video_url,shared_post_id,community_visible,location_country")
+        .eq("author_id",user.id).eq("status","approved").is("expires_at",null)
+        .gte("created_at",new Date(now-10*60*1000).toISOString()).order("created_at",{ascending:false}).limit(25);
+      if(recent.error || !Array.isArray(recent.data))
+        return NextResponse.json({allowed:false,message:"Posting checks are temporarily unavailable. Your draft was not published."},{status:503});
+      const proposed = {body:text,post_kind:postKind,poll_options:pollOptions,post_location:location,topic_tag:submittedTopicTag,
+        game_day_team:submittedTopicTag==="Game Day"?gameDayTeam:null,game_day_opponent:submittedTopicTag==="Game Day"?gameDayOpponent:null,
+        game_day_score_for:submittedTopicTag==="Game Day"?scoreFor:null,game_day_score_against:submittedTopicTag==="Game Day"?scoreAgainst:null,
+        ...(tag?{[tag.column]:tag.id}:{}),community_visible:form.get("audience")==="community",
+        location_country:String(form.get("share_country")||"false")==="true"&&profile?.current_country_public!==false?(String(form.get("post_country")||"").trim().slice(0,100)||profile?.current_country||null):null,
+        image_url:allImages.length?"attached":null,video_url:videoPath||null};
+      const decision=screenRecentFeedPosts(proposed,recent.data,now);
+      if(decision) return NextResponse.json({allowed:false,message:decision.message},{status:decision.code==="rate"?429:409});
     }
     // Unverified embedded declarations are a transparency prompt, never proof of AI creation.
     const imageOriginHints = await Promise.all(allImages.map(async photo=>detectDeclaredImageAI(new Uint8Array(await photo.arrayBuffer()),photo.type)));
