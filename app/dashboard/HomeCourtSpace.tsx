@@ -143,22 +143,11 @@ export default function HomeCourtSpace({profileId,role,hasFeedAccess,language}:{
   const selected=prefs.actions.filter(id=>actionAllowedForRole(activeRole,id)).map(id=>ACTION_MAP.get(id)).filter((a):a is Action=>!!a);
   const featured=ACTION_MAP.get(prefs.featured)||ACTIONS[0];
   if(!profileId||loadedIdentity!==identity)return null;
-  return <section className="hc-my-court" style={{"--hc-court-accent":prefs.accent==="blue"?"#2563eb":prefs.accent==="purple"?"#7c3aed":"#f65b21"} as CSSProperties} aria-label="Your personalized court space">
-    <header className="hc-court-head">
-      <div><span className="hc-court-kicker">{activeRole.replace("_"," ").toUpperCase()} COURT SPACE</span><h2>{prefs.name.trim()||"My Court"}</h2></div>
-      <button type="button" onClick={()=>setEditing(value=>!value)} aria-expanded={editing} aria-controls="hc-court-editor">
-        <HoopIcon name={editing?"x":"settings"} size={16}/>{editing?"Done":"Customize"}
-      </button>
-    </header>
-    <Link href={destination(featured.id,hasFeedAccess)} className="hc-court-feature">
-      <span className="hc-court-feature-icon"><HoopIcon name={featured.icon} size={23}/></span>
-      <span><strong>{featured.id==="hoopfeed"&&!hasFeedAccess?"Unlock HoopFeed":featured.label}</strong><small>{featured.detail}</small></span>
-      <HoopIcon name="arrow-right" size={19}/>
-    </Link>
-    <div className="hc-court-quick-heading"><h2>{spanish?"ACCIONES RÁPIDAS":"QUICK ACTIONS"}</h2><small>{selected.length} {spanish?"fijados":"pinned"}</small></div>
-    <nav className="hc-court-actions" aria-label="My Court quick actions">
-      {selected.map(action=><Link key={action.id} href={destination(action.id,hasFeedAccess)} title={action.label}>
-        <HoopIcon name={action.icon} size={21}/><span>{action.id==="hoopfeed"&&!hasFeedAccess?"Unlock HoopFeed":spanish?(spanishLabels[action.id]??action.label):action.label}</span>
+  return <section className="hc25-court" style={{"--hc-court-accent":prefs.accent==="blue"?"#2563eb":prefs.accent==="purple"?"#7c3aed":"#f65b21"} as CSSProperties} aria-label="Your personalized court space">
+    <div className="hc25-section-title"><h2>{prefs.name.trim()||"My Court"}</h2><button type="button" onClick={()=>setEditing(value=>!value)} aria-expanded={editing} aria-controls="hc-court-editor"><HoopIcon name={editing?"x":"settings"} size={16}/>{editing?"Done":"Edit"}</button></div>
+    <nav className="hc25-shortcuts" aria-label="My Court quick actions">
+      {[featured,...selected].map(action=><Link key={action.id} href={destination(action.id,hasFeedAccess)} title={action.label} aria-label={action.id==="hoopfeed"&&!hasFeedAccess?"Unlock HoopFeed":action.label}>
+        <span className="hc25-shortcut-icon"><HoopIcon name={action.icon} size={24}/></span><span>{spanish?(spanishLabels[action.id]??action.label):action.label}</span>
       </Link>)}
     </nav>
     {editing&&<div id="hc-court-editor" className="hc-court-editor" aria-label="Customize My Court">
