@@ -2,9 +2,10 @@
 
 import { readOwnProfile } from "../../lib/read-own-profile";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "../../lib/supabase";
+import { webLanguageNames } from "../../components/WebLanguagePicker";
 import { useLanguage, type Language } from "../../components/LanguageProvider";
 import { useTheme } from "../../components/ThemeProvider";
 import ThemeToast from "../../components/ThemeToast";
@@ -12,27 +13,18 @@ import BlockedAccountsSettings from "../../components/BlockedAccountsSettings";
 import { normalizeThemePreference } from "../../lib/theme-preference";
 
 export default function SettingsPage() {
-  const { t, language: activeLanguage, setLanguage: applyLanguage } = useLanguage();
+  const { t, language, saveAccountLanguage,languageSaving } = useLanguage();
   const { theme, setTheme } = useTheme();
   const [notifications, setNotifications] = useState(true);
-  const [language, setLanguage] = useState<Language>("en");
-  // The in-flight account profile must not replace a language just selected here.
-  const languageChangedByUser = useRef(false);
+  const [owner,setOwner]=useState("");
+  const [languageMessage,setLanguageMessage]=useState("");
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState("");
   const [isPlayer, setIsPlayer] = useState(false);
 
   useEffect(() => {
-    setLanguage(activeLanguage);
-  }, [activeLanguage]);
-
-  useEffect(() => {
     const localTheme = localStorage.getItem("hoopcheck-theme");
-    const localLanguage = localStorage.getItem("hoopcheck-language");
     if (localTheme) setTheme(normalizeThemePreference(localTheme));
-    if (localLanguage && ["en", "es", "fr", "de", "tr", "pt", "it", "el", "ar", "ru", "az", "pl", "zh", "ja", "sr", "fi", "he", "lt", "uk"].includes(localLanguage)) {
-      setLanguage(localLanguage as Language);
-    }
 
     let active = true;
     void supabase.auth.getSession().then(async ({ data }) => {
@@ -43,27 +35,29 @@ export default function SettingsPage() {
         supabase.from("user_preferences").select("notifications_enabled").eq("user_id", user.id).maybeSingle(),
       ]);
       if (!active) return;
+      const latest=await supabase.auth.getSession();
+      if(!active||latest.data.session?.user.id!==user.id)return;
+      setOwner(user.id);
       setIsPlayer(profile?.account_type === "player");
       const cookieHasTheme = document.cookie.split(";").some((item) => item.trim().startsWith("hoopcheck-theme="));
       if (profile?.theme_preference && !localTheme && !cookieHasTheme) setTheme(normalizeThemePreference(profile.theme_preference));
-      if (!languageChangedByUser.current && profile?.preferred_language && ["en", "es", "fr", "de", "tr", "pt", "it", "el", "ar", "ru", "az", "pl", "zh", "ja", "sr", "fi", "he", "lt", "uk"].includes(profile.preferred_language)) {
-        setLanguage(profile.preferred_language as Language);
-      }
       if (typeof prefs?.notifications_enabled === "boolean") setNotifications(prefs.notifications_enabled);
     });
     return () => { active = false; };
   }, [setTheme]);
 
 
-  async function save(nextTheme = theme, nextNotifications = notifications, nextLanguage = language) {
+  async function changeLanguage(next:Language){
+    setLanguageMessage("");
+    const ok=await saveAccountLanguage(owner,next);
+    if(!ok)setLanguageMessage(t("accountSyncFailed"));
+  }
+
+  async function save(nextTheme = theme, nextNotifications = notifications) {
     setTheme(nextTheme);
-    setLanguage(nextLanguage);
     setNotifications(nextNotifications);
     setSaving(true);
     setSaveMessage("");
-
-    // The root ThemeProvider applies the class, cookie, and local preference immediately.
-    applyLanguage(nextLanguage);
 
     try {
       const { data: sessionData } = await supabase.auth.getSession();
@@ -71,10 +65,7 @@ export default function SettingsPage() {
       if (user) {
         const syncTheme = nextTheme !== "midnight";
         const [{ error: profileError }, { error: preferencesError }] = await Promise.all([
-          supabase.from("profiles").update({
-            ...(syncTheme ? { theme_preference: nextTheme } : {}),
-            preferred_language: nextLanguage,
-          }).eq("id", user.id),
+          syncTheme ? supabase.from("profiles").update({theme_preference:nextTheme}).eq("id", user.id) : Promise.resolve({error:null}),
           // user_preferences has theme + notifications_enabled; language belongs to profiles.
           supabase.from("user_preferences").upsert({
             user_id: user.id,
@@ -117,10 +108,11 @@ export default function SettingsPage() {
             <span className="card-kicker">{t("language").toUpperCase()}</span>
             <h2>{t("chooseLanguage")}</h2>
             <p className="muted">{t("languageHelp")}</p>
-            <select aria-label={t("chooseLanguage")} className="language-select" value={language} onChange={(e) => { const next = e.target.value as Language; languageChangedByUser.current = true; setLanguage(next); void save(theme, notifications, next); }}>
-              <option value="en">English</option><option value="es">Español</option><option value="fr">Français</option><option value="de">Deutsch</option><option value="it">Italiano</option><option value="pt">Português</option><option value="tr">Türkçe</option><option value="ru">Русский</option><option value="el">Ελληνικά</option><option value="sr">Српски</option><option value="pl">Polski</option><option value="lt">Lietuvių</option><option value="uk">Українська</option><option value="ar">العربية</option><option value="az">Azərbaycanca</option><option value="zh">中文</option><option value="ja">日本語</option><option value="fi">Suomi</option><option value="he">עברית</option>
+            <select aria-label={t("chooseLanguage")} className="language-select" value={language} disabled={!owner||languageSaving} onChange={(e) => void changeLanguage(e.target.value as Language)}>
+              {Object.entries(webLanguageNames).map(([code,name])=><option key={code} value={code} lang={code}>{name}</option>)}
             </select>
-            <button type="button" className="btn" onClick={() => void save(theme, notifications, language)} disabled={saving} style={{ marginTop: 12 }}>{saving ? t("saving") : t("save")}</button>
+            {languageSaving?<p role="status">{t("saving")}</p>:null}
+            {languageMessage?<p role="alert">{languageMessage}</p>:null}
           </section>
           <section className="settings-card">
             <span className="card-kicker">{t("visualMode")}</span>
@@ -129,7 +121,7 @@ export default function SettingsPage() {
               {(["system", "dark", "light", "midnight"] as const).map((option) => (
                 <button key={option} className={"theme-option " + (theme === option ? "active" : "")} onClick={() => {
                   if (option === "midnight") setTheme(option);
-                  else void save(option, notifications, language);
+                  else void save(option, notifications);
                 }} type="button" aria-pressed={theme === option}>
                   <strong>{option === "system" ? t("useDeviceSetting") : option === "dark" ? t("darkMode") : option === "midnight" ? "Midnight Black" : t("lightMode")}</strong>
                   <small>{option === "system" ? t("followDeviceAppearance") : option === "dark" ? t("asphaltBlack") : option === "midnight" ? "Deep black surfaces on this device" : t("cleanHardwood")}</small>
@@ -141,7 +133,7 @@ export default function SettingsPage() {
             <span className="card-kicker">{t("notifications")}</span>
             <h2>{t("basketballAlerts")}</h2>
             <p className="muted">{t("followTeamsForAlerts")}</p>
-            <button type="button" className={"toggle " + (notifications ? "on" : "")} onClick={() => void save(theme, !notifications, language)} aria-pressed={notifications}>
+            <button type="button" className={"toggle " + (notifications ? "on" : "")} onClick={() => void save(theme, !notifications)} aria-pressed={notifications}>
               <span />{notifications ? "Notifications enabled" : "Notifications disabled"}
             </button>
             <Link href="/search" className="btn dark">{t("findSomethingToFollow")}</Link>
@@ -159,7 +151,7 @@ export default function SettingsPage() {
           </section>
           <BlockedAccountsSettings />
         </div>
-        <ThemeToast className="settings-save" tone={saving ? "info" : "success"}>{saving ? t("saving") : saveMessage || t("saved") + " " + t("otherPreferencesAutoSave")}</ThemeToast>
+        <ThemeToast className="settings-save" tone={saving ? "info" : saveMessage ? "error" : "success"}>{saving ? t("saving") : saveMessage || t("saved") + " " + t("otherPreferencesAutoSave")}</ThemeToast>
       </section>
     </main>
   );
