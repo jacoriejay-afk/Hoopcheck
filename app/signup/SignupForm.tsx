@@ -9,7 +9,9 @@ import GoogleSignInButton from "../../components/GoogleSignInButton";
 import { useRouter } from "next/navigation";
 import { HoopIcon, type HoopIconName } from "../../components/HoopCheckUI";
 import { supabase } from "../../lib/supabase";
-import { useLanguage, type Language } from "../../components/LanguageProvider";
+import { useLanguage } from "../../components/LanguageProvider";
+import WebLanguagePicker from "../../components/WebLanguagePicker";
+import { nativeText,type NativeLanguageKey } from "../../apps/mobile/src/native/languageCopy";
 import TeamLeaguePicker from "../../components/TeamLeaguePicker";
 
 const TERMS_VERSION = "2026-10-01";
@@ -28,7 +30,8 @@ export default function SignupForm({ googleEmail, referralToken, referralUnavail
   const isGoogleSignup = googleEmail !== undefined;
   const router = useRouter();
   const captcha = useAuthCaptcha();
-  const { language, setLanguage } = useLanguage();
+  const { guestLanguage:language,setGuestLanguage } = useLanguage();
+  const t=(key:NativeLanguageKey)=>nativeText(language,key);
   const [accountType, setAccountType] = useState<AccountType | null>(null);
   const [firstName,setFirstName]=useState(""); const [lastName,setLastName]=useState("");
   const [username,setUsername]=useState(""); const usernameFieldRef=useRef<UsernameFieldHandle>(null); const [position,setPosition]=useState("PG");
@@ -116,37 +119,29 @@ export default function SignupForm({ googleEmail, referralToken, referralUnavail
   return <main className="auth-page-shell">
     <div className="signup-utility-row" aria-label="Sign-up options">
       <div className="signup-nav-actions">
-        <label htmlFor="signup-language">Language</label>
-        <select id="signup-language" aria-label="Choose language" value={language} onChange={(event) => setLanguage(event.target.value as Language)} className="signup-language-select">
-          <option value="en">English</option><option value="es">Español</option><option value="fr">Français</option>
-          <option value="de">Deutsch</option><option value="tr">Türkçe</option><option value="pt">Português</option>
-          <option value="it">Italiano</option><option value="el">Ελληνικά</option><option value="ar">العربية</option>
-          <option value="ru">Русский</option><option value="az">Azərbaycanca</option><option value="pl">Polski</option>
-          <option value="zh">简体中文</option><option value="ja">日本語</option><option value="sr">Српски</option>
-          <option value="fi">Suomi</option><option value="he">עברית</option><option value="lt">Lietuvių</option><option value="uk">Українська</option>
-        </select>
+        <WebLanguagePicker id="signup-language" language={language} onChange={setGuestLanguage} disabled={loading}/>
         <Link href="/login">Log In</Link>
       </div>
     </div>
     <section className="auth-page signup-page">
       <div className="auth-card signup-card">
-        <h1>Create your account</h1>
+        <h1>{t("createTitle")}</h1>
         {referralUnavailable && <p className="hc-auth-feedback" role="alert">This ambassador referral is currently unavailable. You can create a regular HoopCheck account, but it will not be credited to the ambassador. If you want your signup to count toward the ambassador, please return when the referral campaign is active before creating your account.</p>}
         {isGoogleSignup
           ? <p className="intro">Finish setting up HoopCheck with {googleEmail || "your Google account"}.</p>
           : <><GoogleSignInButton disabled={loading} /><div className="hc-auth-divider">or</div></>}
-        <h2>Choose your account type</h2>
+        <h2>{t("accountType")}</h2>
         <div className="account-type-grid">
           {ACCOUNT_TYPES.map(type=><button key={type.value} type="button" aria-pressed={accountType===type.value} disabled={loading} onClick={()=>{setAccountType(type.value);setError("");}} className={`account-type-choice ${accountType===type.value?"selected":""}`}>
-            <span className="account-type-icon"><HoopIcon name={type.icon} size={22} /></span><span><strong>{type.title}</strong><small>{type.description}</small></span><span className="account-type-check">{accountType===type.value?<HoopIcon name="check" size={16} />:<HoopIcon name="arrow-right" size={16} />}</span>
+            <span className="account-type-icon"><HoopIcon name={type.icon} size={22} /></span><span><strong>{t(type.value)}</strong><small>{type.description}</small></span><span className="account-type-check">{accountType===type.value?<HoopIcon name="check" size={16} />:<HoopIcon name="arrow-right" size={16} />}</span>
           </button>)}
         </div>
 
         {accountType && <form onSubmit={handleSignup} className="signup-form">
           <div className="signup-account-badge"><strong>{ACCOUNT_TYPES.find(x=>x.value===accountType)?.title}</strong>{accountType === "player" && gender === "female" && <span className="women-category-badge">Women’s HoopCheck</span>}</div>
           <div className="signup-two-col">
-            <div><label htmlFor="first-name">First Name</label><input id="first-name" value={firstName} onChange={e=>setFirstName(e.target.value)} autoComplete="given-name" required /></div>
-            <div><label htmlFor="last-name">Last Name</label><input id="last-name" value={lastName} onChange={e=>setLastName(e.target.value)} autoComplete="family-name" required /></div>
+            <div><label htmlFor="first-name">{t("firstName")}</label><input id="first-name" value={firstName} onChange={e=>setFirstName(e.target.value)} autoComplete="given-name" required /></div>
+            <div><label htmlFor="last-name">{t("lastName")}</label><input id="last-name" value={lastName} onChange={e=>setLastName(e.target.value)} autoComplete="family-name" required /></div>
           </div>
           <UsernameField ref={usernameFieldRef} value={username} onChange={setUsername} disabled={loading} />
 
@@ -165,13 +160,13 @@ export default function SignupForm({ googleEmail, referralToken, referralUnavail
           </div>}
 
           <div className="signup-two-col">
-            <div><label htmlFor="birth-month">Birthdate</label><div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1.2fr",gap:8}}><select id="birth-month" value={birthMonth} onChange={e=>setBirthMonth(e.target.value)} required><option value="">Month</option>{Array.from({length:12},(_,i)=><option key={i+1} value={String(i+1)}>{new Date(2000,i,1).toLocaleString(language,{month:"long"})}</option>)}</select><select id="birth-day" value={birthDay} onChange={e=>setBirthDay(e.target.value)} required><option value="">Day</option>{Array.from({length:31},(_,i)=><option key={i+1} value={String(i+1)}>{i+1}</option>)}</select><select id="birth-year" value={birthYear} onChange={e=>setBirthYear(e.target.value)} required><option value="">Year</option>{Array.from({length:new Date().getFullYear()-1900+1},(_,i)=>new Date().getFullYear()-i).map(y=><option key={y} value={y}>{y}</option>)}</select></div></div>
-            <div><label htmlFor="gender">Gender</label><select id="gender" value={gender} onChange={e=>{const next=e.target.value;const categoryChanged=(gender==="female")!==(next==="female");setGender(next);if(isPlayer&&categoryChanged)setFormerTeams([]);}} required><option value="">Select gender</option><option value="male">Male</option><option value="female">Female</option><option value="non_binary">Non-binary</option><option value="prefer_not_to_say">Prefer not to say</option></select></div>
+            <div><label htmlFor="birth-month">{t("birthdate")}</label><div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1.2fr",gap:8}}><select id="birth-month" value={birthMonth} onChange={e=>setBirthMonth(e.target.value)} required><option value="">Month</option>{Array.from({length:12},(_,i)=><option key={i+1} value={String(i+1)}>{new Date(2000,i,1).toLocaleString(language,{month:"long"})}</option>)}</select><select id="birth-day" value={birthDay} onChange={e=>setBirthDay(e.target.value)} required><option value="">Day</option>{Array.from({length:31},(_,i)=><option key={i+1} value={String(i+1)}>{i+1}</option>)}</select><select id="birth-year" value={birthYear} onChange={e=>setBirthYear(e.target.value)} required><option value="">Year</option>{Array.from({length:new Date().getFullYear()-1900+1},(_,i)=>new Date().getFullYear()-i).map(y=><option key={y} value={y}>{y}</option>)}</select></div></div>
+            <div><label htmlFor="gender">{t("gender")}</label><select id="gender" value={gender} onChange={e=>{const next=e.target.value;const categoryChanged=(gender==="female")!==(next==="female");setGender(next);if(isPlayer&&categoryChanged)setFormerTeams([]);}} required><option value="">Select gender</option><option value="male">{t("male")}</option><option value="female">{t("female")}</option><option value="non_binary">{t("non_binary")}</option><option value="prefer_not_to_say">{t("prefer_not_to_say")}</option></select></div>
           </div>
-          {!isGoogleSignup && <><label htmlFor="email">Email</label><input id="email" type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" required />
+          {!isGoogleSignup && <><label htmlFor="email">{t("email")}</label><input id="email" type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" required />
           <div className="signup-two-col">
-            <div><label htmlFor="password">Password</label><AuthPasswordField id="password" minLength={6} value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 6 characters" autoComplete="new-password" required /></div>
-            <div><label htmlFor="confirm-password">Confirm Password</label><AuthPasswordField id="confirm-password" minLength={6} value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} autoComplete="new-password" required /></div>
+            <div><label htmlFor="password">{t("password")}</label><AuthPasswordField id="password" minLength={6} value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 6 characters" autoComplete="new-password" required /></div>
+            <div><label htmlFor="confirm-password">{t("confirmPassword")}</label><AuthPasswordField id="confirm-password" minLength={6} value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} autoComplete="new-password" required /></div>
           </div>
           </>}
           <div className="legal-consent">
@@ -180,9 +175,9 @@ export default function SignupForm({ googleEmail, referralToken, referralUnavail
           </div>
           {error&&<p className="hc-auth-feedback" role="alert">{error}</p>}
           {!isGoogleSignup && <AuthCaptcha key={captcha.revision} onToken={captcha.onToken} />}
-          <button type="submit" className="btn submit" disabled={loading || (!isGoogleSignup && !captcha.ready)}>{loading?"Creating Account...":`Create ${ACCOUNT_TYPES.find(x=>x.value===accountType)?.title} Account`}</button>
+          <button type="submit" className="btn submit" disabled={loading || (!isGoogleSignup && !captcha.ready)}>{loading?t("creating"):t("create")}</button>
         </form>}
-        <div className="login-link">Already have an account? <Link href="/login">Log in</Link></div>
+        <div className="login-link">{t("existing")} <Link href="/login">{t("signIn")}</Link></div>
       </div>
     </section>
   </main>;
