@@ -114,7 +114,7 @@ do $$ begin
  then raise exception 'Unexpected completion state or cross-account mutation'; end if;
 end $$;
 -- Exercise email signup, missing preference, invalid preference, and default behavior.
-do $
+do $$
 declare item record; input jsonb := current_setting('fixture.signup')::jsonb;
 begin
  for item in select * from (values
@@ -135,6 +135,6 @@ begin
  if not exists(select 1 from public.profiles where username='applefixture' and preferred_language='az')
  or not exists(select 1 from public.profiles where username='googlefixture' and preferred_language='he')
  then raise exception 'Existing account preference overwritten'; end if;
-end $;
+end $$;
 rollback;
 \echo PASS: email, Google, Apple language persistence and existing authorization gates
