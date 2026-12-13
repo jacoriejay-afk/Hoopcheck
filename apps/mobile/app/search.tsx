@@ -1,3 +1,5 @@
+import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
+import { nativeFeatureText } from "../src/native/featureCopy";
 import { IntelligenceGuide } from "../components/IntelligenceGuide";
 import { ExploreLinks } from "../components/ExploreLinks";
 import { useEffect, useRef, useState } from "react";
@@ -19,6 +21,8 @@ const publicSearchMaxAge = 30_000;
 const EMPTY_OFFSETS: Partial<Record<SearchKind,number>> = {};
 const labels: Record<SearchKind, string> = { teams: "Men’s teams", women: "Women’s teams", leagues: "Men’s leagues", "womens-leagues": "Women’s leagues", players: "Players", coaches: "Coaches" };
 export default function SearchScreen() {
+  const {language}=useNativeLanguage();
+  const ft=(label:string)=>nativeFeatureText(language,label);
   const theme = useEntryTheme();
   const router = useRouter();
   const focused = useActiveScreen();
@@ -99,35 +103,35 @@ export default function SearchScreen() {
         {term.length > 0 ? <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={()=>{setTerm("");setKind("all");}} style={({pressed})=>({minWidth:48,minHeight:48,borderRadius:14,borderWidth:1,borderColor:theme.border,backgroundColor:pressed?theme.accentSurface:theme.surface,alignItems:"center",justifyContent:"center"})}><Text accessible={false} style={{color:theme.foreground,fontSize:23}}>×</Text></Pressable>:null}
       </View>
       {query.length >= 2 ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-        {(["all", ...Object.keys(labels).filter(value => value !== "players" || includePlayers)] as (SearchKind | "all")[]).map(value => <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: selectedKind === value }} onPress={() => setKind(value)} style={({ pressed }) => ({ minHeight: theme.courtside.navigation.touchTarget, paddingHorizontal: 12, maxWidth: "100%", justifyContent: "center", borderRadius: theme.radius.pill, borderWidth:1,borderColor:selectedKind===value?theme.accent:theme.border, backgroundColor: selectedKind === value ? theme.accentSurface : theme.surface, opacity: pressed ? .7 : 1 })}><Text style={{ color: selectedKind === value ? theme.accent : theme.onChip, ...theme.type.caption }}>{value === "all" ? "All" : labels[value]}</Text></Pressable>)}
+        {(["all", ...Object.keys(labels).filter(value => value !== "players" || includePlayers)] as (SearchKind | "all")[]).map(value => <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: selectedKind === value }} onPress={() => setKind(value)} style={({ pressed }) => ({ minHeight: theme.courtside.navigation.touchTarget, paddingHorizontal: 12, maxWidth: "100%", justifyContent: "center", borderRadius: theme.radius.pill, borderWidth:1,borderColor:selectedKind===value?theme.accent:theme.border, backgroundColor: selectedKind === value ? theme.accentSurface : theme.surface, opacity: pressed ? .7 : 1 })}><Text style={{ color: selectedKind === value ? theme.accent : theme.onChip, ...theme.type.caption }}>{ft(value === "all" ? "All" : labels[value])}</Text></Pressable>)}
       </View> : null}
       {query.length >= 2 && includePlayers ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
         <Pressable accessibilityRole="button" accessibilityState={{ selected: verifiedOnly }} onPress={() => setVerifiedOnly(value => !value)} style={({ pressed }) => ({ minHeight: theme.courtside.navigation.touchTarget, paddingHorizontal: 12, maxWidth: "100%", justifyContent: "center", borderRadius: theme.radius.pill, borderWidth:1,borderColor:verifiedOnly?theme.accent:theme.border, backgroundColor: verifiedOnly ? theme.accentSurface : theme.surface, opacity: pressed ? .7 : 1 })}><Text style={{ color: verifiedOnly ? theme.accent : theme.onChip, ...theme.type.caption }}>Verified players only</Text></Pressable>
       </View> : null}
       {query.length >= 2 && countryOptions.length > 0 ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-        {["", ...countryOptions].map(value => <Pressable key={value || "all-countries"} accessibilityRole="button" accessibilityState={{ selected: country === value }} onPress={() => setCountry(value)} style={({ pressed }) => ({ minHeight: theme.courtside.navigation.touchTarget, paddingHorizontal: 12, maxWidth: "100%", justifyContent: "center", borderRadius: theme.radius.pill, borderWidth:1,borderColor:country===value?theme.accent:theme.border, backgroundColor: country === value ? theme.accentSurface : theme.surface, opacity: pressed ? .7 : 1 })}><Text style={{ color: country === value ? theme.accent : theme.onChip, ...theme.type.caption }}>{value === "" ? "All countries" : value}</Text></Pressable>)}
+        {["", ...countryOptions].map(value => <Pressable key={value || "all-countries"} accessibilityRole="button" accessibilityState={{ selected: country === value }} onPress={() => setCountry(value)} style={({ pressed }) => ({ minHeight: theme.courtside.navigation.touchTarget, paddingHorizontal: 12, maxWidth: "100%", justifyContent: "center", borderRadius: theme.radius.pill, borderWidth:1,borderColor:country===value?theme.accent:theme.border, backgroundColor: country === value ? theme.accentSurface : theme.surface, opacity: pressed ? .7 : 1 })}><Text style={{ color: country === value ? theme.accent : theme.onChip, ...theme.type.caption }}>{value === "" ? ft("All countries") : value}</Text></Pressable>)}
       </View> : null}
       {process.env.EXPO_PUBLIC_HOOPCHECK_INTELLIGENCE_ENABLED === "true" && !term.trim() ? <IntelligenceGuide /> : null}
       {!term.trim() ? <RecentSearches items={recents} onSelect={setTerm} onRemove={remove} onClear={clear} error={historyError} /> : null}
-      {!term.trim() ? <View style={{ gap: 7 }}><Text accessibilityRole="header" style={{ fontFamily: theme.type.ui.fontFamily, color: theme.foreground, fontSize: 21, fontWeight:"700",letterSpacing:-.5 }}>EXPLORE</Text><ExploreLinks compact /></View> : null}
-      {offline ? <Text accessibilityRole="alert" style={{ color: theme.muted }}>Reconnect to search the directories.</Text> : query.length < 2 ? (term.trim().length > 0 ? <Text style={{ color: theme.muted }}>Enter at least two characters.</Text> : null) : loading ? <Skeleton compact rows={3} label="Searching the basketball directory" /> : failed ? <View><Text accessibilityRole="alert" style={{color:theme.muted}}>Search could not load.</Text><Button secondary onPress={retrySearch}>Retry search</Button></View> : result?.offsets === offsets && result.term === term && result.scope === scope && result.filtersKey === filtersKey && visibleGroups.every(group => !group.rows.length && !group.failed) ? <Text style={{ color: theme.muted }}>No matching results.</Text> : null}
+      {!term.trim() ? <View style={{ gap: 7 }}><Text accessibilityRole="header" style={{ fontFamily: theme.type.ui.fontFamily, color: theme.foreground, fontSize: 21, fontWeight:"700",letterSpacing:-.5 }}>{ft("Explore").toLocaleUpperCase(language)}</Text><ExploreLinks compact /></View> : null}
+      {offline ? <Text accessibilityRole="alert" style={{ color: theme.muted }}>Reconnect to search the directories.</Text> : query.length < 2 ? (term.trim().length > 0 ? <Text style={{ color: theme.muted }}>Enter at least two characters.</Text> : null) : loading ? <Skeleton compact rows={3} label="Searching the basketball directory" /> : failed ? <View><Text accessibilityRole="alert" style={{color:theme.muted}}>Search could not load.</Text><Button secondary onPress={retrySearch}>{ft("Try again")}</Button></View> : result?.offsets === offsets && result.term === term && result.scope === scope && result.filtersKey === filtersKey && visibleGroups.every(group => !group.rows.length && !group.failed) ? <Text style={{ color: theme.muted }}>{ft("No matching results.")}</Text> : null}
       {visibleGroups.map(group => <View key={group.kind} style={{ gap: 8 }}>
-        <Text accessibilityRole="header" style={{ color: theme.foreground, fontSize: 19, fontFamily: theme.type.ui.fontFamily,fontWeight:"700" }}>{labels[group.kind]}</Text>
-        {group.failed ? <View><Text accessibilityRole="alert" style={{ color: theme.muted }}>These results could not be loaded.</Text><Button secondary onPress={retrySearch}>Retry search</Button></View> : !group.rows.length ? <Text style={{ color: theme.muted }}>No matches in this directory.</Text> : group.rows.map(row => {
+        <Text accessibilityRole="header" style={{ color: theme.foreground, fontSize: 19, fontFamily: theme.type.ui.fontFamily,fontWeight:"700" }}>{ft(labels[group.kind])}</Text>
+        {group.failed ? <View><Text accessibilityRole="alert" style={{ color: theme.muted }}>These results could not be loaded.</Text><Button secondary onPress={retrySearch}>{ft("Try again")}</Button></View> : !group.rows.length ? <Text style={{ color: theme.muted }}>{ft("No matching results.")}</Text> : group.rows.map(row => {
           const path = searchResultPath(group.kind, row.id);
           return <Pressable key={row.id} style={({ pressed }) => ({ minHeight: theme.courtside.navigation.touchTarget, opacity: !path ? .6 : pressed ? .8 : 1 })} accessibilityRole="link" accessibilityState={{disabled:!path}} disabled={!path} onPress={() => { remember(term); if (path) router.push(path as "/teams"); }}><GlassCard style={{ padding: 12, flexDirection:"row",alignItems:"center",gap:12,borderWidth:1,borderRadius:16 }}>
             <View style={{flex:1,minWidth:0,gap:4}}>
               <Text style={{ color: theme.foreground, fontSize: 16, fontWeight: "700" }}>{row.name || row.display_name || (row.username ? `@${row.username}` : "Player")}</Text>
               {row.current_country || row.country ? <Text style={{ color: theme.muted,...theme.type.metadata }}>{row.current_country || row.country}</Text> : null}
-              {group.kind === "players" && row.player_verified === true ? <Text style={{color:theme.accent,...theme.type.metadata}}>Verified player</Text> : null}
+              {group.kind === "players" && row.player_verified === true ? <Text style={{color:theme.accent,...theme.type.metadata}}>{ft("Verified player")}</Text> : null}
             </View>
             {path ? <Text accessible={false} style={{color:theme.accent,fontSize:20}}>›</Text> : null}
           </GlassCard></Pressable>;
         })}
         {!group.failed && ((offsets[group.kind] ?? 0)>0 || group.hasMore) ? <View style={{flexDirection:"row",gap:8,alignItems:"center",flexWrap:"wrap"}}>
-          {(offsets[group.kind] ?? 0)>0 ? <Button secondary disabled={loading} onPress={()=>changePage(group.kind,(offsets[group.kind]??0)-6)}>Previous</Button> : null}
+          {(offsets[group.kind] ?? 0)>0 ? <Button secondary disabled={loading} onPress={()=>changePage(group.kind,(offsets[group.kind]??0)-6)}>{ft("Previous")}</Button> : null}
           <Text style={{color:theme.muted}}>Page {Math.floor((offsets[group.kind]??0)/6)+1}</Text>
-          {group.hasMore ? <Button secondary disabled={loading} onPress={()=>changePage(group.kind,(offsets[group.kind]??0)+6)}>Next results</Button> : null}
+          {group.hasMore ? <Button secondary disabled={loading} onPress={()=>changePage(group.kind,(offsets[group.kind]??0)+6)}>{ft("Next results")}</Button> : null}
         </View> : null}
       </View>)}
     </ScrollView>
