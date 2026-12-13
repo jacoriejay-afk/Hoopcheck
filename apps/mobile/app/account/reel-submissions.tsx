@@ -1,3 +1,4 @@
+import { formatNativeDate } from "../../src/native/languageFormat";
 import { useNativeLanguage } from "../../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../../src/native/featureCopy";
 import {useEffect,useRef,useState} from "react";
@@ -65,7 +66,7 @@ function Panel({owner,selected,canCreate}:{owner:string;selected:string|null;can
  {message?<Text accessibilityLiveRegion="polite" style={{color:t.foreground}}>{message}</Text>:null}
  {rows?.length===0?<Text style={{color:t.muted}}>{target?"Selected video unavailable for this account or not eligible.":"No eligible videos or submissions. Create a video post in HoopFeed first."}</Text>:null}
  {rows?.map(r=><View key={r.post_id} style={{gap:t.spacing.sm,padding:t.spacing.md,borderWidth:1,borderColor:t.border,borderRadius:t.courtside.card.radius,backgroundColor:t.surface}}>
- <Text style={{...t.type.ui,...t.type.section,color:t.foreground}}>{r.caption||"Video post"}</Text><Text style={{color:t.muted}}>{new Date(r.created_at).toLocaleDateString()} · {reelProgressLabel(r)}</Text>
+ <Text style={{...t.type.ui,...t.type.section,color:t.foreground}}>{r.caption||"Video post"}</Text><Text style={{color:t.muted}}>{formatNativeDate(language,r.created_at)} · {reelProgressLabel(r)}</Text>
  {r.state==="eligible"?<Button disabled={busy||!consent} onPress={()=>void run({action:"submit",postId:r.post_id,consent:true,...(target?{targeted:true as const}:{})})}>{ft("Submit for review")}</Button>:r.state==="pending_review"?<Button secondary disabled={busy} onPress={()=>void run({action:"withdraw",postId:r.post_id,...(target?{targeted:true as const}:{})})}>{ft("Withdraw Reel submission")}</Button>:null}
  </View>)}
  </ScrollView>;
