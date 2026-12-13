@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { directoryNameFilter } from "../../../../lib/directory/name-search.ts";
 export const TEAM_PAGE_SIZE = 40;
 export function cleanTeamSearch(search: string) {
-  return search.trim().slice(0, 120).replace(/[^\p{L}\p{N} '\-]/gu, " ").replace(/\s+/g, " ").trim();
+  return search.normalize("NFC").trim().slice(0, 120).replace(/[^\p{L}\p{N} '\-]/gu, " ").replace(/\s+/g, " ").trim();
 }
 export type TeamFacet = { country: string; league: string };
 export const EMPTY_TEAM_FACET: TeamFacet = { country: "", league: "" };
