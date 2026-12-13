@@ -6,10 +6,11 @@ import * as Sharing from "expo-sharing";
 import {discardCameraFile,isCameraCacheFile,prepareCameraVideo} from "./cameraCapture";
 import {highlightExportAllowed,nativeHighlightExportEnabled,parseHighlightRenderReceipt,type HighlightRenderReceipt} from "./highlightExportPolicy";
 
-type NativeHighlightRenderer={render(inputUri:string,outputUri:string):Promise<unknown>};
+import {validateHoopCamEdit,type HoopCamEdit} from "./hoopCamEdit";
+type NativeHighlightRenderer={render(inputUri:string,outputUri:string):Promise<unknown>;renderEdited?:(inputUri:string,outputUri:string,preset:string,caption:string)=>Promise<unknown>};
 const renderer=requireOptionalNativeModule<NativeHighlightRenderer>("HoopcheckHighlightRenderer");
 const unavailable=()=>Error("Branded highlight export unavailable");
-type Scope={owner:string;role:string;purpose:string;consent:boolean;stillCurrent:()=>Promise<boolean>};
+type Scope={owner:string;role:string;purpose:string;consent:boolean;stillCurrent:()=>Promise<boolean>;edit?:HoopCamEdit};
 const trustedReceipts=new WeakMap<HighlightRenderReceipt,string>();
 const sharingReceipts=new WeakSet<HighlightRenderReceipt>();
 
@@ -17,6 +18,7 @@ async function allowed(scope:Scope){
  if(!scope.owner||!highlightExportAllowed({purpose:scope.purpose,role:scope.role,platform:Platform.OS,
  releaseEnabled:nativeHighlightExportEnabled,consent:scope.consent,rendererAvailable:!!renderer})||!await scope.stillCurrent())throw unavailable();
 }
+export function hoopCamEditorAvailable(){return highlightRendererAvailable()&&typeof renderer?.renderEdited==="function";}
 export function highlightRendererAvailable(){
  return nativeHighlightExportEnabled&&!!renderer&&(Platform.OS==="ios"||Platform.OS==="android");
 }
@@ -32,7 +34,10 @@ export async function renderPrivateHighlight(sourceUri:string,scope:Scope):Promi
  const destination=new File(Paths.cache,"hoopcheck-highlight-"+randomUUID()+".mp4");
  if(destination.exists||!isCameraCacheFile(destination.uri)||sourceUri===destination.uri)throw unavailable();
  try{
-  const result=await renderer!.render(sourceUri,destination.uri);
+  const edit=scope.edit?validateHoopCamEdit(scope.edit):null;
+  if(edit&&!hoopCamEditorAvailable())throw unavailable();
+  const result=edit?await renderer!.renderEdited!(sourceUri,destination.uri,edit.preset,edit.caption):await renderer!.render(sourceUri,destination.uri);
+  if(edit){const details=result as Record<string,unknown>|null;if(!details||details.editPreset!==edit.preset||details.editCaption!==edit.caption)throw unavailable();}
   // Copy the validated native result so later mutations cannot redirect sharing.
   const receipt=Object.freeze({...parseHighlightRenderReceipt(result,sourceUri,destination.uri)});
   if(!destination.exists||destination.size!==receipt.sizeBytes)throw unavailable();

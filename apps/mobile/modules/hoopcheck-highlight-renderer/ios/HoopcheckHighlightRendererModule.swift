@@ -17,6 +17,10 @@ public class HoopcheckHighlightRendererModule: Module {
     AsyncFunction("joinReelSegments") { (inputs: [String], output: String) async throws -> [String: Any] in
       try await self.reelRenderer.join(inputs, output)
     }
+    AsyncFunction("renderEdited") { (input: String, output: String, preset: String, caption: String) async throws -> [String: Any] in
+      do { return try await self.renderer.render(input, output, preset: preset, caption: caption) }
+      catch { throw HighlightFailure.unavailable }
+    }
     AsyncFunction("render") { (input: String, output: String) async throws -> [String: Any] in
       do { return try await self.renderer.render(input, output) }
       catch { throw HighlightFailure.unavailable }
@@ -48,7 +52,9 @@ private actor HighlightRenderer {
     return normalized
   }
 
-  func render(_ input: String, _ output: String) async throws -> [String: Any] {
+  func render(_ input: String, _ output: String, preset: String = "none", caption: String = "") async throws -> [String: Any] {
+    let titles = ["none": "", "gameday": "GAME DAY", "training": "TRAINING", "highlight": "HIGHLIGHT", "spotlight": "PLAYER SPOTLIGHT"]
+    guard let title = titles[preset], caption.utf8.count <= 40, caption.utf8.allSatisfy({ $0 >= 32 && $0 <= 126 }) else { throw HighlightFailure.unavailable }
     guard !busy else { throw HighlightFailure.unavailable }
     busy = true
     defer { busy = false }
@@ -118,6 +124,23 @@ private actor HighlightRenderer {
     logoLayer.fillColor = CGColor(gray: 1, alpha: 1)
     logoLayer.fillRule = .evenOdd
     parentLayer.addSublayer(logoLayer)
+    if !title.isEmpty || !caption.isEmpty {
+      let panel = CALayer()
+      panel.frame = CGRect(x: 32, y: 1060, width: 656, height: 140)
+      panel.backgroundColor = CGColor(red: 0.05, green: 0.06, blue: 0.09, alpha: 0.90)
+      panel.cornerRadius = 12
+      let accent = CALayer(); accent.frame = CGRect(x: 0, y: 0, width: 8, height: 140)
+      accent.backgroundColor = CGColor(red: 1, green: 0.42, blue: 0.13, alpha: 1)
+      panel.addSublayer(accent)
+      func line(_ value: String, y: CGFloat, size: CGFloat) {
+        guard !value.isEmpty else { return }
+        let text = CATextLayer(); text.string = value; text.fontSize = size; text.foregroundColor = CGColor(gray: 1, alpha: 1)
+        text.frame = CGRect(x: 24, y: y, width: 608, height: 50); text.truncationMode = .end; text.contentsScale = 2
+        panel.addSublayer(text)
+      }
+      line(title, y: 76, size: 34); line(caption, y: 16, size: 25)
+      parentLayer.addSublayer(panel)
+    }
     videoComposition.animationTool = AVVideoCompositionCoreAnimationTool(postProcessingAsVideoLayer: videoLayer, in: parentLayer)
     let branded = work.appendingPathComponent("branded.mp4")
     try await export(composition, to: branded, videoComposition: videoComposition)
@@ -159,7 +182,7 @@ private actor HighlightRenderer {
     try fm.moveItem(at: rendered, to: destination)
     return ["uri": output, "sourceUri": input, "brandRevision": "hoopcheck-wordmark-20261124",
             "watermarkApplied": true, "endCardApplied": true, "width": 720, "height": 1280,
-            "durationSeconds": finalDuration, "sourceDurationSeconds": seconds, "sizeBytes": byteSize, "contentType": "video/mp4"]
+            "durationSeconds": finalDuration, "sourceDurationSeconds": seconds, "sizeBytes": byteSize, "contentType": "video/mp4", "editPreset": preset, "editCaption": caption]
   }
 
   private func export(_ asset: AVAsset, to url: URL, videoComposition: AVVideoComposition?) async throws {

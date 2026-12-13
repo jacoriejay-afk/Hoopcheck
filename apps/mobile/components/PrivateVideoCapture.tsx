@@ -1,8 +1,8 @@
 import { firstPartyJsonFetch } from "../src/native/firstPartyJsonFetch";
 import {useCallback,useEffect,useRef,useState} from "react";
-import {AppState,Platform,ScrollView,Text,View} from "react-native";
+import {AppState,Platform,ScrollView,Text,TextInput,Pressable,View,useWindowDimensions} from "react-native";
 import {File} from "expo-file-system";
-import {highlightRendererAvailable,renderPrivateHighlight,sharePrivateHighlight,discardPrivateHighlight} from "../src/native/highlightExport";
+import {highlightRendererAvailable,hoopCamEditorAvailable,renderPrivateHighlight,sharePrivateHighlight,discardPrivateHighlight} from "../src/native/highlightExport";
 import type {HighlightRenderReceipt} from "../src/native/highlightExportPolicy";
 import {nativeVerificationSubmissionEnabled,requestVerificationUpload,verificationStagingBucket,awaitVerificationOperation} from "../src/native/verificationVideoSubmission";
 import {useFocusEffect,useRouter} from "expo-router";
@@ -13,6 +13,7 @@ import {nativeCameraEnabled,discardCameraFile,isCameraCacheFile,prepareCameraVid
 import {privateCaptureAllowed,createCaptureEpoch,type PrivateCapturePurpose} from "../src/native/privateVideoCapture";
 import {HoopCheckCamera} from "./HoopCheckCamera";
 import {FeedVideo} from "./FeedVideo";
+import {HOOPCAM_PRESETS,hoopCamTitle,type HoopCamPreset} from "../src/native/hoopCamEdit";
 import {supabase} from "../src/lib/supabase";
 import {readWithDeadline} from "../src/native/readDeadline";
 
@@ -25,6 +26,8 @@ export function PrivateVideoCapture({purpose}:{purpose:PrivateCapturePurpose}){
 }
 function CaptureContent({owner,purpose}:{owner:string;purpose:PrivateCapturePurpose}){
  const t=useEntryTheme();
+ const {height}=useWindowDimensions();
+ const [preset,setPreset]=useState<HoopCamPreset>("none"),[caption,setCaption]=useState("");
  const [open,setOpen]=useState<number|null>(null),[uri,setUri]=useState<string|null>(null),[message,setMessage]=useState(""),[busy,setBusy]=useState(false),[invalid,setInvalid]=useState(false);
  const [consent,setConsent]=useState(false),[submitted,setSubmitted]=useState(false),[uploadAttempted,setUploadAttempted]=useState(false);
  const [branded,setBranded]=useState<HighlightRenderReceipt|null>(null);
@@ -33,7 +36,7 @@ function CaptureContent({owner,purpose}:{owner:string;purpose:PrivateCapturePurp
  const draft=useRef<string|null>(null),focused=useRef(false),generation=useRef(0),captureEpoch=useRef(createCaptureEpoch()),lock=useRef(false),invalidated=useRef(false),mounted=useRef(true);
  const discard=useCallback(()=>{const previous=draft.current;draft.current=null;if(previous)discardCameraFile(previous);},[]);
  const discardBranded=useCallback(()=>{const previous=brandedRef.current;brandedRef.current=null;brandToken.current=null;if(previous)discardPrivateHighlight(previous);},[]);
- const clear=useCallback(()=>{generation.current++;uploadAbort.current?.abort();captureEpoch.current.invalidate();discard();discardBranded();setBranded(null);setUri(null);setOpen(null);setMessage("");setConsent(false);setSubmitted(false);attempted.current=false;setUploadAttempted(false);},[discard,discardBranded]);
+ const clear=useCallback(()=>{generation.current++;uploadAbort.current?.abort();captureEpoch.current.invalidate();discard();discardBranded();setBranded(null);setPreset("none");setCaption("");setUri(null);setOpen(null);setMessage("");setConsent(false);setSubmitted(false);attempted.current=false;setUploadAttempted(false);},[discard,discardBranded]);
  useFocusEffect(useCallback(()=>{focused.current=true;return()=>{focused.current=false;clear();};},[clear]));
  useEffect(()=>{
   mounted.current=true;
@@ -75,7 +78,7 @@ function CaptureContent({owner,purpose}:{owner:string;purpose:PrivateCapturePurp
     const after=await readWithDeadline(()=>supabase.auth.getSession());
     return !verified.error&&verified.data.user?.id===owner&&!after.error&&after.data.session?.user.id===owner&&after.data.session?.access_token===token&&current(epoch)&&draft.current===local;
    };
-   const scope={owner,role:"player",purpose,consent,stillCurrent};
+   const scope={owner,role:"player",purpose,consent,stillCurrent,...(preset!=="none"||caption.trim()?{edit:{preset,caption:caption.trim()}}:{})};
    if(action==="render"){
     const result=await renderPrivateHighlight(local,scope);
     if(!current(epoch)||draft.current!==local){discardPrivateHighlight(result);return;}
@@ -134,15 +137,24 @@ function CaptureContent({owner,purpose}:{owner:string;purpose:PrivateCapturePurp
  const failure=useCallback(()=>{setMessage("Preview unavailable. Discard and record again.");},[]);
  if(invalid)return <Text accessibilityRole="alert" style={{color:t.muted,padding:20}}>Your account changed. Reopen this screen.</Text>;
  return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:t.spacing.lg,paddingBottom:120,gap:t.spacing.lg}}>
-  <Text accessibilityRole="header" style={{...t.type.title,color:t.foreground}}>{purpose==="highlight"?"HoopCam":"Private verification video"}</Text>
+  <Text accessibilityRole="header" style={{...t.type.title,color:t.foreground}}>{purpose==="highlight"?(uri?"HoopCam Studio":"HoopCam"):"Private verification video"}</Text>
   <GlassCard>
    <Text style={{color:t.muted}}>{purpose==="highlight"?"Record and review a basketball clip. Only a successfully rendered branded highlight may be shared; your original stays private.":"Record only when you choose. Record professional basketball evidence only. This is not proof of identity or verification approval. Do not record documents or other sensitive information."}</Text>
    <Text style={{color:t.muted}}>Up to 60 seconds and 50 MB. Nothing is automatically uploaded or saved to your photo library. Discard the recording when finished.</Text>
-   {uri?<><Text style={{color:t.muted}}>{branded?"Branded preview":"Original recording — private preview"}</Text><FeedVideo key={branded?.uri??uri} uri={branded?.uri??uri} enabled loop={false} onFailure={failure} height={220}/><Button secondary disabled={busy} onPress={clear}>Discard recording</Button>
+   {uri?<><Text style={{color:t.muted}}>{branded?"Branded preview":"Original recording — private preview"}</Text><FeedVideo key={branded?.uri??uri} uri={branded?.uri??uri} enabled loop={false} onFailure={failure} height={purpose==="highlight"?Math.max(260,Math.min(500,height*.48)):220}/><Button secondary disabled={busy} onPress={clear}>Discard recording</Button>
    {purpose==="highlight"&&highlightRendererAvailable()?<>
+    {hoopCamEditorAvailable()&&!branded?<View style={{gap:10}}>
+     <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Basketball titles</Text>
+     <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{gap:8}}>
+      {HOOPCAM_PRESETS.map(option=><Pressable key={option.id} accessibilityRole="button" accessibilityState={{selected:preset===option.id,disabled:busy}} disabled={busy} onPress={()=>setPreset(option.id)} style={{borderWidth:1,borderColor:preset===option.id?t.accent:t.border,borderRadius:22,paddingVertical:12,paddingHorizontal:16}}><Text style={{color:preset===option.id?t.accent:t.foreground,fontWeight:"700"}}>{option.label}</Text></Pressable>)}
+     </ScrollView>
+     <Text style={{color:t.muted}}>Add a short player, team or game caption (40 characters).</Text>
+     <TextInput accessibilityLabel="Highlight caption" editable={!busy} value={caption} maxLength={40} onChangeText={value=>setCaption(value.replace(/[^\x20-\x7e]/g,""))} placeholder="e.g. #23 | 24 PTS" placeholderTextColor={t.muted} style={{color:t.foreground,borderWidth:1,borderColor:t.border,borderRadius:12,padding:12}}/>
+     {preset!=="none"||caption.trim()?<View style={{backgroundColor:"#12151c",padding:14,borderLeftWidth:5,borderColor:t.accent,borderRadius:8}}>{preset!=="none"?<Text style={{color:"#fff",fontWeight:"900",fontSize:18}}>{hoopCamTitle(preset)}</Text>:null}{caption.trim()?<Text style={{color:"#fff"}}>{caption.trim()}</Text>:null}<Text style={{color:"#bbb",fontSize:12}}>Title preview — rendered into the exported video.</Text></View>:null}
+    </View>:null}
     <Text style={{color:t.muted}}>Create a local HoopCheck™ highlight with a watermark and branded end card. Nothing is shared unless you choose a destination.</Text>
     <Button secondary disabled={busy||!!branded} onPress={()=>setConsent(value=>!value)}>{consent?"Export consent confirmed":"I consent to local branded export"}</Button>
-    {branded?<Button disabled={busy||!consent} onPress={()=>void highlightAction("share")}>{busy?"Checking access…":"Share branded highlight"}</Button>:<Button disabled={busy||!consent} onPress={()=>void highlightAction("render")}>{busy?"Rendering highlight…":"Create branded highlight"}</Button>}
+    {branded?<><Button disabled={busy||!consent} onPress={()=>void highlightAction("share")}>{busy?"Checking access…":"Share branded highlight"}</Button><Button secondary disabled={busy} onPress={()=>{discardBranded();setBranded(null);setMessage("");}}>Edit again</Button></>:<Button disabled={busy||!consent} onPress={()=>void highlightAction("render")}>{busy?"Rendering highlight…":"Create branded highlight"}</Button>}
    </>:null}
    {purpose==="verification"&&nativeVerificationSubmissionEnabled?<><Text style={{color:t.muted}}>If you choose to submit, HoopCheck will upload this recording to private storage for processing and authorized review. It will not be published or automatically approve verification.</Text><Button secondary disabled={busy||uploadAttempted} onPress={()=>setConsent(value=>!value)}>{consent?"Consent confirmed — tap to revoke":"I consent to private processing and review"}</Button><Button disabled={busy||!consent||uploadAttempted} onPress={()=>void submit()}>{busy?"Uploading privately…":"Submit private video"}</Button></>:null}
    </>:submitted?<Text style={{color:t.foreground}}>Submission uploaded; verification decision pending.</Text>:<Button disabled={busy} onPress={()=>void start()}>{busy?"Checking access…":purpose==="highlight"?"Open HoopCam":"Open video camera"}</Button>}

@@ -2,6 +2,10 @@ package expo.modules.hoopcheckhighlightrenderer
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
@@ -40,7 +44,7 @@ class HoopcheckHighlightRendererModule : Module() {
   private var active: Job? = null
 
   private data class Job(val promise: Promise, val input: String, val output: String,
-    val source: File, val destination: File, val work: File, val context: Context) {
+    val source: File, val destination: File, val work: File, val context: Context, val preset: String, val caption: String) {
     var transformer: Transformer? = null
     var timer: Runnable? = null
     var watermark: Bitmap? = null
@@ -51,6 +55,9 @@ class HoopcheckHighlightRendererModule : Module() {
     Name("HoopcheckHighlightRenderer")
     AsyncFunction("joinReelSegments") { inputs: List<String>, output: String, promise: Promise ->
       handler.post { reelRenderer.begin(appContext.reactContext?.applicationContext, inputs, output, promise) }
+    }
+    AsyncFunction("renderEdited") { input: String, output: String, preset: String, caption: String, promise: Promise ->
+      handler.post { begin(input, output, promise, preset, caption) }
     }
     AsyncFunction("render") { input: String, output: String, promise: Promise ->
       handler.post { begin(input, output, promise) }
@@ -97,7 +104,9 @@ class HoopcheckHighlightRendererModule : Module() {
     } finally { extractor.release(); retriever.release() }
   }
 
-  private fun begin(input: String, output: String, promise: Promise) {
+  private val titles = mapOf("none" to "", "gameday" to "GAME DAY", "training" to "TRAINING", "highlight" to "HIGHLIGHT", "spotlight" to "PLAYER SPOTLIGHT")
+  private fun begin(input: String, output: String, promise: Promise, preset: String = "none", caption: String = "") {
+    if (preset !in titles || caption.length > 40 || caption.any { it.code !in 32..126 }) { reject(promise); return }
     if (active != null) { reject(promise); return }
     val job = try {
       val context = requireNotNull(appContext.reactContext).applicationContext
@@ -107,7 +116,7 @@ class HoopcheckHighlightRendererModule : Module() {
       require(source != destination)
       val work = File(root,"hoopcheck-render-" + UUID.randomUUID())
       require(work.mkdir())
-      Job(promise,input,output,source,destination,work,context)
+      Job(promise,input,output,source,destination,work,context,preset,caption)
     } catch (_: Exception) { reject(promise); return }
     active = job
     try {
@@ -148,6 +157,19 @@ class HoopcheckHighlightRendererModule : Module() {
     try {
       val logo = HighlightWordmark.frame(false)
       job.watermark = logo
+      val title = titles.getValue(job.preset)
+      if (title.isNotEmpty() || job.caption.isNotEmpty()) {
+        val canvas = Canvas(logo)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        paint.color = Color.argb(230,13,15,23)
+        canvas.drawRoundRect(32f,80f,688f,220f,12f,12f,paint)
+        paint.color = Color.rgb(255,107,33); canvas.drawRect(32f,80f,40f,220f,paint)
+        paint.color = Color.WHITE; paint.typeface = Typeface.DEFAULT_BOLD; paint.textSize = 34f
+        canvas.drawText(title,56f,134f,paint)
+        paint.typeface = Typeface.DEFAULT; paint.textSize = 25f
+        while (paint.measureText(job.caption) > 608f && paint.textSize > 12f) paint.textSize -= 1f
+        canvas.drawText(job.caption,56f,194f,paint)
+      }
       val clip = EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(snapshot)))
         .setEffects(Effects(emptyList(),listOf(
           Presentation.createForWidthAndHeight(720,1280,Presentation.LAYOUT_SCALE_TO_FIT),
@@ -201,7 +223,7 @@ class HoopcheckHighlightRendererModule : Module() {
               complete(job,mapOf("uri" to job.output,"sourceUri" to job.input,"brandRevision" to "hoopcheck-wordmark-20261124",
                 "watermarkApplied" to true,"endCardApplied" to true,"width" to 720,"height" to 1280,
                 "durationSeconds" to final.duration/1000.0,"sourceDurationSeconds" to source.duration/1000.0,
-                "sizeBytes" to bytes,"contentType" to "video/mp4"))
+                "sizeBytes" to bytes,"contentType" to "video/mp4","editPreset" to job.preset,"editCaption" to job.caption))
             } catch (_: Exception) { fail(job) }
           }
         } catch (_: Exception) { handler.post { if (active === job) fail(job) else job.work.deleteRecursively() } }
