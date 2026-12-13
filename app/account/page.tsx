@@ -20,6 +20,7 @@ import "../../components/role-quick-links.css";
 import { GroupCard, Row } from "../../components/LayoutSystem";
 import { useTheme } from "../../components/ThemeProvider";
 import { normalizeThemePreference, usesDarkPalette } from "../../lib/theme-preference";
+import { webLanguageNames } from "../../components/WebLanguagePicker";
 import { useLanguage, type Language } from "../../components/LanguageProvider";
 import { calculateProfileCompletion } from "../../lib/profile-completion";
 import PlayerProfileCompletionCard from "../../components/PlayerProfileCompletionCard";
@@ -94,7 +95,7 @@ function SettingsToggle({icon,label,checked,onChange}:{icon:string;label:string;
 export default function AccountPage() {
   const { theme: themePreference, setTheme: setGlobalTheme } = useTheme();
   const darkAppearance = usesDarkPalette(themePreference, typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches);
-  const { t, setLanguage: applyLanguage } = useLanguage();
+  const { t,language:preferredLanguage,saveAccountLanguage,languageSaving } = useLanguage();
   const [email, setEmail] = useState("");
   const [cover, setCover] = useState(profileCover(null));
   const [membershipError, setMembershipError] = useState("");
@@ -140,7 +141,6 @@ export default function AccountPage() {
   const [cropFile, setCropFile] = useState<File | null>(null);
   const [cropPreview, setCropPreview] = useState("");
   const [cropZoom, setCropZoom] = useState(1);
-  const [preferredLanguage, setPreferredLanguage] = useState("en");
   const [notificationPreferences, setNotificationPreferences] = useState({game_chat_alerts:true,new_follower:true,team_reviews:true,hoopfeed_activity:true});
   const [settingsVisibility, setSettingsVisibility] = useState<"public"|"players_only">("public");
   const [settingsMessage, setSettingsMessage] = useState("");
@@ -342,10 +342,6 @@ export default function AccountPage() {
       const localTheme = localStorage.getItem("hoopcheck-theme");
       const cookieHasTheme = document.cookie.split(";").some((item) => item.trim().startsWith("hoopcheck-theme="));
       if (!localTheme && !cookieHasTheme) setGlobalTheme(theme);
-      const supportedLanguages: Language[] = ["en","es","fr","de","tr","pt","it","el","ar","ru","az","pl","zh","ja","sr","fi","he","lt","uk"];
-      const language = supportedLanguages.includes(data.preferred_language as Language) ? data.preferred_language as Language : "en";
-      setPreferredLanguage(language);
-      // The root provider reads the verified account preference independently.
       const notifications = data.notification_preferences && typeof data.notification_preferences === "object" ? data.notification_preferences as Record<string, unknown> : {};
       setNotificationPreferences({
         game_chat_alerts: notifications.game_chat_alerts !== false,
@@ -372,13 +368,11 @@ export default function AccountPage() {
     await saveSetting({ theme_preference: next }, "Appearance saved.");
   }
 
-  async function changeLanguage(next: string) {
-    const supportedLanguages: Language[] = ["en","es","fr","de","tr","pt","it","el","ar","ru","az","pl","zh","ja","sr","fi","he","lt","uk"];
-    if (!supportedLanguages.includes(next as Language)) return;
-    const language = next as Language;
-    setPreferredLanguage(language);
-    const saved=await saveSetting({ preferred_language: language }, t("languageSaved"));
-    if(saved)applyLanguage(language);
+  async function changeLanguage(next:string){
+    if(!Object.prototype.hasOwnProperty.call(webLanguageNames,next))return;
+    setSettingsMessage("");
+    const saved=await saveAccountLanguage(userId,next as Language);
+    setSettingsMessage(saved?t("languageSaved"):t("accountSyncFailed"));
   }
 
   async function changeNotification(key: keyof typeof notificationPreferences, checked: boolean) {
@@ -514,7 +508,7 @@ export default function AccountPage() {
         <SettingsGroup title="Appearance & language">
           <div className="hc-setting-row"><SettingsGlyph name="moon"/><div className="hc-setting-copy"><strong>{t("darkMode")}</strong><small>{themePreference === "system" ? t("followsDevice") : themePreference === "midnight" ? "Midnight Black" : themePreference === "dark" ? t("on") : t("off")}</small></div><button type="button" role="switch" aria-label={t("darkMode")} aria-checked={darkAppearance} className={"hc-switch "+(darkAppearance ? "is-on" : "")} onClick={() => changeTheme(darkAppearance ? "light" : "dark")}><span/></button></div>
           {themePreference !== "system" && <div className="hc-setting-subrow"><button type="button" className="hc-text-button" onClick={() => changeTheme("system")}>{t("useDeviceSetting")}</button></div>}
-          <div className="hc-setting-row"><SettingsGlyph name="globe"/><div className="hc-setting-copy"><strong>{t("language")}</strong><small>{t("chooseAppLanguage")}</small></div><select aria-label={t("language")} className="hc-setting-select" value={preferredLanguage} onChange={e=>changeLanguage(e.target.value)}><option value="en">English</option><option value="es">Español</option><option value="fr">Français</option><option value="de">Deutsch</option><option value="tr">Türkçe</option><option value="pt">Português</option><option value="it">Italiano</option><option value="el">Ελληνικά</option><option value="ar">العربية</option><option value="ru">Русский</option><option value="az">Azərbaycanca</option><option value="pl">Polski</option><option value="zh">中文</option><option value="ja">日本語</option><option value="sr">Српски</option><option value="fi">Suomi</option><option value="he">עברית</option><option value="lt">Lietuvių</option><option value="uk">Українська</option></select></div>
+          <div className="hc-setting-row"><SettingsGlyph name="globe"/><div className="hc-setting-copy"><strong>{t("language")}</strong><small>{t("chooseAppLanguage")}</small></div><select aria-label={t("language")} className="hc-setting-select" value={preferredLanguage} disabled={!userId||languageSaving} onChange={e=>void changeLanguage(e.target.value)}>{Object.entries(webLanguageNames).map(([code,name])=><option key={code} value={code} lang={code}>{name}</option>)}</select></div>
           </SettingsGroup>
         <SettingsGroup title="Notifications & messages">
           <SettingsRow icon="message" label="Messages / HoopChat" value="Your conversations and contact requests" href="/messages" />
