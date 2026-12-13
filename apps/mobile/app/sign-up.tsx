@@ -115,13 +115,13 @@ function SignupForm({ socialIdentity }: { socialIdentity?: PendingSignup }) {
     if (submitting.current) return;
     setErrorMessage("");
     if (supabaseConfigurationError) { setErrorMessage(supabaseConfigurationError); return; }
-    if (firstName.trim().length < 2 || lastName.trim().length < 2) { setErrorMessage("Enter your first and last name."); return; }
-    if (!validBirthdate(birthdate)) { setErrorMessage("Enter a valid birthdate in YYYY-MM-DD format."); return; }
-    if (ageAtDate(birthdate) < 18) { setErrorMessage("You must be 18 or older to create a HoopCheck account."); return; }
-    if (!["male", "female", "non_binary", "prefer_not_to_say"].includes(gender)) { setErrorMessage("Select a gender option."); return; }
-    if (accountType === "player" && !["PG", "SG", "SF", "PF", "C"].includes(position)) { setErrorMessage("Select your primary basketball position."); return; }
-    if (!socialIdentity && password.length < 6) { setErrorMessage("Password must be at least 6 characters."); return; }
-    if (!socialIdentity && password !== confirmPassword) { setErrorMessage("Passwords do not match."); return; }
+    if (firstName.trim().length < 2 || lastName.trim().length < 2) { setErrorMessage(t("invalidName")); return; }
+    if (!validBirthdate(birthdate)) { setErrorMessage(t("invalidBirthdate")); return; }
+    if (ageAtDate(birthdate) < 18) { setErrorMessage(t("minimumAge")); return; }
+    if (!["male", "female", "non_binary", "prefer_not_to_say"].includes(gender)) { setErrorMessage(t("selectGender")); return; }
+    if (accountType === "player" && !["PG", "SG", "SF", "PF", "C"].includes(position)) { setErrorMessage(t("selectPosition")); return; }
+    if (!socialIdentity && password.length < 6) { setErrorMessage(t("shortPassword")); return; }
+    if (!socialIdentity && password !== confirmPassword) { setErrorMessage(t("passwordMismatch")); return; }
     if (!accepted) { setErrorMessage("Please agree to the Terms of Service and acknowledge the Privacy Policy and Community Guidelines."); return; }
 
     submitting.current = true;
