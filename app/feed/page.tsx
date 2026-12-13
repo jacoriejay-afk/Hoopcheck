@@ -552,7 +552,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
         setMsg("We couldn’t confirm your post. Your draft is kept. Check its status before posting again.");
       }else setMsg(error instanceof Error&&error.message==="Your session changed."?error.message:"Posting failed before safety review. Your draft is kept.");
     }finally{
-      if(videoPath&&(!moderationStarted||definitiveRejection)){
+      if(videoPath&&(!moderationStarted||(definitiveRejection&&publication.current!=="unconfirmed"))){
         const cleanup=new AbortController();
         const timer=setTimeout(()=>cleanup.abort(),10000);
         try{
@@ -796,7 +796,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
         targetType={roleKey} targetId={p.author_id} showCount={false} showNotifications={false}
         controlledFollowing={following.has(p.author_id)} onFollowingChange={next => {
           setFollowingIds(current => next ? [...new Set([...current, p.author_id])] : current.filter(id => id !== p.author_id));
-          void load(user);
+          void load(user).catch(()=>setFeedLoadFailed(true));
         }} />}
       </FeedAuthorRow></header>
       {p.topic_tag==="Game Day"&&p.game_day_team&&p.game_day_opponent&&<div className="hc-feed-game-score"><span>{p.game_day_team}</span>{p.game_day_score_for!=null&&p.game_day_score_against!=null?<strong>{p.game_day_score_for} <i>—</i> {p.game_day_score_against}</strong>:<strong className="hc-feed-game-vs">VS</strong>}<span>{p.game_day_opponent}</span></div>}{p.body?.trim()&&<div className="hc-feed-post-body"><p>{socialText(p.body)}</p></div>}{p.post_kind==="poll"&&Array.isArray(p.poll_options)&&p.poll_options.length>0&&(()=>{const v=votes[p.id]||{counts:p.poll_options.map(()=>0),total:0,mine:null};const voted=v.mine!==null;return <div className="hf5-poll" role="group" aria-label="Poll">{p.poll_options.map((opt,oi)=>{const pct=v.total?Math.round((v.counts[oi]||0)/v.total*100):0;return voted?<div key={oi} className={"hf5-poll__result"+(v.mine===oi?" is-mine":"")}><button type="button" className="hf5-poll__bar-button" onClick={()=>void vote(p,oi)} aria-label={"Vote for "+opt}><span className="hf5-poll__fill" style={{width:pct+"%"}} /><span className="hf5-poll__label">{opt}{v.mine===oi?" ✓":""}</span><span className="hf5-poll__pct">{pct}%</span></button></div>:<button key={oi} type="button" className="hf5-poll__option" onClick={()=>void vote(p,oi)}>{opt}</button>;})}<small className="muted">{v.total} {v.total===1?"vote":"votes"}{voted?" · Tap another option to change your vote":""}</small></div>;})()}<FeedMediaArea>{p.image_url||mediaImgs.length?(mediaImgs.length===1?<HoopFeedPrivateMedia postId={p.id} reference={mediaImgs[0]} kind="image" alt="HoopFeed post" className={"hc-feed-post-image"+(checkBursts[p.id]?" hc-feed-photo-check-burst":"")} />:<div className="hf5-carousel"><HoopFeedPrivateMedia postId={p.id} reference={mediaImgs[carouselPos]} kind="image" alt={"HoopFeed post photo "+(carouselPos+1)+" of "+mediaImgs.length} className={"hc-feed-post-image"+(checkBursts[p.id]?" hc-feed-photo-check-burst":"")} /><span className="hf5-carousel__count">{carouselPos+1}/{mediaImgs.length}</span>{carouselPos>0&&<button type="button" className="hf5-carousel__nav hf5-carousel__nav--prev" aria-label="Previous photo" onClick={()=>setCarouselIdx(x=>({...x,[p.id]:carouselPos-1}))}>‹</button>}{carouselPos<mediaImgs.length-1&&<button type="button" className="hf5-carousel__nav hf5-carousel__nav--next" aria-label="Next photo" onClick={()=>setCarouselIdx(x=>({...x,[p.id]:carouselPos+1}))}>›</button>}<div className="hf5-carousel__dots">{mediaImgs.map((_,di)=><span key={di} className={"hf5-carousel__dot"+(di===carouselPos?" is-active":"")} />)}</div></div>):null}{p.video_url&&<HoopFeedPrivateMedia postId={p.id} reference={p.video_url} kind="video" className="hc-feed-post-image" ariaLabel="HoopFeed video"/>}</FeedMediaArea>
@@ -854,7 +854,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
           <FollowButton targetType="player" targetId={player.id} showCount={false} showNotifications={false}
             controlledFollowing={following.has(player.id)} onFollowingChange={next => {
               setFollowingIds(current => next ? [...new Set([...current, player.id])] : current.filter(id => id !== player.id));
-              void load(user);
+              void load(user).catch(()=>setFeedLoadFailed(true));
             }} />
         </div>)}
     </FeedEmptyState> : segment === "My World" ? <FeedEmptyState>

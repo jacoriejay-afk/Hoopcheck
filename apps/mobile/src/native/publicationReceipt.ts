@@ -17,7 +17,7 @@ export async function sendWithPublicationReceipt<T>(owner:string,send:(id?:strin
   return result;
  }finally{locks.delete(storageKey);}
 }
-export async function recoverNativePublication(origin:string,owner:string,token:string){
+export async function recoverNativePublication(origin:string,owner:string,token:string,cancelMissing=true){
  const storageKey=publicationStorageKey(owner);
  if(locks.has(storageKey))throw Error("A publication is in progress.");
  locks.add(storageKey);
@@ -25,7 +25,8 @@ export async function recoverNativePublication(origin:string,owner:string,token:
   const id=await AsyncStorage.getItem(storageKey);
   if(!id)return null;
   if(!publicationIdPattern.test(id))throw Error("Invalid pending publication. Contact support.");
-  const state=await resolvePublication(origin,token,id,true);
+  const state=await resolvePublication(origin,token,id,cancelMissing);
+  if(state==="missing")return state;
   if(await AsyncStorage.getItem(storageKey)===id)await AsyncStorage.removeItem(storageKey);
   return state;
  }finally{locks.delete(storageKey);}

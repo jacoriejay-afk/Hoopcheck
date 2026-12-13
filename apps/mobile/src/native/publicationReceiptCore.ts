@@ -21,4 +21,4 @@ export function requirePublicationAck(key:string|undefined,result:unknown){
  const row=result as {publication_id?:unknown;post_id?:unknown}|null;
  if(row?.publication_id!==key||typeof row.post_id!=="string"||!publicationIdPattern.test(row.post_id))throw Error("Publication receipt missing. Check the previous request before retrying.");
 }
-export const recoveryMessage=(state:ReceiptState)=>state==="published"?"Your previous post was published. Review the feed before posting again.":state==="removed"?"The previous publication was removed. It cannot be replayed.":state==="cancelled"?"Unfinished publication cancelled. A delayed request cannot publish it. You may now post again.":"Publication is still unresolved.";
+export const recoveryMessage=(state:ReceiptState)=>state==="published"?"Your previous post was published. Review the feed before posting again.":state==="removed"?"The previous publication was removed. It cannot be replayed.":state==="cancelled"?"Unfinished publication cancelled. A delayed request cannot publish it. You may now post again.":"No completed post found yet. Check again or cancel the pending request safely.";
