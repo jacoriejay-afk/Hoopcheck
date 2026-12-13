@@ -28,3 +28,8 @@
 
 - Production-derived fixture workflow 49100427346 passed; all ten snapshots restored, 584 team identities including 167 same-ID women mirrors.
 - Added disposable test of 19 captured directory policies and anon/authenticated table grants. Synthetic session, MFA and admin functions test composition only, not underlying production authorization implementations. Market-executor grants are not modeled or accepted. No database or production changes.
+
+## Phase 33 — directory permissions and native query integration
+
+- Workflow 49100761208 passed all 19 production-derived policy-composition checks with synthetic authorization inputs, plus the 584-team rehearsal and ten-table rollback.
+- Fixed missing native women's league level search. Added executable native global/team query-chain regressions for country, gender, active status, aliases and paging. Physical-device/browser runtime and full authorization dependency acceptance remain outstanding.

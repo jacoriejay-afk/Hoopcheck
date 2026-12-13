@@ -49,3 +49,48 @@ test('canonical country and gender hints do not add unpublished directory rows',
    if(id!==null)assert.match(id,/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
  }
 });
+
+import {searchDirectory} from '../apps/mobile/src/native/directorySearch.ts';
+import {teamDirectoryQuery} from '../apps/mobile/src/native/teamDirectory.ts';
+function captureClient(){
+ const calls=[];
+ return {calls,client:{from(table){
+   const entry={table,steps:[]}; calls.push(entry);
+   const chain={};
+   for(const method of ['select','eq','or','order','range']) chain[method]=(...args)=>{entry.steps.push([method,...args]);return chain;};
+   chain.abortSignal=()=>Promise.resolve({data:[],error:null});
+   return chain;
+ }}};
+}
+test('native global search preserves country, gender, active rows, and canonical aliases',async()=>{
+ const {calls,client}=captureClient();
+ const result=await searchDirectory(client,'Doukas',false,{},undefined,{country:'Greece'});
+ assert.equal(result.find(g=>g.kind==='teams').failed,false);
+ const men=calls.find(c=>c.table==='teams').steps;
+ const women=calls.find(c=>c.table==='womens_teams').steps;
+ assert.deepEqual(men.find(s=>s[0]==='or'),['or',directoryNameFilter('Doukas',fields,'mens','Greece')]);
+ assert.deepEqual(women.find(s=>s[0]==='or'),['or',directoryNameFilter('Doukas',fields,'womens','Greece')]);
+ assert.ok(men.some(s=>s[0]==='eq'&&s[1]==='basketball_type'&&s[2]==='mens'));
+ assert.ok(!women.some(s=>s[1]==='basketball_type'));
+ for(const steps of [men,women]){
+   assert.ok(steps.some(s=>s[0]==='eq'&&s[1]==='active'&&s[2]===true));
+   assert.ok(steps.some(s=>s[0]==='eq'&&s[1]==='country'&&s[2]==='Greece'));
+ }
+});
+test('native team browsing shares aliases and scope with global search',()=>{
+ const {calls,client}=captureClient();
+ for(const women of [false,true]){
+   teamDirectoryQuery(client,women,'Sporting',40,{country:'Greece',league:''});
+   const steps=calls.at(-1).steps;
+   assert.deepEqual(steps.find(s=>s[0]==='or'),['or',directoryNameFilter('Sporting',fields,women?'womens':'mens','Greece')]);
+   assert.deepEqual(steps.find(s=>s[0]==='range'),['range',40,80]);
+ }
+});
+test('both league directories search the level field on native as on web',async()=>{
+ const {calls,client}=captureClient();
+ await searchDirectory(client,'Division',false);
+ for(const table of ['leagues','womens_leagues']){
+   const steps=calls.find(c=>c.table===table).steps;
+   assert.ok(steps.find(s=>s[0]==='or')[1].includes('level.ilike.%Division%'));
+ }
+});

@@ -56,7 +56,7 @@ export async function searchDirectory(client: SupabaseClient, input: string, inc
     } else {
       query = client.from(table).select("id,name,country").eq("active", true);
       if (kind === "teams" || kind === "leagues") query = query.eq("basketball_type", "mens");
-      const fields = kind === "teams" || kind === "women" ? ["name", "country", "city", "league_name"] : kind === "coaches" ? ["name", "country", "city"] : kind === "leagues" ? ["name", "country", "level"] : ["name", "country"];
+      const fields = kind === "teams" || kind === "women" ? ["name", "country", "city", "league_name"] : kind === "coaches" ? ["name", "country", "city"] : (kind === "leagues" || kind === "womens-leagues") ? ["name", "country", "level"] : ["name", "country"];
       query = query.or(directoryNameFilter(searchTerm, fields, kind === "teams" ? "mens" : kind === "women" ? "womens" : undefined, country));
       if (country) query = query.eq("country", country);
       query = query.order("name").order("id").range(offset, offset + PAGE_SIZE);

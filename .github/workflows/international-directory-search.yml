@@ -5,6 +5,8 @@ on:
       - fix/global-directory-search-parity-20261213
     paths:
       - 'lib/directory/**'
+      - 'apps/mobile/src/native/directorySearch.ts'
+      - 'apps/mobile/src/native/teamDirectory.ts'
       - 'scripts/test-international-directory-search.mjs'
       - '.github/workflows/international-directory-search.yml'
   workflow_dispatch:
