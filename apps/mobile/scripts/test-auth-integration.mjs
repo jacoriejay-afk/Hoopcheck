@@ -28,7 +28,7 @@ function nativeLinks() {
     throw new Error(`Unexpected link dependency ${name}`);
   });
 }
-const theme = { radius: { control: 12 }, spacing: { lg: 16 }, roles: {}, entityHero: { background: "#111827", ink: "#FFFFFF", muted: "#E5E7EB" }, type: { display: {} } };
+const theme = { radius: { control: 12 }, spacing: { lg: 16 }, roles: {}, entityHero: { background: "#111827", ink: "#FFFFFF", muted: "#E5E7EB" }, type: { display: {fontFamily:"HoopCheckDisplay"}, ui:{fontFamily:"System"}, caption:{} } };
 function screen(path, { state = [], params = {}, segments = [], pathname = "/", configurationError = null, pendingDestination = null, fontsLoaded = true, supabase = {}, width = 393, fontScale = 1, careerEnabled = false, careerStorage = new Map(), captchaToken, captchaError = false } = {}) {
   const calls = { push: [], replace: [], alerts: [], oauthUrls: [], freshSignIns: 0, remembered: [] };
   const effects = [];
@@ -51,6 +51,8 @@ function screen(path, { state = [], params = {}, segments = [], pathname = "/", 
     if (name.endsWith("/theme")) return { useEntryTheme: () => theme };
     if (name === "expo-linear-gradient") return { LinearGradient: "LinearGradient" };
     if (name.endsWith("/BrandLogo")) return { BrandLogo: "BrandLogo" };
+    if (name.endsWith("/GlassSurface")) return { GlassSurface: "GlassSurface" };
+    if (name.endsWith("/CourtsideHeroLight")) return { CourtsideHeroLight: "CourtsideHeroLight" };
     if (name.endsWith("/ArenaBrand")) return { ArenaBrand: "ArenaBrand" };
     if (name.endsWith("/NativeCaptcha")) return { useNativeCaptcha: () => ({ challenge: null, requestToken: async () => { if (captchaError) throw new Error("Security check cancelled"); return captchaToken; } }) };
     if (name.endsWith("/AppleSignIn")) return { __esModule: true, default: "AppleSignIn" };
