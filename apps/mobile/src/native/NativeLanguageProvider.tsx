@@ -1,9 +1,12 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import {createContext,useCallback,useContext,useEffect,useRef,useState,type ReactNode} from "react";
 import {AppState} from "react-native";
 import {getOwnProfile} from "../../../../lib/auth/own-profile";
 import {supabase} from "../lib/supabase";
 import {useMfaSession} from "./mfa";
 import {nativeLanguageCopy,type NativeLanguage} from "./languageCopy";
+
+const GUEST_LANGUAGE_KEY="hoopcheck:guest-language:v1";
 
 function valid(value:unknown):value is NativeLanguage {
   return typeof value==="string"&&Object.prototype.hasOwnProperty.call(nativeLanguageCopy,value);
@@ -19,7 +22,23 @@ export function NativeLanguageProvider({owner,children}:{owner:string|null;child
   const generation=useRef(0);
   const [snapshot,setSnapshot]=useState<{owner:string;language:NativeLanguage}|null>(null);
   const [guest,setGuest]=useState(deviceLocale);
-  const setGuestLanguage=useCallback((value:NativeLanguage)=>{if(valid(value))setGuest(value);},[]);
+  const guestRevision=useRef(0);
+  const guestWrites=useRef<Promise<unknown>>(Promise.resolve());
+  useEffect(()=>{
+    let alive=true;
+    const revision=guestRevision.current;
+    void AsyncStorage.getItem(GUEST_LANGUAGE_KEY).then(value=>{
+      if(alive&&revision===guestRevision.current&&valid(value))setGuest(value);
+    }).catch(()=>{/* A device storage failure must not block sign-in. */});
+    return()=>{alive=false;};
+  },[]);
+  const setGuestLanguage=useCallback((value:NativeLanguage)=>{
+    if(!valid(value))return;
+    guestRevision.current++;
+    setGuest(value);
+    // Serialize writes so a slower earlier selection cannot overwrite the latest one.
+    guestWrites.current=guestWrites.current.catch(()=>{}).then(()=>AsyncStorage.setItem(GUEST_LANGUAGE_KEY,value)).catch(()=>{});
+  },[]);
   const confirmLanguage=useCallback((user:string,value:NativeLanguage)=>{
     if(currentOwner.current!==user||!valid(value))return;
     generation.current++;setSnapshot({owner:user,language:value});
