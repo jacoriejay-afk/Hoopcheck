@@ -269,7 +269,7 @@ try {
       await bioDirectory.locator("summary").click();
       await bioDirectory.getByRole("link", { name: /men’s teams/i, exact: false }).first().waitFor({ state: "visible" });
       await bioDirectory.locator("summary").click();
-      const cta = guestPage.getByRole("link", { name: /create your free account/i });
+      const cta = guestPage.getByRole("link", { name: /create your account/i });
       assert.equal(await cta.getAttribute("href"), "/signup?utm_source=instagram&utm_medium=link_in_bio&utm_campaign=hoopcheck_links");
       assert.ok((await cta.boundingBox()).height >= 44, "Signup touch target");
       await guestPage.getByRole("button", { name: "Share HoopCheck links" }).click();
