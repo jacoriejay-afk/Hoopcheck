@@ -1,6 +1,8 @@
 import {useCallback,useEffect,useRef,useState} from "react";
 import {AppState,ScrollView,Text,TextInput,View} from "react-native";
 import {Button} from "../src/primitives";
+import {GlassSurface} from "./GlassSurface";
+import {BrandLogo} from "./BrandLogo";
 import {useEntryTheme} from "../src/theme";
 import {FeedVideo} from "./FeedVideo";
 import {ReelCoverPicker} from "./ReelCoverPicker";
@@ -96,9 +98,9 @@ export function HoopCamFeedPublisher({owner,receipt,authorize,onClose,onPublishe
   finally{clearTimeout(deadline);controller.current=null;working.current=false;if(alive.current)setBusy(false);}
  }
  return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:20,paddingBottom:100,gap:14}}>
-  <Text accessibilityRole="header" style={{...t.type.title,color:t.foreground}}>{reel?"Create HoopReels source":"Share to HoopFeed"}</Text>
+  <GlassSurface navigation branded motionKey={destination} style={{padding:12,borderRadius:24}}><View style={{flexDirection:"row",alignItems:"center",gap:12}}><BrandLogo compact/><Text accessibilityRole="header" style={{...t.type.navigationTitle,color:t.foreground,flex:1}}>{reel?"HoopReels":"HoopFeed"}</Text></View></GlassSurface>
   <Text style={{color:t.muted}}>{reel?"Step 1 of 2 · Publish the branded highlight as a HoopFeed community video. Then review the eligible source and explicitly submit it for HoopReels moderation. This is not a private Reel draft or automatic Reel publication. Your original recording stays private.":"Review your branded highlight and write a caption. Posting is public to the HoopFeed community after membership and safety checks. Your original recording is not uploaded."}</Text>
-  {!busy?<FeedVideo uri={receipt.uri} previewVolume={reel?previewVolume:1} enabled loop={false} onFailure={failure} height={300}/>:null}
+  {!busy?<View style={{overflow:"hidden",borderRadius:24,backgroundColor:"#090909"}}><FeedVideo uri={receipt.uri} previewVolume={reel?previewVolume:1} enabled loop={false} onFailure={failure} height={300}/></View>:null}
   <TextInput accessibilityLabel="HoopFeed caption" editable={!busy&&!uncertain} multiline maxLength={2000} value={caption} onChangeText={setCaption} placeholder="Tell the community about this play…" placeholderTextColor={t.muted} style={{color:t.foreground,borderWidth:1,borderColor:t.border,borderRadius:12,padding:14,minHeight:100,textAlignVertical:"top"}}/>
   {reel?<ReelAudioControls volume={previewVolume} onVolume={setPreviewVolume} disabled={busy||uncertain}/>:null}
   {reel&&reelAllowed?<ReelCoverPicker uri={receipt.uri} durationMs={Math.ceil(receipt.durationSeconds*1000)} value={coverMs} onChange={setCoverMs} disabled={busy||uncertain}/>:null}

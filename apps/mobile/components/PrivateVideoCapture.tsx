@@ -11,6 +11,12 @@ import type {HighlightRenderReceipt} from "../src/native/highlightExportPolicy";
 import {nativeVerificationSubmissionEnabled,requestVerificationUpload,verificationStagingBucket,awaitVerificationOperation} from "../src/native/verificationVideoSubmission";
 import {useFocusEffect,useRouter} from "expo-router";
 import {Button,GlassCard} from "../src/primitives";
+import {GlassSurface} from "./GlassSurface";
+import {BrandLogo} from "./BrandLogo";
+import {Ionicons} from "@expo/vector-icons";
+import type {ComponentProps} from "react";
+
+type StudioTool="looks"|"timing"|"text"|"drawing"|"stickers"|"spotlight"|"titles";
 import {useEntryTheme} from "../src/theme";
 import {useNativeAccount} from "../src/native/useNativeAccount";
 import {nativeCameraEnabled,discardCameraFile,isCameraCacheFile,prepareCameraVideo,type NativeCapture} from "../src/native/cameraCapture";
@@ -53,6 +59,7 @@ function CaptureContent({owner,purpose,canWriteFeed}:{owner:string;purpose:Priva
  const [open,setOpen]=useState<number|null>(null),[uri,setUri]=useState<string|null>(null),[message,setMessage]=useState(""),[busy,setBusy]=useState(false),[invalid,setInvalid]=useState(false);
  const [consent,setConsent]=useState(false),[submitted,setSubmitted]=useState(false),[uploadAttempted,setUploadAttempted]=useState(false);
  const [previewVersion,setPreviewVersion]=useState(0);
+ const [tool,setTool]=useState<StudioTool|null>(null);
  const [destination,setDestination]=useState<"feed"|"reels"|null>(null);
  const [publishCaption,setPublishCaption]=useState("");
  const [pendingPublication,setPendingPublication]=useState<string|null>(null);
@@ -210,20 +217,44 @@ function CaptureContent({owner,purpose,canWriteFeed}:{owner:string;purpose:Priva
  }
  const failure=useCallback(()=>{setMessage("Preview unavailable. Retry the preview or record a replacement.");},[]);
  if(invalid)return <Text accessibilityRole="alert" style={{color:t.muted,padding:20}}>Your account changed. Reopen this screen.</Text>;
+ const tools:{id:StudioTool;label:string;icon:ComponentProps<typeof Ionicons>["name"];available:boolean}[]=[
+  {id:"looks",label:ct("looks"),icon:"color-palette-outline",available:hoopCamFiltersAvailable()},
+  {id:"timing",label:ft("Trim clip"),icon:"cut-outline",available:hoopCamTrimAvailable()||hoopCamSpeedAvailable()},
+  {id:"text",label:ct("textLabel"),icon:"text-outline",available:hoopCamTextAvailable()},
+  {id:"drawing",label:ct("draw"),icon:"brush-outline",available:hoopCamDrawingAvailable()},
+  {id:"stickers",label:ct("stickers"),icon:"happy-outline",available:hoopCamStickersAvailable()},
+  {id:"spotlight",label:hoopCamTitle("spotlight"),icon:"locate-outline",available:hoopCamSpotlightAvailable()},
+  {id:"titles",label:ct("titles"),icon:"basketball-outline",available:true}
+ ];
+ const visibleTools=tools.filter(item=>item.available),activeTool=visibleTools.find(item=>item.id===tool)?.id??visibleTools[0]?.id??"titles";
  const canCreateReel=purpose==="highlight"&&canWriteFeed&&publicationReceiptsEnabled&&nativeReelSubmissionsEnabled&&!!branded&&hoopCamReelSourceEligible(branded);
  if(destination&&branded&&purpose==="highlight"&&canWriteFeed&&publicationReceiptsEnabled&&(destination==="feed"||canCreateReel))return <HoopCamFeedPublisher key={branded.uri+":"+destination} owner={owner} receipt={branded} destination={destination} caption={publishCaption} setCaption={setPublishCaption} pendingId={pendingPublication} onReserved={setPendingPublication} authorize={()=>authorizeFeed(branded)} onClose={()=>setDestination(null)} onPublished={(postId,tagAfter)=>{const reel=destination==="reels",id=reelSourceHint(postId);clear();setMessage("Published to HoopFeed after safety checks.");if(reel){router.push({pathname:"/account/reel-submissions",params:id?{post:id}:{}});return;}if(id&&tagAfter)router.push({pathname:"/feed",params:{post:id,tagPost:"1"}});}}/>;
  return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:t.spacing.lg,paddingBottom:120,gap:t.spacing.lg}}>
-  <Text accessibilityRole="header" style={{...t.type.title,color:t.foreground}}>{purpose==="highlight"?(uri?"HoopCam Studio":"HoopCam"):"Private verification video"}</Text>
+  {purpose==="highlight"?<GlassSurface navigation branded motionKey={branded?"export":uri?"studio":"capture"} style={{padding:12,borderRadius:24}}>
+   <View style={{flexDirection:"row",alignItems:"center",gap:10}}><BrandLogo compact/><View style={{flex:1,minWidth:0}}><Text accessibilityRole="header" style={{...t.type.navigationTitle,color:t.foreground}}>{uri?"HoopCam Studio":"HoopCam"}</Text><Text style={{color:t.muted,fontSize:12}}>{branded?"Branded preview":ct("video")+" · "+ct("permissionIntro")}</Text></View><Ionicons name={branded?"checkmark-circle-outline":"videocam-outline"} size={24} color={t.accent}/></View>
+  </GlassSurface>:<Text accessibilityRole="header" style={{...t.type.title,color:t.foreground}}>Private verification video</Text>}
   <GlassCard>
    <Text style={{color:t.muted}}>{purpose==="highlight"?"Record and review a basketball clip. Only a successfully rendered branded highlight may be shared; your original stays private.":"Record only when you choose. Record professional basketball evidence only. This is not proof of identity or verification approval. Do not record documents or other sensitive information."}</Text>
    <Text style={{color:t.muted}}>Up to 60 seconds and 50 MB. Nothing is automatically uploaded or saved to your photo library. Discard the recording when finished.</Text>
-   {uri?<><Text style={{color:t.muted}}>{branded?"Branded preview":"Original recording — private preview"}</Text><FeedVideo key={(branded?.uri??uri)+":"+previewVersion} uri={branded?.uri??uri} enabled loop={false} onFailure={failure} height={purpose==="highlight"?Math.max(260,Math.min(500,height*.48)):220}/><View style={{gap:8}}>{purpose==="highlight"?<><Button secondary disabled={busy} onPress={()=>{setMessage("");setPreviewVersion(v=>v+1);}}>Retry preview</Button><Button secondary disabled={busy||open!==null} onPress={()=>void start()}>Record replacement</Button><Text style={{color:t.muted}}>Your existing clip and edits stay available until a new recording is accepted.</Text></>:null}<Button secondary disabled={busy} onPress={clear}>{ft("Discard recording")}</Button></View>
+   {uri?<><View style={{borderRadius:purpose==="highlight"?24:12,overflow:"hidden",backgroundColor:"#090909"}}>
+     <FeedVideo key={(branded?.uri??uri)+":"+previewVersion} uri={branded?.uri??uri} enabled={!busy&&open===null} loop={false} onFailure={failure} height={purpose==="highlight"?Math.max(260,Math.min(560,height*.56)):220}/>
+    </View>
+    <Text style={{color:t.muted,fontSize:12}}>{branded?"Branded preview":"Original recording — private preview"}</Text>
+    {purpose==="highlight"?<GlassSurface navigation branded style={{borderRadius:22,padding:4}}>
+     <View style={{flexDirection:"row",justifyContent:"space-evenly",gap:4}}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Retry preview" disabled={busy} onPress={()=>{setMessage("");setPreviewVersion(v=>v+1);}} style={{minHeight:48,flex:1,alignItems:"center",justifyContent:"center",opacity:busy?.45:1}}><Ionicons name="refresh-outline" size={22} color={t.foreground}/></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="Record replacement" disabled={busy||open!==null} onPress={()=>void start()} style={{minHeight:48,flex:1,alignItems:"center",justifyContent:"center",opacity:busy?.45:1}}><Ionicons name="videocam-outline" size={24} color={t.foreground}/></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel={ct("saveDraft")} disabled={busy||open!==null} onPress={()=>void draftAction("save")} style={{minHeight:48,flex:1,alignItems:"center",justifyContent:"center",opacity:busy?.45:1}}><Ionicons name="bookmark-outline" size={22} color={t.accent}/></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel={ft("Discard recording")} disabled={busy} onPress={()=>Alert.alert(ft("Discard recording"),"Discard the current recording and edits?",[{text:ct("closeCamera"),style:"cancel"},{text:ft("Discard recording"),style:"destructive",onPress:clear}])} style={{minHeight:48,flex:1,alignItems:"center",justifyContent:"center",opacity:busy?.45:1}}><Ionicons name="trash-outline" size={22} color={t.foreground}/></Pressable>
+     </View>
+    </GlassSurface>:<Button secondary disabled={busy} onPress={clear}>{ft("Discard recording")}</Button>}
    {purpose==="highlight"&&highlightRendererAvailable()?<>
-    {hoopCamEditorAvailable()&&!branded?<View style={{gap:10}}>
-     {hoopCamSpotlightAvailable()?<HoopCamSpotlightEditor uri={uri} busy={busy} value={spotlight} onChange={setSpotlight}/>:null}
-     {hoopCamTextAvailable()?<HoopCamTextEditor uri={uri} busy={busy} value={floatingText} onChange={setFloatingText}/>:null}
-     {hoopCamDrawingAvailable()?<HoopCamDrawingEditor uri={uri} busy={busy} strokes={drawing} onChange={setDrawing}/>:null}
-     {hoopCamStickersAvailable()?<View style={{gap:8}}>
+    {hoopCamEditorAvailable()&&!branded?<View style={{gap:12}}>
+     <GlassSurface navigation branded motionKey={activeTool} style={{padding:5,borderRadius:24}}><ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{gap:4}}>{visibleTools.map(item=><Pressable key={item.id} accessibilityRole="tab" accessibilityLabel={item.label} accessibilityState={{selected:activeTool===item.id,disabled:busy}} disabled={busy} onPress={()=>setTool(item.id)} style={{minWidth:80,maxWidth:128,minHeight:62,paddingHorizontal:9,paddingVertical:8,borderRadius:18,backgroundColor:activeTool===item.id?t.accentSurface:"transparent",alignItems:"center",justifyContent:"center",gap:5}}><Ionicons name={item.icon} size={22} color={activeTool===item.id?t.accent:t.foreground}/><Text numberOfLines={2} style={{color:activeTool===item.id?t.accent:t.foreground,fontSize:11,textAlign:"center",fontWeight:"700"}}>{item.label}</Text></Pressable>)}</ScrollView></GlassSurface>
+     {activeTool==="spotlight"&&hoopCamSpotlightAvailable()?<HoopCamSpotlightEditor uri={uri} busy={busy} value={spotlight} onChange={setSpotlight}/>:null}
+     {activeTool==="text"&&hoopCamTextAvailable()?<HoopCamTextEditor uri={uri} busy={busy} value={floatingText} onChange={setFloatingText}/>:null}
+     {activeTool==="drawing"&&hoopCamDrawingAvailable()?<HoopCamDrawingEditor uri={uri} busy={busy} strokes={drawing} onChange={setDrawing}/>:null}
+     {activeTool==="stickers"&&hoopCamStickersAvailable()?<View style={{gap:8}}>
       <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>{ct("stickers")}</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:8}}>
        <Pressable accessibilityRole="button" accessibilityState={{selected:!sticker,disabled:busy}} disabled={busy} onPress={()=>setSticker(undefined)} style={{padding:12,borderWidth:1,borderRadius:16,borderColor:!sticker?t.accent:t.border}}><Text style={{color:t.foreground}}>{ct("none")}</Text></Pressable>
@@ -233,14 +264,14 @@ function CaptureContent({owner,purpose,canWriteFeed}:{owner:string;purpose:Priva
       <View style={{flexDirection:"row",gap:6,flexWrap:"wrap"}}>{HOOPCAM_STICKER_POSITIONS.map(position=><Pressable key={position} accessibilityRole="button" accessibilityLabel={ct(position)} accessibilityState={{selected:sticker.position===position,disabled:busy}} disabled={busy} onPress={()=>setSticker(old=>old?{...old,position}:old)} style={{padding:10,borderWidth:1,borderRadius:12,borderColor:sticker.position===position?t.accent:t.border}}><Text style={{color:t.foreground}}>{ct(position)}</Text></Pressable>)}</View></>:null}
       <Text style={{color:t.muted}}>Choose one sticker and its position. Render the clip to preview the final placement.</Text>
      </View>:null}
-     {hoopCamSpeedAvailable()?<View style={{gap:8}}>
+     {activeTool==="timing"&&hoopCamSpeedAvailable()?<View style={{gap:8}}>
       <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>{ft("Playback speed")}</Text>
       <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>
        {HOOPCAM_SPEEDS.map(option=><Pressable key={option} accessibilityRole="button" accessibilityLabel={ft("Playback speed")+" "+formatNativeNumber(language,option/100)+"×"} accessibilityState={{selected:speed===option,disabled:busy}} disabled={busy} onPress={()=>setSpeed(option)} style={{borderWidth:1,borderColor:speed===option?t.accent:t.border,borderRadius:22,paddingVertical:12,paddingHorizontal:16}}><Text style={{color:speed===option?t.accent:t.foreground,fontWeight:"700"}}>{formatNativeNumber(language,option/100)}×</Text></Pressable>)}
       </View>
       <Text style={{color:t.muted}}>Slow down a big play or speed up training clips. Trim longer recordings before slow motion; edited footage must stay within 60 seconds.</Text>
      </View>:null}
-     {hoopCamTrimAvailable()?<View style={{gap:8}}>
+     {activeTool==="timing"&&hoopCamTrimAvailable()?<View style={{gap:8}}>
       <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>{ft("Trim clip")}</Text>
       <Text style={{color:t.muted}}>Use the video preview to find the desired start and end. Enter seconds (e.g. 2.5 to 12). Leave both blank for the entire recording.</Text>
       <View style={{flexDirection:"row",gap:10}}>
@@ -249,13 +280,14 @@ function CaptureContent({owner,purpose,canWriteFeed}:{owner:string;purpose:Priva
       </View>
       <Button secondary disabled={busy} onPress={()=>{setTrimStart("");setTrimEnd("");}}>{ct("fullRecording")}</Button>
      </View>:null}
-     {hoopCamFiltersAvailable()?<>
+     {activeTool==="looks"&&hoopCamFiltersAvailable()?<>
       <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>{ct("looks")}</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:10}}>
        {HOOPCAM_FILTERS.map(option=><Pressable key={option.id} accessibilityRole="button" accessibilityLabel={option.label+" color look"} accessibilityState={{selected:filter===option.id,disabled:busy}} disabled={busy} onPress={()=>setFilter(option.id)} style={{width:92,alignItems:"center",gap:6,padding:6,borderWidth:2,borderRadius:14,borderColor:filter===option.id?t.accent:t.border}}><View style={{width:64,height:48,borderRadius:8,backgroundColor:option.swatch}}/><Text style={{color:t.foreground,fontSize:12,textAlign:"center"}}>{option.label}</Text></Pressable>)}
       </ScrollView>
       <Text style={{color:t.muted}}>Selected look is baked into your highlight. Render to preview the result.</Text>
      </>:null}
+     {activeTool==="titles"?<>
      <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>{ct("titles")}</Text>
      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{gap:8}}>
       {HOOPCAM_PRESETS.map(option=><Pressable key={option.id} accessibilityRole="button" accessibilityState={{selected:preset===option.id,disabled:busy}} disabled={busy} onPress={()=>{if(option.id!==preset&&(option.id==="scoreboard"||option.id==="stats"))setCaption("");setPreset(option.id);}} style={{borderWidth:1,borderColor:preset===option.id?t.accent:t.border,borderRadius:22,paddingVertical:12,paddingHorizontal:16}}><Text style={{color:preset===option.id?t.accent:t.foreground,fontWeight:"700"}}>{option.label}</Text></Pressable>)}
@@ -264,10 +296,13 @@ function CaptureContent({owner,purpose,canWriteFeed}:{owner:string;purpose:Priva
      <Text style={{color:t.muted}}>Add a short player, team or game caption (40 characters). Scores and statistics are entered by you, not verified game data.</Text>
      <TextInput accessibilityLabel={ct("highlightCaption")} editable={!busy} value={caption} maxLength={40} onChangeText={setCaption} placeholder="e.g. #23 | 24 PTS" placeholderTextColor={t.muted} style={{color:t.foreground,borderWidth:1,borderColor:t.border,borderRadius:12,padding:12}}/>
      {preset!=="none"||caption.trim()?<View style={{backgroundColor:"#12151c",padding:14,borderLeftWidth:5,borderColor:t.accent,borderRadius:8}}>{preset!=="none"?<Text style={{color:"#fff",fontWeight:"900",fontSize:18}}>{hoopCamTitle(preset)}</Text>:null}{caption.trim()?<Text style={{color:"#fff"}}>{caption.trim()}</Text>:null}<Text style={{color:"#bbb",fontSize:12}}>Title preview — rendered into the exported video.</Text></View>:null}
+     </>:null}
     </View>:null}
+    <GlassSurface navigation branded motionKey={branded?"ready":"edit"} style={{padding:12,borderRadius:24}}><View style={{gap:10}}>
     <Text style={{color:t.muted}}>Create a local HoopCheck™ highlight with a watermark and branded end card. Nothing is shared unless you choose a destination.</Text>
     <Button secondary disabled={busy||!!branded} onPress={()=>setConsent(value=>!value)}>{consent?"Export consent confirmed":"I consent to local branded export"}</Button>
     {branded?<><Button disabled={busy||!consent} onPress={()=>void highlightAction("share")}>{busy?"Checking access…":"Share branded highlight"}</Button>{canWriteFeed&&publicationReceiptsEnabled?<Button disabled={busy||!consent} onPress={()=>setDestination("feed")}>{ft("Post to HoopFeed")}</Button>:null}{nativeReelSubmissionsEnabled&&canWriteFeed&&publicationReceiptsEnabled?<><Button disabled={busy||!consent||!canCreateReel} onPress={()=>setDestination("reels")}>Continue to HoopReels</Button>{!canCreateReel?<Text style={{color:t.muted}}>Reels require a finished branded video of at most 60 seconds, including the end card. Edit or trim the highlight to continue.</Text>:null}</>:null}<Button secondary disabled={busy} onPress={()=>{discardBranded();setBranded(null);setMessage("");}}>Edit again</Button></>:<Button disabled={busy||!consent} onPress={()=>void highlightAction("render")}>{busy?"Rendering highlight…":"Create branded highlight"}</Button>}
+    </View></GlassSurface>
    </>:null}
    {purpose==="verification"&&nativeVerificationSubmissionEnabled?<><Text style={{color:t.muted}}>If you choose to submit, HoopCheck will upload this recording to private storage for processing and authorized review. It will not be published or automatically approve verification.</Text><Button secondary disabled={busy||uploadAttempted} onPress={()=>setConsent(value=>!value)}>{consent?"Consent confirmed — tap to revoke":"I consent to private processing and review"}</Button><Button disabled={busy||!consent||uploadAttempted} onPress={()=>void submit()}>{busy?"Uploading privately…":"Submit private video"}</Button></>:null}
    </>:submitted?<Text style={{color:t.foreground}}>Submission uploaded; verification decision pending.</Text>:<Button disabled={busy} onPress={()=>void start()}>{busy?"Checking access…":purpose==="highlight"?"Open HoopCam":"Open video camera"}</Button>}
