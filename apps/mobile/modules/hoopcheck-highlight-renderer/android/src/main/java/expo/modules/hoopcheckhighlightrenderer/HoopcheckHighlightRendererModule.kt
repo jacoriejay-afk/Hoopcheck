@@ -45,7 +45,7 @@ class HoopcheckHighlightRendererModule : Module() {
   private var active: Job? = null
 
   private data class Job(val promise: Promise, val input: String, val output: String,
-    val source: File, val destination: File, val work: File, val context: Context, val preset: String, val caption: String, val filter: String) {
+    val source: File, val destination: File, val work: File, val context: Context, val preset: String, val caption: String, val filter: String, val startMs: Int, val endMs: Int) {
     var transformer: Transformer? = null
     var timer: Runnable? = null
     var watermark: Bitmap? = null
@@ -56,6 +56,9 @@ class HoopcheckHighlightRendererModule : Module() {
     Name("HoopcheckHighlightRenderer")
     AsyncFunction("joinReelSegments") { inputs: List<String>, output: String, promise: Promise ->
       handler.post { reelRenderer.begin(appContext.reactContext?.applicationContext, inputs, output, promise) }
+    }
+    AsyncFunction("renderTrimmed") { input: String, output: String, preset: String, caption: String, filter: String, startMs: Int, endMs: Int, promise: Promise ->
+      handler.post { begin(input, output, promise, preset, caption, filter, startMs, endMs) }
     }
     AsyncFunction("renderStyled") { input: String, output: String, preset: String, caption: String, filter: String, promise: Promise ->
       handler.post { begin(input, output, promise, preset, caption, filter) }
@@ -110,7 +113,8 @@ class HoopcheckHighlightRendererModule : Module() {
 
   private val tints = mapOf("original" to Color.TRANSPARENT, "golden" to Color.argb(36,255,175,80), "arena" to Color.argb(30,80,139,255), "court" to Color.argb(26,255,87,51), "night" to Color.argb(48,36,44,80))
   private val titles = mapOf("none" to "", "gameday" to "GAME DAY", "training" to "TRAINING", "highlight" to "HIGHLIGHT", "spotlight" to "PLAYER SPOTLIGHT")
-  private fun begin(input: String, output: String, promise: Promise, preset: String = "none", caption: String = "", filter: String = "original") {
+  private fun begin(input: String, output: String, promise: Promise, preset: String = "none", caption: String = "", filter: String = "original", startMs: Int = 0, endMs: Int = -1) {
+    if (startMs < 0 || !(endMs == -1 && startMs == 0 || endMs in 500..60000 && startMs <= endMs - 500)) { reject(promise); return }
     if (filter !in tints || preset !in titles || caption.length > 40 || caption.any { it.code !in 32..126 }) { reject(promise); return }
     if (active != null) { reject(promise); return }
     val job = try {
@@ -121,7 +125,7 @@ class HoopcheckHighlightRendererModule : Module() {
       require(source != destination)
       val work = File(root,"hoopcheck-render-" + UUID.randomUUID())
       require(work.mkdir())
-      Job(promise,input,output,source,destination,work,context,preset,caption,filter)
+      Job(promise,input,output,source,destination,work,context,preset,caption,filter,startMs,endMs)
     } catch (_: Exception) { reject(promise); return }
     active = job
     try {
@@ -145,6 +149,7 @@ class HoopcheckHighlightRendererModule : Module() {
           val media = inspect(snapshot)
           require(media.duration in 1..60000 && media.width in 16..4096 && media.height in 16..4096 &&
             media.width.toLong()*media.height <= 4096L*2160L && media.rotation in setOf(0,90,180,270))
+          require(job.endMs == -1 || job.endMs.toLong() <= media.duration)
           val card = File(job.work,"card.png")
           val cardBitmap = HighlightWordmark.frame(true)
           try { FileOutputStream(card).use { require(cardBitmap.compress(Bitmap.CompressFormat.PNG,100,it)) } }
@@ -176,7 +181,9 @@ class HoopcheckHighlightRendererModule : Module() {
         while (paint.measureText(job.caption) > 608f && paint.textSize > 12f) paint.textSize -= 1f
         canvas.drawText(job.caption,56f,194f,paint)
       }
-      val clip = EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(snapshot)))
+      val item = MediaItem.Builder().setUri(Uri.fromFile(snapshot))
+      if (job.endMs != -1) item.setClippingConfiguration(MediaItem.ClippingConfiguration.Builder().setStartPositionMs(job.startMs.toLong()).setEndPositionMs(job.endMs.toLong()).build())
+      val clip = EditedMediaItem.Builder(item.build())
         .setEffects(Effects(emptyList(),listOf(
           Presentation.createForWidthAndHeight(720,1280,Presentation.LAYOUT_SCALE_TO_FIT),
           OverlayEffect(listOf(BitmapOverlay.createStaticBitmapOverlay(logo)))
@@ -217,7 +224,7 @@ class HoopcheckHighlightRendererModule : Module() {
           val width = if (final.rotation in setOf(90,270)) final.height else final.width
           val height = if (final.rotation in setOf(90,270)) final.width else final.height
           require(width == 720 && height == 1280 && final.videoMime == MimeTypes.VIDEO_H264 &&
-            abs(final.duration-source.duration-2000) <= 350 && rendered.length() in 1..MAX_BYTES &&
+            abs(final.duration-(if (job.endMs == -1) source.duration else (job.endMs-job.startMs).toLong())-2000) <= 350 && rendered.length() in 1..MAX_BYTES &&
             (source.audioMime == null || final.audioMime == MimeTypes.AUDIO_AAC))
           val bytes = rendered.length()
           handler.post {
@@ -229,7 +236,7 @@ class HoopcheckHighlightRendererModule : Module() {
               complete(job,mapOf("uri" to job.output,"sourceUri" to job.input,"brandRevision" to "hoopcheck-wordmark-20261124",
                 "watermarkApplied" to true,"endCardApplied" to true,"width" to 720,"height" to 1280,
                 "durationSeconds" to final.duration/1000.0,"sourceDurationSeconds" to source.duration/1000.0,
-                "sizeBytes" to bytes,"contentType" to "video/mp4","editPreset" to job.preset,"editCaption" to job.caption,"editFilter" to job.filter))
+                "sizeBytes" to bytes,"contentType" to "video/mp4","editPreset" to job.preset,"editCaption" to job.caption,"editFilter" to job.filter,"trimStartMs" to job.startMs,"trimEndMs" to job.endMs))
             } catch (_: Exception) { fail(job) }
           }
         } catch (_: Exception) { handler.post { if (active === job) fail(job) else job.work.deleteRecursively() } }
