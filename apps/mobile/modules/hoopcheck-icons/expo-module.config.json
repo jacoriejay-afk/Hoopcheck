@@ -1,6 +1,7 @@
 {
   "platforms": [
-    "apple"
+    "apple",
+    "android"
   ],
   "apple": {
     "modules": [
@@ -9,6 +10,11 @@
     ],
     "appDelegateSubscribers": [
       "HoopcheckPublicLinkSubscriber"
+    ]
+  },
+  "android": {
+    "modules": [
+      "expo.modules.hoopcheckicons.HoopcheckIconsModule"
     ]
   }
 }

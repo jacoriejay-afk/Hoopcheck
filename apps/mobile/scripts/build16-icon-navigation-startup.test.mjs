@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
-test("all nine icon choices are synchronized with native registration and preserve original artwork", () => {
+test("all fifteen icon choices are synchronized with native registration and preserve original artwork", () => {
   const ui = read("../components/AlternateIcons.tsx"), swift = read("../modules/hoopcheck-icons/ios/HoopcheckIconsModule.swift"), plugin = read("../plugins/withAlternateIcons.cjs");
   const names = [...ui.matchAll(/name: "([A-Za-z]+)", label:/g)].map(m => m[1]);
-  assert.deepEqual(names, ["Classic","Blackout","Orange","Whiteout","Gold","Chrome","ElectricBlue","Stealth","Court"]);
+  assert.deepEqual(names, ["Classic","Blackout","Orange","Whiteout","Gold","Chrome","ElectricBlue","Stealth","Court","RoyalPurple","Championship","Emerald","RoseGold","Ice","USA"]);
+  assert.ok(swift.includes('AsyncFunction("available")') && swift.includes("installedIcons().contains(name)"));
+  assert.ok(ui.includes("registered.includes(current)") && ui.includes("available.includes(name)"));
   for (const name of names) { assert.ok(swift.includes('"'+name+'"')); if(name !== "Classic") assert.ok(plugin.includes('"'+name+'"')); }
   assert.ok(plugin.includes('assets", "app-icon.png"'));
   assert.ok(plugin.includes('Object.keys(icons).join(" ")'));
@@ -42,4 +44,14 @@ test("membership reveal is limited to the status card, never purchase controls",
   assert.ok(reveal.includes("Membership status"));
   assert.ok(!reveal.includes("<Button"));
   assert.ok(!reveal.includes("store.purchase"));
+});
+
+test("icon palettes agree with artwork and preserve older native binaries", () => {
+  const ui = read("../components/AlternateIcons.tsx"), plugin = read("../plugins/withAlternateIcons.cjs");
+  const options = [...ui.matchAll(/name: "([A-Za-z]+)", label: "[^"]+", plate: "(#[A-Fa-f0-9]+)", dark: (true|false)/g)];
+  assert.equal(options.length, 15);
+  for (const [,name,plate,dark] of options.slice(1)) assert.ok(plugin.includes('"'+name+'": { background: "'+plate+'", dark: '+dark+' }'));
+  assert.ok(ui.includes("choices.slice(0, 9)") && ui.includes("!modern ? appIcon"));
+  assert.ok(plugin.includes("hoopcheck-mark-light.png") && plugin.includes("hoopcheck-mark.png"));
+  assert.ok(plugin.includes("width: 1024, height: 1024") && plugin.includes("removeAlpha()"));
 });
