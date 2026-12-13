@@ -26,7 +26,7 @@ test('selected alternate names return existing records and preserve gender',()=>
  assert.ok(directoryNameFilter('Sumqayit BC',fields,'mens','Azerbaijan').includes('id.eq.'+row[3]));
  assert.ok(!directoryNameFilter('Sumqayit BC',fields,'womens','Azerbaijan').includes('id.eq.'+row[3]));
 });
-test('local women's directory matches only its own active loaded rows',()=>{
+test("local women's directory matches only its own active loaded rows",()=>{
  const row={id:'e2c99682-f942-47b7-aa48-e8531353e897',name:'Panathinaikos Women',country:'Greece'};
  assert.equal(matchesDirectoryName(row,'Παναθηναϊκός','womens'),true);
  assert.equal(matchesDirectoryName({...row,id:'other'},'Παναθηναϊκός','womens'),false);
