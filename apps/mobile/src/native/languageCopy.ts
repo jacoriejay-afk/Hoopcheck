@@ -48,7 +48,14 @@ export const nativeLanguageCopy = {
     "backWelcome": "Back to welcome",
     "showPassword": "Show password",
     "hidePassword": "Hide password",
-    "missingCredentials": "Enter your email and password."
+    "missingCredentials": "Enter your email and password.",
+    "invalidName": "Enter your first and last name.",
+    "invalidBirthdate": "Enter a valid birthdate in YYYY-MM-DD format.",
+    "minimumAge": "You must be 18 or older to create a HoopCheck account.",
+    "selectGender": "Select a gender option.",
+    "selectPosition": "Select your primary basketball position.",
+    "shortPassword": "Password must be at least 6 characters.",
+    "passwordMismatch": "Passwords do not match."
   },
   "es": {
     "language": "Idioma preferido",
@@ -98,7 +105,14 @@ export const nativeLanguageCopy = {
     "backWelcome": "Volver al inicio",
     "showPassword": "Mostrar contraseña",
     "hidePassword": "Ocultar contraseña",
-    "missingCredentials": "Introduce tu correo y contraseña."
+    "missingCredentials": "Introduce tu correo y contraseña.",
+    "invalidName": "Introduce tu nombre y apellidos.",
+    "invalidBirthdate": "Introduce una fecha de nacimiento válida en formato AAAA-MM-DD (YYYY-MM-DD).",
+    "minimumAge": "Debes tener al menos 18 años para crear una cuenta de HoopCheck.",
+    "selectGender": "Selecciona una opción de género.",
+    "selectPosition": "Selecciona tu posición principal de baloncesto.",
+    "shortPassword": "La contraseña debe tener al menos 6 caracteres.",
+    "passwordMismatch": "Las contraseñas no coinciden."
   },
   "fr": {
     "language": "Langue préférée",
@@ -148,7 +162,14 @@ export const nativeLanguageCopy = {
     "backWelcome": "Retour à l’accueil",
     "showPassword": "Afficher le mot de passe",
     "hidePassword": "Masquer le mot de passe",
-    "missingCredentials": "Saisissez votre e-mail et votre mot de passe."
+    "missingCredentials": "Saisissez votre e-mail et votre mot de passe.",
+    "invalidName": "Saisissez votre prénom et votre nom.",
+    "invalidBirthdate": "Saisissez une date de naissance valide au format YYYY-MM-DD.",
+    "minimumAge": "Vous devez avoir au moins 18 ans pour créer un compte HoopCheck.",
+    "selectGender": "Sélectionnez une option de genre.",
+    "selectPosition": "Sélectionnez votre poste principal au basketball.",
+    "shortPassword": "Le mot de passe doit comporter au moins 6 caractères.",
+    "passwordMismatch": "Les mots de passe ne correspondent pas."
   },
   "de": {
     "language": "Bevorzugte Sprache",
@@ -198,7 +219,14 @@ export const nativeLanguageCopy = {
     "backWelcome": "Zurück zur Startseite",
     "showPassword": "Passwort anzeigen",
     "hidePassword": "Passwort ausblenden",
-    "missingCredentials": "Gib deine E-Mail und dein Passwort ein."
+    "missingCredentials": "Gib deine E-Mail und dein Passwort ein.",
+    "invalidName": "Gib deinen Vor- und Nachnamen ein.",
+    "invalidBirthdate": "Gib ein gültiges Geburtsdatum im Format YYYY-MM-DD ein.",
+    "minimumAge": "Du musst mindestens 18 Jahre alt sein, um ein HoopCheck-Konto zu erstellen.",
+    "selectGender": "Wähle eine Geschlechtsoption.",
+    "selectPosition": "Wähle deine Hauptposition im Basketball.",
+    "shortPassword": "Das Passwort muss mindestens 6 Zeichen lang sein.",
+    "passwordMismatch": "Die Passwörter stimmen nicht überein."
   },
   "tr": {
     "language": "Tercih edilen dil",
@@ -248,7 +276,14 @@ export const nativeLanguageCopy = {
     "backWelcome": "Karşılama ekranına dön",
     "showPassword": "Şifreyi göster",
     "hidePassword": "Şifreyi gizle",
-    "missingCredentials": "E-posta ve şifrenizi girin."
+    "missingCredentials": "E-posta ve şifrenizi girin.",
+    "invalidName": "Adınızı ve soyadınızı girin.",
+    "invalidBirthdate": "YYYY-MM-DD biçiminde geçerli bir doğum tarihi girin.",
+    "minimumAge": "HoopCheck hesabı oluşturmak için en az 18 yaşında olmalısınız.",
+    "selectGender": "Bir cinsiyet seçeneği belirleyin.",
+    "selectPosition": "Basketboldaki ana pozisyonunuzu seçin.",
+    "shortPassword": "Şifre en az 6 karakter olmalıdır.",
+    "passwordMismatch": "Şifreler eşleşmiyor."
   },
   "pt": {
     "language": "Idioma preferido",
@@ -298,7 +333,14 @@ export const nativeLanguageCopy = {
     "backWelcome": "Voltar ao início",
     "showPassword": "Mostrar palavra-passe",
     "hidePassword": "Ocultar palavra-passe",
-    "missingCredentials": "Introduza o e-mail e a palavra-passe."
+    "missingCredentials": "Introduza o e-mail e a palavra-passe.",
+    "invalidName": "Introduza o seu nome próprio e apelido.",
+    "invalidBirthdate": "Introduza uma data de nascimento válida no formato YYYY-MM-DD.",
+    "minimumAge": "Tem de ter pelo menos 18 anos para criar uma conta HoopCheck.",
+    "selectGender": "Selecione uma opção de género.",
+    "selectPosition": "Selecione a sua posição principal no basquetebol.",
+    "shortPassword": "A palavra-passe deve ter pelo menos 6 caracteres.",
+    "passwordMismatch": "As palavras-passe não coincidem."
   },
   "it": {
     "language": "Lingua preferita",
@@ -348,7 +390,14 @@ export const nativeLanguageCopy = {
     "backWelcome": "Torna alla schermata iniziale",
     "showPassword": "Mostra password",
     "hidePassword": "Nascondi password",
-    "missingCredentials": "Inserisci e-mail e password."
+    "missingCredentials": "Inserisci e-mail e password.",
+    "invalidName": "Inserisci nome e cognome.",
+    "invalidBirthdate": "Inserisci una data di nascita valida nel formato YYYY-MM-DD.",
+    "minimumAge": "Devi avere almeno 18 anni per creare un account HoopCheck.",
+    "selectGender": "Seleziona un’opzione di genere.",
+    "selectPosition": "Seleziona il tuo ruolo principale nel basket.",
+    "shortPassword": "La password deve contenere almeno 6 caratteri.",
+    "passwordMismatch": "Le password non coincidono."
   },
   "el": {
     "language": "Προτιμώμενη γλώσσα",
@@ -398,7 +447,14 @@ export const nativeLanguageCopy = {
     "backWelcome": "Επιστροφή στην αρχική",
     "showPassword": "Εμφάνιση κωδικού",
     "hidePassword": "Απόκρυψη κωδικού",
-    "missingCredentials": "Εισαγάγετε email και κωδικό."
+    "missingCredentials": "Εισαγάγετε email και κωδικό.",
+    "invalidName": "Εισαγάγετε το όνομα και το επώνυμό σας.",
+    "invalidBirthdate": "Εισαγάγετε έγκυρη ημερομηνία γέννησης σε μορφή YYYY-MM-DD.",
+    "minimumAge": "Πρέπει να είστε τουλάχιστον 18 ετών για να δημιουργήσετε λογαριασμό HoopCheck.",
+    "selectGender": "Επιλέξτε μια επιλογή φύλου.",
+    "selectPosition": "Επιλέξτε την κύρια θέση σας στο μπάσκετ.",
+    "shortPassword": "Ο κωδικός πρέπει να έχει τουλάχιστον 6 χαρακτήρες.",
+    "passwordMismatch": "Οι κωδικοί δεν ταιριάζουν."
   },
   "ar": {
     "language": "اللغة المفضلة",
@@ -448,7 +504,14 @@ export const nativeLanguageCopy = {
     "backWelcome": "العودة إلى شاشة الترحيب",
     "showPassword": "إظهار كلمة المرور",
     "hidePassword": "إخفاء كلمة المرور",
-    "missingCredentials": "أدخل بريدك الإلكتروني وكلمة المرور."
+    "missingCredentials": "أدخل بريدك الإلكتروني وكلمة المرور.",
+    "invalidName": "أدخل اسمك الأول واسم عائلتك.",
+    "invalidBirthdate": "أدخل تاريخ ميلاد صالحًا بتنسيق YYYY-MM-DD.",
+    "minimumAge": "يجب ألا يقل عمرك عن 18 عامًا لإنشاء حساب HoopCheck.",
+    "selectGender": "حدد خيارًا للنوع الاجتماعي.",
+    "selectPosition": "حدد مركزك الأساسي في كرة السلة.",
+    "shortPassword": "يجب أن تتكون كلمة المرور من 6 أحرف على الأقل.",
+    "passwordMismatch": "كلمتا المرور غير متطابقتين."
   },
   "ru": {
     "language": "Предпочитаемый язык",
@@ -498,7 +561,14 @@ export const nativeLanguageCopy = {
     "backWelcome": "Вернуться к началу",
     "showPassword": "Показать пароль",
     "hidePassword": "Скрыть пароль",
-    "missingCredentials": "Введите электронную почту и пароль."
+    "missingCredentials": "Введите электронную почту и пароль.",
+    "invalidName": "Введите имя и фамилию.",
+    "invalidBirthdate": "Введите действительную дату рождения в формате YYYY-MM-DD.",
+    "minimumAge": "Чтобы создать аккаунт HoopCheck, вам должно быть не менее 18 лет.",
+    "selectGender": "Выберите вариант пола.",
+    "selectPosition": "Выберите свою основную позицию в баскетболе.",
+    "shortPassword": "Пароль должен содержать не менее 6 символов.",
+    "passwordMismatch": "Пароли не совпадают."
   },
   "az": {
     "language": "Üstünlük verilən dil",
@@ -548,7 +618,14 @@ export const nativeLanguageCopy = {
     "backWelcome": "Başlanğıca qayıt",
     "showPassword": "Şifrəni göstər",
     "hidePassword": "Şifrəni gizlət",
-    "missingCredentials": "E-poçt və şifrənizi daxil edin."
+    "missingCredentials": "E-poçt və şifrənizi daxil edin.",
+    "invalidName": "Adınızı və soyadınızı daxil edin.",
+    "invalidBirthdate": "YYYY-MM-DD formatında düzgün doğum tarixi daxil edin.",
+    "minimumAge": "HoopCheck hesabı yaratmaq üçün ən azı 18 yaşınız olmalıdır.",
+    "selectGender": "Cins seçimini edin.",
+    "selectPosition": "Basketbolda əsas mövqeyinizi seçin.",
+    "shortPassword": "Şifrə ən azı 6 simvoldan ibarət olmalıdır.",
+    "passwordMismatch": "Şifrələr uyğun gəlmir."
   },
   "pl": {
     "language": "Preferowany język",
@@ -598,7 +675,14 @@ export const nativeLanguageCopy = {
     "backWelcome": "Wróć do ekranu powitalnego",
     "showPassword": "Pokaż hasło",
     "hidePassword": "Ukryj hasło",
-    "missingCredentials": "Wprowadź e-mail i hasło."
+    "missingCredentials": "Wprowadź e-mail i hasło.",
+    "invalidName": "Wpisz imię i nazwisko.",
+    "invalidBirthdate": "Wpisz prawidłową datę urodzenia w formacie YYYY-MM-DD.",
+    "minimumAge": "Aby utworzyć konto HoopCheck, musisz mieć ukończone 18 lat.",
+    "selectGender": "Wybierz opcję dotyczącą płci.",
+    "selectPosition": "Wybierz swoją główną pozycję w koszykówce.",
+    "shortPassword": "Hasło musi mieć co najmniej 6 znaków.",
+    "passwordMismatch": "Hasła nie są zgodne."
   },
   "zh": {
     "language": "首选语言",
@@ -648,7 +732,14 @@ export const nativeLanguageCopy = {
     "backWelcome": "返回欢迎页面",
     "showPassword": "显示密码",
     "hidePassword": "隐藏密码",
-    "missingCredentials": "请输入电子邮箱和密码。"
+    "missingCredentials": "请输入电子邮箱和密码。",
+    "invalidName": "请输入您的名字和姓氏。",
+    "invalidBirthdate": "请输入有效的出生日期，格式为 YYYY-MM-DD。",
+    "minimumAge": "您必须年满18周岁才能创建 HoopCheck 账户。",
+    "selectGender": "请选择性别选项。",
+    "selectPosition": "请选择您的主要篮球场上位置。",
+    "shortPassword": "密码至少需要6个字符。",
+    "passwordMismatch": "两次输入的密码不一致。"
   },
   "ja": {
     "language": "優先言語",
@@ -698,7 +789,14 @@ export const nativeLanguageCopy = {
     "backWelcome": "ウェルカム画面に戻る",
     "showPassword": "パスワードを表示",
     "hidePassword": "パスワードを非表示",
-    "missingCredentials": "メールアドレスとパスワードを入力してください。"
+    "missingCredentials": "メールアドレスとパスワードを入力してください。",
+    "invalidName": "名と姓を入力してください。",
+    "invalidBirthdate": "YYYY-MM-DD形式で有効な生年月日を入力してください。",
+    "minimumAge": "HoopCheckアカウントの作成には18歳以上である必要があります。",
+    "selectGender": "性別の選択肢を選んでください。",
+    "selectPosition": "バスケットボールでの主なポジションを選んでください。",
+    "shortPassword": "パスワードは6文字以上にしてください。",
+    "passwordMismatch": "パスワードが一致しません。"
   },
   "sr": {
     "language": "Željeni jezik",
@@ -748,7 +846,14 @@ export const nativeLanguageCopy = {
     "backWelcome": "Nazad na početak",
     "showPassword": "Prikaži lozinku",
     "hidePassword": "Sakrij lozinku",
-    "missingCredentials": "Unesite e-poštu i lozinku."
+    "missingCredentials": "Unesite e-poštu i lozinku.",
+    "invalidName": "Unesite ime i prezime.",
+    "invalidBirthdate": "Unesite važeći datum rođenja u formatu YYYY-MM-DD.",
+    "minimumAge": "Morate imati najmanje 18 godina da biste napravili HoopCheck nalog.",
+    "selectGender": "Izaberite opciju za pol.",
+    "selectPosition": "Izaberite svoju glavnu košarkašku poziciju.",
+    "shortPassword": "Lozinka mora imati najmanje 6 znakova.",
+    "passwordMismatch": "Lozinke se ne podudaraju."
   },
   "fi": {
     "language": "Ensisijainen kieli",
@@ -798,7 +903,14 @@ export const nativeLanguageCopy = {
     "backWelcome": "Palaa aloitusnäyttöön",
     "showPassword": "Näytä salasana",
     "hidePassword": "Piilota salasana",
-    "missingCredentials": "Anna sähköpostiosoite ja salasana."
+    "missingCredentials": "Anna sähköpostiosoite ja salasana.",
+    "invalidName": "Anna etu- ja sukunimesi.",
+    "invalidBirthdate": "Anna kelvollinen syntymäaika muodossa YYYY-MM-DD.",
+    "minimumAge": "HoopCheck-tilin luominen edellyttää vähintään 18 vuoden ikää.",
+    "selectGender": "Valitse sukupuolivaihtoehto.",
+    "selectPosition": "Valitse ensisijainen pelipaikkasi koripallossa.",
+    "shortPassword": "Salasanassa on oltava vähintään 6 merkkiä.",
+    "passwordMismatch": "Salasanat eivät täsmää."
   },
   "he": {
     "language": "שפה מועדפת",
@@ -848,7 +960,14 @@ export const nativeLanguageCopy = {
     "backWelcome": "חזרה למסך הפתיחה",
     "showPassword": "הצג סיסמה",
     "hidePassword": "הסתר סיסמה",
-    "missingCredentials": "הזן דוא״ל וסיסמה."
+    "missingCredentials": "הזן דוא״ל וסיסמה.",
+    "invalidName": "הזן שם פרטי ושם משפחה.",
+    "invalidBirthdate": "הזן תאריך לידה תקין בתבנית YYYY-MM-DD.",
+    "minimumAge": "עליך להיות בן 18 לפחות כדי ליצור חשבון HoopCheck.",
+    "selectGender": "בחר אפשרות מגדר.",
+    "selectPosition": "בחר את עמדת הכדורסל העיקרית שלך.",
+    "shortPassword": "הסיסמה חייבת להכיל לפחות 6 תווים.",
+    "passwordMismatch": "הסיסמאות אינן תואמות."
   },
   "lt": {
     "language": "Pageidaujama kalba",
@@ -898,7 +1017,14 @@ export const nativeLanguageCopy = {
     "backWelcome": "Grįžti į pradžią",
     "showPassword": "Rodyti slaptažodį",
     "hidePassword": "Slėpti slaptažodį",
-    "missingCredentials": "Įveskite el. paštą ir slaptažodį."
+    "missingCredentials": "Įveskite el. paštą ir slaptažodį.",
+    "invalidName": "Įveskite vardą ir pavardę.",
+    "invalidBirthdate": "Įveskite tinkamą gimimo datą formatu YYYY-MM-DD.",
+    "minimumAge": "Norėdami sukurti HoopCheck paskyrą, turite būti bent 18 metų.",
+    "selectGender": "Pasirinkite lyties parinktį.",
+    "selectPosition": "Pasirinkite pagrindinę krepšinio poziciją.",
+    "shortPassword": "Slaptažodį turi sudaryti bent 6 simboliai.",
+    "passwordMismatch": "Slaptažodžiai nesutampa."
   },
   "uk": {
     "language": "Бажана мова",
@@ -948,7 +1074,14 @@ export const nativeLanguageCopy = {
     "backWelcome": "Повернутися на початок",
     "showPassword": "Показати пароль",
     "hidePassword": "Приховати пароль",
-    "missingCredentials": "Введіть електронну пошту та пароль."
+    "missingCredentials": "Введіть електронну пошту та пароль.",
+    "invalidName": "Введіть ім’я та прізвище.",
+    "invalidBirthdate": "Введіть дійсну дату народження у форматі YYYY-MM-DD.",
+    "minimumAge": "Щоб створити обліковий запис HoopCheck, вам має бути щонайменше 18 років.",
+    "selectGender": "Виберіть варіант статі.",
+    "selectPosition": "Виберіть свою основну позицію в баскетболі.",
+    "shortPassword": "Пароль повинен містити щонайменше 6 символів.",
+    "passwordMismatch": "Паролі не збігаються."
   }
 } as const;
 export type NativeLanguage = keyof typeof nativeLanguageCopy;
