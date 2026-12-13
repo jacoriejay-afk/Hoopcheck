@@ -10,6 +10,13 @@ const loadRoute = compileFunction(ts.transpileModule(route, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText, ['require', 'exports', 'fetch', 'process']);
 
+const screeningModules=new Map(["content-origin","post-screening","trust-screening","visual-review","video-source-review"].map(name=>{
+  const source=readFileSync(new URL(`../lib/hoopfeed/${name}.ts`,import.meta.url),"utf8");
+  const exports={};
+  compileFunction(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,["exports","require"])(exports,id=>{throw Error("Unexpected screening dependency "+id);});
+  return ["../../../../lib/hoopfeed/"+name,exports];
+}));
+
 function fixture(secondResult, failure = null, options = {}) {
   const events = [];
   const rows = [];
@@ -20,7 +27,10 @@ function fixture(secondResult, failure = null, options = {}) {
     from(table) {
       const records = { profiles: { account_type: 'player',moderation_status:options.suspended?'suspended':'active' }, membership_entitlements: { plan: 'premium', status: 'active' } };
       return {
-        select: () => ({ eq: () => table === 'admin_roles' ? { data: [] } : { maybeSingle: async () => ({ data: records[table] }) } }),
+        select: () => {
+          if(table==="feed_posts"){const q={eq:()=>q,is:()=>q,gte:()=>q,order:()=>q,limit:async()=>({data:options.recentPosts??[],error:options.recentError?{message:"fixture recent read failed"}:null})};return q;}
+          return {eq:()=>table==="admin_roles"?{data:[]}:{maybeSingle:async()=>({data:records[table]})}};
+        },
         insert: async (row) => { rows.push(row); events.push(['insert', table, row.image_urls.length]); return { error: failure === 'insert' ? { message: 'fixture insert failed' } : null }; },
         upsert: async () => ({ error: null }),
       };
@@ -37,6 +47,7 @@ function fixture(secondResult, failure = null, options = {}) {
     if (id === '@supabase/supabase-js') return { createClient: () => db };
     if (id.endsWith('/membership-tier')) return { getHoopCheckEntitlements: () => ({ canWriteHoopFeed: true }) };
     if (id.endsWith('/auth/mfa-core')) return {assuranceForVerifiedUser:()=>({required:!!options.mfa})};
+    if(screeningModules.has(id))return screeningModules.get(id);
     throw new Error(`Unexpected route dependency ${id}`);
   }, routeExports, async (url, options) => {
     assert.equal(url, 'https://api.openai.com/v1/moderations');
@@ -194,6 +205,7 @@ test('quotes preserve source visibility and require moderated text and a live se
       if(id === '@supabase/supabase-js') return {createClient:(_,key)=>key === 'admin' ? admin : viewer};
       if(id.endsWith('/membership-tier')) return {getHoopCheckEntitlements:()=>({canWriteHoopFeed:true})};
       if(id.endsWith('/auth/mfa-core')) return {assuranceForVerifiedUser:()=>({required:false})};
+      if(screeningModules.has(id))return screeningModules.get(id);
       throw Error('Unexpected dependency '+id);
     },handler,async(_,options)=>{
       assert.deepEqual(JSON.parse(options.body).input,[{type:'text',text:'What a finish'}]);
@@ -212,4 +224,15 @@ test('quotes preserve source visibility and require moderated text and a live se
       assert.equal(receipt.post_id,publishedId);
     }
   }
+});
+
+
+test("recent-post screening failure stops moderation and uploads",async()=>{
+ const {submit,events,rows}=fixture({flagged:false},null,{recentError:true});
+ const result=await submit();assert.equal(result.status,503);assert.deepEqual(events,[]);assert.deepEqual(rows,[]);
+});
+test("rate-limited permanent posting stops before moderation and upload",async()=>{
+ const recentPosts=Array.from({length:25},()=>({created_at:new Date().toISOString(),body:"A different post"}));
+ const {submit,events,rows}=fixture({flagged:false},null,{recentPosts});
+ const result=await submit();assert.equal(result.status,429);assert.deepEqual(events,[]);assert.deepEqual(rows,[]);
 });

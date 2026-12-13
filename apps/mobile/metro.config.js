@@ -7,6 +7,8 @@ const config = getSentryExpoConfig(__dirname);
 // Share platform-neutral modules without loading alternate React/native dependency copies.
 config.watchFolders = [
   ...(config.watchFolders || []),
+  // Includes root-level platform-neutral helpers such as profile-cover-photo.ts.
+  path.resolve(__dirname, "../../lib"),
   path.resolve(__dirname, "../../lib/alerts"),
   path.resolve(__dirname, "../../lib/auth"),
   path.resolve(__dirname, "../../lib/billing"),

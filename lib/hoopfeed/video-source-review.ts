@@ -35,7 +35,7 @@ export function videoOriginHint(bytes:Uint8Array):boolean{
  }
  return false;
 }
-type Result={state:"valid_header";originHint:boolean;size:number}|{state:"unavailable"|"invalid"};
+type Result={state:"valid_header";originHint:boolean;size:number}|{state:"unavailable"}|{state:"invalid"};
 export async function inspectFeedVideoHeader(input:{origin:string;key:string;owner:string;reference:string;type:string},request:typeof fetch=fetch):Promise<Result>{
  const path=feedVideoObjectPath(input.owner,input.reference,input.type);if(!path)return {state:"invalid"};
  let url:URL;try{url=new URL(input.origin);}catch{return {state:"unavailable"};}
