@@ -1,3 +1,4 @@
+import { formatNativeNumber } from "../src/native/languageFormat";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import { IntelligenceGuide } from "../components/IntelligenceGuide";
@@ -130,7 +131,7 @@ export default function SearchScreen() {
         })}
         {!group.failed && ((offsets[group.kind] ?? 0)>0 || group.hasMore) ? <View style={{flexDirection:"row",gap:8,alignItems:"center",flexWrap:"wrap"}}>
           {(offsets[group.kind] ?? 0)>0 ? <Button secondary disabled={loading} onPress={()=>changePage(group.kind,(offsets[group.kind]??0)-6)}>{ft("Previous")}</Button> : null}
-          <Text style={{color:theme.muted}}>Page {Math.floor((offsets[group.kind]??0)/6)+1}</Text>
+          <Text style={{color:theme.muted}}>Page {formatNativeNumber(language,Math.floor((offsets[group.kind]??0)/6)+1)}</Text>
           {group.hasMore ? <Button secondary disabled={loading} onPress={()=>changePage(group.kind,(offsets[group.kind]??0)+6)}>{ft("Next results")}</Button> : null}
         </View> : null}
       </View>)}
