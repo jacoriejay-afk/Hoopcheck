@@ -3,6 +3,7 @@ import {AppState,ScrollView,Text,TextInput,View} from "react-native";
 import {Button} from "../src/primitives";
 import {useEntryTheme} from "../src/theme";
 import {FeedVideo} from "./FeedVideo";
+import {savePrivateReelDraft} from "../src/native/privateReelDraft";
 import {nativeReelSubmissionsEnabled} from "../src/native/reelSubmissions";
 import {hoopCamReelSourceEligible,reelSourceHint} from "../src/native/reelSubmissionReceipts";
 import {FeedComposerTools} from "./FeedComposerTools";
@@ -56,6 +57,17 @@ export function HoopCamFeedPublisher({owner,receipt,authorize,onClose,onPublishe
   }catch(error){if(alive.current){setUncertain(error instanceof PublicationUnconfirmed||abort.signal.aborted);setMessage(error instanceof Error?error.message:"Publication unavailable. Check the previous publication before retrying.");}}
   finally{clearTimeout(deadline);controller.current=null;working.current=false;if(alive.current){setBusy(false);setProgress(null);}}
  }
+ async function saveDraft(){
+  if(!reel||!reelAllowed||working.current||uncertain)return;
+  working.current=true;setBusy(true);setMessage("");
+  const abort=new AbortController();controller.current=abort;
+  try{const auth=await awaitAbortable(authorize,abort.signal,"Draft save cancelled.");
+   if(auth.video.uri!==receipt.uri||auth.video.uri===receipt.sourceUri)throw Error("Branded receipt changed.");
+   await savePrivateReelDraft(owner,auth.video,caption,()=>alive.current&&!abort.signal.aborted&&AppState.currentState==="active");
+   if(alive.current)setMessage("Private draft saved on this device. Open My Reel submissions to resume. Nothing was uploaded.");
+  }catch(error){if(alive.current)setMessage(error instanceof Error?error.message:"Draft could not be saved.");}
+  finally{working.current=false;controller.current=null;if(alive.current)setBusy(false);}
+ }
  async function recover(){
   if(working.current||!publicationReceiptsEnabled)return;
   working.current=true;setBusy(true);setMessage("");
@@ -74,6 +86,7 @@ export function HoopCamFeedPublisher({owner,receipt,authorize,onClose,onPublishe
   <FeedComposerTools draft={caption} onChange={setCaption} disabled={busy||uncertain} canMention={mentionLookupEnabled} canTag={!reel&&identityTagsEnabled&&mentionLookupEnabled&&publicationReceiptsEnabled} tagAfter={tagAfter} onTagAfter={setTagAfter}/>
   {mentionLookupEnabled&&!busy?<MentionSuggestions owner={owner} origin={origin} draft={caption} blockedIds={[]} onSelect={(prefix,username)=>setCaption(current=>current===caption?insertMention(current,prefix,username):current)}/>:null}
   {reel?<View style={{gap:8}}><Button secondary disabled={busy||uncertain||!reelAllowed} onPress={()=>setSourceConsent(value=>!value)}>{sourceConsent?"Community posting confirmed":"I agree to post this video to HoopFeed"}</Button><Text style={{color:t.muted}}>Reel processing and media-rights consent are requested separately on the next screen.</Text></View>:null}
+  {reel?<Button secondary disabled={busy||uncertain||!reelAllowed} onPress={()=>void saveDraft()}>Save private Reel draft</Button>:null}
   <Button disabled={busy||uncertain||!caption.trim()||!reelAllowed||(reel&&!sourceConsent)} onPress={()=>void publish()}>{busy?"Checking publication…":reel?"Post source and continue to HoopReels":"Post branded highlight"}</Button>
   {busy?<View style={{gap:8}}><Text accessibilityLiveRegion="polite" style={{color:t.muted}}>{progress===null?"Checking access…":progress<1?"Uploading "+Math.floor(progress*100)+"%":"Waiting for safety checks…"}</Text><Button secondary onPress={()=>controller.current?.abort()}>Cancel operation</Button></View>:null}
   <Button secondary disabled={busy} onPress={()=>void recover()}>Check previous publication</Button>

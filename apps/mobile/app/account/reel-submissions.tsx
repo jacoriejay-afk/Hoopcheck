@@ -2,7 +2,7 @@ import { formatNativeDate } from "../../src/native/languageFormat";
 import { useNativeLanguage } from "../../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../../src/native/featureCopy";
 import {useEffect,useRef,useState} from "react";
-import {ScrollView,Text,TextInput,View} from "react-native";
+import {Alert,Platform,ScrollView,Text,TextInput,View} from "react-native";
 import {MediaPostComposer} from "../../components/MediaPostComposer";
 import {publicationReceiptsEnabled} from "../../src/native/publicationReceipt";
 import {useNetwork,requireOnline} from "../../src/native/network";
@@ -14,6 +14,7 @@ import {useNativeAccount} from "../../src/native/useNativeAccount";
 import {useActiveScreen} from "../../src/native/useActiveScreen";
 import {supabase} from "../../src/lib/supabase";
 import {nativeReelSubmissionsEnabled,requestReelSubmissions,type ReelSubmission,type ReelSubmissionAction} from "../../src/native/reelSubmissions";
+import {savePrivateReelDraft,loadPrivateReelDraft,deletePrivateReelDraft,type PrivateReelDraft} from "../../src/native/privateReelDraft";
 import {reelProgressLabel,reelSourceHint} from "../../src/native/reelSubmissionReceipts";
 export default function ReelSubmissions(){
  const t=useEntryTheme(),{account}=useNativeAccount(),active=useActiveScreen();
@@ -29,16 +30,30 @@ function Panel({owner,selected,canCreate}:{owner:string;selected:string|null;can
   const ft=(label:string)=>nativeFeatureText(language,label);
  const router=useRouter();const [target,setTarget]=useState(selected);
  const [creating,setCreating]=useState(false),[caption,setCaption]=useState("");
+ const [draft,setDraft]=useState<PrivateReelDraft|null>(null),[draftBusy,setDraftBusy]=useState(false),[composerBusy,setComposerBusy]=useState(false);
+ const draftLock=useRef(false),draftEpoch=useRef(0);
  const t=useEntryTheme(),[rows,setRows]=useState<ReelSubmission[]|null>(null),[consent,setConsent]=useState(false),[message,setMessage]=useState(""),[busy,setBusy]=useState(false);
  const pending=useRef<AbortController|null>(null),alive=useRef(false);
  useEffect(()=>{
   alive.current=true;
   const {data:{subscription}}=supabase.auth.onAuthStateChange(event=>{
-   if(event==="INITIAL_SESSION")return;pending.current?.abort();pending.current=null;
+   if(event==="INITIAL_SESSION")return;draftEpoch.current++;setDraft(null);setDraftBusy(false);pending.current?.abort();pending.current=null;
    setRows(null);setConsent(false);setBusy(false);setCreating(false);setCaption("");setMessage("Session changed. Refresh access.");
   });
   return()=>{alive.current=false;pending.current?.abort();pending.current=null;subscription.unsubscribe();};
  },[]);
+ async function draftAction(action:"load"|"delete"){
+  if(draftLock.current||busy||composerBusy||creating||!canCreate||Platform.OS==="web")return;
+  draftLock.current=true;setDraftBusy(true);const epoch=draftEpoch.current;
+  const current=()=>alive.current&&draftEpoch.current===epoch;
+  try{
+   if(action==="delete"){await deletePrivateReelDraft(owner,current);if(current()){setDraft(null);setMessage("Private draft deleted.");}return;}
+   const saved=await loadPrivateReelDraft(owner,current);
+   if(!current())return;
+   setDraft(saved);if(saved){setCaption(saved.metadata.caption);setConsent(false);setCreating(true);setMessage("Private draft restored. Nothing has been published.");}else setMessage("No saved private Reel draft on this device.");
+  }catch(error){if(current())setMessage(error instanceof Error?error.message:"Private draft unavailable.");}
+  finally{draftLock.current=false;if(current())setDraftBusy(false);}
+ }
  async function run(op:ReelSubmissionAction){
   if(!alive.current||pending.current||op.action==="submit"&&(!consent||!canCreate))return;
   const c=new AbortController();pending.current=c;setBusy(true);setRows(null);setMessage("");
@@ -54,12 +69,13 @@ function Panel({owner,selected,canCreate}:{owner:string;selected:string|null;can
  <Text style={{color:t.muted}}>Choose one of your approved permanent HoopFeed videos. This requests review, not publication. Only submit media and audio you have permission to share. You can withdraw even after approval; approval does not guarantee playback.</Text>
  <Button secondary disabled={busy} onPress={()=>setConsent(v=>!v)}>{consent?"Consent confirmed · tap to undo":"Confirm media rights and processing consent"}</Button>
  <Text style={{color:t.muted}}>I confirm I have the necessary rights and consent to video processing and moderation by HoopCheck and its approved video provider.</Text>
- {canCreate?<Button secondary disabled={busy||creating} onPress={()=>{setCreating(true);setRows(null);setConsent(false);setMessage("");}}>Record or choose a Reel source video</Button>:<Button secondary disabled={busy} onPress={()=>router.push("/feed")}>Create a video in HoopFeed</Button>}
+ {canCreate&&Platform.OS!=="web"&&!creating?<View style={{gap:8,padding:12,borderWidth:1,borderColor:t.border,borderRadius:12}}><Text style={{color:t.foreground,fontWeight:"700"}}>Private Reel draft</Text><Text style={{color:t.muted}}>One saved draft per account on this device. Cache can be cleared by the operating system. Nothing is uploaded until you explicitly post the source.</Text><Button secondary disabled={busy||draftBusy} onPress={()=>void draftAction("load")}>Resume saved draft</Button><Button secondary disabled={busy||draftBusy} onPress={()=>Alert.alert("Delete saved draft?","This removes the local video and caption only.",[{text:"Cancel",style:"cancel"},{text:"Delete",style:"destructive",onPress:()=>void draftAction("delete")}])}>Delete saved draft</Button></View>:null}
+ {canCreate?<Button secondary disabled={busy||creating||draftBusy} onPress={()=>{setDraft(null);setCreating(true);setRows(null);setConsent(false);setMessage("");}}>Record or choose a Reel source video</Button>:<Button secondary disabled={busy} onPress={()=>router.push("/feed")}>Create a video in HoopFeed</Button>}
  {creating&&canCreate?<View style={{gap:t.spacing.sm,borderWidth:1,borderColor:t.border,padding:t.spacing.md,borderRadius:t.courtside.card.radius}}>
  <Text style={{color:t.foreground}}>Step 1 · Create your HoopFeed video. This is a community post visible under normal HoopFeed permissions, not a private Reel draft.</Text>
  <TextInput accessibilityLabel="Video caption" placeholder="Describe your video" placeholderTextColor={t.muted} value={caption} onChangeText={setCaption} multiline maxLength={2000} style={{minHeight:64,color:t.foreground,borderWidth:1,borderColor:t.border,padding:10,borderRadius:10}}/>
- <MediaPostComposer key={owner} reelSourceOnly userId={owner} enabled={canCreate} caption={caption} token={async()=>{await requireOnline();const {data,error}=await supabase.auth.getSession();if(error||data.session?.user.id!==owner||!alive.current)throw Error("Session changed.");return data.session.access_token;}} onRefresh={()=>{setCreating(false);setMessage("Review your published video in HoopFeed before submitting it.");}} onPublished={async post=>{if(!alive.current)return;setCreating(false);setCaption("");setConsent(false);const id=reelSourceHint(post);if(!id){setMessage("Review your published video in HoopFeed.");return;}setTarget(id);await run({action:"get",postId:id});}}/>
- <Button secondary onPress={()=>{setCreating(false);setCaption("");}}>Close source composer</Button>
+ <MediaPostComposer key={owner+":"+(draft?.metadata.createdAt??"new")} draftVideo={draft?.video} onBusyChange={setComposerBusy} onSaveDraft={Platform.OS!=="web"?async video=>{const epoch=draftEpoch.current;await savePrivateReelDraft(owner,video,caption,()=>alive.current&&draftEpoch.current===epoch);}:undefined} reelSourceOnly userId={owner} enabled={canCreate} caption={caption} token={async()=>{await requireOnline();const {data,error}=await supabase.auth.getSession();if(error||data.session?.user.id!==owner||!alive.current)throw Error("Session changed.");return data.session.access_token;}} onRefresh={()=>{setCreating(false);setMessage("Review your published video in HoopFeed before submitting it.");}} onPublished={async post=>{if(!alive.current)return;const confirmed=reelSourceHint(post);if(confirmed&&draft){const epoch=draftEpoch.current;try{await deletePrivateReelDraft(owner,()=>alive.current&&draftEpoch.current===epoch);}catch{/* Keep the local draft if cleanup is unconfirmed. */}}if(!alive.current)return;setDraft(null);setCreating(false);setCaption("");setConsent(false);const id=reelSourceHint(post);if(!id){setMessage("Review your published video in HoopFeed.");return;}setTarget(id);await run({action:"get",postId:id});}}/>
+ <Button secondary disabled={composerBusy} onPress={()=>{setCreating(false);setDraft(null);setCaption("");}}>Close source composer</Button>
  </View>:null}
  {target?<><Text style={{color:t.muted}}>Selected HoopFeed video. Only an eligible video returned for your account can be submitted.</Text><Button secondary disabled={busy} onPress={()=>{setTarget(null);setRows(null);setConsent(false);setMessage("");}}>Show all my videos</Button></>:null}
  <Button disabled={busy||creating} onPress={()=>void run(target?{action:"get",postId:target}:{action:"list"})}>{busy?"Checking…":target?"Check selected video":"Load my videos"}</Button>
