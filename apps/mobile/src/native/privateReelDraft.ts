@@ -50,8 +50,8 @@ export async function loadPrivateReelDraft(owner:string,current:()=>boolean):Pro
  const metadata=parseReelDraft(JSON.parse(await readWithDeadline(()=>manifest.text())),owner);
  const video=localVideo(dir,metadata);await verify(owner,current);return {metadata,video};});
 }
-export async function deletePrivateReelDraft(owner:string,current:()=>boolean):Promise<void>{
- return exclusive(owner,async()=>{await verify(owner,current);const dir=folder(owner);if(dir.exists)dir.delete();});
+export async function deletePrivateReelDraft(owner:string,current:()=>boolean,expectedCreatedAt?:string):Promise<void>{
+ return exclusive(owner,async()=>{await verify(owner,current);const dir=folder(owner);if(!dir.exists)return;if(expectedCreatedAt!==undefined){const manifest=new File(dir,"draft.json");if(!manifest.exists||manifest.size<1||manifest.size>16384)throw fail();const existing=parseReelDraft(JSON.parse(await readWithDeadline(()=>manifest.text())),owner);if(existing.createdAt!==expectedCreatedAt)throw fail();await verify(owner,current);}dir.delete();});
 }
 
 /** Resume may update the existing local manifest, but cannot change its clip. */

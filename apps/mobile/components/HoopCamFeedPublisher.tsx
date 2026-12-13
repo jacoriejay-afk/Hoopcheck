@@ -12,7 +12,8 @@ import {ReelCaptionTools} from "./ReelCaptionTools";
 import {stageReelCover} from "../src/native/reelCoverHandoff";
 import {stageReelTags} from "../src/native/reelTagHandoff";
 import type {ReelPlayerTag} from "../src/native/reelDraftPolicy";
-import {savePrivateReelDraft} from "../src/native/privateReelDraft";
+import {savePrivateReelDraft,updatePrivateReelDraft,deletePrivateReelDraft,type PrivateReelDraft} from "../src/native/privateReelDraft";
+import {reelEditorText} from "../../../lib/reel-editor-copy";
 import {nativeReelSubmissionsEnabled} from "../src/native/reelSubmissions";
 import {hoopCamReelSourceEligible,reelSourceHint} from "../src/native/reelSubmissionReceipts";
 import {FeedComposerTools} from "./FeedComposerTools";
@@ -45,6 +46,16 @@ export function HoopCamFeedPublisher({owner,receipt,authorize,onClose,onPublishe
  const reel=destination==="reels";
  const reelAllowed=!reel||(nativeReelSubmissionsEnabled&&hoopCamReelSourceEligible(receipt));
  const working=useRef(false),controller=useRef<AbortController|null>(null),alive=useRef(true);
+ const backup=useRef<PrivateReelDraft|null>(null);
+ async function preserveDraft(auth:Authorization,signal:AbortSignal){
+  const current=()=>alive.current&&!signal.aborted&&AppState.currentState==="active";
+  if(auth.video.uri!==receipt.uri||auth.video.uri===receipt.sourceUri||!current())throw Error("Branded receipt changed.");
+  const previous=backup.current;
+  const saved=previous?await updatePrivateReelDraft(owner,previous.video,caption,current,coverMs,playerTags):await savePrivateReelDraft(owner,auth.video,caption,current,coverMs,playerTags);
+  backup.current=saved;
+  if(!current())throw Error("Draft save interrupted.");
+  return saved;
+ }
  const failure=useCallback(()=>setMessage("publisherPreviewFailed"),[]);
  useEffect(()=>{alive.current=true;const sub=AppState.addEventListener("change",state=>{if(state!=="active")controller.current?.abort();});return()=>{alive.current=false;controller.current?.abort();sub.remove();};},[]);
  async function publish(){
@@ -55,6 +66,8 @@ export function HoopCamFeedPublisher({owner,receipt,authorize,onClose,onPublishe
   try{
    const auth=await verified();
    if(auth.video.uri!==receipt.uri||auth.video.uri===receipt.sourceUri||(reel&&(!Number.isSafeInteger(auth.video.durationMs)||auth.video.durationMs!>60000||auth.video.durationMs!<=0)))throw Error("Branded receipt changed.");
+   // Preserve a copy, but publish only the independently authorized original render.
+   if(reel){try{await preserveDraft(auth,abort.signal);}catch{if(alive.current)setMessage("draftFailed");return;}}
    const postId=await sendWithPublicationReceipt(owner,async publicationId=>{
     if(!publicationId)throw Error("Publication receipt unavailable.");
     const fresh=await verified();if(fresh.token!==auth.token||fresh.video.uri!==receipt.uri||fresh.video.size!==auth.video.size)throw Error("Session or clip changed.");
@@ -66,7 +79,9 @@ export function HoopCamFeedPublisher({owner,receipt,authorize,onClose,onPublishe
      }
     },"",publicationId,directoryTag);
    });
-   if(alive.current&&!abort.signal.aborted){const id=reelSourceHint(postId);if(reel&&id&&coverMs!==undefined)stageReelCover(owner,id,coverMs);if(reel&&id&&identityTagsEnabled&&mentionLookupEnabled&&playerTags.length)stageReelTags(owner,id,playerTags);onPublished(id??undefined,reel?false:tagAfter);}
+   const id=reelSourceHint(postId);
+   if(reel&&id&&backup.current){const saved=backup.current;try{await deletePrivateReelDraft(owner,()=>alive.current&&!abort.signal.aborted,saved.metadata.createdAt);backup.current=null;}catch{/* Keep an unconfirmed local cleanup; never replay a confirmed post. */}}
+   if(alive.current&&!abort.signal.aborted){if(reel&&id&&coverMs!==undefined)stageReelCover(owner,id,coverMs);if(reel&&id&&identityTagsEnabled&&mentionLookupEnabled&&playerTags.length)stageReelTags(owner,id,playerTags);onPublished(id??undefined,reel?false:tagAfter);}
   }catch(error){if(alive.current){setUncertain(error instanceof PublicationUnconfirmed||error instanceof PublicationRecoveryRequired||abort.signal.aborted);setMessage("publishFailed");}}
   finally{clearTimeout(deadline);controller.current=null;working.current=false;if(alive.current){setBusy(false);setProgress(null);}}
  }
@@ -76,7 +91,7 @@ export function HoopCamFeedPublisher({owner,receipt,authorize,onClose,onPublishe
   const abort=new AbortController();controller.current=abort;
   try{const auth=await awaitAbortable(authorize,abort.signal,"Draft save cancelled.");
    if(auth.video.uri!==receipt.uri||auth.video.uri===receipt.sourceUri)throw Error("Branded receipt changed.");
-   await savePrivateReelDraft(owner,auth.video,caption,()=>alive.current&&!abort.signal.aborted&&AppState.currentState==="active",coverMs,playerTags);
+   await preserveDraft(auth,abort.signal);
    if(alive.current)setMessage("draftSaved");
   }catch{if(alive.current)setMessage("draftFailed");}
   finally{working.current=false;controller.current=null;if(alive.current)setBusy(false);}
@@ -102,6 +117,7 @@ export function HoopCamFeedPublisher({owner,receipt,authorize,onClose,onPublishe
   {mentionLookupEnabled&&!busy?<MentionSuggestions owner={owner} origin={origin} draft={caption} blockedIds={[]} onSelect={(prefix,username)=>setCaption(current=>current===caption?insertMention(current,prefix,username):current)}/>:null}
   </>}
   {reel?<View style={{gap:8}}><Button secondary disabled={busy||uncertain||!reelAllowed} onPress={()=>setSourceConsent(value=>!value)}>{ct(sourceConsent?"sourceYes":"sourceAsk")}</Button><Text style={{color:t.muted}}>{ct("separateConsent")}</Text></View>:null}
+  {reel?<Text style={{color:t.muted}}>{reelEditorText(language,"backupBeforeUpload")}</Text>:null}
   {reel?<Button secondary disabled={busy||uncertain||!reelAllowed} onPress={()=>void saveDraft()}>{ct("saveDraft")}</Button>:null}
   <Button disabled={busy||uncertain||!caption.trim()||!reelAllowed||(reel&&!sourceConsent)} onPress={()=>void publish()}>{busy?ct("checkingPublication"):ct(reel?"postSource":"postHighlight")}</Button>
   {busy?<View style={{gap:8}}><Text accessibilityLiveRegion="polite" style={{color:t.muted}}>{progress===null?ct("checking"):progress<1?ct("uploading").replace("{progress}",formatNativeNumber(language,Math.floor(progress*100)/100,{style:"percent"})):ct("waitingSafety")}</Text><Button secondary onPress={()=>controller.current?.abort()}>{ct("cancelOperation")}</Button></View>:null}
