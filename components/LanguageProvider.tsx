@@ -1,6 +1,7 @@
 "use client";
 
 import { getOwnProfile } from "../lib/auth/own-profile";
+import { sameAuthSessionToken } from "../lib/auth/mfa-core";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
@@ -88,6 +89,8 @@ type LanguageContextValue = {
   setLanguage: (language: Language) => void;
   guestLanguage: Language;
   setGuestLanguage: (language: Language) => void;
+  saveAccountLanguage: (owner:string,next:Language)=>Promise<boolean>;
+  languageSaving:boolean;
 };
 const validLanguage = (value: unknown): value is Language => typeof value === "string" && Object.prototype.hasOwnProperty.call(locales, value);
 
@@ -114,7 +117,7 @@ const fallbackContext: LanguageContextValue = {
   formatNumber:(value, options)=>new Intl.NumberFormat("en-US", options).format(value),
   formatDate:(value, options)=>new Intl.DateTimeFormat("en-US", options).format(new Date(value)),
   formatRelativeTime:(value)=>new Intl.RelativeTimeFormat("en-US",{numeric:"auto"}).format(Math.round((new Date(value).getTime()-Date.now())/3600000),"hour"),
-  setLanguage:()=>undefined, guestLanguage:"en", setGuestLanguage:()=>undefined,
+  setLanguage:()=>undefined, guestLanguage:"en", setGuestLanguage:()=>undefined, saveAccountLanguage:async()=>false,languageSaving:false,
 };
 const LanguageContext = createContext<LanguageContextValue>(fallbackContext);
 export function useLanguage() { return useContext(LanguageContext); }
@@ -125,6 +128,8 @@ export default function LanguageProvider({ children, initialLanguage = "en" }: {
   const [guestLanguage,setGuestState]=useState<Language>(initialLanguage);
   const currentOwner=useRef<string|null>(null);
   const revision=useRef(0);
+  const savingRef=useRef(false);
+  const [languageSaving,setLanguageSaving]=useState(false);
   const guestRef=useRef<Language>(initialLanguage);
   const apply=useCallback((next:Language)=>{
     setLanguageState(next);
@@ -140,6 +145,24 @@ export default function LanguageProvider({ children, initialLanguage = "en" }: {
     try{localStorage.setItem("hoopcheck-guest-language",next);}catch{/* storage may be disabled */}
     if(!currentOwner.current)apply(next);
   },[apply]);
+  const saveAccountLanguage=useCallback(async(owner:string,next:Language)=>{
+    if(!validLanguage(next)||!owner||currentOwner.current!==owner||savingRef.current)return false;
+    savingRef.current=true;setLanguageSaving(true);revision.current++;
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),15000);
+    try{
+      const before=await supabase.auth.getSession();
+      const session=before.data.session;
+      if(before.error||session?.user.id!==owner||currentOwner.current!==owner)return false;
+      const token=session.access_token;
+      const result=await supabase.from("profiles").update({preferred_language:next}).eq("id",owner).select("id").setHeader("Authorization",`Bearer ${token}`).abortSignal(controller.signal).maybeSingle();
+      if(result.error||result.data?.id!==owner)return false;
+      const confirmed=await getOwnProfile<{id:string;preferred_language?:unknown}>(supabase,owner);
+      const after=await supabase.auth.getSession();
+      if(confirmed.error||confirmed.data?.preferred_language!==next||after.error||after.data.session?.user.id!==owner||!sameAuthSessionToken(token,after.data.session.access_token)||currentOwner.current!==owner)return false;
+      revision.current++;apply(next);return true;
+    }catch{return false;}finally{clearTimeout(timer);savingRef.current=false;setLanguageSaving(false);}
+  },[apply]);
   // This setter changes presentation only; callers must persist account preferences.
   const setLanguage=useCallback((next:Language)=>{
     if(!validLanguage(next))return;
@@ -154,6 +177,7 @@ export default function LanguageProvider({ children, initialLanguage = "en" }: {
     const guest=validLanguage(saved)?saved:browserLanguage();
     guestRef.current=guest;setGuestState(guest);
     const load=async(owner:string)=>{
+      if(savingRef.current)return;
       const request=++revision.current;
       try{
         const {data:profile}=await getOwnProfile(supabase,owner);
@@ -175,7 +199,7 @@ export default function LanguageProvider({ children, initialLanguage = "en" }: {
   const value = useMemo<LanguageContextValue>(() => {
     const locale = locales[language];
     return {
-      language, setLanguage, guestLanguage, setGuestLanguage, t: (key) => dashboardTranslations[language]?.[key] ?? sharedUiTranslations[language]?.[key] ?? extraLabels[language]?.[key] ?? labels[language]?.[key] ?? dashboardTranslations.en?.[key] ?? sharedUiTranslations.en?.[key] ?? extraLabels.en?.[key] ?? labels.en?.[key] ?? readableFallback(key),
+      language, setLanguage, guestLanguage, setGuestLanguage,saveAccountLanguage,languageSaving, t: (key) => dashboardTranslations[language]?.[key] ?? sharedUiTranslations[language]?.[key] ?? extraLabels[language]?.[key] ?? labels[language]?.[key] ?? dashboardTranslations.en?.[key] ?? sharedUiTranslations.en?.[key] ?? extraLabels.en?.[key] ?? labels.en?.[key] ?? readableFallback(key),
       formatNumber: (number, options) => new Intl.NumberFormat(locale, options).format(number),
       formatDate: (date, options) => new Intl.DateTimeFormat(locale, options).format(new Date(date)),
       formatRelativeTime: (date) => {
@@ -186,6 +210,6 @@ export default function LanguageProvider({ children, initialLanguage = "en" }: {
         return new Intl.RelativeTimeFormat(locale,{numeric:"auto"}).format(Math.round(deltaSeconds / size),unit);
       },
     };
-  }, [language, setLanguage, guestLanguage, setGuestLanguage]);
+  }, [language, setLanguage, guestLanguage, setGuestLanguage,saveAccountLanguage,languageSaving]);
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
 }
