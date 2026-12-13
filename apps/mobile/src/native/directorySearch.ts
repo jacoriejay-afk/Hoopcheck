@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { awaitAbortable } from "./awaitAbortable.ts";
+import { directoryNameFilter } from "../../../../lib/directory/name-search.ts";
 export type SearchKind = "teams" | "women" | "leagues" | "womens-leagues" | "players" | "coaches";
 export type SearchRow = { id: string; name?: string | null; display_name?: string | null; username?: string | null; country?: string | null; current_country?: string | null; city?: string | null; player_verified?: boolean | null };
 export type DirectorySearchFilters = { country?: string | null; verifiedOnly?: boolean };
@@ -56,7 +57,7 @@ export async function searchDirectory(client: SupabaseClient, input: string, inc
       query = client.from(table).select("id,name,country").eq("active", true);
       if (kind === "teams" || kind === "leagues") query = query.eq("basketball_type", "mens");
       const fields = kind === "teams" || kind === "women" ? ["name", "country", "city", "league_name"] : kind === "coaches" ? ["name", "country", "city"] : kind === "leagues" ? ["name", "country", "level"] : ["name", "country"];
-      query = query.or(fields.map(field => field + ".ilike.%" + searchTerm + "%").join(","));
+      query = query.or(directoryNameFilter(searchTerm, fields, kind === "teams" ? "mens" : kind === "women" ? "womens" : undefined, country));
       if (country) query = query.eq("country", country);
       query = query.order("name").order("id").range(offset, offset + PAGE_SIZE);
     }
