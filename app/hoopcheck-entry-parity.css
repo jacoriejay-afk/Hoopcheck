@@ -1,0 +1,60 @@
+/* Build 24: one entry hierarchy for web and native. Keep authentication behavior unchanged. */
+html body main.hc-entry-auth .hc-sign-in-card,
+html body main.hc-entry-auth .signup-card {
+  position: relative;
+  box-sizing: border-box;
+  background: var(--hc-surface-raised) !important;
+  color: var(--hc-foreground) !important;
+  border: 1px solid var(--hc-border) !important;
+  border-radius: var(--hc-radius-hero) !important;
+  padding: clamp(18px, 4vw, 30px) !important;
+}
+html body main.hc-entry-auth .hc-sign-in-card::before {
+  content: ""; position: absolute; inset-block-start: 0; inset-inline: 20px;
+  height: 3px; border-radius: 3px; background: var(--hc-orange, #ff5a1f); pointer-events: none;
+}
+html body main.hc-entry-auth .hc-sign-in-card h1,
+html body main.hc-entry-auth .signup-card h1 {
+  font-family: var(--font-display), var(--font-sans), sans-serif;
+  font-weight: 400; line-height: 1.2; margin: 0 0 5px;
+  font-size: clamp(1.65rem, 5vw, 2rem);
+  overflow-wrap: anywhere;
+}
+html body main.hc-entry-auth .hc-entry-subtitle {
+  color: var(--hc-foreground-muted) !important;
+  margin: 0 0 16px; font-size: .9375rem; line-height: 1.45;
+}
+html body main.hc-entry-auth .hc-sign-in-card input.input,
+html body main.hc-entry-auth .signup-card :is(input:not([type="checkbox"]), select) {
+  min-height: 48px; border-radius: var(--hc-radius-control) !important;
+}
+html body main.hc-entry-auth .hc-sign-in-card :is(.hc-auth-submit, .hc-google-button),
+html body main.hc-entry-auth .signup-card :is(.submit, .hc-google-button) {
+  min-height: 52px !important; border-radius: var(--hc-radius-control) !important;
+}
+html body main.hc-entry-auth :is(.hc-auth-action, .hc-entry-link, .login-link a, .legal-consent a) {
+  color: var(--hc-accent-text) !important;
+  font-size: .875rem; font-weight: 700;
+  text-decoration: underline; text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+html body main.hc-entry-auth :is(.hc-auth-action, .hc-entry-link, .login-link a) {
+  display: inline-flex; align-items: center; min-height: 44px;
+}
+html body main.hc-entry-auth :is(a, button):focus-visible,
+html body main.hc-ia-public-home :is(.hc-home-cta, .hc-home-signin, .hc-public-quick-link, .hc-home-category-tile):focus-visible {
+  outline: 2px solid var(--hc-accent-text); outline-offset: 3px;
+}
+html body main.hc-ia-public-home .hc-home-hero-actions > :is(a.hc-home-cta, a.hc-home-signin) {
+  min-height: 52px !important; border-radius: var(--hc-radius-control) !important;
+  font-size: .9375rem !important; text-transform: none !important;
+  letter-spacing: 0 !important; font-weight: 750; text-decoration: none;
+  transition: opacity 160ms ease, border-color 160ms ease, background-color 160ms ease;
+}
+@media (hover:hover) {
+  html body main.hc-ia-public-home .hc-home-hero-actions > a:hover { opacity: .88; }
+  html body main.hc-entry-auth :is(.hc-auth-action,.hc-entry-link,.login-link a,.legal-consent a):hover { text-decoration-thickness: 2px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  html body main.hc-ia-public-home .hc-home-hero-actions > a { transition: none !important; }
+}

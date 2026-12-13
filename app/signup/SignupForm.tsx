@@ -116,16 +116,17 @@ export default function SignupForm({ googleEmail, referralToken, referralUnavail
     }
   }
 
-  return <main className="auth-page-shell">
+  return <main className="auth-page-shell hc-entry-auth">
     <div className="signup-utility-row" aria-label="Sign-up options">
       <div className="signup-nav-actions">
         <WebLanguagePicker id="signup-language" language={language} onChange={setGuestLanguage} disabled={loading}/>
-        <Link href="/login">Log In</Link>
+        <Link className="hc-entry-link" href="/login">{t("signIn")}</Link>
       </div>
     </div>
     <section className="auth-page signup-page">
       <div className="auth-card signup-card">
         <h1>{t("createTitle")}</h1>
+        <p className="hc-entry-subtitle">{t("subtitle")}</p>
         {referralUnavailable && <p className="hc-auth-feedback" role="alert">This ambassador referral is currently unavailable. You can create a regular HoopCheck account, but it will not be credited to the ambassador. If you want your signup to count toward the ambassador, please return when the referral campaign is active before creating your account.</p>}
         {isGoogleSignup
           ? <p className="intro">Finish setting up HoopCheck with {googleEmail || "your Google account"}.</p>

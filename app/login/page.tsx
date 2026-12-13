@@ -111,10 +111,11 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="hc-auth-page">
+    <main className="hc-auth-page hc-entry-auth">
       <section className="hc-auth-form-section" aria-labelledby="sign-in-title">
         <div className="hc-auth-card hc-sign-in-card">
-          <h1 id="sign-in-title">{t("signIn")}</h1>
+          <h1 id="sign-in-title">{t("welcomeBack")}</h1>
+          <p className="hc-entry-subtitle">{t("signInSubtitle")}</p>
           <WebLanguagePicker id="login-language" language={language} onChange={setGuestLanguage} disabled={loading||resetLoading}/>
 
           <form onSubmit={handleLogin}>

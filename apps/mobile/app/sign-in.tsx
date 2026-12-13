@@ -9,7 +9,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { recordFreshSignIn } from "../src/native/lockPolicy";
 import { takeDestination } from "../src/native/pendingDestination";
 import { Input, Button } from "../src/primitives";
-import { ArenaBrand } from "../components/ArenaBrand";
+import { BrandLogo } from "../components/BrandLogo";
 import { useMotionSetting } from "../src/motion/Provider";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
@@ -37,11 +37,11 @@ export default function SignInScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const reduced = useMotionSetting();
   const entry = useSharedValue(reduced ? 1 : 0);
-  useEffect(() => { entry.set(withTiming(1, { duration: reduced ? 0 : 620 })); }, [entry, reduced]);
-  const heroMotion = useAnimatedStyle(() => ({ opacity: .78 + entry.get() * .22,
-    transform: [{ translateY: 15 * (1 - entry.get()) }, { scale: .94 + entry.get() * .06 }] }));
-  const formMotion = useAnimatedStyle(() => ({ opacity: .88 + entry.get() * .12,
-    transform: [{ translateY: 22 * (1 - entry.get()) }] }));
+  useEffect(() => { entry.set(withTiming(1, { duration: reduced ? 0 : 220 })); }, [entry, reduced]);
+  const heroMotion = useAnimatedStyle(() => ({ opacity: .94 + entry.get() * .06,
+    transform: [{ translateY: 6 * (1 - entry.get()) }] }));
+  const formMotion = useAnimatedStyle(() => ({ opacity: .96 + entry.get() * .04,
+    transform: [{ translateY: 8 * (1 - entry.get()) }] }));
 
   async function signIn() {
     if (inFlight.current) return;
@@ -96,8 +96,7 @@ export default function SignInScreen() {
         <ScrollView keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled"
           contentContainerStyle={[styles.scroll,{direction:nativeDirection(language)}]}>
           <Animated.View style={[styles.brand, heroMotion]}>
-            <ArenaBrand size={98} compact />
-            <Text style={styles.brandTagline}>YOUR COURT. YOUR CREDENTIALS.</Text>
+            <BrandLogo />
           </Animated.View>
           <Animated.View style={[styles.container, formMotion]}>
             <LinearGradient colors={[theme.elevatedSurface, theme.background]}
@@ -116,7 +115,7 @@ export default function SignInScreen() {
             </View>
             <View style={styles.passwordHeader}>
               <Text style={styles.label}>{t("password")}</Text>
-              <Link href="/forgot-password" style={styles.link}>{t("forgotPassword")}</Link>
+              <Link href="/forgot-password" asChild><Pressable accessibilityRole="link" style={({pressed})=>[styles.linkTarget,pressed&&styles.buttonDim]}><Text style={styles.link}>{t("forgotPassword")}</Text></Pressable></Link>
             </View>
             <View style={styles.field}>
               <Ionicons name="lock-closed-outline" size={20} color={theme.accentSoft}/>
@@ -149,7 +148,7 @@ export default function SignInScreen() {
               <Link href="/sign-up" style={styles.link}>{t("create")}</Link>
             </Text>
           </Animated.View>
-          <Link href="/" style={styles.backLink}>{t("backWelcome")}</Link>
+          <Link href="/" asChild><Pressable accessibilityRole="link" style={({pressed})=>[styles.linkTarget,pressed&&styles.buttonDim]}><Text style={styles.backLink}>{t("backWelcome")}</Text></Pressable></Link>
         </ScrollView>
       </KeyboardAvoidingView>
       {captcha.challenge}
@@ -159,33 +158,33 @@ export default function SignInScreen() {
 
 const createStyles = (theme: EntryTheme) => StyleSheet.create({
   safeArea: { flex:1, backgroundColor:theme.background }, flex:{flex:1},
-  scroll: { flexGrow:1, justifyContent:"center", paddingHorizontal:18, paddingTop:25, paddingBottom:26 },
+  scroll: { flexGrow:1, justifyContent:"center", paddingHorizontal:16, paddingTop:18, paddingBottom:26, width:"100%", maxWidth:480, alignSelf:"center" },
   brand: { alignItems:"center", marginTop:12, marginBottom:18, gap:10 },
-  brandTagline: { fontSize:10, letterSpacing:1.6, color:theme.foreground, fontWeight:"700", textAlign:"center" },
   container: { borderRadius:theme.radius.hero, borderWidth:1, borderColor:theme.border,
     paddingHorizontal:17, paddingVertical:20, overflow:"hidden" },
   edge: { position:"absolute",left:19,right:19,top:0,height:3,borderRadius:4,backgroundColor:theme.accent },
-  title: { color:theme.foreground, fontSize:26, lineHeight:32, fontWeight:"700", fontFamily:theme.type.display.fontFamily },
+  title: { color:theme.foreground, fontSize:28, lineHeight:34, fontWeight:"400", fontFamily:theme.type.display.fontFamily },
   subtitle: { color:theme.muted, fontSize:13, lineHeight:19, marginTop:3, marginBottom:10 },
   label: { color:theme.foreground, fontSize:13, fontWeight:"700", marginBottom:7, marginTop:13 },
   field: { minHeight:50, borderWidth:1, borderColor:theme.border,
-    borderRadius:14, backgroundColor:theme.input, paddingLeft:13, paddingRight:4,
+    borderRadius:theme.radius.control, backgroundColor:theme.input, paddingLeft:13, paddingRight:4,
     flexDirection:"row", alignItems:"center", gap:8 },
   input: { flex:1, minWidth:0, borderWidth:0, minHeight:48, paddingHorizontal:0,
     backgroundColor:"transparent", color:theme.foreground, fontSize:15 },
   passwordHeader: { flexDirection:"row", alignItems:"center", justifyContent:"space-between" },
   eye: { width:44, height:48, justifyContent:"center", alignItems:"center" },
-  link: { color:theme.accentText, fontWeight:"700", fontSize:12 },
-  button: { minHeight:52, borderRadius:14, backgroundColor:theme.button,
+  link: { color:theme.accentText, fontWeight:"700", fontSize:14, textDecorationLine:"underline" },
+  button: { minHeight:52, borderRadius:theme.radius.control, backgroundColor:theme.button,
     borderColor:theme.accent, alignItems:"center",justifyContent:"center", marginTop:22 },
   buttonDim:{opacity:.7},
   buttonText:{color:theme.onButton,fontSize:16,fontWeight:"800"},
   dividerRow:{ flexDirection:"row",alignItems:"center",gap:12,marginTop:18,marginBottom:6 },
   line:{ flex:1,height:1,backgroundColor:theme.border },
   dividerText:{color:theme.muted,fontSize:11,fontWeight:"700",letterSpacing:1.2},
-  googleButton:{minHeight:52,marginTop:6,borderRadius:14,backgroundColor:theme.surface,
+  googleButton:{minHeight:52,marginTop:6,borderRadius:theme.radius.control,backgroundColor:theme.surface,
     borderColor:theme.border,flexDirection:"row",gap:11},
   googleText:{color:theme.foreground,fontWeight:"700",fontSize:14},
   signupPrompt:{color:theme.muted,textAlign:"center",marginTop:20,fontSize:13},
-  backLink:{color:theme.muted,textAlign:"center",fontWeight:"700",fontSize:12,marginTop:19},
+  linkTarget:{minHeight:44,justifyContent:"center",paddingHorizontal:4},
+  backLink:{color:theme.accentText,textAlign:"center",fontWeight:"700",fontSize:14,textDecorationLine:"underline"},
 });

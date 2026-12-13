@@ -8,7 +8,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { recordFreshSignIn } from "../src/native/lockPolicy";
 import { useDevicePreferences } from "../src/native/preferences";
 import { Input, Button } from "../src/primitives";
-import { ArenaBrand } from "../components/ArenaBrand";
+import { BrandLogo } from "../components/BrandLogo";
 import { useEntryTheme, type EntryTheme } from "../src/theme";
 import { useEffect, useRef, useState } from "react";
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -230,7 +230,7 @@ function SignupForm({ socialIdentity }: { socialIdentity?: PendingSignup }) {
     <SafeAreaView style={styles.safe}>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <ScrollView contentContainerStyle={[styles.container,{direction:rtl?"rtl":"ltr"}]} keyboardShouldPersistTaps="handled">
-          <ArenaBrand size={66} compact dark={theme.dark}/>
+          <View style={{alignItems:"center",marginBottom:18}}><BrandLogo /></View>
           <Text style={[styles.title, { fontFamily: "HoopCheckDisplay", fontWeight: "400" }]}>{socialIdentity ? t("finishTitle") : t("createTitle")}</Text>
           <Text style={styles.subtitle}>{t("subtitle")}</Text>
 
@@ -289,9 +289,9 @@ function SignupForm({ socialIdentity }: { socialIdentity?: PendingSignup }) {
             <Text style={styles.consentText}>{t("consent")}</Text>
           </Pressable>
           <View style={styles.legalLinks}>
-            <Text onPress={() => router.push({ pathname: "/legal", params: { document: "terms" } })} style={styles.link}>{t("terms")}</Text>
-            <Text onPress={() => router.push({ pathname: "/legal", params: { document: "privacy" } })} style={styles.link}>{t("privacy")}</Text>
-            <Text onPress={() => router.push({ pathname: "/legal", params: { document: "community-guidelines" } })} style={styles.link}>{t("guidelines")}</Text>
+            <Pressable accessibilityRole="link" onPress={() => router.push({ pathname: "/legal", params: { document: "terms" } })} style={({pressed})=>({minHeight:44,justifyContent:"center",opacity:pressed?.65:1})}><Text style={styles.link}>{t("terms")}</Text></Pressable>
+            <Pressable accessibilityRole="link" onPress={() => router.push({ pathname: "/legal", params: { document: "privacy" } })} style={({pressed})=>({minHeight:44,justifyContent:"center",opacity:pressed?.65:1})}><Text style={styles.link}>{t("privacy")}</Text></Pressable>
+            <Pressable accessibilityRole="link" onPress={() => router.push({ pathname: "/legal", params: { document: "community-guidelines" } })} style={({pressed})=>({minHeight:44,justifyContent:"center",opacity:pressed?.65:1})}><Text style={styles.link}>{t("guidelines")}</Text></Pressable>
           </View>
           {errorMessage ? <Text accessibilityRole="alert" style={styles.error}>{errorMessage}</Text> : null}
           <Button onPress={createAccount} disabled={busy} style={[styles.button, busy && styles.dim]}><Text style={styles.buttonText}>{busy ? t("creating") : socialIdentity ? t("complete") : t("create")}</Text></Button>
@@ -305,7 +305,7 @@ function SignupForm({ socialIdentity }: { socialIdentity?: PendingSignup }) {
 
 const createStyles = (theme: EntryTheme) => StyleSheet.create({
   safe: { flex: 1, backgroundColor: theme.background }, flex: { flex: 1 },
-  container: { padding: 22, paddingBottom: 36 },
+  container: { padding: 20, paddingBottom: 36, width: "100%", maxWidth: 640, alignSelf: "center" },
   title: { fontSize: 28, fontWeight: "800", color: theme.foreground },
   subtitle: { color: theme.muted, fontSize: 15, lineHeight: 22, marginTop: 8, marginBottom: 18 },
   label: { color: theme.foreground, fontWeight: "700", marginTop: 15, marginBottom: 7 },
@@ -321,8 +321,8 @@ const createStyles = (theme: EntryTheme) => StyleSheet.create({
   checkboxChecked: { backgroundColor: theme.surface, borderColor: theme.border },
   checkmark: { color: theme.foreground, fontWeight: "800" },
   consentText: { flex: 1, color: theme.foreground, fontSize: 13, lineHeight: 19 },
-  legalLinks: { flexDirection: "row", flexWrap: "wrap", gap: 14, marginTop: 10 },
-  link: { color: theme.accent, fontWeight: "700" },
+  legalLinks: { flexDirection: "row", flexWrap: "wrap", gap: 14, marginTop: 10, alignItems: "center" },
+  link: { color: theme.accentText, fontWeight: "700", textDecorationLine: "underline", fontSize: 14 },
   error: { color: theme.foreground, backgroundColor: theme.surface, padding: 12, borderRadius: 8, marginTop: 14, lineHeight: 20 },
   button: { minHeight: 52, borderRadius: theme.radius.control, backgroundColor: theme.button, alignItems: "center", justifyContent: "center", marginTop: 22 },
   dim: { opacity: 0.65 }, buttonText: { color: theme.onButton, fontWeight: "800", fontSize: 16 },

@@ -45,9 +45,9 @@ export function ExploreLinks({ publicOnly = false, compact = false }: { publicOn
           flexDirection: compact ? "column" : "row", alignItems: compact ? "stretch" : "center",
           ...(compact ? { width: "48%" as const, flexGrow: 1, minHeight: 112, paddingHorizontal: 12, paddingVertical: 12, gap: 9 }
             : { minHeight: 70, padding: theme.spacing.md, gap: theme.spacing.md }),
-          borderRadius: compact ? 18 : 0,
-          borderWidth: compact ? 1 : 0, borderBottomWidth: 1, borderColor: compact && pressed ? theme.accent : theme.border,
-          backgroundColor: pressed ? theme.accentSurface : compact ? theme.surface : "transparent",
+          borderRadius: theme.radius.card,
+          borderWidth: 1, borderColor: pressed ? theme.accent : theme.border,
+          backgroundColor: pressed ? theme.accentSurface : theme.surface,
         })}>
         <View style={{width:compact?38:42,height:compact?38:42,borderRadius:12,backgroundColor:theme.accentSurface,alignItems:"center",justifyContent:"center"}}><ArenaIcon name={directoryGlyphs[item.href]??"search"} size={compact?24:24} color={item.href==="/womens"&&compact?theme.brand.women:theme.accent}/></View>
         <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
@@ -55,7 +55,7 @@ export function ExploreLinks({ publicOnly = false, compact = false }: { publicOn
             fontWeight: compact ? "700" : undefined, ...(!compact ? theme.type.section : {}) }}>{ft(item.title)}</Text>
           {!compact || priority.includes(item.href) ? <Text style={{ color: theme.muted, fontSize: 12, lineHeight: 17 }}>{item.detail}</Text> : null}
         </View>
-        {!compact ? <Ionicons name="chevron-forward" size={17} color={theme.foreground} /> : null}
+        {!compact ? <Ionicons name="chevron-forward" size={17} color={theme.muted} /> : null}
       </Pressable>)}</View></View>)}
     {!publicOnly ? <View style={{gap:8}}>{grouped?<Text accessibilityRole="header" style={{color:theme.foreground,fontFamily:"HoopCheckDisplay",fontSize:19}}>Professional network & safety</Text>:null}<View style={gridStyle}>{([
       { kind: "agents", title: "Agents & Scouts", detail: "Discover professional showcases", icon: "briefcase-outline" },
