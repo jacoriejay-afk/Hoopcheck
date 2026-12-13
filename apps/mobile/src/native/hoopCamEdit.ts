@@ -3,7 +3,9 @@ export type HoopCamPreset=typeof HOOPCAM_PRESETS[number]["id"];
 export const HOOPCAM_FILTERS=[{id:"original",label:"Original",swatch:"#777777"},{id:"golden",label:"Golden Hour",swatch:"#FFAF50"},{id:"arena",label:"Arena Lights",swatch:"#508BFF"},{id:"court",label:"Court Heat",swatch:"#FF5733"},{id:"night",label:"Night Game",swatch:"#242C50"}] as const;
 export type HoopCamFilter=typeof HOOPCAM_FILTERS[number]["id"];
 export type HoopCamTrim={startMs:number;endMs:number};
-export type HoopCamEdit={preset:HoopCamPreset;caption:string;filter?:HoopCamFilter;trim?:HoopCamTrim};
+export const HOOPCAM_SPEEDS=[50,100,150,200] as const;
+export type HoopCamSpeed=typeof HOOPCAM_SPEEDS[number];
+export type HoopCamEdit={preset:HoopCamPreset;caption:string;filter?:HoopCamFilter;trim?:HoopCamTrim;speed?:HoopCamSpeed};
 export function validateHoopCamTrim(trim:HoopCamTrim):HoopCamTrim{
  if(!trim||!Number.isSafeInteger(trim.startMs)||!Number.isSafeInteger(trim.endMs)||trim.startMs<0||trim.endMs>60000||trim.endMs-trim.startMs<500)throw Error("Select a clip of at least 0.5 seconds within the recording.");
  return {startMs:trim.startMs,endMs:trim.endMs};
@@ -17,5 +19,8 @@ export function hoopCamTitle(preset:HoopCamPreset){return HOOPCAM_PRESETS.find(p
 export function validateHoopCamEdit(value:HoopCamEdit):HoopCamEdit{
  if(!value||!HOOPCAM_PRESETS.some(p=>p.id===value.preset)||typeof value.caption!=="string"||value.caption.length>40||/[^\x20-\x7e]/.test(value.caption))throw Error("Invalid HoopCam title");
  if(value.filter!==undefined&&!HOOPCAM_FILTERS.some(f=>f.id===value.filter))throw Error("Invalid HoopCam filter");
- return {preset:value.preset,caption:value.caption,...(value.filter!==undefined?{filter:value.filter}:{}),...(value.trim!==undefined?{trim:validateHoopCamTrim(value.trim)}:{})};
+ if(value.speed!==undefined&&!HOOPCAM_SPEEDS.some(s=>s===value.speed))throw Error("Invalid HoopCam speed");
+ const trim=value.trim===undefined?undefined:validateHoopCamTrim(value.trim);
+ if(trim&&(trim.endMs-trim.startMs)/(value.speed??100)*100>60000)throw Error("Trim the clip to keep the edited video within 60 seconds.");
+ return {preset:value.preset,caption:value.caption,...(value.filter!==undefined?{filter:value.filter}:{}),...(trim?{trim}:{}),...(value.speed!==undefined?{speed:value.speed}:{})};
 }

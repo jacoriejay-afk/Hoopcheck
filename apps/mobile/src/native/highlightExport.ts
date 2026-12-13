@@ -7,7 +7,7 @@ import {discardCameraFile,isCameraCacheFile,prepareCameraVideo} from "./cameraCa
 import {highlightExportAllowed,nativeHighlightExportEnabled,parseHighlightRenderReceipt,type HighlightRenderReceipt} from "./highlightExportPolicy";
 
 import {validateHoopCamEdit,type HoopCamEdit} from "./hoopCamEdit";
-type NativeHighlightRenderer={render(inputUri:string,outputUri:string):Promise<unknown>;renderEdited?:(inputUri:string,outputUri:string,preset:string,caption:string)=>Promise<unknown>;renderStyled?:(inputUri:string,outputUri:string,preset:string,caption:string,filter:string)=>Promise<unknown>;renderTrimmed?:(inputUri:string,outputUri:string,preset:string,caption:string,filter:string,startMs:number,endMs:number)=>Promise<unknown>};
+type NativeHighlightRenderer={render(inputUri:string,outputUri:string):Promise<unknown>;renderEdited?:(inputUri:string,outputUri:string,preset:string,caption:string)=>Promise<unknown>;renderStyled?:(inputUri:string,outputUri:string,preset:string,caption:string,filter:string)=>Promise<unknown>;renderTrimmed?:(inputUri:string,outputUri:string,preset:string,caption:string,filter:string,startMs:number,endMs:number)=>Promise<unknown>;renderRetimed?:(inputUri:string,outputUri:string,preset:string,caption:string,filter:string,startMs:number,endMs:number,speed:number)=>Promise<unknown>};
 const renderer=requireOptionalNativeModule<NativeHighlightRenderer>("HoopcheckHighlightRenderer");
 const unavailable=()=>Error("Branded highlight export unavailable");
 type Scope={owner:string;role:string;purpose:string;consent:boolean;stillCurrent:()=>Promise<boolean>;edit?:HoopCamEdit};
@@ -21,6 +21,7 @@ async function allowed(scope:Scope){
 export function hoopCamEditorAvailable(){return highlightRendererAvailable()&&typeof renderer?.renderEdited==="function";}
 export function hoopCamFiltersAvailable(){return hoopCamEditorAvailable()&&typeof renderer?.renderStyled==="function";}
 export function hoopCamTrimAvailable(){return hoopCamFiltersAvailable()&&typeof renderer?.renderTrimmed==="function";}
+export function hoopCamSpeedAvailable(){return hoopCamTrimAvailable()&&typeof renderer?.renderRetimed==="function";}
 export function highlightRendererAvailable(){
  return nativeHighlightExportEnabled&&!!renderer&&(Platform.OS==="ios"||Platform.OS==="android");
 }
@@ -42,12 +43,14 @@ export async function renderPrivateHighlight(sourceUri:string,scope:Scope):Promi
   if(filter!=="original"&&!hoopCamFiltersAvailable())throw unavailable();
   const trim=edit?.trim;
   if(trim&&!hoopCamTrimAvailable())throw unavailable();
-  const result=edit&&trim?await renderer!.renderTrimmed!(sourceUri,destination.uri,edit.preset,edit.caption,filter,trim.startMs,trim.endMs):edit&&filter!=="original"?await renderer!.renderStyled!(sourceUri,destination.uri,edit.preset,edit.caption,filter):edit?await renderer!.renderEdited!(sourceUri,destination.uri,edit.preset,edit.caption):await renderer!.render(sourceUri,destination.uri);
+  const speed=edit?.speed??100;
+  if(speed!==100&&!hoopCamSpeedAvailable())throw unavailable();
+  const result=edit&&speed!==100?await renderer!.renderRetimed!(sourceUri,destination.uri,edit.preset,edit.caption,filter,trim?.startMs??0,trim?.endMs??-1,speed):edit&&trim?await renderer!.renderTrimmed!(sourceUri,destination.uri,edit.preset,edit.caption,filter,trim.startMs,trim.endMs):edit&&filter!=="original"?await renderer!.renderStyled!(sourceUri,destination.uri,edit.preset,edit.caption,filter):edit?await renderer!.renderEdited!(sourceUri,destination.uri,edit.preset,edit.caption):await renderer!.render(sourceUri,destination.uri);
   if(filter!=="original"&&(!result||(result as Record<string,unknown>).editFilter!==filter))throw unavailable();
   if(edit){const details=result as Record<string,unknown>|null;if(!details||details.editPreset!==edit.preset||details.editCaption!==edit.caption)throw unavailable();}
   if(trim&&(!result||(result as Record<string,unknown>).trimStartMs!==trim.startMs||(result as Record<string,unknown>).trimEndMs!==trim.endMs))throw unavailable();
   // Copy the validated native result so later mutations cannot redirect sharing.
-  const receipt=Object.freeze({...parseHighlightRenderReceipt(result,sourceUri,destination.uri,trim)});
+  const receipt=Object.freeze({...parseHighlightRenderReceipt(result,sourceUri,destination.uri,trim,speed)});
   if(!destination.exists||destination.size!==receipt.sizeBytes)throw unavailable();
   await allowed(scope);
   if(scope.owner!==owner||!destination.exists||destination.size!==receipt.sizeBytes)throw unavailable();

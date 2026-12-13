@@ -17,6 +17,10 @@ public class HoopcheckHighlightRendererModule: Module {
     AsyncFunction("joinReelSegments") { (inputs: [String], output: String) async throws -> [String: Any] in
       try await self.reelRenderer.join(inputs, output)
     }
+    AsyncFunction("renderRetimed") { (input: String, output: String, preset: String, caption: String, filter: String, startMs: Int, endMs: Int, speed: Int) async throws -> [String: Any] in
+      do { return try await self.renderer.render(input, output, preset: preset, caption: caption, startMs: startMs, endMs: endMs, filter: filter, speed: speed) }
+      catch { throw HighlightFailure.unavailable }
+    }
     AsyncFunction("renderTrimmed") { (input: String, output: String, preset: String, caption: String, filter: String, startMs: Int, endMs: Int) async throws -> [String: Any] in
       do { return try await self.renderer.render(input, output, preset: preset, caption: caption, startMs: startMs, endMs: endMs, filter: filter) }
       catch { throw HighlightFailure.unavailable }
@@ -60,7 +64,7 @@ private actor HighlightRenderer {
     return normalized
   }
 
-  func render(_ input: String, _ output: String, preset: String = "none", caption: String = "", startMs: Int = 0, endMs: Int = -1, filter: String = "original") async throws -> [String: Any] {
+  func render(_ input: String, _ output: String, preset: String = "none", caption: String = "", startMs: Int = 0, endMs: Int = -1, filter: String = "original", speed: Int = 100) async throws -> [String: Any] {
     let tints: [String: [CGFloat]] = ["original": [0,0,0,0], "golden": [1,175/255,80/255,36/255], "arena": [80/255,139/255,1,30/255], "court": [1,87/255,51/255,26/255], "night": [36/255,44/255,80/255,48/255]]
     guard let tint = tints[filter] else { throw HighlightFailure.unavailable }
     let titles = ["none": "", "gameday": "GAME DAY", "training": "TRAINING", "highlight": "HIGHLIGHT", "spotlight": "PLAYER SPOTLIGHT"]
@@ -93,7 +97,10 @@ private actor HighlightRenderer {
     guard startMs >= 0, (endMs == -1 && startMs == 0) || (endMs >= 500 && endMs <= 60000 && startMs <= endMs - 500 && Double(endMs)/1000 <= sourceSeconds) else { throw HighlightFailure.unavailable }
     let startTime = CMTime(value: Int64(startMs), timescale: 1000)
     let selectedDuration = endMs == -1 ? duration : CMTime(value: Int64(endMs-startMs), timescale: 1000)
-    let seconds = selectedDuration.seconds
+    guard [50,100,150,200].contains(speed) else { throw HighlightFailure.unavailable }
+    let seconds = selectedDuration.seconds * 100 / Double(speed)
+    guard seconds.isFinite, seconds > 0, seconds <= 60 else { throw HighlightFailure.unavailable }
+    let editedDuration = speed == 100 ? selectedDuration : CMTime(seconds: seconds, preferredTimescale: 60000)
     let range = CMTimeRange(start: startTime, duration: selectedDuration)
     let videoRange = try await sourceVideo.load(.timeRange)
     guard CMTimeRangeContainsTimeRange(videoRange, otherRange: range) else { throw HighlightFailure.unavailable }
@@ -109,6 +116,7 @@ private actor HighlightRenderer {
         try track.insertTimeRange(audioRange, of: audio, at: CMTimeSubtract(audioRange.start, startTime))
       }
     }
+    if speed != 100 { composition.scaleTimeRange(CMTimeRange(start: .zero, duration: selectedDuration), toDuration: editedDuration) }
     let bounds = CGRect(origin: .zero, size: natural).applying(preferred).standardized
     guard bounds.width.isFinite, bounds.height.isFinite, bounds.width > 0, bounds.height > 0 else { throw HighlightFailure.unavailable }
     let scale = min(canvas.width / bounds.width, canvas.height / bounds.height)
@@ -116,7 +124,7 @@ private actor HighlightRenderer {
       .concatenating(CGAffineTransform(scaleX: scale, y: scale))
       .concatenating(CGAffineTransform(translationX: (canvas.width-bounds.width*scale)/2, y: (canvas.height-bounds.height*scale)/2))
     let instruction = AVMutableVideoCompositionInstruction()
-    instruction.timeRange = CMTimeRange(start: .zero, duration: selectedDuration)
+    instruction.timeRange = CMTimeRange(start: .zero, duration: editedDuration)
     instruction.backgroundColor = CGColor(gray: 0, alpha: 1)
     let layerInstruction = AVMutableVideoCompositionLayerInstruction(assetTrack: clipTrack)
     layerInstruction.setTransform(fitted, at: .zero)
@@ -201,7 +209,7 @@ private actor HighlightRenderer {
     try fm.moveItem(at: rendered, to: destination)
     return ["uri": output, "sourceUri": input, "brandRevision": "hoopcheck-wordmark-20261124",
             "watermarkApplied": true, "endCardApplied": true, "width": 720, "height": 1280,
-            "durationSeconds": finalDuration, "sourceDurationSeconds": sourceSeconds, "sizeBytes": byteSize, "contentType": "video/mp4", "editPreset": preset, "editCaption": caption, "editFilter": filter, "trimStartMs": startMs, "trimEndMs": endMs]
+            "durationSeconds": finalDuration, "sourceDurationSeconds": sourceSeconds, "sizeBytes": byteSize, "contentType": "video/mp4", "editPreset": preset, "editCaption": caption, "editFilter": filter, "trimStartMs": startMs, "trimEndMs": endMs, "editSpeed": speed]
   }
 
   private func export(_ asset: AVAsset, to url: URL, videoComposition: AVVideoComposition?) async throws {
