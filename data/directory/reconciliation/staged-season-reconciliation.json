@@ -55,9 +55,9 @@
   },
   "staged_total": 2104,
   "rehearsal_candidates": {
-    "total": 584,
+    "total": 595,
     "season_counts": {
-      "season_2026_27": 378,
+      "season_2026_27": 389,
       "season_2026": 206
     },
     "packages": [
@@ -110,12 +110,18 @@
         "package_name": "qatar",
         "season_2026_27": 5,
         "season_2026": 0
+      },
+      {
+        "package_name": "dbbl_nord",
+        "season_2026_27": 11,
+        "season_2026": 0
       }
     ]
   },
   "notes": [
     "The three supplements are absent from the original NBL1 source by name and gender; all appear in the subsequent NBL1 reconciliation. Two are already in the 117-row rehearsal package and one is held. Do not add them to the 584 total again.",
     "Season labels describe evidence scope only. 2026-27 does not establish December membership; 2026 calendar-year evidence does not establish 2027 membership or active status.",
-    "No canonical identity clearance or production authorization; preserve all original datasets and SQL pins."
+    "No canonical identity clearance or production authorization; preserve all original datasets and SQL pins.",
+    "Eleven DBBL Nord rows were previously held within the original staged index; the prepared rehearsal increases from 584 to 595, not the staged total. Source and identity clearance remains separate from fixture acceptance."
   ]
 }

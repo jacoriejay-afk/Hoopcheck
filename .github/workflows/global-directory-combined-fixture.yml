@@ -8,6 +8,7 @@ on:
       - 'supabase/tests/global_directory_combined_fixture.sql'
       - 'supabase/tests/global_directory_policy_fixture.sql'
       - 'supabase/candidates/build-global-directory-rehearsal.cjs'
+      - 'supabase/candidates/global_directory_*_rehearsal_only.sql'
   workflow_dispatch:
 permissions:
   contents: read
@@ -57,7 +58,7 @@ jobs:
           }
           snapshot > /tmp/directory-before
           sql < /tmp/directory-rehearsal.sql 2>&1 | tee /tmp/directory-rehearsal.log
-          grep -Fq 'Directory rehearsal: 584 new team identities, 167 authoritative women mirrors, existing team rows preserved. Rolling back.' /tmp/directory-rehearsal.log
+          grep -Fq 'Directory rehearsal: 595 new team identities, 178 authoritative women mirrors, existing team rows preserved. Rolling back.' /tmp/directory-rehearsal.log
           snapshot > /tmp/directory-after
           cmp /tmp/directory-before /tmp/directory-after
           echo 'PASS: combined SQL completed on disposable PostgreSQL 17 fixture; all ten table snapshots restored by rollback.'

@@ -73,7 +73,8 @@ const pins=[
     "qatar",
     "b32af5226c79b02684c7ca1b599504ea539677ea",
     5
-  ]
+  ],
+  ["dbbl_nord", "31fd1fcd8d4b5dcb3d3a6f8181d75c955199ed8c", 11]
 ];
 function body(sql,name){
  const lines=sql.split(/\r?\n/);
@@ -86,7 +87,7 @@ function body(sql,name){
 }
 const leagueCount=pins.slice(0,3).reduce((n,x)=>n+x[2],0);
 const teamCount=pins.slice(3).reduce((n,x)=>n+x[2],0);
-if(leagueCount!==45||teamCount!==584)throw Error('Unexpected pinned package totals');
+if(leagueCount!==45||teamCount!==595)throw Error('Unexpected pinned package totals');
 const blocks=pins.map(([name,hash,count])=>{
  const filename='global_directory_'+name+'_rehearsal_only.sql';
  const bytes=fs.readFileSync(path.join(__dirname,filename));
@@ -94,7 +95,7 @@ const blocks=pins.map(([name,hash,count])=>{
  if(actual!==hash)throw Error('Pinned Git blob mismatch: '+filename);
  return '-- BEGIN PINNED PACKAGE '+name+' ('+count+' candidates)\n'+body(bytes.toString('utf8'),name)+'\n-- END PINNED PACKAGE '+name;
 });
-const header=String.raw`-- Generated acceptance SQL: 45 proposed league rows, 584 candidate team rows.
+const header=String.raw`-- Generated acceptance SQL: 45 proposed league rows, 595 candidate team rows.
 -- ALL rows are temporary rehearsal writes. No activation or production execution.
 \set ON_ERROR_STOP on
 begin;
@@ -163,12 +164,14 @@ const finalAcceptance=String.raw`-- Verify the cumulative result, not merely ind
 do $final_acceptance$
 begin
  if (select count(*) from public.teams t where not exists(select 1 from directory_before_teams b where b.id=t.id) and t.basketball_type='mens')<>417 then raise exception 'Expected 417 new men team rows'; end if;
- if (select count(*) from public.teams t where not exists(select 1 from directory_before_teams b where b.id=t.id) and t.basketball_type='womens')<>167 then raise exception 'Expected 167 new women mirror rows'; end if;
- if (select count(*) from public.teams t where not exists(select 1 from directory_before_teams b where b.id=t.id))<>584 then raise exception 'Unexpected main directory row delta'; end if;
- if (select count(*) from public.womens_teams t where not exists(select 1 from directory_before_womens b where b.id=t.id))<>167 then raise exception 'Expected 167 authoritative women rows'; end if;
+ if (select count(*) from public.teams t where not exists(select 1 from directory_before_teams b where b.id=t.id) and t.basketball_type='womens')<>178 then raise exception 'Expected 178 new women mirror rows'; end if;
+ if (select count(*) from public.teams t where not exists(select 1 from directory_before_teams b where b.id=t.id))<>595 then raise exception 'Unexpected main directory row delta'; end if;
+ if (select count(*) from public.womens_teams t where not exists(select 1 from directory_before_womens b where b.id=t.id))<>178 then raise exception 'Expected 178 authoritative women rows'; end if;
  if exists(select 1 from public.womens_teams w where not exists(select 1 from directory_before_womens b where b.id=w.id) and not exists(select 1 from public.teams t where t.id=w.id and t.basketball_type='womens' and t.name=w.name and t.country=w.country)) then raise exception 'Missing same-ID women mirror'; end if;
  if exists(select 1 from directory_before_teams b left join public.teams t on t.id=b.id where t.id is null or to_jsonb(t) is distinct from b.row_value) or exists(select 1 from directory_before_womens b left join public.womens_teams t on t.id=b.id where t.id is null or to_jsonb(t) is distinct from b.row_value) then raise exception 'Existing club records changed'; end if;
- raise notice 'Directory rehearsal: 584 new team identities, 167 authoritative women mirrors, existing team rows preserved. Rolling back.';
+ if (select count(*) from public.womens_teams w join public.womens_leagues l on l.id=w.league_id where w.country='Germany' and w.league_name='2. DBBL' and l.name='2. DBBL' and l.country='Germany' and l.active and w.active and not exists(select 1 from directory_before_womens b where b.id=w.id))<>11 then raise exception 'German women league affiliation readback failed'; end if;
+ if exists(select 1 from public.teams t where not exists(select 1 from directory_before_teams b where b.id=t.id) and (not exists(select 1 from public.team_fan_groups f where f.team_id=t.id) or not exists(select 1 from public.team_fan_group_moderators m where m.team_id=t.id and m.moderator_type='platform'))) then raise exception 'New club fan group or platform moderator missing'; end if;
+ raise notice 'Directory rehearsal: 595 new team identities, 178 authoritative women mirrors, existing team rows preserved. Rolling back.';
 end $final_acceptance$;
 `;
 process.stdout.write(header+'\n'+blocks.join('\n\n')+'\n'+finalAcceptance+'\nrollback;\n');

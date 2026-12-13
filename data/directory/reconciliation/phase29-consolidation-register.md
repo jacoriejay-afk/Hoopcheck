@@ -51,3 +51,8 @@
 
 - Corroborated 11 previously held DBBL Nord 2026–27 entries with official division/season sources and current results. Corrected playing names and retained aliases; no obvious conflict in four existing authoritative German women's rows. The 11 are already included in 2,104 staged total, not additional source entries.
 - Added separate rollback-only package, pending integration and rehearsal; previously accepted 584 package remains unchanged. Reuses existing planned German 2. DBBL league. No activation or legal identity clearance.
+
+## Phase 37 — combined German package integration
+
+- Pinned the DBBL Nord package blob `31fd1fcd8d4b5dcb3d3a6f8181d75c955199ed8c` without modifying any prior package. New combined rehearsal expectations: 595 identities (417 men, 178 women), 178 authoritative women's rows and same-ID mirrors, unchanged 45 league plans and 2,104 staged source records. Season buckets: 389 with 2026–27 labels, 206 with 2026 labels.
+- Added explicit German league foreign-key/readback and fan-group/moderator assertions for newly inserted clubs. Updated branch-only workflow path filters to catch all rehearsal SQL package edits. CI result pending; no production or persistent test database write, merge, migration, deployment, OTA or release build.
