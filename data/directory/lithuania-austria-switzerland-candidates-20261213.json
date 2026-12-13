@@ -1,0 +1,1305 @@
+{
+  "version": 1,
+  "verified_on": "2026-12-13",
+  "status": "review_only_not_imported",
+  "notes": [
+    "Official league/federation evidence for 2026-27. Entries are not confirmed missing database records.",
+    "Lithuanian NKL licenses identify legal entities; do not use those names as searchable club identities until mapped to official playing names. Lithuanian women's season not sufficiently verified and omitted.",
+    "Swiss lower tiers are partial, based on the senior cup draw explicitly labeling domestic divisions. No youth competition entries included.",
+    "Preserve claims, reviews, aliases, existing IDs, women's mirror and existing domestic affiliations. No production writes or migrations."
+  ],
+  "entries": [
+    {
+      "source_name": "Gargždų Gargždai",
+      "source_country": "Lithuania",
+      "gender": "mens",
+      "competition": "LKL",
+      "season": "2026-27",
+      "source_url": "https://lkl.lt/komandos",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Jonavos Hipocredit",
+      "source_country": "Lithuania",
+      "gender": "mens",
+      "competition": "LKL",
+      "season": "2026-27",
+      "source_url": "https://lkl.lt/komandos",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Utenos Juventus",
+      "source_country": "Lithuania",
+      "gender": "mens",
+      "competition": "LKL",
+      "season": "2026-27",
+      "source_url": "https://lkl.lt/komandos",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Panevėžio Lietkabelis",
+      "source_country": "Lithuania",
+      "gender": "mens",
+      "competition": "LKL",
+      "season": "2026-27",
+      "source_url": "https://lkl.lt/komandos",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Klaipėdos Neptūnas",
+      "source_country": "Lithuania",
+      "gender": "mens",
+      "competition": "LKL",
+      "season": "2026-27",
+      "source_url": "https://lkl.lt/komandos",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Kėdainių Nevėžis-Paskolų klubas",
+      "source_country": "Lithuania",
+      "gender": "mens",
+      "competition": "LKL",
+      "season": "2026-27",
+      "source_url": "https://lkl.lt/komandos",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Vilniaus Rytas",
+      "source_country": "Lithuania",
+      "gender": "mens",
+      "competition": "LKL",
+      "season": "2026-27",
+      "source_url": "https://lkl.lt/komandos",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Šiaulių Šiauliai",
+      "source_country": "Lithuania",
+      "gender": "mens",
+      "competition": "LKL",
+      "season": "2026-27",
+      "source_url": "https://lkl.lt/komandos",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Tauragės Tauragė",
+      "source_country": "Lithuania",
+      "gender": "mens",
+      "competition": "LKL",
+      "season": "2026-27",
+      "source_url": "https://lkl.lt/komandos",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Kauno Žalgiris",
+      "source_country": "Lithuania",
+      "gender": "mens",
+      "competition": "LKL",
+      "season": "2026-27",
+      "source_url": "https://lkl.lt/komandos",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "VšĮ Krepšinio pulsas",
+      "source_country": "Lithuania",
+      "gender": "mens",
+      "competition": "NKL",
+      "season": "2026-27",
+      "source_url": "https://m.nklyga.lt/news-253524-patvirtinti-visi-20262027-m-urbo-nkl-cempionato-dalyviai.html",
+      "identity_status": "pending_reconciliation",
+      "source_name_kind": "license_holder",
+      "identity_note": "Official licensed entity, not necessarily the playing name. Resolve team name and canonical ID before import."
+    },
+    {
+      "source_name": "VšĮ Šakių krepšinio klubas",
+      "source_country": "Lithuania",
+      "gender": "mens",
+      "competition": "NKL",
+      "season": "2026-27",
+      "source_url": "https://m.nklyga.lt/news-253524-patvirtinti-visi-20262027-m-urbo-nkl-cempionato-dalyviai.html",
+      "identity_status": "pending_reconciliation",
+      "source_name_kind": "license_holder",
+      "identity_note": "Official licensed entity, not necessarily the playing name. Resolve team name and canonical ID before import."
+    },
+    {
+      "source_name": "Atleto krepšinio centras",
+      "source_country": "Lithuania",
+      "gender": "mens",
+      "competition": "NKL",
+      "season": "2026-27",
+      "source_url": "https://m.nklyga.lt/news-253524-patvirtinti-visi-20262027-m-urbo-nkl-cempionato-dalyviai.html",
+      "identity_status": "pending_reconciliation",
+      "source_name_kind": "license_holder",
+      "identity_note": "Official licensed entity, not necessarily the playing name. Resolve team name and canonical ID before import."
+    },
+    {
+      "source_name": "VšĮ Kėdainių krepšinis",
+      "source_country": "Lithuania",
+      "gender": "mens",
+      "competition": "NKL",
+      "season": "2026-27",
+      "source_url": "https://m.nklyga.lt/news-253524-patvirtinti-visi-20262027-m-urbo-nkl-cempionato-dalyviai.html",
+      "identity_status": "pending_reconciliation",
+      "source_name_kind": "license_holder",
+      "identity_note": "Official licensed entity, not necessarily the playing name. Resolve team name and canonical ID before import."
+    },
+    {
+      "source_name": "VšĮ Neptūno krepšinio klubas",
+      "source_country": "Lithuania",
+      "gender": "mens",
+      "competition": "NKL",
+      "season": "2026-27",
+      "source_url": "https://m.nklyga.lt/news-253524-patvirtinti-visi-20262027-m-urbo-nkl-cempionato-dalyviai.html",
+      "identity_status": "pending_reconciliation",
+      "source_name_kind": "license_holder",
+      "identity_note": "Official licensed entity, not necessarily the playing name. Resolve team name and canonical ID before import."
+    },
+    {
+      "source_name": "VšĮ AKA",
+      "source_country": "Lithuania",
+      "gender": "mens",
+      "competition": "NKL",
+      "season": "2026-27",
+      "source_url": "https://m.nklyga.lt/news-253524-patvirtinti-visi-20262027-m-urbo-nkl-cempionato-dalyviai.html",
+      "identity_status": "pending_reconciliation",
+      "source_name_kind": "license_holder",
+      "identity_note": "Official licensed entity, not necessarily the playing name. Resolve team name and canonical ID before import."
+    },
+    {
+      "source_name": "Jurbarko krepšinio klubas Jurbarkas",
+      "source_country": "Lithuania",
+      "gender": "mens",
+      "competition": "NKL",
+      "season": "2026-27",
+      "source_url": "https://m.nklyga.lt/news-253524-patvirtinti-visi-20262027-m-urbo-nkl-cempionato-dalyviai.html",
+      "identity_status": "pending_reconciliation",
+      "source_name_kind": "license_holder",
+      "identity_note": "Official licensed entity, not necessarily the playing name. Resolve team name and canonical ID before import."
+    },
+    {
+      "source_name": "VšĮ Žalgirio krepšinio centras",
+      "source_country": "Lithuania",
+      "gender": "mens",
+      "competition": "NKL",
+      "season": "2026-27",
+      "source_url": "https://m.nklyga.lt/news-253524-patvirtinti-visi-20262027-m-urbo-nkl-cempionato-dalyviai.html",
+      "identity_status": "pending_reconciliation",
+      "source_name_kind": "license_holder",
+      "identity_note": "Official licensed entity, not necessarily the playing name. Resolve team name and canonical ID before import."
+    },
+    {
+      "source_name": "Kauno rajono BC Omega",
+      "source_country": "Lithuania",
+      "gender": "mens",
+      "competition": "NKL",
+      "season": "2026-27",
+      "source_url": "https://m.nklyga.lt/news-253524-patvirtinti-visi-20262027-m-urbo-nkl-cempionato-dalyviai.html",
+      "identity_status": "pending_reconciliation",
+      "source_name_kind": "license_holder",
+      "identity_note": "Official licensed entity, not necessarily the playing name. Resolve team name and canonical ID before import."
+    },
+    {
+      "source_name": "Kretingos krepšinio klubas",
+      "source_country": "Lithuania",
+      "gender": "mens",
+      "competition": "NKL",
+      "season": "2026-27",
+      "source_url": "https://m.nklyga.lt/news-253524-patvirtinti-visi-20262027-m-urbo-nkl-cempionato-dalyviai.html",
+      "identity_status": "pending_reconciliation",
+      "source_name_kind": "license_holder",
+      "identity_note": "Official licensed entity, not necessarily the playing name. Resolve team name and canonical ID before import."
+    },
+    {
+      "source_name": "Mažeikių Mažeikiai",
+      "source_country": "Lithuania",
+      "gender": "mens",
+      "competition": "NKL",
+      "season": "2026-27",
+      "source_url": "https://m.nklyga.lt/news-253524-patvirtinti-visi-20262027-m-urbo-nkl-cempionato-dalyviai.html",
+      "identity_status": "pending_reconciliation",
+      "source_name_kind": "license_holder",
+      "identity_note": "Official licensed entity, not necessarily the playing name. Resolve team name and canonical ID before import."
+    },
+    {
+      "source_name": "Mantinga",
+      "source_country": "Lithuania",
+      "gender": "mens",
+      "competition": "NKL",
+      "season": "2026-27",
+      "source_url": "https://m.nklyga.lt/news-253524-patvirtinti-visi-20262027-m-urbo-nkl-cempionato-dalyviai.html",
+      "identity_status": "pending_reconciliation",
+      "source_name_kind": "license_holder",
+      "identity_note": "Official licensed entity, not necessarily the playing name. Resolve team name and canonical ID before import."
+    },
+    {
+      "source_name": "VšĮ Palangos krepšinis",
+      "source_country": "Lithuania",
+      "gender": "mens",
+      "competition": "NKL",
+      "season": "2026-27",
+      "source_url": "https://m.nklyga.lt/news-253524-patvirtinti-visi-20262027-m-urbo-nkl-cempionato-dalyviai.html",
+      "identity_status": "pending_reconciliation",
+      "source_name_kind": "license_holder",
+      "identity_note": "Official licensed entity, not necessarily the playing name. Resolve team name and canonical ID before import."
+    },
+    {
+      "source_name": "Plungės olimpiečiai",
+      "source_country": "Lithuania",
+      "gender": "mens",
+      "competition": "NKL",
+      "season": "2026-27",
+      "source_url": "https://m.nklyga.lt/news-253524-patvirtinti-visi-20262027-m-urbo-nkl-cempionato-dalyviai.html",
+      "identity_status": "pending_reconciliation",
+      "source_name_kind": "license_holder",
+      "identity_note": "Official licensed entity, not necessarily the playing name. Resolve team name and canonical ID before import."
+    },
+    {
+      "source_name": "VšĮ Šilutės sportas",
+      "source_country": "Lithuania",
+      "gender": "mens",
+      "competition": "NKL",
+      "season": "2026-27",
+      "source_url": "https://m.nklyga.lt/news-253524-patvirtinti-visi-20262027-m-urbo-nkl-cempionato-dalyviai.html",
+      "identity_status": "pending_reconciliation",
+      "source_name_kind": "license_holder",
+      "identity_note": "Official licensed entity, not necessarily the playing name. Resolve team name and canonical ID before import."
+    },
+    {
+      "source_name": "Telšių krepšinio centras",
+      "source_country": "Lithuania",
+      "gender": "mens",
+      "competition": "NKL",
+      "season": "2026-27",
+      "source_url": "https://m.nklyga.lt/news-253524-patvirtinti-visi-20262027-m-urbo-nkl-cempionato-dalyviai.html",
+      "identity_status": "pending_reconciliation",
+      "source_name_kind": "license_holder",
+      "identity_note": "Official licensed entity, not necessarily the playing name. Resolve team name and canonical ID before import."
+    },
+    {
+      "source_name": "Vilkaviškio krepšinio klubas Perlas",
+      "source_country": "Lithuania",
+      "gender": "mens",
+      "competition": "NKL",
+      "season": "2026-27",
+      "source_url": "https://m.nklyga.lt/news-253524-patvirtinti-visi-20262027-m-urbo-nkl-cempionato-dalyviai.html",
+      "identity_status": "pending_reconciliation",
+      "source_name_kind": "license_holder",
+      "identity_note": "Official licensed entity, not necessarily the playing name. Resolve team name and canonical ID before import."
+    },
+    {
+      "source_name": "VšĮ krepšinio klubas Perlas",
+      "source_country": "Lithuania",
+      "gender": "mens",
+      "competition": "NKL",
+      "season": "2026-27",
+      "source_url": "https://m.nklyga.lt/news-253524-patvirtinti-visi-20262027-m-urbo-nkl-cempionato-dalyviai.html",
+      "identity_status": "pending_reconciliation",
+      "source_name_kind": "license_holder",
+      "identity_note": "Official licensed entity, not necessarily the playing name. Resolve team name and canonical ID before import."
+    },
+    {
+      "source_name": "Wörthersee Piraten",
+      "source_country": "Austria",
+      "gender": "mens",
+      "competition": "Basketball Zweite Liga",
+      "season": "2026-27",
+      "source_url": "https://news.basketballaustria.at/news-b2l-naechstes-gipfeltreffen-fuer-die-mustangs?id=253884&l=deutsch&menueid=19426&tab=1",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "UKJ Mistelbach Mustangs",
+      "source_country": "Austria",
+      "gender": "mens",
+      "competition": "Basketball Zweite Liga",
+      "season": "2026-27",
+      "source_url": "https://news.basketballaustria.at/news-b2l-naechstes-gipfeltreffen-fuer-die-mustangs?id=253884&l=deutsch&menueid=19426&tab=1",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "SWARCO RAIDERS Tirol",
+      "source_country": "Austria",
+      "gender": "mens",
+      "competition": "Basketball Zweite Liga",
+      "season": "2026-27",
+      "source_url": "https://news.basketballaustria.at/news-b2l-naechstes-gipfeltreffen-fuer-die-mustangs?id=253884&l=deutsch&menueid=19426&tab=1",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Vienna United",
+      "source_country": "Austria",
+      "gender": "mens",
+      "competition": "Basketball Zweite Liga",
+      "season": "2026-27",
+      "source_url": "https://news.basketballaustria.at/news-b2l-naechstes-gipfeltreffen-fuer-die-mustangs?id=253884&l=deutsch&menueid=19426&tab=1",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Haustechnik Güssing Blackbirds",
+      "source_country": "Austria",
+      "gender": "mens",
+      "competition": "Basketball Zweite Liga",
+      "season": "2026-27",
+      "source_url": "https://news.basketballaustria.at/news-b2l-naechstes-gipfeltreffen-fuer-die-mustangs?id=253884&l=deutsch&menueid=19426&tab=1",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Union Deutsch Wagram Alligators",
+      "source_country": "Austria",
+      "gender": "mens",
+      "competition": "Basketball Zweite Liga",
+      "season": "2026-27",
+      "source_url": "https://news.basketballaustria.at/news-b2l-naechstes-gipfeltreffen-fuer-die-mustangs?id=253884&l=deutsch&menueid=19426&tab=1",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "BBU Salzburg",
+      "source_country": "Austria",
+      "gender": "mens",
+      "competition": "Basketball Zweite Liga",
+      "season": "2026-27",
+      "source_url": "https://news.basketballaustria.at/news-b2l-naechstes-gipfeltreffen-fuer-die-mustangs?id=253884&l=deutsch&menueid=19426&tab=1",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Future Team Steiermark",
+      "source_country": "Austria",
+      "gender": "mens",
+      "competition": "Basketball Zweite Liga",
+      "season": "2026-27",
+      "source_url": "https://news.basketballaustria.at/news-b2l-naechstes-gipfeltreffen-fuer-die-mustangs?id=253884&l=deutsch&menueid=19426&tab=1",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Basketball Klub Rapid Wien",
+      "source_country": "Austria",
+      "gender": "mens",
+      "competition": "Basketball Zweite Liga",
+      "season": "2026-27",
+      "source_url": "https://news.basketballaustria.at/news-b2l-naechstes-gipfeltreffen-fuer-die-mustangs?id=253884&l=deutsch&menueid=19426&tab=1",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Polfin KOŠ Celovec",
+      "source_country": "Austria",
+      "gender": "mens",
+      "competition": "Basketball Zweite Liga",
+      "season": "2026-27",
+      "source_url": "https://news.basketballaustria.at/news-b2l-naechstes-gipfeltreffen-fuer-die-mustangs?id=253884&l=deutsch&menueid=19426&tab=1",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Upper Austrian Ballers",
+      "source_country": "Austria",
+      "gender": "mens",
+      "competition": "Basketball Zweite Liga",
+      "season": "2026-27",
+      "source_url": "https://news.basketballaustria.at/news-b2l-naechstes-gipfeltreffen-fuer-die-mustangs?id=253884&l=deutsch&menueid=19426&tab=1",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Vienna Timberwolves",
+      "source_country": "Austria",
+      "gender": "mens",
+      "competition": "Basketball Zweite Liga",
+      "season": "2026-27",
+      "source_url": "https://news.basketballaustria.at/news-b2l-naechstes-gipfeltreffen-fuer-die-mustangs?id=253884&l=deutsch&menueid=19426&tab=1",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Safare Traiskirchen Lions NexGen",
+      "source_country": "Austria",
+      "gender": "mens",
+      "competition": "Basketball Zweite Liga",
+      "season": "2026-27",
+      "source_url": "https://news.basketballaustria.at/news-b2l-naechstes-gipfeltreffen-fuer-die-mustangs?id=253884&l=deutsch&menueid=19426&tab=1",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Raiffeisen Mattersburg Rocks",
+      "source_country": "Austria",
+      "gender": "mens",
+      "competition": "Basketball Zweite Liga",
+      "season": "2026-27",
+      "source_url": "https://news.basketballaustria.at/news-b2l-naechstes-gipfeltreffen-fuer-die-mustangs?id=253884&l=deutsch&menueid=19426&tab=1",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "ASKÖ Radenthein Garnets",
+      "source_country": "Austria",
+      "gender": "mens",
+      "competition": "Basketball Zweite Liga",
+      "season": "2026-27",
+      "source_url": "https://news.basketballaustria.at/news-neue-gesichter-neuer-modus-die-b2l-startet-in-die-saison-202627?id=249322&l=deutsch&menueid=19426",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "BK Raiffeisen Duchess",
+      "source_country": "Austria",
+      "gender": "womens",
+      "competition": "Basketball Damen Superliga",
+      "season": "2026-27",
+      "source_url": "https://news.basketballaustria.at/news-spielplaene-fuer-win2day-basketball-damen-superliga-und-national-league-stehen?id=246541&menueid=19427",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "DBB Wels",
+      "source_country": "Austria",
+      "gender": "womens",
+      "competition": "Basketball Damen Superliga",
+      "season": "2026-27",
+      "source_url": "https://news.basketballaustria.at/news-spielplaene-fuer-win2day-basketball-damen-superliga-und-national-league-stehen?id=246541&menueid=19427",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Basket Flames",
+      "source_country": "Austria",
+      "gender": "womens",
+      "competition": "Basketball Damen Superliga",
+      "season": "2026-27",
+      "source_url": "https://news.basketballaustria.at/news-spielplaene-fuer-win2day-basketball-damen-superliga-und-national-league-stehen?id=246541&menueid=19427",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Vienna Timberwolves",
+      "source_country": "Austria",
+      "gender": "womens",
+      "competition": "Basketball Damen Superliga",
+      "season": "2026-27",
+      "source_url": "https://news.basketballaustria.at/news-spielplaene-fuer-win2day-basketball-damen-superliga-und-national-league-stehen?id=246541&menueid=19427",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "UBSC-DBBC Graz",
+      "source_country": "Austria",
+      "gender": "womens",
+      "competition": "Basketball Damen Superliga",
+      "season": "2026-27",
+      "source_url": "https://news.basketballaustria.at/news-spielplaene-fuer-win2day-basketball-damen-superliga-und-national-league-stehen?id=246541&menueid=19427",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Danubz Linz",
+      "source_country": "Austria",
+      "gender": "womens",
+      "competition": "Basketball Damen Superliga",
+      "season": "2026-27",
+      "source_url": "https://news.basketballaustria.at/news-spielplaene-fuer-win2day-basketball-damen-superliga-und-national-league-stehen?id=246541&menueid=19427",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "UBI Holding Graz",
+      "source_country": "Austria",
+      "gender": "womens",
+      "competition": "Basketball Damen Superliga",
+      "season": "2026-27",
+      "source_url": "https://news.basketballaustria.at/news-spielplaene-fuer-win2day-basketball-damen-superliga-und-national-league-stehen?id=246541&menueid=19427",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Vienna United",
+      "source_country": "Austria",
+      "gender": "womens",
+      "competition": "Basketball Damen Superliga",
+      "season": "2026-27",
+      "source_url": "https://news.basketballaustria.at/news-spielplaene-fuer-win2day-basketball-damen-superliga-und-national-league-stehen?id=246541&menueid=19427",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "TI Innsbruck Eagles",
+      "source_country": "Austria",
+      "gender": "womens",
+      "competition": "National League",
+      "season": "2026-27",
+      "source_url": "https://news.basketballaustria.at/news-spielplaene-fuer-win2day-basketball-damen-superliga-und-national-league-stehen?id=246541&menueid=19427",
+      "identity_status": "pending_reconciliation",
+      "identity_note": "Parallel competition; verify second-division domestic membership without replacing it."
+    },
+    {
+      "source_name": "A++ Massagno",
+      "source_country": "Switzerland",
+      "gender": "mens",
+      "competition": "SB League",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/sbl-men-formule-et-equipes-du-championnat",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "BBC Monthey-Chablais",
+      "source_country": "Switzerland",
+      "gender": "mens",
+      "competition": "SB League",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/sbl-men-formule-et-equipes-du-championnat",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "BBC Nyon",
+      "source_country": "Switzerland",
+      "gender": "mens",
+      "competition": "SB League",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/sbl-men-formule-et-equipes-du-championnat",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Fribourg Olympic",
+      "source_country": "Switzerland",
+      "gender": "mens",
+      "competition": "SB League",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/sbl-men-formule-et-equipes-du-championnat",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "GC Zürich",
+      "source_country": "Switzerland",
+      "gender": "mens",
+      "competition": "SB League",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/sbl-men-formule-et-equipes-du-championnat",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Lions de Genève pwd by Grand-Saconnex",
+      "source_country": "Switzerland",
+      "gender": "mens",
+      "competition": "SB League",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/sbl-men-formule-et-equipes-du-championnat",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Lugano Tigers",
+      "source_country": "Switzerland",
+      "gender": "mens",
+      "competition": "SB League",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/sbl-men-formule-et-equipes-du-championnat",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Pully Lausanne Foxes",
+      "source_country": "Switzerland",
+      "gender": "mens",
+      "competition": "SB League",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/sbl-men-formule-et-equipes-du-championnat",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Starwings Basket",
+      "source_country": "Switzerland",
+      "gender": "mens",
+      "competition": "SB League",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/sbl-men-formule-et-equipes-du-championnat",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Union Neuchâtel",
+      "source_country": "Switzerland",
+      "gender": "mens",
+      "competition": "SB League",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/sbl-men-formule-et-equipes-du-championnat",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "BBC Troistorrents-Chablais",
+      "source_country": "Switzerland",
+      "gender": "womens",
+      "competition": "SB League Women",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/sbl-women-le-championnat-reprend-ce-week-end",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "BC Alte Kanti Aarau",
+      "source_country": "Switzerland",
+      "gender": "womens",
+      "competition": "SB League Women",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/sbl-women-le-championnat-reprend-ce-week-end",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "BCF Elfic Fribourg",
+      "source_country": "Switzerland",
+      "gender": "womens",
+      "competition": "SB League Women",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/sbl-women-le-championnat-reprend-ce-week-end",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Baden Basket 54",
+      "source_country": "Switzerland",
+      "gender": "womens",
+      "competition": "SB League Women",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/sbl-women-le-championnat-reprend-ce-week-end",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Espérance Sportive Pully",
+      "source_country": "Switzerland",
+      "gender": "womens",
+      "competition": "SB League Women",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/sbl-women-le-championnat-reprend-ce-week-end",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "GC Zürich",
+      "source_country": "Switzerland",
+      "gender": "womens",
+      "competition": "SB League Women",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/sbl-women-le-championnat-reprend-ce-week-end",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Hélios VS Basket",
+      "source_country": "Switzerland",
+      "gender": "womens",
+      "competition": "SB League Women",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/sbl-women-le-championnat-reprend-ce-week-end",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Nyon Basket Féminin",
+      "source_country": "Switzerland",
+      "gender": "womens",
+      "competition": "SB League Women",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/sbl-women-le-championnat-reprend-ce-week-end",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Ravens de Genève LPLO",
+      "source_country": "Switzerland",
+      "gender": "womens",
+      "competition": "SB League Women",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/sbl-women-le-championnat-reprend-ce-week-end",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "SAV Vacallo Basket",
+      "source_country": "Switzerland",
+      "gender": "mens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "Goldcoast Wallabies",
+      "source_country": "Switzerland",
+      "gender": "mens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "BC Alte Kanti Aarau",
+      "source_country": "Switzerland",
+      "gender": "mens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "Centre National du Basket Suisse",
+      "source_country": "Switzerland",
+      "gender": "mens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "BC Bären Kleinbasel",
+      "source_country": "Switzerland",
+      "gender": "mens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "Swiss Central Basketball",
+      "source_country": "Switzerland",
+      "gender": "mens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "BC Boncourt",
+      "source_country": "Switzerland",
+      "gender": "mens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "BC Winterthur",
+      "source_country": "Switzerland",
+      "gender": "mens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "Meyrin Basket",
+      "source_country": "Switzerland",
+      "gender": "mens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "Morges-Saint-Prex Red Devils",
+      "source_country": "Switzerland",
+      "gender": "mens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "Bernex Basket",
+      "source_country": "Switzerland",
+      "gender": "mens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "Villars Basket",
+      "source_country": "Switzerland",
+      "gender": "mens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "Union Lavaux Riviera Basket",
+      "source_country": "Switzerland",
+      "gender": "mens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "Star Gordola",
+      "source_country": "Switzerland",
+      "gender": "mens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "STB Giants Bern",
+      "source_country": "Switzerland",
+      "gender": "mens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "BC Arlesheim",
+      "source_country": "Switzerland",
+      "gender": "mens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "Stabio Snakes",
+      "source_country": "Switzerland",
+      "gender": "mens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "BC Allschwil-Algon",
+      "source_country": "Switzerland",
+      "gender": "mens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "BC Zürich 93",
+      "source_country": "Switzerland",
+      "gender": "mens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "Rapid Bienne Basket",
+      "source_country": "Switzerland",
+      "gender": "mens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "Chêne Basket",
+      "source_country": "Switzerland",
+      "gender": "mens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "Blonay Basket",
+      "source_country": "Switzerland",
+      "gender": "mens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "Renens Basket",
+      "source_country": "Switzerland",
+      "gender": "mens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "Vevey 7 Stars",
+      "source_country": "Switzerland",
+      "gender": "mens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "Etoile Sportive Vernier",
+      "source_country": "Switzerland",
+      "gender": "mens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "USY Bisons",
+      "source_country": "Switzerland",
+      "gender": "mens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "Martigny Basket",
+      "source_country": "Switzerland",
+      "gender": "mens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "Bulle Basket",
+      "source_country": "Switzerland",
+      "gender": "mens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "Versoix Basket",
+      "source_country": "Switzerland",
+      "gender": "mens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "Sion Basket",
+      "source_country": "Switzerland",
+      "gender": "mens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "Lancy PLO",
+      "source_country": "Switzerland",
+      "gender": "mens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "BC Epalinges",
+      "source_country": "Switzerland",
+      "gender": "mens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "Sarine Basket",
+      "source_country": "Switzerland",
+      "gender": "mens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "CVJM Basketball Frauenfeld",
+      "source_country": "Switzerland",
+      "gender": "mens",
+      "competition": "Regional League",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "STV Luzern Lions",
+      "source_country": "Switzerland",
+      "gender": "mens",
+      "competition": "Regional League",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "Basket Züri Oberland Highlanders",
+      "source_country": "Switzerland",
+      "gender": "mens",
+      "competition": "Regional League",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "Citroen Muraltese",
+      "source_country": "Switzerland",
+      "gender": "womens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "Riva Basket",
+      "source_country": "Switzerland",
+      "gender": "womens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "BC Zürich 93",
+      "source_country": "Switzerland",
+      "gender": "womens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "BC Winterthur",
+      "source_country": "Switzerland",
+      "gender": "womens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "Bellinzona",
+      "source_country": "Switzerland",
+      "gender": "womens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "BC Arlesheim",
+      "source_country": "Switzerland",
+      "gender": "womens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "BC Fémina Bern",
+      "source_country": "Switzerland",
+      "gender": "womens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "Blonay Basket",
+      "source_country": "Switzerland",
+      "gender": "womens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "Martigny Basket",
+      "source_country": "Switzerland",
+      "gender": "womens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "Lausanne Prilly Basket",
+      "source_country": "Switzerland",
+      "gender": "womens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "USY Bisonnes",
+      "source_country": "Switzerland",
+      "gender": "womens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "Lionnes de Genève pwd by Grand-Saconnex",
+      "source_country": "Switzerland",
+      "gender": "womens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "Sion Basket",
+      "source_country": "Switzerland",
+      "gender": "womens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "Villars Basket",
+      "source_country": "Switzerland",
+      "gender": "womens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "Neuchâtelles Eagles Basket",
+      "source_country": "Switzerland",
+      "gender": "womens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "Meyrin Basket",
+      "source_country": "Switzerland",
+      "gender": "womens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "DEL Basket",
+      "source_country": "Switzerland",
+      "gender": "womens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "Bernex Basket",
+      "source_country": "Switzerland",
+      "gender": "womens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "Opfikon Basket",
+      "source_country": "Switzerland",
+      "gender": "womens",
+      "competition": "Regional League",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    },
+    {
+      "source_name": "BBC Collombey-Muraz",
+      "source_country": "Switzerland",
+      "gender": "womens",
+      "competition": "Regional League",
+      "season": "2026-27",
+      "source_url": "https://swiss.basketball/news/patrick-baumann-swiss-cup-tirage-et-resultats",
+      "identity_status": "pending_reconciliation",
+      "competition_evidence": "domestic division labels in senior Swiss Cup draw",
+      "identity_note": "Partial division coverage; verify current affiliation. Excludes junior cup entries."
+    }
+  ]
+}

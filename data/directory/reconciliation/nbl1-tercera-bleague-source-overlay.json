@@ -1,0 +1,218 @@
+{
+  "version": 1,
+  "status": "source_review_overlay_not_imported",
+  "source_commit": "45ca0c86dd7ae17945bf38fb0cf60d99b2625559",
+  "source_blobs": [
+    "f540585839a0cc9beb79f0a8e651badba2a89811",
+    "6573feff3b7d699791a44ce057cc3aa00ab1b1d5",
+    "2b614e54917e3d0619a588cfb5d281999a4daeee"
+  ],
+  "checked_on": "2026-12-13",
+  "central": {
+    "source": "https://www.nbl1.com.au/news/2026-nbl1-central-roster-tracker",
+    "entries": [
+      {
+        "name": "Central Districts Lions",
+        "gender": "mens",
+        "season": "2026",
+        "status": "source_confirmed_no_detected_existing_name_pending_rehearsal"
+      },
+      {
+        "name": "Eastern Mavericks",
+        "gender": "mens",
+        "season": "2026",
+        "status": "source_confirmed_no_detected_existing_name_pending_rehearsal"
+      },
+      {
+        "name": "Forestville Eagles",
+        "gender": "mens",
+        "season": "2026",
+        "status": "source_confirmed_no_detected_existing_name_pending_rehearsal"
+      },
+      {
+        "name": "North Adelaide Rockets",
+        "gender": "mens",
+        "season": "2026",
+        "status": "source_confirmed_no_detected_existing_name_pending_rehearsal"
+      },
+      {
+        "name": "Norwood Flames",
+        "gender": "mens",
+        "season": "2026",
+        "status": "source_confirmed_no_detected_existing_name_pending_rehearsal"
+      },
+      {
+        "name": "South Adelaide Panthers",
+        "gender": "mens",
+        "season": "2026",
+        "status": "source_confirmed_no_detected_existing_name_pending_rehearsal"
+      },
+      {
+        "name": "Southern Tigers",
+        "gender": "mens",
+        "season": "2026",
+        "status": "source_confirmed_no_detected_existing_name_pending_rehearsal"
+      },
+      {
+        "name": "Sturt Sabres",
+        "gender": "mens",
+        "season": "2026",
+        "status": "source_confirmed_no_detected_existing_name_pending_rehearsal"
+      },
+      {
+        "name": "West Adelaide Bearcats",
+        "gender": "mens",
+        "season": "2026",
+        "status": "source_confirmed_no_detected_existing_name_pending_rehearsal"
+      },
+      {
+        "name": "Woodville Warriors",
+        "gender": "mens",
+        "season": "2026",
+        "status": "source_confirmed_no_detected_existing_name_pending_rehearsal"
+      },
+      {
+        "name": "Central Districts Lions",
+        "gender": "womens",
+        "season": "2026",
+        "status": "source_confirmed_no_detected_existing_name_pending_rehearsal"
+      },
+      {
+        "name": "Eastern Mavericks",
+        "gender": "womens",
+        "season": "2026",
+        "status": "source_confirmed_no_detected_existing_name_pending_rehearsal"
+      },
+      {
+        "name": "Forestville Eagles",
+        "gender": "womens",
+        "season": "2026",
+        "status": "source_confirmed_no_detected_existing_name_pending_rehearsal"
+      },
+      {
+        "name": "North Adelaide Rockets",
+        "gender": "womens",
+        "season": "2026",
+        "status": "source_confirmed_no_detected_existing_name_pending_rehearsal"
+      },
+      {
+        "name": "Norwood Flames",
+        "gender": "womens",
+        "season": "2026",
+        "status": "source_confirmed_no_detected_existing_name_pending_rehearsal"
+      },
+      {
+        "name": "South Adelaide Panthers",
+        "gender": "womens",
+        "season": "2026",
+        "status": "source_confirmed_no_detected_existing_name_pending_rehearsal"
+      },
+      {
+        "name": "Southern Tigers",
+        "gender": "womens",
+        "season": "2026",
+        "status": "source_confirmed_no_detected_existing_name_pending_rehearsal"
+      },
+      {
+        "name": "Sturt Sabres",
+        "gender": "womens",
+        "season": "2026",
+        "status": "source_confirmed_no_detected_existing_name_pending_rehearsal"
+      },
+      {
+        "name": "West Adelaide Bearcats",
+        "gender": "womens",
+        "season": "2026",
+        "status": "source_confirmed_no_detected_existing_name_pending_rehearsal"
+      },
+      {
+        "name": "Woodville Warriors",
+        "gender": "womens",
+        "season": "2026",
+        "status": "source_confirmed_no_detected_existing_name_pending_rehearsal"
+      }
+    ]
+  },
+  "nbl1": {
+    "original_entries": 140,
+    "official_club_directory": "https://www.nbl1.com.au/clubs",
+    "additional_candidates": [
+      {
+        "name": "Centre of Excellence",
+        "gender": "mens",
+        "competition": "NBL1 East",
+        "season": "2026",
+        "source": "https://www.nbl1.com.au/branch/centre-of-excellence",
+        "classification": "development squad; preserve separate identity"
+      },
+      {
+        "name": "Rockhampton Rockets",
+        "gender": "mens",
+        "competition": "NBL1 North",
+        "season": "2026",
+        "source": "https://www.nbl1.com.au/club/rockhampton-basketball"
+      },
+      {
+        "name": "Gold Coast Rollers",
+        "gender": "womens",
+        "competition": "NBL1 North",
+        "season": "2026",
+        "source": "https://www.sofascore.com/football/tournament/australia/nbl1-women-north/16819",
+        "support": "https://www.nbl1.com.au/club/gold-coast-rollers"
+      }
+    ],
+    "holds": [
+      {
+        "name": "Illawarra Hawks",
+        "gender": "mens",
+        "reason": "Same name existing NBL team; confirm senior squad relationship before creating or assigning identity"
+      },
+      {
+        "name": "Geelong United",
+        "gender": "womens",
+        "reason": "Same name existing WNBL record; confirm distinct squad and franchise rename"
+      },
+      {
+        "name": "South West Metro Pirates",
+        "gender": "both",
+        "reason": "2026 historical participation only; 2027 withdrawal reported",
+        "source": "https://www.couriermail.com.au/questnews/sport/south-west-metro-pirates-withdraw-from-2027-nbl1-season-ahead-of-stadium-redevelopment/news-story/03fc18924883966d7c58dff9a6cd2a38"
+      }
+    ]
+  },
+  "japan": {
+    "entries": 55,
+    "official_divisions": "https://www.bleague.jp/news_detail/id=541287",
+    "current_names_source": "https://www.bleague.jp/en/",
+    "corrections": [
+      {
+        "original": "Volga Shonan",
+        "canonical": "Wolga Shonan",
+        "former": "Shonan United BC",
+        "reason": "Official current English spelling; preserve previous franchise name"
+      }
+    ],
+    "status": "division memberships corroborated; canonical database reconciliation pending"
+  },
+  "spain": {
+    "entries": 138,
+    "official_count": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+    "secondary_group_list": "https://zonadebasquet.com/2026/07/28/los-grupos-de-la-tercera-feb-26-27/",
+    "holds": [
+      {
+        "name": "CB Spain",
+        "reason": "Secondary list reports this label in two groups; resolve group and club identity with federation fixtures."
+      },
+      {
+        "name": "CBI Elche",
+        "reason": "Not present in compared secondary group list; confirm official fixtures before approval."
+      }
+    ],
+    "status": "league count confirmed; team-specific fixture and alias reconciliation pending"
+  },
+  "notes": [
+    "Three extra entries are additional candidates only, not included in original 2101 total or import authorization.",
+    "NBL1 club directory confirms club names, not every gender-specific season affiliation. Only Central is in this rehearsal package.",
+    "No production writes; no execution against acceptance database; no new African expansion."
+  ]
+}
