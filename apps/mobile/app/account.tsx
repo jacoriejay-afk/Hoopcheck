@@ -1,3 +1,6 @@
+import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
+import { nativeFeatureText } from "../src/native/featureCopy";
+import { nativeNavigationText } from "../src/native/navigationCopy";
 import { revokeNativeChatPushBeforeSignOut } from "../src/native/nativeChatPush";
 import { useEffect, useState, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -56,6 +59,8 @@ function GroupLabel({ children }: { children: string }) {
 }
 
 export default function AccountScreen() {
+  const {language}=useNativeLanguage();
+  const ft=(label:string)=>nativeFeatureText(language,label);
   const theme = useEntryTheme();
   const router = useRouter();
   const { account, loading, error, retry } = useNativeAccount();
@@ -158,16 +163,16 @@ export default function AccountScreen() {
   return <SafeAreaView edges={["top","left","right","bottom"]} style={{flex:1,backgroundColor:theme.background}}>
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingHorizontal:theme.spacing.lg,paddingTop:theme.spacing.sm,paddingBottom:theme.spacing.xl,gap:theme.spacing.sm,maxWidth:680,width:"100%",alignSelf:"center"}}>
       <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginBottom:1}}>
-        <Text accessibilityRole="header" style={{...theme.type.title,color:theme.foreground,flex:1}}>My Account</Text>
+        <Text accessibilityRole="header" style={{...theme.type.title,color:theme.foreground,flex:1}}>{nativeNavigationText(language,"Account")}</Text>
         <View style={{flexDirection:"row",alignItems:"center",gap:4}}>
           <Pressable accessibilityRole="button" accessibilityLabel="Refresh account" onPress={()=>{retry();setAppearanceRevision(value=>value+1);}}
             style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}>
             <Ionicons name="refresh-outline" size={22} color={theme.muted}/>
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Settings" testID="account-open-settings" onPress={()=>router.push("/settings")}
+          <Pressable accessibilityRole="button" accessibilityLabel={nativeNavigationText(language,"Settings")} testID="account-open-settings" onPress={()=>router.push("/settings")}
             style={{minHeight:44,paddingHorizontal:9,flexDirection:"row",gap:5,alignItems:"center",justifyContent:"center"}}>
             <Ionicons name="settings-outline" size={20} color={theme.accent}/>
-            <Text style={{color:theme.foreground,fontSize:13,fontWeight:"700"}}>Settings</Text>
+            <Text style={{color:theme.foreground,fontSize:13,fontWeight:"700"}}>{nativeNavigationText(language,"Settings")}</Text>
           </Pressable>
         </View>
       </View>
@@ -177,18 +182,18 @@ export default function AccountScreen() {
             <Text style={{...theme.type.caption,color:theme.accent,fontWeight:"700",letterSpacing:.8}}>YOUR HOOPCHECK PROFILE</Text>
             {/* Keep primary actions ahead of asynchronously arriving cover, identity, badge and counts. */}
             <View style={{flexDirection:"row",gap:9}}>
-              <Pressable accessibilityRole="button" accessibilityLabel="Edit profile" onPress={()=>router.push("/account/edit")}
+              <Pressable accessibilityRole="button" accessibilityLabel={nativeNavigationText(language,"Edit profile")} onPress={()=>router.push("/account/edit")}
                 style={({pressed})=>({flex:1,minHeight:44,borderRadius:13,alignItems:"center",justifyContent:"center",flexDirection:"row",gap:7,
                   backgroundColor:theme.button,opacity:pressed?.76:1})}>
                 <Ionicons name="create-outline" size={17} color={theme.onButton}/>
-                <Text style={{color:theme.onButton,fontSize:13,fontWeight:"800",flexShrink:1,textAlign:"center"}}>Edit profile</Text>
+                <Text style={{color:theme.onButton,fontSize:13,fontWeight:"800",flexShrink:1,textAlign:"center"}}>{nativeNavigationText(language,"Edit profile")}</Text>
               </Pressable>
               {account.user.accountType === "player" ? <Pressable accessibilityRole="button" accessibilityLabel="View my profile" onPress={()=>router.push({pathname:"/players/[id]",params:{id:account.user.id}})}
                 style={({pressed})=>({flex:1,minHeight:44,borderRadius:13,alignItems:"center",justifyContent:"center",
                   flexDirection:"row",gap:7,borderWidth:1,borderColor:theme.glassBorder,
                   opacity:pressed ? .76 : 1})}>
                 <Ionicons name="person-outline" size={17} color={theme.foreground}/>
-                <Text style={{color:theme.foreground,fontSize:13,fontWeight:"800",flexShrink:1,textAlign:"center"}}>Public profile</Text>
+                <Text style={{color:theme.foreground,fontSize:13,fontWeight:"800",flexShrink:1,textAlign:"center"}}>{ft("Public profile")}</Text>
               </Pressable> : null}
             </View>
             {ownCover?<Pressable accessibilityRole="button" accessibilityLabel={`Edit ${ownCover.label} profile appearance`} onPress={()=>router.push("/account/edit")} style={{minHeight:112,borderRadius:theme.radius.card,backgroundColor:ownCover.color,padding:theme.spacing.md,alignItems:"flex-end",justifyContent:"flex-start"}}>
