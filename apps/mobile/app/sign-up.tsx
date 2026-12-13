@@ -1,5 +1,6 @@
+import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeText, nativeDirection, type NativeLanguageKey } from "../src/native/languageCopy";
-import { LanguagePicker, deviceLanguage, type AppLanguage } from "../components/LanguagePicker";
+import { LanguagePicker, type AppLanguage } from "../components/LanguagePicker";
 import { useNativeCaptcha } from "../components/NativeCaptcha";
 import { nativeCareerClaimsEnabled } from "../src/native/careerClaims";
 import { rememberCareerSignup } from "../src/native/careerSignup";
@@ -89,7 +90,8 @@ function SignupForm({ socialIdentity }: { socialIdentity?: PendingSignup }) {
   const styles = createStyles(theme);
   const router = useRouter();
   const { preferences } = useDevicePreferences();
-  const [language, setLanguage] = useState<AppLanguage>(deviceLanguage);
+  const {guestLanguage:language,setGuestLanguage}=useNativeLanguage();
+  const setLanguage=(next:AppLanguage)=>setGuestLanguage(next);
   const t = (key: NativeLanguageKey) => nativeText(language,key);
   const rtl = nativeDirection(language) === "rtl";
   const [accountType, setAccountType] = useState<(typeof ACCOUNT_TYPES)[number]["value"]>("player");
