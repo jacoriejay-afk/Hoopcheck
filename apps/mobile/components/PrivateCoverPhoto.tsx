@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from "react";
 import {Image,StyleSheet,Text,View} from "react-native";
 import {fetch as expoFetch} from "expo/fetch";
-import {ownCoverPhoto} from "../../../lib/profile-cover-photo";
+import {ownCoverPhoto} from "../../../lib/auth/profile-cover-photo";
 import {supabase} from "../src/lib/supabase";
 import {choosePhoto,expoPhotoBody,type Photo} from "../src/native/mediaSelection";
 import {useEntryTheme} from "../src/theme";
