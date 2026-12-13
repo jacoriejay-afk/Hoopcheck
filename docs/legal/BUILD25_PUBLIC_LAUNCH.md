@@ -64,3 +64,6 @@ Exact-head Phase 9 isolated acceptance run 49135404939 passed. Added shared repo
 
 ## Phase 11 — Composer and sharing localization
 Exact-head Phase 10 isolated run 49136090966 passed. Added 361 localized entries (19 controls in 19 languages), wired to website/native composer actions, source disclosure labels, and native share/repost panel controls. Improved minimum native composer touch heights. Canonical disclosure tags, original content, posting and tagging permissions, safety screening, authenticated sharing and repost behavior unchanged. Full instructional/error copy, web sharing parity, group/chat/HoopCam/Reels coverage, language and device review remain open. Existing English-centric screening is not validated for all supported languages. No activation or deployment.
+
+### Phase 11 reconciliation — Reel audio controls
+Concurrent Phase 11 composer/share work advanced the acceptance branch to 47469f8a102a129e337cfe9eb82273e50b8ef0ab. Preserved that work in full rather than introducing a duplicate translation catalog; merged four additional Reel audio keys in 19 locales (76 entries), using localized percentage formatting and existing silent-export/restore callbacks. New combined catalog contains 23 keys per language (437 entries). Re-run isolated CI. No production changes.

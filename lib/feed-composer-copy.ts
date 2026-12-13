@@ -19,7 +19,11 @@ export const feedComposerCopy={
     "send": "Send",
     "sent": "Sent",
     "closeShare": "Close share panel",
-    "searchConnections": "Search connections"
+    "searchConnections": "Search connections",
+    "audio": "Original audio",
+    "mute": "Mute",
+    "silent": "Export silent copy",
+    "restore": "Restore original clip"
   },
   "es": {
     "community": "Publicación de la comunidad",
@@ -40,7 +44,11 @@ export const feedComposerCopy={
     "send": "Enviar",
     "sent": "Enviado",
     "closeShare": "Cerrar panel de compartir",
-    "searchConnections": "Buscar contactos"
+    "searchConnections": "Buscar contactos",
+    "audio": "Audio original",
+    "mute": "Silenciar",
+    "silent": "Exportar copia sin sonido",
+    "restore": "Restaurar clip original"
   },
   "fr": {
     "community": "Publication communautaire",
@@ -61,7 +69,11 @@ export const feedComposerCopy={
     "send": "Envoyer",
     "sent": "Envoyé",
     "closeShare": "Fermer le partage",
-    "searchConnections": "Rechercher des contacts"
+    "searchConnections": "Rechercher des contacts",
+    "audio": "Audio original",
+    "mute": "Couper le son",
+    "silent": "Exporter une copie sans son",
+    "restore": "Restaurer le clip original"
   },
   "de": {
     "community": "Community-Beitrag",
@@ -82,7 +94,11 @@ export const feedComposerCopy={
     "send": "Senden",
     "sent": "Gesendet",
     "closeShare": "Teilen schließen",
-    "searchConnections": "Kontakte suchen"
+    "searchConnections": "Kontakte suchen",
+    "audio": "Originalton",
+    "mute": "Stummschalten",
+    "silent": "Stumme Kopie exportieren",
+    "restore": "Originalclip wiederherstellen"
   },
   "tr": {
     "community": "Topluluk gönderisi",
@@ -103,7 +119,11 @@ export const feedComposerCopy={
     "send": "Gönder",
     "sent": "Gönderildi",
     "closeShare": "Paylaşım panelini kapat",
-    "searchConnections": "Bağlantıları ara"
+    "searchConnections": "Bağlantıları ara",
+    "audio": "Orijinal ses",
+    "mute": "Sesi kapat",
+    "silent": "Sessiz kopyayı dışa aktar",
+    "restore": "Orijinal klibi geri yükle"
   },
   "pt": {
     "community": "Publicação da comunidade",
@@ -124,7 +144,11 @@ export const feedComposerCopy={
     "send": "Enviar",
     "sent": "Enviado",
     "closeShare": "Fechar painel de partilha",
-    "searchConnections": "Pesquisar contactos"
+    "searchConnections": "Pesquisar contactos",
+    "audio": "Áudio original",
+    "mute": "Silenciar",
+    "silent": "Exportar cópia sem som",
+    "restore": "Restaurar clipe original"
   },
   "it": {
     "community": "Post della community",
@@ -145,7 +169,11 @@ export const feedComposerCopy={
     "send": "Invia",
     "sent": "Inviato",
     "closeShare": "Chiudi condivisione",
-    "searchConnections": "Cerca contatti"
+    "searchConnections": "Cerca contatti",
+    "audio": "Audio originale",
+    "mute": "Disattiva audio",
+    "silent": "Esporta copia senza audio",
+    "restore": "Ripristina clip originale"
   },
   "el": {
     "community": "Δημοσίευση κοινότητας",
@@ -166,7 +194,11 @@ export const feedComposerCopy={
     "send": "Αποστολή",
     "sent": "Απεστάλη",
     "closeShare": "Κλείσιμο κοινοποίησης",
-    "searchConnections": "Αναζήτηση επαφών"
+    "searchConnections": "Αναζήτηση επαφών",
+    "audio": "Αρχικός ήχος",
+    "mute": "Σίγαση",
+    "silent": "Εξαγωγή αντιγράφου χωρίς ήχο",
+    "restore": "Επαναφορά αρχικού κλιπ"
   },
   "ar": {
     "community": "منشور المجتمع",
@@ -187,7 +219,11 @@ export const feedComposerCopy={
     "send": "إرسال",
     "sent": "تم الإرسال",
     "closeShare": "إغلاق لوحة المشاركة",
-    "searchConnections": "البحث في جهات الاتصال"
+    "searchConnections": "البحث في جهات الاتصال",
+    "audio": "الصوت الأصلي",
+    "mute": "كتم الصوت",
+    "silent": "تصدير نسخة صامتة",
+    "restore": "استعادة المقطع الأصلي"
   },
   "ru": {
     "community": "Публикация сообщества",
@@ -208,7 +244,11 @@ export const feedComposerCopy={
     "send": "Отправить",
     "sent": "Отправлено",
     "closeShare": "Закрыть панель публикации",
-    "searchConnections": "Поиск контактов"
+    "searchConnections": "Поиск контактов",
+    "audio": "Исходный звук",
+    "mute": "Отключить звук",
+    "silent": "Экспортировать копию без звука",
+    "restore": "Восстановить исходный клип"
   },
   "az": {
     "community": "İcma paylaşımı",
@@ -229,7 +269,11 @@ export const feedComposerCopy={
     "send": "Göndər",
     "sent": "Göndərildi",
     "closeShare": "Paylaşım panelini bağla",
-    "searchConnections": "Əlaqələri axtar"
+    "searchConnections": "Əlaqələri axtar",
+    "audio": "Orijinal səs",
+    "mute": "Səsi söndür",
+    "silent": "Səssiz nüsxəni ixrac et",
+    "restore": "Orijinal klipi bərpa et"
   },
   "pl": {
     "community": "Post społeczności",
@@ -250,7 +294,11 @@ export const feedComposerCopy={
     "send": "Wyślij",
     "sent": "Wysłano",
     "closeShare": "Zamknij panel udostępniania",
-    "searchConnections": "Szukaj kontaktów"
+    "searchConnections": "Szukaj kontaktów",
+    "audio": "Oryginalny dźwięk",
+    "mute": "Wycisz",
+    "silent": "Eksportuj kopię bez dźwięku",
+    "restore": "Przywróć oryginalny klip"
   },
   "zh": {
     "community": "社区帖子",
@@ -271,7 +319,11 @@ export const feedComposerCopy={
     "send": "发送",
     "sent": "已发送",
     "closeShare": "关闭分享面板",
-    "searchConnections": "搜索联系人"
+    "searchConnections": "搜索联系人",
+    "audio": "原始音频",
+    "mute": "静音",
+    "silent": "导出无声副本",
+    "restore": "恢复原始片段"
   },
   "ja": {
     "community": "コミュニティ投稿",
@@ -292,7 +344,11 @@ export const feedComposerCopy={
     "send": "送信",
     "sent": "送信済み",
     "closeShare": "共有パネルを閉じる",
-    "searchConnections": "つながりを検索"
+    "searchConnections": "つながりを検索",
+    "audio": "元の音声",
+    "mute": "ミュート",
+    "silent": "無音コピーをエクスポート",
+    "restore": "元のクリップに戻す"
   },
   "sr": {
     "community": "Objava zajednice",
@@ -313,7 +369,11 @@ export const feedComposerCopy={
     "send": "Pošalji",
     "sent": "Poslato",
     "closeShare": "Zatvori panel za deljenje",
-    "searchConnections": "Pretraži kontakte"
+    "searchConnections": "Pretraži kontakte",
+    "audio": "Originalni zvuk",
+    "mute": "Isključi zvuk",
+    "silent": "Izvezi kopiju bez zvuka",
+    "restore": "Vrati originalni klip"
   },
   "fi": {
     "community": "Yhteisöjulkaisu",
@@ -334,7 +394,11 @@ export const feedComposerCopy={
     "send": "Lähetä",
     "sent": "Lähetetty",
     "closeShare": "Sulje jakopaneeli",
-    "searchConnections": "Etsi kontakteja"
+    "searchConnections": "Etsi kontakteja",
+    "audio": "Alkuperäinen ääni",
+    "mute": "Mykistä",
+    "silent": "Vie äänetön kopio",
+    "restore": "Palauta alkuperäinen leike"
   },
   "he": {
     "community": "פוסט קהילתי",
@@ -355,7 +419,11 @@ export const feedComposerCopy={
     "send": "שליחה",
     "sent": "נשלח",
     "closeShare": "סגירת חלונית השיתוף",
-    "searchConnections": "חיפוש אנשי קשר"
+    "searchConnections": "חיפוש אנשי קשר",
+    "audio": "שמע מקורי",
+    "mute": "השתקה",
+    "silent": "ייצוא עותק ללא שמע",
+    "restore": "שחזור הקליפ המקורי"
   },
   "lt": {
     "community": "Bendruomenės įrašas",
@@ -376,7 +444,11 @@ export const feedComposerCopy={
     "send": "Siųsti",
     "sent": "Išsiųsta",
     "closeShare": "Uždaryti bendrinimo skydelį",
-    "searchConnections": "Ieškoti kontaktų"
+    "searchConnections": "Ieškoti kontaktų",
+    "audio": "Originalus garsas",
+    "mute": "Nutildyti",
+    "silent": "Eksportuoti kopiją be garso",
+    "restore": "Atkurti originalų klipą"
   },
   "uk": {
     "community": "Допис спільноти",
@@ -397,7 +469,11 @@ export const feedComposerCopy={
     "send": "Надіслати",
     "sent": "Надіслано",
     "closeShare": "Закрити панель поширення",
-    "searchConnections": "Шукати контакти"
+    "searchConnections": "Шукати контакти",
+    "audio": "Оригінальний звук",
+    "mute": "Вимкнути звук",
+    "silent": "Експортувати копію без звуку",
+    "restore": "Відновити оригінальний кліп"
   }
 } as const;
 export type FeedComposerKey=keyof typeof feedComposerCopy.en;
