@@ -33,7 +33,8 @@ module.exports = function withAlternateIcons(config) {
       const mark = await sharp(source).resize(832, 832).png().toBuffer();
       const directory = path.join(sourceRoot, "Images.xcassets", `${name}.appiconset`);
       await fs.mkdir(directory, { recursive: true });
-      await sharp({ create: { width: 1024, height: 1024, channels: 3, background } }).composite([{ input: mark, top: 96, left: 96 }]).removeAlpha().png().toFile(path.join(directory, "Icon.png"));
+      const composed = await sharp({ create: { width: 1024, height: 1024, channels: 3, background } }).composite([{ input: mark, top: 96, left: 96 }]).png().toBuffer();
+      await sharp(composed).flatten({ background }).removeAlpha().png().toFile(path.join(directory, "Icon.png"));
       await fs.writeFile(path.join(directory, "Contents.json"), JSON.stringify({ images: [{ filename: "Icon.png", idiom: "universal", platform: "ios", size: "1024x1024" }], info: { author: "expo", version: 1 } }));
     }
     return config;

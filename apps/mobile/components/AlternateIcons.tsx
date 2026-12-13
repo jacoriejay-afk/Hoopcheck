@@ -12,7 +12,9 @@ import { useEntryTheme } from "../src/theme";
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const appIcon = require("../assets/app-icon.png");
 
+// eslint-disable-next-line @typescript-eslint/no-require-imports
 const mark = require("../assets/hoopcheck-mark.png");
+// eslint-disable-next-line @typescript-eslint/no-require-imports
 const darkMark = require("../assets/hoopcheck-mark-light.png");
 const choices = [
   { name: "Classic", label: "Classic", plate: "#33363A", dark: false },
@@ -54,7 +56,7 @@ export function AlternateIcons() {
       const request = ++generation.current;
       try {
         const hasCatalog = typeof native.available === "function";
-        const [canSwitch, current, installed] = await Promise.all([native.isSupported(), native.current(), hasCatalog ? native.available!() : Promise.resolve(choices.slice(0, 9).map(choice => choice.name))]);
+        const [canSwitch, current, installed] = await Promise.all([native.isSupported(), native.current(), native.available ? native.available() : Promise.resolve(choices.slice(0, 9).map(choice => choice.name))]);
         const registered = choices.filter(choice => installed.includes(choice.name)).map(choice => choice.name);
         if (mounted.current && request === generation.current && !pending.current) {
           setAvailable(registered);
