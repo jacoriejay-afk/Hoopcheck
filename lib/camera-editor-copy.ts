@@ -1,6 +1,7 @@
-// Camera UI presentation only. Native renderer limits are not changed.
+// Camera UI presentation. Unicode notice is selected only when native capability is available.
 export const cameraEditorCopy={
   "en": {
+    "unicodeNotice": "Use international text and emoji on one line. Render the video to check the final appearance.",
     "flashOff": "Flash off",
     "flashAuto": "Flash auto",
     "flashOn": "Flash on",
@@ -82,6 +83,7 @@ export const cameraEditorCopy={
     "uploading": "Uploading {progress}"
   },
   "es": {
+    "unicodeNotice": "Usa texto internacional y emojis en una línea. Renderiza el vídeo para comprobar el resultado.",
     "flashOff": "Flash desactivado",
     "flashAuto": "Flash automático",
     "flashOn": "Flash activado",
@@ -163,6 +165,7 @@ export const cameraEditorCopy={
     "uploading": "Subiendo {progress}"
   },
   "fr": {
+    "unicodeNotice": "Utilisez du texte international et des émojis sur une ligne. Générez la vidéo pour vérifier le résultat.",
     "flashOff": "Flash désactivé",
     "flashAuto": "Flash automatique",
     "flashOn": "Flash activé",
@@ -244,6 +247,7 @@ export const cameraEditorCopy={
     "uploading": "Téléversement {progress}"
   },
   "de": {
+    "unicodeNotice": "Internationaler Text und Emojis in einer Zeile. Das Video rendern, um das Ergebnis zu prüfen.",
     "flashOff": "Blitz aus",
     "flashAuto": "Blitz automatisch",
     "flashOn": "Blitz an",
@@ -325,6 +329,7 @@ export const cameraEditorCopy={
     "uploading": "Upload {progress}"
   },
   "tr": {
+    "unicodeNotice": "Tek satırda uluslararası metin ve emoji kullanın. Son görünümü kontrol etmek için videoyu oluşturun.",
     "flashOff": "Flaş kapalı",
     "flashAuto": "Otomatik flaş",
     "flashOn": "Flaş açık",
@@ -406,6 +411,7 @@ export const cameraEditorCopy={
     "uploading": "Yükleniyor {progress}"
   },
   "pt": {
+    "unicodeNotice": "Use texto internacional e emojis numa linha. Renderize o vídeo para verificar o resultado.",
     "flashOff": "Flash desligado",
     "flashAuto": "Flash automático",
     "flashOn": "Flash ligado",
@@ -487,6 +493,7 @@ export const cameraEditorCopy={
     "uploading": "A carregar {progress}"
   },
   "it": {
+    "unicodeNotice": "Usa testo internazionale ed emoji su una riga. Genera il video per verificare il risultato.",
     "flashOff": "Flash disattivato",
     "flashAuto": "Flash automatico",
     "flashOn": "Flash attivato",
@@ -568,6 +575,7 @@ export const cameraEditorCopy={
     "uploading": "Caricamento {progress}"
   },
   "el": {
+    "unicodeNotice": "Χρησιμοποιήστε διεθνές κείμενο και emoji σε μία γραμμή. Αποδώστε το βίντεο για να ελέγξετε το αποτέλεσμα.",
     "flashOff": "Φλας απενεργοποιημένο",
     "flashAuto": "Αυτόματο φλας",
     "flashOn": "Φλας ενεργό",
@@ -649,6 +657,7 @@ export const cameraEditorCopy={
     "uploading": "Μεταφόρτωση {progress}"
   },
   "ar": {
+    "unicodeNotice": "استخدم نصًا بلغات مختلفة ورموزًا تعبيرية في سطر واحد. صدّر الفيديو للتحقق من المظهر النهائي.",
     "flashOff": "الفلاش متوقف",
     "flashAuto": "فلاش تلقائي",
     "flashOn": "الفلاش يعمل",
@@ -730,6 +739,7 @@ export const cameraEditorCopy={
     "uploading": "جارٍ الرفع {progress}"
   },
   "ru": {
+    "unicodeNotice": "Используйте текст на разных языках и эмодзи в одной строке. Выполните рендеринг видео, чтобы проверить результат.",
     "flashOff": "Вспышка выключена",
     "flashAuto": "Автовспышка",
     "flashOn": "Вспышка включена",
@@ -811,6 +821,7 @@ export const cameraEditorCopy={
     "uploading": "Загрузка {progress}"
   },
   "az": {
+    "unicodeNotice": "Bir sətirdə müxtəlif dillərdə mətn və emoji istifadə edin. Son görünüşü yoxlamaq üçün videonu hazırlayın.",
     "flashOff": "Flaş sönülü",
     "flashAuto": "Avtomatik flaş",
     "flashOn": "Flaş aktivdir",
@@ -892,6 +903,7 @@ export const cameraEditorCopy={
     "uploading": "Yüklənir {progress}"
   },
   "pl": {
+    "unicodeNotice": "Użyj tekstu w różnych językach i emoji w jednym wierszu. Wyrenderuj film, aby sprawdzić efekt.",
     "flashOff": "Lampa wyłączona",
     "flashAuto": "Lampa automatyczna",
     "flashOn": "Lampa włączona",
@@ -973,6 +985,7 @@ export const cameraEditorCopy={
     "uploading": "Przesyłanie {progress}"
   },
   "zh": {
+    "unicodeNotice": "在一行中使用多语言文字和表情符号。生成视频以检查最终效果。",
     "flashOff": "闪光灯关闭",
     "flashAuto": "自动闪光灯",
     "flashOn": "闪光灯开启",
@@ -1054,6 +1067,7 @@ export const cameraEditorCopy={
     "uploading": "正在上传 {progress}"
   },
   "ja": {
+    "unicodeNotice": "多言語のテキストと絵文字を1行で使用できます。動画を書き出して仕上がりを確認してください。",
     "flashOff": "フラッシュオフ",
     "flashAuto": "自動フラッシュ",
     "flashOn": "フラッシュオン",
@@ -1135,6 +1149,7 @@ export const cameraEditorCopy={
     "uploading": "アップロード中 {progress}"
   },
   "sr": {
+    "unicodeNotice": "Koristite tekst na različitim jezicima i emodžije u jednom redu. Renderujte video da proverite rezultat.",
     "flashOff": "Blic isključen",
     "flashAuto": "Automatski blic",
     "flashOn": "Blic uključen",
@@ -1216,6 +1231,7 @@ export const cameraEditorCopy={
     "uploading": "Otpremanje {progress}"
   },
   "fi": {
+    "unicodeNotice": "Käytä eri kielten tekstiä ja emojeja yhdellä rivillä. Tarkista lopputulos renderöimällä video.",
     "flashOff": "Salama pois",
     "flashAuto": "Automaattinen salama",
     "flashOn": "Salama päällä",
@@ -1297,6 +1313,7 @@ export const cameraEditorCopy={
     "uploading": "Ladataan {progress}"
   },
   "he": {
+    "unicodeNotice": "השתמשו בטקסט בשפות שונות ובאימוג׳י בשורה אחת. הפיקו את הווידאו כדי לבדוק את התוצאה.",
     "flashOff": "מבזק כבוי",
     "flashAuto": "מבזק אוטומטי",
     "flashOn": "מבזק מופעל",
@@ -1378,6 +1395,7 @@ export const cameraEditorCopy={
     "uploading": "מעלה {progress}"
   },
   "lt": {
+    "unicodeNotice": "Naudokite įvairių kalbų tekstą ir jaustukus vienoje eilutėje. Sugeneruokite vaizdo įrašą ir patikrinkite rezultatą.",
     "flashOff": "Blykstė išjungta",
     "flashAuto": "Automatinė blykstė",
     "flashOn": "Blykstė įjungta",
@@ -1459,6 +1477,7 @@ export const cameraEditorCopy={
     "uploading": "Įkeliama {progress}"
   },
   "uk": {
+    "unicodeNotice": "Використовуйте текст різними мовами та емодзі в одному рядку. Виконайте рендеринг відео, щоб перевірити результат.",
     "flashOff": "Спалах вимкнено",
     "flashAuto": "Автоматичний спалах",
     "flashOn": "Спалах увімкнено",

@@ -8,3 +8,12 @@ test("movable text is bounded and encoded without delimiter ambiguity",()=>{
  assert.deepEqual(validateHoopCamEdit({preset:"none",caption:"",floatingText}).floatingText,floatingText);
  for(const change of [{text:" "},{text:"x".repeat(25)},{text:"bad\ntext"},{x:249},{y:801},{size:99},{color:"bad"}])assert.throws(()=>encodeHoopCamFloatingText({...floatingText,...change}));
 });
+
+import {validHoopCamOverlayText,cleanHoopCamOverlayText,legacyHoopCamOverlayText} from "../src/native/hoopCamEdit.ts";
+import {readFileSync} from "node:fs";
+test("bounded international overlays preserve original strings and receipts",()=>{
+ for(const text of ["Əli 🏀","Ελλάδα","Україна","العربية 23","עברית 23","中文 日本語","e\u0301","👩🏽‍💻","İstanbul"]){assert.equal(cleanHoopCamOverlayText(text,true),text);assert.ok(validHoopCamOverlayText(text,24));assert.equal(validateHoopCamEdit({preset:"none",caption:text}).caption,text);assert.equal(encodeHoopCamFloatingText({text,x:500,y:400,color:"white",size:32})[0],text);}
+ for(const text of ["a\n","a\u0000","a\u0085","a\u202e","a\u2066","a\ufeff","\ud800","🏀".repeat(13)])assert.equal(validHoopCamOverlayText(text,24),false);
+ assert.equal(cleanHoopCamOverlayText("A🏀B",false),"AB");assert.equal(legacyHoopCamOverlayText("🏀"),false);assert.equal(validHoopCamOverlayText("🏀".repeat(12),24),true);
+});
+test("native capability and complex shaping are wired on both platforms; legacy bridge fails closed",()=>{const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");const bridge=read("src/native/highlightExport.ts");assert.match(bridge,/supportsUnicodeOverlay\?\.\(\)===true/);assert.match(bridge,/!hoopCamUnicodeAvailable\(\).*legacyHoopCamOverlayText/);const swift=read("modules/hoopcheck-highlight-renderer/ios/HoopcheckHighlightRendererModule.swift");assert.ok(swift.includes('Function("supportsUnicodeOverlay")')&&swift.includes("UIGraphicsImageRenderer")&&swift.includes("value.utf16.count <= limit")&&swift.includes("baseWritingDirection = .natural"));const kotlin=read("modules/hoopcheck-highlight-renderer/android/src/main/java/expo/modules/hoopcheckhighlightrenderer/HoopcheckHighlightRendererModule.kt");assert.ok(kotlin.includes('Function("supportsUnicodeOverlay")')&&kotlin.includes("StaticLayout.Builder")&&kotlin.includes("FIRSTSTRONG_LTR")&&kotlin.includes("validOverlayText(caption, 40)"));});

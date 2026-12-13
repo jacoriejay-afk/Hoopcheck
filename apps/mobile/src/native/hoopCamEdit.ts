@@ -29,8 +29,12 @@ export function clampHoopCamTextPoint(x:number,y:number):HoopCamPoint{
  if(!Number.isFinite(x)||!Number.isFinite(y))throw Error("Invalid text position");
  return {x:Math.max(250,Math.min(750,Math.round(x))),y:Math.max(200,Math.min(800,Math.round(y)))};
 }
+// Single-line bounded UTF-16 contract shared with both native exporters. Keep ZWJ, combining marks and variation selectors intact.
+export function validHoopCamOverlayText(text:string,maxUnits:number){return typeof text==="string"&&text.length<=maxUnits&&!/[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069\ufeff\ud800-\udfff]/u.test(text);}
+export function cleanHoopCamOverlayText(text:string,unicode:boolean){return unicode?text.replace(/[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069\ufeff\ud800-\udfff]/gu,""):text.replace(/[^\x20-\x7e]/g,"");}
+export function legacyHoopCamOverlayText(text:string){return !/[^\x20-\x7e]/.test(text);}
 export function validateHoopCamFloatingText(value:HoopCamFloatingText):HoopCamFloatingText{
- if(!value||typeof value.text!=="string"||!value.text.trim()||value.text.length>24||/[^\x20-\x7e]/.test(value.text)||!Number.isInteger(value.x)||value.x<250||value.x>750||!Number.isInteger(value.y)||value.y<200||value.y>800||!HOOPCAM_INK.some(c=>c.id===value.color)||!HOOPCAM_TEXT_SIZES.some(s=>s===value.size))throw Error("Invalid movable text");
+ if(!value||typeof value.text!=="string"||!value.text.trim()||!validHoopCamOverlayText(value.text,24)||!Number.isInteger(value.x)||value.x<250||value.x>750||!Number.isInteger(value.y)||value.y<200||value.y>800||!HOOPCAM_INK.some(c=>c.id===value.color)||!HOOPCAM_TEXT_SIZES.some(s=>s===value.size))throw Error("Invalid movable text");
  return {text:value.text,x:value.x,y:value.y,color:value.color,size:value.size};
 }
 export function encodeHoopCamFloatingText(value:HoopCamFloatingText):string[]{
@@ -66,7 +70,7 @@ export function parseHoopCamTrim(start:string,end:string):HoopCamTrim|undefined{
 }
 export function hoopCamTitle(preset:HoopCamPreset){return HOOPCAM_PRESETS.find(p=>p.id===preset)?.title??"";}
 export function validateHoopCamEdit(value:HoopCamEdit):HoopCamEdit{
- if(!value||!HOOPCAM_PRESETS.some(p=>p.id===value.preset)||typeof value.caption!=="string"||value.caption.length>40||/[^\x20-\x7e]/.test(value.caption))throw Error("Invalid HoopCam title");
+ if(!value||!HOOPCAM_PRESETS.some(p=>p.id===value.preset)||typeof value.caption!=="string"||!validHoopCamOverlayText(value.caption,40))throw Error("Invalid HoopCam title");
  if(value.filter!==undefined&&!HOOPCAM_FILTERS.some(f=>f.id===value.filter))throw Error("Invalid HoopCam filter");
  if(value.speed!==undefined&&!HOOPCAM_SPEEDS.some(s=>s===value.speed))throw Error("Invalid HoopCam speed");
  const trim=value.trim===undefined?undefined:validateHoopCamTrim(value.trim);

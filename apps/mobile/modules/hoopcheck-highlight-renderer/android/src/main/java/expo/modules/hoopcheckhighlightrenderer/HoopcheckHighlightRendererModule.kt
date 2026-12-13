@@ -14,6 +14,10 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextDirectionHeuristics
+import android.text.TextPaint
 import androidx.media3.common.C
 import androidx.media3.common.audio.SpeedProvider
 import androidx.media3.common.MediaItem
@@ -60,6 +64,7 @@ class HoopcheckHighlightRendererModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("HoopcheckHighlightRenderer")
+    Function("supportsUnicodeOverlay") { true }
     AsyncFunction("muteReelSource") { input: String, output: String, promise: Promise ->
       handler.post { reelRenderer.begin(appContext.reactContext?.applicationContext, listOf(input), output, promise, true) }
     }
@@ -169,7 +174,7 @@ class HoopcheckHighlightRendererModule : Module() {
     if (stickerId !in stickerLabels || stickerPosition !in stickerY) { reject(promise); return }
     if (speed !in setOf(50,100,150,200)) { reject(promise); return }
     if (startMs < 0 || !(endMs == -1 && startMs == 0 || endMs in 500..60000 && startMs <= endMs - 500)) { reject(promise); return }
-    if (filter !in tints || preset !in titles || caption.length > 40 || caption.any { it.code !in 32..126 }) { reject(promise); return }
+    if (filter !in tints || preset !in titles || !validOverlayText(caption, 40)) { reject(promise); return }
     if (active != null) { reject(promise); return }
     val job = try {
       val context = requireNotNull(appContext.reactContext).applicationContext
@@ -237,7 +242,8 @@ class HoopcheckHighlightRendererModule : Module() {
         val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=Color.argb(209,0,0,0) }
         canvas.drawRoundRect(x-180,y-40,x+180,y+40,12f,12f,paint)
         paint.color=textColors.getValue(f[3]); paint.textSize=minOf(f[4].toFloat(),332f/f[0].length.coerceAtLeast(1)); paint.textAlign=Paint.Align.CENTER
-        canvas.drawText(f[0],x,y-(paint.ascent()+paint.descent())/2,paint)
+        if (f[0].all { it.code in 32..126 }) canvas.drawText(f[0],x,y-(paint.ascent()+paint.descent())/2,paint)
+        else drawShapedOverlay(canvas,f[0],x-168f,y-40f,336,80f,f[4].toFloat(),textColors.getValue(f[3]),true)
       }
       if (job.stickerId.isNotEmpty()) {
         val canvas = Canvas(logo); val y = stickerY.getValue(job.stickerPosition)
@@ -258,7 +264,8 @@ class HoopcheckHighlightRendererModule : Module() {
         canvas.drawText(title,56f,134f,paint)
         paint.typeface = Typeface.DEFAULT; paint.textSize = 25f
         while (paint.measureText(job.caption) > 608f && paint.textSize > 12f) paint.textSize -= 1f
-        canvas.drawText(job.caption,56f,194f,paint)
+        if (job.caption.all { it.code in 32..126 }) canvas.drawText(job.caption,56f,194f,paint)
+        else drawShapedOverlay(canvas,job.caption,56f,154f,608,50f,25f,Color.WHITE,false)
       }
       val item = MediaItem.Builder().setUri(Uri.fromFile(snapshot))
       if (job.endMs != -1) item.setClippingConfiguration(MediaItem.ClippingConfiguration.Builder().setStartPositionMs(job.startMs.toLong()).setEndPositionMs(job.endMs.toLong()).build())
@@ -329,9 +336,26 @@ class HoopcheckHighlightRendererModule : Module() {
   }
 
   private val textColors = mapOf("orange" to Color.rgb(255,107,33), "white" to Color.WHITE, "blue" to Color.rgb(79,163,255), "green" to Color.rgb(67,224,123))
+  private fun validOverlayText(value: String, limit: Int): Boolean {
+    if (value.length > limit) return false
+    return value.codePoints().allMatch { n -> !(n <= 0x1f || n in 0x7f..0x9f || n in 0x2028..0x202e || n in 0x2066..0x2069 || n == 0xfeff || n in 0xd800..0xdfff) }
+  }
+
+  // StaticLayout shapes complex scripts and uses platform bidi and emoji/font fallback.
+  private fun drawShapedOverlay(canvas: Canvas, value: String, left: Float, top: Float, width: Int, height: Float, size: Float, color: Int, centered: Boolean) {
+    val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { this.color=color; textSize=size; typeface=Typeface.DEFAULT }
+    fun layout(): StaticLayout = StaticLayout.Builder.obtain(value,0,value.length,paint,width)
+      .setAlignment(if (centered) Layout.Alignment.ALIGN_CENTER else Layout.Alignment.ALIGN_NORMAL)
+      .setTextDirection(TextDirectionHeuristics.FIRSTSTRONG_LTR).setIncludePad(true).build()
+    var shaped=layout()
+    while ((shaped.lineCount > 1 || shaped.height > height) && paint.textSize > 6f) { paint.textSize -= 1f; shaped=layout() }
+    require(shaped.lineCount <= 1 && shaped.height <= height)
+    canvas.save(); try { canvas.translate(left,top+(height-shaped.height)/2); shaped.draw(canvas) } finally { canvas.restore() }
+  }
+
   private fun validateFloatingText(f: List<String>) {
     if (f.isEmpty()) return
-    require(f.size == 5 && f[0].isNotBlank() && f[0].length <= 24 && f[0].all { it.code in 32..126 })
+    require(f.size == 5 && f[0].isNotBlank() && validOverlayText(f[0], 24))
     require(requireNotNull(f[1].toIntOrNull()) in 250..750 && requireNotNull(f[2].toIntOrNull()) in 200..800 && f[3] in textColors && f[4].toIntOrNull() in setOf(24,32,40))
   }
 

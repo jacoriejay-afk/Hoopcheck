@@ -7,8 +7,8 @@ import type {Video} from "./mediaTypes";
 import {discardCameraFile,isCameraCacheFile,prepareCameraVideo} from "./cameraCapture";
 import {highlightExportAllowed,nativeHighlightExportEnabled,parseHighlightRenderReceipt,type HighlightRenderReceipt} from "./highlightExportPolicy";
 
-import {validateHoopCamEdit,encodeHoopCamDrawing,encodeHoopCamFloatingText,encodeHoopCamSpotlight,type HoopCamEdit} from "./hoopCamEdit";
-type NativeHighlightRenderer={render(inputUri:string,outputUri:string):Promise<unknown>;renderEdited?:(inputUri:string,outputUri:string,preset:string,caption:string)=>Promise<unknown>;renderStyled?:(inputUri:string,outputUri:string,preset:string,caption:string,filter:string)=>Promise<unknown>;renderTrimmed?:(inputUri:string,outputUri:string,preset:string,caption:string,filter:string,startMs:number,endMs:number)=>Promise<unknown>;renderRetimedOptions?:(inputUri:string,outputUri:string,options:string[])=>Promise<unknown>;renderRetimed?:(inputUri:string,outputUri:string,preset:string,caption:string,filter:string,startMs:number,endMs:number,speed:number)=>Promise<unknown>;renderDecorated?:(inputUri:string,outputUri:string,options:string[])=>Promise<unknown>;renderAnnotated?:(inputUri:string,outputUri:string,options:string[],drawing:string[])=>Promise<unknown>;renderTextOverlay?:(inputUri:string,outputUri:string,options:string[],drawing:string[],floatingText:string[])=>Promise<unknown>;renderSpotlight?:(inputUri:string,outputUri:string,options:string[],drawing:string[],floatingText:string[],spotlight:string[])=>Promise<unknown>};
+import {legacyHoopCamOverlayText,validateHoopCamEdit,encodeHoopCamDrawing,encodeHoopCamFloatingText,encodeHoopCamSpotlight,type HoopCamEdit} from "./hoopCamEdit";
+type NativeHighlightRenderer={supportsUnicodeOverlay?:()=>boolean;render(inputUri:string,outputUri:string):Promise<unknown>;renderEdited?:(inputUri:string,outputUri:string,preset:string,caption:string)=>Promise<unknown>;renderStyled?:(inputUri:string,outputUri:string,preset:string,caption:string,filter:string)=>Promise<unknown>;renderTrimmed?:(inputUri:string,outputUri:string,preset:string,caption:string,filter:string,startMs:number,endMs:number)=>Promise<unknown>;renderRetimedOptions?:(inputUri:string,outputUri:string,options:string[])=>Promise<unknown>;renderRetimed?:(inputUri:string,outputUri:string,preset:string,caption:string,filter:string,startMs:number,endMs:number,speed:number)=>Promise<unknown>;renderDecorated?:(inputUri:string,outputUri:string,options:string[])=>Promise<unknown>;renderAnnotated?:(inputUri:string,outputUri:string,options:string[],drawing:string[])=>Promise<unknown>;renderTextOverlay?:(inputUri:string,outputUri:string,options:string[],drawing:string[],floatingText:string[])=>Promise<unknown>;renderSpotlight?:(inputUri:string,outputUri:string,options:string[],drawing:string[],floatingText:string[],spotlight:string[])=>Promise<unknown>};
 const renderer=requireOptionalNativeModule<NativeHighlightRenderer>("HoopcheckHighlightRenderer");
 const unavailable=()=>Error("Branded highlight export unavailable");
 type Scope={owner:string;role:string;purpose:string;consent:boolean;stillCurrent:()=>Promise<boolean>;edit?:HoopCamEdit;signal?:AbortSignal};
@@ -43,6 +43,7 @@ async function allowed(scope:Scope){
  if(scope.signal?.aborted||!scope.owner||!highlightExportAllowed({purpose:scope.purpose,role:scope.role,platform:Platform.OS,
  releaseEnabled:nativeHighlightExportEnabled,consent:scope.consent,rendererAvailable:!!renderer})||!await scope.stillCurrent()||scope.signal?.aborted)throw unavailable();
 }
+export function hoopCamUnicodeAvailable(){try{return highlightRendererAvailable()&&renderer?.supportsUnicodeOverlay?.()===true;}catch{return false;}}
 export function hoopCamEditorAvailable(){return highlightRendererAvailable()&&typeof renderer?.renderEdited==="function";}
 export function hoopCamFiltersAvailable(){return hoopCamEditorAvailable()&&typeof renderer?.renderStyled==="function";}
 export function hoopCamTrimAvailable(){return hoopCamFiltersAvailable()&&typeof renderer?.renderTrimmed==="function";}
@@ -68,6 +69,7 @@ export async function renderPrivateHighlight(sourceUri:string,scope:Scope):Promi
  try{
   const edit=scope.edit?validateHoopCamEdit(scope.edit):null;
   if(edit&&!hoopCamEditorAvailable())throw unavailable();
+  if(edit&&!hoopCamUnicodeAvailable()&&(!legacyHoopCamOverlayText(edit.caption)||(edit.floatingText&&!legacyHoopCamOverlayText(edit.floatingText.text))))throw unavailable();
   const filter=edit?.filter??"original";
   if(filter!=="original"&&!hoopCamFiltersAvailable())throw unavailable();
   const trim=edit?.trim;
