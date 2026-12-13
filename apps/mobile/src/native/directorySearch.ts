@@ -10,7 +10,7 @@ export function cleanDirectoryCountry(value: unknown): string {
 export type SearchGroup = { kind: SearchKind; rows: SearchRow[]; failed: boolean; hasMore: boolean };
 export const SEARCH_KINDS: SearchKind[] = ["teams", "women", "leagues", "womens-leagues", "players", "coaches"];
 export function cleanDirectorySearch(input: string) {
-  return input.trim().slice(0, 100).replace(/^@+/, "").replace(/[^\p{L}\p{N}_ '\-]/gu, " ").replace(/\s+/g, " ").trim();
+  return input.normalize("NFC").trim().slice(0, 100).replace(/^@+/, "").replace(/[^\p{L}\p{N}_ '\-]/gu, " ").replace(/\s+/g, " ").trim();
 }
 export function searchResultPath(kind: SearchKind, id: string): string | null {
   if (!/^[A-Za-z0-9_-]{1,100}$/.test(id)) return null;
