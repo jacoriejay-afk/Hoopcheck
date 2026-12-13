@@ -19,7 +19,11 @@
       "channel": "production",
       "environment": "production",
       "autoIncrement": true,
-      "node": "22.23.5"
+      "node": "22.23.5",
+      "env": {
+        "EXPO_PUBLIC_HOOPCHECK_NATIVE_CAMERA_ENABLED": "true",
+        "EXPO_PUBLIC_HOOPCHECK_HIGHLIGHT_EXPORT_ENABLED": "true"
+      }
     },
     "build20-hoopgroups-acceptance": {
       "extends": "preview",

@@ -33,6 +33,7 @@ import { useEntryTheme } from "../src/theme";
 import { canBrowsePlayers } from "../src/native/playerProfiles";
 import { useActiveScreen } from "../src/native/useActiveScreen";
 import { useNativeAccount } from "../src/native/useNativeAccount";
+import { NATIVE2_ENABLED } from "../src/lib/native2/contracts";
 import { useNativeDraft } from "../src/native/drafts";
 import { useNetwork, requireOnline } from "../src/native/network";
 import { readWithDeadline } from "../src/native/readDeadline";
@@ -436,7 +437,7 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
     <Button secondary onPress={() => router.push("/account")}>Your account</Button>
   </View>;
   return <SafeAreaView edges={["top", "left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.background }}>
-    <GlassSurface navigation branded style={{marginHorizontal:10,marginTop:3,paddingHorizontal:12,minHeight:52,flexDirection:"row",alignItems:"center",gap:8}}><BrandMark size={26}/><CommunityWordmark size={24}/><View style={{flex:1}}/><Pressable accessibilityRole="button" accessibilityLabel="Open messages" onPress={()=>router.push({pathname:"/notifications",params:{tab:"chat"}})} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="chatbubble-outline" size={24} color={theme.foreground}/></Pressable></GlassSurface>
+    <GlassSurface navigation branded style={{marginHorizontal:10,marginTop:3,paddingHorizontal:12,minHeight:52,flexDirection:"row",alignItems:"center",gap:8}}><BrandMark size={26}/><CommunityWordmark size={24}/><View style={{flex:1}}/>{account.user.accountType==="player"&&NATIVE2_ENABLED.highlightCamera&&Platform.OS!=="web"?<Pressable testID="feed-hoopcam" accessibilityRole="button" accessibilityLabel="HoopCam" onPress={()=>router.push("/account/highlight-camera")} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center",borderRadius:22,backgroundColor:theme.accentSurface}}><Ionicons name="videocam-outline" size={23} color={theme.accent}/></Pressable>:null}<Pressable accessibilityRole="button" accessibilityLabel="Open messages" onPress={()=>router.push({pathname:"/notifications",params:{tab:"chat"}})} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="chatbubble-outline" size={24} color={theme.foreground}/></Pressable></GlassSurface>
     <GlassSurface navigation branded motionKey={reels?"reels":savedOnly?"saved":exploring?"explore":"posts"} style={{marginHorizontal:10,marginTop:6,borderRadius:20}}><View accessibilityRole="tablist" style={{flexDirection:"row",padding:3}}>
       {(["all","explore","saved","reels"] as const).map(value=>{
         const selected=value==="reels"?reels:!reels&&(value==="explore"?exploring:value==="saved"?savedOnly:!savedOnly&&!exploring);
