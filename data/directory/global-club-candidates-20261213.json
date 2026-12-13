@@ -1,0 +1,447 @@
+{
+  "version": 1,
+  "verified_on": "2026-12-13",
+  "status": "review_only_not_imported",
+  "notes": [
+    "Official competition participation evidence, not proof of a missing club or current domestic-league membership.",
+    "Match against existing canonical team IDs and aliases, normalize country labels, resolve sponsor and abbreviated names, and review ambiguous records before insertion.",
+    "Men's records use the existing teams directory; women's records use womens_teams and existing mirror mechanism, not duplicate inserts into teams.",
+    "Do not overwrite claimed profiles, domestic league memberships, reviews, rosters, or logos. No database changes or production application authorized by this manifest.",
+    "BAL season team page lists RSSB Tigers; resolve any APR/Tigers identity relationship with separate evidence before insertion.",
+    "Cathay Life Tigers jurisdiction is corroborated by https://www.fiba.basketball/en/news/meet-the-fiba-wbl-asia-2026-teams-cathay-life-tigers."
+  ],
+  "entries": [
+    {
+      "source_name": "ASC Ville de Dakar",
+      "source_country": "Senegal",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "Basketball Africa League",
+      "source_url": "https://bal.nba.com/teams?season=2026",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Al Ahly",
+      "source_country": "Egypt",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "Basketball Africa League",
+      "source_url": "https://bal.nba.com/teams?season=2026",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Al Ahly Ly",
+      "source_country": "Libya",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "Basketball Africa League",
+      "source_url": "https://bal.nba.com/teams?season=2026",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Club Africain",
+      "source_country": "Tunisia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "Basketball Africa League",
+      "source_url": "https://bal.nba.com/teams?season=2026",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Dar City Basketball Club",
+      "source_country": "Tanzania",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "Basketball Africa League",
+      "source_url": "https://bal.nba.com/teams?season=2026",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "FUS de Rabat",
+      "source_country": "Morocco",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "Basketball Africa League",
+      "source_url": "https://bal.nba.com/teams?season=2026",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "JCA Kings",
+      "source_country": "Côte d’Ivoire",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "Basketball Africa League",
+      "source_url": "https://bal.nba.com/teams?season=2026",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Johannesburg Giants",
+      "source_country": "South Africa",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "Basketball Africa League",
+      "source_url": "https://bal.nba.com/teams?season=2026",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Maktown Flyers",
+      "source_country": "Nigeria",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "Basketball Africa League",
+      "source_url": "https://bal.nba.com/teams?season=2026",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Nairobi City Thunder",
+      "source_country": "Kenya",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "Basketball Africa League",
+      "source_url": "https://bal.nba.com/teams?season=2026",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Petro de Luanda",
+      "source_country": "Angola",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "Basketball Africa League",
+      "source_url": "https://bal.nba.com/teams?season=2026",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "RSSB Tigers",
+      "source_country": "Rwanda",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "Basketball Africa League",
+      "source_url": "https://bal.nba.com/teams?season=2026",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Al Ahly SC",
+      "source_country": "Egypt",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "Women's Basketball League Africa",
+      "source_url": "https://www.fiba.basketball/en/events/fiba-womens-basketball-league-africa-2026/news/2026-wbla-lineup-complete",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "CNSS",
+      "source_country": "DR Congo",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "Women's Basketball League Africa",
+      "source_url": "https://www.fiba.basketball/en/events/fiba-womens-basketball-league-africa-2026/news/2026-wbla-lineup-complete",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Friends Basketball Association",
+      "source_country": "Côte d’Ivoire",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "Women's Basketball League Africa",
+      "source_url": "https://www.fiba.basketball/en/events/fiba-womens-basketball-league-africa-2026/news/2026-wbla-lineup-complete",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Bravehearts",
+      "source_country": "Malawi",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "Women's Basketball League Africa",
+      "source_url": "https://www.fiba.basketball/en/events/fiba-womens-basketball-league-africa-2026/news/2026-wbla-lineup-complete",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Ferroviario de Maputo",
+      "source_country": "Mozambique",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "Women's Basketball League Africa",
+      "source_url": "https://www.fiba.basketball/en/events/fiba-womens-basketball-league-africa-2026/news/2026-wbla-lineup-complete",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "FireBall",
+      "source_country": "Guinea",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "Women's Basketball League Africa",
+      "source_url": "https://www.fiba.basketball/en/events/fiba-womens-basketball-league-africa-2026/news/2026-wbla-lineup-complete",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Kenya Ports Authority",
+      "source_country": "Kenya",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "Women's Basketball League Africa",
+      "source_url": "https://www.fiba.basketball/en/events/fiba-womens-basketball-league-africa-2026/news/2026-wbla-lineup-complete",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "REG",
+      "source_country": "Rwanda",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "Women's Basketball League Africa",
+      "source_url": "https://www.fiba.basketball/en/events/fiba-womens-basketball-league-africa-2026/news/2026-wbla-lineup-complete",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "APR",
+      "source_country": "Rwanda",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "Women's Basketball League Africa",
+      "source_url": "https://www.fiba.basketball/en/events/fiba-womens-basketball-league-africa-2026/news/2026-wbla-lineup-complete",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Primeiro de Agosto",
+      "source_country": "Angola",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "Women's Basketball League Africa",
+      "source_url": "https://www.fiba.basketball/en/events/fiba-womens-basketball-league-africa-2026/news/2026-wbla-lineup-complete",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "FAP",
+      "source_country": "Cameroon",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "Women's Basketball League Africa",
+      "source_url": "https://www.fiba.basketball/en/events/fiba-womens-basketball-league-africa-2026/news/2026-wbla-lineup-complete",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "MFM Queens",
+      "source_country": "Nigeria",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "Women's Basketball League Africa",
+      "source_url": "https://www.fiba.basketball/en/events/fiba-womens-basketball-league-africa-2026/news/2026-wbla-lineup-complete",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Ferro",
+      "source_country": "Argentina",
+      "gender": "mens",
+      "season": "2026-27",
+      "competition": "Basketball Champions League Americas",
+      "source_url": "https://www.fiba.basketball/en/news/season-8-teams-and-draw-defined",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Gimnasia",
+      "source_country": "Argentina",
+      "gender": "mens",
+      "season": "2026-27",
+      "competition": "Basketball Champions League Americas",
+      "source_url": "https://www.fiba.basketball/en/news/season-8-teams-and-draw-defined",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Quimsa",
+      "source_country": "Argentina",
+      "gender": "mens",
+      "season": "2026-27",
+      "competition": "Basketball Champions League Americas",
+      "source_url": "https://www.fiba.basketball/en/news/season-8-teams-and-draw-defined",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "SESI Franca",
+      "source_country": "Brazil",
+      "gender": "mens",
+      "season": "2026-27",
+      "competition": "Basketball Champions League Americas",
+      "source_url": "https://www.fiba.basketball/en/news/season-8-teams-and-draw-defined",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Minas",
+      "source_country": "Brazil",
+      "gender": "mens",
+      "season": "2026-27",
+      "competition": "Basketball Champions League Americas",
+      "source_url": "https://www.fiba.basketball/en/news/season-8-teams-and-draw-defined",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Pinheiros",
+      "source_country": "Brazil",
+      "gender": "mens",
+      "season": "2026-27",
+      "competition": "Basketball Champions League Americas",
+      "source_url": "https://www.fiba.basketball/en/news/season-8-teams-and-draw-defined",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Astros de Jalisco",
+      "source_country": "Mexico",
+      "gender": "mens",
+      "season": "2026-27",
+      "competition": "Basketball Champions League Americas",
+      "source_url": "https://www.fiba.basketball/en/news/season-8-teams-and-draw-defined",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Real Estelí",
+      "source_country": "Nicaragua",
+      "gender": "mens",
+      "season": "2026-27",
+      "competition": "Basketball Champions League Americas",
+      "source_url": "https://www.fiba.basketball/en/news/season-8-teams-and-draw-defined",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Aguada",
+      "source_country": "Uruguay",
+      "gender": "mens",
+      "season": "2026-27",
+      "competition": "Basketball Champions League Americas",
+      "source_url": "https://www.fiba.basketball/en/news/season-8-teams-and-draw-defined",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Biguá",
+      "source_country": "Uruguay",
+      "gender": "mens",
+      "season": "2026-27",
+      "competition": "Basketball Champions League Americas",
+      "source_url": "https://www.fiba.basketball/en/news/season-8-teams-and-draw-defined",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Peñarol",
+      "source_country": "Uruguay",
+      "gender": "mens",
+      "season": "2026-27",
+      "competition": "Basketball Champions League Americas",
+      "source_url": "https://www.fiba.basketball/en/news/season-8-teams-and-draw-defined",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Guaiqueríes de Margarita",
+      "source_country": "Venezuela",
+      "gender": "mens",
+      "season": "2026-27",
+      "competition": "Basketball Champions League Americas",
+      "source_url": "https://www.fiba.basketball/en/news/season-8-teams-and-draw-defined",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "CDC Leones",
+      "source_country": "Chile",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "Women's Basketball League Americas",
+      "source_url": "https://www.fiba.basketball/en/events/womens-basketball-league-americas-2026/news/wbl-americas-2026-groups-schedule-and-competition-format",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Ferro",
+      "source_country": "Argentina",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "Women's Basketball League Americas",
+      "source_url": "https://www.fiba.basketball/en/events/womens-basketball-league-americas-2026/news/wbl-americas-2026-groups-schedule-and-competition-format",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Defensor Sporting",
+      "source_country": "Uruguay",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "Women's Basketball League Americas",
+      "source_url": "https://www.fiba.basketball/en/events/womens-basketball-league-americas-2026/news/wbl-americas-2026-groups-schedule-and-competition-format",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Sportiva Italiana",
+      "source_country": "Chile",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "Women's Basketball League Americas",
+      "source_url": "https://www.fiba.basketball/en/events/womens-basketball-league-americas-2026/news/wbl-americas-2026-groups-schedule-and-competition-format",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Bay Area Phoenix",
+      "source_country": "United States",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "Women's Basketball League Americas",
+      "source_url": "https://www.fiba.basketball/en/events/womens-basketball-league-americas-2026/news/wbl-americas-2026-groups-schedule-and-competition-format",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "SESI Araraquara",
+      "source_country": "Brazil",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "Women's Basketball League Americas",
+      "source_url": "https://www.fiba.basketball/en/events/womens-basketball-league-americas-2026/news/wbl-americas-2026-groups-schedule-and-competition-format",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Sichuan Yuanda Meile",
+      "source_country": "China",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "Women's Basketball League Asia",
+      "source_url": "https://www.fiba.basketball/en/news/wbl-asia-2026-schedule-confirmed",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Cathay Life Tigers",
+      "source_country": "Chinese Taipei",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "Women's Basketball League Asia",
+      "source_url": "https://www.fiba.basketball/en/news/wbl-asia-2026-schedule-confirmed",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Akari Sparks",
+      "source_country": "Philippines",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "Women's Basketball League Asia",
+      "source_url": "https://www.fiba.basketball/en/news/wbl-asia-2026-schedule-confirmed",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Denso Iris",
+      "source_country": "Japan",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "Women's Basketball League Asia",
+      "source_url": "https://www.fiba.basketball/en/news/wbl-asia-2026-schedule-confirmed",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Cheongju KB Stars",
+      "source_country": "South Korea",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "Women's Basketball League Asia",
+      "source_url": "https://www.fiba.basketball/en/news/wbl-asia-2026-schedule-confirmed",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Indian Railways",
+      "source_country": "India",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "Women's Basketball League Asia",
+      "source_url": "https://www.fiba.basketball/en/news/wbl-asia-2026-schedule-confirmed",
+      "identity_status": "pending_reconciliation"
+    }
+  ]
+}
