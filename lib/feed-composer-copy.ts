@@ -23,7 +23,12 @@ export const feedComposerCopy={
     "audio": "Original audio",
     "mute": "Mute",
     "silent": "Export silent copy",
-    "restore": "Restore original clip"
+    "restore": "Restore original clip",
+    "groupTagline": "Your game. Your people. Your community.",
+    "groupFind": "Find your people.",
+    "groupInvalid": "This group address is not valid.",
+    "audioPreview": "Preview volume only. To remove audio from the actual video, export a silent copy when available.",
+    "audioRights": "Use only audio you have rights to share. No music catalog is included."
   },
   "es": {
     "community": "Publicación de la comunidad",
@@ -48,7 +53,12 @@ export const feedComposerCopy={
     "audio": "Audio original",
     "mute": "Silenciar",
     "silent": "Exportar copia sin sonido",
-    "restore": "Restaurar clip original"
+    "restore": "Restaurar clip original",
+    "groupTagline": "Tu juego. Tu gente. Tu comunidad.",
+    "groupFind": "Encuentra a tu gente.",
+    "groupInvalid": "La dirección de este grupo no es válida.",
+    "audioPreview": "Solo ajusta el volumen de la vista previa. Para quitar el audio del vídeo, exporta una copia sin sonido cuando esté disponible.",
+    "audioRights": "Usa solo audio que tengas derecho a compartir. No se incluye un catálogo de música."
   },
   "fr": {
     "community": "Publication communautaire",
@@ -73,7 +83,12 @@ export const feedComposerCopy={
     "audio": "Audio original",
     "mute": "Couper le son",
     "silent": "Exporter une copie sans son",
-    "restore": "Restaurer le clip original"
+    "restore": "Restaurer le clip original",
+    "groupTagline": "Votre jeu. Vos proches. Votre communauté.",
+    "groupFind": "Trouvez votre communauté.",
+    "groupInvalid": "L’adresse de ce groupe n’est pas valide.",
+    "audioPreview": "Le volume ne concerne que l’aperçu. Pour supprimer le son de la vidéo, exportez une copie silencieuse si disponible.",
+    "audioRights": "Utilisez uniquement des sons que vous avez le droit de partager. Aucun catalogue musical n’est inclus."
   },
   "de": {
     "community": "Community-Beitrag",
@@ -98,7 +113,12 @@ export const feedComposerCopy={
     "audio": "Originalton",
     "mute": "Stummschalten",
     "silent": "Stumme Kopie exportieren",
-    "restore": "Originalclip wiederherstellen"
+    "restore": "Originalclip wiederherstellen",
+    "groupTagline": "Dein Spiel. Deine Leute. Deine Community.",
+    "groupFind": "Finde deine Leute.",
+    "groupInvalid": "Diese Gruppenadresse ist ungültig.",
+    "audioPreview": "Die Lautstärke gilt nur für die Vorschau. Um den Ton aus dem Video zu entfernen, exportiere eine stumme Kopie, sofern verfügbar.",
+    "audioRights": "Verwende nur Audio, das du teilen darfst. Es gibt keinen Musikkatalog."
   },
   "tr": {
     "community": "Topluluk gönderisi",
@@ -123,7 +143,12 @@ export const feedComposerCopy={
     "audio": "Orijinal ses",
     "mute": "Sesi kapat",
     "silent": "Sessiz kopyayı dışa aktar",
-    "restore": "Orijinal klibi geri yükle"
+    "restore": "Orijinal klibi geri yükle",
+    "groupTagline": "Senin oyunun. Senin insanların. Senin topluluğun.",
+    "groupFind": "Kendi topluluğunu bul.",
+    "groupInvalid": "Bu grup adresi geçersiz.",
+    "audioPreview": "Ses düzeyi yalnızca önizleme içindir. Videonun sesini kaldırmak için mümkünse sessiz bir kopya dışa aktar.",
+    "audioRights": "Yalnızca paylaşma hakkına sahip olduğun sesleri kullan. Müzik kataloğu dahil değildir."
   },
   "pt": {
     "community": "Publicação da comunidade",
@@ -148,7 +173,12 @@ export const feedComposerCopy={
     "audio": "Áudio original",
     "mute": "Silenciar",
     "silent": "Exportar cópia sem som",
-    "restore": "Restaurar clipe original"
+    "restore": "Restaurar clipe original",
+    "groupTagline": "O teu jogo. A tua gente. A tua comunidade.",
+    "groupFind": "Encontra a tua comunidade.",
+    "groupInvalid": "O endereço deste grupo não é válido.",
+    "audioPreview": "O volume aplica-se apenas à pré-visualização. Para remover o áudio do vídeo, exporta uma cópia sem som quando disponível.",
+    "audioRights": "Usa apenas áudio que tens direito a partilhar. Não está incluído um catálogo de música."
   },
   "it": {
     "community": "Post della community",
@@ -173,7 +203,12 @@ export const feedComposerCopy={
     "audio": "Audio originale",
     "mute": "Disattiva audio",
     "silent": "Esporta copia senza audio",
-    "restore": "Ripristina clip originale"
+    "restore": "Ripristina clip originale",
+    "groupTagline": "Il tuo gioco. La tua gente. La tua community.",
+    "groupFind": "Trova la tua community.",
+    "groupInvalid": "L’indirizzo di questo gruppo non è valido.",
+    "audioPreview": "Il volume riguarda solo l’anteprima. Per rimuovere l’audio dal video, esporta una copia senza audio quando disponibile.",
+    "audioRights": "Usa solo audio che hai il diritto di condividere. Non è incluso un catalogo musicale."
   },
   "el": {
     "community": "Δημοσίευση κοινότητας",
@@ -198,7 +233,12 @@ export const feedComposerCopy={
     "audio": "Αρχικός ήχος",
     "mute": "Σίγαση",
     "silent": "Εξαγωγή αντιγράφου χωρίς ήχο",
-    "restore": "Επαναφορά αρχικού κλιπ"
+    "restore": "Επαναφορά αρχικού κλιπ",
+    "groupTagline": "Το παιχνίδι σου. Οι άνθρωποί σου. Η κοινότητά σου.",
+    "groupFind": "Βρες την κοινότητά σου.",
+    "groupInvalid": "Η διεύθυνση αυτής της ομάδας δεν είναι έγκυρη.",
+    "audioPreview": "Η ένταση αφορά μόνο την προεπισκόπηση. Για να αφαιρέσεις τον ήχο από το βίντεο, εξήγαγε ένα αντίγραφο χωρίς ήχο, εφόσον είναι διαθέσιμο.",
+    "audioRights": "Χρησιμοποίησε μόνο ήχο που έχεις δικαίωμα να κοινοποιήσεις. Δεν περιλαμβάνεται μουσικός κατάλογος."
   },
   "ar": {
     "community": "منشور المجتمع",
@@ -223,7 +263,12 @@ export const feedComposerCopy={
     "audio": "الصوت الأصلي",
     "mute": "كتم الصوت",
     "silent": "تصدير نسخة صامتة",
-    "restore": "استعادة المقطع الأصلي"
+    "restore": "استعادة المقطع الأصلي",
+    "groupTagline": "لعبتك. أصدقاؤك. مجتمعك.",
+    "groupFind": "اعثر على مجتمعك.",
+    "groupInvalid": "عنوان هذه المجموعة غير صالح.",
+    "audioPreview": "مستوى الصوت للمعاينة فقط. لإزالة الصوت من الفيديو، صدّر نسخة صامتة عند توفر الخيار.",
+    "audioRights": "استخدم فقط الصوت الذي تملك حق مشاركته. لا يتوفر كتالوج موسيقي."
   },
   "ru": {
     "community": "Публикация сообщества",
@@ -248,7 +293,12 @@ export const feedComposerCopy={
     "audio": "Исходный звук",
     "mute": "Отключить звук",
     "silent": "Экспортировать копию без звука",
-    "restore": "Восстановить исходный клип"
+    "restore": "Восстановить исходный клип",
+    "groupTagline": "Твоя игра. Твои люди. Твоё сообщество.",
+    "groupFind": "Найди своих.",
+    "groupInvalid": "Адрес этой группы недействителен.",
+    "audioPreview": "Громкость меняется только при предпросмотре. Чтобы удалить звук из видео, экспортируйте копию без звука, если это доступно.",
+    "audioRights": "Используйте только звук, которым вправе делиться. Музыкальный каталог не предусмотрен."
   },
   "az": {
     "community": "İcma paylaşımı",
@@ -273,7 +323,12 @@ export const feedComposerCopy={
     "audio": "Orijinal səs",
     "mute": "Səsi söndür",
     "silent": "Səssiz nüsxəni ixrac et",
-    "restore": "Orijinal klipi bərpa et"
+    "restore": "Orijinal klipi bərpa et",
+    "groupTagline": "Sənin oyunun. Sənin insanların. Sənin icman.",
+    "groupFind": "Öz icmanı tap.",
+    "groupInvalid": "Bu qrupun ünvanı etibarsızdır.",
+    "audioPreview": "Səs səviyyəsi yalnız önizləmə üçündür. Videodan səsi silmək üçün mümkün olduqda səssiz nüsxəni ixrac et.",
+    "audioRights": "Yalnız paylaşmaq hüququn olan səsdən istifadə et. Musiqi kataloqu daxil deyil."
   },
   "pl": {
     "community": "Post społeczności",
@@ -298,7 +353,12 @@ export const feedComposerCopy={
     "audio": "Oryginalny dźwięk",
     "mute": "Wycisz",
     "silent": "Eksportuj kopię bez dźwięku",
-    "restore": "Przywróć oryginalny klip"
+    "restore": "Przywróć oryginalny klip",
+    "groupTagline": "Twoja gra. Twoi ludzie. Twoja społeczność.",
+    "groupFind": "Znajdź swoich ludzi.",
+    "groupInvalid": "Adres tej grupy jest nieprawidłowy.",
+    "audioPreview": "Głośność dotyczy tylko podglądu. Aby usunąć dźwięk z filmu, wyeksportuj kopię bez dźwięku, jeśli jest to dostępne.",
+    "audioRights": "Używaj tylko dźwięku, który masz prawo udostępniać. Katalog muzyki nie jest dołączony."
   },
   "zh": {
     "community": "社区帖子",
@@ -323,7 +383,12 @@ export const feedComposerCopy={
     "audio": "原始音频",
     "mute": "静音",
     "silent": "导出无声副本",
-    "restore": "恢复原始片段"
+    "restore": "恢复原始片段",
+    "groupTagline": "你的比赛，你的伙伴，你的社区。",
+    "groupFind": "找到志同道合的伙伴。",
+    "groupInvalid": "此群组地址无效。",
+    "audioPreview": "音量仅用于预览。如需移除视频中的音频，请在功能可用时导出无声副本。",
+    "audioRights": "仅使用你有权分享的音频。不提供音乐曲库。"
   },
   "ja": {
     "community": "コミュニティ投稿",
@@ -348,7 +413,12 @@ export const feedComposerCopy={
     "audio": "元の音声",
     "mute": "ミュート",
     "silent": "無音コピーをエクスポート",
-    "restore": "元のクリップに戻す"
+    "restore": "元のクリップに戻す",
+    "groupTagline": "あなたのプレー、仲間、コミュニティ。",
+    "groupFind": "仲間を見つけよう。",
+    "groupInvalid": "このグループのアドレスは無効です。",
+    "audioPreview": "音量はプレビューのみに適用されます。動画の音声を削除するには、利用可能な場合に無音のコピーをエクスポートしてください。",
+    "audioRights": "共有する権利のある音声のみ使用してください。音楽カタログは含まれていません。"
   },
   "sr": {
     "community": "Objava zajednice",
@@ -373,7 +443,12 @@ export const feedComposerCopy={
     "audio": "Originalni zvuk",
     "mute": "Isključi zvuk",
     "silent": "Izvezi kopiju bez zvuka",
-    "restore": "Vrati originalni klip"
+    "restore": "Vrati originalni klip",
+    "groupTagline": "Tvoja igra. Tvoji ljudi. Tvoja zajednica.",
+    "groupFind": "Pronađi svoje ljude.",
+    "groupInvalid": "Adresa ove grupe nije važeća.",
+    "audioPreview": "Jačina zvuka važi samo za pregled. Da ukloniš zvuk iz videa, izvezi kopiju bez zvuka kada je to dostupno.",
+    "audioRights": "Koristi samo zvuk koji imaš pravo da deliš. Muzički katalog nije uključen."
   },
   "fi": {
     "community": "Yhteisöjulkaisu",
@@ -398,7 +473,12 @@ export const feedComposerCopy={
     "audio": "Alkuperäinen ääni",
     "mute": "Mykistä",
     "silent": "Vie äänetön kopio",
-    "restore": "Palauta alkuperäinen leike"
+    "restore": "Palauta alkuperäinen leike",
+    "groupTagline": "Sinun pelisi. Sinun väkesi. Sinun yhteisösi.",
+    "groupFind": "Löydä oma yhteisösi.",
+    "groupInvalid": "Tämän ryhmän osoite ei ole kelvollinen.",
+    "audioPreview": "Äänenvoimakkuus koskee vain esikatselua. Poista ääni videosta viemällä äänetön kopio, jos toiminto on käytettävissä.",
+    "audioRights": "Käytä vain ääntä, jonka jakamiseen sinulla on oikeus. Musiikkiluetteloa ei ole mukana."
   },
   "he": {
     "community": "פוסט קהילתי",
@@ -423,7 +503,12 @@ export const feedComposerCopy={
     "audio": "שמע מקורי",
     "mute": "השתקה",
     "silent": "ייצוא עותק ללא שמע",
-    "restore": "שחזור הקליפ המקורי"
+    "restore": "שחזור הקליפ המקורי",
+    "groupTagline": "המשחק שלך. האנשים שלך. הקהילה שלך.",
+    "groupFind": "מצאו את הקהילה שלכם.",
+    "groupInvalid": "כתובת הקבוצה אינה תקינה.",
+    "audioPreview": "עוצמת הקול חלה רק על התצוגה המקדימה. להסרת השמע מהסרטון, ייצאו עותק ללא שמע כאשר האפשרות זמינה.",
+    "audioRights": "השתמשו רק בשמע שיש לכם זכות לשתף. לא כלול קטלוג מוזיקה."
   },
   "lt": {
     "community": "Bendruomenės įrašas",
@@ -448,7 +533,12 @@ export const feedComposerCopy={
     "audio": "Originalus garsas",
     "mute": "Nutildyti",
     "silent": "Eksportuoti kopiją be garso",
-    "restore": "Atkurti originalų klipą"
+    "restore": "Atkurti originalų klipą",
+    "groupTagline": "Tavo žaidimas. Tavo žmonės. Tavo bendruomenė.",
+    "groupFind": "Atrask savo bendruomenę.",
+    "groupInvalid": "Šios grupės adresas netinkamas.",
+    "audioPreview": "Garsumas taikomas tik peržiūrai. Norėdami pašalinti garsą iš vaizdo įrašo, eksportuokite kopiją be garso, jei ši funkcija prieinama.",
+    "audioRights": "Naudokite tik garsą, kurį turite teisę bendrinti. Muzikos katalogas neįtrauktas."
   },
   "uk": {
     "community": "Допис спільноти",
@@ -473,7 +563,12 @@ export const feedComposerCopy={
     "audio": "Оригінальний звук",
     "mute": "Вимкнути звук",
     "silent": "Експортувати копію без звуку",
-    "restore": "Відновити оригінальний кліп"
+    "restore": "Відновити оригінальний кліп",
+    "groupTagline": "Твоя гра. Твої люди. Твоя спільнота.",
+    "groupFind": "Знайди своїх.",
+    "groupInvalid": "Адреса цієї групи недійсна.",
+    "audioPreview": "Гучність змінюється лише під час попереднього перегляду. Щоб видалити звук із відео, експортуйте копію без звуку, якщо функція доступна.",
+    "audioRights": "Використовуйте лише звук, яким маєте право ділитися. Музичний каталог не включено."
   }
 } as const;
 export type FeedComposerKey=keyof typeof feedComposerCopy.en;

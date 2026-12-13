@@ -22,3 +22,11 @@ test("Reel audio labels retain export and volume callbacks",()=>{
  const s=readFileSync(new URL("../apps/mobile/components/ReelAudioControls.tsx",import.meta.url),"utf8");
  assert.ok(s.includes('ct("silent")')&&s.includes('ct("restore")')&&s.includes("onPress={onMute}")&&s.includes("onPress={onRestore}")&&s.includes("onPress={()=>onVolume(v)}"));
 });
+
+ test("group entry and audio safety copy cover all locales",()=>{
+  for(const lang of Object.keys(feedComposerCopy))for(const key of ["groupTagline","groupFind","groupInvalid","audioPreview","audioRights"])assert.ok(composerText(lang,key).trim());
+  const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
+  for(const key of ["audioPreview","audioRights"])assert.ok(read("apps/mobile/components/ReelAudioControls.tsx").includes('ct("'+key+'")'));
+  for(const key of ["groupTagline","groupFind","groupInvalid"])assert.ok(read("apps/mobile/app/hoopgroups.tsx").includes('ct("'+key+'")'));
+  assert.ok(read("app/hoopgroups/page.tsx").includes('composerText(language,"groupTagline")'));
+ });
