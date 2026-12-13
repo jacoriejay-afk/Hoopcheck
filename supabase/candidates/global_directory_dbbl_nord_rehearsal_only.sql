@@ -22,7 +22,7 @@ do $rehearsal$
 declare c record; l uuid; n integer; t uuid;
 begin
  if (select count(*) from dbbl_nord_candidates)<>11 then raise exception 'Expected 11 German women candidates'; end if;
- if exists(select 1 from dbbl_nord_candidates c cross join lateral unnest(c.aliases) a(alias) join (select name,country from public.womens_teams union all select name,country from public.teams where basketball_type='womens') x on lower(x.country)='germany' and trim(regexp_replace(regexp_replace(lower(normalize(x.name,NFKD)),'[̀-ͯ]','','g'),'[^[:alnum:]]+',' ','g'))=trim(regexp_replace(regexp_replace(lower(normalize(a.alias,NFKD)),'[̀-ͯ]','','g'),'[^[:alnum:]]+',' ','g'))) then raise exception 'Possible German women identity collision'; end if;
+ if exists(select 1 from dbbl_nord_candidates candidate_row cross join lateral unnest(candidate_row.aliases) a(alias) join (select name,country from public.womens_teams union all select name,country from public.teams where basketball_type='womens') x on lower(x.country)='germany' and trim(regexp_replace(regexp_replace(lower(normalize(x.name,NFKD)),'[̀-ͯ]','','g'),'[^[:alnum:]]+',' ','g'))=trim(regexp_replace(regexp_replace(lower(normalize(a.alias,NFKD)),'[̀-ͯ]','','g'),'[^[:alnum:]]+',' ','g'))) then raise exception 'Possible German women identity collision'; end if;
  select count(*) into n from public.womens_leagues where lower(country)='germany' and lower(name)='2. dbbl' and active;
  if n<>1 then raise exception 'Expected one active German 2. DBBL league'; end if;
  select id into l from public.womens_leagues where lower(country)='germany' and lower(name)='2. dbbl' and active;

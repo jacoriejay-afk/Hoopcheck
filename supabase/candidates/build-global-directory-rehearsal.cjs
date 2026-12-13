@@ -74,7 +74,7 @@ const pins=[
     "b32af5226c79b02684c7ca1b599504ea539677ea",
     5
   ],
-  ["dbbl_nord", "31fd1fcd8d4b5dcb3d3a6f8181d75c955199ed8c", 11]
+  ["dbbl_nord", "25747228ad3e8f822bbd1b8ebf90a7354d7480b7", 11]
 ];
 function body(sql,name){
  const lines=sql.split(/\r?\n/);

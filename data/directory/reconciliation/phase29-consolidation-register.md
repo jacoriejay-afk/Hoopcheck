@@ -56,3 +56,7 @@
 
 - Pinned the DBBL Nord package blob `31fd1fcd8d4b5dcb3d3a6f8181d75c955199ed8c` without modifying any prior package. New combined rehearsal expectations: 595 identities (417 men, 178 women), 178 authoritative women's rows and same-ID mirrors, unchanged 45 league plans and 2,104 staged source records. Season buckets: 389 with 2026–27 labels, 206 with 2026 labels.
 - Added explicit German league foreign-key/readback and fan-group/moderator assertions for newly inserted clubs. Updated branch-only workflow path filters to catch all rehearsal SQL package edits. CI result pending; no production or persistent test database write, merge, migration, deployment, OTA or release build.
+
+## Phase 38 — confirmed DBBL rehearsal defect
+
+- Workflow 49103941886 failed at the DBBL preflight because SQL alias c shadowed the PL/pgSQL record c before assignment. Renamed only the SQL alias to candidate_row and re-pinned that package (25747228ad3e8f822bbd1b8ebf90a7354d7480b7); all other package blobs preserved. No change to candidate names, affiliations, guards or counts. Corrected workflow pending verification.
