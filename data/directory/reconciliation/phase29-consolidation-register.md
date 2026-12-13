@@ -16,3 +16,10 @@
 - All 487 ID-bearing hints out of 619 total matched active authoritative rows with identical country, gender and name. 132 null-ID hints remain discovery-only, not confirmed identities.
 - Greek read-only screen: 151 opening-roster entries against 56 existing authoritative Greek rows (men's teams and women's teams, including inactive). Exact normalized spelling, transliteration, supplied alternative names and existing ID hints found 10 entries with existing matches, all already held. None of 132 proposed entries matched by those limited rules. No-match is not proof of unique identity; preserve existing holds and require independent current affiliation and alias evidence before activation.
 - Production-schema restore, production-equivalent rollback rehearsal and website/native runtime acceptance still outstanding. No production or test database writes, provisioning, migration, deployment, OTA, or release build performed.
+
+## Phase 31 — production-derived schema slice
+
+- Commit `e821a0e286f50c1bd26e5b37062450abf700888f` reconstructs ten production table definitions, 41 indexes (including constraint-backed indexes), three directory functions and four triggers from read-only catalog queries in an isolated PostgreSQL 17 service. Auth/users and profiles are synthetic key-only dependencies. Full RLS policies, grants, ownership, live directory contents and full dependency graph are not restored.
+- Rollback snapshots expanded from six to ten tables. Existing pinned SQL and all staged source records unchanged.
+- Workflow 49100427346: not yet complete at observation. Do not claim full production acceptance from this scoped fixture.
+- No production or persistent test database writes, migrations, imports, merges, deployments or release builds. Build 24 locked.
