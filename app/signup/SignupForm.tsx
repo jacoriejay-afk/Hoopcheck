@@ -116,14 +116,14 @@ export default function SignupForm({ googleEmail, referralToken, referralUnavail
   return <main className="auth-page-shell">
     <div className="signup-utility-row" aria-label="Sign-up options">
       <div className="signup-nav-actions">
-        <label htmlFor="signup-language" className="sr-only">Choose language</label>
+        <label htmlFor="signup-language">Language</label>
         <select id="signup-language" aria-label="Choose language" value={language} onChange={(event) => setLanguage(event.target.value as Language)} className="signup-language-select">
           <option value="en">English</option><option value="es">Español</option><option value="fr">Français</option>
           <option value="de">Deutsch</option><option value="tr">Türkçe</option><option value="pt">Português</option>
           <option value="it">Italiano</option><option value="el">Ελληνικά</option><option value="ar">العربية</option>
           <option value="ru">Русский</option><option value="az">Azərbaycanca</option><option value="pl">Polski</option>
           <option value="zh">简体中文</option><option value="ja">日本語</option><option value="sr">Српски</option>
-          <option value="fi">Suomi</option><option value="he">עברית</option>
+          <option value="fi">Suomi</option><option value="he">עברית</option><option value="lt">Lietuvių</option><option value="uk">Українська</option>
         </select>
         <Link href="/login">Log In</Link>
       </div>
@@ -165,7 +165,7 @@ export default function SignupForm({ googleEmail, referralToken, referralUnavail
           </div>}
 
           <div className="signup-two-col">
-            <div><label htmlFor="birth-month">Birthdate</label><div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1.2fr",gap:8}}><select id="birth-month" value={birthMonth} onChange={e=>setBirthMonth(e.target.value)} required><option value="">Month</option>{Array.from({length:12},(_,i)=><option key={i+1} value={String(i+1)}>{new Date(2000,i,1).toLocaleString("en-US",{month:"long"})}</option>)}</select><select id="birth-day" value={birthDay} onChange={e=>setBirthDay(e.target.value)} required><option value="">Day</option>{Array.from({length:31},(_,i)=><option key={i+1} value={String(i+1)}>{i+1}</option>)}</select><select id="birth-year" value={birthYear} onChange={e=>setBirthYear(e.target.value)} required><option value="">Year</option>{Array.from({length:new Date().getFullYear()-1900+1},(_,i)=>new Date().getFullYear()-i).map(y=><option key={y} value={y}>{y}</option>)}</select></div></div>
+            <div><label htmlFor="birth-month">Birthdate</label><div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1.2fr",gap:8}}><select id="birth-month" value={birthMonth} onChange={e=>setBirthMonth(e.target.value)} required><option value="">Month</option>{Array.from({length:12},(_,i)=><option key={i+1} value={String(i+1)}>{new Date(2000,i,1).toLocaleString(language,{month:"long"})}</option>)}</select><select id="birth-day" value={birthDay} onChange={e=>setBirthDay(e.target.value)} required><option value="">Day</option>{Array.from({length:31},(_,i)=><option key={i+1} value={String(i+1)}>{i+1}</option>)}</select><select id="birth-year" value={birthYear} onChange={e=>setBirthYear(e.target.value)} required><option value="">Year</option>{Array.from({length:new Date().getFullYear()-1900+1},(_,i)=>new Date().getFullYear()-i).map(y=><option key={y} value={y}>{y}</option>)}</select></div></div>
             <div><label htmlFor="gender">Gender</label><select id="gender" value={gender} onChange={e=>{const next=e.target.value;const categoryChanged=(gender==="female")!==(next==="female");setGender(next);if(isPlayer&&categoryChanged)setFormerTeams([]);}} required><option value="">Select gender</option><option value="male">Male</option><option value="female">Female</option><option value="non_binary">Non-binary</option><option value="prefer_not_to_say">Prefer not to say</option></select></div>
           </div>
           {!isGoogleSignup && <><label htmlFor="email">Email</label><input id="email" type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" required />
