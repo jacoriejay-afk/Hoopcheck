@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { assuranceForVerifiedUser } from "../../../../lib/auth/mfa-core";
 
 export const dynamic = "force-dynamic";
-const fields = "id,account_type,display_name,bio,username,first_name,last_name,years_pro,current_country,current_country_public,position,height,free_agent,current_team,profile_visibility,hometown,nationality,interests,favorite_leagues,favorite_teams,experience_summary,avatar_url,avatar_moderation_status,player_verified,player_verified_at,created_at,updated_at,is_adult,agreed_to_terms,moderation_status,notification_preferences";
+const fields = "id,account_type,display_name,bio,username,first_name,last_name,years_pro,current_country,current_country_public,position,height,free_agent,current_team,profile_visibility,hometown,nationality,interests,favorite_leagues,favorite_teams,experience_summary,avatar_url,avatar_moderation_status,player_verified,player_verified_at,created_at,updated_at,is_adult,agreed_to_terms,moderation_status,notification_preferences,preferred_language";
 function reply(body:unknown,status=200){return NextResponse.json(body,{status,headers:{"Cache-Control":"private, no-store"}});}
 export async function GET(request:Request){
   const token=/^Bearer ([^\s]{1,16384})$/i.exec(request.headers.get("authorization")||"")?.[1];
