@@ -1,4 +1,7 @@
 "use client";
+import { useLanguage } from "../../components/LanguageProvider";
+import WebLanguagePicker from "../../components/WebLanguagePicker";
+import { nativeText,type NativeLanguageKey } from "../../apps/mobile/src/native/languageCopy";
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -11,6 +14,8 @@ import { supabase } from "../../lib/supabase";
 import { recoveryRequestMessage, requestRecoveryEmail } from "../../lib/auth/password-recovery";
 
 export default function LoginPage() {
+  const {guestLanguage:language,setGuestLanguage}=useLanguage();
+  const t=(key:NativeLanguageKey)=>nativeText(language,key);
   const router = useRouter();
   const captcha = useAuthCaptcha();
   const emailInput = useRef<HTMLInputElement>(null);
@@ -109,26 +114,27 @@ export default function LoginPage() {
     <main className="hc-auth-page">
       <section className="hc-auth-form-section" aria-labelledby="sign-in-title">
         <div className="hc-auth-card hc-sign-in-card">
-          <h1 id="sign-in-title">Sign in</h1>
+          <h1 id="sign-in-title">{t("signIn")}</h1>
+          <WebLanguagePicker id="login-language" language={language} onChange={setGuestLanguage} disabled={loading||resetLoading}/>
 
           <form onSubmit={handleLogin}>
-            <label htmlFor="email">Email</label>
+            <label htmlFor="email">{t("email")}</label>
             <input ref={emailInput} id="email" className="input" type="email" value={email}
               onChange={(event) => setEmail(event.target.value)}
               placeholder="you@example.com" autoComplete="email" required />
 
-            <label htmlFor="password">Password</label>
+            <label htmlFor="password">{t("password")}</label>
             <AuthPasswordField id="password" className="input" value={password}
               onChange={(event) => setPassword(event.target.value)}
-              placeholder="Your password" autoComplete="current-password" required />
+              placeholder={t("password")} autoComplete="current-password" required />
 
             <AuthCaptcha key={captcha.revision} onToken={captcha.onToken} />
             <button type="button" onClick={handlePasswordReset} disabled={loading || resetLoading || !captcha.ready} className="hc-auth-action hc-reset-link">
-              {resetLoading ? "Sending reset link…" : resetRequested ? "Resend reset link" : "Forgot password?"}
+              {resetLoading ? "Sending reset link…" : resetRequested ? "Resend reset link" : t("forgotPassword")}
             </button>
 
             <button type="submit" className="btn hc-auth-submit" disabled={loading || resetLoading || !captcha.ready}>
-              {loading ? "Signing in..." : "Sign in"}
+              {loading ? t("signingIn") : t("signIn")}
             </button>
           </form>
 
@@ -138,8 +144,8 @@ export default function LoginPage() {
           <GoogleSignInButton disabled={loading || resetLoading} />
 
           <p className="hc-auth-footer">
-            Don&apos;t have a HoopCheck account?{" "}
-            <Link href="/signup" className="hc-auth-action">Create one</Link>
+            {t("newMember")}{" "}
+            <Link href="/signup" className="hc-auth-action">{t("create")}</Link>
           </p>
         </div>
       </section>
