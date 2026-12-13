@@ -10,7 +10,7 @@ import {useNetwork} from "../src/native/network";
 import {supabase} from "../src/lib/supabase";
 import {readWithDeadline} from "../src/native/readDeadline";
 import {awaitAbortable} from "../src/native/awaitAbortable";
-import {requestWatchlist,type WatchTargetType,type WatchEntry,type WatchAction} from "../src/native/watchlistClient";
+import {requestProfileWatchlist,type WatchTargetType,type WatchEntry,type WatchAction} from "../src/native/watchlistClient";
 const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online";
 export function NativeWatchButton({targetType,targetId}:{targetType:WatchTargetType;targetId:string}){
  const {account}=useNativeAccount();
@@ -33,9 +33,11 @@ function FollowControl({owner,targetType,targetId}:{owner:string;targetType:Watc
   try{
    const before=await session(),token=before.data.session?.access_token;
    if(!current()||before.error||before.data.session?.user.id!==owner||!token)throw Error("Session changed");
-   const result=await requestWatchlist(origin,token,action,c.signal,firstPartyJsonFetch);
-   const after=await session();
-   if(!current()||after.error||after.data.session?.user.id!==owner||after.data.session?.access_token!==token)throw Error("Session changed");
+   const verify=async()=>{
+    const after=await session();
+    if(!current()||after.error||after.data.session?.user.id!==owner||after.data.session?.access_token!==token)throw Error("Session changed");
+   };
+   const result=await requestProfileWatchlist(origin,token,action,{targetType,targetId},entry,c.signal,verify,firstPartyJsonFetch);
    setEntry(result[0]??null);setReady(true);
   }catch{if(generation.current===epoch){setEntry(null);setReady(false);setMessage("Follow status unavailable. Reload before retrying.");}}
   finally{clearTimeout(timer);if(pending.current===c){pending.current=null;if(generation.current===epoch)setBusy(false);}}

@@ -1,3 +1,4 @@
+import type { NativeJsonFetch, NativeJsonRequest } from "./firstPartyJsonTypes.ts";
 import {awaitAbortable} from "./awaitAbortable.ts";
 
 /**
@@ -43,11 +44,14 @@ function parseShowcase(value:unknown):AgentDraft|null{
   if(!text(publicName,80)||!text(agencyName,120)||!text(headline,140)||!text(description,600)||!text(country,80))throw Error("Agent Studio unavailable");
   if(typeof isPublished!=="boolean")throw Error("Agent Studio unavailable");
   if(websiteUrl!==null&&websiteUrl!==undefined&&!text(websiteUrl,250))throw Error("Agent Studio unavailable");
-  return {publicName,agencyName,headline,description,country,websiteUrl:(websiteUrl as string|null)??null,isPublished};
+  const site=validAgentWebsite(websiteUrl);
+  if(site===false)throw Error("Agent Studio unavailable");
+  return {publicName,agencyName,headline,description,country,websiteUrl:site,isPublished};
 }
 
-export function parseAgentStudio(value:unknown):AgentStudioState{
+export function parseAgentStudio(value:unknown,owner?:string):AgentStudioState{
   if(!record(value)||!record(value.profile))throw Error("Agent Studio unavailable");
+  if(owner!==undefined&&(!owner||value.profile.id!==owner))throw Error("Agent Studio unavailable");
   const accountType=value.profile.account_type,moderationStatus=value.profile.moderation_status;
   if((accountType!=="agent"&&accountType!=="scout")||typeof moderationStatus!=="string"||!moderationStatus)throw Error("Agent Studio unavailable");
   const showcase=parseShowcase(value.showcase);
@@ -62,23 +66,33 @@ function studioUrl(origin:string):string{
   return url.toString();
 }
 
-async function send(origin:string,token:string,init:RequestInit,signal:AbortSignal,fetcher:typeof fetch):Promise<unknown>{
+async function send(origin:string,token:string,init:Pick<NativeJsonRequest,"method"|"body"> & {headers?:Record<string,string>},signal:AbortSignal,fetcher:NativeJsonFetch):Promise<unknown>{
   if(!token||token.length>8192||/\s/.test(token)||signal.aborted)throw Error("Agent Studio unavailable");
   const target=studioUrl(origin);
-  const response=await awaitAbortable(()=>fetcher(target,{...init,headers:{Authorization:"Bearer "+token,...(init.headers as Record<string,string>|undefined)},cache:"no-store",redirect:"error",signal}),signal,"Agent Studio request cancelled");
-  if(!response.ok||response.redirected||(response.url&&response.url!==target))throw Error("Agent Studio unavailable");
+  const response=await awaitAbortable(()=>fetcher(target,{...init,headers:{Authorization:"Bearer "+token,...init.headers},cache:"no-store",redirect:"error",signal}),signal,"Agent Studio request cancelled");
+  if(!response.ok||response.redirected||response.url!==target)throw Error("Agent Studio unavailable");
   const body:unknown=await awaitAbortable(()=>response.json(),signal,"Agent Studio request cancelled");
   if(signal.aborted)throw Error("Agent Studio unavailable");
   return body;
 }
 
-export async function readAgentStudio(origin:string,token:string,signal:AbortSignal,fetcher:typeof fetch=fetch):Promise<AgentStudioState>{
-  return parseAgentStudio(await send(origin,token,{method:"GET"},signal,fetcher));
+export async function readAgentStudio(origin:string,token:string,owner:string,signal:AbortSignal,fetcher:NativeJsonFetch=fetch):Promise<AgentStudioState>{
+  if(!owner)throw Error("Agent Studio unavailable");
+  return parseAgentStudio(await send(origin,token,{method:"GET"},signal,fetcher),owner);
 }
 
-export async function saveAgentStudio(origin:string,token:string,draft:AgentDraft,signal:AbortSignal,fetcher:typeof fetch=fetch):Promise<{publiclyVisible:boolean;reviewStatus:string}>{
+export async function saveAgentStudio(origin:string,token:string,owner:string,draft:AgentDraft,signal:AbortSignal,fetcher:NativeJsonFetch=fetch):Promise<{publiclyVisible:boolean;reviewStatus:string}>{
+  if(!owner)throw Error("Agent Studio unavailable");
   const clean=validateAgentDraft(draft);
   const body=await send(origin,token,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({public_name:clean.publicName.trim(),agency_name:clean.agencyName.trim(),headline:clean.headline.trim(),description:clean.description.trim(),country:clean.country.trim(),website_url:clean.websiteUrl,is_published:clean.isPublished})},signal,fetcher);
   if(!record(body)||body.ok!==true||typeof body.publicly_visible!=="boolean"||typeof body.review_status!=="string")throw Error("Save not confirmed");
+  // An acknowledgement alone is not a persisted showcase. Never repeat the PUT
+  // when confirmation is unavailable; reload the owner-scoped state instead.
+  const state=await readAgentStudio(origin,token,owner,signal,fetcher);
+  const saved=state.showcase;
+  if(!saved||saved.publicName!==clean.publicName.trim()||saved.agencyName!==clean.agencyName.trim()||
+    saved.headline!==clean.headline.trim()||saved.description!==clean.description.trim()||saved.country!==clean.country.trim()||
+    saved.websiteUrl!==clean.websiteUrl||saved.isPublished!==clean.isPublished||state.reviewStatus!==body.review_status||
+    body.publicly_visible!==(saved.isPublished&&state.moderationStatus==="normal"))throw Error("Save not confirmed. Reload before retrying.");
   return {publiclyVisible:body.publicly_visible,reviewStatus:body.review_status};
 }

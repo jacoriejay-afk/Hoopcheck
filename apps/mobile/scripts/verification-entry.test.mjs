@@ -12,12 +12,13 @@ test("verification entry accepts only existing eligible roles and fixed HTTPS de
 });
 test("native verification opens existing browser workflow without forwarding secrets or approving badges", () => {
   const screen = readFileSync(new URL("../app/account/verification.tsx", import.meta.url), "utf8");
-  assert.match(screen, /WebBrowser\.openBrowserAsync\(verificationWebsite\)/);
+  assert.match(screen, /WebBrowser\.openBrowserAsync\(verificationTarget\(origin,"\/verification"\)\)/);
+  assert.match(screen, /const origin=process\.env\.EXPO_PUBLIC_HOOPCHECK_API_URL/);
   assert.match(screen, /data\.session\?\.user\.id !== owner/);
   assert.match(screen, /canOpenVerification\(account\.user\.accountType\)/);
   const browser = screen.slice(screen.indexOf("async function openVerification()"), screen.indexOf("useEffect(() => { if (active"));
   assert.doesNotMatch(browser, /access_token|client_secret|\.from\(|\.rpc\(|fetch\(/);
-  assert.match(screen, /checkSessionBoundVerification\(supabase, owner, controller\.signal, \(token, signal\) => checkVerificationStatus\(token, signal, firstPartyJsonFetch\)\)/);
+  assert.match(screen, /checkSessionBoundVerification\(supabase, owner, controller\.signal, \(token, signal\) => checkVerificationStatus\(token, signal, firstPartyJsonFetch, origin\)\)/);
   assert.doesNotMatch(screen, /client_secret|\.from\(|\.rpc\(|fetch\(/);
   const profile = readFileSync(new URL("../app/players/[id].tsx", import.meta.url), "utf8");
   assert.match(profile, /player\.id === viewerId && accountType === "player" && account\?\.user\.id === viewerId/);

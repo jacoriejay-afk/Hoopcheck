@@ -81,6 +81,7 @@ function CaptureContent({owner,purpose,canWriteFeed}:{owner:string;purpose:Priva
   if(purpose!=="highlight"||!highlightRendererAvailable()||!consent||!local||lock.current||!current(epoch))return;
   if(action==="share"&&(!receipt||receipt.sourceUri!==local||!brandToken.current))return;
   if(action==="render"&&receipt)return;
+  const controller=new AbortController();uploadAbort.current=controller;
   lock.current=true;setBusy(true);setMessage("");
   try{
    const initial=await readWithDeadline(()=>supabase.auth.getSession());
@@ -97,7 +98,7 @@ function CaptureContent({owner,purpose,canWriteFeed}:{owner:string;purpose:Priva
    };
    let trim;
    try{trim=parseHoopCamTrim(trimStart,trimEnd);validateHoopCamEdit({preset,caption:caption.trim(),filter,trim,speed,sticker,drawing,floatingText,spotlight});}catch(error){if(current(epoch))setMessage(error instanceof Error?error.message:"Invalid trim");return;}
-   const scope={owner,role:"player",purpose,consent,stillCurrent,...(preset!=="none"||caption.trim()||filter!=="original"||trim||speed!==100||sticker||drawing.length||floatingText||spotlight?{edit:{preset,caption:caption.trim(),filter,trim,speed,sticker,drawing,floatingText,spotlight}}:{})};
+   const scope={owner,role:"player",purpose,consent,stillCurrent,signal:controller.signal,...(preset!=="none"||caption.trim()||filter!=="original"||trim||speed!==100||sticker||drawing.length||floatingText||spotlight?{edit:{preset,caption:caption.trim(),filter,trim,speed,sticker,drawing,floatingText,spotlight}}:{})};
    if(action==="render"){
     const result=await renderPrivateHighlight(local,scope);
     if(!current(epoch)||draft.current!==local){discardPrivateHighlight(result);return;}
@@ -107,7 +108,7 @@ function CaptureContent({owner,purpose,canWriteFeed}:{owner:string;purpose:Priva
     if(current(epoch))setMessage("Sharing window closed. HoopCheck does not automatically publish your video.");
    }
   }catch{if(current(epoch))setMessage("Branded export unavailable. Check account access or record again.");}
-  finally{lock.current=false;if(mounted.current)setBusy(false);}
+  finally{if(uploadAbort.current===controller)uploadAbort.current=null;lock.current=false;if(mounted.current)setBusy(false);}
  }
  async function submit(){
   const epoch=generation.current, local=draft.current;

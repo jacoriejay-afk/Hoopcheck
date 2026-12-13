@@ -32,14 +32,14 @@ export async function GET(request:Request){
     if(!user)return NextResponse.json({error:"Sign in to edit your professional showcase."},{status:401,headers:noStore});
     const {data:profile,error}=await db.from("profiles")
       .select("id,account_type,moderation_status,identity_verification_status").eq("id",user.id).maybeSingle();
-    if(error||!profile)return unavailable();
+    if(error||!profile||profile.id!==user.id)return unavailable();
     if(!["agent","scout"].includes(profile.account_type))return denied();
     const {data:showcase,error:showcaseError}=await db.from("agent_showcases")
       .select("public_name,agency_name,headline,description,country,website_url,is_published,review_status")
       .eq("profile_id",user.id).maybeSingle();
     if(showcaseError)return unavailable();
     return NextResponse.json({profile:{
-      account_type:profile.account_type,moderation_status:profile.moderation_status,
+      id:profile.id,account_type:profile.account_type,moderation_status:profile.moderation_status,
       identity_checked:profile.identity_verification_status==="verified"
     },showcase},{headers:noStore});
   }catch(error){console.error("Professional Studio read failed",error);return unavailable();}
@@ -53,7 +53,7 @@ export async function PUT(request:Request){
     if(!user)return NextResponse.json({error:"Sign in to edit your professional showcase."},{status:401,headers:noStore});
     const {data:profile,error:profileError}=await db.from("profiles")
       .select("id,account_type,moderation_status").eq("id",user.id).maybeSingle();
-    if(profileError||!profile)return unavailable();
+    if(profileError||!profile||profile.id!==user.id)return unavailable();
     if(!["agent","scout"].includes(profile.account_type))return denied();
     const data=await request.json();
     if(!data||typeof data!=="object"||Array.isArray(data))

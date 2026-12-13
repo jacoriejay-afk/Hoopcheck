@@ -15,9 +15,9 @@ test("group owner queue requests only the selected space before server limit",as
 test("moderation action needs exact confirmed ID and status; disabled or malformed queues never pass",async()=>{
  const action={id:id(1),status:"approved"};
  await groupModeration("https://api.test","token",id(2),action,async(url,options)=>{
-  assert.equal(url,endpoint);assert.equal(options.method,"PATCH");assert.deepEqual(JSON.parse(options.body),action);return receipt({post:{id:action.id,moderation_status:action.status}});
+  assert.equal(url,endpoint);assert.equal(options.method,"PATCH");assert.deepEqual(JSON.parse(options.body),action);return receipt({post:{id:action.id,moderation_status:action.status,space_id:id(2)}});
  });
- await assert.rejects(groupModeration("https://api.test","token",id(2),action,async()=>receipt({post:{id:id(4),moderation_status:"approved"}})));
+ await assert.rejects(groupModeration("https://api.test","token",id(2),action,async()=>receipt({post:{id:id(4),moderation_status:"approved",space_id:id(2)}})));
  await assert.rejects(groupModeration("https://api.test","token",id(2),undefined,async()=>receipt({error:"Disabled"},endpoint,503)),/not active/);
  await assert.rejects(groupModeration("https://api.test","token",id(2),undefined,async()=>receipt({posts:[{...row,moderation_status:"approved"}]})));
  await assert.rejects(groupModeration("http://api.test","token",id(2),undefined,async()=>{throw Error("unexpected");}),/verified/);
@@ -31,4 +31,11 @@ test("moderation cancels a stale pending request without replay",async()=>{
  const c=new AbortController();let calls=0;
  const read=groupModeration("https://api.test","token",id(2),undefined,async()=>{calls++;return new Promise(()=>{});},c.signal);
  await Promise.resolve();c.abort();await assert.rejects(read);assert.equal(calls,1);
+});
+
+test("moderation acknowledgement must identify the selected community",async()=>{
+ const action={id:id(1),status:"approved"};
+ for(const post of [{id:action.id,moderation_status:action.status},{id:action.id,moderation_status:action.status,space_id:id(5)}]){
+  await assert.rejects(groupModeration("https://api.test","token",id(2),action,async()=>receipt({post})),/confirmed/);
+ }
 });

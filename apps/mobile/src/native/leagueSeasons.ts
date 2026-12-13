@@ -1,3 +1,4 @@
+import { awaitAbortable } from "./awaitAbortable.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export type LeagueClub = { id: string; name: string; country: string | null; archived?: true };
@@ -8,8 +9,8 @@ async function readPages<T>(query: (from: number, to: number) => PromiseLike<Pag
   const rows: T[] = [];
   for (let page = 0; page < MAX_PAGES; page++) {
     if (signal.aborted) throw Error("League clubs could not load. Try again.");
-    const { data, error } = await query(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1);
-    if (error || !data || data.length > PAGE_SIZE || signal.aborted) throw Error("League clubs could not load. Try again.");
+    const { data, error } = await awaitAbortable(() => query(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1), signal, "League clubs could not load. Try again.");
+    if (error || !Array.isArray(data) || data.length > PAGE_SIZE || signal.aborted) throw Error("League clubs could not load. Try again.");
     rows.push(...data);
     if (data.length < PAGE_SIZE) return { rows, limited: false };
   }
@@ -29,7 +30,7 @@ export async function readLeagueClubs(client: SupabaseClient, leagueId: string, 
   try {
     let currentSeason: string | null = null;
     if (!season) {
-      const league = await client.from("leagues").select("season").eq("id", leagueId).abortSignal(controller.signal).maybeSingle();
+      const league = await awaitAbortable(() => client.from("leagues").select("season").eq("id", leagueId).abortSignal(controller.signal).maybeSingle(), controller.signal, "League clubs could not load. Try again.");
       if (league.error || !league.data || controller.signal.aborted) throw Error("League clubs could not load. Try again.");
       currentSeason = typeof league.data.season === "string" && league.data.season.trim() ? league.data.season : null;
     }
@@ -46,21 +47,24 @@ export async function readLeagueClubs(client: SupabaseClient, leagueId: string, 
         return membership.order("id").range(from, to).abortSignal(controller.signal);
       }, controller.signal),
     ]);
-    const ids = [...new Set(linked.rows.map(row => row.team_id).filter(id => typeof id === "string" && uuid.test(id)))];
+    const ids = [...new Set(linked.rows.map(row => row?.team_id).filter(id => typeof id === "string" && uuid.test(id)))];
     const details: (LeagueClub & { active?: boolean })[] = [];
-    let limited = direct.limited || linked.limited;
+    let limited = direct.limited || linked.limited || linked.rows.some(row => !row || typeof row.team_id !== "string" || !uuid.test(row.team_id));
     for (let i = 0; i < ids.length; i += PAGE_SIZE) {
       const batch = ids.slice(i, i + PAGE_SIZE);
       const result = await readPages<LeagueClub & { active?: boolean }>((from, to) => {
         const query = client.from("teams").select("id,name,country,active").in("id", batch);
         return (season ? query : query.eq("active", true)).order("id").range(from, to).abortSignal(controller.signal);
       }, controller.signal);
-      details.push(...result.rows); limited ||= result.limited;
+      const accepted = result.rows.filter(row => row && batch.includes(row.id) && (season || row.active !== false));
+      // Missing or out-of-scope details cannot establish complete membership coverage.
+      details.push(...accepted);
+      limited ||= result.limited || accepted.length !== result.rows.length || batch.some(id => !accepted.some(row => row.id === id));
     }
     if (controller.signal.aborted) throw Error("League clubs could not load. Try again.");
     const byId = new Map<string, LeagueClub>();
     for (const row of [...direct.rows, ...details] as (LeagueClub & { active?: boolean })[]) {
-      if (!uuid.test(row.id) || typeof row.name !== "string") continue;
+      if (!row || typeof row.id !== "string" || !uuid.test(row.id) || typeof row.name !== "string" || !row.name.trim() || (!season && row.active === false)) { limited = true; continue; }
       byId.set(row.id, {
         id: row.id, name: row.name.slice(0, 200),
         country: typeof row.country === "string" ? row.country.slice(0, 120) : null,
@@ -69,7 +73,7 @@ export async function readLeagueClubs(client: SupabaseClient, leagueId: string, 
     }
     const clubs = [...byId.values()].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
     return { clubs, season, limited };
-  } finally { clearTimeout(timer); options.signal?.removeEventListener("abort", cancel); }
+  } finally { clearTimeout(timer); options.signal?.removeEventListener("abort", cancel); controller.abort(); }
 }
 
 /** Page through visible recorded seasons in stable order. Exact stored labels,
@@ -86,9 +90,9 @@ export async function readRecordedLeagueSeasons(client: SupabaseClient, leagueId
       const result = await readPages<{season: string | null}>((from, to) => client.from("team_league_memberships")
         .select("season").eq("league_id", leagueId).not("season", "is", null)
         .order("season", { ascending: false }).order("id").range(from, to).abortSignal(controller.signal), controller.signal);
-      const seasons = [...new Set(result.rows.map(row => row.season)
+      const seasons = [...new Set(result.rows.map(row => row?.season)
         .filter((value): value is string => typeof value === "string" && value.trim() === value && value.length > 0 && value.length <= 80))];
       return { seasons, limited: result.limited };
     } catch { throw Error("Season records could not load."); }
-  } finally { clearTimeout(timer); signal?.removeEventListener("abort", cancel); }
+  } finally { clearTimeout(timer); signal?.removeEventListener("abort", cancel); controller.abort(); }
 }

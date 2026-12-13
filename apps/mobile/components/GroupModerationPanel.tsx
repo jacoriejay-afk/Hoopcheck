@@ -25,15 +25,18 @@ export function GroupModerationPanel({userId,spaceId,onChanged}:{userId:string;s
   try{
    const session=await readWithDeadline(()=>supabase.auth.getSession());
    const token=session.data.session?.access_token;
-   if(session.error||!token||session.data.session?.user.id!==userId)throw Error("Sign in again.");
+   if(!active()||session.error||!token||session.data.session?.user.id!==userId)throw Error("Sign in again.");
    const verified=await readWithDeadline(()=>supabase.auth.getUser(token));
    if(verified.error||verified.data.user?.id!==userId||!active())throw Error("Your account changed.");
+   const before=await readWithDeadline(()=>supabase.auth.getSession());
+   if(!active()||before.error||before.data.session?.user.id!==userId||before.data.session.access_token!==token)throw Error("Your account changed.");
    const next=await groupModeration(origin,token,spaceId,action,firstPartyJsonFetch,c.signal);
    const current=await readWithDeadline(()=>supabase.auth.getSession());
-   if(!active()||current.error||current.data.session?.user.id!==userId||current.data.session.access_token!==token)return;
+   if(!active())return;
+   if(current.error||current.data.session?.user.id!==userId||current.data.session.access_token!==token)throw Error("Your account changed. Refresh the moderation queue.");
    if(action){setPosts([]);setLoaded(false);setNotice("Moderation action confirmed. Refresh for the next pending messages.");onChanged();}
    else {setPosts(next);setLoaded(true);}
-  }catch(e){if(active()){setPosts([]);setLoaded(false);setNotice(e instanceof Error?e.message:"Moderation unavailable.");}}
+  }catch(e){if(active()){setPosts([]);setLoaded(false);setNotice(action?"Moderation action could not be confirmed. Refresh the queue before retrying.":e instanceof Error?e.message:"Moderation unavailable.");}}
   finally{if(pending.current===c){pending.current=null;setBusy(false);}}
  }
  if(!screenActive)return null;

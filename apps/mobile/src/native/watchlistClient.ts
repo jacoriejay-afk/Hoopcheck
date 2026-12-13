@@ -79,3 +79,34 @@ export function confirmWatchlistReadback(action:Extract<WatchAction,{kind:"remov
  const value=(r:WatchEntry)=>action.key==="notify"?r.notify:action.key==="follow"?r.follow:action.key==="muted"?r.muted:r.alerts[action.key];
  return same(a)&&same(b)&&value(a)===action.value&&value(b)===action.value&&a.notify===b.notify&&a.follow===b.follow&&a.muted===b.muted&&a.createdAt===b.createdAt&&alertKeys.every(k=>a.alerts[k]===b.alerts[k])&&JSON.stringify([...(a.supportedAlerts??[])].sort())===JSON.stringify([...(b.supportedAlerts??[])].sort());
 }
+
+/** Profile buttons use the same persisted, exact-target confirmation as the
+ * dedicated Watchlist screen. Never replay an uncertain mutation. */
+export async function requestProfileWatchlist(origin:string,token:string,action:WatchAction,target:{targetType:WatchTargetType;targetId:string},before:WatchEntry|null,signal:AbortSignal,verify:()=>Promise<void>,fetcher:NativeJsonFetch=fetch):Promise<WatchEntry[]> {
+ const fail=()=>Error("Follow status unavailable. Reload before retrying.");
+ if(!uuid(target.targetId)||!["team","coach","league"].includes(target.targetType)||signal.aborted)throw fail();
+ const sameTarget=(entry:WatchEntry)=>entry.targetId===target.targetId&&entry.targetType===target.targetType;
+ if(before&&!sameTarget(before))throw fail();
+ if(action.kind==="read-target"||action.kind==="follow-target"){
+  if(action.targetId!==target.targetId||action.targetType!==target.targetType)throw fail();
+ }else if(action.kind!=="update"||action.key!=="follow"||action.value!==false||!before||before.id!==action.id||!before.follow)throw fail();
+ const guard=async()=>{if(signal.aborted)throw fail();await verify();if(signal.aborted)throw fail();};
+ // The native adapter must confirm the final endpoint even if a transport
+ // supplies a synthetic/empty URL. Never accept a redirected response.
+ const exactFetch:NativeJsonFetch=async(url,options)=>{
+  const response=await fetcher(url,options);
+  if(response.redirected||response.url!==url)throw fail();
+  return response;
+ };
+ await guard();
+ const receipt=await requestWatchlist(origin,token,action,signal,exactFetch);
+ await guard();
+ if(action.kind==="read-target")return receipt;
+ const saved=receipt[0];
+ if(receipt.length!==1||!saved||!sameTarget(saved)||before&&(saved.id!==before.id||saved.targetSide!==before.targetSide))throw fail();
+ const readback=await requestWatchlist(origin,token,{kind:"read-target",...target},signal,exactFetch);
+ await guard();
+ const expected:Extract<WatchAction,{kind:"update"}>={kind:"update",id:saved.id,key:"follow",value:action.kind==="follow-target"};
+ if(!confirmWatchlistReadback(expected,before??saved,receipt,readback)||readback[0]?.targetSide!==saved.targetSide)throw fail();
+ return readback;
+}

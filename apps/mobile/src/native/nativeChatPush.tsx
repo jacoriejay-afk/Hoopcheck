@@ -8,7 +8,7 @@ import { supabase } from "../lib/supabase";
 import { useNetwork } from "./network";
 import { readChatPushPreference, syncChatPushDevice } from "./chatPush";
 import { withAlertDeadline } from "./notifications";
-import { createChatPushReceipts, reconcileChatPush } from "./chatPushLifecycle";
+import { createChatPushReceipts, createChatPushRefreshQueue, reconcileChatPush } from "./chatPushLifecycle";
 
 const accepted = process.env.EXPO_PUBLIC_HOOPCHECK_CHAT_PUSH_NATIVE_ENABLED === "true" &&
   process.env.EXPO_PUBLIC_HOOPCHECK_CHAT_PUSH_PROVIDER_ACCEPTED === "true";
@@ -77,7 +77,6 @@ export function NativeChatPush({ owner }: { owner: string | null }) {
       });
     }
     let dispose = () => {};
-    let tail = Promise.resolve();
     let mounted = true;
     const suspend = () => {
       controller.abort();
@@ -94,8 +93,7 @@ export function NativeChatPush({ owner }: { owner: string | null }) {
       if (!projectId || !projectPattern.test(projectId)) return;
 
       const isForeground = () => AppState.currentState === "active" || AppState.currentState === null;
-      const sync = (prompt = false) => {
-        tail = tail.catch(() => {}).then(() => bounded(async signal => {
+      const sync = createChatPushRefreshQueue(prompt => bounded(async signal => {
           if (signal.aborted || !isForeground()) return;
           await reconcileChatPush({
             preference: s => readChatPushPreference(supabase, ownerId, null, s),
@@ -122,8 +120,7 @@ export function NativeChatPush({ owner }: { owner: string | null }) {
               if (!s.aborted) await syncChatPushDevice(supabase, ownerId, id, token ? { platform, token } : null, s);
             },
           }, prompt, signal);
-        })).catch(() => {});
-      };
+        }), scope);
 
       const receive = async (notice: import("expo-notifications").Notification, navigate: boolean) => {
         if (scope.aborted || !(navigate ? tapped : received)(notice.request.identifier, notice.request.content.data)) return;

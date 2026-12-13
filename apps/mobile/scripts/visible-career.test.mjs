@@ -11,7 +11,7 @@ function fixture({change=false,deny=false,wrong=false}={}) {
  const db=createClient("https://fixture.supabase.co","fixture",{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{fetch:async(input,options)=>{
   const url=new URL(String(input));calls.push({url,headers:new Headers(options.headers)});
   if(url.pathname.endsWith("/player_contact_requests")) return deny?Response.json(null):Response.json({id:id(5)});
-  if(url.pathname.endsWith("/player_career_stops")) return Response.json([publicRow,privateRow]);
+  if(url.pathname.endsWith("/player_career_stops")) return Response.json([publicRow,privateRow].map(row=>({...row,player_id:url.searchParams.get("player_id").slice(3)})));
   throw Error("Unexpected endpoint");
  }}});
  db.auth.getSession=async()=>({error:null,data:{session:{user:{id:wrong?id(9):id(1)},access_token:change&&sessions++>0?"changed":"fixture-token"}}});
@@ -26,9 +26,10 @@ test("projection drops malformed, duplicate, nonpublic peer rows and unknown fie
 test("peer career reads use accepted connection, public-only predicate and fixed bearer",async()=>{
  const {db,calls}=fixture();
  const result=await readVisibleCareer(db,id(2),{id:id(1),accountType:"player"},new AbortController().signal);
- assert.equal(result.rows.length,1);assert.equal(calls.length,2);
+ assert.equal(result.rows.length,1);assert.equal(calls.length,3);
  assert.equal(calls[0].url.searchParams.get("requester_id"),"eq."+id(1));
  assert.equal(calls[1].url.searchParams.get("is_public"),"eq.true");
+ assert.equal(calls[2].url.searchParams.get("requester_id"),"eq."+id(1));
  assert.ok(calls.every(call=>call.headers.get("authorization")==="Bearer fixture-token"));
 });
 test("own history retains permitted private records without a peer request",async()=>{

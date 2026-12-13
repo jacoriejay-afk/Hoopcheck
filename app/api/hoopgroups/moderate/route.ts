@@ -25,7 +25,7 @@ async function ownerChannels(db:ReturnType<typeof serviceClient>,ownerId:string,
 }
 function requestedSpace(request:Request):string|undefined|null {
   const values=new URL(request.url).searchParams.getAll("spaceId");
-  return values.length===0?undefined:values.length===1&&uuid.test(values[0])?values[0]:null;
+  return values.length===0?undefined:values.length===1&&uuid.test(values[0])?values[0].toLowerCase():null;
 }
 export async function GET(request:Request) {
   if(process.env.HOOPGROUPS_CHANNELS_SERVER_ENABLED!=="true") return disabled();
@@ -61,15 +61,16 @@ export async function PATCH(request:Request) {
     const status=body?.status;
     if(!uuid.test(id)||!["approved","rejected","removed"].includes(status))
       return NextResponse.json({error:"Invalid moderation action."},{status:400,headers});
+    const spaceId=requestedSpace(request);
+    if(spaceId===null)return NextResponse.json({error:"Invalid community."},{status:400,headers});
     const db=serviceClient();
     const {data:post,error:postError}=await db.from("hoop_group_posts")
       .select("id,channel_id").eq("id",id).maybeSingle();
     if(postError) throw new Error("Post lookup failed");
     if(!post) return NextResponse.json({error:"Message not found."},{status:404,headers});
-    const spaceId=requestedSpace(request);
-    if(spaceId===null)return NextResponse.json({error:"Invalid community."},{status:400,headers});
     const channels=await ownerChannels(db,auth.user.id,spaceId);
-    if(!channels.some(channel=>channel.id===post.channel_id))
+    const channel=channels.find(channel=>channel.id===post.channel_id);
+    if(!channel)
       return NextResponse.json({error:"You do not moderate this community."},{status:403,headers});
     // The RPC independently checks owner/group scope and logs every transition.
     const {data,error}=await db.rpc("moderate_hoop_group_post",{
@@ -79,7 +80,7 @@ export async function PATCH(request:Request) {
       console.error("Owner HoopGroups moderation rejected:",error?.code);
       return NextResponse.json({error:"Moderation action was not confirmed."},{status:409,headers});
     }
-    return NextResponse.json({post:data[0]},{headers});
+    return NextResponse.json({post:{...data[0],space_id:channel.space_id}},{headers});
   } catch(error) {
     console.error("Owner HoopGroups moderation failed:",error);
     return NextResponse.json({error:"Moderation request failed."},{status:500,headers});

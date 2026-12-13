@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { firstPartyJsonFetch } from "../src/native/firstPartyJsonFetch";
 import { ScrollView, Share, Text, View } from "react-native";
 import { Button } from "../src/primitives";
 import { useEntryTheme } from "../src/theme";
@@ -8,7 +9,7 @@ import { useNetwork } from "../src/native/network";
 import { readWithDeadline } from "../src/native/readDeadline";
 import { commissionBreakdown, readWorkspace, type Workspace, type WorkspaceKind } from "../src/native/workspaceClient";
 import { supabase } from "../src/lib/supabase";
-const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online";
+const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"";
 function money(amount:number|null|undefined,currency="USD") {
   if(typeof amount!=="number"||!Number.isFinite(amount))return "Unavailable";
   try{return new Intl.NumberFormat("en-US",{style:"currency",currency}).format(amount/100);}catch{return "Unavailable";}
@@ -27,7 +28,7 @@ export function PrivateWorkspace({kind}:{kind:WorkspaceKind}) {
       try{
         const session=await readWithDeadline(()=>supabase.auth.getSession());
         if(session.error||!session.data.session||session.data.session.user.id!==owner||!owner)throw Error("Verify your account again.");
-        const data=await readWorkspace(origin,session.data.session.access_token,owner,kind,controller.signal);
+        const data=await readWorkspace(origin,session.data.session.access_token,owner,kind,controller.signal,firstPartyJsonFetch);
         const after=await readWithDeadline(()=>supabase.auth.getSession());
         if(after.error||after.data.session?.user.id!==owner||after.data.session.access_token!==session.data.session.access_token||controller.signal.aborted)throw Error("Account changed.");
         if(live)setState({owner,data,error:""});
@@ -58,7 +59,7 @@ export function PrivateWorkspace({kind}:{kind:WorkspaceKind}) {
       <Text accessibilityRole="header" style={title}>CAMPAIGN</Text><Text style={body}>{data.dashboard.active?"Active campaign":data.dashboard.status}</Text>
       {row("Referral visits",data.dashboard.clicks)}{row("Verified signups",data.dashboard.signups)}{row("Paid conversions",data.dashboard.conversions)}
       {data.dashboard.totals.map(v=>row("Commission earnings · "+v.currency,money(v.earned,v.currency)))}
-      {data.dashboard.active&&/^[A-Za-z0-9_-]{1,64}$/.test(data.dashboard.code)?<>
+      {data.dashboard.active&&/^[A-Z0-9_-]{4,40}$/.test(data.dashboard.code)?<>
         {row("Referral code",data.dashboard.code)}
         <Button onPress={()=>{void Share.share({message:"Know who you’re signing with. Explore HoopCheck™ with my referral link. I may earn a commission if you subscribe.\nhttps://hoopcheck.online/referral/"+data.dashboard.code}).catch(()=>{});}}>Share referral link</Button>
       </>:null}

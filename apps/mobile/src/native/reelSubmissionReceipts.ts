@@ -51,3 +51,19 @@ export function parseExactReelSource(value:unknown,postId:string):ReelSubmission
 export function reelSourceDurationValid(seconds:unknown):boolean{
  return typeof seconds==="number"&&Number.isFinite(seconds)&&seconds>0&&seconds<=60;
 }
+
+/** Only transport failures can have committed a mutation without an ACK.
+ * Permission errors and malformed receipts never take this recovery path. */
+export class ReelMutationTransportUncertain extends Error {}
+export async function reelMutationAcknowledgement(mutate:()=>Promise<unknown>):Promise<{uncertain:false;ack:unknown}|{uncertain:true;ack:undefined}>{
+ try{return {uncertain:false,ack:await mutate()};}
+ catch(error){if(!(error instanceof ReelMutationTransportUncertain))throw error;return {uncertain:true,ack:undefined};}
+}
+
+/** A private view of explicitly approved owner submissions, not a playable or public catalog.
+ * The caller must supply the current, owner-authorized list response. Legacy
+ * submissions without explicit progress never count as approved highlights. */
+export function approvedHighlightCollection(rows: readonly ReelSubmission[]): ReelSubmission[] {
+ return rows.filter(row => row.state === "pending_review" &&
+  (row.progress === "approved_held" || row.progress === "publication_eligible"));
+}

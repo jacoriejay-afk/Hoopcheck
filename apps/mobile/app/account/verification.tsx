@@ -12,7 +12,8 @@ import { checkSessionBoundVerification } from "../../src/native/verificationSess
 import { supabase } from "../../src/lib/supabase";
 import { nativeCareerClaimsEnabled } from "../../src/native/careerClaims";
 import { NATIVE2_ENABLED } from "../../src/lib/native2/contracts";
-import { canOpenVerification, verificationWebsite, checkVerificationStatus, verificationStatusLabel, type VerificationStatus } from "../../src/native/verificationEntry";
+import { canOpenVerification, verificationTarget, checkVerificationStatus, verificationStatusLabel, type VerificationStatus } from "../../src/native/verificationEntry";
+const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online";
 
 export default function VerificationCenter() {
   const t = useEntryTheme(), router = useRouter();
@@ -70,7 +71,7 @@ function VerificationContent({ owner, role }: { owner: string; role: string }) {
     pendingCheck.current = controller;
     const timer = setTimeout(() => controller.abort(), 15000);
     try {
-      const result = await checkSessionBoundVerification(supabase, owner, controller.signal, (token, signal) => checkVerificationStatus(token, signal, firstPartyJsonFetch));
+      const result = await checkSessionBoundVerification(supabase, owner, controller.signal, (token, signal) => checkVerificationStatus(token, signal, firstPartyJsonFetch, origin));
       if (scope.current !== current || controller.signal.aborted || pendingCheck.current !== controller) throw Error("Session changed");
       setStatus(result);
     } catch {
@@ -103,7 +104,7 @@ function VerificationContent({ owner, role }: { owner: string; role: string }) {
       if (error || data.session?.user.id !== owner || scope.current !== current) throw Error("Session changed");
       // The browser authenticates independently. No token, ID, return target,
       // document or Stripe session secret is appended to the fixed HTTPS URL.
-      await WebBrowser.openBrowserAsync(verificationWebsite);
+      await WebBrowser.openBrowserAsync(verificationTarget(origin,"/verification"));
       opened = true;
     } catch {
       if (scope.current === current) setMessage("Unable to open verification. Check your connection and try again.");

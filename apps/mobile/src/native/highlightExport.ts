@@ -11,13 +11,37 @@ import {validateHoopCamEdit,encodeHoopCamDrawing,encodeHoopCamFloatingText,encod
 type NativeHighlightRenderer={render(inputUri:string,outputUri:string):Promise<unknown>;renderEdited?:(inputUri:string,outputUri:string,preset:string,caption:string)=>Promise<unknown>;renderStyled?:(inputUri:string,outputUri:string,preset:string,caption:string,filter:string)=>Promise<unknown>;renderTrimmed?:(inputUri:string,outputUri:string,preset:string,caption:string,filter:string,startMs:number,endMs:number)=>Promise<unknown>;renderRetimed?:(inputUri:string,outputUri:string,preset:string,caption:string,filter:string,startMs:number,endMs:number,speed:number)=>Promise<unknown>;renderDecorated?:(inputUri:string,outputUri:string,options:string[])=>Promise<unknown>;renderAnnotated?:(inputUri:string,outputUri:string,options:string[],drawing:string[])=>Promise<unknown>;renderTextOverlay?:(inputUri:string,outputUri:string,options:string[],drawing:string[],floatingText:string[])=>Promise<unknown>;renderSpotlight?:(inputUri:string,outputUri:string,options:string[],drawing:string[],floatingText:string[],spotlight:string[])=>Promise<unknown>};
 const renderer=requireOptionalNativeModule<NativeHighlightRenderer>("HoopcheckHighlightRenderer");
 const unavailable=()=>Error("Branded highlight export unavailable");
-type Scope={owner:string;role:string;purpose:string;consent:boolean;stillCurrent:()=>Promise<boolean>;edit?:HoopCamEdit};
+type Scope={owner:string;role:string;purpose:string;consent:boolean;stillCurrent:()=>Promise<boolean>;edit?:HoopCamEdit;signal?:AbortSignal};
 const trustedReceipts=new WeakMap<HighlightRenderReceipt,string>();
 const sharingReceipts=new WeakSet<HighlightRenderReceipt>();
+// Every edit mode shares one in-flight native job. JS cancellation does not
+// stop native rendering; late output is discarded before releasing the lock.
+let rendering=false;
+async function renderBounded(task:()=>Promise<unknown>,destination:string,signal?:AbortSignal){
+ if(rendering||signal?.aborted)throw unavailable();
+ rendering=true;
+ let abandoned=false;
+ let timer:ReturnType<typeof setTimeout>;
+ let cancel:()=>void;
+ const deadline=new Promise<never>((_,reject)=>{
+  cancel=()=>{abandoned=true;reject(unavailable());};
+  timer=setTimeout(cancel,120000);
+  signal?.addEventListener("abort",cancel,{once:true});
+  if(signal?.aborted)cancel();
+ });
+ const work=Promise.resolve().then(()=>{
+  if(abandoned)throw unavailable();
+  return task();
+ }).finally(()=>{
+  try{if(abandoned)discardCameraFile(destination);}finally{rendering=false;}
+ });
+ try{return await Promise.race([work,deadline]);}
+ finally{clearTimeout(timer!);signal?.removeEventListener("abort",cancel!);}
+}
 
 async function allowed(scope:Scope){
- if(!scope.owner||!highlightExportAllowed({purpose:scope.purpose,role:scope.role,platform:Platform.OS,
- releaseEnabled:nativeHighlightExportEnabled,consent:scope.consent,rendererAvailable:!!renderer})||!await scope.stillCurrent())throw unavailable();
+ if(scope.signal?.aborted||!scope.owner||!highlightExportAllowed({purpose:scope.purpose,role:scope.role,platform:Platform.OS,
+ releaseEnabled:nativeHighlightExportEnabled,consent:scope.consent,rendererAvailable:!!renderer})||!await scope.stillCurrent()||scope.signal?.aborted)throw unavailable();
 }
 export function hoopCamEditorAvailable(){return highlightRendererAvailable()&&typeof renderer?.renderEdited==="function";}
 export function hoopCamFiltersAvailable(){return hoopCamEditorAvailable()&&typeof renderer?.renderStyled==="function";}
@@ -58,7 +82,7 @@ export async function renderPrivateHighlight(sourceUri:string,scope:Scope):Promi
   if(floatingText&&!hoopCamTextAvailable())throw unavailable();
   const spotlight=edit?.spotlight?encodeHoopCamSpotlight(edit.spotlight):null;
   if(spotlight&&!hoopCamSpotlightAvailable())throw unavailable();
-  const result=edit&&spotlight?await renderer!.renderSpotlight!(sourceUri,destination.uri,[edit.preset,edit.caption,filter,"0","-1","100",sticker?.id??"",sticker?.position??"middle"],drawing??[],floatingText??[],spotlight):edit&&floatingText?await renderer!.renderTextOverlay!(sourceUri,destination.uri,[edit.preset,edit.caption,filter,String(trim?.startMs??0),String(trim?.endMs??-1),String(speed),sticker?.id??"",sticker?.position??"middle"],drawing??[],floatingText):edit&&drawing?await renderer!.renderAnnotated!(sourceUri,destination.uri,[edit.preset,edit.caption,filter,String(trim?.startMs??0),String(trim?.endMs??-1),String(speed),sticker?.id??"",sticker?.position??"middle"],drawing):edit&&sticker?await renderer!.renderDecorated!(sourceUri,destination.uri,[edit.preset,edit.caption,filter,String(trim?.startMs??0),String(trim?.endMs??-1),String(speed),sticker.id,sticker.position]):edit&&speed!==100?await renderer!.renderRetimed!(sourceUri,destination.uri,edit.preset,edit.caption,filter,trim?.startMs??0,trim?.endMs??-1,speed):edit&&trim?await renderer!.renderTrimmed!(sourceUri,destination.uri,edit.preset,edit.caption,filter,trim.startMs,trim.endMs):edit&&filter!=="original"?await renderer!.renderStyled!(sourceUri,destination.uri,edit.preset,edit.caption,filter):edit?await renderer!.renderEdited!(sourceUri,destination.uri,edit.preset,edit.caption):await renderer!.render(sourceUri,destination.uri);
+  const result=await renderBounded(()=>edit&&spotlight?renderer!.renderSpotlight!(sourceUri,destination.uri,[edit.preset,edit.caption,filter,"0","-1","100",sticker?.id??"",sticker?.position??"middle"],drawing??[],floatingText??[],spotlight):edit&&floatingText?renderer!.renderTextOverlay!(sourceUri,destination.uri,[edit.preset,edit.caption,filter,String(trim?.startMs??0),String(trim?.endMs??-1),String(speed),sticker?.id??"",sticker?.position??"middle"],drawing??[],floatingText):edit&&drawing?renderer!.renderAnnotated!(sourceUri,destination.uri,[edit.preset,edit.caption,filter,String(trim?.startMs??0),String(trim?.endMs??-1),String(speed),sticker?.id??"",sticker?.position??"middle"],drawing):edit&&sticker?renderer!.renderDecorated!(sourceUri,destination.uri,[edit.preset,edit.caption,filter,String(trim?.startMs??0),String(trim?.endMs??-1),String(speed),sticker.id,sticker.position]):edit&&speed!==100?renderer!.renderRetimed!(sourceUri,destination.uri,edit.preset,edit.caption,filter,trim?.startMs??0,trim?.endMs??-1,speed):edit&&trim?renderer!.renderTrimmed!(sourceUri,destination.uri,edit.preset,edit.caption,filter,trim.startMs,trim.endMs):edit&&filter!=="original"?renderer!.renderStyled!(sourceUri,destination.uri,edit.preset,edit.caption,filter):edit?renderer!.renderEdited!(sourceUri,destination.uri,edit.preset,edit.caption):renderer!.render(sourceUri,destination.uri),destination.uri,scope.signal);
   if(filter!=="original"&&(!result||(result as Record<string,unknown>).editFilter!==filter))throw unavailable();
   if(edit){const details=result as Record<string,unknown>|null;if(!details||details.editPreset!==edit.preset||details.editCaption!==edit.caption)throw unavailable();}
   if(trim&&(!result||(result as Record<string,unknown>).trimStartMs!==trim.startMs||(result as Record<string,unknown>).trimEndMs!==trim.endMs))throw unavailable();

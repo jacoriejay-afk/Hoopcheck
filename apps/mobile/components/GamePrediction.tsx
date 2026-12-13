@@ -1,3 +1,6 @@
+import { firstPartyJsonFetch } from "../src/native/firstPartyJsonFetch";
+import { withGamePredictionSession, gamePredictionTransport } from "../src/native/gamePredictionSession";
+import { awaitAbortable } from "../src/native/awaitAbortable";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { supabase } from "../src/lib/supabase";
@@ -16,24 +19,45 @@ function PredictionSurface({game,userId,homeName,awayName,active}:PredictionProp
   const [snapshot, setSnapshot] = useState<{ scope: string; data: Prediction } | null>(null);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  const pending = useRef(false);
+  const pending = useRef<AbortController | null>(null);
+  const polling = useRef<AbortController | null>(null);
+  const generation = useRef(0);
+  const mounted = useRef(false);
   const [revision, setRevision] = useState(0);
   const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    mounted.current = true;
+    const subscription = supabase.auth.onAuthStateChange(event => {
+      if (event === "INITIAL_SESSION") return;
+      generation.current++;
+      polling.current?.abort(); polling.current = null;
+      pending.current?.abort(); pending.current = null;
+      setSnapshot(null); setBusy(false); setMessage(""); setRevision(value => value + 1);
+    });
+    return () => {
+      mounted.current = false; generation.current++;
+      polling.current?.abort(); pending.current?.abort();
+      subscription.data.subscription.unsubscribe();
+    };
+  }, []);
   useEffect(() => {
     if (!active) return;
     let valid = true;
     const refresh = async () => {
       setNow(Date.now());
+      if (polling.current || pending.current) return;
+      const controller = new AbortController(); polling.current = controller;
+      const epoch = generation.current, timer = setTimeout(() => controller.abort(), 15000);
+      const current = () => valid && mounted.current && generation.current === epoch && polling.current === controller;
       try {
-        await requireOnline();
-        const { data, error } = await supabase.auth.getSession();
-        if (error || data.session?.user.id !== userId) throw new Error("Missing session");
-        const prediction = await readPrediction(origin, data.session.access_token, game.id);
-        if (valid) { setSnapshot({ scope, data: prediction }); setMessage(previous => previous === "Predictions could not load. Reconnecting…" ? "" : previous); }
-      } catch { if (valid) { setSnapshot(null); setMessage("Predictions could not load. Reconnecting…"); } }
+        await awaitAbortable(() => requireOnline(), controller.signal, "Predictions could not load.");
+        const prediction = await withGamePredictionSession(() => supabase.auth.getSession(), userId, controller.signal, token => readPrediction(origin, token, game.id, gamePredictionTransport(firstPartyJsonFetch, controller.signal)));
+        if (current() && !controller.signal.aborted) { setSnapshot({ scope, data: prediction }); setMessage(previous => previous === "Predictions could not load. Reconnecting…" ? "" : previous); }
+      } catch { if (current()) { setSnapshot(null); setMessage("Predictions could not load. Reconnecting…"); } }
+      finally { clearTimeout(timer); if (polling.current === controller) polling.current = null; }
     };
     void refresh(); const timer = setInterval(() => void refresh(), 15000);
-    return () => { valid = false; clearInterval(timer); };
+    return () => { valid = false; clearInterval(timer); polling.current?.abort(); polling.current = null; };
   }, [active, game.id, userId, scope, revision]);
   const data = active && snapshot?.scope === scope ? snapshot.data : null;
   const tip = Date.parse(game.scheduled_at || "");
@@ -48,16 +72,26 @@ function PredictionSurface({game,userId,homeName,awayName,active}:PredictionProp
   const bothMapped = predictionMatchupReady(game);
   const locked = !active || !data || data.locked || !bothMapped || game.status !== "scheduled" || !Number.isFinite(tip) || now >= tip;
   async function pick(teamId: string) {
-    if (locked || pending.current || !teams.some(team => team.id === teamId)) return;
-    pending.current = true; setBusy(true); setMessage("");
+    if (locked || pending.current || !teams.some(team => team.id === teamId) || Date.now() >= tip) return;
+    polling.current?.abort(); polling.current = null;
+    const controller = new AbortController(); pending.current = controller;
+    const epoch = generation.current, timer = setTimeout(() => controller.abort(), 15000);
+    const current = () => mounted.current && generation.current === epoch && pending.current === controller;
+    setBusy(true); setMessage("");
     try {
-      await requireOnline();
-      const { data, error } = await supabase.auth.getSession();
-      if (error || data.session?.user.id !== userId) throw new Error("Sign in again before making a prediction.");
-      await pickGameWinner(origin, data.session.access_token, game.id, teamId);
-      setMessage("Pick saved. You can change it until tip-off."); setRevision(value => value + 1);
-    } catch (failure) { setMessage(failure instanceof Error ? failure.message : "Pick could not be confirmed."); setSnapshot(null); setRevision(value => value + 1); }
-    finally { pending.current = false; setBusy(false); }
+      await awaitAbortable(() => requireOnline(), controller.signal, "Pick could not be confirmed.");
+      const saved = await withGamePredictionSession(() => supabase.auth.getSession(), userId, controller.signal, async (token, verify) => {
+        const transport = gamePredictionTransport(firstPartyJsonFetch, controller.signal);
+        if (Date.now() >= tip) throw Error("Picks are locked at tip-off.");
+        await pickGameWinner(origin, token, game.id, teamId, transport);
+        await verify();
+        const result = await readPrediction(origin, token, game.id, transport);
+        if (result.my_pick !== teamId) throw Error("Pick could not be confirmed. Check your selection before retrying.");
+        return result;
+      });
+      if (current() && !controller.signal.aborted) { setSnapshot({ scope, data: saved }); setMessage("Pick saved. You can change it until tip-off."); }
+    } catch (failure) { if (current()) { setMessage(failure instanceof Error ? failure.message : "Pick could not be confirmed."); setSnapshot(null); setRevision(value => value + 1); } }
+    finally { clearTimeout(timer); if (pending.current === controller) { pending.current = null; if (mounted.current && generation.current === epoch) setBusy(false); } }
   }
   return <View style={{ gap: 10 }}>
     <Text accessibilityRole="header" style={{ color: theme.foreground, fontSize: 21, fontWeight: "800" }}>Pick the winner</Text>
