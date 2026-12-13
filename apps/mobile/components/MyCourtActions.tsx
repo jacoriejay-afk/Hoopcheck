@@ -11,13 +11,6 @@ import {
   type CourtActionId, type CourtFeatures,
 } from "../src/native/myCourtActions";
 
-const colors = {
-  orange: { dark: "#FFAD76", light: "#B94E17" },
-  blue: { dark: "#87C7FF", light: "#1768A2" },
-  green: { dark: "#84DCB8", light: "#1B7950" },
-  violet: { dark: "#CEB0FF", light: "#7146B6" },
-};
-
 const actionIcons: Record<CourtActionId, ArenaIconName> = { teams:"teams", live:"live", clubgroups:"groups", chat:"chat", feed:"feed", players:"account", leagues:"leagues", hoopgroups:"groups", verification:"verification", "pre-sign":"pre-sign" };
 
 /**
@@ -75,9 +68,10 @@ export function MyCourtActions({ userId, role, feedEnabled }: {
 
   return <View style={{ gap: 6 }}>
     <View style={{ flexDirection: "row", alignItems: "center", minHeight: 44, gap: 9 }}>
+      <View pointerEvents="none" style={{width:4,height:21,borderRadius:2,backgroundColor:theme.accent,transform:[{skewX:"-15deg"}]}}/>
       <Text accessibilityRole="header" accessibilityLabel="MY COURT" style={{
-        flex: 1, minWidth: 0, fontFamily: theme.type.ui.fontFamily, fontSize: 17, fontWeight:"700", letterSpacing:-.3,
-        lineHeight: 23, color: theme.foreground,
+        flex: 1, minWidth: 0, fontFamily: theme.type.display.fontFamily, fontSize: 21,
+        lineHeight: 26, color: theme.foreground,
       }}>My Court</Text>
       <Pressable accessibilityRole="button" accessibilityLabel={editing ? "Finish customizing My Court" : "Customize My Court"}
         accessibilityState={{ disabled: !ready }}
@@ -90,10 +84,10 @@ export function MyCourtActions({ userId, role, feedEnabled }: {
     </View>
     <View style={{flexDirection:"row",gap:8,alignItems:"stretch",paddingVertical:2}}>
       {cards.map(action=>{
-        const accent=colors[action.tone][theme.dark?"dark":"light"];
+        const accent=theme.accentText;
         return <Pressable key={action.id} accessibilityRole="link" accessibilityLabel={action.label} onPress={()=>action.id==="chat"?router.push({pathname:"/notifications",params:{tab:"chat"}}):router.push(action.href)}
-          style={({pressed})=>({flex:1,minWidth:0,minHeight:77,alignItems:"center",justifyContent:"flex-start",gap:6,paddingVertical:4,opacity:pressed?.65:1})}>
-          <View style={{width:44,maxWidth:"100%",height:44,borderRadius:14,alignItems:"center",justifyContent:"center",backgroundColor:theme.elevatedSurface}}>
+          style={({pressed})=>({flex:1,minWidth:0,minHeight:84,alignItems:"center",justifyContent:"center",gap:5,padding:5,borderRadius:16,borderWidth:1,borderColor:theme.border,backgroundColor:theme.surface,opacity:pressed?.65:1})}>
+          <View style={{width:44,maxWidth:"100%",height:44,borderRadius:14,alignItems:"center",justifyContent:"center",backgroundColor:"transparent"}}>
             <ArenaIcon name={actionIcons[action.id]} size={25} color={accent}/>
           </View>
           <Text style={{color:theme.foreground,fontFamily:theme.type.ui.fontFamily,fontSize:11,lineHeight:15,textAlign:"center",fontWeight:"600"}}>{action.label}</Text>

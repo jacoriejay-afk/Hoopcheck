@@ -1,6 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
+import { GlassSurface } from "./GlassSurface";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { Button } from "../src/primitives";
 import { useEntryTheme } from "../src/theme";
@@ -24,8 +26,8 @@ type HomeData = { scope: string; teams: PublicConnection[] | null | undefined; g
 function ArenaHeading({title,cta,onPress}: {title:string;cta?:string;onPress?:()=>void}) {
   const theme=useEntryTheme();
   return <View style={{ flexDirection:"row",alignItems:"center",gap:8,minHeight:32 }}>
-    <Text accessibilityRole="header" style={{flex:1,minWidth:0,color:theme.foreground,
-      fontFamily:theme.type.ui.fontFamily,fontSize:17,fontWeight:"700",lineHeight:23,letterSpacing:-.3}}>{title === "LIVE & UPCOMING" ? "Live & Upcoming" : title === "FROM HOOPFEED" ? "From HoopFeed" : title}</Text>
+    <View pointerEvents="none" style={{width:4,height:21,borderRadius:2,backgroundColor:theme.accent,transform:[{skewX:"-15deg"}]}}/><Text accessibilityRole="header" style={{flex:1,minWidth:0,color:theme.foreground,
+      fontFamily:theme.type.display.fontFamily,fontSize:21,lineHeight:26}}>{title === "LIVE & UPCOMING" ? "Live & Upcoming" : title === "FROM HOOPFEED" ? "From HoopFeed" : title}</Text>
     {cta&&onPress?<Pressable accessibilityRole="link" onPress={onPress} style={{minHeight:44,
       justifyContent:"center",paddingHorizontal:5}}>
       <Text style={{color:theme.accent,fontSize:12,fontWeight:"700"}}>{cta} →</Text>
@@ -125,17 +127,19 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished}: {refreshVers
   const followTeams=data?.teams??[];
   return <View style={{gap:16,marginBottom:8}}>
     <View style={{gap:12}}>
-      <View style={{flexDirection:"row",alignItems:"center",gap:12}}>
-        <Pressable accessibilityRole="link" accessibilityLabel="Your account" onPress={()=>router.push("/account")} style={({pressed})=>({width:44,height:44,borderRadius:22,alignItems:"center",justifyContent:"center",backgroundColor:t.elevatedSurface,opacity:pressed?.7:1})}><Text style={{color:t.accentText,fontSize:18,fontWeight:"700"}}>{(account.user.displayName.trim().slice(0,1)||"H").toUpperCase()}</Text></Pressable>
-        <View style={{flex:1,minWidth:0,gap:2}}>
-          <Text style={{color:t.muted,fontSize:12,fontWeight:"500"}}>Welcome back</Text>
-          <Text accessibilityRole="header" style={{color:t.foreground,fontFamily:t.type.ui.fontFamily,fontSize:22,lineHeight:27,fontWeight:"700",letterSpacing:-.7}}>{account.user.displayName||"Your court"}</Text>
+      <GlassSurface navigation branded style={{borderRadius:24}}><Pressable accessibilityRole="link" accessibilityLabel="Search basketball directory" onPress={()=>router.push("/search")} style={({pressed})=>({minHeight:46,flexDirection:"row",alignItems:"center",gap:10,paddingHorizontal:15,opacity:pressed?.7:1})}>
+        <Ionicons name="search-outline" size={20} color={t.muted}/><Text style={{color:t.muted,fontSize:14,flex:1}}>Search basketball</Text><Ionicons name="chevron-forward" size={17} color={t.accentText}/>
+      </Pressable></GlassSurface>
+      <View style={{overflow:"hidden",borderRadius:20,backgroundColor:t.surface}}>
+        <Image accessible={false} source={require("../assets/courtside-arena.webp")} resizeMode="cover" style={[StyleSheet.absoluteFill,{width:"100%",height:"100%",opacity:t.dark?.38:.13}]}/>
+        <LinearGradient pointerEvents="none" colors={t.dark?["#101010","rgba(16,16,16,.9)","rgba(255,90,31,.22)"]:["#FFFFFF","rgba(255,255,255,.9)","rgba(255,90,31,.13)"]} start={{x:0,y:.5}} end={{x:1,y:.5}} style={StyleSheet.absoluteFill}/>
+        <View style={{padding:14,gap:5,minHeight:112,justifyContent:"center"}}>
+          <Text style={{color:t.accentText,fontSize:11,fontWeight:"700",letterSpacing:1.1}}>WELCOME BACK</Text>
+          <View style={{flexDirection:"row",alignItems:"center",gap:9}}><View pointerEvents="none" style={{width:5,height:34,backgroundColor:t.accent,borderRadius:2,transform:[{skewX:"-15deg"}]}}/><Text accessibilityRole="header" style={{flex:1,minWidth:0,color:t.foreground,fontFamily:/^[A-Za-z0-9 ._'-]+$/.test(account.user.displayName)?t.type.display.fontFamily:t.type.ui.fontFamily,fontSize:29,lineHeight:35}}>{account.user.displayName||"Your court"}</Text></View>
+          <Text style={{color:t.muted,fontSize:12}}>Your global court</Text>
         </View>
-        <Pressable accessibilityRole="link" onPress={()=>router.push("/membership")} style={{minHeight:44,justifyContent:"center",paddingHorizontal:2}}><Text style={{color:t.accentText,fontSize:12,fontWeight:"600"}}>{account.tier==="free"?"Membership":account.tier==="pro"?"Pro":"Premium"}</Text></Pressable>
       </View>
-      <Pressable accessibilityRole="link" accessibilityLabel="Search basketball directory" onPress={()=>router.push("/search")} style={({pressed})=>({minHeight:44,flexDirection:"row",alignItems:"center",gap:10,paddingHorizontal:13,borderRadius:12,backgroundColor:t.elevatedSurface,opacity:pressed?.7:1})}>
-        <Ionicons name="search-outline" size={20} color={t.muted}/><Text style={{color:t.muted,fontSize:14,flex:1}}>Search basketball</Text>
-      </Pressable>
+      <GlassSurface navigation branded style={{borderRadius:16}}><Pressable accessibilityRole="link" onPress={()=>router.push("/account/edit")} style={{minHeight:58,flexDirection:"row",alignItems:"center",paddingHorizontal:12,gap:10}}><Ionicons name="person-circle-outline" size={32} color={t.accentText}/><View style={{flex:1,minWidth:0,gap:3}}><Text style={{color:t.foreground,fontWeight:"700",fontSize:14}}>Your profile</Text><Text style={{color:t.muted,fontSize:12}}>Update your basketball details</Text></View><Ionicons name="chevron-forward" size={18} color={t.accentText}/></Pressable></GlassSurface>
     </View>
     <MyCourtActions key={`${uid}:${role}`} userId={uid!} role={role!} feedEnabled={feedAccess} />
     <View style={{gap:8,paddingVertical:4}}>
@@ -182,7 +186,7 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished}: {refreshVers
             No community posts yet. Start a discussion in HoopFeed →
           </Text>
         </Pressable>:
-        data.posts.map(post=><Pressable accessibilityRole="button" key={post.id} style={({pressed})=>({minHeight:44,paddingVertical:8,borderBottomWidth:1,borderColor:t.border,opacity:pressed?.72:1,gap:4})} onPress={()=>router.push({pathname:"/feed",params:{post:post.id}})}>
+        data.posts.map(post=><Pressable accessibilityRole="button" key={post.id} style={({pressed})=>({minHeight:72,padding:12,borderRadius:16,borderWidth:1,borderColor:t.border,backgroundColor:t.surface,opacity:pressed?.72:1,gap:5})} onPress={()=>router.push({pathname:"/feed",params:{post:post.id}})}>
           <Text style={{color:t.muted,...t.type.caption}}>{post.profiles?.display_name||"HoopCheck member"} · {new Date(post.created_at).toLocaleDateString()}</Text>
           <Text numberOfLines={3} style={{color:t.foreground,...t.type.body}}>{post.body||(post.video_url?"Watch a community highlight":"View community media")}</Text>
         </Pressable>)}

@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Platform, StyleSheet, Keyboard, Pressable, Text, View } from "react-native";
+import { Platform, Keyboard, Pressable, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { usePathname, useRouter } from "expo-router";
 import { ArenaIcon } from "./ArenaIcon";
@@ -9,6 +9,7 @@ import { useHaptics } from "../src/native/haptics";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeNavigationText } from "../src/native/navigationCopy";
 import { useEntryTheme } from "../src/theme";
+import { GlassSurface } from "./GlassSurface";
 
 const tabs = [
   { route: "/dashboard", label: "Home", icon: "home" },
@@ -75,15 +76,15 @@ export const TabBar = memo(function TabBar() {
   // Only screens with explicit scroll clearance use the overlay. Form/chat routes
   // retain in-flow navigation until their input surfaces are migrated.
   const floating = ["/fan-feed", "/reels", "/search"].includes(path) || (path !== "/womens/leagues" && /^\/(players|teams|leagues|womens)\/[^/]+$/.test(path)) || /^\/womens\/leagues\/[^/]+$/.test(path);
-  return <View testID="native-tab-bar" onLayout={event => setWidth(event.nativeEvent.layout.width)} style={{
+  return <View testID="native-tab-bar" style={{
       ...(floating ? { position: "absolute" as const, left: 0, right: 0, bottom: 0, zIndex: 40 } : {}),
-      paddingHorizontal: Math.max(insets.left, insets.right),
-      paddingBottom: insets.bottom, overflow: "hidden",
-      backgroundColor: theme.background,
-      borderTopWidth: StyleSheet.hairlineWidth, borderColor: theme.border,
+      paddingHorizontal: Math.max(10, insets.left, insets.right),
+      paddingBottom: insets.bottom, paddingTop: 2,
+      backgroundColor: floating ? "transparent" : theme.background,
     }}>
+    <GlassSurface navigation branded style={{borderRadius:24}}><View onLayout={event => setWidth(event.nativeEvent.layout.width)}>
     {index >= 0 && activeWidth > 0 ? <View pointerEvents="none" style={{
-      position: "absolute", left: index * activeWidth + activeWidth * .30, top: 0, height: theme.courtside.navigation.indicatorHeight,
+      position: "absolute", left: index * activeWidth + activeWidth * .30, bottom: 2, height: theme.courtside.navigation.indicatorHeight,
       width: activeWidth * .40, borderRadius: 2,
       backgroundColor: theme.accent,
     }} /> : null}
@@ -110,5 +111,6 @@ export const TabBar = memo(function TabBar() {
         </Pressable>;
       })}
     </View></GestureDetector>
+    </View></GlassSurface>
   </View>;
 });

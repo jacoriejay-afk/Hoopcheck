@@ -4,6 +4,7 @@ import { revokeNativeChatPushBeforeSignOut } from "../src/native/nativeChatPush"
 import { HomeCourtside } from "../components/HomeCourtside";
 import { RoleHub } from "../components/RoleHub";
 import { useNativeAccount } from "../src/native/useNativeAccount";
+import { GlassSurface } from "../components/GlassSurface";
 import { BrandLogo } from "../components/BrandLogo";
 import { Input, Chip } from "../src/primitives";
 import { useCallback, useState } from "react";
@@ -91,7 +92,7 @@ export default function DashboardScreen() {
     <SafeAreaView edges={["top", "left", "right", "bottom"]} style={[styles.safe, { backgroundColor: theme.background }]}>
       {/* Keep navigation in a separate safe-area row. */}
       <View style={[styles.pinnedHeader, { backgroundColor: theme.background }]}>
-          <View style={{backgroundColor:theme.background,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}>
+          <GlassSurface navigation branded style={{borderRadius:24,paddingHorizontal:10}}>
             {searchOpen ? <Animated.View entering={reduced ? undefined : FadeIn.duration(150)} style={{ minHeight:52, paddingHorizontal:10, flexDirection:"row", alignItems:"center", gap:4 }}>
               <Ionicons name="search-outline" size={21} color={theme.accent} />
               <Input autoFocus accessibilityLabel="Search basketball directory" placeholder="Search basketball…" value={search} maxLength={100} autoCapitalize="none" autoCorrect={false} returnKeyType="search" onChangeText={setSearch} onSubmitEditing={submitSearch}
@@ -111,10 +112,10 @@ export default function DashboardScreen() {
                 <Ionicons name={menuOpen?"close":"menu"} size={25} color={theme.dark?"#FFFFFF":theme.foreground} />
               </Pressable>
             </Animated.View>}
-          </View>
+          </GlassSurface>
           {menuOpen && !searchOpen ? <Animated.View entering={reduced ? undefined : menuEntering}
             style={{ alignSelf: "flex-end", width: 260, maxWidth: "100%", marginTop: 6 }}>
-            <View style={{padding:6,borderRadius:theme.radius.control,backgroundColor:theme.surface,borderWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}>
+            <GlassSurface navigation branded style={{padding:6,borderRadius:theme.radius.card}}>
               {([
                 {label:"My account",path:"/account",icon:"person-circle-outline"},
                 {label:"HoopChat",path:"/messages",icon:"chatbubbles-outline"},
@@ -128,7 +129,7 @@ export default function DashboardScreen() {
                 <Ionicons name={item.icon} size={19} color={theme.accent}/>
                 <Text style={{flex:1,minWidth:0,color:theme.foreground,fontWeight:"700",fontSize:15}}>{ft(item.label)}</Text>
               </Pressable>)}
-            </View>
+            </GlassSurface>
           </Animated.View> : null}
       </View>
       <ScrollView keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} keyboardShouldPersistTaps="handled" onScrollBeginDrag={()=>setMenuOpen(false)} scrollEnabled={!searchOpen} testID="dashboard-scroll" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>{if(!currentAccount){retryAccount();return;}setRefreshing(true);setRefreshVersion(v=>v+1);}} tintColor={theme.accent} colors={[theme.accent]}/>} style={styles.scrollViewport} contentContainerStyle={styles.scroll}>
