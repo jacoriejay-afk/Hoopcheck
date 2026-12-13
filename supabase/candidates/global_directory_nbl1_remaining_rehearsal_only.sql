@@ -132,8 +132,8 @@ do $rehearsal$
 declare c record; l uuid; t uuid; inserted_count integer:=0;
 begin
  if (select count(*) from nbl1_candidates)<>117 then raise exception 'Unexpected candidate count'; end if;
- if exists(select 1 from nbl1_candidates c join public.teams x on x.basketball_type=c.gender and lower(x.country)='australia' and (lower(x.name)=lower(c.name) or strpos(lower(x.name),lower(c.name))>0 or strpos(lower(c.name),lower(x.name))>0))
- or exists(select 1 from nbl1_candidates c join public.womens_teams x on c.gender='womens' and lower(x.country)='australia' and (lower(x.name)=lower(c.name) or strpos(lower(x.name),lower(c.name))>0 or strpos(lower(c.name),lower(x.name))>0)) then raise exception 'Possible existing squad identity'; end if;
+ if exists(select 1 from nbl1_candidates candidate_row join public.teams x on x.basketball_type=candidate_row.gender and lower(x.country)='australia' and (lower(x.name)=lower(candidate_row.name) or strpos(lower(x.name),lower(candidate_row.name))>0 or strpos(lower(candidate_row.name),lower(x.name))>0))
+ or exists(select 1 from nbl1_candidates candidate_row join public.womens_teams x on candidate_row.gender='womens' and lower(x.country)='australia' and (lower(x.name)=lower(candidate_row.name) or strpos(lower(x.name),lower(candidate_row.name))>0 or strpos(lower(candidate_row.name),lower(x.name))>0)) then raise exception 'Possible existing squad identity'; end if;
  for c in select * from nbl1_candidates order by competition,gender,name loop
   if c.gender='mens' then
    select id into strict l from public.leagues where name=c.competition and country='Australia' and basketball_type='mens' and season='2026' and active;
