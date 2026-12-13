@@ -2,9 +2,10 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getHoopCheckEntitlements } from "../../../../lib/membership-tier";
 import { assuranceForVerifiedUser } from "../../../../lib/auth/mfa-core";
-import {detectDeclaredImageAI,readFeedDisclosure} from "../../../../lib/hoopfeed/content-origin";
+import {detectDeclaredImageAI,readFeedDisclosure,hasSourceReviewDisclosure} from "../../../../lib/hoopfeed/content-origin";
 import {screenFeedCaption,screenRecentFeedPosts} from "../../../../lib/hoopfeed/post-screening";
 import {screenFeedTrust} from "../../../../lib/hoopfeed/trust-screening";
+import {reviewFeedImage} from "../../../../lib/hoopfeed/visual-review";
 
 export const runtime = "nodejs";
 
@@ -554,6 +555,14 @@ export async function POST(request: Request) {
     const photoRejection = otherPhotoResults.find(decision => !decision.allowed);
     if (photoRejection) return NextResponse.json({ allowed: false, message: photoRejection.message }, { status: photoRejection.status });
 
+    // Additional visual triage is opt-in, not a forensic authenticity verdict.
+    if (!isStory && !isReplay && allImages.length && process.env.HOOPCHECK_FEED_VISUAL_REVIEW_ENABLED==="true") {
+      const options={key:process.env.OPENAI_API_KEY??"",model:process.env.HOOPCHECK_FEED_VISUAL_REVIEW_MODEL??""};
+      const reviews=await Promise.all(allImages.map(image=>reviewFeedImage(image,options)));
+      if(reviews.some(review=>review==="unavailable"))return NextResponse.json({allowed:false,message:"Image source review is temporarily unavailable. Your draft was not published."},{status:503});
+      if(reviews.some(review=>review==="review")&&!readFeedDisclosure(text)&&!hasSourceReviewDisclosure(text))
+        return NextResponse.json({allowed:false,message:"An image has visual inconsistencies that merit source review. This does not establish AI use. Check its source and use AI disclosure or #SourceReviewed if you have reviewed the source."},{status:422});
+    }
     // Recheck the pinned caller after potentially slow moderation, before privileged storage or publication.
     if (isStory || digest) {
       const active = await viewerDb!.rpc("confirm_active_account_session");

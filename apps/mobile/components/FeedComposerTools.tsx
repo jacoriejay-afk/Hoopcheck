@@ -1,7 +1,7 @@
 import {View,Text,Pressable} from "react-native";
 import {Ionicons} from "@expo/vector-icons";
 import {useEntryTheme} from "../src/theme";
-import {FEED_DISCLOSURES,feedCaptionSignals,setFeedDisclosure} from "../../../lib/hoopfeed/content-origin";
+import {FEED_DISCLOSURES,feedCaptionSignals,setFeedDisclosure,hasSourceReviewDisclosure,setSourceReviewDisclosure} from "../../../lib/hoopfeed/content-origin";
 import {useState} from "react";
 import {screenFeedCaption} from "../../../lib/hoopfeed/post-screening";
 import {screenFeedTrust,feedTrustWarnings} from "../../../lib/hoopfeed/trust-screening";
@@ -20,6 +20,7 @@ export function FeedComposerTools({draft,onChange,disabled,canMention,canTag,tag
    <Pressable disabled={disabled} accessibilityRole="button" accessibilityState={{expanded:open}} onPress={()=>setOpen(v=>!v)} style={{padding:10,borderWidth:1,borderColor:signals.disclosure?t.accent:t.border,borderRadius:12}}><Text style={{color:t.foreground}}>AI disclosure{signals.disclosure?" ✓":""}</Text></Pressable>
   </View>
   {open?<View style={{padding:12,borderRadius:12,borderWidth:1,borderColor:t.border,gap:8}}><Text style={{color:t.muted}}>Disclose generative AI use or an uncertain source. Ordinary camera footage and standard edits do not require an AI label. No disclosure proves that a clip is authentic.</Text>
+   <Pressable accessibilityRole="checkbox" accessibilityState={{checked:hasSourceReviewDisclosure(draft),disabled}} disabled={disabled} onPress={()=>{try{onChange(setSourceReviewDisclosure(draft,!hasSourceReviewDisclosure(draft)));setError("");}catch(e){setError(e instanceof Error?e.message:"Invalid source review");}}} style={{padding:10,borderWidth:1,borderColor:hasSourceReviewDisclosure(draft)?t.accent:t.border,borderRadius:10}}><Text style={{color:t.foreground}}>I reviewed the source{hasSourceReviewDisclosure(draft)?" ✓":""}</Text><Text style={{color:t.muted,fontSize:12}}>Author acknowledgment, not authenticity certification.</Text></Pressable>
    {FEED_DISCLOSURES.map(item=><Pressable key={item.id} accessibilityRole="radio" accessibilityState={{checked:signals.disclosure===item.id,disabled}} disabled={disabled} onPress={()=>{try{onChange(setFeedDisclosure(draft,signals.disclosure===item.id?null:item.id));setError("");}catch(e){setError(e instanceof Error?e.message:"Invalid disclosure");}}} style={{padding:10,borderWidth:1,borderColor:signals.disclosure===item.id?t.accent:t.border,borderRadius:10}}><Text style={{color:t.foreground}}>{item.label}</Text></Pressable>)}
   </View>:null}
   {tagAfter?<Text style={{color:t.muted,fontSize:12}}>Tag requests are sent after confirmed publication and require the other person's acceptance.</Text>:null}

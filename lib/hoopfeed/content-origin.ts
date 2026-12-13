@@ -19,7 +19,7 @@ export function feedCaptionSignals(body:string){
 const dst=/(?:https?:\/\/cv\.iptc\.org\/newscodes\/digitalsourcetype\/)(trainedAlgorithmicMedia|compositeWithTrainedAlgorithmicMedia)(?=["'<\s\0]|$)/;
 function xmpHint(bytes:Uint8Array):"generated"|"edited"|null{
  if(bytes.length>1024*1024)return null;
- const xml=new TextDecoder().decode(bytes);
+ let xml="";for(let i=0;i<bytes.length;i+=8192)xml+=String.fromCharCode(...bytes.subarray(i,i+8192));
  if(!/DigitalSourceType/.test(xml))return null;
  const match=xml.match(dst);
  return match?.[1]==="trainedAlgorithmicMedia"?"generated":match?.[1]==="compositeWithTrainedAlgorithmicMedia"?"edited":null;
@@ -55,3 +55,6 @@ export function detectDeclaredImageAI(bytes:Uint8Array,mime:string):"generated"|
  }
  return null;
 }
+
+export function hasSourceReviewDisclosure(body:string){return /(?:^|\s)#SourceReviewed(?=\s|$)/i.test(body);}
+export function setSourceReviewDisclosure(body:string,enabled:boolean){const clean=body.replace(/(?:^|\s)#SourceReviewed(?=\s|$)/gi,"").trimEnd();const next=enabled?clean+(clean?"\n":"")+"#SourceReviewed":clean;if(next.length>2000)throw Error("Shorten the caption before adding a source review.");return next;}

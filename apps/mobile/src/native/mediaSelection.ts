@@ -6,6 +6,7 @@ import { fetch as expoFetch } from "expo/fetch";
 import { readWithDeadline } from "./readDeadline";
 
 import type { Photo, Video } from "./mediaTypes";
+import {detectDeclaredImageAI} from "../../../../lib/hoopfeed/content-origin";
 export type { Photo, Video } from "./mediaTypes";
 export class MediaPermissionError extends Error {}
 function localUri(uri: string) {
@@ -39,9 +40,20 @@ function discardRejectedPhotoOutput(uri: string, source: string) {
     }
   } catch { /* Best effort: never let temporary cleanup mask the original error. */ }
 }
-export async function preparePhoto(input: { uri: string; width: number; height: number }, avatar = false, rotate = false, crop?: PhotoCrop): Promise<Photo> {
+export async function preparePhoto(input: { uri: string; width: number; height: number; originHint?:Photo["originHint"] }, avatar = false, rotate = false, crop?: PhotoCrop): Promise<Photo> {
   localUri(input.uri);
   if (!Number.isFinite(input.width) || !Number.isFinite(input.height) || input.width < 1 || input.height < 1 || input.width * input.height > 80_000_000) throw new Error("Choose a smaller photo (up to 80 megapixels).");
+  // Inspect original metadata before compression. Never upload the original for this check.
+  let originHint=input.originHint;
+  if(!avatar&&!originHint&&Platform.OS!=="web"&&/^(file:|content:)/.test(input.uri)){
+    try {
+      const original=new File(input.uri);
+      if(original.exists&&original.size>0&&original.size<=8*1024*1024){
+        const bytes=await readWithDeadline(()=>original.bytes(),5000);
+        if(bytes.byteLength<=8*1024*1024)originHint=detectDeclaredImageAI(bytes,"image/jpeg")??detectDeclaredImageAI(bytes,"image/png")??detectDeclaredImageAI(bytes,"image/webp")??undefined;
+      }
+    } catch { /* Missing metadata does not establish authenticity. */ }
+  }
   const context = ImageManipulator.manipulate(input.uri);
   try {
     if (rotate) context.rotate(90);
@@ -69,7 +81,7 @@ export async function preparePhoto(input: { uri: string; width: number; height: 
           const size = Platform.OS === "web" ? (await readWithDeadline(async () => (await (await fetch(result.uri)).blob()).size, 20000)) : new File(result.uri).size;
           if (Number.isSafeInteger(size) && size > 0 && size <= 750000) {
             keep = true;
-            return { ...result, name: "photo.jpg", type: "image/jpeg", size };
+            return { ...result, name: "photo.jpg", type: "image/jpeg", size, ...(originHint?{originHint}:{}) };
           }
         } finally { if (!keep) discardRejectedPhotoOutput(result.uri, input.uri); }
       }
