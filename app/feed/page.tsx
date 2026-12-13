@@ -118,6 +118,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
   const [msg,setMsg]=useState(""); const [refreshing,setRefreshing]=useState(false); const [mediaPickerOpen,setMediaPickerOpen]=useState(false); const [loading,setLoading]=useState(true); const [posting,setPosting]=useState(false); const [now,setNow]=useState(0); const pendingChecksRef = useRef<Set<string>>(new Set()); const textareaRef = useRef<HTMLTextAreaElement|null>(null); const touchStartY = useRef<number|null>(null);
   const publication = useRef<"idle" | "sending" | "unconfirmed">("idle");
   const [publicationUnconfirmed, setPublicationUnconfirmed] = useState(false);
+  const [feedLoadFailed,setFeedLoadFailed]=useState(false);
   const [attendanceHandoff,setAttendanceHandoff]=useState(false);
   const attendanceImportOwner=useRef<string|null>(null);
   useEffect(()=>{
@@ -220,8 +221,8 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
       const { data, error } = await query;
       if (error) {
         console.error("HoopFeed posts query failed", error);
-        setMsg("HoopFeed could not load posts. Please refresh and try again.");
-        return;
+        setFeedLoadFailed(true);
+        throw new Error("HoopFeed could not load posts.");
       }
       feedRows.push(...(data ?? []));
       cursor = data?.length === 200 ? data[199] : undefined;
@@ -290,7 +291,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
       }
     }
     setChecks(totals); setMine(myChecks); setSavedMap(saved); setVotes(myVotes);
-    setPosts(rows);
+    setPosts(rows);setFeedLoadFailed(false);
     if (linkedPostId && linkedPost && !archiveIds.has(linkedPostId)) {
       requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById(`post-${linkedPostId}`)?.scrollIntoView({ block: "start" })));
     }
@@ -343,6 +344,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
     setAdminRole(resolvedAdminRole);
     const memberActive= getHoopCheckEntitlements({ accountType:p?.account_type, subscription:s, isAdmin:resolvedAdminRole==="admin" }).canReadHoopFeed;
     if (p && memberActive) {
+      if(publicationReceiptsEnabled && localStorage.getItem(publicationStorageKey(u.id))){publication.current="unconfirmed";setPublicationUnconfirmed(true);}
       const savedSegment = localStorage.getItem(`hoopfeed-segment:${u.id}`);
       if (SEGMENTS.includes(savedSegment as Segment)) setSegment(savedSegment as Segment);
       if (localStorage.getItem(`hoopfeed-sort:${u.id}`) === "Top") setSort("Top");
@@ -353,7 +355,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
     } else setLoading(false);
   })().catch(error => {
     console.error("HoopFeed initialization failed", error);
-    setLoading(false); setReady(true); setMsg("HoopFeed could not load. Please refresh and try again.");
+    setLoading(false); setReady(true); setFeedLoadFailed(true); setMsg("HoopFeed could not load. Please refresh and try again.");
   });},[expectedOwner,identityEnabled]);
 
   useEffect(() => {
@@ -451,21 +453,22 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
     setComposerMode("post");
   }
 
-  async function recoverPublication(){
+  async function recoverPublication(cancelMissing=false){
     if(!user||posting||publication.current==="sending")return;
     publication.current="sending";setPosting(true);
     try{
       const {data:{session}}=await supabase.auth.getSession();
       if(!session?.access_token||session.user.id!==user.id)throw Error("Sign in again.");
       const key=publicationStorageKey(user.id),id=localStorage.getItem(key);
-      if(!id){setMsg("No pending publication.");setPublicationUnconfirmed(false);return;}
-      const state=await resolvePublication(window.location.origin,session.access_token,id,true);
+      if(!id){publication.current="idle";setMsg("No pending post.");setPublicationUnconfirmed(false);return;}
+      const state=await resolvePublication(window.location.origin,session.access_token,id,cancelMissing);
       if((await supabase.auth.getSession()).data.session?.user.id!==user.id)throw Error("Your session changed.");
+      if(state==="missing"){publication.current="unconfirmed";setPublicationUnconfirmed(true);setMsg("No completed post found yet. Check again or cancel the pending request safely.");return;}
       if(localStorage.getItem(key)===id)localStorage.removeItem(key);
-      setPublicationUnconfirmed(false);setMsg(recoveryMessage(state));
-      if(state==="published")await load(user);
-    }catch{setMsg("Publication could not be verified. The pending request was kept.");}
-    finally{publication.current="idle";setPosting(false);}
+      publication.current="idle";setPublicationUnconfirmed(false);setMsg(recoveryMessage(state));
+      if(state==="published"){try{await load(user);}catch{setMsg("Your previous post was published. Refresh to see it.");}}
+    }catch{publication.current="unconfirmed";setPublicationUnconfirmed(true);setMsg("We couldn't check your post. Your pending request is safe. Try again shortly.");}
+    finally{if(publication.current==="sending")publication.current="idle";setPosting(false);}
   }
   async function post(){
     const pollOptionsClean=pollDraft.map(o=>o.trim()).filter(Boolean);
@@ -529,6 +532,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
       if(outcome==="unconfirmed")throw new Error("Publication could not be confirmed.");
       if(outcome==="rejected"){
         definitiveRejection=true;
+        if(publicationId){try{const state=await resolvePublication(window.location.origin,session.access_token,publicationId,true);if(state==="cancelled"||state==="removed"){const key=publicationStorageKey(user.id);if(localStorage.getItem(key)===publicationId)localStorage.removeItem(key);}else{publication.current="unconfirmed";setPublicationUnconfirmed(true);setMsg("Check your previous post before posting again.");return;}}catch{publication.current="unconfirmed";setPublicationUnconfirmed(true);setMsg("Post was not accepted. Check its status before retrying.");return;}}
         setMsg(typeof result?.message==="string"?result.message.slice(0,300):"This post could not be published. Your draft is kept.");
         return;
       }
@@ -545,7 +549,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
       if(moderationStarted&&!definitiveRejection){
         publication.current="unconfirmed";
         setPublicationUnconfirmed(true);
-        setMsg("Publication could not be confirmed. Review your feed before starting another post. Your draft is kept.");
+        setMsg("We couldn’t confirm your post. Your draft is kept. Check its status before posting again.");
       }else setMsg(error instanceof Error&&error.message==="Your session changed."?error.message:"Posting failed before safety review. Your draft is kept.");
     }finally{
       if(videoPath&&(!moderationStarted||definitiveRejection)){
@@ -556,6 +560,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
         }catch{/* The private upload remains eligible for server cleanup. */}
         finally{clearTimeout(timer);}
       }
+      if(publicationId && !moderationStarted){const key=publicationStorageKey(user.id);if(localStorage.getItem(key)===publicationId)localStorage.removeItem(key);}
       if(publication.current==="sending")publication.current="idle";
       setPosting(false);
     }
@@ -757,7 +762,6 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
         </div>
       </details>
       {video&&!body.trim()&&<p className="hc-feed-video-caption-hint" role="status">Add a caption to your video before posting so HoopCheck can complete its safety checks.</p>}
-      {publicationReceiptsEnabled&&<button type="button" className="btn dark" disabled={posting} onClick={()=>void recoverPublication()}>Check previous publication / cancel if unfinished</button>}
       {publicationUnconfirmed&&!publicationReceiptsEnabled&&<div className="actions">
         <button type="button" className="btn dark" onClick={()=>{
           void load(user).catch(()=>setMsg("HoopFeed could not refresh. Please try again."));
@@ -773,7 +777,9 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
       {previews.length>0&&<div className="hf5-photo-grid" style={{marginTop:12}}>{previews.map((src,i)=><div key={i} className="hf5-photo-grid__item"><img src={src} alt={"Photo "+(i+1)+" preview"} /><button type="button" className="hf5-photo-grid__remove" onClick={()=>removePhoto(i)} aria-label={"Remove photo "+(i+1)}>✕</button></div>)}</div>}{videoPreview&&<div style={{marginTop:12}}><video src={videoPreview} controls playsInline style={{width:"100%",maxHeight:360,borderRadius:16}}/><button type="button" className="btn dark" style={{marginTop:8}} onClick={()=>{setVideo(null);if(videoPreview)URL.revokeObjectURL(videoPreview);setVideoPreview("");setMsg("");}}>Remove video</button><small>Video uploads require a caption for safety review.</small></div>}
       </div>
     </section>
+    {publicationReceiptsEnabled&&publicationUnconfirmed&&<div className="hc-feed-recovery" role="group" aria-label="Pending post"><p>A previous post is pending. Check its status before posting again.</p><div className="actions"><button type="button" className="btn" disabled={posting} onClick={()=>void recoverPublication()}>Check status</button><button type="button" className="btn dark" disabled={posting} onClick={()=>void recoverPublication(true)}>Cancel pending</button></div></div>}
     {msg && <p className="hc-feed-message" role="status">{msg}</p>}
+    {feedLoadFailed&&<div className="hc-feed-recovery" role="status"><p>HoopFeed could not refresh. Your posts have not been cleared.</p><button type="button" className="btn dark" disabled={refreshing} onClick={()=>{setRefreshing(true);void load(user).catch(()=>setFeedLoadFailed(true)).finally(()=>setRefreshing(false));}}>Retry feed</button></div>}
     {refreshing && <p className="hc-feed-pull-loading" role="status">Updating HoopFeed…</p>}
     {segment === "All" && ready && <HoopFeedToday
       poll={posts.find(post => post.post_kind === "poll" && votes[post.id]?.mine == null)}
@@ -859,7 +865,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
         {Boolean(world?.groups.length) && <Link href="/team-hub/groups">My fan groups</Link>}
         {!world?.club && !world?.groups.length && <Link href="/search" className="btn">Search</Link>}
       </div>
-    </FeedEmptyState> : posts.length === 0 ? <FeedEmptyState><h2>The feed is quiet</h2><p>Be the first to start the conversation.</p>
+    </FeedEmptyState> : feedLoadFailed ? null : posts.length === 0 ? <FeedEmptyState><h2>The feed is quiet</h2><p>Be the first to start the conversation.</p>
       <Link href="/players" className="btn">Find Players</Link>
     </FeedEmptyState> : <FeedEmptyState><h2>No posts match this filter</h2>
       <button type="button" className="btn" onClick={() => setTypeFilter("All Posts")}>Show All Posts</button>
