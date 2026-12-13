@@ -17,6 +17,11 @@ public class HoopcheckHighlightRendererModule: Module {
     AsyncFunction("joinReelSegments") { (inputs: [String], output: String) async throws -> [String: Any] in
       try await self.reelRenderer.join(inputs, output)
     }
+    AsyncFunction("renderDecorated") { (input: String, output: String, options: [String]) async throws -> [String: Any] in
+      guard options.count == 8, let start = Int(options[3]), let end = Int(options[4]), let speed = Int(options[5]) else { throw HighlightFailure.unavailable }
+      do { return try await self.renderer.render(input, output, preset: options[0], caption: options[1], startMs: start, endMs: end, filter: options[2], speed: speed, stickerId: options[6], stickerPosition: options[7]) }
+      catch { throw HighlightFailure.unavailable }
+    }
     AsyncFunction("renderRetimed") { (input: String, output: String, preset: String, caption: String, filter: String, startMs: Int, endMs: Int, speed: Int) async throws -> [String: Any] in
       do { return try await self.renderer.render(input, output, preset: preset, caption: caption, startMs: startMs, endMs: endMs, filter: filter, speed: speed) }
       catch { throw HighlightFailure.unavailable }
@@ -64,9 +69,12 @@ private actor HighlightRenderer {
     return normalized
   }
 
-  func render(_ input: String, _ output: String, preset: String = "none", caption: String = "", startMs: Int = 0, endMs: Int = -1, filter: String = "original", speed: Int = 100) async throws -> [String: Any] {
+  func render(_ input: String, _ output: String, preset: String = "none", caption: String = "", startMs: Int = 0, endMs: Int = -1, filter: String = "original", speed: Int = 100, stickerId: String = "", stickerPosition: String = "middle") async throws -> [String: Any] {
     let tints: [String: [CGFloat]] = ["original": [0,0,0,0], "golden": [1,175/255,80/255,36/255], "arena": [80/255,139/255,1,30/255], "court": [1,87/255,51/255,26/255], "night": [36/255,44/255,80/255,48/255]]
     guard let tint = tints[filter] else { throw HighlightFailure.unavailable }
+    let stickerLabels = ["": "", "bucket": "BUCKET", "andone": "AND ONE", "clutch": "CLUTCH", "defense": "LOCKDOWN", "three": "3 POINTS", "work": "WORK MODE"]
+    let stickerY: [String: CGFloat] = ["upper": 936, "middle": 598, "lower": 260]
+    guard let stickerLabel = stickerLabels[stickerId], let y = stickerY[stickerPosition] else { throw HighlightFailure.unavailable }
     let titles = ["none": "", "gameday": "GAME DAY", "training": "TRAINING", "highlight": "HIGHLIGHT", "spotlight": "PLAYER SPOTLIGHT", "scoreboard": "SCOREBOARD", "stats": "PLAYER STATS"]
     guard let title = titles[preset], caption.utf8.count <= 40, caption.utf8.allSatisfy({ $0 >= 32 && $0 <= 126 }) else { throw HighlightFailure.unavailable }
     guard !busy else { throw HighlightFailure.unavailable }
@@ -151,6 +159,14 @@ private actor HighlightRenderer {
     logoLayer.fillColor = CGColor(gray: 1, alpha: 1)
     logoLayer.fillRule = .evenOdd
     parentLayer.addSublayer(logoLayer)
+    if !stickerLabel.isEmpty {
+      let badge = CALayer(); badge.frame = CGRect(x: 192, y: y, width: 336, height: 84)
+      badge.cornerRadius = 20; badge.backgroundColor = CGColor(red: 0.78, green: 0.29, blue: 0.07, alpha: 0.97)
+      badge.borderWidth = 3; badge.borderColor = CGColor(gray: 1, alpha: 1)
+      let text = CATextLayer(); text.string = stickerLabel; text.fontSize = 38; text.foregroundColor = CGColor(gray: 1, alpha: 1)
+      text.alignmentMode = .center; text.contentsScale = 2; text.frame = CGRect(x: 8, y: 16, width: 320, height: 52)
+      badge.addSublayer(text); parentLayer.addSublayer(badge)
+    }
     if !title.isEmpty || !caption.isEmpty {
       let panel = CALayer()
       panel.frame = CGRect(x: 32, y: 1060, width: 656, height: 140)
@@ -209,7 +225,7 @@ private actor HighlightRenderer {
     try fm.moveItem(at: rendered, to: destination)
     return ["uri": output, "sourceUri": input, "brandRevision": "hoopcheck-wordmark-20261124",
             "watermarkApplied": true, "endCardApplied": true, "width": 720, "height": 1280,
-            "durationSeconds": finalDuration, "sourceDurationSeconds": sourceSeconds, "sizeBytes": byteSize, "contentType": "video/mp4", "editPreset": preset, "editCaption": caption, "editFilter": filter, "trimStartMs": startMs, "trimEndMs": endMs, "editSpeed": speed]
+            "durationSeconds": finalDuration, "sourceDurationSeconds": sourceSeconds, "sizeBytes": byteSize, "contentType": "video/mp4", "editPreset": preset, "editCaption": caption, "editFilter": filter, "trimStartMs": startMs, "trimEndMs": endMs, "editSpeed": speed, "stickerId": stickerId, "stickerPosition": stickerPosition]
   }
 
   private func export(_ asset: AVAsset, to url: URL, videoComposition: AVVideoComposition?) async throws {

@@ -5,7 +5,14 @@ export type HoopCamFilter=typeof HOOPCAM_FILTERS[number]["id"];
 export type HoopCamTrim={startMs:number;endMs:number};
 export const HOOPCAM_SPEEDS=[50,100,150,200] as const;
 export type HoopCamSpeed=typeof HOOPCAM_SPEEDS[number];
-export type HoopCamEdit={preset:HoopCamPreset;caption:string;filter?:HoopCamFilter;trim?:HoopCamTrim;speed?:HoopCamSpeed};
+export const HOOPCAM_STICKERS=[{id:"bucket",label:"BUCKET"},{id:"andone",label:"AND ONE"},{id:"clutch",label:"CLUTCH"},{id:"defense",label:"LOCKDOWN"},{id:"three",label:"3 POINTS"},{id:"work",label:"WORK MODE"}] as const;
+export const HOOPCAM_STICKER_POSITIONS=["upper","middle","lower"] as const;
+export type HoopCamSticker={id:typeof HOOPCAM_STICKERS[number]["id"];position:typeof HOOPCAM_STICKER_POSITIONS[number]};
+export type HoopCamEdit={preset:HoopCamPreset;caption:string;filter?:HoopCamFilter;trim?:HoopCamTrim;speed?:HoopCamSpeed;sticker?:HoopCamSticker};
+export function validateHoopCamSticker(value:HoopCamSticker):HoopCamSticker{
+ if(!value||!HOOPCAM_STICKERS.some(s=>s.id===value.id)||!HOOPCAM_STICKER_POSITIONS.some(p=>p===value.position))throw Error("Invalid HoopCam sticker");
+ return {id:value.id,position:value.position};
+}
 export function validateHoopCamTrim(trim:HoopCamTrim):HoopCamTrim{
  if(!trim||!Number.isSafeInteger(trim.startMs)||!Number.isSafeInteger(trim.endMs)||trim.startMs<0||trim.endMs>60000||trim.endMs-trim.startMs<500)throw Error("Select a clip of at least 0.5 seconds within the recording.");
  return {startMs:trim.startMs,endMs:trim.endMs};
@@ -22,7 +29,7 @@ export function validateHoopCamEdit(value:HoopCamEdit):HoopCamEdit{
  if(value.speed!==undefined&&!HOOPCAM_SPEEDS.some(s=>s===value.speed))throw Error("Invalid HoopCam speed");
  const trim=value.trim===undefined?undefined:validateHoopCamTrim(value.trim);
  if(trim&&(trim.endMs-trim.startMs)/(value.speed??100)*100>60000)throw Error("Trim the clip to keep the edited video within 60 seconds.");
- return {preset:value.preset,caption:value.caption,...(value.filter!==undefined?{filter:value.filter}:{}),...(trim?{trim}:{}),...(value.speed!==undefined?{speed:value.speed}:{})};
+ return {preset:value.preset,caption:value.caption,...(value.filter!==undefined?{filter:value.filter}:{}),...(trim?{trim}:{}),...(value.speed!==undefined?{speed:value.speed}:{}),...(value.sticker!==undefined?{sticker:validateHoopCamSticker(value.sticker)}:{})};
 }
 
 export function formatHoopCamScore(home:string,away:string,homeScore:string,awayScore:string,period:string):string{

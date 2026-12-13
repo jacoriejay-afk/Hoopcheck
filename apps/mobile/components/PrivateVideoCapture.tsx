@@ -2,7 +2,7 @@ import { firstPartyJsonFetch } from "../src/native/firstPartyJsonFetch";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {AppState,Platform,ScrollView,Text,TextInput,Pressable,View,useWindowDimensions} from "react-native";
 import {File} from "expo-file-system";
-import {highlightRendererAvailable,hoopCamEditorAvailable,hoopCamFiltersAvailable,hoopCamTrimAvailable,hoopCamSpeedAvailable,renderPrivateHighlight,sharePrivateHighlight,discardPrivateHighlight} from "../src/native/highlightExport";
+import {highlightRendererAvailable,hoopCamEditorAvailable,hoopCamFiltersAvailable,hoopCamTrimAvailable,hoopCamSpeedAvailable,hoopCamStickersAvailable,renderPrivateHighlight,sharePrivateHighlight,discardPrivateHighlight} from "../src/native/highlightExport";
 import type {HighlightRenderReceipt} from "../src/native/highlightExportPolicy";
 import {nativeVerificationSubmissionEnabled,requestVerificationUpload,verificationStagingBucket,awaitVerificationOperation} from "../src/native/verificationVideoSubmission";
 import {useFocusEffect,useRouter} from "expo-router";
@@ -14,7 +14,7 @@ import {privateCaptureAllowed,createCaptureEpoch,type PrivateCapturePurpose} fro
 import {HoopCheckCamera} from "./HoopCheckCamera";
 import {FeedVideo} from "./FeedVideo";
 import {HoopCamBasketballOverlay} from "./HoopCamBasketballOverlay";
-import {HOOPCAM_PRESETS,HOOPCAM_FILTERS,HOOPCAM_SPEEDS,validateHoopCamEdit,parseHoopCamTrim,hoopCamTitle,type HoopCamPreset,type HoopCamFilter,type HoopCamSpeed} from "../src/native/hoopCamEdit";
+import {HOOPCAM_PRESETS,HOOPCAM_FILTERS,HOOPCAM_SPEEDS,HOOPCAM_STICKERS,HOOPCAM_STICKER_POSITIONS,validateHoopCamEdit,parseHoopCamTrim,hoopCamTitle,type HoopCamPreset,type HoopCamFilter,type HoopCamSpeed,type HoopCamSticker} from "../src/native/hoopCamEdit";
 import {supabase} from "../src/lib/supabase";
 import {readWithDeadline} from "../src/native/readDeadline";
 
@@ -29,6 +29,7 @@ function CaptureContent({owner,purpose}:{owner:string;purpose:PrivateCapturePurp
  const t=useEntryTheme();
  const {height}=useWindowDimensions();
  const [preset,setPreset]=useState<HoopCamPreset>("none"),[caption,setCaption]=useState(""),[filter,setFilter]=useState<HoopCamFilter>("original");
+ const [sticker,setSticker]=useState<HoopCamSticker|undefined>(undefined);
  const [speed,setSpeed]=useState<HoopCamSpeed>(100);
  const [trimStart,setTrimStart]=useState(""),[trimEnd,setTrimEnd]=useState("");
  const [open,setOpen]=useState<number|null>(null),[uri,setUri]=useState<string|null>(null),[message,setMessage]=useState(""),[busy,setBusy]=useState(false),[invalid,setInvalid]=useState(false);
@@ -39,7 +40,7 @@ function CaptureContent({owner,purpose}:{owner:string;purpose:PrivateCapturePurp
  const draft=useRef<string|null>(null),focused=useRef(false),generation=useRef(0),captureEpoch=useRef(createCaptureEpoch()),lock=useRef(false),invalidated=useRef(false),mounted=useRef(true);
  const discard=useCallback(()=>{const previous=draft.current;draft.current=null;if(previous)discardCameraFile(previous);},[]);
  const discardBranded=useCallback(()=>{const previous=brandedRef.current;brandedRef.current=null;brandToken.current=null;if(previous)discardPrivateHighlight(previous);},[]);
- const clear=useCallback(()=>{generation.current++;uploadAbort.current?.abort();captureEpoch.current.invalidate();discard();discardBranded();setBranded(null);setPreset("none");setCaption("");setFilter("original");setSpeed(100);setTrimStart("");setTrimEnd("");setUri(null);setOpen(null);setMessage("");setConsent(false);setSubmitted(false);attempted.current=false;setUploadAttempted(false);},[discard,discardBranded]);
+ const clear=useCallback(()=>{generation.current++;uploadAbort.current?.abort();captureEpoch.current.invalidate();discard();discardBranded();setBranded(null);setPreset("none");setCaption("");setFilter("original");setSpeed(100);setSticker(undefined);setTrimStart("");setTrimEnd("");setUri(null);setOpen(null);setMessage("");setConsent(false);setSubmitted(false);attempted.current=false;setUploadAttempted(false);},[discard,discardBranded]);
  useFocusEffect(useCallback(()=>{focused.current=true;return()=>{focused.current=false;clear();};},[clear]));
  useEffect(()=>{
   mounted.current=true;
@@ -82,8 +83,8 @@ function CaptureContent({owner,purpose}:{owner:string;purpose:PrivateCapturePurp
     return !verified.error&&verified.data.user?.id===owner&&!after.error&&after.data.session?.user.id===owner&&after.data.session?.access_token===token&&current(epoch)&&draft.current===local;
    };
    let trim;
-   try{trim=parseHoopCamTrim(trimStart,trimEnd);validateHoopCamEdit({preset,caption:caption.trim(),filter,trim,speed});}catch(error){if(current(epoch))setMessage(error instanceof Error?error.message:"Invalid trim");return;}
-   const scope={owner,role:"player",purpose,consent,stillCurrent,...(preset!=="none"||caption.trim()||filter!=="original"||trim||speed!==100?{edit:{preset,caption:caption.trim(),filter,trim,speed}}:{})};
+   try{trim=parseHoopCamTrim(trimStart,trimEnd);validateHoopCamEdit({preset,caption:caption.trim(),filter,trim,speed,sticker});}catch(error){if(current(epoch))setMessage(error instanceof Error?error.message:"Invalid trim");return;}
+   const scope={owner,role:"player",purpose,consent,stillCurrent,...(preset!=="none"||caption.trim()||filter!=="original"||trim||speed!==100||sticker?{edit:{preset,caption:caption.trim(),filter,trim,speed,sticker}}:{})};
    if(action==="render"){
     const result=await renderPrivateHighlight(local,scope);
     if(!current(epoch)||draft.current!==local){discardPrivateHighlight(result);return;}
@@ -149,6 +150,16 @@ function CaptureContent({owner,purpose}:{owner:string;purpose:PrivateCapturePurp
    {uri?<><Text style={{color:t.muted}}>{branded?"Branded preview":"Original recording — private preview"}</Text><FeedVideo key={branded?.uri??uri} uri={branded?.uri??uri} enabled loop={false} onFailure={failure} height={purpose==="highlight"?Math.max(260,Math.min(500,height*.48)):220}/><Button secondary disabled={busy} onPress={clear}>Discard recording</Button>
    {purpose==="highlight"&&highlightRendererAvailable()?<>
     {hoopCamEditorAvailable()&&!branded?<View style={{gap:10}}>
+     {hoopCamStickersAvailable()?<View style={{gap:8}}>
+      <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Basketball stickers</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:8}}>
+       <Pressable accessibilityRole="button" accessibilityState={{selected:!sticker,disabled:busy}} disabled={busy} onPress={()=>setSticker(undefined)} style={{padding:12,borderWidth:1,borderRadius:16,borderColor:!sticker?t.accent:t.border}}><Text style={{color:t.foreground}}>None</Text></Pressable>
+       {HOOPCAM_STICKERS.map(option=><Pressable key={option.id} accessibilityRole="button" accessibilityState={{selected:sticker?.id===option.id,disabled:busy}} disabled={busy} onPress={()=>setSticker(old=>({id:option.id,position:old?.position??"middle"}))} style={{padding:12,borderRadius:16,borderWidth:2,borderColor:sticker?.id===option.id?t.accent:t.border,backgroundColor:"#18202c"}}><Text style={{color:"#fff",fontWeight:"900"}}>{option.label}</Text></Pressable>)}
+      </ScrollView>
+      {sticker?<><View style={{height:144,aspectRatio:9/16,backgroundColor:"#151b24",borderRadius:12,alignSelf:"center",padding:8,justifyContent:sticker.position==="upper"?"flex-start":sticker.position==="lower"?"flex-end":"center"}}><Text style={{color:"#fff",backgroundColor:"#c84b12",fontSize:10,fontWeight:"900",textAlign:"center",padding:4,borderRadius:5}}>{HOOPCAM_STICKERS.find(s=>s.id===sticker.id)?.label}</Text></View>
+      <View style={{flexDirection:"row",gap:6,flexWrap:"wrap"}}>{HOOPCAM_STICKER_POSITIONS.map(position=><Pressable key={position} accessibilityRole="button" accessibilityLabel={position+" sticker placement"} accessibilityState={{selected:sticker.position===position,disabled:busy}} disabled={busy} onPress={()=>setSticker(old=>old?{...old,position}:old)} style={{padding:10,borderWidth:1,borderRadius:12,borderColor:sticker.position===position?t.accent:t.border}}><Text style={{color:t.foreground}}>{position}</Text></Pressable>)}</View></>:null}
+      <Text style={{color:t.muted}}>Choose one sticker and its position. Render the clip to preview the final placement.</Text>
+     </View>:null}
      {hoopCamSpeedAvailable()?<View style={{gap:8}}>
       <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Playback speed</Text>
       <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>

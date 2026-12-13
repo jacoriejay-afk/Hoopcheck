@@ -47,7 +47,7 @@ class HoopcheckHighlightRendererModule : Module() {
   private var active: Job? = null
 
   private data class Job(val promise: Promise, val input: String, val output: String,
-    val source: File, val destination: File, val work: File, val context: Context, val preset: String, val caption: String, val filter: String, val startMs: Int, val endMs: Int, val speed: Int) {
+    val source: File, val destination: File, val work: File, val context: Context, val preset: String, val caption: String, val filter: String, val startMs: Int, val endMs: Int, val speed: Int, val stickerId: String, val stickerPosition: String) {
     var transformer: Transformer? = null
     var timer: Runnable? = null
     var watermark: Bitmap? = null
@@ -58,6 +58,14 @@ class HoopcheckHighlightRendererModule : Module() {
     Name("HoopcheckHighlightRenderer")
     AsyncFunction("joinReelSegments") { inputs: List<String>, output: String, promise: Promise ->
       handler.post { reelRenderer.begin(appContext.reactContext?.applicationContext, inputs, output, promise) }
+    }
+    AsyncFunction("renderDecorated") { input: String, output: String, options: List<String>, promise: Promise ->
+      handler.post {
+        if (options.size != 8) { reject(promise); return@post }
+        val start = options[3].toIntOrNull(); val end = options[4].toIntOrNull(); val speed = options[5].toIntOrNull()
+        if (start == null || end == null || speed == null) { reject(promise); return@post }
+        begin(input, output, promise, options[0], options[1], options[2], start, end, speed, options[6], options[7])
+      }
     }
     AsyncFunction("renderRetimed") { input: String, output: String, preset: String, caption: String, filter: String, startMs: Int, endMs: Int, speed: Int, promise: Promise ->
       handler.post { begin(input, output, promise, preset, caption, filter, startMs, endMs, speed) }
@@ -117,8 +125,11 @@ class HoopcheckHighlightRendererModule : Module() {
   }
 
   private val tints = mapOf("original" to Color.TRANSPARENT, "golden" to Color.argb(36,255,175,80), "arena" to Color.argb(30,80,139,255), "court" to Color.argb(26,255,87,51), "night" to Color.argb(48,36,44,80))
+  private val stickerLabels = mapOf("" to "", "bucket" to "BUCKET", "andone" to "AND ONE", "clutch" to "CLUTCH", "defense" to "LOCKDOWN", "three" to "3 POINTS", "work" to "WORK MODE")
+  private val stickerY = mapOf("upper" to 260f, "middle" to 598f, "lower" to 936f)
   private val titles = mapOf("none" to "", "gameday" to "GAME DAY", "training" to "TRAINING", "highlight" to "HIGHLIGHT", "spotlight" to "PLAYER SPOTLIGHT", "scoreboard" to "SCOREBOARD", "stats" to "PLAYER STATS")
-  private fun begin(input: String, output: String, promise: Promise, preset: String = "none", caption: String = "", filter: String = "original", startMs: Int = 0, endMs: Int = -1, speed: Int = 100) {
+  private fun begin(input: String, output: String, promise: Promise, preset: String = "none", caption: String = "", filter: String = "original", startMs: Int = 0, endMs: Int = -1, speed: Int = 100, stickerId: String = "", stickerPosition: String = "middle") {
+    if (stickerId !in stickerLabels || stickerPosition !in stickerY) { reject(promise); return }
     if (speed !in setOf(50,100,150,200)) { reject(promise); return }
     if (startMs < 0 || !(endMs == -1 && startMs == 0 || endMs in 500..60000 && startMs <= endMs - 500)) { reject(promise); return }
     if (filter !in tints || preset !in titles || caption.length > 40 || caption.any { it.code !in 32..126 }) { reject(promise); return }
@@ -131,7 +142,7 @@ class HoopcheckHighlightRendererModule : Module() {
       require(source != destination)
       val work = File(root,"hoopcheck-render-" + UUID.randomUUID())
       require(work.mkdir())
-      Job(promise,input,output,source,destination,work,context,preset,caption,filter,startMs,endMs,speed)
+      Job(promise,input,output,source,destination,work,context,preset,caption,filter,startMs,endMs,speed,stickerId,stickerPosition)
     } catch (_: Exception) { reject(promise); return }
     active = job
     try {
@@ -175,6 +186,14 @@ class HoopcheckHighlightRendererModule : Module() {
       val logo = HighlightWordmark.frame(false)
       job.watermark = logo
       if (job.filter != "original") Canvas(logo).drawColor(tints.getValue(job.filter), PorterDuff.Mode.DST_OVER)
+      if (job.stickerId.isNotEmpty()) {
+        val canvas = Canvas(logo); val y = stickerY.getValue(job.stickerPosition)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+        canvas.drawRoundRect(192f,y,528f,y+84f,20f,20f,paint)
+        paint.color = Color.rgb(200,75,18); canvas.drawRoundRect(195f,y+3f,525f,y+81f,17f,17f,paint)
+        paint.color = Color.WHITE; paint.textSize = 38f; paint.typeface = Typeface.DEFAULT_BOLD; paint.textAlign = Paint.Align.CENTER
+        canvas.drawText(stickerLabels.getValue(job.stickerId),360f,y+42f-(paint.ascent()+paint.descent())/2,paint)
+      }
       val title = titles.getValue(job.preset)
       if (title.isNotEmpty() || job.caption.isNotEmpty()) {
         val canvas = Canvas(logo)
@@ -250,7 +269,7 @@ class HoopcheckHighlightRendererModule : Module() {
               complete(job,mapOf("uri" to job.output,"sourceUri" to job.input,"brandRevision" to "hoopcheck-wordmark-20261124",
                 "watermarkApplied" to true,"endCardApplied" to true,"width" to 720,"height" to 1280,
                 "durationSeconds" to final.duration/1000.0,"sourceDurationSeconds" to source.duration/1000.0,
-                "sizeBytes" to bytes,"contentType" to "video/mp4","editPreset" to job.preset,"editCaption" to job.caption,"editFilter" to job.filter,"trimStartMs" to job.startMs,"trimEndMs" to job.endMs,"editSpeed" to job.speed))
+                "sizeBytes" to bytes,"contentType" to "video/mp4","editPreset" to job.preset,"editCaption" to job.caption,"editFilter" to job.filter,"trimStartMs" to job.startMs,"trimEndMs" to job.endMs,"editSpeed" to job.speed,"stickerId" to job.stickerId,"stickerPosition" to job.stickerPosition))
             } catch (_: Exception) { fail(job) }
           }
         } catch (_: Exception) { handler.post { if (active === job) fail(job) else job.work.deleteRecursively() } }
