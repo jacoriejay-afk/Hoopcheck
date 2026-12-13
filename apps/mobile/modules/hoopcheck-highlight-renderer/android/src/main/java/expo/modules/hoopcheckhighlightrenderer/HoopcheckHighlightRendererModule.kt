@@ -21,6 +21,9 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.BitmapOverlay
 import androidx.media3.effect.OverlayEffect
+import androidx.media3.effect.StaticOverlaySettings
+import androidx.media3.effect.TextureOverlay
+import androidx.media3.common.OverlaySettings
 import androidx.media3.effect.Presentation
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
@@ -48,7 +51,7 @@ class HoopcheckHighlightRendererModule : Module() {
   private var active: Job? = null
 
   private data class Job(val promise: Promise, val input: String, val output: String,
-    val source: File, val destination: File, val work: File, val context: Context, val preset: String, val caption: String, val filter: String, val startMs: Int, val endMs: Int, val speed: Int, val stickerId: String, val stickerPosition: String, val drawing: List<String>, val floatingText: List<String>) {
+    val source: File, val destination: File, val work: File, val context: Context, val preset: String, val caption: String, val filter: String, val startMs: Int, val endMs: Int, val speed: Int, val stickerId: String, val stickerPosition: String, val drawing: List<String>, val floatingText: List<String>, val spotlight: List<String>) {
     var transformer: Transformer? = null
     var timer: Runnable? = null
     var watermark: Bitmap? = null
@@ -59,6 +62,12 @@ class HoopcheckHighlightRendererModule : Module() {
     Name("HoopcheckHighlightRenderer")
     AsyncFunction("joinReelSegments") { inputs: List<String>, output: String, promise: Promise ->
       handler.post { reelRenderer.begin(appContext.reactContext?.applicationContext, inputs, output, promise) }
+    }
+    AsyncFunction("renderSpotlight") { input: String, output: String, options: List<String>, drawing: List<String>, floatingText: List<String>, spotlight: List<String>, promise: Promise ->
+      handler.post {
+        if (options.size != 8 || options[3] != "0" || options[4] != "-1" || options[5] != "100") { reject(promise); return@post }
+        begin(input, output, promise, options[0], options[1], options[2], 0, -1, 100, options[6], options[7], drawing, floatingText, spotlight)
+      }
     }
     AsyncFunction("renderTextOverlay") { input: String, output: String, options: List<String>, drawing: List<String>, floatingText: List<String>, promise: Promise ->
       handler.post {
@@ -145,7 +154,8 @@ class HoopcheckHighlightRendererModule : Module() {
   private val stickerLabels = mapOf("" to "", "bucket" to "BUCKET", "andone" to "AND ONE", "clutch" to "CLUTCH", "defense" to "LOCKDOWN", "three" to "3 POINTS", "work" to "WORK MODE")
   private val stickerY = mapOf("upper" to 260f, "middle" to 598f, "lower" to 936f)
   private val titles = mapOf("none" to "", "gameday" to "GAME DAY", "training" to "TRAINING", "highlight" to "HIGHLIGHT", "spotlight" to "PLAYER SPOTLIGHT", "scoreboard" to "SCOREBOARD", "stats" to "PLAYER STATS")
-  private fun begin(input: String, output: String, promise: Promise, preset: String = "none", caption: String = "", filter: String = "original", startMs: Int = 0, endMs: Int = -1, speed: Int = 100, stickerId: String = "", stickerPosition: String = "middle", drawing: List<String> = emptyList(), floatingText: List<String> = emptyList()) {
+  private fun begin(input: String, output: String, promise: Promise, preset: String = "none", caption: String = "", filter: String = "original", startMs: Int = 0, endMs: Int = -1, speed: Int = 100, stickerId: String = "", stickerPosition: String = "middle", drawing: List<String> = emptyList(), floatingText: List<String> = emptyList(), spotlight: List<String> = emptyList()) {
+    try { parseSpotlight(spotlight); require(spotlight.isEmpty() || (startMs == 0 && endMs == -1 && speed == 100)) } catch (_: Exception) { reject(promise); return }
     try { validateFloatingText(floatingText) } catch (_: Exception) { reject(promise); return }
     try { parseDrawing(drawing) } catch (_: Exception) { reject(promise); return }
     if (stickerId !in stickerLabels || stickerPosition !in stickerY) { reject(promise); return }
@@ -161,7 +171,7 @@ class HoopcheckHighlightRendererModule : Module() {
       require(source != destination)
       val work = File(root,"hoopcheck-render-" + UUID.randomUUID())
       require(work.mkdir())
-      Job(promise,input,output,source,destination,work,context,preset,caption,filter,startMs,endMs,speed,stickerId,stickerPosition,drawing.toList(),floatingText.toList())
+      Job(promise,input,output,source,destination,work,context,preset,caption,filter,startMs,endMs,speed,stickerId,stickerPosition,drawing.toList(),floatingText.toList(),spotlight.toList())
     } catch (_: Exception) { reject(promise); return }
     active = job
     try {
@@ -249,10 +259,13 @@ class HoopcheckHighlightRendererModule : Module() {
         override fun getSpeed(timeUs: Long): Float = job.speed / 100f
         override fun getNextSpeedChangeTimeUs(timeUs: Long): Long = C.TIME_UNSET
       })
+      val overlays = mutableListOf<TextureOverlay>()
+      if (job.spotlight.isNotEmpty()) overlays.add(makeSpotlightOverlay(job.spotlight,media.duration))
+      overlays.add(BitmapOverlay.createStaticBitmapOverlay(logo))
       val clip = clipBuilder
         .setEffects(Effects(emptyList(),listOf(
           Presentation.createForWidthAndHeight(720,1280,Presentation.LAYOUT_SCALE_TO_FIT),
-          OverlayEffect(listOf(BitmapOverlay.createStaticBitmapOverlay(logo)))
+          OverlayEffect(overlays)
         ))).build()
       val end = EditedMediaItem.Builder(MediaItem.Builder().setUri(Uri.fromFile(card)).setImageDurationMs(2000).build())
         .setFrameRate(30).build()
@@ -278,6 +291,33 @@ class HoopcheckHighlightRendererModule : Module() {
       handler.postDelayed(timeout,180000)
       transformer.start(composition,rendered.path)
     } catch (_: Exception) { fail(job) }
+  }
+
+  private fun parseSpotlight(fields: List<String>): List<Pair<Int,Int>> {
+    if (fields.isEmpty()) return emptyList()
+    require(fields.size == 3)
+    return fields.map { field ->
+      val xy=field.split(','); require(xy.size==2)
+      val x= requireNotNull(xy[0].toIntOrNull()); val y=requireNotNull(xy[1].toIntOrNull())
+      require(x in 100..900 && y in 100..900); x to y
+    }
+  }
+  private fun makeSpotlightOverlay(fields: List<String>, durationMs: Long): BitmapOverlay {
+    val points=parseSpotlight(fields)
+    val bitmap=Bitmap.createBitmap(144,144,Bitmap.Config.ARGB_8888)
+    val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=Color.rgb(255,107,33); style=Paint.Style.STROKE; strokeWidth=10f }
+    Canvas(bitmap).drawCircle(72f,72f,66f,paint)
+    return object : BitmapOverlay() {
+      override fun getBitmap(presentationTimeUs: Long): Bitmap = bitmap
+      override fun getOverlaySettings(presentationTimeUs: Long): OverlaySettings {
+        val t=(presentationTimeUs/(durationMs*1000.0)).coerceIn(0.0,1.0)*2
+        val i=t.toInt().coerceAtMost(1); val f=t-i
+        val x=(points[i].first+(points[i+1].first-points[i].first)*f)/500-1
+        val y=1-(points[i].second+(points[i+1].second-points[i].second)*f)/500
+        return StaticOverlaySettings.Builder().setBackgroundFrameAnchor(x.toFloat(),y.toFloat()).build()
+      }
+      override fun release() { try { super.release() } finally { bitmap.recycle() } }
+    }
   }
 
   private val textColors = mapOf("orange" to Color.rgb(255,107,33), "white" to Color.WHITE, "blue" to Color.rgb(79,163,255), "green" to Color.rgb(67,224,123))
@@ -330,7 +370,7 @@ class HoopcheckHighlightRendererModule : Module() {
               complete(job,mapOf("uri" to job.output,"sourceUri" to job.input,"brandRevision" to "hoopcheck-wordmark-20261124",
                 "watermarkApplied" to true,"endCardApplied" to true,"width" to 720,"height" to 1280,
                 "durationSeconds" to final.duration/1000.0,"sourceDurationSeconds" to source.duration/1000.0,
-                "sizeBytes" to bytes,"contentType" to "video/mp4","editPreset" to job.preset,"editCaption" to job.caption,"editFilter" to job.filter,"trimStartMs" to job.startMs,"trimEndMs" to job.endMs,"editSpeed" to job.speed,"stickerId" to job.stickerId,"stickerPosition" to job.stickerPosition,"drawingReceipt" to job.drawing.joinToString("|"),"floatingTextReceipt" to job.floatingText))
+                "sizeBytes" to bytes,"contentType" to "video/mp4","editPreset" to job.preset,"editCaption" to job.caption,"editFilter" to job.filter,"trimStartMs" to job.startMs,"trimEndMs" to job.endMs,"editSpeed" to job.speed,"stickerId" to job.stickerId,"stickerPosition" to job.stickerPosition,"drawingReceipt" to job.drawing.joinToString("|"),"floatingTextReceipt" to job.floatingText,"spotlightReceipt" to job.spotlight))
             } catch (_: Exception) { fail(job) }
           }
         } catch (_: Exception) { handler.post { if (active === job) fail(job) else job.work.deleteRecursively() } }

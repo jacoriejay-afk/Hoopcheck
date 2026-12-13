@@ -17,6 +17,11 @@ public class HoopcheckHighlightRendererModule: Module {
     AsyncFunction("joinReelSegments") { (inputs: [String], output: String) async throws -> [String: Any] in
       try await self.reelRenderer.join(inputs, output)
     }
+    AsyncFunction("renderSpotlight") { (input: String, output: String, options: [String], drawing: [String], floatingText: [String], spotlight: [String]) async throws -> [String: Any] in
+      guard options.count == 8, options[3] == "0", options[4] == "-1", options[5] == "100" else { throw HighlightFailure.unavailable }
+      do { return try await self.renderer.render(input, output, preset: options[0], caption: options[1], filter: options[2], stickerId: options[6], stickerPosition: options[7], drawing: drawing, floatingText: floatingText, spotlight: spotlight) }
+      catch { throw HighlightFailure.unavailable }
+    }
     AsyncFunction("renderTextOverlay") { (input: String, output: String, options: [String], drawing: [String], floatingText: [String]) async throws -> [String: Any] in
       guard options.count == 8, let start = Int(options[3]), let end = Int(options[4]), let speed = Int(options[5]) else { throw HighlightFailure.unavailable }
       do { return try await self.renderer.render(input, output, preset: options[0], caption: options[1], startMs: start, endMs: end, filter: options[2], speed: speed, stickerId: options[6], stickerPosition: options[7], drawing: drawing, floatingText: floatingText) }
@@ -79,11 +84,13 @@ private actor HighlightRenderer {
     return normalized
   }
 
-  func render(_ input: String, _ output: String, preset: String = "none", caption: String = "", startMs: Int = 0, endMs: Int = -1, filter: String = "original", speed: Int = 100, stickerId: String = "", stickerPosition: String = "middle", drawing: [String] = [], floatingText: [String] = []) async throws -> [String: Any] {
+  func render(_ input: String, _ output: String, preset: String = "none", caption: String = "", startMs: Int = 0, endMs: Int = -1, filter: String = "original", speed: Int = 100, stickerId: String = "", stickerPosition: String = "middle", drawing: [String] = [], floatingText: [String] = [], spotlight: [String] = []) async throws -> [String: Any] {
     let tints: [String: [CGFloat]] = ["original": [0,0,0,0], "golden": [1,175/255,80/255,36/255], "arena": [80/255,139/255,1,30/255], "court": [1,87/255,51/255,26/255], "night": [36/255,44/255,80/255,48/255]]
     guard let tint = tints[filter] else { throw HighlightFailure.unavailable }
     let drawingLayers = try makeDrawingLayers(drawing)
     let floatingLayer = try makeFloatingText(floatingText)
+    let spotlightPoints = try parseSpotlight(spotlight)
+    guard spotlightPoints.isEmpty || (startMs == 0 && endMs == -1 && speed == 100) else { throw HighlightFailure.unavailable }
     let stickerLabels = ["": "", "bucket": "BUCKET", "andone": "AND ONE", "clutch": "CLUTCH", "defense": "LOCKDOWN", "three": "3 POINTS", "work": "WORK MODE"]
     let stickerY: [String: CGFloat] = ["upper": 936, "middle": 598, "lower": 260]
     guard let stickerLabel = stickerLabels[stickerId], let y = stickerY[stickerPosition] else { throw HighlightFailure.unavailable }
@@ -164,6 +171,15 @@ private actor HighlightRenderer {
       parentLayer.addSublayer(colorLayer)
     }
     for layer in drawingLayers { parentLayer.addSublayer(layer) }
+    if !spotlightPoints.isEmpty {
+      let ring = CAShapeLayer(); ring.bounds = CGRect(x: 0, y: 0, width: 144, height: 144)
+      ring.path = CGPath(ellipseIn: CGRect(x: 6, y: 6, width: 132, height: 132), transform: nil)
+      ring.fillColor = nil; ring.strokeColor = CGColor(red: 1, green: 0.42, blue: 0.13, alpha: 1); ring.lineWidth = 10
+      ring.position = spotlightPoints.last!; parentLayer.addSublayer(ring)
+      let motion = CAKeyframeAnimation(keyPath: "position"); motion.values = spotlightPoints.map { NSValue(cgPoint: $0) }; motion.keyTimes = [0, 0.5, 1]
+      motion.beginTime = AVCoreAnimationBeginTimeAtZero; motion.duration = seconds; motion.calculationMode = .linear; motion.fillMode = .both; motion.isRemovedOnCompletion = false
+      ring.add(motion, forKey: "hoopcamSpotlight")
+    }
     if let floatingLayer = floatingLayer { parentLayer.addSublayer(floatingLayer) }
     let logoLayer = CAShapeLayer()
     let logoHeight = CGFloat(220) * 305 / 1180
@@ -239,7 +255,17 @@ private actor HighlightRenderer {
     try fm.moveItem(at: rendered, to: destination)
     return ["uri": output, "sourceUri": input, "brandRevision": "hoopcheck-wordmark-20261124",
             "watermarkApplied": true, "endCardApplied": true, "width": 720, "height": 1280,
-            "durationSeconds": finalDuration, "sourceDurationSeconds": sourceSeconds, "sizeBytes": byteSize, "contentType": "video/mp4", "editPreset": preset, "editCaption": caption, "editFilter": filter, "trimStartMs": startMs, "trimEndMs": endMs, "editSpeed": speed, "stickerId": stickerId, "stickerPosition": stickerPosition, "drawingReceipt": drawing.joined(separator: "|"), "floatingTextReceipt": floatingText]
+            "durationSeconds": finalDuration, "sourceDurationSeconds": sourceSeconds, "sizeBytes": byteSize, "contentType": "video/mp4", "editPreset": preset, "editCaption": caption, "editFilter": filter, "trimStartMs": startMs, "trimEndMs": endMs, "editSpeed": speed, "stickerId": stickerId, "stickerPosition": stickerPosition, "drawingReceipt": drawing.joined(separator: "|"), "floatingTextReceipt": floatingText, "spotlightReceipt": spotlight]
+  }
+
+  private func parseSpotlight(_ fields: [String]) throws -> [CGPoint] {
+    if fields.isEmpty { return [] }
+    guard fields.count == 3 else { throw HighlightFailure.unavailable }
+    return try fields.map { field in
+      let xy = field.split(separator: ",", omittingEmptySubsequences: false)
+      guard xy.count == 2, let x = Int(xy[0]), let y = Int(xy[1]), (100...900).contains(x), (100...900).contains(y) else { throw HighlightFailure.unavailable }
+      return CGPoint(x: CGFloat(x)*720/1000, y: CGFloat(1000-y)*1280/1000)
+    }
   }
 
   private func makeFloatingText(_ fields: [String]) throws -> CALayer? {

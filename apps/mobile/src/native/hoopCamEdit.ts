@@ -12,7 +12,17 @@ export const HOOPCAM_INK=[{id:"orange",hex:"#FF6B21"},{id:"white",hex:"#FFFFFF"}
 export const HOOPCAM_MAX_STROKES=12,HOOPCAM_MAX_POINTS=80;
 export type HoopCamPoint={x:number;y:number};
 export type HoopCamStroke={color:typeof HOOPCAM_INK[number]["id"];points:HoopCamPoint[]};
-export type HoopCamEdit={preset:HoopCamPreset;caption:string;filter?:HoopCamFilter;trim?:HoopCamTrim;speed?:HoopCamSpeed;sticker?:HoopCamSticker;drawing?:HoopCamStroke[];floatingText?:HoopCamFloatingText};
+export type HoopCamEdit={preset:HoopCamPreset;caption:string;filter?:HoopCamFilter;trim?:HoopCamTrim;speed?:HoopCamSpeed;sticker?:HoopCamSticker;drawing?:HoopCamStroke[];floatingText?:HoopCamFloatingText;spotlight?:HoopCamPoint[]};
+export function validateHoopCamSpotlight(points:HoopCamPoint[]):HoopCamPoint[]{
+ if(!Array.isArray(points)||points.length!==3)throw Error("Mark the player at the start, middle and end.");
+ return points.map(p=>{if(!p||![p.x,p.y].every(n=>Number.isInteger(n)&&n>=100&&n<=900))throw Error("Invalid spotlight position");return {x:p.x,y:p.y};});
+}
+export function encodeHoopCamSpotlight(points:HoopCamPoint[]):string[]{return validateHoopCamSpotlight(points).map(p=>p.x+","+p.y);}
+export function hoopCamSpotlightAt(points:HoopCamPoint[],fraction:number):HoopCamPoint{
+ const p=validateHoopCamSpotlight(points);if(!Number.isFinite(fraction))throw Error("Invalid spotlight time");
+ const t=Math.min(1,Math.max(0,fraction))*2,i=Math.min(1,Math.floor(t)),f=t-i;
+ return {x:p[i].x+(p[i+1].x-p[i].x)*f,y:p[i].y+(p[i+1].y-p[i].y)*f};
+}
 export const HOOPCAM_TEXT_SIZES=[24,32,40] as const;
 export type HoopCamFloatingText={text:string;x:number;y:number;color:HoopCamStroke["color"];size:typeof HOOPCAM_TEXT_SIZES[number]};
 export function clampHoopCamTextPoint(x:number,y:number):HoopCamPoint{
@@ -60,8 +70,9 @@ export function validateHoopCamEdit(value:HoopCamEdit):HoopCamEdit{
  if(value.filter!==undefined&&!HOOPCAM_FILTERS.some(f=>f.id===value.filter))throw Error("Invalid HoopCam filter");
  if(value.speed!==undefined&&!HOOPCAM_SPEEDS.some(s=>s===value.speed))throw Error("Invalid HoopCam speed");
  const trim=value.trim===undefined?undefined:validateHoopCamTrim(value.trim);
+ if(value.spotlight!==undefined&&(trim||(value.speed??100)!==100))throw Error("Player spotlight currently requires the full clip at normal speed.");
  if(trim&&(trim.endMs-trim.startMs)/(value.speed??100)*100>60000)throw Error("Trim the clip to keep the edited video within 60 seconds.");
- return {preset:value.preset,caption:value.caption,...(value.filter!==undefined?{filter:value.filter}:{}),...(trim?{trim}:{}),...(value.speed!==undefined?{speed:value.speed}:{}),...(value.sticker!==undefined?{sticker:validateHoopCamSticker(value.sticker)}:{}),...(value.drawing!==undefined?{drawing:validateHoopCamDrawing(value.drawing)}:{}),...(value.floatingText!==undefined?{floatingText:validateHoopCamFloatingText(value.floatingText)}:{})};
+ return {preset:value.preset,caption:value.caption,...(value.filter!==undefined?{filter:value.filter}:{}),...(trim?{trim}:{}),...(value.speed!==undefined?{speed:value.speed}:{}),...(value.sticker!==undefined?{sticker:validateHoopCamSticker(value.sticker)}:{}),...(value.drawing!==undefined?{drawing:validateHoopCamDrawing(value.drawing)}:{}),...(value.floatingText!==undefined?{floatingText:validateHoopCamFloatingText(value.floatingText)}:{}),...(value.spotlight!==undefined?{spotlight:validateHoopCamSpotlight(value.spotlight)}:{})};
 }
 
 export function formatHoopCamScore(home:string,away:string,homeScore:string,awayScore:string,period:string):string{
