@@ -15,6 +15,7 @@ import { useNativeAccount } from "../src/native/useNativeAccount";
 import { useMfaSession } from "../src/native/mfa";
 import { useStoreKit } from "../src/native/storekit";
 import {usePlayMembershipRuntime} from "../src/native/usePlayMembershipRuntime";
+import { billingDisclosure } from "../../../lib/billing/regional-display";
 import { appleProduct } from "../../../lib/billing/apple-products";
 import { playReadOnlyNative } from "../modules/hoopcheck-play-billing";
 import { parsePlayCatalog, type PlayCatalogRow } from "../../../lib/billing/play-catalog";
@@ -139,6 +140,7 @@ export default function MembershipScreen() {
         {membership?.current_period_end ? <Text style={muted}>{ft(membership.cancel_at_period_end ? "Access ends" : "Current period ends")} {formatNativeDate(language,membership.current_period_end)}</Text> : null}
       </GlassCard></Reveal>
       <MembershipPreview />
+      {(!android&&products.length>0||android&&playRows.length>0)&&<Text style={muted}>{billingDisclosure(language,"store")}</Text>}
       {loading ? <Text accessibilityRole="progressbar" style={muted}>{android ? "Checking membership…" : "Checking membership and Apple prices…"}</Text> : null}
       {error ? <Text accessibilityRole="alert" style={text}>{error}</Text> : null}
       {message ? <Text accessibilityLiveRegion="polite" style={text}>{message}</Text> : null}

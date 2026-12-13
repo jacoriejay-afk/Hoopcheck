@@ -35,8 +35,8 @@ test("priced Player choices retain approved prices while unpriced Fan tiers cann
   const player = render({ audience: "player", billingTerm: "year" });
   assert.match(player, /Choose Pro/);
   assert.match(player, /Choose Premium/);
-  assert.match(player, /\$50\.90/);
-  assert.match(player, /\$101\.90/);
+  assert.match(player, /USD\s*50\.90/);
+  assert.match(player, /USD\s*101\.90/);
   const fan = render({ audience: "fan", billingTerm: "year" });
   assert.match(fan, /Not yet priced/);
   assert.match(fan, /Fan membership comparison/);

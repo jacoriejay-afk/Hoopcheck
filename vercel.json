@@ -164,7 +164,8 @@
       "qa/hoopcheck-icon-acceptance-20261213": false,
       "qa/build24-with-icons-20261213": false,
       "qa/build25-privacy-acceptance-20261213": false,
-      "qa/build25-privacy-main-reconciled-20261213": false
+      "qa/build25-privacy-main-reconciled-20261213": false,
+      "qa/build25-regional-billing-20261213": false
     }
   }
 }
