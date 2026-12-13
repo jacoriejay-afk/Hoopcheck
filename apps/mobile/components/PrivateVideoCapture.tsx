@@ -51,6 +51,7 @@ function CaptureContent({owner,purpose,canWriteFeed}:{owner:string;purpose:Priva
  const [trimStart,setTrimStart]=useState(""),[trimEnd,setTrimEnd]=useState("");
  const [open,setOpen]=useState<number|null>(null),[uri,setUri]=useState<string|null>(null),[message,setMessage]=useState(""),[busy,setBusy]=useState(false),[invalid,setInvalid]=useState(false);
  const [consent,setConsent]=useState(false),[submitted,setSubmitted]=useState(false),[uploadAttempted,setUploadAttempted]=useState(false);
+ const [previewVersion,setPreviewVersion]=useState(0);
  const [destination,setDestination]=useState<"feed"|"reels"|null>(null);
  const [branded,setBranded]=useState<HighlightRenderReceipt|null>(null);
  const brandedRef=useRef<HighlightRenderReceipt|null>(null),brandToken=useRef<string|null>(null);
@@ -77,7 +78,9 @@ function CaptureContent({owner,purpose,canWriteFeed}:{owner:string;purpose:Priva
    const verified=await readWithDeadline(()=>supabase.auth.getUser(data.session!.access_token));
    const after=await readWithDeadline(()=>supabase.auth.getSession());
    if(verified.error||verified.data.user?.id!==owner||after.error||after.data.session?.user.id!==owner||after.data.session?.access_token!==data.session!.access_token||!current(epoch))throw Error("Session changed");
-   discard();discardBranded();setBranded(null);setConsent(false);setUri(null);setOpen(captureEpoch.current.begin());
+   // Keep an existing highlight until the replacement has been accepted.
+   if(purpose!=="highlight"){discard();discardBranded();setBranded(null);setConsent(false);setUri(null);}
+   setOpen(captureEpoch.current.begin());
   }catch{if(current(epoch))setMessage("Unable to verify account access. Try again.");}
   finally{lock.current=false;if(mounted.current)setBusy(false);}
  }
@@ -112,7 +115,7 @@ function CaptureContent({owner,purpose,canWriteFeed}:{owner:string;purpose:Priva
     await sharePrivateHighlight(receipt,scope);
     if(current(epoch))setMessage("Sharing window closed. HoopCheck does not automatically publish your video.");
    }
-  }catch{if(current(epoch))setMessage("Branded export unavailable. Check account access or record again.");}
+  }catch{if(current(epoch))setMessage("Branded export unavailable. Your recording is still here. Check account access and try again.");}
   finally{if(uploadAbort.current===controller)uploadAbort.current=null;lock.current=false;if(mounted.current)setBusy(false);}
  }
  async function submit(){
@@ -157,7 +160,7 @@ function CaptureContent({owner,purpose,canWriteFeed}:{owner:string;purpose:Priva
  }
  function accept(epoch:number,capture:NativeCapture){
   if(capture.kind!=="video"||!current(generation.current)||!captureEpoch.current.matches(epoch)||!isCameraCacheFile(capture.video.uri))return false;
-  try{const video=prepareCameraVideo(capture.video.uri);discard();discardBranded();setBranded(null);setConsent(false);setSubmitted(false);attempted.current=false;setUploadAttempted(false);draft.current=video.uri;captureEpoch.current.invalidate();setUri(video.uri);setOpen(null);setMessage("");return true;}catch{return false;}
+  try{const video=prepareCameraVideo(capture.video.uri);if(video.uri===draft.current)return false;discard();discardBranded();setBranded(null);setConsent(false);setSubmitted(false);attempted.current=false;setUploadAttempted(false);setPreset("none");setCaption("");setFilter("original");setSpeed(100);setSticker(undefined);setDrawing([]);setFloatingText(undefined);setSpotlight(undefined);setTrimStart("");setTrimEnd("");setDestination(null);draft.current=video.uri;captureEpoch.current.invalidate();setUri(video.uri);setOpen(null);setMessage("");return true;}catch{return false;}
  }
  async function authorizeFeed(receipt:HighlightRenderReceipt){
   const epoch=generation.current,local=draft.current;
@@ -174,7 +177,7 @@ function CaptureContent({owner,purpose,canWriteFeed}:{owner:string;purpose:Priva
   const video=await privateHighlightPublicationVideo(receipt,{owner,role:"player",purpose,consent,stillCurrent});
   return {video,token};
  }
- const failure=useCallback(()=>{setMessage("Preview unavailable. Discard and record again.");},[]);
+ const failure=useCallback(()=>{setMessage("Preview unavailable. Retry the preview or record a replacement.");},[]);
  if(invalid)return <Text accessibilityRole="alert" style={{color:t.muted,padding:20}}>Your account changed. Reopen this screen.</Text>;
  const canCreateReel=purpose==="highlight"&&canWriteFeed&&publicationReceiptsEnabled&&nativeReelSubmissionsEnabled&&!!branded&&hoopCamReelSourceEligible(branded);
  if(destination&&branded&&purpose==="highlight"&&canWriteFeed&&publicationReceiptsEnabled&&(destination==="feed"||canCreateReel))return <HoopCamFeedPublisher key={branded.uri+":"+destination} owner={owner} receipt={branded} destination={destination} authorize={()=>authorizeFeed(branded)} onClose={()=>setDestination(null)} onPublished={(postId,tagAfter)=>{const reel=destination==="reels",id=reelSourceHint(postId);clear();setMessage("Published to HoopFeed after safety checks.");if(reel){router.push({pathname:"/account/reel-submissions",params:id?{post:id}:{}});return;}if(id&&tagAfter)router.push({pathname:"/feed",params:{post:id,tagPost:"1"}});}}/>;
@@ -183,7 +186,7 @@ function CaptureContent({owner,purpose,canWriteFeed}:{owner:string;purpose:Priva
   <GlassCard>
    <Text style={{color:t.muted}}>{purpose==="highlight"?"Record and review a basketball clip. Only a successfully rendered branded highlight may be shared; your original stays private.":"Record only when you choose. Record professional basketball evidence only. This is not proof of identity or verification approval. Do not record documents or other sensitive information."}</Text>
    <Text style={{color:t.muted}}>Up to 60 seconds and 50 MB. Nothing is automatically uploaded or saved to your photo library. Discard the recording when finished.</Text>
-   {uri?<><Text style={{color:t.muted}}>{branded?"Branded preview":"Original recording — private preview"}</Text><FeedVideo key={branded?.uri??uri} uri={branded?.uri??uri} enabled loop={false} onFailure={failure} height={purpose==="highlight"?Math.max(260,Math.min(500,height*.48)):220}/><Button secondary disabled={busy} onPress={clear}>{ft("Discard recording")}</Button>
+   {uri?<><Text style={{color:t.muted}}>{branded?"Branded preview":"Original recording — private preview"}</Text><FeedVideo key={(branded?.uri??uri)+":"+previewVersion} uri={branded?.uri??uri} enabled loop={false} onFailure={failure} height={purpose==="highlight"?Math.max(260,Math.min(500,height*.48)):220}/><View style={{gap:8}}>{purpose==="highlight"?<><Button secondary disabled={busy} onPress={()=>{setMessage("");setPreviewVersion(v=>v+1);}}>Retry preview</Button><Button secondary disabled={busy||open!==null} onPress={()=>void start()}>Record replacement</Button><Text style={{color:t.muted}}>Your existing clip and edits stay available until a new recording is accepted.</Text></>:null}<Button secondary disabled={busy} onPress={clear}>{ft("Discard recording")}</Button></View>
    {purpose==="highlight"&&highlightRendererAvailable()?<>
     {hoopCamEditorAvailable()&&!branded?<View style={{gap:10}}>
      {hoopCamSpotlightAvailable()?<HoopCamSpotlightEditor uri={uri} busy={busy} value={spotlight} onChange={setSpotlight}/>:null}
