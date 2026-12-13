@@ -10,6 +10,18 @@ const loadRoute = compileFunction(ts.transpileModule(route, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText, ['require', 'exports', 'fetch', 'process']);
 
+// Use the actual bounded screening implementation, never permissive stubs.
+const screeningModules = new Map();
+for (const name of ['content-origin','post-screening','trust-screening','visual-review','video-source-review']) {
+  const source = readFileSync(new URL('../lib/hoopfeed/' + name + '.ts', import.meta.url), 'utf8');
+  const exports = {};
+  const fn = compileFunction(ts.transpileModule(source, {
+    compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022},
+  }).outputText, ['exports','fetch']);
+  fn(exports, async () => { throw Error('Unexpected screening provider request in local fixture'); });
+  screeningModules.set('../../../../lib/hoopfeed/' + name, exports);
+}
+
 function fixture(secondResult, failure = null, options = {}) {
   const events = [];
   const rows = [];
@@ -18,6 +30,22 @@ function fixture(secondResult, failure = null, options = {}) {
     auth: { getUser: async () => ({ data: { user: { id: 'fixture-player', email_confirmed_at:options.unverified?null:'2026-11-27T00:00:00Z' } } }) },
     rpc:async(name)=>{if(name==='confirm_community_photo_story_policy')return {data:!!options.policyReady,error:null};assert.equal(name,'confirm_active_account_session');sessionChecks++;return {data:!options.inactive&&!(options.revokeAfterModeration&&sessionChecks>1),error:options.sessionError?{message:'fixture'}:null};},
     from(table) {
+      if (table === 'feed_posts') {
+        return {
+          select: (fields) => {
+            assert.ok(fields.split(',').includes('created_at'));
+            const query = {
+              eq: (key, value) => { assert.ok((key === 'author_id' && value === 'fixture-player') || (key === 'status' && value === 'approved')); return query; },
+              is: (key, value) => { assert.equal(key, 'expires_at'); assert.equal(value, null); return query; },
+              gte: (key, value) => { assert.equal(key, 'created_at'); assert.ok(Number.isFinite(Date.parse(value))); return query; },
+              order: (key, opts) => { assert.equal(key, 'created_at'); assert.equal(opts.ascending, false); return query; },
+              limit: async (n) => { assert.equal(n, 25); return {data: options.recentError ? null : [], error: options.recentError ? {message:'fixture'} : null}; },
+            };
+            return query;
+          },
+          insert: async (row) => { rows.push(row); events.push(['insert', table, row.image_urls.length]); return { error: failure === 'insert' ? { message: 'fixture insert failed' } : null }; },
+        };
+      }
       const records = { profiles: { account_type: 'player',moderation_status:options.suspended?'suspended':'active' }, membership_entitlements: { plan: 'premium', status: 'active' } };
       return {
         select: () => ({ eq: () => table === 'admin_roles' ? { data: [] } : { maybeSingle: async () => ({ data: records[table] }) } }),
@@ -33,6 +61,7 @@ function fixture(secondResult, failure = null, options = {}) {
   };
   const routeExports = {};
   loadRoute((id) => {
+    if (screeningModules.has(id)) return screeningModules.get(id);
     if (id === 'next/server') return { NextResponse };
     if (id === '@supabase/supabase-js') return { createClient: () => db };
     if (id.endsWith('/membership-tier')) return { getHoopCheckEntitlements: () => ({ canWriteHoopFeed: true }) };
@@ -190,6 +219,7 @@ test('quotes preserve source visibility and require moderated text and a live se
     };
     const handler = {};
     loadRoute(id => {
+      if (screeningModules.has(id)) return screeningModules.get(id);
       if(id === 'next/server') return {NextResponse};
       if(id === '@supabase/supabase-js') return {createClient:(_,key)=>key === 'admin' ? admin : viewer};
       if(id.endsWith('/membership-tier')) return {getHoopCheckEntitlements:()=>({canWriteHoopFeed:true})};
@@ -212,4 +242,13 @@ test('quotes preserve source visibility and require moderated text and a live se
       assert.equal(receipt.post_id,publishedId);
     }
   }
+});
+
+test('recent-post screening outage fails closed before moderation or writes', async () => {
+  const {submit,events,rows}=fixture({flagged:false},null,{recentError:true});
+  const response=await submit();
+  assert.equal(response.status,503);
+  assert.equal((await response.json()).allowed,false);
+  assert.deepEqual(events,[]);
+  assert.deepEqual(rows,[]);
 });
