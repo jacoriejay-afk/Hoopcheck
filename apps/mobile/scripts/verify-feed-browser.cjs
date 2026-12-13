@@ -146,7 +146,7 @@ async function fixture(browser,theme,allowed=true){
     await page.getByRole('button',{name:'Share',exact:true}).first().click();
     await page.getByRole('heading',{name:'Share post',exact:true}).waitFor();
     await page.getByRole('button',{name:'Repost to HoopFeed',exact:true}).waitFor();
-    await page.getByRole('textbox',{name:'Quote text'}).fill('Fixture quote');
+    await page.getByRole('textbox',{name:'Add a quote (optional)',exact:true}).fill('Fixture quote');
     await page.getByRole('button',{name:'Publish quote',exact:true}).waitFor();
     await page.screenshot({path:`/tmp/hoopcheck-native-ui/quote-${theme}.png`});
     await page.getByRole('button',{name:'Share link',exact:true}).click();
