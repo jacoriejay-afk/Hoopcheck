@@ -127,7 +127,7 @@ export default function LanguageProvider({ children, initialLanguage = "en" }: {
     setLanguageState(next);
     if (typeof document !== "undefined") {
       document.documentElement.lang = next;
-      document.documentElement.dir = next === "ar" ? "rtl" : "ltr";
+      document.documentElement.dir = (next === "ar" || next === "he") ? "rtl" : "ltr";
     }
     if (typeof window !== "undefined") {
       localStorage.setItem("hoopcheck-language", next);
@@ -144,7 +144,7 @@ export default function LanguageProvider({ children, initialLanguage = "en" }: {
       if (!mounted || !validLanguage(value)) return;
       setLanguageState(value);
       document.documentElement.lang = value;
-      document.documentElement.dir = value === "ar" ? "rtl" : "ltr";
+      document.documentElement.dir = (value === "ar" || value === "he") ? "rtl" : "ltr";
       if (persist) {
         localStorage.setItem("hoopcheck-language", value);
         document.cookie = "hoopcheck-language=" + encodeURIComponent(value) + "; Path=/; Max-Age=31536000; SameSite=Lax";
