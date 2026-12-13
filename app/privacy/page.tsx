@@ -99,6 +99,7 @@ export default function PrivacyPage() {
             <Link href="/terms">Terms of Service</Link>
             <Link href="/community-guidelines">Community Guidelines</Link>
             <Link href="/privacy-center">Privacy Request Center</Link>
+            <Link href="/delete-account">Delete your account</Link>
             <Link href="/support">Support</Link>
             <Link href="/membership">Membership</Link>
           </div>

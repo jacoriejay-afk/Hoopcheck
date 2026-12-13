@@ -11,8 +11,8 @@ Baseline: provisional Build 24 consolidation cb5eb00fa7df8c0ef20c4303bc866828778
 | PL-03 | Signed-device purchases, restore, renewal, cancellation, refunds, regional prices and entitlement checks | Pending |
 | PL-04 | Web/native policy parity and legal review | First draft implemented; pending review |
 | PL-05 | Privacy data map, provider inventory, consent/rights, transfer and retention review | Pending |
-| PL-06 | Actual account deletion and export, Apple revocation, Google web deletion entry | Pending |
-| PL-07 | Reports, block, moderation, appeals, 18+ enforcement, child safety | Pending |
+| PL-06 | Actual account deletion and export, Apple revocation, Google web deletion entry | Public entry implemented; fulfillment held |
+| PL-07 | Reports, block, moderation, appeals, 18+ enforcement, child safety | Published standards candidate and report entry implemented; operations unverified |
 | PL-08 | 19-language coverage, regional formats, RTL, accessibility, honest listing | Pending |
 | PL-09 | International club directory, search and recruitment safeguards | Pending |
 | PL-10 | Store developer verification, trader status, privacy/data safety, ratings, approved territories | Owner/console evidence |
@@ -25,3 +25,9 @@ Reference: docs/legal/INTERNATIONAL_LAUNCH_READINESS.md. Reuse closed evidence w
 
 ## First implementation
 Draft Google Play billing privacy, cancellation/refund and deletion disclosures in canonical website policy and synchronized native snapshot. Clarify USD reference prices versus actual checkout price. No pricing or feature flag changes. Legal review required before publication; retain existing published effective date until approved revision is scheduled. Actual provider data map and regional requirements remain open.
+
+## Public privacy and safety entry points (candidate only)
+- Proposed public URLs /delete-account and /child-safety, linked from public policies and sitemap. Existing verified-account request flow reused; no deletion flags or legacy destructive endpoint changes.
+- Child safety report prefill routes into existing high-priority security support queue. Existing copyright contact address reused as proposed fallback, but owner must confirm monitoring, designated safety contact, trained escalation and reporting process before submission. Public availability and reporting end-to-end remain unverified.
+- Blocking evidence: legacy deletion API returns 409 and newer request endpoint/worker remain gated. The landing page is not evidence of actual erasure. Before launch, test owner isolation, reauthentication, cancellation independence, provider revocation, deletion/export fulfillment, receipts, retention exceptions and external access.
+- Policy references: https://support.google.com/googleplay/android-developer/answer/13327111 ; https://developer.apple.com/go/?id=ar-ad-support ; https://support.google.com/googleplay/android-developer/answer/14747720 .
