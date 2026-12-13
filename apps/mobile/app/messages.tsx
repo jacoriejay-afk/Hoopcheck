@@ -9,6 +9,7 @@ import {parseChatThread,readLinkedChatThread} from "../src/native/hoopChatLink";
 import {readChatInbox,chatInboxBatches,CHAT_INBOX_MAX_PAGES} from "../src/native/hoopChatInbox";
 import {readServerInbox,readAllUnread,type InboxCursor} from "../src/native/hoopChatServerInbox";
 import { Button } from "../src/primitives";
+import { GlassSurface } from "../components/GlassSurface";
 import {PlayerReferencePanel} from "../components/PlayerReferencePanel";
 import { ConversationSafety } from "../components/ConversationSafety";
 import { readWithDeadline } from "../src/native/readDeadline";
@@ -490,8 +491,8 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
         <Button secondary onPress={()=>router.push("/players")}>Find players</Button>
       </View>:null}
       {!opened&&(visibleThreads.length>0||serverInboxEnabled)?<View style={{gap:4}}>
-        <Text style={{color:theme.foreground,fontWeight:"800",fontSize:17}}>{mode==="requests"?"Contact requests":"Conversations"}</Text>
-        <TextInput accessibilityLabel="Search conversations by name or username" value={search} onChangeText={setSearch} maxLength={80} placeholder={serverInboxEnabled?"Search all conversations":"Search by name or @username"} placeholderTextColor={theme.muted} style={{minHeight:44,paddingHorizontal:12,backgroundColor:theme.input,color:theme.foreground,borderColor:theme.border,borderWidth:1,borderRadius:theme.radius.control}} />
+        <Text accessibilityRole="header" style={{color:theme.foreground,fontFamily:theme.type.display.fontFamily,fontSize:21}}>{mode==="requests"?"Contact requests":"Conversations"}</Text>
+        <GlassSurface navigation branded style={{borderRadius:20,flexDirection:"row",alignItems:"center",paddingHorizontal:10}}><Ionicons name="search-outline" size={19} color={theme.muted}/><TextInput accessibilityLabel="Search conversations by name or username" value={search} onChangeText={setSearch} maxLength={80} placeholder={serverInboxEnabled?"Search all conversations":"Search by name or @username"} placeholderTextColor={theme.muted} style={{flex:1,minWidth:0,minHeight:46,paddingHorizontal:10,backgroundColor:"transparent",color:theme.foreground}} /></GlassSurface>
         {serverInboxEnabled?<View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}><Button secondary disabled={loading||offline||sending} onPress={()=>navigateInbox("search")}>Search all</Button><Button secondary disabled={loading||offline||sending} onPress={()=>navigateInbox("first")}>Clear search</Button></View>:null}
         {!loading&&!offline&&!error&&!matchingThreads.length&&visibleThreads.length>0?<Text style={{color:theme.muted,paddingVertical:10}}>No matching conversations in your loaded inbox.</Text>:null}
         <View style={{gap:0}}>

@@ -5,6 +5,7 @@ import { blockNativeAccount } from "../src/native/accountBlocking";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, AppState, Platform, Pressable, Share, Text, TextInput, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
+import { GlassSurface } from "./GlassSurface";
 import { Button, GlassCard } from "../src/primitives";
 import { useEntryTheme } from "../src/theme";
 import { supabase } from "../src/lib/supabase";
@@ -674,19 +675,19 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
         style={{minHeight:46,paddingHorizontal:12,color:theme.foreground,backgroundColor:theme.input,
           borderColor:theme.glassBorder,borderWidth:1,borderRadius:14}} />
       {directoryEnabled?<View style={{gap:6}}><Button secondary disabled={loading||busy||!!draft.trim()} onPress={()=>navigateDirectory("search")}>Search all communities</Button><Text style={{color:theme.muted}}>Page {directoryPage}{directoryApplied?` · Search: ${directoryApplied}`:""}</Text><View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}><Button secondary disabled={loading||busy||!!draft.trim()||directoryPage<=1} onPress={()=>navigateDirectory("previous")}>Previous page</Button><Button secondary disabled={loading||busy||!!draft.trim()||!directoryNext} onPress={()=>navigateDirectory("next")}>Next page</Button></View>{draft.trim()?<Text style={{color:theme.muted}}>Finish or clear the discussion draft before changing directory pages.</Text>:null}</View>:null}
-      <View accessibilityRole="tablist" style={{flexDirection:"row",gap:6}}>
+      <GlassSurface navigation branded motionKey={filter} style={{borderRadius:20}}><View accessibilityRole="tablist" style={{flexDirection:"row",gap:3,padding:3}}>
         {(["discover","recommended","joined","mine"] as const).map(value=><Pressable key={value}
           accessibilityRole="tab" accessibilityState={{selected:filter===value}}
           accessibilityLabel={value==="discover"?"Discover groups":value==="recommended"?"Groups for your role":value==="joined"?"Joined groups":"My groups"}
           disabled={directoryEnabled&&(loading||busy||!!draft.trim())} onPress={()=>{if(directoryEnabled)navigateDirectory("search",value);else setFilter(value);}}
-          style={{minHeight:44,flex:1,justifyContent:"center",alignItems:"center",borderRadius:0,
-            backgroundColor:"transparent",
+          style={{minHeight:44,flex:1,minWidth:0,justifyContent:"center",alignItems:"center",borderRadius:14,
+            backgroundColor:filter===value?theme.accentSurface:"transparent",
             borderBottomWidth:2,borderColor:filter===value?theme.accent:"transparent"}}>
           <Text style={{color:filter===value?theme.accent:theme.foreground,fontWeight:"800",fontSize:12}}>
             {value==="discover"?"Discover":value==="recommended"?"For you":value==="joined"?"Joined":"My groups"}
           </Text>
         </Pressable>)}
-      </View>
+      </View></GlassSurface>
       <Pressable accessibilityRole="button" accessibilityLabel={creating?"Cancel new group":"Create a group"}
         onPress={()=>setCreating(value=>!value)}
         style={{minHeight:44,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:8,
@@ -739,7 +740,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
     </>}
     {selected&&(!offline||(!privateAccessEnabled&&Boolean(outbox)))&&<>
       <Button secondary onPress={()=>router.replace("/hoopgroups")}>← All HoopGroups</Button>
-      <View style={{backgroundColor:theme.background,borderBottomWidth:1,borderColor:theme.border,paddingVertical:12,flexDirection:"row",alignItems:"center",gap:12}}><View style={{height:54,width:54,borderRadius:16,backgroundColor:theme.accentSurface,alignItems:"center",justifyContent:"center"}}><Text style={{fontSize:30}} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{emblem(selected.icon_key)}</Text></View><View style={{flex:1,gap:4}}><Text style={{color:theme.accent,fontSize:10,fontWeight:"900",letterSpacing:1}}>HOOPGROUPS / {selected.category.toUpperCase()}</Text><Text accessibilityRole="header" style={{color:theme.foreground,fontSize:24,fontFamily:"HoopCheckDisplay"}}>{selected.name}</Text></View></View>
+      <GlassSurface navigation branded motionKey={selected.id} style={{padding:12,flexDirection:"row",alignItems:"center",gap:12,borderRadius:20}}><View style={{height:54,width:54,borderRadius:16,backgroundColor:theme.accentSurface,alignItems:"center",justifyContent:"center"}}><Text style={{fontSize:30}} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{emblem(selected.icon_key)}</Text></View><View style={{flex:1,gap:4}}><Text style={{color:theme.accent,fontSize:10,fontWeight:"900",letterSpacing:1}}>HOOPGROUPS / {selected.category.toUpperCase()}</Text><Text accessibilityRole="header" style={{color:theme.foreground,fontSize:24,fontFamily:"HoopCheckDisplay"}}>{selected.name}</Text></View></GlassSurface>
       <View style={{gap:10,paddingVertical:8}}>
         <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:10}}>
           <View style={{flex:1,gap:4}}>

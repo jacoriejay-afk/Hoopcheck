@@ -1,6 +1,7 @@
 import { refreshNativeChatPush, subscribeChatPushRefresh } from "../src/native/nativeChatPush";
 import {readChatPushPreference} from "../src/native/chatPush";
 import { useHaptics } from "../src/native/haptics";
+import { GlassSurface } from "../components/GlassSurface";
 import { HoopCheckLoading } from "../components/HoopCheckLoading";
 import MessagesScreen from "./messages";
 import { hoopChatAuthAction } from "../src/native/hoopChatLoad";
@@ -201,7 +202,7 @@ export default function Notifications() {
   const visibleItems = items.filter(item => noticeMatches(item, filter) && noticeSearchMatches(item, query));
   const canMarkAll = !loading && !loadingOlder && !busy && !failed && !offline && (hasMore || unreadCount>0);
   return <SafeAreaView edges={["top","left","right"]} style={{ flex: 1, backgroundColor: theme.background }}>
-    <View style={{ paddingHorizontal: 14, paddingTop: 10, paddingBottom: 7, gap: 8 }}>
+    <GlassSurface navigation branded motionKey={section} style={{marginHorizontal:10,marginTop:4,marginBottom:5,paddingHorizontal:12,paddingTop:10,paddingBottom:6,gap:8,borderRadius:22}}>
       <View style={{flexDirection:"row",alignItems:"center",gap:10}}><View style={{width:3,height:29,borderRadius:2,backgroundColor:theme.accent}}/><View style={{flex:1}}><Text accessibilityRole="header" style={{ color: theme.foreground, fontFamily: "HoopCheckDisplay", fontSize: 29 }}>Alerts</Text><Text style={{color:theme.muted,fontSize:12}}>Your conversations and activity</Text></View></View>
       <View accessibilityRole="tablist" style={{ flexDirection: "row", gap: 7 }}>
         {([
@@ -223,7 +224,7 @@ export default function Notifications() {
             fontSize: 13, fontWeight: "800" }}>{tab.label}</Text>
         </Pressable>)}
       </View>
-    </View>
+    </GlassSurface>
     {section !== "activity"
       ? <MessagesScreen embedded mode={section === "chat" ? "conversations" : "requests"} />
       : <FlatList ListHeaderComponent={<View style={{ gap: 8, paddingBottom: 9 }}>

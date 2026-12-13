@@ -4,6 +4,7 @@ import { ActivityIndicator, AppState, Pressable, ScrollView, Text, View, useWind
 import { VideoView, useVideoPlayer } from "expo-video";
 import { Ionicons } from "@expo/vector-icons";
 import { Button } from "../src/primitives";
+import { LinearGradient } from "expo-linear-gradient";
 import { useEntryTheme } from "../src/theme";
 import { supabase } from "../src/lib/supabase";
 import { nativeCuratedReelsEnabled, readNativeReelCatalog, type CuratedNativeReel } from "../src/native/nativeReelCatalog";
@@ -43,7 +44,8 @@ function SignedReelPlayer({ reel, onFailure }: { reel: CuratedNativeReel; onFail
       {playbackStatus === "loading" || playbackStatus === "idle" ? <View pointerEvents="none" accessibilityLiveRegion="polite" style={{ position: "absolute", left: 0, right: 0, bottom: 20, alignItems: "center", gap: 6 }}><ActivityIndicator color="#F7F7F5" /><Text style={{color:"#F7F7F5", backgroundColor:"#171717", paddingHorizontal:10, paddingVertical:5, borderRadius:8}}>Loading video…</Text></View> : null}
     </View>
     <Text accessibilityLiveRegion="polite" style={{ color: theme.muted, fontSize: 12 }}>{!playing ? "Paused" : playbackStatus === "readyToPlay" ? "Ready to play" : "Preparing playback"}</Text>
-    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, padding:5, borderWidth:1,borderColor:theme.glassBorder,borderRadius:22,backgroundColor:theme.surface,overflow:"hidden" }}>
+      <LinearGradient pointerEvents="none" colors={theme.dark?["#353535","#191919","#342117"]:["#FFFFFF","#F5F5F2","#FFEEE3"]} start={{x:0,y:0}} end={{x:1,y:1}} style={{position:"absolute",top:0,bottom:0,left:0,right:0}}/>
       <Pressable accessibilityRole="button" accessibilityLabel={playing?"Pause Reel":"Play Reel"} onPress={() => setPlaying(value => !value)} style={{flex:1,minHeight:44,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:8,borderRadius:22,backgroundColor:theme.elevatedSurface}}><Ionicons name={playing?"pause":"play"} size={20} color={theme.foreground}/><Text style={{color:theme.foreground,fontWeight:"700"}}>{playing?"Pause":"Play"}</Text></Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={muted?"Turn sound on":"Mute Reel"} style={{flex:1,minHeight:44,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:8,borderRadius:22,backgroundColor:theme.elevatedSurface}} onPress={() => {
         // Expo VideoPlayer is an imperative native shared object, not React state.
