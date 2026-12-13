@@ -65,6 +65,7 @@ class HoopcheckHighlightRendererModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("HoopcheckHighlightRenderer")
     Function("supportsUnicodeOverlay") { true }
+    Function("supportsRotatedOverlay") { true }
     AsyncFunction("muteReelSource") { input: String, output: String, promise: Promise ->
       handler.post { reelRenderer.begin(appContext.reactContext?.applicationContext, listOf(input), output, promise, true) }
     }
@@ -240,10 +241,12 @@ class HoopcheckHighlightRendererModule : Module() {
       if (job.floatingText.isNotEmpty()) {
         val f=job.floatingText; val canvas=Canvas(logo); val x=f[1].toInt()*720f/1000; val y=f[2].toInt()*1280f/1000
         val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=Color.argb(209,0,0,0) }
+        canvas.save(); canvas.rotate(if (f.size == 6) f[5].toFloat() else 0f, x, y)
         canvas.drawRoundRect(x-180,y-40,x+180,y+40,12f,12f,paint)
         paint.color=textColors.getValue(f[3]); paint.textSize=minOf(f[4].toFloat(),332f/f[0].length.coerceAtLeast(1)); paint.textAlign=Paint.Align.CENTER
         if (f[0].all { it.code in 32..126 }) canvas.drawText(f[0],x,y-(paint.ascent()+paint.descent())/2,paint)
         else drawShapedOverlay(canvas,f[0],x-168f,y-40f,336,80f,f[4].toFloat(),textColors.getValue(f[3]),true)
+        canvas.restore()
       }
       if (job.stickerId.isNotEmpty()) {
         val canvas = Canvas(logo); val y = stickerY.getValue(job.stickerPosition)
@@ -355,7 +358,8 @@ class HoopcheckHighlightRendererModule : Module() {
 
   private fun validateFloatingText(f: List<String>) {
     if (f.isEmpty()) return
-    require(f.size == 5 && f[0].isNotBlank() && validOverlayText(f[0], 24))
+    require(f.size in 5..6 && f[0].isNotBlank() && validOverlayText(f[0], 24))
+    require(f.size == 5 || f[5].toIntOrNull() in setOf(0,45,90,135,180,225,270,315))
     require(requireNotNull(f[1].toIntOrNull()) in 250..750 && requireNotNull(f[2].toIntOrNull()) in 200..800 && f[3] in textColors && f[4].toIntOrNull() in setOf(24,32,40))
   }
 

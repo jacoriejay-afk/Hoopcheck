@@ -110,7 +110,10 @@ export const cameraEditorCopy={
     "right": "Right",
     "up": "Up",
     "down": "Down",
-    "trimInvalid": "Enter a valid start and end time. The clip must be at least 0.5 seconds and within 60 seconds."
+    "trimInvalid": "Enter a valid start and end time. The clip must be at least 0.5 seconds and within 60 seconds.",
+    "rotateLeft": "Rotate left",
+    "rotateRight": "Rotate right",
+    "resetRotation": "Reset rotation"
   },
   "es": {
     "unicodeNotice": "Usa texto internacional y emojis en una línea. Renderiza el vídeo para comprobar el resultado.",
@@ -222,7 +225,10 @@ export const cameraEditorCopy={
     "right": "Derecha",
     "up": "Arriba",
     "down": "Abajo",
-    "trimInvalid": "Introduce tiempos de inicio y fin válidos. El clip debe durar al menos 0,5 segundos y estar dentro de 60 segundos."
+    "trimInvalid": "Introduce tiempos de inicio y fin válidos. El clip debe durar al menos 0,5 segundos y estar dentro de 60 segundos.",
+    "rotateLeft": "Girar a la izquierda",
+    "rotateRight": "Girar a la derecha",
+    "resetRotation": "Restablecer giro"
   },
   "fr": {
     "unicodeNotice": "Utilisez du texte international et des émojis sur une ligne. Générez la vidéo pour vérifier le résultat.",
@@ -334,7 +340,10 @@ export const cameraEditorCopy={
     "right": "Droite",
     "up": "Haut",
     "down": "Bas",
-    "trimInvalid": "Saisissez des temps de début et de fin valides. Le clip doit durer au moins 0,5 seconde et rester dans les 60 secondes."
+    "trimInvalid": "Saisissez des temps de début et de fin valides. Le clip doit durer au moins 0,5 seconde et rester dans les 60 secondes.",
+    "rotateLeft": "Pivoter à gauche",
+    "rotateRight": "Pivoter à droite",
+    "resetRotation": "Réinitialiser la rotation"
   },
   "de": {
     "unicodeNotice": "Internationaler Text und Emojis in einer Zeile. Das Video rendern, um das Ergebnis zu prüfen.",
@@ -446,7 +455,10 @@ export const cameraEditorCopy={
     "right": "Rechts",
     "up": "Oben",
     "down": "Unten",
-    "trimInvalid": "Gib gültige Start- und Endzeiten ein. Der Clip muss mindestens 0,5 Sekunden lang sein und innerhalb von 60 Sekunden liegen."
+    "trimInvalid": "Gib gültige Start- und Endzeiten ein. Der Clip muss mindestens 0,5 Sekunden lang sein und innerhalb von 60 Sekunden liegen.",
+    "rotateLeft": "Nach links drehen",
+    "rotateRight": "Nach rechts drehen",
+    "resetRotation": "Drehung zurücksetzen"
   },
   "tr": {
     "unicodeNotice": "Tek satırda uluslararası metin ve emoji kullanın. Son görünümü kontrol etmek için videoyu oluşturun.",
@@ -558,7 +570,10 @@ export const cameraEditorCopy={
     "right": "Sağ",
     "up": "Yukarı",
     "down": "Aşağı",
-    "trimInvalid": "Geçerli başlangıç ve bitiş süreleri gir. Klip en az 0,5 saniye olmalı ve 60 saniye içinde kalmalıdır."
+    "trimInvalid": "Geçerli başlangıç ve bitiş süreleri gir. Klip en az 0,5 saniye olmalı ve 60 saniye içinde kalmalıdır.",
+    "rotateLeft": "Sola döndür",
+    "rotateRight": "Sağa döndür",
+    "resetRotation": "Döndürmeyi sıfırla"
   },
   "pt": {
     "unicodeNotice": "Use texto internacional e emojis numa linha. Renderize o vídeo para verificar o resultado.",
@@ -670,7 +685,10 @@ export const cameraEditorCopy={
     "right": "Direita",
     "up": "Cima",
     "down": "Baixo",
-    "trimInvalid": "Introduz tempos de início e fim válidos. O clipe deve durar pelo menos 0,5 segundos e ficar dentro dos 60 segundos."
+    "trimInvalid": "Introduz tempos de início e fim válidos. O clipe deve durar pelo menos 0,5 segundos e ficar dentro dos 60 segundos.",
+    "rotateLeft": "Rodar à esquerda",
+    "rotateRight": "Rodar à direita",
+    "resetRotation": "Repor rotação"
   },
   "it": {
     "unicodeNotice": "Usa testo internazionale ed emoji su una riga. Genera il video per verificare il risultato.",
@@ -782,7 +800,10 @@ export const cameraEditorCopy={
     "right": "Destra",
     "up": "Su",
     "down": "Giù",
-    "trimInvalid": "Inserisci tempi di inizio e fine validi. Il clip deve durare almeno 0,5 secondi e rientrare nei 60 secondi."
+    "trimInvalid": "Inserisci tempi di inizio e fine validi. Il clip deve durare almeno 0,5 secondi e rientrare nei 60 secondi.",
+    "rotateLeft": "Ruota a sinistra",
+    "rotateRight": "Ruota a destra",
+    "resetRotation": "Reimposta rotazione"
   },
   "el": {
     "unicodeNotice": "Χρησιμοποιήστε διεθνές κείμενο και emoji σε μία γραμμή. Αποδώστε το βίντεο για να ελέγξετε το αποτέλεσμα.",
@@ -894,7 +915,10 @@ export const cameraEditorCopy={
     "right": "Δεξιά",
     "up": "Πάνω",
     "down": "Κάτω",
-    "trimInvalid": "Εισαγάγετε έγκυρους χρόνους έναρξης και λήξης. Το βίντεο πρέπει να διαρκεί τουλάχιστον 0,5 δευτερόλεπτο και να βρίσκεται εντός 60 δευτερολέπτων."
+    "trimInvalid": "Εισαγάγετε έγκυρους χρόνους έναρξης και λήξης. Το βίντεο πρέπει να διαρκεί τουλάχιστον 0,5 δευτερόλεπτο και να βρίσκεται εντός 60 δευτερολέπτων.",
+    "rotateLeft": "Περιστροφή αριστερά",
+    "rotateRight": "Περιστροφή δεξιά",
+    "resetRotation": "Επαναφορά περιστροφής"
   },
   "ar": {
     "unicodeNotice": "استخدم نصًا بلغات مختلفة ورموزًا تعبيرية في سطر واحد. صدّر الفيديو للتحقق من المظهر النهائي.",
@@ -1006,7 +1030,10 @@ export const cameraEditorCopy={
     "right": "يمين",
     "up": "أعلى",
     "down": "أسفل",
-    "trimInvalid": "أدخل وقت بداية ونهاية صالحين. يجب ألا تقل مدة المقطع عن ٠٫٥ ثانية وأن يكون ضمن ٦٠ ثانية."
+    "trimInvalid": "أدخل وقت بداية ونهاية صالحين. يجب ألا تقل مدة المقطع عن ٠٫٥ ثانية وأن يكون ضمن ٦٠ ثانية.",
+    "rotateLeft": "تدوير لليسار",
+    "rotateRight": "تدوير لليمين",
+    "resetRotation": "إعادة ضبط التدوير"
   },
   "ru": {
     "unicodeNotice": "Используйте текст на разных языках и эмодзи в одной строке. Выполните рендеринг видео, чтобы проверить результат.",
@@ -1118,7 +1145,10 @@ export const cameraEditorCopy={
     "right": "Вправо",
     "up": "Вверх",
     "down": "Вниз",
-    "trimInvalid": "Введите допустимое время начала и конца. Длительность клипа должна быть не менее 0,5 секунды, в пределах 60 секунд."
+    "trimInvalid": "Введите допустимое время начала и конца. Длительность клипа должна быть не менее 0,5 секунды, в пределах 60 секунд.",
+    "rotateLeft": "Повернуть влево",
+    "rotateRight": "Повернуть вправо",
+    "resetRotation": "Сбросить поворот"
   },
   "az": {
     "unicodeNotice": "Bir sətirdə müxtəlif dillərdə mətn və emoji istifadə edin. Son görünüşü yoxlamaq üçün videonu hazırlayın.",
@@ -1230,7 +1260,10 @@ export const cameraEditorCopy={
     "right": "Sağ",
     "up": "Yuxarı",
     "down": "Aşağı",
-    "trimInvalid": "Düzgün başlanğıc və bitiş vaxtı daxil et. Klip ən azı 0,5 saniyə olmalı və 60 saniyə daxilində qalmalıdır."
+    "trimInvalid": "Düzgün başlanğıc və bitiş vaxtı daxil et. Klip ən azı 0,5 saniyə olmalı və 60 saniyə daxilində qalmalıdır.",
+    "rotateLeft": "Sola döndər",
+    "rotateRight": "Sağa döndər",
+    "resetRotation": "Fırlanmanı sıfırla"
   },
   "pl": {
     "unicodeNotice": "Użyj tekstu w różnych językach i emoji w jednym wierszu. Wyrenderuj film, aby sprawdzić efekt.",
@@ -1342,7 +1375,10 @@ export const cameraEditorCopy={
     "right": "Prawo",
     "up": "Góra",
     "down": "Dół",
-    "trimInvalid": "Wprowadź prawidłowy czas początku i końca. Klip musi trwać co najmniej 0,5 sekundy i mieścić się w 60 sekundach."
+    "trimInvalid": "Wprowadź prawidłowy czas początku i końca. Klip musi trwać co najmniej 0,5 sekundy i mieścić się w 60 sekundach.",
+    "rotateLeft": "Obróć w lewo",
+    "rotateRight": "Obróć w prawo",
+    "resetRotation": "Resetuj obrót"
   },
   "zh": {
     "unicodeNotice": "在一行中使用多语言文字和表情符号。生成视频以检查最终效果。",
@@ -1454,7 +1490,10 @@ export const cameraEditorCopy={
     "right": "右",
     "up": "上",
     "down": "下",
-    "trimInvalid": "请输入有效的开始和结束时间。片段必须至少为 0.5 秒，并在 60 秒范围内。"
+    "trimInvalid": "请输入有效的开始和结束时间。片段必须至少为 0.5 秒，并在 60 秒范围内。",
+    "rotateLeft": "向左旋转",
+    "rotateRight": "向右旋转",
+    "resetRotation": "重置旋转"
   },
   "ja": {
     "unicodeNotice": "多言語のテキストと絵文字を1行で使用できます。動画を書き出して仕上がりを確認してください。",
@@ -1566,7 +1605,10 @@ export const cameraEditorCopy={
     "right": "右",
     "up": "上",
     "down": "下",
-    "trimInvalid": "有効な開始時刻と終了時刻を入力してください。クリップは0.5秒以上で、60秒以内に収めてください。"
+    "trimInvalid": "有効な開始時刻と終了時刻を入力してください。クリップは0.5秒以上で、60秒以内に収めてください。",
+    "rotateLeft": "左に回転",
+    "rotateRight": "右に回転",
+    "resetRotation": "回転をリセット"
   },
   "sr": {
     "unicodeNotice": "Koristite tekst na različitim jezicima i emodžije u jednom redu. Renderujte video da proverite rezultat.",
@@ -1678,7 +1720,10 @@ export const cameraEditorCopy={
     "right": "Desno",
     "up": "Gore",
     "down": "Dole",
-    "trimInvalid": "Unesi važeće vreme početka i kraja. Snimak mora trajati najmanje 0,5 sekundi i biti unutar 60 sekundi."
+    "trimInvalid": "Unesi važeće vreme početka i kraja. Snimak mora trajati najmanje 0,5 sekundi i biti unutar 60 sekundi.",
+    "rotateLeft": "Rotiraj ulevo",
+    "rotateRight": "Rotiraj udesno",
+    "resetRotation": "Resetuj rotaciju"
   },
   "fi": {
     "unicodeNotice": "Käytä eri kielten tekstiä ja emojeja yhdellä rivillä. Tarkista lopputulos renderöimällä video.",
@@ -1790,7 +1835,10 @@ export const cameraEditorCopy={
     "right": "Oikea",
     "up": "Ylös",
     "down": "Alas",
-    "trimInvalid": "Syötä kelvolliset alku- ja loppuajat. Leikkeen on kestettävä vähintään 0,5 sekuntia ja oltava 60 sekunnin sisällä."
+    "trimInvalid": "Syötä kelvolliset alku- ja loppuajat. Leikkeen on kestettävä vähintään 0,5 sekuntia ja oltava 60 sekunnin sisällä.",
+    "rotateLeft": "Kierrä vasemmalle",
+    "rotateRight": "Kierrä oikealle",
+    "resetRotation": "Palauta kierto"
   },
   "he": {
     "unicodeNotice": "השתמשו בטקסט בשפות שונות ובאימוג׳י בשורה אחת. הפיקו את הווידאו כדי לבדוק את התוצאה.",
@@ -1902,7 +1950,10 @@ export const cameraEditorCopy={
     "right": "ימינה",
     "up": "למעלה",
     "down": "למטה",
-    "trimInvalid": "הזינו זמני התחלה וסיום תקינים. אורך הקטע חייב להיות לפחות 0.5 שניות ובטווח של 60 שניות."
+    "trimInvalid": "הזינו זמני התחלה וסיום תקינים. אורך הקטע חייב להיות לפחות 0.5 שניות ובטווח של 60 שניות.",
+    "rotateLeft": "סיבוב שמאלה",
+    "rotateRight": "סיבוב ימינה",
+    "resetRotation": "איפוס סיבוב"
   },
   "lt": {
     "unicodeNotice": "Naudokite įvairių kalbų tekstą ir jaustukus vienoje eilutėje. Sugeneruokite vaizdo įrašą ir patikrinkite rezultatą.",
@@ -2014,7 +2065,10 @@ export const cameraEditorCopy={
     "right": "Dešinėn",
     "up": "Aukštyn",
     "down": "Žemyn",
-    "trimInvalid": "Įveskite tinkamą pradžios ir pabaigos laiką. Klipas turi trukti bent 0,5 sekundės ir neviršyti 60 sekundžių ribos."
+    "trimInvalid": "Įveskite tinkamą pradžios ir pabaigos laiką. Klipas turi trukti bent 0,5 sekundės ir neviršyti 60 sekundžių ribos.",
+    "rotateLeft": "Pasukti kairėn",
+    "rotateRight": "Pasukti dešinėn",
+    "resetRotation": "Atkurti pasukimą"
   },
   "uk": {
     "unicodeNotice": "Використовуйте текст різними мовами та емодзі в одному рядку. Виконайте рендеринг відео, щоб перевірити результат.",
@@ -2126,7 +2180,10 @@ export const cameraEditorCopy={
     "right": "Праворуч",
     "up": "Вгору",
     "down": "Вниз",
-    "trimInvalid": "Введіть дійсний час початку й кінця. Кліп має тривати щонайменше 0,5 секунди й бути в межах 60 секунд."
+    "trimInvalid": "Введіть дійсний час початку й кінця. Кліп має тривати щонайменше 0,5 секунди й бути в межах 60 секунд.",
+    "rotateLeft": "Повернути ліворуч",
+    "rotateRight": "Повернути праворуч",
+    "resetRotation": "Скинути обертання"
   }
 } as const;
 export type CameraEditorKey=keyof typeof cameraEditorCopy.en;

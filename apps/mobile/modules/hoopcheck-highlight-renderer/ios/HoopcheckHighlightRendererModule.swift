@@ -16,6 +16,7 @@ public class HoopcheckHighlightRendererModule: Module {
   public func definition() -> ModuleDefinition {
     Name("HoopcheckHighlightRenderer")
     Function("supportsUnicodeOverlay") { true }
+    Function("supportsRotatedOverlay") { true }
     AsyncFunction("muteReelSource") { (input: String, output: String) async throws -> [String: Any] in
       try await self.reelRenderer.join([input], output, mute: true)
     }
@@ -309,8 +310,11 @@ private actor HighlightRenderer {
   private func makeFloatingText(_ fields: [String]) throws -> CALayer? {
     if fields.isEmpty { return nil }
     let colors: [String: CGColor] = ["orange": CGColor(red: 1, green: 107/255, blue: 33/255, alpha: 1), "white": CGColor(gray: 1, alpha: 1), "blue": CGColor(red: 79/255, green: 163/255, blue: 1, alpha: 1), "green": CGColor(red: 67/255, green: 224/255, blue: 123/255, alpha: 1)]
-    guard fields.count == 5, !fields[0].trimmingCharacters(in: .whitespaces).isEmpty, validOverlayText(fields[0], limit: 24), let x = Int(fields[1]), (250...750).contains(x), let y = Int(fields[2]), (200...800).contains(y), let color = colors[fields[3]], let size = Int(fields[4]), [24,32,40].contains(size) else { throw HighlightFailure.unavailable }
+    guard (fields.count == 5 || fields.count == 6), !fields[0].trimmingCharacters(in: .whitespaces).isEmpty, validOverlayText(fields[0], limit: 24), let x = Int(fields[1]), (250...750).contains(x), let y = Int(fields[2]), (200...800).contains(y), let color = colors[fields[3]], let size = Int(fields[4]), [24,32,40].contains(size) else { throw HighlightFailure.unavailable }
+    let rotation = fields.count == 6 ? Int(fields[5]) : 0
+    guard let degrees = rotation, [0,45,90,135,180,225,270,315].contains(degrees) else { throw HighlightFailure.unavailable }
     let panel = CALayer(); panel.frame = CGRect(x: CGFloat(x)*720/1000-180, y: CGFloat(1000-y)*1280/1000-40, width: 360, height: 80)
+    panel.setAffineTransform(CGAffineTransform(rotationAngle: -CGFloat(degrees) * .pi / 180))
     panel.cornerRadius = 12; panel.backgroundColor = CGColor(gray: 0, alpha: 0.82)
     if !fields[0].utf8.allSatisfy({ $0 >= 32 && $0 <= 126 }) {
       panel.addSublayer(shapedOverlay(fields[0], frame: CGRect(x: 12, y: 0, width: 336, height: 80), size: CGFloat(size), color: UIColor(cgColor: color), centered: true)); return panel

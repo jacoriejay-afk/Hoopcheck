@@ -24,7 +24,10 @@ export function hoopCamSpotlightAt(points:HoopCamPoint[],fraction:number):HoopCa
  return {x:p[i].x+(p[i+1].x-p[i].x)*f,y:p[i].y+(p[i+1].y-p[i].y)*f};
 }
 export const HOOPCAM_TEXT_SIZES=[24,32,40] as const;
-export type HoopCamFloatingText={text:string;x:number;y:number;color:HoopCamStroke["color"];size:typeof HOOPCAM_TEXT_SIZES[number]};
+export const HOOPCAM_TEXT_ROTATIONS=[0,45,90,135,180,225,270,315] as const;
+export type HoopCamTextRotation=typeof HOOPCAM_TEXT_ROTATIONS[number];
+export type HoopCamFloatingText={text:string;x:number;y:number;color:HoopCamStroke["color"];size:typeof HOOPCAM_TEXT_SIZES[number];rotation?:HoopCamTextRotation};
+export function rotateHoopCamText(value:HoopCamTextRotation=0,step:1|-1):HoopCamTextRotation{return HOOPCAM_TEXT_ROTATIONS[(HOOPCAM_TEXT_ROTATIONS.indexOf(value)+step+8)%8];}
 export function clampHoopCamTextPoint(x:number,y:number):HoopCamPoint{
  if(!Number.isFinite(x)||!Number.isFinite(y))throw Error("Invalid text position");
  return {x:Math.max(250,Math.min(750,Math.round(x))),y:Math.max(200,Math.min(800,Math.round(y)))};
@@ -34,11 +37,11 @@ export function validHoopCamOverlayText(text:string,maxUnits:number){return type
 export function cleanHoopCamOverlayText(text:string,unicode:boolean){return unicode?text.replace(/[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069\ufeff\ud800-\udfff]/gu,""):text.replace(/[^\x20-\x7e]/g,"");}
 export function legacyHoopCamOverlayText(text:string){return !/[^\x20-\x7e]/.test(text);}
 export function validateHoopCamFloatingText(value:HoopCamFloatingText):HoopCamFloatingText{
- if(!value||typeof value.text!=="string"||!value.text.trim()||!validHoopCamOverlayText(value.text,24)||!Number.isInteger(value.x)||value.x<250||value.x>750||!Number.isInteger(value.y)||value.y<200||value.y>800||!HOOPCAM_INK.some(c=>c.id===value.color)||!HOOPCAM_TEXT_SIZES.some(s=>s===value.size))throw Error("Invalid movable text");
- return {text:value.text,x:value.x,y:value.y,color:value.color,size:value.size};
+ if(!value||typeof value.text!=="string"||!value.text.trim()||!validHoopCamOverlayText(value.text,24)||!Number.isInteger(value.x)||value.x<250||value.x>750||!Number.isInteger(value.y)||value.y<200||value.y>800||!HOOPCAM_INK.some(c=>c.id===value.color)||!HOOPCAM_TEXT_SIZES.some(s=>s===value.size)||(value.rotation!==undefined&&!HOOPCAM_TEXT_ROTATIONS.some(r=>r===value.rotation)))throw Error("Invalid movable text");
+ return {text:value.text,x:value.x,y:value.y,color:value.color,size:value.size,...(value.rotation?{rotation:value.rotation}:{})};
 }
 export function encodeHoopCamFloatingText(value:HoopCamFloatingText):string[]{
- const t=validateHoopCamFloatingText(value);return [t.text,String(t.x),String(t.y),t.color,String(t.size)];
+ const t=validateHoopCamFloatingText(value);return [t.text,String(t.x),String(t.y),t.color,String(t.size),...(t.rotation?[String(t.rotation)]:[])];
 }
 export function validateHoopCamDrawing(value:HoopCamStroke[]):HoopCamStroke[]{
  if(!Array.isArray(value)||value.length>HOOPCAM_MAX_STROKES)throw Error("Invalid HoopCam drawing");
