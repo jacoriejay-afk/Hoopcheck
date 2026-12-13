@@ -1,3 +1,6 @@
+import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
+import {cameraEditorText,type CameraEditorKey} from "../../../lib/camera-editor-copy";
+import {formatNativeNumber} from "../src/native/languageFormat";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {AppState,ScrollView,Text,TextInput,View} from "react-native";
 import {Button} from "../src/primitives";
@@ -31,6 +34,7 @@ const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopche
 type Authorization={video:Video;token:string};
 /** Deliberately locked to the rendered receipt. No camera/library picker or raw URI path. */
 export function HoopCamFeedPublisher({owner,receipt,authorize,onClose,onPublished,destination="feed"}:{owner:string;receipt:HighlightRenderReceipt;destination?:"feed"|"reels";authorize:()=>Promise<Authorization>;onClose:()=>void;onPublished:(postId?:string,tagAfter?:boolean)=>void}){
+ const {language}=useNativeLanguage(),ct=(key:CameraEditorKey)=>cameraEditorText(language,key);
  const t=useEntryTheme(),[caption,setCaption]=useState(""),[busy,setBusy]=useState(false),[message,setMessage]=useState(""),[uncertain,setUncertain]=useState(false),[progress,setProgress]=useState<number|null>(null);
  const [directoryTag,setDirectoryTag]=useState<FeedDirectoryTag|undefined>(undefined);
  const [tagAfter,setTagAfter]=useState(false);
@@ -73,8 +77,8 @@ export function HoopCamFeedPublisher({owner,receipt,authorize,onClose,onPublishe
   try{const auth=await awaitAbortable(authorize,abort.signal,"Draft save cancelled.");
    if(auth.video.uri!==receipt.uri||auth.video.uri===receipt.sourceUri)throw Error("Branded receipt changed.");
    await savePrivateReelDraft(owner,auth.video,caption,()=>alive.current&&!abort.signal.aborted&&AppState.currentState==="active",coverMs,playerTags);
-   if(alive.current)setMessage("Private draft saved on this device. Open My Reel submissions to resume. Nothing was uploaded.");
-  }catch(error){if(alive.current)setMessage(error instanceof Error?error.message:"Draft could not be saved.");}
+   if(alive.current)setMessage("draftSaved");
+  }catch{if(alive.current)setMessage("draftFailed");}
   finally{working.current=false;controller.current=null;if(alive.current)setBusy(false);}
  }
  async function recover(){
@@ -98,11 +102,11 @@ export function HoopCamFeedPublisher({owner,receipt,authorize,onClose,onPublishe
   {mentionLookupEnabled&&!busy?<MentionSuggestions owner={owner} origin={origin} draft={caption} blockedIds={[]} onSelect={(prefix,username)=>setCaption(current=>current===caption?insertMention(current,prefix,username):current)}/>:null}
   </>}
   {reel?<View style={{gap:8}}><Button secondary disabled={busy||uncertain||!reelAllowed} onPress={()=>setSourceConsent(value=>!value)}>{sourceConsent?"Community posting confirmed":"I agree to post this video to HoopFeed"}</Button><Text style={{color:t.muted}}>Reel processing and media-rights consent are requested separately on the next screen.</Text></View>:null}
-  {reel?<Button secondary disabled={busy||uncertain||!reelAllowed} onPress={()=>void saveDraft()}>Save private Reel draft</Button>:null}
-  <Button disabled={busy||uncertain||!caption.trim()||!reelAllowed||(reel&&!sourceConsent)} onPress={()=>void publish()}>{busy?"Checking publication…":reel?"Post source and continue to HoopReels":"Post branded highlight"}</Button>
-  {busy?<View style={{gap:8}}><Text accessibilityLiveRegion="polite" style={{color:t.muted}}>{progress===null?"Checking access…":progress<1?"Uploading "+Math.floor(progress*100)+"%":"Waiting for safety checks…"}</Text><Button secondary onPress={()=>controller.current?.abort()}>Cancel operation</Button></View>:null}
-  <Button secondary disabled={busy} onPress={()=>void recover()}>Check previous publication</Button>
-  <Button secondary disabled={busy} onPress={onClose}>Back to HoopCam</Button>
-  {message?<Text accessibilityRole="alert" style={{color:t.foreground}}>{message}</Text>:null}
+  {reel?<Button secondary disabled={busy||uncertain||!reelAllowed} onPress={()=>void saveDraft()}>{ct("saveDraft")}</Button>:null}
+  <Button disabled={busy||uncertain||!caption.trim()||!reelAllowed||(reel&&!sourceConsent)} onPress={()=>void publish()}>{busy?ct("checkingPublication"):reel?"Post source and continue to HoopReels":"Post branded highlight"}</Button>
+  {busy?<View style={{gap:8}}><Text accessibilityLiveRegion="polite" style={{color:t.muted}}>{progress===null?ct("checking"):progress<1?ct("uploading").replace("{progress}",formatNativeNumber(language,Math.floor(progress*100)/100,{style:"percent"})):ct("waitingSafety")}</Text><Button secondary onPress={()=>controller.current?.abort()}>{ct("cancelOperation")}</Button></View>:null}
+  <Button secondary disabled={busy} onPress={()=>void recover()}>{ct("checkPrevious")}</Button>
+  <Button secondary disabled={busy} onPress={onClose}>{ct("backCam")}</Button>
+  {message?<Text accessibilityRole="alert" style={{color:t.foreground}}>{message==="draftSaved"||message==="draftFailed"?ct(message):message}</Text>:null}
  </ScrollView>;
 }
