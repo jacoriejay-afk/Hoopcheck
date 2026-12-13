@@ -1,12 +1,9 @@
-import { BlurView } from "expo-blur";
-import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from "expo-glass-effect";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AccessibilityInfo, Platform, StyleSheet, Keyboard, Pressable, Text, View } from "react-native";
+import { Platform, StyleSheet, Keyboard, Pressable, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { usePathname, useRouter } from "expo-router";
 import { ArenaIcon } from "./ArenaIcon";
 import { BrandMark } from "./BrandLockup";
-import { observeReducedTransparency } from "../src/native/reducedTransparency";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useHaptics } from "../src/native/haptics";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
@@ -23,16 +20,6 @@ const tabs = [
 export const TabBar = memo(function TabBar() {
   const path = usePathname();
   const {language} = useNativeLanguage();
-  // Start opaque until the accessibility preference is known.
-  const [reduceTransparency, setReduceTransparency] = useState(true);
-  useEffect(() => {
-    if (Platform.OS !== "ios") return;
-    return observeReducedTransparency(
-      () => AccessibilityInfo.isReduceTransparencyEnabled(),
-      listener => AccessibilityInfo.addEventListener("reduceTransparencyChanged", listener),
-      setReduceTransparency,
-    );
-  }, []);
   const [keyboardVisible, setKeyboardVisible] = useState(() => Keyboard.isVisible?.() ?? false);
   useEffect(() => {
     const show = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow", () => setKeyboardVisible(true));
@@ -80,8 +67,6 @@ export const TabBar = memo(function TabBar() {
     }), [width, index, select]);
   if (keyboardVisible) return null;
   if (["/", "/sign-in", "/sign-up", "/forgot-password", "/reset-password", "/auth/callback", "/choose-username", "/pre-sign", "/link-unavailable", "/legal"].includes(path)) return null;
-  const translucent = Platform.OS === "ios" && !reduceTransparency;
-  const nativeGlass = translucent && isGlassEffectAPIAvailable() && isLiquidGlassAvailable();
   const activeWidth = width > 0 ? width / tabs.length : 0;
   // At compact phone widths keep the full brand label on one line at default text scale.
   // Larger accessibility text may still wrap; never disable font scaling or truncate.
@@ -89,19 +74,14 @@ export const TabBar = memo(function TabBar() {
   // Directory lists keep navigation in flow so rows never scroll behind glass.
   // Only screens with explicit scroll clearance use the overlay. Form/chat routes
   // retain in-flow navigation until their input surfaces are migrated.
-  const floating = ["/dashboard", "/fan-feed", "/reels", "/search"].includes(path) || (path !== "/womens/leagues" && /^\/(players|teams|leagues|womens)\/[^/]+$/.test(path)) || /^\/womens\/leagues\/[^/]+$/.test(path);
+  const floating = ["/fan-feed", "/reels", "/search"].includes(path) || (path !== "/womens/leagues" && /^\/(players|teams|leagues|womens)\/[^/]+$/.test(path)) || /^\/womens\/leagues\/[^/]+$/.test(path);
   return <View testID="native-tab-bar" onLayout={event => setWidth(event.nativeEvent.layout.width)} style={{
       ...(floating ? { position: "absolute" as const, left: 0, right: 0, bottom: 0, zIndex: 40 } : {}),
-      marginHorizontal: theme.courtside.navigation.horizontalInset + Math.max(insets.left, insets.right),
-      marginBottom: Math.max(theme.courtside.navigation.safeBottom, insets.bottom), borderRadius: theme.glass.navigationRadius,
-      borderCurve: "continuous", overflow: "hidden",
-      backgroundColor: nativeGlass ? "transparent" : translucent ? theme.glassFill : theme.surface,
-      borderWidth: nativeGlass ? 0 : StyleSheet.hairlineWidth, borderColor: translucent ? theme.glassBorder : theme.border,
-      ...theme.navigationShadow, shadowOpacity: nativeGlass ? 0 : theme.navigationShadow.shadowOpacity,
+      paddingHorizontal: Math.max(insets.left, insets.right),
+      paddingBottom: insets.bottom, overflow: "hidden",
+      backgroundColor: theme.background,
+      borderTopWidth: StyleSheet.hairlineWidth, borderColor: theme.border,
     }}>
-    {nativeGlass ? <GlassView pointerEvents="none" accessible={false} glassEffectStyle="regular" style={[StyleSheet.absoluteFill, { borderRadius: theme.glass.navigationRadius }]} /> :
-      translucent ? <BlurView pointerEvents="none" accessible={false} intensity={theme.glass.blurIntensity}
-        tint={theme.dark ? "dark" : "light"} style={StyleSheet.absoluteFill} /> : null}
     {index >= 0 && activeWidth > 0 ? <View pointerEvents="none" style={{
       position: "absolute", left: index * activeWidth + activeWidth * .30, top: 0, height: theme.courtside.navigation.indicatorHeight,
       width: activeWidth * .40, borderRadius: 2,
@@ -119,7 +99,7 @@ export const TabBar = memo(function TabBar() {
             paddingVertical: 3, alignItems: "center", justifyContent: "center",
             gap: theme.courtside.navigation.tabGap, opacity: pressed ? .72 : 1,
           })}>
-            <View style={{width:42,maxWidth:"90%",minHeight:theme.courtside.navigation.iconSize+5,borderRadius:theme.radius.control,backgroundColor:selected?theme.accentSurface:"transparent",alignItems:"center",justifyContent:"center"}}>{tab.icon === "home" ? <BrandMark size={theme.courtside.navigation.iconSize} ink={selected ? theme.accent : theme.muted} /> : <ArenaIcon name={tab.icon} size={theme.courtside.navigation.iconSize} active={selected} color={selected ? theme.accent : theme.muted}/>}</View>
+            <View style={{width:42,maxWidth:"90%",minHeight:theme.courtside.navigation.iconSize+5,borderRadius:theme.radius.control,backgroundColor:"transparent",alignItems:"center",justifyContent:"center"}}>{tab.icon === "home" ? <BrandMark size={theme.courtside.navigation.iconSize} ink={selected ? theme.accent : theme.muted} /> : <ArenaIcon name={tab.icon} size={theme.courtside.navigation.iconSize} active={selected} color={selected ? theme.accent : theme.muted}/>}</View>
             <Text testID={`tab-label-${tab.label.toLowerCase()}`} style={{
               fontFamily: theme.type.ui.fontFamily, ...theme.type.navigationLabel, textAlign: "center", maxWidth: "100%", flexShrink: 1,
               fontSize: compactLabels ? 10 : theme.type.navigationLabel.fontSize,
