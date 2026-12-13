@@ -3,6 +3,7 @@ import { Pressable, Text, View } from "react-native";
 import { getOwnProfile } from "../../../lib/auth/own-profile";
 import { supabase } from "../src/lib/supabase";
 import { useEntryTheme } from "../src/theme";
+import { nativeText, nativeDirection } from "../src/native/languageCopy";
 import { LanguagePicker, isAppLanguage, type AppLanguage } from "./LanguagePicker";
 
 async function loadLanguage(owner:string):Promise<AppLanguage> {
@@ -42,9 +43,9 @@ export function AccountLanguageSetting({owner}:{owner:string}) {
     }catch{if(active.current){setError("Language save could not be confirmed. Reload your preference before trying again.");setValue(null);}}
     finally{clearTimeout(timer);writing.current=false;if(active.current)setBusy(false);}
   }
-  return <View style={{gap:8}}>
-    <Text accessibilityRole="header" style={{...theme.type.section,color:theme.foreground}}>Language &amp; region</Text>
-    {value?<LanguagePicker value={value} disabled={busy} onChange={next=>void save(next)}/>:<Text style={{color:theme.muted}}>{busy?"Loading account language…":"Account language unavailable"}</Text>}
-    {error?<><Text accessibilityRole="alert" style={{color:theme.foreground}}>{error}</Text><Pressable accessibilityRole="button" disabled={busy} onPress={()=>void reload()} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:theme.accent}}>Reload language preference</Text></Pressable></>:null}
+  return <View style={{gap:8,direction:nativeDirection(value)}}>
+    <Text accessibilityRole="header" style={{...theme.type.section,color:theme.foreground}}>{nativeText(value,"region")}</Text>
+    {value?<LanguagePicker value={value} disabled={busy} onChange={next=>void save(next)}/>:<Text style={{color:theme.muted}}>{nativeText(value,busy?"loading":"unavailable")}</Text>}
+    {error?<><Text accessibilityRole="alert" style={{color:theme.foreground}}>{error}</Text><Pressable accessibilityRole="button" disabled={busy} onPress={()=>void reload()} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:theme.accent}}>{nativeText(value,"reload")}</Text></Pressable></>:null}
   </View>;
 }
