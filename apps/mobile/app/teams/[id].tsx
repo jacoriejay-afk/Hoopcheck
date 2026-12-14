@@ -6,7 +6,7 @@ import {ScopedFanGroupMembership,scopedFanMembershipEnabled} from "../../compone
 import { OfficialReply } from "../../components/OfficialReply";
 import { TeamTrustIndex } from "../../components/TeamTrustIndex";
 import { EntitySchedule } from "../../components/EntitySchedule";
-import { TeamRoster } from "../../components/TeamRoster";
+import { nativeVerifiedRosterEnabled } from "../../src/native/verifiedClubRoster";
 import { VerifiedClubRoster } from "../../components/VerifiedClubRoster";
 import { TeamReferenceActions, TeamReferenceHero, TeamReferenceTabs, TeamReviewStars, type TeamReferenceTab } from "../../components/team-reference";
 import { referenceHeading } from "../../components/ReferenceCourt";
@@ -40,7 +40,7 @@ export default function TeamDetailScreen() {
   const params = useLocalSearchParams<{ id?: string | string[]; tab?: string }>();
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
   const [panel, setPanel] = useState<{ id: string | undefined; value: TeamReferenceTab }>();
-  const tab = panel && panel.id === id ? panel.value : params.tab === "reviews" ? "Reviews" : "Overview";
+  const tab = panel && panel.id === id && (panel.value !== "Roster" || nativeVerifiedRosterEnabled) ? panel.value : params.tab === "reviews" ? "Reviews" : "Overview";
   const [team, setTeam] = useState<Team | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -125,7 +125,7 @@ export default function TeamDetailScreen() {
         ) : (
           <>
             <TeamReferenceHero team={currentTeam} />
-            <TeamReferenceTabs value={tab} onChange={value => setPanel({ id, value })} />
+            <TeamReferenceTabs showRoster={nativeVerifiedRosterEnabled} value={tab} onChange={value => setPanel({ id, value })} />
             <View style={{ paddingHorizontal: 13, paddingTop: 10, gap: 10 }}>
             {tab === "Overview" ? <>
               <TeamReferenceActions id={currentTeam.id} name={currentTeam.name} />
@@ -141,7 +141,6 @@ export default function TeamDetailScreen() {
             </> : null}
             {tab === "Roster" ? <>
               <VerifiedClubRoster key={"verified:"+currentTeam.id} teamId={currentTeam.id} />
-              <TeamRoster key={currentTeam.id} teamId={currentTeam.id} />
             </> : null}
             {tab === "Reviews" ?
             <View style={styles.reviewsSection}>

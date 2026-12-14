@@ -151,7 +151,7 @@ test("native Pre-Sign research steps open supported directory routes",async()=>{
  assert.deepEqual(preSignNativeResearch(find("reviews"),women).destination,{pathname:"/womens/[id]",params:{id}});
  assert.deepEqual(preSignNativeResearch(find("roster"),men).destination,{pathname:"/teams/[id]",params:{id}});
  assert.deepEqual(preSignNativeResearch(find("pay"),men),{kind:"web",url:"https://hoopcheck.online/teams/"+id+"#pay-transparency",label:"Research payment reports on website"});
- assert.deepEqual(preSignNativeResearch(find("roster"),women),{kind:"web",url:"https://hoopcheck.online/womens/"+id+"#roster",label:"Research roster on website"});
+ assert.deepEqual(preSignNativeResearch(find("roster"),women).destination,{pathname:"/womens/[id]",params:{id}});
  assert.equal(preSignNativeResearch(find("pay"),women).label,"Research available club reviews");
  assert.deepEqual(preSignNativeResearch(find("roster"),women,true).destination,{pathname:"/womens/[id]",params:{id}});
  assert.match(screen,/preSignNativeResearch\(check,team,courtsideFeatures\.teamRosterHistory,process\.env\.EXPO_PUBLIC_HOOPCHECK_API_URL\?\?""\)/);
