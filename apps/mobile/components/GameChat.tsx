@@ -22,32 +22,52 @@ export function GameChat({ gameId, userId, enabled }: { gameId: string; userId: 
   const [busy, setBusy] = useState(false);
   const request = useRef(false);
   const [revision, setRevision] = useState(0);
+  const [readUnavailable,setReadUnavailable]=useState(false);
+  const sessionEpoch=useRef(0);
+  const refreshRoom=useRef<(() => void)|null>(null);
   const [report, setReport] = useState<{ scope: string; item: ChatMessage } | null>(null);
   const [reason, setReason] = useState("harassment");
   const [managing, setManaging] = useState(false);
   const [details, setDetails] = useState("");
   useEffect(() => {
-    if (!enabled) { setSnapshot(null); return; }
+    if (!enabled) { setSnapshot(null);setReadUnavailable(false);return; }
     let valid = true, loading = false, dirty = false;
+    const epoch=sessionEpoch.current;
+    let queued: ReturnType<typeof setTimeout> | undefined;
+    let channel:ReturnType<typeof supabase.channel>|null=null;
+    const verified=()=>valid&&current.current.scope===scope&&current.current.enabled&&sessionEpoch.current===epoch;
+    const remove=()=>{if(channel){void supabase.removeChannel(channel);channel=null;}};
+    const schedule = () => {
+      if (!verified()||queued) return;
+      queued = setTimeout(() => { queued = undefined; if (verified()) void refresh(); }, 300);
+    };
     const refresh = async () => {
+      if(!verified())return;
       if (loading) { dirty = true; return; }
       loading = true;
       try {
         const room = await readGameRoom(supabase, gameId, userId);
-        if (valid) setSnapshot({ scope, room });
-      } catch { if (valid) { setSnapshot(null); setNotice("Chat could not load. Reconnecting…"); } }
-      finally { loading = false; if (dirty && valid) { dirty = false; void refresh(); } }
+        if (!verified())return;
+        setSnapshot({scope,room});setReadUnavailable(false);
+        // A socket event is only a refresh hint; all safety controls and
+        // membership are checked again before displaying stored messages.
+        if(room.open&&!channel){
+          channel=supabase.channel(`native-game:${userId}:${gameId}`)
+            .on("postgres_changes",{event:"INSERT",schema:"public",table:"fan_live_chat_messages",filter:`game_id=eq.${gameId}`},schedule)
+            .subscribe(status=>{if(status==="SUBSCRIBED")schedule();});
+        }else if(!room.open)remove();
+      } catch { if (verified()) { setSnapshot(null);setReadUnavailable(true);remove(); } }
+      finally { loading = false; if (dirty && verified()) { dirty = false; schedule(); } }
     };
+    const {data}=supabase.auth.onAuthStateChange(event=>{
+      if(event==="INITIAL_SESSION"||!verified())return;
+      sessionEpoch.current++;remove();setSnapshot(null);setReadUnavailable(false);setReport(null);setManaging(false);setDetails("");
+      setRevision(value=>value+1);
+    });
+    refreshRoom.current=schedule;
     void refresh();
-    let queued: ReturnType<typeof setTimeout> | undefined;
-    const schedule = () => {
-      if (queued) return;
-      queued = setTimeout(() => { queued = undefined; if (valid) void refresh(); }, 300);
-    };
-    // Re-read through RLS and current blocks/mutes; never render raw realtime payloads.
-    const channel = supabase.channel(`native-game:${userId}:${gameId}`).on("postgres_changes", { event: "*", schema: "public", table: "fan_live_chat_messages", filter: `game_id=eq.${gameId}` }, schedule).subscribe();
-    const timer = setInterval(() => void refresh(), 15000);
-    return () => { valid = false; clearInterval(timer); clearTimeout(queued); void supabase.removeChannel(channel); };
+    const timer = setInterval(schedule, 15000);
+    return () => { valid = false;refreshRoom.current=null;clearInterval(timer);clearTimeout(queued);data.subscription.unsubscribe();remove(); };
   }, [enabled, gameId, userId, scope, revision]);
   const room = enabled && snapshot?.scope === scope ? snapshot.room : null;
   const reportTarget = report?.scope === scope ? report.item : null;
@@ -57,11 +77,12 @@ export function GameChat({ gameId, userId, enabled }: { gameId: string; userId: 
   const freshIds = useConfirmedMessageMotion(scope, room?.messages ?? emptyMessages, motionActive);
   async function action(task: () => Promise<void>) {
     if (request.current || !enabled) return;
+    const epoch=sessionEpoch.current;
     request.current = true; setBusy(true); setNotice("");
     try {
       await requireOnline();
       const { data, error } = await supabase.auth.getSession();
-      if (error || data.session?.user.id !== userId || current.current.scope !== scope || !current.current.enabled) throw new Error("Sign in again before continuing.");
+      if (error || data.session?.user.id !== userId || current.current.scope !== scope || !current.current.enabled || epoch!==sessionEpoch.current) throw new Error("Sign in again before continuing.");
       await task();
     } catch (failure) { if (current.current.scope === scope) setNotice(failure instanceof Error ? failure.message : "The action could not be confirmed."); }
     finally { request.current = false; if (current.current.scope === scope) setBusy(false); }
@@ -69,9 +90,12 @@ export function GameChat({ gameId, userId, enabled }: { gameId: string; userId: 
   async function send() {
     if (!room?.open || !text.trim()) return;
     await action(async () => {
+      const epoch=sessionEpoch.current;
       await sendGameMessage(supabase, gameId, userId, text);
-      setDraft(previous => previous === text ? "" : previous);
-      if (current.current.scope === scope) setRevision(value => value + 1);
+      if(current.current.scope===scope&&current.current.enabled&&epoch===sessionEpoch.current){
+        setDraft(previous => previous === text ? "" : previous);
+        refreshRoom.current?.();
+      }
     });
   }
   function control(targetId: string, kind: "block" | "mute") {
@@ -96,7 +120,7 @@ export function GameChat({ gameId, userId, enabled }: { gameId: string; userId: 
 </ScrollView>;
   return <View style={{ gap: 12, flex: 1 }}>
     <Text accessibilityRole="header" style={{ color: theme.foreground, fontSize: 23, fontWeight: "800" }}>Game chat</Text>
-    {!enabled ? <Text style={{ color: theme.muted }}>Live chat requires eligible active membership. Free players can still make game predictions.</Text> : !room ? <Text style={{ color: theme.muted }}>Verifying room access…</Text> : !room.open ? <Text style={{ color: theme.muted }}>This room is closed. Chat opens 60 minutes before tip-off and closes when the game ends.</Text> : <>
+    {!enabled ? <Text style={{ color: theme.muted }}>Live chat requires eligible active membership. Free players can still make game predictions.</Text> : !room ? <View style={{gap:8}}><Text style={{ color: theme.muted }}>{readUnavailable?"Chat history unavailable.":"Verifying room access…"}</Text>{readUnavailable?<Button secondary onPress={()=>refreshRoom.current?.()}>Retry chat</Button>:null}</View> : !room.open ? <Text style={{ color: theme.muted }}>This room is closed. Chat opens 60 minutes before tip-off and closes when the game ends.</Text> : <>
       <FlatList style={{ flex: 1, minHeight: 0 }} inverted data={[...room.messages].reverse()} keyExtractor={item => item.id} keyboardShouldPersistTaps="handled" ListEmptyComponent={<Text style={{ color: theme.muted }}>No messages yet.</Text>} renderItem={({ item }) => <ChatMessageEnter fresh={freshIds.has(item.id)} incoming={item.user_id !== userId} active={motionActive}><View style={{ paddingVertical: 10, gap: 6, borderBottomWidth: 1, borderColor: theme.border }}>
         <Text style={{ color: theme.foreground, fontWeight: "800" }}>{room.names[item.user_id] || "HoopCheck member"}</Text>
         <Text style={{ color: theme.foreground }}>{item.body}</Text><Text style={{ color: theme.muted }}>{new Date(item.created_at).toLocaleTimeString()}</Text>

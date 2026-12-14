@@ -235,3 +235,35 @@ test("linked game tolerates same-session token rotation but not a replacement se
   else await assert.rejects(readLinkedLiveGame(db,id(1),id(30),first),/session changed/);
  }
 });
+
+test("closed web history is scoped to the exact room and captured owner while writes remain closed",async()=>{
+ const calls=[];
+ const rows=[
+  {id:id(41),body:"Retained",user_id:id(31),created_at:now.toISOString()},
+  {id:id(42),body:"Hidden reply",user_id:id(32),created_at:now.toISOString()},
+ ];
+ const db=withSession(client(async(input,request)=>{
+  const url=new URL(String(input));calls.push(url);
+  assert.equal(new Headers(request.headers).get("authorization"),"Bearer fixture-account-token");
+  if(url.pathname.endsWith("/fan_live_chat_room_open"))return Response.json(false);
+  if(url.pathname.endsWith("/fan_live_chat_messages")){
+   assert.equal(url.searchParams.get("game_id"),"eq."+id(1));
+   return Response.json(rows);
+  }
+  if(url.pathname.endsWith("/user_blocks"))return Response.json([{blocked_id:id(32)}]);
+  if(url.pathname.endsWith("/profiles")){
+   assert.equal(url.searchParams.get("id"),'in.('+id(31)+')');
+   return Response.json([{id:id(31),display_name:"Visible player",avatar_url:"https://fixture.test/avatar.png"}]);
+  }
+  return Response.json([]);
+ }));
+ const read=await readGameRoom(db,id(1),id(30),{includeClosedHistory:true,includeAvatars:true});
+ assert.equal(read.open,false);
+ assert.deepEqual(read.messages.map(row=>row.body),["Retained"]);
+ assert.deepEqual(read.avatars,{[id(31)]:"https://fixture.test/avatar.png"});
+ const before=calls.length;
+ await assert.rejects(readGameRoom(db,id(1),id(200),{includeClosedHistory:true}),/session changed/);
+ assert.equal(calls.length,before);
+ await assert.rejects(sendGameMessage(db,id(1),id(30),"Closed"),/closed/);
+ assert.equal(calls.length,before+1);
+});

@@ -4,6 +4,8 @@ import { awaitAbortable } from "../src/native/awaitAbortable";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { supabase } from "../src/lib/supabase";
+import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
+import {formatNativeNumber} from "../src/native/languageFormat";
 import { useEntryTheme } from "../src/theme";
 import { requireOnline } from "../src/native/network";
 import { pickGameWinner, readPrediction, predictionMatchupReady, type LiveGame, type Prediction } from "../src/native/liveGames";
@@ -15,6 +17,7 @@ export function GamePrediction(props: PredictionProps) {
 }
 function PredictionSurface({game,userId,homeName,awayName,active}:PredictionProps) {
   const theme = useEntryTheme();
+  const {language}=useNativeLanguage();
   const scope = `${userId}:${game.id}`;
   const [snapshot, setSnapshot] = useState<{ scope: string; data: Prediction } | null>(null);
   const [message, setMessage] = useState("");
@@ -54,13 +57,13 @@ function PredictionSurface({game,userId,homeName,awayName,active}:PredictionProp
       try {
         await awaitAbortable(() => requireOnline(), controller.signal, "Predictions could not load.");
         const prediction = await withGamePredictionSession(() => supabase.auth.getSession(), userId, controller.signal, token => readPrediction(origin, token, game.id, gamePredictionTransport(firstPartyJsonFetch, controller.signal)));
-        if (current() && !controller.signal.aborted) { setSnapshot({ scope, data: prediction });setNeedsReadback(false);setMessage(previous=>previous==="Predictions could not load. Reconnecting…"?"":previous); }
-      } catch { if (current()) { setNeedsReadback(true);setMessage("Predictions could not load. Reconnecting…"); } }
+        if (current() && !controller.signal.aborted) { setSnapshot({ scope, data: prediction });setNeedsReadback(false); }
+      } catch { if (current()) setNeedsReadback(true); }
       finally { clearTimeout(timer); if (polling.current === controller) polling.current = null; }
     };
     void refresh(); const timer = setInterval(() => void refresh(), 15000);
     return () => { valid = false; clearInterval(timer); polling.current?.abort(); polling.current = null; };
-  }, [active, game.id, userId, scope, revision]);
+  }, [active, game.id, game.status, game.home_score, game.away_score, userId, scope, revision]);
   const data = active && snapshot?.scope === scope ? snapshot.data : null;
   const tip = Date.parse(game.scheduled_at || "");
   useEffect(() => {
@@ -100,7 +103,7 @@ function PredictionSurface({game,userId,homeName,awayName,active}:PredictionProp
     <Text accessibilityRole="header" style={{ color: theme.foreground, fontSize: 21, fontWeight: "800" }}>Pick the winner</Text>
     <Text style={{ color: theme.muted }}>{!bothMapped ? "Predictions unavailable until both teams are verified." : !data ? "Verifying predictions…"  : needsReadback ? "Checking your current pick before you can change it." : locked ? "Picks are closed for this game." : "One pick per game. Change it until tip-off."}</Text>
     {teams.map(team => <Pressable key={team.side} accessibilityRole="button" aria-pressed={Boolean(team.id && visiblePick === team.id)} accessibilityState={{ selected: Boolean(team.id && visiblePick === team.id), disabled: locked || busy }} disabled={locked || busy} onPress={() => { if(team.id) void pick(team.id, Date.now()); }} style={{ minHeight: 48, padding: 12, borderRadius: theme.radius.control, backgroundColor: Boolean(team.id && visiblePick === team.id) ? theme.accentSurface : theme.chip }}><Text style={{ color: theme.foreground }}>{team.name || team.side + " team"}{Boolean(team.id && visiblePick === team.id) ? pendingPick ? " · Saving…" : " ✓ Your pick" : ""}</Text></Pressable>)}
-    {data?.results ? <Text style={{ color: theme.foreground }}>{data.results.winner_percent}% picked the winner · {data.results.correct_picks} correct of {data.results.total_picks}</Text> : null}
+    {data?.results ? <Text style={{ color: theme.foreground }}>{formatNativeNumber(language,data.results.winner_percent)}% picked the winner · {formatNativeNumber(language,data.results.correct_picks)} correct of {formatNativeNumber(language,data.results.total_picks)}</Text> : data ? <Text style={{color:theme.muted}}>{formatNativeNumber(language,data.total_picks)} {data.total_picks===1?"pick":"picks"}</Text> : null}
     {pendingPick?<Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>Saving pick…</Text>:null}
     {needsReadback&&!busy?<Pressable accessibilityRole="button" onPress={()=>setRevision(value=>value+1)} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:theme.accent}}>Check current pick</Text></Pressable>:null}
     {message ? <Text accessibilityLiveRegion="polite" style={{ color: theme.muted }}>{message}</Text> : null}

@@ -62,7 +62,7 @@ export default function LiveGames() {
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const refreshGames = useRef<(() => void) | null>(null);
-  const [presenceCounts,setPresenceCounts]=useState<Record<string,number>>({});
+  const [presence,setPresence]=useState<{scope:string; observedAt:number; counts:Record<string,number>}|null>(null);
   const [countryFocus,setCountryFocus]=useState("");
   const [leagueFocus,setLeagueFocus]=useState("");
   const [allGroups,setAllGroups]=useState(false);
@@ -75,7 +75,7 @@ export default function LiveGames() {
   }, [active]);
   useEffect(() => {
     const canOpenLinkedGame = Boolean(exactId && account?.features.canUseLiveGameHub);
-    if (!allowed || !uid) { setSnapshot(null); return; }
+    if (!allowed || !uid) { setSnapshot(null);setPresence(null);return; }
     if (!active || (!canOpenLinkedGame && sideChoice?.owner !== uid)) return;
     let presenceRequest: AbortController | undefined;
     let valid = true, inFlight = false, hasSnapshot = snapshot?.scope === scope;
@@ -98,22 +98,31 @@ export default function LiveGames() {
           setClockMs(Date.now());
         }
         // Presence counts are best-effort, never used to decide whether a game is LIVE.
-        if (account.features.canUseLiveGameHub && valid && viewer.current.scope === scope && viewer.current.allowed) {
-          const recent = new Date(Date.now() - 75_000).toISOString();
+        if (!exactId&&account.features.canUseLiveGameChat && valid && viewer.current.scope === scope && viewer.current.allowed) {
+          const observedAt=Date.now();
+          const recent = new Date(observedAt - 75_000).toISOString();
           const controller = new AbortController();
           presenceRequest = controller;
           const presenceDeadline = setTimeout(() => controller.abort(), 5000);
           const present = await supabase.from("fan_live_chat_presence")
-            .select("game_id").gt("last_seen_at", recent).limit(1500).abortSignal(controller.signal)
+            .select("game_id",{count:"exact"}).gt("last_seen_at", recent).limit(1500)
+            .setHeader("Authorization","Bearer "+data.session.access_token).abortSignal(controller.signal)
             .then(result => result, () => null);
           clearTimeout(presenceDeadline);
-          if (valid && viewer.current.scope===scope && present && !present.error) {
-            const ids=new Set(games.games.map(game=>game.id));
-            const counts:Record<string,number>={};
-            for (const row of present.data||[]) if(ids.has(row.game_id)) counts[row.game_id]=(counts[row.game_id]||0)+1;
-            setPresenceCounts(counts);
+          if (valid && viewer.current.scope===scope) {
+            const rows=present?.data;
+            if(controller.signal.aborted||!present||present.error||!Array.isArray(rows)||rows.length!==present.count){setPresence(null);}
+            else {
+              const session=await readWithDeadline(()=>supabase.auth.getSession(),5000).catch(()=>null);
+              if(!valid||viewer.current.scope!==scope)return;
+              if(session?.error||session?.data.session?.user.id!==uid||session.data.session.access_token!==data.session.access_token){setPresence(null);return;}
+              const ids=new Set(games.games.map(game=>game.id));
+              const counts:Record<string,number>={};
+              for (const row of rows) if(ids.has(row.game_id)) counts[row.game_id]=(counts[row.game_id]||0)+1;
+              setPresence({scope,observedAt,counts});
+            }
           }
-        } else if(valid) setPresenceCounts({});
+        } else if(valid) setPresence(null);
       } catch { if (valid && viewer.current.scope === scope) {
         setSnapshot(current => current?.scope === scope ? current : null);
         setScheduleFailure(scope);
@@ -130,7 +139,7 @@ export default function LiveGames() {
       clearInterval(timer);
       setRefreshing(false);
     };
-  }, [allowed, uid, active, side, sideChoice?.owner, scope, exactId, account?.features.canUseLiveGameHub]);
+  }, [allowed, uid, active, side, sideChoice?.owner, scope, exactId, account?.features.canUseLiveGameHub,account?.features.canUseLiveGameChat]);
   const data = allowed && snapshot?.scope === scope ? snapshot.data : null;
   const game = exactId ? data?.games.find(item => item.id === exactId) : undefined;
   const checkedAtMs = data && snapshot?.scope === scope ? snapshot.checkedAtMs : null;
@@ -180,6 +189,7 @@ export default function LiveGames() {
     const popular=(map:Map<string,number>)=>[...map].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
     return {countries:popular(countries),leagues:popular(leagues)};
   }, [sectionGames]);
+  const presenceFresh=active&&allowed&&account?.features.canUseLiveGameChat&&presence?.scope===scope&&clockMs-presence.observedAt<75_000;
   const { sections, groupCount } = useMemo(() => {
     const leagueGroups = new Map<string, Games["games"]>();
     for (const item of sectionGames) {
@@ -193,7 +203,7 @@ export default function LiveGames() {
     const rankedGroups = [...leagueGroups].map(([title, rows]) => ({
       title,
       rows,
-      chatting: rows.reduce((count, game) => count + (presenceCounts[game.id] ?? 0), 0),
+      chatting: presenceFresh&&presence ? rows.reduce((count, game) => count + (presence.counts[game.id] ?? 0), 0) : 0,
       live: rows.filter(game => gameDisplayState(game, clockMs, checkedAtMs).isLive).length,
     })).sort((a, b) => b.chatting - a.chatting || b.live - a.live || b.rows.length - a.rows.length || a.title.localeCompare(b.title));
     return {
@@ -202,7 +212,7 @@ export default function LiveGames() {
         title, total: rows.length, chatting, data: expandedGroups.includes(title) ? rows : rows.slice(0, 3),
       })),
     };
-  }, [sectionGames, countryFocus, leagueFocus, presenceCounts, clockMs, checkedAtMs, allGroups, expandedGroups]);
+  }, [sectionGames, countryFocus, leagueFocus, presence, presenceFresh, clockMs, checkedAtMs, allGroups, expandedGroups]);
   if (accountLoading) return <View style={{ flex: 1, backgroundColor: theme.background, justifyContent: "center" }}><HoopCheckLoading label="Checking Game Center access…" /></View>;
   if (!allowed || !account) return <View style={{ flex: 1, backgroundColor: theme.background, padding: 24, gap: 16, justifyContent: "center" }}>
     <Text accessibilityRole="header" style={{ color: theme.foreground, fontFamily: "HoopCheckDisplay", fontSize: 26 }}>Game Center</Text>
@@ -242,7 +252,7 @@ export default function LiveGames() {
       {nativeArenaSelfEnabled && active && uid && account.features.canUseLiveGameHub ? <ArenaSelfAttendance key={"self:"+uid+":"+game.id} owner={uid} gameId={game.id}/> : null}
       {NATIVE2_ENABLED.arenaCheckIn && active && uid && account.features.canUseLiveGameHub ? <ArenaAttendance key={uid+":"+game.id} owner={uid} gameId={game.id}/> : null}
       {panel === "chat" ? <GameChat key={`${uid}:${game.id}`} gameId={game.id} userId={uid!} enabled={chatEnabled} /> : <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 24 }}><GamePrediction key={`${uid}:${game.id}`} game={game} userId={uid!} homeName={data?.teams[game.team_id]?.name || "Home team"} awayName={data?.teams[game.opponent_team_id || ""]?.name || game.opponent_name} active={active} /></ScrollView>}
-    </View> : <SectionList sections={sections} stickySectionHeadersEnabled={false} renderSectionHeader={({ section }) => <Text accessibilityRole="header" style={{ fontFamily:"HoopCheckDisplay",fontSize:21,lineHeight:27,color:theme.foreground,paddingVertical:theme.spacing.md,borderTopWidth:1,borderColor:theme.border }}>{section.title} · {section.chatting} chatting</Text>}
+    </View> : <SectionList sections={sections} stickySectionHeadersEnabled={false} renderSectionHeader={({ section }) => <Text accessibilityRole="header" style={{ fontFamily:"HoopCheckDisplay",fontSize:21,lineHeight:27,color:theme.foreground,paddingVertical:theme.spacing.md,borderTopWidth:1,borderColor:theme.border }}>{section.title}{presenceFresh&&section.chatting>0?` · ${section.chatting} in chat`:""}</Text>}
     renderSectionFooter={({section})=>section.total>3?<Pressable accessibilityRole="button" onPress={()=>setExpandedGroups(current=>current.includes(section.title)?current.filter(item=>item!==section.title):[...current,section.title])}
       style={{minHeight:44,justifyContent:"center",alignItems:"center",borderWidth:1,borderColor:theme.border,borderRadius:14,marginTop:8,backgroundColor:theme.surface}}>
       <Text style={{color:theme.accent,fontWeight:"800"}}>{expandedGroups.includes(section.title)?"Show 3 games":`Show all ${section.total} games`}</Text>

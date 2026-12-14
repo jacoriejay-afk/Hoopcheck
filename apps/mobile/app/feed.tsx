@@ -1,3 +1,5 @@
+import {useFeedArrival} from "../src/native/useFeedArrival";
+import {feedArrivalLabel} from "../../../lib/mobile-copy/feed-arrival-copy";
 import {FeedEntryMotion} from "../components/FeedEntryMotion";
 import {createFeedEntryBudget} from "../src/motion/feedEntryBudget";
 import {useMotionSetting} from "../src/motion/Provider";
@@ -140,6 +142,11 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
   const [storyOwner, setStoryOwner] = useState<string | null>(null);
   useFocusEffect(refreshOnFocus);
   const [rows, setRows] = useState<{ scope: string; posts: FeedPost[] }>({ scope: "", posts: [] });
+  const arrivalSelection=useRef<{scope:string;known:Set<string>}|null>(null);
+  const arrivalMotion=useRef<ReturnType<typeof createFeedEntryBudget>|null>(null);
+  const [arrivalMotionRows,setArrivalMotionRows]=useState<{scope:string;ids:readonly string[]}|null>(null);
+  const claimArrival=useCallback((current:string,id:string)=>Boolean(arrivalMotion.current?.claim(current,id,Date.now())),[]);
+  const [arrivalHead, setArrivalHead] = useState<{scope:string; linkedId:string|undefined; posts:FeedPost[]}|null>(null);
   const [next, setNext] = useState<FeedCursor | null>(null);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -278,6 +285,18 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
       const [page, shared] = await Promise.all([savedOnly ? readSavedFeedPage(supabase, uid, cursor) : exploring ? readExploreFeedPage(supabase,uid,exploreFilter,exploreSearch,exploreTarget,cursor) : readFeedPage(supabase, uid, cursor, reels), !savedOnly && !exploring && !cursor && linkedId ? readSharedFeedPost(supabase, uid, linkedId) : null]);
       const posts = shared && (!reels || shared.video_url) && !page.posts.some(post => post.id === shared.id) ? [shared, ...page.posts] : page.posts;
       if (current !== generation.current || viewer.current.scope !== scope || !viewer.current.canRead || (cursor && !viewer.current.focused)) return;
+      if (!cursor && !savedOnly && !exploring && !linkedId) {
+        setArrivalHead({scope,linkedId,posts});
+        const accepted=arrivalSelection.current;
+        if(accepted?.scope===scope){
+          arrivalSelection.current=null;
+          if(viewer.current.focused){
+            const budget=createFeedEntryBudget(); budget.arm(scope); arrivalMotion.current=budget;
+            const ids=budget.offer(scope,posts.filter(post=>!accepted.known.has(post.id)).map(post=>post.id),Date.now());
+            setArrivalMotionRows({scope,ids});
+          }
+        }
+      }
       // Normal feed/explore posts are independently authorized. Do not wait
       // for optional engagement metadata to display them. Saved collections
       // still wait for verified saved state, and block filtering remains intact.
@@ -323,6 +342,8 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
   useEffect(() => {
     refreshRequest.current = null;
     setRefreshing(false);
+    setArrivalHead(null);
+    arrivalSelection.current=null; arrivalMotion.current?.close(); setArrivalMotionRows(null);
     setRows({ scope, posts: [] }); setNext(null); setSaved({}); setOpenComments({}); setMessage("");
     if (canRead && !reels) void load(); else setLoading(false);
     // This is an async request generation counter, not a mounted node reference.
@@ -440,6 +461,11 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
       (mutedCreators.owner !== uid || !mutedCreators.ids.includes(post.author_id))
     )),
   ) : [];
+  const arrivalBaseline=useMemo(()=>arrivalHead?.scope===scope && arrivalHead.linkedId===linkedId
+    ? arrivalHead.posts.filter(post=>post.post_kind!=="story"&&!blockedCreators.ids.includes(post.author_id)) : undefined,
+  [arrivalHead,scope,linkedId,blockedCreators.ids]);
+  const newPosts=useFeedArrival(uid,scope,canRead&&blocksVerified&&!reels&&!exploring&&!savedOnly&&!linkedId,arrivalBaseline,blockedCreators.ids);
+  const feedList=useRef<import("@shopify/flash-list").FlashListRef<FeedPost>>(null);
   const displayPosts = exploring ? posts.filter(post => (exploreTarget !== "mine" || post.author_id === uid) && matchesFeedExplore(post, exploreFilter, exploreSearch, exploreTarget)) : posts;
   // A drag may warm exactly one regular feed page using the same authorized
   // query. No lookahead on mount, filters, saved, linked posts, or Reels.
@@ -613,7 +639,7 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
       <Text accessibilityLiveRegion="polite" style={{ color: theme.muted, textAlign: "center" }}>{!nativeCuratedReelsEnabled ? reelViewerText(language,"unavailable") : blockedCreators.owner === uid && blockedCreators.failed ? reelEditorText(language,"verifyPlayback") : reelViewerText(language,"loading")}</Text>
       {nativeCuratedReelsEnabled && blockedCreators.owner === uid && blockedCreators.failed ? <Button secondary onPress={() => setBlocksVersion(version => version + 1)}>{reelEditorText(language,"refreshReels")}</Button> : null}
       <Button secondary onPress={() => setReels(false)}>{reelViewerText(language,"openFeed")}</Button>
-    </View>) : <FlashList<FeedPost> key={scope} keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} style={{ flex: 1 }} data={displayPosts} keyExtractor={post => post.id} getItemType={post=>post.video_url?"video":post.image_url||post.image_urls?.length?"photos":post.post_kind==="poll"?"poll":"text"} contentContainerStyle={{ paddingTop: 4, paddingBottom: 100 }} ItemSeparatorComponent={()=> <View style={{height:2}}/>} keyboardShouldPersistTaps="handled" drawDistance={260} maxItemsInRecyclePool={20} viewabilityConfig={viewability} onViewableItemsChanged={viewChanged} onScrollBeginDrag={armLookahead} onEndReached={lookAhead} onEndReachedThreshold={0.5}
+    </View>) : <View style={{flex:1}}><FlashList<FeedPost> ref={feedList} key={scope} keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} style={{ flex: 1 }} data={displayPosts} keyExtractor={post => post.id} getItemType={post=>post.video_url?"video":post.image_url||post.image_urls?.length?"photos":post.post_kind==="poll"?"poll":"text"} contentContainerStyle={{ paddingTop: 4, paddingBottom: 100 }} ItemSeparatorComponent={()=> <View style={{height:2}}/>} keyboardShouldPersistTaps="handled" drawDistance={260} maxItemsInRecyclePool={20} viewabilityConfig={viewability} onViewableItemsChanged={viewChanged} onScrollBeginDrag={armLookahead} onEndReached={lookAhead} onEndReachedThreshold={0.5}
       ListHeaderComponent={!reels && !savedOnly && !exploring ? <View style={{ marginBottom: 2, gap: 7 }}><BrandedRefreshFeedback refreshing={refreshing} label={ft("Loading…")}/>
         {pulseTopics.length?<View style={{paddingHorizontal:14,gap:6}}><BrandHeading accessibilityRole="header">HoopPulse</BrandHeading><Text style={{color:theme.muted,fontSize:12}}>Topics repeated in your loaded feed</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:8}}>{pulseTopics.map(({topic,count})=><Pressable key={topic} accessibilityRole="button" accessibilityLabel={`${topic}, ${count} loaded posts`} onPress={()=>openTopic(topic)} style={{minHeight:44,justifyContent:"center",paddingHorizontal:12,borderRadius:22,backgroundColor:theme.elevatedSurface}}><Text style={{color:theme.accent,fontWeight:"700"}}>{topic} · {count}</Text></Pressable>)}</ScrollView></View>:null}
         {!composerExpanded ? <GlassSurface testID="feed-social-composer" solid style={{borderWidth:0,borderRadius:0,marginHorizontal:13,marginTop:5,marginBottom:4,flexDirection:"row",alignItems:"center",gap:4,paddingVertical:8,paddingHorizontal:4,borderBottomWidth:1,borderBottomColor:theme.border}}>
@@ -651,7 +677,8 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
         const commentDraft = drafts.owner === uid ? drafts.values[post.id] ?? "" : "";
         const photos = (Array.isArray(post.image_urls) && post.image_urls.length ? post.image_urls : post.image_url ? [post.image_url] : []).filter((value): value is string => typeof value === "string").slice(0, 4);
         const options = Array.isArray(post.poll_options) ? post.poll_options.filter((value): value is string => typeof value === "string").slice(0, 6).map(value => value.slice(0, 120)) : [];
-        return <FeedEntryMotion scope={scope} rowId={post.id} ready={inView&&regularEntryMode&&!reduced&&initialEntry?.scope===scope&&initialEntry.ids.includes(post.id)} claim={claimEntry}><View testID={`feed-post-${post.id}`} style={{
+        const arriving=arrivalMotionRows?.scope===scope&&arrivalMotionRows.ids.includes(post.id);
+        return <FeedEntryMotion scope={scope} rowId={post.id} ready={inView&&regularEntryMode&&!reduced&&(arriving||(initialEntry?.scope===scope&&initialEntry.ids.includes(post.id)))} claim={arriving?claimArrival:claimEntry}><View testID={`feed-post-${post.id}`} style={{
           padding:14,gap:10,
           backgroundColor:theme.surface,borderBottomWidth:1,borderBottomColor:theme.border,
         }}>
@@ -739,7 +766,15 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
         {loadError && displayPosts.length ? <Text accessibilityRole="alert" style={{color:theme.muted}}>{social("olderError")}</Text>:null}
         <Button secondary disabled={loading} onPress={() => void load(next)}>{loading?ft("Loading…"):loadError?ft("Try again"):ft("Load more")}</Button>
       </View> : null}
-    />}
+    />
+      {newPosts && !composerExpanded ? <View pointerEvents="box-none" style={{position:"absolute",top:8,left:0,right:0,alignItems:"center"}}>
+        <Pressable testID="feed-new-posts" accessibilityRole="button" accessibilityState={{disabled:refreshing,busy:refreshing}} disabled={refreshing}
+          onPress={()=>{arrivalSelection.current={scope,known:new Set(displayPosts.map(post=>post.id))};feedList.current?.scrollToOffset({offset:0,animated:false});void refreshFeed();}}
+          style={{minHeight:44,borderRadius:22,borderWidth:1,borderColor:theme.accent,paddingHorizontal:16,backgroundColor:theme.surface,justifyContent:"center",alignItems:"center"}}>
+          <Text accessibilityLiveRegion="polite" style={{color:theme.accentText,fontWeight:"800",textAlign:"center"}}>{feedArrivalLabel(language)}</Text>
+        </Pressable>
+      </View> : null}
+    </View>}
     {uid && tagVisible && tagPanel?<Modal key={scope+(tagPanel.postId??"inbox")} visible animationType="slide" onRequestClose={()=>setTagPanel(null)}><SafeAreaView style={{flex:1,backgroundColor:theme.background}}><IdentityTagPanel owner={uid} origin={origin} postId={tagPanel.postId} initialTab={tagPanel.initialTab} canCreate={Boolean(tagPost?.author_id===uid&&canWrite)} blockedIds={blockedCreators.ids} attachments={[{kind:"post",media_index:0,label:"Post"},...(collaborationEnabled?[{kind:"collaboration" as const,media_index:0,label:"Co-author"}]:[]),...(tagPost?.video_url?[{kind:"video" as const,media_index:0,label:"Video"}]:[]),...(tagPost?(Array.isArray(tagPost.image_urls)&&tagPost.image_urls.length?tagPost.image_urls:tagPost.image_url?[tagPost.image_url]:[]).slice(0,4).flatMap((item,index)=>typeof item==="string"&&item?[{kind:"photo" as const,media_index:index+1,label:"Photo "+(index+1)}]:[]):[])]} active={()=>tagAccess.current&&viewer.current.scope===scope&&viewer.current.uid===uid&&viewer.current.canRead} onClose={()=>setTagPanel(null)} onPost={id=>{setTagPanel(null);router.push({pathname:"/feed",params:{post:id}});}} onProfile={id=>{setTagPanel(null);router.push({pathname:"/players/[id]",params:{id}});}}/></SafeAreaView></Modal>:null}
     {process.env.EXPO_PUBLIC_HOOPCHECK_BOOKMARK_COLLECTIONS_ENABLED === "true" && uid && focused && blocksVerified && collections?.scope === scope &&
       <Modal key={scope + (collections.postId ?? "")} visible onRequestClose={() => setCollections(null)}>

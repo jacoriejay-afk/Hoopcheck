@@ -168,34 +168,37 @@ async function gameSessionBearer(client:SupabaseClient,owner:string,signal:Abort
   return header;
 }
 
-export async function readGameRoom(client: SupabaseClient, gameId: string, userId: string) {
+export async function readGameRoom(client: SupabaseClient, gameId: string, userId: string, options?: { includeClosedHistory?: boolean; includeAvatars?: boolean }) {
   const timer = deadline();
   try {
     validId(gameId); validId(userId);
     const bearer = await gameSessionBearer(client,userId,timer.signal);
-    const [room, controls, globalBlocksResult] = await Promise.all([
+    const [room, controls, globalBlocksResult] = await awaitAbortable(()=>Promise.all([
       client.rpc("fan_live_chat_room_open", { p_game_id: gameId }).setHeader("Authorization",bearer).abortSignal(timer.signal),
       client.from("fan_live_chat_user_controls").select("target_user_id,is_blocked,is_muted").eq("user_id", userId).setHeader("Authorization",bearer).abortSignal(timer.signal),
       client.from("user_blocks").select("blocked_id").eq("blocker_id",userId).limit(501).setHeader("Authorization",bearer).abortSignal(timer.signal),
-    ]);
+    ]),timer.signal,"Chat access could not be verified.");
     if (room.error || controls.error || globalBlocksResult.error || !Array.isArray(globalBlocksResult.data) || globalBlocksResult.data.length>500 || globalBlocksResult.data.some(row=>!row||typeof row.blocked_id!=="string"||!uuid.test(row.blocked_id)) || typeof room.data !== "boolean") throw new Error("Chat access could not be verified.");
     await gameSessionBearer(client,userId,timer.signal,bearer);
-    if (!room.data) return { open: false, controls: [] as ChatControl[], messages: [] as ChatMessage[], names: {} as Record<string, string> };
+    if (!room.data && !options?.includeClosedHistory) return { open: false, controls: [] as ChatControl[], messages: [] as ChatMessage[], names: {} as Record<string, string>, avatars: {} as Record<string, string> };
     if (!Array.isArray(controls.data) || controls.data.some(row=>!row||!uuid.test(row.target_user_id)||typeof row.is_blocked!=="boolean"||typeof row.is_muted!=="boolean")) throw Error("Chat safety controls could not be verified.");
-    const result = await client.from("fan_live_chat_messages").select("id,body,created_at,user_id").eq("game_id", gameId).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(200).setHeader("Authorization",bearer).abortSignal(timer.signal);
+    const result = await awaitAbortable(()=>client.from("fan_live_chat_messages").select("id,body,created_at,user_id").eq("game_id", gameId).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(200).setHeader("Authorization",bearer).abortSignal(timer.signal),timer.signal,"Chat history could not be verified.");
     if (result.error || !Array.isArray(result.data) || result.data.length>200 || result.data.some(row=>!row||!uuid.test(row.id)||!uuid.test(row.user_id)||typeof row.body!=="string"||row.body.length>500||typeof row.created_at!=="string"||!Number.isFinite(Date.parse(row.created_at)))) throw new Error("Chat history could not be verified.");
     const blocked = new Set((controls.data ?? []).filter(row => row.is_blocked || row.is_muted).map(row => row.target_user_id));
     const globalBlocks = new Set(globalBlocksResult.data.map(row=>row.blocked_id));
     const messages = ((result.data ?? []) as ChatMessage[]).filter(row => !blocked.has(row.user_id) && !globalBlocks.has(row.user_id)).reverse();
     const authorIds = [...new Set(messages.map(row => row.user_id))];
-    const names: Record<string, string> = {};
+    const names: Record<string, string> = {}, avatars: Record<string, string> = {};
     // Names are optional; missing profile visibility never expands access to the message body.
     for (let offset = 0; offset < authorIds.length; offset += 50) {
-      const profiles = await client.from("profiles").select("id,display_name").in("id", authorIds.slice(offset, offset + 50)).setHeader("Authorization",bearer).abortSignal(timer.signal);
-      if (!profiles.error && Array.isArray(profiles.data)) for (const profile of profiles.data) if (profile&&authorIds.slice(offset,offset+50).includes(profile.id)&&typeof profile.display_name === "string") names[profile.id] = profile.display_name;
+      const profiles = await awaitAbortable(()=>client.from("profiles").select(options?.includeAvatars ? "id,display_name,avatar_url" : "id,display_name").in("id", authorIds.slice(offset, offset + 50)).setHeader("Authorization",bearer).abortSignal(timer.signal),timer.signal,"Chat could not load.");
+      if (!profiles.error && Array.isArray(profiles.data)) for (const profile of profiles.data as unknown[]) if (profile&&typeof profile==="object"&&"id" in profile&&typeof profile.id==="string"&&authorIds.slice(offset,offset+50).includes(profile.id)) {
+        if("display_name" in profile&&typeof profile.display_name === "string") names[profile.id] = profile.display_name;
+        if(options?.includeAvatars && "avatar_url" in profile && typeof profile.avatar_url==="string") avatars[profile.id]=profile.avatar_url;
+      }
     }
     await gameSessionBearer(client,userId,timer.signal,bearer);
-    return { open: true, controls: (controls.data ?? []) as ChatControl[], messages, names };
+    return { open: room.data, controls: (controls.data ?? []) as ChatControl[], messages, names, avatars };
   } finally { timer.clear(); }
 }
 export async function sendGameMessage(client: SupabaseClient, gameId: string, userId: string, text: string) {

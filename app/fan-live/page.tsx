@@ -18,6 +18,7 @@ import { isUuid } from "../../lib/arena-checkin";
 import GameWinnerPrediction from "../../components/GameWinnerPrediction";
 import TeamLogo from "../../components/TeamLogo";
 import { getHoopCheckEntitlements } from "../../lib/membership-tier";
+import { readGameRoom, reportGameMessage, setGameChatControl } from "../../apps/mobile/src/native/liveGames";
 
 type Game = { id:string; team_id:string; opponent_team_id:string|null; opponent_name:string; status:string; home_score:number|null; away_score:number|null; started_at:string|null; ends_at:string|null; scheduled_at:string|null; league_name:string|null; country:string|null; period_label:string|null; score_updated_at?:string|null };
 type Team = { id:string; name:string; logo_url?:string|null; logo_bg?:"transparent"|"light"|"dark"|null };
@@ -64,6 +65,11 @@ export default function FanLivePage() {
   const [roomPresenceObservedAt,setRoomPresenceObservedAt]=useState<number|null>(null);
   const [gameStream,setGameStream]=useState<"connecting"|"live"|"fallback">("connecting");
   const [chatStream,setChatStream]=useState<"connecting"|"live"|"fallback">("connecting");
+  const [chatHistoryState,setChatHistoryState]=useState<"checking"|"available"|"failed">("checking");
+  const [sessionRevision,setSessionRevision]=useState(0);
+  const sessionEpoch=useRef(0);
+  const requestOwner=useRef<string|null>(null);
+  const chatRefresh=useRef<(() => void)|null>(null);
   const [serverRoomOpen,setServerRoomOpen]=useState<{gameId:string;open:boolean}|null>(null);
   const [mutedUsers,setMutedUsers]=useState<Set<string>>(new Set());
   const [blockedUsers,setBlockedUsers]=useState<Set<string>>(new Set());
@@ -77,14 +83,19 @@ export default function FanLivePage() {
   const inRoom = Boolean(pathname?.startsWith("/fan-live/room/"));
   const scrollRef = useRef<HTMLDivElement|null>(null);
   const activeRoomRef = useRef<string|null>(null);
+  const activeRoomOwner=useRef<string|null>(null);
   const composerRef = useRef<HTMLInputElement|null>(null);
   const followLatestRef = useRef(true);
   const sendingRef = useRef(false);
 
   const load = useCallback(async (showLoader=false) => {
     if(showLoader) setLoading(true);
+    const epoch=sessionEpoch.current;
     const {data:{session}}=await supabase.auth.getSession();
+    if(epoch!==sessionEpoch.current)return;
     const user=session?.user;
+    const stillCurrent=()=>epoch===sessionEpoch.current&&requestOwner.current===user?.id;
+    if(requestOwner.current!==user?.id)requestOwner.current=user?.id??null;
     if(!user){setUserId(null);setAccountType("");setAllowed(false);setChatEnabled(false);setGames([]);setSelected(null);setRoomPresenceCounts({});setRoomPresenceObservedAt(null);setPresenceSample(null);setLoading(false);return;}
     setUserId(user.id);
     const [{data:profile},{data:subscription,error:membershipError},{data:isAdmin}] = await Promise.all([
@@ -92,6 +103,7 @@ export default function FanLivePage() {
       getEffectiveMembership(user.id),
       supabase.rpc("is_current_user_admin_or_moderator")
     ]);
+    if (!stillCurrent()) return;
     if (membershipError) { setAllowed(false); setChatEnabled(false); setGames([]); setSelected(null); setRoomPresenceCounts({}); setRoomPresenceObservedAt(null); setPresenceSample(null); setLoading(false); setMessage("Membership could not be verified. Refresh to retry; your billing has not changed."); return; }
     setAccountType(profile?.account_type || "");
     const entitlements = getHoopCheckEntitlements({ accountType: profile?.account_type, subscription, isAdmin: isAdmin === true });
@@ -117,7 +129,7 @@ export default function FanLivePage() {
       ? await readWithScoreTimestamp(withTimestamp => supabase.from("fan_live_games")
           .select(roomFields(withTimestamp)).eq("id",roomId).maybeSingle())
       : null;
-    const {data:controls}=await supabase.from("fan_live_chat_user_controls").select("target_user_id,is_blocked,is_muted").eq("user_id",user.id);
+    if (!stillCurrent()) return;
     setGamesLoadError(Boolean(gameResult.error && !directRoomResult?.data));
     if(gameResult.error) setMessage("Game updates are temporarily unavailable. Reconnecting…");
     const rawList=(gameResult.data||[]) as unknown as Game[];
@@ -133,6 +145,7 @@ export default function FanLivePage() {
         ? supabase.from("womens_teams").select("id").in("id",candidateIds)
         : Promise.resolve({data:[] as {id:string}[]}),
     ]);
+    if (!stillCurrent()) return;
     const sideIds=new Set([...(sideRows||[]),...(womensSideRows||[])].map((row:any)=>row.id));
     // A fixture belongs to the selected basketball side whether that side is stored
     // as the home team or the opponent; do not silently drop away-team women's games.
@@ -154,6 +167,7 @@ export default function FanLivePage() {
       const observedAt=Date.now();
       const {data:present,error:presenceError,count:presenceTotal}=await supabase.from("fan_live_chat_presence")
         .select("game_id,user_id",{count:"exact"}).gte("last_seen_at",freshAfter).limit(2000);
+      if (!stillCurrent()) return;
       const complete=!presenceError&&present!==null&&presenceTotal===present.length;
       const counts:Record<string,number>={};
       const seen=new Set<string>();
@@ -164,44 +178,62 @@ export default function FanLivePage() {
       }
       setRoomPresenceCounts(counts);setRoomPresenceObservedAt(complete?observedAt:null);
     } else {setRoomPresenceCounts({});setRoomPresenceObservedAt(null);}
-    setMutedUsers(new Set((controls||[]).filter((x:any)=>x.is_muted).map((x:any)=>x.target_user_id)));
-    setBlockedUsers(new Set((controls||[]).filter((x:any)=>x.is_blocked).map((x:any)=>x.target_user_id)));
     const ids=Array.from(new Set(next.flatMap(g=>[g.team_id,g.opponent_team_id].filter((x):x is string=>Boolean(x)))));
     const [{data:teamRows},{data:womensTeamRows}]=await Promise.all([
       ids.length?supabase.from("teams").select("id,name,logo_url,logo_bg").in("id",ids):Promise.resolve({data:[] as Team[]}),
       (basketballSide==="womens" || Boolean(roomId)) && ids.length?supabase.from("womens_teams").select("id,name,logo_url,logo_bg").in("id",ids):Promise.resolve({data:[] as Team[]}),
     ]);
+    if (!stillCurrent()) return;
     setTeams(Object.fromEntries([...(teamRows||[]),...(womensTeamRows||[])].map((t:Team)=>[t.id,t])));
     // A room URL must resolve to that exact game; never fall back to a different match.
     setSelected(roomId ? next.find(g=>g.id===roomId) || null : null);
     setClock(new Date()); setLoading(false);
-  },[basketballSide,roomId]);
+  },[basketballSide,roomId,sessionRevision]);
 
-  const loadMessages=useCallback(async(gameId:string)=>{
-    const {data,error}=await supabase.from("fan_live_chat_messages").select("id,body,created_at,user_id").eq("game_id",gameId).order("created_at",{ascending:false}).limit(200);
-    if(activeRoomRef.current!==gameId)return;
-    if(error){setMessage("Chat history couldn't load. Reconnecting…");return;}
-    const incoming=(data||[]) as ChatMessage[];
-    setMessages(current=>{
-      const pending=current.filter(x=>x.pending||x.failed);
-      const byId=new Map(incoming.map(x=>[x.id,x]));
-      for(const p of pending) byId.set(p.id,p);
-      return Array.from(byId.values()).sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at)).slice(-200);
-    });
-    const userIds=Array.from(new Set(incoming.map(x=>x.user_id)));
-    if(userIds.length){
-      const {data:profileRows}=await supabase.from("profiles").select("id,display_name,avatar_url").in("id",userIds);
-      if(activeRoomRef.current===gameId)setProfiles(current=>({...current,...Object.fromEntries((profileRows||[]).map((p:any)=>[p.id,{display_name:p.display_name,avatar_url:p.avatar_url}]))}));
+  const loadMessages=useCallback(async(gameId:string,owner:string,epoch:number)=> {
+    const current=()=>activeRoomRef.current===gameId&&activeRoomOwner.current===owner&&sessionEpoch.current===epoch;
+    try {
+      const room=await readGameRoom(supabase,gameId,owner,{includeClosedHistory:true,includeAvatars:true});
+      if(!current())return false;
+      setMutedUsers(new Set(room.controls.filter(x=>x.is_muted).map(x=>x.target_user_id)));
+      setBlockedUsers(new Set(room.controls.filter(x=>x.is_blocked).map(x=>x.target_user_id)));
+      setProfiles(Object.fromEntries(Object.entries(room.names).map(([id,name])=>[id,{display_name:name,avatar_url:room.avatars[id]??null}])));
+      setMessages(previous=>{
+        const byId=new Map<string,ChatMessage>(room.messages.map(x=>[x.id,x]));
+        for(const local of previous) if(local.user_id===owner&&(local.pending||local.failed)&&!byId.has(local.id))byId.set(local.id,local);
+        return Array.from(byId.values()).sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at)||a.id.localeCompare(b.id)).slice(-200);
+      });
+      setChatHistoryState("available");
+      return true;
+    } catch {
+      if(current()){setChatHistoryState("failed");setMessages(previous=>previous.filter(item=>item.user_id===owner&&(item.pending||item.failed)));setProfiles({});}
+      return false;
     }
   },[]);
 
-  const refreshPresence=useCallback(async(gameId:string)=>{
+  const refreshPresence=useCallback(async(gameId:string,owner:string)=>{
+    const epoch=sessionEpoch.current;
+    const {data,error:sessionError}=await supabase.auth.getSession();
+    if(sessionError||data.session?.user.id!==owner||activeRoomOwner.current!==owner||activeRoomRef.current!==gameId||sessionEpoch.current!==epoch)return;
+    const bearer="Bearer "+data.session.access_token;
     const freshAfter=new Date(Date.now()-75_000).toISOString();
     const observedAt=Date.now();
-    const {count,error}=await supabase.from("fan_live_chat_presence").select("user_id",{count:"exact",head:true}).eq("game_id",gameId).gt("last_seen_at",freshAfter);
-    if(activeRoomRef.current===gameId) setPresenceSample(current=>current?.gameId===gameId&&current.observedAt>observedAt?current:error||count===null?null:{gameId,count,observedAt});
+    const {count,error}=await supabase.from("fan_live_chat_presence").select("user_id",{count:"exact",head:true}).eq("game_id",gameId).gt("last_seen_at",freshAfter).setHeader("Authorization",bearer);
+    if(activeRoomRef.current===gameId&&activeRoomOwner.current===owner&&sessionEpoch.current===epoch)
+      setPresenceSample(current=>current?.gameId===gameId&&current.observedAt>observedAt?current:error||count===null?null:{gameId,count,observedAt});
   },[]);
 
+  useEffect(()=>{
+    const {data}=supabase.auth.onAuthStateChange(event=>{
+      if(event==="INITIAL_SESSION")return;
+      sessionEpoch.current++;
+      requestOwner.current=null; activeRoomOwner.current=null; activeRoomRef.current=null;
+      setUserId(null); setChatEnabled(false); setAllowed(false);setSelected(null);setMessages([]);setProfiles({});setServerRoomOpen(null);
+      setPresenceSample(null);setRoomPresenceCounts({});setRoomPresenceObservedAt(null);setChatHistoryState("checking");
+      setSessionRevision(value=>value+1);
+    });
+    return()=>{sessionEpoch.current++;data.subscription.unsubscribe();};
+  },[]);
   useEffect(()=>{void load(true);},[load]);
   useEffect(()=>{
     // Preserve older links sent by notifications and installed native clients.
@@ -211,9 +243,10 @@ export default function FanLivePage() {
   },[inRoom]);
   useEffect(()=>{
     activeRoomRef.current=selected?.id||null;
+    activeRoomOwner.current=userId;
     followLatestRef.current=true;
-    setMessages([]);setProfiles({});setPresenceSample(null);setReporting(null);setMessage("");setBody("");
-  },[selected?.id]);
+    setMessages([]);setProfiles({});setPresenceSample(null);setReporting(null);setMessage("");setBody("");setSending(false);setChatHistoryState("checking");
+  },[selected?.id,userId]);
   useEffect(()=>{
     const timer=window.setInterval(()=>{setClock(new Date());void load();},20_000);
     const onVisible=()=>{if(document.visibilityState==="visible"){setClock(new Date());void load();}};
@@ -248,58 +281,72 @@ export default function FanLivePage() {
 
   useEffect(()=>{
     if(!selected||!chatEnabled||!userId||serverRoomOpen?.gameId!==selected.id||serverRoomOpen.open!==true)return;
-    let stopped=false;
-    const gameId=selected.id;
+    let stopped=false, inFlight=false;
+    const gameId=selected.id, owner=userId, epoch=sessionEpoch.current;
+    const current=()=>!stopped&&activeRoomRef.current===gameId&&activeRoomOwner.current===owner&&epoch===sessionEpoch.current;
+    const isForeground=()=>document.visibilityState==="visible"&&navigator.onLine;
     const heartbeat=async()=>{
-      if(stopped)return;
-      if(!canPostToRoom(selected,new Date())){return;}
-      const now=new Date().toISOString();
-      const {error}=await supabase.from("fan_live_chat_presence").upsert({game_id:gameId,user_id:userId,last_seen_at:now},{onConflict:"game_id,user_id"});
-      if(error)return; // Do not count an unaccepted heartbeat as a joined member.
-      await refreshPresence(gameId);
+      if(!current()||!isForeground()||inFlight||!canPostToRoom(selected,new Date()))return;
+      inFlight=true;
+      try {
+        const {data,error:sessionError}=await supabase.auth.getSession();
+        if(sessionError||data.session?.user.id!==owner||!current()||!isForeground())return;
+        const bearer="Bearer "+data.session.access_token;
+        const {error}=await supabase.from("fan_live_chat_presence").upsert({game_id:gameId,user_id:owner,last_seen_at:new Date().toISOString()},{onConflict:"game_id,user_id"}).setHeader("Authorization",bearer);
+        if(error||!current())return;
+        await refreshPresence(gameId,owner);
+      } finally { inFlight=false; }
     };
     void heartbeat();
     const timer=window.setInterval(()=>{void heartbeat();},20_000);
-    const presenceChannel=supabase.channel("fan-live-presence-"+gameId)
-      .on("postgres_changes",{event:"*",schema:"public",table:"fan_live_chat_presence",filter:"game_id=eq."+gameId},()=>{void refreshPresence(gameId);})
-      .subscribe();
-    return()=>{
-      stopped=true;window.clearInterval(timer);void supabase.removeChannel(presenceChannel);
-      void supabase.from("fan_live_chat_presence").delete().eq("game_id",gameId).eq("user_id",userId);
-    };
+    function onVisible(){if(isForeground())void heartbeat();}
+    document.addEventListener("visibilitychange",onVisible);window.addEventListener("online",onVisible);
+    // Do not delete a user/game row on teardown: the same user may still
+    // be in the room on another device. Expire this sample after the TTL.
+    return()=>{stopped=true;window.clearInterval(timer);document.removeEventListener("visibilitychange",onVisible);window.removeEventListener("online",onVisible);};
   },[selected?.id,selected?.status,selected?.scheduled_at,selected?.ends_at,chatEnabled,userId,serverRoomOpen?.gameId,serverRoomOpen?.open,refreshPresence]);
 
   useEffect(()=>{
-    if(!selected||!chatEnabled){setMessages([]);setPresenceSample(null);return;}
-    const gameId=selected.id; void loadMessages(gameId); void refreshPresence(gameId);
-    const channel=supabase.channel("fan-live-chat-messages-"+gameId)
-      .on("postgres_changes",{event:"INSERT",schema:"public",table:"fan_live_chat_messages",filter:"game_id=eq."+gameId},payload=>{
-        if(activeRoomRef.current!==gameId)return;
-        const item=payload.new as ChatMessage;
-        setMessages(current=>{
-          if(current.some(m=>m.id===item.id))return current;
-          const optimistic=current.find(m=>m.pending&&m.user_id===item.user_id&&m.body===item.body);
-          if(optimistic) return current.map(m=>m.id===optimistic.id?item:m);
-          return [...current,item].slice(-200);
-        });
-        // Resolve sender labels for new realtime arrivals without stale-room updates.
-        void supabase.from("profiles")
-          .select("id,display_name,avatar_url").eq("id",item.user_id).maybeSingle()
-          .then(({data})=>{
-            if(data && activeRoomRef.current===gameId)
-              setProfiles(current=>({...current,[item.user_id]:{display_name:data.display_name,avatar_url:data.avatar_url}}));
-          });
-      }).subscribe(status=>{
-        if(status==="SUBSCRIBED"){setChatStream("live");void loadMessages(gameId);}
-        else if(status==="CHANNEL_ERROR"||status==="TIMED_OUT"||status==="CLOSED")setChatStream("fallback");
-      });
-    // A missed websocket event must not permanently hide delivered messages.
-    // History is persisted in Postgres, so recover from the same room cursor.
-    const recovery=window.setInterval(()=>{
-      if(document.visibilityState==="visible")void loadMessages(gameId);
-    },15_000);
-    return()=>{window.clearInterval(recovery);void supabase.removeChannel(channel);};
-  },[selected?.id,chatEnabled,loadMessages,refreshPresence]);
+    if(!selected||!chatEnabled||!userId){setMessages([]);setPresenceSample(null);return;}
+    const gameId=selected.id, owner=userId, epoch=sessionEpoch.current;
+    let stopped=false,running=false,dirty=false;
+    let timer:number|undefined;
+    let channel:ReturnType<typeof supabase.channel>|null=null;
+    const current=()=>!stopped&&sessionEpoch.current===epoch&&activeRoomRef.current===gameId&&activeRoomOwner.current===owner;
+    const foreground=()=>document.visibilityState==="visible"&&navigator.onLine;
+    const refresh=async()=>{
+      if(!current()||!foreground())return;
+      if(running){dirty=true;return;}
+      running=true;
+      try{
+        const verified=await loadMessages(gameId,owner,epoch);
+        if(!current())return;
+        if(!verified&&channel){void supabase.removeChannel(channel);channel=null;setChatStream("fallback");}
+        if(verified&&!channel&&foreground()){
+          channel=supabase.channel("fan-live-chat-messages-"+owner+"-"+gameId)
+           .on("postgres_changes",{event:"INSERT",schema:"public",table:"fan_live_chat_messages",filter:"game_id=eq."+gameId},schedule)
+           .subscribe(status=>{
+            if(!current()||!foreground())return;
+            if(status==="SUBSCRIBED"){setChatStream("live");schedule();}
+            else if(status==="CHANNEL_ERROR"||status==="TIMED_OUT"||status==="CLOSED")setChatStream("fallback");
+           });
+        }
+      } finally {running=false;if(dirty&&current()){dirty=false;schedule();}}
+    };
+    function schedule(){if(!current()||!foreground()||timer!==undefined)return;timer=window.setTimeout(()=>{timer=undefined;void refresh();},250);}
+    function onVisibility(){
+      if(foreground()){schedule();void refreshPresence(gameId,owner);}
+      else if(channel){void supabase.removeChannel(channel);channel=null;setChatStream("fallback");}
+    }
+    chatRefresh.current=schedule;setChatStream("connecting");void refresh();
+    const recovery=window.setInterval(schedule,15_000);
+    document.addEventListener("visibilitychange",onVisibility);window.addEventListener("online",onVisibility);window.addEventListener("offline",onVisibility);
+    return()=>{
+      stopped=true;chatRefresh.current=null;window.clearInterval(recovery);window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange",onVisibility);window.removeEventListener("online",onVisibility);window.removeEventListener("offline",onVisibility);
+      if(channel)void supabase.removeChannel(channel);
+    };
+  },[selected?.id,chatEnabled,userId,loadMessages,refreshPresence]);
 
   useEffect(()=>{
     const list=scrollRef.current;
@@ -310,25 +357,44 @@ export default function FanLivePage() {
     const text=(textOverride??body).trim();
     if(!text||text.length>500||!selected||!userId||!chatEnabled||sendingRef.current)return;
     if(serverRoomOpen?.gameId!==selected.id||serverRoomOpen.open!==true||!canPostToRoom(selected,new Date())){setMessage("This game chat is read-only or still connecting.");return;}
-    const gameId=selected.id;
-    const localId="pending-"+crypto.randomUUID();
+    const gameId=selected.id, owner=userId, epoch=sessionEpoch.current;
+    const current=()=>activeRoomRef.current===gameId&&activeRoomOwner.current===owner&&sessionEpoch.current===epoch;
+    const {data:verified,error:sessionError}=await supabase.auth.getSession();
+    if(sessionError||verified.session?.user.id!==owner||!current()||sendingRef.current)return;
+    const bearer="Bearer "+verified.session.access_token;
+    const localId=retryId&&isUuid(retryId)?retryId:crypto.randomUUID();
     const optimistic:ChatMessage={id:localId,body:text,created_at:new Date().toISOString(),user_id:userId,pending:true};
     sendingRef.current=true;
     setMessages(current=>[...current.filter(m=>m.id!==retryId),optimistic].slice(-200));
     if(textOverride===undefined)setBody("");
     setSending(true);setMessage("");
-    const result=await supabase.from("fan_live_chat_messages").insert({game_id:selected.id,user_id:userId,body:text}).select("id,body,created_at,user_id").single()
+    const result=await supabase.from("fan_live_chat_messages").insert({id:localId,game_id:gameId,user_id:owner,body:text}).select("id,body,created_at,user_id").setHeader("Authorization",bearer).single()
       .then(response=>({data:response.data,error:response.error}),()=>({data:null,error:{message:"Connection interrupted"}}));
-    const {data,error}=result;
-    sendingRef.current=false;setSending(false);
-    if(activeRoomRef.current!==gameId)return;
-    if(error||!data){
+    let {data}=result;
+    const {error}=result;
+    // A failed receipt can still have committed. Look up only this exact,
+    // caller-owned message; a retry also reuses the same primary key.
+    if(current()&&(!data||error)){
+      const proof=await supabase.from("fan_live_chat_messages").select("id,body,created_at,user_id")
+        .eq("game_id",gameId).eq("id",localId).eq("user_id",owner).setHeader("Authorization",bearer).maybeSingle()
+        .then(response=>response.error?null:response.data,()=>null);
+      if(proof?.id===localId&&proof.user_id===owner&&proof.body===text)data=proof;
+    }
+    sendingRef.current=false;
+    if(!current())return;
+    setSending(false);
+    if(!data){
       setMessages(current=>current.map(m=>m.id===localId?{...m,failed:true,pending:false}:m));
       setMessage(error?.message.includes("SLOW_MODE")?"Slow mode: wait two seconds between messages.":error?.message.includes("CHAT_CLOSED")?"Chat closed — final score.":"Message failed to send. Tap Retry to try again.");
       return;
     }
     const saved=data as ChatMessage;
-    setMessages(current=>current.some(m=>m.id===saved.id)?current.filter(m=>m.id!==localId):current.map(m=>m.id===localId?saved:m));
+    if(saved.user_id!==owner||saved.body!==text||saved.id!==localId){
+      setMessages(previous=>previous.map(item=>item.id===localId?{...item,pending:false,failed:true}:item));
+      chatRefresh.current?.();return;
+    }
+    setMessages(previous=>previous.map(item=>item.id===localId?saved:item));
+    chatRefresh.current?.();
   }
 
   async function retry(item:ChatMessage){
@@ -337,20 +403,27 @@ export default function FanLivePage() {
   }
 
   async function controlUser(targetId:string,kind:"is_blocked"|"is_muted"){
-    if(!userId||targetId===userId)return;
+    if(!userId||!selected||targetId===userId)return;
+    const owner=userId, gameId=selected.id, epoch=sessionEpoch.current;
+    const current=()=>activeRoomOwner.current===owner&&activeRoomRef.current===gameId&&epoch===sessionEpoch.current;
     const next=kind==="is_blocked"?!blockedUsers.has(targetId):!mutedUsers.has(targetId);
-    const existing={is_blocked:blockedUsers.has(targetId),is_muted:mutedUsers.has(targetId)};
-    const {error}=await supabase.from("fan_live_chat_user_controls").upsert({user_id:userId,target_user_id:targetId,is_blocked:kind==="is_blocked"?next:existing.is_blocked,is_muted:kind==="is_muted"?next:existing.is_muted,updated_at:new Date().toISOString()},{onConflict:"user_id,target_user_id"});
-    if(error){setMessage("Couldn't update chat controls. Please try again.");return;}
-    if(kind==="is_blocked")setBlockedUsers(prev=>{const s=new Set(prev);next?s.add(targetId):s.delete(targetId);return s;});
-    else setMutedUsers(prev=>{const s=new Set(prev);next?s.add(targetId):s.delete(targetId);return s;});
+    try {
+      await setGameChatControl(supabase,owner,targetId,kind==="is_blocked"?next:blockedUsers.has(targetId),kind==="is_muted"?next:mutedUsers.has(targetId));
+      if(!current())return;
+      if(kind==="is_blocked")setBlockedUsers(prev=>{const s=new Set(prev);next?s.add(targetId):s.delete(targetId);return s;});
+      else setMutedUsers(prev=>{const s=new Set(prev);next?s.add(targetId):s.delete(targetId);return s;});
+      chatRefresh.current?.();
+    }catch{if(current())setMessage("Couldn't update chat controls. Please try again.");}
   }
 
   async function reportMessage(item:ChatMessage){
     if(!userId||!selected||item.pending)return;
-    const {error}=await supabase.from("fan_live_chat_reports").insert({game_id:selected.id,message_id:item.id,reporter_id:userId,reported_user_id:item.user_id,reason:reportReason,details:reportDetails.trim()||null});
-    setReporting(null);setReportDetails("");
-    setMessage(error?(error.code==="23505"?"You've already reported this message.":"Couldn't submit report. Please try again."):"Report sent to HoopCheck moderators.");
+    const owner=userId, gameId=selected.id, epoch=sessionEpoch.current;
+    const current=()=>activeRoomOwner.current===owner&&activeRoomRef.current===gameId&&epoch===sessionEpoch.current;
+    try {
+      await reportGameMessage(supabase,gameId,owner,item,reportReason,reportDetails);
+      if(current()){setReporting(null);setReportDetails("");setMessage("Report sent to HoopCheck moderators.");}
+    } catch(failure){if(current())setMessage(failure instanceof Error?failure.message:"Couldn't submit report. Please try again.");}
   }
 
   const selectedStatus=selected?getLiveGameStatusPresentation(selected,clock):null;
@@ -405,7 +478,7 @@ export default function FanLivePage() {
         {!chatEnabled?<div className="hc-live-empty-state"><div className="hc-live-empty-ball">●</div>{accountType==="fan"?<><h2>Fan Pro or Premium required for Live Game Chat</h2><p>Existing eligible fan memberships can join the live conversation. New paid fan products are unavailable.</p><Link href="/membership" className="btn">Membership status</Link></>:accountType==="player"?<><h2>Player Pro or Premium required for Live Game Chat</h2><p>An active Pro or Premium player membership unlocks live game chat for men's and women's fixtures.</p><Link href="/membership" className="btn">View Membership</Link></>:!userId?<><h2>Sign in to join Live Game Chat</h2><Link href="/login" className="btn">Sign In</Link></>:<><h2>Live Game Chat is for eligible players and fans</h2><p>Active Pro and Premium player and fan memberships can join the live conversation.</p></>}</div>:!isClosed&&!roomOpen(selected,clock)?<div className="hc-live-empty-state"><h2>Chat opens {GAME_CHAT_OPEN_EARLY_MINUTES} minutes before tip-off</h2><p>{formatViewerLocalTime(selected.scheduled_at)}</p></div>:<div className="hc-live-chat-shell">
           <div className="hc-live-chat-toolbar"><span><i className="hc-live-pulse-dot"/> {presenceCount===null?"Presence unavailable":`${presenceCount} ${presenceCount===1?"member":"members"} here`} · {chatStream==="live"?"Live messages":"Recovering messages"}</span><span>1 message / 2 seconds</span></div>
           <div ref={scrollRef} className="hc-live-chat-messages" onScroll={event=>{const el=event.currentTarget;followLatestRef.current=el.scrollHeight-el.scrollTop-el.clientHeight<140;}} role="log" aria-live="polite" aria-relevant="additions text" aria-label="Live chat messages">
-            {!shownMessages.length?<div className="hc-live-empty-state"><div className="hc-live-empty-ball">●</div><h2>{isClosed?"No messages recorded":"You're first in — start the conversation"}</h2><p>{isClosed?"This room has ended.":"Kick off the conversation while you watch."}</p></div>:shownMessages.map(item=><article key={item.id} className={"hc-live-chat-message"+(item.user_id===userId?" is-own":"")+(item.failed?" is-failed":"")}>
+            {!shownMessages.length?<div className="hc-live-empty-state"><div className="hc-live-empty-ball">●</div><h2>{chatHistoryState==="checking"?"Verifying chat history…":chatHistoryState==="failed"?"Chat history unavailable":isClosed?"No messages recorded":"You're first in — start the conversation"}</h2><p>{chatHistoryState==="available"?(isClosed?"This room has ended.":"Kick off the conversation while you watch."):"No chat messages can be verified right now."}</p>{chatHistoryState==="failed"&&<button className="btn" type="button" onClick={()=>chatRefresh.current?.()}>Retry chat</button>}</div>:shownMessages.map(item=><article key={item.id} className={"hc-live-chat-message"+(item.user_id===userId?" is-own":"")+(item.failed?" is-failed":"")}>
               <div className="hc-live-chat-avatar">{profiles[item.user_id]?.avatar_url?<img src={profiles[item.user_id].avatar_url!} alt=""/>:initials(profiles[item.user_id]?.display_name||"HoopCheck member")}</div><div className="hc-live-chat-message-body"><div className="hc-live-chat-message-meta"><strong>{item.user_id===userId?"You":profiles[item.user_id]?.display_name||"Fan"}</strong><time>{new Date(item.created_at).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}</time>{item.pending&&<span>Sending…</span>}{item.failed&&<button type="button" disabled={!canSend||sending} onClick={()=>void retry(item)}>Retry</button>}</div><p>{item.body}</p>{item.user_id!==userId&&!item.pending&&<details className="hc-live-message-menu"><summary aria-label="Message moderation options">•••</summary><div><button type="button" onClick={()=>void controlUser(item.user_id,"is_muted")}>{mutedUsers.has(item.user_id)?"Unmute member":"Mute member"}</button><button type="button" onClick={()=>void controlUser(item.user_id,"is_blocked")}>{blockedUsers.has(item.user_id)?"Unblock member":"Block member"}</button><button type="button" onClick={()=>setReporting(item.id)}>Report message</button></div></details>}</div>
             </article>)}
 
