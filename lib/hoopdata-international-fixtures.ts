@@ -7,7 +7,7 @@ export type ScheduleFixture = { provider: FixtureProvider; gameId: string; leagu
 const record = (v: unknown): Record<string, unknown> => v && typeof v === "object" && !Array.isArray(v) ? v as Record<string,unknown> : {};
 const id = (v: unknown) => typeof v === "number" && Number.isSafeInteger(v) && v > 0 ? String(v) : null;
 const validDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && Number.isFinite(Date.parse(v)) && new Date(v).toISOString().slice(0,10) === v;
-export function fixtureRequest(provider: FixtureProvider, date: string, leagueId: string, key: string) {
+export function fixtureRequest(provider: FixtureProvider, date: string, leagueId: string, key: string): {url:string;headers:Record<string,string>} {
   if (!fixtureProviders.includes(provider) || !validDate(date) || !/^[1-9]\d*$/.test(leagueId) || !key) throw Error("Invalid fixture request");
   const query = new URLSearchParams({date,timezone:"UTC",league:leagueId});
   if (provider === "highlightly") return {url:"https://basketball.highlightly.net/matches?" + new URLSearchParams({date,timezone:"Etc/UTC",leagueId,limit:"100",offset:"0"}),headers:{"x-rapidapi-key":key}};
