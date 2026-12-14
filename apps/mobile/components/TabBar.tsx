@@ -101,7 +101,6 @@ export const TabBar = memo(function TabBar() {
       <GlassSurface navigation style={{borderRadius:32}}><View testID="native-tab-bar-content" accessibilityRole="tablist" style={{flexDirection:"row",paddingVertical:5,paddingHorizontal:4}}>
         {dock.map(item=>{const create=item.key==="create";const disabled=create&&!canCreate;const label=nativeNavigationText(language,item.label);return <Pressable key={item.key} testID={`orange-dock-${item.key}`} accessibilityRole={create?"button":"tab"} accessibilityLabel={label} accessibilityState={{selected:item.selected,disabled}} disabled={disabled} onPress={()=>{haptic("tab");item.action();}} style={({pressed})=>({flex:1,minWidth:0,minHeight:58,alignItems:"center",justifyContent:"center",gap:2,opacity:disabled?.45:pressed?.7:1,paddingVertical:3,paddingHorizontal:1,borderRadius:26,backgroundColor:item.selected?(theme.dark?"rgba(255,90,31,.22)":"rgba(245,75,11,.10)"):"transparent"})}>
           <View style={{width:38,height:38,borderRadius:19,backgroundColor:create?"#F54B0B":"transparent",alignItems:"center",justifyContent:"center"}}><Ionicons name={item.icon} size={create?29:25} color={create?"#FFFFFF":item.selected?theme.accent:theme.muted}/></View>
-          <Text style={{color:item.selected?theme.accentText:theme.muted,fontFamily:theme.type.ui.fontFamily,fontSize:11,fontWeight:item.selected?"700":"500",textAlign:"center",maxWidth:"100%"}}>{label}</Text>
         </Pressable>;})}
       </View></GlassSurface>
     </View>;
