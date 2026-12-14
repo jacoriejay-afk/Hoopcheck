@@ -1,3 +1,4 @@
+import {socialAccessText} from "../../../lib/mobile-copy/social-access-copy";
 import {reelViewerText} from "../../../lib/mobile-copy/reel-viewer-copy";
 import {reportText} from "../../../lib/mobile-copy/feed-report-copy";
 import {chatSafetyText} from "../../../lib/mobile-copy/chat-safety-copy";
@@ -56,7 +57,7 @@ function SignedReelPlayer({ reel, authorizationDeadline, onFailure }: { reel: Cu
   }, [player, playing, reel.source.expiresAt, authorizationDeadline, onFailure]);
   return <View style={{ gap: 10 }}>
     <View style={{ overflow: "hidden", backgroundColor: "#0A0A0A" }}>
-      <VideoView accessibilityLabel="HoopReels signed video" player={player} style={{ width: "100%", height: videoHeight }} contentFit="contain" nativeControls={false} allowsFullscreen={false} allowsPictureInPicture={false} />
+      <VideoView accessibilityLabel={socialAccessText(language,"videoPlayer")} player={player} style={{ width: "100%", height: videoHeight }} contentFit="contain" nativeControls={false} allowsFullscreen={false} allowsPictureInPicture={false} />
       {playbackStatus === "loading" || playbackStatus === "idle" ? <View pointerEvents="none" accessibilityLiveRegion="polite" style={{ position: "absolute", left: 0, right: 0, bottom: 20, alignItems: "center", gap: 6 }}><ActivityIndicator color="#F7F7F5" /><Text style={{color:"#F7F7F5", backgroundColor:"#171717", paddingHorizontal:10, paddingVertical:5, borderRadius:8}}>{ct("loadingVideo")}</Text></View> : null}
     </View>
     <Text accessibilityLiveRegion="polite" style={{ color: theme.muted, fontSize: 12 }}>{ct(!playing ? "paused" : playbackStatus === "readyToPlay" ? "readyToPlay" : "preparingPlayback")}</Text>

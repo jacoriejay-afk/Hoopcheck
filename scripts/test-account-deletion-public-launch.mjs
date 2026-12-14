@@ -76,3 +76,34 @@ test("late Storage objects keep verification and completion blocked",async()=>{
   assert.ok(!f.calls.includes("complete_account_deletion_worker"));
  }finally{names.forEach((k,i)=>old[i]===undefined?delete process.env[k]:process.env[k]=old[i]);}
 });
+
+
+test("missing owner residual proof blocks Auth destruction, and a live Auth identity blocks final completion",async()=>{
+ const names=[...keys,"ACCOUNT_DELETION_ARENA_ERASURE_ENABLED","ACCOUNT_DELETION_ARENA_VENUE_ERASURE_ENABLED"];
+ const old=names.map(k=>process.env[k]);
+ const {deletionSteps}=await import("../lib/server/account-deletion-orchestrator.ts");
+ const requestId="11111111-1111-4111-8111-111111111111", ownerId="22222222-2222-4222-8222-222222222222",
+  fence="33333333-3333-4333-8333-333333333333";
+ try{
+  names.forEach(k=>process.env[k]="true");
+  for(const step of [8,9]){
+   const f=fixture(),called=f.calls;const live={error:null,data:{user:{id:ownerId}}};
+   const admin={auth:{admin:{getUserById:async()=>{called.push("auth-read");return live;},
+    deleteUser:async()=>{called.push("auth-delete");throw Error("unexpected deletion");}}},
+    rpc(name,args){
+     called.push(name);
+     if(name==="claim_account_deletion_worker")return Promise.resolve({error:null,data:[{request_id:requestId,owner_id:ownerId,fence,policy_version:f.scope.policyVersion,completed:deletionSteps.slice(0,step)}]});
+     if(name==="read_approved_deletion_storage")return {abortSignal:async()=>({error:null,data:{requestId,ownerId,policyVersion:f.scope.policyVersion,action:"final_absent",absent:true}})};
+     if(name.startsWith("verify_approved_deletion_owner_residuals_"))assert.deepEqual(args,{p_request:requestId,p_owner:ownerId,p_fence:fence,p_policy:f.scope.policyVersion});
+     return Promise.resolve({error:null,data:name!=="verify_approved_deletion_owner_residuals_before_auth"});
+    }};
+   const tick=composePublicLaunchDeletionWorker(admin,{...f.scope,guards:{...f.scope.guards,assertFrozen:async()=>{},assertLease:async()=>{},assertReadyForAuthDeletion:async()=>{}},
+    verifyFullErasure:async()=>{called.push("external-proof");return {confirmed:true,receipt:"full_non_arena_erasure_verified"};}
+   },{enabled:true});
+   assert.deepEqual(await tick(),{status:"retry",completed:0});
+   assert.ok(!called.includes("auth-delete")&&!called.includes("external-proof")&&!called.includes("complete_account_deletion_worker"));
+   assert.ok(called.includes(step===8?"verify_approved_deletion_owner_residuals_before_auth":"verify_approved_deletion_owner_residuals_absent"));
+   assert.equal(called.includes("auth-read"),step===9);
+  }
+ }finally{names.forEach((k,i)=>old[i]===undefined?delete process.env[k]:process.env[k]=old[i]);}
+});

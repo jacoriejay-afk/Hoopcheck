@@ -37,8 +37,22 @@ async function postApple(path: "/auth/token" | "/auth/revoke", values: Record<st
   try {
     const response = await request(APPLE + path, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ client_id: CLIENT_ID, client_secret: checkedSecret(config, now), ...values }), redirect: "error", cache: "no-store", signal: ctrl.signal });
-    if (!response.ok || (path === "/auth/revoke" && response.status !== 200)) throw Error("Apple authentication request was not confirmed.");
-    if (path === "/auth/revoke") return null;
+    if (response.redirected || ctrl.signal.aborted || !response.ok || (path === "/auth/revoke" && response.status !== 200)) {
+      await response.body?.cancel().catch(()=>{});
+      throw Error("Apple authentication request was not confirmed.");
+    }
+    if (path === "/auth/revoke") {
+      // Apple documents an empty 200 for both first-time and replay revocations.
+      if (response.body) {
+        const reader=response.body.getReader();
+        try {
+          const result=await reader.read();
+          if (!result.done) throw Error("Apple revocation acknowledgement was not empty.");
+        } finally { await reader.cancel().catch(()=>{}); reader.releaseLock(); }
+      }
+      if(ctrl.signal.aborted)throw Error("Apple revocation was not confirmed.");
+      return null;
+    }
     const result: unknown = await response.json();
     if (!result || typeof result !== "object") throw Error("Invalid Apple token response.");
     return result as Record<string, unknown>;

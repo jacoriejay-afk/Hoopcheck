@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { PageShell } from "../../components/LayoutSystem";
 import { useLanguage } from "../../components/LanguageProvider";
+import { socialAccessText } from "../../lib/mobile-copy/social-access-copy";
 import { reelViewerText } from "../../lib/mobile-copy/reel-viewer-copy";
 import { reelEditorText } from "../../lib/mobile-copy/reel-editor-copy";
 import { reportText } from "../../lib/mobile-copy/feed-report-copy";
@@ -50,7 +51,7 @@ function SignedPlayback({source}: {source: ReelVideoSource}) {
   },[source.hlsUrl]);
   // Only the active card mounts this player. Grant changes remount it and
   // browser focus/visibility changes remove every source from the page.
-  return <><video className="hc-reel-player" aria-label="HoopReels" ref={element} poster={source.posterUrl} controls autoPlay muted playsInline loop/>
+  return <><video className="hc-reel-player" aria-label={socialAccessText(language,"videoPlayer")} ref={element} poster={source.posterUrl} controls autoPlay muted playsInline loop/>
     {state==="error"?<p role="alert" className="hc-reels-alert">{reelEditorText(language,"verifyPlayback")}</p>:null}
   </>;
 }
@@ -204,14 +205,14 @@ function ScopedReelsViewer({ owner }: { owner: string | null }) {
       try { await navigator.share({ title: "HoopReels™", text: "Shared via HoopCheck™", url }); }
       catch { /* The user dismissed the native share sheet. */ }
     } else {
-      try { await navigator.clipboard.writeText(url); setMessage("Video link copied."); }
-      catch { setMessage("Your browser couldn't copy the link."); }
+      try { await navigator.clipboard.writeText(url); setMessage(socialAccessText(language,"linkCopied")); }
+      catch { setMessage(socialAccessText(language,"linkCopyError")); }
     }
   }
 
   return <PageShell><main className="hc-reels-page">
     <header className="hc-reels-top hc-remodel-reels-banner">
-      <div><p className="hc-reels-eyebrow">HOOPCHECK™</p><h1>HoopReels<span>.</span></h1><p>Real basketball. Real moments.</p></div>
+      <div><p className="hc-reels-eyebrow">HOOPCHECK™</p><h1>HoopReels<span>.</span></h1><p>{socialAccessText(language,"reelTagline")}</p></div>
       <Link href="/feed" className="hc-reels-back">HoopFeed</Link>
     </header>
     {status === "loading" && <div className="hc-reels-state" role="status">{copy("loading")}</div>}

@@ -1,5 +1,7 @@
 "use client";
 
+import {directoryCountryLabel} from "../../lib/mobile-copy/directory-discovery-copy";
+import {countryFlag as flagForDirectoryCountry} from "../../lib/countryFlag";
 import Link from "next/link";
 import { supabase } from "../../lib/supabase";
 import { matchesDirectoryName } from "../../lib/directory/name-search";
@@ -25,7 +27,8 @@ type WomensTeam = {
 };
 
 export default function Womens() {
-  const { t } = useLanguage();
+  const { t,language } = useLanguage();
+  const countryLabel=(value:string)=>directoryCountryLabel(language,value,flagForDirectoryCountry(value));
   const [teams, setTeams] = useState<WomensTeam[]>([]);
   const [leagues, setLeagues] = useState<{id:string;name:string;country:string|null;level:string|null}[]>([]);
   const [query, setQuery] = useState("");
@@ -99,7 +102,7 @@ export default function Womens() {
               <span>{t("countryLabel")}</span>
               <select value={country} onChange={event => setCountry(event.target.value)}>
                 <option value="">{t("allCountries")}</option>
-                {countries.map(item => <option key={item} value={item}>{item}</option>)}
+                {countries.slice().sort((a,b)=>countryLabel(a).localeCompare(countryLabel(b),language)).map(item => <option key={item} value={item}>{countryLabel(item)}</option>)}
               </select>
             </label>
             <label>

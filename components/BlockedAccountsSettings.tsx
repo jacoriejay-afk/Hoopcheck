@@ -125,7 +125,7 @@ function BlockedAccountList({ userId }: { userId: string }) {
                 <p>{label("unblockPrompt")}</p>
                 <button className="btn" type="button" disabled={busy} onClick={() => void unblock(account.id)}>{label("confirmUnblock")}</button>
                 <button className="btn dark" type="button" disabled={busy} onClick={() => setConfirmation(null)}>{label("cancel")}</button>
-              </> : <button className="btn" type="button" disabled={busy} aria-label={label("unblock") + ": " + (account.name || label("unavailableProfile") + " · " + account.id.slice(0, 8))}
+              </> : <button className="btn" type="button" disabled={busy} aria-label={label("unblock") + " " + (account.name || label("unavailableProfile") + " · " + account.id.slice(0, 8))}
                 onClick={() => setConfirmation(account.id)}>{label("unblock")}</button>}
             </li>)}
           </ul>}

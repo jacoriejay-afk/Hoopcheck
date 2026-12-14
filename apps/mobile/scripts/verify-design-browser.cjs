@@ -49,6 +49,7 @@ const uid='11111111-1111-4111-8111-111111111111', team='22222222-2222-4222-8222-
   const guestBanner=page.getByTestId('home-welcome-banner');
   await guestBanner.getByRole('heading',{name:/welcome to hoopcheck/i}).waitFor();
   const guestPane=guestBanner.getByTestId('guest-welcome-glass');
+  assert.equal(await guestBanner.locator('img').count(),0,'The guest Welcome banner no longer uses background artwork');
   await page.waitForFunction(() => {
     const pane=document.querySelector('[data-testid="guest-welcome-glass"]');
     return pane && getComputedStyle(pane).backgroundColor==='rgba(0, 0, 0, 0)';

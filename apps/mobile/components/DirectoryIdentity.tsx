@@ -32,11 +32,11 @@ function CrestSurface({name,kind,size,url}:{name:string;kind:NonNullable<CrestPr
         <Path d="M22 6H78L96 50 78 94H22L4 50Z" fill="none" stroke={t.crest.ink} strokeWidth={4} />
         <SvgText x={50} y={57} textAnchor="middle" alignmentBaseline="central" fill={t.crest.ink} fontSize={initials.length > 1 ? 30 : 36} fontWeight="900" fontFamily={t.type.fontFamily}>{initials}</SvgText>
       </Svg> : null}
-      {officialImage ? <Image accessible={false} source={{uri:url!}} onLoad={()=>setLoaded(true)} onError={()=>setFailed(true)} resizeMode="contain" style={{position:"absolute",top:0,left:0,width:size,height:size,opacity:loaded?1:0}} /> : null}
+      {officialImage ? <Image accessible={false} alt="" source={{uri:url!}} onLoad={()=>setLoaded(true)} onError={()=>setFailed(true)} resizeMode="contain" style={{position:"absolute",top:0,left:0,width:size,height:size,opacity:loaded?1:0}} /> : null}
     </View>
   </View>;
 }
-export function CountryChip({ country }: { country: string | null | undefined }) {
+export function CountryChip({ country,label }: { country: string | null | undefined;label?:string }) {
   if (!country) return null;
-  return <View style={{ alignSelf: "flex-start" }}><Chip>{[countryFlag(country), country].filter(Boolean).join(" ")}</Chip></View>;
+  return <View style={{ alignSelf: "flex-start" }}><Chip>{[countryFlag(country), label??country].filter(Boolean).join(" ")}</Chip></View>;
 }

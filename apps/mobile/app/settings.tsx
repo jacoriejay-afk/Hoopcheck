@@ -1,4 +1,4 @@
-import { devicePrivacyText } from "../../../lib/mobile-copy/device-privacy-copy";
+import { devicePrivacyText, type DevicePrivacyKey } from "../../../lib/mobile-copy/device-privacy-copy";
 import { orangeIdentity } from "../components/OrangeIdentityHeader";
 import { useEditorialType } from "../src/editorialType";
 import { useHaptics } from "../src/native/haptics";
@@ -55,15 +55,15 @@ export default function Settings() {
       if(result.error)throw result.error;
       router.replace("/sign-in");
     } catch {
-      resumePush?.();setError("Couldn’t sign out. Please try again.");
+      resumePush?.();setError("signOutError");
     } finally{signOutLock.current=false;setSigningOut(false);}
   }
   const [themeBusy, setThemeBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<DevicePrivacyKey | "">("");
   const [busy, setBusy] = useState(false);
   const clearingCache = useRef(false);
   const [cacheBusy, setCacheBusy] = useState(false);
-  const [cacheMessage, setCacheMessage] = useState("");
+  const [cacheMessage, setCacheMessage] = useState<DevicePrivacyKey | "">("");
   async function clearCachedDirectoryData() {
     if (clearingCache.current) return;
     clearingCache.current = true;
@@ -71,9 +71,9 @@ export default function Settings() {
     setCacheMessage("");
     try {
       await clearPublicCache();
-      setCacheMessage("Cached directory data cleared. It will be downloaded again as needed.");
+      setCacheMessage("cacheCleared");
     } catch {
-      setCacheMessage("Could not clear cached directory data. Please try again.");
+      setCacheMessage("clearCacheError");
     } finally {
       clearingCache.current = false;
       setCacheBusy(false);
@@ -84,12 +84,12 @@ export default function Settings() {
     setBusy(true); setError("");
     try {
       if (enabled) {
-        if (!await LocalAuthentication.isEnrolledAsync()) { setError("Set up device authentication first. Normal sign-in remains available."); return; }
+        if (!await LocalAuthentication.isEnrolledAsync()) { setError("enrollAppLockFirst"); return; }
         const result = await LocalAuthentication.authenticateAsync({ promptMessage: devicePrivacyText(language, "enableAppLock"), disableDeviceFallback: false });
-        if (!result.success) { setError("App lock was not enabled. You can try again."); return; }
+        if (!result.success) { setError("appLockCancelled"); return; }
       }
       await update({ appLock: enabled });
-    } catch { setError("Unable to save app lock. Please try again."); }
+    } catch { setError("appLockSaveError"); }
     finally { setBusy(false); }
   }
   type Glyph=keyof typeof Ionicons.glyphMap;
@@ -121,7 +121,7 @@ export default function Settings() {
           const label=value==="system"?local("systemTheme"):value==="midnight"?"Midnight Black":value==="light"?local("lightTheme"):local("darkTheme");
           return <Pressable key={value} accessibilityRole="radio" accessibilityLabel={language==="en"&&value!=="system"?`${label} theme`:label} accessibilityState={{checked:selected,disabled:themeBusy}} aria-checked={selected} aria-disabled={themeBusy} disabled={themeBusy} onPress={()=>{
             setThemeBusy(true);setError("");haptic("tab");
-            void update({theme:value}).catch(()=>setError("Couldn’t save appearance. Please try again.")).finally(()=>setThemeBusy(false));
+            void update({theme:value}).catch(()=>setError("appearanceSaveError")).finally(()=>setThemeBusy(false));
           }} style={{flexGrow:1,flexBasis:121,minHeight:48,flexDirection:"row",alignItems:"center",gap:8,borderRadius:theme.radius.control,padding:8,backgroundColor:selected?theme.accentSurface:theme.surface,borderWidth:1,borderColor:selected?theme.accent:theme.border}}>
             <View accessible={false} style={{width:24,height:20,borderRadius:5,borderWidth:1,borderColor:theme.border,backgroundColor:value==="light"?"#F4F4F1":value==="dark"?"#171717":value==="midnight"?"#000000":theme.elevatedSurface,alignItems:"center",justifyContent:"center"}}>
               {value==="system"?<Ionicons name="contrast-outline" size={14} color={theme.foreground}/>:<View style={{width:10,height:3,backgroundColor:theme.button,borderRadius:2}}/>}
@@ -158,22 +158,22 @@ export default function Settings() {
       {account.workspaces.owner ? <Pressable testID="settings-owner-hq" accessibilityRole="button" onPress={()=>router.push("/account/owner-hq")} style={{minHeight:48,flexDirection:"row",alignItems:"center",gap:10,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}><Ionicons name="shield-checkmark-outline" size={20} color={theme.accent}/><Text style={{flex:1,color:theme.foreground,fontWeight:"700"}}>Owner HQ</Text><Ionicons name={chevron} size={16} color={theme.muted}/></Pressable> : null}
       {account.workspaces.ambassador ? <Pressable testID="settings-ambassador-hq" accessibilityRole="button" onPress={()=>router.push("/account/ambassador-hq")} style={{minHeight:48,flexDirection:"row",alignItems:"center",gap:10,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}><Ionicons name="megaphone-outline" size={20} color={theme.accent}/><Text style={{flex:1,color:theme.foreground,fontWeight:"700"}}>Ambassador HQ</Text><Ionicons name={chevron} size={16} color={theme.muted}/></Pressable> : null}
     </View> : null}
-    {!account && !accountLoading && accountError ? <View style={{gap:6}}><Text accessibilityRole="alert" style={{color:theme.muted}}>{accountError}</Text><Pressable accessibilityRole="button" onPress={retryAccount} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:theme.accent,fontWeight:"700"}}>Retry account verification</Text></Pressable></View> : null}
+    {!account && !accountLoading && accountError ? <View style={{gap:6}}><Text accessibilityRole="alert" style={{color:theme.muted}}>{accountError}</Text><Pressable accessibilityRole="button" onPress={retryAccount} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:theme.accent,fontWeight:"700"}}>{devicePrivacyText(language, "retryAccount")}</Text></Pressable></View> : null}
     {account && NATIVE2_ENABLED.travelMode ? <Pressable accessibilityRole="button" onPress={()=>router.push("/account/travel-mode")} style={{minHeight:48,flexDirection:"row",alignItems:"center",gap:10,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}><Ionicons name="globe-outline" size={20} color={theme.accent}/><Text style={{flex:1,color:theme.foreground,fontWeight:"700"}}>Travel Mode</Text><Ionicons name={chevron} size={16} color={theme.muted}/></Pressable> : null}
     {account?.user.accountType==="player" && NATIVE2_ENABLED.highlightCamera ? <Pressable accessibilityRole="button" onPress={()=>router.push("/account/highlight-camera")} style={{minHeight:48,flexDirection:"row",alignItems:"center",gap:10,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}><Ionicons name="videocam-outline" size={20} color={theme.accent}/><Text style={{flex:1,color:theme.foreground,fontWeight:"700"}}>HoopCam</Text><Ionicons name={chevron} size={16} color={theme.muted}/></Pressable> : null}
     <AdminSafetyCenter />
     <StaffAccessCheck />
     <Text accessibilityRole="header" style={{color:theme.foreground,fontSize:24,fontFamily:"HoopCheckDisplay"}}>{nativeText(language,"device")}</Text>
-    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 16 }}><Text style={{ color: theme.foreground, fontSize: 17 }}>{devicePrivacyText(language, "haptics")}</Text><Switch accessibilityLabel={devicePrivacyText(language, "haptics")} value={preferences.haptics} onValueChange={value => void update({ haptics: value }).catch(() => setError("Couldn’t save haptics preference."))} /></View>
+    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 16 }}><Text style={{ color: theme.foreground, fontSize: 17 }}>{devicePrivacyText(language, "haptics")}</Text><Switch accessibilityLabel={devicePrivacyText(language, "haptics")} value={preferences.haptics} onValueChange={value => void update({ haptics: value }).catch(() => setError("hapticsSaveError"))} /></View>
     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 16 }}><Text style={{ color: theme.foreground, fontSize: 17 }}>{devicePrivacyText(language, "appLock")}</Text><Switch accessibilityLabel={devicePrivacyText(language, "appLock")} disabled={busy} value={preferences.appLock} onValueChange={value => void setLock(value)} /></View>
-    <Text style={{ color: theme.muted, lineHeight: 22 }}>Lock after five minutes in the background. Device passcode and normal sign-in remain available. Motion follows your device’s Reduce Motion setting.</Text>
+    <Text style={{ color: theme.muted, lineHeight: 22 }}>{devicePrivacyText(language, "lockDescription")}</Text>
     <View style={{ gap: 10 }}>
       <Text accessibilityRole="header" style={{ color: theme.foreground, fontSize: 21, fontFamily: "HoopCheckDisplay" }}>{local("storage")}</Text>
-      <Text style={{ color: theme.muted, lineHeight: 20 }}>Clear downloaded public directory data on this device. Your account, saved posts, drafts and preferences are not deleted. Directory pages may need an internet connection to reload.</Text>
+      <Text style={{ color: theme.muted, lineHeight: 20 }}>{devicePrivacyText(language, "directoryCacheDescription")}</Text>
       <Pressable accessibilityRole="button" accessibilityLabel={devicePrivacyText(language, "clearCache")} accessibilityState={{ disabled: cacheBusy, busy: cacheBusy }} disabled={cacheBusy} onPress={() => void clearCachedDirectoryData()} style={{ minHeight: 48, justifyContent: "center", borderWidth: 1, borderColor: theme.border, backgroundColor: theme.surface, paddingHorizontal: 14, borderRadius: theme.radius.control }}>
         <Text style={{ color: theme.foreground, fontWeight: "700" }}>{cacheBusy ? devicePrivacyText(language, "clearingCache") : devicePrivacyText(language, "clearCache")}</Text>
       </Pressable>
-      {cacheMessage ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ color: theme.foreground }}>{cacheMessage}</Text> : null}
+      {cacheMessage ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ color: theme.foreground }}>{devicePrivacyText(language, cacheMessage)}</Text> : null}
     </View>
     <PublicSystemLinksSetting />
     <AlternateIcons />
@@ -181,6 +181,6 @@ export default function Settings() {
       style={{minHeight:48,alignItems:"center",justifyContent:"center",borderRadius:theme.radius.control,borderWidth:1,borderColor:theme.border,backgroundColor:theme.surface}}>
       <Text style={{...type("action",local("signOutDevice")),color:theme.accentText}}>{signingOut?ft("Loading…"):local("signOutDevice")}</Text>
     </Pressable>
-    {error ? <Text accessibilityRole="alert" style={{ color: theme.accent }}>{error}</Text> : null}
+    {error ? <Text accessibilityRole="alert" style={{ color: theme.accent }}>{devicePrivacyText(language, error)}</Text> : null}
   </ScrollView>;
 }

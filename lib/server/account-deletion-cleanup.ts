@@ -102,11 +102,18 @@ export async function removeApprovedAuthIdentity(admin: SupabaseClient,lease: Le
     const removed=await admin.auth.admin.deleteUser(lease.ownerId,false);
     if(removed.error&&!isMissingUser(removed.error))throw Error("Auth removal not confirmed.");
   }
+  await assertApprovedAuthIdentityAbsent(admin,lease,guards);
+  return {confirmed:true as const,receipt:"auth_absence_verified"};
+}
+
+// Verification does not depend on an active session or a surviving Auth row.
+// A merely empty/failed lookup is not the supported not-found acknowledgement.
+export async function assertApprovedAuthIdentityAbsent(admin:Pick<SupabaseClient,"auth">,lease:Lease,guards:Pick<Guards,"assertLease">){
+  lease=immutableLease(lease);
   await guards.assertLease(lease);
   const after=await admin.auth.admin.getUserById(lease.ownerId);
   if(!isMissingUser(after.error))throw Error("Auth identity absence not confirmed.");
   await guards.assertLease(lease);
-  return {confirmed:true as const,receipt:"auth_absence_verified"};
 }
 
 // Use supported Auth Admin endpoints. Never mint, retrieve, persist, or log

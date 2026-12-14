@@ -1,7 +1,8 @@
+import { billingNoticeText, type BillingNotice } from "../../../lib/mobile-copy/billing-status-copy";
 import { orangeIdentity } from "../components/OrangeIdentityHeader";
 import { CourtsideHeroLight } from "../components/CourtsideHeroLight";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
-import { nativeText } from "../src/native/languageCopy";
+import { nativeText, nativeDirection } from "../src/native/languageCopy";
 import { formatNativeDate } from "../src/native/languageFormat";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import { MembershipExitFeedback } from "../components/MembershipExitFeedback";
@@ -36,10 +37,10 @@ export default function MembershipScreen() {
   const playDiagnostic = android && __DEV__ && process.env.EXPO_PUBLIC_HOOPCHECK_PLAY_CATALOG_DIAGNOSTIC === "true";
   const theme = useEntryTheme(), store = useStoreKit(), { account, retry } = useNativeAccount();
   const [products, setProducts] = useState<StoreProduct[]>([]), [membership, setMembership] = useState<EffectiveMembership | null>(null);
-  const [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [message, setMessage] = useState(""), [error, setError] = useState("");
+  const [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [message, setMessage] = useState<BillingNotice>(""), [error, setError] = useState("");
   const [billingMonths,setBillingMonths]=useState<1|6|12>(1);
   const [prepared, setPrepared] = useState<PreparedPurchase | null>(null);
-  const [playRows, setPlayRows] = useState<PlayCatalogRow[]>([]), [playNotice, setPlayNotice] = useState("");
+  const [playRows, setPlayRows] = useState<PlayCatalogRow[]>([]), [playNotice, setPlayNotice] = useState<BillingNotice>("");
   const playGeneration = useRef(0), playBusy = useRef(false);
   const appleQuoteGeneration = useRef(0), focused = useRef(false);
   const playRuntime=usePlayMembershipRuntime();
@@ -136,7 +137,7 @@ export default function MembershipScreen() {
       const result=await playRuntime.foreground();
       if(!live())return;
       setPlayNeedsRestore(!result||result.pending>0||result.failed>0);
-      setPlayNotice(!result?"Purchase verification unavailable. Retry restoration.":result.pending?"Payment pending. No membership change confirmed.":result.failed?"Some purchases still need verification. Retry restoration.":result.verified?(playProduction?"Google Play purchase verified. Refreshing membership status.":"Test purchase verified. Live membership unchanged."):(playProduction?"No restorable Google Play purchases for this account.":"No restorable test purchases for this account."));
+      setPlayNotice(!result?{ key: "restoreUnavailable" }:result.pending?{ key: "paymentPending" }:result.failed?{ key: "restorePartial" }:result.verified?(playProduction?"Google Play purchase verified. Refreshing membership status.":"Test purchase verified. Live membership unchanged."):(playProduction?{ key: "restoreEmpty" }:"No restorable test purchases for this account."));
       if(playProduction&&result?.verified)void load({keepNotice:true});
     });
   },[load,playAction,playRuntime,playProduction]);
@@ -149,7 +150,7 @@ export default function MembershipScreen() {
   },[playEnabled,playRuntime,recoverPlay]);
   async function reviewPlay(row:PlayCatalogRow,replace=false){
     await playAction(async live=>{
-      setPlayNotice("Verifying price and account…");
+      setPlayNotice({ key: "preparePrice" });
       const ready=await playRuntime.prepare(row,replace);
       if(!live())return;
       if(ready){setPlayChange(replace);setPlayPrepared(row);setPlayNotice("");}
@@ -162,7 +163,7 @@ export default function MembershipScreen() {
       const result=await playRuntime.launch();
       if(!live())return;
       setPlayNeedsRestore(result!=="cancelled");
-      setPlayNotice(result==="cancelled"?(playProduction?"Purchase cancelled. No membership change confirmed.":"Test purchase cancelled. No membership change confirmed."):result==="launched"?"Waiting for payment verification. Restore if interrupted.":result==="restore_required"?"An existing purchase needs restoration.":"Purchase unavailable. Retry restoration before purchasing.");
+      setPlayNotice(result==="cancelled"?(playProduction?{ key: "purchaseCancelled" }:"Test purchase cancelled. No membership change confirmed."):result==="launched"?{ key: "waitingForVerification" }:result==="restore_required"?"An existing purchase needs restoration.":"Purchase unavailable. Retry restoration before purchasing.");
     });
   }
   const text = { color: theme.foreground }, muted = { color: theme.muted };
@@ -170,7 +171,7 @@ export default function MembershipScreen() {
   // a newly restored Play entitlement before the next account bootstrap.
   const tier=membership?.provider==="google_play"?playReceiptTier(membership):scopedAccount?.tier;
   return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground }}>
-    <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 110 }}>
+    <ScrollView contentContainerStyle={{ direction: nativeDirection(language), padding: 16, gap: 14, paddingBottom: 110 }}>
       <View style={{backgroundColor:theme.entityHero.background,borderRadius:18,borderBottomWidth:4,borderBottomColor:orangeIdentity.header,padding:20,gap:8,overflow:"hidden"}}><CourtsideHeroLight/><Text style={{color:theme.accentSoft,fontSize:11,fontWeight:"800",letterSpacing:2}}>HOOPCHECK MEMBERSHIP</Text><Text accessibilityRole="header" style={{...theme.type.display,color:theme.entityHero.ink}}>{ft("Your membership")}</Text><Text style={{color:theme.entityHero.muted,fontSize:14,lineHeight:21}}>{ft("Compare plans and manage your membership.")}</Text></View>
       <Reveal><GlassCard style={{gap:8}}><Text accessibilityRole="header" style={{ ...text, fontSize: 24, fontWeight: "800" }}>{tier === "premium" ? "Premium" : tier === "pro" ? "Pro" : tier === "free" ? "Free" : "Membership status"}</Text>
         <Text style={muted}>{membership ? `${membership.provider === "apple" ? "Apple" : membership.provider === "stripe" ? "Stripe" : membership.provider==="google_play"?"Google Play":"HoopCheck"} · ${membership.status.replaceAll("_", " ")}` : scopedAccount?.hasPaidMembership ? "Active access verified by HoopCheck" : scopedAccount?.tier==="free"&&!loading&&!error?"Free access · no paid subscription verified":"Refresh to verify current membership"}</Text>
@@ -181,13 +182,13 @@ export default function MembershipScreen() {
       {(apple&&products.length>0||android&&playRows.length>0)&&<Text style={muted}>{billingDisclosure(language,"store")}</Text>}
       {loading ? <Text accessibilityRole="progressbar" style={muted}>{apple&&store.supported?"Checking membership and Apple prices…":"Checking membership…"}</Text> : null}
       {error ? <Text accessibilityRole="alert" style={text}>{error}</Text> : null}
-      {message ? <Text accessibilityLiveRegion="polite" style={text}>{message}</Text> : null}
+      {message ? <Text accessibilityLiveRegion="polite" style={text}>{billingNoticeText(language, message)}</Text> : null}
       {android ? <Text style={muted}>{playEnabled?(playProduction?"Google Play manages billing. HoopCheck verifies access after purchase.":"Google Play signed sandbox. No live membership changes."):"New Google Play purchases are not available in this release. Existing verified HoopCheck membership access is unchanged."}</Text> : apple&&!store.supported ? <Text style={muted}>Apple purchasing is not available on this device. Your existing membership stays unchanged.</Text> : null}
       {(playDiagnostic||playEnabled) && owner && account?.user.id === owner && ["player","scout","agent","club_admin","coach","manager"].includes(account.user.accountType) ? <GlassCard style={{ gap: 8 }}>
         <Text accessibilityRole="header" style={{ ...text, fontWeight: "800" }}>{playEnabled?(playProduction?"Google Play membership":"Google Play test membership"):"Google Play catalog diagnostic"}</Text>
         <Text style={muted}>{playEnabled?(playProduction?"Review the recurring price before opening Google Play. No trial is offered by this purchase flow.":"Signed sandbox only. No free trial or live membership grant."):"Development preview only. No purchase or restoration is available."}</Text>
         <Button secondary disabled={busy || loading || playWorking || playNotice === "Checking Google Play catalog…"} onPress={() => void checkPlayCatalog()}>Check Google Play catalog</Button>
-        {playNotice ? <Text accessibilityLiveRegion="polite" style={muted}>{playNotice}</Text> : null}
+        {playNotice ? <Text accessibilityLiveRegion="polite" style={muted}>{billingNoticeText(language, playNotice)}</Text> : null}
         {playRows.map(row => <View key={row.productId + ":" + row.basePlanId}><Text style={text}>{playProduct(row.productId,row.basePlanId)?.plan === "premium" ? "Premium" : "Pro"} · {row.displayPrice} / {periods[playProduct(row.productId,row.basePlanId)?.months ?? 1]}</Text>{playEnabled&&!playPrepared?<Button disabled={busy||playWorking||playNeedsRestore} onPress={()=>void reviewPlay(row)}>{`Review Google Play ${playProduct(row.productId,row.basePlanId)?.plan==="premium"?"Premium":"Pro"}`}</Button>:null}{playEnabled&&!playPrepared?<Button secondary disabled={busy||playWorking||playNeedsRestore} onPress={()=>void reviewPlay(row,true)}>Change existing Google Play plan</Button>:null}</View>)}
         {playEnabled&&playPrepared?<GlassCard><Text style={text}>{playProduction?"Confirm Google Play purchase:":"Confirm Google Play test purchase:"} {playPrepared.displayPrice} / {periods[playProduct(playPrepared.productId,playPrepared.basePlanId)?.months??1]}. No free trial.</Text>{playChange?<Text style={muted}>{playPrepared.productId==="hoopcheck.premium"?"Upgrade immediately with a full-price charge; Google Play applies any remaining value.":"Downgrade immediately without proration; new price applies at renewal."}</Text>:null}<Button disabled={playWorking} onPress={()=>void confirmPlay()}>{playProduction?"Continue to Google Play":"Confirm test purchase"}</Button><Button secondary disabled={playWorking} onPress={()=>{playRuntime.invalidate();setPlayPrepared(null);}}>{playProduction?"Cancel purchase":"Cancel test purchase"}</Button></GlassCard>:null}
         {playEnabled?<Button secondary disabled={playWorking} onPress={()=>void recoverPlay()}>{playProduction?"Restore Google Play purchases":"Restore Google Play test purchases"}</Button>:null}
@@ -217,7 +218,7 @@ export default function MembershipScreen() {
           const result = await store.purchase(prepared);
           if (!live()) return;
           setPrepared(null);
-          setMessage(result === "pending" ? "Apple is waiting for approval. Membership activates after the purchase is approved and verified." : result === "cancelled" ? "Purchase cancelled. No membership change was confirmed." : "Apple purchase synchronized. Refreshing your membership…");
+          setMessage(result === "pending" ? "Apple is waiting for approval. Membership activates after the purchase is approved and verified." : result === "cancelled" ? { key: "purchaseCancelled" } : { key: "appleSync" });
           if (result === "purchased") {
             await load({keepNotice:true}); // StoreKitProvider already refreshes account entitlements on sync.
             if(live()&&focused.current)setMessage("Apple purchase synchronized. Membership access is checked separately.");
@@ -230,7 +231,7 @@ export default function MembershipScreen() {
         setPrepared(null); const result = await store.restore(); if (!live()) return;
         await load({keepNotice:true});
         if (!live()) return;
-        setMessage(result.failed ? "Some purchases still need verification. Please restore again." : result.restored ? `Verified ${result.restored} Apple purchase${result.restored === 1 ? "" : "s"}.` : result.foreign ? "These purchases belong to another HoopCheck account. Sign in to the original account to restore them." : "No restorable Apple purchases were found for this account.");
+        setMessage(result.failed ? { key: "restorePartial" } : result.restored ? { key: "appleRestored", count: result.restored } : result.foreign ? "These purchases belong to another HoopCheck account. Sign in to the original account to restore them." : { key: "restoreEmpty" });
       })}>{ft("Restore purchases")}</Button>}
       {apple && store.supported && <Button secondary disabled={busy || !scopedAccount} onPress={() => void act(async live => { setPrepared(null); await store.manage(); if (live()&&focused.current) await load({keepNotice:true}); })}>{ft("Manage Apple subscription")}</Button>}
       {membership?.provider === "stripe" ? <><Text style={muted}>Your membership is billed through Stripe.</Text><Button secondary onPress={() => router.push({ pathname: "/account/support", params: { topic: "billing" } })}>{ft("Get billing help")}</Button></> : null}

@@ -1,3 +1,5 @@
+import {directoryCountryLabel,directoryDiscoveryText,directoryLabelMatches} from "../../../lib/mobile-copy/directory-discovery-copy";
+import {countryFlag} from "../src/countryFlag";
 import {searchSurfaceText,type SearchSurfaceKey} from "../../../lib/mobile-copy/search-surface-copy";
 import {formatNativeNumber} from "../src/native/languageFormat";
 import { useEditorialType } from "../src/editorialType";
@@ -39,6 +41,7 @@ export default function SearchScreen() {
   const direction=nativeDirection(language);
   const copy=(value:string)=>nativeFeatureText(language,value);
   const state=(key:SearchSurfaceKey,argument?:string)=>searchSurfaceText(language,key,argument);
+  const countryLabel=(value:string)=>directoryCountryLabel(language,value,countryFlag(value));
   const [inputFocused,setInputFocused]=useState(false);
   const [filtersOpen,setFiltersOpen]=useState(false);
   const [countryTerm,setCountryTerm]=useState("");
@@ -111,8 +114,8 @@ export default function SearchScreen() {
     return () => { clearTimeout(timer); controller.abort(); };
   }, [focused, query, resultKey, term, offline, revision, includePlayers, scope, offsets, retryId, country, verifiedOnly, filtersKey, selectedKind]);
   const groups = result?.term === term && result.scope === scope && result.filtersKey === filtersKey && result.offsets === offsets && !offline ? result.groups : [];
-  const countryOptions = [...new Set([...countries, ...groups.flatMap(group => group.rows.map(row => row.country).filter((value): value is string => typeof value === "string" && value.length > 0)), ...(country ? [country] : [])])].sort((a, b) => a.localeCompare(b));
-  const visibleCountries = countryOptions.filter(value => !countryTerm.trim() || value.toLocaleLowerCase().includes(countryTerm.trim().toLocaleLowerCase()));
+  const countryOptions = [...new Set([...countries, ...groups.flatMap(group => group.rows.map(row => row.country).filter((value): value is string => typeof value === "string" && value.length > 0)), ...(country ? [country] : [])])].sort((a,b)=>countryLabel(a).localeCompare(countryLabel(b),language));
+  const visibleCountries = countryOptions.filter(value=>directoryLabelMatches(language,countryLabel(value),value,countryTerm));
   const visibleGroups = groups.filter(group => (group.kind !== "players" || includePlayers) && (selectedKind === "all" || selectedKind === group.kind));
   const changePage = (directory:SearchKind,offset:number) => setPageState({key:searchKey,offsets:{...offsets,[directory]:Math.max(0,offset)}});
   return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.dark || !account ? theme.background : orangeIdentity.lightBackground, direction }}>
@@ -130,23 +133,23 @@ export default function SearchScreen() {
         <Ionicons accessible={false} name="search-outline" size={20} color={theme.accentText} />
         <Input accessibilityLabel={language==="en" ? "Search basketball directory" : copy("Search basketball directory")} placeholder={copy("Team, country, league, coach or @username")} value={term} maxLength={100} onChangeText={setTerm} returnKeyType="search" onSubmitEditing={() => remember(term)}
           onFocus={()=>setInputFocused(true)} onBlur={()=>setInputFocused(false)}
-          style={{flex:1,minWidth:0,paddingHorizontal:6,backgroundColor:"transparent",borderWidth:0}} />
+          style={{flex:1,minWidth:0,textAlign:direction==="rtl"?"right":"left",paddingHorizontal:6,backgroundColor:"transparent",borderWidth:0}} />
         {term.length > 0 ? <Pressable accessibilityRole="button" accessibilityLabel={copy("Clear search")} onPress={()=>{setTerm("");setKind("all");setCountry("");setVerifiedOnly(false);setFiltersOpen(false);setCountryTerm("");}}
           style={({pressed})=>({minWidth:44,minHeight:44,backgroundColor:pressed?theme.accentSurface:"transparent",alignItems:"center",justifyContent:"center"})}><Ionicons accessible={false} name="close-outline" size={22} color={theme.foreground}/></Pressable>:null}
       </View>
       {query.length >= 2 ? <View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
         {(["all", ...Object.keys(labels).filter(value => value !== "players" || includePlayers)] as (SearchKind | "all")[]).map(value => <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: selectedKind === value }} onPress={() => setKind(value)} style={({ pressed }) => ({ minHeight: theme.courtside.navigation.touchTarget, paddingHorizontal: 12, maxWidth: "100%", justifyContent: "center", borderRadius: 8, borderWidth:1,borderColor:selectedKind===value?theme.accent:theme.border, backgroundColor: selectedKind === value ? theme.accentSurface : theme.surface, opacity: pressed ? .7 : 1 })}><Text style={{ color: selectedKind === value ? theme.accentText : theme.onChip, ...theme.type.caption }}>{value === "all" ? state("all") : copy(labels[value])}</Text></Pressable>)}
       </View> : null}
-      {query.length >= 2 ? <Pressable accessibilityRole="button" aria-expanded={filtersOpen} onPress={()=>setFiltersOpen(value=>!value)} style={{minHeight:44,alignSelf:"flex-start",flexDirection:"row",gap:8,alignItems:"center",paddingHorizontal:12,borderWidth:1,borderColor:theme.border,borderRadius:10}}><Ionicons accessible={false} name="options-outline" size={18} color={theme.accentText}/><Text style={{color:theme.foreground,...theme.type.caption}}>{copy("Filters")}{country ? " · "+country : ""}{verifiedOnly ? " · "+copy("Verified players only") : ""}</Text></Pressable> : null}
+      {query.length >= 2 ? <Pressable accessibilityRole="button" aria-expanded={filtersOpen} onPress={()=>setFiltersOpen(value=>!value)} style={{minHeight:44,alignSelf:"flex-start",flexDirection:"row",gap:8,alignItems:"center",paddingHorizontal:12,borderWidth:1,borderColor:theme.border,borderRadius:10}}><Ionicons accessible={false} name="options-outline" size={18} color={theme.accentText}/><Text style={{color:theme.foreground,...theme.type.caption}}>{directoryDiscoveryText(language,"filters")}{country ? " · "+countryLabel(country) : ""}{verifiedOnly ? " · "+directoryDiscoveryText(language,"verified") : ""}</Text></Pressable> : null}
       {filtersOpen && query.length >= 2 && includePlayers && (selectedKind==="all" || selectedKind==="players") ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-        <Pressable accessibilityRole="button" accessibilityState={{ selected: verifiedOnly }} onPress={() => setVerifiedOnly(value => !value)} style={({ pressed }) => ({ minHeight: theme.courtside.navigation.touchTarget, paddingHorizontal: 12, maxWidth: "100%", justifyContent: "center", borderRadius: 8, borderWidth:1,borderColor:verifiedOnly?theme.accent:theme.border, backgroundColor: verifiedOnly ? theme.accentSurface : theme.surface, opacity: pressed ? .7 : 1 })}><Text style={{ color: verifiedOnly ? theme.accentText : theme.onChip, ...theme.type.caption }}>{copy("Verified players only")}</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityState={{ selected: verifiedOnly }} onPress={() => setVerifiedOnly(value => !value)} style={({ pressed }) => ({ minHeight: theme.courtside.navigation.touchTarget, paddingHorizontal: 12, maxWidth: "100%", justifyContent: "center", borderRadius: 8, borderWidth:1,borderColor:verifiedOnly?theme.accent:theme.border, backgroundColor: verifiedOnly ? theme.accentSurface : theme.surface, opacity: pressed ? .7 : 1 })}><Text style={{ color: verifiedOnly ? theme.accentText : theme.onChip, ...theme.type.caption }}>{directoryDiscoveryText(language,"verified")}</Text></Pressable>
       </View> : null}
       {filtersOpen && query.length >= 2 && countryOptions.length > 0 ? <View style={{gap:7}}>
-        <Input accessibilityLabel={copy("Search countries")} placeholder={copy("Search countries")} value={countryTerm} onChangeText={value=>{setCountryTerm(value);setCountryLimit(8);}} maxLength={100}/>
+        <Input accessibilityLabel={directoryDiscoveryText(language,"findCountries")} placeholder={directoryDiscoveryText(language,"findCountries")} value={countryTerm} onChangeText={value=>{setCountryTerm(value);setCountryLimit(8);}} maxLength={100}/>
         <View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
-        {["", ...visibleCountries.slice(0,countryLimit)].map(value => <Pressable key={value || "all-countries"} accessibilityRole="button" accessibilityState={{ selected: country === value }} onPress={() => setCountry(value)} style={({ pressed }) => ({ minHeight: theme.courtside.navigation.touchTarget, paddingHorizontal: 12, maxWidth: "100%", justifyContent: "center", borderRadius: 8, borderWidth:1,borderColor:country===value?theme.accent:theme.border, backgroundColor: country === value ? theme.accentSurface : theme.surface, opacity: pressed ? .7 : 1 })}><Text style={{ color: country === value ? theme.accentText : theme.onChip, ...theme.type.caption }}>{value === "" ? copy("All countries") : value}</Text></Pressable>)}
+        {["", ...visibleCountries.slice(0,countryLimit)].map(value => <Pressable key={value || "all-countries"} accessibilityRole="button" accessibilityState={{ selected: country === value }} onPress={() => setCountry(value)} style={({ pressed }) => ({ minHeight: theme.courtside.navigation.touchTarget, paddingHorizontal: 12, maxWidth: "100%", justifyContent: "center", borderRadius: 8, borderWidth:1,borderColor:country===value?theme.accent:theme.border, backgroundColor: country === value ? theme.accentSurface : theme.surface, opacity: pressed ? .7 : 1 })}><Text style={{ color: country === value ? theme.accentText : theme.onChip, ...theme.type.caption }}>{value === "" ? directoryDiscoveryText(language,"allCountries") : countryLabel(value)}</Text></Pressable>)}
         </View>
-        {visibleCountries.length > countryLimit ? <Button secondary onPress={()=>setCountryLimit(value=>value+8)}>{copy("More countries")}</Button> : null}
+        {visibleCountries.length > countryLimit ? <Button secondary onPress={()=>setCountryLimit(value=>value+8)}>{directoryDiscoveryText(language,"moreCountries")}</Button> : null}
       </View> : null}
       {!term.trim() ? <ReferenceCategories directory /> : null}
       {process.env.EXPO_PUBLIC_HOOPCHECK_INTELLIGENCE_ENABLED === "true" && !term.trim() ? <IntelligenceGuide /> : null}
@@ -166,7 +169,7 @@ export default function SearchScreen() {
             </View>
             <View style={{flex:1,minWidth:0,gap:4}}>
               <Text style={{ color:theme.foreground,...type("name",row.name||row.display_name||row.username||state("player")) }}>{row.name || row.display_name || (row.username ? `@${row.username}` : state("player"))}</Text>
-              {row.current_country || row.country ? <Text style={{ color:theme.muted,...type("label",row.current_country||row.country||"") }}>{row.current_country || row.country}</Text> : null}
+              {row.current_country || row.country ? <Text style={{ color:theme.muted,...type("label",row.current_country||row.country||"") }}>{countryLabel(row.current_country??row.country??"")}</Text> : null}
               {group.kind === "players" && row.player_verified === true ? <Text style={{color:theme.accent,...theme.type.metadata}}>{copy("Verified player")}</Text> : null}
             </View>
             {path ? <Ionicons accessible={false} name={direction==="rtl"?"chevron-back":"chevron-forward"} size={16} color={theme.accentText}/> : null}

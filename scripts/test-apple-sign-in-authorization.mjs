@@ -48,3 +48,12 @@ test("encrypted token is owner and provider-bound; revocation requires acknowled
  });assert.equal(calls,1);
  await assert.rejects(revokeAppleAuthorization(envelope,owner,subject,key,config,async()=>new Response(null,{status:503})),/not confirmed/);
 });
+
+test("Apple revocation rejects redirected or nonempty success responses",async()=>{
+ const key=randomBytes(32).toString("base64"),owner="user-a",subject="apple-subject-a";
+ const envelope=encryptAppleToken("fixture-refresh",owner,subject,key);
+ const redirected=new Response(null,{status:200});
+ Object.defineProperty(redirected,"redirected",{value:true});
+ for(const response of [redirected,Response.json({error:"proxy response"}),new Response(null,{status:202})])
+  await assert.rejects(revokeAppleAuthorization(envelope,owner,subject,key,config,async()=>response));
+});

@@ -1,3 +1,6 @@
+import {directoryCountryLabel,directoryDiscoveryText,type directoryDiscoveryKeys} from "../../../lib/mobile-copy/directory-discovery-copy";
+import {countryFlag} from "../src/countryFlag";
+import {formatNativeNumber} from "../src/native/languageFormat";
 import { BrandHeading } from "./BrandHeading";
 import { orangeIdentity } from "./OrangeIdentityHeader";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
@@ -34,6 +37,8 @@ export function TeamDirectoryScreen({ women = false }: { women?: boolean }) {
   const router = useRouter();
   const { view } = useLocalSearchParams<{ view?: string }>();
   const direction=nativeDirection(language);
+  const copy=(key:typeof directoryDiscoveryKeys[number],value?:string)=>directoryDiscoveryText(language,key,value);
+  const countryLabel=(value:string)=>directoryCountryLabel(language,value,countryFlag(value));
   const reviewMode = view === "reviews";
   const profileRoute = (id: string) => ({ pathname: women ? "/womens/[id]" as const : "/teams/[id]" as const, params: reviewMode ? { id, tab: "reviews" } : { id } });
   const { read, savedAt } = useCachedRead();
@@ -65,7 +70,7 @@ export function TeamDirectoryScreen({ women = false }: { women?: boolean }) {
     if (currentRequest !== requestId.current) return;
     loadingRequest.current = null;
     if (queryError) {
-      setError("We couldn’t load teams. Check your connection and try again.");
+      setError("unavailable");
       if (!append) { setItems([]); setHasMore(false); setOffset(0); appliedScope.current = null; }
       setLoading(false); setRefreshing(false); return;
     }
@@ -119,7 +124,7 @@ export function TeamDirectoryScreen({ women = false }: { women?: boolean }) {
 <OfflineBanner savedAt={savedAt} />
       <View style={styles.header}>
         {reviewMode?<BrandHeading accessibilityRole="header" size="page">{ft("Find team reviews")}</BrandHeading>:null}
-        <Text style={styles.subtitle}>{ft("Browse teams by country, league or club name.")}</Text>
+        <Text style={styles.subtitle}>{copy("browse")}</Text>
         <View style={{flexDirection:"row",flexWrap:"wrap",gap:6,marginTop:8}}>
           {([false,true] as const).map(side=><Pressable key={String(side)} accessibilityRole="link" accessibilityState={{selected:side===women}} onPress={()=>{if(side!==women)router.replace({pathname:side?"/womens":"/teams",params:reviewMode?{view:"reviews"}:{}});}} style={[styles.sideSwitch,side===women&&{backgroundColor:theme.accentSurface,borderColor:theme.accent}]}>
             <Text style={{color:side===women?theme.accentText:theme.foreground,fontWeight:"700"}}>{ft(side?"Women’s teams":"Men’s teams")}</Text>
@@ -127,16 +132,16 @@ export function TeamDirectoryScreen({ women = false }: { women?: boolean }) {
           {women?<Pressable accessibilityRole="link" style={styles.sideSwitch} onPress={()=>router.push("/womens/leagues")}><Text style={{color:theme.foreground,fontWeight:"700"}}>{ft("Women’s leagues")}</Text></Pressable>:null}
         </View>
         <View style={styles.searchRow}>
-          <Input accessibilityLabel={ft("Team, country, city or league")} onSubmitEditing={() => remember(term)} value={term} onChangeText={updateTerm} returnKeyType="search" placeholder={ft("Team, country, city or league")} placeholderTextColor={theme.muted} style={styles.input} />
+          <Input accessibilityLabel={copy("search")} onSubmitEditing={() => remember(term)} value={term} onChangeText={updateTerm} returnKeyType="search" placeholder={copy("search")} placeholderTextColor={theme.muted} style={[styles.input,{textAlign:direction==="rtl"?"right":"left"}]} />
         </View>
         <View style={{flexDirection:"row",alignItems:"center",gap:8}}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Filter teams by country and league" onPress={()=>setFilterOpen(true)} style={{flex:1,minHeight:44,justifyContent:"center"}}><Text numberOfLines={2} style={{color:theme.accent,fontWeight:"700"}}>{facet.country ? `${facet.country}${facet.league ? " · "+facet.league : " · All leagues"}` : "Country ▾  ·  League ▾"}</Text></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={copy("filters")+": "+copy("country")+" · "+copy("league")} onPress={()=>setFilterOpen(true)} style={{flex:1,minHeight:44,justifyContent:"center"}}><Text numberOfLines={2} style={{color:theme.accent,fontWeight:"700"}}>{facet.country ? `${countryLabel(facet.country)} · ${facet.league||copy("allLeagues")}` : copy("country")+" ▾  ·  "+copy("league")+" ▾"}</Text></Pressable>
           {facet.country ? <Button secondary onPress={()=>updateFacet(EMPTY_TEAM_FACET)}>{ft("Clear")}</Button> : null}
         </View>
         {!term && !facet.country ? <RecentSearches items={recents} onSelect={updateTerm} onRemove={remove} onClear={clear} error={historyError} /> : null}
-        <Text style={styles.count}>{loading ? "Loading teams…" : `${items.length}${hasMore ? "+" : ""} ${items.length === 1 && !hasMore ? "result" : "results"} shown`}</Text>
+        <Text style={styles.count}>{loading?copy("loading"):copy("count",formatNativeNumber(language,items.length)+(hasMore?"+":""))}</Text>
       </View>
-      {error ? <View style={styles.errorBox}><Text style={styles.error}>{error}</Text><Pressable onPress={refresh}><Text style={styles.retry}>{ft("Try again")}</Text></Pressable></View> : null}
+      {error ? <View style={styles.errorBox}><Text style={styles.error}>{copy("error")}</Text><Pressable onPress={refresh}><Text style={styles.retry}>{ft("Try again")}</Text></Pressable></View> : null}
           </>}
           data={items}
           keyExtractor={item => item.id}
@@ -144,12 +149,12 @@ export function TeamDirectoryScreen({ women = false }: { women?: boolean }) {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={theme.accent} colors={[theme.accent]} progressBackgroundColor={theme.surface} />}
           renderItem={({ item, index }) => (
             <Reveal key={`${appliedTerm}:${item.id}`} index={index}>
-            <Pressable accessibilityRole="link" accessibilityLabel={[item.name,item.country,item.league_name,item.city].filter(Boolean).join(", ")} accessibilityHint="Hold or use actions to preview and share this team" accessibilityActions={[{name:"teamActions",label:"Team actions"}]} onAccessibilityAction={event => { if (event.nativeEvent.actionName === "teamActions") setPreview(item); }} onLongPress={() => setPreview(item)} onPress={() => router.push(profileRoute(item.id))} style={styles.card}>
+            <Pressable accessibilityRole="link" accessibilityLabel={[item.name,item.country?countryLabel(item.country):null,item.league_name,item.city].filter(Boolean).join(", ")} accessibilityHint={copy("teamHint")} accessibilityActions={[{name:"teamActions",label:copy("teamActions")}]} onAccessibilityAction={event => { if (event.nativeEvent.actionName === "teamActions") setPreview(item); }} onLongPress={() => setPreview(item)} onPress={() => router.push(profileRoute(item.id))} style={styles.card}>
               <EntityArtwork name={item.name} kind={women ? "women" : "teams"} size={46} logoUrl={item.logo_url} logoBg={item.logo_bg} />
               <View style={styles.cardBody}>
                 <Text style={styles.teamName}>{item.name}</Text>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 7, flexWrap: "wrap" }}>
-                  {item.country ? <CountryChip country={item.country} /> : null}
+                  {item.country ? <CountryChip country={item.country} label={countryLabel(item.country)} /> : null}
                   {item.league_name || item.city ? <Text style={styles.meta}>{[item.league_name, item.city].filter(Boolean).join(" · ")}</Text> : null}
                 </View>
               </View>
@@ -157,16 +162,16 @@ export function TeamDirectoryScreen({ women = false }: { women?: boolean }) {
             </Pressable>
             </Reveal>
           )}
-          ListEmptyComponent={loading ? <Skeleton /> : (<View style={styles.empty}><Text style={styles.emptyTitle}>{ft("No teams found")}</Text><Text style={styles.emptyText}>Try a shorter name or another country.</Text></View>)}
-          ListFooterComponent={(loading && items.length === 0) ? null : hasMore ? <Button onPress={() => void nextPage()} style={styles.more}>{loading ? <ActivityIndicator color={theme.onButton} /> : <Text style={styles.moreText}>{ft("Load more")}</Text>}</Button> : <Text style={styles.footer}>Team data can change. Confirm contract details directly before signing.</Text>}
+          ListEmptyComponent={loading ? <Skeleton /> : (<View style={styles.empty}><Text style={styles.emptyTitle}>{ft("No teams found")}</Text><Text style={styles.emptyText}>{copy("noResults")}</Text></View>)}
+          ListFooterComponent={(loading && items.length === 0) ? null : hasMore ? <Button onPress={() => void nextPage()} style={styles.more}>{loading ? <ActivityIndicator color={theme.onButton} /> : <Text style={styles.moreText}>{ft("Load more")}</Text>}</Button> : <Text style={styles.footer}>{ft("Team data can change. Confirm contract details directly before signing.")}</Text>}
           onEndReachedThreshold={0.5}
           onEndReached={() => { if (hasMore && !loading) void nextPage(); }}
         />
       {filterOpen ? <TeamDirectoryFilters key={String(women)} women={women} value={facet} onClose={()=>setFilterOpen(false)} onApply={updateFacet} /> : null}
-      <Sheet open={Boolean(preview)} onClose={() => setPreview(null)} title={preview?.name ?? "Team preview"}>
-        <Text style={{ color: theme.muted }}>{[preview?.city, preview?.country, preview?.league_name].filter(Boolean).join(" · ") || "Location and league not listed"}</Text>
-        {preview ? <Pressable accessibilityRole="button" onPress={() => { const payload = publicDirectoryShare(women ? "womens" : "teams", preview.id, preview.name); if (!payload) { Alert.alert("Link unavailable"); return; } void Share.share(payload).catch(() => Alert.alert("Unable to share", "Try again.")); }} style={{minHeight:48,justifyContent:"center"}}><Text style={{color:theme.accent}}>Share team profile</Text></Pressable> : null}
-        {preview ? <Pressable accessibilityRole="button" onPress={() => { const id = preview.id; setPreview(null); router.push(profileRoute(id)); }} style={{ minHeight: 48, justifyContent: "center" }}><Text style={{ color: theme.accent }}>Open team profile</Text></Pressable> : null}
+      <Sheet open={Boolean(preview)} onClose={() => setPreview(null)} title={preview?.name ?? copy("teamPreview")}>
+        <Text style={{ color: theme.muted }}>{[preview?.city,preview?.country?countryLabel(preview.country):null,preview?.league_name].filter(Boolean).join(" · ") || copy("missingDetails")}</Text>
+        {preview ? <Pressable accessibilityRole="button" onPress={() => { const payload = publicDirectoryShare(women ? "womens" : "teams", preview.id, preview.name); if (!payload) { Alert.alert(copy("shareFailed")); return; } void Share.share(payload).catch(() => Alert.alert(copy("shareFailed"),copy("retry"))); }} style={{minHeight:48,justifyContent:"center"}}><Text style={{color:theme.accent}}>{copy("share")}</Text></Pressable> : null}
+        {preview ? <Pressable accessibilityRole="button" onPress={() => { const id = preview.id; setPreview(null); router.push(profileRoute(id)); }} style={{ minHeight: 48, justifyContent: "center" }}><Text style={{ color: theme.accent }}>{copy("open")}</Text></Pressable> : null}
       </Sheet>
     </SafeAreaView>
   );

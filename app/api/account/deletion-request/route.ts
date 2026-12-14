@@ -38,7 +38,7 @@ export async function POST(request: Request) {
       auth: { persistSession: false, autoRefreshToken: false },
       global: {
         headers: { Authorization: `Bearer ${token}` },
-        fetch: (input, init) => fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, deadline]) : deadline }),
+        fetch: (input, init) => fetch(input, { ...init, redirect:"error", cache:"no-store", signal: init?.signal ? AbortSignal.any([init.signal, deadline]) : deadline }),
       },
     });
     if (!enabled()) return unavailable();

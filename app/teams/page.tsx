@@ -1,5 +1,7 @@
 "use client";
 
+import {directoryCountryLabel,directoryDiscoveryText} from "../../lib/mobile-copy/directory-discovery-copy";
+import {countryFlag as flagForDirectoryCountry} from "../../lib/countryFlag";
 import {
   useEffect,
   useState,
@@ -41,7 +43,8 @@ type Team = {
 type TrustSummary = { score: number | null; reviewCount: number | null; verifiedReviewCount: number | null; explanation: string | null; averageRating: number | null; tier?: "free" | "pro" | "premium" | "player" | "member"; locked?: boolean };
 
 export default function TeamsPage() {
-  const { t } = useLanguage();
+  const { t,language,formatNumber } = useLanguage();
+  const countryLabel=(value:string)=>directoryCountryLabel(language,value,flagForDirectoryCountry(value));
   const [teams, setTeams] =
     useState<Team[]>([]);
   const [trustScores, setTrustScores] = useState<Record<string, TrustSummary>>({});
@@ -318,7 +321,7 @@ export default function TeamsPage() {
             </select>
             <select value={country} onChange={(e) => { setCountry(e.target.value); setPage(0); }} aria-label={t("filterTeamsByCountry")}>
               <option value="">{t("allCountriesFilter")}</option>
-              {countries.filter((item) => countryInContinent(item, continent)).map((item) => <option key={item} value={item}>{item}</option>)}
+              {countries.filter((item) => countryInContinent(item, continent)).sort((a,b)=>countryLabel(a).localeCompare(countryLabel(b),language)).map((item) => <option key={item} value={item}>{countryLabel(item)}</option>)}
             </select>
             <select value={league} onChange={(e) => { setLeague(e.target.value); setPage(0); }} aria-label={t("filterTeamsByLeague")}>
               <option value="">{t("allLeagues")}</option>
@@ -334,7 +337,7 @@ export default function TeamsPage() {
 
 
       <div id="team-results" className="hc-directory-summary" aria-live="polite">
-        <span>{loading ? t("searchingTeams") : `${totalCount.toLocaleString()} ${totalCount === 1 ? t("teamCountSingular") : t("teamCountPlural")}`}</span>
+        <span>{loading ? t("searchingTeams") : directoryDiscoveryText(language,"count",formatNumber(totalCount))}</span>
         {(query.trim() || country || continent || league || division) && (
           <button type="button" className="hc-directory-reset" onClick={() => { setQuery(""); setCountry(""); setContinent(""); setLeague(""); setDivision(""); setPage(0); }}>
             {t("clearFilters")}

@@ -1,3 +1,5 @@
+import { privacySettingsText } from "../../../../lib/mobile-copy/privacy-settings-copy";
+import { nativeDirection } from "../../src/native/languageCopy";
 import {launchAccountText} from "../../../../lib/mobile-copy/launch-account-copy";
 import { useNativeLanguage } from "../../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../../src/native/featureCopy";
@@ -90,23 +92,23 @@ function Requests({owner,initialType}:{owner:string;initialType:PrivacyRequestTy
     }catch{if(current()){setUncertain(true);setFeedback("Submission could not be confirmed. Refresh your requests before trying again.");}}
     finally{inFlight.current=false;if(mounted.current)setSaving(false);}
   }
-  return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:16,gap:12,paddingBottom:100}} keyboardShouldPersistTaps="handled">
+  return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{direction:nativeDirection(language),padding:16,gap:12,paddingBottom:100}} keyboardShouldPersistTaps="handled">
     <Text accessibilityRole="header" style={{color:t.foreground,fontFamily:"HoopCheckDisplay",fontSize:26}}>{ft("Privacy Request Center")}</Text>
     <Text style={{color:t.muted}}>Request access, correction, deletion or a copy of personal information associated with your account. HoopCheck may need to verify your identity.</Text>
     <GlassCard style={{gap:10}}>
-      <Text accessibilityRole="header" style={{color:t.foreground,fontWeight:"800",fontSize:18}}>Make a request</Text>
+      <Text accessibilityRole="header" style={{color:t.foreground,fontWeight:"800",fontSize:18}}>{privacySettingsText(language, "makeRequest")}</Text>
       {(Object.keys(privacyRequestLabels) as PrivacyRequestType[]).map(key=><Pressable key={key} accessibilityRole="radio" accessibilityState={{checked:type===key,disabled:saving}} disabled={saving} onPress={()=>setType(key)} style={{padding:12,borderWidth:1,borderColor:type===key?t.accent:t.border,borderRadius:12}}><Text style={{color:type===key?t.accent:t.foreground}}>{launchAccountText(language,key)}</Text></Pressable>)}
       {type==="deletion"?<Text style={{color:t.muted}}>This submits a data-deletion request for review; it does not immediately delete your account.</Text>:null}
-      <Input accessibilityLabel="Privacy request details" placeholder="Describe the information or action requested" multiline value={details} onChangeText={setDetails} maxLength={5000} editable={!saving} style={{minHeight:130,textAlignVertical:"top"}}/>
+      <Input accessibilityLabel={privacySettingsText(language, "details")} placeholder={privacySettingsText(language, "placeholder")} multiline value={details} onChangeText={setDetails} maxLength={5000} editable={!saving} style={{minHeight:130,textAlignVertical:"top"}}/>
       {type==="export"?<Text style={{color:t.muted}}>A submitted export request is not a completed export. Available pilot downloads contain selected records only; other records may require review.</Text>:null}
       <Text style={{color:t.muted}}>{ft("Never include passwords, verification codes or payment details.")}</Text>
       {feedback?<Reveal><Text accessibilityRole="alert" style={{color:t.foreground}}>{feedback}</Text></Reveal>:null}
       <Button disabled={offline||saving||uncertain} onPress={()=>void submit()}>{saving?ft("Loading…"):ft("Submit privacy request")}</Button>
     </GlassCard>
     {durableExportEnabled?<AccountExportJobs key={owner} owner={owner} offline={offline}/>:null}
-    <Text accessibilityRole="header" style={{color:t.foreground,fontWeight:"800",fontSize:19}}>My requests</Text>
-    <Button secondary disabled={saving||offline} onPress={()=>setRefresh(v=>v+1)}>Refresh requests</Button>
-    {offline?<Text style={{color:t.muted}}>Reconnect to access your private requests.</Text>:loadError?<Text accessibilityRole="alert" style={{color:t.foreground}}>{loadError}</Text>:rows===null?<Text accessibilityRole="progressbar" style={{color:t.muted}}>Loading requests…</Text>:rows.length?rows.map(row=><GlassCard key={row.id} style={{gap:6}}><Text style={{color:t.foreground,fontWeight:"800"}}>{launchAccountText(language,row.request_type)}</Text><Text style={{color:t.muted}}>{row.status.replaceAll("_"," ")} · {formatNativeDate(language,row.created_at,{dateStyle:"medium",timeStyle:"short"})}</Text><Text style={{color:t.foreground}}>{row.details}</Text></GlassCard>):<Text style={{color:t.muted}}>No privacy requests submitted.</Text>}
+    <Text accessibilityRole="header" style={{color:t.foreground,fontWeight:"800",fontSize:19}}>{privacySettingsText(language, "yourRequests")}</Text>
+    <Button secondary disabled={saving||offline} onPress={()=>setRefresh(v=>v+1)}>{privacySettingsText(language, "refresh")}</Button>
+    {offline?<Text style={{color:t.muted}}>{privacySettingsText(language, "offline")}</Text>:loadError?<Text accessibilityRole="alert" style={{color:t.foreground}}>{loadError}</Text>:rows===null?<Text accessibilityRole="progressbar" style={{color:t.muted}}>{privacySettingsText(language, "loading")}</Text>:rows.length?rows.map(row=><GlassCard key={row.id} style={{gap:6}}><Text style={{color:t.foreground,fontWeight:"800"}}>{launchAccountText(language,row.request_type)}</Text><Text style={{color:t.muted}}>{row.status.replaceAll("_"," ")} · {formatNativeDate(language,row.created_at,{dateStyle:"medium",timeStyle:"short"})}</Text><Text style={{color:t.foreground}}>{row.details}</Text></GlassCard>):<Text style={{color:t.muted}}>{privacySettingsText(language, "empty")}</Text>}
     {more&&!offline?<Button secondary onPress={()=>setLimit(v=>v+50)}>Load more</Button>:null}
     <Button secondary onPress={()=>router.push({pathname:"/legal",params:{document:"privacy"}})}>Privacy policy</Button>
     <Button secondary onPress={()=>router.push("/account/support")}>Help & Support</Button>

@@ -3,7 +3,7 @@
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {deletionSteps,createDeletionWorkerTick,revokeDeletionAppleAuthorizations,createCompletionEffects} from "./account-deletion-orchestrator.ts";
 import type {DeletionEffects,DeletionLease} from "./account-deletion-orchestrator.ts";
-import {removeApprovedAccountMedia,removeApprovedAuthIdentity,blockAndRevokeApprovedSessions} from "./account-deletion-cleanup.ts";
+import {removeApprovedAccountMedia,removeApprovedAuthIdentity,assertApprovedAuthIdentityAbsent,blockAndRevokeApprovedSessions} from "./account-deletion-cleanup.ts";
 import {checkDurablePrivateRowsStep,removeApprovedPrivateRows} from "./account-deletion-private-rows.ts";
 import {removeApprovedExportCopiesAndRetainReviews} from "./account-deletion-export-review.ts";
 import {composeArenaDeletionEffects} from "./account-deletion-arena-composition.ts";
@@ -62,6 +62,12 @@ export function composePublicLaunchDeletionWorker(admin:SupabaseClient,input:Sco
   if(!enabled())throw Error("Deletion composition unavailable.");
  };
  const bindings=(l:DeletionLease)=>({p_request:l.requestId,p_owner:l.ownerId,p_fence:l.fence});
+ const ownerResidualProof=async(l:DeletionLease,name:"erase_approved_deletion_owner_residuals"|"verify_approved_deletion_owner_residuals_before_auth"|"verify_approved_deletion_owner_residuals_absent"|"verify_approved_deletion_exports_absent")=>{
+  await boundary(l,true);
+  const result=await admin.rpc(name,{...bindings(l),p_policy:l.policyVersion});
+  if(result.error||result.data!==true)throw Error("Account-owned residual proof unavailable.");
+  await boundary(l,true);
+ };
  const rpc=async(l:DeletionLease,name:string)=>{
   await boundary(l,true);
   const result=await admin.rpc(name,bindings(l));
@@ -105,10 +111,18 @@ export function composePublicLaunchDeletionWorker(admin:SupabaseClient,input:Sco
     valid(await checkDurablePrivateRowsStep(admin,l,"erase",()=>boundary(l,true)),"approved_private_rows_absent");
    }
    await boundary(l,true);
+   await ownerResidualProof(l,"erase_approved_deletion_owner_residuals");
    valid(await scope.removeRemainingRows(l,k),"all_remaining_approved_relational_rows_resolved");
    return confirmed("approved_non_arena_relational_erasure_verified");
   },
-  delete_auth_identity:async(l)=>removeApprovedAuthIdentity(admin,l,scope.guards),
+  delete_auth_identity:async(l)=>{
+   const guards={...scope.guards,assertReadyForAuthDeletion:async(current:Parameters<typeof scope.guards.assertReadyForAuthDeletion>[0])=>{
+    await scope.guards.assertReadyForAuthDeletion(current);
+    await ownerResidualProof(l,"verify_approved_deletion_owner_residuals_before_auth");
+    await ownerResidualProof(l,"verify_approved_deletion_exports_absent");
+   }};
+   return removeApprovedAuthIdentity(admin,l,guards);
+  },
   verify_erasure:async(l,k)=>{
    await boundary(l,true);
    const proof=await admin.rpc("verify_approved_deletion_known_absence",bindings(l));
@@ -116,7 +130,10 @@ export function composePublicLaunchDeletionWorker(admin:SupabaseClient,input:Sco
    await boundary(l,true);
    await storage.assertFinalStorageAbsence(l);
    await boundary(l,true);
+   await ownerResidualProof(l,"verify_approved_deletion_owner_residuals_absent");
+   await ownerResidualProof(l,"verify_approved_deletion_exports_absent");
    if(!scope.privatePlan)await checkDurablePrivateRowsStep(admin,l,"verify",()=>boundary(l,true));
+   await assertApprovedAuthIdentityAbsent(admin,l,{assertLease:()=>boundary(l,true)});
    // This readback is deliberately partial. Independent residual and provider
    // proof still must succeed before the full erasure receipt can be issued.
    valid(await scope.verifyFullErasure(l,k),"full_non_arena_erasure_verified");

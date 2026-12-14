@@ -19,9 +19,9 @@ export function HomeWelcomeBanner({member}: {member?: {name:string;tier:string}}
   const rtl=direction==="rtl";
   const title=member?.name.trim() || (member ? "HoopCheck" : nativeText(language,"welcomeHome"));
   if (!member) {
-    return <View testID="home-welcome-banner" style={{direction,borderRadius:theme.radius.hero,overflow:"hidden",backgroundColor:welcomeGlass.background,padding:12,marginTop:8}}>
-      <Image accessible={false} alt="" source={courtsideArena} resizeMode="cover" style={[StyleSheet.absoluteFill,{width:"100%",height:"100%"}]} />
-      <GlassSurface translucentContent darkChrome intensity={16} testID="guest-welcome-glass" style={{borderRadius:theme.radius.control,borderColor:welcomeGlass.edge,minHeight:92,justifyContent:"center",paddingHorizontal:14,paddingVertical:14}}>
+    return <View testID="home-welcome-banner" style={{direction,borderRadius:theme.radius.hero,overflow:"hidden",backgroundColor:welcomeGlass.background,marginTop:8}}>
+      <LinearGradient pointerEvents="none" colors={welcomeGlass.backdrop} start={{x:rtl?1:0,y:.15}} end={{x:rtl?0:1,y:.85}} style={StyleSheet.absoluteFill} />
+      <GlassSurface translucentContent darkChrome intensity={16} testID="guest-welcome-glass" style={{borderRadius:theme.radius.hero,borderColor:welcomeGlass.edge,minHeight:116,justifyContent:"center",paddingHorizontal:24,paddingVertical:18}}>
         <LinearGradient pointerEvents="none" colors={welcomeGlass.scrim} start={{x:rtl?1:0,y:0}} end={{x:rtl?0:1,y:1}} style={StyleSheet.absoluteFill}/>
         <BrandHeading size="hero" tone={welcomeGlass.ink} accessibilityRole="header" style={{textAlign:rtl?"right":"left",maxWidth:475}}>{title}</BrandHeading>
       </GlassSurface>

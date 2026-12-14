@@ -6,7 +6,7 @@ CREATE TABLE public.account_deletion_requests(id uuid PRIMARY KEY,user_id uuid N
 CREATE TABLE hoopcheck_deletion_private.worker_state(request_id uuid PRIMARY KEY,policy_version text,next_step integer,fence uuid);
 CREATE TABLE hoopcheck_deletion_private.frozen_accounts(request_id uuid PRIMARY KEY,owner_id uuid);
 CREATE FUNCTION public.assert_account_deletion_worker(p_request uuid,p_owner uuid,p_fence uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
- SELECT EXISTS(SELECT FROM public.account_deletion_requests r JOIN hoopcheck_deletion_private.worker_state w ON w.request_id=r.id WHERE r.id=p_request AND r.user_id=p_owner AND w.fence=p_fence AND w.next_step=8)
+ SELECT EXISTS(SELECT FROM public.account_deletion_requests r JOIN hoopcheck_deletion_private.worker_state w ON w.request_id=r.id WHERE r.id=p_request AND r.user_id=p_owner AND w.fence=p_fence AND w.next_step IN (8,9,10))
 $$;
 \ir ../candidates/appstore_deletion_export_cleanup_review_only.sql
 INSERT INTO public.account_deletion_requests VALUES('99999999-9999-4999-8999-999999999999','11111111-1111-4111-8111-111111111111');
@@ -49,3 +49,20 @@ DO $$BEGIN
  THEN RAISE EXCEPTION 'export cleanup scope incorrect'; END IF;
 END$$;
 \echo PASS: derived export copies and private locators scrubbed with approved frozen lease, other account preserved, idempotent receipt
+
+UPDATE hoopcheck_deletion_private.worker_state SET next_step=10;
+SET ROLE service_role;
+DO $$ BEGIN
+ IF public.verify_approved_deletion_exports_absent('99999999-9999-4999-8999-999999999999','11111111-1111-4111-8111-111111111111','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','fixture') IS DISTINCT FROM true
+ OR public.verify_approved_deletion_exports_absent('99999999-9999-4999-8999-999999999999','11111111-1111-4111-8111-111111111111','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','wrong-policy') IS DISTINCT FROM false
+ THEN RAISE EXCEPTION 'Export absence scope not confirmed'; END IF;
+END $$;
+RESET ROLE;
+INSERT INTO hoopcheck_export_private.jobs(id,owner_id,scope_version,state) VALUES('66666666-6666-4666-8666-666666666666','11111111-1111-4111-8111-111111111111','owned-records-v1','queued');
+SET ROLE service_role;
+DO $$ BEGIN
+ IF public.verify_approved_deletion_exports_absent('99999999-9999-4999-8999-999999999999','11111111-1111-4111-8111-111111111111','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','fixture') IS DISTINCT FROM false
+ THEN RAISE EXCEPTION 'Export inserted after initial receipt was not detected'; END IF;
+END $$;
+RESET ROLE;
+\echo PASS: independent export absence verified and late jobs block final proof

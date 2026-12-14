@@ -1,5 +1,7 @@
 "use client";
 
+import { privacySettingsText } from "../../lib/mobile-copy/privacy-settings-copy";
+import { alertDirection } from "../../lib/alerts/localized-copy";
 import {useLanguage} from "../../components/LanguageProvider";
 import {launchAccountText} from "../../lib/mobile-copy/launch-account-copy";
 import HoopLoading from "../../components/HoopLoading";
@@ -147,10 +149,10 @@ export default function PrivacyCenterPage() {
     }
   }
 
-  return <main className="hc-legal-page hc-privacy-center-page">
+  return <main className="hc-legal-page hc-privacy-center-page" dir={alertDirection(language)}>
     <section className="hero">
-      <div className="eyebrow">HoopCheck Privacy</div>
-      <h1>Privacy<br />Request Center.</h1>
+      <div className="eyebrow">{privacySettingsText(language, "eyebrow")}</div>
+      <h1>{privacySettingsText(language, "title")}</h1>
       <p>Request access, correction, deletion, or a copy of personal information associated with your HoopCheck account.</p>
     </section>
 
@@ -159,29 +161,29 @@ export default function PrivacyCenterPage() {
         {message && <div className="status success">{message}</div>}
         {error && <div className="status error">{error}</div>}
 
-        <h2>Make a request</h2>
+        <h2>{privacySettingsText(language, "makeRequest")}</h2>
         <p>Choose the request that best describes what you need. HoopCheck may ask for reasonable information to verify your identity before completing a request.</p>
 
-        <label>Request type</label>
-        <select value={type} onChange={e=>setType(e.target.value as RequestType)} style={{width:"100%",margin:"8px 0 16px"}}>
+        <label htmlFor="privacy-request-type">{privacySettingsText(language, "requestType")}</label>
+        <select id="privacy-request-type" value={type} onChange={e=>setType(e.target.value as RequestType)} style={{width:"100%",margin:"8px 0 16px"}}>
           {(Object.keys(labels) as RequestType[]).map(value=><option key={value} value={value}>{launchAccountText(language,value)}</option>)}
         </select>
 
         {type === "deletion" && <p role="note">You can submit a request for account deletion here for review. Submitting it does not immediately delete your account or cancel subscriptions. Account deletion fulfillment is not yet available through the automated workflow.</p>}
         {type === "export" && <p role="note">Submit a request for a copy of your personal data. A submitted request is not a completed export. Any available pilot downloads contain selected records only; other records may require review.</p>}
-        <p>Never include passwords, verification codes or payment details.</p>
-        <label>Details</label>
-        <textarea value={details} onChange={e=>setDetails(e.target.value)} minLength={10} maxLength={5000} aria-label="Privacy request details" placeholder="Tell us what information or action you are requesting." style={{width:"100%",minHeight:140,marginTop:8}} />
-        <button className="btn" onClick={submit} disabled={submitting || uncertain || !userId}>{submitting ? "Submitting..." : "Submit privacy request"}</button>
+        <p>{privacySettingsText(language, "sensitive")}</p>
+        <label htmlFor="privacy-request-details">{privacySettingsText(language, "details")}</label>
+        <textarea id="privacy-request-details" dir="auto" value={details} onChange={e=>setDetails(e.target.value)} minLength={10} maxLength={5000} placeholder={privacySettingsText(language, "placeholder")} style={{width:"100%",minHeight:140,marginTop:8}} />
+        <button className="btn" onClick={submit} disabled={submitting || uncertain || !userId}>{submitting ? "Submitting..." : privacySettingsText(language, "submit")}</button>
 
         {process.env.NEXT_PUBLIC_ACCOUNT_EXPORT_FULFILLMENT_ENABLED==="true"&&userId&&<AccountExportJobs key={userId} uid={userId}/>}
-        <h2 style={{marginTop:36}}>Your requests</h2>
-        <button className="btn" disabled={!userId || loading || submitting} onClick={() => { setError(""); setRefresh(value => value + 1); }}>Refresh requests</button>
-        {loading ? <HoopLoading variant="inline" label="Loading..." /> : requests === null ? null : requests.length === 0 ? <p className="muted">You have not submitted a privacy request.</p> :
+        <h2 style={{marginTop:36}}>{privacySettingsText(language, "yourRequests")}</h2>
+        <button className="btn" disabled={!userId || loading || submitting} onClick={() => { setError(""); setRefresh(value => value + 1); }}>{privacySettingsText(language, "refresh")}</button>
+        {loading ? <HoopLoading variant="inline" label={privacySettingsText(language, "loading")} /> : requests === null ? null : requests.length === 0 ? <p className="muted">{privacySettingsText(language, "empty")}</p> :
           <div>{requests.map(r=><div key={r.id} className="dashboard-card" style={{marginBottom:10}}>
             <strong>{Object.hasOwn(labels,r.request_type)?launchAccountText(language,r.request_type):r.request_type}</strong>
             <div className="muted">{formatDate(r.created_at,{dateStyle:"medium",timeStyle:"short"})} · Status: {r.status.replaceAll("_"," ")}</div>
-            <p>{r.details}</p>
+            <p dir="auto">{r.details}</p>
           </div>)}</div>
         }
 

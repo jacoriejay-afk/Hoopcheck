@@ -1,5 +1,7 @@
 "use client";
 
+import { billingNoticeText, type BillingNotice } from "../../lib/mobile-copy/billing-status-copy";
+import { alertDirection } from "../../lib/alerts/localized-copy";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -28,7 +30,7 @@ function MembershipContent() {
   const [accountType, setAccountType] = useState<string | null>(null), [userId, setUserId] = useState("");
   const [loading, setLoading] = useState(true), [busy, setBusy] = useState("");
   const [billingInterval, setBillingInterval] = useState<BillingInterval>("month");
-  const [message, setMessage] = useState(""), [error, setError] = useState("");
+  const [message, setMessage] = useState<BillingNotice>(""), [error, setError] = useState("");
   const [authRevision, setAuthRevision] = useState(0);
   const generation = useRef(0), acting = useRef(false), authEpoch = useRef(0);
   const invalidate = useCallback(() => { generation.current++; authEpoch.current++; }, []);
@@ -69,9 +71,9 @@ function MembershipContent() {
     return () => { data.subscription.unsubscribe(); invalidate(); };
   }, [invalidate]);
   useEffect(() => {
-    if (searchParams.get("canceled") === "true") setMessage("Checkout was canceled. No subscription was confirmed.");
+    if (searchParams.get("canceled") === "true") setMessage({ key: "checkoutCancelled" });
     if (searchParams.get("success") !== "true") { void loadSubscription(); return; }
-    setMessage("Checkout completed. Confirming membership with the billing provider…");
+    setMessage({ key: "checkoutVerifying" });
     // Do not invalidate an in-flight verification every two seconds. Allow
     // each bounded read to settle before scheduling the next provider check.
     let stopped = false;
@@ -86,7 +88,7 @@ function MembershipContent() {
         return;
       }
       if (attempt >= 6) {
-        setMessage("Refresh to check your verified membership. Checkout completion alone does not confirm access.");
+        setMessage({ key: "checkoutRefresh" });
         return;
       }
       timer = setTimeout(() => { void poll(attempt + 1); }, 2000);
@@ -129,11 +131,11 @@ function MembershipContent() {
     if (!canBuy || premiumOnlyAccount && plan !== "premium") return;
     void billingAction("checkout", "/api/stripe/webhook/create-checkout", { plan, interval, ...(code?.trim() ? { promoCode: code.trim() } : {}) });
   };
-  return <main className="hc-membership-page">
+  return <main className="hc-membership-page" dir={alertDirection(language)}>
     <section className="hero membership-hero"><div className="hc-remodel-membership-mark" aria-hidden="true"><HoopIcon name="shield-check" size={56}/></div><div className="eyebrow">HoopCheck Membership</div><h1>Membership</h1><p>Research teams, coaches and leagues through first-hand basketball experiences. Existing role, verification and moderation rules apply to every membership.</p><div className="hero-links"><Link href="/search">Global Research Search →</Link></div></section>
     {loading ? <HoopLoading label="Verifying membership and billing…" /> : null}
     {error ? <div className="status error" role="alert">{error}</div> : null}
-    {message ? <div className="status success" role="status">{message}</div> : null}
+    {message ? <div className="status success" role="status">{billingNoticeText(language, message)}</div> : null}
     <section className="membership-section">
       {isActive && subscription && <div className="active-card" id="manage-subscription"><div className="eyebrow">CURRENT MEMBERSHIP</div><h2>HoopCheck {currentTier === "premium" ? "Premium" : "Pro"}</h2><p>Verified access: <strong>{subscription.status}</strong> · {subscription.provider === "apple" ? "Apple" : subscription.provider === "stripe" ? "Stripe" : "HoopCheck"}</p>{subscription.current_period_end ? <p>Current period ends: <strong>{formatDate(subscription.current_period_end)}</strong></p> : null}{subscription.cancel_at_period_end ? <p className="cancel-warning">Renewal is cancelled. Access continues until the verified period ends.</p> : null}
         {subscription.provider === "apple" ? <><p>Manage, change or cancel Apple billing in Apple subscriptions. Restore purchases from Membership in the HoopCheck iPhone app. Stripe controls cannot change Apple billing.</p><a className="btn" href="https://apps.apple.com/account/subscriptions" target="_blank" rel="noreferrer">Manage Apple subscription</a><p className="legal-note">Deleting HoopCheck or signing out does not cancel an Apple subscription.</p></> : subscription.provider === "manual" ? <p>Your existing membership is active and has no linked Stripe subscription. <Link href="/support?membershipCancellation=1">Contact billing support</Link> to request a reviewed change or cancellation; this does not cancel Apple subscriptions.</p> : null}
