@@ -76,3 +76,17 @@ test("Appearance shows the current five-item dock without interactive preview co
   const dock = read("../components/TabBar.tsx");
   assert.match(dock, /mainDockDestinations\.filter\(item=>item\.id!=="camera"\|\|showCamera\)/);
 });
+
+test("appearance strings cover all supported languages and distinguish Clear from the clear action", async () => {
+  const { glassFinishCopy } = await import("../src/native/glassFinishCopy.ts");
+  for (const locale of "en es fr de tr pt it el ar ru az pl zh ja sr fi he lt uk".split(" ")) {
+    const x = glassFinishCopy(locale);
+    for (const option of ["system", "clear", "tinted", "solid"]) {
+      assert.ok(x.options[option].title && x.options[option].detail, locale);
+      if (locale !== "en") assert.notEqual(x.options[option].detail, glassFinishCopy("en").options[option].detail, locale);
+    }
+    assert.ok(x.error && x.instruction && x.current && x.transparency, locale);
+  }
+  assert.equal(glassFinishCopy("ar").options.clear.title, "شفاف");
+  assert.equal(glassFinishCopy("he").options.clear.title, "שקוף");
+});

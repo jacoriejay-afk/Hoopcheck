@@ -8,17 +8,17 @@ import { useDevicePreferences } from "../src/native/preferences";
 import { useEntryTheme } from "../src/theme";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeDirection } from "../src/native/languageCopy";
-import { nativeFeatureText } from "../src/native/featureCopy";
+import { glassFinishCopy } from "../src/native/glassFinishCopy";
 import { courtChrome } from "../src/native/courtChrome";
 import { glassAppearanceCopy } from "../src/native/glassAppearanceCopy";
 import { mainDockDestinations } from "../src/native/mainDock";
 import type { GlassPreference } from "../src/native/glassPreference";
 
 const styles = [
-  { id: "system", title: "Automatic", detail: "Default finish", icon: "contrast-outline" },
-  { id: "clear", title: "Clear", detail: "Subtle edge", icon: "water-outline" },
-  { id: "tinted", title: "Tinted", detail: "HoopCheck orange edge", icon: "color-fill-outline" },
-  { id: "solid", title: "Solid", detail: "No transparency", icon: "square-outline" },
+  { id: "system", icon: "contrast-outline" },
+  { id: "clear", icon: "water-outline" },
+  { id: "tinted", icon: "color-fill-outline" },
+  { id: "solid", icon: "square-outline" },
 ] as const;
 
 export function GlassAppearancePicker() {
@@ -27,7 +27,7 @@ export function GlassAppearancePicker() {
   const { language } = useNativeLanguage();
   const { width, fontScale } = useWindowDimensions();
   const compact = width < 355 || fontScale > 1.25;
-  const copy = (label: string) => nativeFeatureText(language, label);
+  const copy = glassFinishCopy(language);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const selected = preferences.glass ?? "system";
@@ -37,12 +37,12 @@ export function GlassAppearancePicker() {
     if (saving || !ready || selected === glass) return;
     setSaving(true); setError("");
     try { await update({ glass }); }
-    catch { setError(copy("Couldn’t save glass appearance. Try again.")); }
+    catch { setError(copy.error); }
     finally { setSaving(false); }
   };
   return <View testID="glass-appearance-picker" style={{ direction: nativeDirection(language), gap: 10 }}>
     <BrandHeading accessibilityRole="header" size="navigation">{labels.title}</BrandHeading>
-    <Text style={{ ...theme.type.body, color: theme.muted }}>{copy("Choose the finish for navigation across HoopCheck.")}</Text>
+    <Text style={{ ...theme.type.body, color: theme.muted }}>{copy.instruction}</Text>
     <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
       style={{ padding: 12, borderRadius: theme.radius.card, backgroundColor: theme.elevatedSurface }}>
       <GlassSurface navigation translucentContent branded court style={{ paddingHorizontal: 6, minHeight: 48,
@@ -65,7 +65,7 @@ export function GlassAppearancePicker() {
     <View accessibilityRole="radiogroup" accessibilityLabel={labels.title}
       style={{ flexDirection: compact ? "column" : "row", flexWrap: compact ? "nowrap" : "wrap", gap: 8 }}>
       {styles.map(option => <Pressable key={option.id} testID={`appearance-glass-${option.id}`} accessibilityRole="radio"
-        accessibilityLabel={copy(option.title)} accessibilityHint={copy(option.detail)}
+        accessibilityLabel={copy.options[option.id].title} accessibilityHint={copy.options[option.id].detail}
         accessibilityState={{ checked: selected === option.id, disabled: saving || !ready }}
         disabled={saving || !ready} onPress={() => void select(option.id)}
         style={({ pressed }) => ({ width: compact ? "100%" : "48%", minHeight: 61, padding: 9, gap: 8, flexDirection: "row", alignItems: "center",
@@ -73,16 +73,16 @@ export function GlassAppearancePicker() {
           backgroundColor: selected === option.id ? theme.accentSurface : theme.surface, borderRadius: theme.radius.control, opacity: pressed ? .76 : 1 })}>
         <Ionicons accessible={false} name={option.icon} color={theme.accentText} size={20} />
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={{ color: theme.foreground, fontWeight: "800" }}>{copy(option.title)}</Text>
-          <Text style={{ color: theme.muted, fontSize: 11, lineHeight: 16 }}>{copy(option.detail)}</Text>
+          <Text style={{ color: theme.foreground, fontWeight: "800" }}>{copy.options[option.id].title}</Text>
+          <Text style={{ color: theme.muted, fontSize: 11, lineHeight: 16 }}>{copy.options[option.id].detail}</Text>
         </View>
         {selected === option.id ? <Ionicons accessible={false} name="checkmark" color={theme.accentText} size={15} /> : null}
       </Pressable>)}
     </View>
     <Text testID={nativeAvailable ? "appearance-native-glass" : "appearance-glass-fallback"} accessibilityLabel={labels.capability}
       style={{ ...theme.type.caption, color: theme.muted }}>{labels.capability}</Text>
-    <Text testID={`appearance-active-${selected}`} accessibilityLiveRegion="polite" style={{ ...theme.type.caption, color: theme.muted }}>{copy("Current finish")}: {copy(styles.find(item => item.id === selected)?.title ?? "Automatic")}</Text>
-    {Platform.OS === "ios" ? <Text style={{ ...theme.type.caption, color: theme.muted }}>{copy("Reduce Transparency always takes priority.")}</Text> : null}
+    <Text testID={`appearance-active-${selected}`} accessibilityLiveRegion="polite" style={{ ...theme.type.caption, color: theme.muted }}>{copy.current}{copy.options[selected].title}</Text>
+    {Platform.OS === "ios" ? <Text style={{ ...theme.type.caption, color: theme.muted }}>{copy.transparency}</Text> : null}
     {error ? <Text accessibilityRole="alert" style={{ color: theme.error }}>{error}</Text> : null}
   </View>;
 }

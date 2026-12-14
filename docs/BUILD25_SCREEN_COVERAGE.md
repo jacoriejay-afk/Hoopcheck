@@ -9,7 +9,7 @@ On 14 December 2026, the owner approved the design direction only: HoopCheck Dis
 | State | Native evidence | Acceptance scope |
 |---|---|---|
 | Welcome and Appearance, Android light/dark | [Guest emulator run](https://github.com/jacoriejay-afk/Hoopcheck/actions/runs/49316291992), app source `61fd4c9`. Four 360dp screenshots and a real dark Welcome → Appearance → Welcome clip. | Guest-only with static Android finish. No authenticated flows, physical haptics, or acceptance of other device sizes. |
-| Appearance dock sample | Source correction: share the real dock’s icon and destination order. The prior screenshot showed the old Alerts tab and omitted HoopChat/HoopCam. | Decorative sample only; the actual capture tab remains permission- and capability-gated. Fresh native capture of this correction remains open. |
+| Appearance dock sample | Source correction: share the real dock’s icon and destination order. The prior screenshot showed the old Alerts tab and omitted HoopChat/HoopCam. | Decorative sample only; the actual capture tab remains permission- and capability-gated. The picker uses context-specific strings across all 19 languages, including Arabic and Hebrew. Fresh native capture of these corrections remains open. |
 | Other routes and states | Track against the 69 Expo routes below. Earlier source checks and browser fixtures remain useful but are not native evidence. | Confirm compact/large layouts, RTL and larger text, light/dark rendering, correct gates and actual user actions. Use an isolated test environment for protected data. |
 
 ## Corrected and verified in this draft
