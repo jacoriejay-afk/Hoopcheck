@@ -11,7 +11,8 @@ import { nativeNavigationText } from "../src/native/navigationCopy";
 import { useEntryTheme } from "../src/theme";
 import { GlassSurface } from "./GlassSurface";
 import { LinearGradient } from "expo-linear-gradient";
-import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { cancelAnimation, cubicBezier, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { motion } from "../src/motion/config";
 import { useMotionSetting } from "../src/motion/Provider";
 
 const tabs = [
@@ -51,7 +52,7 @@ export const TabBar = memo(function TabBar() {
     cancelAnimation(indicatorX);
     const destination = Math.max(0,index) * width / tabs.length;
     if (reduced || previous.width !== width || previous.index < 0 || index < 0) indicatorX.set(destination);
-    else indicatorX.set(withTiming(destination,{duration:220,easing:Easing.out(Easing.cubic)}));
+    else indicatorX.set(withTiming(destination,{duration:motion.tabSettle,easing:motion.easeOut}));
     return () => cancelAnimation(indicatorX);
   }, [width,index,reduced,indicatorX]);
   const indicatorStyle = useAnimatedStyle(() => ({transform:[{translateX:indicatorX.get()}]}));
@@ -98,18 +99,20 @@ export const TabBar = memo(function TabBar() {
       paddingBottom: insets.bottom, paddingTop: 2,
       backgroundColor: floating ? "transparent" : theme.background,
     }}>
-    <GlassSurface navigation branded motionKey={index} style={{borderRadius:24}}><View testID="native-tab-bar-content" onLayout={event => setWidth(event.nativeEvent.layout.width)}>
-    {index >= 0 && activeWidth > 0 ? <Animated.View pointerEvents="none" style={[{
-      position: "absolute", left: activeWidth * .30, bottom: 2, height: theme.courtside.navigation.indicatorHeight,
-      width: activeWidth * .40, borderRadius: 2,
-      backgroundColor: theme.accent, zIndex: 1,
-    },indicatorStyle]} /> : null}
+    <GlassSurface navigation branded style={{borderRadius:24}}><View testID="native-tab-bar-content" onLayout={event => setWidth(event.nativeEvent.layout.width)}>
+    {index >= 0 && activeWidth > 0 ? <Animated.View testID="tab-active-glass" pointerEvents="none" accessible={false} style={[{
+      position:"absolute", left:3, top:5, bottom:5, width:Math.max(0,activeWidth-6), borderRadius:16,
+    },indicatorStyle]}>
+      <LinearGradient colors={theme.dark?["rgba(255,106,0,.23)","rgba(255,106,0,.04)"]:["rgba(255,106,0,.17)","rgba(255,106,0,.02)"]}
+        style={{position:"absolute",top:0,bottom:0,left:0,right:0,borderRadius:16}}/>
+      <View style={{position:"absolute",alignSelf:"center",bottom:1,width:"36%",height:theme.courtside.navigation.indicatorHeight,borderRadius:2,backgroundColor:theme.accent}}/>
+    </Animated.View> : null}
     <GestureDetector gesture={slide} touchAction="pan-y"><View accessibilityRole="tablist" style={{ flexDirection: "row", paddingVertical: theme.courtside.navigation.tabPadding }}>
       {tabs.map((tab, i) => {
         const selected = index === i;
         const label = nativeNavigationText(language,tab.label);
         return <Pressable key={tab.route} testID={`tab-${tab.label.toLowerCase()}`}
-          accessibilityRole="tab" accessibilityState={{ selected }} accessibilityLabel={label}
+          accessibilityRole="tab" accessibilityState={{ selected }} aria-selected={selected} accessibilityLabel={label}
           onPress={() => select(tab.route)}
           style={({ pressed }) => ({
             flex: 1, minWidth: 0, minHeight: theme.courtside.navigation.tabHeight,
@@ -117,8 +120,8 @@ export const TabBar = memo(function TabBar() {
             gap: theme.courtside.navigation.tabGap, opacity: pressed ? .72 : 1,
             borderRadius: 18, overflow: "hidden",
           })}>
-            {selected ? <LinearGradient pointerEvents="none" colors={theme.dark?["rgba(255,106,0,.28)","rgba(255,106,0,.03)"]:["rgba(255,106,0,.17)","rgba(255,106,0,.02)"]} style={{position:"absolute",top:3,bottom:3,left:3,right:3,borderRadius:18}}/> : null}
-            <View style={{width:42,maxWidth:"90%",minHeight:theme.courtside.navigation.iconSize+5,borderRadius:theme.radius.control,backgroundColor:"transparent",alignItems:"center",justifyContent:"center"}}>{tab.icon === "home" ? <Ionicons name={selected ? "home" : "home-outline"} size={theme.courtside.navigation.iconSize - 2} color={selected ? theme.accent : theme.muted} /> : tab.icon === "search" ? <Ionicons name={selected ? "search" : "search-outline"} size={theme.courtside.navigation.iconSize - 2} color={selected ? theme.accent : theme.muted} /> : <ArenaIcon name={tab.icon} size={theme.courtside.navigation.iconSize} active={selected} color={selected ? theme.accent : theme.muted}/>}</View>
+          {({ pressed }) => <>
+            <Animated.View style={{width:42,maxWidth:"90%",minHeight:theme.courtside.navigation.iconSize+5,borderRadius:theme.radius.control,backgroundColor:"transparent",alignItems:"center",justifyContent:"center",...(!reduced ? {transform:[{scale:pressed?motion.tabIconPress:1}],transitionProperty:"transform" as const,transitionDuration:motion.pressFeedback,transitionTimingFunction:cubicBezier(.23,1,.32,1)} : {})}}>{tab.icon === "home" ? <Ionicons name={selected ? "home" : "home-outline"} size={theme.courtside.navigation.iconSize - 2} color={selected ? theme.accent : theme.muted} /> : tab.icon === "search" ? <Ionicons name={selected ? "search" : "search-outline"} size={theme.courtside.navigation.iconSize - 2} color={selected ? theme.accent : theme.muted} /> : <ArenaIcon name={tab.icon} size={theme.courtside.navigation.iconSize} active={selected} color={selected ? theme.accent : theme.muted}/>}</Animated.View>
             <Text testID={`tab-label-${tab.label.toLowerCase()}`} style={{
               fontFamily: theme.type.ui.fontFamily, ...theme.type.navigationLabel, textAlign: "center", maxWidth: "100%", flexShrink: 1,
               fontSize: compactLabels ? 10 : theme.type.navigationLabel.fontSize,
@@ -126,6 +129,7 @@ export const TabBar = memo(function TabBar() {
               fontWeight: selected ? (compactLabels ? "600" : "700") : "500",
               color: selected ? theme.accentText : theme.muted,
             }}>{label}</Text>
+          </>}
         </Pressable>;
       })}
     </View></GestureDetector>

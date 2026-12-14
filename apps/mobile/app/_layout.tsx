@@ -17,6 +17,7 @@ import { NetworkProvider } from "../src/native/network";
 import { MotionProvider, useMotionSetting } from "../src/motion/Provider";
 import { PublicSystemNavigation } from "../components/PublicSystemLinks";
 import { AppLock } from "../components/AppLock";
+import { BrandFontReady } from "../components/BrandHeading";
 import { NativePageHeader } from "../components/NativePageHeader";
 import { TabBar } from "../components/TabBar";
 import { motion } from "../src/motion/config";
@@ -130,8 +131,8 @@ function RootLayout() {
       <StatusBar style={theme.dark || /^\/(teams|womens)\/(?!leagues$)[^/]+$/.test(pathname) ? "light" : "dark"} />
       <Stack
         screenOptions={({ route }) => ({
-          animation: reduced ? "none" : entryRoutes.has(route.name) ? "fade" : peerRoutes.has(route.name) ? "none" : "slide_from_right",
-          animationDuration: reduced ? 0 : entryRoutes.has(route.name) ? motion.entryTransition : motion.screenTransition,
+          animation: peerRoutes.has(route.name) ? "none" : reduced || entryRoutes.has(route.name) ? "fade" : "default",
+          animationDuration: reduced ? motion.shortFade : entryRoutes.has(route.name) ? motion.entryTransition : motion.screenTransition,
           header: ({ navigation, options, route, back }) => <NativePageHeader title={options.title || route.name} branded={route.name === "search"} onArena={route.name === "teams/[id]" || route.name === "womens/[id]"} onBack={back ? () => navigation.goBack() : undefined} />,
           headerTransparent: false,
           headerStyle: { backgroundColor: theme.background },
@@ -207,8 +208,8 @@ function RootLayout() {
 }
 
 function AppRoot() {
-  useFonts(launchFonts);
-  return <MotionProvider><RootLayout /></MotionProvider>;
+  const [fontReady] = useFonts(launchFonts);
+  return <BrandFontReady.Provider value={fontReady}><MotionProvider><RootLayout /></MotionProvider></BrandFontReady.Provider>;
 }
 
 export default Sentry.wrap(AppRoot);

@@ -31,6 +31,7 @@ export const tokens = {
   qrSurface: "#FFFFFF",
   roles: { women: "#E84393", coaches: "#2456C8", leagues: "#1E9E50", players: "#6C3FD4", alerts: "#F5B800" },
   type: {
+    brandHeading: { hero: 31, page: 29, section: 21, label: 16, navigation: 21 },
     ui: { fontFamily: Platform.select({ ios: "System", android: "sans-serif", default: "system-ui" }) || "System" },
     display: { fontFamily: "HoopCheckDisplay", fontSize: 36, fontWeight: "400" as const, letterSpacing: -.8, lineHeight: 38 },
     title: { fontFamily: Platform.select({ ios: "System", android: "sans-serif", default: "system-ui" }) || "System", fontSize: 27, lineHeight: 33, fontWeight: "700" as const, letterSpacing: -.7 },

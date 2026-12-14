@@ -1,3 +1,4 @@
+import { BrandHeading } from "./BrandHeading";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
@@ -54,7 +55,7 @@ export function ReferenceCategories({ grid = false, publicOnly = false }: { grid
         </View>
         <View style={{ flex: 1, flexDirection: gridColumns ? "row" : "column", alignItems: gridColumns ? "center" : undefined, gap: 3 }}>
           <View style={{ flex: gridColumns ? 1 : undefined, minWidth: 0 }}>
-            <Text style={referenceHeading(theme.foreground, 16)}>{copy(title)}</Text>
+            <BrandHeading size="label">{copy(title)}</BrandHeading>
             <Text style={{ color: theme.muted, fontSize: 11, lineHeight: 15 }}>{copy(item.detail)}</Text>
           </View>
           {gridColumns ? <Ionicons accessible={false} name={direction === "rtl" ? "chevron-back" : "chevron-forward"} size={15} color={theme.foreground} /> : null}
@@ -84,15 +85,15 @@ export function ReferenceHero() {
       end={direction === "rtl" ? { x: 0, y: 0 } : { x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
     <View pointerEvents="none" style={[styles.corner, direction === "rtl" && { left: undefined, right: -36 }]} />
     <View style={{ direction, alignItems: "flex-start", gap: 8, padding: 19, paddingVertical: 22 }}>
-      <Text accessibilityRole="header" style={[referenceHeading("#FFF", width < 360 ? 26 : 31), { maxWidth: 400, width: "84%", textAlign: "auto" }]}>
+      <BrandHeading accessibilityRole="header" size="hero" tone="#FFF" style={{ maxWidth: 400, width: "84%", textAlign: "auto", ...(width < 360 ? {fontSize: 26, lineHeight: 32} : {}) }}>
         {copy("Know who you’re signing with.")}
-      </Text>
+      </BrandHeading>
       <Text style={{ color: "#F5F5F5", fontSize: 13, lineHeight: 18, width: "74%", maxWidth: 320 }}>
         {copy("Real ratings. Real feedback. Global basketball.")}
       </Text>
       <Pressable accessibilityRole="link" accessibilityLabel={copy("Explore directory")} testID="reference-explore-directory" onPress={() => router.push("/search")}
         style={({ pressed }) => [styles.heroButton, { opacity: pressed ? .78 : 1 }]}>
-        <Text style={referenceHeading("#101012", 15)}>{copy("Explore directory")}</Text>
+        <BrandHeading size="label" tone="#101012">{copy("Explore directory")}</BrandHeading>
         <Ionicons accessible={false} name={direction === "rtl" ? "arrow-back" : "arrow-forward"} size={17} color="#101012" />
       </Pressable>
     </View>

@@ -56,7 +56,7 @@ test("all four native directory details mount schedules, with account and game c
 test("navigation glass, header, and native settings destinations remain accessibility-safe",()=>{
   const layout=read("../app/_layout.tsx"),header=read("../components/NativePageHeader.tsx"),glass=read("../components/GlassSurface.tsx"),tab=read("../components/TabBar.tsx");
   assert.match(layout,/<NativePageHeader title=/);assert.match(header,/paddingTop: insets.top/);
-  assert.match(header,/accessibilityLabel=\{nativeNavigationText\(language,"Back"\)\}/);assert.match(header,/\.\.\.theme\.type\.navigationTitle/);assert.match(read("../src/theme.ts"),/navigationTitle: \{[^}]*fontFamily: "HoopCheckDisplay"/);
+  assert.match(header,/accessibilityLabel=\{nativeNavigationText\(language,"Back"\)\}/);assert.match(header,/<BrandHeading size="navigation"/);assert.match(read("../src/theme.ts"),/navigationTitle: \{[^}]*fontFamily: "HoopCheckDisplay"/);
   assert.match(glass,/opaque \? fill : "transparent"/);assert.match(tab,/<GlassSurface navigation branded/);assert.match(glass,/glassEffectStyle=\{material === "tinted"/);assert.match(tab,/Gesture\.Pan\(\)/);
   const account=read("../app/account.tsx"),settings=read("../app/settings.tsx");
   assert.doesNotMatch(account,/pathname:"\/web"/);assert.doesNotMatch(settings,/pathname:\s*"\/web"/);

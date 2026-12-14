@@ -44,7 +44,7 @@ async function render(accountType, path, platform = "ios") {
     'react-native-reanimated': {
       __esModule: true, default: { View: 'AnimatedView' },
       useAnimatedStyle: fn => fn(), useSharedValue: value => React.useRef({value,get(){return this.value;},set(next){this.value=next;}}).current,
-      Easing: {out: fn=>fn,cubic: value=>value},
+      cubicBezier: () => x => x, Easing: {out: fn=>fn,cubic: value=>value},
       cancelAnimation: () => {}, withSpring: value => value, withTiming: value => value, withSequence: (...values) => values[values.length - 1],
     },
     '../src/motion/Provider': { useMotionSetting: () => true },
@@ -87,6 +87,7 @@ test('tab accessible names match visible labels for fans, other accounts and loa
       const feed = tree.root.findByProps({ testID: 'tab-hoopfeed' });
       assert.equal(feed.props.accessibilityLabel, 'HoopFeed');
       assert.equal(feed.props.accessibilityState.selected, false);
+      assert.equal(feed.props["aria-selected"], false);
       await act(async () => { feed.props.onPress(); });
       assert.deepEqual(navigations, ['/feed']);
     } finally { await act(async () => tree.unmount()); }
@@ -100,6 +101,7 @@ test('fan feed tab retains selected semantics on feed and fan-feed routes', asyn
       const feed = tree.root.findByProps({ testID: 'tab-hoopfeed' });
       assert.equal(feed.props.accessibilityLabel, 'HoopFeed');
       assert.equal(feed.props.accessibilityState.selected, true);
+      assert.equal(feed.props["aria-selected"], true);
       assert.equal(feed.findByType('ArenaIcon').props.name, 'feed');
       assert.equal(feed.findByType('ArenaIcon').props.active, true);
       assert.equal(tree.root.findAllByType('Pressable').filter(tab => tab.props.accessibilityState.selected).length, 1);

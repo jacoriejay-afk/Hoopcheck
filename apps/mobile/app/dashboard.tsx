@@ -1,7 +1,8 @@
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import { revokeNativeChatPushBeforeSignOut } from "../src/native/nativeChatPush";
-import { ReferenceCategories, ReferenceHero, ReferenceSearchField, referenceHeading } from "../components/ReferenceCourt";
+import { BrandHeading } from "../components/BrandHeading";
+import { ReferenceCategories, ReferenceHero, ReferenceSearchField } from "../components/ReferenceCourt";
 import { HomeCourtside } from "../components/HomeCourtside";
 import { RoleHub } from "../components/RoleHub";
 import { useNativeAccount } from "../src/native/useNativeAccount";
@@ -141,7 +142,7 @@ export default function DashboardScreen() {
           <ReferenceHero />
           <View style={{ paddingHorizontal: 13, gap: 10 }}>
             {!searchOpen ? <ReferenceSearchField value={search} onChange={setSearch} onSubmit={submitSearch} /> : null}
-            <Text accessibilityRole="header" style={referenceHeading(theme.foreground, 22)}>{ft("Quick access")}</Text>
+            <BrandHeading accessibilityRole="header">{ft("Quick access")}</BrandHeading>
             <ReferenceCategories grid />
           </View>
           <View style={styles.members}>
