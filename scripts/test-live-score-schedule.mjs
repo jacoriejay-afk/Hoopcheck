@@ -162,7 +162,7 @@ test("provider sync requires approved coverage and never links an inactive or cr
     fan_live_game_reminders: [],
   };
   const writes = [];
-  let fetches = 0;
+  let fetches = 0, partialPayload;
   let mappingPageCap = 1, mappingCountDelta = 0, emptyMappingPage = false;
   const db = { from(table) {
     return {
@@ -195,7 +195,7 @@ test("provider sync requires approved coverage and never links an inactive or cr
     if (name.endsWith("live-score-history")) return historyExports;
     if (name.endsWith("hoopdata-provider-fetch")) return {};
     return loadFixtureHelper(name);
-  }, syncFixture.exports, { env: config }, async () => { fetches++; return Response.json({ response: games }); });
+  }, syncFixture.exports, { env: config }, async () => { fetches++; return Response.json(partialPayload ?? { results: games.length, response: games }); });
   const request = new Request("https://fixture.example", { headers: { Authorization: "Bearer fixture-secret" } });
   assert.equal((await syncFixture.exports.GET(request)).status, 503);
   config.API_SPORTS_APPROVED_BASKETBALL_LEAGUE_IDS = "0xa";
@@ -207,6 +207,20 @@ test("provider sync requires approved coverage and never links an inactive or cr
   assert.equal((await syncFixture.exports.GET(recover("2026-02-30"))).status,400);
   assert.equal((await syncFixture.exports.GET(recover(recoveryDate))).status,503);
   assert.equal(fetches,0,"Recovery must not spend an unreserved provider request");
+  for (const payload of [
+    {response: games},
+    {results: games.length + 1, response: games},
+    {results: games.length, response: games, paging: {current:1,total:2}},
+    {results: 0, response: [], paging: null},
+  ]) {
+    partialPayload = payload;
+    assert.equal((await syncFixture.exports.GET(request)).status,502);
+    assert.equal(writes.length,0,"A partial date snapshot must not write scores");
+  }
+  partialPayload = {results:0,response:[]};
+  assert.equal((await syncFixture.exports.GET(request)).status,200,"A complete empty date is valid");
+  assert.equal(writes.length,0);
+  partialPayload = undefined;
   const response = await syncFixture.exports.GET(request);
   assert.equal(response.status, 200);
   const receipt = await response.json();

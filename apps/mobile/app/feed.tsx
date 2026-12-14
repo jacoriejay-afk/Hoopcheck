@@ -1,3 +1,6 @@
+import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
+import {nativeFeatureText} from "../src/native/featureCopy";
+import {nativeDirection} from "../src/native/languageCopy";
 import { useEditorialType } from "../src/editorialType";
 import { BrandHeading } from "../components/BrandHeading";
 import { CourtPress } from "../components/CourtPress";
@@ -52,6 +55,8 @@ const origin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoo
 type CommentPage = { rows: FeedComment[]; more: boolean; offset: number; loading: boolean; error: string };
 export function FeedScreen({ initialReels = false }: { initialReels?: boolean }) {
   const theme = useEntryTheme();
+  const {language}=useNativeLanguage();
+  const ft=(label:string)=>nativeFeatureText(language,label);
   const type=useEditorialType();
   const router = useRouter();
   const params = useLocalSearchParams<{ post?: string; comments?: string; collection?: string; tags?: string; compose?: string }>();
@@ -533,11 +538,11 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
         {!canWrite ? <Text style={{ color: theme.muted, marginTop: 8 }}>Your membership does not include posting.</Text> : null}
       </View> : null}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refreshFeed} tintColor={theme.accent} colors={[theme.accent]} progressBackgroundColor={theme.surface} />}
-      ListEmptyComponent={emptyState==="loading" ? <View style={{paddingHorizontal:theme.spacing.lg}}><Skeleton compact rows={3} label="Loading HoopFeed" /></View> : <View testID={`feed-state-${emptyState}`} style={{paddingHorizontal:24,paddingVertical:24,gap:10}}>
+      ListEmptyComponent={emptyState==="loading" ? <View style={{paddingHorizontal:theme.spacing.lg}}><Skeleton compact rows={3} label="Loading HoopFeed" /></View> : <View testID={`feed-state-${emptyState}`} style={{direction:nativeDirection(language),paddingHorizontal:24,paddingVertical:24,gap:10}}>
         <View style={{width:42,height:42,borderRadius:21,backgroundColor:theme.elevatedSurface,alignItems:"center",justifyContent:"center"}}><Ionicons accessible={false} name={emptyState==="search"?"search-outline":emptyState==="saved"?"bookmark-outline":emptyState==="safety"?"shield-checkmark-outline":"chatbubbles-outline"} size={23} color={theme.accentText}/></View>
-        <BrandHeading accessibilityRole="header">{emptyState==="error"?"HoopFeed couldn’t load":emptyState==="safety"?"Privacy check incomplete":emptyState==="older"?"More posts to check":emptyState==="linked"?"Post unavailable":emptyState==="saved"?"Nothing saved yet":emptyState==="search"?"No matching posts":"You’re caught up"}</BrandHeading>
+        <BrandHeading accessibilityRole="header">{ft(emptyState==="error"?"HoopFeed couldn’t load":emptyState==="safety"?"Privacy check incomplete":emptyState==="older"?"More posts to check":emptyState==="linked"?"Post unavailable":emptyState==="saved"?"Nothing saved yet":emptyState==="search"?"No matching posts":"You’re caught up")}</BrandHeading>
         <Text style={{color:theme.muted}}>{emptyState==="error"?"Try again to load your feed.":emptyState==="safety"?"Your feed stays hidden until your blocked accounts can be verified.":emptyState==="older"?"There are no visible posts on this page. You can check older posts below.":emptyState==="linked"?"This post isn’t visible to your account.":emptyState==="saved"?"Saved posts that you can still access will appear here.":emptyState==="search"?"Try a different name, topic, or filter.":"There are no eligible posts to show right now. Search for a player, topic, or discussion in Explore."}</Text>
-        {emptyState==="error"||emptyState==="safety"?<Button secondary onPress={()=>void refreshFeed()}>Try again</Button>:emptyState==="empty"||emptyState==="saved"||emptyState==="linked"?<Button secondary onPress={showExplore}>Explore posts</Button>:null}
+        {emptyState==="error"||emptyState==="safety"?<Button secondary onPress={()=>void refreshFeed()}>{ft("Try again")}</Button>:emptyState==="empty"||emptyState==="saved"||emptyState==="linked"?<Button secondary onPress={showExplore}>Explore posts</Button>:null}
       </View>}
       renderItem={({ item: post }) => {
         const rawPage = comments.owner === uid ? comments.values[post.id] : undefined;

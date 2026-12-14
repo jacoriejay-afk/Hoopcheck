@@ -283,3 +283,24 @@ test("lease expiry after provider response does not acknowledge or clear vault",
  await assert.rejects(revokeDeletionAppleAuthorizations(rpc,lease,async()=>{live=false;}),/Deletion lease lost/);
  assert.equal(acks,0);
 });
+
+test("completion provider response is not acknowledged after authorization is paused",async()=>{
+ const config={key:Buffer.alloc(32,7),apiKey:"fixture",from:"privacy@hoopcheck.online"};
+ let allowed=true, envelope=null, posts=0, actions=[];
+ const rpc={rpc:async(name,args)=>{
+  actions.push(args.p_action);
+  if(args.p_action==="capture"){envelope=args.p_envelope;return {data:{ok:true},error:null};}
+  return {data:{envelope,first_attempt_at:new Date().toISOString(),provider_id:null},error:null};
+ }};
+ const request=async()=>{
+  posts++;allowed=false;
+  return Response.json({id:"44444444-4444-4444-8444-444444444444"});
+ };
+ const effects=createCompletionEffects(rpc,async()=>({id:lease.ownerId,email:"fixture@example.com",email_confirmed_at:"verified"}),config,request,async()=>{if(!allowed)throw Error("Worker paused");});
+ await effects.capture_completion_contact(lease);
+ await assert.rejects(effects.notify_completion(lease),/Worker paused/);
+ await assert.rejects(effects.remove_completion_contact(lease),/Worker paused/);
+ assert.equal(posts,1);
+ assert.deepEqual(actions,["capture_read","capture","read","begin"]);
+ assert.ok(envelope);
+});

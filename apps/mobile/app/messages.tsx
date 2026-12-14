@@ -1,3 +1,7 @@
+import {ChatCameraPhoto} from "../components/chat/ChatCameraPhoto";
+import {File} from "expo-file-system";
+import {discardCameraFile,isCameraCacheFile} from "../src/native/cameraCapture";
+import type {Photo} from "../src/native/mediaTypes";
 import { useEditorialType } from "../src/editorialType";
 import { useNativeChromeHidden } from "../src/native/nativeChromeVisibility";
 import { useChatAppearance } from "../src/native/useChatAppearance";
@@ -56,7 +60,7 @@ const serverInboxEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_SERVER_INBOX_ENABLED=
 const syncReadMarkers=serverInboxEnabled||process.env.EXPO_PUBLIC_HOOPCHECK_CHAT_READ_SYNC_ENABLED==="true";
 import { useNativeDraft,useNativeForwardDraft } from "../src/native/drafts";
 import {forwardDestinations,readForwardDraft,type ForwardSelection} from "../src/native/hoopChatForward";
-import {createTypingController,parseTypingPayload,buildTypingPayload,TYPING_EVENT,TYPING_EXPIRY_MS,type TypingController} from "../src/native/hoopChatTyping";
+import {createTypingController,createPeerTypingIndicator,privateChatTypingTopic,buildTypingPayload,TYPING_EVENT,type TypingController} from "../src/native/hoopChatTyping";
 import {hoopChatAttachmentsEnabled,MAX_ATTACHMENT_BYTES,prepareAttachmentMessage,sendAttachmentMessage,attachmentLabel,type OutgoingAttachmentMessage} from "../src/native/hoopChatAttachments";
 import {MessageImageAttachment} from "../components/chat/AttachmentImagePreview";
 import {hoopChatVoiceEnabled} from "../src/native/hoopChatVoice";
@@ -132,14 +136,18 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
   const [filter,setFilter] = useState<"all"|"unread"|"requests"|"groups"|"archived">("all");
   const [refreshing,setRefreshing] = useState(false);
   const [toolsScope,setToolsScope] = useState("");
-  const pendingMedia=useRef<{row:OutgoingAttachmentMessage;bytes:ArrayBuffer;captionDraft:string|null}|null>(null);
+  const pendingMedia=useRef<{row:OutgoingAttachmentMessage;bytes:ArrayBuffer;captionDraft:string|null;cameraUri?:string}|null>(null);
+  const discardPendingMedia=useCallback(()=>{
+    const value=pendingMedia.current;pendingMedia.current=null;
+    if(value?.cameraUri)discardCameraFile(value.cameraUri);
+  },[]);
+  useEffect(()=>discardPendingMedia,[discardPendingMedia]);
   const [retryMedia,setRetryMedia]=useState<{owner:string;thread:string;preview?:string;attempted:boolean}|null>(null);
   const [messageActions,setMessageActions]=useState<{scope:string;id:string}|null>(null);
   const [settingsScope,setSettingsScope] = useState("");
   const [jumpVisible,setJumpVisible] = useState(false);
   const nearLatest=useRef(true);
   const bottomOnLayout=useRef(false);
-  const typingExpiration=useRef<ReturnType<typeof setTimeout>|null>(null);
   const composerRef=useRef<TextInput>(null);
   const [replyTarget,setReplyTarget]=useState<ReplyTarget|null>(null);
   const [forwardSelection,setForwardSelection]=useState<ForwardSelection|null>(null);
@@ -148,7 +156,7 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
   const [threadError,setThreadError] = useState<{scope:string;message:string}|null>(null);
   const [peerTyping,setPeerTyping]=useState(false);
   const typingRef=useRef<TypingController|null>(null);
-  const channelRef=useRef<{send:(message:{type:"broadcast";event:string;payload:unknown})=>Promise<unknown>}|null>(null);
+  const channelRef=useRef<{scope:string;send:(message:{type:"broadcast";event:string;payload:unknown})=>Promise<unknown>}|null>(null);
   const [historyBusy,setHistoryBusy] = useState(false);
   const historyRequest = useRef(0);
   const historyPaging = useRef(false);
@@ -239,7 +247,7 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
       generation.current++;inboxLoading.current=false;
       setServerUnread(null);
       authIdentity.current = nextUserId;consumedLink.current=null;linkedDestination.current=null;inboxPages.current=1;setInboxMore(false);setInboxLimit(false);serverQuery.current="";setAppliedServerQuery("");cursorStack.current=[null];setNextCursor(null);setServerPage(1);setAllUnread(null);
-      pendingMessages.current.clear();pendingMedia.current=null;setRetryMedia(null);
+      pendingMessages.current.clear();discardPendingMedia();setRetryMedia(null);
       setRequests([]); setMessages([]); setContacts({}); setUserId(""); setSelectedId(""); setOpenedId(""); setSearch(""); setReplyTarget(null); setForwardSelection(null); setThreadPage(null); setThreadError(null); historyRequest.current++; historyPaging.current=false; setHistoryBusy(false);
       if (action === "clear") {
         setLoading(false);
@@ -262,7 +270,7 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
       data.subscription.unsubscribe();
       if (reloadTimer.current !== null) clearTimeout(reloadTimer.current);
     };
-  }, [load]);
+  }, [load,discardPendingMedia]);
 
   const peerId=(request:ContactRequest)=>request.requester_id===userId?request.player_id:request.requester_id;
   const publicAvatar=(request:ContactRequest)=>{
@@ -402,33 +410,47 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
     const queue=createChatRefreshCoordinator(active,()=>mutationLocked.current||inboxLoading.current,()=>{
       void load(true).then(()=>{if(active()&&!mutationLocked.current&&threadScope&&selectedRequestId)void loadThread(threadScope,selectedRequestId,userId,undefined,true);});
     });
-    let channel=threadScope&&selectedRequestId?supabase.channel(`native-hoopchat:${selectedRequestId}`)
-      .on("postgres_changes",{event:"INSERT",schema:"public",table:"player_contact_messages",filter:`request_id=eq.${selectedRequestId}`},()=>queue.request()):null;
-    if(channel&&typingEnabled){
-      const controller=createTypingController(userId);typingRef.current=controller;
-      channel=channel.on("broadcast",{event:TYPING_EVENT},(message:{payload:unknown})=>{
-        const payload=parseTypingPayload(message?.payload);
-        if(!alive||!payload||payload.userId!==selectedPeer)return;
-        controller.noteRemote(payload,Date.now());
-        setPeerTyping(true);
-        if(typingExpiration.current!==null)clearTimeout(typingExpiration.current);
-        typingExpiration.current=setTimeout(()=>{typingExpiration.current=null;if(alive)setPeerTyping(controller.typingPeers(Date.now()).length>0);},TYPING_EXPIRY_MS+50);
-      });
-    }
-    if(channel){channelRef.current=channel as unknown as typeof channelRef.current;
-      channel.subscribe(status=>{if(status==="SUBSCRIBED"||status==="CHANNEL_ERROR"||status==="TIMED_OUT"||status==="CLOSED")queue.request();});}
+    const channel=threadScope&&selectedRequestId?supabase.channel(`native-hoopchat:${selectedRequestId}`)
+      .on("postgres_changes",{event:"INSERT",schema:"public",table:"player_contact_messages",filter:`request_id=eq.${selectedRequestId}`},()=>queue.request())
+      .subscribe(status=>{if(status==="SUBSCRIBED"||status==="CHANNEL_ERROR"||status==="TIMED_OUT"||status==="CLOSED")queue.request();}):null;
+    const topic=typingEnabled&&threadScope&&selectedRequestId&&selectedPeer?privateChatTypingTopic(selectedRequestId):null;
+    const indicator=topic&&selectedPeer?createPeerTypingIndicator(selectedPeer,setPeerTyping):null;
+    const sender=topic?createTypingController(userId):null;
+    const typingChannel=topic?supabase.channel(topic,{config:{private:true}})
+      .on("broadcast",{event:TYPING_EVENT},(message:{payload:unknown})=>{
+        if(active()&&channelRef.current?.scope===threadScope)indicator?.receive(message?.payload);
+      }):null;
+    if(typingChannel&&sender)typingChannel.subscribe(status=>{
+      if(!alive)return;
+      if(status==="SUBSCRIBED"){
+        typingRef.current=sender;
+        channelRef.current={scope:threadScope,send:message=>typingChannel.send(message)};
+      }else{
+        if(channelRef.current?.scope===threadScope){channelRef.current=null;typingRef.current=null;}
+        indicator?.clear();
+      }
+    });
     const timer=setInterval(queue.request,25_000);
-    const appState=AppState.addEventListener("change",state=>{if(state==="active")queue.request();else queue.suspend();});
+    const appState=AppState.addEventListener("change",state=>{
+      if(state==="active")queue.request();
+      else{queue.suspend();indicator?.clear();}
+    });
     queue.request();
-    return()=>{alive=false;queue.dispose();clearInterval(timer);appState.remove();if(typingExpiration.current!==null)clearTimeout(typingExpiration.current);typingExpiration.current=null;channelRef.current=null;typingRef.current=null;setPeerTyping(false);if(channel)void supabase.removeChannel(channel);};
+    return()=>{
+      alive=false;queue.dispose();clearInterval(timer);appState.remove();indicator?.clear();
+      if(channelRef.current?.scope===threadScope){channelRef.current=null;typingRef.current=null;}
+      if(channel)void supabase.removeChannel(channel);
+      if(typingChannel)void supabase.removeChannel(typingChannel);
+    };
   },[threadScope,selectedRequestId,selectedPeer,userId,offline,load,loadThread]);
 
   function noteDraftChange(next:string){
     setDraft(next);
-    if(!typingEnabled)return;
+    if(!typingEnabled||!threadScope||!focused.current||authIdentity.current!==userId||
+      (AppState.currentState!=="active"&&AppState.currentState!==null))return;
     if(!next.trim()){typingRef.current?.noteStopped();return;}
     const controller=typingRef.current,channel=channelRef.current;
-    if(controller&&channel&&controller.noteKeystrokeNow()){
+    if(controller&&channel?.scope===threadScope&&controller.noteKeystrokeNow()){
       void channel.send({type:"broadcast",event:TYPING_EVENT,payload:buildTypingPayload(userId)}).catch(()=>undefined);
     }
   }
@@ -521,6 +543,34 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
     }catch(failure){if(actionGeneration===generation.current&&focused.current)setError(failure instanceof Error?failure.message:"Attachment failed.");}
     finally{mutationLocked.current=false;setSending(false);}
   }
+  function acceptCameraPhoto(photo:Photo){
+    if(!hoopChatAttachmentsEnabled||!selected||selected.status!=="accepted"||!opened||!currentPage||offline||sending||
+      authIdentity.current!==userId||!focused.current||mutationLocked.current||pendingMedia.current||!isCameraCacheFile(photo.uri)||
+      photo.type!=="image/jpeg"||!Number.isSafeInteger(photo.size)||photo.size<1||photo.size>750000)return false;
+    const thread=selected.id,revision=generation.current,peer=peerId(selected);
+    mutationLocked.current=true;setSending(true);setError("");
+    const active=()=>revision===generation.current&&authIdentity.current===userId&&focused.current;
+    void (async()=>{
+      let retained=false;
+      try{
+        const bytes=await withHoopChatDeadline(async signal=>{
+          await verifyChatPeer(userId,peer,signal);
+          if(!active()||signal.aborted)throw Error("Conversation changed.");
+          const file=new File(photo.uri);
+          const contents=await file.arrayBuffer();
+          if(signal.aborted||!active()||contents.byteLength!==photo.size)throw Error("Capture could not be verified.");
+          return contents;
+        });
+        if(!active())return;
+        const row=prepareAttachmentMessage({requestId:thread,senderId:userId,caption:draft.trim()?draft:undefined,
+          descriptor:{mime:"image/jpeg",sizeBytes:bytes.byteLength},createId:randomUUID});
+        pendingMedia.current={row,bytes,captionDraft:draft,cameraUri:photo.uri};retained=true;
+        setRetryMedia({owner:userId,thread,preview:photo.uri,attempted:false});
+      }catch(failure){if(active())setError(failure instanceof Error?failure.message:"Camera photo could not be kept.");}
+      finally{if(!retained)discardCameraFile(photo.uri);mutationLocked.current=false;setSending(false);}
+    })();
+    return true;
+  }
   async function sendVoice(descriptor:{kind:"image"|"file"|"voice";mime:string;sizeBytes:number;durationMs?:number},uri:string){
     if(!selected||selected.status!=="accepted"||!opened||sending||offline||mutationLocked.current||pendingMedia.current)return;
     mutationLocked.current=true;setSending(true);setError("");
@@ -552,7 +602,7 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
         },
       },signal,header);
     });
-    if(pendingMedia.current===pending){pendingMedia.current=null;setRetryMedia(null);}
+    if(pendingMedia.current===pending){discardPendingMedia();setRetryMedia(null);}
     if(active()){
       const caption=pending.captionDraft;
       if(caption!==null)setDraft(current=>current===caption?"":current);
@@ -770,8 +820,9 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
             {canRetryMedia?<View style={{gap:5}}>
               {retryMedia?.preview?<Image alt={words.photos} accessibilityLabel={words.photos} source={{uri:retryMedia.preview}} resizeMode="contain" style={{width:"100%",height:110,borderRadius:10,backgroundColor:theme.surface}}/>:null}
               <Button disabled={sending||offline} onPress={()=>void retryAttachment()}>{retryMedia?.attempted?ft("Try again"):composerText(language,"send")}</Button>
-              <Button secondary disabled={sending} onPress={()=>{pendingMedia.current=null;setRetryMedia(null);setError("");}}>{ft("Clear")}</Button>
+              <Button secondary disabled={sending} onPress={()=>{discardPendingMedia();setRetryMedia(null);setError("");}}>{ft("Clear")}</Button>
             </View>:null}
+            {hoopChatAttachmentsEnabled&&!retryMedia?<ChatCameraPhoto key={threadScope} disabled={sending||offline||!currentPage} onPhoto={acceptCameraPhoto}/>:null}
             {hoopChatAttachmentsEnabled&&!retryMedia?<Button secondary disabled={sending||offline} onPress={()=>void attachFile()}>{words.photos}</Button>:null}
             {hoopChatAttachmentsEnabled&&hoopChatVoiceEnabled&&Platform.OS!=="web"&&!retryMedia?<VoiceMessageControls disabled={sending||offline} onSend={(descriptor,uri)=>void sendVoice(descriptor,uri)} onError={message=>setError(message)}/>:null}
             {durableDelivery?<Button secondary disabled={sending||offline} onPress={()=>void checkDelivery()}>{copy.delivery}</Button>:null}

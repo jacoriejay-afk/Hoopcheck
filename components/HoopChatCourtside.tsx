@@ -6,6 +6,7 @@ import {groupAccessText} from "../lib/mobile-copy/group-access-copy";
 import {composerText} from "../lib/mobile-copy/feed-composer-copy";
 import PlayerReferencePanel from "./PlayerReferencePanel";
 import HoopChatSafety from "./HoopChatSafety";
+import {HoopChatWebMedia} from "./HoopChatWebMedia";
 
 import {useCallback,useEffect,useMemo,useRef,useState,Fragment,type FormEvent,type UIEvent} from "react";
 import Link from "next/link";
@@ -26,8 +27,9 @@ const durableDelivery=process.env.NEXT_PUBLIC_HOOPCHECK_CHAT_DURABLE_DELIVERY_EN
 const structuredReplies=process.env.NEXT_PUBLIC_HOOPCHECK_STRUCTURED_REPLIES_ENABLED==="true";
 const serverInboxEnabled=process.env.NEXT_PUBLIC_HOOPCHECK_SERVER_INBOX_ENABLED==="true";
 const syncReadMarkers=serverInboxEnabled||process.env.NEXT_PUBLIC_HOOPCHECK_CHAT_READ_SYNC_ENABLED==="true";
+const chatAttachmentsEnabled=process.env.NEXT_PUBLIC_HOOPCHECK_HOOPCHAT_ATTACHMENTS_ENABLED==="true";
 const typingEnabled=process.env.NEXT_PUBLIC_HOOPCHECK_HOOPCHAT_TYPING_ENABLED==="true";
-import {createTypingController,parseTypingPayload,buildTypingPayload,TYPING_EVENT,type TypingController} from "../apps/mobile/src/native/hoopChatTyping";
+import {createTypingController,createPeerTypingIndicator,privateChatTypingTopic,buildTypingPayload,TYPING_EVENT,type TypingController} from "../apps/mobile/src/native/hoopChatTyping";
 import {
   DEFAULT_APPEARANCE,STARTERS,lastByThread,parseAppearance,parseThreadPreferences,
   sortThreads,unreadCount,advanceSeenMarker,beginHistoryRequest,finishHistoryRequest,cancelHistoryRequest,type HistoryRequest,
@@ -72,7 +74,7 @@ export default function HoopChatCourtside(){
   const [drafts,setDrafts]=useState<Record<string,string>>({});
   const [peerTyping,setPeerTyping]=useState(false);
   const typingRef=useRef<TypingController|null>(null);
-  const typingChannelRef=useRef<{send:(message:{type:"broadcast";event:string;payload:unknown})=>Promise<unknown>}|null>(null);
+  const typingChannelRef=useRef<{scope:string;send:(message:{type:"broadcast";event:string;payload:unknown})=>Promise<unknown>}|null>(null);
   const [replyTarget,setReplyTarget]=useState<ReplyTarget|null>(null);
   const [forwardSelection,setForwardSelection]=useState<ForwardSelection|null>(null);
   const [loading,setLoading]=useState(true);
@@ -228,7 +230,9 @@ export default function HoopChatCourtside(){
   },[userId]);
   // Do not reconnect the socket whenever the 25-second inbox refresh recreates requests[].
   // Only the selected conversation, account, or its accepted status should change this subscription.
-  const selectedStatus=requests.find(r=>r.id===selectedId)?.status;
+  const selectedRequest=requests.find(r=>r.id===selectedId);
+  const selectedStatus=selectedRequest?.status;
+  const selectedPeer=selectedRequest?.requester_id===userId?selectedRequest.player_id:selectedRequest?.requester_id;
   const historyScope=userId&&selectedId&&selectedStatus==="accepted"?userId+":"+selectedId:"";
   const loadHistory=useCallback(async(viewer:string,thread:string,older?:ChatMessage,refresh=false)=>{
     const scope=viewer+":"+thread;
@@ -253,7 +257,7 @@ export default function HoopChatCourtside(){
         const blocked=await supabase.from("user_blocks").select("blocked_id")
           .eq("blocker_id",viewer).eq("blocked_id",peer).setHeader("Authorization",header).abortSignal(signal).maybeSingle();
         if(blocked.error||blocked.data)throw new Error("Conversation unavailable. Check your blocked accounts.");
-        return readConversationPage(supabase,thread,signal,older,header,structuredReplies);
+        return readConversationPage(supabase,thread,signal,older,header,structuredReplies,chatAttachmentsEnabled);
       },undefined,request.controller);
       if(!valid())return;
       setHistoryPage(previous=>{
@@ -295,24 +299,34 @@ export default function HoopChatCourtside(){
     const channel=selectedId&&selectedStatus==="accepted"?supabase.channel("courtside-thread-"+userId+"-"+selectedId)
       .on("postgres_changes",{event:"INSERT",schema:"public",table:"player_contact_messages",filter:"request_id=eq."+selectedId},()=>queue.request())
       .subscribe(status=>{if(status==="SUBSCRIBED"||status==="CHANNEL_ERROR"||status==="TIMED_OUT"||status==="CLOSED")queue.request();}):null;
-    let typingChannel:ReturnType<typeof supabase.channel>|null=null;
-    if(typingEnabled&&selectedId&&selectedStatus==="accepted"){
-      const controller=createTypingController(userId);typingRef.current=controller;
-      typingChannel=supabase.channel("native-hoopchat:"+selectedId)
-        .on("broadcast",{event:TYPING_EVENT},(message:{payload:unknown})=>{
-          const payload=parseTypingPayload(message?.payload);
-          if(!payload)return;
-          controller.noteRemote(payload,Date.now());
-          setPeerTyping(controller.typingPeers(Date.now()).length>0);
-        });
-      typingChannel.subscribe();
-      typingChannelRef.current=typingChannel as unknown as typeof typingChannelRef.current;
-    }
-    const visible=()=>{if(document.visibilityState==="visible")queue.request();else queue.suspend();};
+    const topic=typingEnabled&&historyScope&&selectedId&&selectedPeer?privateChatTypingTopic(selectedId):null;
+    const indicator=topic&&selectedPeer?createPeerTypingIndicator(selectedPeer,setPeerTyping):null;
+    const sender=topic?createTypingController(userId):null;
+    const typingChannel=topic?supabase.channel(topic,{config:{private:true}})
+      .on("broadcast",{event:TYPING_EVENT},(message:{payload:unknown})=>{
+        if(active()&&typingChannelRef.current?.scope===historyScope)indicator?.receive(message?.payload);
+      }):null;
+    if(typingChannel&&sender)typingChannel.subscribe(status=>{
+      if(!alive)return;
+      if(status==="SUBSCRIBED"){
+        typingRef.current=sender;
+        typingChannelRef.current={scope:historyScope,send:message=>typingChannel.send(message)};
+      }else{
+        if(typingChannelRef.current?.scope===historyScope){typingChannelRef.current=null;typingRef.current=null;}
+        indicator?.clear();
+      }
+    });
+    const visible=()=>{if(document.visibilityState==="visible")queue.request();else{queue.suspend();indicator?.clear();}};
     const timer=window.setInterval(queue.request,25000);
     window.addEventListener("focus",queue.request);window.addEventListener("online",queue.request);document.addEventListener("visibilitychange",visible);
-    return()=>{alive=false;queue.dispose();window.clearInterval(timer);window.removeEventListener("focus",queue.request);window.removeEventListener("online",queue.request);document.removeEventListener("visibilitychange",visible);typingChannelRef.current=null;typingRef.current=null;setPeerTyping(false);if(channel)void supabase.removeChannel(channel);if(typingChannel)void supabase.removeChannel(typingChannel);};
-  },[load,loadHistory,historyScope,selectedId,selectedStatus,userId]);
+    return()=>{
+      alive=false;queue.dispose();window.clearInterval(timer);window.removeEventListener("focus",queue.request);
+      window.removeEventListener("online",queue.request);document.removeEventListener("visibilitychange",visible);indicator?.clear();
+      if(typingChannelRef.current?.scope===historyScope){typingChannelRef.current=null;typingRef.current=null;}
+      if(channel)void supabase.removeChannel(channel);
+      if(typingChannel)void supabase.removeChannel(typingChannel);
+    };
+  },[load,loadHistory,historyScope,selectedId,selectedStatus,selectedPeer,userId]);
 
   const latest=useMemo(()=>lastByThread(messages),[messages]);
   const ordered=useMemo(()=>sortThreads(requests,latest,prefs.pinned),[requests,latest,prefs.pinned]);
@@ -484,9 +498,10 @@ export default function HoopChatCourtside(){
     void load();
   }
   function noteTyping(value:string){
-    if(!typingEnabled||!value.trim())return;
+    if(!typingEnabled||!historyScope||userIdRef.current!==userId||document.visibilityState!=="visible")return;
+    if(!value.trim()){typingRef.current?.noteStopped();return;}
     const controller=typingRef.current,channel=typingChannelRef.current;
-    if(controller&&channel&&controller.noteKeystrokeNow()){
+    if(controller&&channel?.scope===historyScope&&controller.noteKeystrokeNow()){
       void channel.send({type:"broadcast",event:TYPING_EVENT,payload:buildTypingPayload(userId)}).catch(()=>undefined);
     }
   }
@@ -687,7 +702,9 @@ export default function HoopChatCourtside(){
             return <Fragment key={m.id}>{newDay&&<div className="hc-courtside-day">{day}</div>}<article className={"hc-courtside-message"+(m.sender_id===userId?" is-mine":"")+(grouped?" is-grouped":"")}>
             <span className={"hc-courtside-message-sender"+(grouped?" hc-courtside-visually-hidden":"")}>{m.sender_id===userId?"You":peerName(selected)}</span>
             {structuredReplies&&m.reply_to_id?<small>{activeMessages.some(row=>row.id===m.reply_to_id)?"Reply to a message in this conversation":"Reply to an earlier message"}</small>:null}
-            <p dir="auto">{m.body}</p><time dateTime={m.created_at}>{formatDate(m.created_at,language,{hour:"numeric",minute:"2-digit"})}</time>
+            {m.body?<p dir="auto">{m.body}</p>:null}
+            {chatAttachmentsEnabled?<HoopChatWebMedia thread={selected.id} row={m} userId={userId}/>:null}
+            <time dateTime={m.created_at}>{formatDate(m.created_at,language,{hour:"numeric",minute:"2-digit"})}</time>
             <button type="button" className="hc-courtside-quote" disabled={sending} aria-label={"Quote message from "+(m.sender_id===userId?"you":peerName(selected))} onClick={()=>{
               if(!selectedHistory||selected.status!=="accepted"||m.request_id!==selected.id||!selectedHistory.rows.some(row=>row.id===m.id))return;
               const next=quoteConversationMessage(selected.id,m,currentDraft);

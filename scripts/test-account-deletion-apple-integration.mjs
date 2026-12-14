@@ -61,3 +61,25 @@ test("non-final successful HTTP status is not an Apple revocation receipt",async
   assert.deepEqual(f.calls,["provider"]);assert.equal(f.rows().length,1);
  }
 });
+
+test("revocation pause while digest scope is read prevents sending token to provider",async()=>{
+ const f=fixture();
+ let allowed=true;
+ const wrapped={rpc:async(name,args)=>{
+  const result=await f.rpc.rpc(name,args);
+  if(name==="list_account_deletion_apple_revocations")allowed=false;
+  return result;
+ }};
+ await assert.rejects(revokeDeletionAppleAuthorizations(wrapped,lease,f.revoke,async()=>{if(!allowed)throw Error("Worker paused");}),/Worker paused/);
+ assert.deepEqual(f.calls,[]);
+ assert.equal(f.rows().length,1);
+});
+
+test("revocation pause during provider request keeps credential for fenced reconciliation",async()=>{
+ const f=fixture();
+ let allowed=true;
+ const revoke=async(...args)=>{await f.revoke(...args);allowed=false;};
+ await assert.rejects(revokeDeletionAppleAuthorizations(f.rpc,lease,revoke,async()=>{if(!allowed)throw Error("Worker paused");}),/Worker paused/);
+ assert.deepEqual(f.calls,["provider"]);
+ assert.equal(f.rows().length,1);
+});

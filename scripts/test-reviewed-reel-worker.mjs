@@ -91,3 +91,61 @@ test("approval withdrawn during provider read cannot start moderation or alter w
  assert.deepEqual(f.calls.map(([n])=>n),["read_reviewed_reel_work","asset"]);
  assert.equal(f.j.state,"transferred");
 });
+
+test("moderation recovers a lost upload acknowledgement without replaying the provider write",async()=>{
+ const f=fixture({deny:"transferred"});
+ await assert.rejects(runReviewedReelUpload(f.options));
+ assert.equal(f.j.state,"transferring");
+ assert.equal(f.calls.filter(([n])=>n==="transfer").length,1);
+ // Distinct invocation: positive asset proof records the transfer receipt but
+ // no second PUT and no provider moderation POST occurs during reconciliation.
+ const reconcile=fixture({state:"transferring"});
+ assert.equal(await advanceReviewedReelModeration(reconcile.options),"transferred");
+ assert.equal(reconcile.j.state,"transferred");
+ assert.deepEqual(reconcile.calls.map(([n])=>n),["read_reviewed_reel_work","asset","advance_reviewed_reel_work"]);
+ assert.equal(reconcile.calls[1][1],postId);
+ assert.equal(reconcile.calls[1][2],reconcile.j.upload_id);
+ assert.equal(await advanceReviewedReelModeration(reconcile.options),"moderation_submitted");
+ assert.equal(reconcile.calls.filter(([n])=>n==="moderate").length,1);
+ assert.ok(!reconcile.calls.some(([n])=>["create","transfer"].includes(n)));
+});
+test("inconclusive transfer recovery never changes durable state",async()=>{
+ for(const [a,expected] of [[null,"processing"],[{assetId:"bad",playbackId:"playback_fixture"},"error"],[{assetId:"asset_fixture",playbackId:null},"error"]]){
+  const f=fixture({state:"transferring"});
+  const options={...f.options,provider:{...f.options.provider,asset:async()=>a}};
+  if(expected==="error")await assert.rejects(advanceReviewedReelModeration(options));
+  else assert.equal(await advanceReviewedReelModeration(options),expected);
+  assert.equal(f.j.state,"transferring");
+  assert.deepEqual(f.calls.map(([n])=>n),["read_reviewed_reel_work"]);
+ }
+});
+test("lost authorization or a stale database fence cannot record a transfer",async()=>{
+ const f=fixture({state:"transferring",deny:"transferred"});
+ await assert.rejects(advanceReviewedReelModeration(f.options));
+ assert.equal(f.j.state,"transferring");
+ let approved=true;
+ const other=fixture({state:"transferring"});
+ const asset=other.options.provider.asset;
+ await assert.rejects(advanceReviewedReelModeration({...other.options,provider:{...other.options.provider,asset:async(...args)=>{approved=false;return await asset(...args);}},assertCurrent:()=>{if(!approved)throw Error("held");}}),/held/);
+ assert.deepEqual(other.calls.map(([n])=>n),["read_reviewed_reel_work","asset"]);
+});
+
+test("transfer recovery provider proof requires the bound non-test signed asset",async()=>{
+ const env={HOOPREELS_REVIEWED_MEDIA_WORKER_ENABLED:"true",HOOPREELS_REVIEWED_MEDIA_PROVIDER_APPROVED:"true",MUX_TOKEN_ID:"fixture",MUX_TOKEN_SECRET:"fixture"};
+ const upload={id:"upload_fixture",status:"asset_created",asset_id:"asset_fixture",new_asset_settings:{passthrough:"hc-reel:"+postId,playback_policies:["signed"]}};
+ const asset={id:"asset_fixture",passthrough:"hc-reel:"+postId,status:"ready",duration:5,playback_ids:[{id:"playback_fixture",policy:"signed"}]};
+ for(const bad of [null,{passthrough:"hc-reel:"+id(9)},{id:"asset_foreign"},{test:true},{playback_ids:[{id:"playback_fixture",policy:"public"}]}]){
+  const calls=[];
+  const provider=createReviewedReelProvider({env,fetcher:async(url,opts)=>{
+   assert.equal(opts.method,"GET");
+   assert.equal(opts.redirect,"error");
+   calls.push(url);
+   return Response.json({data:url.includes("/uploads/")?upload:{...asset,...bad}});
+  }});
+  const f=fixture({state:"transferring"});
+  const op=advanceReviewedReelModeration({...f.options,provider});
+  if(bad){await assert.rejects(op);assert.equal(f.j.state,"transferring");}
+  else {assert.equal(await op,"transferred");assert.equal(f.j.state,"transferred");}
+  assert.deepEqual(calls,["https://api.mux.com/video/v1/uploads/upload_fixture","https://api.mux.com/video/v1/assets/asset_fixture"]);
+ }
+});

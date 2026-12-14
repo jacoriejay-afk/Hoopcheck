@@ -23,3 +23,17 @@ test("aborted stalled body is cancelled and never yields a parsed request",async
  await assert.rejects(pending);
  assert.equal(cancelled,true);
 });
+
+test("deletion request uses its own 512-byte budget; export retains 1024",async()=>{
+ const {readBoundedAccountJson}=await import("../lib/server/account-export-input.ts");
+ const small=JSON.stringify({confirm:"DELETE",mode:"as_soon_as_possible"});
+ assert.deepEqual(await readBoundedAccountJson(req(small),signal(),512),JSON.parse(small));
+ const large=JSON.stringify({payload:"x".repeat(600)});
+ await assert.rejects(readBoundedAccountJson(req(large),signal(),512));
+ assert.deepEqual(await readBoundedExportJson(req(large),signal()),JSON.parse(large));
+ let cancelled=false;
+ const stream=new ReadableStream({cancel(){cancelled=true;}});
+ const ctrl=new AbortController();
+ const pending=readBoundedAccountJson(req(stream),ctrl.signal,512);
+ ctrl.abort();await assert.rejects(pending);assert.equal(cancelled,true);
+});

@@ -22,13 +22,17 @@ function createRuntime(initial: Snapshot) {
     onSynced: () => {
       // Multiple receipts from one restore cause one account refresh.
       clearTimeout(refreshTimer);
-      refreshTimer = setTimeout(() => snapshot.account.retry(), 200);
+      const owner=snapshot.security.phase==="ready"?snapshot.security.owner:null;
+      refreshTimer = setTimeout(() => {
+        if(owner&&snapshot.security.phase==="ready"&&snapshot.security.owner===owner&&!snapshot.network.offline)snapshot.account.retry();
+      }, 200);
     },
   });
   return { client, update(next: Snapshot) {
+    if(snapshot.security.owner!==next.security.owner||next.security.phase!=="ready")clearTimeout(refreshTimer);
     snapshot = next;
     client.setOwner(next.security.phase === "ready" ? next.security.owner : null);
-  }, dispose() { clearTimeout(refreshTimer); client.setOwner(null); } };
+  }, invalidate() {clearTimeout(refreshTimer);client.setOwner(null);}, dispose() { clearTimeout(refreshTimer); client.setOwner(null); } };
 }
 export function StoreKitProvider({ children }: { children: ReactNode }) {
   const security = useMfaSession(), account = useNativeAccount(), network = useNetwork();
@@ -39,7 +43,11 @@ export function StoreKitProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     // Keep Auth's callback synchronous. Invalidate pending receipts immediately,
     // before React commits the next account/security snapshot.
-    const { data } = supabase.auth.onAuthStateChange(() => client.setOwner(null));
+    const { data } = supabase.auth.onAuthStateChange(event => {
+      // INITIAL_SESSION is the asynchronous echo of this subscription, not a
+      // new identity. Layout owns the already verified starting snapshot.
+      if(event!=="INITIAL_SESSION")runtime.invalidate();
+    });
     const listener = Platform.OS === "ios" ? nativeStoreKit?.addListener("onTransaction", value => { void client.receive(value).catch(() => {}); }) : null;
     const foreground = AppState.addEventListener("change", state => { if (state === "active") void client.scan().catch(() => {}); });
     return () => { data.subscription.unsubscribe(); listener?.remove(); foreground.remove(); runtime.dispose(); };

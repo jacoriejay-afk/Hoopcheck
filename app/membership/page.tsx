@@ -37,7 +37,7 @@ function MembershipContent() {
     setLoading(true); setError(""); setSubscription(null); setBilling(null); setAppleBillingKnown(false); setAccountType(null); setUserId("");
     const controller = new AbortController(); let deadline: ReturnType<typeof setTimeout> | undefined;
     try {
-      await Promise.race([(async () => {
+      return await Promise.race([(async () => {
         const { data: { user }, error: authError } = await supabase.auth.getUser();
         if (current !== generation.current || controller.signal.aborted) return;
         const decision = classifyMembershipAuth(user, authError);
@@ -56,6 +56,7 @@ function MembershipContent() {
         if (current !== generation.current || controller.signal.aborted) return;
         if (profile.error || effective.error || stripe.error || apple.error || !profile.data) throw Error("We couldn't verify your membership and billing. Refresh before making changes.");
         setUserId(user.id); setAccountType(profile.data.account_type); setSubscription(effective.data); setBilling(stripe.data); setAppleBillingKnown(Boolean(apple.data));
+        return effective.data?.provider==="stripe" && getActiveMembershipTier(effective.data)!=="free";
       })(), new Promise<never>((_, reject) => { deadline = setTimeout(() => { controller.abort(); reject(Error("Membership verification timed out. Please try again.")); }, 30000); })]);
     } catch (value) { if (current === generation.current) setError(value instanceof Error ? value.message : "Membership could not be verified."); }
     finally { clearTimeout(deadline); controller.abort(); if (current === generation.current) setLoading(false); }
@@ -76,8 +77,14 @@ function MembershipContent() {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const poll = async (attempt: number) => {
-      await loadSubscription();
+      const verifiedStripeAccess=await loadSubscription();
       if (stopped) return;
+      if(verifiedStripeAccess){
+        // This confirms access from the server, not the specific browser
+        // checkout transaction. A URL parameter alone never grants anything.
+        setMessage("Your current Stripe membership access is verified below.");
+        return;
+      }
       if (attempt >= 6) {
         setMessage("Refresh to check your verified membership. Checkout completion alone does not confirm access.");
         return;

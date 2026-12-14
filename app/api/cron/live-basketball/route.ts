@@ -102,10 +102,13 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Basketball data provider returned an invalid response." }, { status: 502, headers: { "Cache-Control": "no-store" } });
     }
 
-    // A historical repair requires a complete provider envelope, not a truncated page.
-    if (historical && (!Number.isSafeInteger(payload.results) || payload.results !== payload.response.length ||
-        (payload.paging !== undefined && (payload.paging?.current !== 1 || payload.paging?.total !== 1)))) {
-      return NextResponse.json({error:"Historical provider response is incomplete."},{status:502,headers:{"Cache-Control":"no-store"}});
+    // The provider's date endpoint reports the number of returned games.
+    // Reject an incomplete page for scheduled sync too: writing that subset as
+    // a successful snapshot masks stale fixtures and can fire reminders while
+    // coverage is unknown. Do not fetch extra pages: quota remains one request.
+    if (!Number.isSafeInteger(payload.results) || payload.results !== payload.response.length ||
+        (payload.paging !== undefined && (payload.paging?.current !== 1 || payload.paging?.total !== 1))) {
+      return NextResponse.json({error:"Basketball provider response is incomplete."},{status:502,headers:{"Cache-Control":"no-store"}});
     }
     if (historical && !stillApproved()) return expiredApproval();
 

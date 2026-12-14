@@ -4,7 +4,7 @@ const base=process.env.NATIVE_TEST_URL||'http://127.0.0.1:8106';if(!['127.0.0.1'
 async function verify(browser,theme,role){
  const context=await browser.newContext({viewport: require("./compact-layout.cjs").viewport,colorScheme:theme});const uid='11111111-1111-4111-8111-111111111111',exp=Math.floor(Date.now()/1000)+3600;
  const user={id:uid,aud:'authenticated',role:'authenticated',email:'fixture@example.test',factors:[]};const token=Buffer.from('{"alg":"HS256"}').toString('base64url')+'.'+Buffer.from(JSON.stringify({sub:uid,exp,role:'authenticated',aal:'aal1'})).toString('base64url')+'.fixture';
- const calls=[],errors=[];await context.routeWebSocket('**/*',socket=>socket.close());
+ const calls=[],errors=[];let membershipReads=0,failNextMembership=false;await context.routeWebSocket('**/*',socket=>socket.close());
  await context.route('**/*',async route=>{
   const url=new URL(route.request().url());if(url.origin===new URL(base).origin)return route.continue();
   const json=(body,status=200)=>route.fulfill({status,contentType:'application/json',headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*'},body:JSON.stringify(body)});
@@ -18,10 +18,12 @@ async function verify(browser,theme,role){
   }
   if(url.hostname==='fixture.supabase.co'&&url.pathname==='/rest/v1/profiles'){
     assert.equal(url.searchParams.get('id'),'eq.'+uid,'Avatar lookup stays owner-scoped');
-    assert.equal(url.searchParams.get('select'),'username,avatar_url,avatar_moderation_status');
+    assert.equal(url.searchParams.get('select'),'username,avatar_url,avatar_moderation_status,player_verified');
     assert.equal(route.request().headers().authorization,`Bearer ${token}`);
     return json({username:role==='player'?'fixture_player':'fixture_fan',avatar_url:null,avatar_moderation_status:'approved'});
   }
+  if(url.hostname==='fixture.supabase.co'&&url.pathname==='/rest/v1/user_blocks')return json([]);
+  if(url.hostname==='fixture.supabase.co'&&url.pathname==='/rest/v1/rpc/is_admin')return json(false);
   if(url.hostname==='fixture.supabase.co'&&url.pathname==='/rest/v1/rpc/get_public_follow_list'){
     assert.equal(route.request().method(),'POST');
     assert.deepEqual(route.request().postDataJSON(),{p_mode:'following',p_target_type:null,p_target_id:null,p_user_id:uid});
@@ -51,19 +53,30 @@ async function verify(browser,theme,role){
     return route.fulfill({status:200,headers:{'access-control-allow-origin':'*','access-control-expose-headers':'content-range','content-range':'*/0'}});
   }
   if(url.hostname==='api.test'&&url.pathname==='/api/mobile/bootstrap')return json({user:{id:uid,displayName:'Fixture member',accountType:role},entitlements:{tier:'pro',hasPaidMembership:true,canReadHoopFeed:true,canWriteHoopFeed:true,canUseLiveGameHub:role==='player'||role==='fan',canUseLiveGameChat:role==='player'||role==='fan',canSwitchBasketballSide:role==='fan',canUseFanGroups:role==='fan'}});
-  if(url.hostname==='api.test'&&url.pathname==='/api/membership')return json({owner:uid,subscription:{plan:'pro',status:'active',access_status:'pro',current_period_end:'2099-01-01T00:00:00Z',cancel_at_period_end:false,billing_interval:'month',provider:'stripe'}});
+  if(url.hostname==='api.test'&&url.pathname==='/api/membership'){
+   membershipReads++;
+   assert.equal(route.request().headers().authorization,`Bearer ${token}`);
+   if(failNextMembership){failNextMembership=false;return json({error:'Fixture network update'},503);}
+   return json({owner:uid,subscription:{plan:'pro',status:'active',access_status:'pro',current_period_end:'2099-01-01T00:00:00Z',cancel_at_period_end:false,billing_interval:'month',provider:'stripe'}});}
   throw Error('Unexpected external request '+url.origin+url.pathname);
  });
  await context.addInitScript(({user,token,exp})=>{localStorage.setItem('sb-fixture-auth-token',JSON.stringify({access_token:token,refresh_token:'fixture',expires_at:exp,expires_in:3600,token_type:'bearer',user}));localStorage.setItem('hoopcheck:device-preferences:v1',JSON.stringify({appLock:false,onboardingDone:true,haptics:false}));},{user,token,exp});
  const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
  try{
-  await page.goto(base+'/account');await page.getByRole('heading',{name:role==='player'?'@fixture_player':'@fixture_fan',exact:true}).waitFor();await page.getByTestId('account-open-settings').click();await page.getByRole('button',{name:'Manage membership',exact:true}).waitFor();await page.getByRole('button',{name:'Manage membership',exact:true}).click();
+  await page.goto(base+'/account');await page.getByRole('heading',{name:'Fixture member',exact:true}).waitFor();await page.getByTestId('account-open-settings').click();await page.getByRole('button',{name:'Manage membership',exact:true}).waitFor();await page.getByRole('button',{name:'Manage membership',exact:true}).click();
   await page.getByRole('heading',{name:'Your membership',exact:true}).waitFor(); await page.getByText('HOOPCHECK MEMBERSHIP',{exact:true}).waitFor();await page.getByText('Stripe · active',{exact:true}).waitFor();
-  assert.equal(await page.getByRole('button',{name:'Restore purchases',exact:true}).isDisabled(),true);assert.equal(await page.getByRole('button',{name:'Manage Apple subscription',exact:true}).isDisabled(),true);
+  for(const appOnly of ['Restore purchases','Manage Apple subscription'])assert.equal(await page.getByRole('button',{name:appOnly,exact:true}).count(),0);
+  assert.equal(membershipReads,1,'opening the verified screen reads account billing status once');
+  failNextMembership=true;
+  await page.getByRole('button',{name:'Refresh membership',exact:true}).click();
+  await page.getByText('Your current membership could not be verified. Refresh before purchasing.',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Refresh membership',exact:true}).click();
+  await page.getByText('Stripe · active',{exact:true}).waitFor();
+  assert.equal(membershipReads,3,'each explicit refresh performs one read');
   assert.equal(await page.getByRole('button',{name:/^Review (Pro|Premium)/}).count(),0);
   if(role==='fan')await page.getByText('No paid fan products are offered. Existing membership access and purchase restoration are preserved.',{exact:true}).waitFor();
-  for(const name of ['Refresh membership','Restore purchases','Manage Apple subscription','Terms of Service','Privacy Policy']){const button=page.getByRole('button',{name,exact:true});await button.scrollIntoViewIfNeeded();const box=await button.boundingBox();assert.ok(box&&box.height>=48,name+' touch target');}
-  const expected=theme==='dark'?'rgb(10, 10, 10)':'rgb(244, 244, 241)';
+  for(const name of ['Refresh membership','Terms of Service','Privacy Policy']){const button=page.getByRole('button',{name,exact:true});await button.scrollIntoViewIfNeeded();const box=await button.boundingBox();assert.ok(box&&box.height>=48,name+' touch target');}
+  const expected=theme==='dark'?'rgb(10, 10, 10)':'rgb(252, 246, 239)';
   const fills=await page.getByRole('heading',{name:'Pro',exact:true}).evaluate(el=>{const values=[];while(el){const value=getComputedStyle(el).backgroundColor;if(value!=='rgba(0, 0, 0, 0)'&&value!=='transparent')values.push(value);el=el.parentElement;}return values;});assert.ok(fills.includes(expected),'Membership screen retains the theme background: '+fills.join(', '));
   assert.equal(calls.some(path=>path.startsWith('/api/mobile/purchases/')||path.startsWith('/api/stripe/')),false,'web/old native module absence must not begin billing');assert.deepEqual(errors,[]);
   await require("./compact-layout.cjs").capture(page, {path:`/tmp/hoopcheck-native-ui/${theme}-membership-${role}.png`,fullPage:true});
@@ -103,4 +116,4 @@ async function verify(browser,theme,role){
   assert.deepEqual(errors,[]);
  }finally{await context.close();}
 }
-(async()=>{fs.mkdirSync('/tmp/hoopcheck-native-ui',{recursive:true});const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});try{for(const theme of ['light','dark'])for(const role of ['player','fan']){await verify(browser,theme,role);console.log('PASS: native membership unsupported-module/restore safeguards, '+role+' '+theme);}}finally{await browser.close();}})().catch(error=>{console.error(error);process.exit(1);});
+(async()=>{fs.mkdirSync('/tmp/hoopcheck-native-ui',{recursive:true});const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox','--disable-dev-shm-usage']});try{for(const theme of ['light','dark'])for(const role of ['player','fan']){await verify(browser,theme,role);console.log('PASS: native membership unsupported-module/restore safeguards, '+role+' '+theme);}}finally{await browser.close();}})().catch(error=>{console.error(error);process.exit(1);});

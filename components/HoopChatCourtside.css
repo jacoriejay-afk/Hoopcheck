@@ -291,3 +291,8 @@
  .hc-courtside .hc-courtside-stage .hc-courtside-compose { gap: 5px; }
  .hc-courtside .hc-courtside-stage .hc-courtside-compose textarea { min-height: 46px; }
 }
+
+.hc-courtside-attachment{display:grid;gap:6px;max-width:100%;padding-block:4px}
+.hc-courtside-attachment img{display:block;max-width:100%;max-height:320px;object-fit:contain;border-radius:10px}
+.hc-courtside-attachment audio{max-width:100%}
+.hc-courtside-attachment button,.hc-courtside-attachment a{min-height:44px;display:inline-flex;align-items:center;justify-content:center}

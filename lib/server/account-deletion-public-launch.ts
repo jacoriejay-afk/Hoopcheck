@@ -61,14 +61,14 @@ export function composePublicLaunchDeletionWorker(admin:SupabaseClient,input:Sco
   if(result.error||result.data?.ok!==true)throw Error("Deletion provider scope unconfirmed.");
   await boundary(l,true);return result.data;
  };
- const completion=createCompletionEffects(admin,scope.readUser,scope.completion,scope.completionFetcher);
+ const completion=createCompletionEffects(admin,scope.readUser,scope.completion,scope.completionFetcher,l=>boundary(l,false));
  const base:DeletionEffects={
   approve_scope:async(l,k)=>{valid(await scope.approveScope(l,k),"approved_full_deletion_scope");return confirmed("approved_full_deletion_scope");},
   capture_completion_contact:completion.capture_completion_contact,
   freeze_account_writes:async(l,k)=>{valid(await scope.freezeAllWrites(l,k),"full_account_write_freeze_verified");await boundary(l,true);return confirmed("full_account_write_freeze_verified");},
   revoke_sessions:async(l)=>{const r=await blockAndRevokeApprovedSessions(admin,l,scope.guards,undefined,{allowReviewedCatalogRevocation:catalogAllowed});valid(r,"auth_sessions_absent_and_login_blocked");return r;},
   preserve_lawful_billing_records:async(l,k)=>{valid(await scope.preserveBilling(l,k),"lawful_billing_retention_verified");return confirmed("lawful_billing_retention_verified");},
-  revoke_apple_authorizations:async(l)=>revokeDeletionAppleAuthorizations(admin,l,(envelope,owner,subject)=>revokeAppleAuthorization(envelope,owner,subject,scope.apple.encryptionKey,scope.apple.config,scope.apple.fetcher)),
+  revoke_apple_authorizations:async(l)=>revokeDeletionAppleAuthorizations(admin,l,(envelope,owner,subject)=>revokeAppleAuthorization(envelope,owner,subject,scope.apple.encryptionKey,scope.apple.config,scope.apple.fetcher),()=>boundary(l,true)),
   remove_user_media:async(l,k)=>{
    const prepared=await rpc(l,"prepare_approved_deletion_reels");
    if(typeof prepared.provider_cleanup_required!=="boolean")throw Error("Reel scope unavailable.");

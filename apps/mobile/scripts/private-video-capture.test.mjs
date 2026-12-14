@@ -40,7 +40,8 @@ test("private camera keeps existing capture bounds and never publishes or shares
  assert.match(submit,/await sameSession\(\);\s+discard\(\)/);
  assert.match(submit,/attempted.current=true;setUploadAttempted\(true\)/);
  assert.match(screen,/disabled=\{busy\|\|!consent\|\|uploadAttempted\}/);
- assert.match(camera,/videoOnly\?"video":"picture"/);
+ assert.match(camera,/verification\|\|videoOnly\?"video":photoOnly\?"picture":null/);
+ assert.match(camera,/mode,setMode\] = useState<CameraMode>\(fixedMode\?\?"picture"\)/);
  assert.match(camera,/maxDuration:CAMERA_MAX_SECONDS,maxFileSize:CAMERA_MAX_BYTES/);
 });
 

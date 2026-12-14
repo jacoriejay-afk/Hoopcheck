@@ -1,3 +1,6 @@
+import {messagingCopy} from "../../../lib/mobile-copy/messaging-copy";
+import {HoopCamPhotoStudio} from "./HoopCamPhotoStudio";
+import {choosePhoto,type Photo} from "../src/native/mediaSelection";
 import { orangeIdentity } from "./OrangeIdentityHeader";
 import {cameraEditorText,type CameraEditorKey} from "../../../lib/mobile-copy/camera-editor-copy";
 import {formatNativeNumber} from "../src/native/languageFormat";
@@ -35,6 +38,7 @@ import {HoopCamSpotlightEditor} from "./HoopCamSpotlightEditor";
 import {HoopCamBasketballOverlay} from "./HoopCamBasketballOverlay";
 import {hoopCamTitle,cleanHoopCamOverlayText,HOOPCAM_PRESETS,HOOPCAM_FILTERS,HOOPCAM_SPEEDS,HOOPCAM_STICKERS,HOOPCAM_STICKER_POSITIONS,validateHoopCamEdit,parseHoopCamTrim,type HoopCamPreset,type HoopCamFilter,type HoopCamSpeed,type HoopCamSticker,type HoopCamStroke,type HoopCamFloatingText,type HoopCamPoint} from "../src/native/hoopCamEdit";
 import {supabase} from "../src/lib/supabase";
+import {waitForPhotoForeground} from "../src/native/cameraForeground";
 import {readWithDeadline} from "../src/native/readDeadline";
 import {savePrivateHoopCamDraft,restorePrivateHoopCamDraft,deletePrivateHoopCamDraft} from "../src/native/privateHoopCamDraft";
 
@@ -59,6 +63,10 @@ function CaptureContent({owner,purpose,direct,canWriteFeed}:{owner:string;purpos
  const [sticker,setSticker]=useState<HoopCamSticker|undefined>(undefined);
  const [speed,setSpeed]=useState<HoopCamSpeed>(100);
  const [trimStart,setTrimStart]=useState(""),[trimEnd,setTrimEnd]=useState("");
+ const [photo,setPhoto]=useState<Photo|null>(null);
+ const privatePhoto=useRef<Photo|null>(null);
+ const galleryRevision=useRef(0);
+ const discardPhoto=useCallback(()=>{const file=privatePhoto.current;privatePhoto.current=null;if(file)discardCameraFile(file.uri);},[]);
  const [directReady,setDirectReady]=useState(!direct);
  const triedDirect=useRef(false);
  const [open,setOpen]=useState<number|null>(null),[uri,setUri]=useState<string|null>(null),[message,setMessage]=useState(""),[busy,setBusy]=useState(false),[invalid,setInvalid]=useState(false);
@@ -74,7 +82,7 @@ function CaptureContent({owner,purpose,direct,canWriteFeed}:{owner:string;purpos
  const draft=useRef<string|null>(null),focused=useRef(false),generation=useRef(0),captureEpoch=useRef(createCaptureEpoch()),lock=useRef(false),invalidated=useRef(false),mounted=useRef(true);
  const discard=useCallback(()=>{const previous=draft.current;draft.current=null;if(previous)discardCameraFile(previous);},[]);
  const discardBranded=useCallback(()=>{const previous=brandedRef.current;brandedRef.current=null;brandToken.current=null;if(previous)discardPrivateHighlight(previous);},[]);
- const clear=useCallback(()=>{generation.current++;uploadAbort.current?.abort();captureEpoch.current.invalidate();discard();discardBranded();setBranded(null);setDestination(null);setPublishCaption("");setPendingPublication(null);setPreset("none");setCaption("");setFilter("original");setSpeed(100);setSticker(undefined);setDrawing([]);setFloatingText(undefined);setSpotlight(undefined);setTrimStart("");setTrimEnd("");setUri(null);setOpen(null);setMessage("");setConsent(false);setSubmitted(false);attempted.current=false;setUploadAttempted(false);},[discard,discardBranded]);
+ const clear=useCallback(()=>{galleryRevision.current++;generation.current++;uploadAbort.current?.abort();captureEpoch.current.invalidate();discard();discardBranded();discardPhoto();setPhoto(null);setBranded(null);setDestination(null);setPublishCaption("");setPendingPublication(null);setPreset("none");setCaption("");setFilter("original");setSpeed(100);setSticker(undefined);setDrawing([]);setFloatingText(undefined);setSpotlight(undefined);setTrimStart("");setTrimEnd("");setUri(null);setOpen(null);setMessage("");setConsent(false);setSubmitted(false);attempted.current=false;setUploadAttempted(false);},[discard,discardBranded,discardPhoto]);
  useFocusEffect(useCallback(()=>{focused.current=true;return()=>{focused.current=false;clear();};},[clear]));
  useEffect(()=>{
   mounted.current=true;
@@ -86,8 +94,8 @@ function CaptureContent({owner,purpose,direct,canWriteFeed}:{owner:string;purpos
    generation.current++;uploadAbort.current?.abort();captureEpoch.current.invalidate();setOpen(null);
   });
   const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{if(session?.user.id!==owner){invalidated.current=true;clear();setInvalid(true);}});
-  return()=>{mounted.current=false;generation.current++;uploadAbort.current?.abort();captureEpoch.current.invalidate();discard();discardBranded();app.remove();subscription.unsubscribe();};
- },[owner,purpose,clear,discard,discardBranded]);
+  return()=>{mounted.current=false;generation.current++;uploadAbort.current?.abort();captureEpoch.current.invalidate();discard();discardBranded();discardPhoto();app.remove();subscription.unsubscribe();};
+ },[owner,purpose,clear,discard,discardBranded,discardPhoto]);
  const current=useCallback((epoch:number)=>mounted.current&&focused.current&&!invalidated.current&&AppState.currentState==="active"&&generation.current===epoch,[]);
  async function draftAction(action:"save"|"restore"|"delete"){
   const epoch=generation.current,local=draft.current;
@@ -214,9 +222,47 @@ function CaptureContent({owner,purpose,direct,canWriteFeed}:{owner:string;purpos
    lock.current=false;if(mounted.current)setBusy(false);
   }
  }
+ async function readPhotoSession(){
+  const epoch=generation.current;
+  const before=await readWithDeadline(()=>supabase.auth.getSession());
+  const token=before.data.session?.access_token;
+  if(!token||before.error||before.data.session?.user.id!==owner||!current(epoch))throw Error("Session changed.");
+  const identity=await readWithDeadline(()=>supabase.auth.getUser(token));
+  const after=await readWithDeadline(()=>supabase.auth.getSession());
+  if(identity.error||identity.data.user?.id!==owner||after.error||after.data.session?.user.id!==owner||after.data.session?.access_token!==token||!current(epoch))throw Error("Session changed.");
+  return token;
+ }
+ function retainPhoto(value:Photo){
+  if(purpose!=="highlight"||!isCameraCacheFile(value.uri)||value.type!=="image/jpeg"||!Number.isSafeInteger(value.size)||value.size<=0||value.size>750000)return false;
+  discardPhoto();discard();discardBranded();setBranded(null);setUri(null);setDestination(null);setConsent(false);
+  privatePhoto.current=value;setPhoto(value);setMessage("");
+  return true;
+ }
+ async function fromGallery(){
+  const epoch=generation.current;
+  if(purpose!=="highlight"||lock.current||!current(epoch))return;
+  const request=++galleryRevision.current;
+  lock.current=true;setBusy(true);setMessage("");
+  let selected:Photo|null=null,retained=false;
+  try{
+   await readPhotoSession();
+   selected=await choosePhoto();
+   if(!selected||galleryRevision.current!==request||!focused.current||invalidated.current)return;
+   // Android may briefly background this screen for its system picker.
+   // A new authenticated foreground check is still required afterward.
+   await waitForPhotoForeground(()=>galleryRevision.current===request&&focused.current&&!invalidated.current);
+   await readPhotoSession();
+   if(galleryRevision.current===request&&retainPhoto(selected))retained=true;
+  }catch{if(galleryRevision.current===request&&focused.current)setMessage(ct("photoFailed"));}
+  finally{if(selected&&!retained)discardCameraFile(selected.uri);lock.current=false;if(mounted.current)setBusy(false);}
+ }
  function accept(epoch:number,capture:NativeCapture){
+  if(capture.kind==="photo"){
+   if(!current(generation.current)||!captureEpoch.current.matches(epoch)||!retainPhoto(capture.photo))return false;
+   captureEpoch.current.invalidate();setOpen(null);return true;
+  }
   if(capture.kind!=="video"||!current(generation.current)||!captureEpoch.current.matches(epoch)||!isCameraCacheFile(capture.video.uri))return false;
-  try{const video=prepareCameraVideo(capture.video.uri);if(video.uri===draft.current)return false;discard();discardBranded();setBranded(null);setConsent(false);setSubmitted(false);attempted.current=false;setUploadAttempted(false);setPreset("none");setCaption("");setFilter("original");setSpeed(100);setSticker(undefined);setDrawing([]);setFloatingText(undefined);setSpotlight(undefined);setTrimStart("");setTrimEnd("");setDestination(null);setPublishCaption("");setPendingPublication(null);draft.current=video.uri;captureEpoch.current.invalidate();setUri(video.uri);setOpen(null);setMessage("");return true;}catch{return false;}
+  try{const video=prepareCameraVideo(capture.video.uri);if(video.uri===draft.current)return false;discard();discardBranded();discardPhoto();setPhoto(null);setBranded(null);setConsent(false);setSubmitted(false);attempted.current=false;setUploadAttempted(false);setPreset("none");setCaption("");setFilter("original");setSpeed(100);setSticker(undefined);setDrawing([]);setFloatingText(undefined);setSpotlight(undefined);setTrimStart("");setTrimEnd("");setDestination(null);setPublishCaption("");setPendingPublication(null);draft.current=video.uri;captureEpoch.current.invalidate();setUri(video.uri);setOpen(null);setMessage("");return true;}catch{return false;}
  }
  async function authorizeFeed(receipt:HighlightRenderReceipt){
   const epoch=generation.current,local=draft.current;
@@ -247,6 +293,8 @@ function CaptureContent({owner,purpose,direct,canWriteFeed}:{owner:string;purpos
  ];
  const visibleTools=tools.filter(item=>item.available),activeTool=visibleTools.find(item=>item.id===tool)?.id??visibleTools[0]?.id??"titles";
  const canCreateReel=purpose==="highlight"&&canWriteFeed&&publicationReceiptsEnabled&&nativeReelSubmissionsEnabled&&!!branded&&hoopCamReelSourceEligible(branded);
+ if(photo&&open===null&&purpose==="highlight")return <HoopCamPhotoStudio key={photo.uri} photo={photo} owner={owner} canPublish={canWriteFeed&&publicationReceiptsEnabled} token={readPhotoSession}
+  onRetake={()=>void start()} onExit={clear} onPublished={()=>{clear();router.navigate("/feed");}}/>;
  if(destination&&branded&&purpose==="highlight"&&canWriteFeed&&publicationReceiptsEnabled&&(destination==="feed"||canCreateReel))return <HoopCamFeedPublisher key={branded.uri+":"+destination} owner={owner} receipt={branded} destination={destination} caption={publishCaption} setCaption={setPublishCaption} pendingId={pendingPublication} onReserved={setPendingPublication} authorize={()=>authorizeFeed(branded)} onClose={()=>setDestination(null)} onPublished={(postId,tagAfter)=>{const reel=destination==="reels",id=reelSourceHint(postId);clear();setMessage("Published to HoopFeed after safety checks.");if(reel){router.push({pathname:"/account/reel-submissions",params:id?{post:id}:{}});return;}if(id&&tagAfter)router.push({pathname:"/feed",params:{post:id,tagPost:"1"}});}}/>;
  return <ScrollView style={{flex:1,backgroundColor:purpose==="highlight"&&!t.dark?orangeIdentity.lightBackground:t.background}} contentContainerStyle={{padding:t.spacing.lg,paddingBottom:120,gap:t.spacing.lg}}>
   {purpose==="highlight"?<GlassSurface navigation branded motionKey={branded?"export":uri?"studio":"capture"} style={{padding:12,borderRadius:24}}>
@@ -329,6 +377,7 @@ function CaptureContent({owner,purpose,direct,canWriteFeed}:{owner:string;purpos
    </View>:null}
    {message?<Text accessibilityRole="alert" style={{color:t.foreground}}>{message}</Text>:null}
   </GlassCard>
-  {open!==null?<HoopCheckCamera videoOnly verification={purpose==="verification"} key={open} onClose={()=>{if(captureEpoch.current.matches(open)){captureEpoch.current.invalidate();setOpen(null);}}} onCapture={capture=>accept(open,capture)}/>:null}
+  {purpose==="highlight"&&!uri&&!photo&&open===null?<Button secondary disabled={busy} onPress={()=>void fromGallery()}>{messagingCopy(language).photos}</Button>:null}
+  {open!==null?<HoopCheckCamera videoOnly={purpose==="verification"} verification={purpose==="verification"} key={open} onClose={()=>{if(captureEpoch.current.matches(open)){captureEpoch.current.invalidate();setOpen(null);}}} onCapture={capture=>accept(open,capture)}/>:null}
  </ScrollView>;
 }

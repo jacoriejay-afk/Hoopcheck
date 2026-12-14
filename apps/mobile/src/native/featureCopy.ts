@@ -1,3 +1,4 @@
+import { launchStateText } from "./launchStateCopy.ts";
 import { nativeNavigationText } from "./navigationCopy.ts";
 import type { NativeLanguage } from "./languageCopy";
 // Existing web directory translations plus native feature action copy. User content is never translated here.
@@ -2911,5 +2912,5 @@ export const featureCopy:Record<NativeLanguage,Record<string,string>> = {
   }
 };
 export function nativeFeatureText(language:NativeLanguage,label:string):string {
- const row=featureCopy[language];return row&&Object.prototype.hasOwnProperty.call(row,label)?row[label]:nativeNavigationText(language,label);
+ const row=featureCopy[language];return row&&Object.prototype.hasOwnProperty.call(row,label)?row[label]:(launchStateText(language,label)??nativeNavigationText(language,label));
 }

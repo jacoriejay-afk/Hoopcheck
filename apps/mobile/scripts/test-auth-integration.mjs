@@ -91,6 +91,10 @@ function screen(path, { state = [], params = {}, segments = [], pathname = "/", 
     if (name.endsWith("/native/mfa")) return { MfaSessionProvider: "MfaSessionProvider" };
     if (name.endsWith("/native/preferences")) return { DevicePreferences: "DevicePreferences" };
     if (name.endsWith("/native/drafts")) return { NativeDraftProvider: "NativeDraftProvider" };
+    if (name.endsWith("/native/HomeCourtCache")) return { HomeCourtCacheProvider: "HomeCourtCacheProvider" };
+    if (name.endsWith("/native/NativeAlertsBadge")) return { NativeAlertsBadgeProvider: "NativeAlertsBadgeProvider" };
+    if (name.endsWith("/OrangeIdentityHeader")) return { OrangeIdentityHeader: "OrangeIdentityHeader" };
+    if (name.endsWith("/editorialType")) return { EditorialFontReady: "EditorialFontReady" };
     if (name.endsWith("/native/useNativeAccount")) return { NativeAccountProvider: "NativeAccountProvider", useNativeAccount: () => ({ account: null }) };
     if (name.endsWith("/native/network")) return { NetworkProvider: "NetworkProvider" };
       if (name.endsWith("/nativeChatPush")) return { NativeChatPush: () => null };
