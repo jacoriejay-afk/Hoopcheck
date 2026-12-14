@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import {
-  useAudioRecorder, useAudioRecorderState, useAudioPlayer, RecordingPresets,
+  useAudioRecorder, useAudioRecorderState, useAudioPlayer, useAudioPlayerStatus, RecordingPresets,
   requestRecordingPermissionsAsync, setAudioModeAsync,
 } from "expo-audio";
 import { File } from "expo-file-system";
@@ -35,6 +35,9 @@ export function VoiceMessageControls({ disabled, onSend, onError }: {
       recorder.record();
     },
     stop: async () => {
+      // Read the live recorder before stop resets native timing. The callback
+      // is stored once in the session and must not capture initial React state.
+      const durationMs = Math.round(recorder.getStatus().durationMillis);
       await recorder.stop();
       const uri = recorder.uri;
       if (!uri) throw Error("The recording could not be read. Nothing was sent.");
@@ -43,13 +46,17 @@ export function VoiceMessageControls({ disabled, onSend, onError }: {
         uri,
         mime: "audio/m4a",
         sizeBytes: typeof info.size === "number" ? info.size : 0,
-        durationMs: Math.round(state.durationMillis ?? 0),
+        durationMs,
       };
     },
     discard: async () => {
       try { await recorder.stop(); } catch { /* already stopped */ }
     },
   }));
+
+  useEffect(() => () => {
+    if (sessionRef.current.isRecording()) void sessionRef.current.cancelRecording().catch(() => {});
+  }, []);
 
   async function toggle() {
     try {
@@ -80,6 +87,7 @@ export function VoicePlaybackButton({ path, label }: { path: string; label: stri
   const [source, setSource] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const player = useAudioPlayer(source ? { uri: source } : null);
+  const status = useAudioPlayerStatus(player);
   useEffect(() => { setSource(null); setFailed(false); }, [path]);
   async function play() {
     try {
@@ -90,10 +98,14 @@ export function VoicePlaybackButton({ path, label }: { path: string; label: stri
         setSource(data.signedUrl);
         return;
       }
-      player.play();
+      if (status.playing) player.pause();
+      else {
+        if (status.didJustFinish || (status.duration > 0 && status.currentTime >= status.duration - .1)) await player.seekTo(0);
+        player.play();
+      }
     } catch { setFailed(true); }
   }
   useEffect(() => { if (source) player.play(); }, [source]); // eslint-disable-line react-hooks/exhaustive-deps
   if (failed) return <Text style={{ fontSize: 12 }}>Voice message unavailable.</Text>;
-  return <Button secondary onPress={() => void play()}>{label}</Button>;
+  return <Button secondary onPress={() => void play()}>{status.playing ? "Pause voice message" : label}</Button>;
 }

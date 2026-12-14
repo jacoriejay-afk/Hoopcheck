@@ -6,11 +6,11 @@ test("HoopChat starts with inbox and requires explicit, mode-scoped thread selec
   const chat = read("../app/messages.tsx");
   assert.match(chat, /const \[openedId, setOpenedId\] = useState\(""\)/);
   assert.match(chat, /selected\.id === openedId && openedMode === mode/);
-  assert.match(chat, /!opened&&\(visibleThreads\.length>0\|\|serverInboxEnabled\)/);
+  assert.match(chat, /!opened&&\(visibleThreads\.length>0\|\|serverInboxEnabled\|\|effectiveFilter==="groups"\)/);
   assert.match(chat, /if\(linkKey&&consumedLink\.current!==linkKey\)/);
   assert.match(chat, /const linked=result\.rows\.find\(row=>row\.id===threadHint&&row\.status==="accepted"\)/);
   assert.match(chat, /opened&&selected/);
-  assert.match(chat, /accessibilityLabel="Back to conversations"/);
+  assert.match(chat, /accessibilityLabel=\{words.back\}/);
   assert.doesNotMatch(chat, /<ScrollView horizontal/);
   assert.match(chat, /selected\.status!=="accepted" \|\| !opened/);
   assert.match(chat, /selected\.status!=="pending" \|\| !opened/);
@@ -63,7 +63,7 @@ test("HoopGroups uses a compact community directory while preserving owner setti
 
 test("HoopGroups resets local state across account changes and scopes private channel content", () => {
   const groups = read("../components/HoopGroupsChannels.tsx");
-  assert.match(groups, /<ScopedHoopGroups key=\{JSON\.stringify\(\[userId,privateAccessEnabled&&\(offline\|\|!verifiedId\),inviteSlug,discussionHint,invitationHint\]\)\}/);
+  assert.match(groups, /<ScopedHoopGroups key=\{JSON\.stringify\(\[userId,privateAccessEnabled&&\(offline\|\|!verifiedId\),inviteSlug,discussionHint,invitationHint,fromChat\]\)\}/);
   assert.match(groups, /const posts=!offline&&member&&channel&&postSnapshot\?\.channelId===channel\.id\?postSnapshot\.posts:\[\]/);
   assert.match(groups, /const draft=member&&channel&&draftState\?\.channelId===channel\.id\?draftState\.value:""/);
   assert.match(groups, /if\(!alive\|\|controller\.signal\.aborted\)return;/);assert.match(groups, /if\(readError\|\|controller\.signal\.aborted\)throw Error/);
@@ -89,7 +89,8 @@ test("HoopChat locks mutations before awaits and preserves unsent draft text", (
   assert.match(chat, /await sendConversationMessage\(supabase,message,signal,header\)/);
   assert.match(chat, /setDraft\(current=>current===submittedDraft\?"":current\)/);
   assert.match(chat, /if\(!mutationLocked\.current\)void load\(\)/);
-  assert.match(chat, /editable=\{!sending && !offline\}/);
+  assert.match(chat, /editable=\{!sending\}/);
+  assert.match(chat,/disabled=\{sending\|\|offline\|\|!draft\.trim\(\)\}/);
   const mutation = name => {
     const start=chat.indexOf("async function "+name+"(");
     assert.ok(start>=0,name);

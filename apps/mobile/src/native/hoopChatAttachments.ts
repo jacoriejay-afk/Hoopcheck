@@ -57,7 +57,7 @@ export function validateAttachment(input: {
   mime?: unknown; sizeBytes?: unknown; durationMs?: unknown;
 }): AttachmentDescriptor {
   const mime = typeof input.mime === "string" ? input.mime.toLowerCase() : "";
-  const kind = MIME_KIND[mime];
+  const kind = Object.prototype.hasOwnProperty.call(MIME_KIND, mime) ? MIME_KIND[mime] : undefined;
   if (!kind) throw Error("That file type is not supported in HoopChat.");
   if (typeof input.sizeBytes !== "number" || !Number.isInteger(input.sizeBytes)
     || input.sizeBytes < 1 || input.sizeBytes > MAX_ATTACHMENT_BYTES) {
@@ -80,7 +80,8 @@ export function validateAttachment(input: {
  * authorizes uploads by the first path segment = conversation id). */
 export function attachmentStoragePath(requestId: string, messageId: string, mime: string): string {
   if (!uuid.test(requestId) || !uuid.test(messageId)) throw Error("Invalid attachment address.");
-  const ext = EXTENSION[mime?.toLowerCase()];
+  const normalizedMime = mime.toLowerCase();
+  const ext = Object.prototype.hasOwnProperty.call(EXTENSION, normalizedMime) ? EXTENSION[normalizedMime] : undefined;
   if (!ext) throw Error("That file type is not supported in HoopChat.");
   return `${requestId}/${messageId}.${ext}`;
 }
@@ -111,7 +112,7 @@ export function prepareAttachmentMessage(input: {
     throw Error("Invalid attachment message.");
   }
   const descriptor = validateAttachment(input.descriptor);
-  return {
+  return Object.freeze({
     id,
     request_id: input.requestId,
     sender_id: input.senderId,
@@ -122,18 +123,53 @@ export function prepareAttachmentMessage(input: {
     attachment_kind: descriptor.kind,
     attachment_duration_ms: descriptor.durationMs ?? null,
     moderation_status: "pending",
-  };
+  } as const);
 }
 
 export type AttachmentUploadIO = {
+  // The uploader must not overwrite an existing object.
   upload: (path: string, mime: string) => Promise<void>;
-  remove: (path: string) => Promise<void>;
+  /** @deprecated Cleanup of an unlinked upload must be fenced server-side. */
+  remove?: (path: string) => Promise<void>;
 };
 
+const uploads = new WeakMap<OutgoingAttachmentMessage, string>();
+const inFlight = new WeakSet<OutgoingAttachmentMessage>();
+
+function unconfirmed() {
+  return Error("Attachment delivery could not be confirmed. Retry the same attachment.");
+}
+
+async function confirmAttachment(
+  client: SupabaseClient,
+  message: OutgoingAttachmentMessage,
+  signal: AbortSignal,
+  bearer: string,
+) {
+  if (signal.aborted) return false;
+  try {
+    const { data, error } = await client.from("player_contact_messages")
+      .select("body,attachment_path,attachment_mime,attachment_size_bytes,attachment_kind,attachment_duration_ms")
+      .eq("id", message.id).eq("request_id", message.request_id).eq("sender_id", message.sender_id)
+      .setHeader("Authorization", bearer).abortSignal(signal).maybeSingle();
+    return !signal.aborted && !error && !!data
+      && data.body === message.body
+      && data.attachment_path === message.attachment_path
+      && data.attachment_mime === message.attachment_mime
+      && data.attachment_size_bytes === message.attachment_size_bytes
+      && data.attachment_kind === message.attachment_kind
+      && data.attachment_duration_ms === message.attachment_duration_ms;
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Upload-then-insert with cleanup: if the insert fails after a successful
- * upload, the orphaned object is removed so unmoderated media never lingers
- * in the bucket without a message row tying it to moderation.
+ * Upload privately, then insert the pending row. An insert failure (including
+ * abort or unique violation) may mean the row already committed. Never remove
+ * the object client-side: a lookup cannot fence a concurrent or still-running
+ * insert. Only acknowledge a retry when the exact sender-scoped row matches.
+ * Reuse the same prepared, immutable message when retrying within this session.
  */
 export async function sendAttachmentMessage(
   client: SupabaseClient,
@@ -143,19 +179,44 @@ export async function sendAttachmentMessage(
   bearer: string,
 ): Promise<void> {
   if (!hoopChatAttachmentsEnabled) throw Error("Attachments are unavailable in this app version.");
-  if (signal.aborted) throw Error("Delivery could not be confirmed. You can retry the same message.");
-  if (!/^Bearer \S+$/.test(bearer) || bearer.length > 16391) throw Error("Invalid message request.");
-  await io.upload(message.attachment_path, message.attachment_mime);
-  if (signal.aborted) {
-    await io.remove(message.attachment_path).catch(() => undefined);
-    throw Error("Delivery could not be confirmed. You can retry the same message.");
-  }
-  const { error } = await client.from("player_contact_messages").insert(message)
-    .setHeader("Authorization", bearer).abortSignal(signal);
-  if (error) {
-    await io.remove(message.attachment_path).catch(() => undefined);
-    if (error.code === "23505") return; // a previous attempt committed; row exists
-    throw Error("Attachment could not be sent. It was removed and nothing was posted.");
+  if (signal.aborted || inFlight.has(message)) throw unconfirmed();
+  if (typeof bearer !== "string" || !/^Bearer \S+$/.test(bearer) || bearer.length > 16391) throw Error("Invalid message request.");
+  const { id, request_id, sender_id, body, attachment_path, attachment_mime, attachment_kind, attachment_size_bytes, attachment_duration_ms, moderation_status } = message;
+  const descriptor = validateAttachment({
+    mime: attachment_mime, sizeBytes: attachment_size_bytes, durationMs: attachment_duration_ms,
+  });
+  if (!uuid.test(sender_id) || typeof body !== "string" || body.length > 2000
+      || descriptor.mime !== attachment_mime || descriptor.kind !== attachment_kind
+      || attachment_path !== attachmentStoragePath(request_id, id, attachment_mime)
+      || moderation_status !== "pending") throw Error("Invalid attachment request.");
+  // The snapshot prevents a mutable clone from changing what gets sent while
+  // upload is in flight. Confirmation never includes private content in the URL.
+  const row = { id, request_id, sender_id, body, attachment_path, attachment_mime, attachment_kind, attachment_size_bytes, attachment_duration_ms, moderation_status };
+  const fingerprint = JSON.stringify(row);
+  inFlight.add(message);
+  try {
+    if (uploads.get(message) !== fingerprint) {
+      try {
+        await io.upload(row.attachment_path, row.attachment_mime);
+        uploads.set(message, fingerprint);
+      } catch {
+        // A storage collision is not proof this client uploaded these bytes.
+        if (await confirmAttachment(client, row, signal, bearer)) return;
+        throw unconfirmed();
+      }
+    }
+    if (signal.aborted) throw unconfirmed();
+    try {
+      const { error } = await client.from("player_contact_messages").insert(row)
+        .setHeader("Authorization", bearer).abortSignal(signal);
+      if (!signal.aborted && !error) return;
+    } catch {
+      // Some transports throw instead of returning an error response.
+    }
+    if (await confirmAttachment(client, row, signal, bearer)) return;
+    throw unconfirmed();
+  } finally {
+    inFlight.delete(message);
   }
 }
 

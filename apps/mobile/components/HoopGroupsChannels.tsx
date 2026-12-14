@@ -61,7 +61,7 @@ const colorOptions = { orange:"#FF873C", blue:"#60A5FA", purple:"#A78BFA", green
 const iconOptions = { basketball:"🏀", flame:"🔥", globe:"🌐", star:"⭐", trophy:"🏆", users:"👥" } as const;
 const accent = (name:string) => colorOptions[name as keyof typeof colorOptions] ?? colorOptions.orange;
 const emblem = (name:string) => iconOptions[name as keyof typeof iconOptions] ?? iconOptions.basketball;
-export default function HoopGroupsChannels({inviteSlug = null,invitationHint=null,discussionHint=null,jumpToPost}:{inviteSlug?:string|null;invitationHint?:string|null;discussionHint?:string|null;jumpToPost:(post:View)=>void}) {
+export default function HoopGroupsChannels({inviteSlug = null,invitationHint=null,discussionHint=null,fromChat=false,jumpToPost}:{inviteSlug?:string|null;invitationHint?:string|null;discussionHint?:string|null;fromChat?:boolean;jumpToPost:(post:View)=>void}) {
   const {account}=useNativeAccount();
   const {offline}=useNetwork();
   const security = useMfaSession();
@@ -87,9 +87,9 @@ export default function HoopGroupsChannels({inviteSlug = null,invitationHint=nul
   // live caller and the existing membership/RLS boundary.
   const userId = verifiedId || cached?.id || "";
   // Never carry a previous account's local membership, drafts or requests across identities.
-  return <ScopedHoopGroups key={JSON.stringify([userId,privateAccessEnabled&&(offline||!verifiedId),inviteSlug,discussionHint,invitationHint])} userId={userId} offline={offline||!verifiedId} role={verifiedRole||cached?.role||""} inviteSlug={inviteSlug} invitationHint={invitationHint} discussionHint={discussionHint} jumpToPost={jumpToPost} />;
+  return <ScopedHoopGroups key={JSON.stringify([userId,privateAccessEnabled&&(offline||!verifiedId),inviteSlug,discussionHint,invitationHint,fromChat])} userId={userId} offline={offline||!verifiedId} role={verifiedRole||cached?.role||""} inviteSlug={inviteSlug} invitationHint={invitationHint} discussionHint={discussionHint} fromChat={fromChat} jumpToPost={jumpToPost} />;
 }
-function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discussionHint,jumpToPost}:{userId:string;offline:boolean;role:string;inviteSlug:string|null;invitationHint:string|null;discussionHint:string|null;jumpToPost:(post:View)=>void}) {
+function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discussionHint,fromChat,jumpToPost}:{userId:string;offline:boolean;role:string;inviteSlug:string|null;invitationHint:string|null;discussionHint:string|null;fromChat:boolean;jumpToPost:(post:View)=>void}) {
   const {language}=useNativeLanguage();
   const ft=(label:string)=>nativeFeatureText(language,label);
   const theme=useEntryTheme(),router=useRouter();
@@ -193,11 +193,11 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
         const current=await safetyToken();
         if(!alive||controller.signal.aborted||current!==token)throw Error("Account changed. Refresh HoopGroups.");
         const spaces=(a.data||[]) as Space[],channels=(b.data||[]) as Channel[],memberIds=(c.data||[]).map(row=>row.space_id);
-        const linked=groupAlertsEnabled&&discussionHint&&(!directoryEnabled||discussionHint!==ignoredDirectoryLink.current.discussion)?await resolveGroupChannelLink(supabase,userId,discussionHint,header,controller.signal):null;
+        const linked=(groupAlertsEnabled||fromChat)&&discussionHint&&(!directoryEnabled||discussionHint!==ignoredDirectoryLink.current.discussion)?await resolveGroupChannelLink(supabase,userId,discussionHint,header,controller.signal):null;
         if(!alive||controller.signal.aborted)return;
         if(await safetyToken()!==token||!alive||controller.signal.aborted)throw Error("Account changed. Refresh HoopGroups.");
         if(linked){if(!spaces.some(s=>s.id===linked.space.id))spaces.unshift(linked.space);if(!channels.some(c=>c.id===linked.channel.id))channels.unshift(linked.channel);if(!memberIds.includes(linked.space.id))memberIds.push(linked.space.id);setSpaceId(linked.space.id);setChannelId(linked.channel.id);setQuery("");setFilter("discover");}
-        else {if(groupAlertsEnabled&&discussionHint&&(!directoryEnabled||discussionHint!==ignoredDirectoryLink.current.discussion))setError("This discussion is no longer available.");setSpaceId(current=>spaces.some(row=>row.id===current)?current:"");}
+        else {if((groupAlertsEnabled||fromChat)&&discussionHint&&(!directoryEnabled||discussionHint!==ignoredDirectoryLink.current.discussion))setError("This discussion is no longer available.");setSpaceId(current=>spaces.some(row=>row.id===current)?current:"");}
         setSpaces(spaces);setChannels(channels);setJoined(memberIds);
         if(directory){setDirectoryNext(directory.next);setDirectoryPage(directoryInput.current.stack.length);setDirectoryApplied(directoryInput.current.query);}
       }catch(failure){if(alive){setSpaces([]);setChannels([]);setJoined([]);setPostSnapshot(null);setError(failure instanceof Error?failure.message:"Could not open HoopGroups.");}}
@@ -205,7 +205,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
     }
     void load();
     return ()=>{alive=false;clearTimeout(deadline);controller.abort();setPostSnapshot(null);if(privateAccessEnabled)setJoined([]);};
-  },[userId,offline,revision,safetyToken,discussionHint,inviteSlug]));
+  },[userId,offline,revision,safetyToken,discussionHint,inviteSlug,fromChat]));
 
   useEffect(()=>{
     if(!inviteSlug){setHandledInvite(null);setInviteUnavailable(false);return;}

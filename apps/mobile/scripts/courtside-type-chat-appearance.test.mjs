@@ -32,6 +32,6 @@ test("custom chat palettes keep foreground and timestamp contrast and do not alt
   assert.ok(screen.indexOf('testID="hoopchat-pinned-composer"')>screen.indexOf("</ScrollView>"));
   assert.match(screen,/opened&&selected\?\.status==="accepted"\?<View testID="hoopchat-pinned-composer"/);
   assert.match(screen,/hoopChatAttachmentsEnabled\?/);
-  assert.match(screen,/hoopChatVoiceEnabled\?/);
+  assert.match(screen,/hoopChatAttachmentsEnabled&&hoopChatVoiceEnabled&&Platform.OS!=="web"&&!retryMedia\?/);
   assert.match(screen,/ConversationSafety/);
 });
