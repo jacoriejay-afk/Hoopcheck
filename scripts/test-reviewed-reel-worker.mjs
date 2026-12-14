@@ -76,3 +76,18 @@ test("competing pre-provider resumes authorize only one external create",async()
  assert.equal(f.calls.filter(([n])=>n==="create").length,1);
  assert.equal(f.calls.filter(([n])=>n==="claim_reviewed_reel_work").length,0);
 });
+
+test("withdrawn approval after private download prevents any provider allocation",async()=>{
+ const f=fixture();
+ let approved=true;
+ await assert.rejects(runReviewedReelUpload({...f.options,download:async()=>{approved=false;return bytes;},assertCurrent:()=>{if(!approved)throw Error("held");}}),/held/);
+ assert.deepEqual(f.calls.map(([n])=>n),["claim_reviewed_reel_work"]);
+});
+test("approval withdrawn during provider read cannot start moderation or alter workflow",async()=>{
+ const f=fixture({state:"transferred"});
+ let approved=true;
+ const read=f.options.provider.asset;
+ await assert.rejects(advanceReviewedReelModeration({...f.options,provider:{...f.options.provider,asset:async(...args)=>{const out=await read(...args);approved=false;return out;}},assertCurrent:()=>{if(!approved)throw Error("held");}}),/held/);
+ assert.deepEqual(f.calls.map(([n])=>n),["read_reviewed_reel_work","asset"]);
+ assert.equal(f.j.state,"transferred");
+});

@@ -6,12 +6,20 @@ export async function run({env=process.env,mode,postId,createClient,providerFact
  if(!["upload","resume","moderation"].includes(mode)||typeof postId!=="string"||! /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(postId))throw Error("Invalid worker configuration");
  const origin=env.NEXT_PUBLIC_SUPABASE_URL,key=env.SUPABASE_SERVICE_ROLE_KEY;
  if(typeof origin!=="string"||origin!==env.HOOPCHECK_APPROVED_REEL_MEDIA_PROJECT_URL||! /^https:\/\/[a-z0-9]{20}\.supabase\.co\/?$/.test(origin)||typeof key!=="string"||!key||/\s/.test(key))throw Error("Invalid worker configuration");
+ const assertCurrent=()=>{
+  if(env.HOOPREELS_REVIEWED_MEDIA_WORKER_ENABLED!=="true"||env.HOOPREELS_REVIEWED_MEDIA_PROVIDER_APPROVED!=="true"||
+     env.NEXT_PUBLIC_SUPABASE_URL!==origin||env.HOOPCHECK_APPROVED_REEL_MEDIA_PROJECT_URL!==origin||
+     env.SUPABASE_SERVICE_ROLE_KEY!==key)throw Error("Reel worker authorization no longer current");
+ };
+ assertCurrent();
  const provider=providerFactory({env});
  const factory=createClient??(await import("@supabase/supabase-js")).createClient;
  const client=factory(origin,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+ assertCurrent();
  const bucket=await client.storage.getBucket("hoopfeed-private-videos");
+ assertCurrent();
  if(bucket.error||bucket.data?.public!==false)throw Error("Private bucket unavailable");
- return mode==="moderation"?advanceReviewedReelModeration({client,postId,provider}):runReviewedReelUpload({client,postId,provider,download:j=>downloadReviewedReel(j,env),resume:mode==="resume"});
+ return mode==="moderation"?advanceReviewedReelModeration({client,postId,provider,assertCurrent}):runReviewedReelUpload({client,postId,provider,download:j=>downloadReviewedReel(j,env),assertCurrent,resume:mode==="resume"});
 }
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
  try{console.log("reel_worker: "+await run({mode:process.argv[2],postId:process.argv[3]}));}

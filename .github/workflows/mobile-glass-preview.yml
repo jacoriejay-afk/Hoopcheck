@@ -40,6 +40,8 @@ jobs:
           cache: npm
           cache-dependency-path: apps/mobile/package-lock.json
       - run: npm ci --no-audit
+      - name: Isolate guest session storage in the disposable checkout
+        run: python3 scripts/ios-glass-preview/prepare-guest-storage.py
       - run: npx --no-install expo prebuild --platform ios --no-install
       - name: Use only the embedded app bundle for screenshots
         run: plutil -replace EXUpdatesEnabled -bool NO ios/HoopCheck/Supporting/Expo.plist
@@ -52,6 +54,9 @@ jobs:
             pod install --repo-update --project-directory=ios 2>&1 | tee -a /tmp/hoopcheck-glass-ios/pods.log
           }
       - run: bash scripts/ios-glass-preview/run.sh
+      - name: Label capture fixture
+        if: success()
+        run: printf '%s\n' 'iOS 26 simulator; network-disabled guest auth storage fixture; not device authentication evidence' > /tmp/hoopcheck-glass-ios/screens/capture-mode.txt
       - uses: actions/upload-artifact@v4
         if: success()
         with:

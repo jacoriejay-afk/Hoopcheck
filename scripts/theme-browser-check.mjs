@@ -921,8 +921,10 @@ try {
       assert.equal(await page.evaluate(() => performance.timeOrigin), beforeSwitchOrigin, "language selection reloaded the document");
       await page.locator("a.site-header-brand").click();
       await page.waitForURL(/\/dashboard$/, { timeout: 15000 });
-      await page.getByRole("heading", { name: "ACCIONES RÁPIDAS" }).waitFor({ state: "visible", timeout: 15000 });
-      await page.getByText("Consultar un equipo", { exact: true }).waitFor({ state: "visible", timeout: 15000 });
+      await page.getByRole("heading", { name: "Mi cancha" }).waitFor({ state: "visible", timeout: 15000 });
+      const courtShortcuts = page.getByRole("navigation", { name: "Acciones rápidas" });
+      await courtShortcuts.getByRole("link", { name: "Consultar un equipo" }).waitFor({ state: "visible", timeout: 15000 });
+      assert.equal(await courtShortcuts.getByRole("link", { name: "Consultar un equipo" }).getAttribute("href"), "/teams");
       await page.screenshot({ path: `${artifactsDir}/language-live-${theme}-03-dashboard-es.png`, fullPage: true, animations: "disabled" });
       assert.equal(await page.evaluate(() => performance.timeOrigin), beforeSwitchOrigin, "dashboard navigation performed a full document reload");
       await page.locator('a[href="/teams"]:visible').first().click();

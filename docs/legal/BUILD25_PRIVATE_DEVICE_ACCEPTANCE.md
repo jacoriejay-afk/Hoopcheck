@@ -16,7 +16,7 @@ Record exact commit and build ID, OS/device, locale, and one result per row. Use
 | Search and localization | Men’s and women’s search/filter results open the correct club/league from a native name or alias; spot-check one right-to-left language and Unicode input. Do not validate staged records as live data. |
 | HoopCam and HoopFeed | Record, edit a Unicode/rotated overlay, save/reopen a draft and compare export to preview. Where receipt posting is authorized, interrupt one publish, recover the exact receipt and verify one post. |
 | HoopReels and community | With an approved provider and entitled test account, go from consent and upload through moderation to signed playback, reporting, and withdrawal. Confirm disabled or unauthorized access never exposes playback. Check one group permission, message, and push receipt. |
-| Billing | Sandbox purchase and restore Pro/Premium; prices match the storefront and entitlements update for the right account. No real purchase. |
+| Billing | iOS sandbox purchase and restore Pro/Premium; prices match the storefront and entitlements update for the right account. The private Android APK does not enable the development-only Play sandbox runtime. Record Android billing separately on an approved isolated test candidate; no real purchase. |
 | Privacy | On a separate disposable account and approved scope, request/export and download the owned data; then request deletion and verify sessions, Storage/API absence, provider cleanup and supported completion. Do not use a real member. |
 
 ## Owner or provider action
