@@ -47,7 +47,7 @@ export function parseFixtureDay(provider:FixtureProvider,payload:unknown,date:st
 }
 type Dependencies = {reserve:(provider:FixtureProvider)=>Promise<boolean>; blockUntil:(provider:FixtureProvider,until:string)=>Promise<void>; fetcher:typeof fetch; now:()=>Date};
 /** One approved league/date, one request. Never publish or persist a raw payload. */
-export async function fetchInternationalFixtureDay(input:{provider:FixtureProvider; date:string; leagueId:string; key?:string; plan:string; grants:readonly RightsGrant[]},deps:Dependencies) {
+export async function fetchInternationalFixtureDay(input:{provider:FixtureProvider; date:string; leagueId:string; key?:string; plan:string; grants:readonly RightsGrant[]; includeReviewRows?:boolean},deps:Dependencies) {
   const {provider,date,leagueId,key,plan,grants}=input;
   if(!key) return {state:"not-configured" as const};
   const authorized=()=>evaluateProviderRights({provider,competitionId:leagueId,kind:"fixtures",use:"evaluate",plan},grants,deps.now()).allowed;
@@ -63,8 +63,26 @@ export async function fetchInternationalFixtureDay(input:{provider:FixtureProvid
     return {state:"provider-error" as const};
   }
   try {
-    const fixtures=parseFixtureDay(provider,await response.json(),date,leagueId);
+    const payload:unknown=await response.json();
+    const fixtures=parseFixtureDay(provider,payload,date,leagueId);
     if(!authorized()) return {state:"rights-blocked" as const};
-    return fixtures ? {state:"ok" as const,fixtures} : {state:"invalid-response" as const};
+    if(!fixtures)return {state:"invalid-response" as const};
+    const reviewRows=input.includeReviewRows?fixtureReviewRows(provider,payload,fixtures):undefined;
+    return {state:"ok" as const,fixtures,reviewRows};
   } catch {return {state:"invalid-response" as const};}
+}
+
+/** Minimal evaluation-only identities; never stage labels or provider artwork. */
+function fixtureReviewRows(provider:FixtureProvider,payload:unknown,fixtures:readonly ScheduleFixture[]){
+ const wanted=new Set(fixtures.map(f=>f.gameId)),body=record(payload);
+ const rows=provider==="sportdb"?body.response:body.data;
+ const label=(v:unknown)=>typeof v==="string"?v.trim().slice(0,120):"";
+ if(!Array.isArray(rows))return [];
+ return rows.flatMap(item=>{
+   const r=record(item),f=provider==="sportdb"?record(r.fixture):r,teams=record(r.teams);
+   const gameId=id(f.id);if(!gameId||!wanted.has(gameId))return [];
+   const home=record(provider==="highlightly"?r.homeTeam:provider==="sportapi"?r.home:teams.home);
+   const away=record(provider==="highlightly"?r.awayTeam:provider==="sportapi"?r.away:teams.away);
+   return [{gameId,leagueName:label(record(r.league).name),homeId:id(home.id),homeName:label(home.name),awayId:id(away.id),awayName:label(away.name)}];
+ }).slice(0,100);
 }

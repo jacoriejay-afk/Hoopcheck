@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { NextRequest,NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { fetchInternationalFixtureDay,type FixtureProvider } from "../../../../lib/hoopdata-international-fixtures";
-import { fixtureJobs,fixtureCacheExpiry } from "../../../../lib/hoopdata-international-sync";
+import { fixtureJobs,fixtureCacheExpiry,fixturePublicationExpiry } from "../../../../lib/hoopdata-international-sync";
 import type { RightsGrant } from "../../../../lib/hoopdata-provider-rights";
 export const dynamic="force-dynamic";
 export const maxDuration=60;
@@ -25,6 +25,8 @@ export async function POST(req:NextRequest){
   const cleanup=await db.from("hoopdata_international_schedule_stage").delete().lte("expires_at",new Date().toISOString()).abortSignal(AbortSignal.timeout(5000));
   if(cleanup.error)return reply({error:"Retention cleanup unavailable"},503);
   const records=[];
+  const publicationEnabled=process.env.HOOPDATA_INTERNATIONAL_AUTOPUBLISH_ENABLED==="true";
+  let canonicalWrites=false;
   for(const job of jobs){
    if(!fixtureCacheExpiry(job,plan,grants,new Date()))continue;
    const signal=AbortSignal.timeout(16000);
@@ -37,8 +39,15 @@ export async function POST(req:NextRequest){
    const observed=new Date(),expiry=fixtureCacheExpiry(job,plan,grants,observed);
    if(!expiry){records.push({...job,state:"rights-blocked"});continue;}
    const {data,error}=await db.rpc("hoopdata_stage_international_day",{p_provider:job.provider,p_league:job.leagueId,p_date:job.date,p_observed:observed.toISOString(),p_expires:expiry,p_rows:result.fixtures}).abortSignal(AbortSignal.timeout(5000));
-   records.push({...job,state:!error&&data===true?"staged":"stage-failed",fixtureCount:result.fixtures.length});
+   if(error||data!==true){records.push({...job,state:"stage-failed",fixtureCount:result.fixtures.length});continue;}
+   if(!publicationEnabled){records.push({...job,state:"staged",fixtureCount:result.fixtures.length});continue;}
+   const publicationExpiry=fixturePublicationExpiry(job,plan,grants,new Date());
+   if(!publicationExpiry){records.push({...job,state:"publication-rights-blocked",fixtureCount:result.fixtures.length});continue;}
+   const pub=await db.rpc("hoopdata_publish_mapped_schedule_day",{p_provider:job.provider,p_league:job.leagueId,p_date:job.date,p_observed:observed.toISOString(),p_rights_until:publicationExpiry}).abortSignal(AbortSignal.timeout(5000));
+   if(pub.error||!pub.data||typeof pub.data.published!=="number"){records.push({...job,state:"publication-failed",fixtureCount:result.fixtures.length});continue;}
+   canonicalWrites=canonicalWrites||pub.data.published>0;
+   records.push({...job,state:"staged",fixtureCount:result.fixtures.length,publication:pub.data});
   }
-  return reply({records,canonicalWrites:false,coverageCertified:false},records.length>0&&records.every(r=>r.state==="staged")?200:503);
+  return reply({records,canonicalWrites,publicationEnabled,coverageCertified:false},records.length>0&&records.every(r=>r.state==="staged")?200:503);
  }catch{return reply({error:"Schedule staging unavailable"},503);}
 }
