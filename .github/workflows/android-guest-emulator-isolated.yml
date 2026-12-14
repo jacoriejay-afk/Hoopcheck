@@ -1,105 +1,52 @@
-name: Android emulator preview (isolated guest)
+name: Android emulator capture from verified APK
 on:
   push:
     branches: [qa/isolated-android-preview-45ca852]
 permissions:
-  contents: read
+  actions: read
 concurrency:
-  group: android-guest-45ca852
+  group: android-guest-capture-45ca852
   cancel-in-progress: false
 jobs:
-  guest:
-    if: github.ref == 'refs/heads/qa/isolated-android-preview-45ca852'
+  guest-capture:
+    if: github.ref == 'refs/heads/qa/isolated-android-preview-45ca852' && github.repository == 'jacoriejay-afk/Hoopcheck'
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 25
     env:
-      CI: "true"
-      EXPO_NO_TELEMETRY: "1"
-      EXPO_PUBLIC_SUPABASE_URL: https://fixture.supabase.co
-      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: fixture-publishable-key
-      EXPO_PUBLIC_HOOPCHECK_API_URL: https://api.test
-      SENTRY_DISABLE_AUTO_UPLOAD: "true"
       ANDROID_SERIAL: emulator-5554
       ANDROID_PREVIEW_PACKAGE: online.hoopcheck.app.emulator
-      EXPECTED_SHA: 45ca852051d2978a3e72fac4af4440a70b8aada4
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: 45ca852051d2978a3e72fac4af4440a70b8aada4
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: apps/mobile/package-lock.json
+      - name: Verify and extract the already-built exact-source APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/hoopcheck-android"; mkdir -p "$out/screens"
+          api=https://api.github.com/repos/jacoriejay-afk/Hoopcheck/actions/artifacts/16749919381
+          expected=13d26e2e8bbc8cf9a046e10166252fdce144675e70a2b26d58ac0a66528c0118
+          curl -fsS --proto '=https' -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "$api" -o "$out/artifact.json"
+          jq -e --arg sha "$expected" '.id==16749919381 and .expired==false and .name=="hoopcheck-android-guest-apk-45ca852" and .workflow_run.id==49285175925 and .workflow_run.head_sha=="e3d4d644ed67b4419966540c056498aa75e98876" and .digest==("sha256:"+$sha)' "$out/artifact.json" > /dev/null
+          curl -fsSL --proto '=https' --proto-redir '=https' -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "$api/zip" -o "$out/apk-artifact.zip"
+          printf '%s  %s\n' "$expected" "$out/apk-artifact.zip" | sha256sum --check
+          python3 - "$out" <<'PY'
+          from pathlib import Path
+          import hashlib, sys, zipfile
+          dest=Path(sys.argv[1])/"screens"
+          names={"hoopcheck-guest-emulator-debug.apk","apk-sha256.txt","source-commit.txt"}
+          with zipfile.ZipFile(dest.parent/"apk-artifact.zip") as pack:
+              assert sorted(pack.namelist())==sorted(names)
+              for name in names:
+                  (dest/name).write_bytes(pack.read(name))
+          assert (dest/"source-commit.txt").read_text().strip()=="45ca852051d2978a3e72fac4af4440a70b8aada4"
+          apk=dest/"hoopcheck-guest-emulator-debug.apk"
+          assert hashlib.sha256(apk.read_bytes()).hexdigest()==(dest/"apk-sha256.txt").read_text().strip()
+          with zipfile.ZipFile(apk) as archive:
+              assert "assets/index.android.bundle" in archive.namelist()
+          PY
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
-      - name: Generate isolated app and bundle JavaScript in the debug APK
-        id: apk
-        working-directory: apps/mobile
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
-          out="$RUNNER_TEMP/hoopcheck-android"; mkdir -p "$out/screens"
-          git rev-parse HEAD > "$out/screens/source-commit.txt"
-          node <<'JS'
-          const fs = require("node:fs");
-          const input = JSON.parse(fs.readFileSync("app.json","utf8"));
-          const a = input.expo;
-          a.android.package = process.env.ANDROID_PREVIEW_PACKAGE;
-          delete a.android.intentFilters;
-          a.scheme = "hoopcheck-emulator";
-          a.updates = { enabled:false, checkAutomatically:"NEVER" };
-          delete a.extra?.eas;
-          delete a.runtimeVersion;
-          fs.writeFileSync("app.json",JSON.stringify(input,null,2));
-          JS
-          npm ci --no-audit 2>&1 | tee "$out/npm.log"
-          npx --no-install expo prebuild --platform android --no-install 2>&1 | tee "$out/prebuild.log"
-          python3 <<'PY'
-          from pathlib import Path
-          p = Path("android/app/build.gradle")
-          s = p.read_text()
-          assert s.count("react {") == 1
-          p.write_text(s.replace("react {", "react {\n    debuggableVariants = []", 1))
-          PY
-          gradle_args=(:app:assembleDebug --no-daemon -PreactNativeArchitectures=x86_64)
-          if ! (cd android && ./gradlew "${gradle_args[@]}") 2>&1 | tee "$out/gradle.log"; then
-            grep -Eq 'Could not (find|resolve) com.google.code.gson:gson:2.9.1' "$out/gradle.log"
-            cat > "$RUNNER_TEMP/gson-mirror.gradle" <<'GRADLE'
-          gradle.beforeSettings { settings ->
-            def repositories = settings.pluginManagement.repositories
-            def alternate = repositories.maven {
-              name = "HoopcheckPinnedCentralFallback"
-              url = "https://maven-central.storage-download.googleapis.com/maven2/"
-              content {
-                includeVersion("com.google.code.gson", "gson", "2.9.1")
-                includeVersion("com.google.code.gson", "gson-parent", "2.9.1")
-                includeVersion("org.sonatype.oss", "oss-parent", "9")
-              }
-            }
-            repositories.remove(alternate)
-            repositories.addFirst(alternate)
-          }
-          GRADLE
-            (cd android && ./gradlew "${gradle_args[@]}" --init-script "$RUNNER_TEMP/gson-mirror.gradle") 2>&1 | tee -a "$out/gradle.log"
-          fi
-          apk="$PWD/android/app/build/outputs/apk/debug/app-debug.apk"
-          test -s "$apk"
-          unzip -Z1 "$apk" | grep -Fx 'assets/index.android.bundle'
-          sha256sum "$apk" | cut -d ' ' -f 1 > "$out/screens/apk-sha256.txt"
-          cp "$apk" "$out/screens/hoopcheck-guest-emulator-debug.apk"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: hoopcheck-android-guest-apk-45ca852
-          path: |
-            ${{ runner.temp }}/hoopcheck-android/screens/*.apk
-            ${{ runner.temp }}/hoopcheck-android/screens/apk-sha256.txt
-            ${{ runner.temp }}/hoopcheck-android/screens/source-commit.txt
-          if-no-files-found: error
-          retention-days: 7
       - name: Run isolated APK in Android emulator and capture Welcome
         run: |
           set -euo pipefail
@@ -107,8 +54,18 @@ jobs:
           test -e /dev/kvm
           sudo chmod a+rw /dev/kvm
           image='system-images;android-35;google_apis;x86_64'
-          sdkmanager emulator "$image" 2>&1 | tee "$out/sdk.log"
-          echo no | avdmanager create avd --force -n hoopcheck-preview -k "$image" 2>&1 | tee "$out/avd.log"
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          test -d "$sdk"
+          export ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk"
+          export PATH="$sdk/platform-tools:$PATH"
+          command -v adb
+          tool_dir=
+          for candidate in "$sdk/cmdline-tools/latest/bin" "$sdk"/cmdline-tools/*/bin "$sdk/tools/bin"; do
+            if [[ -x "$candidate/sdkmanager" && -x "$candidate/avdmanager" ]]; then tool_dir="$candidate"; break; fi
+          done
+          test -n "$tool_dir" || { echo "Android SDK cmdline-tools missing in $sdk"; exit 1; }
+          "$tool_dir/sdkmanager" --sdk_root="$sdk" emulator "$image" 2>&1 | tee "$out/sdk.log"
+          printf 'no\n' | "$tool_dir/avdmanager" create avd --force -n hoopcheck-preview -k "$image" 2>&1 | tee "$out/avd.log"
           "$ANDROID_HOME/emulator/emulator" -avd hoopcheck-preview -port 5554 -no-window -no-audio -no-snapshot -gpu swiftshader_indirect > "$out/emulator.log" 2>&1 &
           pid=$!
           trap 'timeout 15 adb logcat -d -s AndroidRuntime ReactNativeJS > "$out/app.log" 2>&1 || true; kill "$pid" 2>/dev/null || true' EXIT
@@ -169,7 +126,7 @@ jobs:
             adb exec-out screencap -p >"$out/screens/welcome-$mode.png"
             test "$(wc -c <"$out/screens/welcome-$mode.png")" -gt 10000
           done
-          printf '%s\n' 'Android API 35 x86_64, offline throwaway debug APK, embedded JS, updates disabled, no protected accounts or release evidence.' > "$out/screens/capture-mode.txt"
+          printf '%s\n' 'Android API 35 x86_64, exact APK artifact 16749919381, offline throwaway debug APK, embedded JS, updates disabled, no protected accounts or release evidence.' > "$out/screens/capture-mode.txt"
       - uses: actions/upload-artifact@v4
         if: success()
         with:
