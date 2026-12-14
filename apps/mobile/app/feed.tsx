@@ -49,7 +49,7 @@ type CommentPage = { rows: FeedComment[]; more: boolean; offset: number; loading
 export function FeedScreen({ initialReels = false }: { initialReels?: boolean }) {
   const theme = useEntryTheme();
   const router = useRouter();
-  const params = useLocalSearchParams<{ post?: string; comments?: string; collection?: string; tags?: string }>();
+  const params = useLocalSearchParams<{ post?: string; comments?: string; collection?: string; tags?: string; compose?: string }>();
   const linkedId = typeof params.post === "string" && isFeedId(params.post) ? params.post : undefined;
   const { account, loading: accountLoading, error: accountError, retry, refreshOnFocus } = useNativeAccount();
   const { offline } = useNetwork();
@@ -119,6 +119,16 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
   const pollOptions = poll.owner === uid ? poll.options : ["", ""];
   let pollValid = !pollEnabled;
   if (pollEnabled) { try { validatedPollOptions(pollOptions); pollValid = true; } catch { /* Keep the draft editable until valid. */ } }
+  useEffect(() => {
+    if (params.compose !== "1" || !focused || accountLoading) return;
+    router.setParams({compose: ""});
+    if (!uid || !canRead || !canWrite) return;
+    setReels(false);
+    setSavedMode({owner:uid,enabled:false});
+    setExplore(current=>({...current,owner:uid,active:false}));
+    setMediaMode(false);
+    setComposerExpanded(true);
+  }, [params.compose, focused, accountLoading, uid, canRead, canWrite, router]);
   const [drafts, setDrafts] = useState<{ owner: string; values: Record<string, string> }>({ owner: "", values: {} });
   const [comments, setComments] = useState<{ owner: string; values: Record<string, CommentPage> }>({ owner: "", values: {} });
   const [reply, setReply] = useState<{ owner: string; postId: string; id: string; name: string } | null>(null);
@@ -437,7 +447,7 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
     <Button secondary onPress={() => router.push("/account")}>Your account</Button>
   </View>;
   return <SafeAreaView edges={["top", "left", "right", "bottom"]} style={{ flex: 1, backgroundColor: "#F54B0B" }}><View style={{flex:1,backgroundColor:theme.dark?theme.background:"#FCF6EF"}}>
-    <View style={{backgroundColor:"#F54B0B",paddingHorizontal:16,minHeight:70,flexDirection:"row",alignItems:"center",gap:8}}><BrandLockup size={42} ink="#FFFFFF" monochrome/><View style={{flex:1}}/>{account.user.accountType==="player"&&NATIVE2_ENABLED.highlightCamera&&Platform.OS!=="web"?<Pressable testID="feed-hoopcam" accessibilityRole="button" accessibilityLabel="HoopCam" onPress={()=>router.push("/account/highlight-camera")} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center",borderRadius:22,backgroundColor:theme.accentSurface}}><Ionicons name="videocam-outline" size={23} color={theme.accent}/></Pressable>:null}<Pressable accessibilityRole="button" accessibilityLabel="Open messages" onPress={()=>router.push({pathname:"/notifications",params:{tab:"chat"}})} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="chatbubble-outline" size={24} color="#FFFFFF"/></Pressable></View>
+    <View style={{backgroundColor:"#F54B0B",paddingHorizontal:16,minHeight:70,flexDirection:"row",alignItems:"center",gap:8}}><Pressable accessibilityRole="button" accessibilityLabel="Home" onPress={()=>router.navigate("/dashboard")} style={{minHeight:44,justifyContent:"center",flexShrink:1}}><BrandLockup size={36} ink="#FFFFFF" monochrome/></Pressable><View style={{flex:1}}/>{account.user.accountType==="player"&&NATIVE2_ENABLED.highlightCamera&&Platform.OS!=="web"?<Pressable testID="feed-hoopcam" accessibilityRole="button" accessibilityLabel="HoopCam" onPress={()=>router.push("/account/highlight-camera")} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center",borderRadius:22,backgroundColor:theme.accentSurface}}><Ionicons name="videocam-outline" size={23} color={theme.accent}/></Pressable>:null}<Pressable accessibilityRole="button" accessibilityLabel="Alerts" onPress={()=>router.navigate("/notifications")} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="notifications-outline" size={23} color="#FFFFFF"/></Pressable><Pressable accessibilityRole="button" accessibilityLabel="Open messages" onPress={()=>router.push({pathname:"/notifications",params:{tab:"chat"}})} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="chatbubble-outline" size={24} color="#FFFFFF"/></Pressable></View>
     <View style={{backgroundColor:"#F54B0B"}}><View accessibilityRole="tablist" style={{flexDirection:"row",paddingHorizontal:8}}>
       {(["all","explore","saved","reels"] as const).map(value=>{
         const selected=value==="reels"?reels:!reels&&(value==="explore"?exploring:value==="saved"?savedOnly:!savedOnly&&!exploring);
