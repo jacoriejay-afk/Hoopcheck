@@ -440,13 +440,13 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
   const textStyle = { color: theme.foreground };
   const linkStyle = { color: theme.accent };
   const touch = { minHeight: 44, paddingHorizontal: 6, borderWidth: 0, borderRadius: 9, backgroundColor: "transparent", justifyContent: "center" as const };
-  if (accountLoading) return <View style={{ flex: 1, justifyContent: "center", backgroundColor: theme.background }}><HoopCheckLoading label="Checking HoopFeed access…" /></View>;
-  if (!account || !canRead) return <View style={{ flex: 1, padding: 24, gap: 20, justifyContent: "center", backgroundColor: theme.background }}>
+  if (accountLoading) return <View style={{flex:1,backgroundColor:theme.background}}><OrangeIdentityHeader includeTopInset /><View style={{flex:1,justifyContent:"center"}}><HoopCheckLoading label="Checking HoopFeed access…" /></View></View>;
+  if (!account || !canRead) return <View style={{flex:1,backgroundColor:theme.dark?theme.background:orangeIdentity.lightBackground}}><OrangeIdentityHeader includeTopInset /><View style={{ flex: 1, padding: 24, gap: 20, justifyContent: "center", paddingBottom: 112 }}>
     <CommunityWordmark size={24} />
     <Text style={textStyle}>{offline ? "Reconnect to verify community access." : account ? "An active HoopCheck membership is required to use HoopFeed." : accountError}</Text>
     {account && !offline ? <Button onPress={() => router.push("/membership")}>View membership</Button> : <Button secondary onPress={retry}>Verify access again</Button>}
     <Button secondary onPress={() => router.push("/account")}>Your account</Button>
-  </View>;
+  </View></View>;
   return <SafeAreaView edges={["top", "left", "right", "bottom"]} style={{ flex: 1, backgroundColor: orangeIdentity.header }}><View style={{flex:1,backgroundColor:theme.dark?theme.background:orangeIdentity.lightBackground}}>
     <OrangeIdentityHeader>{account.user.accountType==="player"&&NATIVE2_ENABLED.highlightCamera&&Platform.OS!=="web"?<Pressable testID="feed-hoopcam" accessibilityRole="button" accessibilityLabel="HoopCam" onPress={()=>router.push("/account/highlight-camera")} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center",borderRadius:22,backgroundColor:theme.accentSurface}}><Ionicons name="videocam-outline" size={23} color={theme.accent}/></Pressable>:null}</OrangeIdentityHeader>
     <View style={{backgroundColor:"#F54B0B"}}><View accessibilityRole="tablist" style={{flexDirection:"row",paddingHorizontal:8}}>

@@ -36,7 +36,7 @@ export const TabBar = memo(function TabBar() {
   const theme = useEntryTheme();
   const {account,loading:accountLoading} = useNativeAccount();
   const {offline} = useNetwork();
-  const canCreate = !accountLoading && !offline && Boolean(account?.features.canReadHoopFeed && account?.features.canWriteHoopFeed);
+  const canCreate = !accountLoading && !offline && Boolean(account?.features?.canReadHoopFeed && account?.features?.canWriteHoopFeed);
   const insets = useSafeAreaInsets();
   const haptic = useHaptics();
   const pending = useRef<{ route: string; startedAt: number } | null>(null);
@@ -45,6 +45,11 @@ export const TabBar = memo(function TabBar() {
   // Keep the owning destination highlighted on related screens without changing routes.
   const community = /^\/(reels|fan-feed|feed-welcome|hoopgroups)(\/|$)/.test(path) || /^\/team-hub\/groups(\/|$)/.test(path);
   const accountDestination = /^\/(settings|membership|connections|about)(\/|$)/.test(path);
+  const orangeGroups = /^\/hoopgroups(?:\/[^/]+)?$/.test(path) || /^\/team-hub\/groups(?:\/[^/]+)?$/.test(path);
+  const orangeDirectory = ["/players","/teams","/womens","/player-market"].includes(path) || (/^\/(players|teams|womens)\/[^/]+$/.test(path) && path !== "/womens/leagues");
+  const socialDock = orangeGroups || orangeDirectory || ["/dashboard", "/settings", "/feed", "/search", "/messages", "/account", "/reels", "/notifications", "/membership", "/appearance", "/account/highlight-camera", "/account/reel-submissions"].includes(path);
+  const socialRoutes = ["/feed","/search","/messages","/account"] as const;
+  const socialIndex = path === "/feed" || path === "/reels" || orangeGroups ? 0 : path === "/search" || orangeDirectory ? 1 : path === "/messages" ? 2 : ["/account","/settings","/membership","/appearance","/account/reel-submissions","/account/highlight-camera"].includes(path) ? 3 : -1;
   const index = community ? 1 : /^\/messages(\/|$)/.test(path) ? 3 : path === "/fan-live" ? 0 : accountDestination ? 4 : directory ? 2 : tabs.findIndex(tab => path === tab.route || path.startsWith(tab.route + "/"));
   useEffect(() => { pending.current = null; }, [path]);
   const reduced = useMotionSetting();
@@ -60,7 +65,7 @@ export const TabBar = memo(function TabBar() {
     return () => cancelAnimation(indicatorX);
   }, [width,index,reduced,indicatorX]);
   const indicatorStyle = useAnimatedStyle(() => ({transform:[{translateX:indicatorX.get()}]}));
-  const select = useCallback((route: (typeof tabs)[number]["route"]) => {
+  const select = useCallback((route: (typeof tabs)[number]["route"] | "/messages") => {
     if (route === path) return;
     // Suppress double taps without permanently blocking a stalled destination.
     const now = typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now();
@@ -78,35 +83,40 @@ export const TabBar = memo(function TabBar() {
     }
   }, [haptic, path, router]);
   const slide = useMemo(() => Gesture.Pan()
-    .enabled(width > 0 && index >= 0)
+    .enabled(width > 0 && (socialDock || index >= 0))
     .activeOffsetX([-12, 12])
     .failOffsetY([-10, 10])
     .runOnJS(true)
     .onEnd(({ translationX }, success) => {
-      if (!success || index < 0 || width <= 0) return;
+      if (!success || width <= 0) return;
+      if (socialDock) {
+        const delta = Math.round(translationX / (width / 5));
+        if (!delta) return;
+        const destination = Math.max(0, Math.min(socialRoutes.length - 1, socialIndex + delta));
+        if (destination !== socialIndex) select(socialRoutes[destination]);
+        return;
+      }
+      if (index < 0) return;
       const destination = Math.max(0, Math.min(tabs.length - 1, index + Math.round(translationX / (width / tabs.length))));
       if (destination !== index) select(tabs[destination].route);
-    }), [width, index, select]);
+    }), [width, index, select, socialDock, socialIndex]);
   if (keyboardVisible) return null;
   if (["/", "/sign-in", "/sign-up", "/forgot-password", "/reset-password", "/auth/callback", "/choose-username", "/pre-sign", "/link-unavailable", "/legal"].includes(path)) return null;
-  const orangeGroups = /^\/hoopgroups(?:\/[^/]+)?$/.test(path) || /^\/team-hub\/groups(?:\/[^/]+)?$/.test(path);
-  const orangeDirectory = ["/players","/teams","/womens","/player-market"].includes(path) || (/^\/(players|teams|womens)\/[^/]+$/.test(path) && path !== "/womens/leagues");
-  const socialDock = orangeGroups || orangeDirectory || ["/dashboard", "/settings", "/feed", "/search", "/messages", "/account", "/reels", "/notifications", "/membership", "/appearance", "/account/highlight-camera", "/account/reel-submissions"].includes(path);
   if (socialDock) {
     const overlayDock = ["/feed", "/search", "/reels"].includes(path) || (/^\/(players|teams|womens)\/[^/]+$/.test(path) && path !== "/womens/leagues");
     const dock = [
-      {key:"feed",label:"Feed",icon:"home-outline",selected:path==="/feed"||path==="/reels"||orangeGroups,action:()=>router.navigate("/feed")},
-      {key:"explore",label:"Explore",icon:"search-outline",selected:path==="/search"||orangeDirectory,action:()=>router.navigate("/search")},
+      {key:"feed",label:"Feed",icon:"home-outline",selected:path==="/feed"||path==="/reels"||orangeGroups,action:()=>select("/feed")},
+      {key:"explore",label:"Explore",icon:"search-outline",selected:path==="/search"||orangeDirectory,action:()=>select("/search")},
       {key:"create",label:"Create",icon:"add",selected:false,action:()=>{if(path==="/feed")router.setParams({compose:"1"});else router.navigate({pathname:"/feed",params:{compose:"1"}});}},
-      {key:"messages",label:"Messages",icon:"chatbubble-outline",selected:path==="/messages",action:()=>router.navigate("/messages")},
-      {key:"you",label:"You",icon:"person-outline",selected:["/account","/settings","/membership","/appearance","/account/reel-submissions","/account/highlight-camera"].includes(path),action:()=>router.navigate("/account")},
+      {key:"messages",label:"Messages",icon:"chatbubble-outline",selected:path==="/messages",action:()=>select("/messages")},
+      {key:"you",label:"You",icon:"person-outline",selected:["/account","/settings","/membership","/appearance","/account/reel-submissions","/account/highlight-camera"].includes(path),action:()=>select("/account")},
     ] as const;
     return <View testID="native-tab-bar" style={{...(overlayDock?{position:"absolute" as const,left:0,right:0,bottom:0,zIndex:40}:{}),backgroundColor:overlayDock?"transparent":theme.dark?theme.background:"#FCF6EF",paddingHorizontal:Math.max(12,insets.left,insets.right),paddingBottom:insets.bottom+8,paddingTop:overlayDock?0:4}}>
-      <GlassSurface navigation style={{borderRadius:32}}><View testID="native-tab-bar-content" accessibilityRole="tablist" style={{flexDirection:"row",paddingVertical:5,paddingHorizontal:4}}>
-        {dock.map(item=>{const create=item.key==="create";const disabled=create&&!canCreate;const label=nativeNavigationText(language,item.label);return <Pressable key={item.key} testID={`orange-dock-${item.key}`} accessibilityRole={create?"button":"tab"} accessibilityLabel={label} accessibilityState={{selected:item.selected,disabled}} disabled={disabled} onPress={()=>{haptic("tab");item.action();}} style={({pressed})=>({flex:1,minWidth:0,minHeight:58,alignItems:"center",justifyContent:"center",gap:2,opacity:disabled?.45:pressed?.7:1,paddingVertical:3,paddingHorizontal:1,borderRadius:26,backgroundColor:item.selected?(theme.dark?"rgba(255,90,31,.22)":"rgba(245,75,11,.10)"):"transparent"})}>
+      <GlassSurface navigation style={{borderRadius:32}}><View testID="native-tab-bar-content" onLayout={event=>setWidth(event.nativeEvent.layout.width)}><GestureDetector gesture={slide} touchAction="pan-y"><View accessibilityRole="tablist" style={{flexDirection:"row",paddingVertical:5,paddingHorizontal:4}}>
+        {dock.map(item=>{const create=item.key==="create";const disabled=create&&!canCreate;const label=nativeNavigationText(language,item.label);return <Pressable key={item.key} testID={`orange-dock-${item.key}`} accessibilityRole={create?"button":"tab"} accessibilityLabel={label} accessibilityState={{selected:item.selected,disabled}} disabled={disabled} onPress={()=>{if(disabled)return;if(create)haptic("tab");item.action();}} style={({pressed})=>({flex:1,minWidth:0,minHeight:58,alignItems:"center",justifyContent:"center",gap:2,opacity:disabled?.45:pressed?.7:1,paddingVertical:3,paddingHorizontal:1,borderRadius:26,backgroundColor:item.selected?(theme.dark?"rgba(255,90,31,.22)":"rgba(245,75,11,.10)"):"transparent"})}>
           <View style={{width:38,height:38,borderRadius:19,backgroundColor:create?"#F54B0B":"transparent",alignItems:"center",justifyContent:"center"}}><Ionicons name={item.icon} size={create?29:25} color={create?"#FFFFFF":item.selected?theme.accent:theme.muted}/></View>
         </Pressable>;})}
-      </View></GlassSurface>
+      </View></GestureDetector></View></GlassSurface>
     </View>;
   }
   const activeWidth = width > 0 ? width / tabs.length : 0;

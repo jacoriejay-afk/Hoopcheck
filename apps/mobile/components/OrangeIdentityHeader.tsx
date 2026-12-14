@@ -26,7 +26,7 @@ export function OrangeIdentityHeader({ includeTopInset = false, onBack, children
   return <View testID="orange-identity-header" style={{ backgroundColor: orangeIdentity.header, paddingTop: includeTopInset ? insets.top : 0, paddingLeft: Math.max(12, insets.left), paddingRight: Math.max(12, insets.right) }}>
     <View style={{ flexDirection: "row", direction: rtl ? "rtl" : "ltr", alignItems: "center", minHeight: 70, gap: 4 }}>
       {onBack ? <Pressable accessibilityRole="button" accessibilityLabel={nativeNavigationText(language,"Back")} onPress={onBack} style={control}><Ionicons name={rtl?"chevron-forward":"chevron-back"} size={23} color="#FFFFFF"/></Pressable> : null}
-      <Pressable accessibilityRole="button" accessibilityLabel={nativeNavigationText(language,"Home")} onPress={()=>router.navigate("/dashboard")} style={{minHeight:44,justifyContent:"center",flexShrink:1}}><BrandLockup size={markSize} ink="#FFFFFF" monochrome /></Pressable>
+      <Pressable accessibilityRole="button" testID="orange-header-home" accessibilityLabel={nativeNavigationText(language,"Home")} onPress={()=>router.navigate("/dashboard")} style={{minHeight:44,justifyContent:"center",flexShrink:1}}><BrandLockup size={markSize} ink="#FFFFFF" monochrome /></Pressable>
       <View style={{flex:1}}/>
       {children}
       <Pressable accessibilityRole="button" testID="orange-header-alerts" accessibilityLabel={nativeNavigationText(language,"Alerts")} onPress={()=>router.navigate({pathname:"/notifications",params:{tab:"activity"}})} style={control}><Ionicons name="notifications-outline" size={24} color="#FFFFFF"/></Pressable>
