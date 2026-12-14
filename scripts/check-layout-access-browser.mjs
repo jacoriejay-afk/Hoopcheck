@@ -52,7 +52,7 @@ try {
         return faces.length>0&&[...faces].every(face=>face.status==="loaded")&&getComputedStyle(document.body).fontFamily.includes("Inter Variable");
       });
       assert.ok(localFont,"existing Inter typography loads from the local bundle");
-      const primary=page.getByRole("navigation",{name:"Primary navigation"});
+      const primary=page.locator("#hoopcheck-primary-navigation");
       const menu=page.locator(".hc-mobile-menu-toggle");
       if(item.home)await page.locator(`header a.site-header-brand[href="${item.home}"]`).waitFor();
       const skip=page.getByRole("link",{name:item.skip,exact:true});
@@ -65,22 +65,23 @@ try {
       assert.equal(await page.locator("html").getAttribute("dir"),["ar","he"].includes(item.language)?"rtl":"ltr");
       if(width<768){
         assert.equal(await menu.getAttribute("aria-controls"),"hoopcheck-primary-navigation");
-        await menu.click();
-        assert.equal(await menu.getAttribute("aria-expanded"),"true");
-        const group=primary.getByText("Basketball directories",{exact:true});
+        await menu.focus();
+        await page.keyboard.press("Space");
+        await page.locator(".hc-mobile-menu-disclosure[open]").waitFor();
+        const group=primary.locator(".hc-header-mobile-group").first().locator("summary");
         await group.click();
-        const link=primary.getByRole("link",{name:"Women’s Teams",exact:true});
+        const link=primary.locator("a[href='/womens']:visible");
         await link.focus();
         assert.equal(await link.evaluate(el=>el===document.activeElement),true);
         await page.keyboard.press("Escape");
-        assert.equal(await menu.getAttribute("aria-expanded"),"false");
+        await page.locator(".hc-mobile-menu-disclosure:not([open])").waitFor();
         assert.equal(await menu.evaluate(el=>el===document.activeElement),true);
         assert.equal(await primary.isVisible(),false);
         if(item.role)assert.equal(await page.getByRole("navigation",{name:"Mobile navigation"}).locator("a").count(),5);
         else assert.equal(await page.getByRole("navigation",{name:"Mobile navigation"}).count(),0);
       } else {
         await primary.locator(".hc-header-more>summary").click();
-        await primary.getByRole("link",{name:"Women’s Teams",exact:true}).focus();
+        await primary.locator("a[href='/womens']:visible").focus();
         await page.keyboard.press("Escape");
         assert.equal(await primary.locator("details[open]").count(),0);
         assert.equal(await page.evaluate(()=>document.activeElement?.tagName),"SUMMARY");

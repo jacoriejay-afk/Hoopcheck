@@ -13,9 +13,10 @@ import { teamHubCopy } from "./i18n";
 import {fixtureScheduleState} from "../../lib/game-schedule";
 import { formatPregameCountdown } from "../../lib/game-availability";
 import "../fan-feed/fan-feed.css";
+import "./team-hub-responsive.css";
 
 type Team = { id:string; name:string; logo_url:string|null; logo_bg?:"transparent"|"light"|"dark"|null; league_name:string|null; country:string|null; city:string|null };
-type Game = { id:string; team_id:string; opponent_team_id:string|null; opponent_name:string; status:string; scheduled_at:string|null; started_at:string|null; ends_at:string|null; home_score:number|null; away_score:number|null; period_label:string|null; league_name:string|null; score_updated_at?:string|null };
+type Game = { id:string; team_id:string; opponent_team_id:string|null; opponent_name:string; status:string; scheduled_at:string|null; started_at:string|null; ends_at:string|null; league_name:string|null; };
 
 export default function TeamHubPage(){
   const { language, formatDate, t } = useLanguage();
@@ -127,10 +128,10 @@ export default function TeamHubPage(){
       const teamGames=games.filter(g=>g.team_id===team.id||g.opponent_team_id===team.id).slice(0,3);
       const teamHref=(basketballSide==="womens"?"/womens/":"/teams/")+team.id;
       return <article key={team.id} className="dashboard-card hc-feed-ticket" style={{padding:20}}>
-        <div style={{display:"flex",alignItems:"center",gap:14}}><TeamLogo name={team.name} logoUrl={team.logo_url} logoBg={team.logo_bg} size={52} className="hc-live-team-logo" /><div style={{minWidth:0,flex:1}}><h2 style={{margin:"0 0 4px"}}>{team.name}</h2><p className="muted" style={{margin:0}}>{[team.league_name,team.city,team.country].filter(Boolean).join(" · ")||labels.basketballTeam}</p></div><Link className="btn" href={teamHref}>{labels.teamPage}</Link></div>
+        <div className="hc-followed-team-heading"><TeamLogo name={team.name} logoUrl={team.logo_url} logoBg={team.logo_bg} size={52} className="hc-live-team-logo" /><div className="hc-followed-team-identity"><h2 style={{margin:"0 0 4px"}}>{team.name}</h2><p className="muted" style={{margin:0}}>{[team.league_name,team.city,team.country].filter(Boolean).join(" · ")||labels.basketballTeam}</p></div><Link className="btn" href={teamHref}>{labels.teamPage}</Link></div>
         {basketballSide==="mens"&&<TeamFanGroupEntry teamId={team.id}/>}
-        <div style={{marginTop:16}}><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12}}><h3 style={{margin:0}}>{labels.nextGames}</h3><Link href={teamHref} style={{color:"var(--orange)",fontWeight:900}}>{labels.teamUpdates} →</Link></div>
-        {!scheduleAvailable?<p className="muted" role="status">Game schedules are temporarily unavailable.</p>:!teamGames.length?<p className="muted" style={{marginBottom:0}}>{labels.noGames}</p>:<div style={{display:"grid",gap:8,marginTop:10}}>{teamGames.map(game=>{const fixture=fixtureScheduleState(game,clock.getTime());const countdown=formatPregameCountdown(game.status,game.scheduled_at,clock);const opponent=game.team_id===team.id?game.opponent_name:teamNames[game.team_id]||labels.basketballTeam;return <div key={game.id} style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,padding:"12px",border:"1px solid var(--border)",borderRadius:12}}><div><strong>{labels.versus+" "+opponent}</strong><p className="muted" style={{fontSize:12,margin:"4px 0 0"}}>{game.league_name||team.league_name||t("basketball")}{game.scheduled_at?" · "+formatDate(game.scheduled_at,{dateStyle:"medium",timeStyle:"short"}):""}</p>{countdown&&<small>{countdown}</small>}</div><strong style={{whiteSpace:"nowrap"}}>{fixture.changed?fixture.label:labels.upNext}</strong></div>})}</div>}</div>
+        <div style={{marginTop:16}}><div className="hc-followed-team-schedule-heading"><h3 style={{margin:0}}>{labels.nextGames}</h3><Link href={teamHref} style={{color:"var(--orange)",fontWeight:900}}>{labels.teamUpdates} →</Link></div>
+        {!scheduleAvailable?<p className="muted" role="status">Game schedules are temporarily unavailable.</p>:!teamGames.length?<p className="muted" style={{marginBottom:0}}>{labels.noGames}</p>:<div style={{display:"grid",gap:8,marginTop:10}}>{teamGames.map(game=>{const fixture=fixtureScheduleState(game,clock.getTime());const countdown=formatPregameCountdown(game.status,game.scheduled_at,clock);const opponent=game.team_id===team.id?game.opponent_name:teamNames[game.team_id]||labels.basketballTeam;return <div key={game.id} className="hc-followed-team-fixture"><div><strong>{labels.versus+" "+opponent}</strong><p className="muted" style={{fontSize:12,margin:"4px 0 0"}}>{game.league_name||team.league_name||t("basketball")}{game.scheduled_at?" · "+formatDate(game.scheduled_at,{dateStyle:"medium",timeStyle:"short"}):""}</p>{countdown&&<small>{countdown}</small>}</div><strong className="hc-followed-team-fixture-status">{fixture.changed?fixture.label:labels.upNext}</strong></div>})}</div>}</div>
       </article>;
     })}</section>
   </div></main>;

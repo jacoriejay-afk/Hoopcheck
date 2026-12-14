@@ -22,10 +22,12 @@ export function secondaryTitle(routeName:string,title?:string) {
 
 /** Back first uses native history. These fallbacks only apply to cold links. */
 export function secondaryBack(routeName:string,signedIn:boolean):
-  "/"|"/dashboard"|"/account"|"/teams"|"/womens"|"/coaches"|"/players"|"/leagues"|"/hoopgroups"|null {
+  "/"|"/dashboard"|"/account"|"/teams"|"/womens"|"/womens/leagues"|"/team-hub/groups"|"/coaches"|"/players"|"/leagues"|"/hoopgroups"|null {
   if (["index","dashboard","search","feed","account","messages","sign-in","sign-up"].includes(routeName))return null;
   if(!signedIn)return "/";
   if(routeName.startsWith("teams/"))return "/teams";
+  if(routeName==="womens/leagues/[id]")return "/womens/leagues";
+  if(routeName==="team-hub/groups/[teamId]")return "/team-hub/groups";
   if(routeName.startsWith("womens/"))return "/womens";
   if(routeName.startsWith("coaches/"))return "/coaches";
   if(routeName.startsWith("players/"))return "/players";
@@ -33,5 +35,10 @@ export function secondaryBack(routeName:string,signedIn:boolean):
   if(routeName.startsWith("hoopgroups/"))return "/hoopgroups";
   if(routeName.startsWith("account/")||["settings","membership","appearance","connections"].includes(routeName))return "/account";
   return "/dashboard";
+}
+/** The Arena masthead is black in either appearance, including for members. */
+export function nativeStatusBarStyle(pathname:string,darkTheme:boolean):"light"|"dark" {
+  const arenaTeamProfile=/^\/(teams|womens)\/(?!leagues\/?$)[^/]+\/?$/.test(pathname);
+  return darkTheme||arenaTeamProfile?"light":"dark";
 }
 export const chromeMaximumWidth=638;

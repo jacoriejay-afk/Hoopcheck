@@ -180,7 +180,7 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
             <GlassSurface navigation darkChrome solid={verification} style={{borderRadius:22,paddingHorizontal:15,paddingVertical:8,flexShrink:1}}><Text accessibilityRole="header" style={{color:"#fff",fontSize:verification?17:24,fontFamily:verification?tokens.type.ui.fontFamily:"HoopCheckDisplay",textAlign:"center"}}>{verification?socialAccessText(language,"verification"):"HoopCam"}</Text></GlassSurface>
             <IconControl name="camera-reverse-outline" label={ct("flipCamera")} onPress={()=>{feedback();flip();}} disabled={busy}/>
           </View>
-          <View pointerEvents="box-none" style={{alignSelf:shortViewport?"center":"flex-end",paddingHorizontal:12}}><GlassSurface navigation darkChrome solid={verification} style={{borderRadius:30,padding:4,gap:shortViewport?4:6,flexDirection:shortViewport?"row":"column"}}>
+          <View pointerEvents="box-none" style={{alignSelf:shortViewport?"center":"flex-end",maxWidth:"100%",paddingHorizontal:12}}><GlassSurface navigation darkChrome solid={verification} style={{borderRadius:30,padding:4,gap:shortViewport?4:6,flexDirection:shortViewport?"row":"column",flexWrap:shortViewport?"wrap":"nowrap",justifyContent:"center",direction:nativeDirection(language)}}>
             <IconControl name="remove" label={ct("zoomOut")} onPress={()=>{feedback();setZoom(z=>Math.max(0,Math.round((z-.1)*10)/10));}} disabled={busy||zoom===0}/>
             <IconControl name="add" label={ct("zoomIn")} onPress={()=>{feedback();setZoom(z=>Math.min(1,Math.round((z+.1)*10)/10));}} disabled={busy||zoom===1}/>
             {mode==="picture"?<>

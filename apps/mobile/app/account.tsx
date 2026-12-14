@@ -180,9 +180,9 @@ export default function AccountScreen() {
   return <AccountSections.Provider value={sectionState}><SafeAreaView edges={["left","right","bottom"]} style={{flex:1,backgroundColor:theme.dark?theme.background:orangeIdentity.lightBackground}}>
     <OrangeIdentityHeader includeTopInset />
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{direction:nativeDirection(language),paddingHorizontal:theme.spacing.lg,paddingTop:theme.spacing.sm,paddingBottom:theme.spacing.xl,gap:theme.spacing.sm,maxWidth:680,width:"100%",alignSelf:"center"}}>
-      <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",minHeight:44}}>
-        <Text style={{...type("action",ft("Profile")),color:theme.muted}}>{ft("Profile")}</Text>
-        <View style={{flexDirection:"row",alignItems:"center",gap:5}}>
+      <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",minHeight:44,gap:8}}>
+        <Text style={{...type("action",ft("Profile")),color:theme.muted,flex:1,minWidth:0}}>{ft("Profile")}</Text>
+        <View style={{flexDirection:"row",alignItems:"center",gap:5,flexShrink:0}}>
           <Pressable accessibilityRole="button" accessibilityLabel="Refresh account" onPress={()=>{retry();setAppearanceRevision(value=>value+1);}} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}>
             <Ionicons name="refresh-outline" size={20} color={theme.muted}/>
           </Pressable>

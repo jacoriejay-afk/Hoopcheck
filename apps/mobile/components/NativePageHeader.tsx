@@ -8,7 +8,9 @@ import { BrandHeading } from "./BrandHeading";
 import { BrandLogo } from "./BrandLogo";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeNavigationText } from "../src/native/navigationCopy";
-import { nativeDirection } from "../src/native/languageCopy";
+import { nativeFeatureText } from "../src/native/featureCopy";
+import { settingsAlertText } from "../../../lib/mobile-copy/settings-alert-copy";
+import { nativeDirection, nativeText } from "../src/native/languageCopy";
 import { useEntryTheme } from "../src/theme";
 import { GlassSurface } from "./GlassSurface";
 
@@ -16,7 +18,8 @@ import { GlassSurface } from "./GlassSurface";
 export const NativePageHeader = memo(function NativePageHeader({ title, onBack, branded = false, onArena = false, trailing }: { title: string; onBack?: () => void; branded?: boolean; onArena?: boolean; trailing?: ReactNode }) {
   const theme = useEntryTheme();
   const {language}=useNativeLanguage();
-  const localizedTitle=nativeNavigationText(language,title);
+  const localizedTitle=title==="Appearance"?nativeText(language,"appearance"):
+    title==="Help & Support"?settingsAlertText(language,"support"):nativeFeatureText(language,title);
   const rtl=nativeDirection(language)==="rtl";
   const insets = useSafeAreaInsets();
   const navigation = theme.courtside.navigation;

@@ -1,3 +1,5 @@
+import { useNativeLanguage } from "../../src/native/NativeLanguageProvider";
+import { nativeDirection } from "../../src/native/languageCopy";
 import { NativeWatchButton } from "../../components/NativeWatchButton";
 import { LeagueStandings } from "../../components/LeagueStandings";
 import { EntitySchedule } from "../../components/EntitySchedule";
@@ -23,6 +25,8 @@ type League = { id: string; name: string; country: string | null; level: string 
 
 export default function LeagueDetailScreen() {
   const theme = useEntryTheme();
+  const {language}=useNativeLanguage();
+  const direction=nativeDirection(language);
   const styles = createStyles(theme);
   const { read, savedAt } = useCachedRead();
   const { revision, offline } = useNetwork();
@@ -91,7 +95,7 @@ export default function LeagueDetailScreen() {
 
 
   return (
-    <SafeAreaView edges={["left", "right", "bottom"]} style={styles.safe}>
+    <SafeAreaView edges={["left", "right", "bottom"]} style={[styles.safe,{direction}]}>
       <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); setRefreshId(value => value + 1); }} />} contentContainerStyle={[styles.content, { paddingTop: 12, paddingBottom: 100 }]}>
         <OfflineBanner savedAt={savedAt} />
         {loading ? <Skeleton profile /> : error || !league ? (

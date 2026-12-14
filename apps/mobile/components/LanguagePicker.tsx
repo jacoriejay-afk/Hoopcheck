@@ -30,7 +30,7 @@ export function LanguagePicker({value,onChange,disabled=false}:{value:AppLanguag
       <Text style={{color:theme.foreground,fontWeight:"700"}}>{selected} {expanded?"▴":"▾"}</Text>
     </Pressable></GlassSurface>
     {expanded?<View accessibilityRole="radiogroup" accessibilityLabel={nativeText(value,"language")} style={{gap:4}}>
-      {appLanguages.map(([code,label])=><Pressable key={code} accessibilityRole="radio" accessibilityState={{checked:code===value,disabled}} disabled={disabled} onPress={()=>{setExpanded(false);onChange(code);}} style={{minHeight:44,justifyContent:"center",paddingHorizontal:12,borderRadius:10,backgroundColor:code===value?theme.accentSurface:theme.surface}}><Text style={{color:theme.foreground}}>{label}{code===value?" ✓":""}</Text></Pressable>)}
+      {appLanguages.map(([code,label])=><Pressable key={code} accessibilityRole="radio" aria-checked={code===value} accessibilityState={{checked:code===value,disabled}} disabled={disabled} onPress={()=>{setExpanded(false);onChange(code);}} style={{minHeight:44,justifyContent:"center",paddingHorizontal:12,borderRadius:10,backgroundColor:code===value?theme.accentSurface:theme.surface}}><Text style={{color:theme.foreground}}>{label}{code===value?" ✓":""}</Text></Pressable>)}
     </View>:null}
     <Text style={{color:theme.muted,fontSize:12}}>{nativeText(value,"partial")}</Text>
   </View>;

@@ -12,7 +12,7 @@ const source=readFileSync(new URL('../components/MembershipPreview.tsx',import.m
 test('membership preview reflects only verified rights, clears on identity loss, and has no purchase controls',async()=>{
  let account={user:{id:'owner',accountType:'fan'},tier:'free',features:{canReadHoopFeed:false,canWriteHoopFeed:false,canUseLiveGameHub:false,canUseLiveGameChat:false,canSwitchBasketballSide:false,canUseFanGroups:true}};
  const exports={};
- const stubs={'react-native':{Text:'Text',View:'View'},'../src/theme':{useEntryTheme:()=>({spacing:{sm:8,md:12},type:{caption:{},body:{}}})},'../src/native/useNativeAccount':{useNativeAccount:()=>({account,loading:false,error:'Verify account',retry:()=>{}})},'../src/primitives':{Button:'Button',SectionHeader:'Header'},'./Motion':{Skeleton:'Skeleton'}};
+ const stubs={'react-native':{Text:'Text',View:'View',useWindowDimensions:()=>({width:320,fontScale:1.5})},'../src/theme':{useEntryTheme:()=>({spacing:{xs:4,sm:8,md:12},type:{caption:{},body:{}}})},'../src/native/useNativeAccount':{useNativeAccount:()=>({account,loading:false,error:'Verify account',retry:()=>{}})},'../src/primitives':{Button:'Button',SectionHeader:'Header'},'./Motion':{Skeleton:'Skeleton'}};
  const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText;
  vm.runInNewContext(code,{exports,require:id=>stubs[id]||require(id)});
  let tree;await act(async()=>{tree=create(React.createElement(exports.MembershipPreview));});

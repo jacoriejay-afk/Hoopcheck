@@ -1,3 +1,4 @@
+import { nativeDirection } from "../src/native/languageCopy";
 import { orangeIdentity } from "../components/OrangeIdentityHeader";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../src/native/featureCopy";
@@ -25,8 +26,9 @@ export default function PlayerMarketScreen(){
 function MarketStatus({title,detail,retry,signIn}:{title:string;detail?:string;retry?:()=>void;signIn?:boolean}){
  const theme=useEntryTheme(),router=useRouter();
  const {language}=useNativeLanguage();
+ const direction=nativeDirection(language);
  const ft=(label:string)=>nativeFeatureText(language,label);
- return <SafeAreaView edges={["left","right","bottom"]} style={{flex:1,backgroundColor:theme.background}}>
+ return <SafeAreaView edges={["left","right","bottom"]} style={{flex:1,direction,backgroundColor:theme.background}}>
   <ScrollView contentContainerStyle={{width:"100%",maxWidth:640,alignSelf:"center",padding:16,paddingBottom:32,gap:12}} keyboardShouldPersistTaps="handled">
   <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={{color:theme.foreground,fontSize:18,fontWeight:"700"}}>{ft(title)}</Text>
   {detail?<Text style={{color:theme.muted}}>{ft(detail)}</Text>:null}
@@ -38,6 +40,8 @@ function MarketStatus({title,detail,retry,signIn}:{title:string;detail?:string;r
 }
 function MarketAccount(){
  const theme=useEntryTheme();
+ const {language}=useNativeLanguage();
+ const direction=nativeDirection(language);
  const {offline}=useNetwork();
  const [access,setAccess]=useState<MarketAccess>({kind:"loading"}),[revision,setRevision]=useState(0),[showHQ,setShowHQ]=useState(false),[showAlerts,setShowAlerts]=useState(false);
  useEffect(()=>{
@@ -74,5 +78,5 @@ function MarketAccount(){
  if(access.kind==="signed-out")return <MarketStatus title="Sign in to use Player Market" signIn/>;
  if(access.kind==="ineligible")return <MarketStatus title="Player Market isn’t available for this account type" detail="Recruiting is available to eligible players, coaches, agents, scouts and team managers."/>;
  if(access.kind==="error"||!account||!transport)return <MarketStatus title="Could not verify market access" detail="This isn’t a decision about your eligibility." retry={()=>setRevision(n=>n+1)}/>;
- return <SafeAreaView edges={["left","right","bottom"]} style={{flex:1,backgroundColor:theme.dark?theme.background:orangeIdentity.lightBackground}}><View key={account.id} style={{flex:1}}>{account.role==="recruiter"&&<View style={{padding:12}}><Button secondary onPress={()=>setShowHQ(v=>!v)}>{showHQ?"Player Market":"Recruiter HQ"}</Button></View>}{account.role==="player"&&<View style={{padding:12}}><Button secondary onPress={()=>setShowAlerts(v=>!v)}>{showAlerts?"Player Market":"Job alerts"}</Button></View>}{showAlerts&&account.role==="player"?<MarketAlertsPanel transport={transport}/>:showHQ&&account.role==="recruiter"?<RecruiterMarketPanel transport={transport}/>:<PlayerMarketPanel transport={transport} canPlay={account.role==="player"} canRecruit={account.role==="recruiter"}/>}</View></SafeAreaView>;
+ return <SafeAreaView edges={["left","right","bottom"]} style={{flex:1,direction,backgroundColor:theme.dark?theme.background:orangeIdentity.lightBackground}}><View key={account.id} style={{flex:1}}>{account.role==="recruiter"&&<View style={{padding:12}}><Button secondary onPress={()=>setShowHQ(v=>!v)}>{showHQ?"Player Market":"Recruiter HQ"}</Button></View>}{account.role==="player"&&<View style={{padding:12}}><Button secondary onPress={()=>setShowAlerts(v=>!v)}>{showAlerts?"Player Market":"Job alerts"}</Button></View>}{showAlerts&&account.role==="player"?<MarketAlertsPanel direction={direction} transport={transport}/>:showHQ&&account.role==="recruiter"?<RecruiterMarketPanel direction={direction} transport={transport}/>:<PlayerMarketPanel direction={direction} transport={transport} canPlay={account.role==="player"} canRecruit={account.role==="recruiter"}/>}</View></SafeAreaView>;
 }

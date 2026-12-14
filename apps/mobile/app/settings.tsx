@@ -21,7 +21,7 @@ import { AlternateIcons } from "../components/AlternateIcons";
 import { useRef, useState } from "react";
 import { clearPublicCache } from "../src/native/cache";
 import { useRouter } from "expo-router";
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Switch, Text, View, useWindowDimensions } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useNativeAccount } from "../src/native/useNativeAccount";
 import * as LocalAuthentication from "expo-local-authentication";
@@ -38,6 +38,7 @@ export default function Settings() {
   const nav=(label:string)=>nativeNavigationText(language,label);
   const local=(key:Parameters<typeof settingsAlertText>[1])=>settingsAlertText(language,key);
   const direction=nativeDirection(language);
+  const {fontScale}=useWindowDimensions();
   const chevron=direction==="rtl"?"chevron-back":"chevron-forward";
   const router = useRouter();
   const { preferences, update } = useDevicePreferences();
@@ -122,8 +123,8 @@ export default function Settings() {
           return <Pressable key={value} accessibilityRole="radio" accessibilityLabel={language==="en"&&value!=="system"?`${label} theme`:label} accessibilityState={{checked:selected,disabled:themeBusy}} aria-checked={selected} aria-disabled={themeBusy} disabled={themeBusy} onPress={()=>{
             setThemeBusy(true);setError("");haptic("tab");
             void update({theme:value}).catch(()=>setError("appearanceSaveError")).finally(()=>setThemeBusy(false));
-          }} style={{flexGrow:1,flexBasis:121,minHeight:48,flexDirection:"row",alignItems:"center",gap:8,borderRadius:theme.radius.control,padding:8,backgroundColor:selected?theme.accentSurface:theme.surface,borderWidth:1,borderColor:selected?theme.accent:theme.border}}>
-            <View accessible={false} style={{width:24,height:20,borderRadius:5,borderWidth:1,borderColor:theme.border,backgroundColor:value==="light"?"#F4F4F1":value==="dark"?"#171717":value==="midnight"?"#000000":theme.elevatedSurface,alignItems:"center",justifyContent:"center"}}>
+          }} style={{flexGrow:1,flexBasis:fontScale>=1.4?"100%":121,minWidth:0,minHeight:48,flexDirection:"row",alignItems:"center",gap:8,borderRadius:theme.radius.control,padding:8,backgroundColor:selected?theme.accentSurface:theme.surface,borderWidth:1,borderColor:selected?theme.accent:theme.border}}>
+            <View accessible={false} style={{width:24,height:20,flexShrink:0,borderRadius:5,borderWidth:1,borderColor:theme.border,backgroundColor:value==="light"?"#F4F4F1":value==="dark"?"#171717":value==="midnight"?"#000000":theme.elevatedSurface,alignItems:"center",justifyContent:"center"}}>
               {value==="system"?<Ionicons name="contrast-outline" size={14} color={theme.foreground}/>:<View style={{width:10,height:3,backgroundColor:theme.button,borderRadius:2}}/>}
             </View><Text style={{...type("label",label),flex:1,minWidth:0,color:theme.foreground}}>{label}</Text>{selected?<Ionicons accessible={false} name="checkmark" size={14} color={theme.accentText}/>:null}
           </Pressable>;

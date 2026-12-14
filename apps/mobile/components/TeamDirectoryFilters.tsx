@@ -3,7 +3,7 @@ import {countryFlag} from "../src/countryFlag";
 import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
 import {nativeDirection} from "../src/native/languageCopy";
 import { useEffect,useState } from "react";
-import { ScrollView,Pressable,Text,View } from "react-native";
+import { ScrollView,Pressable,Text,View,useWindowDimensions } from "react-native";
 import { Sheet } from "./Sheet";
 import { Button,Input } from "../src/primitives";
 import { useEntryTheme } from "../src/theme";
@@ -15,6 +15,8 @@ export function TeamDirectoryFilters({women,value,onClose,onApply}:{women:boolea
  const t=useEntryTheme();
  const {language}=useNativeLanguage();
  const direction=nativeDirection(language);
+ const {width,fontScale,height}=useWindowDimensions();
+ const stackControls=width<365||fontScale>1.2;
  const copy=(key:typeof directoryDiscoveryKeys[number])=>directoryDiscoveryText(language,key);
  const countryLabel=(value:string)=>directoryCountryLabel(language,value,countryFlag(value));
  const [chosen,setChosen]=useState(value),[options,setOptions]=useState<Options|null>(null),[search,setSearch]=useState(""),[error,setError]=useState(""),[revision,setRevision]=useState(0);
@@ -29,12 +31,12 @@ export function TeamDirectoryFilters({women,value,onClose,onApply}:{women:boolea
  const leagues=(options?.countries.find(row=>row.country===chosen.country)?.leagues??[]).filter(name=>directoryLabelMatches(language,name,name,search)).sort((a,b)=>a.localeCompare(b,language));
  return <Sheet open onClose={onClose} title={copy("filters")+": "+copy("country")+" · "+copy("league")}>
   <View style={{direction,gap:8}}>
-   <View style={{flexDirection:"row",gap:8,flexWrap:"wrap"}}><Button secondary onPress={()=>{setStage("country");setSearch("");}}>{copy("country")}: {chosen.country?countryLabel(chosen.country):copy("allCountries")}</Button><Button secondary disabled={!chosen.country} onPress={()=>{setStage("league");setSearch("");}}>{copy("league")}: {chosen.league||copy("allLeagues")}</Button></View>
+   <View style={{flexDirection:stackControls?"column":"row",gap:8,flexWrap:stackControls?"nowrap":"wrap"}}><Button secondary accessibilityState={{selected:stage==="country"}} onPress={()=>{setStage("country");setSearch("");}}>{copy("country")}: {chosen.country?countryLabel(chosen.country):copy("allCountries")}</Button><Button secondary accessibilityState={{selected:stage==="league",disabled:!chosen.country}} disabled={!chosen.country} onPress={()=>{setStage("league");setSearch("");}}>{copy("league")}: {chosen.league||copy("allLeagues")}</Button></View>
    <Input accessibilityLabel={copy(stage==="country"?"findCountries":"findLeagues")} placeholder={copy(stage==="country"?"findCountries":"findLeagues")} value={search} onChangeText={setSearch} style={{textAlign:direction==="rtl"?"right":"left"}}/>
    {!options&&!error?<Text style={{color:t.muted}}>{copy("loading")}</Text>:null}
    {error?<><Text accessibilityRole="alert" style={{color:t.muted}}>{copy("error")}</Text><Button secondary onPress={()=>setRevision(n=>n+1)}>{copy("retry")}</Button></>:null}
    {options&&!options.complete?<Text style={{color:t.muted,fontSize:12}}>{copy("bounded")}</Text>:null}
-   <ScrollView keyboardShouldPersistTaps="handled" nestedScrollEnabled style={{maxHeight:260}}>
+   <ScrollView keyboardShouldPersistTaps="handled" nestedScrollEnabled style={{maxHeight:Math.min(260,Math.max(120,height*0.34))}}>
     <Pressable accessibilityRole="button" onPress={()=>{if(stage==="country"){setChosen(EMPTY_TEAM_FACET);setSearch("");}else setChosen(c=>({...c,league:""}));}} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:t.accent}}>{copy(stage==="country"?"allCountries":"allLeagues")}</Text></Pressable>
     {stage==="country"?countries.map(row=><Pressable key={row.country} accessibilityRole="button" accessibilityState={{selected:chosen.country===row.country}} onPress={()=>{setChosen({country:row.country,league:""});setStage("league");setSearch("");}} style={{minHeight:44,justifyContent:"center",borderBottomWidth:1,borderColor:t.border}}><Text style={{color:t.foreground}}>{countryLabel(row.country)}</Text></Pressable>):leagues.map(name=><Pressable key={name} accessibilityRole="button" accessibilityState={{selected:chosen.league===name}} onPress={()=>setChosen(c=>({...c,league:name}))} style={{minHeight:44,justifyContent:"center",borderBottomWidth:1,borderColor:t.border}}><Text style={{color:chosen.league===name?t.accent:t.foreground}}>{name}</Text></Pressable>)}
     {options&&(stage==="country"?countries.length===0:leagues.length===0)?<Text style={{color:t.muted,paddingVertical:8}}>{copy("noResults")}</Text>:null}

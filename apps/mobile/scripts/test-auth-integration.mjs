@@ -29,7 +29,7 @@ function nativeLinks() {
     throw new Error(`Unexpected link dependency ${name}`);
   });
 }
-const theme = { radius: { control: 12 }, spacing: { lg: 16 }, roles: {}, entityHero: { background: "#111827", ink: "#FFFFFF", muted: "#E5E7EB" }, type: { display: {fontFamily:"HoopCheckDisplay"}, ui:{fontFamily:"System"}, caption:{} } };
+const theme = { radius: { control: 12 }, spacing: { lg: 16 }, roles: {}, entityHero: { background: "#111827", ink: "#FFFFFF", muted: "#E5E7EB" }, type: { display: {fontFamily:"HoopCheckDisplay"}, ui:{fontFamily:"System"}, navigationTitle:{fontFamily:"HoopCheckDisplay",fontSize:24}, caption:{} } };
 function screen(path, { state = [], params = {}, segments = [], pathname = "/", configurationError = null, pendingDestination = null, fontsLoaded = true, supabase = {}, width = 393, fontScale = 1, platform = "ios", careerEnabled = false, careerStorage = new Map(), captchaToken, captchaError = false } = {}) {
   const calls = { push: [], replace: [], alerts: [], oauthUrls: [], freshSignIns: 0, remembered: [], splashHold: 0, splashHide: 0 };
   const effects = [];
@@ -79,6 +79,7 @@ function screen(path, { state = [], params = {}, segments = [], pathname = "/", 
     if (name.endsWith("/primitives")) return { GlassCard: "GlassCard", Input: "Input", Button: "Button", SectionHeader: "SectionHeader" };
     if (name.endsWith("/supabase")) return { supabase, supabaseConfigurationError: configurationError };
     if (name.endsWith("/native/deepLinks")) return nativeLinks();
+    if (name.endsWith("/native/secondaryChrome")) return compile("src/native/secondaryChrome.ts", dependency => { throw new Error("Unexpected secondary chrome dependency " + dependency); });
     if (name.endsWith("/auth/password-recovery")) return recoveryModule();
     if (name.endsWith("/native/startupSplash")) return compile("src/native/startupSplash.ts", require);
     if (name.endsWith("/native/sessionBootstrap")) return { createSessionBootstrap: () => ({ retry() {}, dispose() {} }) };
@@ -260,6 +261,23 @@ test("layout does not interrupt callback exchange, but retains protected-route r
     f.effects.at(-1)();
     assert.deepEqual(f.calls.replace, expected);
   }
+});
+
+test("native Arena chrome keeps a legible status bar and respects real Back history", () => {
+  const f=screen("app/_layout.tsx", {
+    state:[{ready:true,userId:"user",error:null}], segments:["womens","[id]"], pathname:"/womens/club-123",
+  });
+  assert.equal(f.nodes.find(node=>node.type==="StatusBar").props.style,"light");
+  const stack=f.nodes.find(node=>typeof node.props?.screenOptions==="function");
+  const route={name:"womens/[id]"};
+  const header=stack.props.screenOptions({route}).header;
+  let historyBack=0;
+  const navigation={goBack:()=>historyBack++},options={title:"Team profile"};
+  header({navigation,options,route,back:{title:"Directory"}}).props.onBack();
+  assert.equal(historyBack,1);
+  assert.deepEqual(f.calls.replace,[]);
+  header({navigation,options,route,back:undefined}).props.onBack();
+  assert.deepEqual(f.calls.replace,["/womens"]);
 });
 
 test("callback exchanges its code and selects the correct authenticated destination", async () => {

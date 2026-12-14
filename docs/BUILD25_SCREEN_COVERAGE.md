@@ -16,14 +16,26 @@ Protected and unconfigured features are recorded only in the states exercised. E
 | Player Market, Game Schedule and chat, Arena Check-in, Travel, support, Reviews, Pre-Sign Check, Intelligence | Scrollable access/permission fallbacks, responsive filters, two readable team names, separate chat/check-in panes, 44-point review targets, and fewer duplicate headings. Game Schedule remains score-free; game chat still uses verified real presence. | Isolated Expo Web fixture exercises held Market, game chat and separate check-in navigation. Checkout, geolocation, role-specific moderation/admin controls, and native Send behavior are not certified. |
 | Website shared shell | Keyboard skip link with localized labels, menu Escape/focus return, existing Inter text typography served locally rather than requiring a build-time external fetch. | Local website fixture and scoped checks; does not mean each nested route and role was visually exercised. |
 
+### Follow-through against draft `853b283`
+
+| Surface | Confirmed correction | Verification boundary |
+|---|---|---|
+| Website navigation drawer | Replaced the hydration-dependent toggle with a native disclosure. Removed conflicting hidden/open CSS; mobile is consistently bounded beneath branded chrome, desktop More remains a disclosure, and hydrated Escape/outside/breakpoint handling closes the correct menu. | Seven Chromium cases with the actual header and root CSS, mocked account/router data and no external requests: 320 and 390 px pre-hydration touch/keyboard, exact 767/768 breakpoint, 1024 px desktop, Arabic/Hebrew, themes and representative roles. Drawer controls and section labels are localized in all 19 languages. Full signed-in website route sweeps are not proven by this fixture. |
+| Website Fan HQ and CI | Wrapped long team identity, game-status and action labels on compact cards. Removed stale score-only fields and corrected the release guard to require the existing score-free schedule and actual role/account isolation. | Targeted source/package gate and website types. Long production club fixtures not verified here. |
+| Shared native headers and navigation | Fixed dark status-bar icons on black Team Profile mastheads for light-appearance members; retained real Back history and added specific women’s league and Club Group cold-link destinations. Reused existing localized headings and added nine commonly used header labels across the 19 languages. | Real root integration fixture verifies the status-bar style and history-first Back; language tests check the targeted headers. Device chrome still needs physical verification. |
+| Player and team profiles, directories, Player Market | Propagated RTL through profile content, made filter sheets height-bounded, improved Market tabs/action layout without changing eligibility, fixed the Expo Web report input crash and duplicate announcement. | Actual 320 px Expo Web Arabic profile/report fixture in both themes: one submission and announcement, correctly aligned text, Close disabled during submit. No actual report or production account touched. |
+| HoopCam, HoopChat, HoopReels, HoopFeed, HoopGroups | Compact composer controls and scrollable recovery screens; keyboard dismissed before chat tools open; camera tools wrap and mirror; Reels size against measured viewport and use Android TextureView so playback can compose with overlays. | Focused logic/layout tests. Live camera, full keyboard/insets, and Android video layering have not been proven on native hardware. |
+| Authentication, Account, Settings, Alerts, Membership | Added radio semantics in signup and separated identifier/number direction from locale. Short/large-text controls wrap, alerts bulk action can move to its own row, and membership/settings copy and actions have room to fit. | Running Expo Web: signup switched through all 19 locales at 320 px dark and 768 px light without posting, with labeled fields, role selection, direction, and viewport containment. Settings and Alerts passed representative Arabic/Hebrew widths; Membership verified player/fan in both themes with fixture safeguards, not store acceptance. |
+| Confirmed CI regression | Fixed the root auth fixture dependency wiring without stubbing the new navigation implementation away. Updated the Fan HQ source guard for the previously approved schedule-only UX. | Local actual auth integration 25/25, Fan HQ/account-isolation 8/8, and the schedule/status guard. The previous Android unsigned workflow stopped before compilation on Maven Central HTTP 429, not a confirmed source defect. Successor workflows must be checked on their own SHA. |
+
 Source counts below are inventory, not acceptance totals. Screens and variants without evidence in this table remain open for visual verification.
 
 ## Platform evidence and remaining checks
 
-- **Website and Expo Web:** Evidence uses the running application with local, isolated fixtures. Synthetic IDs, content and held providers do not establish real-account, production, or subscription acceptance. No screenshot is a mockup.
+- **Website and Expo Web:** Evidence uses the running application with local, isolated fixtures. Synthetic IDs, content and held providers do not establish real-account, production, or subscription acceptance. No screenshot is a mockup. The optional `DESIGN_ROUTES` and `DESIGN_VARIANTS` settings narrow the reusable Expo Web capture script to representative routes, sizes, themes and language combinations.
 - **Unsigned simulator/emulator:** Match any existing capture to its exact GitHub head and account state. Guest screenshots cannot prove authorized navigation or native media.
 - **iOS and Android:** Recheck orientation, keyboard, screen reader, Reduced Motion, real glass vs fallback, safe areas and Back on small and large devices and tablets. Exercise native camera, chat attachments, media playback, and eligible account/feature variations separately.
-- **Locales:** The schedule navigation label is localized across all 19 supported languages. Long translations and RTL helpers are present in covered code; this is not a full 19-language visual or copy sign-off. Review every locale and screen state before clearing the gate.
+- **Locales:** The schedule navigation label and nine new secondary labels are localized across all 19 supported languages. Long translations and RTL helpers are present in covered code; this is not a full 19-language visual or copy sign-off. Review every locale and screen state before clearing the gate.
 - **Build 25:** LOCKED. No main merge, deployment, activation, signed build, OTA, or release implied by this register.
 
 ## Generated route and component inventory
@@ -87,7 +99,7 @@ Source hints identify controls or states to check; they do not prove that a part
 | Expo | `/notifications` | `apps/mobile/app/notifications.tsx` | forms, loading, empty, errors, gated |
 | Expo | `/player-market` | `apps/mobile/app/player-market.tsx` | loading |
 | Expo | `/players` | `apps/mobile/app/players.tsx` | forms, loading, empty, gated |
-| Expo | `/players/[id]` | `apps/mobile/app/players/[id].tsx` | dialogs, loading, errors, gated |
+| Expo | `/players/[id]` | `apps/mobile/app/players/[id].tsx` | forms, dialogs, loading, errors, gated |
 | Expo | `/pre-sign` | `apps/mobile/app/pre-sign.tsx` | errors, gated |
 | Expo | `/reels` | `apps/mobile/app/reels.tsx` | — |
 | Expo | `/reset-password` | `apps/mobile/app/reset-password.tsx` | forms, errors |

@@ -10,6 +10,8 @@ import { parseGroupInvite } from "../src/native/deepLinks";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { GroupMasthead, GroupSwitchLink } from "../components/GroupCourtside";
 import HoopGroupsChannels from "../components/HoopGroupsChannels";
+import { BrandHeading } from "../components/BrandHeading";
+import { Button } from "../src/primitives";
 import { useEntryTheme } from "../src/theme";
 
 export default function HoopGroups() {
@@ -24,7 +26,13 @@ export default function HoopGroups() {
   const inviteSlug = parseGroupInvite(slug===undefined?group:slug);
   const invalidDetail=slug!==undefined&&!inviteSlug;
   const enabled = process.env.EXPO_PUBLIC_HOOPGROUPS_CHANNELS_ENABLED === "true";
-  if(invalidDetail)return <SafeAreaView style={{flex:1,backgroundColor:theme.background,padding:16,gap:12}}><Text accessibilityRole="header" style={{color:theme.foreground,fontSize:26,fontFamily:"HoopCheckDisplay",fontWeight:"400"}}>{ft("Group unavailable")}</Text><Text style={{color:theme.muted}}>{ct("groupInvalid")}</Text><Text accessibilityRole="button" onPress={()=>router.replace("/hoopgroups")} style={{color:theme.accentText,minHeight:44,textDecorationLine:"underline"}}>{ft("Browse HoopGroups")}</Text></SafeAreaView>;
+  if(invalidDetail)return <SafeAreaView style={{flex:1,backgroundColor:theme.background}}>
+    <ScrollView contentContainerStyle={{padding:16,gap:12}}>
+      <BrandHeading accessibilityRole="header" size="page">{ft("Group unavailable")}</BrandHeading>
+      <Text style={{color:theme.muted}}>{ct("groupInvalid")}</Text>
+      <Button secondary onPress={()=>router.replace("/hoopgroups")}>{ft("Browse HoopGroups")}</Button>
+    </ScrollView>
+  </SafeAreaView>;
   return <SafeAreaView edges={["bottom","left","right"]} style={{flex:1,backgroundColor:theme.dark?theme.background:orangeIdentity.lightBackground}}>
     {enabled ? <HoopGroupsChannels inviteSlug={inviteSlug} invitationHint={groupAlertId(invitation)} discussionHint={chatDiscussionHint ?? groupAlertId(channel)} fromChat={Boolean(chatDiscussionHint)}
       header={!inviteSlug&&!chatDiscussionHint?<View style={{gap:14}}><GroupMasthead eyebrow="HOOPGROUPS" title={ct("groupFind")} description={ct("groupTagline")}/>

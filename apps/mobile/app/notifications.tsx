@@ -20,7 +20,7 @@ import { hoopChatAuthAction } from "../src/native/hoopChatLoad";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FlashList } from "@shopify/flash-list";
 import type { NativeLanguage } from "../src/native/languageCopy";
-import { Pressable, RefreshControl, Text, TextInput, View } from "react-native";
+import { Pressable, RefreshControl, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -58,6 +58,8 @@ const NoticeRow = memo(function NoticeRow({ item, language, busy, loadingOlder, 
 export default function Notifications() {
   const {language}=useNativeLanguage();
   const copy=localizedAlerts(language),direction=alertDirection(language);
+  const {width,fontScale}=useWindowDimensions();
+  const stackActivityAction=width<360||fontScale>=1.4;
   const ft=(label:string)=>nativeFeatureText(language,label);
   const count=(value:number)=>formatNativeNumber(language,value);
   const tabText=(id:"activity"|"chat"|"requests")=>id==="chat"?"HoopChat":copy[id];
@@ -282,12 +284,12 @@ export default function Notifications() {
     {section !== "activity"
       ? <MessagesScreen embedded mode={section === "chat" ? "conversations" : "requests"} />
       : <FlashList style={{flex:1}} ListHeaderComponent={<View style={{ gap: 8, paddingBottom: 9 }}>
-      <View testID="alerts-activity-board" style={{flexDirection:"row",alignItems:"center",gap:10,borderBottomWidth:1,borderBottomColor:theme.border,paddingVertical:7}}>
+      <View testID="alerts-activity-board" style={{flexDirection:"row",alignItems:"center",gap:stackActivityAction?7:10,flexWrap:stackActivityAction?"wrap":"nowrap",borderBottomWidth:1,borderBottomColor:theme.border,paddingVertical:7}}>
         <View accessible={false} importantForAccessibility="no-hide-descendants" style={{minWidth:49,minHeight:48,paddingHorizontal:5,justifyContent:"center",alignItems:"center",backgroundColor:theme.accentSurface,borderStartWidth:3,borderStartColor:theme.accent}}>
           <Ionicons accessible={false} name="notifications-outline" size={22} color={theme.accentText}/>
         </View>
-        <Text accessibilityLiveRegion="polite" style={{color:theme.foreground,...theme.type.body,flex:1,minWidth:0,fontWeight:"700"}}>{loading ? copy.checking : `${totalUnread===null||offline?`${loadedAlertLabel(language)} · `:""}${copy.unread}: ${count(unreadCount)} · ${loadedAlertLabel(language)}: ${count(items.length)}`}</Text>
-        <Pressable accessibilityRole="button" disabled={!canMarkAll} accessibilityState={{disabled:!canMarkAll}} onPress={()=>void markAll()} style={{minHeight:44,maxWidth:"35%",justifyContent:"center",paddingHorizontal:3}}><Text style={{color:canMarkAll?theme.accentText:theme.muted,fontSize:12,fontWeight:"700",textAlign:"center"}}>{busy?ft("Loading…"):ft("Mark all as read")}</Text></Pressable>
+        <Text accessibilityLiveRegion="polite" style={{color:theme.foreground,...theme.type.body,flex:stackActivityAction?undefined:1,flexGrow:1,flexBasis:stackActivityAction?"70%":undefined,minWidth:0,fontWeight:"700"}}>{loading ? copy.checking : `${totalUnread===null||offline?`${loadedAlertLabel(language)} · `:""}${copy.unread}: ${count(unreadCount)} · ${loadedAlertLabel(language)}: ${count(items.length)}`}</Text>
+        <Pressable accessibilityRole="button" disabled={!canMarkAll} accessibilityState={{disabled:!canMarkAll}} onPress={()=>void markAll()} style={{minHeight:44,minWidth:44,maxWidth:stackActivityAction?"100%":"35%",flexBasis:stackActivityAction?"100%":undefined,justifyContent:"center",paddingHorizontal:6}}><Text style={{color:canMarkAll?theme.accentText:theme.muted,fontSize:12,fontWeight:"700",textAlign:"center"}}>{busy?ft("Loading…"):ft("Mark all as read")}</Text></Pressable>
       </View>
       {identityTagsEnabled&&mentionLookupEnabled&&!loading&&!failed&&!offline&&tagAlert&&tagAlert.count>0?<View style={{gap:6,borderWidth:1,borderColor:theme.border,borderRadius:12,padding:10}}><Text style={{color:theme.foreground,fontWeight:"800"}}>HoopFeed tag and collaboration requests</Text><Text style={{color:theme.muted}}>{tagAlert.count} pending {tagAlert.count===1?"request":"requests"} in the loaded list. Review them before accepting.</Text><Button secondary onPress={()=>{if(focused.current&&tagAlert.owner===owner.current)router.push({pathname:"/feed",params:{tags:"requests"}});}}>Review requests</Button></View>:null}
       {pushEnabled&&!loading&&!failed&&!offline?<View style={{gap:6}}><Text style={{color:theme.foreground,fontWeight:"700"}}>Private HoopChat push preference</Text><Text style={{color:theme.muted}}>Generic alerts only. Message content stays in HoopChat. Device registration and provider acceptance are required.</Text><Button secondary disabled={pushBusy} onPress={()=>void updatePush(pushPreference===null?null:!pushPreference)}>{pushPreference===null?"Check push preference":pushPreference?"Disable chat push":"Allow chat push"}</Button>{pushMessage?<Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{pushMessage}</Text>:null}</View>:null}

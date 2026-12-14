@@ -27,3 +27,33 @@ html body header.site-header-global :is(.hc-header-more, .hc-header-mobile-group
 @media (forced-colors: active) {
   .hc-skip-to-content { color: ButtonText; background: ButtonFace; }
 }
+
+
+/* Keep the branded native disclosure available before React hydration. */
+.hc-mobile-menu-disclosure { display: none; }
+@media (max-width: 767px) {
+  html body header.site-header-global .hc-mobile-menu-disclosure { display: block; min-inline-size: 44px; }
+  html body header.site-header-global summary.hc-mobile-menu-toggle {
+    list-style: none;
+    cursor: pointer;
+    min-inline-size: 44px;
+    min-block-size: 44px;
+  }
+  html body header.site-header-global summary.hc-mobile-menu-toggle::-webkit-details-marker { display: none; }
+  html body header.site-header-global.hc-template-header.hc-liquid-glass-header .hc-mobile-menu-disclosure:not([open]) + .hc-header-nav {
+    display: none;
+  }
+  html body header.site-header-global.hc-template-header.hc-liquid-glass-header .hc-mobile-menu-disclosure[open] + .hc-header-nav {
+    display: flex;
+    position: absolute;
+    flex-direction: column;
+    inset-inline: 0;
+    box-sizing: border-box;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+}
+html body header.site-header-global summary.hc-mobile-menu-toggle:focus-visible {
+  outline: 2px solid var(--hc-nav-active-fg, #ff5a1f);
+  outline-offset: 1px;
+}

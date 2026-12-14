@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {socialSurfaceLayout} from "../src/native/socialSurfaceLayout.ts";
+import {reelVideoHeight,socialSurfaceLayout} from "../src/native/socialSurfaceLayout.ts";
 const read=file=>readFileSync(new URL(file,import.meta.url),"utf8");
 
 test("compact/large-text viewports wrap tabs and stack labels; attachment tools are vertically capped",()=>{
@@ -51,4 +51,32 @@ test("short HoopCam capture uses a horizontal rail without changing the permissi
  assert.match(camera,/flexDirection:shortViewport\?"row":"column"/);
  assert.match(camera,/!permission\?\.granted \? <SafeAreaView style=\{\{flex:1\}\}><ScrollView/);
  assert.match(camera,/if\(mode==="picture"\)photo\(\);else if\(running.current\)stop\(\);/);
+});
+
+test("Reel player budgets against actual viewport and Android uses a composited texture",()=>{
+ const source=read("../components/CuratedReels.tsx");
+ assert.equal(reelVideoHeight(640,1),486);
+ assert.equal(reelVideoHeight(250,1.8),120);
+ assert.equal(reelVideoHeight(160,2),80);
+ assert.equal(reelVideoHeight(1500,1),720);
+ assert.ok(Number.isFinite(reelVideoHeight(NaN,NaN)));
+ assert.match(source,/onLayout=\{event=>\{const h=event.nativeEvent.layout.height/);
+ assert.match(source,/surfaceType=\{Platform.OS==="android"\?"textureView":undefined\}/);
+});
+test("scrollable Feed access and Reel fallback retain their recovery controls in short viewports",()=>{
+ const source=read("../app/feed.tsx");
+ assert.match(source,/<ScrollView contentContainerStyle=\{\{paddingBottom:100\}\}><View testID="feed-access-court"/);
+ assert.match(source,/<ScrollView testID="hoopreels-provider-hold"/);
+ assert.match(source,/flexDirection:socialLayout.stackActions\?"column":"row"/);
+});
+test("pinned chat controls yield to the software keyboard before opening competing panels",()=>{
+ const source=read("../app/messages.tsx");
+ assert.match(source,/Keyboard.dismiss\(\);setSettingsScope\(""\);setToolsScope\(""\);setAppearancePanel/);
+ assert.match(source,/if\(!toolsOpen\)Keyboard.dismiss\(\);setToolsScope/);
+});
+
+test("invalid HoopGroups route can scroll to a properly sized recovery button",()=>{
+ const source=read("../app/hoopgroups.tsx");
+ assert.match(source,/if\(invalidDetail\)return <SafeAreaView[\s\S]*?<ScrollView/);
+ assert.match(source,/<Button secondary onPress=\{\(\)=>router.replace\("\/hoopgroups"\)\}>/);
 });
