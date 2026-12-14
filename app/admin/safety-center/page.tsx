@@ -1,7 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import {readWithDeadline} from "../../../apps/mobile/src/native/readDeadline";
+import {supportReviewStatuses,type SupportReviewStatus} from "../../../apps/mobile/src/native/dataCorrection";
+import {createSupportSessionScope} from "../../../lib/support-session-scope";
+import {confirmStaffSupportTransition} from "../../../lib/staff-support-transition";
 import { supabase } from "../../../lib/supabase";
 import "./safety-center.css";
 
@@ -30,32 +34,40 @@ export default function SafetyCenterPage() {
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const [confirmed, setConfirmed] = useState<Record<string, boolean>>({});
 
-  const load = useCallback(async () => {
+  const scopeRef=useRef(createSupportSessionScope()),statusChange=useRef(false);
+  const clearPrivateQueue=useCallback(()=>{
+    setAuthorized(false);setTickets([]);setConfirmed({});setReasons({});setNotice("");setBusy("");setLoading(false);
+    setError("Staff session changed. Reload to verify access again.");
+  },[]);
+  const load = useCallback(async (scope=scopeRef.current) => {
     setLoading(true);
     try {
-      const { data: { user }, error: authError } = await supabase.auth.getUser();
-      if (authError || !user) { window.location.replace("/login?returnTo=%2Fadmin%2Fsafety-center"); return; }
-      const { data: canModerate, error: roleError } = await supabase.rpc("is_current_user_admin_or_moderator");
-      if (roleError || canModerate !== true) {
-        setError("An authorized moderator account is required.");
-        setLoading(false); return;
-      }
-      setAuthorized(true);
-      // Existing support-ticket RLS permits only ticket owners and moderators;
-      // this is a confidential queue and no reports are publicly projected.
-      const { data, error: queryError } = await supabase.from("support_tickets")
+      const before=await readWithDeadline(()=>supabase.auth.getSession()),session=before.data.session;
+      if (before.error||!session) { if(scope.active)window.location.replace("/login?returnTo=%2Fadmin%2Fsafety-center"); return; }
+      if(!scope.bind(session.user.id))return;
+      const bearer="Bearer "+session.access_token;
+      const role=await readWithDeadline(()=>supabase.rpc("is_current_user_admin_or_moderator").setHeader("Authorization",bearer));
+      if(role.error||role.data!==true)throw Error("Staff access required");
+      const {data,error:queryError}=await readWithDeadline(()=>supabase.from("support_tickets")
         .select("id,requester_id,subject,category,priority,status,description,created_at")
-        .eq("category", "security")
-        .order("created_at", { ascending: false }).limit(300);
-      if (queryError) throw queryError;
-      setTickets((data || []) as Ticket[]);
-      setError("");
-    } catch {
-      setError("The confidential security queue could not be loaded. Try again.");
-    } finally { setLoading(false); }
-  }, []);
+        .eq("category", "security").order("created_at",{ascending:false}).limit(300).setHeader("Authorization",bearer));
+      const latest=await readWithDeadline(()=>supabase.auth.getSession());
+      if(!scope.active)return;
+      if(latest.error||!scope.matches(latest.data.session?.user.id)||latest.data.session?.access_token!==session.access_token){
+        scope.invalidate();clearPrivateQueue();return;
+      }
+      if(queryError||!Array.isArray(data)||data.some(ticket=>ticket.category!=="security"))throw Error("Invalid queue");
+      setAuthorized(true);setTickets(data as Ticket[]);setError("");
+    } catch {if(scope.active){setTickets([]);setAuthorized(false);setError("The confidential security queue could not be loaded. Verify staff access and retry.");}}
+    finally {if(scope.active)setLoading(false);}
+  },[clearPrivateQueue]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(()=>{
+    const scope=createSupportSessionScope();scopeRef.current=scope;
+    const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{if(!scope.observe(session?.user.id))clearPrivateQueue();});
+    void load(scope);
+    return()=>{scope.invalidate();subscription.unsubscribe();};
+  },[load,clearPrivateQueue]);
   const shown = useMemo(() => tickets.filter(ticket => {
     if (kind !== "all" && typeOf(ticket) !== kind) return false;
     if (state === "active" && !active(ticket)) return false;
@@ -67,19 +79,27 @@ export default function SafetyCenterPage() {
   const reelCount = tickets.filter(ticket => typeOf(ticket) === "reels" && active(ticket)).length;
   const scamCount = tickets.filter(ticket => typeOf(ticket) === "scams" && active(ticket)).length;
 
-  async function changeTicket(ticket: Ticket, next: string) {
-    if (busy) return;
-    setError(""); setNotice(""); setBusy(ticket.id);
-    try {
-      const { error: updateError } = await supabase.rpc("admin_update_support_ticket", {
-        p_ticket_id: ticket.id, p_status: next,
+  async function changeTicket(ticket: Ticket,next:SupportReviewStatus) {
+    const scope=scopeRef.current;
+    if(busy||statusChange.current||!scope.active||!authorized||!supportReviewStatuses.includes(next)||!tickets.some(row=>row.id===ticket.id))return;
+    statusChange.current=true;setError("");setNotice("");setBusy(ticket.id);
+    try{
+      const before=await readWithDeadline(()=>supabase.auth.getSession()),session=before.data.session;
+      if(before.error||!session||!scope.matches(session.user.id))throw Error("Session changed");
+      const bearer="Bearer "+session.access_token;
+      const verify=async()=>{
+        const latest=await readWithDeadline(()=>supabase.auth.getSession());
+        if(latest.error||!scope.matches(latest.data.session?.user.id)||latest.data.session?.access_token!==session.access_token)throw Error("Session changed");
+      };
+      await confirmStaffSupportTransition(ticket.id,next,{
+        verify,
+        write:()=>readWithDeadline(()=>supabase.rpc("admin_update_support_ticket",{p_ticket_id:ticket.id,p_status:next}).setHeader("Authorization",bearer)),
+        read:()=>readWithDeadline(()=>supabase.from("support_tickets").select("id,status,updated_at,resolved_at").eq("id",ticket.id).eq("category", "security").setHeader("Authorization",bearer).maybeSingle()),
       });
-      if (updateError) throw updateError;
-      setTickets(current => current.map(row => row.id === ticket.id ? { ...row, status: next } : row));
-      setNotice("Private ticket moved to " + next.replaceAll("_", " ") + ". No public allegation was published.");
-    } catch {
-      setError("Ticket update was denied or failed. Your changes were not saved.");
-    } finally { setBusy(""); }
+      setTickets(current=>current.map(row=>row.id===ticket.id?{...row,status:next}:row));
+      setNotice("Private ticket moved to "+next.replaceAll("_"," ")+". No public allegation was published.");
+    }catch{if(scope.active)setError("Ticket update could not be confirmed. Reload the queue before retrying.");}
+    finally{statusChange.current=false;if(scope.active)setBusy("");}
   }
 
   async function hideReel(ticket: Ticket, reelId: string) {
@@ -163,7 +183,7 @@ export default function SafetyCenterPage() {
             </section>}
             {type === "scams" && <p className="hc-safety-guidance">Keep this report confidential. Independently corroborate official club or agent details; do not publish allegations or mark an individual fraudulent based on one submission.</p>}
             <div className="hc-safety-statuses" aria-label="Change internal ticket status">
-              {(["in_progress","waiting_on_user","resolved","closed"] as const).map(next =>
+              {supportReviewStatuses.map(next =>
                 <button key={next} type="button" disabled={Boolean(busy) || ticket.status === next}
                   onClick={() => void changeTicket(ticket, next)}>{next.replaceAll("_", " ")}</button>)}
             </div>

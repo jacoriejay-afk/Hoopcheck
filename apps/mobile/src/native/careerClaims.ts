@@ -22,7 +22,7 @@ const identifier=(value:unknown):value is string=>text(value)&&value.length>0&&v
 const optionalText=(value:unknown)=>value==null||text(value);
 const clubId=(value:unknown)=>value===null||identifier(value);
 const seasons=(row:Record<string,unknown>)=>Number.isInteger(row.season_start_year)&&Number.isInteger(row.season_end_year);
-function validCareerReply(value:unknown,path:"claims"|"historical-clubs",body?:object):boolean{
+export function validCareerReply(value:unknown,path:"claims"|"historical-clubs",body?:object):boolean{
  if(!record(value))return false;
  if(body){
   const kind=(body as Record<string,unknown>).kind;
@@ -94,8 +94,10 @@ export function confirmCareerClaim(body:object,ack:{id:string;kind:string;status
  if(!season||!saved||ack.status!=="pending"||ack.kind!==input.kind||!ack.id)return false;
  const years=(r:{season_start_year:number;season_end_year:number})=>r.season_start_year===season.startYear&&r.season_end_year===season.endYear;
  if(ack.kind==="claim"){
+  if(typeof input.id!=="string"||!input.id)return false;
+  const id=input.id.toLowerCase();
   const matches=saved.claims.filter(r=>r.id===ack.id);
-  return matches.length===1&&matches[0].verification_status==="pending"&&years(matches[0])&&(input.source==="teams"?matches[0].team_id===input.id&&matches[0].womens_team_id===null:input.source==="womens_teams"&&matches[0].womens_team_id===input.id&&matches[0].team_id===null);
+  return matches.length===1&&matches[0].verification_status==="pending"&&years(matches[0])&&(input.source==="teams"?matches[0].team_id?.toLowerCase()===id&&matches[0].womens_team_id===null:input.source==="womens_teams"&&matches[0].womens_team_id?.toLowerCase()===id&&matches[0].team_id===null);
  }
  if(ack.kind!=="missing_club")return false;
  const matches=saved.missingClubs.filter(r=>r.id===ack.id),clean=(v:unknown)=>typeof v==="string"?v.trim()||null:null;

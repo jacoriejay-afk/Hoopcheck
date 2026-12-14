@@ -4,8 +4,9 @@ import HoopLoading from "../../../components/HoopLoading";
 import {useEffect,useRef,useState} from "react";
 import Link from "next/link";
 import DirectoryCorrectionApproval from "../../../components/DirectoryCorrectionApproval";
-import {correctionSubject,parseCorrectionForReview,confirmSupportReviewReadback,supportReviewStatuses,type SupportReviewStatus} from "../../../apps/mobile/src/native/dataCorrection";
+import {correctionSubject,parseCorrectionForReview,supportReviewStatuses,type SupportReviewStatus} from "../../../apps/mobile/src/native/dataCorrection";
 import {readWithDeadline} from "../../../apps/mobile/src/native/readDeadline";
+import {confirmStaffSupportTransition} from "../../../lib/staff-support-transition";
 import {createSupportSessionScope} from "../../../lib/support-session-scope";
 import {supabase} from "../../../lib/supabase";
 
@@ -64,19 +65,18 @@ export default function AdminSupport(){
   lock.current=true;setBusy(true);setMessage("");
   try{
    const bearer=await authorized(scope);
-   const result=await supabase.rpc("admin_update_support_ticket",{p_ticket_id:id,p_status:status}).setHeader("Authorization",bearer);
-   await checkOwner(scope);
-   if(result.error)throw result.error;
-   const read=await readWithDeadline(()=>supabase.from("support_tickets").select("id,status").eq("id",id).setHeader("Authorization",bearer).maybeSingle());
-   await checkOwner(scope);
-   if(read.error||!confirmSupportReviewReadback(read.data,id,status))throw Error("Unconfirmed decision");
+   await confirmStaffSupportTransition(id,status,{
+    verify:()=>checkOwner(scope),
+    write:()=>readWithDeadline(()=>supabase.rpc("admin_update_support_ticket",{p_ticket_id:id,p_status:status}).setHeader("Authorization",bearer)),
+    read:()=>readWithDeadline(()=>supabase.from("support_tickets").select("id,status,updated_at,resolved_at").eq("id",id).setHeader("Authorization",bearer).maybeSingle()),
+   });
    setMessage("Ticket status confirmed. No directory record was changed.");await load(correctionsOnly,page,scope);
   }catch{if(scope.active)setMessage("Ticket update could not be confirmed. Refresh the queue before retrying.");}
   finally{lock.current=false;if(scope.active)setBusy(false);}
  }
  return <main className="page-shell admin-light-shell"><div className="page-container">
   <header className="topbar"><Link href="/dashboard" className="brand">HOOPCHECK ADMIN</Link><nav className="topnav"><Link href="/admin/analytics">Analytics</Link><Link href="/admin/users">Users</Link><Link href="/admin/reviews">Reviews</Link><Link href="/admin/safety-center">Safety Center</Link></nav></header>
-  <section className="hero-card"><p className="eyebrow">FOUNDER SUPPORT</p><h1>Support ticket queue.</h1><p className="muted">Operational support queue for <a href="mailto:HoopCheck@outlook.com">HoopCheck@outlook.com</a>.</p></section>
+  <section className="hero-card"><p className="eyebrow">FOUNDER SUPPORT</p><h1>Support ticket queue.</h1><p className="muted">Operational support queue for <a href="mailto:HoopCheck@outlook.com">HoopCheck@outlook.com</a>. Changing status does not send a reply.</p></section>
   <div style={{display:"flex",gap:8,flexWrap:"wrap"}}><button className="btn" type="button" disabled={busy||!scopeActive} aria-pressed={!correctionsOnly} onClick={()=>selectQueue(false,0)}>All support tickets</button><button className="btn dark" type="button" disabled={busy||!scopeActive} aria-pressed={correctionsOnly} onClick={()=>selectQueue(true,0)}>Data correction requests</button><button className="btn" type="button" disabled={busy||loading||!scopeActive} onClick={()=>selectQueue(correctionsOnly,page)}>Refresh queue</button></div>
   {correctionsOnly?<p className="muted">Correction requests are filtered before pagination. Review the proposed change and independently verify the source. Resolving a ticket does not approve or edit directory data.</p>:null}
   {message&&<div className="message" role="status" style={{marginTop:18}}>{message}</div>}
