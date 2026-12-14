@@ -4,7 +4,7 @@ import { OfflineBanner } from "../../../components/OfflineBanner";
 import { traceFlow } from "../../../src/native/telemetry";
 import { useEntryTheme } from "../../../src/theme";
 import { useEffect, useRef, useState } from "react";
-import {nativeExactSeasonReviewsEnabled,nativeReviewTarget,readNativeVerifiedSeasons,type ReviewDirectory} from "../../../src/native/verifiedReviewSeasons";
+import {confirmedReviewSubmission,nativeExactSeasonReviewsEnabled,nativeReviewTarget,readNativeVerifiedSeasons,type ReviewDirectory} from "../../../src/native/verifiedReviewSeasons";
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -78,8 +78,10 @@ export default function TeamReviewScreen() {
   const currentChoices=choices&&choices.id===teamId&&choices.directory===directory?choices:null;
   useEffect(() => { if (error) haptic("error"); }, [error, haptic]);
 
+  const submitLock=useRef(false);
+
   async function submitReview() {
-    if (submitting||invalidated.current||!owner.current) return;
+    if (submitLock.current||submitting||invalidated.current||!owner.current) return;
     const submittedVersion=authVersion.current;
     setError("");
     if (!teamId) { setError("This team could not be identified. Return to the team profile and try again."); return; }
@@ -98,6 +100,8 @@ export default function TeamReviewScreen() {
     if (title.trim() && Array.from(title.trim()).length < 3) { setError("The title must be at least 3 characters."); return; }
     if (title.trim().length > 120) { setError("The title must be 120 characters or fewer."); return; }
 
+    submitLock.current=true;
+    let confirmed=false;
     setSubmitting(true);
     try {
       await requireOnline();
@@ -121,23 +125,30 @@ export default function TeamReviewScreen() {
           ...ratings,
         }),
       }));
-      const result = await response.json().catch(() => ({})) as { error?: string; id?: string; status?: string };
+      const result: unknown = await response.json().catch(() => null);
       if(invalidated.current||submittedVersion!==authVersion.current)return;
       if (!response.ok) {
-        setError(result.error || "Your review could not be submitted. Please try again.");
+        const reason=result && typeof result==="object" && "error" in result && typeof result.error==="string" ? result.error : null;
+        setError(reason || "Your review could not be submitted. Please try again.");
         return;
       }
+      if (!confirmedReviewSubmission(response.status,result)) {
+        setError("HoopCheck could not confirm your submission. Your text is still here. Do not submit again until you confirm whether it was received.");
+        return;
+      }
+      confirmed=true;
       haptic("reviewSubmitted");
       Alert.alert(
         "Review submitted",
         "Your review has been sent for moderation. It will not appear publicly unless approved.",
-        [{ text: "Done", onPress: () => router.replace({ pathname: directory==="womens-team"?"/womens/[id]":"/teams/[id]", params: { id: teamId } }) }],
+        [{ text: "Done", onPress: () => router.replace({ pathname: directory==="womens-team"?"/womens/[id]":"/teams/[id]", params: { id: teamId, tab: "reviews" } }) }],
+        { cancelable: false },
       );
     } catch (cause) {
       if(invalidated.current||submittedVersion!==authVersion.current)return;
       setError(cause instanceof Error && cause.message.includes("offline") ? cause.message : "Could not connect to HoopCheck. Nothing was confirmed as sent. Your text stays here; reconnect and try again.");
     } finally {
-      setSubmitting(false);
+      if (!confirmed) {submitLock.current=false;setSubmitting(false);}
     }
   }
 
@@ -149,7 +160,7 @@ export default function TeamReviewScreen() {
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Back to team</Text></Pressable>
         <Text style={styles.kicker}>PLAYER EXPERIENCE</Text>
-        <Text style={styles.heading}>Review {teamName || "this team"}</Text>
+        <Text accessibilityRole="header" style={styles.heading}>Review {teamName || "this team"}</Text>
         <Text style={styles.subtitle}>Share a factual account of your experience to help players make informed decisions. Reviews are moderated before publication.</Text>
         <View style={styles.notice}>
           <Text style={styles.noticeTitle}>Who can submit?</Text>
