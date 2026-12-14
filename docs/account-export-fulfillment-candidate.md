@@ -9,3 +9,7 @@ Still excluded pending reviewed schema/field and disclosure scope: received mess
 ### Private HoopChat group record scope (review only)
 
 `owned-records-v3-group-chat` retains the attendance v2 scope and adds only the requesting user's private HoopChat group memberships, authored messages, own reactions, authored group metadata and participation in invitation records. It excludes other users' message bodies and identities, typing signals and original media. Root export fulfillment remains marked `complete: false`; this scope is not a claim of unrestricted provider or data coverage. The private group candidate and the exact v2 export worker must already be present. Applying the v3 candidate requires a disabled, drained export queue and separate approval; the scope selection and processing gates are not enabled by this candidate. The rollback restores the exact v2 worker and constraints only after disabling and draining again.
+
+### Private scheduler result handling
+
+An intentionally unset worker switch exits successfully with no call. When the switch is on, exit **1** signals failure, required retry, or a disabled database policy; the SQL tick can still perform bounded expiry cleanup. With original-media work separately enabled, exit **2** means an inventory was held for manual review, not a reason to retry that inventory. Keep later ticks running so unrelated eligible exports can progress. Text exports are not revoked by the media hold. Only safe result labels are logged. A healthy tick still does not prove complete legal or provider media fulfillment.

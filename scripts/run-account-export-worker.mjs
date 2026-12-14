@@ -16,11 +16,16 @@ if(process.env.ACCOUNT_EXPORT_WORKER_ENABLED!=="true"){
   const r=await client.rpc("run_account_export_worker").abortSignal(AbortSignal.timeout(90000));
   if(process.env.ACCOUNT_EXPORT_WORKER_ENABLED!=="true"||r.error||!allowed.has(r.data))throw Error("worker failed");
   console.log("account_export_worker: "+r.data);
-  if(r.data==="failed"||r.data==="retry")process.exitCode=1;
+  // An opted-in worker against a disabled SQL policy is not healthy.
+  // The SQL tick may still have swept expired records before reporting disabled.
+  if(r.data==="failed"||r.data==="retry"||r.data==="disabled")process.exitCode=1;
   if(process.env.ACCOUNT_EXPORT_WORKER_ENABLED==="true"&&process.env.ACCOUNT_EXPORT_MEDIA_WORKER_ENABLED==="true"&&r.data!=="disabled"){
    const media=await client.rpc("prepare_next_account_export_media").abortSignal(AbortSignal.timeout(90000));
    if(process.env.ACCOUNT_EXPORT_WORKER_ENABLED!=="true"||process.env.ACCOUNT_EXPORT_MEDIA_WORKER_ENABLED!=="true"||media.error||!validExportInventoryResult(media.data))throw Error("media inventory unavailable");
    console.log("account_export_media_worker: "+media.data.status);
+   if(media.data.status==="disabled")process.exitCode=1;
+   // The held inventory needs human review, not another attempt.
+   if(media.data.status==="review_required"&&!process.exitCode)process.exitCode=2;
   }
  }catch{
   console.error("account_export_worker: unavailable");

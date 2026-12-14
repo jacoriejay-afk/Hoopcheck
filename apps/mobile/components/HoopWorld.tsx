@@ -32,7 +32,7 @@ export function HoopWorld() {
   function searchPin() {
     if(!highlight || !pins.some(pin=>pin.country===highlight.country && pin.region===highlight.region))return;
     const q=worldSearchCountry(highlight.region,highlight.country);
-    if(q)router.push({pathname:"/search",params:{q}});
+    if(q)router.push({pathname:"/search",params:{q,worldCountry:q}});
   }
   return <View testID="hoopworld" style={{direction,borderRadius:18,borderWidth:1,borderColor:theme.border,backgroundColor:theme.surface,padding:16,gap:12}}>
     <View style={{flexDirection:"row",gap:10,alignItems:"center"}}>
@@ -53,7 +53,7 @@ export function HoopWorld() {
     <View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
       {worldRegions.map(item=><Pressable key={item.name} accessibilityRole="button" accessibilityState={{selected:region.name===item.name}} onPress={()=>{setSelected(item.name);setCenter(regionCenters[item.name]);setHighlight(null);}} style={{minHeight:44,borderRadius:22,paddingHorizontal:14,justifyContent:"center",maxWidth:"100%",borderWidth:1,borderColor:region.name===item.name?theme.accent:theme.border,backgroundColor:region.name===item.name?theme.accentSurface:theme.elevatedSurface}}><Text style={{fontWeight:"700",color:region.name===item.name?theme.accentText:theme.foreground}}>{directoryRegionLabel(language,item.name)}</Text></Pressable>)}
     </View>
-    <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>{region.countries.map(country=><Pressable key={country} accessibilityRole="link" accessibilityLabel={copy("countryAction",countryLabel(country))} onPress={()=>{const q=worldSearchCountry(region.name,country);if(q)router.push({pathname:"/search",params:{q}});}} style={{minHeight:44,justifyContent:"center",paddingHorizontal:12,borderRadius:12,borderColor:theme.border,borderWidth:1}}><Text style={{color:theme.foreground,fontWeight:"600"}}>{countryLabel(country)}</Text></Pressable>)}</View>
+    <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>{region.countries.map(country=><Pressable key={country} accessibilityRole="link" accessibilityLabel={copy("countryAction",countryLabel(country))} onPress={()=>{const q=worldSearchCountry(region.name,country);if(q)router.push({pathname:"/search",params:{q,worldCountry:q}});}} style={{minHeight:44,justifyContent:"center",paddingHorizontal:12,borderRadius:12,borderColor:theme.border,borderWidth:1}}><Text style={{color:theme.foreground,fontWeight:"600"}}>{countryLabel(country)}</Text></Pressable>)}</View>
     <Pressable accessibilityRole="button" accessibilityState={{expanded:mapOpen}} aria-expanded={mapOpen} onPress={()=>{setMapOpen(value=>!value);setHighlight(null);}} style={{minHeight:44,justifyContent:"center",alignSelf:"flex-start"}}>
       <Text style={{color:theme.accentText,fontWeight:"700"}}>{copy(mapOpen?"hideGlobe":"showGlobe")}</Text>
     </Pressable>

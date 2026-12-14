@@ -22,8 +22,8 @@
       "reconcile/build9-phase1-20261120": false,
       "completion/build9-20261120": false,
       "design/build9-phase3-system": false,
-      "qa/stripe-trial-isolated-acceptance-held": false,
       "design/build9-phase3-core": false,
+      "integration/remaining-secondary-defects": false,
       "feature/build9-phase3-courtside": false,
       "feature/build9-phase3b-screens": false,
       "feature/build9-phase3c-profile": false,
@@ -180,7 +180,8 @@
       "perf/alive-fast-d": false,
       "fix/hoopfeed-publication-recovery-20261213": false,
       "integration/build25-approved-native-design": false,
-      "integration/hoopcheck-secondary-workflow-fixes": false
+      "integration/hoopcheck-secondary-workflow-fixes": false,
+      "qa/stripe-trial-isolated-acceptance-held": false
     }
   }
 }
