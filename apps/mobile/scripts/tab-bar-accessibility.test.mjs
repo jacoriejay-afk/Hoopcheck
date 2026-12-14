@@ -35,7 +35,7 @@ async function render(accountType, path, platform = "ios") {
         return gesture;
       } },
     },
-    'expo-router': { usePathname: () => path, useRouter: () => ({ navigate: route => navigations.push(route) }) },
+    'expo-router': { usePathname: () => path, useRouter: () => ({ navigate: route => navigations.push(route), setParams: params => navigations.push(params) }) },
     './ArenaIcon': { ArenaIcon: 'ArenaIcon' },
     '@expo/vector-icons': { Ionicons: 'Ionicons' },
     '../src/native/reducedTransparency': { observeReducedTransparency },
@@ -51,7 +51,8 @@ async function render(accountType, path, platform = "ios") {
     '../src/motion/config': { motion: { shortFade: 0, spring: {} } },
     '../src/native/haptics': { useHaptics: () => () => {} },
     '../src/theme': { useEntryTheme: () => ({ courtside: { navigation: { radius: 24, height: 56, iconSize: 24, safeBottom: 9, tabHeight: 52, indicatorHeight: 2, horizontalInset: 9, tabPadding: 5, tabGap: 2 } }, spacing: {lg:16,xs:4}, radius: {control:10}, glass: {navigationRadius:24,blurIntensity:55,material:"system"}, navigationShadow: {shadowOpacity:.09}, surface: '#fff', background: '#fff', border: '#ddd', muted: '#333', foreground: '#000', accent: '#f60', accentSurface: '#fee', glassFill: 'rgba(255,255,255,.6)', glassBorder: '#eee', dark: false, type: { ui: { fontFamily: 'System' }, navigationLabel: {fontSize:11,lineHeight:15} } }) },
-    '../src/native/useNativeAccount': { useNativeAccount: () => ({ account: accountType ? { user: { accountType } } : null }) },
+    '../src/native/network': { useNetwork: () => ({ offline: false }) },
+    '../src/native/useNativeAccount': { useNativeAccount: () => ({ account: accountType ? { user: { accountType }, features: {canReadHoopFeed: accountType==='player', canWriteHoopFeed: accountType==='player'} } : null }) },
   };
   const compile = input => ts.transpileModule(input, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   const load = (input, output) => vm.runInNewContext(compile(input), { exports:output, require: id => Object.hasOwn(stubs, id) ? stubs[id] : require(id) });
