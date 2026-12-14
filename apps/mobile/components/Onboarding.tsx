@@ -1,4 +1,5 @@
-import { BrandLogo } from "./BrandLogo";
+import { orangeIdentity } from "./OrangeIdentityHeader";
+import { BrandLockup } from "./BrandLockup";
 import { useState } from "react";
 import { Pressable, ScrollView, Switch, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -57,7 +58,7 @@ export function Onboarding({ signedIn = false }: { signedIn?: boolean }) {
         <Pressable accessibilityRole="button" disabled={busy} onPress={() => void finish(true)} style={{ minHeight: 48, justifyContent: "center" }}><Text style={{ color: theme.accentText, fontSize: 15, fontWeight:"700", textDecorationLine:"underline" }}>Skip</Text></Pressable>
       </View>
       <View accessible={false} style={{ flexDirection: "row", gap: 5 }}>{Array.from({length:total},(_,index)=><View key={index} style={{flex:1,height:4,borderRadius:4,backgroundColor:index<=step?theme.accent:theme.border}}/>)}</View>
-      <View style={{alignItems:"center",paddingVertical:8}}><BrandLogo /></View>
+      <View style={{alignItems:"center",paddingVertical:12,borderRadius:20,backgroundColor:orangeIdentity.header}}><BrandLockup size={46} ink="#FFFFFF" monochrome /></View>
       <Reveal key={step}>
         <Text style={{ color: theme.accent, fontSize: 13, fontWeight: "800", letterSpacing: 1 }}>YOUR GLOBAL COURT</Text>
         <Text accessibilityRole="header" style={{ color: theme.foreground, fontFamily: "HoopCheckDisplay", fontSize: 30, lineHeight: 34, marginVertical: 12 }}>{heading}</Text>
