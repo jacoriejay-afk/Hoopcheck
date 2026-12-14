@@ -44,7 +44,7 @@ test("club-specific pre-sign research separates colliding directory identities a
  const find=id=>preSignChecks.find(check=>check.id===id);
  assert.equal(preSignResearchHref(find("pay"),men),"/teams/"+id+"#pay-transparency");
  assert.equal(preSignResearchHref(find("pay"),women),"/womens/"+id+"#reviews");
- assert.equal(preSignResearchHref(find("roster"),women),"/womens/"+id+"#roster");
+ assert.equal(preSignResearchHref(find("roster"),women),"/womens/"+id);
  assert.equal(preSignResearchHref(find("references"),women),"/players");
  assert.deepEqual(normalizePreSignProgress(["identity","identity","invalid","pay"]),["identity","pay"]);
 });

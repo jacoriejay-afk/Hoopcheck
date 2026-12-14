@@ -25,3 +25,14 @@ test("native document intake remains separately gated and shares verified claim 
  assert.doesNotMatch(panel,/service_role|SUPABASE_SERVICE_ROLE_KEY/);
  for(const path of ["../app/teams/[id].tsx","../app/womens/[id].tsx"])assert.match(readFileSync(new URL(path,import.meta.url),"utf8"),/<NativeClubClaim/);
 });
+
+test("club claims remain accessible in Overview without restoring Roster Research",()=>{
+ for(const [path,gate] of [["../app/teams/[id].tsx","showRoster={nativeVerifiedRosterEnabled}"],["../app/womens/[id].tsx","showRoster={false}"]]){
+  const screen=readFileSync(new URL(path,import.meta.url),"utf8");
+  const overview=screen.indexOf('tab === "Overview" ? <>');
+  const claim=screen.indexOf("<NativeClubClaim");
+  assert.ok(overview>=0&&claim>overview&&claim<screen.indexOf("</> : null}",overview));
+  assert.ok(screen.includes(gate));
+  assert.doesNotMatch(screen,/<TeamRoster\b/);
+ }
+});

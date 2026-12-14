@@ -10,14 +10,14 @@ for(const [file,name,props] of [['TeamRoster','TeamRoster',{teamId:'11111111-111
  });
 }
 
-test("roster opening flag does not enable other held capabilities",()=>{
+test("retired roster flags cannot restore retired capabilities",()=>{
  const source=readFileSync(new URL("../src/native/courtsideFeatures.ts",import.meta.url),"utf8");
  const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText;
  for(const value of ["true","false","1",undefined]){
   const exports={};
-  vm.runInNewContext(code,{exports,process:{env:{EXPO_PUBLIC_HOOPCHECK_ROSTER_OPPORTUNITIES_ENABLED:value}}});
+  vm.runInNewContext(code,{exports,process:{env:{EXPO_PUBLIC_HOOPCHECK_ROSTER_OPPORTUNITIES_ENABLED:value,EXPO_PUBLIC_HOOPCHECK_ROSTER_HISTORY_ENABLED:value}}});
   const f=exports.courtsideFeatures;
-  assert.equal(f.rosterOpportunities,value==="true");
+  assert.equal(f.rosterOpportunities,false);
   assert.equal(f.teamRosterHistory,false);assert.equal(f.careerStatistics,false);assert.equal(f.teamRoster,false);
  }
 });

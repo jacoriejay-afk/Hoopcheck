@@ -954,9 +954,12 @@ try {
       await page.waitForURL(/\/teams$/, { timeout: 15000 });
       await page.locator('a[href="/teams/' + teamFixture.id + '"]').first().click();
       await page.waitForURL(new RegExp("/teams/" + teamFixture.id + "$"), { timeout: 15000 });
-      await page.waitForFunction(() => document.body.innerText.toLocaleUpperCase().includes("TABLERO DE PLANTILLA"), null, { timeout: 15000 });
+      await page.getByRole("tab", { name: "Reviews", exact: true }).click();
+      await page.locator("#team-reviews-panel").waitFor({ state: "visible" });
+      await page.waitForFunction(() => document.body.innerText.toLocaleUpperCase().includes("AÚN NO HAY RESEÑAS APROBADAS"), null, { timeout: 15000 });
       const translatedTeamText = (await page.locator("body").innerText()).toLocaleUpperCase();
-      assert.ok(translatedTeamText.includes("TABLERO DE PLANTILLA"), "team page did not retain Spanish after client-side navigation");
+      assert.ok(translatedTeamText.includes("AÚN NO HAY RESEÑAS APROBADAS"), "team page did not retain Spanish after client-side navigation");
+      assert.equal(await page.getByRole("tab", { name: /Roster|Tablero de plantilla/i }).count(), 0, "Retired roster tabs must be absent");
       await page.screenshot({ path: `${artifactsDir}/language-live-${theme}-04-team-es.png`, fullPage: true, animations: "disabled" });
       assert.equal(await page.evaluate(() => performance.timeOrigin), beforeSwitchOrigin, "team navigation performed a full document reload");
       console.log("LANGUAGE_LIVE_SWITCH=PASS; reloads=0; screenshots=4");
@@ -1277,10 +1280,10 @@ try {
         const expectedText = testLanguage === "es"
           ? requestedPath === "/dashboard" ? ["Mi cancha", "Consultar un equipo"]
             : requestedPath === "/search" ? ["Explorar directorios"]
-            : ["TABLERO DE PLANTILLA", "AÚN NO HAY RESEÑAS APROBADAS"]
+            : ["AÚN NO HAY RESEÑAS APROBADAS"]
           : requestedPath === "/dashboard" ? ["My Court", "Check a Team"]
             : requestedPath === "/search" ? ["Browse directories"]
-            : ["ROSTER BOARD", "No approved reviews yet"];
+            : ["No approved reviews yet"];
         await page.waitForFunction(expected => expected.every(text => document.body.innerText.toLocaleUpperCase().includes(text.toLocaleUpperCase())), expectedText, { timeout: 15000 });
         const visibleText = await page.locator("body").innerText();
         const missingText = expectedText.filter((expected) => !visibleText.toLocaleUpperCase().includes(expected.toLocaleUpperCase()));
