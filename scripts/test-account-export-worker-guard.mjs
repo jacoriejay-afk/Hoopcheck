@@ -15,3 +15,43 @@ test("media inventory cannot claim readiness from malformed counts or extra data
  for(const value of [null,{status:"review_required",discovered_count:1},{status:"prepared",discovered_count:10001},{status:"idle",discovered_count:1},{status:"prepared",discovered_count:-1},{status:"prepared",discovered_count:"2"},{status:"prepared",discovered_count:2,job_id:"unexpected"}])
    assert.equal(validExportInventoryResult(value),false);
 });
+
+test("scheduler reports opted-in database holds and manual review instead of false success",async()=>{
+ const {readFileSync}=await import("node:fs");
+ const src=readFileSync(new URL("./run-account-export-worker.mjs",import.meta.url),"utf8")
+   .replace(/^import .*;\s*$/gm,"");
+ const run=Object.getPrototypeOf(async function(){}).constructor(
+   "createClient","exportWorkerOrigin","validExportInventoryResult","process","console",src
+ );
+ const ref="a".repeat(20), uri="https://"+ref+".supabase.co";
+ const simulate=async ({enabled=true,mediaEnabled=true,base="idle",media="idle"}={})=>{
+   const calls=[],logs=[];
+   const process={env:{ACCOUNT_EXPORT_WORKER_ENABLED:String(enabled),ACCOUNT_EXPORT_MEDIA_WORKER_ENABLED:String(mediaEnabled),
+     NEXT_PUBLIC_SUPABASE_URL:uri,ACCOUNT_EXPORT_EXPECTED_PROJECT_REF:ref,SUPABASE_SERVICE_ROLE_KEY:"synthetic-key"}};
+   const createClient=origin=>{
+     assert.equal(origin,uri);
+     return {rpc(name){
+       calls.push(name);
+       return {abortSignal(signal){
+         assert.ok(signal instanceof AbortSignal);
+         return {error:null,data:name==="run_account_export_worker"?base:{status:media,discovered_count:0}};
+       }};
+     }};
+   };
+   const console={log:value=>logs.push(value),error:value=>logs.push(value)};
+   await run(createClient,exportWorkerOrigin,validExportInventoryResult,process,console);
+   return {exit:process.exitCode??0,calls,logs};
+ };
+ const disabled=await simulate({enabled:false});
+ assert.deepEqual(disabled,{exit:0,calls:[],logs:["account_export_worker: disabled"]});
+ const held=await simulate({base:"disabled"});
+ assert.equal(held.exit,1);
+ assert.deepEqual(held.calls,["run_account_export_worker"]);
+ assert.equal((await simulate({media:"disabled"})).exit,1);
+ const review=await simulate({base:"ready",media:"review_required"});
+ assert.deepEqual(review,{exit:2,calls:["run_account_export_worker","prepare_next_account_export_media"],
+   logs:["account_export_worker: ready","account_export_media_worker: review_required"]});
+ assert.equal((await simulate({base:"retry",media:"review_required"})).exit,1);
+ assert.equal((await simulate()).exit,0);
+ assert.equal((await simulate({mediaEnabled:false,media:"disabled"})).exit,0);
+});
