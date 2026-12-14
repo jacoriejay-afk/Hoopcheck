@@ -81,12 +81,20 @@ jobs:
             retry=false
             if grep -Eq 'Received status code (429|502|503|504) from server' "$log"; then
               retry=true
-            elif grep -Fq 'Could not find com.google.code.gson:gson:2.9.1.' "$log" &&
-                 curl --silent --fail --head --max-time 15 --output /dev/null https://repo.maven.apache.org/maven2/com/google/code/gson/gson/2.9.1/gson-2.9.1.pom; then
-              # The runner observed a missing artifact that is present upstream.
-              # Retry the same pinned dependency without Gradle's cached misses.
+            elif grep -Fq 'Could not find com.google.code.gson:gson:2.9.1.' "$log"; then
+              # Same Maven Central coordinates via its alternate official host.
+              # Install only at runner init, including Foojay's included build.
+              init="$RUNNER_TEMP/hoopcheck-gson-central.init.gradle"
+              cat > "$init" <<'GRADLE'
+          gradle.beforeSettings { settings ->
+            settings.pluginManagement.repositories.maven {
+              url = "https://repo1.maven.org/maven2"
+              content { includeGroup("com.google.code.gson"); includeGroup("org.sonatype.oss") }
+            }
+          }
+          GRADLE
               retry=true
-              refresh=(--refresh-dependencies)
+              refresh=(--refresh-dependencies --init-script "$init")
             fi
             rm -f "$log"
             if [ "$attempt" -eq 3 ] || [ "$retry" != true ]; then exit 1; fi

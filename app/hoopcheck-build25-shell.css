@@ -173,7 +173,7 @@ html:is(.theme-light,.theme-dark) body main.hc-build25-dashboard :is(.hc25-game-
 }
 
 /* Finite, non-interactive visual accents. No continuous animation or fake live state. */
-html:is(.theme-dark,.theme-light) body main.hc-build25-dashboard .hc25-identity>.hc25-ball-art {position:absolute;inline-size:166px;block-size:166px;inset-inline-end:-28px;inset-block-start:-22px;opacity:.56;pointer-events:none;z-index:-2;}
+html:is(.theme-dark,.theme-light) body main.hc-build25-dashboard .hc25-identity>.hc25-ball-art {position:absolute;inline-size:min(166px,42%);block-size:auto;aspect-ratio:1;inset-inline-end:0;inset-block-start:-22px;opacity:.56;pointer-events:none;z-index:-2;}
 html.theme-light body main.hc-build25-dashboard .hc25-identity>.hc25-ball-art {opacity:.16;}
 html:is(.theme-dark,.theme-light) body main.hc-build25-dashboard .hc25-identity::after {content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;background:linear-gradient(90deg,var(--hc-surface-raised),color-mix(in srgb,var(--hc-surface-raised) 95%,transparent) 52%,color-mix(in srgb,var(--hc-surface-raised) 28%,transparent));}
 html:is(.theme-dark,.theme-light) body main.hc-build25-dashboard .hc25-identity:dir(rtl)::after {transform:scaleX(-1);}

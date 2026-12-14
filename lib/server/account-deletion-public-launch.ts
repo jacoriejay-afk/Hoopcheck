@@ -7,6 +7,7 @@ import {removeApprovedAccountMedia,removeApprovedAuthIdentity,blockAndRevokeAppr
 import {removeApprovedPrivateRows} from "./account-deletion-private-rows.ts";
 import {removeApprovedExportCopiesAndRetainReviews} from "./account-deletion-export-review.ts";
 import {composeArenaDeletionEffects} from "./account-deletion-arena-composition.ts";
+import {createDeletionStorageCatalog} from "./account-deletion-storage-catalog.ts";
 import {revokeAppleAuthorization} from "./apple-sign-in-authorization.ts";
 
 type Effect=DeletionEffects[keyof DeletionEffects];
@@ -19,9 +20,9 @@ type Scope={
  removeProviderMedia:Effect;
  removeRemainingRows:Effect;
  verifyFullErasure:Effect;
- storagePlan:(lease:DeletionLease)=>Promise<Parameters<typeof removeApprovedAccountMedia>[2]>;
+ storagePlan?:(lease:DeletionLease)=>Promise<Parameters<typeof removeApprovedAccountMedia>[2]>;
  privatePlan:(lease:DeletionLease)=>Promise<Parameters<typeof removeApprovedPrivateRows>[2]>;
- guards:Parameters<typeof removeApprovedAccountMedia>[3] & Parameters<typeof removeApprovedPrivateRows>[3];
+ guards:Omit<Parameters<typeof removeApprovedAccountMedia>[3],"readObject"|"assertNoRemainingMedia"> & Partial<Pick<Parameters<typeof removeApprovedAccountMedia>[3],"readObject"|"assertNoRemainingMedia">> & Parameters<typeof removeApprovedPrivateRows>[3];
  apple:{encryptionKey:Parameters<typeof revokeAppleAuthorization>[3];config:Parameters<typeof revokeAppleAuthorization>[4];fetcher?:typeof fetch};
  completion:Parameters<typeof createCompletionEffects>[2];
  readUser:Parameters<typeof createCompletionEffects>[1];
@@ -34,11 +35,16 @@ const confirmed=(receipt:string)=>({confirmed:true as const,receipt});
 const count=(v:unknown)=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=0;
 export function composePublicLaunchDeletionWorker(admin:SupabaseClient,input:Scope,options:{enabled?:boolean;maxJobs?:number;allowReviewedCatalogRevocation?:boolean}={}){
  if(typeof input.policyVersion!=="string"||!input.policyVersion.trim()||input.policyVersion.length>100)throw Error("Deletion policy approval required.");
- for(const name of ["approveScope","freezeAllWrites","preserveBilling","removeProviderMedia","removeRemainingRows","verifyFullErasure","storagePlan","privatePlan","readUser"] as const)
+ for(const name of ["approveScope","freezeAllWrites","preserveBilling","removeProviderMedia","removeRemainingRows","verifyFullErasure","privatePlan","readUser"] as const)
   if(typeof input[name]!=="function")throw Error("Incomplete deletion composition.");
- for(const name of ["assertLease","assertFrozen","readObject","assertNoRemainingMedia","assertReadyForAuthDeletion","assertApprovedCategory"] as const)
+ for(const name of ["assertLease","assertFrozen","assertReadyForAuthDeletion","assertApprovedCategory"] as const)
   if(typeof input.guards?.[name]!=="function")throw Error("Incomplete deletion proof registration.");
- const scope=Object.freeze({...input,guards:Object.freeze({...input.guards}),apple:Object.freeze({...input.apple,config:Object.freeze({...input.apple.config})})});
+ const customStorage=[input.storagePlan,input.guards.readObject,input.guards.assertNoRemainingMedia];
+ if(customStorage.some(v=>v!==undefined)&&!customStorage.every(v=>typeof v==="function"))throw Error("Incomplete Storage proof registration.");
+ const storage=createDeletionStorageCatalog(admin);
+ const scope=Object.freeze({...input,storagePlan:input.storagePlan??storage.storagePlan,
+  guards:Object.freeze({...input.guards,readObject:input.guards.readObject??storage.readObject,assertNoRemainingMedia:input.guards.assertNoRemainingMedia??storage.assertNoRemainingMedia}),
+  apple:Object.freeze({...input.apple,config:Object.freeze({...input.apple.config})})});
  const enabled=()=>optionsEnabled&&process.env.ACCOUNT_DELETION_WORKER_ENABLED==="true"&&process.env.ACCOUNT_DELETION_PUBLIC_LAUNCH_COMPOSITION_ENABLED==="true";
  const optionsEnabled=options.enabled===true;
  const catalogAllowed=options.allowReviewedCatalogRevocation===true;

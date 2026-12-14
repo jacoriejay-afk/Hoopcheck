@@ -37,3 +37,25 @@ test("claim is consumed before external work; failed removal never confirms or r
   assert.equal(calls.length,success?2:1);if(success)assert.equal(calls[1][1].p_fence,fence);
  }
 });
+
+test("provider permission removed after the bound asset read prevents the destructive call",async()=>{
+ const env={HOOPREELS_PROVIDER_CLEANUP_ENABLED:"true",HOOPREELS_REVIEWED_MEDIA_PROVIDER_APPROVED:"true",MUX_TOKEN_ID:"fixture",MUX_TOKEN_SECRET:"fixture"};
+ const post_id="11111111-1111-4111-8111-111111111111",upload_id="upload_fixture",asset_id="asset_fixture";
+ const methods=[];
+ const p=createReelCleanupProvider({env,fetcher:async(url,{method})=>{
+  methods.push(method);
+  const data=url.includes("/uploads/")?{id:upload_id,status:"asset_created",asset_id,new_asset_settings:{passthrough:"hc-reel:"+post_id}}:{id:asset_id,passthrough:"hc-reel:"+post_id};
+  if(url.includes("/assets/"))env.HOOPREELS_PROVIDER_CLEANUP_ENABLED="false";
+  return new Response(JSON.stringify({data}),{headers:{"Content-Type":"application/json"}});
+ }});
+ await assert.rejects(p.remove({post_id,upload_id,asset_id}),/reconciliation/);
+ assert.deepEqual(methods,["GET","GET"]);
+});
+
+test("no provider cleanup receipt is written after the scheduler loses its scope",async()=>{
+ const postId="11111111-1111-4111-8111-111111111111",calls=[];
+ let allowed=true;
+ const client={rpc:async name=>{calls.push(name);return {data:{post_id:postId,fence:"11111111-1111-4111-8111-222222222222",upload_id:"upload_fixture",asset_id:null,reason:"withdrawn"}};}};
+ await assert.rejects(runReelCleanup({client,postId,provider:{remove:async()=>{allowed=false;return true;}},assertCurrent:async()=>{if(!allowed)throw Error("scope ended");}}),/scope ended/);
+ assert.deepEqual(calls,["claim_reel_provider_cleanup"]);
+});
