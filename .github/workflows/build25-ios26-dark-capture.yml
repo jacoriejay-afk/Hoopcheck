@@ -1,0 +1,101 @@
+name: Build 25 iOS 26 Dark Guest Capture
+on:
+  push:
+    branches: [qa/build25-ios26-dark-capture-20261214]
+
+permissions:
+  contents: read
+concurrency:
+  group: build25-ios26-dark-capture
+  # Let an in-flight capture finish when the draft receives a follow-up fix.
+  cancel-in-progress: false
+jobs:
+  ios-screenshot:
+    runs-on: macos-26
+    timeout-minutes: 72
+    defaults:
+      run:
+        working-directory: apps/mobile
+    env:
+      EXPO_NO_TELEMETRY: "1"
+      EXPO_PUBLIC_SUPABASE_URL: https://fixture.supabase.co
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: fixture-publishable-key
+      EXPO_PUBLIC_HOOPCHECK_API_URL: https://api.test
+      SENTRY_DISABLE_AUTO_UPLOAD: "true"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 45ca852051d2978a3e72fac4af4440a70b8aada4
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - run: npm ci --no-audit
+      - name: Isolate guest session storage in the disposable checkout
+        run: python3 scripts/ios-glass-preview/prepare-guest-storage.py
+      - run: npx --no-install expo prebuild --platform ios --no-install
+      - name: Use only the embedded app bundle for screenshots
+        run: plutil -replace EXUpdatesEnabled -bool NO ios/HoopCheck/Supporting/Expo.plist
+      - name: Install native pods with a refreshed specs index
+        run: |
+          set -o pipefail
+          mkdir -p /tmp/hoopcheck-glass-ios
+          pod install --repo-update --project-directory=ios 2>&1 | tee /tmp/hoopcheck-glass-ios/pods.log || {
+            sleep 12
+            pod install --repo-update --project-directory=ios 2>&1 | tee -a /tmp/hoopcheck-glass-ios/pods.log
+          }
+      - name: Capture real dark native screens and optionally record appearance controls
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("scripts/ios-glass-preview/run.sh")
+          s = p.read_text()
+          appearance = 'xcrun simctl ui "$device" appearance light'
+          test = 'if ! python3 scripts/ios-passport-smoke/run-bounded-xctest.py \\n  --log "$out/workflow-test.log"'
+          # Match the literal backslash/newline shell continuation in the baseline.
+          test = test.replace(chr(92)+"n", chr(92)+chr(10))
+          assert s.count(appearance) == 1 and s.count(test) == 1
+          s = s.replace(appearance, 'xcrun simctl ui "$device" appearance dark\nxcrun simctl ui "$device" appearance | tee "$out/dark-os.txt"\ngrep -iq dark "$out/dark-os.txt"')
+          s = s.replace(test, """recording=""
+          stop_recording() {
+            if [[ -n "$recording" ]]; then
+              kill -INT "$recording" 2>/dev/null || true
+              wait "$recording" 2>/dev/null || true
+              recording=""
+            fi
+          }
+          trap stop_recording EXIT
+          xcrun simctl io "$device" recordVideo --codec=h264 "$out/appearance.mp4" > "$out/recording.log" 2>&1 &
+          recording=$!
+          """ + test)
+          s += '''
+          stop_recording
+          if [[ -s "$out/appearance.mp4" ]]; then
+            cp "$out/appearance.mp4" "$out/screens/05-HoopCheck-iOS-Dark-Guest-Appearance.mp4"
+          fi
+          cp "$out/dark-os.txt" "$out/screens/dark-os.txt"
+          '''
+          p.write_text(s)
+          PY
+          bash scripts/ios-glass-preview/run.sh
+      - name: Label capture fixture
+        if: success()
+        run: printf '%s\n' 'iOS 26 simulator; DARK OS appearance; network-disabled guest auth storage fixture; not TestFlight, signed-in or physical device evidence' > /tmp/hoopcheck-glass-ios/screens/capture-mode.txt
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: hoopcheck-native-ios26-dark-guest-captures
+          path: /tmp/hoopcheck-glass-ios/screens
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: hoopcheck-native-ios26-dark-guest-diagnostics
+          path: |
+            /tmp/hoopcheck-glass-ios/*.log
+            /tmp/hoopcheck-glass-ios/diagnostics
+          if-no-files-found: ignore
+          retention-days: 7
