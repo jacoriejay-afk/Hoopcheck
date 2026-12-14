@@ -32,7 +32,7 @@ test("embedded HoopChat reuses owner-scoped accepted threads and pending request
   assert.match(messages, /HoopCheckLoading compact label="Loading conversations/);
   const header = read("../components/OrangeIdentityHeader.tsx"), layout = read("../app/_layout.tsx");
   assert.match(layout,/route\.name === "messages"[\s\S]*<OrangeIdentityHeader/);
-  assert.match(header,/testID="orange-header-alerts"[^>]*pathname:"\/notifications",params:\{tab:"activity"\}/);
+  assert.match(header,/testID="orange-header-alerts"[^\n]*onPress=\{\(\)=>router\.navigate\(\{pathname:"\/notifications",params:\{tab:"activity"\}\}\)\}/);
   assert.doesNotMatch(messages,/>Basketball alerts<\/Button>/);
 });
 
