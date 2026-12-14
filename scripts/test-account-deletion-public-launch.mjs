@@ -133,3 +133,16 @@ test("missing shared-group proof blocks both hard Auth deletion and final comple
   }
  } finally {names.forEach((k,i)=>previous[i]===undefined?delete process.env[k]:process.env[k]=previous[i]);}
 });
+
+test("private scheduler runtime gate holds the real composer before claiming",async()=>{
+ const f=fixture(),prior=keys.map(k=>process.env[k]);
+ let active=false;
+ try{
+  for(const key of keys)process.env[key]="true";
+  const tick=composePublicLaunchDeletionWorker(f.admin,f.scope,{enabled:true,runtimeGate:()=>active});
+  assert.deepEqual(await tick(),{status:"disabled",completed:0});assert.deepEqual(f.calls,[]);
+  active=true;assert.deepEqual(await tick(),{status:"idle",completed:0});
+  active=false;assert.deepEqual(await tick(),{status:"disabled",completed:0});
+  assert.deepEqual(f.calls,["claim_account_deletion_worker"]);
+ }finally{keys.forEach((k,i)=>prior[i]===undefined?delete process.env[k]:process.env[k]=prior[i]);}
+});
