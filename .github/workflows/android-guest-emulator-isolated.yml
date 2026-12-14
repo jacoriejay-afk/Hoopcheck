@@ -124,8 +124,10 @@ jobs:
             if [[ "$mode" == dark ]]; then night=yes; else night=no; fi
             adb shell cmd uimode night "$night"
             adb shell am force-stop "$pkg"
-            adb shell am start -W -n "$pkg/.MainActivity" | tee "$out/start-$mode.log"
-            grep -F 'Status: ok' "$out/start-$mode.log"
+            # ActivityManager's -W window can expire after React Native bootstraps but
+            # before the first frame. The asserted native Welcome UI is the readiness gate.
+            adb shell am start -n "$pkg/.MainActivity" 2>&1 | tee "$out/start-$mode.log"
+            if grep -Ei '(^Error|Exception|Permission Denial)' "$out/start-$mode.log"; then exit 1; fi
             ready=false
             skipped=false
             for tick in {1..28}; do
@@ -160,7 +162,13 @@ jobs:
               fi
               sleep 2
             done
-            test "$ready" = true
+            if [[ "$ready" != true ]]; then
+              adb shell dumpsys activity activities > "$out/activity-$mode.log" || true
+              adb shell dumpsys window windows > "$out/window-server-$mode.log" || true
+              adb exec-out screencap -p > "$out/diagnostic-not-confirmed-$mode.png" || true
+              echo "Native Welcome markers not confirmed in $mode; not a capture."
+              exit 1
+            fi
             adb exec-out screencap -p >"$out/screens/welcome-$mode.png"
             test "$(wc -c <"$out/screens/welcome-$mode.png")" -gt 10000
           done
@@ -187,6 +195,8 @@ jobs:
         if: failure()
         with:
           name: hoopcheck-android-guest-diagnostics-45ca852
-          path: ${{ runner.temp }}/hoopcheck-android/*.log
+          path: |
+            ${{ runner.temp }}/hoopcheck-android/*.log
+            ${{ runner.temp }}/hoopcheck-android/diagnostic-not-confirmed-*.png
           if-no-files-found: ignore
           retention-days: 7
