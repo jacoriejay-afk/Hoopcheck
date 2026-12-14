@@ -41,7 +41,7 @@ test("login animation preserves Google OAuth, reset, destination and account-sec
   assert.match(login, /accessibilityLabel=\{t\("continueGoogle"\)\}/);
   assert.match(login, /disabled=\{busy\}/);
   const layout=read("../app/_layout.tsx"); assert.match(layout,/animation: reduced \? "none" : entryRoutes\.has\(route\.name\) \? "fade"/); assert.doesNotMatch(login,/useSharedValue|withTiming/);
-  assert.match(login, /<BrandLogo\s*\/>/);
+  assert.match(login, /<BrandLockup[^>]*ink=\{orangeIdentity\.headerInk\} monochrome\s*\/>/);
 });
 
 test("full sign-up and recovery contracts remain intact under new branding", () => {
@@ -59,5 +59,5 @@ test("full sign-up and recovery contracts remain intact under new branding", () 
   const guarded=read("../../../lib/auth/auth-intents.ts");
   assert.match(guarded, /hoopcheck\.recovery-password/);
   assert.match(guarded, /originalUpdate\(\{ password \}\)/);
-  for(const src of [signup,recover,reset]) assert.match(src,/<BrandLogo\s*\/>/);
+  assert.match(signup,/<BrandLockup[^>]*monochrome\s*\/>/); for(const src of [recover,reset]) assert.match(src,/<BrandLogo\s*\/>/);
 });

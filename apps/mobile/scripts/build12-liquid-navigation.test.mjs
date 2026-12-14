@@ -42,8 +42,8 @@ test("Home safe-area header preserves glass controls without overlapping scrolli
   assert.match(home, /style=\{styles\.scrollViewport\} contentContainerStyle=\{styles\.scroll\}/);
   assert.doesNotMatch(home, /rgba\(255,135,67,\.65\)/);
   assert.doesNotMatch(home, /rgba\(255,255,255,\.75\)/);
-  assert.match(home, /<SafeAreaView edges=\{\["top", "left", "right"\]\}/);
-  assert.match(home, /<BrandLogo markFirst fit \/>/);
+  assert.match(home, /<SafeAreaView edges=\{\["top"\]\} style=\{\[styles\.pinnedHeader/);
+  assert.match(home, /<BrandLockup size=\{30\} ink="#FFFFFF" monochrome \/>/);
   assert.match(home, /accessibilityLabel="Open account menu"/);
   assert.match(home, /item.label==="HoopChat"\) router\.push\(\{pathname:"\/notifications",params:\{tab:"chat"\}\}\)/);
   const account = read("../app/account.tsx");
