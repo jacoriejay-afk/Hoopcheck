@@ -1,5 +1,6 @@
 "use client";
 
+import SupportTicketThread from "../../components/SupportTicketThread";
 import HoopLoading from "../../components/HoopLoading";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -10,6 +11,7 @@ import { supabase } from "../../lib/supabase";
 
 type Ticket = {
   id: string;
+  requester_id: string;
   subject: string;
   category: string;
   priority: string;
@@ -20,6 +22,7 @@ type Ticket = {
 
 export default function SupportPage() {
   const [tickets, setTickets] = useState<Ticket[]>([]);
+  const [threadId,setThreadId]=useState<string|null>(null);
   const [subject, setSubject] = useState("");
   const [category, setCategory] = useState("general");
   const [priority, setPriority] = useState("normal");
@@ -43,6 +46,7 @@ export default function SupportPage() {
     scope.invalidate();
     setScopeActive(false);
     setTickets([]);
+    setThreadId(null);
     setSubject("");
     setDescription("");
     setCategory("general");
@@ -279,6 +283,10 @@ export default function SupportPage() {
                   <p className="muted">{ticket.category}</p>
                   <p>{ticket.description}</p>
                   <small className="muted">{new Date(ticket.created_at).toLocaleString()}</small>
+                  <div style={{marginBlockStart:8}}>
+                    <button type="button" className="btn" aria-expanded={threadId===ticket.id} onClick={()=>setThreadId(current=>current===ticket.id?null:ticket.id)}>{threadId===ticket.id?"Hide responses":"View private responses"}</button>
+                    {scopeActive&&threadId===ticket.id?<SupportTicketThread key={ticket.id} ticketId={ticket.id} requesterId={ticket.requester_id} scope={scopeRef.current}/>:null}
+                  </div>
                 </article>
               ))}
             </div>

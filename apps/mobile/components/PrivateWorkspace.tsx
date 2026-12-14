@@ -20,7 +20,9 @@ export function PrivateWorkspace({kind}:{kind:WorkspaceKind}) {
   const owner=account?.user.id,allowed=Boolean(owner&&account?.workspaces?.[kind]===true&&!offline);
   const [state,setState]=useState<{owner:string;data:Workspace|null;error:string}|null>(null);
   const [refresh,setRefresh]=useState(0);
+  const [shareError,setShareError]=useState<{owner:string;code:string}|null>(null);
   useEffect(()=>{
+    setShareError(null);
     if(!active||!allowed||!owner){setState(null);return;}
     const controller=new AbortController(),deadline=setTimeout(()=>controller.abort(),25000);
     let live=true;setState(null);
@@ -38,6 +40,17 @@ export function PrivateWorkspace({kind}:{kind:WorkspaceKind}) {
     void load();return()=>{live=false;clearTimeout(deadline);controller.abort();};
   },[active,allowed,owner,kind,refresh]);
   const current=active&&allowed&&state&&state.owner===owner&&(!state.data||state.data.kind===kind)?state:null,data=current?.data;
+  async function shareReferral() {
+    if (!owner || !active || !allowed || data?.kind !== "ambassador" ||
+      !data.dashboard.active || !/^[A-Z0-9_-]{4,40}$/.test(data.dashboard.code)) return;
+    const code = data.dashboard.code;
+    setShareError(null);
+    try {
+      await Share.share({message:"Know who you’re signing with. Explore HoopCheck™ with my referral link. I may earn a commission if you subscribe.\nhttps://hoopcheck.online/referral/"+code});
+    } catch {
+      setShareError({owner,code});
+    }
+  }
   const title={color:t.foreground,fontFamily:"HoopCheckDisplay",fontSize:23},body={color:t.foreground,fontSize:14},muted={color:t.muted,fontSize:12,lineHeight:18};
   const row=(label:string,value:string|number)=><View key={label} style={{flexDirection:"row",alignItems:"center",gap:10,paddingVertical:10,borderBottomWidth:1,borderColor:t.border}}>
     <Text style={{...muted,flex:1}}>{label}</Text><Text style={{...body,fontWeight:"700",maxWidth:"48%"}}>{value}</Text></View>;
@@ -61,7 +74,9 @@ export function PrivateWorkspace({kind}:{kind:WorkspaceKind}) {
       {data.dashboard.totals.map(v=>row("Commission earnings · "+v.currency,money(v.earned,v.currency)))}
       {data.dashboard.active&&/^[A-Z0-9_-]{4,40}$/.test(data.dashboard.code)?<>
         {row("Referral code",data.dashboard.code)}
-        <Button onPress={()=>{void Share.share({message:"Know who you’re signing with. Explore HoopCheck™ with my referral link. I may earn a commission if you subscribe.\nhttps://hoopcheck.online/referral/"+data.dashboard.code}).catch(()=>{});}}>Share referral link</Button>
+        <Button onPress={()=>void shareReferral()}>Share referral link</Button>
+        {shareError?.owner===owner&&shareError?.code===data.dashboard.code
+          ? <Text accessibilityRole="alert" style={{...body,color:t.error}}>Could not open sharing. Try Share referral link again.</Text> : null}
       </>:null}
       <Text accessibilityRole="header" style={title}>RECENT REFERRALS</Text>
       {data.dashboard.referrals.length?data.dashboard.referrals.map(v=>row("Referral "+v.id.slice(0,8)+" · "+date(v.captured_at)+(v.first_paid_at?" · Converted "+date(v.first_paid_at):""),v.stripe_status||"Signed up")):<Text style={muted}>No verified signups yet.</Text>}

@@ -1,5 +1,6 @@
 "use client";
 
+import SupportTicketThread from "../../../components/SupportTicketThread";
 import HoopLoading from "../../../components/HoopLoading";
 import {useEffect,useRef,useState} from "react";
 import Link from "next/link";
@@ -15,10 +16,11 @@ const pageSize=50;
 
 export default function AdminSupport(){
  const [tickets,setTickets]=useState<Ticket[]>([]),[message,setMessage]=useState(""),[loading,setLoading]=useState(true),[correctionsOnly,setCorrectionsOnly]=useState(false),[page,setPage]=useState(0),[more,setMore]=useState(false),[busy,setBusy]=useState(false),[scopeActive,setScopeActive]=useState(true);
+ const [threadId,setThreadId]=useState<string|null>(null);
  const scopeRef=useRef(createSupportSessionScope()),generation=useRef(0),lock=useRef(false);
  function invalidate(scope:ReturnType<typeof createSupportSessionScope>){
   if(scopeRef.current!==scope)return;
-  scope.invalidate();generation.current++;setScopeActive(false);setTickets([]);setMore(false);setLoading(false);setBusy(false);setMessage("Staff session changed. Refresh to verify access again.");
+  scope.invalidate();generation.current++;setScopeActive(false);setTickets([]);setThreadId(null);setMore(false);setLoading(false);setBusy(false);setMessage("Staff session changed. Refresh to verify access again.");
  }
  async function authorized(scope:ReturnType<typeof createSupportSessionScope>){
   const before=await readWithDeadline(()=>supabase.auth.getSession()),session=before.data.session;
@@ -57,7 +59,7 @@ export default function AdminSupport(){
  },[]);
  function selectQueue(only:boolean,index:number){
   if(lock.current||!scopeActive)return;
-  setCorrectionsOnly(only);setPage(index);setMessage("");void load(only,index);
+  setCorrectionsOnly(only);setPage(index);setThreadId(null);setMessage("");void load(only,index);
  }
  async function update(id:string,status:SupportReviewStatus){
   const scope=scopeRef.current;
@@ -85,6 +87,8 @@ export default function AdminSupport(){
    return <article className="dashboard-card" key={t.id}><div className="eyebrow">{t.status} · {t.priority}</div><h2>{t.subject}</h2><p className="muted">{t.category} · {new Date(t.created_at).toLocaleString()}</p>
    {correction?<section aria-label="Unverified directory correction"><p><Link href={correction.path}>Open {correction.kind} record</Link></p><p>Field: {correction.field}</p><p style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{correction.proposed}</p><p style={{overflowWrap:"anywhere"}}>Unverified evidence: {correction.source||"Not supplied"}</p></section>:<p style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{t.description}</p>}
    {correction?<DirectoryCorrectionApproval key={JSON.stringify([t.id,t.description,t.status])} ticketId={t.id} description={t.description} status={t.status} correction={correction} onApplied={()=>{setMessage("Directory review decision confirmed.");void load(correctionsOnly,page);}}/>:null}
+   <button type="button" className="btn" aria-expanded={threadId===t.id} onClick={()=>setThreadId(current=>current===t.id?null:t.id)}>{threadId===t.id?"Hide responses":"Open private responses"}</button>
+   {scopeActive&&threadId===t.id?<SupportTicketThread key={t.id} staff ticketId={t.id} requesterId={t.requester_id} scope={scopeRef.current}/>:null}
    <p className="muted" style={{fontSize:12}}>Requester: {t.requester_id}</p><div style={{display:"flex",gap:8,flexWrap:"wrap"}}>{supportReviewStatuses.map(s=><button key={s} type="button" disabled={busy||!scopeActive||t.status===s} className="btn dark" onClick={()=>void update(t.id,s)}>{s.replaceAll("_"," ")}</button>)}</div></article>;
   })}{!tickets.length&&<div className="dashboard-card"><h2>No tickets.</h2></div>}</section>}
   <nav aria-label="Support queue pages" style={{display:"flex",gap:8,marginTop:18}}><button className="btn" disabled={page===0||busy||loading||!scopeActive} onClick={()=>selectQueue(correctionsOnly,page-1)}>Previous</button><span>Page {page+1}</span><button className="btn" disabled={!more||busy||loading||!scopeActive} onClick={()=>selectQueue(correctionsOnly,page+1)}>Next</button></nav>
