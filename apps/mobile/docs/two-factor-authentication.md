@@ -7,7 +7,7 @@ registered backup can remove a lost primary. Unsupported remaining factor types
 cannot strand a user by removing their last supported TOTP here. Password reset
 does not bypass MFA; Supabase project users do not receive invented recovery codes.
 Codes, QR images and setup secrets remain in memory and clear on background or
-unmount. Cancellation never removes a verified factor. Account changes reset UI.
+unmount. Only the pending factor ID remains in memory; after reloading, the owner-bound verified Auth factor list supplies pending IDs. Resume setup accepts a fresh code without recovering the setup secret. If the key was never saved, explicitly cancel and re-enroll. Cancellation never removes a verified factor. Account changes reset UI.
 
 The native challenge reuses AppLock's single presentation before Face ID and
 onboarding. The router remains mounted. Account/bootstrap requests wait for verified
