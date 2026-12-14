@@ -1,4 +1,5 @@
 import { OrangeIdentityHeader, orangeIdentity } from "../components/OrangeIdentityHeader";
+import { courtChrome } from "../src/native/courtChrome";
 import {localizedAlerts,alertDirection} from "../../../lib/alerts/localized-copy";
 import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
 import {nativeFeatureText} from "../src/native/featureCopy";
@@ -212,8 +213,8 @@ export default function Notifications() {
   const canMarkAll = !loading && !loadingOlder && !busy && !failed && !offline && (hasMore || unreadCount>0);
   return <SafeAreaView edges={["left","right"]} style={{ flex: 1, backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground, direction }}>
     <OrangeIdentityHeader includeTopInset />
-    <GlassSurface navigation branded motionKey={section} style={{marginHorizontal:10,marginTop:4,marginBottom:5,paddingHorizontal:12,paddingTop:10,paddingBottom:6,gap:8,borderRadius:22}}>
-      <View style={{flexDirection:"row",alignItems:"center",gap:10}}><View style={{width:3,height:29,borderRadius:2,backgroundColor:theme.accent}}/><View style={{flex:1}}><Text accessibilityRole="header" style={{ color: theme.foreground, fontFamily: "HoopCheckDisplay", fontSize: 29 }}>{ft("Alerts")}</Text><Text style={{color:theme.muted,fontSize:12}}>{ft("Your conversations and activity")}</Text></View></View>
+    <GlassSurface navigation branded court style={{marginHorizontal:10,marginTop:4,marginBottom:5,paddingHorizontal:12,paddingTop:10,paddingBottom:6,gap:8}}>
+      <View style={{flexDirection:"row",alignItems:"center",gap:10}}><View style={{width:3,height:29,borderRadius:2,backgroundColor:courtChrome.keyline}}/><View style={{flex:1}}><Text accessibilityRole="header" style={{ color: courtChrome.ink, fontFamily: "HoopCheckDisplay", fontSize: 29 }}>{ft("Alerts")}</Text><Text style={{color:courtChrome.quiet,fontSize:12}}>{ft("Your conversations and activity")}</Text></View></View>
       <View accessibilityRole="tablist" style={{ flexDirection: "row", gap: 7 }}>
         {([
           { id: "activity", label: "Activity" },
@@ -221,16 +222,16 @@ export default function Notifications() {
           { id: "requests", label: "Requests" },
         ] as const).map(tab => <Pressable key={tab.id}
           accessibilityRole="tab" accessibilityLabel={tabText(tab.id)}
-          accessibilityState={{ selected: section === tab.id }}
+          accessibilityState={{ selected: section === tab.id }} aria-selected={section === tab.id}
           onPress={() => { haptic("tab"); setSection(tab.id); router.setParams({ tab: tab.id }); }}
           style={({pressed}) => ({
             minHeight: 44, flex: 1, alignItems: "center", justifyContent: "center",
             borderRadius: 12, borderWidth: section === tab.id ? 1 : 0,
-            borderColor: theme.accent,
-            backgroundColor: section === tab.id ? theme.accentSurface : "transparent",
+            borderColor: courtChrome.keyline,
+            backgroundColor: section === tab.id ? courtChrome.pressed : "transparent",
             opacity: pressed ? .8 : 1,
           })}>
-          <Text style={{ color: section === tab.id ? theme.accent : theme.foreground,
+          <Text style={{ color: courtChrome.ink,
             fontSize: 13, fontWeight: "800" }}>{tabText(tab.id)}</Text>
         </Pressable>)}
       </View>

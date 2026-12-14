@@ -27,7 +27,7 @@ test("motion is bounded and icon previews use the original asset", () => {
   assert.doesNotMatch(tab, /withSpring|AnimatedTabIcon/);
   assert.match(tab,/if \(reduced \|\| previous\.width !== width/);
   assert.match(tab,/withTiming\(destination,\{duration:220/);
-  assert.match(tab,/cancelAnimation\(indicatorX\)/);
+  assert.match(read("../src/motion/config.ts"),/tabSettle: 170/); assert.match(tab,/cancelAnimation\(indicatorX\)/);
   assert.ok(ui.includes('require("../assets/app-icon.png")'));
   assert.ok(ui.includes("reduced ? undefined : FadeIn.duration(motion.fade)"));
   assert.ok(plugin.includes('JSON.stringify(Object.keys(icons).join(" "))'));

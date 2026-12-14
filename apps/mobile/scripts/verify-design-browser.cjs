@@ -46,6 +46,11 @@ const uid='11111111-1111-4111-8111-111111111111', team='22222222-2222-4222-8222-
   await page.goto(base);await page.getByRole('button',{name:'Skip',exact:true}).click();
   await page.getByRole('button',{name:'Create an account',exact:true}).waitFor();
   await page.getByRole('img',{name:'HoopCheck™',exact:true}).waitFor();
+  const guestBanner=page.getByTestId('home-welcome-banner');
+  await guestBanner.getByRole('heading',{name:/welcome to hoopcheck/i}).waitFor();
+  assert.equal(await guestBanner.getByRole('link').count(),0,'Guests never see a member-only action');
+  assert.equal(await page.getByText(/know who you.re signing with/i).count(),0,'Guest Home omits the old promo');
+
   await require("./compact-layout.cjs").capture(page, {path:`${output}/welcome-arena-${theme}.png`,fullPage:true});
   await page.getByRole('link',{name:'About HoopCheck™ →',exact:true}).click();await page.getByText('Our mission',{exact:true}).waitFor();
   await require("./compact-layout.cjs").capture(page, {path:`${output}/about-${theme}.png`,fullPage:true});
@@ -66,6 +71,14 @@ const uid='11111111-1111-4111-8111-111111111111', team='22222222-2222-4222-8222-
   await page.evaluate(()=>localStorage.setItem('hoopcheck:device-preferences:v1',JSON.stringify({haptics:false,appLock:false,onboardingDone:false})));
   await page.goto(base+'/dashboard');await page.getByRole('button',{name:'Skip',exact:true}).click();
   await page.getByRole('link',{name:'Explore directory',exact:true}).filter({visible:true}).waitFor();
+  const memberBanner=page.getByTestId('home-welcome-banner').filter({visible:true});
+  await memberBanner.getByRole('heading',{name:/design member/i}).waitFor();
+  await memberBanner.getByText(/welcome back/i).waitFor();
+  await memberBanner.getByRole('link',{name:'Account & membership',exact:true}).waitFor();
+  assert.equal(await memberBanner.count(),1,'Home renders a single member greeting');
+  assert.equal(await page.getByText(/know who you.re signing with/i).count(),0,'Member Home omits the old promo');
+  assert.ok((await memberBanner.boundingBox()).y < (await page.getByRole('textbox',{name:'Search basketball directory',exact:true}).filter({visible:true}).boundingBox()).y,'Welcome back sits above search');
+
   await page.getByRole('button',{name:'Account tools & support',exact:true}).click();
   await page.getByText('Sign out',{exact:true}).scrollIntoViewIfNeeded();
   await page.getByRole('link',{name:'Explore directory',exact:true}).click();

@@ -1,7 +1,10 @@
+import { CourtPress } from "../components/CourtPress";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import { revokeNativeChatPushBeforeSignOut } from "../src/native/nativeChatPush";
-import { ReferenceCategories, ReferenceHero, ReferenceSearchField, referenceHeading } from "../components/ReferenceCourt";
+import { BrandHeading } from "../components/BrandHeading";
+import { HomeWelcomeBanner } from "../components/HomeWelcomeBanner";
+import { ExploreDirectoryLink, ReferenceCategories, ReferenceSearchField } from "../components/ReferenceCourt";
 import { HomeCourtside } from "../components/HomeCourtside";
 import { RoleHub } from "../components/RoleHub";
 import { useNativeAccount } from "../src/native/useNativeAccount";
@@ -21,8 +24,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { supabase } from "../src/lib/supabase";
 import { useEntryTheme } from "../src/theme";
 
-const menuEntering = FadeInUp.duration(motion.menuReveal).easing(motion.easeOut)
-  .withInitialValues({ opacity: 0, transform: [{ translateY: -6 }] });
+const menuEntering = Platform.OS === "web" ? FadeIn.duration(motion.menuReveal) : FadeInUp.duration(motion.menuReveal).easing(motion.easeOut).withInitialValues({ opacity: 0, transform: [{ translateY: -6 }] });
 
 const accountLinks = [
   { path: "/about", label: "About HoopCheck" },
@@ -93,8 +95,8 @@ export default function DashboardScreen() {
   return (
     <SafeAreaView edges={["left", "right"]} style={[styles.safe, { backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground }]}>
       {/* Keep navigation in a separate safe-area row. */}
-      <SafeAreaView edges={["top"]} style={[styles.pinnedHeader, { backgroundColor: orangeIdentity.header }]}>
-          <GlassSurface navigation={searchOpen} solid={!searchOpen} branded={searchOpen} motionKey={searchOpen ? "search" : "home"} style={{borderRadius:0,borderWidth:0,backgroundColor:searchOpen?theme.surface:orangeIdentity.header}}>
+      <SafeAreaView edges={["top"]} style={[styles.pinnedHeader, { backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground }]}>
+          <GlassSurface navigation branded court={!searchOpen} motionKey={searchOpen ? "search" : "home"} style={{borderRadius:28}}>
             {searchOpen ? <Animated.View entering={reduced ? undefined : FadeIn.duration(150)} style={{ minHeight:52, paddingHorizontal:10, flexDirection:"row", alignItems:"center", gap:4 }}>
               <Ionicons name="search-outline" size={21} color={theme.accent} />
               <Input autoFocus accessibilityLabel="Search basketball directory" placeholder="Search basketball…" value={search} maxLength={100} autoCapitalize="none" autoCorrect={false} returnKeyType="search" onChangeText={setSearch} onSubmitEditing={submitSearch}
@@ -104,16 +106,16 @@ export default function DashboardScreen() {
             </Animated.View> : <Animated.View entering={reduced ? undefined : FadeIn.duration(150)} style={{minHeight:51,paddingHorizontal:2,paddingVertical:3,
               flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8}}>
               <View style={{ flex:1, minWidth:0 }}><BrandLockup size={30} ink="#FFFFFF" monochrome /></View>
-              {currentAccount?.user.accountType==="player" && NATIVE2_ENABLED.highlightCamera && Platform.OS!=="web" ? <Pressable testID="home-hoopcam" accessibilityRole="button" accessibilityLabel="HoopCam" onPress={()=>{setMenuOpen(false);router.push("/account/highlight-camera");}} style={{width:44,height:44,borderRadius:22,backgroundColor:orangeIdentity.controlBackground,justifyContent:"center",alignItems:"center"}}><Ionicons name="videocam-outline" size={23} color={orangeIdentity.headerInk}/></Pressable>:null}
-              <Pressable accessibilityRole="button" accessibilityLabel={ft("Alerts")} onPress={()=>router.push({pathname:"/notifications",params:{tab:"activity"}})} style={{ width:44, height:44, justifyContent:"center", alignItems:"center" }}><Ionicons name="notifications-outline" size={23} color="#FFFFFF"/></Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel="Open account menu"
+              {currentAccount?.user.accountType==="player" && NATIVE2_ENABLED.highlightCamera && Platform.OS!=="web" ? <CourtPress testID="home-hoopcam" accessibilityRole="button" accessibilityLabel="HoopCam" onPress={()=>{setMenuOpen(false);router.push("/account/highlight-camera");}} style={{width:44,height:44,borderRadius:22,backgroundColor:orangeIdentity.controlBackground,justifyContent:"center",alignItems:"center"}}><Ionicons name="videocam-outline" size={23} color={orangeIdentity.headerInk}/></CourtPress>:null}
+              <CourtPress testID="orange-header-alerts" accessibilityRole="button" accessibilityLabel={ft("Alerts")} onPress={()=>router.push({pathname:"/notifications",params:{tab:"activity"}})} style={{ width:44, height:44, justifyContent:"center", alignItems:"center" }}><Ionicons name="notifications-outline" size={23} color="#FFFFFF"/></CourtPress>
+              <CourtPress accessibilityRole="button" accessibilityLabel="Open account menu"
                 accessibilityState={{expanded:menuOpen}} onPress={()=>setMenuOpen(open=>!open)}
                 style={({pressed})=>({width:44,height:44,borderRadius:theme.radius.control,
                   borderWidth:menuOpen?1:0,borderColor:theme.accent,
                   backgroundColor:menuOpen?theme.accentSurface:"transparent",
                   alignItems:"center",justifyContent:"center",opacity:pressed?.72:1})}>
                 <Ionicons name={menuOpen?"close":"menu"} size={25} color={menuOpen?theme.accent:"#FFFFFF"} />
-              </Pressable>
+              </CourtPress>
             </Animated.View>}
           </GlassSurface>
           {menuOpen && !searchOpen ? <Animated.View entering={reduced ? undefined : menuEntering}
@@ -139,10 +141,10 @@ export default function DashboardScreen() {
       </SafeAreaView>
       <ScrollView keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} keyboardShouldPersistTaps="handled" onScrollBeginDrag={()=>setMenuOpen(false)} scrollEnabled={!searchOpen} testID="dashboard-scroll" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>{if(!currentAccount){retryAccount();return;}setRefreshing(true);setRefreshVersion(v=>v+1);}} tintColor={theme.accent} colors={[theme.accent]}/>} style={styles.scrollViewport} contentContainerStyle={styles.scroll}>
         <View style={styles.content}>
-          <ReferenceHero />
           <View style={{ paddingHorizontal: 13, gap: 10 }}>
+            <HomeWelcomeBanner member={currentAccount ? {name:identityLabel,tier:currentAccount.tier} : undefined} />
             {!searchOpen ? <ReferenceSearchField value={search} onChange={setSearch} onSubmit={submitSearch} /> : null}
-            <Text accessibilityRole="header" style={referenceHeading(theme.foreground, 22)}>{ft("Quick access")}</Text>
+            <View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",columnGap:8}}><BrandHeading accessibilityRole="header">{ft("Quick access")}</BrandHeading><ExploreDirectoryLink /></View>
             <ReferenceCategories grid />
           </View>
           <View style={styles.members}>

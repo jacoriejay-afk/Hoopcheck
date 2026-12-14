@@ -22,3 +22,13 @@ test("Alerts stay in the header, Messages in the dock, camera gated and all Feed
  assert.match(feed,/NATIVE2_ENABLED.highlightCamera&&Platform.OS!=="web"/);
  assert.match(feed,/\["all","explore","saved","reels"\]/);
 });
+
+test("Shared Orange Glass chrome and owner-selected navigation use one material",()=>{
+ const home=read("../app/dashboard.tsx"),header=read("../components/OrangeIdentityHeader.tsx"),dock=read("../components/TabBar.tsx"),glass=read("../components/GlassSurface.tsx");
+ assert.match(home,/<GlassSurface navigation branded court=/);
+ assert.match(header,/<GlassSurface navigation branded court/);
+ assert.match(dock,/<GlassSurface navigation branded court testID="court-bottom-chrome"/);
+ assert.match(glass,/courtColors/);
+ assert.match(home,/<HomeWelcomeBanner member=/);
+ for (const id of ["account","notifications","index"]) assert.match(read("../app/"+id+".tsx"),/<GlassSurface navigation branded court/);
+});

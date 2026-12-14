@@ -1,10 +1,13 @@
+import { GlassSurface } from "../components/GlassSurface";
 import { orangeIdentity } from "../components/OrangeIdentityHeader";
 import { useState } from "react";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { ReferenceCategories, ReferenceHero, ReferenceSearchField, referenceHeading } from "../components/ReferenceCourt";
+import { BrandHeading } from "../components/BrandHeading";
+import { HomeWelcomeBanner } from "../components/HomeWelcomeBanner";
+import { ExploreDirectoryLink, ReferenceCategories, ReferenceSearchField } from "../components/ReferenceCourt";
 import { BrandLockup } from "../components/BrandLockup";
 import { Button } from "../src/primitives";
 import { useEntryTheme } from "../src/theme";
@@ -17,8 +20,8 @@ export default function WelcomeScreen() {
   const stack = fontScale > 1.25;
   const searchDirectory = () => router.push({ pathname: "/search", params: { q: search.trim() } });
   return <SafeAreaView edges={["left","right","bottom"]} style={{ flex: 1, backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground }}>
-    <SafeAreaView edges={["top"]} style={{backgroundColor:orangeIdentity.header}}>
-        <View style={{ paddingHorizontal: 14, flexDirection: "row", justifyContent: "space-between", alignItems: "center", minHeight: 70 }}>
+    <SafeAreaView edges={["top"]} style={{backgroundColor:theme.dark?theme.background:orangeIdentity.lightBackground,paddingHorizontal:12}}>
+        <GlassSurface navigation branded court style={{ paddingHorizontal: 12, flexDirection: "row", justifyContent: "space-between", alignItems: "center", minHeight: 62, borderRadius:28 }}>
           <BrandLockup size={34} ink="#FFFFFF" monochrome />
           <View style={{ flexDirection: "row", alignItems: "center" }}>
           <Pressable accessibilityRole="button" accessibilityLabel="Appearance" testID="welcome-appearance" onPress={() => router.push("/appearance")} style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}>
@@ -28,14 +31,14 @@ export default function WelcomeScreen() {
             <Ionicons name="person-circle-outline" size={24} color="#FFFFFF" />
           </Pressable>
           </View>
-        </View>
+        </GlassSurface>
     </SafeAreaView>
     <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingBottom: 24 }}>
       <View style={{ width: "100%", maxWidth: 640, alignSelf: "center", gap: 12 }}>
-        <ReferenceHero />
         <View style={{ paddingHorizontal: 13, gap: 10 }}>
+          <HomeWelcomeBanner />
           <ReferenceSearchField value={search} onChange={setSearch} onSubmit={searchDirectory} />
-          <Text accessibilityRole="header" style={referenceHeading(theme.foreground, 22)}>Quick access</Text>
+          <View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",columnGap:8}}><BrandHeading accessibilityRole="header">Quick access</BrandHeading><ExploreDirectoryLink /></View>
           <ReferenceCategories grid publicOnly />
           <View style={{ flexDirection: stack ? "column" : "row", gap: 8 }}>
             <Button onPress={() => router.push("/sign-up")} style={stack ? undefined : { flex: 3 }}>Create an account</Button>

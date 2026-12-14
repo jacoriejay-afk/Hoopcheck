@@ -14,7 +14,8 @@ test("compact V3 removes oversized editorial captions without dropping data feat
   assert.doesNotMatch(home, /LIVE & NEXT|YOUR PEOPLE|WATCH & SHARE/);
   assert.doesNotMatch(player, /A basketball story worth following/);
   assert.match(home, /ArenaHeading/);
-  assert.match(home, /account\.tier/);
+  assert.match(read("../app/dashboard.tsx"), /tier:currentAccount\.tier/);
+  assert.match(read("../components/HomeWelcomeBanner.tsx"), /member\.tier/);
   assert.match(home, /get_public_follow_list/);
   assert.match(groups, /CourtsideBanner/);
   assert.doesNotMatch(live, /CourtsideBanner/);

@@ -57,7 +57,7 @@ test("Build 11 keeps nav tabs accessible and preserves one floating island with 
   assert.match(nav,/<GlassSurface navigation branded/);
   assert.match(glass,/isGlassEffectAPIAvailable\(\) && isLiquidGlassAvailable\(\)/);
   assert.match(nav,/paddingHorizontal:Math\.max\(12,insets\.left,insets\.right\)/);
-  assert.match(nav,/<GlassSurface navigation style=\{\{borderRadius:32\}\}/);
+  assert.match(nav,/<GlassSurface navigation branded court testID="court-bottom-chrome"/);
   assert.match(nav,/left: activeWidth \* \.30, bottom: 2, height: theme\.courtside\.navigation\.indicatorHeight/);
   assert.match(nav,/translateX:indicatorX\.get\(\)/);
   assert.match(nav,/destination = Math\.max\(0,index\) \* width \/ tabs\.length/);

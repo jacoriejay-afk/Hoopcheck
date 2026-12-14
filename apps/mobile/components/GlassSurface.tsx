@@ -6,6 +6,7 @@ import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, wi
 import { useMotionSetting } from "../src/motion/Provider";
 import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from "expo-glass-effect";
 import { useEntryTheme } from "../src/theme";
+import { courtChrome, courtChromeOpacity } from "../src/native/courtChrome";
 import { glassMaterial } from "../src/native/glassPreference";
 import { observeReducedTransparency } from "../src/native/reducedTransparency";
 
@@ -15,7 +16,7 @@ import { observeReducedTransparency } from "../src/native/reducedTransparency";
  * alternatives. Never blur a long scrolling list item by default.
  */
 export function GlassSurface({
-  children, style, intensity, solid = false, native = true, navigation = false, branded = false, darkChrome = false, motionKey,
+  children, style, intensity, solid = false, native = true, navigation = false, branded = false, darkChrome = false, motionKey, court = false, testID,
 }: {
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
@@ -28,6 +29,8 @@ export function GlassSurface({
   branded?: boolean;
   /** Opt-in single reflection when a stable navigation destination changes. */
   motionKey?: string | number;
+  court?: boolean;
+  testID?: string;
 }) {
   const theme = useEntryTheme();
   // The safe initial state is opaque until the OS accessibility setting loads.
@@ -46,13 +49,16 @@ export function GlassSurface({
   const opaque = policy.opaque;
   const dark = darkChrome || theme.dark;
   const shape = StyleSheet.flatten(style)?.borderRadius ?? (navigation ? theme.glass.navigationRadius : theme.radius.card);
-  const fill = darkChrome ? "#09090B" : theme.surface;
+  const courtColors = dark ? courtChrome.dark : courtChrome.light;
+  const fill = court ? courtColors[0] : darkChrome ? "#09090B" : theme.surface;
+  const strength = courtChromeOpacity(opaque, material);
+  const wash = (hex: string) => `rgba(${parseInt(hex.slice(1,3),16)},${parseInt(hex.slice(3,5),16)},${parseInt(hex.slice(5,7),16)},${strength})`;
   const tint = policy.brandTint ? theme.glassBrandTint : undefined;
   const nativeGlass = native && !opaque && Platform.OS === "ios"
     && isGlassEffectAPIAvailable() && isLiquidGlassAvailable();
   const reduced = useMotionSetting();
   const reflection = useSharedValue(1);
-  const animateReflection = branded && !opaque && !reduced && material === "system" && motionKey !== undefined;
+  const animateReflection = branded && !opaque && !reduced && material === "system" && motionKey !== undefined && !court;
   useEffect(() => {
     cancelAnimation(reflection);
     reflection.set(animateReflection ? 0 : 1);
@@ -60,11 +66,11 @@ export function GlassSurface({
     return () => cancelAnimation(reflection);
   }, [animateReflection, motionKey, reflection]);
   const reflectionStyle = useAnimatedStyle(() => ({ opacity: Math.sin(Math.PI * reflection.get()) * .24, transform: [{ translateX: (reflection.get() - .5) * 180 }, { skewX: "-24deg" }] }));
-  return <View style={[{
+  return <View testID={testID} style={[{
     borderRadius: navigation ? theme.glass.navigationRadius : theme.radius.card, borderCurve: "continuous", overflow: "hidden",
     backgroundColor: opaque ? fill : "transparent",
     borderWidth: theme.glass.borderWidth, borderColor: opaque ? theme.border : branded && material === "system" ? (dark ? "rgba(255,255,255,.36)" : "rgba(255,255,255,.96)") : theme.glassBorder,
-  }, style]}>
+  }, court ? {borderColor:courtChrome.border} : null, style]}>
     {nativeGlass ? <GlassView pointerEvents="none" accessible={false}
       glassEffectStyle={material === "tinted" || (branded && material === "system") ? "regular" : "clear"} tintColor={tint} colorScheme={dark ? "dark" : "light"}
       style={[StyleSheet.absoluteFill, { borderRadius: shape }]} /> :
@@ -75,6 +81,10 @@ export function GlassSurface({
       <LinearGradient colors={theme.dark ? ["rgba(255,255,255,.24)","rgba(255,255,255,.06)","rgba(12,12,12,.18)","rgba(255,90,31,.20)"] : ["rgba(255,255,255,.86)","rgba(255,255,255,.32)","rgba(255,255,255,.12)","rgba(255,90,31,.10)"]} locations={[0,.19,.64,1]} start={{x:.12,y:0}} end={{x:.9,y:1}} style={StyleSheet.absoluteFill}/>
       <LinearGradient colors={["transparent",theme.dark?"rgba(255,144,82,.50)":"rgba(255,106,0,.24)","transparent"]} locations={[0,.55,1]} start={{x:0,y:0}} end={{x:1,y:0}} style={{position:"absolute",bottom:0,left:0,right:0,height:1.5}}/>
       <LinearGradient colors={["transparent",theme.dark?"rgba(255,255,255,.70)":"#FFFFFF","transparent"]} start={{x:0,y:0}} end={{x:1,y:0}} style={{position:"absolute",top:0,left:0,right:0,height:1}}/>
+    </View> : null}
+    {court ? <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>
+      <LinearGradient colors={[wash(courtColors[0]),wash(courtColors[1])]} start={{x:0,y:.15}} end={{x:1,y:.85}} style={StyleSheet.absoluteFill}/>
+      <LinearGradient colors={["transparent","rgba(255,211,178,.60)","transparent"]} start={{x:0,y:0}} end={{x:1,y:0}} style={{position:"absolute",top:0,left:0,right:0,height:1}}/>
     </View> : null}
     {animateReflection ? <Animated.View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={[{position:"absolute",top:0,bottom:0,left:"28%",width:"44%"},reflectionStyle]}><LinearGradient colors={["transparent","#FFFFFF","transparent"]} start={{x:0,y:0}} end={{x:1,y:0}} style={StyleSheet.absoluteFill}/></Animated.View> : null}
     {children}
