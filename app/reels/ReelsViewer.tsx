@@ -12,6 +12,7 @@ import { chatSafetyText } from "../../lib/mobile-copy/chat-safety-copy";
 import { useAuthState } from "../../components/AuthProvider";
 import { parseNativeReelCatalog, type CuratedNativeReel } from "../../lib/hoopreels/catalog-response";
 import type { ReelVideoSource } from "../../lib/hoopreels/video-source";
+import { startSignedWebPlayback } from "../../lib/hoopreels/web-signed-playback";
 import { supabase } from "../../lib/supabase";
 import { linkedReelOrder, reelSharePath } from "../../lib/hoopreels/share-link";
 import "./reels.css";
@@ -27,32 +28,12 @@ function SignedPlayback({source}: {source: ReelVideoSource}) {
   useEffect(() => {
     const media=element.current;
     if(!media)return;
-    let live=true;
-    let destroy: (()=>void)|undefined;
-    const error=()=>{if(live)setState("error");};
-    const ready=()=>{if(live)setState("ready");};
-    media.addEventListener("error",error);
-    media.addEventListener("loadeddata",ready);
-    if(media.canPlayType("application/vnd.apple.mpegurl"))media.src=source.hlsUrl;
-    else void import("hls.js").then(({default:Hls})=>{
-      if(!live)return;
-      if(!Hls.isSupported()){error();return;}
-      // Do not preload other videos. No worker/CDN script origin and no bearer credentials on media requests.
-      const hls=new Hls({enableWorker:false,maxBufferLength:12});
-      destroy=()=>hls.destroy();
-      hls.on(Hls.Events.ERROR,(_event,data)=>{if(data.fatal)error();});
-      hls.loadSource(source.hlsUrl);
-      hls.attachMedia(media);
-    }).catch(error);
-    return ()=>{
-      live=false; destroy?.();media.pause();
-      media.removeEventListener("error",error);media.removeEventListener("loadeddata",ready);
-      media.removeAttribute("src");media.load();
-    };
-  },[source.hlsUrl]);
+    setState("loading");
+    return startSignedWebPlayback(media,source,document,status=>setState(status==="ready"?"ready":"error"));
+  },[source]);
   // Only the active card mounts this player. Grant changes remount it and
   // browser focus/visibility changes remove every source from the page.
-  return <><video className="hc-reel-player" aria-label={socialAccessText(language,"videoPlayer")} ref={element} poster={source.posterUrl} controls autoPlay muted playsInline loop/>
+  return <><video className="hc-reel-player" aria-label={socialAccessText(language,"videoPlayer")} ref={element} controls autoPlay muted playsInline loop/>
     {state==="error"?<p role="alert" className="hc-reels-alert">{reelEditorText(language,"verifyPlayback")}</p>:null}
   </>;
 }
