@@ -8,7 +8,7 @@ import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeNavigationText } from "../src/native/navigationCopy";
 import { nativeDirection } from "../src/native/languageCopy";
 
-export const orangeIdentity = { header: "#F54B0B", lightBackground: "#FCF6EF" } as const;
+export const orangeIdentity = { header: "#F54B0B", lightBackground: "#FCF6EF", headerInk: "#FFFFFF" } as const;
 
 /** Shared top chrome for the signed-in social destinations. */
 export function OrangeIdentityHeader({ includeTopInset = false, onBack, children }: {
