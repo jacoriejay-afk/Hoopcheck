@@ -54,7 +54,7 @@ test("Home excludes unknown kickoffs and avoids old score panels when no active 
     fixture("future-final", "final", "2026-11-24T18:00:00Z"),
   ], now), []);
   assert.match(home, /No upcoming games right now/);
-  assert.match(home, /accessibilityLabel=\{"Browse schedule"\}[^\n]*router\.push\("/fan-live"\)/);
+  assert.match(home, /accessibilityLabel=\{"Browse schedule"\}[^\n]*router\.push\("\/fan-live"\)/);
   assert.match(home, /GameFixtureCard game=\{game\}/);
 });
 

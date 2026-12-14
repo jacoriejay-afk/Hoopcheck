@@ -1006,15 +1006,16 @@ try {
       }
       if (requestedPath === "/notifications") {
         const empty = page.locator(".hc-alerts-empty");
-        const search = page.getByRole("searchbox", { name: "Search loaded alerts" });
+        const search = page.locator(".hc-alert-search").getByRole("searchbox");
+        const filters = page.locator("nav.hc-alerts-filters");
         const clearLabel = testLanguage === "es" ? "Borrar filtros" : "Clear filters";
         await empty.getByRole("link").waitFor({ state: "visible" });
-        await page.getByRole("navigation", { name: "Filter alerts" }).getByRole("button", { name: /^Unread/ }).click();
+        await filters.getByRole("button", { name: testLanguage === "es" ? /^Sin leer/ : /^Unread/ }).click();
         await search.fill("no matching alert");
         await empty.getByText(testLanguage === "es" ? "No hay alertas que coincidan" : "No matching alerts").waitFor({ state: "visible" });
         await empty.getByRole("button", { name: clearLabel }).click();
         assert.equal(await search.inputValue(), "");
-        assert.equal(await page.getByRole("navigation", { name: "Filter alerts" }).getByRole("button", { name: /^All/ }).getAttribute("aria-pressed"), "true");
+        assert.equal(await filters.getByRole("button", { name: testLanguage === "es" ? /^Todas/ : /^All/ }).getAttribute("aria-pressed"), "true");
         assert.equal(await empty.getByRole("link").getAttribute("href"), "/teams");
       }
       if (requestedPath === "/teams/" + fallbackTeamFixture.id) {

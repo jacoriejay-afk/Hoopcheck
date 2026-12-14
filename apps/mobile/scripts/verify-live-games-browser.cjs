@@ -121,7 +121,7 @@ async function verify(browser,theme,role='fan',paid=true){
    assert.ok(nav&&scroll&&scroll.y+scroll.height<=nav.y+1,'Home scroll content must not be covered by the tab bar');
    await browse.click();
    await page.waitForURL(url=>url.pathname==='/fan-live');
-   await page.getByRole("heading",{name:"Game Schedule"}).waitFor();
+   await page.getByTestId("native-page-header").getByRole("heading",{name:"Game Schedule"}).waitFor();
    homeEmpty=false;
   }
   await page.goto(`${base}/fan-live`);
