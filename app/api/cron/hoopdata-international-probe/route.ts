@@ -27,11 +27,11 @@ export async function POST(request:NextRequest){
     if(!Array.isArray(grants)||grants.length<1||grants.length>1000)return reply({error:"Reviewed evaluation rights required"},503);
     const db=createClient(url,key,{auth:{autoRefreshToken:false,persistSession:false}});
     const signal=AbortSignal.timeout(17000);
-    const result=await fetchInternationalFixtureDay({provider,date,leagueId,key:process.env[keys[provider]],plan,grants},{
+    const result=await fetchInternationalFixtureDay({provider,date,leagueId,key:process.env[keys[provider]],plan,grants,includeReviewRows:body.includeReviewRows===true},{
       now:()=>new Date(),fetcher:(input,init)=>fetch(input,{...init,signal:AbortSignal.any([signal,init?.signal??signal])}),
       reserve:async pool=>{const {data,error}=await db.rpc("hoopdata_reserve_request",{p_pool:pool}).abortSignal(signal);if(error)throw Error("Quota unavailable");return data===true;},
       blockUntil:async(pool,until)=>{const {data,error}=await db.rpc("hoopdata_block_provider",{p_pool:pool,p_until:until}).abortSignal(signal);if(error||data!==true)throw Error("Cooldown unavailable");}
     });
-    return reply({provider,date,leagueId,state:result.state,fixtureCount:result.state==="ok"?result.fixtures.length:null,canonicalWrites:false,coverageCertified:false},result.state==="ok"?200:503);
+    return reply({provider,date,leagueId,state:result.state,fixtureCount:result.state==="ok"?result.fixtures.length:null,reviewRows:result.state==="ok"?result.reviewRows:undefined,canonicalWrites:false,coverageCertified:false},result.state==="ok"?200:503);
   }catch{return reply({error:"Evaluation unavailable"},503);}
 }

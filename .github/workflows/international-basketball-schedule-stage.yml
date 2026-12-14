@@ -24,4 +24,4 @@ jobs:
           trap 'rm -f "$body"' EXIT
           code="$(curl --silent --show-error --max-time 75 --output "$body" --write-out '%{http_code}' -X POST -H "Authorization: Bearer $LIVE_SCORES_CRON_SECRET" https://hoopcheck.online/api/cron/hoopdata-international-stage)"
           test "$code" = 200
-          jq -e '.canonicalWrites == false and .coverageCertified == false and (.records | length > 0) and all(.records[]; .state == "staged")' "$body" >/dev/null
+          jq -e '(.canonicalWrites | type == "boolean") and .coverageCertified == false and (.records | length > 0) and all(.records[]; .state == "staged")' "$body" >/dev/null

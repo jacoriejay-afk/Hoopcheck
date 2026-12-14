@@ -46,3 +46,16 @@ export function matchFixture(f:ScheduleFixture,teams:readonly VerifiedClubMap[],
  if(pair.length||f.status!=="scheduled")return {state:"review-required" as const};
  return {state:"new-candidate" as const,leagueId,homeId,awayId};
 }
+
+/** Publishing is a separate authorization from evaluation and staging. */
+export function fixturePublicationExpiry(job:FixtureJob,plan:string,grants:readonly RightsGrant[],now:Date):string|null{
+ if(job.provider==="sportdb"&&["free","basic"].includes(plan.trim().toLowerCase()))return null;
+ const base={provider:job.provider,competitionId:job.leagueId,kind:"fixtures" as const,plan};
+ const cache=fixtureCacheExpiry(job,plan,grants,now);if(!cache)return null;
+ const times=[Date.parse(cache)];
+ for(const use of ["web-display","app-display","notifications"] as const){
+  const right=evaluateProviderRights({...base,use},grants,now);if(!right.allowed)return null;
+  times.push(Date.parse(right.expiresAt));
+ }
+ return new Date(Math.min(...times)).toISOString();
+}
