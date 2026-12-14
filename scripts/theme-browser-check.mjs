@@ -1280,7 +1280,7 @@ try {
             : ["TABLERO DE PLANTILLA", "AÚN NO HAY RESEÑAS APROBADAS"]
           : requestedPath === "/dashboard" ? ["My Court", "Check a Team"]
             : requestedPath === "/search" ? ["Browse directories"]
-            : ["ROSTER BOARD", "No approved reviews yet"];
+            : ["No approved reviews yet"];
         await page.waitForFunction(expected => expected.every(text => document.body.innerText.toLocaleUpperCase().includes(text.toLocaleUpperCase())), expectedText, { timeout: 15000 });
         const visibleText = await page.locator("body").innerText();
         const missingText = expectedText.filter((expected) => !visibleText.toLocaleUpperCase().includes(expected.toLocaleUpperCase()));

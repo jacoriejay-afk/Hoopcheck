@@ -61,11 +61,9 @@ async function verify(browser,theme,role){
   await page.getByRole('button',{name:'Follow',exact:true}).click();await page.getByRole('button',{name:'Following · Unfollow',exact:true}).waitFor();assert.equal(followed,true);
   await page.getByRole('button',{name:'Following · Unfollow',exact:true}).click();await page.getByRole('button',{name:'Follow',exact:true}).waitFor();assert.equal(followed,false);
   if(role==='player'){
-   await page.getByRole('tab',{name:'Roster',exact:true}).click();
-   await page.getByText('Visible career player',{exact:true}).scrollIntoViewIfNeeded();await page.getByText('Import guard opening',{exact:true}).waitFor();
-   assert.equal(await page.getByText('PRIVATE',{exact:true}).count(),0);assert.equal(await page.getByText('HIDDEN LOCATION',{exact:true}).count(),0);
-   await require('./compact-layout.cjs').capture(page,{path:`${output}/roster-${theme}.png`,fullPage:true});
-   await page.getByText('Visible career player',{exact:true}).click();await page.getByText('Connect with this player to view their career history.',{exact:true}).waitFor();
+   assert.equal(await page.getByRole('tab',{name:'Roster',exact:true}).count(),0);
+   assert.equal(calls.filter(path=>/player_career_stops|team_roster_spots/.test(path)).length,0);
+   await page.goto(base+'/players/'+player);await page.getByText('Connect with this player to view their career history.',{exact:true}).waitFor();
    await page.getByText('Professional player verified',{exact:true}).scrollIntoViewIfNeeded();await require('./compact-layout.cjs').capture(page,{path:`${output}/verification-${theme}.png`,fullPage:true});
   }
   const ownerIdentity=page.waitForResponse(response=>new URL(response.url()).pathname==='/rest/v1/profiles'&&response.request().method()==='GET'&&response.ok());
@@ -76,7 +74,7 @@ async function verify(browser,theme,role){
   await require('./compact-layout.cjs').capture(page,{path:`${output}/membership-${role}-${theme}.png`,fullPage:true});
   if(role==='fan')assert.equal(calls.filter(path=>path.includes('/rest/v1/rpc/get_follow_count')).length,0);
   assert.deepEqual(errors,[]);assert.equal(calls.filter(path=>path==='/rest/v1/profiles').length,1,'Only the exact owner-avatar lookup is allowed');
-  console.log(`PASS ${theme} ${role}: scoped roster/history, private profile denial, canonical verification, server membership preview`);
+  console.log(`PASS ${theme} ${role}: retired roster absent, private profile denial, canonical verification, server membership preview`);
  }finally{await context.close();}
 }
 (async()=>{fs.mkdirSync(output,{recursive:true});const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});try{for(const theme of ['light','dark']){await verify(browser,theme,'player');await verify(browser,theme,'fan');}}finally{await browser.close();}})().catch(error=>{console.error(error);process.exitCode=1;});

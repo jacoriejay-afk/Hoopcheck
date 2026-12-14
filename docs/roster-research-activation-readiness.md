@@ -1,3 +1,7 @@
+# Roster Research — retired for Build 25
+
+Owner direction, December 14, 2026: remove unsupported Roster Research from the launch scope. The research views and public club roster-board entry points are removed; legacy roster flags cannot restore the research views. Preserve verified club affiliation/consent workflows, Career Passport, public player directories, original basketball records, historical migrations and existing authorization. Pre-Sign Check retains independent due-diligence advice rather than claiming in-app roster research. No roster data import or activation is authorized. Historical evidence below is retained for traceability only.
+
 # Roster research readiness — review only
 Pinned parent 9b1536ede7fb858de1f222aea775f913f7d9619b. Existing hosted test and production catalog contain player_career_stops, including team_id and is_public. The existing owner-only private read and public opt-in policies remain unchanged; premium owner write rules are preserved. Neither project has team_roster_spots; no current verified roster projection was found. Do not activate the shared candidate flag or fabricate jobs, affiliation, current roster or box-score data.
 

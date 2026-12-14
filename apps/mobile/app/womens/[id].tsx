@@ -7,7 +7,6 @@ import {ScopedFanGroupMembership} from "../../components/ScopedFanGroupMembershi
 import { OfficialReply } from "../../components/OfficialReply";
 import { WomensClaimHandoff } from "../../components/WomensClaimHandoff";
 import { TeamTrustIndex } from "../../components/TeamTrustIndex";
-import { WomensLinkedPlayers } from "../../components/WomensLinkedPlayers";
 import { EntitySchedule } from "../../components/EntitySchedule";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
@@ -34,7 +33,7 @@ export default function WomensTeamScreen() {
   const params = useLocalSearchParams<{ id?: string | string[]; tab?: string }>();
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
   const [panel, setPanel] = useState<{ id: string | undefined; value: TeamReferenceTab }>();
-  const tab = panel && panel.id === id ? panel.value : params.tab === "reviews" ? "Reviews" : "Overview";
+  const tab = panel && panel.id === id && panel.value !== "Roster" ? panel.value : params.tab === "reviews" ? "Reviews" : "Overview";
   const { read, savedAt } = useCachedRead();
   const { revision, offline } = useNetwork();
   const [team, setTeam] = useState<Team | null>(null);
@@ -94,7 +93,7 @@ export default function WomensTeamScreen() {
       <OfflineBanner savedAt={savedAt} />
       {loading ? <Skeleton profile /> : !current ? <GlassCard style={{margin:13,gap:10}}><Text accessibilityRole="alert" style={text}>Team unavailable.</Text><Pressable accessibilityRole="button" onPress={()=>setRefresh(value=>value+1)} style={touch}><Text style={link}>Try again</Text></Pressable></GlassCard> : <>
         <TeamReferenceHero team={current} women />
-        <TeamReferenceTabs value={tab} onChange={value => setPanel({ id, value })} />
+        <TeamReferenceTabs showRoster={false} value={tab} onChange={value => setPanel({ id, value })} />
         <View style={{ paddingHorizontal: 13, paddingTop: 10, gap: 10 }}>
         {tab === "Overview" ? <>
           <TeamReferenceActions id={current.id} name={current.name} women />
@@ -109,7 +108,6 @@ export default function WomensTeamScreen() {
           <EntitySchedule scope={{ kind: "team", id: current.id }} side="womens" refresh={refresh} />
           <TeamTrustIndex key={current.id} id={current.id} entity="womens-team" refresh={refresh} />
         </> : null}
-        {tab === "Roster" ? <WomensLinkedPlayers key={current.id} teamId={current.id} offline={offline} /> : null}
         {tab === "Reviews" ? <>
           <Text accessibilityRole="header" style={referenceHeading(theme.foreground, 23)}>Team reviews</Text>
         {accessLoading ? <Skeleton review /> : offline ? <Text style={text}>Reconnect to revalidate review access. Reviews are not saved offline.</Text> : accessError ? <Text accessibilityRole="alert" style={text}>Review access could not be verified. Pull to retry.</Text> : permissions?.canReadFull ? permissions.reviews.length ? permissions.reviews.map(review => <GlassCard key={review.id}>

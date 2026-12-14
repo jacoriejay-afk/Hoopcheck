@@ -16,19 +16,18 @@ import "../../hoopcheck-brand-team.css";
 import ReviewMembershipGate from "../../../components/ReviewMembershipGate";
 import TeamFanGroupEntry from "../../../components/TeamFanGroupEntry";
 import FanBasketballSideSwitch from "../../../components/FanBasketballSideSwitch";
-import TeamPlayersHistory from "../../../components/TeamPlayersHistory";
 import FanTeamPosts from "../../../components/FanTeamPosts";
 
 export default function WomensTeam(){
  const publicIdentity = usePublicTeamIdentity();
  const {formatDate,formatNumber,t}=useLanguage();
- const [activeSection,setActiveSection]=useState<"overview"|"roster"|"coaches"|"reviews"|"fan-group">("overview");
+ const [activeSection,setActiveSection]=useState<"overview"|"coaches"|"reviews"|"fan-group">("overview");
  useEffect(()=>{
    const syncSection=()=>{
      const hash=window.location.hash;
      if(["#reviews","#womens-team-reviews-panel"].includes(hash))setActiveSection("reviews");
      else if(["#fan-hq","#fan-group","#womens-team-fan-group-panel"].includes(hash))setActiveSection("fan-group");
-     else if(["#roster","#players","#womens-team-roster-panel"].includes(hash))setActiveSection("roster");
+     else if(["#roster","#players","#womens-team-roster-panel"].includes(hash))setActiveSection("overview");
      else if(["#coaches","#womens-team-coaches-panel"].includes(hash))setActiveSection("coaches");
      else if(["#overview","#womens-team-overview-panel"].includes(hash))setActiveSection("overview");
    };
@@ -107,7 +106,7 @@ export default function WomensTeam(){
    })().catch(error => { console.error("Unable to load women’s team review access:", error); if (active) setLoading(false); });
    return () => { active = false; };
  }, [id]);
- if(loading)return <main className="page-shell hc-womens-profile-page"><div className="page-container">{publicIdentity && <section className="hero-card"><h1>{publicIdentity.name}</h1>{publicIdentity.location && <p>{publicIdentity.location}</p>}{publicIdentity.leagueName && <p>League: {publicIdentity.leagueId ? <Link href={`/leagues/${encodeURIComponent(publicIdentity.leagueId)}`}>{publicIdentity.leagueName}</Link> : publicIdentity.leagueName}</p>}<p>Discover this women’s basketball club, roster information and available player feedback on HoopCheck. Membership rules apply to reviews.</p><Link href="/womens">Browse women’s basketball teams</Link></section>}<HoopLoading label={t("loadingWomensTeam")} /></div></main>;
+ if(loading)return <main className="page-shell hc-womens-profile-page"><div className="page-container">{publicIdentity && <section className="hero-card"><h1>{publicIdentity.name}</h1>{publicIdentity.location && <p>{publicIdentity.location}</p>}{publicIdentity.leagueName && <p>League: {publicIdentity.leagueId ? <Link href={`/leagues/${encodeURIComponent(publicIdentity.leagueId)}`}>{publicIdentity.leagueName}</Link> : publicIdentity.leagueName}</p>}<p>Discover this women’s basketball club and available player feedback on HoopCheck. Membership rules apply to reviews.</p><Link href="/womens">Browse women’s basketball teams</Link></section>}<HoopLoading label={t("loadingWomensTeam")} /></div></main>;
  if(!team)return <main className="page-shell hc-womens-profile-page"><div className="page-container"><Surface as="section" className="hero-card"><h1>{t("womenTeamNotFound")}</h1><Link href="/womens" className="btn">{t("backToWomensBasketball")}</Link></Surface></div></main>;
  const average=ratingAverage;
  return <main className="page-shell hc-womens-profile-page"><div className="page-container">
@@ -131,13 +130,10 @@ export default function WomensTeam(){
       <Link className="btn" href={"/pre-sign?directory=women&teamId="+encodeURIComponent(team.id)}>Pre-Sign Check for this club</Link>
       <HoopFeedFromEntity id={team.id} column="womens_club_id" />
  <nav className="hc-team-profile-nav" aria-label="Team profile sections" style={{position:"sticky",top:"var(--hc-header-height, 72px)",zIndex:20,maxWidth:"100%",overflowX:"auto",overscrollBehaviorX:"contain",WebkitOverflowScrolling:"touch",borderRadius:16,backdropFilter:"blur(16px)",WebkitBackdropFilter:"blur(16px)",background:"var(--surface,rgba(24,27,36,.92))"}}>
-   <div role="tablist" aria-label="Team profile tabs" style={{display:"flex",flexWrap:"nowrap",width:"max-content",minWidth:"100%"}} onKeyDown={(event)=>{if(event.key!=="ArrowRight"&&event.key!=="ArrowLeft"&&event.key!=="Home"&&event.key!=="End")return;event.preventDefault();const tabs=["overview","roster","coaches","reviews","fan-group"] as const;const current=tabs.indexOf(activeSection);const next=event.key==="Home"?tabs[0]:event.key==="End"?tabs[tabs.length-1]:tabs[(current+(event.key==="ArrowRight"?1:tabs.length-1))%tabs.length];setActiveSection(next);const target=document.getElementById(`womens-team-${next}-tab`);target?.focus();target?.scrollIntoView({block:"nearest",inline:"nearest"});}}>
-     {(["overview","roster","coaches","reviews","fan-group"] as const).map(tab=><button key={tab} id={`womens-team-${tab}-tab`} type="button" role="tab" style={{minHeight:44,padding:"10px 14px",flexShrink:0,whiteSpace:"nowrap",touchAction:"manipulation"}} aria-selected={activeSection===tab} aria-controls={`womens-team-${tab}-panel`} tabIndex={activeSection===tab?0:-1} onClick={()=>setActiveSection(tab)}>{tab==="fan-group"?"Fan Group":tab==="overview"?"Overview":tab==="roster"?"Roster":tab==="coaches"?"Coaches":"Reviews"}</button>)}
+   <div role="tablist" aria-label="Team profile tabs" style={{display:"flex",flexWrap:"nowrap",width:"max-content",minWidth:"100%"}} onKeyDown={(event)=>{if(event.key!=="ArrowRight"&&event.key!=="ArrowLeft"&&event.key!=="Home"&&event.key!=="End")return;event.preventDefault();const tabs=["overview","coaches","reviews","fan-group"] as const;const current=tabs.indexOf(activeSection);const next=event.key==="Home"?tabs[0]:event.key==="End"?tabs[tabs.length-1]:tabs[(current+(event.key==="ArrowRight"?1:tabs.length-1))%tabs.length];setActiveSection(next);const target=document.getElementById(`womens-team-${next}-tab`);target?.focus();target?.scrollIntoView({block:"nearest",inline:"nearest"});}}>
+     {(["overview","coaches","reviews","fan-group"] as const).map(tab=><button key={tab} id={`womens-team-${tab}-tab`} type="button" role="tab" style={{minHeight:44,padding:"10px 14px",flexShrink:0,whiteSpace:"nowrap",touchAction:"manipulation"}} aria-selected={activeSection===tab} aria-controls={`womens-team-${tab}-panel`} tabIndex={activeSection===tab?0:-1} onClick={()=>setActiveSection(tab)}>{tab==="fan-group"?"Fan Group":tab==="overview"?"Overview":tab==="coaches"?"Coaches":"Reviews"}</button>)}
    </div>
  </nav>
- <section id="womens-team-roster-panel" role="tabpanel" aria-labelledby="womens-team-roster-tab" hidden={activeSection!=="roster"} style={{display:activeSection==="roster"?undefined:"none"}}>
-   <TeamPlayersHistory teamId={team.id} teamTable="womens_teams" />
- </section>
  <section className="card" id="womens-team-coaches-panel" role="tabpanel" aria-labelledby="womens-team-coaches-tab" hidden={activeSection!=="coaches"} style={{display:activeSection==="coaches"?undefined:"none"}}>
    <p className="eyebrow">TEAM STAFF</p><h2>Coaches</h2>
    {coachesLoadError ? <p role="alert">Coaching information is temporarily unavailable. Please try again later.</p> : coaches.length ? <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(190px,1fr))",gap:12}}>
