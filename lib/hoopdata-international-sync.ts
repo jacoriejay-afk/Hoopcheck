@@ -25,6 +25,8 @@ export function fixtureJobs(now:Date, leagues:readonly {provider:FixtureProvider
  return jobs;
 }
 export function fixtureCacheExpiry(job:FixtureJob,plan:string,grants:readonly RightsGrant[],now:Date):string|null{
+ // SportDB free plan restricts commercial use; do not stage it for HoopCheck.
+ if(job.provider==="sportdb"&&["free","basic"].includes(plan.trim().toLowerCase()))return null;
  const base={provider:job.provider,competitionId:job.leagueId,kind:"fixtures" as const,plan};
  const evalRight=evaluateProviderRights({...base,use:"evaluate"},grants,now);
  const cache=evaluateProviderRights({...base,use:"cache",retentionHours:24},grants,now);

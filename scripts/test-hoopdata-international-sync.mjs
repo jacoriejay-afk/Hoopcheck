@@ -23,3 +23,5 @@ test("bounded deterministic schedule, no cache rights means no expiry",()=>{
  assert.equal(jobs.length,2);assert.ok(jobs.every(j=>j.date==="2026-12-14"));
  assert.equal(fixtureCacheExpiry(jobs[0],"free",[],now),null);
 });
+
+test("SportDB free plan cannot stage commercial schedules",()=>{const job={provider:"sportdb",leagueId:"2",date:"2026-12-14"};const grants=[{provider:"sportdb",competitionId:"2",kind:"fixtures",plan:"free",evidenceRef:"test",reviewerId:"test",reviewedAt:"2026-12-01T00:00:00Z",validUntil:"2027-01-01T00:00:00Z",uses:["evaluate","cache"],status:"approved",retentionHours:48,attribution:"",upstreamRightsConfirmed:true,artworkPermissionConfirmed:false,appStorePermissionConfirmed:false}];assert.equal(fixtureCacheExpiry(job,"free",grants,now),null);});
