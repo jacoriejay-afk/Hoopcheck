@@ -55,7 +55,7 @@ test("HoopGroups uses a compact community directory while preserving owner setti
   assert.match(groups, /onPress=\{\(\)=>router\.push\(\{pathname:"\/hoopgroups\/\[slug\]",params:\{slug:space\.slug\}\}\)\}/);
   assert.match(groups, /setSpaceId\(invited\.id\);setChannelId\(""\);setPostSnapshot\(null\);setDraftState\(null\);setEditing\(false\)/);
   assert.match(groups, /const managing=editing&&editingGroupId===selected\?\.id/);
-  assert.match(groups, /Report or block/);
+  assert.match(groups, /post\.author_id!==userId[\s\S]*?onPress=\{\(\)=>actions\(post\)\}[\s\S]*?\{ct\("safety"\)\}/);
   assert.match(screen, /EXPO_PUBLIC_HOOPGROUPS_CHANNELS_ENABLED === "true"/);
   assert.match(screen, /not enabled in this release yet/);
 });

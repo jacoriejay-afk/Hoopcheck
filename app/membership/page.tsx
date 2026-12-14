@@ -1,5 +1,6 @@
 "use client";
 
+import { accountStatusText, type AccountStatusKey } from "../../lib/mobile-copy/account-status-copy";
 import { billingNoticeText, type BillingNotice } from "../../lib/mobile-copy/billing-status-copy";
 import { alertDirection } from "../../lib/alerts/localized-copy";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
@@ -17,7 +18,7 @@ import { readDeadline } from "../../lib/billing/client-membership-core";
 import { getEffectiveMembership } from "../../lib/billing/client-membership";
 import type { EffectiveMembership } from "../../lib/billing/membership";
 import { supabase } from "../../lib/supabase";
-import { classifyMembershipAuth, membershipAuthDiagnostic } from "../../lib/auth/membership-session";
+import { classifyMembershipAuth } from "../../lib/auth/membership-session";
 type Plan = "pro" | "premium";
 type BillingInterval = "month" | "6_month" | "year";
 type StripeBilling = { plan: Plan | null; status: string; current_period_end: string | null; cancel_at_period_end: boolean; stripe_subscription_id: string | null; stripe_customer_id: string | null };
@@ -30,7 +31,7 @@ function MembershipContent() {
   const [accountType, setAccountType] = useState<string | null>(null), [userId, setUserId] = useState("");
   const [loading, setLoading] = useState(true), [busy, setBusy] = useState("");
   const [billingInterval, setBillingInterval] = useState<BillingInterval>("month");
-  const [message, setMessage] = useState<BillingNotice>(""), [error, setError] = useState("");
+  const [message, setMessage] = useState<BillingNotice>(""), [error, setError] = useState<AccountStatusKey | "">("");
   const [authRevision, setAuthRevision] = useState(0);
   const generation = useRef(0), acting = useRef(false), authEpoch = useRef(0);
   const invalidate = useCallback(() => { generation.current++; authEpoch.current++; }, []);
@@ -48,7 +49,7 @@ function MembershipContent() {
           setMessage("Your sign-in session has expired. Sign in to continue.");
           return;
         }
-        if (decision !== "verified" || !user) throw Error(`Your sign-in could not be verified. Try again. (Reference: ${membershipAuthDiagnostic(authError)})`);
+        if (decision !== "verified" || !user) throw Error("Unconfirmed membership session.");
         const [profile, effective, stripe, apple] = await Promise.all([
           supabase.from("profiles").select("account_type").eq("id", user.id).abortSignal(controller.signal).maybeSingle(),
           getEffectiveMembership(user.id),
@@ -60,7 +61,7 @@ function MembershipContent() {
         setUserId(user.id); setAccountType(profile.data.account_type); setSubscription(effective.data); setBilling(stripe.data); setAppleBillingKnown(Boolean(apple.data));
         return effective.data?.provider==="stripe" && getActiveMembershipTier(effective.data)!=="free";
       })(), new Promise<never>((_, reject) => { deadline = setTimeout(() => { controller.abort(); reject(Error("Membership verification timed out. Please try again.")); }, 30000); })]);
-    } catch (value) { if (current === generation.current) setError(value instanceof Error ? value.message : "Membership could not be verified."); }
+    } catch { if (current === generation.current) setError("membershipUnconfirmed"); }
     finally { clearTimeout(deadline); controller.abort(); if (current === generation.current) setLoading(false); }
   }, []);
   useEffect(() => {
@@ -109,7 +110,7 @@ function MembershipContent() {
       value = await readDeadline(async () => {
       const response = await fetch(path, { method: "POST", headers: { Authorization: `Bearer ${session.access_token}`, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined, cache: "no-store", redirect: "error", signal: controller.signal });
       const payload = await response.json();
-      if (!response.ok) throw Error(payload?.error || "Billing could not be confirmed. Refresh before retrying.");
+      if (!response.ok) throw Error("Unconfirmed billing action.");
       return payload;
       }, 30000);
       } finally { controller.abort(); }
@@ -119,7 +120,7 @@ function MembershipContent() {
         if (target.protocol !== "https:" || !["checkout.stripe.com", "billing.stripe.com"].includes(target.hostname) || target.username || target.password || target.port) throw Error("The secure billing destination could not be verified.");
         window.location.assign(target.toString());
       } else { await loadSubscription(); if (captured === authEpoch.current) setMessage("Billing updated. Your current access is verified separately above."); }
-    } catch (value) { if (captured === authEpoch.current) setError(value instanceof Error ? value.message : "Billing could not be confirmed."); }
+    } catch { if (captured === authEpoch.current) setError("billingUnconfirmed"); }
     finally { acting.current = false; setBusy(""); }
   }
   const currentTier = getActiveMembershipTier(subscription), isActive = currentTier !== "free";
@@ -134,7 +135,7 @@ function MembershipContent() {
   return <main className="hc-membership-page" dir={alertDirection(language)}>
     <section className="hero membership-hero"><div className="hc-remodel-membership-mark" aria-hidden="true"><HoopIcon name="shield-check" size={56}/></div><div className="eyebrow">HoopCheck Membership</div><h1>Membership</h1><p>Research teams, coaches and leagues through first-hand basketball experiences. Existing role, verification and moderation rules apply to every membership.</p><div className="hero-links"><Link href="/search">Global Research Search →</Link></div></section>
     {loading ? <HoopLoading label="Verifying membership and billing…" /> : null}
-    {error ? <div className="status error" role="alert">{error}</div> : null}
+    {error ? <div className="status error" role="alert">{accountStatusText(language, error)}</div> : null}
     {message ? <div className="status success" role="status">{billingNoticeText(language, message)}</div> : null}
     <section className="membership-section">
       {isActive && subscription && <div className="active-card" id="manage-subscription"><div className="eyebrow">CURRENT MEMBERSHIP</div><h2>HoopCheck {currentTier === "premium" ? "Premium" : "Pro"}</h2><p>Verified access: <strong>{subscription.status}</strong> · {subscription.provider === "apple" ? "Apple" : subscription.provider === "stripe" ? "Stripe" : "HoopCheck"}</p>{subscription.current_period_end ? <p>Current period ends: <strong>{formatDate(subscription.current_period_end)}</strong></p> : null}{subscription.cancel_at_period_end ? <p className="cancel-warning">Renewal is cancelled. Access continues until the verified period ends.</p> : null}

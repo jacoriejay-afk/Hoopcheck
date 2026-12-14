@@ -8,6 +8,10 @@ END $$;
 CREATE SCHEMA auth;
 CREATE SCHEMA storage;
 CREATE SCHEMA hoopcheck_deletion_private;
+CREATE SCHEMA hoopcheck_private_group;
+CREATE TABLE public.player_contact_messages(sender_id uuid,attachment_path text);
+CREATE TABLE hoopcheck_private_group.messages(group_id uuid,id uuid,sender_id uuid,PRIMARY KEY(group_id,id));
+CREATE TABLE hoopcheck_private_group.media(id uuid PRIMARY KEY,group_id uuid,message_id uuid,owner_id uuid,path text,mime text,object_id uuid,state text);
 GRANT USAGE ON SCHEMA hoopcheck_deletion_private TO service_role;
 CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $$SELECT current_setting('request.jwt.claims',true)::jsonb$$;
 CREATE TABLE public.account_deletion_requests(id uuid PRIMARY KEY,user_id uuid);
@@ -78,8 +82,53 @@ DO $$ BEGIN
 END $$;
 RESET ROLE;
 UPDATE storage.objects SET owner_id=public.fi(2)::text WHERE id=public.fi(12);
+-- Direct-message references alone cannot authorize ownerless objects.
+INSERT INTO public.player_contact_messages VALUES(public.fi(2),'conversation/unknown.jpg');
+INSERT INTO storage.objects VALUES(public.fi(16),'hoopchat-attachments','conversation/unknown.jpg',NULL,NULL,'v1',NULL,false,false);
+SET ROLE service_role;
+DO $$ BEGIN
+ BEGIN PERFORM public.read_approved_deletion_storage(public.fi(1),public.fi(2),public.fi(3),'plan');
+  RAISE EXCEPTION 'Unbound DM object authorized';
+ EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'Storage ownership or version history requires review' THEN RAISE; END IF; END;
+END $$;
+RESET ROLE;
+UPDATE storage.objects SET owner_id=public.fi(4)::text WHERE id=public.fi(16);
+SET ROLE service_role;
+DO $$ BEGIN
+ BEGIN PERFORM public.read_approved_deletion_storage(public.fi(1),public.fi(2),public.fi(3),'plan');
+  RAISE EXCEPTION 'Foreign owned DM object silently ignored';
+ EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'Storage ownership or version history requires review' THEN RAISE; END IF; END;
+END $$;
+RESET ROLE;
+DELETE FROM public.player_contact_messages WHERE attachment_path='conversation/unknown.jpg';
+
+-- A reviewed ownerless group object has a durable, exact asset UUID, canonical
+-- path and same-owner authored message; all three must match.
+INSERT INTO hoopcheck_private_group.messages VALUES(public.fi(30),public.fi(31),public.fi(2)),(public.fi(30),public.fi(32),public.fi(4));
+INSERT INTO hoopcheck_private_group.media VALUES
+ (public.fi(33),public.fi(30),public.fi(31),public.fi(2),public.fi(2)::text||'/'||public.fi(33)::text||'.jpg','image/jpeg',public.fi(17),'approved'),
+ (public.fi(34),public.fi(30),public.fi(32),public.fi(4),public.fi(4)::text||'/'||public.fi(34)::text||'.jpg','image/jpeg',public.fi(18),'approved');
+INSERT INTO storage.objects VALUES(public.fi(17),'hoopchat-group-private',public.fi(2)::text||'/'||public.fi(33)::text||'.jpg',NULL,NULL,'v1',NULL,false,false);
+SET ROLE service_role;
+DO $$ DECLARE r jsonb; BEGIN
+ r:=public.read_approved_deletion_storage(public.fi(1),public.fi(2),public.fi(3),'plan');
+ IF jsonb_array_length(r->'objects')<>4 OR
+ public.read_approved_deletion_storage(public.fi(1),public.fi(2),public.fi(3),'object','hoopchat-group-private',public.fi(2)::text||'/'||public.fi(33)::text||'.jpg')->>'id'<>public.fi(17)::text OR
+ public.read_approved_deletion_storage(public.fi(1),public.fi(2),public.fi(3),'retire_group_media')->>'absent'<>'false'
+ THEN RAISE EXCEPTION 'Legacy ownership or remaining protection not confirmed'; END IF;
+END $$;
+RESET ROLE;
+UPDATE hoopcheck_private_group.media SET object_id=public.fi(17) WHERE id=public.fi(34);
+SET ROLE service_role;
+DO $$ BEGIN
+ BEGIN PERFORM public.read_approved_deletion_storage(public.fi(1),public.fi(2),public.fi(3),'plan');
+  RAISE EXCEPTION 'Conflicting group attachment authorized';
+ EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'Private group attachment records require reconciliation' THEN RAISE; END IF; END;
+END $$;
+RESET ROLE;
+UPDATE hoopcheck_private_group.media SET object_id=public.fi(18) WHERE id=public.fi(34);
 -- Simulate a confirmed API deletion in a disposable fixture; production uses the API.
-DELETE FROM storage.objects WHERE id IN (public.fi(10),public.fi(12),public.fi(14));
+DELETE FROM storage.objects WHERE id IN (public.fi(10),public.fi(12),public.fi(14),public.fi(17));
 SET ROLE service_role;
 DO $$ BEGIN
  IF public.read_approved_deletion_storage(public.fi(1),public.fi(2),public.fi(3),'absent')->>'absent'<>'true' OR
@@ -87,6 +136,26 @@ DO $$ BEGIN
  THEN RAISE EXCEPTION 'Verified owner absence not reconciled'; END IF;
 END $$;
 RESET ROLE;
+UPDATE hoopcheck_deletion_private.worker_state SET next_step=9;
+SET ROLE service_role;
+DO $$ BEGIN
+ IF public.read_approved_deletion_storage(public.fi(1),public.fi(2),public.fi(3),'pre_auth_absent')->>'absent'<>'false'
+ THEN RAISE EXCEPTION 'Group metadata pending cleanup does not block hard deletion'; END IF;
+END $$;
+RESET ROLE;
+UPDATE hoopcheck_deletion_private.worker_state SET next_step=7;
+SET ROLE service_role;
+DO $$ BEGIN
+ IF public.read_approved_deletion_storage(public.fi(1),public.fi(2),public.fi(3),'retire_group_media')->>'absent'<>'true'
+ THEN RAISE EXCEPTION 'Proven group media retirement did not succeed'; END IF;
+END $$;
+RESET ROLE;
+DO $$ BEGIN
+ IF EXISTS(SELECT FROM hoopcheck_private_group.media WHERE id=public.fi(33)) OR
+ NOT EXISTS(SELECT FROM hoopcheck_private_group.media WHERE id=public.fi(34)) OR
+ NOT EXISTS(SELECT FROM storage.objects WHERE id=public.fi(16))
+ THEN RAISE EXCEPTION 'Attachment retirement affected wrong metadata'; END IF;
+END $$;
 UPDATE hoopcheck_deletion_private.worker_state SET next_step=10;
 SET ROLE service_role;
 DO $$ DECLARE r jsonb; BEGIN

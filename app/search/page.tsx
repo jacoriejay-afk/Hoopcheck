@@ -469,7 +469,7 @@ function SearchContent() {
         <div>{directoryLinks.map(link => <Link key={link.href} href={link.href}><span className="hc-directory-tile-label">{link.label}</span>{link.count != null && <small>{numberFormat.format(link.count)}</small>}<span aria-hidden="true">↗︎</span></Link>)}</div>
       </nav>}
       {!query && Boolean(overview?.countries.length) && <section className="hc-search-recent">
-        <h2>{directoryDiscoveryText(language,"moreCountries")}</h2>
+        <h2>{directoryDiscoveryText(language,"topCountries")}</h2>
         <ul>{overview?.countries.map(({ country, total }) => <li key={country}>
           <Link href={`/search?${new URLSearchParams({ q: country, country })}`}>
             {countryLabel(country)} <small>{numberFormat.format(total)}</small>

@@ -1,3 +1,6 @@
+import { profileActionText } from "../../../lib/mobile-copy/profile-actions-copy";
+import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
+import { nativeDirection } from "../src/native/languageCopy";
 import { firstPartyJsonFetch } from "../src/native/firstPartyJsonFetch";
 import {useEffect,useRef,useState} from "react";
 import {Text,View} from "react-native";
@@ -20,7 +23,9 @@ export function NativeWatchButton({targetType,targetId,prominent=false}:{targetT
 }
 function FollowControl({owner,targetType,targetId,prominent}:{owner:string;targetType:WatchTargetType;targetId:string;prominent:boolean}){
  const t=useEntryTheme(),router=useRouter();
- const [entry,setEntry]=useState<WatchEntry|null>(null),[ready,setReady]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
+ const {language}=useNativeLanguage();
+ const label=(key:Parameters<typeof profileActionText>[1])=>profileActionText(language,key);
+ const [entry,setEntry]=useState<WatchEntry|null>(null),[ready,setReady]=useState(false),[busy,setBusy]=useState(false),[unavailable,setUnavailable]=useState(false);
  const pending=useRef<AbortController|null>(null),generation=useRef(0);
  const [authRevision,setAuthRevision]=useState(0);
  async function run(action:WatchAction){
@@ -28,7 +33,7 @@ function FollowControl({owner,targetType,targetId,prominent}:{owner:string;targe
   const epoch=generation.current,c=new AbortController();pending.current=c;
   const timer=setTimeout(()=>c.abort(),15000);
   const current=()=>generation.current===epoch&&!c.signal.aborted;
-  setBusy(true);setMessage("");
+  setBusy(true);setUnavailable(false);
   const session=()=>awaitAbortable(()=>readWithDeadline(()=>supabase.auth.getSession()),c.signal,"Watchlist session unavailable");
   try{
    const before=await session(),token=before.data.session?.access_token;
@@ -37,7 +42,7 @@ function FollowControl({owner,targetType,targetId,prominent}:{owner:string;targe
    const after=await session();
    if(!current()||after.error||after.data.session?.user.id!==owner||after.data.session?.access_token!==token)throw Error("Session changed");
    setEntry(result[0]??null);setReady(true);
-  }catch{if(generation.current===epoch){setEntry(null);setReady(false);setMessage("Follow status unavailable. Reload before retrying.");}}
+  }catch{if(generation.current===epoch){setEntry(null);setReady(false);setUnavailable(true);}}
   finally{clearTimeout(timer);if(pending.current===c){pending.current=null;if(generation.current===epoch)setBusy(false);}}
  }
  const reload=()=>void run({kind:"read-target",targetType,targetId});
@@ -51,9 +56,9 @@ function FollowControl({owner,targetType,targetId,prominent}:{owner:string;targe
   return()=>{generation.current++;pending.current?.abort();pending.current=null;data.subscription.unsubscribe();};
  },[owner,targetType,targetId]);
  useEffect(()=>{reload();},[owner,targetType,targetId,authRevision]);
- return <View style={{gap:6,maxWidth:"100%",minWidth:0,flexShrink:1}}>
-  <Button secondary={!prominent} style={prominent ? { minHeight: 44, paddingVertical: 7, borderRadius: 7 } : undefined} disabled={busy} onPress={()=>{if(!ready){reload();return;}if(entry?.follow){void run({kind:"update",id:entry.id,key:"follow",value:false});return;}void run({kind:"follow-target",targetType,targetId});}}>{busy?"Checking follow settings…":!ready?"Load follow settings":entry?.follow?"Following · Unfollow":"Follow"}</Button>
-  {ready&&entry?.follow?<Button secondary onPress={()=>router.push("/account/watchlist")}>Manage watchlist</Button>:null}
-  {message?<Text accessibilityRole="alert" style={{color:prominent ? "#FFF" : t.muted}}>{message}</Text>:null}
+ return <View style={{direction:nativeDirection(language),gap:6,maxWidth:"100%",minWidth:0,flexShrink:1}}>
+  <Button secondary={!prominent} style={prominent ? { minHeight: 44, paddingVertical: 7, borderRadius: 7 } : undefined} disabled={busy} onPress={()=>{if(!ready){reload();return;}if(entry?.follow){void run({kind:"update",id:entry.id,key:"follow",value:false});return;}void run({kind:"follow-target",targetType,targetId});}}>{label(busy?"checking":!ready?"load":entry?.follow?"following":"follow")}</Button>
+  {ready&&entry?.follow?<Button secondary onPress={()=>router.push("/account/watchlist")}>{label("manage")}</Button>:null}
+  {unavailable?<Text accessibilityRole="alert" style={{color:prominent ? "#FFF" : t.muted}}>{label("unavailable")}</Text>:null}
  </View>;
 }

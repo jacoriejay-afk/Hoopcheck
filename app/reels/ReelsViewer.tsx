@@ -186,12 +186,12 @@ function ScopedReelsViewer({ owner }: { owner: string | null }) {
     try{bearer=await verifiedBearer(viewerId);}catch{setMessage("Verify your account before blocking.");return;}
     const { error } = await supabase.from("user_blocks").insert({ blocker_id: viewerId, blocked_id: authorId }).setHeader("Authorization",bearer);
     if (error) {
-      if (error.code !== "23505") { setMessage("Could not block this account. Try again."); return; }
+      if (error.code !== "23505") { setMessage(chatSafetyText(language,"failure")); return; }
       // A duplicate is success only after an owner-scoped RLS read proves it exists.
       const { data: existing, error: verifyError } = await supabase.from("user_blocks")
         .select("blocked_id").eq("blocker_id", viewerId).eq("blocked_id", authorId).setHeader("Authorization",bearer).maybeSingle();
       if (verifyError || existing?.blocked_id !== authorId) {
-        setMessage("Could not confirm this account is blocked. Try again."); return;
+        setMessage(chatSafetyText(language,"failure")); return;
       }
     }
     try { if (await verifiedBearer(viewerId) !== bearer) return; } catch { return; }

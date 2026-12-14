@@ -47,6 +47,7 @@ function screen(path, { state = [], params = {}, segments = [], pathname = "/", 
     if (name === "react-native-safe-area-context") return { SafeAreaView: "SafeAreaView", SafeAreaProvider: "SafeAreaProvider" };
     if (name.endsWith("/NativeLanguageProvider")) return {NativeLanguageProvider:"NativeLanguageProvider",useNativeLanguage:()=>({language:"en",guestLanguage:"en",setGuestLanguage:()=>{}})};
     if (name.endsWith("/LanguagePicker")) return {LanguagePicker:"LanguagePicker"};
+    if (name.endsWith("/mobile-copy/account-status-copy")) return compile("../../lib/mobile-copy/account-status-copy.ts", dependency => { throw Error("Unexpected account status dependency " + dependency); });
     if (name.endsWith("/languageCopy")) return compile("src/native/languageCopy.ts",dependency=>{throw Error("Unexpected language dependency "+dependency);});
     if (name.endsWith("/HoopCheckLoading")) return {HoopCheckLoading:"HoopCheckLoading"};
     if (name.endsWith("/theme")) return { useEntryTheme: () => theme };

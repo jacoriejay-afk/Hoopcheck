@@ -54,3 +54,39 @@ test("native feed composer labels and placeholders exist in all 19 locales",()=>
  assert.match(feed,/location\|\|feedCopy\("location"\)/);
  assert.match(feed,/pollOrdinal\("removeAnswer",index\)/);
 });
+
+import {socialFeedbackCopy,socialFeedbackText} from "../../../lib/mobile-copy/social-feedback-copy.ts";
+test("secondary social feedback is complete across the supported locales without exposing share or private upload internals",()=>{
+ assert.deepEqual(Object.keys(socialFeedbackCopy),Object.keys(socialAccessCopy));
+ for(const language of Object.keys(socialFeedbackCopy)){
+  assert.equal(socialFeedbackCopy[language].length,10);
+  for(const value of socialFeedbackCopy[language])assert.ok(value.trim().length>3);
+  assert.notEqual(socialFeedbackText(language,"uploadUnconfirmed"),socialFeedbackText(language,"uploadPrivate"));
+ }
+ const feed=read("../app/feed.tsx"),share=read("../components/FeedSharePanel.tsx"),camera=read("../components/PrivateVideoCapture.tsx");
+ assert.match(feed,/Alert\.alert\(feedback\("deleteTitle"\), feedback\("deleteBody"\)/);
+ assert.match(feed,/style: "destructive".*action\(`delete:\$\{post\.id\}`/);
+ assert.doesNotMatch(share,/setError\([^;\n]*\.message/);
+ assert.match(share,/preview\|\|"HoopFeed post"/);
+ assert.match(share,/visibleConnections\(result\.data,role\)/);
+ assert.match(camera,/attempted\.current\?feedback\("uploadUnconfirmed"\)/);
+ assert.match(camera,/setSubmitted\(true\);setMessage\(feedback\("uploadPrivate"\)\)/);
+});
+
+import {feedAccessibilityCopy,feedAccessibilityText} from "../../../lib/mobile-copy/feed-accessibility-copy.ts";
+test("screen reader and search labels cover all locales, preserve English names and don't change search permissions",()=>{
+ const feed=read("../app/feed.tsx");
+ assert.deepEqual(Object.keys(feedAccessibilityCopy),Object.keys(socialAccessCopy));
+ const labels={createPost:"Create HoopFeed post",reportReel:"Report this Reel",blockAccount:"Block this HoopCheck account",deletePost:"Delete your HoopFeed post",search:"Search authorized HoopFeed posts or creators",writePost:"Write a HoopFeed post"};
+ for(const [key,label] of Object.entries(labels)){
+  assert.equal(feedAccessibilityText("en",key),label);
+  assert.ok(feed.includes('feedLabel("'+key+'")'));
+  for(const lang of Object.keys(feedAccessibilityCopy).filter(l=>l!=="en"))assert.notEqual(feedAccessibilityText(lang,key),label);
+ }
+ for(const lang of Object.keys(feedAccessibilityCopy)){
+  assert.equal(feedAccessibilityCopy[lang].length,9);
+  assert.ok(feedAccessibilityText(lang,"searchTopics").includes("#"));
+ }
+ assert.match(feed,/value=\{explore.search\}/);
+ assert.match(feed,/applied:cleanExploreSearch\(current.search\)/);
+});

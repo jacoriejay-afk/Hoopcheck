@@ -107,3 +107,29 @@ test("missing owner residual proof blocks Auth destruction, and a live Auth iden
   }
  }finally{names.forEach((k,i)=>old[i]===undefined?delete process.env[k]:process.env[k]=old[i]);}
 });
+
+test("missing shared-group proof blocks both hard Auth deletion and final completion",async()=>{
+ const names=[...keys,"ACCOUNT_DELETION_ARENA_ERASURE_ENABLED","ACCOUNT_DELETION_ARENA_VENUE_ERASURE_ENABLED"];
+ const previous=names.map(k=>process.env[k]);
+ const {deletionSteps}=await import("../lib/server/account-deletion-orchestrator.ts");
+ const requestId="11111111-1111-4111-8111-111111111111",ownerId="22222222-2222-4222-8222-222222222222",fence="33333333-3333-4333-8333-333333333333";
+ try {
+  names.forEach(k=>process.env[k]="true");
+  for (const step of [8,9]) {
+   const f=fixture(), policyVersion=f.scope.policyVersion;
+   const shared=step===8?"verify_approved_deletion_shared_groups_before_auth":"verify_approved_deletion_shared_groups_absent";
+   const admin={auth:{admin:{getUserById:async()=>{f.calls.push("auth-read");return {data:{user:{id:ownerId}},error:null};},deleteUser:async()=>{f.calls.push("auth-delete");throw Error("unexpected Auth deletion");}}},
+    rpc(name,args){
+     f.calls.push(name);
+     if(name==="claim_account_deletion_worker")return Promise.resolve({error:null,data:[{request_id:requestId,owner_id:ownerId,fence,policy_version:policyVersion,completed:deletionSteps.slice(0,step)}]});
+     if(name==="read_approved_deletion_storage")return {abortSignal:async()=>({error:null,data:{requestId,ownerId,policyVersion,action:args.p_action,absent:true}})};
+     if(name===shared)assert.deepEqual(args,{p_request:requestId,p_owner:ownerId,p_fence:fence,p_policy:policyVersion});
+     return Promise.resolve({error:null,data:name!==shared});
+    }};
+   const run=composePublicLaunchDeletionWorker(admin,{...f.scope,guards:{...f.scope.guards,assertFrozen:async()=>{},assertLease:async()=>{},assertReadyForAuthDeletion:async()=>{}}},{enabled:true});
+   assert.deepEqual(await run(),{status:"retry",completed:0});
+   assert.ok(f.calls.includes(shared));
+   assert.ok(!f.calls.includes("auth-delete")&&!f.calls.includes("complete_account_deletion_worker"));
+  }
+ } finally {names.forEach((k,i)=>previous[i]===undefined?delete process.env[k]:process.env[k]=previous[i]);}
+});

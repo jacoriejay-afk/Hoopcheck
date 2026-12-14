@@ -1,4 +1,5 @@
 "use client";
+import {communityDialogText} from "../lib/mobile-copy/community-dialog-copy";
 import {privateGroupNoticeCopy,PRIVATE_GROUP_ALERTS_CHANGED} from "../lib/mobile-copy/private-group-notification-copy";
 import {privateWebGroupNotificationsEnabled} from "../lib/hoopgroups/private-group-web-flags";
 import {privateGroupMediaText} from "../lib/mobile-copy/private-group-media-copy";
@@ -76,14 +77,14 @@ export function PrivateGroupChatWeb({owner,contacts,noticeEvent}:{owner:string;c
     {thread.members.map(member=><div className="hc-private-group-card" key={member.user_id}>
       <strong>{member.user_id===owner?"You":member.display_name||"HoopCheck member"} · {member.role}</strong>
       {member.user_id!==owner&&(group.role==="owner"&&member.role!=="owner"||group.role==="admin"&&member.role==="member")?<button type="button" disabled={chat.busy} onClick={()=>setManage({target:member.user_id,label:member.display_name||"this participant",action:"remove"})}>{words.remove}</button>:null}
-      {member.user_id!==owner&&group.role==="owner"&&member.role!=="owner"?<button type="button" disabled={chat.busy} onClick={()=>setManage({target:member.user_id,label:member.display_name||"this participant",action:member.role==="admin"?"member":"admin"})}>{member.role==="admin"?"Remove admin role":"Make admin"}</button>:null}
+      {member.user_id!==owner&&group.role==="owner"&&member.role!=="owner"?<button type="button" disabled={chat.busy} onClick={()=>setManage({target:member.user_id,label:member.display_name||"this participant",action:member.role==="admin"?"member":"admin"})}>{communityDialogText(language,member.role==="admin"?"removeAdmin":"makeAdmin")}</button>:null}
     </div>)}
     {group.role!=="member"&&thread.members.length<30?<><label>{words.contacts}<input value={query} onChange={event=>setQuery(event.target.value)} maxLength={80}/></label>
      {choices.slice(0,15).map(contact=><button type="button" key={contact.id} disabled={chat.busy} onClick={()=>void chat.action({kind:"invite",groupId:group.id,target:contact.id})}>{words.invite} {contact.name}</button>)}
      {!choices.length?<p>{words.noContacts}</p>:null}
     </>:null}
     {group.role!=="owner"?<button type="button" disabled={chat.busy} onClick={()=>setManage({target:owner,label:group.name,action:"leave"})}>{words.leave}</button>:null}
-    {manage?<div className="hc-private-group-card"><p>{manage.action==="leave"?`Leave ${manage.label}?`:`Confirm role or access change for ${manage.label}?`}</p><button type="button" disabled={chat.busy} onClick={()=>void chat.action({kind:"manage",groupId:group.id,target:manage.target,action:manage.action}).then(ok=>{if(ok)setManage(null);})}>Confirm</button><button type="button" disabled={chat.busy} onClick={()=>setManage(null)}>{words.cancel}</button></div>:null}
+    {manage?<div className="hc-private-group-card"><p>{communityDialogText(language,manage.action==="leave"?"privateLeave":"privateChange",manage.label)}</p><button type="button" disabled={chat.busy} onClick={()=>void chat.action({kind:"manage",groupId:group.id,target:manage.target,action:manage.action}).then(ok=>{if(ok)setManage(null);})}>{communityDialogText(language,"confirm")}</button><button type="button" disabled={chat.busy} onClick={()=>setManage(null)}>{words.cancel}</button></div>:null}
    </section>:null}
    {thread.hasMore?<button type="button" disabled={chat.busy||chat.loading} onClick={()=>void chat.refresh(group.id,thread.messages[0]?.id)}>{words.earlier}</button>:null}
    <section className="hc-private-group-transcript" role="log" aria-label={`${words.message}: ${group.name}`}>

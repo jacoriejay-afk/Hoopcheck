@@ -1,4 +1,6 @@
 "use client";
+import { accountStatusText, securityFailureStatus, type AccountStatusKey } from "../../../lib/mobile-copy/account-status-copy";
+import { normalizeMfaEntry } from "../../../lib/auth/normalize-mfa-entry";
 import { useEffect, useRef, useState } from "react";
 import { accountSecurityText } from "../../../lib/mobile-copy/account-security-copy";
 import { alertDirection } from "../../../lib/alerts/localized-copy";
@@ -19,7 +21,7 @@ function SecuritySettings({ owner }: { owner: string }) {
   const security = useMfaSession(); const factors = security.state?.factors ?? []; const verified = factors.filter(factor => factor.verified && factor.type === "totp");
   const [name, setName] = useState("HoopCheck authenticator"); const [setup, setSetup] = useState<Setup | null>(null); const [showSecret, setShowSecret] = useState(false);
   const [code, setCode] = useState(""); const [remove, setRemove] = useState(""); const [verifyWith, setVerifyWith] = useState(""); const [confirmDisable, setConfirmDisable] = useState(false);
-  const [busy, setBusy] = useState(false); const pending = busy || security.phase !== "ready"; const [message, setMessage] = useState(""); const active = useRef(true); const working = useRef(false);
+  const [busy, setBusy] = useState(false); const pending = busy || security.phase !== "ready"; const [message, setMessage] = useState(""); const [status, setStatus] = useState<AccountStatusKey | null>(null); const active = useRef(true); const working = useRef(false);
   useEffect(() => {
     active.current = true;
     const clear = () => { if (document.visibilityState !== "visible") { setCode(""); setShowSecret(false); setSetup(current => current ? { ...current, qr: "", secret: "" } : null); } };
@@ -27,24 +29,24 @@ function SecuritySettings({ owner }: { owner: string }) {
     return () => { active.current = false; document.removeEventListener("visibilitychange", clear); };
   }, []);
   async function action(kind: "enroll" | "verify" | "cancel" | "remove", factorId = "") {
-    if (working.current || security.phase !== "ready") return; working.current = true; setBusy(true); setMessage(""); const input = code; setCode("");
+    if (working.current || security.phase !== "ready") return; working.current = true; setBusy(true); setMessage(""); setStatus(null); const input = code; setCode("");
     try {
       if (kind === "enroll") { const result = await enrollTotp(supabase, owner, name); if (active.current) { setSetup(document.visibilityState === "visible" ? result : { ...result, qr: "", secret: "" }); setShowSecret(false); } }
       if (kind === "verify" && setup) { await verifyTotp(supabase, owner, setup.id, input); if (active.current) { setSetup(null); setShowSecret(false); setMessage("Authenticator enabled. Add a backup on another device for recovery."); } security.retry(); }
       if (kind === "cancel") { await cancelTotpEnrollment(supabase, owner, factorId || setup?.id || ""); if (active.current) { setSetup(null); setShowSecret(false); setMessage("Incomplete setup cancelled."); } security.retry(); }
       if (kind === "remove") { await removeTotp(supabase, owner, remove, verifyWith, input, confirmDisable); if (active.current) { setRemove(""); setConfirmDisable(false); setMessage("Authenticator removed. Security settings refreshed."); } security.retry(); }
-    } catch (error) { if (active.current) setMessage(error instanceof Error ? error.message : "Security change could not be confirmed. Refresh before trying again."); }
+    } catch (error) { if (active.current) setStatus(securityFailureStatus(error)); }
     finally { if (active.current) { working.current = false; setBusy(false); } }
   }
   const [confirmSessions, setConfirmSessions] = useState(false);
   async function signOutOthers() {
     if (!confirmSessions || working.current || security.phase !== "ready" || security.state?.required) return;
-    working.current = true; setBusy(true); setMessage(""); setConfirmSessions(false);
+    working.current = true; setBusy(true); setMessage(""); setStatus(null); setConfirmSessions(false);
     try { await revokeOtherSessions(supabase, owner, supabaseUrl, supabaseKey); if (active.current) setMessage("Other refresh sessions revoked. Existing access tokens may remain valid until they expire."); }
     catch { if (active.current) setMessage("Other sessions could not be confirmed as revoked. Verify your account and try again."); }
     finally { if (active.current) { working.current = false; setBusy(false); } }
   }
-  const codeInput = <><label htmlFor="security-code">{ft("Six-digit authenticator code")}</label><input id="security-code" dir="ltr" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} disabled={pending} onChange={event => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))} /></>;
+  const codeInput = <><label htmlFor="security-code">{ft("Six-digit authenticator code")}</label><input id="security-code" dir="ltr" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} disabled={pending} onChange={event => setCode(normalizeMfaEntry(event.target.value))} /></>;
   return <section className="hc-security-page" dir={alertDirection(language)}><Link href="/account">{ft("Back to account")}</Link><h1>{ft("Two-factor authentication")}</h1>
     <p>Protect password and Google sign-ins with an authenticator app. Register a backup authenticator on another device for recovery. Password reset does not bypass this protection.</p>
     <p>{verified.length ? `${verified.length} verified authenticator${verified.length === 1 ? "" : "s"}` : ft("No authenticator enabled")}</p>
@@ -56,6 +58,6 @@ function SecuritySettings({ owner }: { owner: string }) {
     {!setup && !remove ? factors.map(factor => <div className="hc-security-factor" key={factor.id}><strong>{factor.name}</strong><p>{factor.verified ? "Verified" : ft("Setup incomplete")}</p>{factor.type === "totp" ? <button className="btn btn-secondary" disabled={pending} onClick={() => { if (factor.verified) { setRemove(factor.id); setCode(""); setVerifyWith(verified[0]?.id ?? ""); } else void action("cancel", factor.id); }}>{factor.verified ? `Remove ${factor.name}` : `Cancel setup for ${factor.name}`}</button> : <p>Keep this verification method until it can be managed securely.</p>}</div>) : null}
     {remove ? <div className="hc-security-actions"><p>{ft("Verify using a current code from a registered authenticator before removing this device.")}</p><label htmlFor="security-verify-with">Verify removal with</label><select id="security-verify-with" disabled={pending} value={verifyWith} onChange={event => { setVerifyWith(event.target.value); setCode(""); }}>{verified.map(factor => <option key={factor.id} value={factor.id}>{factor.name}</option>)}</select>{codeInput}{factors.filter(factor => factor.verified).length === 1 ? <label><input type="checkbox" checked={confirmDisable} disabled={pending} onChange={event => setConfirmDisable(event.target.checked)} /> {ft("I understand this disables two-factor protection.")}</label> : null}<button className="btn" disabled={pending || code.length !== 6} onClick={() => void action("remove")}>{ft("Verify and remove authenticator")}</button><button className="btn btn-secondary" disabled={pending} onClick={() => { setRemove(""); setCode(""); setConfirmDisable(false); }}>{ft("Keep authenticator")}</button></div> : null}
     <div className="hc-security-actions"><h2>Other devices</h2><p>Revoke refresh sessions on other devices without signing out this one. Existing access tokens may remain valid until expiration.</p><label><input type="checkbox" checked={confirmSessions} disabled={pending} onChange={event => setConfirmSessions(event.target.checked)} /> Confirm sign-out of other sessions.</label><button className="btn btn-secondary" disabled={pending || !confirmSessions || !!security.state?.required} onClick={() => void signOutOthers()}>Sign out other sessions</button><Link href="/support?accountCompromised=1">Report a compromised account</Link></div>
-    <button className="btn btn-secondary" disabled={pending} onClick={() => { setSetup(null); setShowSecret(false); setCode(""); security.retry(); }}>{ft("Refresh security settings")}</button>{busy ? <p>{ft("Confirming security change…")}</p> : null}{message ? <p role="status">{message}</p> : null}
+    <button className="btn btn-secondary" disabled={pending} onClick={() => { setSetup(null); setShowSecret(false); setCode(""); security.retry(); }}>{ft("Refresh security settings")}</button>{busy ? <p>{ft("Confirming security change…")}</p> : null}{(message || status) ? <p role="status">{status ? accountStatusText(language, status) : message}</p> : null}
   </section>;
 }

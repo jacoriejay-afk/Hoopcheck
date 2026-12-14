@@ -1,3 +1,6 @@
+import {socialFeedbackText,type SocialFeedbackKey} from "../../../lib/mobile-copy/social-feedback-copy";
+import {socialAccessText} from "../../../lib/mobile-copy/social-access-copy";
+import {reelEditorText} from "../../../lib/mobile-copy/reel-editor-copy";
 import {messagingCopy} from "../../../lib/mobile-copy/messaging-copy";
 import {HoopCamPhotoStudio} from "./HoopCamPhotoStudio";
 import {choosePhoto,type Photo} from "../src/native/mediaSelection";
@@ -53,6 +56,7 @@ function CaptureContent({owner,purpose,direct,canWriteFeed}:{owner:string;purpos
   const {language}=useNativeLanguage();
   const ft=(label:string)=>nativeFeatureText(language,label);
   const ct=(key:CameraEditorKey)=>cameraEditorText(language,key);
+  const feedback=(key:SocialFeedbackKey)=>socialFeedbackText(language,key);
  const t=useEntryTheme(),router=useRouter();
  const {height,width}=useWindowDimensions();
  const previewWidth=Math.min(280,Math.max(120,width-72),Math.max(160,height*.48)*9/16),previewHeight=previewWidth*16/9;
@@ -115,7 +119,7 @@ function CaptureContent({owner,purpose,direct,canWriteFeed}:{owner:string;purpos
    }else if(action==="delete"){
     await deletePrivateHoopCamDraft(owner,valid);if(valid())setMessage(ct("draftDeleted"));
    }
-  }catch(error){if(valid())setMessage(error instanceof Error?error.message:ct("draftFailed"));}
+  }catch{if(valid())setMessage(ct("draftFailed"));}
   finally{lock.current=false;if(mounted.current)setBusy(false);}
  }
  function confirmDeleteDraft(){Alert.alert(ct("deleteSavedDraft"),ct("deleteDraftConfirm"),[{text:ct("closeCamera"),style:"cancel"},{text:ct("deleteSavedDraft"),style:"destructive",onPress:()=>void draftAction("delete")}]);}
@@ -214,9 +218,9 @@ function CaptureContent({owner,purpose,direct,canWriteFeed}:{owner:string;purpos
    const result=await operation(()=>supabase.storage.from(verificationStagingBucket).uploadToSignedUrl(grant.path,grant.token,bytes,{contentType:video.type,upsert:false}));
    if(result.error||result.data?.path!==grant.path)throw Error("Upload unavailable");
    await sameSession();
-   discard();setUri(null);setConsent(false);setSubmitted(true);setMessage("Video uploaded privately for processing. Verification has not been approved.");
+   discard();setUri(null);setConsent(false);setSubmitted(true);setMessage(feedback("uploadPrivate"));
   }catch{
-   if(current(epoch))setMessage(attempted.current?"Unable to confirm the upload. Do not retry immediately; check your verification request later.":"Unable to submit. Check that you have one pending professional verification request and an active connection.");
+   if(current(epoch))setMessage(attempted.current?feedback("uploadUnconfirmed"):"Unable to submit. Check that you have one pending professional verification request and an active connection.");
   }finally{
    clearTimeout(timer);if(uploadAbort.current===controller)uploadAbort.current=null;
    lock.current=false;if(mounted.current)setBusy(false);
@@ -279,7 +283,7 @@ function CaptureContent({owner,purpose,direct,canWriteFeed}:{owner:string;purpos
   const video=await privateHighlightPublicationVideo(receipt,{owner,role:"player",purpose,consent,stillCurrent});
   return {video,token};
  }
- const failure=useCallback(()=>{setMessage("Preview unavailable. Retry the preview or record a replacement.");},[]);
+ const failure=useCallback(()=>{setMessage(socialFeedbackText(language,"previewError"));},[language]);
  if(!directReady&&open===null&&!message&&!invalid)return <View style={{flex:1,alignItems:"center",justifyContent:"center",backgroundColor:t.background}}><Text accessibilityLiveRegion="polite" style={{color:t.foreground}}>{ft("Loading…")}</Text></View>;
  if(invalid)return <Text accessibilityRole="alert" style={{color:t.muted,padding:20}}>Your account changed. Reopen this screen.</Text>;
  const tools:{id:StudioTool;label:string;icon:ComponentProps<typeof Ionicons>["name"];available:boolean}[]=[
@@ -295,11 +299,11 @@ function CaptureContent({owner,purpose,direct,canWriteFeed}:{owner:string;purpos
  const canCreateReel=purpose==="highlight"&&canWriteFeed&&publicationReceiptsEnabled&&nativeReelSubmissionsEnabled&&!!branded&&hoopCamReelSourceEligible(branded);
  if(photo&&open===null&&purpose==="highlight")return <HoopCamPhotoStudio key={photo.uri} photo={photo} owner={owner} canPublish={canWriteFeed&&publicationReceiptsEnabled} token={readPhotoSession}
   onRetake={()=>void start()} onExit={clear} onPublished={()=>{clear();router.navigate("/feed");}}/>;
- if(destination&&branded&&purpose==="highlight"&&canWriteFeed&&publicationReceiptsEnabled&&(destination==="feed"||canCreateReel))return <HoopCamFeedPublisher key={branded.uri+":"+destination} owner={owner} receipt={branded} destination={destination} caption={publishCaption} setCaption={setPublishCaption} pendingId={pendingPublication} onReserved={setPendingPublication} authorize={()=>authorizeFeed(branded)} onClose={()=>setDestination(null)} onPublished={(postId,tagAfter)=>{const reel=destination==="reels",id=reelSourceHint(postId);clear();setMessage("Published to HoopFeed after safety checks.");if(reel){router.push({pathname:"/account/reel-submissions",params:id?{post:id}:{}});return;}if(id&&tagAfter)router.push({pathname:"/feed",params:{post:id,tagPost:"1"}});}}/>;
+ if(destination&&branded&&purpose==="highlight"&&canWriteFeed&&publicationReceiptsEnabled&&(destination==="feed"||canCreateReel))return <HoopCamFeedPublisher key={branded.uri+":"+destination} owner={owner} receipt={branded} destination={destination} caption={publishCaption} setCaption={setPublishCaption} pendingId={pendingPublication} onReserved={setPendingPublication} authorize={()=>authorizeFeed(branded)} onClose={()=>setDestination(null)} onPublished={(postId,tagAfter)=>{const reel=destination==="reels",id=reelSourceHint(postId);clear();setMessage(reelEditorText(language,"publishedSafety"));if(reel){router.push({pathname:"/account/reel-submissions",params:id?{post:id}:{}});return;}if(id&&tagAfter)router.push({pathname:"/feed",params:{post:id,tagPost:"1"}});}}/>;
  return <ScrollView style={{flex:1,backgroundColor:purpose==="highlight"&&!t.dark?orangeIdentity.lightBackground:t.background}} contentContainerStyle={{padding:t.spacing.lg,paddingBottom:120,gap:t.spacing.lg}}>
   {purpose==="highlight"?<GlassSurface navigation branded motionKey={branded?"export":uri?"studio":"capture"} style={{padding:12,borderRadius:24}}>
    <View style={{flexDirection:"row",alignItems:"center",gap:10}}><BrandLogo compact/><View style={{flex:1,minWidth:0}}><Text accessibilityRole="header" style={{...t.type.navigationTitle,color:t.foreground}}>{uri?"HoopCam Studio":"HoopCam"}</Text><Text style={{color:t.muted,fontSize:12}}>{branded?"Branded preview":ct("video")+" · "+ct("permissionIntro")}</Text></View><Ionicons name={branded?"checkmark-circle-outline":"videocam-outline"} size={24} color={t.accent}/></View>
-  </GlassSurface>:<Text accessibilityRole="header" style={{...t.type.title,color:t.foreground}}>Private verification video</Text>}
+  </GlassSurface>:<Text accessibilityRole="header" style={{...t.type.title,color:t.foreground}}>{socialAccessText(language,"verification")}</Text>}
   <GlassCard>
    <Text style={{color:t.muted}}>{purpose==="highlight"?"Record and review a basketball clip. Only a successfully rendered branded highlight may be shared; your original stays private.":"Record only when you choose. Record professional basketball evidence only. This is not proof of identity or verification approval. Do not record documents or other sensitive information."}</Text>
    <Text style={{color:t.muted}}>Up to 60 seconds and 50 MB. Nothing is automatically uploaded or saved to your photo library. Discard the recording when finished.</Text>
@@ -369,7 +373,7 @@ function CaptureContent({owner,purpose,direct,canWriteFeed}:{owner:string;purpos
     </View></GlassSurface>
    </>:null}
    {purpose==="verification"&&nativeVerificationSubmissionEnabled?<><Text style={{color:t.muted}}>If you choose to submit, HoopCheck will upload this recording to private storage for processing and authorized review. It will not be published or automatically approve verification.</Text><Button secondary disabled={busy||uploadAttempted} onPress={()=>setConsent(value=>!value)}>{consent?"Consent confirmed — tap to revoke":"I consent to private processing and review"}</Button><Button disabled={busy||!consent||uploadAttempted} onPress={()=>void submit()}>{busy?"Uploading privately…":"Submit private video"}</Button></>:null}
-   </>:submitted?<Text style={{color:t.foreground}}>Submission uploaded; verification decision pending.</Text>:<Button disabled={busy} onPress={()=>void start()}>{busy?"Checking access…":purpose==="highlight"?"Open HoopCam":"Open video camera"}</Button>}
+   </>:submitted?<Text style={{color:t.foreground}}>{feedback("uploadPrivate")}</Text>:<Button disabled={busy} onPress={()=>void start()}>{busy?"Checking access…":purpose==="highlight"?"Open HoopCam":"Open video camera"}</Button>}
    {purpose==="highlight"?<View style={{gap:8}}>
     {uri?<Button secondary disabled={busy||open!==null} onPress={()=>void draftAction("save")}>{ct("saveDraft")}</Button>:<Button secondary disabled={busy||open!==null} onPress={()=>void draftAction("restore")}>{ct("resumeDraft")}</Button>}
     <Button secondary disabled={busy||open!==null} onPress={confirmDeleteDraft}>{ct("deleteSavedDraft")}</Button>

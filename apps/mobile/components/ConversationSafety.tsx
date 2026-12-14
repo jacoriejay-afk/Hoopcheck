@@ -1,3 +1,4 @@
+import {nativeDirection} from "../src/native/languageCopy";
 import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
 import {chatSafetyText,type ChatSafetyKey} from "../../../lib/mobile-copy/chat-safety-copy";
 import {reportText} from "../../../lib/mobile-copy/feed-report-copy";
@@ -46,12 +47,12 @@ export function ConversationSafety({uid,requestId,peerId,onBlocked}:{uid:string;
     }catch{if(current.current)setNotice("failure");}
     finally{clearTimeout(deadline);lock.current=false;if(current.current)setBusy(false);}
   }
-  return <View accessibilityLabel={ct("safety")} style={{gap:6}}>
+  return <View accessibilityLabel={ct("safety")} style={{direction:nativeDirection(language),gap:6}}>
     <View style={{flexDirection:"row",flexWrap:"wrap",gap:12}}>
       <Pressable accessibilityRole="button" disabled={busy} onPress={()=>{setMode("report");setNotice("");}} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:t.accent,fontWeight:"700"}}>{ct("report")}</Text></Pressable>
       <Pressable accessibilityRole="button" disabled={busy} onPress={()=>{setMode("block");setNotice("");}} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:t.accent,fontWeight:"700"}}>{ct("block")}</Text></Pressable>
     </View>
-    {mode?<><Text style={{color:t.muted}}>{ct(mode==="block"?"blockPrompt":"reportPrompt")}</Text>{mode==="report"?<TextInput accessibilityLabel={ct("reason")} multiline maxLength={500} editable={!busy} value={reason} onChangeText={setReason} placeholder={reportText(language,"reason")} placeholderTextColor={t.muted} style={{minHeight:64,color:t.foreground,borderWidth:1,borderColor:t.border,padding:8}}/>:null}<Pressable accessibilityRole="button" disabled={busy||(mode==="report"&&reason.trim().length<10)} onPress={()=>void submit()} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:t.accent,fontWeight:"700"}}>{busy?reportText(language,"submitting"):mode==="block"?ct("confirmBlock"):reportText(language,"submit")}</Text></Pressable><Pressable accessibilityRole="button" disabled={busy} onPress={()=>setMode(null)} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:t.foreground}}>{nativeFeatureText(language,"Cancel")}</Text></Pressable></>:null}
+    {mode?<><Text style={{color:t.muted}}>{ct(mode==="block"?"blockPrompt":"reportPrompt")}</Text>{mode==="report"?<TextInput accessibilityLabel={ct("reason")} multiline maxLength={500} editable={!busy} value={reason} onChangeText={setReason} placeholder={reportText(language,"reason")} placeholderTextColor={t.muted} style={{textAlign:nativeDirection(language)==="rtl"?"right":"left",minHeight:64,color:t.foreground,borderWidth:1,borderColor:t.border,padding:8}}/>:null}<Pressable accessibilityRole="button" disabled={busy||(mode==="report"&&reason.trim().length<10)} onPress={()=>void submit()} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:t.accent,fontWeight:"700"}}>{busy?reportText(language,"submitting"):mode==="block"?ct("confirmBlock"):reportText(language,"submit")}</Text></Pressable><Pressable accessibilityRole="button" disabled={busy} onPress={()=>setMode(null)} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:t.foreground}}>{nativeFeatureText(language,"Cancel")}</Text></Pressable></>:null}
     {notice?<Text accessibilityRole="alert" style={{color:t.foreground}}>{ct(notice)}</Text>:null}
   </View>;
 }

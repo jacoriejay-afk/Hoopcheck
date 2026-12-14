@@ -93,6 +93,7 @@ test("private submission bounds non-cooperative native operations while preservi
  assert.match(submit,/await operation\(\(\)=>supabase\.from\("player_verification_requests"\)/);
  assert.match(submit,/await operation\(\(\)=>supabase\.storage\.from\(verificationStagingBucket\)/);
  assert.match(submit,/attempted\.current=true;setUploadAttempted\(true\)/);
- assert.match(submit,/Do not retry immediately/);
+ assert.match(submit,/attempted\.current\?feedback\("uploadUnconfirmed"\)/);
+ assert.match(read("../../../lib/mobile-copy/social-feedback-copy.ts"),/The upload couldn’t be confirmed\. Do not retry immediately\./);
  assert.match(submit,/finally\{[\s\S]*?lock\.current=false/);
 });

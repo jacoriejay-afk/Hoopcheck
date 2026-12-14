@@ -1,3 +1,4 @@
+import {communityDialogText} from "../../../../lib/mobile-copy/community-dialog-copy";
 import { privateGroupNoticeCopy } from "../../../../lib/mobile-copy/private-group-notification-copy";
 import { publishAlertsBadge } from "../../src/native/NativeAlertsBadge";
 import { privateNativeGroupNotificationsEnabled } from "../../src/native/privateGroupNotificationFlags";
@@ -87,14 +88,14 @@ function PrivateGroupPanel({owner,contacts,noticeEvent}:{owner:string;contacts:C
      {thread.members.map(member=><View key={member.user_id} style={{gap:6}}>
        <Text style={colors}>{member.user_id===owner?"You":member.display_name||"HoopCheck member"} · {member.role}</Text>
        {member.user_id!==owner&&(group.role==="owner"&&member.role!=="owner"||group.role==="admin"&&member.role==="member")?<Button secondary disabled={chat.busy} onPress={()=>setManage({target:member.user_id,label:member.display_name||"this participant",action:"remove"})}>{words.remove}</Button>:null}
-       {member.user_id!==owner&&group.role==="owner"&&member.role!=="owner"?<Button secondary disabled={chat.busy} onPress={()=>setManage({target:member.user_id,label:member.display_name||"this participant",action:member.role==="admin"?"member":"admin"})}>{member.role==="admin"?"Remove admin role":"Make admin"}</Button>:null}
+       {member.user_id!==owner&&group.role==="owner"&&member.role!=="owner"?<Button secondary disabled={chat.busy} onPress={()=>setManage({target:member.user_id,label:member.display_name||"this participant",action:member.role==="admin"?"member":"admin"})}>{communityDialogText(language,member.role==="admin"?"removeAdmin":"makeAdmin")}</Button>:null}
      </View>)}
      {group.role!=="member"&&thread.members.length<30?<><Input accessibilityLabel={words.contacts} placeholder={words.contacts} value={inviteQuery} onChangeText={setInviteQuery} maxLength={80}/>
      {invitees.slice(0,15).map(contact=><Button secondary disabled={chat.busy} key={contact.id} onPress={()=>void chat.action({kind:"invite",groupId:group.id,target:contact.id})}>{words.invite} {contact.name}</Button>)}
      {!invitees.length?<Text style={{color:theme.muted}}>{words.noContacts}</Text>:null}</>:null}
      {group.role!=="owner"?<Button secondary disabled={chat.busy} onPress={()=>setManage({target:owner,label:group.name,action:"leave"})}>{words.leave}</Button>:null}
-     {manage?<View style={{gap:6}}><Text style={colors}>{manage.action==="leave"?`Leave ${manage.label}?`:`Confirm role or access change for ${manage.label}?`}</Text>
-      <Button disabled={chat.busy} onPress={()=>void chat.action({kind:"manage",groupId:group.id,target:manage.target,action:manage.action}).then(ok=>{if(ok)setManage(null);})}>Confirm</Button><Button secondary disabled={chat.busy} onPress={()=>setManage(null)}>{words.cancel}</Button></View>:null}
+     {manage?<View style={{gap:6}}><Text style={colors}>{communityDialogText(language,manage.action==="leave"?"privateLeave":"privateChange",manage.label)}</Text>
+      <Button disabled={chat.busy} onPress={()=>void chat.action({kind:"manage",groupId:group.id,target:manage.target,action:manage.action}).then(ok=>{if(ok)setManage(null);})}>{communityDialogText(language,"confirm")}</Button><Button secondary disabled={chat.busy} onPress={()=>setManage(null)}>{words.cancel}</Button></View>:null}
    </View>:null}
    {thread.hasMore?<Button secondary disabled={chat.busy||chat.loading} onPress={()=>void chat.refresh(group.id,thread.messages[0]?.id)}>{words.earlier}</Button>:null}
    {!thread.messages.length?<Text style={{color:theme.muted}}>{words.noMessages}</Text>:null}

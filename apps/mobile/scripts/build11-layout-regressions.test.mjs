@@ -21,11 +21,11 @@ test("Build 11 Home hamburger opens a real owner menu in an isolated header isla
 test("Build 11 HoopFeed is compact, keeps Posts/Reels and owner-only confirmed deletion", () => {
   const feed=read("../app/feed.tsx");
   assert.doesNotMatch(feed,/CourtsideBanner/);
-  assert.match(feed,/accessibilityLabel=\{value==="all"\?"HoopFeed":value==="saved"\?"Saved posts":value==="explore"\?"Explore":"Reels"\}/);
-  assert.match(feed,/\{value==="all"\?"Posts":value==="saved"\?"Saved":value==="explore"\?"Explore":"Reels"\}/);
-  assert.match(feed,/accessibilityLabel="Delete your HoopFeed post"/);
+  assert.match(feed,/accessibilityLabel=\{value==="all"\?"HoopFeed":value==="saved"\?feedCopy\("saved"\):value==="explore"\?ft\("Explore"\):"Reels"\}/);
+  assert.match(feed,/\{value==="all"\?feedCopy\("posts"\):value==="saved"\?feedCopy\("saved"\):value==="explore"\?ft\("Explore"\):"Reels"\}/);
+  assert.match(feed,/accessibilityLabel=\{feedLabel\("deletePost"\)\}/);
   assert.match(feed,/if \(!uid \|\| post\.author_id !== uid\) return/);
-  assert.match(feed,/Alert\.alert\("Delete your post\?"/);
+  assert.match(feed,/Alert\.alert\(feedback\("deleteTitle"\),\s*feedback\("deleteBody"\)/);
   assert.match(feed,/await deleteOwnedFeedPost\(supabase, uid, post\.id\)/);
   assert.match(feed,/previous\.posts\.filter\(item => item\.id !== post\.id\)/);
   assert.match(feed,/features\.canWriteHoopFeed/);

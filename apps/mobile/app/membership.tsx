@@ -1,3 +1,4 @@
+import { accountStatusText, type AccountStatusKey } from "../../../lib/mobile-copy/account-status-copy";
 import { billingNoticeText, type BillingNotice } from "../../../lib/mobile-copy/billing-status-copy";
 import { orangeIdentity } from "../components/OrangeIdentityHeader";
 import { CourtsideHeroLight } from "../components/CourtsideHeroLight";
@@ -37,7 +38,7 @@ export default function MembershipScreen() {
   const playDiagnostic = android && __DEV__ && process.env.EXPO_PUBLIC_HOOPCHECK_PLAY_CATALOG_DIAGNOSTIC === "true";
   const theme = useEntryTheme(), store = useStoreKit(), { account, retry } = useNativeAccount();
   const [products, setProducts] = useState<StoreProduct[]>([]), [membership, setMembership] = useState<EffectiveMembership | null>(null);
-  const [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [message, setMessage] = useState<BillingNotice>(""), [error, setError] = useState("");
+  const [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [message, setMessage] = useState<BillingNotice>(""), [error, setError] = useState<AccountStatusKey | "">("");
   const [billingMonths,setBillingMonths]=useState<1|6|12>(1);
   const [prepared, setPrepared] = useState<PreparedPurchase | null>(null);
   const [playRows, setPlayRows] = useState<PlayCatalogRow[]>([]), [playNotice, setPlayNotice] = useState<BillingNotice>("");
@@ -67,7 +68,7 @@ export default function MembershipScreen() {
     setLoading(true); setError(""); if(!keepNotice)setMessage(""); setProducts([]); setPrepared(null);
     const live=()=>mounted.current&&current===generation.current;
     const status=store.membership().then(value=>{if(live())setMembership(value);return true;},()=>{
-      if(live()){setMembership(null);setError("Your current membership could not be verified. Refresh before purchasing.");}
+      if(live()){setMembership(null);setError("membershipUnconfirmed");}
       return false;
     });
     const catalog=apple&&store.supported
@@ -77,9 +78,9 @@ export default function MembershipScreen() {
     if (!live()) return;
     if(verified&&offers?.ok){
       setProducts(offers.value.products);
-      if(!offers.value.canPurchase&&!keepNotice)setMessage(offers.value.reason);
+      if(!offers.value.canPurchase&&!keepNotice)setError("offersUnavailable");
     } else if(verified&&offers&&!offers.ok){
-      setError(offers.error instanceof Error?offers.error.message:"Membership options are unavailable. Try again later.");
+      setError("offersUnavailable");
     }
     setLoading(false);
   }, [store, owner, apple, setMessage, setPrepared]);
@@ -89,13 +90,13 @@ export default function MembershipScreen() {
     return () => {focused.current=false;generation.current++;appleQuoteGeneration.current++;playGeneration.current++;setPrepared(null);setPlayRows([]);setPlayNotice("");setPlayPrepared(null);playRuntime.invalidate();};
   }, [load,playRuntime,setPrepared,setPlayPrepared]));
   useLayoutEffect(() => {identity.current++;generation.current++;appleQuoteGeneration.current++;playGeneration.current++;setPlayRows([]);setPlayNotice("");setPlayPrepared(null);setPlayNeedsRestore(false);setPrepared(null);setProducts([]);setMembership(null);setMessage("");setError("");setBillingMonths(1);}, [owner]);
-  async function act(work: (live: () => boolean) => Promise<void>) {
+  async function act(work: (live: () => boolean) => Promise<void>, failure: AccountStatusKey = "billingUnconfirmed") {
     if (acting.current) return;
     const capturedIdentity = identity.current;
     const live = () => mounted.current && identity.current === capturedIdentity;
     acting.current = true; setBusy(true); setError(""); setMessage("");
     try { await work(live); }
-    catch (value) { if (live()) setError(value instanceof Error ? value.message : "Apple could not complete this action. Try again."); }
+    catch { if (live()) setError(failure); }
     finally { acting.current = false; if (mounted.current) setBusy(false); }
   }
   function reviewApple(product:StoreProduct) {
@@ -181,7 +182,7 @@ export default function MembershipScreen() {
       <MembershipPreview />
       {(apple&&products.length>0||android&&playRows.length>0)&&<Text style={muted}>{billingDisclosure(language,"store")}</Text>}
       {loading ? <Text accessibilityRole="progressbar" style={muted}>{apple&&store.supported?"Checking membership and Apple prices…":"Checking membership…"}</Text> : null}
-      {error ? <Text accessibilityRole="alert" style={text}>{error}</Text> : null}
+      {error ? <Text accessibilityRole="alert" style={text}>{accountStatusText(language, error)}</Text> : null}
       {message ? <Text accessibilityLiveRegion="polite" style={text}>{billingNoticeText(language, message)}</Text> : null}
       {android ? <Text style={muted}>{playEnabled?(playProduction?"Google Play manages billing. HoopCheck verifies access after purchase.":"Google Play signed sandbox. No live membership changes."):"New Google Play purchases are not available in this release. Existing verified HoopCheck membership access is unchanged."}</Text> : apple&&!store.supported ? <Text style={muted}>Apple purchasing is not available on this device. Your existing membership stays unchanged.</Text> : null}
       {(playDiagnostic||playEnabled) && owner && account?.user.id === owner && ["player","scout","agent","club_admin","coach","manager"].includes(account.user.accountType) ? <GlassCard style={{ gap: 8 }}>
@@ -232,7 +233,7 @@ export default function MembershipScreen() {
         await load({keepNotice:true});
         if (!live()) return;
         setMessage(result.failed ? { key: "restorePartial" } : result.restored ? { key: "appleRestored", count: result.restored } : result.foreign ? "These purchases belong to another HoopCheck account. Sign in to the original account to restore them." : { key: "restoreEmpty" });
-      })}>{ft("Restore purchases")}</Button>}
+      }, "restoreUnconfirmed")}>{ft("Restore purchases")}</Button>}
       {apple && store.supported && <Button secondary disabled={busy || !scopedAccount} onPress={() => void act(async live => { setPrepared(null); await store.manage(); if (live()&&focused.current) await load({keepNotice:true}); })}>{ft("Manage Apple subscription")}</Button>}
       {membership?.provider === "stripe" ? <><Text style={muted}>Your membership is billed through Stripe.</Text><Button secondary onPress={() => router.push({ pathname: "/account/support", params: { topic: "billing" } })}>{ft("Get billing help")}</Button></> : null}
       {process.env.EXPO_PUBLIC_HOOPCHECK_EXIT_FEEDBACK_ENABLED === "true" && owner && account?.user.id && membership && !loading ? <MembershipExitFeedback key={account.user.id} uid={account.user.id} /> : null}

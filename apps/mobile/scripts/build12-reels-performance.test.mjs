@@ -31,8 +31,9 @@ test("Only the next filtered eligible Reel can preauthorize media while playback
 test("HoopFeed removes the unnecessary bot strip but preserves posting and Reels safety controls", () => {
   const feed = read("../app/feed.tsx");
   assert.doesNotMatch(feed, /Meet HoopBot/);
-  assert.match(feed, /accessibilityLabel="Create HoopFeed post"/);
-  assert.match(feed, /What’s happening on your court/);
+  assert.match(feed, /accessibilityLabel=\{feedLabel\("createPost"\)\}/);
+  assert.match(feed, /\{feedCopy\("prompt"\)\}/);
+  assert.match(read("../../../lib/mobile-copy/feed-interaction-copy.ts"), /What’s happening on your court/);
   assert.doesNotMatch(feed, /hoopfeed-quick-camera|setMediaSource\("camera"\)/);
   assert.match(feed, /<MediaPostComposer key=\{uid\} libraryOnly/);
   const composer = read("../components/MediaPostComposer.tsx");
@@ -42,8 +43,8 @@ test("HoopFeed removes the unnecessary bot strip but preserves posting and Reels
   assert.match(composer, /choose\("video"\)/);
   assert.match(feed, /<MediaPostComposer key=\{uid\}/);
   assert.match(feed, /<FeedPoll/);
-  assert.match(feed, /accessibilityLabel="Report this Reel"/);
-  assert.match(feed, /accessibilityLabel="Block this HoopCheck account"/);
+  assert.match(feed, /accessibilityLabel=\{feedLabel\("reportReel"\)\}/);
+  assert.match(feed, /accessibilityLabel=\{feedLabel\("blockAccount"\)\}/);
   assert.match(feed, /features\.canReadHoopFeed/);
   assert.match(feed, /features\.canWriteHoopFeed/);
 });

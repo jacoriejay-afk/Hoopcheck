@@ -62,7 +62,8 @@ export function composePublicLaunchDeletionWorker(admin:SupabaseClient,input:Sco
   if(!enabled())throw Error("Deletion composition unavailable.");
  };
  const bindings=(l:DeletionLease)=>({p_request:l.requestId,p_owner:l.ownerId,p_fence:l.fence});
- const ownerResidualProof=async(l:DeletionLease,name:"erase_approved_deletion_owner_residuals"|"verify_approved_deletion_owner_residuals_before_auth"|"verify_approved_deletion_owner_residuals_absent"|"verify_approved_deletion_exports_absent")=>{
+ const ownerResidualProof=async(l:DeletionLease,name:"erase_approved_deletion_owner_residuals"|"verify_approved_deletion_owner_residuals_before_auth"|"verify_approved_deletion_owner_residuals_absent"|"verify_approved_deletion_exports_absent"|
+  "erase_approved_deletion_shared_groups"|"verify_approved_deletion_shared_groups_before_auth"|"verify_approved_deletion_shared_groups_absent"|"verify_approved_deletion_provider_catalog_absent")=>{
   await boundary(l,true);
   const result=await admin.rpc(name,{...bindings(l),p_policy:l.policyVersion});
   if(result.error||result.data!==true)throw Error("Account-owned residual proof unavailable.");
@@ -94,6 +95,9 @@ export function composePublicLaunchDeletionWorker(admin:SupabaseClient,input:Sco
    if(after.provider_cleanup_required!==false)throw Error("Reel media still unresolved.");
    const plan=await scope.storagePlan(l);await boundary(l,true);
    valid(await removeApprovedAccountMedia(admin,l,plan,scope.guards),"media_verified");
+   await boundary(l,true);
+   await storage.retireApprovedGroupMedia(l);
+   await boundary(l,true);
    return confirmed("approved_storage_and_provider_media_absent");
   },
   remove_or_anonymize_user_data:async(l,k)=>{
@@ -112,6 +116,7 @@ export function composePublicLaunchDeletionWorker(admin:SupabaseClient,input:Sco
    }
    await boundary(l,true);
    await ownerResidualProof(l,"erase_approved_deletion_owner_residuals");
+   await ownerResidualProof(l,"erase_approved_deletion_shared_groups");
    valid(await scope.removeRemainingRows(l,k),"all_remaining_approved_relational_rows_resolved");
    return confirmed("approved_non_arena_relational_erasure_verified");
   },
@@ -120,6 +125,9 @@ export function composePublicLaunchDeletionWorker(admin:SupabaseClient,input:Sco
     await scope.guards.assertReadyForAuthDeletion(current);
     await ownerResidualProof(l,"verify_approved_deletion_owner_residuals_before_auth");
     await ownerResidualProof(l,"verify_approved_deletion_exports_absent");
+    await ownerResidualProof(l,"verify_approved_deletion_shared_groups_before_auth");
+    await storage.assertPreAuthStorageAbsence(l);
+    await ownerResidualProof(l,"verify_approved_deletion_provider_catalog_absent");
    }};
    return removeApprovedAuthIdentity(admin,l,guards);
   },
@@ -132,6 +140,8 @@ export function composePublicLaunchDeletionWorker(admin:SupabaseClient,input:Sco
    await boundary(l,true);
    await ownerResidualProof(l,"verify_approved_deletion_owner_residuals_absent");
    await ownerResidualProof(l,"verify_approved_deletion_exports_absent");
+   await ownerResidualProof(l,"verify_approved_deletion_shared_groups_absent");
+   await ownerResidualProof(l,"verify_approved_deletion_provider_catalog_absent");
    if(!scope.privatePlan)await checkDurablePrivateRowsStep(admin,l,"verify",()=>boundary(l,true));
    await assertApprovedAuthIdentityAbsent(admin,l,{assertLease:()=>boundary(l,true)});
    // This readback is deliberately partial. Independent residual and provider
