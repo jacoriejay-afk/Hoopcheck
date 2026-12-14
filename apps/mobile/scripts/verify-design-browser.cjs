@@ -70,7 +70,7 @@ const uid='11111111-1111-4111-8111-111111111111', team='22222222-2222-4222-8222-
   await require("./compact-layout.cjs").capture(page, {path:`${output}/welcome-arena-${theme}.png`,fullPage:true});
   await page.getByRole('link',{name:'About HoopCheck™ →',exact:true}).click();await page.getByText('Our mission',{exact:true}).waitFor();
   await require("./compact-layout.cjs").capture(page, {path:`${output}/about-${theme}.png`,fullPage:true});
-  await page.goto(base);await page.getByRole('textbox',{name:'Search basketball directory'}).fill('Olympia');await page.getByRole('button',{name:'Search',exact:true}).click();
+  await page.goto(base);await page.getByRole('textbox',{name:'Search players, coaches, teams, or leagues',exact:true}).fill('Olympia');await page.getByRole('button',{name:'Search',exact:true}).click();
   await page.getByRole('textbox',{name:'Email',exact:true}).waitFor();assert.equal(new URL(page.url()).pathname,'/sign-in');
   await page.getByRole('button',{name:'Show password',exact:true}).waitFor();
   await page.getByRole('button',{name:'Show password',exact:true}).click();
@@ -93,13 +93,13 @@ const uid='11111111-1111-4111-8111-111111111111', team='22222222-2222-4222-8222-
   await memberBanner.getByRole('link',{name:'Account & membership',exact:true}).waitFor();
   assert.equal(await memberBanner.count(),1,'Home renders a single member greeting');
   assert.equal(await page.getByText(/know who you.re signing with/i).count(),0,'Member Home omits the old promo');
-  assert.ok((await memberBanner.boundingBox()).y < (await page.getByRole('textbox',{name:'Search basketball directory',exact:true}).filter({visible:true}).boundingBox()).y,'Welcome back sits above search');
+  assert.ok((await memberBanner.boundingBox()).y < (await page.getByRole('textbox',{name:'Search players, coaches, teams, or leagues',exact:true}).filter({visible:true}).boundingBox()).y,'Welcome back sits above search');
 
   await page.getByRole('button',{name:'Account tools & support',exact:true}).click();
   await page.getByText('Sign out',{exact:true}).scrollIntoViewIfNeeded();
   await page.getByRole('link',{name:'Explore directory',exact:true}).click();
   await page.waitForURL(url=>url.pathname==='/search');
-  await page.getByRole('textbox',{name:'Search basketball directory',exact:true}).fill('');
+  await page.getByRole('textbox',{name:'Search players, coaches, teams, or leagues',exact:true}).fill('');
   await page.getByTestId('directory-teams').filter({visible:true}).click();
   await page.waitForURL(url=>url.pathname==='/teams');
   await page.getByTestId('orange-dock-home').click();
