@@ -121,8 +121,14 @@ const uid='11111111-1111-4111-8111-111111111111', team='22222222-2222-4222-8222-
   await page.goto(base+'/account');
   assert.equal(await page.getByRole('button',{name:'Owner HQ',exact:true}).count(),0);
   assert.equal(await page.getByRole('button',{name:'Ambassador HQ',exact:true}).count(),0);
-  await page.getByRole('button',{name:'Community',exact:true}).click();
-  await page.getByRole('button',{name:'HoopChat',exact:true}).click();
+  const community=page.getByRole('button',{name:'Community',exact:true});
+  const hoopChat=page.getByRole('button',{name:'HoopChat',exact:true});
+  await hoopChat.waitFor({state:'visible'});
+  assert.equal(await community.getAttribute('aria-expanded'),'true','Community shortcuts are visible by default');
+  await community.click();
+  await hoopChat.waitFor({state:'hidden'});
+  await community.click();
+  await hoopChat.click();
   await page.waitForURL(url=>url.pathname==='/messages');
   await page.getByTestId('orange-header-alerts').filter({visible:true}).click();
   await page.waitForURL(url=>url.pathname==='/notifications'&&url.searchParams.get('tab')==='activity');
