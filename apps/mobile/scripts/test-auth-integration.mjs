@@ -53,6 +53,7 @@ function screen(path, { state = [], params = {}, segments = [], pathname = "/", 
     if (name.endsWith("/ReferenceCourt")) return compile("components/ReferenceCourt.tsx", imports);
     if (name.endsWith("/featureCopy")) return { nativeFeatureText: (_, label) => label };
     if (name.endsWith("/native/playerProfiles")) return { canBrowsePlayers: () => false };
+    if (name.endsWith("/HomeWelcomeBanner")) return {HomeWelcomeBanner:"HomeWelcomeBanner"};
     if (name.endsWith("/BrandHeading")) return { BrandHeading: "BrandHeading", BrandFontReady: {Provider:"BrandFontReadyProvider"} };
     if (name.endsWith("/BrandLogo")) return { BrandLogo: "BrandLogo" };
     if (name.endsWith("/GlassSurface")) return { GlassSurface: "GlassSurface" };
@@ -104,7 +105,7 @@ function screen(path, { state = [], params = {}, segments = [], pathname = "/", 
   const tree = Component();
   function nodes(node) {
     if (!node || typeof node !== "object") return [];
-    const children = ["RootLayout", "ReferenceHero", "ReferenceCategories", "ReferenceSearchField"].includes(node.type?.name) ? node.type(node.props) : node.props?.children;
+    const children = ["RootLayout", "ExploreDirectoryLink", "ReferenceCategories", "ReferenceSearchField"].includes(node.type?.name) ? node.type(node.props) : node.props?.children;
     return [node, ...[children].flat(Infinity).flatMap(nodes)];
   }
   return { calls, effects, nodes: nodes(tree) };

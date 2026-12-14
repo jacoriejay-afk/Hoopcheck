@@ -4,7 +4,9 @@ import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { ReferenceCategories, ReferenceHero, ReferenceSearchField, referenceHeading } from "../components/ReferenceCourt";
+import { ExploreDirectoryLink, ReferenceCategories, ReferenceSearchField } from "../components/ReferenceCourt";
+import { HomeWelcomeBanner } from "../components/HomeWelcomeBanner";
+import { BrandHeading } from "../components/BrandHeading";
 import { BrandLogo } from "../components/BrandLogo";
 import { Button } from "../src/primitives";
 import { useEntryTheme } from "../src/theme";
@@ -31,10 +33,13 @@ export default function WelcomeScreen() {
           </Pressable>
           </View>
         </GlassSurface>
-        <ReferenceHero />
         <View style={{ paddingHorizontal: 13, gap: 10 }}>
+          <HomeWelcomeBanner />
           <ReferenceSearchField value={search} onChange={setSearch} onSubmit={searchDirectory} />
-          <Text accessibilityRole="header" style={referenceHeading(theme.foreground, 22)}>Quick access</Text>
+          <View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",columnGap:8}}>
+            <BrandHeading accessibilityRole="header">Quick access</BrandHeading>
+            <ExploreDirectoryLink />
+          </View>
           <ReferenceCategories grid publicOnly />
           <View style={{ flexDirection: stack ? "column" : "row", gap: 8 }}>
             <Button onPress={() => router.push("/sign-up")} style={stack ? undefined : { flex: 3 }}>Create an account</Button>

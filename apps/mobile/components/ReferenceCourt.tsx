@@ -1,8 +1,7 @@
 import { BrandHeading } from "./BrandHeading";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { LinearGradient } from "expo-linear-gradient";
-import { Image, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { useEntryTheme } from "../src/theme";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeDirection } from "../src/native/languageCopy";
@@ -70,34 +69,18 @@ export function referenceHeading(color: string, fontSize = 25) {
   return { color, fontSize, lineHeight: Math.ceil(fontSize * 1.12), fontFamily: "HoopCheckDisplay", textTransform: "uppercase" as const };
 }
 
-export function ReferenceHero() {
-  const router = useRouter();
+export function ExploreDirectoryLink() {
   const { language } = useNativeLanguage();
-  const direction = nativeDirection(language);
-  const copy = (value: string) => nativeFeatureText(language, value);
-  const { width } = useWindowDimensions();
-  return <View style={styles.hero}>
-    <View accessible={false} pointerEvents="none" style={[styles.artCrop, direction === "rtl" ? { left: 0, right: undefined, transform: [{ scaleX: -1 }] } : null]}>
-      <Image source={COURT_ART} resizeMode="stretch" style={styles.ballArt} />
-    </View>
-    <LinearGradient pointerEvents="none" colors={["#0B0B0D", "#0B0B0D", "rgba(11,11,13,.72)", "rgba(11,11,13,.12)"]}
-      locations={[0, .51, .67, 1]} start={direction === "rtl" ? { x: 1, y: 0 } : { x: 0, y: 0 }}
-      end={direction === "rtl" ? { x: 0, y: 0 } : { x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
-    <View pointerEvents="none" style={[styles.corner, direction === "rtl" && { left: undefined, right: -36 }]} />
-    <View style={{ direction, alignItems: "flex-start", gap: 8, padding: 19, paddingVertical: 22 }}>
-      <BrandHeading accessibilityRole="header" size="hero" tone="#FFF" style={{ maxWidth: 400, width: "84%", textAlign: "auto", ...(width < 360 ? {fontSize: 26, lineHeight: 32} : {}) }}>
-        {copy("Know who you’re signing with.")}
-      </BrandHeading>
-      <Text style={{ color: "#F5F5F5", fontSize: 13, lineHeight: 18, width: "74%", maxWidth: 320 }}>
-        {copy("Real ratings. Real feedback. Global basketball.")}
-      </Text>
-      <Pressable accessibilityRole="link" accessibilityLabel={copy("Explore directory")} testID="reference-explore-directory" onPress={() => router.push("/search")}
-        style={({ pressed }) => [styles.heroButton, { opacity: pressed ? .78 : 1 }]}>
-        <BrandHeading size="label" tone="#101012">{copy("Explore directory")}</BrandHeading>
-        <Ionicons accessible={false} name={direction === "rtl" ? "arrow-back" : "arrow-forward"} size={17} color="#101012" />
-      </Pressable>
-    </View>
-  </View>;
+  const theme = useEntryTheme();
+  const router = useRouter();
+  const label = nativeFeatureText(language, "Explore directory");
+  const rtl = nativeDirection(language) === "rtl";
+  return <Pressable accessibilityRole="link" accessibilityLabel={label} testID="reference-explore-directory"
+    onPress={() => router.push("/search")}
+    style={({pressed})=>({minHeight:44,maxWidth:"100%",flexDirection:"row",alignItems:"center",gap:5,opacity:pressed?.65:1})}>
+    <Text style={{color:theme.accentText,fontWeight:"700",fontSize:13,flexShrink:1}}>{label}</Text>
+    <Ionicons accessible={false} name={rtl?"arrow-back":"arrow-forward"} size={14} color={theme.accentText}/>
+  </Pressable>;
 }
 
 export function ReferenceSearchField({ value, onChange, onSubmit, onFocus, onBlur }: {
@@ -120,11 +103,6 @@ export function ReferenceSearchField({ value, onChange, onSubmit, onFocus, onBlu
 }
 
 const styles = StyleSheet.create({
-  hero: { backgroundColor: "#0B0B0D", overflow: "hidden", minHeight: 198, justifyContent: "center" },
-  artCrop: { position: "absolute", right: 0, top: 0, bottom: 0, width: "49%", overflow: "hidden" },
-  ballArt: { position: "absolute", left: "-9%", width: "490%", height: "220%", bottom: "-15%" },
-  corner: { position: "absolute", bottom: -15, left: -36, height: 32, width: 114, transform: [{ skewX: "-52deg" }], backgroundColor: "#FF5A1F" },
-  heroButton: { maxWidth: "92%", minHeight: 44, paddingHorizontal: 11, paddingVertical: 7, borderRadius: 6, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: "#FF641F" },
   tile: { borderRadius: 8, borderWidth: 1, padding: 9, gap: 7, flexGrow: 0 },
   categoryIcon: { alignItems: "center", justifyContent: "center", borderRadius: 11 },
   search: { minHeight: 44, borderWidth: 1, borderRadius: 7, paddingStart: 10, gap: 8, flexDirection: "row", alignItems: "center", overflow: "hidden" },

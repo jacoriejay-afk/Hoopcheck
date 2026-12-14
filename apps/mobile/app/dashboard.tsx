@@ -2,7 +2,8 @@ import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import { revokeNativeChatPushBeforeSignOut } from "../src/native/nativeChatPush";
 import { BrandHeading } from "../components/BrandHeading";
-import { ReferenceCategories, ReferenceHero, ReferenceSearchField } from "../components/ReferenceCourt";
+import { ExploreDirectoryLink, ReferenceCategories, ReferenceSearchField } from "../components/ReferenceCourt";
+import { HomeWelcomeBanner } from "../components/HomeWelcomeBanner";
 import { HomeCourtside } from "../components/HomeCourtside";
 import { RoleHub } from "../components/RoleHub";
 import { useNativeAccount } from "../src/native/useNativeAccount";
@@ -139,10 +140,13 @@ export default function DashboardScreen() {
       </View>
       <ScrollView keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} keyboardShouldPersistTaps="handled" onScrollBeginDrag={()=>setMenuOpen(false)} scrollEnabled={!searchOpen} testID="dashboard-scroll" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>{if(!currentAccount){retryAccount();return;}setRefreshing(true);setRefreshVersion(v=>v+1);}} tintColor={theme.accent} colors={[theme.accent]}/>} style={styles.scrollViewport} contentContainerStyle={styles.scroll}>
         <View style={styles.content}>
-          <ReferenceHero />
           <View style={{ paddingHorizontal: 13, gap: 10 }}>
+            <HomeWelcomeBanner member={currentAccount ? {name:identityLabel,tier:currentAccount.tier} : undefined} />
             {!searchOpen ? <ReferenceSearchField value={search} onChange={setSearch} onSubmit={submitSearch} /> : null}
-            <BrandHeading accessibilityRole="header">{ft("Quick access")}</BrandHeading>
+            <View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",columnGap:8}}>
+              <BrandHeading accessibilityRole="header">{ft("Quick access")}</BrandHeading>
+              <ExploreDirectoryLink />
+            </View>
             <ReferenceCategories grid />
           </View>
           <View style={styles.members}>
