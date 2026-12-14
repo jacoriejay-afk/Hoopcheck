@@ -1,7 +1,7 @@
 import {chromeMaximumWidth} from "../src/native/secondaryChrome.ts";
 import {mainDockRoutes,mainDockSelection,hideMainDock} from "../src/native/mainDock.ts";
 import {nativeDirection} from "../src/native/languageCopy.ts";
-import {courtChrome,courtChromeOpacity} from "../src/native/courtChrome.ts";
+import {chromeReflectionColors,courtChrome,courtChromeOpacity} from "../src/native/courtChrome.ts";
 import {messagingCopy} from "../../../lib/mobile-copy/messaging-copy.ts";
 import {nativeNavigationText} from "../src/native/navigationCopy.ts";
 import assert from 'node:assert/strict';
@@ -33,7 +33,7 @@ async function render(accountType, path, platform = "ios", unread = 0, hidden = 
     '../src/native/privateVideoCapture': {privateCaptureAllowed:(_p,role,os,enabled)=>role==="player"&&os!=="web"&&enabled},
     '../src/native/nativeChromeVisibility': {useIsNativeChromeHidden:()=>hidden},
     '../src/native/secondaryChrome': {chromeMaximumWidth},
-    '../src/native/courtChrome': {courtChrome,courtChromeOpacity},
+    '../src/native/courtChrome': {chromeReflectionColors,courtChrome,courtChromeOpacity},
     'expo-blur': { BlurView: 'BlurView' },
     'expo-linear-gradient': { LinearGradient: 'LinearGradient' },
     'expo-glass-effect': { GlassView: 'GlassView', isGlassEffectAPIAvailable: () => false, isLiquidGlassAvailable: () => false },
