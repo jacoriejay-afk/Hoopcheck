@@ -10,10 +10,10 @@ const now = Date.parse("2026-11-23T18:30:00Z");
 const fixture = (id, status, scheduled_at) => ({ id, status, scheduled_at, score_updated_at: new Date(now-5*60_000).toISOString() });
 
 test("Home header stays pinned below iPhone's top safe area", () => {
-  assert.match(dash, /edges=\{\["top", "left", "right"\]\}/);
-  const pinned = dash.indexOf('<View style={[styles.pinnedHeader,');
+  assert.match(dash, /<SafeAreaView edges=\{\["left", "right"\]\}/);
+  const pinned = dash.indexOf('<SafeAreaView edges={["top"]} style={[styles.pinnedHeader,');
   const scroll = dash.indexOf('testID="dashboard-scroll"');
-  const brand = dash.indexOf("<BrandLogo markFirst fit />", pinned);
+  const brand = dash.indexOf('<BrandLockup size={30} ink="#FFFFFF" monochrome />', pinned);
   const menu = dash.indexOf('accessibilityLabel="Open account menu"', pinned);
   assert.ok(pinned > 0 && brand > pinned && menu > pinned && brand < scroll && menu < scroll,
     "Header and account menu stay outside the scrolling content");

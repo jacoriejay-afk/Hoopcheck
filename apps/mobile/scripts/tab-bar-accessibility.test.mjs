@@ -63,113 +63,81 @@ async function render(accountType, path, platform = "ios") {
   return { tree, navigations };
 }
 
-test('tab accessible names match visible labels for fans, other accounts and loading state', async () => {
-  for (const accountType of ['fan', 'player', 'coach', null]) {
-    const { tree, navigations } = await render(accountType, '/dashboard');
+test('approved social dock uses five named icons without visible labels and gates Create',async()=>{
+  for(const role of ['fan','player','coach',null]){
+    const {tree,navigations}=await render(role,'/dashboard');
     try {
-      assert.equal(tree.root.findAllByProps({ accessibilityRole: 'tablist' }).length, 1);
-      const tabs = tree.root.findAllByType('Pressable');
-      assert.equal(tabs.length, 5);
-      for (const tab of tabs) {
-        assert.equal(tab.props.accessibilityRole, 'tab');
-        assert.equal(tab.props.accessibilityLabel, tab.findByType('Text').props.children);
-        if (['Home', 'Search'].includes(tab.props.accessibilityLabel)) {
-          const icon = tab.findByType('Ionicons');
-          const glyph = tab.props.accessibilityLabel.toLowerCase();
-          assert.equal(icon.props.size, 22);
-          assert.equal(icon.props.name, tab.props.accessibilityState.selected ? glyph : glyph + '-outline');
-          assert.equal(icon.props.color, tab.props.accessibilityState.selected ? '#f60' : '#333');
-        } else {
-          const icon = tab.findByType('ArenaIcon');
-          assert.equal(icon.props.active, tab.props.accessibilityState.selected);
-          assert.equal(icon.props.size, 24);
-        }
-      }
-      const feed = tree.root.findByProps({ testID: 'tab-hoopfeed' });
-      assert.equal(feed.props.accessibilityLabel, 'HoopFeed');
-      assert.equal(feed.props.accessibilityState.selected, false);
-      await act(async () => { feed.props.onPress(); });
-      assert.deepEqual(navigations, ['/feed']);
-    } finally { await act(async () => tree.unmount()); }
+      const buttons=tree.root.findAllByType('Pressable');
+      assert.equal(buttons.length,5);
+      assert.deepEqual(buttons.map(b=>b.props.accessibilityLabel),['Feed','Explore','Create','Messages','You']);
+      assert.deepEqual(buttons.map(b=>b.findByType('Ionicons').props.name),['home-outline','search-outline','add','chatbubble-outline','person-outline']);
+      for(const button of buttons){assert.equal(button.findAllByType('Text').length,0);assert.ok(button.props.accessibilityLabel);}
+      const createButton=tree.root.findByProps({testID:'orange-dock-create'});
+      assert.equal(createButton.props.accessibilityRole,'button');
+      assert.equal(createButton.props.disabled,role!=='player');
+      await act(async()=>createButton.props.onPress());
+      assert.deepEqual(JSON.parse(JSON.stringify(navigations)),role==='player'?[{pathname:'/feed',params:{compose:'1'}}]:[]);
+      await act(async()=>tree.root.findByProps({testID:'orange-dock-feed'}).props.onPress());
+      assert.equal(navigations.at(-1),'/feed');
+    }finally{await act(async()=>tree.unmount());}
   }
 });
-
-test('fan feed tab retains selected semantics on feed and fan-feed routes', async () => {
-  for (const path of ['/feed', '/fan-feed']) {
-    const { tree } = await render('fan', path);
+test('feed and legacy fan-feed retain selected semantics and one active tab',async()=>{
+  for(const path of ['/feed','/fan-feed']){
+    const {tree}=await render('fan',path);
     try {
-      const feed = tree.root.findByProps({ testID: 'tab-hoopfeed' });
-      assert.equal(feed.props.accessibilityLabel, 'HoopFeed');
-      assert.equal(feed.props.accessibilityState.selected, true);
-      assert.equal(feed.findByType('ArenaIcon').props.name, 'feed');
-      assert.equal(feed.findByType('ArenaIcon').props.active, true);
-      assert.equal(tree.root.findAllByType('Pressable').filter(tab => tab.props.accessibilityState.selected).length, 1);
-    } finally { await act(async () => tree.unmount()); }
+      const feed=tree.root.findByProps({testID:path==='/feed'?'orange-dock-feed':'tab-hoopfeed'});
+      assert.equal(feed.props.accessibilityState.selected,true);
+      assert.equal(feed.props.accessibilityLabel,path==='/feed'?'Feed':'HoopFeed');
+      assert.equal(tree.root.findAllByType('Pressable').filter(tab=>tab.props.accessibilityState.selected).length,1);
+    }finally{await act(async()=>tree.unmount());}
   }
 });
-
-test('web navigation does not call iOS-only transparency APIs', async () => {
-  const { tree } = await render('player', '/dashboard', 'web');
-  try { assert.equal(tree.root.findAllByType('Pressable').length, 5); }
-  finally { await act(async () => tree.unmount()); }
+test('web navigation does not call iOS-only transparency APIs',async()=>{
+  const {tree}=await render('player','/dashboard','web');
+  try{assert.equal(tree.root.findAllByType('Pressable').length,5);}finally{await act(async()=>tree.unmount());}
 });
-
-test("horizontal slide navigates one tab while vertical scrolling does not capture", async () => {
-  const {tree,navigations}=await render("player","/dashboard");
-  try {
-    await act(async()=>tree.root.findByProps({testID:"native-tab-bar-content"}).props.onLayout({nativeEvent:{layout:{width:350}}}));
-    const { gesture } = tree.root.findByType("GestureDetector").props;
-    assert.equal(gesture.enabledValue, true);
-    assert.deepEqual([...gesture.activeOffsetXValue], [-12, 12]);
-    assert.deepEqual([...gesture.failOffsetYValue], [-10, 10]);
-    await act(async () => gesture.onEndValue({ translationX: 70 }, false));
-    assert.deepEqual(navigations, []);
-    await act(async () => gesture.onEndValue({ translationX: 70 }, true));
-    assert.deepEqual(navigations, ["/feed"]);
-  } finally {await act(async()=>tree.unmount());}
+test('horizontal slide changes destinations but cannot trigger Create',async()=>{
+  const {tree,navigations}=await render('player','/search');
+  try{
+    await act(async()=>tree.root.findByProps({testID:'native-tab-bar-content'}).props.onLayout({nativeEvent:{layout:{width:350}}}));
+    const {gesture}=tree.root.findByType('GestureDetector').props;
+    assert.equal(gesture.enabledValue,true);
+    assert.deepEqual([...gesture.activeOffsetXValue],[-12,12]);
+    assert.deepEqual([...gesture.failOffsetYValue],[-10,10]);
+    await act(async()=>gesture.onEndValue({translationX:70},false));
+    assert.deepEqual(navigations,[]);
+    await act(async()=>gesture.onEndValue({translationX:70},true));
+    assert.deepEqual(navigations,['/messages']);
+  }finally{await act(async()=>tree.unmount());}
 });
-
-test("directory lists, scrolling input and account routes reserve navigation space while other primary tabs float", async () => {
-  for (const path of ["/dashboard", "/feed", "/search", "/notifications", "/account", "/teams", "/coaches", "/leagues", "/womens", "/players", "/teams/example", "/players/example", "/womens/leagues/example", "/teams/example/review", "/womens/leagues"]) {
-    const { tree } = await render("player", path);
-    try {
-      const style = tree.root.findByProps({testID:"native-tab-bar"}).props.style;
-      if (["/dashboard", "/feed", "/notifications", "/account", "/teams/example/review", "/womens/leagues", "/players", "/teams", "/coaches", "/leagues", "/womens"].includes(path)) assert.notEqual(style.position, "absolute");
-      else {
-        assert.equal(style.position, "absolute");
-        assert.equal(style.bottom, 0);
-        assert.equal(style.left, 0);
-        assert.equal(style.right, 0);
-      }
-    } finally { await act(async () => tree.unmount()); }
+test('directory lists, account and forms stay in flow; only cleared pages float',async()=>{
+  for(const path of ['/dashboard','/feed','/search','/notifications','/account','/teams','/coaches','/leagues','/womens','/players','/teams/example','/players/example','/womens/leagues/example','/teams/example/review','/womens/leagues']){
+    const {tree}=await render('player',path);
+    try{
+      const style=tree.root.findByProps({testID:'native-tab-bar'}).props.style;
+      if(['/feed','/search','/teams/example','/players/example','/womens/leagues/example'].includes(path)){assert.equal(style.position,'absolute');assert.equal(style.bottom,0);assert.equal(style.left,0);assert.equal(style.right,0);}
+      else assert.notEqual(style.position,'absolute');
+    }finally{await act(async()=>tree.unmount());}
   }
 });
-
-
-test("directory screens retain Search selection and safe bottom clearance", async () => {
-  for (const path of ["/teams", "/coaches", "/leagues", "/womens", "/players", "/teams/example", "/womens/leagues/example"]) {
-    const { tree } = await render("player", path);
-    try {
-      assert.equal(tree.root.findByProps({testID:"tab-search"}).props.accessibilityState.selected, true);
-      assert.equal(tree.root.findAllByType("Pressable").filter(tab => tab.props.accessibilityState.selected).length, 1);
-    } finally { await act(async () => tree.unmount()); }
+test('directory routes select Explore or legacy Search and keep scroll clearance',async()=>{
+  for(const path of ['/teams','/coaches','/leagues','/womens','/players','/teams/example','/womens/leagues/example']){
+    const {tree}=await render('player',path);
+    try{
+      const active=tree.root.findAllByType('Pressable').filter(tab=>tab.props.accessibilityState.selected);
+      assert.equal(active.length,1);assert.ok(['Explore','Search'].includes(active[0].props.accessibilityLabel));
+    }finally{await act(async()=>tree.unmount());}
   }
-  for (const file of ["../components/TeamDirectoryScreen.tsx", "../app/coaches.tsx", "../components/LeagueDirectoryScreen.tsx", "../app/players.tsx"]) {
-    const screen = readFileSync(new URL(file, import.meta.url), "utf8");
-    assert.match(screen, /edges=\{\["left", "right", "bottom"\]\}/);
-    assert.match(screen, /paddingBottom:\s*12/);
-    assert.match(screen, /ListHeaderComponent=\{<>/);
-    assert.match(screen, /contentContainerStyle=\{styles\.list\}/);
+  for(const file of ['../components/TeamDirectoryScreen.tsx','../app/coaches.tsx','../components/LeagueDirectoryScreen.tsx','../app/players.tsx']){
+    const screen=readFileSync(new URL(file,import.meta.url),'utf8');
+    assert.ok(screen.includes('edges={["left", "right", "bottom"]}'));assert.match(screen,/paddingBottom:\s*12/);assert.ok(screen.includes('ListHeaderComponent={<>'));assert.ok(screen.includes('contentContainerStyle={styles.list}'));
   }
 });
-
-
-test("related screens expose one correct active tab", async () => {
-  for (const [path, label] of [["/reels","hoopfeed"],["/hoopgroups","hoopfeed"],["/team-hub/groups/team","hoopfeed"],["/feed-welcome","hoopfeed"],["/fan-live","home"],["/messages","alerts"],["/settings","account"],["/membership","account"],["/connections","account"],["/about","account"]]) {
-    const { tree } = await render("player", path);
-    try {
-      assert.equal(tree.root.findByProps({testID: "tab-" + label}).props.accessibilityState.selected, true);
-      assert.equal(tree.root.findAllByType("Pressable").filter(tab => tab.props.accessibilityState.selected).length, 1);
-    } finally { await act(async () => tree.unmount()); }
+test('related screens expose the correct single active destination',async()=>{
+  for(const [path,id] of [['/reels','orange-dock-feed'],['/hoopgroups','orange-dock-feed'],['/team-hub/groups/team','orange-dock-feed'],['/feed-welcome','tab-hoopfeed'],['/fan-live','tab-home'],['/messages','orange-dock-messages'],['/settings','orange-dock-you'],['/membership','orange-dock-you'],['/connections','tab-account'],['/about','tab-account']]){
+    const {tree}=await render('player',path);
+    try{assert.equal(tree.root.findByProps({testID:id}).props.accessibilityState.selected,true);assert.equal(tree.root.findAllByType('Pressable').filter(tab=>tab.props.accessibilityState.selected).length,1);}
+    finally{await act(async()=>tree.unmount());}
   }
 });
