@@ -43,8 +43,11 @@ test("abort settles a transport or response parser that ignores cancellation",as
 test("native self surface is independent of verified feature flag",()=>{
  const source=readFileSync(new URL("../app/fan-live.tsx",import.meta.url),"utf8");
  const panel=readFileSync(new URL("../components/ArenaSelfAttendance.tsx",import.meta.url),"utf8");
- assert.match(source,/nativeArenaSelfEnabled && active && uid && account\.features\.canUseLiveGameHub \? <ArenaSelfAttendance/);
- assert.match(source,/NATIVE2_ENABLED\.arenaCheckIn && active && uid/);
+ assert.match(source,/const selfAttendance=nativeArenaSelfEnabled && !!uid && account\.features\.canUseLiveGameHub/);
+ assert.match(source,/selfAttendance&&active&&uid\?<ArenaSelfAttendance/);
+ assert.match(source,/const venueAttendance=NATIVE2_ENABLED\.arenaCheckIn && !!uid && account\.features\.canUseLiveGameHub/);
+ assert.match(source,/currentPanel==="attendance" \? <ScrollView/);
+ assert.match(source,/venueAttendance&&active&&uid\?<ArenaAttendance/);
  assert.match(panel,/Unverified/);assert.doesNotMatch(panel,/NATIVE2_ENABLED\.arenaCheckIn/);
 });
 

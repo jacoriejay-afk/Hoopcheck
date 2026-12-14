@@ -3,6 +3,8 @@ import { useNavigation, useRouter } from "expo-router";
 import { usePreventRemove } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
+import { useNativeLanguage } from "../../src/native/NativeLanguageProvider";
+import { nativeDirection } from "../../src/native/languageCopy";
 import { useEditorialType } from "../../src/editorialType";
 import { ProfileAvatar } from "../../components/ProfileAvatar";
 import { NativePageHeader } from "../../components/NativePageHeader";
@@ -23,6 +25,8 @@ import { useActiveScreen } from "../../src/native/useActiveScreen";
 import { parseProfileDraft, privateProfileRole, profileCovers, profileLayouts, profileSocialFields, readOwnAppearance, readOwnProfile, saveOwnAppearance, saveOwnProfile, type EditableProfile, type OwnProfile, type ProfileAppearance } from "../../src/native/profileEditor";
 
 export default function ProfileEditorScreen() {
+  const {language}=useNativeLanguage();
+  const direction=nativeDirection(language);
   const theme = useEntryTheme(); const type=useEditorialType(); const router = useRouter(); const navigation = useNavigation();
   const { account, loading: accountLoading, error: accountError, retry: retryAccount } = useNativeAccount(); const active = useActiveScreen();
   const { preferences, ready: preferencesReady, update: updatePreferences } = useDevicePreferences();
@@ -135,7 +139,7 @@ export default function ProfileEditorScreen() {
     setDraft(""); setAppearanceDraft(""); setMessage(""); setFailed([]); setSection(null); setRevision(value=>value+1);
   };
   const fold = (title:string, children:ReactNode, detail?:string) => <EditSection title={title} detail={detail}>{children}</EditSection>;
-  const field = (key: keyof typeof fieldNames, max: number, multiline = false) => <View key={key} style={{ gap: theme.spacing.sm }}><View style={{flexDirection:"row",justifyContent:"space-between",alignItems:"center",gap:theme.spacing.sm}}><Text style={{ ...theme.type.metadata,color: theme.foreground,fontWeight:"700",flexShrink:1 }}>{fieldNames[key]}</Text>{multiline?<Text style={{...theme.type.caption,color:theme.muted}}>{(values?.[key] || "").length}/{max}</Text>:null}</View><TextInput accessibilityLabel={fieldNames[key]} value={values?.[key] || ""} onChangeText={text => change(key, text)} maxLength={max} multiline={multiline} editable={!pending} style={{ ...theme.type.ui,...theme.type.body,minHeight: multiline ? 112 : theme.touch.prominent, padding: theme.spacing.md, borderWidth: 1, borderColor: theme.border, borderRadius: theme.radius.control, color: theme.foreground, backgroundColor: theme.input, textAlignVertical: multiline ? "top" : "center" }} /></View>;
+  const field = (key: keyof typeof fieldNames, max: number, multiline = false) => <View key={key} style={{ gap: theme.spacing.sm }}><View style={{flexDirection:"row",justifyContent:"space-between",alignItems:"center",gap:theme.spacing.sm}}><Text style={{ ...theme.type.metadata,color: theme.foreground,fontWeight:"700",flexShrink:1 }}>{fieldNames[key]}</Text>{multiline?<Text style={{...theme.type.caption,color:theme.muted}}>{(values?.[key] || "").length}/{max}</Text>:null}</View><TextInput accessibilityLabel={fieldNames[key]} value={values?.[key] || ""} onChangeText={text => change(key, text)} maxLength={max} multiline={multiline} editable={!pending} style={{ ...theme.type.ui,...theme.type.body,minHeight: multiline ? 112 : theme.touch.prominent, padding: theme.spacing.md, borderWidth: 1, borderColor: theme.border, borderRadius: theme.radius.control, color: theme.foreground, backgroundColor: theme.input, textAlign:direction==="rtl"?"right":"left",textAlignVertical: multiline ? "top" : "center" }} /></View>;
   const toggle = (key: "free_agent" | "current_country_public", label: string) => <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}><Text style={{ color: theme.foreground, flex: 1 }}>{label}</Text><Switch accessibilityLabel={label} value={values?.[key] === true} disabled={pending} onValueChange={value => change(key, value)} trackColor={{ true: theme.accent }} /></View>;
   const canShow = Boolean(uid && profile?.id === uid && values && !accountLoading && !loading);
   const isLoading = accountLoading || Boolean(uid && loading);
@@ -151,14 +155,14 @@ export default function ProfileEditorScreen() {
       </Pressable>}/>
     <KeyboardAvoidingView behavior={Platform.OS==="ios"?"padding":undefined} style={{flex:1}}>
       <SafeAreaView edges={["left","right","bottom"]} style={{flex:1}}>
-        {leaving ? <View accessibilityViewIsModal style={{padding:theme.spacing.lg,gap:theme.spacing.sm}}>
+        {leaving ? <View accessibilityViewIsModal style={{direction,padding:theme.spacing.lg,gap:theme.spacing.sm}}>
           <Text accessibilityRole="header" style={{...theme.type.section,color:theme.foreground}}>Leave without saving?</Text>
           <Text style={{color:theme.muted}}>Profile details and style stay in your draft until you sign out. Unsent photo selections will be lost.</Text>
           <Button onPress={()=>setLeaving(null)}>Keep editing</Button>
           <Button secondary onPress={()=>{const leave=leaving;setLeaving(null);leave();}}>Leave & keep draft</Button>
         </View> : null}
         {message && canShow ? <View style={{paddingHorizontal:theme.spacing.lg,paddingVertical:theme.spacing.sm}}><Text accessibilityRole={failed.length?"alert":undefined} accessibilityLiveRegion="polite" style={{color:theme.foreground}}>{message}</Text></View> : null}
-        <ScrollView accessibilityElementsHidden={Boolean(leaving)} importantForAccessibility={leaving?"no-hide-descendants":"auto"} scrollEnabled={!leaving} pointerEvents={leaving?"none":"auto"} keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:theme.spacing.md,paddingBottom:theme.spacing.xl,gap:theme.spacing.md,maxWidth:640,width:"100%",alignSelf:"center"}}>
+        <ScrollView accessibilityElementsHidden={Boolean(leaving)} importantForAccessibility={leaving?"no-hide-descendants":"auto"} scrollEnabled={!leaving} pointerEvents={leaving?"none":"auto"} keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" contentContainerStyle={{direction,padding:theme.spacing.md,paddingBottom:theme.spacing.xl,gap:theme.spacing.md,maxWidth:640,width:"100%",alignSelf:"center"}}>
         {isLoading ? <HoopCheckLoading compact label="Loading your profile…" /> : !canShow || !uid || !profile || !values ? <>
           <Text accessibilityRole="alert" style={{color:theme.muted}}>{message || accountError || "Your profile could not be loaded."}</Text>
           <Button secondary onPress={()=>{if(!uid)retryAccount();else setLoading(true);setRevision(value=>value+1);}}>Retry profile</Button>
@@ -217,7 +221,7 @@ function EditSection({title,detail,children}:{title:string;detail?:string;childr
   const [expanded,setExpanded]=useState(false);
   return <View style={{borderBottomWidth:1,borderColor:theme.border}}>
     <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{expanded}} onPress={()=>setExpanded(value=>!value)} style={{minHeight:52,flexDirection:"row",alignItems:"center",gap:8}}>
-      <View style={{flex:1}}><Text style={{...theme.type.section,color:theme.foreground}}>{title}</Text>{detail?<Text style={{color:theme.muted}}>{detail}</Text>:null}</View>
+      <View style={{flex:1,minWidth:0}}><Text style={{...theme.type.section,color:theme.foreground}}>{title}</Text>{detail?<Text style={{color:theme.muted}}>{detail}</Text>:null}</View>
       <Ionicons name={expanded?"chevron-up":"chevron-down"} size={18} color={theme.muted}/>
     </Pressable>
     {expanded?<View style={{gap:theme.spacing.sm,paddingBottom:theme.spacing.md}}>{children}</View>:null}

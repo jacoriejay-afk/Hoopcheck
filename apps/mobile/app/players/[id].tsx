@@ -1,3 +1,5 @@
+import { useNativeLanguage } from "../../src/native/NativeLanguageProvider";
+import { nativeDirection } from "../../src/native/languageCopy";
 import { BrandHeading } from "../../components/BrandHeading";
 import { DetailFacts } from "../../components/DetailFacts";
 import { orangeIdentity } from "../../components/OrangeIdentityHeader";
@@ -20,10 +22,10 @@ import { Sheet } from "../../components/Sheet";
 import { BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import { useHaptics } from "../../src/native/haptics";
 import { useNetwork, requireOnline } from "../../src/native/network";
-import { Skeleton } from "../../components/Motion";
+import { ContentLoadingPlaceholder } from "../../components/ContentLoadingPlaceholder";
 import { useEntryTheme, type EntryTheme } from "../../src/theme";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, RefreshControl, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Platform, Pressable, ScrollView, RefreshControl, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { supabase } from "../../src/lib/supabase";
@@ -33,6 +35,9 @@ import { useActiveScreen } from "../../src/native/useActiveScreen";
 import { identityTagsEnabled } from "../../src/native/identityTags";
 import { mentionLookupEnabled } from "../../src/native/mentionSuggestions";
 
+// The native bottom-sheet input integrates with mobile keyboards; RN Web does not expose its focus API.
+const ProfileReportInput=Platform.OS==="web"?TextInput:BottomSheetTextInput;
+
 export default function PlayerDetailScreen() {
   const { id: rawId } = useLocalSearchParams<{ id: string }>();
   const id = typeof rawId === "string" ? rawId : "";
@@ -41,9 +46,12 @@ export default function PlayerDetailScreen() {
 
 function PlayerProfileDetails({ viewer, id }: { viewer: PlayerViewer; id: string }) {
   const theme = useEntryTheme();
+  const {language}=useNativeLanguage();
+  const direction=nativeDirection(language);
   const styles = createStyles(theme);
   const {width,fontScale}=useWindowDimensions();
   const compactHero=width<370||fontScale>1.27;
+  const stackedReportActions=width<375||fontScale>1.2;
   const { id: viewerId, accountType } = viewer;
   const { account } = useNativeAccount();
   const router = useRouter();
@@ -167,9 +175,9 @@ function PlayerProfileDetails({ viewer, id }: { viewer: PlayerViewer; id: string
 
   const name = player?.display_name || ("Player profile");
   return (
-    <SafeAreaView edges={["left", "right", "bottom"]} style={styles.safe}>
+    <SafeAreaView edges={["left", "right", "bottom"]} style={[styles.safe,{direction}]}>
       <ScrollView keyboardDismissMode="on-drag" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); setRefreshId(value => value + 1); }} />} contentContainerStyle={[styles.content, { paddingTop: 12, paddingBottom: 100 }]} keyboardShouldPersistTaps="handled">
-        {loading ? <Skeleton profile /> : error ? (
+        {loading ? <ContentLoadingPlaceholder variant="profile" label="Loading player profile" /> : error ? (
           <View style={styles.empty}><Text style={styles.emptyTitle}>Profile unavailable</Text><Text style={styles.body}>{error}</Text><Button secondary onPress={() => setRefreshId(v => v + 1)}>Retry profile</Button>{id === viewerId ? <Button onPress={() => router.push("/account/edit")}>Edit my profile</Button> : <Button style={styles.button} onPress={() => router.replace("/players")}><Text style={styles.buttonText}>Return to player search</Text></Button>}</View>
         ) : player ? (
           <>
@@ -185,11 +193,11 @@ function PlayerProfileDetails({ viewer, id }: { viewer: PlayerViewer; id: string
                       <Text style={{...theme.type.metadata,color:"#FBEADF"}}>{player.position ? `Professional player · ${player.position}` : "Professional player"}</Text>
                     </View>
                   </View>
-                  {player.player_verified ? <View style={{flexDirection:"row",gap:5,alignItems:"center"}}><Ionicons accessible={false} name="checkmark-circle" size={16} color="#A9EBC6"/><Text style={{...theme.type.caption,color:"#A9EBC6",fontWeight:"800"}}>VERIFIED</Text></View> : null}
+                  {player.player_verified ? <View style={{flexDirection:"row",gap:5,alignItems:"center",maxWidth:"100%"}}><Ionicons accessible={false} name="checkmark-circle" size={16} color="#A9EBC6"/><Text style={{...theme.type.caption,flexShrink:1,minWidth:0,color:"#A9EBC6",fontWeight:"800"}}>VERIFIED</Text></View> : null}
                 </View>
                 {player.bio?.trim()?<Text style={{...theme.type.body,color:theme.foreground}}>{player.bio.trim()}</Text>:null}
               </View>
-              {activeScreen&&!offline&&account?.user.id===viewerId&&player.id===id?<NativePlayerSocialStats key={JSON.stringify([viewerId,accountType,id,refreshId,revision,account.features.canReadHoopFeed])} viewerId={viewerId} profileId={id} canReadPosts={account.features.canReadHoopFeed}/>:null}
+              {activeScreen&&!offline&&account?.user.id===viewerId&&player.id===id?<NativePlayerSocialStats key={JSON.stringify([viewerId,accountType,id,refreshId,revision,account.features.canReadHoopFeed])} viewerId={viewerId} profileId={id} canReadPosts={account.features.canReadHoopFeed} revealInitial={refreshId===0&&revision===0}/>:null}
               <DetailFacts label="Player details" facts={[
                 {label:"Pro experience",value:player.years_pro===null?null:`${player.years_pro} ${player.years_pro===1?"year":"years"}`},
                 {label:"Current team",value:player.current_team},
@@ -235,10 +243,10 @@ function PlayerProfileDetails({ viewer, id }: { viewer: PlayerViewer; id: string
                   <Text style={styles.reportButtonText}>Report this profile</Text>
                 </Button>
               )}
-              <Sheet open={reporting} onClose={() => setReporting(false)} title="Report profile">
-                <View style={styles.reportForm}>
+              <Sheet open={reporting} dismissible={!reportSubmitting} onClose={() => { if(!reportInFlight.current)setReporting(false); }} title="Report profile">
+                <View style={[styles.reportForm,{direction}]}>
                   <Text style={styles.label}>Why are you reporting this profile?</Text>
-                  <BottomSheetTextInput
+                  <ProfileReportInput
                     accessibilityLabel="Reason for reporting profile"
                     value={reportReason}
                     onChangeText={setReportReason}
@@ -248,21 +256,21 @@ function PlayerProfileDetails({ viewer, id }: { viewer: PlayerViewer; id: string
                     multiline
                     maxLength={500}
                     textAlignVertical="top"
-                    style={styles.reportInput}
+                    style={[styles.reportInput,{textAlign:direction==="rtl"?"right":"left"}]}
                   />
-                  {reportMessage ? <Text accessibilityRole="alert" style={styles.reportMessage}>{reportMessage}</Text> : null}
-                  <Text style={styles.characterCount}>{Array.from(reportReason.trim()).length}/500</Text>
-                  <View style={styles.reportActions}>
-                    <Button secondary disabled={reportSubmitting} style={styles.cancelButton} onPress={() => { setReporting(false); setReportReason(""); setReportMessage(""); }}>
+                  {reporting&&reportMessage ? <Text accessibilityRole="alert" style={styles.reportMessage}>{reportMessage}</Text> : null}
+                  <Text style={[styles.characterCount,{textAlign:direction==="rtl"?"left":"right"}]}>{Array.from(reportReason.trim()).length}/500</Text>
+                  <View style={[styles.reportActions,{flexDirection:stackedReportActions?"column":"row"}]}>
+                    <Button secondary disabled={reportSubmitting} style={[styles.cancelButton,{flex:stackedReportActions?undefined:1}]} onPress={() => { if(reportInFlight.current)return; setReporting(false); setReportReason(""); setReportMessage(""); }}>
                       <Text style={styles.cancelButtonText}>Cancel</Text>
                     </Button>
-                    <Pressable disabled={reportSubmitting || Array.from(reportReason.trim()).length < 3} style={[styles.reportButton, (reportSubmitting || Array.from(reportReason.trim()).length < 3) && styles.disabledButton]} onPress={() => void submitReport()}>
+                    <Pressable accessibilityRole="button" accessibilityState={{busy:reportSubmitting,disabled:reportSubmitting||Array.from(reportReason.trim()).length<3}} disabled={reportSubmitting || Array.from(reportReason.trim()).length < 3} style={[styles.reportButton,{marginTop:0,flex:stackedReportActions?undefined:1,minHeight:48}, (reportSubmitting || Array.from(reportReason.trim()).length < 3) && styles.disabledButton]} onPress={() => void submitReport()}>
                       <Text style={styles.reportButtonText}>{reportSubmitting ? "Submitting…" : "Submit report"}</Text>
                     </Pressable>
                   </View>
                 </View>
               </Sheet>
-              {reportMessage ? <Text accessibilityRole="alert" style={styles.reportMessage}>{reportMessage}</Text> : null}
+              {!reporting&&reportMessage ? <Text accessibilityRole="alert" style={styles.reportMessage}>{reportMessage}</Text> : null}
             </GlassCard> : null}
             <Text style={styles.footer}>Public profile fields follow the player’s privacy and moderation settings. Verified team links are visible only to their owner here. Verify roster and free-agent status independently.</Text>
           </>

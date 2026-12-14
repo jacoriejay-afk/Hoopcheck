@@ -63,7 +63,8 @@ function PreSignChecklist({team,storageKey,owner}:{team:PreSignTeam|null;storage
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: theme.background }}
-      contentContainerStyle={{ padding: theme.spacing.lg, gap: theme.spacing.md }}
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={{ width:"100%",maxWidth:680,alignSelf:"center",padding:theme.spacing.lg,paddingBottom:32,gap:theme.spacing.md }}
     >
       <Text style={{ color: theme.muted, ...theme.type.body }}>Research the club and the offer before you commit.</Text>
       {!ready&&!storageError?<Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>Loading saved checklist…</Text>:null}
@@ -92,7 +93,7 @@ function PreSignChecklist({team,storageKey,owner}:{team:PreSignTeam|null;storage
             <Text style={{ color: theme.muted, ...theme.type.body }}>{check.detail}</Text>
             {check.id==="pay"&&team?.directory==="men"&&owner?<PreSignPayHistory key={owner+team.id} teamId={team.id} owner={owner}/>:null}
             <Pressable accessibilityRole="link" accessibilityLabel={label} onPress={() => {setLinkError("");if(research.kind==="web")void Linking.openURL(research.url).catch(()=>setLinkError("The website could not open. Try again or browse the club in HoopCheck."));else router.push(research.destination);}} style={{minHeight:44,flexDirection:"row",alignItems:"center",gap:8}}>
-              <Text style={{color:theme.accent,fontWeight:"700"}}>{label}</Text><Ionicons name="arrow-forward" size={16} color={theme.accent}/>
+              <Text style={{color:theme.accentText,fontWeight:"700",flex:1,minWidth:0}}>{label}</Text><Ionicons accessible={false} name="arrow-forward" size={16} color={theme.accent}/>
             </Pressable>
             <Pressable
               accessibilityRole="checkbox"
@@ -105,8 +106,8 @@ function PreSignChecklist({team,storageKey,owner}:{team:PreSignTeam|null;storage
                 opacity: pressed ? 0.7 : 1,
               })}
             >
-              <Ionicons name={checked ? "checkbox" : "square-outline"} size={24} color={theme.accent} />
-              <Text style={{ color: theme.foreground }}>{checked ? "Reviewed" : "Mark reviewed"}</Text>
+              <Ionicons accessible={false} name={checked ? "checkbox" : "square-outline"} size={24} color={theme.accent} />
+              <Text style={{ color: theme.foreground, flexShrink:1 }}>{checked ? "Reviewed" : "Mark reviewed"}</Text>
             </Pressable>
           </GlassCard>
         );

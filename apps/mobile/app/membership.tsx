@@ -1,3 +1,4 @@
+import { membershipAccessText } from "../../../lib/mobile-copy/membership-access-copy";
 import { accountStatusText, type AccountStatusKey } from "../../../lib/mobile-copy/account-status-copy";
 import { billingNoticeText, type BillingNotice } from "../../../lib/mobile-copy/billing-status-copy";
 import { orangeIdentity } from "../components/OrangeIdentityHeader";
@@ -172,10 +173,10 @@ export default function MembershipScreen() {
   // a newly restored Play entitlement before the next account bootstrap.
   const tier=membership?.provider==="google_play"?playReceiptTier(membership):scopedAccount?.tier;
   return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground }}>
-    <ScrollView contentContainerStyle={{ direction: nativeDirection(language), padding: 16, gap: 14, paddingBottom: 110 }}>
+    <ScrollView contentContainerStyle={{ direction: nativeDirection(language),width:"100%",maxWidth:680,alignSelf:"center",padding:16, gap: 14, paddingBottom: 110 }}>
       <View style={{backgroundColor:theme.entityHero.background,borderRadius:18,borderBottomWidth:4,borderBottomColor:orangeIdentity.header,padding:20,gap:8,overflow:"hidden"}}><CourtsideHeroLight/><Text style={{color:theme.accentSoft,fontSize:11,fontWeight:"800",letterSpacing:2}}>HOOPCHECK MEMBERSHIP</Text><Text accessibilityRole="header" style={{...theme.type.display,color:theme.entityHero.ink}}>{ft("Your membership")}</Text><Text style={{color:theme.entityHero.muted,fontSize:14,lineHeight:21}}>{ft("Compare plans and manage your membership.")}</Text></View>
-      <Reveal><GlassCard style={{gap:8}}><Text accessibilityRole="header" style={{ ...text, fontSize: 24, fontWeight: "800" }}>{tier === "premium" ? "Premium" : tier === "pro" ? "Pro" : tier === "free" ? "Free" : "Membership status"}</Text>
-        <Text style={muted}>{membership ? `${membership.provider === "apple" ? "Apple" : membership.provider === "stripe" ? "Stripe" : membership.provider==="google_play"?"Google Play":"HoopCheck"} · ${membership.status.replaceAll("_", " ")}` : scopedAccount?.hasPaidMembership ? "Active access verified by HoopCheck" : scopedAccount?.tier==="free"&&!loading&&!error?"Free access · no paid subscription verified":"Refresh to verify current membership"}</Text>
+      <Reveal><GlassCard style={{gap:8}}><Text accessibilityRole="header" style={{ ...text, fontSize: 24, fontWeight: "800" }}>{tier === "premium" ? "Premium" : tier === "pro" ? "Pro" : tier === "free" ? membershipAccessText(language,"free") : membershipAccessText(language,"status")}</Text>
+        <Text style={muted}>{membership ? `${membership.provider === "apple" ? "Apple" : membership.provider === "stripe" ? "Stripe" : membership.provider==="google_play"?"Google Play":"HoopCheck"} · ${membership.status.replaceAll("_", " ")}` : scopedAccount?.hasPaidMembership ? membershipAccessText(language,"verified") : scopedAccount?.tier==="free"&&!loading&&!error?membershipAccessText(language,"freeVerified"):membershipAccessText(language,"refresh")}</Text>
         {membership?.current_period_end ? <Text style={muted}>{ft(membership.cancel_at_period_end ? "Access ends" : "Current period ends")} {formatNativeDate(language,membership.current_period_end)}</Text> : null}
       </GlassCard></Reveal>
       {android&&membership?.provider==="google_play"?<Button secondary onPress={()=>void Linking.openURL("https://play.google.com/store/account/subscriptions?package=online.hoopcheck.app").catch(()=>setMessage("Open Google Play to manage your subscription."))}>Manage Google Play subscription</Button>:null}
@@ -198,12 +199,12 @@ export default function MembershipScreen() {
       {scopedAccount?.user.accountType === "fan" ? <Text style={muted}>No paid fan products are offered. Existing membership access and purchase restoration are preserved.</Text> : null}
       {apple && !prepared && scopedAccount && scopedAccount.user.accountType !== "fan" && products.length>0 ? <View style={{gap:8}}>
         <Text accessibilityRole="header" style={{...theme.type.section,color:theme.foreground}}>{ft("Choose a billing period")}</Text>
-        <View accessibilityRole="radiogroup" accessibilityLabel={ft("Choose a billing period")} style={{flexDirection:"row",gap:6}}>
-          {([1,6,12] as const).map(months=><Pressable key={months} accessibilityRole="radio" accessibilityLabel={periods[months]} accessibilityState={{checked:billingMonths===months}} disabled={busy||loading} onPress={()=>setBillingMonths(months)} style={{flex:1,minHeight:44,borderRadius:12,alignItems:"center",justifyContent:"center",backgroundColor:billingMonths===months?theme.accentSurface:theme.surface,borderWidth:1,borderColor:billingMonths===months?theme.accent:theme.border}}><Text style={{color:theme.foreground,fontWeight:"700"}}>{ft(months===1?"Monthly":months===6?"6 months":"Annual")}</Text></Pressable>)}
+        <View accessibilityRole="radiogroup" accessibilityLabel={ft("Choose a billing period")} style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
+          {([1,6,12] as const).map(months=><Pressable key={months} accessibilityRole="radio" accessibilityLabel={periods[months]} accessibilityState={{checked:billingMonths===months}} disabled={busy||loading} onPress={()=>setBillingMonths(months)} style={{flexGrow:1,flexBasis:85,minWidth:0,minHeight:44,paddingHorizontal:7,paddingVertical:5,borderRadius:12,alignItems:"center",justifyContent:"center",backgroundColor:billingMonths===months?theme.accentSurface:theme.surface,borderWidth:1,borderColor:billingMonths===months?theme.accent:theme.border}}><Text style={{color:theme.foreground,fontWeight:"700",textAlign:"center",flexShrink:1}}>{ft(months===1?"Monthly":months===6?"6 months":"Annual")}</Text></Pressable>)}
         </View>
         {!products.some(product=>product.months===billingMonths)?<Text style={muted}>No verified store prices for this period. Choose another period or refresh membership.</Text>:null}
       </View>:null}
-      {apple && !prepared && scopedAccount && scopedAccount.user.accountType !== "fan" ? products.filter(product=>product.months===billingMonths).map(product => <GlassCard key={product.id} style={{ gap: 12, borderLeftWidth: 3, borderLeftColor: appleProduct(product.id)?.plan === "premium" ? theme.button : theme.border }}>
+      {apple && !prepared && scopedAccount && scopedAccount.user.accountType !== "fan" ? products.filter(product=>product.months===billingMonths).map(product => <GlassCard key={product.id} style={{ gap: 12, borderStartWidth: 3, borderStartColor: appleProduct(product.id)?.plan === "premium" ? theme.button : theme.border }}>
         <Text accessibilityRole="header" style={{ ...text, fontSize: 21, fontWeight: "800" }}>{appleProduct(product.id)?.plan === "premium" ? "Premium" : "Pro"} · {periods[product.months]}</Text>
         <Text style={{ ...text, fontSize: 32, fontWeight: "800", fontVariant:["tabular-nums"] }}>{product.displayPrice} / {periods[product.months]}</Text>
         <Text style={muted}>{appleProduct(product.id)?.plan === "premium" ? "Premium membership includes Pro benefits and eligible Premium tools for your account." : "Access HoopFeed, full reviews and eligible member tools for your account."} Existing role, verification and moderation rules apply.</Text>
@@ -238,8 +239,8 @@ export default function MembershipScreen() {
       {membership?.provider === "stripe" ? <><Text style={muted}>Your membership is billed through Stripe.</Text><Button secondary onPress={() => router.push({ pathname: "/account/support", params: { topic: "billing" } })}>{ft("Get billing help")}</Button></> : null}
       {process.env.EXPO_PUBLIC_HOOPCHECK_EXIT_FEEDBACK_ENABLED === "true" && owner && account?.user.id && membership && !loading ? <MembershipExitFeedback key={account.user.id} uid={account.user.id} /> : null}
       <View style={{ flexDirection: "row", gap: 18, flexWrap: "wrap" }}>
-        <Button secondary onPress={() => router.push({pathname:"/legal",params:{document:"terms"}})}>{nativeText(language,"terms")}</Button>
-        <Button secondary onPress={() => router.push({pathname:"/legal",params:{document:"privacy"}})}>{nativeText(language,"privacy")}</Button>
+        <Button style={{maxWidth:"100%"}} secondary onPress={() => router.push({pathname:"/legal",params:{document:"terms"}})}>{nativeText(language,"terms")}</Button>
+        <Button style={{maxWidth:"100%"}} secondary onPress={() => router.push({pathname:"/legal",params:{document:"privacy"}})}>{nativeText(language,"privacy")}</Button>
       </View>
     </ScrollView>
   </SafeAreaView>;

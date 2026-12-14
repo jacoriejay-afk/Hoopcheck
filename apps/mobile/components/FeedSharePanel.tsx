@@ -9,6 +9,7 @@ import { firstPartyJsonFetch, firstPartyTextFormFetch } from "../src/native/firs
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Share, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import {useEditorialType} from "../src/editorialType";
 import { useEntryTheme } from "../src/theme";
 import { supabase } from "../src/lib/supabase";
 import { visibleConnections, type PublicConnection } from "../src/native/connectionPresentation";
@@ -17,7 +18,7 @@ type Props={canRepost:boolean;onReposted:(id:string)=>void;userId:string;role:st
 export function FeedSharePanel({canRepost,onReposted,userId,role,postId,author,preview,origin,token,onClose,active}:Props){
   const {language}=useNativeLanguage();const ct=(key:FeedComposerKey)=>composerText(language,key);
   const feedback=(key:SocialFeedbackKey)=>socialFeedbackText(language,key);
-  const theme=useEntryTheme();
+  const theme=useEntryTheme(),type=useEditorialType();
   const [people,setPeople]=useState<PublicConnection[]>([]);
   const [loading,setLoading]=useState(true);
   const [quote, setQuote] = useState("");
@@ -87,7 +88,7 @@ export function FeedSharePanel({canRepost,onReposted,userId,role,postId,author,p
   }
   const matches=people.filter(row=>(row.display_name||"").toLowerCase().includes(query.trim().toLowerCase())).slice(0,30);
   return <View style={{direction:nativeDirection(language),gap:8,padding:10,borderRadius:14,borderWidth:1,borderColor:theme.border,backgroundColor:theme.surface}}>
-    <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}><Text accessibilityRole="header" style={{color:theme.foreground,fontFamily:"HoopCheckDisplay",fontSize:20}}>{ct("sharePost")}</Text><Pressable accessibilityRole="button" accessibilityLabel={ct("closeShare")} onPress={onClose} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="close" size={22} color={theme.muted}/></Pressable></View>
+    <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}><Text accessibilityRole="header" style={{color:theme.foreground,...type("name",ct("sharePost")),flex:1,minWidth:0}}>{ct("sharePost")}</Text><Pressable accessibilityRole="button" accessibilityLabel={ct("closeShare")} onPress={onClose} style={{minWidth:44,minHeight:44,flexShrink:0,alignItems:"center",justifyContent:"center"}}><Ionicons name="close" size={22} color={theme.muted}/></Pressable></View>
     <View style={{padding:9,borderRadius:10,backgroundColor:theme.background,gap:3}}><Text style={{color:theme.foreground,fontWeight:"800"}} numberOfLines={1}>{author}</Text><Text style={{color:theme.muted,fontSize:12}} numberOfLines={2}>{preview||"HoopFeed post"}</Text></View>
     <Pressable accessibilityRole="button" accessibilityLabel={ct("shareLink")} onPress={()=>void shareLink()} style={{minHeight:44,flexDirection:"row",alignItems:"center",gap:8}}><Ionicons name="share-outline" size={20} color={theme.accent}/><Text style={{color:theme.accent,fontWeight:"700"}}>{ct("shareLink")}</Text></Pressable>
     {canRepost && <View style={{gap: 6}}>
@@ -101,7 +102,7 @@ export function FeedSharePanel({canRepost,onReposted,userId,role,postId,author,p
     <Text style={{color:theme.foreground,fontWeight:"700"}}>{ct("send")}</Text>
     <Text style={{color:theme.muted,fontSize:12}}>{feedback("shareEligible")}</Text>
     <TextInput accessibilityLabel={ct("searchConnections")} placeholder={ct("searchConnections")} placeholderTextColor={theme.muted} value={query} maxLength={100} onChangeText={setQuery} style={{minHeight:44,color:theme.foreground,paddingHorizontal:10,borderWidth:1,borderColor:theme.border,borderRadius:10}}/>
-    {loading?<Text style={{color:theme.muted}}>{feedback("connectionsLoading")}</Text>:!matches.length?<Text style={{color:theme.muted}}>{feedback("connectionsEmpty")}</Text>:matches.map(row=><Pressable key={row.target_id} accessibilityRole="button" accessibilityLabel={(row.display_name||"HoopCheck")+" · "+ct(sent.includes(row.target_id)?"sent":"send")} accessibilityState={{disabled:busy||sent.includes(row.target_id)}} disabled={busy||sent.includes(row.target_id)} onPress={()=>void send(row.target_id)} style={{minHeight:44,flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8}}><Text style={{color:theme.foreground,flex:1}} numberOfLines={1}>{row.display_name||"HoopCheck member"}</Text><Text style={{color:theme.accent,fontWeight:"700"}}>{ct(sent.includes(row.target_id)?"sent":"send")}</Text></Pressable>)}
+    {loading?<Text style={{color:theme.muted}}>{feedback("connectionsLoading")}</Text>:!matches.length?<Text style={{color:theme.muted}}>{feedback("connectionsEmpty")}</Text>:matches.map(row=><Pressable key={row.target_id} accessibilityRole="button" accessibilityLabel={(row.display_name||"HoopCheck")+" · "+ct(sent.includes(row.target_id)?"sent":"send")} accessibilityState={{disabled:busy||sent.includes(row.target_id)}} disabled={busy||sent.includes(row.target_id)} onPress={()=>void send(row.target_id)} style={{minHeight:44,flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8}}><Text style={{color:theme.foreground,flex:1,minWidth:0}} numberOfLines={2}>{row.display_name||"HoopCheck member"}</Text><Text style={{color:theme.accent,fontWeight:"700",flexShrink:1,maxWidth:"42%",textAlign:"center"}}>{ct(sent.includes(row.target_id)?"sent":"send")}</Text></Pressable>)}
     {error?<><Text accessibilityRole="alert" style={{color:theme.foreground}}>{error==="link"?reelEditorText(language,"shareUnavailable"):error==="repost"?cameraEditorText(language,"publishFailed"):feedback(error)}</Text>{!people.length?<Pressable accessibilityRole="button" onPress={()=>setRevision(v=>v+1)} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:theme.accent}}>{nativeFeatureText(language,"Try again")}</Text></Pressable>:null}</>:null}
   </View>;
 }

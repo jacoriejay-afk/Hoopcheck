@@ -97,9 +97,9 @@ async function verify(browser,theme,role='fan',paid=true){
   if(paid&&role==='fan'){
    fixtureUnavailable=true;
    await page.goto(`${base}/fan-live`);
-   const unavailable=page.getByText('Game data could not load. No current scores were verified.',{exact:true});
+   const unavailable=page.getByText('The game schedule could not load. That does not mean there are no games.',{exact:true});
    await unavailable.waitFor();
-   assert.equal(await page.getByText(/No live or upcoming games in the current schedule/).count(),0);
+   assert.equal(await page.getByText(/No upcoming games in the current schedule/).count(),0);
    await require('./compact-layout.cjs').capture(page,{path:`/tmp/hoopcheck-native-ui/live-unavailable-${theme}.png`,fullPage:true});
    fixtureUnavailable=false;
    await page.getByRole('button',{name:'Try again',exact:true}).click();
@@ -111,41 +111,28 @@ async function verify(browser,theme,role='fan',paid=true){
    if(process.env.VERIFY_LIVE_STATUS_ONLY === '1') return;
    homeEmpty=true;
    await page.goto(`${base}/dashboard`);
-   const browse=page.getByRole('link',{name:'Browse results',exact:true});
+   const browse=page.getByRole('link',{name:'Browse schedule',exact:true});
    await browse.waitFor();
-   await page.getByText('No live or upcoming games right now.',{exact:true}).waitFor();
+   await page.getByText('No upcoming games right now.',{exact:true}).waitFor();
    assert.equal(await page.getByRole('textbox',{name:'Search basketball directory',exact:true}).count(),1);
    assert.equal(await page.getByTestId('directory-men’s basketball').count(),0);
    const nav=await page.getByTestId('native-tab-bar').boundingBox();
    const scroll=await page.getByTestId('dashboard-scroll').boundingBox();
    assert.ok(nav&&scroll&&scroll.y+scroll.height<=nav.y+1,'Home scroll content must not be covered by the tab bar');
    await browse.click();
-   await page.waitForURL(url=>url.pathname==='/fan-live'&&url.searchParams.get('section')==='results');
-   await page.getByRole('tab',{name:/^Results/}).waitFor();
-   await page.getByText('No reported results in the current schedule.',{exact:true}).waitFor();
+   await page.waitForURL(url=>url.pathname==='/fan-live');
+   await page.getByTestId("native-page-header").getByRole("heading",{name:"Game Schedule"}).waitFor();
    homeEmpty=false;
   }
   await page.goto(`${base}/fan-live`);
-  if(!canUseGames&&role!=='player'){await page.getByText('Live Games chat is available to eligible Pro and Premium members. Free players retain game predictions.',{exact:true}).waitFor();assert.ok(!calls.some(c=>/fan_live_games|fan_live_chat|game-predictions/.test(c.path)));console.log(`PASS ${role} ${paid?'paid':'free'}: game/chat permission gate`);return;}
+  if(!canUseGames&&role!=='player'){await page.getByText('Game chat is available to eligible Pro and Premium members. Free players retain game predictions.',{exact:true}).waitFor();assert.ok(!calls.some(c=>/fan_live_games|fan_live_chat|game-predictions/.test(c.path)));console.log(`PASS ${role} ${paid?'paid':'free'}: game/chat permission gate`);return;}
   await page.getByText('Home Men',{exact:true}).waitFor();
   if(paid){
-   const current=page.getByRole('tab',{name:/^Live & upcoming/});
-   const delayed=page.getByRole('tab',{name:/^Needs update/});
-   const results=page.getByRole('tab',{name:/^Results/});
-   assert.equal(await page.getByText('RESULT PENDING',{exact:true}).count(),0,'Unconfirmed results must not appear in live/upcoming');
-   await page.getByText(/fixtures need a provider update/).waitFor();
-   await delayed.click();
-   await page.getByText('RESULT PENDING',{exact:true}).waitFor();
-   await page.getByText(/Last reported score · Provider status not verified/).waitFor();
-   assert.equal(await page.getByText('FINAL',{exact:true}).count(),0);
-   assert.equal(await page.getByText('Home Men',{exact:true}).count(),0,'Upcoming fixture must not appear among delayed results');
-   await results.click();
-   await page.getByText('No reported results in the current schedule.',{exact:true}).waitFor();
-   assert.equal(await page.getByText('RESULT PENDING',{exact:true}).count(),0,'Unconfirmed result must not appear among reported results');
-   assert.equal(await page.getByText('FINAL',{exact:true}).count(),0);
-   await current.click();
-   await page.getByText('Home Men',{exact:true}).waitFor();
-   assert.equal(await page.getByText('RESULT PENDING',{exact:true}).count(),0);
+   await page.getByTestId("scheduled-game-card").first().waitFor();
+   assert.equal(await page.getByText("RESULT PENDING",{exact:true}).count(),0);
+   assert.equal(await page.getByText("FINAL",{exact:true}).count(),0);
+   assert.equal(await page.getByText("15 : 12",{exact:true}).count(),0,"Historical score is not part of the schedule");
+   assert.equal(await page.getByRole("tab",{name:/^Results/}).count(),0);
   }
   if(paid&&role==='fan'){
    await page.getByRole('tab',{name:'Women',exact:true}).click();await page.getByText('Away Women',{exact:true}).waitFor();assert.equal(await page.getByText('Home Men',{exact:true}).count(),0);

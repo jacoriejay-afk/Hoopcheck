@@ -38,7 +38,7 @@ export function parseFixtureDay(provider:FixtureProvider,payload:unknown,date:st
     const status= ["ns","not started"].includes(raw)?"scheduled": ["post","pst","postponed"].includes(raw)?"postponed": ["canc","cancelled","canceled"].includes(raw)?"cancelled":null;
     if(!status) continue; // Never import scores, periods, unconfirmed or finished games.
     const time=provider==="sportapi"?row.start:fixture.date;
-    if(typeof time!=="string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.test(time) || !Number.isFinite(Date.parse(time))) return null;
+    if(typeof time!=="string" || !validDate(time.slice(0,10)) || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.test(time) || !Number.isFinite(Date.parse(time))) return null;
     const tipoff=new Date(time).toISOString();
     if(tipoff.slice(0,10)!==date) return null;
     out.push({provider,gameId,leagueId,homeId,awayId,tipoff,status});

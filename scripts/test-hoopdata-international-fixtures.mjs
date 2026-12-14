@@ -19,3 +19,10 @@ const payloads={highlightly:{data:[h],pagination:{totalCount:1,offset:0,limit:10
 test("three providers normalize to isolated fixture IDs with no score fields",()=>{for(const [p,body] of Object.entries(payloads)){const f=parseFixtureDay(p,body,date,"7");assert.deepEqual(f,[{provider:p,gameId:"1",leagueId:"7",homeId:"1",awayId:"2",tipoff:"2026-12-14T18:00:00.000Z",status:"scheduled"}]);assert.equal(new URL(fixtureRequest(p,date,"7","test-secret").url).href.includes("test-secret"),false);}});
 test("partial pages, invalid league and duplicate games fail closed",()=>{assert.equal(parseFixtureDay("highlightly",{...payloads.highlightly,pagination:{totalCount:2,offset:0,limit:100}},date,"7"),null);assert.equal(parseFixtureDay("sportapi",{...payloads.sportapi,count:2,data:[s,s]},date,"7"),null);assert.equal(parseFixtureDay("sportdb",payloads.sportdb,date,"8"),null);});
 test("missing credentials or grants never consume quota or contact a provider",async()=>{const deps={reserve:async()=>{throw Error("unexpected reserve")},fetcher:async()=>{throw Error("unexpected fetch")},blockUntil:async()=>{},now:()=>new Date(date)};const input={provider:"sportapi",date,leagueId:"7",plan:"free",grants:[]};assert.equal((await fetchInternationalFixtureDay(input,deps)).state,"not-configured");assert.equal((await fetchInternationalFixtureDay({...input,key:"test"},deps)).state,"rights-blocked");});
+
+test("valid offsets normalize to viewer-independent UTC and invalid wall dates never roll forward",()=>{
+ const parse=(start,day)=>parseFixtureDay("sportapi",{success:true,date:day,count:1,data:[{...s,start}]},day,"7");
+ assert.equal(parse("2026-12-15T00:30:00+04:00","2026-12-14")?.[0].tipoff,"2026-12-14T20:30:00.000Z");
+ assert.equal(parse("2026-02-30T00:30:00Z","2026-03-02"),null);
+ assert.equal(parse("2026-12-14T20:30:00","2026-12-14"),null);
+});

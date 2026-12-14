@@ -46,7 +46,10 @@ test("Alerts keeps caller-only notification queries and clears private data at s
   assert.match(alerts, /if \(action === "ignore"\) return/);
   assert.match(alerts, /if \(action === "clear"\)/);
   assert.match(alerts, /owner\.current = null;setTagAlert\(null\);setPushPreference\(null\);setPushMessage\(""\);pushLock\.current=null;setPushBusy\(false\); setRows\(\[\]\)/);
-  assert.match(alerts, /onPress=\{\(\) => void openNotice\(item\)\}/);
+  assert.match(alerts, /onPress=\{\(\) => void onOpen\(item\)\}/);
+  assert.match(alerts, /handleNotice\.current=openNotice/);
+  assert.match(alerts, /handleNotice\.current\(item,navigate\)/);
+  assert.match(alerts, /if \(current !== generation\.current \|\| owner\.current !== userId\) return/);
   assert.doesNotMatch(alerts, /onAuthStateChange\(\(\) =>/);
 });
 
@@ -68,4 +71,15 @@ test("Home opens HoopChat directly and Account keeps its existing shortcut", () 
   assert.match(alerts, /tab === "chat" \? "chat" : tab === "requests" \? "requests"/);
   assert.match(alerts, /if \(tab === "chat" \|\| tab === "requests" \|\| tab === "activity"\) setSection\(tab\)/);
   assert.match(account,/title="HoopChat"[^\n]*router\.push\("\/messages"\)/);
+});
+
+test("notification preloading is scoped to the active unfiltered inbox and one cursor", () => {
+  const alerts=read("../app/notifications.tsx");
+  const prefetch=alerts.slice(alerts.indexOf("function prefetchOlder"),alerts.indexOf("function prefetchOlder")+680);
+  assert.match(alerts,/<FlashList /);
+  assert.match(alerts,/keyExtractor=\{noticeKey\}/);
+  assert.match(prefetch,/!focused\.current/);
+  assert.match(prefetch,/filter!=="all"\|\|query\.trim\(\)/);
+  assert.match(prefetch,/generation\.current,uid,cursor\.id/);
+  assert.match(prefetch,/if\(autoPage\.current===key\)return;\s*autoPage\.current=key;\s*void loadOlder\(\)/);
 });

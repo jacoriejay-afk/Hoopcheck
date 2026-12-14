@@ -21,7 +21,7 @@ export default function WelcomeScreen() {
   const searchDirectory = () => router.push({ pathname: "/search", params: { q: search.trim() } });
   return <SafeAreaView edges={["left","right","bottom"]} style={{ flex: 1, backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground }}>
     <SafeAreaView edges={["top"]} style={{backgroundColor:theme.dark?theme.background:orangeIdentity.lightBackground,paddingHorizontal:12}}>
-        <GlassSurface navigation branded court style={{ paddingHorizontal: 12, flexDirection: "row", justifyContent: "space-between", alignItems: "center", minHeight: 62, borderRadius:28 }}>
+        <GlassSurface navigation branded fixedBackdrop court style={{ paddingHorizontal: 12, flexDirection: "row", justifyContent: "space-between", alignItems: "center", minHeight: 62, borderRadius:28 }}>
           <BrandLockup size={34} ink="#FFFFFF" monochrome />
           <View style={{ flexDirection: "row", alignItems: "center" }}>
           <Pressable accessibilityRole="button" accessibilityLabel="Appearance" testID="welcome-appearance" onPress={() => router.push("/appearance")} style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}>
@@ -46,7 +46,7 @@ export default function WelcomeScreen() {
           </View>
         <View style={{ backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border, borderRadius: theme.radius.control }}>
           {([
-            { label: "Live Games", icon: "basketball-outline", action: () => router.push("/fan-live") },
+            { label: "Game Schedule", icon: "basketball-outline", action: () => router.push("/fan-live") },
             { label: "Pre-sign check", icon: "shield-checkmark-outline", action: () => router.push("/pre-sign") },
           ] as const).map((item, index) => <Pressable key={item.label} accessibilityRole="button" onPress={item.action}
             style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 48, paddingHorizontal: 12, paddingVertical: 10,

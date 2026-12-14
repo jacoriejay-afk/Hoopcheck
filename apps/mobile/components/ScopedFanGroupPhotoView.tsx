@@ -1,5 +1,6 @@
 import {firstPartyPhotoReadFetch} from "../src/native/firstPartyJsonFetch";
-import {AppState,Image,Text,View} from "react-native";
+import {AppState,Image as WebImage,Platform,Text,View} from "react-native";
+import {Image} from "expo-image";
 import {Button} from "../src/primitives";
 import {useEntryTheme} from "../src/theme";
 import {supabase} from "../src/lib/supabase";
@@ -25,5 +26,5 @@ function PhotoView({directory,clubId,userId,groupId,submissionId,mode}:Props){
   finally{if(pending.current===c){pending.current=null;setBusy(false);}}
  }
  if(!enabled)return null;
- return <View style={{gap:theme.spacing.sm}}>{uri?<><Image source={{uri,cache:"reload"}} accessibilityLabel="Group photo" resizeMode="contain" style={{width:"100%",height:240}}/><Button secondary onPress={clear}>Hide photo</Button></>:<Button secondary disabled={busy} onPress={()=>void load()}>{busy?"Checking…":"View attached photo"}</Button>}<Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{message}</Text></View>;
+ return <View style={{gap:theme.spacing.sm}}>{uri?<>{Platform.OS==="web"?<WebImage source={{uri,cache:"reload"}} accessibilityLabel="Group photo" resizeMode="contain" style={{width:"100%",height:240}}/>:<Image source={{uri}} accessibilityLabel="Group photo" cachePolicy="none" recyclingKey={submissionId} contentFit="contain" transition={0} style={{width:"100%",height:240}}/>}<Button secondary onPress={clear}>Hide photo</Button></>:<Button secondary disabled={busy} onPress={()=>void load()}>{busy?"Checking…":"View attached photo"}</Button>}<Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{message}</Text></View>;
 }

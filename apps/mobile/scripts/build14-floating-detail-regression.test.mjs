@@ -38,5 +38,5 @@ test("compact score rows preserve provider freshness and unavailable scores", ()
   assert.match(scoreboard, /providerReceiptLabel\(game\.score_updated_at, nowMs\)/);
   assert.doesNotMatch(games, /<CourtsideBanner/);
   assert.doesNotMatch(games, /<PressableCard/);
-  assert.match(games, /<Scoreboard game=\{item\}/);
+  assert.match(games, /<GameFixtureCard game=\{item\}/);
 });

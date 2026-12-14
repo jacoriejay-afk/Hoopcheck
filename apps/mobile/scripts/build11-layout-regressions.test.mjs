@@ -31,9 +31,9 @@ test("Build 11 HoopFeed is compact, keeps Posts/Reels and owner-only confirmed d
   assert.match(feed,/features\.canWriteHoopFeed/);
   assert.match(feed,/features\.canReadHoopFeed/);
   assert.match(feed,/HoopCheckLoading/);
-  assert.match(feed,/height=\{reels \? Math\.max\(120, height - 280\) : 220\}/);
+  assert.match(feed,/<FeedMedia[^>]+video enabled=\{inView\} height=\{220\}/);
   const media=read("../components/FeedMedia.tsx");
-  assert.match(media,/Math\.min\(260, Math\.max\(120,/);
+  assert.match(media,/aspectRatio:4\/3,maxHeight:260,minHeight:120/);
 });
 
 test("Build 11 Account owns its header and keeps private membership and safety tools in Settings", () => {
@@ -59,7 +59,7 @@ test("Build 11 keeps nav tabs accessible and preserves one floating island with 
   assert.match(nav,/<GlassSurface navigation branded/);
   assert.match(glass,/isGlassEffectAPIAvailable\(\) && isLiquidGlassAvailable\(\)/);
   assert.match(nav,/paddingHorizontal:Math\.max\(12,insets\.left,insets\.right\)/);
-  assert.match(nav,/<GlassSurface navigation branded court testID="court-bottom-chrome"/);
+  assert.match(nav,/<GlassSurface navigation branded fixedBackdrop court testID="court-bottom-chrome"/);
   assert.match(nav,/pointerEvents="none"/);
   assert.match(nav,/current\?<View pointerEvents="none"/);
   assert.match(nav,/mainDockSelection\(path\)/);

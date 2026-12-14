@@ -16,8 +16,21 @@ function routeFor(file) {
  return '/'+segments.map(s=>s==='[id]'?id:s==='[teamId]'?ids.team:s==='[slug]'?'fixture-community':s).join('/');
 }
 const sources=walk(root).filter(f=>/\.(tsx|jsx|ts|js)$/.test(f)&&!['+native-intent','_layout','+html'].includes(path.basename(f).replace(/\.(tsx|jsx|ts|js)$/,''))).sort();
-const entries=sources.map(file=>({source:path.relative(root,file).split(path.sep).join('/'),route:routeFor(file)}));
-if(!entries.length||entries.some(e=>/[\[\]]/.test(e.route)))throw Error('Unresolved route inventory; add a fixture parameter explicitly');
+const inventory=sources.map(file=>({source:path.relative(root,file).split(path.sep).join('/'),route:routeFor(file)}));
+if(!inventory.length||inventory.some(e=>/[\[\]]/.test(e.route)))throw Error('Unresolved route inventory; add a fixture parameter explicitly');
+const requested=(process.env.DESIGN_ROUTES||'').split(',').map(item=>item.trim()).filter(Boolean);
+const entries=requested.length?inventory.filter(entry=>requested.includes(entry.route)||requested.includes(entry.source)):inventory;
+if(requested.some(key=>!entries.some(entry=>entry.route===key||entry.source===key)))throw Error('Unknown DESIGN_ROUTES entry');
+const locales=new Set('en es fr de tr pt it el ar ru az pl zh ja sr fi he lt uk'.split(' '));
+const variants=(process.env.DESIGN_VARIANTS||'light:320x844:en,dark:320x844:en,midnight:390x844:en').split(',').map(item=>{
+ const match=item.trim().match(/^(light|dark|midnight):(\d{3,4})x(\d{3,4}):([a-z]{2})$/);
+ if(!match||!locales.has(match[4]))throw Error('Unknown design fixture theme, viewport or language: '+item);
+ const [,theme,w,h,language]=match;
+ const width=Number(w),height=Number(h);
+ if(width<280||width>1920||height<280||height>1600)throw Error('Fixture viewport out of range: '+item);
+ return {theme,width,height,language};
+});
+if(new Set(variants.map(v=>JSON.stringify(v))).size!==variants.length)throw Error('Duplicate design fixture variant');
 const anonymous=new Set(['/','/sign-in','/sign-up','/forgot-password','/reset-password','/auth/callback','/choose-username','/legal','/about','/link-unavailable','/__phase16_missing_route__']);
 function roleFor(route){if(route.startsWith('/team-hub/groups')||route==='/fan-feed')return 'fan';if(route==='/account/agent-studio'||route==='/account/agents-hq')return 'agent';return 'player';}
 const rows={
@@ -31,17 +44,17 @@ const rows={
 (async()=>{
  fs.mkdirSync(output,{recursive:true});
  const report=[];
- const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox','--disable-dev-shm-usage','--disable-gpu']});
  try {
-  for(const variant of [{theme:'light',width:320},{theme:'dark',width:320},{theme:'midnight',width:390}]){
+  for(const variant of variants){
    for(const entry of entries){
     const role=roleFor(entry.route), guest=anonymous.has(entry.route), exp=Math.floor(Date.now()/1000)+3600;
     const user={id:ids.player,aud:'authenticated',role:'authenticated',email:'fixture@example.test',user_metadata:{account_type:role}};
     const token=Buffer.from('{"alg":"HS256"}').toString('base64url')+'.'+Buffer.from(JSON.stringify({sub:user.id,aud:'authenticated',exp,role:'authenticated'})).toString('base64url')+'.fixture';
-    const context=await browser.newContext({viewport:{width:variant.width,height:844},colorScheme:variant.theme==='light'?'light':'dark',serviceWorkers:'block'});
+    const context=await browser.newContext({viewport:{width:variant.width,height:variant.height},colorScheme:variant.theme==='light'?'light':'dark',serviceWorkers:'block'});
     const faults=[],unhandled=[],readReceipts=[];
     const record={...entry,...variant,role:guest?'guest':role,status:'NOT_ACCEPTED',faults,unhandled,readReceipts};
-    const name=entry.source.replace(/\.[^.]+$/,'').replace(/[^a-zA-Z0-9_-]/g,'-')+'-'+variant.theme+'-'+variant.width+'.png';
+    const name=entry.source.replace(/\.[^.]+$/,'').replace(/[^a-zA-Z0-9_-]/g,'-')+'-'+variant.theme+'-'+variant.width+'x'+variant.height+'-'+variant.language+'.png';
     try {
      await context.routeWebSocket('**/*',socket=>socket.close());
      await context.route('**/*',async request=>{
@@ -63,7 +76,7 @@ const rows={
        const rpc=url.pathname.startsWith('/rest/v1/rpc/')?url.pathname.split('/').pop():null;
        if(rpc&&method==='POST'){
         const args=request.request().postDataJSON()||{};
-        if(rpc==='get_own_profile'&&Object.keys(args).length===0)return receipt({id:user.id,account_type:role,first_name:'Olympia',last_name:'Fixture',username:'olympia',display_name:'Olympia Fixture',years_pro:5,bio:'Synthetic profile',hometown:'Town',nationality:'US',position:'PG',height:'193 cm',current_country:'France',current_team:'Olympia Basketball Club',free_agent:false,current_country_public:false,profile_visibility:'players_only'});
+        if(rpc==='get_own_profile'&&Object.keys(args).length===0)return receipt({id:user.id,account_type:role,preferred_language:variant.language,first_name:'Olympia',last_name:'Fixture',username:'olympia',display_name:'Olympia Fixture',years_pro:5,bio:'Synthetic profile',hometown:'Town',nationality:'US',position:'PG',height:'193 cm',current_country:'France',current_team:'Olympia Basketball Club',free_agent:false,current_country_public:false,profile_visibility:'players_only'});
         if(rpc==='get_public_follow_list'&&args.p_user_id===user.id&&['following','followers'].includes(args.p_mode))return receipt([]);
         if(rpc==='get_own_review_count'&&role==='player'&&args.p_expected_owner===user.id)return receipt({owner_id:user.id,count:0});
         if(rpc==='get_follow_count'&&role==='player'&&args.p_target_type==='player'&&args.p_target_id===user.id)return receipt(0);
@@ -92,11 +105,12 @@ const rows={
       unhandled.push(url.hostname+url.pathname);
       return request.abort();
      });
-     await context.addInitScript(({token,user,guest,exp,theme})=>{
+     await context.addInitScript(({token,user,guest,exp,theme,language})=>{
       localStorage.clear();
+      localStorage.setItem('hoopcheck:guest-language:v1',language);
       localStorage.setItem('hoopcheck:device-preferences:v1',JSON.stringify({haptics:false,appLock:false,onboardingDone:true,theme}));
       if(!guest)localStorage.setItem('sb-fixture-auth-token',JSON.stringify({access_token:token,refresh_token:'fixture',token_type:'bearer',expires_at:exp,user}));
-     },{token,user,guest,exp,theme:variant.theme});
+     },{token,user,guest,exp,theme:variant.theme,language:variant.language});
      const page=await context.newPage();
      page.on('pageerror',e=>faults.push(String(e.message).slice(0,240)));
      await page.goto(new URL(entry.route,base).href,{waitUntil:'domcontentloaded',timeout:15000});
@@ -112,11 +126,11 @@ const rows={
      const expectedRedirect=(entry.route==='/fan-feed'&&rendered==='/feed')||(guest&&entry.route==='/choose-username'&&rendered==='/sign-in');
      record.status=faults.length?'ERROR_NOT_ACCEPTED':record.overflow?'OVERFLOW_NOT_ACCEPTED':rendered!==entry.route&&!expectedRedirect?'REDIRECT_NOT_ACCEPTED':unhandled.length?'FIXTURE_LIMITED_NOT_ACCEPTED':expectedRedirect?'EXPECTED_REDIRECT_REVIEW_REQUIRED':'CAPTURED_REVIEW_REQUIRED';
     } catch(e){record.status='CAPTURE_FAILED_NOT_ACCEPTED';faults.push(String(e.message).slice(0,400));}
-    finally{await context.close();record.unhandled=[...new Set(unhandled)];report.push(record);fs.writeFileSync(path.join(output,'route-audit.json'),JSON.stringify({sourceCount:entries.length,expected:entries.length*3,records:report},null,2));}
+    finally{await context.close();record.unhandled=[...new Set(unhandled)];report.push(record);fs.writeFileSync(path.join(output,'route-audit.json'),JSON.stringify({sourceCount:entries.length,expected:entries.length*variants.length,records:report},null,2));}
    }
   }
  }finally{await browser.close();}
- if(report.length!==entries.length*3)throw Error('Incomplete route evidence ledger');
+ if(report.length!==entries.length*variants.length)throw Error('Incomplete route evidence ledger');
  const counts=report.reduce((out,row)=>(out[row.status]=(out[row.status]||0)+1,out),{});
  console.log('Route evidence only:',entries.length,'sources,',report.length,'attempts; visual sign-off not inferred.',JSON.stringify(counts));
 })().catch(e=>{console.error(e);process.exitCode=1;});

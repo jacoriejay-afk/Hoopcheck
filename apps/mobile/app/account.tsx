@@ -1,6 +1,8 @@
+import { CourtCardPress } from "../components/CourtCardPress";
 import { useEditorialType } from "../src/editorialType";
 import { OrangeIdentityHeader, orangeIdentity } from "../components/OrangeIdentityHeader";
 import { BrandHeading } from "../components/BrandHeading";
+import { nativeDirection } from "../src/native/languageCopy";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { LinearGradient } from "expo-linear-gradient";
 import { nativeFeatureText } from "../src/native/featureCopy";
@@ -34,7 +36,8 @@ function AccountRow({ icon, title, detail, onPress, last = false }: {
   icon: AccountGlyph; title: string; detail?: string; onPress: () => void; last?: boolean;
 }) {
   const t = useEntryTheme();
-  return <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress}
+  const { language } = useNativeLanguage();
+  return <CourtCardPress accessibilityRole="button" accessibilityLabel={title} onPress={onPress}
     style={({pressed})=>({
       flexDirection:"row",alignItems:"center",gap:9,minHeight:48,paddingHorizontal:10,
       paddingVertical:6,backgroundColor:pressed?t.accentSurface:"transparent",
@@ -45,8 +48,8 @@ function AccountRow({ icon, title, detail, onPress, last = false }: {
       <Text style={{color:t.foreground,fontSize:14,fontWeight:"700"}}>{title}</Text>
       {detail?<Text style={{color:t.muted,fontSize:12,lineHeight:16,flexShrink:1}}>{detail}</Text>:null}
     </View>
-    <Ionicons name="chevron-forward" size={17} color={t.muted} />
-  </Pressable>;
+    <Ionicons accessible={false} name={nativeDirection(language)==="rtl"?"chevron-back":"chevron-forward"} size={17} color={t.muted} />
+  </CourtCardPress>;
 }
 function AccountGroup({ children }: { children: ReactNode }) {
   const t = useEntryTheme();
@@ -62,7 +65,8 @@ function AccountSection({title,children}: {title:string;children:ReactNode}) {
 }
 export default function AccountScreen() {
   const type=useEditorialType();
-  const {fontScale}=useWindowDimensions();
+  const {width,fontScale}=useWindowDimensions();
+  const stackProfileActions=width<340||fontScale>=1.45;
   const statBasis=fontScale >= 1.5 ? "50%" : fontScale > 1.2 ? "33.333%" : "20%";
   const {language}=useNativeLanguage();
   const ft=(label:string)=>nativeFeatureText(language,label);
@@ -175,10 +179,10 @@ export default function AccountScreen() {
   const socialLinks=ownAppearance?profileSocialFields.filter(field=>Boolean(ownAppearance.links[field.key])&&validProfileSocialUrl(ownAppearance.links[field.key],field.key)):[];
   return <AccountSections.Provider value={sectionState}><SafeAreaView edges={["left","right","bottom"]} style={{flex:1,backgroundColor:theme.dark?theme.background:orangeIdentity.lightBackground}}>
     <OrangeIdentityHeader includeTopInset />
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingHorizontal:theme.spacing.lg,paddingTop:theme.spacing.sm,paddingBottom:theme.spacing.xl,gap:theme.spacing.sm,maxWidth:680,width:"100%",alignSelf:"center"}}>
-      <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",minHeight:44}}>
-        <Text style={{...type("action",ft("Profile")),color:theme.muted}}>{ft("Profile")}</Text>
-        <View style={{flexDirection:"row",alignItems:"center",gap:5}}>
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{direction:nativeDirection(language),paddingHorizontal:theme.spacing.lg,paddingTop:theme.spacing.sm,paddingBottom:theme.spacing.xl,gap:theme.spacing.sm,maxWidth:680,width:"100%",alignSelf:"center"}}>
+      <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",minHeight:44,gap:8}}>
+        <Text style={{...type("action",ft("Profile")),color:theme.muted,flex:1,minWidth:0}}>{ft("Profile")}</Text>
+        <View style={{flexDirection:"row",alignItems:"center",gap:5,flexShrink:0}}>
           <Pressable accessibilityRole="button" accessibilityLabel="Refresh account" onPress={()=>{retry();setAppearanceRevision(value=>value+1);}} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}>
             <Ionicons name="refresh-outline" size={20} color={theme.muted}/>
           </Pressable>
@@ -220,29 +224,29 @@ export default function AccountScreen() {
               </View>
             </View>
             {ownAppearance&&socialLinks.length ? <View style={{flexDirection:"row",flexWrap:"wrap",gap:6,paddingHorizontal:theme.spacing.xs}}>{socialLinks.map(field=><Pressable key={field.key} accessibilityRole="link" accessibilityLabel={"Open "+field.label} onPress={()=>{void Linking.openURL(ownAppearance.links[field.key]).catch(()=>Alert.alert("Link unavailable","Could not open this link."));}} style={{minHeight:44,paddingHorizontal:12,justifyContent:"center",borderRadius:theme.radius.control,borderWidth:1,borderColor:theme.border}}><Text style={{color:theme.accentText,fontWeight:"700"}}>{field.label} ↗</Text></Pressable>)}</View>:null}
-            <View style={{flexDirection:"row",gap:9}}>
-              <Pressable accessibilityRole="button" accessibilityLabel={nativeNavigationText(language,"Edit profile")} onPress={()=>router.push("/account/edit")}
-                style={({pressed})=>({flex:1,minHeight:44,borderRadius:23,alignItems:"center",justifyContent:"center",flexDirection:"row",gap:7,
+            <View style={{flexDirection:stackProfileActions?"column":"row",gap:9}}>
+              <CourtCardPress feedbackRadius={23} accessibilityRole="button" accessibilityLabel={nativeNavigationText(language,"Edit profile")} onPress={()=>router.push("/account/edit")}
+                style={({pressed})=>({flex:stackProfileActions?undefined:1,minWidth:0,minHeight:44,paddingHorizontal:8,paddingVertical:4,borderRadius:23,alignItems:"center",justifyContent:"center",flexDirection:"row",gap:7,
                   backgroundColor:theme.button,opacity:pressed?.76:1})}>
                 <Ionicons name="create-outline" size={17} color={theme.onButton}/>
                 <Text style={{color:theme.onButton,fontSize:13,fontWeight:"800",flexShrink:1,textAlign:"center"}}>{nativeNavigationText(language,"Edit profile")}</Text>
-              </Pressable>
-              {account.user.accountType === "player" ? <Pressable accessibilityRole="button" accessibilityLabel="View my profile" onPress={()=>router.push({pathname:"/players/[id]",params:{id:account.user.id}})}
-                style={({pressed})=>({flex:1,minHeight:44,borderRadius:23,alignItems:"center",justifyContent:"center",
+              </CourtCardPress>
+              {account.user.accountType === "player" ? <CourtCardPress feedbackRadius={23} accessibilityRole="button" accessibilityLabel="View my profile" onPress={()=>router.push({pathname:"/players/[id]",params:{id:account.user.id}})}
+                style={({pressed})=>({flex:stackProfileActions?undefined:1,minWidth:0,minHeight:44,paddingHorizontal:8,paddingVertical:4,borderRadius:23,alignItems:"center",justifyContent:"center",
                   flexDirection:"row",gap:7,borderWidth:1,borderColor:theme.glassBorder,
                   opacity:pressed ? .76 : 1})}>
                 <Ionicons name="person-outline" size={17} color={theme.foreground}/>
                 <Text style={{color:theme.foreground,fontSize:13,fontWeight:"800",flexShrink:1,textAlign:"center"}}>{ft("Public profile")}</Text>
-              </Pressable> : null}
+              </CourtCardPress> : null}
             </View>
             {stats?.owner===account.user.id?activeScreen&&stats.role===account.user.accountType&&stats.canRead===Boolean(account.features.canReadHoopFeed)?<View accessibilityLabel="Account activity" style={{flexDirection:"row",flexWrap:"wrap",paddingVertical:6,borderTopWidth:StyleSheet.hairlineWidth,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}>{([{label:"Posts",value:stats.posts},{label:"Followers",value:stats.followers},{label:"Following",value:stats.people},{label:"Teams followed",value:stats.teams},{label:"Reviews",value:stats.reviews}]).filter(item=>item.value!==null).map(item=><View key={item.label} style={{flexGrow:1,flexBasis:statBasis,minWidth:0,alignItems:"center",gap:theme.spacing.xs,paddingVertical:theme.spacing.sm,paddingHorizontal:2,borderEndWidth:StyleSheet.hairlineWidth,borderEndColor:theme.border}}><Text style={{...type("numbers",String(item.value)),color:theme.foreground}}>{item.value}</Text><Text style={{...type("label",item.label),color:theme.muted,textAlign:"center"}}>{item.label}</Text></View>)}</View>:null:null}
             {ownIdentity?.available && !ownIdentity.username ? <AccountRow icon="at-outline" title="Choose a unique username" onPress={() => router.push("/choose-username")} /> : null}
           </View>
         </View>
         <View style={{flexDirection:"row",flexWrap:"wrap",borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}>
-          {account.features.canReadHoopFeed?<Pressable accessibilityRole="link" testID="profile-posts-link" accessibilityLabel="My posts" onPress={()=>router.push({pathname:"/feed",params:{collection:"mine"}})} style={{flex:1,minHeight:52,alignItems:"center",justifyContent:"center",gap:3}}><Ionicons name="grid-outline" size={21} color={theme.accentText}/><Text style={{color:theme.accentText,fontSize:12,fontWeight:"800"}}>Posts</Text></Pressable>:null}
-          <Pressable accessibilityRole="link" accessibilityLabel="Followers and following" onPress={()=>router.push("/connections")} style={{flex:1,minHeight:52,alignItems:"center",justifyContent:"center",gap:3}}><Ionicons name="people-outline" size={22} color={theme.foreground}/><Text style={{color:theme.muted,fontSize:12}}>Connections</Text></Pressable>
-          {account.user.accountType==="player"?<Pressable accessibilityRole="link" accessibilityLabel="Career Passport" onPress={()=>router.push({pathname:"/players/[id]",params:{id:account.user.id}})} style={{flex:1,minHeight:52,alignItems:"center",justifyContent:"center",gap:3}}><Ionicons name="document-text-outline" size={22} color={theme.foreground}/><Text style={{color:theme.muted,fontSize:12}}>Career</Text></Pressable>:null}
+          {account.features.canReadHoopFeed?<CourtCardPress accessibilityRole="link" testID="profile-posts-link" accessibilityLabel="My posts" onPress={()=>router.push({pathname:"/feed",params:{collection:"mine"}})} style={{flexGrow:1,flexBasis:stackProfileActions?"100%":"33.333%",minWidth:0,minHeight:52,paddingHorizontal:6,paddingVertical:4,alignItems:"center",justifyContent:"center",gap:3}}><Ionicons name="grid-outline" size={21} color={theme.accentText}/><Text style={{color:theme.accentText,fontSize:12,fontWeight:"800"}}>Posts</Text></CourtCardPress>:null}
+          <CourtCardPress accessibilityRole="link" accessibilityLabel="Followers and following" onPress={()=>router.push("/connections")} style={{flexGrow:1,flexBasis:stackProfileActions?"100%":"33.333%",minWidth:0,minHeight:52,paddingHorizontal:6,paddingVertical:4,alignItems:"center",justifyContent:"center",gap:3}}><Ionicons name="people-outline" size={22} color={theme.foreground}/><Text style={{color:theme.muted,fontSize:12,textAlign:"center"}}>Connections</Text></CourtCardPress>
+          {account.user.accountType==="player"?<CourtCardPress accessibilityRole="link" accessibilityLabel="Career Passport" onPress={()=>router.push({pathname:"/players/[id]",params:{id:account.user.id}})} style={{flexGrow:1,flexBasis:stackProfileActions?"100%":"33.333%",minWidth:0,minHeight:52,paddingHorizontal:6,paddingVertical:4,alignItems:"center",justifyContent:"center",gap:3}}><Ionicons name="document-text-outline" size={22} color={theme.foreground}/><Text style={{color:theme.muted,fontSize:12}}>Career</Text></CourtCardPress>:null}
         </View>
         {account.user.accountType === "player" && NATIVE2_ENABLED.highlightCamera ? <GlassSurface navigation branded style={{borderRadius:20,paddingHorizontal:8}}><AccountRow icon="videocam-outline" title="HoopCam" onPress={()=>router.push("/account/highlight-camera")} last/></GlassSurface> : null}
         {account.user.accountType === "player" || account.user.accountType === "coach" ? <AccountSection title="Career">

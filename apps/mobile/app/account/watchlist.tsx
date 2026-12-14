@@ -1,8 +1,12 @@
 import { firstPartyJsonFetch } from "../../src/native/firstPartyJsonFetch";
 import {useEffect,useRef,useState} from "react";
-import {Alert,ScrollView,Switch,Text,View} from "react-native";
+import {Alert,Pressable,ScrollView,Switch,Text,View} from "react-native";
 import {useRouter} from "expo-router";
 import {Button,GlassCard} from "../../src/primitives";
+import {Ionicons} from "@expo/vector-icons";
+import {CourtWorkspaceIntro} from "../../components/CourtWorkspaceIntro";
+import {useNativeLanguage} from "../../src/native/NativeLanguageProvider";
+import {nativeDirection} from "../../src/native/languageCopy";
 import {useEntryTheme} from "../../src/theme";
 import {useNativeAccount} from "../../src/native/useNativeAccount";
 import {useActiveScreen} from "../../src/native/useActiveScreen";
@@ -19,6 +23,9 @@ export default function WatchlistScreen(){
 }
 function WatchlistContent({owner}:{owner:string}){
  const t=useEntryTheme(),router=useRouter(),active=useActiveScreen();
+ const {language}=useNativeLanguage();
+ const direction=nativeDirection(language);
+ const [expanded,setExpanded]=useState<string|null>(null);
  const [entries,setEntries]=useState<WatchEntry[]|null>(null),[message,setMessage]=useState(""),[busy,setBusy]=useState(false),[revision,setRevision]=useState(0);
  const epoch=useRef(0),pending=useRef<AbortController|null>(null),mounted=useRef(false);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
@@ -27,7 +34,7 @@ function WatchlistContent({owner}:{owner:string}){
   const {data}=supabase.auth.onAuthStateChange((event,session)=>{
    if(event==="SIGNED_OUT"||event==="USER_UPDATED"||event==="TOKEN_REFRESHED"||(event==="SIGNED_IN"&&session?.user.id!==owner)){
     epoch.current++;pending.current?.abort();pending.current=null;
-    setEntries(null);setMessage("");setBusy(false);
+    setEntries(null);setExpanded(null);setMessage("");setBusy(false);
     if(session?.user.id===owner)setRevision(v=>v+1);
    }
   });
@@ -74,21 +81,22 @@ function WatchlistContent({owner}:{owner:string}){
   else if(entry.targetType==="coach")router.push({pathname:"/coaches/[id]",params:{id:entry.targetId}});
   else router.push({pathname:"/leagues/[id]",params:{id:entry.targetId}});
  }
- return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:t.spacing.lg,paddingBottom:120,gap:t.spacing.lg}}>
-  <Text accessibilityRole="header" style={{...t.type.title,color:t.foreground}}>Watchlist</Text>
-  <Text style={{...t.type.ui,...t.type.body,color:t.muted}}>Your saved teams, coaches and leagues. Manage alert preferences here; notification delivery depends on feature availability.</Text>
+ return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{width:"100%",maxWidth:720,alignSelf:"center",direction,padding:t.spacing.lg,paddingBottom:120,gap:t.spacing.md}}>
+  <CourtWorkspaceIntro icon="bookmark-outline" title="Following & alerts" description="Your saved teams, coaches and leagues. Notification delivery depends on feature availability." />
   <Button secondary disabled={busy||!active} onPress={()=>{setRevision(v=>v+1);}}>{busy?"Working…":"Refresh watchlist"}</Button>
   {message?<Text accessibilityRole="alert" style={{...t.type.ui,...t.type.body,color:t.foreground}}>{message}</Text>:null}
   {active&&entries?.length===0?<Text style={{...t.type.ui,...t.type.body,color:t.muted}}>Your watchlist is empty. Follow teams, coaches or leagues to see them here.</Text>:null}
   {active&&entries?.map(entry=><GlassCard key={entry.id} style={{gap:t.spacing.md}}>
-   <Text style={{...t.type.ui,...t.type.section,color:t.foreground}}>{entry.targetName||"Directory entry"}</Text>
-   <Text style={{...t.type.ui,...t.type.body,color:t.muted}}>{entry.targetType}</Text>
+   <View style={{flexDirection:"row",alignItems:"center",gap:9}}><Ionicons name={entry.targetType==="team"?"basketball-outline":entry.targetType==="coach"?"person-outline":"trophy-outline"} accessible={false} size={22} color={t.accentText}/><View style={{flex:1,minWidth:0,gap:3}}><Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>{entry.targetName||"Directory entry"}</Text><Text style={{...t.type.metadata,color:t.muted}}>{entry.targetType==="team"?"Team":entry.targetType==="coach"?"Coach":"League"}</Text></View></View>
    {entry.targetName&&(entry.targetType!=="team"||entry.targetSide)?<Button secondary onPress={()=>open(entry)}>Open profile</Button>:null}
    <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:t.spacing.md,minHeight:t.touch.standard}}><Text style={{...t.type.ui,...t.type.body,flex:1,minWidth:0,color:t.foreground}}>Follow</Text><Switch accessibilityLabel="Follow" disabled={busy} value={entry.follow} onValueChange={value=>void run({kind:"update",id:entry.id,key:"follow",value})}/></View>
    <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:t.spacing.md,minHeight:t.touch.standard}}><Text style={{...t.type.ui,...t.type.body,flex:1,minWidth:0,color:t.foreground}}>Notifications</Text><Switch accessibilityLabel="Notifications" disabled={busy} value={entry.notify} onValueChange={value=>void run({kind:"update",id:entry.id,key:"notify",value})}/></View>
+   <Pressable accessibilityRole="button" aria-expanded={expanded===entry.id} accessibilityState={{expanded:expanded===entry.id}} onPress={()=>setExpanded(current=>current===entry.id?null:entry.id)} style={{minHeight:44,flexDirection:"row",gap:9,alignItems:"center",borderTopWidth:1,borderTopColor:t.border}}><Text style={{flex:1,minWidth:0,color:t.accentText,fontWeight:"700"}}>Alert preferences</Text><Ionicons accessible={false} name={expanded===entry.id?"chevron-up":"chevron-down"} size={17} color={t.accentText}/></Pressable>
+   {expanded===entry.id?<View style={{gap:t.spacing.sm}}>
    {alertKeys.filter(key=>(entry.supportedAlerts??["alert_reviews","alert_ratings","alert_updates"]).includes(key)).map(key=><View key={key} style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:t.spacing.md,minHeight:t.touch.standard}}><Text style={{...t.type.ui,...t.type.body,flex:1,minWidth:0,color:t.foreground}}>{labels[key]}</Text><Switch accessibilityLabel={labels[key]} disabled={busy||!entry.follow} value={entry.alerts[key]} onValueChange={value=>void run({kind:"update",id:entry.id,key,value})}/></View>)}
    {entry.targetType==="team"&&entry.supportedAlerts?.includes("alert_roster_spots")&&typeof entry.muted==="boolean"?<View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:t.spacing.md,minHeight:t.touch.standard}}><Text style={{...t.type.ui,...t.type.body,flex:1,minWidth:0,color:t.foreground}}>Pause advanced alerts</Text><Switch accessibilityLabel="Pause advanced alerts" disabled={busy||!entry.follow} value={entry.muted} onValueChange={value=>void run({kind:"update",id:entry.id,key:"muted",value})}/></View>:null}
    {!entry.supportedAlerts?.includes("alert_roster_spots")?<Text style={{color:t.muted,...t.type.metadata}}>Advanced alerts are unavailable. Existing preferences are preserved.</Text>:null}
+   </View>:null}
    <Button secondary disabled={busy} onPress={()=>Alert.alert("Remove from watchlist?","This removes the saved entry and its alert preferences.",[{text:"Cancel",style:"cancel"},{text:"Remove",style:"destructive",onPress:()=>void run({kind:"remove",id:entry.id})}])}>Remove</Button>
   </GlassCard>)}
  </ScrollView>;

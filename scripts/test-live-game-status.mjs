@@ -60,10 +60,12 @@ assert.ok(sync.includes('period_label: liveStatuses.has(providerStatus)'), "Clea
 
 const hub = read("app/live-games/page.tsx");
 const chat = read("app/fan-live/page.tsx");
-assert.match(hub, /presentation\.isVerifiedLive/, "LIVE listing must use confirmed provider state");
-assert.match(hub, /presentation\.isUnverified/, "Hub needs an honest unverified state");
+assert.match(hub, /fixtureScheduleState\(game,clock\.getTime\(\)\)/, "Schedule hub lists time and provider fixture state");
+assert.doesNotMatch(hub,/home_score|away_score|period_label|isVerifiedLive/, "Schedule-only cards never label a fixture live or render scores");
 assert.match(chat, /selectedStatus\?\.isUnverified/, "Game chat needs an honest unverified state");
-assert.match(chat, /status\.showPeriod\?game\.period_label/, "Room picker must not show Q1 beside FINAL");
+const picker=chat.slice(chat.indexOf("Choose a game chat room"),chat.indexOf("Selected game chat room"));
+assert.ok(picker.length>100);
+assert.doesNotMatch(picker,/period_label|home_score|away_score/, "Room picker must not mix live periods with schedule status");
 console.log("PASS: Live quarter, stale final, delayed score and room labels remain consistent.");
 
 const availabilityJs = ts.transpileModule(read("lib/game-availability.ts"), {
@@ -81,7 +83,8 @@ for (const state of ["live", "final", "cancelled", "postponed", "abandoned"]) {
 for (const date of [null, "invalid", "2026-11-22T12:00:00Z", "2026-11-22T11:59:00Z"]) {
   assert.equal(countdown("scheduled", date, now), null);
 }
-assert.match(hub, /isUpcoming && !presentation\.isUnverified \? formatPregameCountdown/);
+assert.match(chat, /selected&&!selectedStatus\?\.isUnverified\?formatPregameCountdown\(selected.status,selected.scheduled_at,clock\):null/);
+assert.match(hub,/fixture.upcoming\?<button type="button" className=\{`hc-remind-button/);
 console.log("PASS: pregame countdown only displays for valid future scheduled fixtures.");
 
 const xpJs=ts.transpileModule(read("lib/fan-prediction-xp.ts"),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;

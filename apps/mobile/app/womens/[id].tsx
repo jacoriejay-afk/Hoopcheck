@@ -1,3 +1,5 @@
+import { useNativeLanguage } from "../../src/native/NativeLanguageProvider";
+import { nativeDirection } from "../../src/native/languageCopy";
 import { DetailFacts } from "../../components/DetailFacts";
 import { orangeIdentity } from "../../components/OrangeIdentityHeader";
 import { firstPartyJsonFetch } from "../../src/native/firstPartyJsonFetch";
@@ -26,6 +28,8 @@ type Team = { logo_url?: string | null; logo_bg?: string | null; id: string; nam
 const origin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online";
 export default function WomensTeamScreen() {
   const theme = useEntryTheme();
+  const {language}=useNativeLanguage();
+  const direction=nativeDirection(language);
   const router = useRouter();
   const params = useLocalSearchParams<{ id?: string | string[]; tab?: string }>();
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
@@ -85,10 +89,10 @@ export default function WomensTeamScreen() {
   const text = { color: theme.foreground };
   const link = { color: theme.accent };
   const touch = { minHeight: 48, justifyContent: "center" as const };
-  return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground }}>
+  return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, direction, backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground }}>
     <ScrollView contentContainerStyle={{ width: "100%", alignSelf: "center", maxWidth: 680, paddingBottom: 100 }} refreshControl={<RefreshControl refreshing={loading && refresh > 0} onRefresh={() => setRefresh(value => value + 1)} />}>
       <OfflineBanner savedAt={savedAt} />
-      {loading ? <Skeleton profile /> : !current ? <Text accessibilityRole="alert" style={text}>Team unavailable. Pull to retry.</Text> : <>
+      {loading ? <Skeleton profile /> : !current ? <GlassCard style={{margin:13,gap:10}}><Text accessibilityRole="alert" style={text}>Team unavailable.</Text><Pressable accessibilityRole="button" onPress={()=>setRefresh(value=>value+1)} style={touch}><Text style={link}>Try again</Text></Pressable></GlassCard> : <>
         <TeamReferenceHero team={current} women />
         <TeamReferenceTabs value={tab} onChange={value => setPanel({ id, value })} />
         <View style={{ paddingHorizontal: 13, paddingTop: 10, gap: 10 }}>

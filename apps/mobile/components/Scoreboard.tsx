@@ -1,3 +1,5 @@
+import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
+import { fixtureScheduleState } from "../../../lib/game-schedule";
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import Svg, { Rect } from "react-native-svg";
@@ -8,7 +10,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { EntityArtwork } from "./EntityArtwork";
 import { useEntryTheme } from "../src/theme";
 import type { LiveGame, GameTeam } from "../src/native/liveGames";
-import { gameDisplayState, providerReceiptLabel, nativeScoreDisplay } from "../src/native/gameFreshness";
+import { gameDisplayState, providerReceiptLabel, nativeScoreDisplay, recentScoreMotion } from "../src/native/gameFreshness";
 
 /**
  * Short, one-shot pulse only when a previously rendered LIVE score changes.
@@ -77,6 +79,7 @@ export function Scoreboard({ game, teams, checkedAtMs, nowMs, featured = false, 
   const state = gameDisplayState(game, nowMs, checkedAtMs);
   const display = nativeScoreDisplay(game, nowMs);
   const live = state.isLive && !display.warning;
+  const motionLive = active && live && recentScoreMotion(game.score_updated_at, nowMs);
   const reduced = useMotionSetting();
   const [size, setSize] = useState({ width: 0, height: 0 });
   const showBorder = featured && live;
@@ -84,21 +87,10 @@ export function Scoreboard({ game, teams, checkedAtMs, nowMs, featured = false, 
   const visitor = teams[game.opponent_team_id || ""];
   const home = host?.name || "Home team";
   const away = visitor?.name || game.opponent_name || "Opponent";
-  if (scheduleOnly) {
-    const tip = game.scheduled_at && Number.isFinite(Date.parse(game.scheduled_at)) ? new Date(game.scheduled_at).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "Tip-off not confirmed";
-    const status = String(game.status).toLowerCase();
-    const label = ["cancelled", "canceled", "postponed", "abandoned"].includes(status) ? status : "Scheduled tip-off";
-    return <View style={{ gap: 10, padding: featured ? 15 : 6, borderRadius: featured ? 12 : 0, backgroundColor: featured ? t.surface : "transparent" }}>
-      <Text style={{ color: t.muted, ...t.type.caption }}>{label} · {tip}</Text>
-      {[{ name: home, logo: host?.logo_url, bg: host?.logo_bg }, { name: away, logo: visitor?.logo_url, bg: visitor?.logo_bg }].map((team, index) => <View key={index} style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
-        <EntityArtwork name={team.name} kind="teams" size={featured ? 40 : 32} logoUrl={team.logo} logoBg={team.bg} />
-        <Text style={{ flex: 1, minWidth: 0, color: t.foreground, ...t.type.section }}>{team.name}</Text>
-      </View>)}
-    </View>;
-  }
+  if (scheduleOnly) return <GameFixtureCard game={game} teams={teams} nowMs={nowMs} featured={featured}/>;
   return <View onLayout={featured ? ({ nativeEvent: { layout } }) => setSize(previous => previous.width === layout.width && previous.height === layout.height ? previous : { width: layout.width, height: layout.height }) : undefined} style={{ gap: featured ? 11 : 8, borderLeftWidth: live && !showBorder ? 3 : 0, borderLeftColor: t.button, padding: featured ? 15 : 6, borderRadius: featured ? 12 : 0, backgroundColor: featured ? t.surface : "transparent", overflow: "hidden" }}>
     {featured ? <LinearGradient pointerEvents="none" colors={t.dark?["#252525","#171717",live?"#382015":"#1B1B1B"]:["#FFFFFF","#F7F7F5",live?"#FFEEE3":"#F7F7F5"]} start={{x:0,y:0}} end={{x:1,y:1}} style={StyleSheet.absoluteFill}/> : null}
-    {showBorder ? <LiveBorder width={size.width} height={size.height} running={active && !reduced} /> : null}
+    {showBorder ? <LiveBorder width={size.width} height={size.height} running={motionLive && !reduced} /> : null}
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: t.spacing.sm, alignItems: "center" }}>
       <View style={{ backgroundColor: live ? t.accentSurface : t.chip, paddingHorizontal: t.spacing.sm, paddingVertical: t.spacing.xs, borderRadius: 7 }}><Text style={{ color: live ? t.accent : t.onChip, ...t.type.caption, fontWeight: "700" }}>{display.warning && state.isLive ? "Awaiting score update" : state.label}{live && display.showPeriod && game.period_label ? ` · ${game.period_label}` : ""}</Text></View>
       <Text style={{ color: t.muted, ...t.type.caption }}>{game.scheduled_at && Number.isFinite(Date.parse(game.scheduled_at)) ? new Date(game.scheduled_at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "Tip-off not confirmed"}</Text>
@@ -106,12 +98,37 @@ export function Scoreboard({ game, teams, checkedAtMs, nowMs, featured = false, 
     {([{ name: home, score: display.homeScore, logo: host?.logo_url, bg: host?.logo_bg }, { name: away, score: display.awayScore, logo: visitor?.logo_url, bg: visitor?.logo_bg }]).map((team, index) => <View key={index} style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
       <EntityArtwork name={team.name} kind="teams" size={featured ? 40 : 32} logoUrl={team.logo} logoBg={team.bg} />
       <Text style={{ flex: 1, minWidth: 0, color: t.foreground, ...t.type.section }}>{team.name}</Text>
-      <ScoreValue gameId={game.id} name={team.name} score={team.score} live={live} color={t.foreground} fontSize={featured ? 36 : 28} fontFamily={featured?t.type.display.fontFamily:t.type.ui.fontFamily} />
+      <ScoreValue gameId={game.id} name={team.name} score={team.score} live={motionLive} color={t.foreground} fontSize={featured ? 36 : 28} fontFamily={featured?t.type.display.fontFamily:t.type.ui.fontFamily} />
     </View>)}
     {display.homeScore == null || display.awayScore == null ? <Text style={{ color: t.muted, ...t.type.caption }}>Score not reported</Text> : null}
     {game.status === "live" ? <Text style={{ color: t.muted, ...t.type.caption }}>{providerReceiptLabel(game.score_updated_at, nowMs)}</Text> : null}
     {display.sourceLabel ? <Text style={{ color: t.muted, ...t.type.caption }}>{display.sourceLabel}</Text> : null}
     {display.warning ? <Text accessibilityRole="alert" style={{ color: t.muted, ...t.type.caption }}>{display.warning}</Text> : null}
     {state.needsVerification ? <Text style={{ color: t.muted, ...t.type.caption }}>{display.homeScore != null && display.awayScore != null ? "Last reported score · " : ""}Provider status not verified. Results may be delayed.</Text> : null}
+  </View>;
+}
+
+/** Shared schedule-only fixture card for Home, lists and room deep links. */
+export function GameFixtureCard({game,teams,nowMs,featured=false,compact=false}:{
+  game:LiveGame;teams:Record<string,GameTeam>;checkedAtMs?:number;nowMs?:number;featured?:boolean;active?:boolean;compact?:boolean;
+}) {
+  const theme=useEntryTheme();
+  const {language}=useNativeLanguage();
+  const [firstRenderedAt]=useState(()=>Date.now());
+  const fixture=fixtureScheduleState(game,nowMs??firstRenderedAt);
+  const teamsInGame=[teams[game.team_id]??{name:"Home team",logo_url:null,logo_bg:null},
+    teams[game.opponent_team_id??""]??{name:game.opponent_name||"Opponent",logo_url:null,logo_bg:null}];
+  const time=Number.isFinite(fixture.tipoff)?new Date(fixture.tipoff).toLocaleString(language, {month:"short",day:"numeric",hour:"numeric",minute:"2-digit",timeZoneName:"short"}):"Tip-off not confirmed";
+  if(compact)return <View testID="scheduled-game-card" style={{gap:4,padding:10,borderRadius:16,backgroundColor:theme.surface}}>
+    <Text style={{color:theme.foreground,...theme.type.section}}>{teamsInGame[0].name} vs {teamsInGame[1].name}</Text>
+    <Text style={{color:theme.muted,...theme.type.caption}}>{fixture.label} · {time}{fixture.changed&&Number.isFinite(fixture.tipoff)?" · Original time":""}</Text>
+  </View>;
+  return <View testID="scheduled-game-card" style={{gap:9,padding:featured?14:8,borderRadius:16,backgroundColor:featured?theme.surface:"transparent"}}>
+    <Text style={{color:theme.accentText,...theme.type.caption}}>{fixture.label}</Text>
+    <Text style={{color:theme.muted,...theme.type.caption}}>{time}{fixture.changed&&Number.isFinite(fixture.tipoff)?" · Original time":""}</Text>
+    {teamsInGame.map((team,index)=><View key={index} style={{flexDirection:"row",alignItems:"center",gap:8}}>
+      <EntityArtwork name={team.name} kind="teams" size={featured?38:30} logoUrl={team.logo_url} logoBg={team.logo_bg}/>
+      <Text style={{flex:1,minWidth:0,color:theme.foreground,...theme.type.section}}>{team.name}</Text>
+    </View>)}
   </View>;
 }

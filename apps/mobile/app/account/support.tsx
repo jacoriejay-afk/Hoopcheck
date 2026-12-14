@@ -18,7 +18,7 @@ export default function SupportPage(){
  const {topic,reportReel,correctionKind,correctionId}=useLocalSearchParams<{topic?:string;reportReel?:string;correctionKind?:string;correctionId?:string}>();
  const correction=process.env.EXPO_PUBLIC_HOOPCHECK_DATA_CORRECTION_ENABLED==="true"?correctionRecord(correctionKind,correctionId):null;
  const reel=typeof reportReel==="string"&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(reportReel)?reportReel:null;
- if(loading||!account)return <View style={{flex:1,backgroundColor:t.background,padding:20,gap:12}}><Text style={{color:t.foreground}}>{loading?"Verifying account…":"Verify your account to view private tickets."}</Text><Button secondary onPress={retry}>Verify access</Button></View>;
+ if(loading||!account)return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{width:"100%",maxWidth:680,alignSelf:"center",padding:20,gap:12}}> <Text style={{color:t.foreground}}>{loading?"Verifying account…":"Verify your account to view private tickets."}</Text><Button secondary onPress={retry}>Verify access</Button></ScrollView>;
  return <SupportContent key={account.user.id+":"+String(topic)+":"+String(reel)+":"+JSON.stringify(correction)} uid={account.user.id} topic={supportTopic(topic)} reel={reel} correction={correction}/>;
 }
 function SupportContent({uid,topic,reel,correction}:{uid:string;topic:SupportTopic|null;reel:string|null;correction:ReturnType<typeof correctionRecord>}){
@@ -72,14 +72,14 @@ function SupportContent({uid,topic,reel,correction}:{uid:string;topic:SupportTop
   finally{inFlight.current=false;if(alive.current)setSaving(false);}
  }
 
- return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:16,gap:12,paddingBottom:100}}>
+ return <ScrollView keyboardShouldPersistTaps="handled" style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{width:"100%",maxWidth:680,alignSelf:"center",padding:16,gap:12,paddingBottom:100}}>
   <Text accessibilityRole="header" style={{color:t.foreground,fontFamily:"HoopCheckDisplay",fontSize:26}}>Help & Support</Text>
   <Text style={{color:t.muted}}>Get help with your account, billing, reviews, verification, security or directory records. Never include passwords or payment details.</Text>
   <GlassCard style={{gap:8}}><Text style={{color:t.foreground,fontWeight:"800",fontSize:18}}>{reel?"Report a HoopFeed Reel":preset?.subject ?? "Contact HoopCheck"}</Text>
   <Text style={{color:t.muted}}>Your ticket is sent privately to HoopCheck support. Do not include passwords, verification codes, or payment details.</Text>
   <Input accessibilityLabel="Ticket subject" placeholder="Subject" value={subject} onChangeText={setSubject} maxLength={160} editable={!saving}/>
   <Text style={{color:t.foreground,fontWeight:"700"}}>Category</Text>
-  <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>{categories.map(item=><Pressable key={item} accessibilityRole="button" accessibilityState={{selected:category===item,disabled:saving}} disabled={saving} onPress={()=>setCategory(item)} style={{padding:10,borderWidth:1,borderColor:category===item?t.accent:t.border,borderRadius:12}}><Text style={{color:category===item?t.accent:t.foreground}}>{item.replace("_"," ")}</Text></Pressable>)}</View>
+  <View accessibilityRole="radiogroup" accessibilityLabel="Category" style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>{categories.map(item=><Pressable key={item} accessibilityRole="radio" accessibilityState={{checked:category===item,disabled:saving}} disabled={saving} onPress={()=>setCategory(item)} style={{minHeight:44,maxWidth:"100%",justifyContent:"center",padding:10,borderWidth:1,borderColor:category===item?t.accent:t.border,borderRadius:12}}><Text style={{color:category===item?t.accentText:t.foreground}}>{item.replace("_"," ")}</Text></Pressable>)}</View>
   <Input accessibilityLabel="Describe the issue" placeholder="Describe the issue" value={description} onChangeText={setDescription} maxLength={5000} editable={!saving} multiline style={{minHeight:130,textAlignVertical:"top"}}/>
   {feedback?<Reveal><Text accessibilityRole="alert" style={{color:t.foreground}}>{feedback}</Text></Reveal>:null}
   <Button disabled={saving||offline} onPress={()=>void submit()}>{saving?"Submitting…":"Submit ticket"}</Button>

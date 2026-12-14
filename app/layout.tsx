@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
-import { Inter } from "next/font/google";
+import "./fonts/inter/inter.css";
 import localFont from "next/font/local";
 import Link from "next/link";
 import Script from "next/script";
@@ -44,6 +44,7 @@ import BottomNav from "../components/BottomNav";
 import ProtectionLayer from "../components/ProtectionLayer";
 import AnalyticsTracker from "../components/AnalyticsTracker";
 import SiteHeader from "../components/SiteHeader";
+import SkipToContent from "../components/SkipToContent";
 import Logo from "../components/Logo";
 import CourtLines from "../components/CourtLines";
 import PageTransition from "../components/PageTransition";
@@ -78,6 +79,7 @@ import "./hc-courtside-remodel.css";
 import "./hoopcheck-parity-accessibility.css";
 import "./hoopcheck-entry-parity.css";
 import "./hoopcheck-build25-shell.css";
+import "./hoopcheck-layout-access.css";
 import { SITE_URL } from "../lib/site-url";
 import { recoveryEntryBootstrap } from "../lib/auth/password-recovery";
 import { normalizeThemePreference, THEME_PREFERENCES, usesDarkPalette } from "../lib/theme-preference";
@@ -89,7 +91,6 @@ const displayFont = localFont({
   display: "swap",
   adjustFontFallback: false,
 });
-const sansFont = Inter({ variable: "--font-sans", subsets: ["latin"], display: "swap" });
 const siteUrl = SITE_URL;
 const defaultTitle = "HoopCheck™ | Basketball Teams, Players & Reviews";
 const defaultDescription = "Discover professional basketball teams, leagues, coaches and players worldwide. Explore live games and firsthand player reviews. Join HoopCheck™ for free.";
@@ -164,9 +165,9 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   };
 
   return (
-    <html lang={initialLanguage} dir={(initialLanguage === "ar" || initialLanguage === "he") ? "rtl" : "ltr"} className={`${displayFont.variable} ${sansFont.variable} ${initialThemeClasses}`} suppressHydrationWarning>
+    <html lang={initialLanguage} dir={(initialLanguage === "ar" || initialLanguage === "he") ? "rtl" : "ltr"} className={`${displayFont.variable} ${initialThemeClasses}`} suppressHydrationWarning>
       <head><script id="hoopcheck-recovery-entry" dangerouslySetInnerHTML={{ __html: recoveryEntryBootstrap }} /><Script id="hoopcheck-theme-init" strategy="beforeInteractive">{ `(function(){try{var root=document.documentElement;var m=document.cookie.match(/(?:^|;\\s*)hoopcheck-theme=([^;]+)/);var cookie=m?decodeURIComponent(m[1]):null;var stored=localStorage.getItem("hoopcheck-theme");var pref=stored||cookie||"${initialTheme}";if(pref==="dynamic")pref="dark";if(!${JSON.stringify(THEME_PREFERENCES)}.includes(pref))pref="system";var dark=pref==="dark"||pref==="midnight"||(pref==="system"&&window.matchMedia("(prefers-color-scheme: dark)").matches);root.classList.toggle("theme-dark",dark);root.classList.toggle("theme-light",!dark);root.classList.toggle("theme-midnight",pref==="midnight");root.style.colorScheme=dark?"dark":"light";if(stored!==pref)localStorage.setItem("hoopcheck-theme",pref);if(cookie!==pref)document.cookie="hoopcheck-theme="+encodeURIComponent(pref)+"; Path=/; Max-Age=31536000; SameSite=Lax";}catch(e){}})();` }</Script></head>
-      <body className={sansFont.className}>
+      <body>
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd).replace(/</g, "\\u003c") }} />
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd).replace(/</g, "\\u003c") }} />
         <ProtectionLayer />
@@ -175,9 +176,10 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
           <AuthProvider>
             <MfaSession><LanguageProvider initialLanguage={initialLanguage}>
               <AnalyticsTracker />
+              <SkipToContent />
               <SiteHeader />
               <BottomNav />
-              <PageShell><GlobalBackButton /><PageTransition>{children}</PageTransition></PageShell>
+              <PageShell id="hoopcheck-main-content" tabIndex={-1}><GlobalBackButton /><PageTransition>{children}</PageTransition></PageShell>
             </LanguageProvider></MfaSession>
           </AuthProvider>
         </ThemeProvider>

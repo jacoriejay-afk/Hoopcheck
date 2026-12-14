@@ -38,21 +38,20 @@ test("ingestion rejects duplicate snapshots before writes and preserves distinct
   const route = read("app/api/cron/live-basketball/route.ts");
   const validation = route.indexOf("validateProviderSnapshot(payload.response)");
   assert.ok(validation > 0 && validation < route.indexOf('.from("fan_live_team_provider_map")'));
-  assert.ok(validation < route.indexOf('.upsert(rows,'));
+  assert.ok(validation < route.indexOf('.upsert(scheduleTick?rows.map(fixtureFields):rows,'));
   assert.ok(route.includes('providerStatus === "POST" || providerStatus === "SUSP" ? "postponed"'));
   assert.ok(route.includes('providerStatus === "ABD" ? "abandoned"'));
   assert.ok(route.includes("if (!startDate) continue"));
-  assert.ok(route.includes('upsert(rows, { onConflict: "provider_source,provider_game_id" })'));
+  assert.ok(route.includes('upsert(scheduleTick?rows.map(fixtureFields):rows, { onConflict: "provider_source,provider_game_id" })'));
   assert.equal((route.match(/await fetch\(/g)||[]).length,1);
 });
-test("live games distinguish source freshness from UI refresh and support legacy schema", () => {
+test("game schedule never requests score freshness or calls a refresh a provider result", () => {
   const hub = read("app/live-games/page.tsx");
-  assert.ok(hub.includes('gameFields + ",score_updated_at"'));
-  assert.ok(hub.includes('result.error?.code === "42703" ? readGames(gameFields) : result'));
-  assert.ok(hub.includes("Score update delayed"));
-  assert.ok(hub.includes("Score freshness unavailable"));
+  assert.doesNotMatch(hub,/score_updated_at|home_score|away_score/);
+  assert.ok(hub.includes("Schedule last checked"));
+  assert.ok(hub.includes("Previously") || hub.includes("previously loaded fixtures"));
+  assert.ok(hub.includes("Past fixtures"));
 });
-
 test("Basketball Data Center uses verified owner access before any privileged reads",()=>{
   const page=read("app/owner-hq/basketball-data/page.tsx");
   assert.ok(page.indexOf('await requireAmbassadorSession("/owner-hq/basketball-data",true)')>0);

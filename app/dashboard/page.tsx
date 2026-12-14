@@ -1,6 +1,7 @@
 "use client";
 
 
+import {fixtureScheduleState} from "../../lib/game-schedule";
 import { readOwnProfile } from "../../lib/read-own-profile";
 import { getEffectiveMembership } from "../../lib/billing/client-membership";
 
@@ -43,7 +44,7 @@ type Profile = {
   account_type: "player"|"coach"|"scout"|"agent"|"fan"|"club_admin"|"manager"|"admin";
 };
 type Team = { id:string; name:string; country:string|null; league_name:string|null };
-type HomeGame = { id:string; team_id:string|null; opponent_team_id:string|null; opponent_name:string|null; league_name:string|null; status:string; scheduled_at:string|null; started_at?:string|null; ends_at?:string|null; home_score:number|null; away_score:number|null };
+type HomeGame = { id:string; team_id:string|null; opponent_team_id:string|null; opponent_name:string|null; league_name:string|null; status:string; scheduled_at:string|null; started_at?:string|null; ends_at?:string|null };
 type FeedPost = { id:string; body:string; created_at:string; expires_at:string; author_id:string; profiles?:{display_name:string|null}[]|null };
 
 const withTimeout = <T,>(promise: PromiseLike<T>, ms = 8000): Promise<T | null> =>
@@ -58,7 +59,7 @@ export default function DashboardPage() {
   const [authenticatedUserId,setAuthenticatedUserId] = useState("");
   const [teams,setTeams] = useState<Team[]>([]);
   const [feedPost,setFeedPost] = useState<FeedPost|null>(null);
-  const [homeGames,setHomeGames] = useState<HomeGame[]>([]);
+  const [homeGames,setHomeGames] = useState<{fixtures:HomeGame[];checkedAt:number}>({fixtures:[],checkedAt:0});
   const [teamTrust,setTeamTrust] = useState<{score:number|null;reviewCount:number|null}|null>(null);
   const [ratedTeams,setRatedTeams] = useState<Array<{team:Team;rating:number;count:number}>>([]);
   const [popularTeams,setPopularTeams] = useState<Array<{team:Team;followers:number}>>([]);
@@ -145,7 +146,7 @@ export default function DashboardPage() {
 
       // Show the dashboard immediately; the remaining panels are best-effort enhancements.
       setLoading(false);
-      setHomeGames([]);
+      setHomeGames({fixtures:[],checkedAt:0});
       setFeedPost(null);
       setTeamTrust(null);
       setRatedTeams([]);
@@ -221,21 +222,17 @@ export default function DashboardPage() {
       // Only display fixtures tied to a followed team. Never label global games "YOUR LEAGUE".
       if (entitlements.canUseLiveGameHub && followedIds.length) {
         const {data:games,error:gamesError} = await supabase.from("fan_live_games")
-          .select("id,team_id,opponent_team_id,opponent_name,league_name,status,scheduled_at,started_at,ends_at,home_score,away_score")
-          .or(`team_id.in.(${followedIds.join(",")}),opponent_team_id.in.(${followedIds.join(",")})`).in("status",["live","in_progress","scheduled"])
+          .select("id,team_id,opponent_team_id,opponent_name,league_name,status,scheduled_at,started_at,ends_at")
+          .or(`team_id.in.(${followedIds.join(",")}),opponent_team_id.in.(${followedIds.join(",")})`).in("status",["scheduled","postponed","cancelled","abandoned"]).gte("scheduled_at",new Date().toISOString()).lte("scheduled_at",new Date(Date.now()+7*86400000).toISOString())
           .order("scheduled_at",{ascending:true}).limit(40);
         if (mounted && !gamesError) {
           const now = Date.now();
           const visibleTeamIdSet = new Set(visibleTeamIds);
           const relevant = ((games || []) as HomeGame[])
             .filter(g => visibleTeamIdSet.has(g.team_id || "") || visibleTeamIdSet.has(g.opponent_team_id || ""))
-            .filter(g => g.status !== "scheduled" || (g.scheduled_at && new Date(g.scheduled_at).getTime() >= now))
-            .sort((a,b) => {
-              const al = a.status === "live" || a.status === "in_progress";
-              const bl = b.status === "live" || b.status === "in_progress";
-              return Number(bl) - Number(al) || new Date(a.scheduled_at || 0).getTime() - new Date(b.scheduled_at || 0).getTime();
-            }).slice(0,6);
-          setHomeGames(relevant);
+            .filter(g=>fixtureScheduleState(g,now).upcoming)
+            .sort((a,b)=>Date.parse(a.scheduled_at||"")-Date.parse(b.scheduled_at||"")).slice(0,6);
+          setHomeGames({fixtures:relevant,checkedAt:now});
         }
       }
       } catch (error) {
@@ -266,8 +263,8 @@ export default function DashboardPage() {
         </section>
         {completion < 100 && <Link href="/account#profile-editor" className="hc25-profile-progress"><span className="hc25-progress-ring" role="progressbar" aria-label={profile?.account_type === "player" ? "Player profile completion" : "Profile completion"} aria-valuemin={0} aria-valuemax={100} aria-valuenow={completion} style={{background:`conic-gradient(var(--hc-orange,#FF5A1F) ${completion}%, var(--hc-border) 0)`}}><span>{completion}%</span></span><span className="hc25-profile-copy"><strong>Complete your profile</strong><small>Update your basketball details</small></span><HoopIcon name="chevron-right" size={18}/></Link>}
         <HomeCourtSpace profileId={authenticatedUserId} role={profile?.account_type} hasFeedAccess={hasFeedAccess} language={language} />
-        {homeGames.length === 0 && <section className="hc25-game"><div className="hc25-section-title"><h2>Game center</h2><Link href="/live-games">All games <HoopIcon name="chevron-right" size={14}/></Link></div><Link className="hc25-game-link" href="/live-games"><HoopIcon name="basketball" size={28}/><span><strong>Explore live &amp; upcoming games</strong><small>Find your next game</small></span><HoopIcon name="chevron-right" size={18}/></Link></section>}
-        {homeGames.length > 0 && <section className="hc-home3-section"><div className="hc-home3-heading"><h2>Game center</h2><Link href="/live-games">All games →</Link></div><div className="hc-home3-game-strip">{homeGames.map(game => { const isLive = game.status === "live" || game.status === "in_progress"; const team = teams.find(t => t.id === game.team_id || t.id === game.opponent_team_id); const availability = getGameAvailability({status:game.status,scheduledAt:game.scheduled_at,startedAt:game.started_at,endsAt:game.ends_at}); return <Link key={game.id} href={availability.chatOpen ? `/fan-live?gameId=${encodeURIComponent(game.id)}` : "/live-games"} className="hc-home3-game"><small>{game.league_name || team?.league_name || "Basketball"} · {isLive ? "LIVE" : "UPCOMING"}</small><strong>{team?.name || "Your team"} vs {game.opponent_name || "Opponent"}</strong><span>{isLive ? [game.home_score,game.away_score].every(v => v !== null) ? `${game.home_score} – ${game.away_score}` : "Live now" : game.scheduled_at ? new Date(game.scheduled_at).toLocaleString(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}) : "Time TBD"}</span><small>{availability.chatOpen ? "Join game chat →" : availability.opensAt ? `Chat opens ${availability.opensAt.toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"})}` : availability.state === "UPCOMING" ? "Chat opens before tip-off" : availability.state}</small></Link>; })}</div></section>}
+        {homeGames.fixtures.length === 0 && <section className="hc25-game"><div className="hc25-section-title"><h2>Game Schedule</h2><Link href="/live-games">All games <HoopIcon name="chevron-right" size={14}/></Link></div><Link className="hc25-game-link" href="/live-games"><HoopIcon name="basketball" size={28}/><span><strong>Explore live &amp; upcoming games</strong><small>Find your next game</small></span><HoopIcon name="chevron-right" size={18}/></Link></section>}
+        {homeGames.fixtures.length > 0 && <section className="hc-home3-section"><div className="hc-home3-heading"><h2>Game Schedule</h2><Link href="/live-games">All games →</Link></div><div className="hc-home3-game-strip">{homeGames.fixtures.map(game => { const fixture=fixtureScheduleState(game,homeGames.checkedAt); const team = teams.find(t => t.id === game.team_id || t.id === game.opponent_team_id); const availability = getGameAvailability({status:game.status,scheduledAt:game.scheduled_at,startedAt:game.started_at,endsAt:game.ends_at}); return <Link key={game.id} href={availability.chatOpen ? `/fan-live?gameId=${encodeURIComponent(game.id)}` : "/live-games"} className="hc-home3-game"><small>{game.league_name || team?.league_name || "Basketball"} · {fixture.label}</small><strong>{team?.name || "Your team"} vs {game.opponent_name || "Opponent"}</strong><span>{game.scheduled_at ? new Date(game.scheduled_at).toLocaleString(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}) : "Time TBD"}</span><small>{availability.chatOpen ? "Join game chat →" : availability.opensAt ? `Chat opens ${availability.opensAt.toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"})}` : availability.state === "UPCOMING" ? "Chat opens before tip-off" : availability.state}</small></Link>; })}</div></section>}
         {teams.length > 0 ? <section className="hc-home3-section"><h2>My teams</h2><Link href={(basketballSide === "womens" ? "/womens/" : "/teams/") + teams[0].id} className="hc-home3-team"><TeamLogo name={teams[0].name} size={34}/><div className="hc-home3-team-details"><strong>{teams[0].name}</strong>{canViewTrust && teamTrust && <small>{teamTrust.score !== null ? `Trust ${teamTrust.score}/100` : "Trust score unavailable"}{teamTrust.reviewCount !== null ? ` · ${teamTrust.reviewCount} reviews` : ""}</small>}</div><span>Team page →</span></Link></section> : <Link href="/teams" className="hc-home3-team">Find your team →</Link>}
         {canWriteReviews && reviewNudgeVisible && <section className="hc-home3-review-nudge" aria-label="Review reminder"><div><strong>Played for a team recently?</strong><p>Share your experience to help the next player make an informed decision.</p></div><div className="hc-home3-nudge-actions"><Link href="/teams">Choose a team to review</Link><button type="button" aria-label="Dismiss review reminder for 30 days" onClick={() => { try { if(profile?.id) window.localStorage.setItem(`hc-home3-review-nudge:${profile.id}`, String(Date.now())); } catch {} setReviewNudgeVisible(false); }}>Dismiss</button></div></section>}
         {(feedPost || (!hasFeedAccess && profile?.account_type !== "fan")) && <section className="hc-home3-section"><div className="hc-home3-heading"><h2>From HoopFeed</h2><Link href="/feed">Open HoopFeed →</Link></div>

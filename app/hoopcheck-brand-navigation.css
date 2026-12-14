@@ -35,7 +35,7 @@ html body header.site-header-global button:focus-visible {
   outline-offset: 3px;
 }
 @media(max-width:700px) {
-  html body header.site-header-global .hc-header-nav.is-open {
+  html body header.site-header-global .hc-header-nav:is(:where(.hc-mobile-menu-disclosure)[open] + *) {
     background: #0a0a0a;
     color: #f7f7f5;
   }

@@ -63,8 +63,10 @@ assert.ok(gate.includes('NEXT_PUBLIC_HOOPCHECK_REELS_ENABLED !== "true"'), "Do n
 const games = read("app/live-games/page.tsx");
 for (const marker of [
   "getGameAvailability", "countryFocus", "leagueFocus",
-  "discoveryShortcuts", "presenceCounts[b.game.id]",
-  "formatViewerLocalTime", "status.toLowerCase() === \"live\""
-]) assert.ok(games.includes(marker), "Missing live integrity: " + marker);
+  "discoveryShortcuts", "fixtureScheduleState", "formatViewerLocalTime", "scheduleRefreshMs"
+]) assert.ok(games.includes(marker), "Missing schedule integrity: " + marker);
+assert.doesNotMatch(games,/home_score|away_score|presenceCounts|last_score_at/,"Schedule-only cards must not request scores or presence");
+const gameRooms=read("app/fan-live/page.tsx");
+assert.match(gameRooms,/chatEnabled&&presenceCount!==null\?/,"Room presence comes from real observations for eligible viewers");
 assert.ok(read("app/admin/directory/page.tsx").includes("/admin/safety-center"));
 console.log("Phase 5 safety, privacy, Reels and Live Games invariants passed.");

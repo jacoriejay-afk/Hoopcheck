@@ -1,0 +1,59 @@
+/* Visible only on keyboard focus; no extra row, overlap, or layout shift. */
+.hc-skip-to-content {
+  position: fixed;
+  z-index: 12000;
+  inset-block-start: max(12px, var(--hc-safe-area-top, 0px), env(safe-area-inset-top, 0px));
+  inset-inline-start: max(12px, env(safe-area-inset-left, 0px));
+  max-inline-size: calc(100% - 24px);
+  padding: 12px 16px;
+  border-radius: 12px;
+  font-weight: 700;
+  color: var(--hc-button-primary-fg, #101010);
+  background: var(--hc-button-primary-bg, #ff5a1f);
+  outline: 2px solid currentColor;
+  outline-offset: -4px;
+  text-decoration: none;
+}
+.hc-skip-to-content:not(:focus) {
+  clip-path: inset(50%);
+  pointer-events: none;
+}
+#hoopcheck-main-content { scroll-margin-block-start: 72px; }
+html body header.site-header-global :is(.hc-header-more, .hc-header-mobile-group) > summary:focus-visible {
+  outline: 2px solid var(--hc-nav-active-fg, #ff5a1f);
+  outline-offset: -2px;
+  border-radius: 8px;
+}
+@media (forced-colors: active) {
+  .hc-skip-to-content { color: ButtonText; background: ButtonFace; }
+}
+
+
+/* Keep the branded native disclosure available before React hydration. */
+.hc-mobile-menu-disclosure { display: none; }
+@media (max-width: 767px) {
+  html body header.site-header-global .hc-mobile-menu-disclosure { display: block; min-inline-size: 44px; }
+  html body header.site-header-global summary.hc-mobile-menu-toggle {
+    list-style: none;
+    cursor: pointer;
+    min-inline-size: 44px;
+    min-block-size: 44px;
+  }
+  html body header.site-header-global summary.hc-mobile-menu-toggle::-webkit-details-marker { display: none; }
+  html body header.site-header-global.hc-template-header.hc-liquid-glass-header .hc-mobile-menu-disclosure:not([open]) + .hc-header-nav {
+    display: none;
+  }
+  html body header.site-header-global.hc-template-header.hc-liquid-glass-header .hc-mobile-menu-disclosure[open] + .hc-header-nav {
+    display: flex;
+    position: absolute;
+    flex-direction: column;
+    inset-inline: 0;
+    box-sizing: border-box;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+}
+html body header.site-header-global summary.hc-mobile-menu-toggle:focus-visible {
+  outline: 2px solid var(--hc-nav-active-fg, #ff5a1f);
+  outline-offset: 1px;
+}

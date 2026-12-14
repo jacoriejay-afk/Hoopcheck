@@ -97,7 +97,7 @@ export default function SignInScreen() {
               <Ionicons name="mail-outline" size={20} color={theme.accentSoft}/>
               <Input autoCapitalize="none" autoComplete="email" keyboardType="email-address"
                 value={email} onChangeText={setEmail} placeholder="you@example.com"
-                placeholderTextColor={theme.muted} style={styles.input} accessibilityLabel={t("email")}/>
+                placeholderTextColor={theme.muted} style={[styles.input,{writingDirection:"ltr",textAlign:"left"}]} accessibilityLabel={t("email")}/>
             </View>
             <View style={styles.passwordHeader}>
               <Text style={styles.label}>{t("password")}</Text>
@@ -108,7 +108,7 @@ export default function SignInScreen() {
               <Input value={password} onChangeText={setPassword}
                 placeholder={t("password")} placeholderTextColor={theme.muted}
                 secureTextEntry={!showPassword} autoComplete="password"
-                style={styles.input} accessibilityLabel={t("password")}/>
+                style={[styles.input,{textAlign:nativeDirection(language)==="rtl"?"right":"left"}]} accessibilityLabel={t("password")}/>
               <Pressable accessibilityRole="button"
                 accessibilityLabel={showPassword ? t("hidePassword") : t("showPassword")}
                 onPress={() => setShowPassword(v => !v)}
@@ -167,8 +167,8 @@ const createStyles = (theme: EntryTheme) => StyleSheet.create({
   dividerText:{color:theme.muted,fontSize:11,fontWeight:"700",letterSpacing:1.2},
   googleButton:{minHeight:52,marginTop:6,borderRadius:theme.radius.control,backgroundColor:theme.surface,
     borderColor:theme.border,flexDirection:"row",gap:11},
-  googleText:{color:theme.foreground,fontWeight:"700",fontSize:14},
+  googleText:{color:theme.foreground,fontWeight:"700",fontSize:14,flexShrink:1,textAlign:"center"},
   signupPrompt:{color:theme.muted,textAlign:"center",marginTop:20,fontSize:13},
-  linkTarget:{minHeight:44,justifyContent:"center",paddingHorizontal:4},
+  linkTarget:{minHeight:44,maxWidth:"100%",justifyContent:"center",paddingHorizontal:4},
   backLink:{color:theme.accentText,textAlign:"center",fontWeight:"700",fontSize:14,textDecorationLine:"underline"},
 });
