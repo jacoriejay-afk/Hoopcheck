@@ -69,7 +69,8 @@ async function verify(browser,theme,role){
   assert.equal(membershipReads,1,'opening the verified screen reads account billing status once');
   failNextMembership=true;
   await page.getByRole('button',{name:'Refresh membership',exact:true}).click();
-  await page.getByText('Your current membership could not be verified. Refresh before purchasing.',{exact:true}).waitFor();
+  await page.getByRole('alert').filter({hasText:'Membership could not be verified. Refresh before making changes.'}).waitFor();
+  assert.equal(await page.getByRole('button',{name:/^Review (Pro|Premium)/}).count(),0,'Unverified membership must not offer a purchase');
   await page.getByRole('button',{name:'Refresh membership',exact:true}).click();
   await page.getByText('Stripe · active',{exact:true}).waitFor();
   assert.equal(membershipReads,3,'each explicit refresh performs one read');
