@@ -1,6 +1,6 @@
 # Build 25 application-wide design and layout coverage
 
-**Gate: open.** This pass uses the approved orange Liquid Glass system, existing HoopCheck artwork and fonts. It does not grant production activation, a signed build, a deployment, or design approval. No browser capture is presented as iOS or Android acceptance.
+**Gate: open; Build 25 remains locked in the [authoritative launch register](legal/BUILD25_PUBLIC_LAUNCH.md).** This pass uses the approved orange Liquid Glass system, existing HoopCheck artwork and fonts. It does not grant production activation, a signed build, a deployment, or design approval. No browser capture is presented as iOS or Android acceptance.
 
 ## Corrected and verified in this draft
 
@@ -30,10 +30,17 @@ Protected and unconfigured features are recorded only in the states exercised. E
 
 Source counts below are inventory, not acceptance totals. Screens and variants without evidence in this table remain open for visual verification.
 
+### Final gate follow-through from draft `4a4b8ee`
+
+- **Schedule:** Upcoming, Past and My Teams use actual canonical rows, viewer-local tip-off and country/league filters scoped to the selected time segment and permitted side. Incomplete followed-team receipts show retry, not a verified empty list. The route and dated browser fixture guards reject fabricated live-score claims.
+- **Membership beyond signup:** Localized native access/recovery display in all 19 languages and standard role labels, including RTL. Preserved purchase products, price handling and entitlement rules. Component fixture renders are not Play/App Store purchase acceptance.
+- **Retained evidence:** The website drawer, 320 px phone/768 px tablet locale fixtures, and individual responsive/RTL component captures remain representative. This inventory does not certify every layout, runtime state, visible control or role. Exact-head CI and physical-device acceptance remain required.
+
 ## Platform evidence and remaining checks
 
 - **Website and Expo Web:** Evidence uses the running application with local, isolated fixtures. Synthetic IDs, content and held providers do not establish real-account, production, or subscription acceptance. No screenshot is a mockup. The optional `DESIGN_ROUTES` and `DESIGN_VARIANTS` settings narrow the reusable Expo Web capture script to representative routes, sizes, themes and language combinations.
-- **Unsigned simulator/emulator:** Match any existing capture to its exact GitHub head and account state. Guest screenshots cannot prove authorized navigation or native media.
+- **Unsigned simulator/emulator:** The screenshot workflow for remote draft `4a4b8ee` had no downloadable capture when checked. Match later artifacts to the exact source SHA and account state. Prior Welcome/auth/appearance captures cannot close the current screen list or prove protected paths.
+- **Required visual gaps:** Current-source native evidence is still needed for the eligible HoopCam permission/capture/preview path, HoopReels upload and playback, HoopChat DMs/groups/requests/attachments/customization, role-gated Club Staff/Player Market, Arena verification, native billing, and the core public pages in both appearances. Use the existing [signed-device runbook](legal/BUILD25_PRIVATE_DEVICE_ACCEPTANCE.md); the generated source totals below are not a count of devices, routes exercised, fixture screenshots or accepted states.
 - **iOS and Android:** Recheck orientation, keyboard, screen reader, Reduced Motion, real glass vs fallback, safe areas and Back on small and large devices and tablets. Exercise native camera, chat attachments, media playback, and eligible account/feature variations separately.
 - **Locales:** The schedule navigation label and nine new secondary labels are localized across all 19 supported languages. Long translations and RTL helpers are present in covered code; this is not a full 19-language visual or copy sign-off. Review every locale and screen state before clearing the gate.
 - **Build 25:** LOCKED. No main merge, deployment, activation, signed build, OTA, or release implied by this register.

@@ -4,24 +4,43 @@ Owner direction 2026-12-13: begin public-launch workstream now, separate from Bu
 Baseline: provisional Build 24 consolidation cb5eb00fa7df8c0ef20c4303bc86682877807409. Build 24 not yet merged as of preparation. Reconcile onto accepted production main before final acceptance. Preserve existing functionality, prices, membership tiers, activation holds and migration history. Do not restart completed audits.
 
 ## Closure register
+
+**Build 25: LOCKED / NO-GO.** The public closure table is the authoritative PL-01–14 register. Its history below is retained, but a prior scoped test or an earlier SHA does not close a current gate. [Screen coverage](../BUILD25_SCREEN_COVERAGE.md) is route/evidence inventory, not a second launch register. [Private device acceptance](BUILD25_PRIVATE_DEVICE_ACCEPTANCE.md) is the one device runbook and remains unrun on a signed Build 25.
 | Gate | Evidence required | State |
 |---|---|---|
-| PL-01 | Accepted Build 24 lineage and SB-1/security evidence | Pending |
-| PL-02 | Website/iOS/Android end-to-end core feature parity; disable unaccepted features | Pending |
-| PL-03 | Signed-device purchases, restore, renewal, cancellation, refunds, regional prices and entitlement checks | Pending |
+| PL-01 | Accepted Build 24 lineage and SB-1/security evidence | Historical production-main ancestry verified for 4a4b8ee against 54b34ec; exact successor and SB-1 evidence applicability still to record. |
+| PL-02 | Website/iOS/Android end-to-end core feature parity; disable unaccepted features | Representative website/Expo Web scenarios passed in fixtures; supported role and native core flows remain open. Unverified features remain held. |
+| PL-03 | Signed-device purchases, restore, renewal, cancellation, refunds, regional prices and entitlement checks | Existing tiers, products and prices unchanged; notice/entitlement tests remain isolated. Android private APK is not a Play billing test. Approved store sandbox and signed-device flows still required. |
 | PL-04 | Web/native policy parity and legal review | First draft implemented; pending review |
 | PL-05 | Privacy data map, provider inventory, consent/rights, transfer and retention review | Pending |
-| PL-06 | Actual account deletion and export, Apple revocation, Google web deletion entry | Public entry implemented; fulfillment held |
+| PL-06 | Actual account deletion and export, Apple revocation, Google web deletion entry | Entry and reviewed owner-scoped adapters implemented with disposable proof. Hosted end-to-end fulfillment and independently approved retention, legal holds, legacy media and external-provider scope remain held. |
 | PL-07 | Reports, block, moderation, appeals, 18+ enforcement, child safety | Published standards candidate and report entry implemented; operations unverified |
-| PL-08 | 19-language coverage, regional formats, RTL, accessibility, honest listing | Pending |
-| PL-09 | International club directory, search and recruitment safeguards | Pending |
+| PL-08 | 19-language coverage, regional formats, RTL, accessibility, honest listing | Targeted 19-language copy and representative RTL/compact fixtures; not a full visual, linguistic, screen-reader or store-listing sign-off. |
+| PL-09 | International club directory, search and recruitment safeguards | Search and filtering evidence is fixture-only; verified directory proposals and recruiting controls do not establish production imports, eligibility or schedule provider coverage. |
 | PL-10 | Store developer verification, trader status, privacy/data safety, ratings, approved territories | Owner/console evidence |
 | PL-11 | Store listing screenshots, descriptions, reviewer accounts, support links | Pending |
 | PL-12 | Regional performance, crash monitoring, support and incident response, backup recovery | Pending |
-| PL-13 | Exact-head mandatory CI, unsigned native builds, signed candidate device acceptance | Pending |
+| PL-13 | Exact-head mandatory CI, unsigned native builds, signed candidate device acceptance | Open: exact-head CI and native artifacts must be reconciled on the selected SHA; no signed Build 25 acceptance. See the evidence snapshot below. |
 | PL-14 | Owner/legal approval, eligible market list, App Review/Play approval, controlled public release | Held |
 
 Reference: docs/legal/INTERNATIONAL_LAUNCH_READINESS.md. Reuse closed evidence where the exact code and operational state remain valid. Do not mark gates passed based on file existence.
+
+**Remote evidence snapshot (draft PR #1379, `4a4b8eecf674ad41fd9149c51685956ada291a66`):** [exact-commit checks](https://github.com/jacoriejay-afk/Hoopcheck/commit/4a4b8eecf674ad41fd9149c51685956ada291a66/checks). Ten workflows passed at the latest observation, two failed, and three iOS workflows were non-terminal. Website CI reached the browser visual stage and failed on an obsolete button selector after the drawer became a native disclosure; the successor tests the actual disclosure and closed/open navigation. Mobile App Checks and the Launch Test had passed. [Android unsigned compilation](https://github.com/jacoriejay-afk/Hoopcheck/actions/runs/49262030565) stopped before compiling source when Maven Central and the Gradle Plugin Portal returned HTTP 429 for the pinned Gson dependency. This is a failed evidence gate, not a confirmed Android source defect. [iOS screenshot job](https://github.com/jacoriejay-afk/Hoopcheck/actions/runs/49262030615) had no artifact at observation. Recheck both on the selected successor; no local reconciled tree inherits a remote pass. Neither unsigned artifacts nor successful isolated CI can establish signed-device, provider or production readiness.
+
+**Game Schedule implementation boundary:** schedule surfaces present fixture matchup, local tip-off and status, without live scoreboards; existing game/chat IDs, permissions and historical stored scores are preserved. Confirm accurate date/time, held and delayed data states, and opt-in reminders from an approved device before public cutover. For international providers, configured secret names or an owner's report of configuration are not a successful authentication or coverage test. Keep new staging/publication/cutover and provider traffic held until scoped rights and quota, real authorized receipt, exact league/club mappings and overlap handling, reminder independence, and rollback are accepted. Do not infer a provider or plan purchase is needed. No score polling, broader competition rights, imports, or provider activation are authorized by layout acceptance.
+
+### Current functional reconciliation and single production authorization boundary
+
+The current draft integrates the staged-provider successor, localized membership access/recovery in 19 languages, schedule-only web/native browsing with viewer-local time and owner-scoped My Teams, isolated duplicate/score-preservation proof, and the verified website drawer and layout corrections from `4a4b8ee`. The previous Android failure stopped during Maven dependency retrieval; the draft restricts the runner-only fallback to Gson 2.9.1 and its exact parent POMs on the [Google-hosted Maven Central mirror](https://docs.cloud.google.com/docs/buildpacks/java#google_cloud_hosted_maven_central_mirror). This is not Android compilation, on-device video verification, release authorization, or a dependency change. The [screen register](../BUILD25_SCREEN_COVERAGE.md) and [private checklist](BUILD25_PRIVATE_DEVICE_ACCEPTANCE.md) remain the acceptance sources. [Functional notes](../BUILD25_FUNCTIONAL_HANDOFF.md) preceding this candidate are historical, not a replacement for this register.
+
+**Do not request execution approval while the gate is NO-GO.** Once the exact candidate is green and approved private acceptance is recorded, present one dependency-ordered request listing commit, project/environment, named owner and rollback/stop conditions per requested action:
+
+1. **Merge/deploy:** Approve the exact tested SHA and the primary production project explicitly. Confirm no incidental web deployment or feature activation, with the prior deployment available for rollback.
+2. **Provider scopes:** Separately approve scoped league/provider rights, test authentication, durable quota, exact schema/fixture and directory packages, and retention. For Game Schedule, verify independent opted-in reminders before any switch; hold SportDB Free and any unmatched or unapproved records. Mux/Reels, APNs/FCM, Play subscription events, account cleanup/email and billing credentials must be configured and tested only in authorized scopes first.
+3. **Activation:** Present exact reviewed sequences/digests and reversible flags for only the accepted set (directory candidates, Market/Arena, Feed receipts, private groups/push, Reels, and privacy fulfillment as applicable). A code merge is not approval for any database apply, import, purge, provider traffic or activation.
+4. **Distribution:** Obtain separate explicit approval for any signed Build 25 build, TestFlight/Play submission, OTA, store territory or public release after signed-device, sandbox billing and store/legal evidence. OTA is not native rollout.
+
+Coverage gaps still include actual hardware camera/record/save/share, two-account push and keyboard/safe-area checks, signed playback, signed store purchase/restore, account erasure/export end to end, and representative screen-role-locale visual review. Existing available feature source is not proof of activation or acceptance.
 
 ## First implementation
 Draft Google Play billing privacy, cancellation/refund and deletion disclosures in canonical website policy and synchronized native snapshot. Clarify USD reference prices versus actual checkout price. No pricing or feature flag changes. Legal review required before publication; retain existing published effective date until approved revision is scheduled. Actual provider data map and regional requirements remain open.

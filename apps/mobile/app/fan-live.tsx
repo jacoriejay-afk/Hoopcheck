@@ -1,3 +1,6 @@
+import {followsFixture,scheduleFacetCounts,scheduleLabels} from "../../../lib/game-schedule/browse";
+import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
+import {nativeDirection} from "../src/native/languageCopy";
 import {fixtureScheduleState,scheduleRefreshMs} from "../../../lib/game-schedule";
 import { BrandedRefreshFeedback, refreshMarkTint } from "../components/BrandedRefreshFeedback";
 import { GlassSurface } from "../components/GlassSurface";
@@ -29,6 +32,9 @@ const origin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoo
 type Games = Awaited<ReturnType<typeof readLiveGames>>;
 export default function LiveGames() {
   const theme = useEntryTheme();
+  const {language}=useNativeLanguage();
+  const direction=nativeDirection(language);
+  const displayCount=(value:number)=>new Intl.NumberFormat(language).format(value);
   const router = useRouter();
   const { gameId, side: requestedSide, section: requestedSection } = useLocalSearchParams<{ gameId?: string; side?: string; section?: string }>();
   const exactId = typeof gameId === "string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(gameId) ? gameId.toLowerCase() : null;
@@ -49,6 +55,9 @@ export default function LiveGames() {
   useEffect(() => { if (account?.user.accountType === "player" && !account.features.canUseLiveGameChat) setPanel("predictions"); }, [account?.user.accountType, account?.features.canUseLiveGameChat]);
   const allowed = Boolean(uid && !offline && (account.features.canUseLiveGameHub || account.user.accountType === "player"));
   const [past,setPast]=useState(requestedSection==="results"||requestedSection==="past");
+  const [myTeams,setMyTeams]=useState(false);
+  const [follows,setFollows]=useState<{scope:string; ids:Set<string>|null}|null>(null);
+  const [followRetry,setFollowRetry]=useState(0);
   const scope = `${uid ?? ""}:${side}:${account?.features.canUseLiveGameHub ? "hub" : "predictions"}:${exactId ?? ""}:${past?"past":"upcoming"}`;
   useEffect(() => {
     if (!allowed || !uid) { setSideChoice(null); setPreferenceFailure(null); return; }
@@ -67,6 +76,29 @@ export default function LiveGames() {
   const [presence,setPresence]=useState<{scope:string; observedAt:number; counts:Record<string,number>}|null>(null);
   const [countryFocus,setCountryFocus]=useState("");
   const [leagueFocus,setLeagueFocus]=useState("");
+  useEffect(()=>{
+    if(!active||!allowed||!uid||!myTeams||exactId||!account?.features.canUseLiveGameHub)return;
+    const controller=new AbortController();
+    const deadline=setTimeout(()=>controller.abort(),7000);
+    let valid=true;
+    setFollows(null);
+    const loadFollowed=async()=>{
+      try {
+        const before=await readWithDeadline(()=>supabase.auth.getSession(),5000),session=before.data.session;
+        if(before.error||session?.user.id!==uid||controller.signal.aborted)throw Error("Session unavailable");
+        const result=await supabase.from("follow_relationships").select("target_id",{count:"exact"})
+          .eq("follower_id",uid).eq("target_type","team").limit(500)
+          .setHeader("Authorization","Bearer "+session.access_token).abortSignal(controller.signal);
+        const after=await readWithDeadline(()=>supabase.auth.getSession(),5000);
+        if(controller.signal.aborted||result.error||!result.data||result.count!==result.data.length
+          ||after.error||after.data.session?.user.id!==uid||after.data.session.access_token!==session.access_token)throw Error("Followed teams unavailable");
+        if(valid&&viewer.current.scope===scope)setFollows({scope,ids:new Set(result.data.map(row=>row.target_id))});
+      }catch {if(valid&&viewer.current.scope===scope)setFollows({scope,ids:null});}
+      finally {clearTimeout(deadline);}
+    };
+    void loadFollowed();
+    return()=>{valid=false;controller.abort();clearTimeout(deadline);};
+  },[active,allowed,uid,myTeams,scope,exactId,account?.features.canUseLiveGameHub,followRetry]);
   const [allGroups,setAllGroups]=useState(false);
   const [expandedGroups,setExpandedGroups]=useState<string[]>([]);
   useEffect(() => {
@@ -163,32 +195,25 @@ export default function LiveGames() {
     } catch { if (viewer.current.scope === scope) setError("Basketball preference could not be saved. Try again."); }
     finally { setSavingSide(false); }
   }
-  const sectionGames = useMemo(()=>(data?.games??[]).filter(item=>past?Date.parse(item.scheduled_at||"")<clockMs:fixtureScheduleState(item,clockMs).upcoming),[data,clockMs,past]);
+  const privateFollowFilter=myTeams&&!past&&Boolean(account?.features.canUseLiveGameHub)&&!exactId;
+  const followedState=privateFollowFilter&&follows?.scope===scope?follows:null;
+  const sectionGames = useMemo(()=>(data?.games??[])
+    .filter(item=>past?Date.parse(item.scheduled_at||"")<clockMs:fixtureScheduleState(item,clockMs).upcoming)
+    .filter(item=>!privateFollowFilter||Boolean(followedState?.ids&&followsFixture(item,followedState.ids))),[data,clockMs,past,privateFollowFilter,followedState]);
   const isExactRoomRead = Boolean(exactId && account?.features.canUseLiveGameHub);
   const scheduleView = liveScheduleView({
     hasSnapshot: Boolean(data), linkedRoom: isExactRoomRead, hasLinkedGame: Boolean(game),
     failed: scheduleFailure === scope || (!isExactRoomRead && preferenceFailure === uid),
     loading, visibleCount: sectionGames.length,
   });
-  const discovery = useMemo(() => {
-    const games = sectionGames;
-    const countries = new Map<string,number>();
-    const leagues = new Map<string,number>();
-    for(const game of games){
-      const country=game.country||"Other countries", league=game.league_name||"Other leagues";
-      countries.set(country,(countries.get(country)||0)+1);
-      leagues.set(league,(leagues.get(league)||0)+1);
-    }
-    const popular=(map:Map<string,number>)=>[...map].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
-    return {countries:popular(countries),leagues:popular(leagues)};
-  }, [sectionGames]);
+  const discovery=useMemo(()=>scheduleFacetCounts(sectionGames.map(item=>scheduleLabels(item)),countryFocus,language),[sectionGames,countryFocus,language]);
   const presenceFresh=active&&allowed&&account?.features.canUseLiveGameChat&&presence?.scope===scope&&clockMs-presence.observedAt<75_000;
   const { sections, groupCount } = useMemo(() => {
     const leagueGroups = new Map<string, Games["games"]>();
     for (const item of sectionGames) {
-      const country = item.country || "Other countries", league = item.league_name || "Other leagues";
+      const {country,league}=scheduleLabels(item);
       if ((countryFocus && country !== countryFocus) || (leagueFocus && league !== leagueFocus)) continue;
-      const key = country + " / " + league;
+      const key = (country||"Other countries") + " / " + (league||"Other leagues");
       const rows = leagueGroups.get(key) ?? [];
       rows.push(item);
       leagueGroups.set(key, rows);
@@ -221,22 +246,35 @@ export default function LiveGames() {
   const compactRoom=height<680||fontScale>=1.35;
   const chatEnabled = active && account.features.canUseLiveGameChat && !offline;
   const showDiscovery = Boolean(data && scheduleView !== "missing-link" && !isExactRoomRead);
-  const emptySchedule = scheduleView === "checking" ? <ContentLoadingPlaceholder variant="fixtures" label="Checking current fixtures" />
+  const emptySchedule = privateFollowFilter&&!followedState
+    ? <ContentLoadingPlaceholder variant="fixtures" label="Checking followed teams" />
+    : privateFollowFilter&&!followedState?.ids
+      ? <View style={{gap:8}}><Text accessibilityRole="alert" style={textStyle}>Could not confirm followed teams.</Text><Button secondary onPress={()=>setFollowRetry(value=>value+1)}>Try again</Button></View>
+    : scheduleView === "checking" ? <ContentLoadingPlaceholder variant="fixtures" label="Checking current fixtures" />
     : <View style={{ gap: 12 }}>
       <Text accessibilityLiveRegion="polite" style={textStyle}>{scheduleView==="error"
         ? preferenceFailure===uid&&!isExactRoomRead ? "Game preferences could not load." : "The game schedule could not load. That does not mean there are no games."
         : scheduleView==="missing-link" ? "This game could not be found or isn’t available for your account."
         : exactId ? "This game isn’t in the available schedule."
         : sectionGames.length ? "No games match those country or league filters."
-        : past?"No past fixtures in this window.":"No upcoming games in the current schedule."}</Text>
+        : privateFollowFilter?"No upcoming games for your followed teams.":past?"No past fixtures in this window.":"No upcoming games in the current schedule."}</Text>
       {scheduleView!=="missing-link"?<Button secondary disabled={refreshing} onPress={refresh}>{scheduleView==="error"?"Try again":"Refresh games"}</Button>:null}
     </View>;
-  return <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={100} style={{ flex: 1, backgroundColor: theme.background }}>
+  return <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={100} style={{ flex: 1, direction, backgroundColor: theme.background }}>
     <View style={{ padding: theme.spacing.md, gap: theme.spacing.sm }}>
       {!game ? <>
-      <GlassSurface navigation branded style={{borderRadius:16,padding:12}}><Text accessibilityRole="header" style={{color:theme.foreground,fontFamily:"HoopCheckDisplay",fontSize:23}}>{past?"Past fixtures":"Upcoming fixtures"}</Text><Text style={{color:theme.muted}}>{data?sectionGames.length+" fixtures · ":""}Times shown in your local time</Text></GlassSurface>
+      <GlassSurface navigation branded style={{borderRadius:16,padding:12}}><Text accessibilityRole="header" style={{color:theme.foreground,fontFamily:"HoopCheckDisplay",fontSize:23}}>{past?"Past fixtures":privateFollowFilter?"My Teams":"Upcoming fixtures"}</Text><Text style={{color:theme.muted}}>{data?displayCount(sectionGames.length)+" fixtures · ":""}Times shown in your local time</Text></GlassSurface>
       <View accessibilityRole="tablist" style={{flexDirection:"row",flexWrap:"wrap",gap:12}}>
-        {([false,true] as const).map(value=><Pressable key={String(value)} accessibilityRole="tab" accessibilityState={{selected:value===past}} onPress={()=>{setPast(value);setCountryFocus("");setLeagueFocus("");setExpandedGroups([]);setAllGroups(false);}} style={{minHeight:44,maxWidth:"100%",justifyContent:"center",paddingHorizontal:8,borderBottomWidth:2,borderColor:value===past?theme.accent:theme.border}}><Text style={{color:theme.foreground,fontWeight:"700"}}>{value?"Past fixtures":"Upcoming"}</Text></Pressable>)}
+        {(["upcoming",...(account.features.canUseLiveGameHub?["following"] as const:[]),"past"] as const).map(value=>{
+          const selected=value===(past?"past":privateFollowFilter?"following":"upcoming");
+          return <Pressable key={value} accessibilityRole="tab" aria-selected={selected} accessibilityState={{selected}} onPress={()=>{
+            if(selected)return;
+            setPast(value==="past");setMyTeams(value==="following");setFollows(null);setCountryFocus("");setLeagueFocus("");setExpandedGroups([]);setAllGroups(false);
+          }} style={{minHeight:44,maxWidth:"100%",justifyContent:"center",paddingHorizontal:8,borderBottomWidth:2,borderColor:selected?theme.accent:theme.border}}>
+            <Text style={{color:theme.foreground,fontWeight:"700"}}>{value==="past"?"Past fixtures":value==="following"?"My Teams":"Upcoming"}</Text>
+          </Pressable>;
+        })}
+
       </View>
       {account.features.canSwitchBasketballSide ? <View accessibilityRole="tablist" style={{ flexDirection: "row", gap: 12, padding: 0, borderBottomWidth: 1, borderColor: theme.border }}>{(["mens", "womens"] as const).map(value => <Pressable key={value} accessibilityRole="tab" aria-selected={side === value} accessibilityState={{ selected: side === value }} disabled={savingSide || sideChoice?.owner !== uid} onPress={() => void chooseSide(value)} style={{ flex: 1, minHeight: 44, justifyContent: "center", alignItems: "center", borderBottomWidth: side === value ? 3 : 0, borderColor: theme.accent }}><Text style={{ color: side === value ? theme.accent : theme.foreground, fontWeight: "800" }}>{value === "mens" ? "Men" : "Women"}</Text></Pressable>)}</View> : <Text style={{ color: theme.muted }}>{side === "mens" ? "Men’s basketball" : "Women’s basketball"}</Text>}</> : null}
       {data && (!game||!compactRoom) ? <Text testID="game-data-checked" style={{ color: theme.muted, fontSize: 12 }}>
@@ -268,13 +306,13 @@ export default function LiveGames() {
       <GameFixtureCard game={item} teams={data?.teams || {}} checkedAtMs={checkedAtMs ?? undefined} nowMs={clockMs} />
     </Pressable>} ListHeaderComponent={<View><BrandedRefreshFeedback refreshing={refreshing} label="Refreshing games"/>{showDiscovery?<View style={{gap:10,marginBottom:12}}>
       <Text style={{fontSize:24,fontFamily:"HoopCheckDisplay",color:theme.foreground}}>Browse the schedule</Text>
-        <Text style={{color:theme.foreground,fontWeight:"700"}}>Popular countries</Text>
+        <Text style={{color:theme.foreground,fontWeight:"700"}}>Countries</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:7}}>
-        {[["","All countries"],...discovery.countries.slice(0,6).map(([name,count])=>[name,`${name} (${count})`])].map(([value,label])=><Pressable key={value||"all"} accessibilityRole="button" accessibilityState={{selected:countryFocus===value}} onPress={()=>{setCountryFocus(value);setLeagueFocus("");setExpandedGroups([]);}} style={{paddingHorizontal:12,minHeight:44,justifyContent:"center",borderRadius:14,borderWidth:1,borderColor:countryFocus===value?theme.accent:theme.border,backgroundColor:countryFocus===value?theme.accentSurface:theme.surface}}><Text style={{color:theme.foreground,fontSize:12,fontWeight:"700"}}>{label}</Text></Pressable>)}
+        {[["","All countries"],...discovery.countries.map(([name,count])=>[name,`${name} (${displayCount(count)})`])].map(([value,label])=><Pressable key={value||"all"} accessibilityRole="button" accessibilityState={{selected:countryFocus===value}} onPress={()=>{setCountryFocus(value);setLeagueFocus("");setExpandedGroups([]);}} style={{paddingHorizontal:12,minHeight:44,justifyContent:"center",borderRadius:14,borderWidth:1,borderColor:countryFocus===value?theme.accent:theme.border,backgroundColor:countryFocus===value?theme.accentSurface:theme.surface}}><Text style={{color:theme.foreground,fontSize:12,fontWeight:"700"}}>{label}</Text></Pressable>)}
       </ScrollView>
-      <Text style={{color:theme.foreground,fontWeight:"700"}}>Popular leagues</Text>
+      <Text style={{color:theme.foreground,fontWeight:"700"}}>Leagues</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:7}}>
-        {[["","All leagues"],...discovery.leagues.slice(0,6).map(([name,count])=>[name,`${name} (${count})`])].map(([value,label])=><Pressable key={value||"all"} accessibilityRole="button" accessibilityState={{selected:leagueFocus===value}} onPress={()=>{setLeagueFocus(value);setExpandedGroups([]);}} style={{paddingHorizontal:12,minHeight:44,justifyContent:"center",borderRadius:14,borderWidth:1,borderColor:leagueFocus===value?theme.accent:theme.border,backgroundColor:leagueFocus===value?theme.accentSurface:theme.surface}}><Text style={{color:theme.foreground,fontSize:12,fontWeight:"700"}}>{label}</Text></Pressable>)}
+        {[["","All leagues"],...discovery.leagues.map(([name,count])=>[name,`${name} (${displayCount(count)})`])].map(([value,label])=><Pressable key={value||"all"} accessibilityRole="button" accessibilityState={{selected:leagueFocus===value}} onPress={()=>{setLeagueFocus(value);setExpandedGroups([]);}} style={{paddingHorizontal:12,minHeight:44,justifyContent:"center",borderRadius:14,borderWidth:1,borderColor:leagueFocus===value?theme.accent:theme.border,backgroundColor:leagueFocus===value?theme.accentSurface:theme.surface}}><Text style={{color:theme.foreground,fontSize:12,fontWeight:"700"}}>{label}</Text></Pressable>)}
       </ScrollView>
       {groupCount>4?<Button secondary onPress={()=>setAllGroups(value=>!value)}>{allGroups?"Show compact groups":`Show all ${groupCount} country / league groups`}</Button>:null}
     </View>:null}</View>} ListEmptyComponent={emptySchedule} />}

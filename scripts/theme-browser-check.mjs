@@ -312,8 +312,9 @@ try {
         `Guest ${theme} at ${width}px: home action, heading and footer contrast must be at least 4.5:1`);
       const header = guestPage.locator("header.site-header-global");
       const brand = header.locator(".site-header-brand");
-      const menuToggle = header.getByRole("button", { name: "Open menu" });
-      const topNav = header.getByRole("navigation", { name: "Primary navigation" });
+      const drawer = header.locator(".hc-mobile-menu-disclosure");
+      const menuToggle = drawer.locator("summary[aria-controls=hoopcheck-primary-navigation]");
+      const topNav = header.locator("nav#hoopcheck-primary-navigation");
       if (width < 768) {
         const headerBox = await header.boundingBox();
         assert.ok(headerBox.y >= 0 && headerBox.y <= 16, `Guest ${theme} at ${width}px: unexpected top gap ${headerBox.y}px`);
@@ -322,12 +323,17 @@ try {
           expected: getComputedStyle(button).color,
         }));
         assert.equal(menuColors.icon, menuColors.expected, `Guest ${theme} at ${width}px: menu icon must match header foreground`);
+        assert.ok((await menuToggle.getAttribute("aria-label"))?.trim(), "Drawer summary has an accessible name");
+        assert.equal(await topNav.isVisible(), false, "Collapsed drawer keeps navigation hidden");
         await menuToggle.click();
-        await topNav.getByRole("link", { name: "Explore", exact: true }).waitFor();
-        const directoryGroup = topNav.locator(".hc-header-mobile-group").filter({ has: guestPage.locator("summary", { hasText: "Basketball directories" }) });
+        await drawer.and(header.locator("[open]")).waitFor();
+        await topNav.locator("a[href='/directory']:visible").waitFor();
+        const directoryGroup = topNav.locator(".hc-header-mobile-group").filter({ has: guestPage.locator("a[href='/teams']") });
         await directoryGroup.locator("summary").click();
-        await directoryGroup.getByRole("link", { name: "Men’s Teams", exact: true }).waitFor();
-        await header.getByRole("button", { name: "Close menu" }).click();
+        await directoryGroup.locator("a[href='/teams']:visible").waitFor();
+        await menuToggle.click();
+        assert.equal(await drawer.getAttribute("open"), null);
+        assert.equal(await topNav.isVisible(), false);
         // Chromium's mobile emulator has no physical notch. Set the same CSS
         // inset token as a notched device and check both normal and sticky flow.
         const safeArea = await guestPage.addStyleTag({ content: ":root { --hc-safe-area-top: 44px; }" });
@@ -343,7 +349,7 @@ try {
         assert.ok(brandBox.x + brandBox.width <= linksBox.x && linksBox.x + linksBox.width <= actionsBox.x,
           `Guest ${theme} at ${width}px: desktop navigation overlaps ${JSON.stringify({ brandBox, linksBox, actionsBox })}`);
         await header.locator(".hc-header-more > summary").click();
-        await topNav.getByRole("link", { name: "Men’s Teams", exact: true }).waitFor();
+        await topNav.locator("a[href='/teams']:visible").waitFor();
         await header.locator(".hc-header-more > summary").click();
       }
       const headerColors = await header.evaluate(element => ({
@@ -714,16 +720,14 @@ try {
   ];
   if (requestedRoutes?.some(route => !mainRoutes.includes(route))) throw new Error("Unknown theme route in THEME_TEST_ROUTES");
   const themeComponentInventory = [
-    { route: "/live-games", selector: ".hc-live-hub-hero", surface: "Hub hero surface/foreground pair" },
-    { route: "/live-games", selector: ".hc-live-empty", surface: "Live and upcoming empty-state card" },
-    { route: "/live-games", selector: ".hc-live-empty__icon", surface: "Empty-state icon chip" },
-    { route: "/live-games", selector: ".hc-live-section-heading h2 span", surface: "Live/upcoming/recent count badge (including zero)" },
-    { route: "/live-games", selector: ".hc-live-recent-empty", surface: "Recently Finished dashed empty state" },
-    { route: "/live-games", selector: ".hc-live-hub-filters", surface: "Hub filter card; regression sentinel" },
-    { route: "/live-games", selector: ".hc-live-hub-card", surface: "Populated game card; regression sentinel" },
-    { route: "/live-games", selector: ".hc-live-card__crest", surface: "Game-card team logo chip" },
-    { route: "/live-games", selector: ".hc-live-join", surface: "Live chat entry" },
-    { route: "/live-games", selector: ".hc-live-card__meta", surface: "Game-card metadata" },
+    { route: "/live-games", selector: ".hc-remodel-game-banner", surface: "Game Schedule heading and link contrast" },
+    { route: "/live-games", selector: ".hc-live-no-games", surface: "Verified empty or filtered schedule state" },
+    { route: "/live-games", selector: ".hc-live-section-heading", surface: "Schedule status and league disclosure" },
+    { route: "/live-games", selector: ".hc-live-hub-filters", surface: "Schedule filters and search" },
+    { route: "/live-games", selector: ".hc-live-hub-card", surface: "Populated fixture card" },
+    { route: "/live-games", selector: ".hc-live-card__side", surface: "Fixture participants and team logos" },
+    { route: "/live-games", selector: ".hc-live-join", surface: "Eligible game chat entry" },
+    { route: "/live-games", selector: ".hc-live-card__meta", surface: "Local tip-off time" },
   ];
   const routeSweepResults = [];
   for (const theme of dashboardOnly ? [] : sweepFilter?.[1] ? [sweepFilter[1]] : ["dark", "light"]) {
@@ -740,6 +744,7 @@ try {
     let persistedLanguage = testLanguage;
     let moderatorViewingGroup = false;
     let liveGameFixtureMode = "empty";
+    const scheduleRequests = [];
     const fixtureNow = Date.now();
     const liveGameFixtures = [
       {
@@ -760,6 +765,12 @@ try {
         opponent_name: fallbackTeamFixture.name, status: "final", home_score: 80, away_score: 74,
         started_at: new Date(fixtureNow - 2 * 60 * 60_000).toISOString(), ends_at: new Date(fixtureNow - 60 * 60_000).toISOString(),
         scheduled_at: new Date(fixtureNow - 2 * 60 * 60_000).toISOString(), league_id: leagueFixture.id,
+        league_name: "QA League", country: "Azerbaijan", period_label: null,
+      },
+      {
+        id: "33333333-3333-4333-8333-333333333334", team_id: teamFixture.id, opponent_team_id: fallbackTeamFixture.id,
+        opponent_name: "Opponent before confirmed tip-off", status: "scheduled", home_score: null, away_score: null,
+        started_at: null, ends_at: null, scheduled_at: null, league_id: leagueFixture.id,
         league_name: "QA League", country: "Azerbaijan", period_label: null,
       },
     ];
@@ -831,7 +842,19 @@ try {
         data = subscriptionQuery ? subscription : single ? subscription : [];
       }
       else if (url.pathname.includes("/rest/v1/fan_live_games")) {
-        data = activeRoutePath === "/live-games" && liveGameFixtureMode === "populated" ? liveGameFixtures : [];
+        if (activeRoutePath === "/live-games") {
+          const status = url.searchParams.get("status") || "";
+          const start = url.searchParams.getAll("scheduled_at").find(value => value.startsWith("gte."));
+          const end = url.searchParams.getAll("scheduled_at").find(value => value.startsWith("lte."));
+          scheduleRequests.push({ status, start, end, select: url.searchParams.get("select") || "" });
+          const windowStart = Date.parse(start?.slice(4) || "");
+          const windowEnd = Date.parse(end?.slice(4) || "");
+          const statuses = new Set(status.slice(4,-1).split(","));
+          data = liveGameFixtureMode === "populated" ? liveGameFixtures.filter(game => {
+            const tipoff = Date.parse(game.scheduled_at);
+            return statuses.has(game.status) && tipoff >= windowStart && tipoff <= windowEnd;
+          }) : [];
+        } else data = [];
       }
       else if (url.pathname.includes("/rest/v1/womens_teams")) {
         const idFilter = url.searchParams.get("id") || "";
@@ -1181,33 +1204,51 @@ try {
         }
       }
       if (requestedPath === "/live-games") {
-        // LIVECHAT-2: assert the new conversation-first layout rather than the removed hero.
+        // The schedule-only product must not request or display live scores.
         const hub = page.locator("main.hc-live-hub-page");
-        await hub.getByRole("heading", { name: "Happening Now" }).waitFor({ state: "visible" });
-        assert.ok(signedSweepMembershipRequests > 0, "Live Games must require signed, provider-aware membership verification");
-        assert.equal(await hub.locator(".hc-live-hub-hero").count(), 0, "old hero must be removed");
-        for (const label of ["Live Now", "Upcoming", "My Teams"]) {
+        await hub.getByRole("heading", { name: "Game Schedule", exact: true }).waitFor({ state: "visible" });
+        assert.ok(signedSweepMembershipRequests > 0, "Game Schedule must require signed, provider-aware membership verification");
+        await hub.getByRole("heading", { name: "No games scheduled yet", exact: true }).waitFor();
+        for (const label of ["Upcoming", "My Teams", "Past fixtures"]) {
           assert.equal(await hub.getByRole("button", { name: label, exact: true }).count(), 1, "missing segment: " + label);
         }
-        assert.equal(await hub.locator("select").count(), 0, "league dropdown must be removed");
+        assert.equal(await hub.getByRole("button", { name: "Live Now", exact: true }).count(), 0);
+        assert.equal(await hub.locator("select").count(), 0, "a hidden league selector must not replace accessible filters");
         assert.equal(await hub.getByRole("searchbox", { name: "Search games" }).count(), 1);
         assert.equal(await hub.getByText("0 members chatting").count(), 0, "never render zero presence");
         liveGameFixtureMode = "populated";
         await page.reload({ waitUntil: "domcontentloaded", timeout: 20000 });
-        await hub.getByRole("heading", { name: "Happening Now" }).waitFor({ state: "visible", timeout: 15000 });
-        await hub.getByRole("button", { name: "Upcoming", exact: true }).click();
-        await hub.locator(".hc-live-hub-card").first().waitFor({ state: "visible", timeout: 15000 });
+        await hub.getByRole("heading", { name: "Game Schedule", exact: true }).waitFor({ state: "visible", timeout: 15000 });
+        assert.equal(await hub.getByRole("button", { name: "Upcoming", exact: true }).getAttribute("aria-pressed"), "true");
+        const cards = hub.getByTestId("scheduled-game-card");
+        await cards.first().waitFor({ state: "visible", timeout: 15000 });
+        assert.equal(await cards.count(), 1, "only the upcoming fixture appears");
         const sections = hub.locator("section button[aria-expanded]");
         assert.ok(await sections.count() > 0, "country/league groups should be collapsible");
         await sections.first().click();
         assert.equal(await sections.first().getAttribute("aria-expanded"), "false", "league collapse should work");
+        assert.equal(await cards.count(), 0);
         await sections.first().click();
         assert.equal(await sections.first().getAttribute("aria-expanded"), "true", "league expand should work");
         const search = hub.getByRole("searchbox", { name: "Search games" });
         await search.fill("zzzz-unmatched-club");
-        assert.equal(await hub.locator(".hc-live-hub-card").count(), 0, "search filters as you type");
+        await hub.getByRole("heading", { name: "No games match these filters", exact: true }).waitFor();
+        assert.equal(await cards.count(), 0, "search filters as you type");
         await search.fill("");
-        result.liveHubPopulated = { groups: await sections.count(), cards: await hub.locator(".hc-live-hub-card").count() };
+        await cards.first().waitFor();
+        result.liveHubPopulated = { groups: await sections.count(), cards: await cards.count() };
+        await hub.getByRole("button", { name: "Past fixtures", exact: true }).click();
+        await hub.getByRole("heading", { name: "Past fixtures", exact: true }).waitFor();
+        await cards.nth(1).waitFor();
+        assert.equal(await cards.count(), 2, "past excludes both the future and unconfirmed tip-off fixtures");
+        assert.equal(await cards.locator('a[href="/fan-live/room/33333333-3333-4333-8333-333333333332"]').count(),0,"future fixture must not leak into past");
+        assert.equal(await cards.locator('a[href="/fan-live/room/33333333-3333-4333-8333-333333333334"]').count(),0,"TBD fixture must not leak into past");
+        assert.ok(!(await cards.allInnerTexts()).some(text => /52\s*[–-]\s*48|80\s*[–-]\s*74|\bQ3\b/.test(text)), "historical fixture cards must not display scores or periods");
+        assert.ok(scheduleRequests.some(request => request.status.includes("scheduled") && !request.status.includes("live") && request.start && request.end), "upcoming query is date-bound and independent of live games");
+        assert.ok(scheduleRequests.some(request => request.status.includes("final") && request.start && request.end), "past query is date-bound");
+        assert.ok(scheduleRequests.every(request => !/(home_score|away_score|period_label|clock_text)/.test(request.select)), "never request scores or live periods");
+        await hub.getByRole("button", { name: "Upcoming", exact: true }).click();
+        await hub.getByRole("heading", { name: /1 upcoming game$/ }).waitFor();
         liveGameFixtureMode = "empty";
       }
       if (result.themeClass !== theme) errors.push("html theme class mismatch");

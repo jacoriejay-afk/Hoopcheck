@@ -9,6 +9,7 @@ import { supabase } from "../../lib/supabase";
 import HoopLoading from "../../components/HoopLoading";
 import CourtLines from "../../components/CourtLines";
 import { getGameAvailability, formatViewerLocalTime, getViewerUpcomingTimeBucket } from "../../lib/game-availability";
+import { followsFixture, scheduleFacetCounts, scheduleLabels, schedulePastDay, scheduleSearchKey } from "../../lib/game-schedule/browse";
 import { fixtureScheduleState, scheduleRefreshMs } from "../../lib/game-schedule";
 import { HoopIcon } from "../../components/HoopCheckUI";
 import TeamLogo from "../../components/TeamLogo";
@@ -37,7 +38,7 @@ type LoadIssue = "access" | "schedule" | null;
 export default function LiveGamesPage() {
   const [games, setGames] = useState<Game[]>([]);
   const [teams, setTeams] = useState<Record<string, Team>>({});
-  const [followedIds, setFollowedIds] = useState<string[]>([]);
+  const [followedIds, setFollowedIds] = useState<string[]|null>(null);
   const [reminders, setReminders] = useState<string[]>([]);
   const [filter, setFilter] = useState<Filter>("upcoming");
   const [collapsedLeagues, setCollapsedLeagues] = useState<string[]>([]);
@@ -65,7 +66,7 @@ export default function LiveGamesPage() {
     if (showLoader) setLoading(true);
     const clearGameData = () => {
       verifiedScope.current="";
-      setGames([]); setTeams({}); setFollowedIds([]); setReminders([]); setLastCheckedAt(null);
+      setGames([]); setTeams({}); setFollowedIds(null); setReminders([]); setLastCheckedAt(null);
     };
     const unavailable = () => {
       if (!current()) return;
@@ -93,7 +94,7 @@ export default function LiveGamesPage() {
       const scope = user.id + ":" + basketballSide + ":" + filter;
       if (accountScope.current !== scope) {
         accountScope.current = scope;
-        setAllowed(false); clearGameData(); setLoading(true);
+        setAllowed(false); clearGameData(); setCountryFocus(""); setLeagueFocus(""); setLoading(true);
       }
       setUserId(user.id);
       const [{ data: profile, error: profileError }, { data: subscription, error: membershipError }] = await Promise.all([
@@ -137,7 +138,7 @@ export default function LiveGamesPage() {
       const sideIds = new Set([...(sideRows || []), ...(womensSideRows || [])].map((row:any) => row.id));
       const nextGames = rawGames.filter(game => sideIds.has(game.team_id) || sideIds.has(game.opponent_team_id || ""));
       const follows = (followsResult.data || []).map((row: {target_id:string}) => row.target_id);
-      setFollowedIds(follows);
+      setFollowedIds(followsResult.error||follows.length>=500?null:follows);
       setGames(nextGames);
       setReminders((remindersResult.data || []).map((row: {game_id:string}) => row.game_id));
       stage = "optional";
@@ -189,38 +190,27 @@ export default function LiveGamesPage() {
     away: teams[game.opponent_team_id || ""] || { id: game.opponent_team_id || "", name: game.opponent_name },
   })), [games, teams, clock]);
 
-  // Rank shortcuts by fixture count within current approved coverage.
+  const selectedWindow = useMemo(()=>{
+    const followed = new Set(followedIds??[]);
+    return prepared.filter(({game,fixture})=>filter==="past"
+      ? Number.isFinite(fixture.tipoff)&&fixture.tipoff<clock.getTime()
+      : fixture.upcoming&&(filter!=="my-teams"||(followedIds!==null&&followsFixture(game,followed))));
+  },[clock,filter,followedIds,prepared]);
   const discoveryShortcuts = useMemo(() => {
-    const countries = new Map<string, { games: number }>();
-    const leagues = new Map<string, { games: number }>();
-    for (const { game, home } of prepared) {
-      const country = game.country || home?.country || "";
-      const league = game.league_name || home?.league_name || "";
-      for (const [name, map] of [[country, countries], [league, leagues]] as const) {
-        if (!name) continue;
-        const existing = map.get(name) || { games: 0 };
-        map.set(name, { games: existing.games + 1 });
-      }
-    }
-    const top = (items: Map<string, { games: number }>) =>
-      [...items.entries()].sort((a,b) => b[1].games - a[1].games || a[0].localeCompare(b[0]))
-        .slice(0, 7).map(([name, counts]) => ({ name, games: counts.games }));
-    return { countries: top(countries), leagues: top(leagues) };
-  }, [prepared]);
+    const result = scheduleFacetCounts(selectedWindow.map(({game,home})=>scheduleLabels(game,home)),countryFocus);
+    const top = (items:[string,number][])=>items.map(([name,games])=>({name,games}));
+    return {countries:top(result.countries),leagues:top(result.leagues)};
+  },[countryFocus,selectedWindow]);
+  const filtered = useMemo(() => {
+    const search=scheduleSearchKey(query);
+    return selectedWindow.filter(({game,home,away})=>{
+      const {country,league}=scheduleLabels(game,home);
+      return (!countryFocus||country===countryFocus)&&(!leagueFocus||league===leagueFocus)
+        &&(!search||[home?.name,away?.name,game.opponent_name,league,country,away?.country]
+          .some(value=>typeof value==="string"&&scheduleSearchKey(value).includes(search)));
+    });
+  },[selectedWindow,query,countryFocus,leagueFocus]);
 
-  const filtered = useMemo(() => prepared.filter(({game,home,away}) => {
-    const leagueName = game.league_name || teams[game.team_id]?.league_name || "";
-    const gameCountry = game.country || home?.country || "";
-    if (countryFocus && gameCountry !== countryFocus) return false;
-    if (leagueFocus && leagueName !== leagueFocus) return false;
-
-    const search = query.trim().toLocaleLowerCase();
-    if (search && ![home?.name, away?.name, game.opponent_name, leagueName, game.country, home?.country, away?.country].some(value => value?.toLocaleLowerCase().includes(search))) return false;
-    return true;
-  }), [prepared, query, teams, countryFocus, leagueFocus]);
-
-  const upcoming=filtered.filter(({fixture})=>fixture.upcoming);
-  const past=filtered.filter(({fixture})=>Number.isFinite(fixture.tipoff)&&fixture.tipoff<clock.getTime());
   async function refreshNow() {
     if (refreshing) return;
     setRefreshing(true);
@@ -274,14 +264,14 @@ export default function LiveGamesPage() {
       <FanBasketballSideSwitch /><div className="page-container">
     <header className="hc-remodel-game-banner"><div><p className="hc-remodel-kicker">YOUR GAME CENTER</p><h1>Game Schedule</h1><p>Upcoming basketball fixtures and tip-off times in your local time.</p></div><Link href="/fan-live" className="hc-remodel-banner-link">Game chat →</Link></header>
     <section aria-label="Schedule status" className="hc-live-hub-section hc-remodel-game-pulse">
-      <div className="hc-live-section-heading"><div><p className="eyebrow">{filter==="past"?"LAST 48 HOURS":"NEXT 7 DAYS"}</p><h2>{filter==="past"?"Past fixtures":upcoming.length+" upcoming "+(upcoming.length===1?"game":"games")}</h2></div>
+      <div className="hc-live-section-heading"><div><p className="eyebrow">{filter==="past"?"LAST 48 HOURS":"NEXT 7 DAYS"}</p><h2>{filter==="past"?"Past fixtures":filter==="my-teams"&&followedIds===null?"My Teams":filtered.length.toLocaleString()+" upcoming "+(filtered.length===1?"game":"games")}</h2></div>
       <button type="button" className="btn dark" disabled={refreshing} onClick={()=>void refreshNow()}>{refreshing?"Checking…":"Refresh schedule"}</button></div>
       <p className="muted" role="status">{lastCheckedAt?"Schedule last checked "+lastCheckedAt.toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"}):"Schedule not checked yet."}</p>
     </section>
     <section className="hc-live-hub-filters" aria-label="Browse the schedule">
       <div className="hc-live-hub-filter-tabs">
         {([{value:"upcoming",label:"Upcoming"},{value:"my-teams",label:"My Teams"},{value:"past",label:"Past fixtures"}] as const).map(option =>
-          <button key={option.value} type="button" className={filter===option.value ? "is-active" : ""} aria-pressed={filter===option.value} onClick={() => setFilter(option.value)}>{option.label}</button>
+          <button key={option.value} type="button" className={filter===option.value ? "is-active" : ""} aria-pressed={filter===option.value} onClick={() => { setFilter(option.value); setCountryFocus(""); setLeagueFocus(""); setCollapsedLeagues([]); }}>{option.label}</button>
         )}
       </div>
       <div className="hc-live-hub-filter-tools">
@@ -289,16 +279,16 @@ export default function LiveGamesPage() {
       </div>
       {(countryFocus || leagueFocus || query) && <button type="button" className="hc-live-clear-filters" onClick={() => { setCountryFocus(""); setLeagueFocus(""); setQuery(""); }}>Clear all filters</button>}
       <details className="hc-live-discovery-toggle"><summary>Browse countries &amp; leagues</summary><div className="hc-live-discovery" aria-label="Browse schedules by region">
-        {discoveryShortcuts.countries.length > 1 && <div className="hc-live-shortcut-section">
+        {discoveryShortcuts.countries.length > 0 && <div className="hc-live-shortcut-section">
           <strong>Countries with fixtures</strong>
           <div className="hc-live-shortcut-chips">
             {discoveryShortcuts.countries.map(({name,games}) => <button key={name} type="button" aria-pressed={countryFocus === name}
-              onClick={() => setCountryFocus(current => current === name ? "" : name)} title={name + ": " + games + " fixtures"}>
+              onClick={() => { setCountryFocus(current => current === name ? "" : name); setLeagueFocus(""); }} title={name + ": " + games + " fixtures"}>
               {name} <span>{games}</span>
             </button>)}
           </div>
         </div>}
-        {discoveryShortcuts.leagues.length > 1 && <div className="hc-live-shortcut-section">
+        {discoveryShortcuts.leagues.length > 0 && <div className="hc-live-shortcut-section">
           <strong>Leagues to browse</strong>
           <div className="hc-live-shortcut-chips">
             {discoveryShortcuts.leagues.map(({name,games}) => <button key={name} type="button" aria-pressed={leagueFocus === name}
@@ -313,18 +303,17 @@ export default function LiveGamesPage() {
     {message && <p className="hc-live-hub-message" role="status">{message}</p>}
 
     {(() => {
-      const selected=filter==="past"?past:filter==="my-teams"?upcoming.filter(({game})=>followedIds.includes(game.team_id)||Boolean(game.opponent_team_id&&followedIds.includes(game.opponent_team_id))):upcoming;
-      const ordered=[...selected].sort((a,b)=>a.fixture.tipoff-b.fixture.tipoff);
+      const ordered=[...filtered].sort((a,b)=>filter==="past" ? b.fixture.tipoff-a.fixture.tipoff : a.fixture.tipoff-b.fixture.tipoff);
       const groups = new Map<string, typeof prepared>();
       for (const entry of ordered) {
         const country = entry.game.country || entry.home?.country || "Other countries";
         const league = entry.game.league_name || entry.home?.league_name || "Other leagues";
-        const timeBucket = getViewerUpcomingTimeBucket(entry.game.scheduled_at, clock);
+        const timeBucket = filter==="past" ? schedulePastDay(entry.game.scheduled_at) : getViewerUpcomingTimeBucket(entry.game.scheduled_at, clock);
         const key = (timeBucket ? timeBucket + " · " : "") + country + " / " + league;
         groups.set(key, [...(groups.get(key) || []), entry]);
       }
-      return <section className="hc-live-hub-section" aria-label={filter === "my-teams" ? "My team games" : "Upcoming games"}>
-        {!ordered.length && Boolean(filtered.length) && <p className="muted">No games in this segment right now.</p>}
+      return <section className="hc-live-hub-section" aria-label={filter === "my-teams" ? "My team games" : filter==="past" ? "Past fixtures" : "Upcoming games"}>
+
         {[...groups.entries()].map(([key, entries]) => <section key={key} className="hc-live-hub-section">
           <button type="button" aria-expanded={!collapsedLeagues.includes(key)} className="hc-live-section-heading" onClick={() => setCollapsedLeagues(current => current.includes(key) ? current.filter(value => value !== key) : [...current,key])}>
             <strong>{key}</strong><span>{entries.length} games {collapsedLeagues.includes(key) ? "＋" : "−"}</span>
@@ -335,7 +324,11 @@ export default function LiveGamesPage() {
       </section>;
     })()}
 
-    {!filtered.length && <section className="hc-live-no-games"><CourtLines variant="circle" className="hc-court-empty-art" /><h2>{games.length ? "No games match these filters" : filter==="past"?"No past fixtures in this window":"No games scheduled yet"}</h2><p>{games.length ? "Try another team, league, or filter — or browse the full team directory." : "The game schedule has no fixtures yet. Browse the team directory while the schedule feed is being populated."}</p><Link href="/teams" className="btn">Browse Teams</Link></section>}
+    {!filtered.length && <section className="hc-live-no-games"><CourtLines variant="circle" className="hc-court-empty-art" />
+      {filter==="my-teams"&&followedIds===null
+        ? <><h2>Could not confirm followed teams</h2><p>Refresh the schedule and try again.</p><button type="button" onClick={()=>void refreshNow()}>Refresh schedule</button></>
+        : <><h2>{selectedWindow.length ? "No games match these filters" : filter==="my-teams" ? "No upcoming games for your followed teams" : filter==="past"?"No past fixtures in this window":"No games scheduled yet"}</h2><p>{selectedWindow.length?"Clear the filters or try another search.":"Browse the team directory while waiting for more fixtures."}</p><Link href="/teams" className="btn">Browse Teams</Link></>}
+    </section>}
     <div className="hc-live-hub-footer"><span>Times and availability can change. Only approved league coverage is shown.</span><Link href="/teams">Explore teams <span aria-hidden="true">→</span></Link></div>
   </div></main>;
 }

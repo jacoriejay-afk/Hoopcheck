@@ -80,7 +80,7 @@ jobs:
             fi
             retry=false
             if grep -Eq 'Could not (find|resolve) com.google.code.gson:gson:2.9.1' "$log"; then
-              # Same Maven Central coordinates via its alternate official host.
+              # Same three pinned Maven Central coordinates via the Google-hosted mirror.
               # Install only at runner init, including Foojay's included build.
               init="$RUNNER_TEMP/hoopcheck-gson-central.init.gradle"
               cat > "$init" <<'GRADLE'
@@ -88,15 +88,19 @@ jobs:
             def repositories = settings.pluginManagement.repositories
             def alternate = repositories.maven {
               name = "HoopcheckPinnedCentralFallback"
-              url = "https://repo1.maven.org/maven2"
-              content { includeModule("com.google.code.gson", "gson"); includeGroup("org.sonatype.oss") }
+              url = "https://maven-central.storage-download.googleapis.com/maven2/"
+              content {
+                includeVersion("com.google.code.gson", "gson", "2.9.1")
+                includeVersion("com.google.code.gson", "gson-parent", "2.9.1")
+                includeVersion("org.sonatype.oss", "oss-parent", "9")
+              }
             }
             repositories.remove(alternate)
             repositories.addFirst(alternate)
           }
           GRADLE
               retry=true
-              refresh=(--refresh-dependencies --init-script "$init")
+              refresh=(--init-script "$init")
             elif grep -Eq 'Received status code (429|502|503|504) from server' "$log"; then
               retry=true
             fi
