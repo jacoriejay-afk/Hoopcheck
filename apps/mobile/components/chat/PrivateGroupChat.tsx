@@ -1,3 +1,7 @@
+import {privateGroupMediaText} from "../../../../lib/mobile-copy/private-group-media-copy";
+import {reportText} from "../../../../lib/mobile-copy/feed-report-copy";
+import {chatSafetyText} from "../../../../lib/mobile-copy/chat-safety-copy";
+import {PrivateGroupMediaPanel} from "./PrivateGroupMediaPanel";
 import * as React from "react";
 import { privateGroupCopy } from "../../../../lib/mobile-copy/private-group-copy";
 import { useNativeLanguage } from "../../src/native/NativeLanguageProvider";
@@ -5,8 +9,9 @@ import { nativeDirection } from "../../src/native/languageCopy";
 import { formatNativeDate,formatNativeNumber } from "../../src/native/languageFormat";
 import { useIsFocused } from "@react-navigation/native";
 import { randomUUID } from "expo-crypto";
-import { useEffect,useState } from "react";
+import { useEffect,useRef,useState } from "react";
 import { AppState, Text, View } from "react-native";
+import { privateGroupReactionKeys,reportPrivateGroupMessage } from "../../../../lib/hoopgroups/private-chat";
 import { usePrivateGroupChat } from "../../../../lib/hoopgroups/use-private-chat";
 import { supabase } from "../../src/lib/supabase";
 import { useNetwork } from "../../src/native/network";
@@ -14,6 +19,10 @@ import { Button, Input } from "../../src/primitives";
 import { useEntryTheme } from "../../src/theme";
 import { BrandHeading } from "../BrandHeading";
 export const privateNativeGroupsEnabled=process.env.EXPO_PUBLIC_HOOPCHAT_PRIVATE_GROUPS_ENABLED==="true";
+const enhanced=privateNativeGroupsEnabled&&process.env.EXPO_PUBLIC_HOOPCHAT_PRIVATE_GROUPS_ENHANCED_ENABLED==="true";
+const realtimeEnabled=enhanced&&process.env.EXPO_PUBLIC_HOOPCHAT_PRIVATE_GROUPS_REALTIME_ENABLED==="true";
+const groupMedia=enhanced&&process.env.EXPO_PUBLIC_HOOPCHAT_PRIVATE_GROUP_MEDIA_ENABLED==="true"&&Boolean(process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim());
+const groupReporting=enhanced&&process.env.EXPO_PUBLIC_HOOPCHAT_PRIVATE_GROUP_REPORTING_ENABLED==="true";
 type Contact={id:string;name:string};
 type Manage="remove"|"admin"|"member"|"leave";
 
@@ -30,7 +39,9 @@ function PrivateGroupPanel({owner,contacts}:{owner:string;contacts:Contact[]}){
  const {offline}=useNetwork();
  const [foreground,setForeground]=useState(AppState.currentState==="active"||AppState.currentState===null);
  useEffect(()=>{const sub=AppState.addEventListener("change",state=>setForeground(state==="active"));return ()=>sub.remove();},[]);
- const chat=usePrivateGroupChat(React,supabase,owner,focused&&foreground&&!offline,randomUUID);
+ const chat=usePrivateGroupChat(React,supabase,owner,focused&&foreground&&!offline,randomUUID,enhanced,realtimeEnabled);
+ const [reportMessage,setReportMessage]=useState<string|null>(null);
+ const [mediaMessage,setMediaMessage]=useState<string|null>(null);
  const [name,setName]=useState("");
  const [draft,setDraft]=useState<{id:string;body:string}|null>(null);
  const [manage,setManage]=useState<{target:string;label:string;action:Manage}|null>(null);
@@ -41,7 +52,7 @@ function PrivateGroupPanel({owner,contacts}:{owner:string;contacts:Contact[]}){
  const body=draft?.id===chat.selected?draft?.body??"":"";
  const colors={color:theme.foreground};
  const box={borderWidth:1,borderColor:theme.border,borderRadius:14,padding:12,gap:8,backgroundColor:theme.surface};
- function change(id:string|null){setManage(null);setShowParticipants(false);setInviteQuery("");chat.changeSelection(id);}
+ function change(id:string|null){setMediaMessage(null);setReportMessage(null);setManage(null);setShowParticipants(false);setInviteQuery("");chat.changeSelection(id);}
  const invitees=contacts.filter(item=>!thread?.members.some(member=>member.user_id===item.id)&&item.name.toLocaleLowerCase().includes(inviteQuery.trim().toLocaleLowerCase()));
  return <View style={{gap:12,direction}}>
   <BrandHeading accessibilityRole="header">{words.title}</BrandHeading>
@@ -82,12 +93,47 @@ function PrivateGroupPanel({owner,contacts}:{owner:string;contacts:Contact[]}){
    {!thread.messages.length?<Text style={{color:theme.muted}}>{words.noMessages}</Text>:null}
    {thread.messages.map(post=><View key={post.id} style={{...box,alignSelf:post.sender_id===owner?"flex-end":"flex-start",width:"93%",backgroundColor:post.sender_id===owner?theme.accentSurface:theme.surface}}>
       <Text style={{color:theme.muted}}>{post.sender_id===owner?"You":thread.members.find(member=>member.user_id===post.sender_id)?.display_name||"HoopCheck member"} · {formatDate(post.created_at)}</Text>
+      {enhanced&&post.reply_to_id?<Text numberOfLines={2} style={{color:theme.muted,borderStartWidth:2,borderStartColor:theme.accent,paddingStart:8}}>{post.reply_preview?.body??words.originalUnavailable}</Text>:null}
       <Text style={colors}>{post.body}</Text>
+      {enhanced?<><Button secondary disabled={chat.busy} onPress={()=>chat.chooseReply(post)}>{words.reply}</Button>
+       <View accessibilityLabel={words.reactions} style={{flexDirection:"row",gap:4,flexWrap:"wrap"}}>
+        {privateGroupReactionKeys.map(emoji=>{const reaction=post.reactions?.find(item=>item.emoji===emoji);return <Button secondary disabled={chat.busy} key={emoji} accessibilityLabel={`${reaction?.reacted?"Remove":"Add"} ${emoji} reaction${reaction?`, ${reaction.count}`:""}`} accessibilityState={{selected:reaction?.reacted??false}} onPress={()=>void chat.reactTo(post,emoji)}>{emoji}{reaction?` ${reaction.count}`:""}</Button>;})}
+       </View></>:null}
+      {groupMedia?<><Button secondary accessibilityState={{expanded:mediaMessage===post.id}} onPress={()=>setMediaMessage(current=>current===post.id?null:post.id)}>{privateGroupMediaText(language,"attachments")}</Button>
+       {focused&&foreground&&!offline&&mediaMessage===post.id?<PrivateGroupMediaPanel key={owner+":"+group.id+":"+post.id} owner={owner} group={group.id} message={post.id} mine={post.sender_id===owner}/>:null}</>:null}
+       {groupReporting&&post.sender_id!==owner?<><Button secondary accessibilityState={{expanded:reportMessage===post.id}} onPress={()=>setReportMessage(current=>current===post.id?null:post.id)}>{chatSafetyText(language,"report")}</Button>
+       {focused&&foreground&&!offline&&reportMessage===post.id?<PrivateGroupReportPanel key={owner+":"+group.id+":"+post.id} owner={owner} group={group.id} message={post.id} language={language}/>:null}</>:null}
     </View>)}
     {group.unread_count>0&&thread.messages.length>0?<Button secondary disabled={chat.busy} onPress={()=>void chat.readLoaded(thread.messages)}>{words.mark}</Button>:null}
-    <Input accessibilityLabel={words.message} placeholder={words.placeholder} multiline editable={!chat.busy} maxLength={1200} value={body} onChangeText={value=>setDraft({id:group.id,body:value})}/>
-    <Button disabled={chat.busy||!body.trim()} onPress={()=>void chat.send(body).then(ok=>{if(ok)setDraft(current=>current?.id===group.id&&current.body===body?null:current);})}>{words.send}</Button>
+    {enhanced&&chat.reply?<View style={box}><Text style={{color:theme.muted}}>{words.replying}</Text><Text numberOfLines={2} style={colors}>{chat.reply.body}</Text>
+      <Button secondary disabled={chat.busy} onPress={()=>chat.chooseReply(null)}>{words.cancel}</Button></View>:null}
+    {enhanced&&chat.typing.length>0?<Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{words.typing}</Text>:null}
+    <Input accessibilityLabel={words.message} placeholder={words.placeholder} multiline editable={!chat.busy} maxLength={1200} value={body} onChangeText={value=>{setDraft({id:group.id,body:value});chat.draftChanged(value);}}/>
+    <Button disabled={chat.busy||!body.trim()} onPress={()=>void chat.send(body).then(ok=>{if(ok)setDraft(current=>current&&current.id===group.id&&current.body===body?null:current);})}>{words.send}</Button>
    </>:null}
   </View>:null}
+ </View>;
+}
+
+
+function PrivateGroupReportPanel({owner,group,message,language}:{owner:string;group:string;message:string;language:string}){
+ const theme=useEntryTheme();
+ const [reason,setReason]=useState(""),[notice,setNotice]=useState(""),[busy,setBusy]=useState(false),[submitted,setSubmitted]=useState(false),[locked,setLocked]=useState(false);
+ const idRef=useRef<string|null>(null),requestRef=useRef<AbortController|null>(null);
+ useEffect(()=>()=>requestRef.current?.abort(),[]);
+ async function send(){
+  if(requestRef.current||submitted||reason.trim().length<10)return;
+  const c=new AbortController();requestRef.current=c;setBusy(true);setLocked(true);
+  idRef.current??=randomUUID();
+  const timeout=setTimeout(()=>c.abort(),15000);
+  try{await reportPrivateGroupMessage(supabase,owner,group,message,idRef.current,reason,c.signal);
+   if(!c.signal.aborted){setSubmitted(true);setReason("");setNotice(reportText(language,"success"));}}
+  catch{setNotice(reportText(language,"failure"));}
+  finally{clearTimeout(timeout);requestRef.current=null;setBusy(false);}
+ }
+ return <View style={{gap:8}}><Text style={{color:theme.muted}}>{chatSafetyText(language,"reportPrompt")}</Text>
+   {!submitted?<><Input accessibilityLabel={reportText(language,"reason")} multiline maxLength={500} value={reason} editable={!busy&&!locked} onChangeText={setReason}/>
+    <Button secondary disabled={busy||reason.trim().length<10} onPress={()=>void send()}>{reportText(language,"submit")}</Button></>:null}
+   {notice?<Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{notice}</Text>:null}
  </View>;
 }

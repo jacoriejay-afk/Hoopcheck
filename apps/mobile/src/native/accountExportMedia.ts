@@ -1,19 +1,22 @@
 // Shared owner-export media contract; callers never provide storage locators.
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 export type ExportMediaItem={id:string;bytes:number};
-export type ExportMediaManifest={id:string;complete:false;state:"pending_inventory"|"prepared";items:ExportMediaItem[];next_after:string|null;pending_count:number;denied_count:number};
+export type ExportMediaManifest={id:string;complete:false;state:"pending_inventory"|"prepared"|"review_required";items:ExportMediaItem[];next_after:string|null;pending_count:number;denied_count:number};
 const maxBytes=134217728;
 const singleLimit=3*1024*1024,chunkSize=2*1024*1024;
 function isObject(v:unknown):v is Record<string,unknown>{return !!v&&typeof v==="object"&&!Array.isArray(v);}
 function validCount(v:unknown):v is number{return typeof v==="number"&&Number.isSafeInteger(v)&&v>=0;}
 export function validateMediaManifest(v:unknown,job:string,after:string|null):ExportMediaManifest{
- if(!isObject(v)||v.id!==job||v.complete!==false||(v.state!=="prepared"&&v.state!=="pending_inventory")||!Array.isArray(v.items)||v.items.length>50||!validCount(v.pending_count)||!validCount(v.denied_count))throw Error("Media manifest unavailable.");
+ if(!isObject(v)||v.id!==job||v.complete!==false||(v.state!=="prepared"&&v.state!=="pending_inventory"&&v.state!=="review_required")||!Array.isArray(v.items)||v.items.length>50||(v.pending_count!==undefined&&!validCount(v.pending_count))||(v.denied_count!==undefined&&!validCount(v.denied_count)))throw Error("Media manifest unavailable.");
+ const pendingCount=v.pending_count??(v.state==="pending_inventory"?0:null);
+ const deniedCount=v.denied_count??(v.state==="pending_inventory"?0:null);
+ if(!validCount(pendingCount)||!validCount(deniedCount)||pendingCount>10000||deniedCount>10000)throw Error("Media manifest unavailable.");
  const items:ExportMediaItem[]=v.items.map(x=>{
   if(!isObject(x)||typeof x.id!=="string"||!uuid.test(x.id)||!validCount(x.bytes)||x.bytes<1||x.bytes>maxBytes)throw Error("Media item unavailable.");
   return {id:x.id,bytes:x.bytes};
  });
- if(items.some((x,i)=>x.id<=(i?items[i-1].id:after??""))||!(v.next_after===null||items.length===50&&v.next_after===items.at(-1)?.id)||v.state==="pending_inventory"&&(items.length>0||v.next_after!==null))throw Error("Media manifest unavailable.");
- return {id:job,complete:false,state:v.state,items,next_after:v.next_after as string|null,pending_count:v.pending_count,denied_count:v.denied_count};
+ if(items.some((x,i)=>x.id<=(i?items[i-1].id:after??""))||!(v.next_after===null||items.length===50&&v.next_after===items.at(-1)?.id)||v.state!=="prepared"&&(items.length>0||v.next_after!==null||pendingCount!==0||deniedCount!==0))throw Error("Media manifest unavailable.");
+ return {id:job,complete:false,state:v.state,items,next_after:v.next_after as string|null,pending_count:pendingCount,denied_count:deniedCount};
 }
 async function request(origin:string,token:string,body:Record<string,unknown>,signal:AbortSignal,fetcher:typeof fetch){
  const u=new URL(origin);

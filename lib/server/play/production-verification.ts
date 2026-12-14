@@ -1,7 +1,7 @@
 import "server-only";
 import { createPrivateKey, sign } from "node:crypto";
 import { PLAY_PACKAGE, PLAY_PRODUCTS, playProduct } from "../../billing/play-products";
-import { classifyPlaySubscription, classifyPlayProductionLinkedSubscription, playLifecycle, playPayloadRegionCode } from "../../billing/play-subscription";
+import { classifyPlaySubscription, classifyPlayProductionLinkedSubscription, observeProductionPlayLifecycle, playLifecycle, playPayloadRegionCode } from "../../billing/play-subscription";
 import { playAccountId } from "./verification";
 
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
@@ -153,6 +153,12 @@ export function createPlayProductionVerificationClient(env: Env = process.env, r
      * the payload's regionCode (H1: Google's billing country/region at
      * grant time — the fulfillment region gate and the region of record
      * are built from this server-response value only). */
+    async observeLifecycle(owner: string, token: unknown) {
+      if (!validPlayProduction(env)) throw unavailable();
+      const payload=await readSubscription(token);
+      if (!validPlayProduction(env)) throw unavailable();
+      return observeProductionPlayLifecycle(payload,playAccountId(owner,accountKey),clock());
+    },
     async verify(owner: string, token: unknown) {
       if (!validPlayProduction(env)) throw unavailable();
       const payload = await readSubscription(token);

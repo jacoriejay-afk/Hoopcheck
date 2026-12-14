@@ -20,7 +20,9 @@ CREATE TABLE hoopcheck_export_private.media_bucket_policy(
 );
 CREATE TABLE hoopcheck_export_private.media_inventory(
  job_id uuid PRIMARY KEY REFERENCES hoopcheck_export_private.jobs(id) ON DELETE CASCADE,
- discovered_count integer NOT NULL CHECK(discovered_count>=0)
+ discovered_count integer NOT NULL CHECK(discovered_count BETWEEN 0 AND 10000),
+ state text NOT NULL DEFAULT 'prepared' CHECK(state IN ('prepared','review_required')),
+ CHECK(state='prepared' OR discovered_count=0)
 );
 CREATE TABLE hoopcheck_export_private.media_items(
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -60,7 +62,7 @@ REVOKE ALL ON FUNCTION hoopcheck_export_private.media_matches(uuid,hoopcheck_exp
 
 CREATE FUNCTION hoopcheck_export_private.prepare_media_inventory(p_job uuid)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $m$
-DECLARE j hoopcheck_export_private.jobs%ROWTYPE; p hoopcheck_export_private.media_policy%ROWTYPE; n integer;
+DECLARE j hoopcheck_export_private.jobs%ROWTYPE; p hoopcheck_export_private.media_policy%ROWTYPE; n integer; inventory_state text;
 BEGIN
  IF auth.jwt()->>'role' IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Worker required' USING ERRCODE='42501'; END IF;
  SELECT * INTO STRICT p FROM hoopcheck_export_private.media_policy WHERE singleton FOR SHARE;
@@ -68,9 +70,9 @@ BEGIN
  SELECT * INTO j FROM hoopcheck_export_private.jobs WHERE id=p_job AND state='ready' AND expires_at>clock_timestamp() FOR UPDATE;
  IF NOT FOUND OR NOT EXISTS(SELECT 1 FROM hoopcheck_export_private.policy ep WHERE ep.singleton AND ep.enabled AND ep.scope_version=j.scope_version)
  THEN RAISE EXCEPTION 'Export media unavailable' USING ERRCODE='42501'; END IF;
- SELECT discovered_count INTO n FROM hoopcheck_export_private.media_inventory WHERE job_id=j.id;
- IF FOUND THEN RETURN jsonb_build_object('status','prepared','discovered_count',n); END IF;
- INSERT INTO hoopcheck_export_private.media_inventory VALUES(j.id,0);
+ SELECT discovered_count,state INTO n,inventory_state FROM hoopcheck_export_private.media_inventory WHERE job_id=j.id;
+ IF FOUND THEN RETURN jsonb_build_object('status',inventory_state,'discovered_count',n); END IF;
+ INSERT INTO hoopcheck_export_private.media_inventory(job_id,discovered_count) VALUES(j.id,0);
  INSERT INTO hoopcheck_export_private.media_items(job_id,object_id,bucket_id,object_path,object_version,byte_count)
  SELECT j.id,o.id,o.bucket_id,o.name,o.version,(o.metadata->>'size')::bigint
  FROM storage.objects o JOIN storage.buckets b ON b.id=o.bucket_id
@@ -84,7 +86,13 @@ BEGIN
  AND CASE WHEN o.metadata->>'size' ~ '^[0-9]{1,10}$' THEN (o.metadata->>'size')::bigint BETWEEN 1 AND p.max_file_bytes ELSE false END
  ORDER BY o.id LIMIT p.max_objects+1;
  GET DIAGNOSTICS n=ROW_COUNT;
- IF n>p.max_objects THEN RAISE EXCEPTION 'Media inventory exceeds approved limit'; END IF;
+ IF n>p.max_objects THEN
+  -- Do not leave a silent first-N export or let the oldest oversized job
+  -- stop every future scheduler tick. Keep only the review marker.
+  DELETE FROM hoopcheck_export_private.media_items WHERE job_id=j.id;
+  UPDATE hoopcheck_export_private.media_inventory SET state='review_required' WHERE job_id=j.id;
+  RETURN jsonb_build_object('status','review_required','discovered_count',0);
+ END IF;
  UPDATE hoopcheck_export_private.media_inventory SET discovered_count=n WHERE job_id=j.id;
  RETURN jsonb_build_object('status','prepared','discovered_count',n);
 END $m$;
@@ -101,14 +109,17 @@ GRANT EXECUTE ON FUNCTION public.prepare_account_export_media(uuid) TO service_r
 CREATE FUNCTION hoopcheck_export_private.owner_media_manifest(p_job uuid,p_after uuid DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $m$
 DECLARE uid uuid:=hoopcheck_export_private.verified_owner(); j hoopcheck_export_private.jobs%ROWTYPE;
- p hoopcheck_export_private.media_policy%ROWTYPE; page jsonb; last_id uuid; more boolean;
+ p hoopcheck_export_private.media_policy%ROWTYPE; page jsonb; last_id uuid; more boolean; inventory_state text;
 BEGIN
  SELECT * INTO STRICT p FROM hoopcheck_export_private.media_policy WHERE singleton FOR SHARE;
  SELECT * INTO j FROM hoopcheck_export_private.jobs WHERE id=p_job AND owner_id=uid AND state='ready' AND expires_at>clock_timestamp() FOR SHARE;
  IF NOT FOUND OR NOT p.enabled OR NOT EXISTS(SELECT 1 FROM hoopcheck_export_private.policy ep WHERE ep.singleton AND ep.enabled AND ep.scope_version=j.scope_version)
  THEN RAISE EXCEPTION 'Export media unavailable' USING ERRCODE='42501'; END IF;
- IF NOT EXISTS(SELECT 1 FROM hoopcheck_export_private.media_inventory WHERE job_id=j.id) THEN
-  RETURN jsonb_build_object('id',j.id,'complete',false,'state','pending_inventory','items','[]'::jsonb,'next_after',NULL);
+ SELECT state INTO inventory_state FROM hoopcheck_export_private.media_inventory WHERE job_id=j.id;
+ IF inventory_state IS DISTINCT FROM 'prepared' THEN
+  IF hoopcheck_export_private.verified_owner() IS DISTINCT FROM uid OR j.expires_at<=clock_timestamp()
+  THEN RAISE EXCEPTION 'Export media unavailable' USING ERRCODE='42501'; END IF;
+  RETURN jsonb_build_object('id',j.id,'complete',false,'state',coalesce(inventory_state,'pending_inventory'),'items','[]'::jsonb,'next_after',NULL,'pending_count',0,'denied_count',0);
  END IF;
  WITH eligible AS (
   SELECT i.id,i.byte_count FROM hoopcheck_export_private.media_items i WHERE i.job_id=j.id
@@ -145,7 +156,9 @@ BEGIN
  SELECT * INTO j FROM hoopcheck_export_private.jobs WHERE id=p_job AND owner_id=p_owner AND state='ready' AND expires_at>clock_timestamp() FOR SHARE;
  IF NOT FOUND OR NOT p.enabled OR NOT EXISTS(SELECT 1 FROM hoopcheck_export_private.policy ep WHERE ep.singleton AND ep.enabled AND ep.scope_version=j.scope_version)
  THEN RAISE EXCEPTION 'Export media unavailable' USING ERRCODE='42501'; END IF;
- SELECT * INTO i FROM hoopcheck_export_private.media_items WHERE id=p_item AND job_id=j.id AND decision='approved' FOR SHARE;
+ SELECT m.* INTO i FROM hoopcheck_export_private.media_items m
+ JOIN hoopcheck_export_private.media_inventory inv ON inv.job_id=m.job_id AND inv.state='prepared'
+ WHERE m.id=p_item AND m.job_id=j.id AND m.decision='approved' FOR SHARE OF m;
  IF NOT FOUND OR i.byte_count>p.max_file_bytes OR NOT hoopcheck_export_private.media_matches(p_owner,i)
  THEN RAISE EXCEPTION 'Export media unavailable' USING ERRCODE='42501'; END IF;
  RETURN jsonb_build_object('id',i.id,'bucket',i.bucket_id,'path',i.object_path,'version',i.object_version,'object_id',i.object_id,'bytes',i.byte_count,'expires_at',j.expires_at);
@@ -180,7 +193,9 @@ BEGIN
  IF NOT EXISTS(SELECT 1 FROM hoopcheck_export_private.media_policy WHERE singleton AND enabled)
  OR NOT EXISTS(SELECT 1 FROM hoopcheck_export_private.policy WHERE singleton AND enabled)
  THEN RETURN jsonb_build_object('status','disabled','discovered_count',0); END IF;
- SELECT j.id INTO jid FROM hoopcheck_export_private.jobs j WHERE j.state='ready' AND j.expires_at>clock_timestamp()
+ SELECT j.id INTO jid FROM hoopcheck_export_private.jobs j
+ JOIN hoopcheck_export_private.policy ep ON ep.singleton AND ep.enabled AND ep.scope_version=j.scope_version
+ WHERE j.state='ready' AND j.expires_at>clock_timestamp()
  AND NOT EXISTS(SELECT 1 FROM hoopcheck_export_private.media_inventory i WHERE i.job_id=j.id)
  ORDER BY j.created_at,j.id LIMIT 1 FOR UPDATE OF j SKIP LOCKED;
  IF NOT FOUND THEN RETURN jsonb_build_object('status','idle','discovered_count',0); END IF;

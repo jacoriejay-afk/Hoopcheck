@@ -92,7 +92,7 @@ export default function AccountExportJobs({uid}:{uid:string}){
     <h3>Original media</h3><p>Only individually approved files are available. Other files may require review.</p>
     <button className="btn" disabled={busy} onClick={()=>void mediaAction()}>Refresh approved originals</button>
     {transfer!==null&&<><p role="status">Downloading approved original · {transfer}%</p><button className="btn" onClick={()=>current.current?.abort()}>Cancel download</button></>}
-    {media&&<><p role="status">{media.state==="pending_inventory"?"Inventory not prepared":media.pending_count+" pending · "+media.denied_count+" not approved"}</p>
+    {media&&<><p role="status">{media.state==="pending_inventory"?"Inventory not prepared":media.state==="review_required"?"The media inventory exceeded the reviewed limit. Request a privacy review for your media.":media.pending_count+" pending · "+media.denied_count+" not approved"}</p>
      {media.items.map(item=><button key={item.id} className="btn" disabled={busy} onClick={()=>void mediaAction(item)}>Download original {item.id.slice(0,8)} ({Math.ceil(item.bytes/1024)} KB)</button>)}
      {media.next_after&&<button className="btn" disabled={busy} onClick={()=>void mediaAction(undefined,true)}>Next media page</button>}
     </>}

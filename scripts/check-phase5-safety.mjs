@@ -43,13 +43,20 @@ for (const marker of ['reportReel=', 'user_blocks', 'hideCreator', 'blockCreator
 assert.match(viewer, /supabase\.from\("user_blocks"\)\.insert\(/, "Web Reels blocking must use production INSERT-only RLS");
 assert.doesNotMatch(viewer, /supabase\.from\("user_blocks"\)\.upsert\(/, "Do not require a forbidden UPDATE privilege");
 assert.ok(viewer.includes('error.code !== "23505"') &&
-  viewer.includes('.eq("blocker_id", viewerId).eq("blocked_id", authorId).maybeSingle()'),
+  /\.eq\("blocker_id", viewerId\)\.eq\("blocked_id", authorId\)\.setHeader\("Authorization",\s*bearer\)\.maybeSingle\(\)/.test(viewer),
   "Duplicate Reel blocks must be verified through owner-scoped SELECT before success");
 assert.match(viewer, /<ScopedReelsViewer key=\{userId \?\? "signed-out"\} owner=\{userId\}/);
-assert.match(viewer, /\.is\("expires_at", null\)\s*\.or\("post_kind.is.null,post_kind.neq.story"\)/);
-assert.match(viewer, /\.setHeader\("Authorization", bearer\)/);
-assert.match(viewer, /if \(await verifiedBearer\(id\) !== bearer \|\| !mounted.current\) return;/);
-assert.match(viewer, /blockResult\.data\.length > 500/);
+// Eligibility and complete block/archival verification now belong to the
+// owner-authenticated signed catalog endpoint, not a raw browser video query.
+const signedCatalog=read("app/api/hoopreels/catalog/route.ts");
+assert.match(viewer,/fetch\("\/api\/hoopreels\/catalog",\{headers:\{Authorization:bearer/);
+assert.match(viewer,/if\(await verifiedBearer\(id\)!==bearer\|\|!active\(\)\)return;/);
+assert.match(viewer,/if \(await verifiedBearer\(viewerId\) !== bearer\) return;/);
+assert.match(signedCatalog,/\.is\("expires_at", null\)\s*\.or\("post_kind.is.null,post_kind.neq.story"\)/);
+assert.match(signedCatalog,/\.eq\("blocker_id", account.user.id\)\.limit\(501\)/);
+assert.match(signedCatalog,/blocks\.data\.length > 500/);
+assert.match(signedCatalog,/!blocked\.has\(post.author_id\) && !archived\.has\(post.id\)/);
+assert.match(signedCatalog,/\(await readVisiblePosts\(\)\)\.filter/);
 const gate = read("app/reels/page.tsx");
 assert.ok(gate.includes('NEXT_PUBLIC_HOOPCHECK_REELS_ENABLED !== "true"'), "Do not bypass public Reels release gate");
 

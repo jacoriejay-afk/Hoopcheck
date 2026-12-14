@@ -15,7 +15,7 @@ INSERT INTO hoopcheck_deletion_private.frozen_accounts VALUES('99999999-9999-499
 INSERT INTO hoopcheck_export_private.jobs(id,owner_id,scope_version,state,expires_at,row_count) VALUES('77777777-7777-4777-8777-777777777777','11111111-1111-4111-8111-111111111111','owned-records-v1','ready',now()+interval '1 hour',1),('88888888-8888-4888-8888-888888888888','22222222-2222-4222-8222-222222222222','owned-records-v1','ready',now()+interval '1 hour',1);
 INSERT INTO hoopcheck_export_private.records VALUES('77777777-7777-4777-8777-777777777777',1,'profile','{"id":"owner"}'),('88888888-8888-4888-8888-888888888888',1,'profile','{"id":"other"}');
 INSERT INTO hoopcheck_export_private.events(job_id,event) VALUES('77777777-7777-4777-8777-777777777777','ready'),('88888888-8888-4888-8888-888888888888','ready');
-INSERT INTO hoopcheck_export_private.media_inventory VALUES('77777777-7777-4777-8777-777777777777',1);
+INSERT INTO hoopcheck_export_private.media_inventory(job_id,discovered_count) VALUES('77777777-7777-4777-8777-777777777777',1);
 INSERT INTO hoopcheck_export_private.media_items(job_id,object_id,bucket_id,object_path,object_version,byte_count)
  VALUES('77777777-7777-4777-8777-777777777777',gen_random_uuid(),'feed-images','fixture/approved.jpg','v1',4);
 SET ROLE service_role;

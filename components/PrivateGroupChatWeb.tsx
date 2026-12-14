@@ -1,15 +1,24 @@
 "use client";
+import {privateGroupMediaText} from "../lib/mobile-copy/private-group-media-copy";
 import * as React from "react";
-import {useEffect,useState} from "react";
+import {useEffect,useRef,useState} from "react";
+import {privateGroupReactionKeys,reportPrivateGroupMessage} from "../lib/hoopgroups/private-chat";
 import {usePrivateGroupChat} from "../lib/hoopgroups/use-private-chat";
 import {privateGroupCopy} from "../lib/mobile-copy/private-group-copy";
 import {alertDirection} from "../lib/alerts/localized-copy";
 import {useLanguage} from "./LanguageProvider";
+import {reportText} from "../lib/mobile-copy/feed-report-copy";
+import {chatSafetyText} from "../lib/mobile-copy/chat-safety-copy";
+import {PrivateGroupMediaWeb} from "./PrivateGroupMediaWeb";
 import {supabase} from "../lib/supabase";
 type Contact={id:string;name:string};
 type Manage="remove"|"admin"|"member"|"leave";
 const newId=()=>crypto.randomUUID();
 export const privateWebGroupsEnabled=process.env.NEXT_PUBLIC_HOOPCHAT_PRIVATE_GROUPS_ENABLED==="true";
+const enhanced=privateWebGroupsEnabled&&process.env.NEXT_PUBLIC_HOOPCHAT_PRIVATE_GROUPS_ENHANCED_ENABLED==="true";
+const groupMedia=enhanced&&process.env.NEXT_PUBLIC_HOOPCHAT_PRIVATE_GROUP_MEDIA_ENABLED==="true";
+const groupReporting=enhanced&&process.env.NEXT_PUBLIC_HOOPCHAT_PRIVATE_GROUP_REPORTING_ENABLED==="true";
+const realtimeEnabled=enhanced&&process.env.NEXT_PUBLIC_HOOPCHAT_PRIVATE_GROUPS_REALTIME_ENABLED==="true";
 
 export function PrivateGroupChatWeb({owner,contacts}:{owner:string;contacts:Contact[]}){
  const {language,formatNumber,formatDate}=useLanguage();
@@ -20,7 +29,9 @@ export function PrivateGroupChatWeb({owner,contacts}:{owner:string;contacts:Cont
   update();window.addEventListener("online",update);window.addEventListener("offline",update);document.addEventListener("visibilitychange",update);
   return ()=>{window.removeEventListener("online",update);window.removeEventListener("offline",update);document.removeEventListener("visibilitychange",update);};
  },[]);
- const chat=usePrivateGroupChat(React,supabase,owner,privateWebGroupsEnabled&&online,newId);
+ const chat=usePrivateGroupChat(React,supabase,owner,privateWebGroupsEnabled&&online,newId,enhanced,realtimeEnabled);
+ const [reportMessage,setReportMessage]=useState<string|null>(null);
+ const [mediaMessage,setMediaMessage]=useState<string|null>(null);
  const [name,setName]=useState("");
  const [draft,setDraft]=useState<{id:string;body:string}|null>(null);
  const [manage,setManage]=useState<{target:string;label:string;action:Manage}|null>(null);
@@ -30,7 +41,7 @@ export function PrivateGroupChatWeb({owner,contacts}:{owner:string;contacts:Cont
  const thread=chat.thread;
  const body=draft?.id===chat.selected?draft?.body??"":"";
  const choices=contacts.filter(item=>!thread?.members.some(member=>member.user_id===item.id)&&item.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
- function open(id:string|null){setDetails(false);setManage(null);setQuery("");chat.changeSelection(id);}
+ function open(id:string|null){setMediaMessage(null);setReportMessage(null);setDetails(false);setManage(null);setQuery("");chat.changeSelection(id);}
  if(!privateWebGroupsEnabled)return null;
  return <section className="hc-private-group-chat" aria-label={words.title} dir={alertDirection(language)}>
   <h2>{words.title}</h2>
@@ -72,14 +83,46 @@ export function PrivateGroupChatWeb({owner,contacts}:{owner:string;contacts:Cont
    <section className="hc-private-group-transcript" role="log" aria-label={`${words.message}: ${group.name}`}>
    {!thread.messages.length?<p>{words.noMessages}</p>:null}
    {thread.messages.map(message=><article key={message.id} data-mine={message.sender_id===owner}>
-    <small>{message.sender_id===owner?"You":thread.members.find(member=>member.user_id===message.sender_id)?.display_name||"HoopCheck member"} · <time dateTime={message.created_at}>{formatDate(message.created_at,{dateStyle:"medium",timeStyle:"short"})}</time></small><p>{message.body}</p>
+    <small>{message.sender_id===owner?"You":thread.members.find(member=>member.user_id===message.sender_id)?.display_name||"HoopCheck member"} · <time dateTime={message.created_at}>{formatDate(message.created_at,{dateStyle:"medium",timeStyle:"short"})}</time></small>{enhanced&&message.reply_to_id?<blockquote>{message.reply_preview?.body??words.originalUnavailable}</blockquote>:null}<p>{message.body}</p>
+    {enhanced?<div className="hc-private-group-reactions" aria-label={words.reactions}><button type="button" disabled={chat.busy} onClick={()=>chat.chooseReply(message)}>{words.reply}</button>
+      {privateGroupReactionKeys.map(emoji=>{const reaction=message.reactions?.find(item=>item.emoji===emoji);return <button type="button" key={emoji} disabled={chat.busy} aria-pressed={reaction?.reacted??false} aria-label={`${reaction?.reacted?"Remove":"Add"} ${emoji} reaction${reaction?`, ${reaction.count}`:""}`} onClick={()=>void chat.reactTo(message,emoji)}>{emoji}{reaction?` ${reaction.count}`:""}</button>;})}
+    </div>:null}
+    {groupMedia?<><button type="button" onClick={()=>setMediaMessage(current=>current===message.id?null:message.id)} aria-expanded={mediaMessage===message.id}>{privateGroupMediaText(language,"attachments")}</button>
+    {online&&mediaMessage===message.id?<PrivateGroupMediaWeb key={owner+":"+group.id+":"+message.id} owner={owner} group={group.id} message={message.id} mine={message.sender_id===owner}/>:null}</>:null}
+    {groupReporting&&message.sender_id!==owner?<><button type="button" onClick={()=>setReportMessage(current=>current===message.id?null:message.id)} aria-expanded={reportMessage===message.id}>{chatSafetyText(language,"report")}</button>
+       {online&&reportMessage===message.id?<PrivateGroupReportWeb key={owner+":"+group.id+":"+message.id} owner={owner} group={group.id} message={message.id} language={language}/>:null}</>:null}
    </article>)}
    </section>
    {group.unread_count>0&&thread.messages.length>0?<button type="button" disabled={chat.busy} onClick={()=>void chat.readLoaded(thread.messages)}>{words.mark}</button>:null}
-   <form onSubmit={event=>{event.preventDefault();void chat.send(body).then(ok=>{if(ok)setDraft(current=>current?.id===group.id&&current.body===body?null:current);});}}>
-    <label>{words.message}<textarea maxLength={1200} readOnly={chat.busy} value={body} onChange={event=>setDraft({id:group.id,body:event.target.value})}/></label>
+   <form onSubmit={event=>{event.preventDefault();void chat.send(body).then(ok=>{if(ok)setDraft(current=>current&&current.id===group.id&&current.body===body?null:current);});}}>
+    {enhanced&&chat.reply?<div className="hc-private-group-card"><strong>{words.replying}</strong><blockquote>{Array.from(chat.reply.body).slice(0,160).join("")}</blockquote>
+      <button type="button" disabled={chat.busy} onClick={()=>chat.chooseReply(null)}>{words.cancel}</button></div>:null}
+    {enhanced&&chat.typing.length>0?<p role="status">{words.typing}</p>:null}
+    <label>{words.message}<textarea maxLength={1200} readOnly={chat.busy} value={body} onChange={event=>{setDraft({id:group.id,body:event.target.value});chat.draftChanged(event.target.value);}}/></label>
     <button disabled={chat.busy||!body.trim()}>{words.send}</button>
    </form></>:null}
   </div>:null}
  </section>;
+}
+
+
+function PrivateGroupReportWeb({owner,group,message,language}:{owner:string;group:string;message:string;language:string}){
+ const [reason,setReason]=useState(""),[notice,setNotice]=useState(""),[busy,setBusy]=useState(false),[submitted,setSubmitted]=useState(false),[locked,setLocked]=useState(false);
+ const idRef=useRef<string|null>(null),requestRef=useRef<AbortController|null>(null);
+ useEffect(()=>()=>requestRef.current?.abort(),[]);
+ async function send(){
+  if(requestRef.current||submitted||reason.trim().length<10)return;
+  const c=new AbortController();requestRef.current=c;setBusy(true);setLocked(true);
+  idRef.current??=newId();
+  const timeout=setTimeout(()=>c.abort(),15000);
+  try{await reportPrivateGroupMessage(supabase,owner,group,message,idRef.current,reason,c.signal);
+   if(!c.signal.aborted){setSubmitted(true);setReason("");setNotice(reportText(language,"success"));}}
+  catch{setNotice(reportText(language,"failure"));}
+  finally{clearTimeout(timeout);requestRef.current=null;setBusy(false);}
+ }
+ return <form onSubmit={event=>{event.preventDefault();void send();}}><p>{chatSafetyText(language,"reportPrompt")}</p>
+   {!submitted?<><label>{reportText(language,"reason")}<textarea value={reason} maxLength={500} readOnly={busy||locked} onChange={event=>setReason(event.target.value)}/></label>
+    <button disabled={busy||reason.trim().length<10}>{reportText(language,"submit")}</button></>:null}
+   {notice?<p role="status">{notice}</p>:null}
+ </form>;
 }

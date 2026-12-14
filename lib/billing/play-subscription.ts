@@ -93,3 +93,24 @@ export function playLifecycle(payload:unknown,decision:Decision):PlayLifecycle|n
  if(state==="SUBSCRIPTION_STATE_CANCELED"&&renew===true)return null;
  return {providerState:state,autoRenewEnabled:typeof renew==="boolean"?renew:null,periodEnd:item.expiryTime};
 }
+
+/** A fresh, authenticated Provider read of an existing purchase, including
+ * linked successors. Unlike purchase fulfillment this does not interpret an
+ * event or establish ownership; the worker must match the existing claim. */
+export function observeProductionPlayLifecycle(payload:unknown,expectedAccount:string,now=Date.now()){
+ if(!obj(payload)||!validAccount(expectedAccount)||!Number.isFinite(now)||
+   !obj(payload.externalAccountIdentifiers)||payload.externalAccountIdentifiers.obfuscatedExternalAccountId!==expectedAccount||
+   Object.hasOwn(payload,"testPurchase")||!Array.isArray(payload.lineItems)||payload.lineItems.length!==1)return null;
+ const item:unknown=payload.lineItems[0];
+ if(!obj(item)||!obj(item.offerDetails)||!obj(item.autoRenewingPlan)||Object.hasOwn(item,"prepaidPlan")||
+   Object.hasOwn(item.offerDetails,"offerId")||!expiry(item.expiryTime))return null;
+ const product=playProduct(item.productId,item.offerDetails.basePlanId),state=payload.subscriptionState;
+ if(!product||payload.acknowledgementState!=="ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED")return null;
+ const autoRenew=item.autoRenewingPlan.autoRenewEnabled;
+ if((autoRenew!==undefined&&typeof autoRenew!=="boolean")||(state==="SUBSCRIPTION_STATE_CANCELED"&&autoRenew===true))return null;
+ const paid=state==="SUBSCRIPTION_STATE_ACTIVE"||state==="SUBSCRIPTION_STATE_IN_GRACE_PERIOD"||state==="SUBSCRIPTION_STATE_CANCELED";
+ if(!paid&&state!=="SUBSCRIPTION_STATE_EXPIRED"&&state!=="SUBSCRIPTION_STATE_ON_HOLD"&&state!=="SUBSCRIPTION_STATE_PAUSED")return null;
+ return {productId:product.productId,basePlanId:product.basePlanId,
+   state:paid&&Date.parse(item.expiryTime)>now?"entitled" as const:"inactive" as const,
+   periodEnd:item.expiryTime,autoRenew:state==="SUBSCRIPTION_STATE_CANCELED"?false:typeof autoRenew==="boolean"?autoRenew:null};
+}

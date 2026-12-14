@@ -3,6 +3,7 @@ import {createClient} from "@supabase/supabase-js";
 import {readBoundedExportJson} from "../../../../lib/server/account-export-input";
 import {assuranceForVerifiedUser} from "../../../../lib/auth/mfa-core";
 import {readApprovedOriginalMedia,readApprovedOriginalRange,readBoundedOriginalResponse,singleMediaLimit,strongMediaEtag} from "../../../../lib/server/account-export-media";
+import {validateMediaManifest} from "../../../../apps/mobile/src/native/accountExportMedia";
 import {exportWorkerOrigin} from "../../../../lib/server/account-export-worker-guard.mjs";
 export const dynamic="force-dynamic";
 const headers={"Cache-Control":"private, no-store, max-age=0","Pragma":"no-cache","X-Content-Type-Options":"nosniff","Vary":"Authorization"};
@@ -47,14 +48,9 @@ export async function POST(request:Request){
    if(!activeMode())return fail(503);
    const result=await scoped.rpc("account_export_media_manifest",{p_job:body.job,p_after:body.after??null}).abortSignal(deadline);
    if(result.error||deadline.aborted)return fail(result.error?.code==="42501"?403:503);
-   const d=result.data;
-   if(!d||d.id!==body.job||d.complete!==false||!["pending_inventory","prepared"].includes(d.state)||!Array.isArray(d.items)||d.items.length>50||d.items.some((item:unknown)=>!item||typeof item!=="object"||!("id" in item)||typeof item.id!=="string"||!uuid.test(item.id)||!("bytes" in item)||typeof item.bytes!=="number"||!Number.isSafeInteger(item.bytes)||item.bytes<1||item.bytes>134217728))return fail(503);
-   const items=d.items.map((item:{id:string;bytes:number})=>({id:item.id,bytes:item.bytes}));
-   if(new Set(items.map((item:{id:string})=>item.id)).size!==items.length||!(d.next_after===null||d.next_after===items.at(-1)?.id&&items.length===50))return fail(503);
-   const pending=d.pending_count??0,denied=d.denied_count??0;
-   if(!Number.isSafeInteger(pending)||pending<0||!Number.isSafeInteger(denied)||denied<0)return fail(503);
+   const data=validateMediaManifest(result.data,body.job,typeof body.after==="string"?body.after:null);
    if(await owner()!==uid||deadline.aborted)return fail(403);
-   return NextResponse.json({id:body.job,complete:false,state:d.state,items,next_after:d.next_after,pending_count:pending,denied_count:denied},{headers});
+   return NextResponse.json(data,{headers});
   }
   const serviceKey=process.env.SUPABASE_SERVICE_ROLE_KEY;
   const source=exportWorkerOrigin(url,process.env.ACCOUNT_EXPORT_EXPECTED_PROJECT_REF);

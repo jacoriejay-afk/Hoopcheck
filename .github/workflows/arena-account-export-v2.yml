@@ -3,7 +3,10 @@ on:
   pull_request:
     paths:
       - 'supabase/candidates/account_export_attendance_v2*.sql'
+      - 'supabase/candidates/account_export_group_chat_v3*.sql'
+      - 'supabase/candidates/hoopchat_private_groups_review_only.sql'
       - 'supabase/tests/account_export_attendance_v2_isolated.sql'
+      - 'supabase/tests/account_export_group_chat_v3_isolated.sql'
       - '.github/workflows/arena-account-export-v2.yml'
 permissions:
   contents: read
@@ -29,11 +32,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Rehearse v1 to v2 to v1 on disposable database
+      - name: Rehearse v2 and private-group v3 upgrades and rollback on disposable database
         env:
           PGHOST: 127.0.0.1
           PGPORT: ${{ job.services.postgres.ports[5432] }}
           PGUSER: postgres
           PGPASSWORD: disposable-fixture-only
           PGDATABASE: hoopcheck_arena_export_v2_test
-        run: psql -X -v ON_ERROR_STOP=1 -f supabase/tests/account_export_attendance_v2_isolated.sql
+        run: psql -X -v ON_ERROR_STOP=1 -f supabase/tests/account_export_group_chat_v3_isolated.sql

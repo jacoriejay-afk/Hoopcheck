@@ -193,6 +193,7 @@ function ScopedReelsViewer({ owner }: { owner: string | null }) {
         setMessage("Could not confirm this account is blocked. Try again."); return;
       }
     }
+    try { if (await verifiedBearer(viewerId) !== bearer) return; } catch { return; }
     setReels(current => current.filter(post => post.authorId !== authorId));
     setMessage("Creator added to your HoopCheck blocked accounts.");
   }

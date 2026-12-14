@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
+import {validateMediaManifest} from "../apps/mobile/src/native/accountExportMedia.ts";
 import {readApprovedOriginalMedia,readApprovedOriginalRange,readBoundedOriginalResponse,validMediaLocator} from "../lib/server/account-export-media.ts";
 const id="11111111-1111-4111-8111-111111111111",object="22222222-2222-4222-8222-222222222222";
 const locator={id,object_id:object,bucket:"hoopfeed-private-images",path:"owner/original.jpg",version:"v1",bytes:4,expires_at:new Date(Date.now()+60000).toISOString()};
@@ -42,4 +43,15 @@ test("single downloads enforce exact streaming length and stop after timeout or 
  const request=readBoundedOriginalResponse(new Response(stream,{headers}),4,controller.signal);
  controller.abort();
  await assert.rejects(request);assert.equal(cancelled,true);
+});
+
+test("review-required media manifests disclose neither partial inventory nor a fabricated empty success",()=>{
+ const blocked={id,complete:false,state:"review_required",items:[],next_after:null,pending_count:0,denied_count:0};
+ assert.deepEqual(validateMediaManifest(blocked,id,null),blocked);
+ for(const altered of [{...blocked,items:[{id:object,bytes:4}]},{...blocked,next_after:object},{...blocked,pending_count:1},{...blocked,denied_count:1},{...blocked,complete:true}]){
+  assert.throws(()=>validateMediaManifest(altered,id,null));
+ }
+ const stillPreparing=validateMediaManifest({id,complete:false,state:"pending_inventory",items:[],next_after:null},id,null);
+ assert.equal(stillPreparing.pending_count,0);
+ assert.equal(stillPreparing.denied_count,0);
 });

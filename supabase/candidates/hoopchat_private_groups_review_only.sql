@@ -45,13 +45,35 @@ create table hoopcheck_private_group.messages(
  sender_id uuid not null references public.profiles(id) on delete cascade,
  body text not null check(char_length(body) between 1 and 1200),
  created_at timestamptz not null default clock_timestamp(),
- primary key(group_id,id)
+ reply_to_id uuid,
+ primary key(group_id,id),
+ foreign key(group_id,reply_to_id) references hoopcheck_private_group.messages(group_id,id) on delete set null (reply_to_id),
+ check(reply_to_id is null or reply_to_id<>id)
 );
 create index private_group_messages_page on hoopcheck_private_group.messages(group_id,created_at desc,id desc);
 create index private_group_messages_sender on hoopcheck_private_group.messages(sender_id,created_at);
+create index private_group_replies_target on hoopcheck_private_group.messages(group_id,reply_to_id) where reply_to_id is not null;
+create table hoopcheck_private_group.reactions(
+ group_id uuid not null,
+ message_id uuid not null,
+ actor_id uuid not null,
+ emoji text not null check(emoji in ('👍','❤️','🔥','🏀','👏')),
+ created_at timestamptz not null default clock_timestamp(),
+ primary key(group_id,message_id,actor_id,emoji),
+ foreign key(group_id,message_id) references hoopcheck_private_group.messages(group_id,id) on delete cascade,
+ foreign key(group_id,actor_id) references hoopcheck_private_group.members(group_id,user_id) on delete cascade
+);
+create index private_group_reactions_actor on hoopcheck_private_group.reactions(group_id,actor_id);
+create table hoopcheck_private_group.typing(
+ group_id uuid not null,
+ actor_id uuid not null,
+ expires_at timestamptz not null,
+ primary key(group_id,actor_id),
+ foreign key(group_id,actor_id) references hoopcheck_private_group.members(group_id,user_id) on delete cascade
+);
 create table hoopcheck_private_group.quota(
  user_id uuid not null references public.profiles(id) on delete cascade,
- action text not null check(action in ('create','invite','send')),
+ action text not null check(action in ('create','invite','send','react')),
  bucket bigint not null,
  used integer not null check(used between 1 and 30),
  primary key(user_id,action)
@@ -61,6 +83,8 @@ alter table hoopcheck_private_group.members enable row level security;
 alter table hoopcheck_private_group.invites enable row level security;
 alter table hoopcheck_private_group.messages enable row level security;
 alter table hoopcheck_private_group.quota enable row level security;
+alter table hoopcheck_private_group.reactions enable row level security;
+alter table hoopcheck_private_group.typing enable row level security;
 revoke all on all tables in schema hoopcheck_private_group from public, anon, authenticated, service_role;
 
 create function hoopcheck_private_group.eligible(p_user uuid) returns boolean
@@ -202,22 +226,26 @@ begin
  return true;
 end $$;
 
-create function public.hoopchat_private_group_send(p_group_id uuid,p_message_id uuid,p_body text) returns boolean
+create function public.hoopchat_private_group_send(p_group_id uuid,p_message_id uuid,p_body text,p_reply_to_id uuid default null) returns boolean
 language plpgsql security definer set search_path='' as $$
-declare v uuid := hoopcheck_private_group.actor(); text_body text := btrim(p_body); existing hoopcheck_private_group.messages;
+declare v uuid := hoopcheck_private_group.actor(); text_body text := btrim(p_body); existing hoopcheck_private_group.messages; m hoopcheck_private_group.members;
 begin
- if p_message_id is null or text_body is null or char_length(text_body) not between 1 and 1200 then
+ if p_message_id is null or p_message_id=p_reply_to_id or text_body is null or char_length(text_body) not between 1 and 1200 then
   raise exception 'Invalid private group message' using errcode='22023';
  end if;
  perform hoopcheck_private_group.lock_group(p_group_id);
- perform hoopcheck_private_group.member(p_group_id,v);
+ m := hoopcheck_private_group.member(p_group_id,v);
  select * into existing from hoopcheck_private_group.messages where group_id=p_group_id and id=p_message_id;
  if found then
-  if existing.sender_id=v and existing.body=text_body then return true; end if;
+  if existing.sender_id=v and existing.created_at>=m.joined_at and existing.body=text_body and existing.reply_to_id is not distinct from p_reply_to_id then return true; end if;
   raise exception 'Private group delivery could not be confirmed' using errcode='22023';
  end if;
+ if p_reply_to_id is not null and not exists(select 1 from hoopcheck_private_group.messages x
+  where x.group_id=p_group_id and x.id=p_reply_to_id and x.created_at>=m.joined_at and hoopcheck_private_group.may_see(v,x.sender_id))
+ then raise exception 'Private group reply unavailable' using errcode='42501'; end if;
  perform hoopcheck_private_group.take_quota(v,'send',60,30);
- insert into hoopcheck_private_group.messages(group_id,id,sender_id,body) values(p_group_id,p_message_id,v,text_body);
+ insert into hoopcheck_private_group.messages(group_id,id,sender_id,body,reply_to_id) values(p_group_id,p_message_id,v,text_body,p_reply_to_id);
+ delete from hoopcheck_private_group.typing where group_id=p_group_id and actor_id=v;
  return true;
 end $$;
 
@@ -275,7 +303,21 @@ begin
    select * from page order by created_at desc,id desc limit 50
   )
   select jsonb_build_object(
-   'messages',coalesce((select jsonb_agg(to_jsonb(displayed) order by displayed.created_at,displayed.id) from displayed),'[]'::jsonb),
+   'messages',coalesce((select jsonb_agg(to_jsonb(d) || jsonb_build_object(
+      'reply_to_id',reply.id,'reply_preview',case when reply.id is not null then jsonb_build_object(
+        'id',reply.id,'sender_id',reply.sender_id,'body',left(reply.body,160)) end,
+      'reactions',reaction.items) order by d.created_at,d.id)
+     from displayed d
+     join hoopcheck_private_group.messages actual on actual.group_id=p_group_id and actual.id=d.id
+     left join hoopcheck_private_group.messages reply on reply.group_id=p_group_id and reply.id=actual.reply_to_id
+       and reply.created_at>=m.joined_at and hoopcheck_private_group.may_see(v,reply.sender_id)
+     cross join lateral(select coalesce(jsonb_agg(jsonb_build_object(
+       'emoji',r.emoji,'count',r.total,'reacted',r.reacted) order by r.emoji),'[]'::jsonb) items from (
+       select x.emoji,count(*)::integer total,bool_or(x.actor_id=v) reacted
+       from hoopcheck_private_group.reactions x
+       where x.group_id=p_group_id and x.message_id=d.id and hoopcheck_private_group.may_see(v,x.actor_id)
+       group by x.emoji
+     ) r) reaction),'[]'::jsonb),
    'has_more',(select count(*)>50 from page))
  );
 end $$;
@@ -324,16 +366,69 @@ begin
  ),'[]'::jsonb));
 end $$;
 
+create function public.hoopchat_private_group_react(p_group_id uuid,p_message_id uuid,p_emoji text,p_reacted boolean) returns boolean
+language plpgsql security definer set search_path='' as $$
+declare v uuid := hoopcheck_private_group.actor(); m hoopcheck_private_group.members;
+begin
+ if p_reacted is null or p_emoji is null or p_emoji not in ('👍','❤️','🔥','🏀','👏') then
+  raise exception 'Unsupported reaction' using errcode='22023';
+ end if;
+ perform hoopcheck_private_group.lock_group(p_group_id);
+ m := hoopcheck_private_group.member(p_group_id,v);
+ if not exists(select 1 from hoopcheck_private_group.messages x where x.group_id=p_group_id and x.id=p_message_id
+   and x.created_at>=m.joined_at and hoopcheck_private_group.may_see(v,x.sender_id))
+ then raise exception 'Private group message unavailable' using errcode='42501'; end if;
+ if p_reacted = exists(select 1 from hoopcheck_private_group.reactions where group_id=p_group_id and message_id=p_message_id and actor_id=v and emoji=p_emoji) then return true; end if;
+ perform hoopcheck_private_group.take_quota(v,'react',60,30);
+ if p_reacted then
+  insert into hoopcheck_private_group.reactions(group_id,message_id,actor_id,emoji) values(p_group_id,p_message_id,v,p_emoji);
+ else
+  delete from hoopcheck_private_group.reactions where group_id=p_group_id and message_id=p_message_id and actor_id=v and emoji=p_emoji;
+ end if;
+ return true;
+end $$;
+
+create function public.hoopchat_private_group_typing_set(p_group_id uuid,p_typing boolean) returns boolean
+language plpgsql security definer set search_path='' as $$
+declare v uuid := hoopcheck_private_group.actor();
+begin
+ if p_typing is null then raise exception 'Invalid typing state' using errcode='22023'; end if;
+ perform hoopcheck_private_group.lock_group(p_group_id);
+ perform hoopcheck_private_group.member(p_group_id,v);
+ if not p_typing then
+  delete from hoopcheck_private_group.typing where group_id=p_group_id and actor_id=v;
+ else
+  insert into hoopcheck_private_group.typing as current_typing(group_id,actor_id,expires_at)
+    values(p_group_id,v,clock_timestamp()+interval '8 seconds')
+  on conflict(group_id,actor_id) do update set expires_at=excluded.expires_at
+    where current_typing.expires_at<=clock_timestamp()+interval '5 seconds';
+ end if;
+ return true;
+end $$;
+
+create function public.hoopchat_private_group_typing(p_group_id uuid) returns jsonb
+language plpgsql stable security definer set search_path='' as $$
+declare v uuid := hoopcheck_private_group.actor();
+begin
+ perform hoopcheck_private_group.member(p_group_id,v);
+ return coalesce((select jsonb_agg(jsonb_build_object('user_id',t.actor_id,'display_name',p.display_name) order by t.actor_id)
+   from hoopcheck_private_group.typing t join public.profiles p on p.id=t.actor_id
+   where t.group_id=p_group_id and t.actor_id<>v and t.expires_at>statement_timestamp()
+     and hoopcheck_private_group.may_see(v,t.actor_id)),'[]'::jsonb);
+end $$;
+
 revoke all on function public.hoopchat_private_groups(), public.hoopchat_private_group_create(text,uuid),
  public.hoopchat_private_group_invite(uuid,uuid), public.hoopchat_private_group_respond(uuid,boolean),
- public.hoopchat_private_group_messages(uuid,uuid), public.hoopchat_private_group_send(uuid,uuid,text),
+ public.hoopchat_private_group_messages(uuid,uuid), public.hoopchat_private_group_send(uuid,uuid,text,uuid),
  public.hoopchat_private_group_read(uuid,uuid), public.hoopchat_private_group_members(uuid),
- public.hoopchat_private_group_manage(uuid,uuid,text) from public,anon,authenticated,service_role;
+ public.hoopchat_private_group_manage(uuid,uuid,text), public.hoopchat_private_group_react(uuid,uuid,text,boolean),
+ public.hoopchat_private_group_typing_set(uuid,boolean), public.hoopchat_private_group_typing(uuid) from public,anon,authenticated,service_role;
 grant execute on function public.hoopchat_private_groups(), public.hoopchat_private_group_create(text,uuid),
  public.hoopchat_private_group_invite(uuid,uuid), public.hoopchat_private_group_respond(uuid,boolean),
- public.hoopchat_private_group_messages(uuid,uuid), public.hoopchat_private_group_send(uuid,uuid,text),
+ public.hoopchat_private_group_messages(uuid,uuid), public.hoopchat_private_group_send(uuid,uuid,text,uuid),
  public.hoopchat_private_group_read(uuid,uuid), public.hoopchat_private_group_members(uuid),
- public.hoopchat_private_group_manage(uuid,uuid,text) to authenticated;
+ public.hoopchat_private_group_manage(uuid,uuid,text), public.hoopchat_private_group_react(uuid,uuid,text,boolean),
+ public.hoopchat_private_group_typing_set(uuid,boolean), public.hoopchat_private_group_typing(uuid) to authenticated;
 
 -- Private projection for a separately reviewed account-export worker. It is
 -- not granted to any app or worker role by this candidate. The export
@@ -345,8 +440,11 @@ language sql stable security invoker set search_path='' as $$
  select 'private_group_memberships'::text, jsonb_build_object('group_id',m.group_id,'role',m.role,'joined_at',m.joined_at,'read_at',m.read_at)
  from hoopcheck_private_group.members m where m.user_id=p_owner
  union all
- select 'private_group_messages',jsonb_build_object('group_id',x.group_id,'id',x.id,'body',x.body,'created_at',x.created_at)
+ select 'private_group_messages',jsonb_build_object('group_id',x.group_id,'id',x.id,'body',x.body,'created_at',x.created_at,'reply_to_id',x.reply_to_id)
  from hoopcheck_private_group.messages x where x.sender_id=p_owner
+ union all
+ select 'private_group_reactions',jsonb_build_object('group_id',r.group_id,'message_id',r.message_id,'emoji',r.emoji,'created_at',r.created_at)
+ from hoopcheck_private_group.reactions r where r.actor_id=p_owner
  union all
  select 'created_private_groups',jsonb_build_object('group_id',g.id,'name',g.name,'created_at',g.created_at)
  from hoopcheck_private_group.groups g where g.creator_id=p_owner

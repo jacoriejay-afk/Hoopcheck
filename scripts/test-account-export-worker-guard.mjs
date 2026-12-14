@@ -11,6 +11,7 @@ test("export worker validates a project-bound Supabase origin before sending cre
 test("media inventory cannot claim readiness from malformed counts or extra data",()=>{
  assert.equal(validExportInventoryResult({status:"prepared",discovered_count:2}),true);
  assert.equal(validExportInventoryResult({status:"disabled",discovered_count:0}),true);
- for(const value of [null,{status:"idle",discovered_count:1},{status:"prepared",discovered_count:-1},{status:"prepared",discovered_count:"2"},{status:"prepared",discovered_count:2,job_id:"unexpected"}])
+ assert.equal(validExportInventoryResult({status:"review_required",discovered_count:0}),true);
+ for(const value of [null,{status:"review_required",discovered_count:1},{status:"prepared",discovered_count:10001},{status:"idle",discovered_count:1},{status:"prepared",discovered_count:-1},{status:"prepared",discovered_count:"2"},{status:"prepared",discovered_count:2,job_id:"unexpected"}])
    assert.equal(validExportInventoryResult(value),false);
 });

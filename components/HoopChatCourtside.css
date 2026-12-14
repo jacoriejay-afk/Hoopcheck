@@ -310,3 +310,6 @@
 .hc-private-group-transcript article{max-width:94%;border:1px solid var(--border,#646468);padding:.65rem;border-radius:.8rem;white-space:pre-wrap;overflow-wrap:anywhere}
 .hc-private-group-transcript article[data-mine=true]{justify-self:end;border-inline-start:3px solid #d76630}
 .hc-private-group-transcript article p{margin:.28rem 0 0}
+.hc-private-group-reactions{display:flex;flex-wrap:wrap;gap:.25rem}
+.hc-private-group-reactions button[aria-pressed=true]{border-color:#e77846}
+.hc-private-group-transcript blockquote{margin:.35rem 0;padding-inline-start:.5rem;border-inline-start:2px solid #d76630;opacity:.85;font-size:.9em}

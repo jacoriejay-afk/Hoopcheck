@@ -28,9 +28,31 @@ const values={
  lt:["Privatūs grupių pokalbiai","Pokalbiai tik su kvietimu, atskirai nuo „HoopGroups“ bendruomenių.","Prisijunk iš naujo, kad atvertum privačias grupes.","Privačios grupės pavadinimas","Kurti privačią grupę","Privačių grupių pokalbių dar nėra.","Rasti patvirtintus adresatus, kuriuos galima pakviesti","Šiame puslapyje nėra atitinkančių patvirtintų adresatų."],
  uk:["Приватні групові чати","Розмови лише за запрошеннями, окремо від спільнот HoopGroups.","Підключіться знову, щоб відкрити приватні групи.","Назва приватної групи","Створити приватну групу","Приватних групових чатів ще немає.","Знайти прийнятих контактів для запрошення","На цій сторінці немає відповідних прийнятих контактів."],
 } as const satisfies Record<string,Tuple<typeof names>>;
+const enhancedCopy = {
+ en:["Reply","Replying to","Original message unavailable","Someone is typing…","Message reactions"],
+ es:["Responder","En respuesta a","Mensaje original no disponible","Alguien está escribiendo…","Reacciones al mensaje"],
+ fr:["Répondre","En réponse à","Message d’origine indisponible","Quelqu’un écrit…","Réactions au message"],
+ de:["Antworten","Antwort auf","Originalnachricht nicht verfügbar","Jemand schreibt…","Reaktionen auf die Nachricht"],
+ tr:["Yanıtla","Yanıtlanan mesaj","Orijinal mesaj kullanılamıyor","Birisi yazıyor…","Mesaj tepkileri"],
+ pt:["Responder","Em resposta a","Mensagem original indisponível","Alguém está escrevendo…","Reações à mensagem"],
+ it:["Rispondi","In risposta a","Messaggio originale non disponibile","Qualcuno sta scrivendo…","Reazioni al messaggio"],
+ el:["Απάντηση","Απάντηση στο μήνυμα","Το αρχικό μήνυμα δεν είναι διαθέσιμο","Κάποιος πληκτρολογεί…","Αντιδράσεις στο μήνυμα"],
+ ar:["رد","الرد على","الرسالة الأصلية غير متاحة","أحد المشاركين يكتب…","التفاعلات مع الرسالة"],
+ ru:["Ответить","Ответ на сообщение","Исходное сообщение недоступно","Кто-то печатает…","Реакции на сообщение"],
+ az:["Cavab ver","Cavab verilən mesaj","Orijinal mesaj əlçatan deyil","Kimsə yazır…","Mesaja reaksiyalar"],
+ pl:["Odpowiedz","Odpowiedź na","Oryginalna wiadomość jest niedostępna","Ktoś pisze…","Reakcje na wiadomość"],
+ zh:["回复","正在回复","原消息不可用","有人正在输入…","消息回应"],
+ ja:["返信","返信先","元のメッセージを表示できません","誰かが入力中…","メッセージへのリアクション"],
+ sr:["Odgovori","Odgovor na","Originalna poruka nije dostupna","Neko kuca…","Reakcije na poruku"],
+ fi:["Vastaa","Vastaus viestiin","Alkuperäinen viesti ei ole saatavilla","Joku kirjoittaa…","Viestin reaktiot"],
+ he:["השב","בתגובה להודעה","ההודעה המקורית אינה זמינה","מישהו מקליד…","תגובות להודעה"],
+ lt:["Atsakyti","Atsakymas į","Pirminis pranešimas nepasiekiamas","Kažkas rašo…","Reakcijos į pranešimą"],
+ uk:["Відповісти","Відповідь на","Початкове повідомлення недоступне","Хтось друкує…","Реакції на повідомлення"]
+} as const satisfies Record<keyof typeof values,readonly [string,string,string,string,string]>;
 export function privateGroupCopy(language:string){
  const locale=Object.hasOwn(values,language)?language as keyof typeof values:"en";
  const valuesForLanguage=values[locale];
+ const [reply,replying,originalUnavailable,typing,reactions]=enhancedCopy[locale];
  const own=Object.fromEntries(names.map((name,index)=>[name,valuesForLanguage[index]])) as Record<Keys,string>;
  const ft=(text:string)=>nativeFeatureText(locale,text);
  const generic=messagingCopy(language);
@@ -44,6 +66,7 @@ export function privateGroupCopy(language:string){
   mark:existing("Mark loaded group messages read",ft("Mark as read")),
   message:existing("Private group message",ft("Write a message…")),placeholder:existing("Write a message",ft("Write a message…")),
   send:existing("Send group message",composerText(language,"send")),cancel:ft("Cancel"),leave:ft("Leave group"),
+  reply,replying,originalUnavailable,typing,reactions,
   remove:existing("Remove participant",groupAccessText(language,"Remove member")),
  };
 }

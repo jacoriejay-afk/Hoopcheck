@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import {validateExportResponse,type ExportAction} from "../../../../apps/mobile/src/native/accountExport";
 import {readBoundedExportJson} from "../../../../lib/server/account-export-input";
 import { assuranceForVerifiedUser } from "../../../../lib/auth/mfa-core";
 
@@ -7,7 +8,6 @@ export const dynamic = "force-dynamic";
 const headers = {"Cache-Control":"private, no-store, max-age=0","Pragma":"no-cache","X-Content-Type-Options":"nosniff","Vary":"Authorization"};
 const fail=(status:number)=>NextResponse.json({error:"Account export is unavailable."},{status,headers});
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-const states=new Set(["queued","ready","failed","cancelled","expired"]);
 export async function POST(request:Request){
  const enabled=()=>process.env.ACCOUNT_EXPORT_FULFILLMENT_ENABLED==="true";
  if(process.env.ACCOUNT_EXPORT_FULFILLMENT_ENABLED!=="true")return fail(503);
@@ -44,14 +44,10 @@ export async function POST(request:Request){
   if(!enabled())return fail(503);
   const result=await scoped.rpc("account_export_job",{p_action:body.action,p_job:body.job,p_after:after}).abortSignal(deadline);
   if(result.error||deadline.aborted)return fail(result.error?.code==="42501"?403:503);
-  const data=result.data;
-  if(!data||typeof data!=="object"||Array.isArray(data)||typeof data.id!=="string"||!uuid.test(data.id)||(data.scope!=="owned-records-v1"&&data.scope!=="owned-records-v2-attendance")||data.complete!==false||!Number.isSafeInteger(data.row_count)||data.row_count<0||data.row_count>1000000)return fail(503);
-  if(body.action!=="request"&&data.id!==body.job)return fail(503);
-  if(body.action==="download"){
-   if(!Array.isArray(data.rows)||data.rows.length!==Math.min(50,data.row_count-after)||data.rows.some((r:unknown,i:number)=>!r||typeof r!=="object"||!("ordinal" in r)||r.ordinal!==after+i+1)||data.next_after!==(after+data.rows.length<data.row_count?after+data.rows.length:null)||typeof data.expires_at!=="string"||!Number.isFinite(Date.parse(data.expires_at))||Date.parse(data.expires_at)<=Date.now())return fail(503);
-  }else if(!states.has(data.state))return fail(503);
+  const parsed=validateExportResponse(result.data,body.action as ExportAction,body.job,after);
+  const data=parsed.value;
   if(await verify()!==owner||deadline.aborted)return fail(403);
-  if(body.action==="download"&&Date.parse(data.expires_at)<=Date.now())return fail(403);
+  if(parsed.kind==="page"&&Date.parse(parsed.value.expires_at)<=Date.now())return fail(403);
   if(!enabled())return fail(503);
   return NextResponse.json(data,{headers});
  }catch{return fail(503);}

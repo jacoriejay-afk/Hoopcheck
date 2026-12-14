@@ -8,6 +8,8 @@ import {removeApprovedPrivateRows} from "./account-deletion-private-rows.ts";
 import {removeApprovedExportCopiesAndRetainReviews} from "./account-deletion-export-review.ts";
 import {composeArenaDeletionEffects} from "./account-deletion-arena-composition.ts";
 import {createDeletionStorageCatalog} from "./account-deletion-storage-catalog.ts";
+import {removeApprovedDeletionReels} from "./account-deletion-reel-cleanup.ts";
+import type {ReelCleanupProvider} from "../hoopreels/provider-cleanup.mjs";
 import {revokeAppleAuthorization} from "./apple-sign-in-authorization.ts";
 
 type Effect=DeletionEffects[keyof DeletionEffects];
@@ -16,8 +18,9 @@ type Scope={
  approveScope:Effect;
  freezeAllWrites:Effect;
  preserveBilling:Effect;
- // Includes other external providers; Mux prepare/absence is additionally checked below.
+ // Independent remaining provider/retention proof is still required.
  removeProviderMedia:Effect;
+ reelCleanupProvider?:ReelCleanupProvider;
  removeRemainingRows:Effect;
  verifyFullErasure:Effect;
  storagePlan?:(lease:DeletionLease)=>Promise<Parameters<typeof removeApprovedAccountMedia>[2]>;
@@ -40,10 +43,12 @@ export function composePublicLaunchDeletionWorker(admin:SupabaseClient,input:Sco
  for(const name of ["assertLease","assertFrozen","assertReadyForAuthDeletion","assertApprovedCategory"] as const)
   if(typeof input.guards?.[name]!=="function")throw Error("Incomplete deletion proof registration.");
  const customStorage=[input.storagePlan,input.guards.readObject,input.guards.assertNoRemainingMedia];
+ if(input.reelCleanupProvider!==undefined&&typeof input.reelCleanupProvider.remove!=="function")throw Error("Incomplete Reel cleanup provider registration.");
  if(customStorage.some(v=>v!==undefined)&&!customStorage.every(v=>typeof v==="function"))throw Error("Incomplete Storage proof registration.");
  const storage=createDeletionStorageCatalog(admin);
  const scope=Object.freeze({...input,storagePlan:input.storagePlan??storage.storagePlan,
   guards:Object.freeze({...input.guards,readObject:input.guards.readObject??storage.readObject,assertNoRemainingMedia:input.guards.assertNoRemainingMedia??storage.assertNoRemainingMedia}),
+  reelCleanupProvider:input.reelCleanupProvider?Object.freeze({remove:input.reelCleanupProvider.remove.bind(input.reelCleanupProvider)}):undefined,
   apple:Object.freeze({...input.apple,config:Object.freeze({...input.apple.config})})});
  const enabled=()=>optionsEnabled&&process.env.ACCOUNT_DELETION_WORKER_ENABLED==="true"&&process.env.ACCOUNT_DELETION_PUBLIC_LAUNCH_COMPOSITION_ENABLED==="true";
  const optionsEnabled=options.enabled===true;
@@ -72,6 +77,10 @@ export function composePublicLaunchDeletionWorker(admin:SupabaseClient,input:Sco
   remove_user_media:async(l,k)=>{
    const prepared=await rpc(l,"prepare_approved_deletion_reels");
    if(typeof prepared.provider_cleanup_required!=="boolean")throw Error("Reel scope unavailable.");
+   if(prepared.provider_cleanup_required&&scope.reelCleanupProvider){
+    valid(await removeApprovedDeletionReels(admin,l,scope.reelCleanupProvider,()=>boundary(l,true)),"approved_reel_provider_media_absent");
+   }
+   await boundary(l,true);
    valid(await scope.removeProviderMedia(l,k),"all_approved_external_media_absent");
    const after=await rpc(l,"prepare_approved_deletion_reels");
    if(after.provider_cleanup_required!==false)throw Error("Reel media still unresolved.");

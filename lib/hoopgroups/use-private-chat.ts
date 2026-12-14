@@ -1,13 +1,20 @@
-type ReactHooks=Pick<typeof import("react"),"useCallback"|"useEffect"|"useRef"|"useState">;
+// Structural hook interface: the Expo-only CI checkout does not install the
+// website's root React type declarations.
+type ReactHooks={
+ useState<S>(initial:S|(()=>S)):[S,(next:S|((previous:S)=>S))=>void];
+ useRef<T>(initial:T):{current:T};
+ useEffect(effect:()=>void|(()=>void),dependencies?:readonly unknown[]):void;
+ useCallback<T extends (...args: never[])=>unknown>(callback:T,dependencies:readonly unknown[]):T;
+};
 import type { SupabaseClient } from "@supabase/supabase-js";
-import {mutatePrivateGroup,readPrivateGroupMembers,readPrivateGroupMessages,readPrivateGroups,type GroupMutation,type GroupMessage} from "./private-chat";
+import {mutatePrivateGroup,readPrivateGroupMembers,readPrivateGroupMessages,readPrivateGroups,readPrivateGroupTyping,setPrivateGroupTyping,verifiedPrivateGroupRefreshTopic,type GroupMutation,type GroupMessage,type GroupReactionKey,type GroupTyping} from "./private-chat";
 
 type Inbox=Awaited<ReturnType<typeof readPrivateGroups>>;
 type Thread=Awaited<ReturnType<typeof readPrivateGroupMessages>> & {id:string;members:Awaited<ReturnType<typeof readPrivateGroupMembers>>};
 type State={owner:string;data:Inbox};
 // Each app supplies its own React runtime; Metro never resolves a second
 // React copy from the shared repository directory.
-export function usePrivateGroupChat(react:ReactHooks,client:SupabaseClient,owner:string,active:boolean,newId:()=>string){
+export function usePrivateGroupChat(react:ReactHooks,client:SupabaseClient,owner:string,active:boolean,newId:()=>string,enhanced=false,realtimeEnabled=false){
  const {useCallback,useEffect,useRef,useState}=react;
  const [inbox,setInbox]=useState<State|null>(null);
  const [thread,setThread]=useState<Thread|null>(null);
@@ -16,12 +23,16 @@ export function usePrivateGroupChat(react:ReactHooks,client:SupabaseClient,owner
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState("");
  const [notice,setNotice]=useState("");
+ const [reply,setReply]=useState<{groupId:string;messageId:string}|null>(null);
+ const [typing,setTyping]=useState<{groupId:string;rows:GroupTyping[]}|null>(null);
+ const [composing,setComposing]=useState<string|null>(null);
+ const lastInputRef=useRef(0);
  const pendingCreateRef=useRef<{name:string;id:string}|null>(null);
- const pendingRef=useRef<{groupId:string;id:string;body:string}|null>(null);
+ const pendingRef=useRef<{groupId:string;id:string;body:string;replyToId?:string}|null>(null);
  const lifetimeRef=useRef(0);
  const readRequestRef=useRef<AbortController|null>(null);
  const writeRequestRef=useRef<AbortController|null>(null);
- const changeSelection=(id:string|null)=>{readRequestRef.current?.abort();setThread(null);setError("");setNotice("");setSelected(id);};
+ const changeSelection=(id:string|null)=>{setReply(null);setComposing(null);setTyping(null);readRequestRef.current?.abort();setThread(null);setError("");setNotice("");setSelected(id);};
  const refresh=useCallback(async (groupId:string|null=selected,before:string|null=null,background=false)=>{
   if(!active||!owner||readRequestRef.current||writeRequestRef.current)return false;
   const c=new AbortController(),rev=lifetimeRef.current;readRequestRef.current=c;
@@ -34,7 +45,7 @@ export function usePrivateGroupChat(react:ReactHooks,client:SupabaseClient,owner
    setInbox({owner,data});
    if(!groupId)return true;
    if(!data.groups.some(group=>group.id===groupId)){setThread(null);setSelected(null);setError("This private group is no longer available.");return false;}
-   const [page,members]=await Promise.all([readPrivateGroupMessages(client,owner,groupId,before,c.signal),readPrivateGroupMembers(client,owner,groupId,c.signal)]);
+   const [page,members]=await Promise.all([readPrivateGroupMessages(client,owner,groupId,before,c.signal,enhanced),readPrivateGroupMembers(client,owner,groupId,c.signal)]);
    if(!current()||c.signal.aborted)return false;
    setThread(previous=>{
     // A latest-page refresh replaces older snapshots so access or block changes cannot retain cached rows.
@@ -52,7 +63,7 @@ export function usePrivateGroupChat(react:ReactHooks,client:SupabaseClient,owner
    clearTimeout(timer);
    if(current()){readRequestRef.current=null;setLoading(false);}
   }
- },[active,owner,client,selected]);
+ },[active,owner,client,selected,enhanced]);
  useEffect(()=>{
   if(!active||!owner)return;
   void refresh();
@@ -60,15 +71,94 @@ export function usePrivateGroupChat(react:ReactHooks,client:SupabaseClient,owner
   return ()=>{clearInterval(poll);readRequestRef.current?.abort();readRequestRef.current=null;};
  },[active,owner,refresh,selected]);
  useEffect(()=>{
+  if(!active||!owner||!enhanced||!realtimeEnabled)return;
+  let channel:ReturnType<SupabaseClient["channel"]>|null=null,alive=true,generation=0;
+  let verification:AbortController|null=null,refreshTimer:ReturnType<typeof setTimeout>|null=null,openTimer:ReturnType<typeof setTimeout>|null=null;
+  const remove=()=>{
+   generation++;verification?.abort();verification=null;
+   if(refreshTimer!==null)clearTimeout(refreshTimer);refreshTimer=null;
+   if(openTimer!==null)clearTimeout(openTimer);openTimer=null;
+   const current=channel;channel=null;
+   if(current)void client.removeChannel(current);
+  };
+  const connect=()=>{
+   const rev=generation,c=new AbortController();verification=c;
+   const deadline=setTimeout(()=>c.abort(),3000);
+   void verifiedPrivateGroupRefreshTopic(client,owner,c.signal).then(topic=>{
+    if(!topic||!alive||c.signal.aborted||rev!==generation)return;
+    const current=client.channel(topic,{config:{private:true}});
+    channel=current;
+    // Session-scoped invalidation only: no broadcast content is read or trusted.
+    current.on("broadcast",{event:"invalidate"},()=>{
+     if(channel!==current||!alive||generation!==rev||refreshTimer!==null)return;
+     refreshTimer=setTimeout(()=>{refreshTimer=null;if(channel===current&&alive&&generation===rev)void refresh(selected,null,true);},500);
+    }).subscribe(status=>{if(channel===current&&status==="SUBSCRIBED")void refresh(selected,null,true);});
+   }).catch(()=>undefined).finally(()=>clearTimeout(deadline));
+  };
+  const {data}=client.auth.onAuthStateChange((event,session)=>{
+   if(event==="INITIAL_SESSION")return;
+   remove();
+   if(alive&&session?.user.id===owner&&event!=="SIGNED_OUT")openTimer=setTimeout(()=>{openTimer=null;if(alive)connect();},0);
+  });
+  connect();
+  return ()=>{alive=false;data.subscription.unsubscribe();remove();};
+ },[client,active,owner,enhanced,realtimeEnabled,refresh,selected]);
+ useEffect(()=>{
   if(active&&owner)return;
   lifetimeRef.current++;
   readRequestRef.current?.abort();readRequestRef.current=null;writeRequestRef.current?.abort();writeRequestRef.current=null;
-  setInbox(null);setThread(null);setSelected(null);setBusy(false);setLoading(false);setNotice("");setError("");
+  setInbox(null);setThread(null);setSelected(null);setReply(null);setComposing(null);setTyping(null);setBusy(false);setLoading(false);setNotice("");setError("");
  },[active,owner]);
  useEffect(()=>()=>{lifetimeRef.current++;readRequestRef.current?.abort();writeRequestRef.current?.abort();},[]);
+ const verifiedThread=active&&thread?.id===selected&&!!inbox?.data.groups.some(group=>group.id===selected);
+ useEffect(()=>{
+  if(!enhanced||!owner||!selected||!verifiedThread)return;
+  let activeRead:AbortController|null=null,live=true;
+  const tick=async()=>{
+   if(activeRead||!live)return;
+   const c=new AbortController();activeRead=c;
+   const timer=setTimeout(()=>c.abort(),2500);
+   try{const rows=await readPrivateGroupTyping(client,owner,selected,c.signal);if(live&&!c.signal.aborted)setTyping({groupId:selected,rows});}
+   catch{if(live)setTyping(null);}
+   finally{clearTimeout(timer);activeRead=null;}
+  };
+  void tick();const poll=setInterval(()=>void tick(),3000);
+  return ()=>{live=false;clearInterval(poll);activeRead?.abort();setTyping(null);};
+ },[client,owner,selected,verifiedThread,enhanced]);
+ useEffect(()=>{
+  const groupId=selected;
+  if(!enhanced||!owner||!groupId||!verifiedThread||composing!==groupId||busy)return;
+  let update:AbortController|null=null;
+  const publish=async()=>{
+   if(Date.now()-lastInputRef.current>3000){setComposing(null);return;}
+   if(update)return;const c=new AbortController();update=c;
+   const deadline=setTimeout(()=>c.abort(),2200);
+   try{await setPrivateGroupTyping(client,owner,groupId,true,c.signal);}catch{/* Never infer presence from failure. */}
+   finally{clearTimeout(deadline);update=null;}
+  };
+  void publish();const interval=setInterval(()=>void publish(),3200);
+  return ()=>{
+   clearInterval(interval);update?.abort();
+   const clear=new AbortController();const deadline=setTimeout(()=>clear.abort(),1800);
+   void setPrivateGroupTyping(client,owner,groupId,false,clear.signal).catch(()=>undefined).finally(()=>clearTimeout(deadline));
+  };
+ },[client,owner,selected,verifiedThread,enhanced,composing,busy]);
+ function draftChanged(body:string){if(enhanced&&verifiedThread){lastInputRef.current=Date.now();setComposing(body.trim()?selected:null);}}
+ function chooseReply(message:GroupMessage|null){
+  if(!enhanced||!verifiedThread||!selected||writeRequestRef.current)return;
+  if(!message){setReply(null);return;}
+  if(thread?.messages.some(row=>row.id===message.id))setReply({groupId:selected,messageId:message.id});
+ }
+ function reactTo(message:GroupMessage,emoji:GroupReactionKey){
+  if(!enhanced||!verifiedThread||!selected||!thread)return Promise.resolve(false);
+  const confirmed=thread.messages.find(row=>row.id===message.id);
+  if(!confirmed)return Promise.resolve(false);
+  const reacted=confirmed.reactions?.find(item=>item.emoji===emoji)?.reacted??false;
+  return action({kind:"react",groupId:selected,messageId:message.id,emoji,reacted:!reacted});
+ }
  async function action(change:GroupMutation){
   if(!owner||!active||writeRequestRef.current)return false;
-  if(change.kind==="send"&&pendingRef.current&&(pendingRef.current.groupId!==change.groupId||pendingRef.current.body!==change.body.trim())){
+  if(change.kind==="send"&&pendingRef.current&&(pendingRef.current.groupId!==change.groupId||(pendingRef.current.body!==change.body.trim()||pendingRef.current.replyToId!==change.replyToId))){
    setError("Confirm the previous message first. Restore its original text and retry in the same group.");return false;
   }
   readRequestRef.current?.abort();readRequestRef.current=null;
@@ -78,7 +168,7 @@ export function usePrivateGroupChat(react:ReactHooks,client:SupabaseClient,owner
   try{
    const done=await mutatePrivateGroup(client,owner,change,c.signal);
    if(!current()||c.signal.aborted)return false;
-   if(change.kind==="send")pendingRef.current=null;
+   if(change.kind==="send"){pendingRef.current=null;setReply(null);}
    if(change.kind==="create"&&typeof done==="string"){pendingCreateRef.current=null;setThread(null);setSelected(done);}
    if(change.kind==="manage"&&change.action==="leave"){setThread(null);setSelected(null);}
    setNotice(change.kind==="invite"?"Invitation sent.":change.kind==="read"?"Read status saved.":"");
@@ -103,11 +193,14 @@ export function usePrivateGroupChat(react:ReactHooks,client:SupabaseClient,owner
  }
  function send(body:string){
   if(!active||!selected||!thread||!body.trim()||writeRequestRef.current)return Promise.resolve(false);
+  const replyToId=enhanced&&reply?.groupId===selected?reply.messageId:undefined;
+  if(replyToId&&!thread.messages.some(row=>row.id===replyToId)&&!pendingRef.current){setReply(null);setError("The original message is no longer available. Review your draft before sending.");return Promise.resolve(false);}
   const saved=pendingRef.current;
-  if(saved&&(saved.groupId!==selected||saved.body!==body.trim())){setError("Confirm the previous message first. Restore its original text and retry in the same group.");return Promise.resolve(false);}
-  const next=saved??{groupId:selected,id:newId(),body:body.trim()};pendingRef.current=next;
-  return action({kind:"send",groupId:selected,messageId:next.id,body:next.body});
+  if(saved&&(saved.groupId!==selected||saved.body!==body.trim()||saved.replyToId!==replyToId)){setError("Confirm the previous message first. Restore its original text and retry in the same group.");return Promise.resolve(false);}
+  const next=saved??{groupId:selected,id:newId(),body:body.trim(),replyToId};pendingRef.current=next;
+  setComposing(null);
+  return action({kind:"send",groupId:selected,messageId:next.id,body:next.body,replyToId:next.replyToId});
  }
  function readLoaded(messages:GroupMessage[]){const last=messages.at(-1);if(last&&selected)return action({kind:"read",groupId:selected,messageId:last.id});}
- return {inbox:active&&inbox?.owner===owner?inbox.data:null,thread:active&&thread?.id===selected?thread:null,selected:active?selected:null,changeSelection,refresh,action,create,send,readLoaded,loading,busy,error,notice};
+ return {inbox:active&&inbox?.owner===owner?inbox.data:null,thread:active&&thread?.id===selected?thread:null,selected:active?selected:null,changeSelection,refresh,action,create,send,readLoaded,loading,busy,error,notice,draftChanged,chooseReply,reactTo,reply:enhanced&&verifiedThread&&reply?.groupId===selected?thread?.messages.find(row=>row.id===reply.messageId)??null:null,typing:enhanced&&verifiedThread&&typing?.groupId===selected?typing.rows:[]};
 }

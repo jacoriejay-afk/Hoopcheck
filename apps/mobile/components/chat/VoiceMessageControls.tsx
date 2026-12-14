@@ -19,8 +19,9 @@ import type { AttachmentDescriptor } from "../../src/native/hoopChatAttachments"
  * Playback fetches a short-lived signed URL for the private object; the raw
  * storage path never leaves the app.
  */
-export function VoiceMessageControls({ disabled, onSend, onError }: {
+export function VoiceMessageControls({ disabled, onSend, onError, labels }: {
   disabled?: boolean;
+  labels?: {record:string;stop:string};
   onSend: (descriptor: AttachmentDescriptor, uri: string) => void;
   onError: (message: string) => void;
 }) {
@@ -51,6 +52,8 @@ export function VoiceMessageControls({ disabled, onSend, onError }: {
     },
     discard: async () => {
       try { await recorder.stop(); } catch { /* already stopped */ }
+      try { if(recorder.uri?.startsWith("file://")) { const file=new File(recorder.uri);if(file.exists)file.delete(); } } catch { /* Temporary local cache cleanup. */ }
+      try { await setAudioModeAsync({allowsRecording:false}); } catch { /* OS will release recorder on unmount. */ }
     },
   }));
 
@@ -73,11 +76,11 @@ export function VoiceMessageControls({ disabled, onSend, onError }: {
 
   return <View style={{ gap: 4 }}>
     <Button secondary disabled={disabled} onPress={() => void toggle()}>
-      {state.isRecording ? "Stop & send voice message" : "Record voice message"}
+      {state.isRecording ? labels?.stop ?? "Stop & send voice message" : labels?.record ?? "Record voice message"}
     </Button>
     {state.isRecording
       ? <Text style={{ color: theme.muted, fontSize: 12 }}>
-          Recording… {Math.floor((state.durationMillis ?? 0) / 1000)}s · up to 5 minutes
+          {labels?null:"Recording… "}{Math.floor((state.durationMillis ?? 0) / 1000)}s{labels?null:" · up to 5 minutes"}
         </Text>
       : null}
   </View>;

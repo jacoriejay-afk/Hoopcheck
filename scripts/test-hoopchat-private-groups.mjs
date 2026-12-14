@@ -134,3 +134,148 @@ test("private group consent, scoped data, retry, unread and management",async()=
  assert.equal((await db.query("select count(*)::int as count from hoopcheck_private_group.messages where sender_id=$1",[admin])).rows[0].count,55);
  } finally {await db.close();}
 });
+
+test("private replies, reactions and expiring typing follow current participant and block boundaries",async()=>{
+ const db = new PGlite();
+ try {
+ await db.exec(fixture);
+ await db.exec("begin;"+sql+"commit;");
+ for (const subject of [owner,member,outsider])
+  await db.query("insert into public.profiles values($1,$2,true,'normal')",[subject, "Fixture"]);
+ await db.query("insert into public.player_contact_requests values($1,$2,'accepted')",[owner,member]);
+ async function identity(subject) {
+  await db.exec("reset role");
+  await db.query("select set_config('fixture.subject',$1,false), set_config('fixture.session','yes',false), set_config('fixture.mfa','yes',false)",[subject]);
+  await db.exec("set role authenticated");
+ }
+ async function op(name,args=[]) {
+  const refs = args.map((_,index)=>"$"+(index+1)).join(",");
+  return (await db.query(`select public.hoopchat_private_group_${name}(${refs}) as result`,args)).rows[0].result;
+ }
+ const old=id(40);
+ await identity(owner);
+ await op("create",["Court",group]); await op("send",[group,old,"Older history"]);
+ await op("invite",[group,member]);
+ await identity(member);
+ await op("respond",[group,true]);
+ await assert.rejects(()=>op("send",[group,reply,"Hidden reply",old]),denial);
+ await assert.rejects(()=>op("react",[group,old,"👍",true]),denial);
+ await op("typing_set",[group,true]);
+ await identity(owner);
+ assert.deepEqual(await op("typing",[group]),[{user_id:member,display_name:"Fixture"}]);
+ await identity(outsider);
+ await assert.rejects(()=>op("typing",[group]),denial);
+ await assert.rejects(()=>op("typing_set",[group,true]),denial);
+ await identity(member);
+ assert.deepEqual(await op("typing",[group]),[]);
+ await op("send",[group,message,"Can we watch film?"]);
+ await identity(owner);
+ assert.deepEqual(await op("typing",[group]),[]);
+ await op("send",[group,reply,"Yes",message]);
+ await op("send",[group,reply,"Yes",message]);
+ await assert.rejects(()=>op("send",[group,reply,"Yes",old]),{code:"22023"});
+ await assert.rejects(()=>op("react",[group,reply,"not an emoji key",true]),{code:"22023"});
+ await op("react",[group,message,"🏀",true]); await op("react",[group,message,"🏀",true]);
+ const received=(await op("messages",[group])).messages;
+ assert.deepEqual(received.at(-1).reply_preview,{id:message,sender_id:member,body:"Can we watch film?"});
+ assert.deepEqual(received.find(x=>x.id===message).reactions,[{emoji:"🏀",count:1,reacted:true}]);
+ await identity(member);
+ assert.deepEqual((await op("messages",[group])).messages[0].reactions,[{emoji:"🏀",count:1,reacted:false}]);
+ await op("typing_set",[group,true]);
+ await db.exec("reset role");
+ await db.query("update hoopcheck_private_group.typing set expires_at=statement_timestamp()-interval '1 second'");
+ await identity(owner);
+ assert.deepEqual(await op("typing",[group]),[]);
+ await db.exec("reset role");
+ await db.query("insert into public.user_blocks values($1,$2)",[member,owner]);
+ await identity(owner);
+ const blocked=(await op("messages",[group])).messages;
+ assert.equal(blocked.some(x=>x.id===message),false);
+ assert.equal(blocked.find(x=>x.id===reply).reply_to_id,null);
+ assert.equal(blocked.find(x=>x.id===reply).reply_preview,null);
+ await assert.rejects(()=>op("react",[group,message,"🏀",false]),denial);
+ await identity(member);
+ await op("typing_set",[group,true]);
+ await identity(owner);
+ assert.deepEqual(await op("typing",[group]),[]);
+ await op("manage",[group,member,"remove"]);
+ await identity(member);
+ await assert.rejects(()=>op("react",[group,reply,"❤️",true]),denial);
+ await db.exec("reset role");
+ await db.query("delete from public.profiles where id=$1",[member]);
+ const preserved=(await db.query("select body,reply_to_id from hoopcheck_private_group.messages where id=$1",[reply])).rows;
+ assert.deepEqual(preserved,[{body:"Yes",reply_to_id:null}]);
+ } finally { await db.close(); }
+});
+
+test("optional realtime invalidations address only eligible active sessions and never deliver message data",async()=>{
+ const db=new PGlite();
+ try {
+ await db.exec(fixture);
+ await db.exec(`
+ CREATE SCHEMA realtime; CREATE SCHEMA hoopcheck_deletion_private;
+ CREATE TABLE auth.users(id uuid primary key,role text,banned_until timestamptz);
+ CREATE TABLE auth.sessions(id uuid primary key,user_id uuid,not_after timestamptz,created_at timestamptz default now());
+ CREATE TABLE hoopcheck_deletion_private.frozen_accounts(owner_id uuid primary key);
+ CREATE TABLE realtime.messages(topic text,extension text,event text,payload jsonb,private boolean);
+ ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY;
+ CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS
+   'SELECT jsonb_build_object(''session_id'',current_setting(''fixture.session_id'',true))';
+ CREATE FUNCTION realtime.topic() RETURNS text LANGUAGE sql STABLE AS
+   'SELECT current_setting(''fixture.topic'',true)';
+ CREATE FUNCTION realtime.send(payload jsonb,event text,topic text,private boolean) RETURNS void LANGUAGE sql AS
+   'INSERT INTO realtime.messages(topic,extension,event,payload,private) VALUES($3,''broadcast'',$2,$1,$4)';
+ GRANT USAGE ON SCHEMA realtime TO authenticated,anon;
+ GRANT SELECT,INSERT ON realtime.messages TO authenticated,anon;
+ -- Existing permissive policy must not grant cross-session reads or writes.
+ CREATE POLICY fixture_existing ON realtime.messages FOR ALL TO anon,authenticated USING(true) WITH CHECK(true);
+ `);
+ await db.exec("begin;"+sql+"commit;");
+ await db.exec("begin;"+readFileSync(new URL("../supabase/candidates/hoopchat_private_group_broadcast_review_only.sql",import.meta.url),"utf8")+"commit;");
+ const sessions = new Map([[owner,id(61)],[member,id(62)],[outsider,id(63)]]);
+ for(const [subject,session] of sessions){
+  await db.query("insert into public.profiles values($1,'Fixture',true,'normal')",[subject]);
+  await db.query("insert into auth.users values($1,'authenticated',null)",[subject]);
+  await db.query("insert into auth.sessions(id,user_id) values($1,$2)",[session,subject]);
+ }
+ await db.query("insert into public.player_contact_requests values($1,$2,'accepted')",[owner,member]);
+ const topic = subject => "hoopchat-pg-session:"+sessions.get(subject);
+ async function viewer(subject,selected=topic(subject),role="authenticated"){
+  await db.exec("reset role");
+  await db.query("select set_config('fixture.subject',$1,false),set_config('fixture.session','yes',false),set_config('fixture.mfa','yes',false),set_config('fixture.session_id',$2,false),set_config('fixture.topic',$3,false)",
+   [subject,sessions.get(subject),selected]);
+  await db.exec("set role "+role);
+ }
+ async function op(name,args=[]) {
+  const refs=args.map((_,i)=>"$"+(i+1)).join(",");
+  return (await db.query(`select public.hoopchat_private_group_${name}(${refs}) as result`,args)).rows[0].result;
+ }
+ await viewer(owner);
+ await op("create",["Court",group]); await op("invite",[group,member]);
+ await viewer(member); await op("respond",[group,true]);
+ await viewer(owner); await op("send",[group,message,"private basketball draft"]);
+ await viewer(member);
+ assert.deepEqual((await db.query("select topic,event,payload,private from realtime.messages")).rows,
+  [{topic:topic(member),event:"invalidate",payload:{},private:true}]);
+ await viewer(member,topic(owner));
+ assert.deepEqual((await db.query("select * from realtime.messages")).rows,[]);
+ await viewer(member);
+ await assert.rejects(()=>db.query("insert into realtime.messages values($1,'broadcast','invalidate','{}',true)",[topic(member)]),denial);
+ await viewer(member,topic(member),"anon");
+ assert.deepEqual((await db.query("select * from realtime.messages")).rows,[]);
+ await viewer(owner);
+ await op("manage",[group,member,"remove"]);
+ await op("send",[group,reply,"after removal"]);
+ await db.exec("reset role");
+ const rows=(await db.query("select topic,event,payload,private from realtime.messages")).rows;
+ assert.equal(rows.filter(row=>row.topic===topic(member)).length,1);
+ assert.equal(rows.filter(row=>row.topic===topic(outsider)).length,0);
+ assert.equal(rows.filter(row=>row.topic===topic(owner)).length,2);
+ assert.ok(rows.every(row=>row.event==="invalidate"&&row.private&&Object.keys(row.payload).length===0));
+ await db.query("delete from auth.sessions where id=$1",[sessions.get(owner)]);
+ // Trigger send selection independently respects revocation even in this
+ // synthetic fixture whose caller session assertion is a toggled stub.
+ await db.query("insert into hoopcheck_private_group.messages(group_id,id,sender_id,body) values($1,$2,$3,$4)",[group,id(16),owner,"after revoked session"]);
+ assert.equal((await db.query("select count(*)::int as count from realtime.messages")).rows[0].count,3);
+ } finally { await db.close(); }
+});

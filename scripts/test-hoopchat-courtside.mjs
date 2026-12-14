@@ -10,7 +10,7 @@ test("Courtside routes share one private messenger",()=>{
  const notifications=read("app/notifications/page.tsx");
  assert.match(inbox,/from "\.\/HoopChatCourtside"/);
  assert.match(page,/HoopChatCourtside/);
- assert.match(notifications,/Open full Courtside inbox/);
+ assert.match(notifications,/<Link href="\/messages">\{settingsAlertText\(language,"openChat"\)\}<\/Link>/);
  assert.match(read("app/dashboard/HomeCourtSpace.tsx"),/href:"\/messages"/);
  assert.match(read("components/RoleQuickLinks.tsx"),/href:"\/messages"/);
  assert.match(read("app/connections/page.tsx"),/href="\/messages"/);
@@ -75,7 +75,7 @@ test("Courtside layout is resilient at narrow screen sizes and honors both theme
 test("Messages tab does not wait on unrelated notification requests",()=>{
  const alerts=read("app/notifications/page.tsx");
  assert.doesNotMatch(alerts,/if\([^\n]*\bloading\b[^\n]*\)\s*return\s*<main/);
- const tabs=alerts.indexOf('aria-label="Inbox sections"');
+ const tabs=alerts.indexOf('<nav className="hc-notifications-main-tabs" aria-label={emptyCopy.activity}>');
  const loading=alerts.indexOf('section==="alerts"&&loading&&<HoopLoading');
  assert.ok(tabs>=0&&loading>tabs,"Inbox tabs stay available while alerts load");
  assert.match(alerts,/section==="messages"&&<>[^\n]*<HoopChatInbox\s*\/>/);
@@ -140,7 +140,8 @@ test("Alert search and category counts stay within the loaded caller-owned list"
  assert.match(helper,/\.eq\("user_id", userId\)[\s\S]*?\.limit\(NOTIFICATION_PAGE_SIZE\)/);
  assert.match(helper,/setHeader\("Authorization",scope\.bearer\)\.abortSignal\(scope\.signal\)/);
  assert.ok(page.includes("searched.filter(n=>matchesAlertFilter(n,key))"));
- assert.ok(page.includes("load older alerts to search more"));
+ assert.match(page,/hasMore\?` · \$\{emptyCopy\.searchOlder\}`:""/);
+ assert.match(read("lib/alerts/localized-copy.ts"),/"searchOlder": "Load older alerts or clear your filters\."/);
  assert.match(page,/loadingOlder\?emptyCopy\.loadingOlder:emptyCopy\.loadOlder/);
  assert.ok(page.includes("readNotifications(supabase,uid,cursor,scope)"));
  assert.match(page,/appendNotificationPage\(items,older as Notice\[\]\)/);
@@ -148,7 +149,7 @@ test("Alert search and category counts stay within the loaded caller-owned list"
  assert.match(page,/if\(rev!==generation\.current\|\|owner\.current!==uid\)return/);
  assert.match(page,/disabled=\{loadingOlder\|\|marking\|\|loading\}/);
  assert.doesNotMatch(page,/older alerts are not included/);
- assert.ok(page.includes('Unread alerts in loaded list'));
+ assert.match(page,/aria-label=\{totalUnread===null\?`\$\{loadedAlertLabel\(language\)\} · \$\{emptyCopy\.unread\}`:emptyCopy\.unread\}/);
 });
 
 test("Courtside guards duplicate mutations and preserves edits made during send",()=>{
