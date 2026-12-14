@@ -1,3 +1,4 @@
+import Svg, { Path } from "react-native-svg";
 import { BrandHeading } from "./BrandHeading";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -25,7 +26,17 @@ const categories = [
 ] as const;
 const swatch = { orange: "#D94608", ink: "#131418", pink: "#C52666" };
 
-export function ReferenceCategories({ grid = false, publicOnly = false }: { grid?: boolean; publicOnly?: boolean }) {
+function DirectoryJerseyBadge({ icon, color }: {icon: keyof typeof Ionicons.glyphMap;color:string}) {
+  return <View accessible={false} importantForAccessibility="no-hide-descendants" style={{width:40,height:42,alignItems:"center",justifyContent:"center"}}>
+    <Svg width={40} height={42} viewBox="0 0 40 42" style={StyleSheet.absoluteFill}>
+      <Path d="M9 1H39V32L30 41H1V10Z" fill={color}/>
+      <Path d="M4 32L12 40M37 8L30 1" stroke="#FFFFFF" strokeOpacity={.38} strokeWidth={1}/>
+    </Svg>
+    <Ionicons accessible={false} name={icon} color="#FFF" size={21}/>
+  </View>;
+}
+
+export function ReferenceCategories({ grid = false, publicOnly = false, directory = false }: { grid?: boolean; publicOnly?: boolean; directory?: boolean }) {
   const theme = useEntryTheme();
   const router = useRouter();
   const { language } = useNativeLanguage();
@@ -36,8 +47,8 @@ export function ReferenceCategories({ grid = false, publicOnly = false }: { grid
   const copy = (value: string) => nativeFeatureText(language, value);
   const items = categories.filter(item => !(grid && (item.title === "Alerts" || item.title === "Reviews" || item.title === "Men’s basketball")) &&
     !(publicOnly && item.href === "/notifications") && (item.href !== "/players" || !account || canBrowsePlayers(account.user.accountType)));
-  return <View style={{ direction, flexDirection: gridColumns ? "row" : "column", flexWrap: gridColumns ? "wrap" : "nowrap", gap: grid ? 5 : 8 }}>
-    {items.map(item => {
+  return <View testID={directory ? "search-directory-index" : undefined} style={{ direction, flexDirection: gridColumns ? "row" : "column", flexWrap: gridColumns ? "wrap" : "nowrap", gap: directory ? 0 : grid ? 5 : 8 }}>
+    {items.map((item,index) => {
       const color = swatch[item.accent];
       const title = grid && item.title === "Teams" ? "Men’s teams" : item.title;
       return <Pressable key={item.title} accessibilityRole="link" accessibilityLabel={copy(title)} accessibilityHint={copy(item.detail)}
@@ -48,18 +59,21 @@ export function ReferenceCategories({ grid = false, publicOnly = false }: { grid
           ...(grid ? { borderLeftWidth: 0, borderRightWidth: 0, borderTopWidth: 0, borderRadius: 0 } : {}),
           borderStartWidth: grid ? 0 : 4, borderStartColor: grid ? (theme.dark ? theme.border : "#E6E7E8") : color,
           alignItems: "center", flexDirection: "row",
-        }]}>
-        <View style={[styles.categoryIcon, { backgroundColor: color, width: grid ? 32 : 42, height: grid ? 32 : 42 }]}>
+        }, directory ? {minHeight:61,borderWidth:0,borderStartWidth:0,borderBottomWidth:StyleSheet.hairlineWidth,
+          borderColor:theme.border,borderRadius:0,backgroundColor:pressed ? theme.accentSurface : "transparent",paddingHorizontal:3,paddingVertical:8,gap:10} : null]}>
+        {directory ? <Text accessible={false} importantForAccessibility="no-hide-descendants" style={{minWidth:20,color:theme.muted,fontSize:11,letterSpacing:.3,...theme.type.numbers}}>{String(index+1).padStart(2,"0")}</Text> : null}
+
+        {directory ? <DirectoryJerseyBadge icon={item.icon} color={color}/> : <View style={[styles.categoryIcon, { backgroundColor: color, width: grid ? 32 : 42, height: grid ? 32 : 42 }]}>
           <Ionicons accessible={false} name={item.icon} color="#FFF" size={grid ? 19 : 23} />
-        </View>
+        </View>}
         <View style={{ flex: 1, flexDirection: gridColumns ? "row" : "column", alignItems: gridColumns ? "center" : undefined, gap: 3 }}>
           <View style={{ flex: gridColumns ? 1 : undefined, minWidth: 0 }}>
-            <BrandHeading size="label">{copy(title)}</BrandHeading>
-            <Text style={{ color: theme.muted, fontSize: 11, lineHeight: 15 }}>{copy(item.detail)}</Text>
+            <BrandHeading size="label" style={directory ? {fontSize:17,lineHeight:20} : undefined}>{copy(title)}</BrandHeading>
+            <Text style={{ color: theme.muted, fontSize: directory ? 12 : 11, lineHeight: directory ? 17 : 15 }}>{copy(item.detail)}</Text>
           </View>
           {gridColumns ? <Ionicons accessible={false} name={direction === "rtl" ? "chevron-back" : "chevron-forward"} size={15} color={theme.foreground} /> : null}
         </View>
-        {!gridColumns ? <Ionicons accessible={false} name={direction === "rtl" ? "chevron-back" : "chevron-forward"} size={17} color={theme.foreground} /> : null}
+        {!gridColumns ? <Ionicons accessible={false} name={direction === "rtl" ? "chevron-back" : "chevron-forward"} size={17} color={directory ? theme.accentText : theme.foreground} /> : null}
       </Pressable>;
     })}
   </View>;

@@ -130,7 +130,7 @@ function RootLayout() {
   return (
     <GestureHandlerRootView onLayout={hideNativeSplash} style={{ flex: 1, backgroundColor: theme.background }}><SafeAreaProvider initialMetrics={initialWindowMetrics}><DevicePreferences><NetworkProvider><MfaSessionProvider userId={session.userId}><NativeAccountProvider><NativeLanguageProvider owner={sessionReady && !session.pendingSocialSignup ? session.userId : null}><StoreKitProvider><NativeDraftProvider><BottomSheetModalProvider>
       <NativeChatPush owner={sessionReady && !session.pendingSocialSignup ? session.userId : null} />
-      <StatusBar style={pathname === "/" || theme.dark || (signedIn && (["/dashboard","/settings","/feed","/reels","/search","/messages","/account","/notifications","/player-market","/players","/teams","/womens","/hoopgroups","/membership","/appearance","/account/highlight-camera","/account/reel-submissions"].includes(pathname) || /^\/(players|teams|womens|hoopgroups)\/[^/]+$/.test(pathname) && pathname !== "/womens/leagues" || /^\/team-hub\/groups(?:\/[^/]+)?$/.test(pathname))) || /^\/(teams|womens)\/(?!leagues$)[^/]+$/.test(pathname) ? "light" : "dark"} />
+      <StatusBar style={theme.dark || /^\/(teams|womens)\/(?!leagues$)[^/]+$/.test(pathname) && !signedIn ? "light" : "dark"} />
       <Stack
         screenOptions={({ route }) => ({
           animation: peerRoutes.has(route.name) ? "none" : reduced || entryRoutes.has(route.name) ? "fade" : "default",
