@@ -5,6 +5,7 @@ import { blockNativeAccount } from "../src/native/accountBlocking";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, AppState, Platform, Pressable, Share, Text, TextInput, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
+import { GroupMasthead } from "./GroupCourtside";
 import { GlassSurface } from "./GlassSurface";
 import { Button, GlassCard } from "../src/primitives";
 import { useEntryTheme } from "../src/theme";
@@ -722,34 +723,32 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
       <Text accessibilityRole="header" style={{color:theme.foreground,fontSize:17,fontWeight:"900"}}>
         {filter==="recommended"?"Groups for your role":filter==="joined"?"Joined groups":filter==="mine"?"Your groups":"Discover communities"}
       </Text>
-      <View accessibilityLabel="Community directory" style={{gap:0}}>
+      <View accessibilityLabel="Community directory" style={{gap:8}}>
         {filtered.filter(space=>parseGroupInvite(space.slug)).map(space=><Pressable key={space.id} accessibilityRole="button"
           accessibilityLabel={`Open ${space.name} group`}
           onPress={()=>router.push({pathname:"/hoopgroups/[slug]",params:{slug:space.slug}})}
-          style={{minHeight:88,borderBottomWidth:1,borderColor:theme.border,backgroundColor:theme.background,paddingVertical:12,paddingHorizontal:4,gap:4,justifyContent:"center"}}>
-          <View style={{flexDirection:"row",alignItems:"center",gap:8}}>
-            <View style={{width:42,height:42,borderRadius:21,alignItems:"center",justifyContent:"center",borderWidth:2,borderColor:accent(space.accent_color)}}><Text accessibilityLabel={space.icon_key+" group icon"} style={{fontSize:22}}>{emblem(space.icon_key)}</Text></View>
-            <Text numberOfLines={2} style={{color:theme.foreground,fontWeight:"800",fontSize:17,flex:1}}>{space.name}</Text><Text accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{color:theme.accent,fontSize:20}}>›</Text>
+          style={({pressed})=>({minHeight:88,borderWidth:1,borderColor:theme.border,borderRadius:14,backgroundColor:theme.surface,padding:12,flexDirection:"row",alignItems:"center",gap:10,opacity:pressed?.7:1})}>
+          <View style={{width:42,height:42,borderRadius:12,alignItems:"center",justifyContent:"center",backgroundColor:theme.input,borderBottomWidth:2,borderColor:accent(space.accent_color)}}><Text accessible={false} style={{fontSize:22}}>{emblem(space.icon_key)}</Text></View>
+          <View style={{minWidth:0,flex:1,gap:3}}>
+            <Text style={{color:theme.accentText,fontSize:10,fontWeight:"800",letterSpacing:.6}}>{space.category.toUpperCase()} · {space.owner_id===userId?"Your group":joined.includes(space.id)?"Joined":"Discover"}</Text>
+            <Text numberOfLines={2} style={{color:theme.foreground,fontWeight:"800",fontSize:17}}>{space.name}</Text>
+            {space.description ? <Text numberOfLines={2} style={{color:theme.muted,fontSize:13,lineHeight:18}}>{space.description}</Text> : null}
           </View>
-          <Text numberOfLines={2} style={{color:theme.muted,fontSize:13,lineHeight:19}}>{space.description}</Text>
-          <Text style={{color:theme.muted,fontSize:11,marginTop:4}}>
-            {space.owner_id===userId?"Your group":joined.includes(space.id)?"Joined":"Discover"}
-          </Text>
+          <Text accessible={false} style={{color:theme.accentText,fontSize:20}}>›</Text>
         </Pressable>)}
       </View>
     </>}
     {selected&&(!offline||(!privateAccessEnabled&&Boolean(outbox)))&&<>
       <Button secondary onPress={()=>router.replace("/hoopgroups")}>← All HoopGroups</Button>
-      <GlassSurface navigation branded motionKey={selected.id} style={{padding:12,flexDirection:"row",alignItems:"center",gap:12,borderRadius:20}}><View style={{height:54,width:54,borderRadius:16,backgroundColor:theme.accentSurface,alignItems:"center",justifyContent:"center"}}><Text style={{fontSize:30}} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{emblem(selected.icon_key)}</Text></View><View style={{flex:1,gap:4}}><Text style={{color:theme.accent,fontSize:10,fontWeight:"900",letterSpacing:1}}>HOOPGROUPS / {selected.category.toUpperCase()}</Text><Text accessibilityRole="header" style={{color:theme.foreground,fontSize:24,fontFamily:"HoopCheckDisplay"}}>{selected.name}</Text></View></GlassSurface>
+      <GroupMasthead eyebrow={`HOOPGROUPS · ${selected.category.toUpperCase()}`} title={selected.name}
+        description={selected.description} emblem={<Text accessible={false} style={{fontSize:26}}>{emblem(selected.icon_key)}</Text>} />
       <View style={{gap:10,paddingVertical:8}}>
         <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:10}}>
-          <View style={{flex:1,gap:4}}>
+          <View style={{flex:1,gap:6}}>
             <Text style={{color:theme.foreground,fontSize:14,fontWeight:"800"}}>{selected.owner_id===userId?"Your group":member?"Joined community":"About this group"}</Text>
-            <Text style={{color:theme.muted,fontSize:12}}>{selected?.description}</Text>
             <View style={{flexDirection:"row",alignItems:"center",gap:8}}>
-              
               <View style={{width:8,height:8,borderRadius:4,backgroundColor:accent(selected?.accent_color||"orange")}}/>
-              <Text style={{color:theme.muted,fontSize:11}}>{availableChannels.length} discussion {availableChannels.length===1?"topic":"topics"}</Text>
+              <Text style={{color:theme.muted,fontSize:12,flexShrink:1}}>{availableChannels.length} discussion {availableChannels.length===1?"topic":"topics"}</Text>
             </View>
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel="Share group invite" onPress={()=>void shareGroup()}
@@ -810,7 +809,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
             {availableChannels.map(item=><Pressable key={item.id} accessibilityRole="button"
               accessibilityState={{selected:channel?.id===item.id}}
               onPress={()=>{setChannelId(item.id);setDraft("");}}
-              style={{minHeight:44,justifyContent:"center",paddingHorizontal:12,borderLeftWidth:3,borderLeftColor:channel?.id===item.id?theme.accent:"transparent",
+              style={{minHeight:44,justifyContent:"center",paddingHorizontal:12,borderRadius:8,borderStartWidth:3,borderStartColor:channel?.id===item.id?theme.accent:"transparent",
                 backgroundColor:channel?.id===item.id?theme.accentSurface:"transparent"}}>
               <Text style={{color:channel?.id===item.id?theme.accent:theme.foreground,fontWeight:"700",fontSize:13}}># {item.name}{unread&&unread[item.id]>0?` · ${unread[item.id]} unread`:""}</Text>
             </Pressable>)}
@@ -824,7 +823,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
           </View>:null}
         </>:null}
       </View>
-      {member&&channel?<View style={{gap:8,paddingVertical:12,borderTopWidth:1,borderColor:theme.border}}>
+      {member&&channel?<View style={{gap:10,padding:12,borderRadius:16,borderWidth:1,borderColor:theme.border,backgroundColor:theme.surface}}>
         <View style={{flexDirection:"row",alignItems:"center",gap:10}}><View style={{flex:1,gap:3}}><Text style={{color:theme.foreground,fontSize:20,fontWeight:"800"}}># {channel.name}</Text><Text style={{color:theme.muted,fontSize:11}}>Members only · moderated · 20-second slow mode</Text></View><Pressable accessibilityRole="button" accessibilityLabel="Refresh channel messages" disabled={postLoading||busy||offline} onPress={()=>setPostRefresh(value=>value+1)} style={{minHeight:44,minWidth:44,justifyContent:"center",alignItems:"center",borderRadius:12,borderWidth:1,borderColor:theme.border}}><Text style={{color:theme.accent,fontSize:22,fontWeight:"700"}}>↻</Text></Pressable></View>
         {readStateEnabled?<Button secondary disabled={busy||postLoading||Boolean(postError)||!posts.length} onPress={()=>void markVisibleRead()}>Mark loaded messages read</Button>:null}
         {postLoading?<HoopCheckLoading compact label="Loading channel messages…" />:null}
@@ -832,7 +831,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
         {posts.length?posts.map(post=>{
           const parent = posts.find(p => p.id === post.reply_to_id && p.moderation_status === "approved");
           return <View key={post.id} collapsable={false} ref={view => rememberPost(post.id, view)}
-          style={{borderBottomWidth:1,borderColor:theme.border,backgroundColor:theme.background,paddingVertical:10,gap:6}}>
+          style={{borderWidth:1,borderColor:theme.border,borderRadius:12,backgroundColor:theme.background,padding:12,gap:6}}>
           <View style={{flexDirection:"row",alignItems:"center",gap:9}}><View style={{width:34,height:34,borderRadius:17,backgroundColor:theme.accentSurface,alignItems:"center",justifyContent:"center"}}><Text style={{color:theme.accent,fontWeight:"800",fontSize:10}}>{post.author_id===userId?"YOU":"HC"}</Text></View><View style={{flex:1,gap:2}}><Text style={{color:theme.foreground,fontWeight:"700",fontSize:13}}>{post.author_id===userId?"You":"Community member"}</Text><Text style={{color:theme.muted,fontSize:11}}>{formatNativeDate(language,post.created_at,{dateStyle:"medium",timeStyle:"short"})}</Text></View></View>
           {repliesEnabled && post.was_reply ? (parent ? <Pressable accessibilityRole="button" accessibilityLabel="Jump to original message"
               onPress={() => jumpToVisiblePost(parent.id)}
@@ -840,12 +839,11 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
               <Text style={{color:theme.accent}} numberOfLines={2}>{parent.body.slice(0,100)}</Text>
             </Pressable> : <Text style={{color:theme.muted}}>Original message unavailable</Text>) : null}
           <Text style={{color:theme.foreground,fontSize:15,lineHeight:22}}>{post.body}</Text>
-          {repliesEnabled&&post.moderation_status==="approved"?<Button secondary disabled={busy} onPress={()=>setReplySnapshot({channelId:channel.id,id:post.id})}>Reply</Button>:null}
-          {post.moderation_status!=="approved"?<Text style={{color:theme.accent,fontSize:11}}>Pending review · visible only to you</Text>:null}
-          {post.author_id!==userId&&post.moderation_status==="approved"?<Pressable accessibilityRole="button"
-            style={{minHeight:40,justifyContent:"center"}} onPress={()=>actions(post)}>
-            <Text style={{color:theme.accent}}>Report or block</Text>
-          </Pressable>:null}
+          {post.moderation_status!=="approved"?<Text style={{color:theme.accentText,fontSize:11}}>Pending review · visible only to you</Text>:null}
+          {post.moderation_status==="approved"?<View style={{flexDirection:"row",flexWrap:"wrap",gap:12}}>
+            {repliesEnabled?<Pressable accessibilityRole="button" accessibilityState={{disabled:busy}} disabled={busy} style={{minHeight:44,justifyContent:"center",opacity:busy?.5:1}} onPress={()=>setReplySnapshot({channelId:channel.id,id:post.id})}><Text style={{color:theme.accentText,fontWeight:"800"}}>Reply</Text></Pressable>:null}
+            {post.author_id!==userId?<Pressable accessibilityRole="button" style={{minHeight:44,justifyContent:"center"}} onPress={()=>actions(post)}><Text style={{color:theme.muted}}>Report or block</Text></Pressable>:null}
+          </View>:null}
         </View>; }):!postLoading&&!postError&&postSnapshot?.channelId===channel.id?<Text style={{color:theme.muted,marginVertical:12}}>No approved messages yet.</Text>:null}
         {repliesEnabled&&replyId?<View><Text style={{color:theme.muted}}>{replyParent?"Replying to: "+replyParent.body.slice(0,120):"Original message unavailable"}</Text><Button secondary disabled={busy} onPress={()=>setReplySnapshot(null)}>Clear reply</Button></View>:null}
         {saved?<View accessibilityLiveRegion="polite" style={{gap:6}}>

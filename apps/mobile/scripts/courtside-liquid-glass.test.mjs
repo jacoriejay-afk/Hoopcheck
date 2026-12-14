@@ -46,7 +46,7 @@ test("all five requested screens use the shared design language", () => {
   const player = read("../app/players/[id].tsx");
   assert.match(home, /ArenaHeading/);
   assert.match(home, /LinearGradient/);
-  assert.match(groups, /CourtsideBanner/);
+  assert.match(groups, /<GroupMasthead/);
   assert.doesNotMatch(live, /CourtsideBanner/);
   assert.doesNotMatch(live, /GAME CENTER/, "Use the shared Live Games header");
   assert.doesNotMatch(feed, /CourtsideBanner/, "Build 11 uses compact feed tabs instead of a hero");

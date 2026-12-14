@@ -1,3 +1,4 @@
+import { useEditorialType } from "../src/editorialType";
 import { orangeIdentity } from "../components/OrangeIdentityHeader";
 import { Ionicons } from "@expo/vector-icons";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
@@ -31,6 +32,7 @@ const marks: Record<SearchKind, keyof typeof Ionicons.glyphMap> = {
 };
 export default function SearchScreen() {
   const theme = useEntryTheme();
+  const type=useEditorialType();
   const {language}=useNativeLanguage();
   const direction=nativeDirection(language);
   const copy=(value:string)=>nativeFeatureText(language,value);
@@ -151,8 +153,8 @@ export default function SearchScreen() {
               <Ionicons accessible={false} name={marks[group.kind]} size={19} color={theme.accentText}/>
             </View>
             <View style={{flex:1,minWidth:0,gap:4}}>
-              <Text style={{ color: theme.foreground, fontSize: 16, fontWeight: "700" }}>{row.name || row.display_name || (row.username ? `@${row.username}` : "Player")}</Text>
-              {row.current_country || row.country ? <Text style={{ color: theme.muted,...theme.type.metadata }}>{row.current_country || row.country}</Text> : null}
+              <Text style={{ color:theme.foreground,...type("name",row.name||row.display_name||row.username||"Player") }}>{row.name || row.display_name || (row.username ? `@${row.username}` : "Player")}</Text>
+              {row.current_country || row.country ? <Text style={{ color:theme.muted,...type("label",row.current_country||row.country||"") }}>{row.current_country || row.country}</Text> : null}
               {group.kind === "players" && row.player_verified === true ? <Text style={{color:theme.accent,...theme.type.metadata}}>Verified player</Text> : null}
             </View>
             {path ? <Ionicons accessible={false} name={direction==="rtl"?"chevron-back":"chevron-forward"} size={16} color={theme.accentText}/> : null}

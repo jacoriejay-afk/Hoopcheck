@@ -17,6 +17,7 @@ import { NetworkProvider } from "../src/native/network";
 import { MotionProvider, useMotionSetting } from "../src/motion/Provider";
 import { PublicSystemNavigation } from "../components/PublicSystemLinks";
 import { AppLock } from "../components/AppLock";
+import { EditorialFontReady } from "../src/editorialType";
 import { BrandFontReady } from "../components/BrandHeading";
 import { NativePageHeader } from "../components/NativePageHeader";
 import { OrangeIdentityHeader } from "../components/OrangeIdentityHeader";
@@ -45,6 +46,16 @@ function hideNativeSplash() {
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- Metro resolves the bundled font from a literal asset reference.
 const launchFonts = { ...Ionicons.font, HoopCheckDisplay: require("../assets/hoopcheck-display.ttf") };
+
+// Expo loads these companions independently; neither font request delays screen mount.
+const editorialFonts = {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  HCBarlow: require("../assets/type/Barlow-Regular.ttf"),
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  HCBarlowSemi: require("../assets/type/Barlow-SemiBold.ttf"),
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  HCBarlowCondensed: require("../assets/type/BarlowCondensed-Bold.ttf"),
+};
 
 // Peer destinations switch directly. Use the native stack animation for drill-in screens.
 const entryRoutes = new Set(["sign-in", "sign-up", "forgot-password", "reset-password", "link-unavailable", "choose-username", "auth/callback"]);
@@ -211,7 +222,8 @@ function RootLayout() {
 
 function AppRoot() {
   const [fontReady] = useFonts(launchFonts);
-  return <BrandFontReady.Provider value={fontReady}><MotionProvider><RootLayout /></MotionProvider></BrandFontReady.Provider>;
+  const [editorialReady] = useFonts(editorialFonts);
+  return <BrandFontReady.Provider value={fontReady}><EditorialFontReady.Provider value={editorialReady}><MotionProvider><RootLayout /></MotionProvider></EditorialFontReady.Provider></BrandFontReady.Provider>;
 }
 
 export default Sentry.wrap(AppRoot);

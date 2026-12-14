@@ -8,6 +8,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import {groupAlertId} from "../src/native/groupAlertLinks";
 import { parseGroupInvite } from "../src/native/deepLinks";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { GroupMasthead, GroupSwitchLink } from "../components/GroupCourtside";
 import HoopGroupsChannels from "../components/HoopGroupsChannels";
 import { useMotionSetting } from "../src/motion/Provider";
 import { useEntryTheme } from "../src/theme";
@@ -35,7 +36,11 @@ export default function HoopGroups() {
   return <SafeAreaView edges={["bottom","left","right"]} style={{flex:1,backgroundColor:theme.dark?theme.background:orangeIdentity.lightBackground}}>
     <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} contentContainerStyle={{
       paddingHorizontal:theme.spacing.md,paddingTop:theme.spacing.sm,gap:theme.spacing.sm,paddingBottom:theme.spacing.xl,maxWidth:700,width:"100%",alignSelf:"center"}}>
-      <View ref={content} collapsable={false} style={{gap:9}}>
+      <View ref={content} collapsable={false} style={{gap:14}}>
+      {!inviteSlug || !enabled ? <>
+        <GroupMasthead eyebrow="HOOPGROUPS" title="Find your basketball community" description={enabled ? "Discover independent groups, join discussions, or start a group of your own." : "Independent groups are not available yet. Team Fan Groups are listed separately."} />
+        <GroupSwitchLink label="Team Fan Groups" detail="Find the fan group for a club." onPress={() => router.push("/team-hub/groups")} />
+      </> : null}
       {enabled ? <HoopGroupsChannels inviteSlug={inviteSlug} invitationHint={groupAlertId(invitation)} discussionHint={groupAlertId(channel)} jumpToPost={jumpToPost} /> : <>
         <View style={{padding:14,gap:7,borderWidth:1,borderColor:theme.border,borderRadius:theme.radius.card,backgroundColor:theme.surface}}>
           <Text accessibilityRole="header" style={{color:theme.foreground,fontFamily:"HoopCheckDisplay",fontSize:18}}>

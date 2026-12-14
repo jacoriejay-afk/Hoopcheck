@@ -1,3 +1,6 @@
+import { useEditorialType } from "../src/editorialType";
+import { useChatAppearance } from "../src/native/useChatAppearance";
+import { chatAppearanceColors, chatPalettes } from "../src/native/chatAppearance";
 import { ProfileAvatar } from "../components/ProfileAvatar";
 import { BrandHeading } from "../components/BrandHeading";
 import { nativeDirection } from "../src/native/languageCopy";
@@ -9,7 +12,7 @@ import {groupAccessText} from "../../../lib/mobile-copy/group-access-copy";
 import {composerText} from "../../../lib/mobile-copy/feed-composer-copy";
 import { useHaptics } from "../src/native/haptics";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppState, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { AppState, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { randomUUID } from "expo-crypto";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -70,6 +73,7 @@ async function verifyChatPeer(uid:string,peer:string,signal:AbortSignal){
 
 export default function MessagesScreen({ embedded = false, mode = "all" }: { embedded?: boolean; mode?: "all" | "conversations" | "requests" } = {}) {
   const {language}=useNativeLanguage(),copy=chatControls(language);
+  const type=useEditorialType();
   const ft=(label:string)=>nativeFeatureText(language,label);
   const theme = useEntryTheme();
   const haptic = useHaptics();
@@ -252,6 +256,21 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
   const history=verifiedThreadRows.slice().reverse();
   const replyId=structuredReplies?scopedReplyTarget(threadScope,replyTarget,verifiedThreadRows):undefined;
   const motionActive=Boolean(threadScope && currentPage);
+  const threadLook=useChatAppearance(userId,opened&&selected?.status==="accepted"?selected.id:null);
+  const [appearancePanel,setAppearancePanel]=useState<string|null>(null);
+  const lookOpen=Boolean(threadScope&&appearancePanel===threadScope);
+  useEffect(()=>{setAppearancePanel(null);},[threadScope]);
+  const palette=chatAppearanceColors(threadLook.appearance.palette,theme.dark);
+  const scrollRef=useRef<ScrollView>(null);
+  const positionedThread=useRef("");
+  useEffect(()=>{
+    if(!threadScope){positionedThread.current="";return;}
+    if(!currentPage||positionedThread.current===threadScope)return;
+    positionedThread.current=threadScope;
+    const frame=requestAnimationFrame(()=>scrollRef.current?.scrollToEnd({animated:false}));
+    return()=>cancelAnimationFrame(frame);
+  },[threadScope,currentPage]);
+
   const freshIds=useConfirmedMessageMotion(`${userId}:${openedId}:${mode}`,verifiedThreadRows,motionActive,selectedRequestId);
   const matchingThreads=visibleThreads.filter(row=>serverInboxEnabled||matchesConversationSearch(search,name(row),contacts[peerId(row)]?.username));
   function navigateInbox(direction:"search"|"next"|"previous"|"first"){
@@ -483,7 +502,42 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
     finally{mutationLocked.current=false;setSending(false);}
   }
   return <SafeAreaView edges={embedded ? ["left","right"] : ["bottom","left","right"]} style={{flex:1,backgroundColor:theme.dark||embedded?theme.background:orangeIdentity.lightBackground}}>
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:embedded?12:16,gap:embedded?8:12,paddingBottom:embedded?120:35}}>
+    <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==="ios"?"padding":undefined}>
+      {opened&&selected?<View testID="hoopchat-thread-heading" style={{flexDirection:"row",alignItems:"center",gap:9,borderBottomWidth:1,borderBottomColor:theme.border,paddingHorizontal:12,paddingVertical:7,backgroundColor:theme.background}}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Back to conversations" disabled={sending} onPress={()=>{setForwardSelection(null);setOpenedId("");}}
+            style={({pressed})=>({width:44,height:44,borderRadius:22,backgroundColor:theme.accentSurface,alignItems:"center",justifyContent:"center",opacity:pressed?.7:1})}><Ionicons accessible={false} name={nativeDirection(language)==="rtl"?"chevron-forward":"chevron-back"} size={21} color={theme.accentText}/></Pressable>
+          <ProfileAvatar name={name(selected)} size={39}/>
+          <View style={{flex:1,minWidth:0,gap:2}}><BrandHeading accessibilityRole="header">{name(selected)}</BrandHeading><Text style={{color:theme.muted,...type("label","Private HoopChat")}}>{selected.status==="accepted"?"Private HoopChat":"Player contact request"}</Text></View>
+          {threadScope?<Pressable accessibilityRole="button" accessibilityLabel="Customize this conversation" accessibilityState={{expanded:lookOpen}}
+            onPress={()=>setAppearancePanel(lookOpen?null:threadScope)} style={({pressed})=>({width:44,height:44,borderRadius:22,alignItems:"center",justifyContent:"center",backgroundColor:lookOpen||pressed?theme.accentSurface:"transparent"})}>
+            <Ionicons accessible={false} name="color-palette-outline" size={21} color={theme.accentText}/>
+          </Pressable>:null}
+        </View>:null}
+      {lookOpen?<View testID="hoopchat-appearance-panel" style={{gap:5,paddingHorizontal:12,paddingBottom:8,backgroundColor:theme.background,borderBottomWidth:1,borderBottomColor:theme.border}}>
+        <Text style={{color:theme.foreground,...type("name","Conversation appearance")}}>Conversation appearance</Text>
+        <Text style={{color:theme.muted,...type("label","Only visible to you on this device.")}}>Only visible to you on this device.</Text>
+        <View style={{flexDirection:"row",flexWrap:"wrap",gap:5}}>
+          {chatPalettes.map(choice=>{
+            const active=threadLook.appearance.palette===choice;
+            const sample=chatAppearanceColors(choice,theme.dark);
+            const name=choice==="classic"?"Classic":choice==="courtside"?"Courtside":"Slate";
+            return <Pressable key={choice} accessibilityRole="button" accessibilityLabel={name} accessibilityState={{selected:active,disabled:!threadLook.ready}} aria-selected={active}
+              disabled={!threadLook.ready} onPress={()=>threadLook.save({...threadLook.appearance,palette:choice})}
+              style={({pressed})=>({minHeight:44,flexDirection:"row",alignItems:"center",gap:5,paddingHorizontal:9,borderRadius:12,borderWidth:1,borderColor:active?theme.accentText:theme.border,backgroundColor:pressed?theme.accentSurface:theme.surface})}>
+              <View accessible={false} style={{width:13,height:13,borderRadius:7,backgroundColor:sample?.out??theme.button}}/>
+              <Text style={{color:theme.foreground,...type("label",name)}}>{name}</Text>
+            </Pressable>;
+          })}
+        </View>
+        <Pressable accessibilityRole="switch" accessibilityLabel="Compact message bubbles" aria-checked={threadLook.appearance.compact} accessibilityState={{checked:threadLook.appearance.compact,disabled:!threadLook.ready}} disabled={!threadLook.ready}
+          onPress={()=>threadLook.save({...threadLook.appearance,compact:!threadLook.appearance.compact})} style={{minHeight:44,flexDirection:"row",justifyContent:"space-between",alignItems:"center",gap:8}}>
+          <Text style={{color:theme.foreground,...type("action","Compact bubbles")}}>Compact bubbles</Text>
+          <Ionicons accessible={false} name={threadLook.appearance.compact?"toggle":"toggle-outline"} size={28} color={theme.accentText}/>
+        </Pressable>
+        {threadLook.error?<Text accessibilityRole="alert" style={{color:theme.muted}}>This device could not save the appearance.</Text>:null}
+      </View>:null}
+    <ScrollView ref={scrollRef} testID="hoopchat-transcript-scroll" style={{flex:1,backgroundColor:opened?palette?.canvas:undefined}}
+      keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:embedded?12:16,gap:embedded?8:12,paddingBottom:opened?16:embedded?120:35}}>
       {!opened ? <View testID="hoopchat-inbox-heading" style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:10}}>
         <View style={{flex:1,minWidth:0,gap:4}}>
           <BrandHeading accessibilityRole="header" size="page">{ft(mode==="requests"?"Contact requests":"Conversations")}</BrandHeading>
@@ -522,11 +576,11 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
               <ProfileAvatar name={name(row)} size={47}/>
               <View style={{flex:1,minWidth:0,gap:3}}>
                 <View style={{flexDirection:"row",alignItems:"center",gap:4}}>
-                  <Text numberOfLines={1} style={{flex:1,minWidth:0,color:theme.foreground,fontSize:16,fontWeight:unread>0?"800":"700"}}>{name(row)}</Text>
+                  <Text numberOfLines={1} style={{flex:1,minWidth:0,color:theme.foreground,...type("name",name(row))}}>{name(row)}</Text>
                   {latest?.created_at&&Number.isFinite(Date.parse(latest.created_at))?<Text style={{...theme.type.caption,color:theme.muted}}>{new Date(latest.created_at).toLocaleDateString(language,{month:"short",day:"numeric"})}</Text>:null}
                 </View>
                 {row.status!=="accepted"?<Text style={{color:theme.accentText,...theme.type.caption,fontWeight:"700"}}>{row.player_id===userId&&row.status==="pending"?"Incoming request":row.status==="pending"?"Awaiting acceptance":row.status}</Text>:null}
-                <Text numberOfLines={1} style={{color:unread>0?theme.foreground:theme.muted,fontSize:13}}>{latest?.body||row.message||"No messages yet"}</Text>
+                <Text numberOfLines={1} style={{color:unread>0?theme.foreground:theme.muted,...type("label",latest?.body||row.message||"No messages yet")}}>{latest?.body||row.message||"No messages yet"}</Text>
               </View>
               {unread>0?<View style={{minWidth:23,minHeight:23,borderRadius:12,paddingHorizontal:5,alignItems:"center",justifyContent:"center",backgroundColor:theme.accentSurface}}><Text style={{color:theme.accentText,fontWeight:"800",fontSize:11}}>{unread>99?"99+":unread}</Text></View>:null}
             </Pressable>;
@@ -536,12 +590,6 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
       {!opened&&serverInboxEnabled&&(requests.length>0||serverPage>1||Boolean(nextCursor)||Boolean(appliedServerQuery))?<><Text style={{color:theme.muted}}>Page {serverPage} · {requests.length} conversations · {allUnread===null?"Account unread unavailable":`${allUnread} unread across account`}{appliedServerQuery?` · Search: ${appliedServerQuery}`:""}</Text><Button secondary disabled={loading||offline||sending||serverPage<=1} onPress={()=>navigateInbox("previous")}>Previous page</Button><Button secondary disabled={loading||offline||sending||!nextCursor} onPress={()=>navigateInbox("next")}>Next page</Button></>:null}
       {!opened&&!serverInboxEnabled&&(requests.length>0||inboxMore)?<><Text style={{color:theme.muted}}>{requests.length} conversations loaded{inboxLimit?" · loading limit reached":inboxMore?" · older conversations available":""}. Search covers loaded conversations.</Text>{inboxMore&&!inboxLimit?<Button secondary disabled={loading||offline||sending} onPress={()=>{if(mutationLocked.current||inboxPages.current>=CHAT_INBOX_MAX_PAGES)return;inboxPages.current++;void load();}}>Load older conversations</Button>:null}{syncReadMarkers&&!syncedCounts?<Text style={{color:theme.muted}}>Synced unread counts unavailable.</Text>:null}</>:null}
       {opened&&selected?<View style={{gap:8}}>
-        <View testID="hoopchat-thread-heading" style={{flexDirection:"row",alignItems:"center",gap:9,borderBottomWidth:1,borderBottomColor:theme.border,paddingBottom:8}}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Back to conversations" disabled={sending} onPress={()=>{setForwardSelection(null);setOpenedId("");}}
-            style={({pressed})=>({width:44,height:44,borderRadius:22,backgroundColor:theme.accentSurface,alignItems:"center",justifyContent:"center",opacity:pressed?.7:1})}><Ionicons accessible={false} name={nativeDirection(language)==="rtl"?"chevron-forward":"chevron-back"} size={21} color={theme.accentText}/></Pressable>
-          <ProfileAvatar name={name(selected)} size={39}/>
-          <View style={{flex:1,minWidth:0,gap:2}}><BrandHeading accessibilityRole="header">{name(selected)}</BrandHeading><Text style={{color:theme.muted,fontSize:12}}>{selected.status==="accepted"?"Private HoopChat":"Player contact request"}</Text></View>
-        </View>
         {syncReadMarkers&&latestIncoming?<Button secondary disabled={sending||offline} onPress={()=>void markRead()}>{ft("Mark as read")}</Button>:null}
         <ConversationSafety key={`${userId}:${selected.id}`} uid={userId} requestId={selected.id} peerId={peerId(selected)} onBlocked={()=>{historyRequest.current++;setOpenedId("");setDraft("");setReplyTarget(null);setForwardSelection(null);setThreadPage(null);setRequests(rows=>rows.filter(row=>peerId(row)!==peerId(selected)));void load();}}/>
         {selected.message?<View style={{padding:12,borderRadius:12,backgroundColor:theme.chip}}><Text style={{color:theme.foreground}}>Introduction: {selected.message}</Text></View>:null}
@@ -550,14 +598,14 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
           {currentThreadError ? <Text accessibilityRole="alert" style={{color:theme.accent}}>{currentThreadError}</Text> : null}
           {threadScope && selectedRequestId && (currentPage?.hasMore || currentThreadError) ? <Button secondary disabled={historyBusy || loading || offline || sending} onPress={()=>void loadThread(threadScope,selectedRequestId,userId,currentPage?.hasMore?currentPage.rows[currentPage.rows.length-1]:undefined)}>{historyBusy?"Loading history…":currentThreadError?"Retry history":"Load older messages"}</Button> : null}
           {currentPage && !history.length && !historyBusy && !currentThreadError ? <Text style={{color:theme.muted}}>{ft("No messages yet.")}</Text> : null}
-          {history.map(item=><ChatMessageEnter key={item.id} fresh={freshIds.has(item.id)} incoming={item.sender_id!==userId} active={motionActive}><View style={{padding:12,borderRadius:18,borderBottomRightRadius:item.sender_id===userId?5:18,borderBottomLeftRadius:item.sender_id===userId?18:5,backgroundColor:item.sender_id===userId?theme.accentSurface:theme.elevatedSurface,alignSelf:item.sender_id===userId?"flex-end":"flex-start",maxWidth:"92%",minWidth:0,gap:5}}>
-            <Text style={{fontSize:12,fontWeight:"800",color:theme.foreground}}>{item.sender_id===userId?"You":name(selected)}</Text>
-            {structuredReplies&&item.reply_to_id?<Text style={{color:theme.muted,fontSize:11}}>Reply to {history.some(row=>row.id===item.reply_to_id)?"a message in this conversation":"an earlier message"}</Text>:null}
-            {item.body?<Text style={{color:theme.foreground,...theme.type.body}}>{item.body}</Text>:null}
+          {history.map(item=><ChatMessageEnter key={item.id} fresh={freshIds.has(item.id)} incoming={item.sender_id!==userId} active={motionActive}><View style={{padding:threadLook.appearance.compact?8:12,borderRadius:18,borderBottomRightRadius:item.sender_id===userId?5:18,borderBottomLeftRadius:item.sender_id===userId?18:5,backgroundColor:item.sender_id===userId?(palette?.out??theme.accentSurface):theme.elevatedSurface,alignSelf:item.sender_id===userId?"flex-end":"flex-start",maxWidth:"92%",minWidth:0,gap:5}}>
+            <Text style={{fontSize:12,fontWeight:"800",color:item.sender_id===userId?(palette?.outInk??theme.foreground):theme.foreground}}>{item.sender_id===userId?"You":name(selected)}</Text>
+            {structuredReplies&&item.reply_to_id?<Text style={{color:item.sender_id===userId?(palette?.outMeta??theme.muted):theme.muted,fontSize:11}}>Reply to {history.some(row=>row.id===item.reply_to_id)?"a message in this conversation":"an earlier message"}</Text>:null}
+            {item.body?<Text style={{color:item.sender_id===userId?(palette?.outInk??theme.foreground):theme.foreground,...type("body",item.body)}}>{item.body}</Text>:null}
             {hoopChatAttachmentsEnabled?<MessageImageAttachment attachment={item} viewerId={userId}/>:null}
-            {hoopChatAttachmentsEnabled&&item.attachment_kind!=="image"&&attachmentLabel(item,userId)?<Text style={{color:theme.muted,fontSize:12}}>{attachmentLabel(item,userId)}</Text>:null}
+            {hoopChatAttachmentsEnabled&&item.attachment_kind!=="image"&&attachmentLabel(item,userId)?<Text style={{color:item.sender_id===userId?(palette?.outMeta??theme.muted):theme.muted,fontSize:12}}>{attachmentLabel(item,userId)}</Text>:null}
             {hoopChatVoiceEnabled&&item.attachment_kind==="voice"&&item.attachment_path&&item.moderation_status==="approved"?<VoicePlaybackButton path={item.attachment_path} label="Play voice message"/>:null}
-            <Text style={{color:theme.muted,fontSize:11}}>{new Date(item.created_at).toLocaleString()}</Text>
+            <Text style={{color:item.sender_id===userId?(palette?.outMeta??theme.muted):theme.muted,fontSize:11}}>{new Date(item.created_at).toLocaleString()}</Text>
             <View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",gap:10}}>
             <Pressable accessibilityRole="button" accessibilityLabel={`Quote message from ${item.sender_id===userId?"you":name(selected)}`} disabled={sending||offline} onPress={()=>{
               if(!currentPage||selected.status!=="accepted"||item.request_id!==selected.id||!currentPage.rows.some(row=>row.id===item.id))return;
@@ -565,8 +613,8 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
               if(next===null){setError("Not enough room to quote this message. Shorten your draft first.");return;}
               setDraft(next);setError("");
               if(structuredReplies)setReplyTarget(makeReplyTarget(threadScope,selected.id,item,currentPage.rows));
-            }} style={({pressed})=>({minHeight:44,justifyContent:"center",opacity:pressed?.65:1})}><Text style={{color:theme.accentText,fontSize:12,fontWeight:"700"}}>Quote reply</Text></Pressable>
-            {item.sender_id===userId&&!item.reply_to_id&&!item.body.trimStart().startsWith(">")?<Pressable accessibilityRole="button" accessibilityLabel="Forward my text" disabled={sending||offline} onPress={()=>{if(currentPage&&selected.status==="accepted"&&currentPage.rows.some(row=>row.id===item.id))setForwardSelection({scope:threadScope,sourceId:selected.id,messageId:item.id});}} style={({pressed})=>({minHeight:44,justifyContent:"center",opacity:pressed?.65:1})}><Text style={{color:theme.accentText,fontSize:12,fontWeight:"700"}}>Forward</Text></Pressable>:null}
+            }} style={({pressed})=>({minHeight:44,justifyContent:"center",opacity:pressed?.65:1})}><Text style={{color:item.sender_id===userId?(palette?.outMeta??theme.accentText):theme.accentText,fontSize:12,fontWeight:"700"}}>Quote reply</Text></Pressable>
+            {item.sender_id===userId&&!item.reply_to_id&&!item.body.trimStart().startsWith(">")?<Pressable accessibilityRole="button" accessibilityLabel="Forward my text" disabled={sending||offline} onPress={()=>{if(currentPage&&selected.status==="accepted"&&currentPage.rows.some(row=>row.id===item.id))setForwardSelection({scope:threadScope,sourceId:selected.id,messageId:item.id});}} style={({pressed})=>({minHeight:44,justifyContent:"center",opacity:pressed?.65:1})}><Text style={{color:item.sender_id===userId?(palette?.outMeta??theme.accentText):theme.accentText,fontSize:12,fontWeight:"700"}}>Forward</Text></Pressable>:null}
             </View>
           </View></ChatMessageEnter>)}
         </View>
@@ -574,6 +622,10 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
         {selected.status==="pending"&&selected.player_id===userId?<View style={{gap:8}}><Text style={{color:theme.muted}}>Approve this request to unlock messaging.</Text><Button disabled={sending||offline} onPress={()=>void respond("accepted")}>{copy.accept}</Button><Button secondary disabled={sending||offline} onPress={()=>void respond("rejected")}>{groupAccessText(language,"Decline")}</Button></View>:null}
         {selected.status==="accepted"?<View style={{gap:8}}>
           {process.env.EXPO_PUBLIC_HOOPCHECK_PLAYER_REFERENCES_ENABLED==="true"&&userId?<PlayerReferencePanel key={userId+":"+selected.id} userId={userId} connectionId={selected.id} offline={offline}/>:null}
+        </View>:selected.status==="pending"?<Text style={{color:theme.muted}}>Messaging opens once the player accepts.</Text>:<Text style={{color:theme.muted}}>This request is no longer active.</Text>}
+      </View>:null}
+    </ScrollView>
+    {opened&&selected?.status==="accepted"?<View testID="hoopchat-pinned-composer" style={{gap:5,paddingHorizontal:12,paddingTop:5,paddingBottom:embedded?14:8,backgroundColor:theme.background,borderTopWidth:1,borderTopColor:theme.border}}>
           {structuredReplies&&replyTarget?.scope===threadScope?<View style={{gap:4}}><Text style={{color:theme.muted}}>{replyId?"Reply linked to a message":"Reply target unavailable"}</Text><Button secondary disabled={sending} onPress={()=>setReplyTarget(null)}>{copy.removeReply}</Button></View>:null}
           <ChatTypingBasketball active={motionActive && Boolean(draft.trim()) && !sending} />
           {typingEnabled&&peerTyping?<Text accessibilityLiveRegion="polite" style={{color:theme.muted,fontSize:12}}>{name(selected)} is typing…</Text>:null}
@@ -582,14 +634,13 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
           {durableDelivery?<Button secondary disabled={sending||offline} onPress={()=>void checkDelivery()}>{copy.delivery}</Button>:null}
           <View testID="hoopchat-social-composer" style={{flexDirection:"row",alignItems:"flex-end",gap:7,borderTopWidth:1,borderTopColor:theme.border,paddingTop:8}}>
             <TextInput accessibilityLabel="Write private HoopChat message" editable={!sending && !offline} multiline maxLength={2000} value={draft} onChangeText={noteDraftChange} placeholder={ft("Write a message…")} placeholderTextColor={theme.muted}
-              style={{flex:1,minWidth:0,minHeight:48,maxHeight:120,textAlignVertical:"top",paddingHorizontal:14,paddingVertical:11,backgroundColor:theme.input,color:theme.foreground,borderWidth:1,borderColor:theme.border,borderRadius:23,...theme.type.body}} />
+              style={{flex:1,minWidth:0,minHeight:48,maxHeight:120,textAlignVertical:"top",paddingHorizontal:14,paddingVertical:11,backgroundColor:theme.input,color:theme.foreground,borderWidth:1,borderColor:theme.border,borderRadius:23,...type("body",draft||ft("Write a message…"))}} />
             <Pressable accessibilityRole="button" accessibilityLabel={sending?copy.sending:composerText(language,"send")} accessibilityState={{disabled:sending||offline||!draft.trim(),busy:sending}} disabled={sending||offline||!draft.trim()} onPress={()=>void send()}
               style={({pressed})=>({width:48,height:48,borderRadius:24,alignItems:"center",justifyContent:"center",backgroundColor:theme.button,opacity:(sending||offline||!draft.trim()) ? .45 : pressed ? .7 : 1})}>
               <Ionicons accessible={false} name="send" size={20} color={theme.onButton}/>
             </Pressable>
           </View>
-        </View>:selected.status==="pending"?<Text style={{color:theme.muted}}>Messaging opens once the player accepts.</Text>:<Text style={{color:theme.muted}}>This request is no longer active.</Text>}
-      </View>:null}
-    </ScrollView>
+    </View>:null}
+    </KeyboardAvoidingView>
   </SafeAreaView>;
 }
