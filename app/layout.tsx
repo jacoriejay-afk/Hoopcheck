@@ -92,8 +92,8 @@ const displayFont = localFont({
   adjustFontFallback: false,
 });
 const siteUrl = SITE_URL;
-const defaultTitle = "HoopCheck™ | Basketball Teams, Players & Reviews";
-const defaultDescription = "Discover professional basketball teams, leagues, coaches and players worldwide. Explore live games and firsthand player reviews. Join HoopCheck™ for free.";
+const defaultTitle = "HoopCheck™ | The Global Basketball Platform";
+const defaultDescription = "Research basketball teams, leagues, coaches and players worldwide. Discover game schedules, firsthand player reviews and basketball communities on HoopCheck™.";
 const socialImage = "/icons/hoopcheck-512.png";
 
 export const metadata: Metadata = {
@@ -150,6 +150,8 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
     alternateName: "HoopCheck™",
     url: siteUrl,
     description: defaultDescription,
+    slogan: "Know who you're signing with.",
+    sameAs: ["https://www.instagram.com/hoopchexk/"],
     logo: new URL(socialImage, siteUrl).toString(),
     image: new URL(socialImage, siteUrl).toString(),
   };

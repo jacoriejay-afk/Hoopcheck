@@ -15,5 +15,17 @@ test("enrollment captures the visibility epoch before the request and redacts de
   const guard = screen.indexOf('visibilityEpoch.current === enrollmentEpoch && AppState.currentState === "active" ? result : { id: result.id, qr: "", secret: "" }');
   assert.ok(capture >= 0 && capture < request && request < guard);
   assert.match(screen, /await cancelTotpEnrollment\(supabase, owner, factorId \|\| setup\?\.id/);
-  assert.match(screen, /The setup key was cleared when the app left the foreground/);
+  assert.match(screen, /The setup key was cleared for your security/);
 });
+
+const web = readFileSync(new URL("../../../app/account/security/page.tsx", import.meta.url), "utf8");
+for (const [platform, source] of [["native", screen], ["web", web]]) {
+  test(platform + " pending factor remains verifiable after secret redaction", () => {
+    assert.match(source, /\}\{codeInput\}/);
+    assert.match(source, /setSetup\(\{ id: factor\.id, qr: "", secret: "" \}\)/);
+    assert.match(source, /!setup && !remove && !incomplete\.length/);
+    assert.match(source, /verifyTotp\(supabase, owner, setup\.id, input\)/);
+    assert.match(source, /setSetup\(current => current \? \{ \.\.\.current, qr: "", secret: "" \} : null\)/);
+    assert.match(source, /visibilityEpoch\.current === enrollmentEpoch/);
+  });
+}
