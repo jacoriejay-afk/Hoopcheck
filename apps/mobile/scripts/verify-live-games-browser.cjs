@@ -114,7 +114,9 @@ async function verify(browser,theme,role='fan',paid=true){
    const browse=page.getByRole('link',{name:'Browse schedule',exact:true});
    await browse.waitFor();
    await page.getByText('No upcoming games right now.',{exact:true}).waitFor();
-   assert.equal(await page.getByRole('textbox',{name:'Search basketball directory',exact:true}).count(),1);
+   const search = page.getByRole('textbox',{name:'Search players, coaches, teams, or leagues',exact:true});
+   await search.waitFor();
+   assert.equal(await search.count(),1);
    assert.equal(await page.getByTestId('directory-men’s basketball').count(),0);
    const nav=await page.getByTestId('native-tab-bar').boundingBox();
    const scroll=await page.getByTestId('dashboard-scroll').boundingBox();

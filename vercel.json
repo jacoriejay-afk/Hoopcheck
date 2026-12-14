@@ -177,7 +177,8 @@
       "perf/alive-fast-a": false,
       "perf/alive-fast-b": false,
       "perf/alive-fast-d": false,
-      "fix/hoopfeed-publication-recovery-20261213": false
+      "fix/hoopfeed-publication-recovery-20261213": false,
+      "integration/build25-approved-native-design": false
     }
   }
 }

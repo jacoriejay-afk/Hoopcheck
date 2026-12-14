@@ -13,7 +13,7 @@ try{
   CREATE TABLE teams (id uuid PRIMARY KEY, name text, active boolean);
   CREATE TABLE fan_live_games (id uuid PRIMARY KEY DEFAULT gen_random_uuid(),team_id uuid,opponent_team_id uuid,
    opponent_name text,status text,scheduled_at timestamptz,league_id uuid,league_name text,country text,
-   provider_source text,provider_game_id text,provider_league_id bigint,home_score int,away_score int,
+   provider_source text,provider_game_id text,provider_league_id bigint,home_score int,away_score int,started_at timestamptz,ends_at timestamptz,
    UNIQUE(provider_source,provider_game_id));
   GRANT SELECT ON leagues,teams TO service_role;
   GRANT SELECT,INSERT,UPDATE ON fan_live_games TO service_role;
@@ -54,12 +54,36 @@ try{
  await db.exec("SET ROLE service_role");
  assert.equal(await scalar("SELECT public.hoopdata_stage_international_day('sportapi','7',$1,$2,$3,$4)",[futureDay,observation,expiry,JSON.stringify([futureRow])]),true);
  const publish=()=>scalar("SELECT public.hoopdata_publish_mapped_schedule_day('sportapi','7',$1,$2,$3)",[futureDay,observation,expiry]);
- assert.deepEqual(await publish(),{state:"league-review-required",published:0,existing:0,held:1});
+ assert.deepEqual(await publish(),{state:"league-review-required",published:0,existing:0,updated:0,held:1});
  await db.query("INSERT INTO hoopdata_international_league_map(provider,provider_league_id,canonical_league_id,reviewer_id,evidence,durable_publication_rights_evidence,valid_until,enabled,exclusive_new_fixture) VALUES('sportapi','7',$1,$2,'fixture evidence','fixture rights',$3,true,true)",[leagueId,homeId,expiry]);
  await db.query("INSERT INTO hoopdata_international_team_map(provider,provider_league_id,provider_team_id,team_id,reviewer_id,evidence,valid_until,enabled) VALUES('sportapi','7','2',$1,$1,'home evidence',$3,true),('sportapi','7','3',$2,$1,'away evidence',$3,true)",[homeId,awayId,expiry]);
- assert.deepEqual(await publish(),{state:"processed",published:1,existing:0,held:0});
- assert.deepEqual(await publish(),{state:"processed",published:0,existing:1,held:0});
+ assert.deepEqual(await publish(),{state:"processed",published:1,existing:0,updated:0,held:0});
+ assert.deepEqual(await publish(),{state:"processed",published:0,existing:1,updated:0,held:0});
  assert.equal(await scalar("SELECT count(*)::int FROM fan_live_games"),1);
+ // Existing provider-owned fixture: later observations can move its tipoff or
+ // mark it postponed/cancelled without inserting another row.
+ const canonicalId=await scalar("SELECT id FROM fan_live_games");
+ const changedTip=(await db.query("SELECT ($1::timestamptz+interval '1 day') AS time",[future])).rows[0].time.toISOString();
+ const syncChange=async (fixture)=>{
+   const at=(await db.query("SELECT clock_timestamp() AS time")).rows[0].time.toISOString();
+   const date=fixture.tipoff.slice(0,10);
+   assert.equal(await scalar("SELECT public.hoopdata_stage_international_day('sportapi','7',$1,$2,$3,$4)",[date,at,expiry,JSON.stringify([fixture])]),true);
+   return scalar("SELECT public.hoopdata_publish_mapped_schedule_day('sportapi','7',$1,$2,$3)",[date,at,expiry]);
+ };
+ await db.query("SELECT pg_sleep(0.02)");
+ assert.deepEqual(await syncChange({...futureRow,tipoff:changedTip}),{state:"processed",published:0,existing:0,updated:1,held:0});
+ assert.equal(await scalar("SELECT id FROM fan_live_games"),canonicalId);
+ assert.equal(new Date(await scalar("SELECT scheduled_at FROM fan_live_games")).toISOString(),changedTip);
+ await db.query("SELECT pg_sleep(0.02)");
+ assert.deepEqual(await syncChange({...futureRow,tipoff:changedTip,status:"postponed"}),{state:"processed",published:0,existing:0,updated:1,held:0});
+ assert.equal(await scalar("SELECT status FROM fan_live_games"),"postponed");
+ await db.query("SELECT pg_sleep(0.02)");
+ assert.deepEqual(await syncChange({...futureRow,tipoff:changedTip,status:"cancelled"}),{state:"processed",published:0,existing:0,updated:1,held:0});
+ assert.equal(await scalar("SELECT status FROM fan_live_games"),"cancelled");
+ await db.query("SELECT pg_sleep(0.02)");
+ assert.deepEqual(await syncChange({...futureRow,tipoff:changedTip}),{state:"processed",published:0,existing:0,updated:0,held:1});
+ assert.equal(await scalar("SELECT count(*)::int FROM fan_live_games"),1);
+ console.log("PASS disposable PostgreSQL: provider-owned fixture changes retain identity; cancelled fixtures cannot silently reopen");
  console.log("PASS disposable PostgreSQL: mapped publication stays unapproved without reviewed maps and reuses exact UUID on replay");
  console.log("PASS disposable PostgreSQL: service-only durable claims, repeat no-op, separate providers, valid normalized stages only");
 }finally{await db.close();}
