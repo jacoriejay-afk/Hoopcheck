@@ -40,12 +40,16 @@ jobs:
           cache-dependency-path: apps/mobile/package-lock.json
       - run: npm ci --no-audit
       - run: npx --no-install expo prebuild --platform ios --no-install
-      - name: Install native pods (retry a transient CDN failure)
+      - name: Use only the embedded app bundle for screenshots
+        run: plutil -replace EXUpdatesEnabled -bool NO ios/HoopCheck/Supporting/Expo.plist
+      - name: Install native pods with a refreshed specs index
         run: |
-          if ! pod install --project-directory=ios; then
+          set -o pipefail
+          mkdir -p /tmp/hoopcheck-glass-ios
+          pod install --repo-update --project-directory=ios 2>&1 | tee /tmp/hoopcheck-glass-ios/pods.log || {
             sleep 12
-            pod install --project-directory=ios
-          fi
+            pod install --repo-update --project-directory=ios 2>&1 | tee -a /tmp/hoopcheck-glass-ios/pods.log
+          }
       - run: bash scripts/ios-glass-preview/run.sh
       - uses: actions/upload-artifact@v4
         if: success()
@@ -58,6 +62,8 @@ jobs:
         if: failure()
         with:
           name: hoopcheck-native-ios-glass-diagnostics
-          path: /tmp/hoopcheck-glass-ios/*.log
+          path: |
+            /tmp/hoopcheck-glass-ios/*.log
+            /tmp/hoopcheck-glass-ios/diagnostics
           if-no-files-found: ignore
           retention-days: 7

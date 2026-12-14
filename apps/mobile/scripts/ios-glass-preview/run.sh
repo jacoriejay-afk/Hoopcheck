@@ -29,7 +29,13 @@ if ! python3 scripts/ios-passport-smoke/run-bounded-xctest.py \
   -parallel-testing-enabled NO -derivedDataPath "$out/derived" \
   -resultBundlePath "$out/Test.xcresult" -only-testing:GlassPreviewUITests \
   CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO; then
-  tail -100 "$out/workflow-test.log"
+  mkdir -p "$out/diagnostics"
+  if [[ -d "$out/Test.xcresult" ]]; then
+    xcrun xcresulttool export attachments --path "$out/Test.xcresult" --output-path "$out/diagnostics" || true
+  fi
+  xcrun simctl spawn "$device" log show --last 5m --style compact --predicate 'process == "HoopCheck" OR eventMessage CONTAINS[c] "online.hoopcheck.app"' > "$out/simulator.log" || true
+  git rev-parse HEAD > "$out/diagnostics/source-commit.txt"
+  tail -160 "$out/workflow-test.log"
   exit 1
 fi
 grep -Eq 'Executed 1 test, with 0 failures' "$out/workflow-test.log"
