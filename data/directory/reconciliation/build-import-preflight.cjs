@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+/* eslint-disable @typescript-eslint/no-require-imports -- This offline directory utility is an explicit CommonJS entry point. */
 // Generates SELECT-only PostgreSQL preflight from explicitly reviewed approvals.
 // Usage: node data/directory/reconciliation/build-import-preflight.cjs approvals.json > preflight.sql
 // No database connection or production writes. No default approval file.

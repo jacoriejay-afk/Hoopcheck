@@ -40,7 +40,7 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
   const [segmentsOpen,setSegmentsOpen]=useState(false);
   const [cameraOpen, setCameraOpen] = useState(() => enabled && !libraryOnly && !reelSourceOnly && preferredSource === "camera" && nativeCameraEnabled && Platform.OS !== "web");
   useEffect(() => { if (!enabled || libraryOnly) setCameraOpen(false); if(!enabled)setSegmentsOpen(false); }, [enabled, libraryOnly]);
-  const previewFailure = useCallback(() => setMessage("This video could not be previewed. Choose another clip if it does not play."), []);
+  const previewFailure = useCallback(() => setMessage("This video could not be previewed. Choose another clip if it does not play."), [setMessage]);
   const captureScope = useRef({ enabled, userId, revision: 0 });
   useLayoutEffect(() => {
     const previous = captureScope.current;

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+/* eslint-disable @typescript-eslint/no-require-imports -- This offline directory utility is an explicit CommonJS entry point. */
 // Generates SQL only. No database connection. Never use production credentials.
 // Requires the dedicated isolated hoopcheck_directory_acceptance or existing hoopcheck_acceptance database and explicit
 // session opt-in hoopcheck.directory_acceptance_only=on. Execute with psql -X

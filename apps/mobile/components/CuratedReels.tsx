@@ -15,10 +15,17 @@ import { eligibleCuratedReels, reelCatalogDeadline, shouldPlaySignedReel, should
 
 type Props = { owner: string; origin: string; hiddenIds: readonly string[]; excludedAuthors: readonly string[];
   onHide: (id: string) => void; onHideCreator: (id: string) => void; onBlock: (id: string) => void; onReport: (id: string) => void; onBack: () => void };
-type CatalogState = { kind: "loading" | "unavailable" | "error" } | { kind: "ready"; posts: CuratedNativeReel[]; deadline: number };
+type CatalogState = { kind: "loading" | "unavailable" | "error" } | { kind: "ready"; posts: CuratedNativeReel[]; deadline: number; observedAt: number };
+
+/** Called only on the Share press; a render-time snapshot cannot authorize sharing. */
+async function shareAuthorizedReel(reel: CuratedNativeReel | undefined, state: CatalogState, hiddenIds: readonly string[], excludedAuthors: readonly string[], signal?: AbortSignal) {
+  if(!reel||state.kind!=="ready"||state.deadline<=Date.now()||AppState.currentState!=="active"||!signal||signal.aborted)return;
+  if(!eligibleCuratedReels([reel],hiddenIds,excludedAuthors,Date.now()).length)return;
+  await Share.share({title:"HoopReels · HoopCheck",message:"https://hoopcheck.online/feed#post-"+reel.id});
+}
 
 /** The only mounted player belongs to the selected signed source. No preloading, cache or full-screen handoff. */
-function SignedReelPlayer({ reel, onFailure }: { reel: CuratedNativeReel; onFailure: () => void }) {
+function SignedReelPlayer({ reel, authorizationDeadline, onFailure }: { reel: CuratedNativeReel; authorizationDeadline: number; onFailure: () => void }) {
   const {language}=useNativeLanguage();const ct=(key:ReelEditorKey)=>reelEditorText(language,key);
   const player = useVideoPlayer({ uri: reel.source.hlsUrl, contentType: "hls", useCaching: false }, p => { p.loop = true; p.muted = true; });
   const [playing, setPlaying] = useState(true);
@@ -35,13 +42,14 @@ function SignedReelPlayer({ reel, onFailure }: { reel: CuratedNativeReel; onFail
     const status = player.addListener("statusChange", event => observe(event.status));
     observe(player.status);
     const synchronize = () => {
-      if (shouldPlaySignedReel(playing, AppState.currentState, reel.source.expiresAt, Date.now())) player.play();
+      if (Date.now() < authorizationDeadline && shouldPlaySignedReel(playing, AppState.currentState, reel.source.expiresAt, Date.now())) player.play();
       else player.pause();
     };
     synchronize();
     const app = AppState.addEventListener("change", synchronize);
-    return () => { app.remove(); status.remove(); try { player.pause(); } catch { /* native release may already have completed */ } };
-  }, [player, playing, reel.source.expiresAt, onFailure]);
+    const deadlineTimer = setTimeout(synchronize, Math.max(0, authorizationDeadline - Date.now()));
+    return () => { clearTimeout(deadlineTimer); app.remove(); status.remove(); try { player.pause(); } catch { /* native release may already have completed */ } };
+  }, [player, playing, reel.source.expiresAt, authorizationDeadline, onFailure]);
   return <View style={{ gap: 10 }}>
     <View style={{ overflow: "hidden", backgroundColor: "#0A0A0A" }}>
       <VideoView accessibilityLabel="HoopReels signed video" player={player} style={{ width: "100%", height: videoHeight }} contentFit="contain" nativeControls={false} allowsFullscreen={false} allowsPictureInPicture={false} />
@@ -111,34 +119,36 @@ export function CuratedReels({ owner, origin, hiddenIds, excludedAuthors, onHide
       if (!catalog.configured) { setState({ kind: "unavailable" }); return; }
       const now = Date.now(), deadline = reelCatalogDeadline(catalog.posts, now);
       if (deadline <= now) { invalidate(); return; }
-      setState({ kind: "ready", posts: catalog.posts, deadline });
+      setState({ kind: "ready", posts: catalog.posts, deadline, observedAt: now });
       expiry = setTimeout(() => renew("deadline"), deadline - now);
     }).catch(() => { if (active()) invalidate(); });
     return () => { live = false; controller.abort(); clearTimeout(expiry); auth.data.subscription.unsubscribe(); app.remove(); };
   }, [owner, origin, revision]);
 
-  const now = Date.now();
-  const posts = state.kind === "ready" && state.deadline > now && AppState.currentState === "active" ? eligibleCuratedReels(state.posts, hiddenIds, excludedAuthors, now) : [];
+  // Foreground authorization and expiry are established by the effect and timer.
+  const now = state.kind === "ready" ? state.observedAt : 0;
+  const posts = state.kind === "ready" && state.deadline > now ? eligibleCuratedReels(state.posts, hiddenIds, excludedAuthors, now) : [];
   const index = Math.max(0, posts.findIndex(post => post.id === selected));
   const reel = posts[index];
   const reelId=reel?.id;
   useEffect(()=>{if(reelId)setSelected(reelId);setShareError(false);},[reelId]);
   async function shareReel(){
-    if(!reel||state.kind!=="ready"||state.deadline<=Date.now()||AppState.currentState!=="active"||currentController.current?.signal.aborted)return;
-    if(!eligibleCuratedReels([reel],hiddenIds,excludedAuthors,Date.now()).length)return;
-    try{setShareError(false);await Share.share({title:"HoopReels · HoopCheck",message:"https://hoopcheck.online/feed#post-"+reel.id});}catch{setShareError(true);}
+    try {
+      setShareError(false);
+      await shareAuthorizedReel(reel,state,hiddenIds,excludedAuthors,currentController.current?.signal);
+    } catch { setShareError(true); }
   }
   return <ScrollView testID="hoopreels-curated-viewer" style={{ flex: 1, backgroundColor: theme.background }} contentContainerStyle={{ paddingHorizontal: 0, paddingBottom: 24, gap: 8 }}>
     {reel ? <>
       <View style={{flexDirection:"row",alignItems:"center",gap:10,paddingHorizontal:16}}><Text accessibilityLiveRegion="polite" style={{ color: theme.muted, fontWeight:"700" }}>{ct("reelCount").replace("{index}",formatNativeNumber(language,index+1)).replace("{total}",formatNativeNumber(language,posts.length))}</Text><View accessible={false} style={{flex:1,height:4,borderRadius:4,backgroundColor:theme.chip,overflow:"hidden"}}><View style={{width:`${((index+1)/posts.length)*100}%`,height:4,backgroundColor:theme.accent}}/></View></View>
-      <SignedReelPlayer key={reel.id + ":" + reel.source.expiresAt} reel={reel} onFailure={fail} />
+      <SignedReelPlayer key={reel.id + ":" + reel.source.expiresAt} reel={reel} authorizationDeadline={state.kind === "ready" ? state.deadline : 0} onFailure={fail} />
       {reel.caption ? <Text style={{ color: theme.foreground, paddingHorizontal:16, fontSize:15, lineHeight:21 }}>{reel.caption}</Text> : null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
         <Pressable accessibilityRole="button" accessibilityLabel={ct("previousReel")} accessibilityState={{disabled:index===0}} disabled={index===0} onPress={()=>setSelected(posts[index-1]?.id??null)} style={{flex:1,minHeight:48,borderRadius:24,flexDirection:"row",justifyContent:"center",alignItems:"center",gap:8,backgroundColor:theme.elevatedSurface,opacity:index===0?.45:1}}><Ionicons name="chevron-up" size={20} color={theme.foreground}/><Text style={{color:theme.foreground,fontWeight:"700"}}>{ct("previousReel")}</Text></Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel={ct("nextReel")} accessibilityState={{disabled:index>=posts.length-1}} disabled={index>=posts.length-1} onPress={()=>setSelected(posts[index+1]?.id??null)} style={{flex:1,minHeight:48,borderRadius:24,flexDirection:"row",justifyContent:"center",alignItems:"center",gap:8,backgroundColor:theme.foreground,opacity:index>=posts.length-1?.45:1}}><Text style={{color:theme.background,fontWeight:"700"}}>{ct("nextReel")}</Text><Ionicons name="chevron-down" size={20} color={theme.background}/></Pressable>
       </View>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-        <Button secondary onPress={()=>void shareReel()}>{ct("shareReel")}</Button>
+        <Button secondary onPress={shareReel}>{ct("shareReel")}</Button>
         <Button secondary onPress={() => onReport(reel.id)}>Report</Button>
         <Button secondary onPress={() => onHide(reel.id)}>Hide Reel</Button>
         {reel.authorId !== owner ? <><Button secondary onPress={() => onHideCreator(reel.authorId)}>Hide creator</Button><Button secondary onPress={() => onBlock(reel.authorId)}>Block account</Button></> : null}
