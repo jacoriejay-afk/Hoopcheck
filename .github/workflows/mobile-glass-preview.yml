@@ -13,7 +13,8 @@ permissions:
   contents: read
 concurrency:
   group: mobile-glass-preview-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # Let an in-flight capture finish when the draft receives a follow-up fix.
+  cancel-in-progress: false
 jobs:
   ios-screenshot:
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository

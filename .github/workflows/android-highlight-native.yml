@@ -57,17 +57,25 @@ jobs:
         working-directory: apps/mobile/android
         run: |
           set -euo pipefail
+          refresh=()
           for attempt in 1 2 3; do
             log="$(mktemp)"
-            if ./gradlew :hoopcheck-highlight-renderer:compileDebugKotlin --no-daemon --stacktrace 2>&1 | tee "$log"; then
+            if ./gradlew :hoopcheck-highlight-renderer:compileDebugKotlin --no-daemon --stacktrace "${refresh[@]}" 2>&1 | tee "$log"; then
               rm -f "$log"
               exit 0
             fi
-            if [ "$attempt" -eq 3 ] || ! grep -Eq 'Received status code (429|502|503|504) from server' "$log"; then
-              rm -f "$log"
-              exit 1
+            retry=false
+            if grep -Eq 'Received status code (429|502|503|504) from server' "$log"; then
+              retry=true
+            elif grep -Fq 'Could not find com.google.code.gson:gson:2.9.1.' "$log" &&
+                 curl --silent --fail --head --max-time 15 --output /dev/null https://repo.maven.apache.org/maven2/com/google/code/gson/gson/2.9.1/gson-2.9.1.pom; then
+              # The runner observed a missing artifact that is present upstream.
+              # Retry the same pinned dependency without Gradle's cached misses.
+              retry=true
+              refresh=(--refresh-dependencies)
             fi
             rm -f "$log"
+            if [ "$attempt" -eq 3 ] || [ "$retry" != true ]; then exit 1; fi
             sleep "$((attempt * 45))"
           done
           exit 1
