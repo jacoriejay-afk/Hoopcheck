@@ -1,4 +1,4 @@
-import { firstPartyJsonFetch } from "../src/native/firstPartyJsonFetch";
+import { firstPartyExportMediaFetch, firstPartyJsonFetch } from "../src/native/firstPartyJsonFetch";
 import {useEffect,useRef,useState} from "react";
 import {AppState,Platform,Text,View} from "react-native";
 import {File,Paths} from "expo-file-system";
@@ -98,14 +98,14 @@ export function AccountExportJobs({owner,offline}:{owner:string;offline:boolean}
     await verify();file=new File(Paths.cache,"hoopcheck-original-"+Crypto.randomUUID()+".bin");file.create({overwrite:false});
     const handle=file.open();setTransfer(0);
     try{
-     await downloadExportMediaToSink(origin,token,id,item,c.signal,bytes=>{handle.writeBytes(bytes);},verify,(done,total)=>setTransfer(Math.floor(done*100/total)));
+     await downloadExportMediaToSink(origin,token,id,item,c.signal,bytes=>{handle.writeBytes(bytes);},verify,(done,total)=>setTransfer(Math.floor(done*100/total)),firstPartyExportMediaFetch);
     }finally{handle.close();}
     if(file.size!==item.bytes)throw Error("File size mismatch.");
     await verify();sharing.current=true;clearTimeout(timer);
     await Sharing.shareAsync(file.uri,{mimeType:"application/octet-stream",dialogTitle:"Save approved original"});
     if(active())setMessage("Approved original opened for saving.");
    }else{
-    const value=await loadExportMedia(origin,token,id,next?media?.next_after??null:null,c.signal);
+    const value=await loadExportMedia(origin,token,id,next?media?.next_after??null:null,c.signal,firstPartyExportMediaFetch);
     await verify();setMedia(value);
    }
   }catch{if(active()){setMedia(null);setMessage("Media could not be verified. Refresh to retry.");}}

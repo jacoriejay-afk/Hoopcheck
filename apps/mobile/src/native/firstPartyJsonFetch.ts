@@ -1,4 +1,5 @@
 import { fetch as expoFetch } from "expo/fetch";
+import type { ExportMediaFetch } from "./accountExportMedia.ts";
 import type { ScopedPhotoReadFetch } from "../../../../lib/team-hq/scoped-group-photo-read.mjs";
 
 // First-party bearer JSON clients need only this response surface. Keep
@@ -45,3 +46,8 @@ export const firstPartyPhotoReadFetch: ScopedPhotoReadFetch = (url, init) =>
 
 // Retain the consolidated release candidate’s existing public type exports.
 export type { NativeJsonRequest, NativeJsonFetch } from "./firstPartyJsonTypes.ts";
+
+// Preserve native binary response methods, but apply the same strict bearer
+// transport as the other first-party account export operations.
+export const firstPartyExportMediaFetch: ExportMediaFetch = (url, init) =>
+  expoFetch(url, { ...init, redirect: "error", credentials: "omit", headers: { ...init.headers, "Cache-Control": "no-store" } });

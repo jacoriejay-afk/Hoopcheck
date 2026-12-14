@@ -17,6 +17,7 @@ config.watchFolders = [
   path.resolve(__dirname, "../../lib/hoopfeed"),
   path.resolve(__dirname, "../../lib/hoopgroups"),
   path.resolve(__dirname, "../../lib/team-hq"),
+  path.resolve(__dirname, "../../lib/security"),
   path.resolve(__dirname, "../../lib/career"),
   path.resolve(__dirname, "../../lib/directory"),
   path.resolve(__dirname, "../../lib/game-schedule"),
