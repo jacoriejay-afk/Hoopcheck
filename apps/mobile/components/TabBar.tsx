@@ -13,6 +13,8 @@ import { GlassSurface } from "./GlassSurface";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useMotionSetting } from "../src/motion/Provider";
+import { useNativeAccount } from "../src/native/useNativeAccount";
+import { useNetwork } from "../src/native/network";
 
 const tabs = [
   { route: "/dashboard", label: "Home", icon: "home" },
@@ -32,6 +34,9 @@ export const TabBar = memo(function TabBar() {
   }, []);
   const router = useRouter();
   const theme = useEntryTheme();
+  const {account,loading:accountLoading} = useNativeAccount();
+  const {offline} = useNetwork();
+  const canCreate = !accountLoading && !offline && Boolean(account?.features.canReadHoopFeed && account?.features.canWriteHoopFeed);
   const insets = useSafeAreaInsets();
   const haptic = useHaptics();
   const pending = useRef<{ route: string; startedAt: number } | null>(null);
@@ -84,6 +89,23 @@ export const TabBar = memo(function TabBar() {
     }), [width, index, select]);
   if (keyboardVisible) return null;
   if (["/", "/sign-in", "/sign-up", "/forgot-password", "/reset-password", "/auth/callback", "/choose-username", "/pre-sign", "/link-unavailable", "/legal"].includes(path)) return null;
+  if (path === "/feed") {
+    const dock = [
+      {key:"feed",label:"Feed",icon:"home-outline",selected:true,action:()=>router.navigate("/feed")},
+      {key:"explore",label:"Explore",icon:"search-outline",selected:false,action:()=>router.navigate("/search")},
+      {key:"create",label:"Create",icon:"add",selected:false,action:()=>router.setParams({compose:"1"})},
+      {key:"reels",label:"Reels",icon:"film-outline",selected:false,action:()=>router.navigate("/reels")},
+      {key:"you",label:"You",icon:"person-outline",selected:false,action:()=>router.navigate("/account")},
+    ] as const;
+    return <View testID="native-tab-bar" style={{position:"absolute",left:0,right:0,bottom:0,zIndex:40,paddingHorizontal:Math.max(12,insets.left,insets.right),paddingBottom:insets.bottom+8}}>
+      <GlassSurface navigation style={{borderRadius:32}}><View testID="native-tab-bar-content" accessibilityRole="tablist" style={{flexDirection:"row",paddingVertical:5,paddingHorizontal:4}}>
+        {dock.map(item=>{const create=item.key==="create";const disabled=create&&!canCreate;const label=nativeNavigationText(language,item.label);return <Pressable key={item.key} testID={`orange-dock-${item.key}`} accessibilityRole={create?"button":"tab"} accessibilityLabel={label} accessibilityState={{selected:item.selected,disabled}} disabled={disabled} onPress={()=>{haptic("tab");item.action();}} style={({pressed})=>({flex:1,minWidth:0,minHeight:58,alignItems:"center",justifyContent:"center",gap:2,opacity:disabled?.45:pressed?.7:1,paddingVertical:3,paddingHorizontal:1,borderRadius:26,backgroundColor:item.selected?(theme.dark?"rgba(255,90,31,.22)":"rgba(245,75,11,.10)"):"transparent"})}>
+          <View style={{width:38,height:38,borderRadius:19,backgroundColor:create?"#F54B0B":"transparent",alignItems:"center",justifyContent:"center"}}><Ionicons name={item.icon} size={create?29:25} color={create?"#FFFFFF":item.selected?theme.accent:theme.muted}/></View>
+          <Text style={{color:item.selected?theme.accentText:theme.muted,fontFamily:theme.type.ui.fontFamily,fontSize:11,fontWeight:item.selected?"700":"500",textAlign:"center",maxWidth:"100%"}}>{label}</Text>
+        </Pressable>;})}
+      </View></GlassSurface>
+    </View>;
+  }
   const activeWidth = width > 0 ? width / tabs.length : 0;
   // At compact phone widths keep the full brand label on one line at default text scale.
   // Larger accessibility text may still wrap; never disable font scaling or truncate.
