@@ -97,7 +97,7 @@ export default function DashboardScreen() {
     <SafeAreaView edges={["left", "right"]} style={[styles.safe, { backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground }]}>
       {/* Keep navigation in a separate safe-area row. */}
       <SafeAreaView edges={["top"]} style={[styles.pinnedHeader, { backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground }]}>
-          <GlassSurface navigation branded court={!searchOpen} motionKey={searchOpen ? "search" : "home"} style={{borderRadius:28}}>
+          <GlassSurface navigation branded fixedBackdrop court={!searchOpen} motionKey={searchOpen ? "search" : "home"} style={{borderRadius:28}}>
             {searchOpen ? <Animated.View entering={reduced ? undefined : FadeIn.duration(150)} style={{ minHeight:52, paddingHorizontal:10, flexDirection:"row", alignItems:"center", gap:4 }}>
               <Ionicons name="search-outline" size={21} color={theme.accent} />
               <Input autoFocus accessibilityLabel="Search basketball directory" placeholder="Search basketball…" value={search} maxLength={100} autoCapitalize="none" autoCorrect={false} returnKeyType="search" onChangeText={setSearch} onSubmitEditing={submitSearch}

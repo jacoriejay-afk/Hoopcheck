@@ -16,7 +16,7 @@ import { observeReducedTransparency } from "../src/native/reducedTransparency";
  * alternatives. Never blur a long scrolling list item by default.
  */
 export function GlassSurface({
-  children, style, intensity, solid = false, native = true, navigation = false, branded = false, darkChrome = false, motionKey, court = false, translucentContent = false, testID,
+  children, style, intensity, solid = false, native = true, navigation = false, fixedBackdrop = false, branded = false, darkChrome = false, motionKey, court = false, translucentContent = false, testID,
 }: {
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
@@ -25,27 +25,34 @@ export function GlassSurface({
   solid?: boolean;
   native?: boolean;
   navigation?: boolean;
+  /** Live blur/compositing is reserved for persistent chrome outside scroll and media. */
+  fixedBackdrop?: boolean;
   /** Restrained orange reflection on glass chrome, never on accessibility fallback. */
   branded?: boolean;
   /** Opt-in single reflection when a stable navigation destination changes. */
   motionKey?: string | number;
   court?: boolean;
-  /** Opt-in for a single hero over its own readable backdrop, not scrolling cards. */
+  /** Opt-in for a single hero with its own contrast-safe scrim, never live blur. */
   translucentContent?: boolean;
   testID?: string;
 }) {
   const theme = useEntryTheme();
+  const material = theme.glass.material;
+  const chromeCanSample = navigation && fixedBackdrop && !translucentContent && !solid && material !== "solid";
+  const contentCanBlend = translucentContent && !solid && material !== "solid";
   // The safe initial state is opaque until the OS accessibility setting loads.
   const [reduceTransparency, setReduceTransparency] = useState(true);
   useEffect(() => {
-    if (translucentContent && Platform.OS === "web" && typeof window !== "undefined" && typeof window.matchMedia === "function") {
+    setReduceTransparency(true);
+    if (!chromeCanSample && !contentCanBlend) return;
+    if (contentCanBlend && Platform.OS === "web" && typeof window !== "undefined" && typeof window.matchMedia === "function") {
       const preference = window.matchMedia("(prefers-reduced-transparency: reduce)");
       const sync = () => setReduceTransparency(preference.matches);
       sync();
       preference.addEventListener?.("change", sync);
       return () => preference.removeEventListener?.("change", sync);
     }
-    if (translucentContent && Platform.OS === "android") {
+    if (contentCanBlend && Platform.OS === "android") {
       setReduceTransparency(false); // A tinted scrim, not a live blur, on Android.
       return;
     }
@@ -55,12 +62,11 @@ export function GlassSurface({
       listener => AccessibilityInfo.addEventListener("reduceTransparencyChanged", listener),
       setReduceTransparency,
     );
-  }, [translucentContent]);
-  const material = theme.glass.material;
-  // Only navigation and explicitly opted-in heroes can use glass; lists stay solid.
-  const policy = translucentContent
-    ? glassMaterial(material, reduceTransparency, !solid)
-    : glassMaterial(material, Platform.OS !== "ios" || reduceTransparency, navigation && !solid);
+  }, [chromeCanSample, contentCanBlend]);
+  // Contained heroes reveal only their own designed backdrop; never sample neighboring content.
+  const policy = contentCanBlend
+    ? glassMaterial(material, reduceTransparency)
+    : glassMaterial(material, Platform.OS !== "ios" || reduceTransparency, chromeCanSample);
   const opaque = policy.opaque;
   const dark = darkChrome || theme.dark;
   const shape = StyleSheet.flatten(style)?.borderRadius ?? (navigation ? theme.glass.navigationRadius : theme.radius.card);
@@ -69,18 +75,9 @@ export function GlassSurface({
   const strength = courtChromeOpacity(opaque, material);
   const wash = (hex: string) => `rgba(${parseInt(hex.slice(1,3),16)},${parseInt(hex.slice(3,5),16)},${parseInt(hex.slice(5,7),16)},${strength})`;
   const tint = policy.brandTint ? theme.glassBrandTint : undefined;
-  const nativeGlass = native && !opaque && Platform.OS === "ios"
+  const liveBackdrop = chromeCanSample && !opaque && Platform.OS === "ios";
+  const nativeGlass = native && liveBackdrop
     && isGlassEffectAPIAvailable() && isLiquidGlassAvailable();
-  const reduced = useMotionSetting();
-  const reflection = useSharedValue(1);
-  const animateReflection = branded && !opaque && !reduced && material === "system" && motionKey !== undefined && !court;
-  useEffect(() => {
-    cancelAnimation(reflection);
-    reflection.set(animateReflection ? 0 : 1);
-    if (animateReflection) reflection.set(withTiming(1, { duration: 650, easing: Easing.out(Easing.cubic) }));
-    return () => cancelAnimation(reflection);
-  }, [animateReflection, motionKey, reflection]);
-  const reflectionStyle = useAnimatedStyle(() => ({ opacity: Math.sin(Math.PI * reflection.get()) * .24, transform: [{ translateX: (reflection.get() - .5) * 180 }, { skewX: "-24deg" }] }));
   return <View testID={testID} style={[{
     borderRadius: navigation ? theme.glass.navigationRadius : theme.radius.card, borderCurve: "continuous", overflow: "hidden",
     backgroundColor: opaque ? fill : "transparent",
@@ -89,7 +86,7 @@ export function GlassSurface({
     {nativeGlass ? <GlassView pointerEvents="none" accessible={false}
       glassEffectStyle={material === "tinted" || (branded && material === "system") ? "regular" : "clear"} tintColor={tint} colorScheme={dark ? "dark" : "light"}
       style={[StyleSheet.absoluteFill, { borderRadius: shape }]} /> :
-      !opaque && (!translucentContent || Platform.OS !== "android") ? <BlurView pointerEvents="none" accessible={false}
+      liveBackdrop ? <BlurView pointerEvents="none" accessible={false}
         intensity={intensity ?? theme.glass.blurIntensity} tint={dark ? "dark" : "light"} style={StyleSheet.absoluteFill} /> : null}
     {!opaque && !nativeGlass && tint ? <View pointerEvents="none" accessible={false} style={[StyleSheet.absoluteFill, { backgroundColor: tint }]} /> : null}
     {branded && !opaque && material === "system" ? <View pointerEvents="none" accessible={false} style={StyleSheet.absoluteFill}>
@@ -101,7 +98,31 @@ export function GlassSurface({
       <LinearGradient colors={[wash(courtColors[0]),wash(courtColors[1])]} start={{x:0,y:.15}} end={{x:1,y:.85}} style={StyleSheet.absoluteFill}/>
       <LinearGradient colors={["transparent","rgba(255,211,178,.60)","transparent"]} start={{x:0,y:0}} end={{x:1,y:0}} style={{position:"absolute",top:0,left:0,right:0,height:1}}/>
     </View> : null}
-    {animateReflection ? <Animated.View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={[{position:"absolute",top:0,bottom:0,left:"28%",width:"44%"},reflectionStyle]}><LinearGradient colors={["transparent","#FFFFFF","transparent"]} start={{x:0,y:0}} end={{x:1,y:0}} style={StyleSheet.absoluteFill}/></Animated.View> : null}
+    {liveBackdrop && branded && material === "system" && motionKey !== undefined && !court ? <ChromeReflection motionKey={motionKey} /> : null}
     {children}
   </View>;
+}
+
+
+/** Never allocate a shared value or a UI-runtime animation for list/card glass. */
+function ChromeReflection({ motionKey }: { motionKey: string | number }) {
+  const reduced = useMotionSetting();
+  return reduced ? null : <ChromeReflectionMotion motionKey={motionKey} />;
+}
+
+function ChromeReflectionMotion({ motionKey }: { motionKey: string | number }) {
+  const reflection = useSharedValue(1);
+  useEffect(() => {
+    cancelAnimation(reflection);
+    reflection.set(0);
+    reflection.set(withTiming(1, { duration: 650, easing: Easing.out(Easing.cubic) }));
+    return () => cancelAnimation(reflection);
+  }, [motionKey, reflection]);
+  const reflectionStyle = useAnimatedStyle(() => {
+    const progress = reflection.get();
+    return { opacity: Math.sin(Math.PI * progress) * .24, transform: [{ translateX: (progress - .5) * 180 }, { skewX: "-24deg" }] };
+  });
+  return <Animated.View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={[{position:"absolute",top:0,bottom:0,left:"28%",width:"44%"},reflectionStyle]}>
+    <LinearGradient colors={["transparent","#FFFFFF","transparent"]} start={{x:0,y:0}} end={{x:1,y:0}} style={StyleSheet.absoluteFill}/>
+  </Animated.View>;
 }

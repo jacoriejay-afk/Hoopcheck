@@ -21,7 +21,7 @@ export const NativePageHeader = memo(function NativePageHeader({ title, onBack, 
   const navigation = theme.courtside.navigation;
   return <View testID="native-page-header" style={{ paddingTop: insets.top + theme.spacing.xs, paddingBottom: onArena ? 0 : theme.spacing.xs,
     paddingLeft: Math.max(theme.spacing.sm, insets.left), paddingRight: Math.max(theme.spacing.sm, insets.right), backgroundColor: onArena ? "#09090B" : theme.background }}>
-    <GlassSurface navigation branded={!onArena} court={!onArena} darkChrome={onArena} style={{ minHeight: theme.touch.prominent, ...(onArena ? {borderRadius:0,borderWidth:0} : {}),
+    <GlassSurface navigation branded={!onArena} fixedBackdrop={!onArena} court={!onArena} darkChrome={onArena} style={{ minHeight: theme.touch.prominent, ...(onArena ? {borderRadius:0,borderWidth:0} : {}),
       flexDirection: "row", direction:rtl?"rtl":"ltr", alignItems: "center", paddingHorizontal: theme.spacing.sm, paddingVertical: theme.spacing.xs, gap: theme.spacing.xs }}>
       {onBack ? <View style={{ width: navigation.touchTarget }}> <Pressable accessibilityRole="button" accessibilityLabel={nativeNavigationText(language,"Back")}
         onPress={onBack} style={({ pressed }) => ({ width: navigation.touchTarget, height: navigation.touchTarget, alignItems: "center", justifyContent: "center", opacity: pressed ? .65 : 1 })}>

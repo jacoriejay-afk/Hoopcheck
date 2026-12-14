@@ -171,6 +171,7 @@
       "release/build25-public-launch": false,
       "perf/alive-fast-c": false,
       "perf/alive-fast-e": false,
+      "perf/alive-fast-f": false,
       "perf/alive-fast-a": false,
       "perf/alive-fast-b": false,
       "perf/alive-fast-d": false,

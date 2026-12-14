@@ -9,9 +9,9 @@ test("native glass navigation is clear without opaque overlays; content remains 
   assert.match(glass, /backgroundColor: opaque \? fill : "transparent"/);
   assert.match(glass, /glassEffectStyle=\{material === "tinted"/);
   assert.match(glass, /branded && !opaque && material === "system" \? <View pointerEvents="none"/);
-  assert.match(glass, /animateReflection = branded && !opaque && !reduced/);
+  assert.match(glass, /liveBackdrop && branded && material === "system"[\s\S]*return reduced \? null : <ChromeReflectionMotion/);
   assert.match(glass, /borderRadius: navigation \? theme\.glass\.navigationRadius : theme\.radius\.card/);
-  assert.match(glass, /glassMaterial\(material, Platform\.OS !== "ios" \|\| reduceTransparency, navigation && !solid\)/);
+  assert.match(glass, /glassMaterial\(material, Platform\.OS !== "ios" \|\| reduceTransparency, chromeCanSample\)/);
   assert.match(glass, /isGlassEffectAPIAvailable\(\) && isLiquidGlassAvailable\(\)/);
   assert.match(glass, /<BlurView pointerEvents="none" accessible=\{false\}/);
 });

@@ -69,7 +69,7 @@ export const TabBar=memo(function TabBar(){
   const selected=mainDockSelection(path);
   const localized=(label:string)=>nativeNavigationText(language,label);
   return <View testID="native-tab-bar" style={{backgroundColor:theme.background,paddingHorizontal:Math.max(12,insets.left,insets.right),paddingBottom: insets.bottom+7,paddingTop:4}}>
-    <GlassSurface navigation branded court testID="court-bottom-chrome" style={{borderRadius:30,width:"100%",maxWidth:638,alignSelf:"center"}}>
+    <GlassSurface navigation branded fixedBackdrop court testID="court-bottom-chrome" style={{borderRadius:30,width:"100%",maxWidth:638,alignSelf:"center"}}>
       <View testID="native-tab-bar-content" accessibilityRole="tablist" style={{flexDirection:"row",direction:nativeDirection(language),paddingVertical:4,paddingHorizontal:6}}>
         {destinations.filter(item=>item.id!=="camera"||showCamera).map(item=>{
           const current=selected===item.id;
