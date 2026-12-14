@@ -89,17 +89,19 @@ export const TabBar = memo(function TabBar() {
     }), [width, index, select]);
   if (keyboardVisible) return null;
   if (["/", "/sign-in", "/sign-up", "/forgot-password", "/reset-password", "/auth/callback", "/choose-username", "/pre-sign", "/link-unavailable", "/legal"].includes(path)) return null;
-  const socialDock = ["/feed", "/search", "/messages", "/account", "/reels", "/notifications"].includes(path);
+  const orangeGroups = /^\/hoopgroups(?:\/[^/]+)?$/.test(path) || /^\/team-hub\/groups(?:\/[^/]+)?$/.test(path);
+  const orangeDirectory = ["/players","/teams","/womens","/player-market"].includes(path) || (/^\/(players|teams|womens)\/[^/]+$/.test(path) && path !== "/womens/leagues");
+  const socialDock = orangeGroups || orangeDirectory || ["/feed", "/search", "/messages", "/account", "/reels", "/notifications"].includes(path);
   if (socialDock) {
-    const overlayDock = ["/feed", "/search", "/reels"].includes(path);
+    const overlayDock = ["/feed", "/search", "/reels"].includes(path) || (/^\/(players|teams|womens)\/[^/]+$/.test(path) && path !== "/womens/leagues");
     const dock = [
-      {key:"feed",label:"Feed",icon:"home-outline",selected:path==="/feed"||path==="/reels",action:()=>router.navigate("/feed")},
-      {key:"explore",label:"Explore",icon:"search-outline",selected:path==="/search",action:()=>router.navigate("/search")},
+      {key:"feed",label:"Feed",icon:"home-outline",selected:path==="/feed"||path==="/reels"||orangeGroups,action:()=>router.navigate("/feed")},
+      {key:"explore",label:"Explore",icon:"search-outline",selected:path==="/search"||orangeDirectory,action:()=>router.navigate("/search")},
       {key:"create",label:"Create",icon:"add",selected:false,action:()=>{if(path==="/feed")router.setParams({compose:"1"});else router.navigate({pathname:"/feed",params:{compose:"1"}});}},
       {key:"messages",label:"Messages",icon:"chatbubble-outline",selected:path==="/messages",action:()=>router.navigate("/messages")},
       {key:"you",label:"You",icon:"person-outline",selected:path==="/account",action:()=>router.navigate("/account")},
     ] as const;
-    return <View testID="native-tab-bar" style={{...(overlayDock?{position:"absolute" as const,left:0,right:0,bottom:0,zIndex:40}:{}),backgroundColor:overlayDock?"transparent":theme.background,paddingHorizontal:Math.max(12,insets.left,insets.right),paddingBottom:insets.bottom+8,paddingTop:overlayDock?0:4}}>
+    return <View testID="native-tab-bar" style={{...(overlayDock?{position:"absolute" as const,left:0,right:0,bottom:0,zIndex:40}:{}),backgroundColor:overlayDock?"transparent":theme.dark?theme.background:"#FCF6EF",paddingHorizontal:Math.max(12,insets.left,insets.right),paddingBottom:insets.bottom+8,paddingTop:overlayDock?0:4}}>
       <GlassSurface navigation style={{borderRadius:32}}><View testID="native-tab-bar-content" accessibilityRole="tablist" style={{flexDirection:"row",paddingVertical:5,paddingHorizontal:4}}>
         {dock.map(item=>{const create=item.key==="create";const disabled=create&&!canCreate;const label=nativeNavigationText(language,item.label);return <Pressable key={item.key} testID={`orange-dock-${item.key}`} accessibilityRole={create?"button":"tab"} accessibilityLabel={label} accessibilityState={{selected:item.selected,disabled}} disabled={disabled} onPress={()=>{haptic("tab");item.action();}} style={({pressed})=>({flex:1,minWidth:0,minHeight:58,alignItems:"center",justifyContent:"center",gap:2,opacity:disabled?.45:pressed?.7:1,paddingVertical:3,paddingHorizontal:1,borderRadius:26,backgroundColor:item.selected?(theme.dark?"rgba(255,90,31,.22)":"rgba(245,75,11,.10)"):"transparent"})}>
           <View style={{width:38,height:38,borderRadius:19,backgroundColor:create?"#F54B0B":"transparent",alignItems:"center",justifyContent:"center"}}><Ionicons name={item.icon} size={create?29:25} color={create?"#FFFFFF":item.selected?theme.accent:theme.muted}/></View>
