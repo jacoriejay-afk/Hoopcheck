@@ -1,13 +1,16 @@
 "use client";
+import OfficialReviewResponse from "../../../components/OfficialReviewResponse";
 import HoopFeedFromEntity from "../../../components/HoopFeedFromEntity";
 import {useEffect,useState} from "react";
 import {useParams} from "next/navigation";
 import Link from "next/link";
+import { usePublicTeamIdentity } from "../../teams/[id]/PublicTeamContext";
 import {supabase} from "../../../lib/supabase";
 import {useLanguage} from "../../../components/LanguageProvider";
 import Surface from "../../../components/Surface";
 import HoopLoading from "../../../components/HoopLoading";
 import ClaimedTeamLogoEditor from "../../../components/ClaimedTeamLogoEditor";
+import ClaimProfileButton from "../../../components/ClaimProfileButton";
 import TeamProfileHero from "../../../components/TeamProfileHero";
 import "../../hoopcheck-brand-team.css";
 import ReviewMembershipGate from "../../../components/ReviewMembershipGate";
@@ -17,6 +20,7 @@ import TeamPlayersHistory from "../../../components/TeamPlayersHistory";
 import FanTeamPosts from "../../../components/FanTeamPosts";
 
 export default function WomensTeam(){
+ const publicIdentity = usePublicTeamIdentity();
  const {formatDate,formatNumber,t}=useLanguage();
  const [activeSection,setActiveSection]=useState<"overview"|"roster"|"coaches"|"reviews"|"fan-group">("overview");
  useEffect(()=>{
@@ -103,7 +107,7 @@ export default function WomensTeam(){
    })().catch(error => { console.error("Unable to load women’s team review access:", error); if (active) setLoading(false); });
    return () => { active = false; };
  }, [id]);
- if(loading)return <main className="page-shell hc-womens-profile-page"><div className="page-container"><HoopLoading label={t("loadingWomensTeam")} /></div></main>;
+ if(loading)return <main className="page-shell hc-womens-profile-page"><div className="page-container">{publicIdentity && <section className="hero-card"><h1>{publicIdentity.name}</h1>{publicIdentity.location && <p>{publicIdentity.location}</p>}{publicIdentity.leagueName && <p>League: {publicIdentity.leagueId ? <Link href={`/leagues/${encodeURIComponent(publicIdentity.leagueId)}`}>{publicIdentity.leagueName}</Link> : publicIdentity.leagueName}</p>}<p>Discover this women’s basketball club, roster information and available player feedback on HoopCheck. Membership rules apply to reviews.</p><Link href="/womens">Browse women’s basketball teams</Link></section>}<HoopLoading label={t("loadingWomensTeam")} /></div></main>;
  if(!team)return <main className="page-shell hc-womens-profile-page"><div className="page-container"><Surface as="section" className="hero-card"><h1>{t("womenTeamNotFound")}</h1><Link href="/womens" className="btn">{t("backToWomensBasketball")}</Link></Surface></div></main>;
  const average=ratingAverage;
  return <main className="page-shell hc-womens-profile-page"><div className="page-container">
@@ -124,6 +128,7 @@ export default function WomensTeam(){
    onFollowerCountChange={setTeamFollowerCount}
    onOpenFanGroup={()=>setActiveSection("fan-group")}
  />
+      <Link className="btn" href={"/pre-sign?directory=women&teamId="+encodeURIComponent(team.id)}>Pre-Sign Check for this club</Link>
       <HoopFeedFromEntity id={team.id} column="womens_club_id" />
  <nav className="hc-team-profile-nav" aria-label="Team profile sections" style={{position:"sticky",top:"var(--hc-header-height, 72px)",zIndex:20,maxWidth:"100%",overflowX:"auto",overscrollBehaviorX:"contain",WebkitOverflowScrolling:"touch",borderRadius:16,backdropFilter:"blur(16px)",WebkitBackdropFilter:"blur(16px)",background:"var(--surface,rgba(24,27,36,.92))"}}>
    <div role="tablist" aria-label="Team profile tabs" style={{display:"flex",flexWrap:"nowrap",width:"max-content",minWidth:"100%"}} onKeyDown={(event)=>{if(event.key!=="ArrowRight"&&event.key!=="ArrowLeft"&&event.key!=="Home"&&event.key!=="End")return;event.preventDefault();const tabs=["overview","roster","coaches","reviews","fan-group"] as const;const current=tabs.indexOf(activeSection);const next=event.key==="Home"?tabs[0]:event.key==="End"?tabs[tabs.length-1]:tabs[(current+(event.key==="ArrowRight"?1:tabs.length-1))%tabs.length];setActiveSection(next);const target=document.getElementById(`womens-team-${next}-tab`);target?.focus();target?.scrollIntoView({block:"nearest",inline:"nearest"});}}>
@@ -142,8 +147,9 @@ export default function WomensTeam(){
      </Link>)}
    </div> : <p className="muted">No coaches are listed for this club yet.</p>}
  </section>
- <div id="womens-team-fan-group-panel" role="tabpanel" aria-labelledby="womens-team-fan-group-tab" hidden={activeSection!=="fan-group"} style={{display:activeSection==="fan-group"?undefined:"none"}}><div id="fan-hq"><TeamFanGroupEntry teamId={team.id} /></div></div>
+ <div id="womens-team-fan-group-panel" role="tabpanel" aria-labelledby="womens-team-fan-group-tab" hidden={activeSection!=="fan-group"} style={{display:activeSection==="fan-group"?undefined:"none"}}><div id="fan-hq"><TeamFanGroupEntry teamId={team.id} directory="women" /></div></div>
  {canReview && <div className="entity-actions"><Link href={"/womens/" + team.id + "/review"} className="btn">Write a Review</Link></div>}
+ <ClaimProfileButton entityType="team" entityId={team.id} entityName={team.name} directory="women" />
  <ClaimedTeamLogoEditor teamId={team.id} teamName={team.name} teamTable="womens_teams" onSaved={(logoUrl, logoBg) => setTeam((current:any) => current ? { ...current, logo_url: logoUrl, logo_bg: logoBg } : current)} />
  <div id="womens-team-overview-panel" role="tabpanel" aria-labelledby="womens-team-overview-tab" hidden={activeSection!=="overview"} style={{display:activeSection==="overview"?undefined:"none"}} className="hc-team-profile-overview-grid">
    <section className="hc-team-profile-about" aria-labelledby="hc-womens-team-about-title">
@@ -176,7 +182,7 @@ export default function WomensTeam(){
       <>
         <p className="eyebrow">{t("playerExperiences")}</p>
         <h2>{t("ratingsReviews")}</h2>
-        {reviews.map(r=><article className="compact-review" key={r.id}><div className="review-line"><strong>{r.title||t("playerExperience")}</strong><strong>{Number(r.overall_rating).toFixed(1)}/5</strong></div><p>{r.body}</p><small className="muted">{formatDate(r.created_at)}</small></article>)}
+        {reviews.map(r=><article className="compact-review" key={r.id}><div className="review-line"><strong>{r.title||t("playerExperience")}</strong><strong>{Number(r.overall_rating).toFixed(1)}/5</strong></div><p>{r.body}</p><small className="muted">{formatDate(r.created_at)}</small><OfficialReviewResponse reviewId={r.id} entityType="team" directory="women" entityId={team.id} entityName={team.name}/></article>)}
         {!reviews.length&&<p className="muted">{t("noPublishedReviewsYet")}</p>}
       </>
     )}

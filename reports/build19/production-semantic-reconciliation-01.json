@@ -1,0 +1,28 @@
+{
+  "scope": "Source-only partial semantic reconciliation, no deployment, database or provider actions. Original checkpoint retained unchanged.",
+  "reviewedHead": "25e3e7ffce23071c435d390215ca3849d4cf7404",
+  "production": "d2c870520448bfca9bd3f238c7e8b6632d398777",
+  "reviewed": [
+    {
+      "path": "app/about/page.tsx",
+      "disposition": "restored production canonical and title without removing integrated overseas guide",
+      "validation": "exact metadata replacement; CI required"
+    },
+    {
+      "path": "lib/game-availability.ts",
+      "disposition": "production countdown function exact content preserved; candidate additionally retains fail-closed postgame guard, local grouping and timezone display",
+      "validation": "source comparison; CI required"
+    },
+    {
+      "path": "next.config.ts",
+      "disposition": "production account-security no-referrer and private no-store headers preserved; candidate adds noindex and recovery-path protections",
+      "validation": "source comparison; CI required"
+    },
+    {
+      "path": "scripts/test-live-chat-realtime.mjs",
+      "disposition": "production added assertion block retained exactly; candidate adds postgame authorization tests",
+      "validation": "source comparison; execution pending"
+    }
+  ],
+  "remaining": "53 of 57 paths on original unresolved manifest not dispositioned in this checkpoint; no claim of complete semantic compatibility."
+}

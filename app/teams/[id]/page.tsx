@@ -1,4 +1,6 @@
 "use client";
+import { getEffectiveMembership } from "../../../lib/billing/client-membership";
+
 
 import HoopFeedFromEntity from "../../../components/HoopFeedFromEntity";
 import { useEffect, useState } from "react";
@@ -10,6 +12,7 @@ type ReviewVerification = {
 };
 
 import Link from "next/link";
+import { usePublicTeamIdentity } from "./PublicTeamContext";
 import "../../hoopcheck-brand-team.css";
 import FanTeamPosts from "../../../components/FanTeamPosts";
 
@@ -154,6 +157,7 @@ function RatingBar({
 }
 
 export default function TeamDetailPage() {
+  const publicIdentity = usePublicTeamIdentity();
   const { formatDate, t, language } = useLanguage();
   const params = useParams();
 
@@ -342,16 +346,7 @@ export default function TeamDetailPage() {
           .eq("id", user.id)
           .maybeSingle(),
 
-        supabase
-          .from("subscriptions")
-          .select(
-            "plan, status, access_status, current_period_end"
-          )
-          .eq(
-            "user_id",
-            user.id
-          )
-          .maybeSingle(),
+        getEffectiveMembership(user.id),
 
         supabase.rpc(
           "is_current_user_admin_or_moderator"
@@ -482,6 +477,13 @@ export default function TeamDetailPage() {
             HoopCheck
           </div>
 
+          {publicIdentity && <>
+            <h1>{publicIdentity.name}</h1>
+            {publicIdentity.location && <p>{publicIdentity.location}</p>}
+            {publicIdentity.leagueName && <p>League: {publicIdentity.leagueId ? <Link href={`/leagues/${encodeURIComponent(publicIdentity.leagueId)}`}>{publicIdentity.leagueName}</Link> : publicIdentity.leagueName}</p>}
+            <p>Explore this basketball club and its available roster information on HoopCheck. Eligible members can research firsthand player experiences before making a career decision.</p>
+            <Link href="/teams">Browse basketball teams</Link>
+          </>}
           <HoopLoading label={t("loadingTeamIntelligence")} />
         </section>
       </main>
@@ -617,6 +619,7 @@ export default function TeamDetailPage() {
         onFollowerCountChange={setTeamFollowerCount}
         onOpenFanGroup={() => setActiveProfileTab("fan-group")}
       />
+      <Link className="btn" href={"/pre-sign?directory=men&teamId="+encodeURIComponent(team.id)}>Pre-Sign Check for this club</Link>
       <HoopFeedFromEntity id={team.id} column="club_id" />
       <nav className="hc-team-profile-nav" aria-label="Team profile sections" style={{position:"sticky",top:"var(--hc-header-height, 72px)",zIndex:20,maxWidth:"100%",overflowX:"auto",overscrollBehaviorX:"contain",WebkitOverflowScrolling:"touch",borderRadius:16,backdropFilter:"blur(16px)",WebkitBackdropFilter:"blur(16px)",background:"var(--surface, rgba(24,27,36,.92))"}}>
         <div role="tablist" aria-label="Team profile tabs" style={{display:"flex",flexWrap:"nowrap",width:"max-content",minWidth:"100%"}} onKeyDown={(event) => { if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(event.key)) return; event.preventDefault(); const tabs = ["overview", "players", "coaches", "reviews", "fan-group", ...(accountType && accountType !== "fan" ? ["roster-board"] : []), ...(accountType && accountType !== "fan" ? ["pay-transparency"] : [])] as Array<typeof activeProfileTab>; const index = tabs.indexOf(activeProfileTab); const next = event.key === "Home" ? tabs[0] : event.key === "End" ? tabs[tabs.length - 1] : tabs[(index + (event.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length]; setActiveProfileTab(next); const target = document.getElementById(`team-${next}-tab`); target?.focus(); target?.scrollIntoView({block:"nearest",inline:"nearest"}); }}>{(["overview", "players", "coaches", "reviews", "fan-group", ...(accountType && accountType !== "fan" ? ["roster-board"] : []), ...(accountType && accountType !== "fan" ? ["pay-transparency"] : [])] as Array<typeof activeProfileTab>).map(tab => <button key={tab} type="button" role="tab" style={{minHeight:44,padding:"10px 14px",flexShrink:0,whiteSpace:"nowrap",touchAction:"manipulation"}} id={`team-${tab}-tab`} aria-selected={activeProfileTab === tab} aria-controls={`team-${tab}-panel`} tabIndex={activeProfileTab === tab ? 0 : -1} onClick={() => setActiveProfileTab(tab)}>{tab === "players" ? "Roster" : tab === "fan-group" ? "Fan Group" : tab === "roster-board" ? (language === "es" ? "TABLERO DE PLANTILLA" : "Roster Board") : tab === "pay-transparency" ? "Pay Transparency" : tab.charAt(0).toUpperCase() + tab.slice(1)}</button>)}</div>

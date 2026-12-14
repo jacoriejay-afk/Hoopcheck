@@ -14,11 +14,11 @@
   :where(.site-header-global, .hc-shared-picker-dialog) { scroll-behavior: auto; }
 }
 
-/* VISUAL-FINAL-2: use the existing 20px hero radius for shared cards.
+/* VISUAL-FINAL-2: shared cards use the canonical Decision-18 card radius (16px).
    Limit this to the canonical card tokens so buttons, pills, and compact controls
    retain their purpose-specific radii. */
 :root, html.theme-light, html.theme-dark {
-  --hc-radius-card: var(--radius-lg, 20px);
+  --hc-radius-card: var(--radius-md);
 }
 
 /* VISUAL-FINAL-3: shared interactive controls across both themes. */
@@ -124,7 +124,7 @@ html body header.site-header-global.hc-template-header.hc-liquid-glass-header :i
   -webkit-text-fill-color: currentColor !important;
 }
 
-html body header.site-header-global.hc-template-header.hc-liquid-glass-header :is(.hc-header-nav.is-open, .hc-header-more-panel) {
+html body header.site-header-global.hc-template-header.hc-liquid-glass-header :is(.hc-header-nav:is(:where(.hc-mobile-menu-disclosure)[open] + *), .hc-header-more-panel) {
   background: var(--hc-header-bg) !important;
   color: var(--hc-header-fg) !important;
   border: 1px solid var(--hc-card-border) !important;
@@ -191,7 +191,7 @@ html body header.site-header-global.hc-template-header.hc-liquid-glass-header .h
     background: var(--hc-header-fg) !important;
   }
 
-  html body header.site-header-global.hc-template-header.hc-liquid-glass-header .hc-header-nav.is-open {
+  html body header.site-header-global.hc-template-header.hc-liquid-glass-header .hc-header-nav:is(:where(.hc-mobile-menu-disclosure)[open] + *) {
     inset-block-start: calc(100% + var(--hc-header-gap));
     max-height: max(0px, min(70dvh, calc(100dvh - var(--hc-safe-area-top) - var(--hc-safe-area-bottom) - 88px)));
     overflow-y: auto;

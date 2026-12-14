@@ -1,50 +1,93 @@
-import { useMotionSetting } from "../src/motion/Provider";
-import { useEffect, useRef, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { chromeMaximumWidth } from "../src/native/secondaryChrome";
+import { memo, useEffect, useState, type ComponentProps } from "react";
+import { Keyboard, Platform, Pressable, Text, View } from "react-native";
 import { usePathname, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
-import { motion } from "../src/motion/config";
+import Animated, { cubicBezier } from "react-native-reanimated";
 import { useHaptics } from "../src/native/haptics";
+import { useMotionSetting } from "../src/motion/Provider";
+import { motion } from "../src/motion/config";
+import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
+import { nativeNavigationText } from "../src/native/navigationCopy";
+import { nativeDirection } from "../src/native/languageCopy";
 import { useEntryTheme } from "../src/theme";
+import { GlassSurface } from "./GlassSurface";
+import { courtChrome } from "../src/native/courtChrome";
 import { useNativeAccount } from "../src/native/useNativeAccount";
+import { useHoopChatUnread } from "../src/native/useHoopChatUnread";
+import { messagingCopy } from "../../../lib/mobile-copy/messaging-copy";
+import { useNetwork } from "../src/native/network";
+import { privateCaptureAllowed } from "../src/native/privateVideoCapture";
+import { nativeCameraEnabled } from "../src/native/cameraCapture";
+import { highlightRendererAvailable } from "../src/native/highlightExport";
+import { useIsNativeChromeHidden } from "../src/native/nativeChromeVisibility";
+import { hideMainDock, mainDockDestinations, mainDockRoutes, mainDockSelection } from "../src/native/mainDock";
 
-const tabs = [
-  { route: "/dashboard", label: "Home", icon: "home-outline", active: "home" },
-  { route: "/feed", label: "HoopFeed", icon: "basketball-outline", active: "basketball" },
-  { route: "/search", label: "Search", icon: "search-outline", active: "search" },
-  { route: "/notifications", label: "Alerts", icon: "notifications-outline", active: "notifications" },
-  { route: "/account", label: "Account", icon: "person-circle-outline", active: "person-circle" },
-] as const;
-export function TabBar() {
-  const path = usePathname();
-  const router = useRouter();
-  const theme = useEntryTheme();
-  const insets = useSafeAreaInsets();
-  const haptic = useHaptics();
-  const reduced = useMotionSetting();
-  const { account } = useNativeAccount();
-  const pending = useRef<string | null>(null);
-  const [width, setWidth] = useState(0);
-  const index = path === "/reels" || path === "/fan-feed" ? 1 : tabs.findIndex(tab => path === tab.route || path.startsWith(tab.route + "/"));
-  const x = useSharedValue(0);
-  const opacity = useSharedValue(1);
-  useEffect(() => {
-    if (index < 0) return;
-    const next = index * width / tabs.length;
-    if (reduced) { x.set(next); opacity.set(0); opacity.set(withTiming(1, { duration: motion.shortFade })); }
-    else x.set(withSpring(next, motion.spring));
-    if (pending.current === path) { haptic("tab"); pending.current = null; }
-    // Haptic runs only after navigation reaches its target.
-  }, [index, path, reduced, width, haptic, x, opacity]);
-  const indicator = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }], opacity: opacity.get() }));
-  if (["/", "/sign-in", "/sign-up", "/forgot-password", "/reset-password", "/auth/callback", "/choose-username"].includes(path)) return null;
-  return <View onLayout={event => setWidth(event.nativeEvent.layout.width)} style={{ backgroundColor: theme.surface, paddingBottom: insets.bottom, borderTopWidth: 1, borderColor: theme.border }}>
-    {index >= 0 ? <Animated.View pointerEvents="none" style={[{ position: "absolute", top: 0, left: 0, height: 3, width: width / tabs.length, backgroundColor: theme.accent }, indicator]} /> : null}
-    <View accessibilityRole="tablist" style={{ flexDirection: "row" }}>{tabs.map((tab, i) => <Pressable key={tab.route} testID={`tab-${tab.label.toLowerCase()}`} accessibilityRole="tab" accessibilityState={{ selected: index === i }} accessibilityLabel={tab.label} onPress={() => { if (path !== tab.route) { pending.current = tab.route; router.navigate(tab.route); } }} style={{ flex: 1, minHeight: 60, justifyContent: "center", alignItems: "center", gap: 4 }}>
-      <Ionicons name={index === i ? tab.active : tab.icon} size={22} color={index === i ? theme.accent : theme.muted} />
-      <Text style={{ fontSize: 11, color: index === i ? theme.accent : theme.muted }}>{tab.route === "/feed" && account?.user.accountType === "fan" ? "FAN HQ" : tab.label}</Text>
-    </Pressable>)}</View>
+type DockIconName=ComponentProps<typeof Ionicons>["name"];
+
+const settleEase=cubicBezier(.23,1,.32,1);
+function DockGlyph({ icon, active, current, reduced, quiet, ink }: {
+  icon: DockIconName; active: DockIconName; current: boolean; reduced: boolean; quiet: string; ink: string;
+}) {
+  // The dock stays still; only the two glyph layers crossfade and settle.
+  const transition=reduced?{}:{
+    transitionProperty:["opacity","transform"] as const,transitionDuration:motion.tabGlyphSettle,transitionTimingFunction:settleEase,
+  };
+  return <View pointerEvents="none" accessible={false} style={{width:24,height:24}} importantForAccessibility="no-hide-descendants">
+    <Animated.View style={{position:"absolute",opacity:current?0:1,...transition}}>
+      <Ionicons accessible={false} name={icon} size={24} color={quiet}/>
+    </Animated.View>
+    <Animated.View style={{position:"absolute",opacity:current?1:0,transform:[{scale:current||reduced?1:motion.tabIconPress}],...transition}}>
+      <Ionicons accessible={false} name={active} size={24} color={ink}/>
+    </Animated.View>
   </View>;
 }
+
+export const TabBar=memo(function TabBar(){
+  const path=usePathname(),router=useRouter(),theme=useEntryTheme(),insets=useSafeAreaInsets();
+  const {language}=useNativeLanguage(),{account,loading}=useNativeAccount(),{offline}=useNetwork();
+  const hidden=useIsNativeChromeHidden(),reduced=useMotionSetting(),haptic=useHaptics();
+  const unread=useHoopChatUnread(loading?null:account?.user.id??null,offline);
+  const [keyboard,setKeyboard]=useState(()=>Keyboard.isVisible?.()??false);
+  useEffect(()=>{
+    const show=Keyboard.addListener(Platform.OS==="ios"?"keyboardWillShow":"keyboardDidShow",()=>setKeyboard(true));
+    const hide=Keyboard.addListener(Platform.OS==="ios"?"keyboardWillHide":"keyboardDidHide",()=>setKeyboard(false));
+    return ()=>{show.remove();hide.remove();};
+  },[]);
+  if(hidden||keyboard||hideMainDock(path))return null;
+
+  // A capture entry is never a dead-end. Existing flags, the verified account,
+  // and a compatible native renderer must all be present before exposing it.
+  const showCamera=!loading&&!offline&&privateCaptureAllowed("highlight",account?.user.accountType,Platform.OS,nativeCameraEnabled)&&highlightRendererAvailable();
+  const selected=mainDockSelection(path);
+  const localized=(label:string)=>nativeNavigationText(language,label);
+  return <View testID="native-tab-bar" style={{backgroundColor:theme.background,paddingHorizontal:Math.max(12,insets.left,insets.right),paddingBottom: insets.bottom+7,paddingTop:4}}>
+    <GlassSurface navigation branded fixedBackdrop court testID="court-bottom-chrome" style={{borderRadius:30,width:"100%",maxWidth:chromeMaximumWidth,alignSelf:"center"}}>
+      <View testID="native-tab-bar-content" accessibilityRole="tablist" style={{flexDirection:"row",direction:nativeDirection(language),paddingVertical:4,paddingHorizontal:6}}>
+        {mainDockDestinations.filter(item=>item.id!=="camera"||showCamera).map(item=>{
+          const current=selected===item.id;
+          const label=localized(item.label);
+          const number=new Intl.NumberFormat(language);
+          const badge=item.id==="messages"&&unread>0?(unread>99?number.format(99)+"+":number.format(unread)):null;
+          return <Pressable key={item.id} testID={`orange-dock-${item.id}`} accessibilityRole="tab" accessibilityLabel={badge?`${label}, ${number.format(unread)} ${messagingCopy(language).unread}`:label} accessibilityState={{selected:current}} aria-selected={current}
+            onPress={()=>{
+              if(path===mainDockRoutes[item.id])return;
+              haptic("tab");
+              if(item.id==="camera")router.navigate({pathname:mainDockRoutes.camera,params:{capture:"1"}});
+              else router.navigate(mainDockRoutes[item.id]);
+            }}
+            style={({pressed})=>({flex:1,minWidth:0,minHeight:49,alignItems:"center",justifyContent:"center",borderRadius:24,backgroundColor:current?courtChrome.pressed:"transparent",opacity:pressed?.72:1})}>
+            {({pressed})=><><Animated.View style={{width:36,height:36,borderRadius:18,backgroundColor:item.id==="camera"?theme.button:"transparent",alignItems:"center",justifyContent:"center",
+              ...(!reduced?{transform:[{scale:pressed?motion.tabIconPress:1}],transitionProperty:"transform" as const,transitionDuration:motion.pressFeedback,transitionTimingFunction:settleEase}:{})}}>
+              <DockGlyph icon={item.icon} active={item.active} current={current} reduced={reduced} ink={item.id==="camera"?theme.onButton:courtChrome.ink} quiet={item.id==="camera"?theme.onButton:courtChrome.quiet}/>
+              {badge?<View testID="hoopchat-dock-unread" pointerEvents="none" accessible={false} style={{position:"absolute",top:-1,end:-4,minWidth:17,borderRadius:9,paddingHorizontal:3,backgroundColor:theme.button,alignItems:"center"}}>
+                <Text accessible={false} numberOfLines={1} maxFontSizeMultiplier={1.15} style={{color:theme.onButton,fontWeight:"800",fontSize:10}}>{badge}</Text></View>:null}
+            </Animated.View>
+            {current?<View pointerEvents="none" accessible={false} style={{position:"absolute",bottom:1,width:14,height:2,borderRadius:2,backgroundColor:courtChrome.keyline}}/>:null}</>}
+          </Pressable>;
+        })}
+      </View>
+    </GlassSurface>
+  </View>;
+});

@@ -1,4 +1,6 @@
 "use client";
+import { getEffectiveMembership } from "../lib/billing/client-membership";
+
 
 import { useCallback, useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
@@ -59,6 +61,8 @@ export default function FanBasketballSideSwitch({ lockedHint = false }: { locked
   const [side, setSide] = useState<BasketballSide>("mens");
   const pathname = usePathname();
   const router = useRouter();
+  // A directory URL describes the displayed side, independently of the saved preference.
+  const displayedSide: BasketballSide = pathname === "/womens" || pathname.startsWith("/womens/") ? "womens" : pathname === "/teams" || pathname.startsWith("/teams/") ? "mens" : side;
   const [isFan, setIsFan] = useState(false);
   const [canSwitch, setCanSwitch] = useState(false);
   const [ready, setReady] = useState(false);
@@ -70,7 +74,7 @@ export default function FanBasketballSideSwitch({ lockedHint = false }: { locked
       if (!user) { if (alive) setReady(true); return; }
       const [{ data: profile }, { data: subscription }] = await Promise.all([
         supabase.from("profiles").select("account_type,preferred_basketball_side").eq("id", user.id).maybeSingle(),
-        supabase.from("subscriptions").select("plan,status,access_status,current_period_end").eq("user_id", user.id).maybeSingle(),
+        getEffectiveMembership(user.id),
       ]);
       if (!alive) return;
       const fan = profile?.account_type === "fan";
@@ -124,8 +128,8 @@ export default function FanBasketballSideSwitch({ lockedHint = false }: { locked
   return (
     <div className="hc-fan-side-switch-wrap" aria-label={sideLabel}>
       <div className="hc-fan-side-switch" role="group" aria-label={sideLabel}>
-        <button type="button" aria-pressed={side === "mens"} className={side === "mens" ? "is-active is-mens" : ""} onClick={() => void choose("mens")}>{mensLabel}</button>
-        <button type="button" aria-pressed={side === "womens"} className={side === "womens" ? "is-active is-womens" : ""} onClick={() => void choose("womens")}>{womensLabel}</button>
+        <button type="button" aria-pressed={displayedSide === "mens"} className={displayedSide === "mens" ? "is-active is-mens" : ""} onClick={() => void choose("mens")}>{mensLabel}</button>
+        <button type="button" aria-pressed={displayedSide === "womens"} className={displayedSide === "womens" ? "is-active is-womens" : ""} onClick={() => void choose("womens")}>{womensLabel}</button>
       </div>
     </div>
   );

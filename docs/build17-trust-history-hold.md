@@ -1,0 +1,9 @@
+# Build 17 Trust Score history hold — QA only
+
+Parent: `92a527c8d4e61f985ddf416359d63a6adace0c6c` (#1230). Source-only reduced-scope candidate; no migration, production activation or independent approval. Keep `HOOPCHECK_TRUST_SCORE_HISTORY_ACCEPTED` unset/false unless actual schema, rollback, provider and independent review gates pass. The existing monthly model flag remains a separate server-only flag and is false by default. A flag is not acceptance evidence.
+
+The entitled score GET calculates and returns the same score and review verification result before entering an optional gated history block. The review moderation notification helper returns before opening its service client unless the history switch is explicitly true. Both legacy and monthly snapshot paths and Trust Score movement notifications remain disabled by default. Unexpected optional GET history failures cannot replace a calculated score with a 500; ordinary review/membership/read errors retain existing handling. No score weights, role, tier, target eligibility, retention formula or SQL files change.
+
+Regression: existing monthly test file adds malformed/unset opt-in cases, source guards for both known producers, and checks that GET scores precede optional history. Run `node --experimental-strip-types --test scripts/test-trust-score-monthly.mjs scripts/test-review-trust-verification.mjs` in the exact candidate checkout. Full web CI, independent review and actual-schema gates still apply. These are not substitute actual database tests.
+
+Not yet addressed: WatchButton selects/writes four unaccepted columns; existing follow/alert settings must be preserved in a separately reviewed baseline-compatible UI path. Do not assume disabling history eliminates all schema dependencies. Account deletion/export fulfillment, signed auth/billing/device/provider and operational acceptance remain mandatory. No production or paid build actions.

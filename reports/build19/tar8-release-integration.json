@@ -1,0 +1,36 @@
+{
+  "scope": "Held release-candidate dependency integration. No deployment, paid build or provider activation.",
+  "parent": "296aa2ba15066182b8cb976ad1c7b780433897e5",
+  "rehearsal": {
+    "run": 46799694539,
+    "job": 143182652151,
+    "conclusion": "success",
+    "fullAudit": 0,
+    "productionAudit": 0,
+    "actualExpoExtraction": "PASS",
+    "unsignedNativePrebuild": "PASS",
+    "adapterIdempotence": "PASS",
+    "independentProbeRun": 46799601683
+  },
+  "dependencyDelta": {
+    "node_modules/@isaacs/fs-minipass": null,
+    "node_modules/chownr": null,
+    "node_modules/minizlib": null,
+    "node_modules/tar": {
+      "version": "8.0.4",
+      "resolved": "https://registry.npmjs.org/tar/-/tar-8.0.4.tgz",
+      "integrity": "sha512-efl2GHJOnqAV5jVrxbM8T3KrLyCAdcwtqF7tJOEJAe1S8rUJSkGrPu6nSZLJP6/KE7U2hDpMcktnKLx3iPwcZQ==",
+      "license": "BlueOak-1.0.0",
+      "engines": {
+        "node": ">=22"
+      }
+    },
+    "node_modules/tar/node_modules/yallist": null
+  },
+  "normalInstall": "Mobile postinstall invokes the exact reviewed SDK54 adapter; root package lock records install lifecycle. Existing independent archive fixture preserved and additional installed CLI name rewrite/filter/checksum/file test included.",
+  "pending": [
+    "Normal npm ci with lifecycle scripts, both mandatory audits, exact-head native/browser/web and unsigned iOS acceptance.",
+    "Node 22 minimum for tar8; verify signed build runtime before approval.",
+    "Review full-stream checksum and archive failure/containment behavior; actual production schema and installed client gates unchanged."
+  ]
+}

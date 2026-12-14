@@ -1,10 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import { useLanguage } from "./LanguageProvider";
+import { nativeText } from "../apps/mobile/src/native/languageCopy";
 import { googleAuthMessage } from "../lib/google-auth";
 import { supabase, supabaseKey, supabaseUrl } from "../lib/supabase";
 
 export default function GoogleSignInButton({ disabled }: { disabled?: boolean }) {
+  const {guestLanguage:language}=useLanguage();
   const [starting, setStarting] = useState(false);
   const [message, setMessage] = useState("");
 
@@ -48,7 +51,7 @@ export default function GoogleSignInButton({ disabled }: { disabled?: boolean })
           <path fill="#FBBC05" d="M12.6 28a12 12 0 0 1 0-8V14.7H5.8a20 20 0 0 0 0 18.6l6.8-5.3Z" />
           <path fill="#EA4335" d="M24 11.6c3 0 5.6 1 7.8 3.1l5.8-5.8A19.2 19.2 0 0 0 24 4 20 20 0 0 0 5.8 14.7l6.8 5.3c1.6-4.8 6.1-8.4 11.4-8.4Z" />
         </svg>
-        {starting ? "Opening Google…" : "Continue with Google"}
+        {starting ? nativeText(language,"signingIn") : nativeText(language,"continueGoogle")}
       </button>
       {message && <p role="alert" className="hc-auth-feedback">{message}</p>}
     </div>

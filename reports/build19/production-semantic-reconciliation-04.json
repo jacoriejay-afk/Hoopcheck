@@ -1,0 +1,31 @@
+{
+  "scope": "Review-only dependency repair and source reconciliation. No hosted mutations or activation.",
+  "reviewedHead": "bb414235185d6c399f2a7acacbb850a42c763667",
+  "production": "d2c870520448bfca9bd3f238c7e8b6632d398777",
+  "reviewed": [
+    {
+      "path": "lib/auth/mfa-core.ts",
+      "disposition": "All production source lines retained; candidate adds owner-bound token-pinned revocation of other sessions. Runtime acceptance remains required."
+    },
+    {
+      "path": "lib/ambassador/mobile-access.ts",
+      "disposition": "Production authenticated role and MFA restrictions retained; candidate additionally binds JWT subject and checks active workspace account."
+    }
+  ],
+  "dependencyRepair": {
+    "advisories": [
+      "GHSA-w73w-hhm4-q25p",
+      "GHSA-6jpm-p5cq-9q44"
+    ],
+    "versions": {
+      "node-forge": "1.4.4",
+      "terser": "5.51.4"
+    },
+    "provenance": [
+      "https://gitcode.com/openharmony-sig/deveco-cli/blob/develop/package-lock.json",
+      "https://github.com/jcputney/scorm-again/blob/master/package-lock.json"
+    ],
+    "limitation": "Lock metadata sourced from public lockfiles; npm registry metadata was not directly accessible. Require fresh npm ci integrity verification, audit, and native/toolchain checks before accepting. No audit bypass."
+  },
+  "remaining": "45 of original 57 overlapping paths not dispositioned. Membership and purchase endpoints still require legacy response compatibility review."
+}

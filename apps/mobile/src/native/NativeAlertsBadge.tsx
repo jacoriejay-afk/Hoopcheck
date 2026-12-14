@@ -1,0 +1,58 @@
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { AppState } from "react-native";
+import { supabase } from "../lib/supabase";
+import { subscribeChatPushRefresh } from "./nativeChatPush";
+import { readUnreadNotificationCount, verifiedAlertSession, withAlertDeadline } from "./notifications";
+import { useNetwork } from "./network";
+
+const Badge=createContext(0);
+const listeners=new Set<(owner:string,count?:number)=>void>();
+export function publishAlertsBadge(owner:string,count?:number){for(const listener of listeners)listener(owner,count);}
+
+/** Never guess from the first notifications page or share another account's count. */
+export function NativeAlertsBadgeProvider({owner,visible,children}:{owner:string|null;visible:boolean;children:ReactNode}){
+  const {offline}=useNetwork();
+  const [result,setResult]=useState<{owner:string;count:number}|null>(null);
+  useEffect(()=>{
+    if(!owner||offline)return;
+    let active=true,loading=false,retry=false,revision=0;
+    async function refresh(){
+      if(!active||!visible||(AppState.currentState!=="active"&&AppState.currentState!==null))return;
+      if(loading){retry=true;return;}
+      loading=true;
+      const check=revision;
+      try {
+        const count=await withAlertDeadline(async signal=>{
+          const scope=await verifiedAlertSession(supabase,signal,owner??undefined);
+          const next=await readUnreadNotificationCount(supabase,scope);
+          const after=await supabase.auth.getSession();
+          if(signal.aborted||after.error||after.data.session?.user.id!==owner||"Bearer "+after.data.session.access_token!==scope.bearer)throw Error("Account changed.");
+          return next;
+        },7000);
+        if(active&&check===revision&&owner)setResult({owner,count});
+      } catch {
+        if(active&&check===revision)setResult(null);
+      } finally {
+        loading=false;
+        if(retry&&active){retry=false;void refresh();}
+      }
+    }
+    const apply=(id:string,count?:number)=>{
+      if(!active||id!==owner)return;
+      revision++;
+      if(typeof count==="number"&&Number.isSafeInteger(count)&&count>=0)setResult({owner,count});
+      else void refresh();
+    };
+    const {data}=supabase.auth.onAuthStateChange((_event,session)=>{
+      if(session?.user.id!==owner){revision++;setResult(null);}
+    });
+    const push=subscribeChatPushRefresh(id=>apply(id));
+    listeners.add(apply);
+    const onActive=AppState.addEventListener("change",state=>{if(state==="active")void refresh();});
+    const initial=setTimeout(()=>void refresh(),800);
+    const periodic=setInterval(()=>void refresh(),60_000);
+    return ()=>{active=false;clearTimeout(initial);clearInterval(periodic);onActive.remove();data.subscription.unsubscribe();push();listeners.delete(apply);};
+  },[owner,offline,visible]);
+  return <Badge.Provider value={result?.owner===owner&&!offline?result.count:0}>{children}</Badge.Provider>;
+}
+export function useNativeAlertsBadge(){return useContext(Badge);}

@@ -1,0 +1,43 @@
+import test from "node:test";import assert from "node:assert/strict";import {readFileSync} from "node:fs";import {hoopCamReelSourceEligible} from "../src/native/reelSubmissionReceipts.ts";
+const valid={durationSeconds:60,sizeBytes:1024,contentType:"video/mp4",watermarkApplied:true,endCardApplied:true};
+test("HoopCam Reel preflight counts the final branded video duration",()=>{
+ assert.equal(hoopCamReelSourceEligible(valid),true);
+ for(const change of [{durationSeconds:60.01},{durationSeconds:NaN},{durationSeconds:0},{sizeBytes:50*1024*1024+1},{contentType:"video/quicktime"},{watermarkApplied:false},{endCardApplied:false}])assert.equal(hoopCamReelSourceEligible({...valid,...change}),false);
+});
+test("Reel handoff keeps community consent separate from submission consent",()=>{
+ const read=p=>readFileSync(new URL(p,import.meta.url),"utf8");
+ const studio=read("../components/PrivateVideoCapture.tsx"),publisher=read("../components/HoopCamFeedPublisher.tsx"),panel=read("../app/account/reel-submissions.tsx");
+ assert.match(studio,/pathname:"\/account\/reel-submissions"/);
+ assert.match(publisher,/reel&&!sourceConsent/);
+ assert.match(publisher,/sendWithPublicationReceipt/);
+ assert.doesNotMatch(publisher,/requestReelSubmissions\(/);
+ assert.match(panel,/op.action==="submit"&&\(!consent\|\|!canCreate\)/);
+});
+
+test("HoopCam recovery revalidates the current account without requiring the render token or local file",()=>{
+ const read=p=>readFileSync(new URL(p,import.meta.url),"utf8");
+ const studio=read("../components/PrivateVideoCapture.tsx"),publisher=read("../components/HoopCamFeedPublisher.tsx");
+ const recover=publisher.slice(publisher.indexOf(" async function recover("),publisher.indexOf(" return <ScrollView"));
+ assert.match(studio,/authorize=\{\(\)=>authorizeFeed\(branded\)\} authorizeRecovery=\{readCurrentOwnerToken\}/);
+ const current=studio.slice(studio.indexOf("async function readCurrentOwnerToken"),studio.indexOf(" function retainPhoto"));
+ assert.match(current,/supabase.auth.getUser\(token\)/);
+ assert.match(current,/after.data.session\?\.access_token!==token\|\|!current\(epoch\)/);
+ assert.match(recover,/awaitAbortable\(authorizeRecovery,abort.signal/);
+ assert.doesNotMatch(recover,/awaitAbortable\(authorize,|\.video|receipt\.uri/);
+ assert.match(recover,/\(cancelMissing&&!expected\)/);
+ assert.match(recover,/cancelMissing&&Boolean\(expected\),expected\?\?undefined/);
+ assert.match(publisher,/pendingId\?<Button secondary disabled=\{busy\} onPress=\{\(\)=>void recover\(true\)\}/);
+});
+
+test("HoopCam video and photo caption scroll views keep controls reachable with the keyboard open",()=>{
+ const read=p=>readFileSync(new URL(p,import.meta.url),"utf8");
+ for(const path of ["../components/HoopCamFeedPublisher.tsx","../components/HoopCamPhotoStudio.tsx"])
+  assert.match(read(path),/automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode=/);
+});
+
+test("acknowledged HoopCam publication opens the exact Feed post with or without tag-after",()=>{
+ const studio=readFileSync(new URL("../components/PrivateVideoCapture.tsx",import.meta.url),"utf8");
+ assert.match(studio,/id=reelSourceHint\(postId\)/);
+ assert.match(studio,/if\(id\)router.push\(\{pathname:"\/feed",params:tagAfter\?\{post:id,tagPost:"1"\}:\{post:id\}\}\)/);
+ assert.doesNotMatch(studio,/if\(id&&tagAfter\)router/);
+});

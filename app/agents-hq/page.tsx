@@ -18,12 +18,31 @@ export default function AgentsHQPage() {
     let active = true;
     void (async () => {
       try {
-        const { data: { user }, error: authError } = await supabase.auth.getUser();
+        const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
         if (!active) return;
-        if (authError) throw authError;
-        if (!user) { window.location.replace("/login?returnTo=/agents-hq"); return; }
+        if (sessionError) throw sessionError;
+        const initialSession = sessionData.session;
+        if (!initialSession) { window.location.replace("/login?returnTo=/agents-hq"); return; }
+        const owner = initialSession.user.id;
+        let { data: auth, error: authError } = await supabase.auth.getUser(initialSession.access_token);
+        if (authError) {
+          // Recover once from a stale access token, but never let a refresh
+          // silently switch the workspace to a different signed-in account.
+          const refreshed = await supabase.auth.refreshSession();
+          if (!active) return;
+          const refreshedSession = refreshed.data.session;
+          if (refreshed.error || !refreshedSession
+            || refreshedSession.user.id !== owner
+            || refreshedSession.access_token === initialSession.access_token) throw authError;
+          const retried = await supabase.auth.getUser(refreshedSession.access_token);
+          auth = retried.data;
+          authError = retried.error;
+        }
+        if (!active) return;
+        if (authError || !auth.user || auth.user.id !== owner) throw authError || new Error("Account identity changed");
+        const user = auth.user;
         const { data, error: profileError } = await supabase.from("profiles")
-          .select("account_type").eq("id", user.id).maybeSingle();
+          .select("account_type").eq("id", owner).maybeSingle();
         if (!active) return;
         if (profileError) throw profileError;
         if (data?.account_type !== "agent" && data?.account_type !== "scout") {
@@ -53,6 +72,8 @@ export default function AgentsHQPage() {
       <article className="dashboard-card"><h2>Find players</h2><p className="muted">Search public player profiles by name and country.</p><Link className="btn" href="/players">Explore players</Link></article>
       <article className="dashboard-card"><h2>Research teams</h2><p className="muted">Explore clubs and their public profiles across leagues.</p><Link className="btn" href="/directory">Team directory</Link></article>
       <article className="dashboard-card"><h2>Connections</h2><p className="muted">Review your network and access permitted player outreach.</p><Link className="btn" href="/connections">Open connections</Link></article>
+      <article className="dashboard-card"><h2>Professional directory</h2><p className="muted">Discover public agents and scouts. An identity check is distinct from professional licensing.</p><Link className="btn" href="/agents">Browse agents &amp; scouts</Link><Link className="btn" href="/agent-studio">Edit my professional showcase</Link></article>
+      <article className="dashboard-card"><h2>Creator network</h2><p className="muted">Build your own opt-in creator showcase or discover basketball media and trainers.</p><Link className="btn" href="/creator-studio">Creator Studio</Link></article>
     </section>
   </div></main>;
 }

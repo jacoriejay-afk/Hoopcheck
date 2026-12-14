@@ -4,7 +4,7 @@
   background: var(--hc-surface);
 }
 .hc-template-home :where(a, button) {
-  -webkit-tap-highlight-color: rgba(255, 106, 0, .18);
+  -webkit-tap-highlight-color: rgba(255, 90, 31, .18);
 }
 .hc-template-home :where(a, button):focus-visible {
   outline: 3px solid var(--tile-color, var(--hc-orange));
@@ -135,7 +135,7 @@
   overflow: hidden;
   padding: clamp(22px, 3.5vw, 42px);
   background:
-    radial-gradient(ellipse at 90% 15%, rgba(255,106,0,.15), transparent 38%),
+    radial-gradient(ellipse at 90% 15%, rgba(255,90,31,.15), transparent 38%),
     linear-gradient(120deg, #080808, #15110e);
   color: #fff;
   border: 0;
@@ -252,7 +252,7 @@
   padding: clamp(28px, 5vw, 62px) clamp(16px, 4vw, 58px) 34px;
   color: #fff;
   background:
-    radial-gradient(ellipse at 88% 40%, rgba(255,106,0,.17), transparent 34%),
+    radial-gradient(ellipse at 88% 40%, rgba(255,90,31,.17), transparent 34%),
     linear-gradient(110deg, #050505, #111 72%, #1b1009);
   border: 0;
   border-bottom: 4px solid var(--hc-orange);
@@ -464,7 +464,7 @@
   padding: clamp(24px, 5vw, 58px);
   color: #fff;
   background:
-    radial-gradient(ellipse at 88% 15%, rgba(255,106,0,.17), transparent 35%),
+    radial-gradient(ellipse at 88% 15%, rgba(255,90,31,.17), transparent 35%),
     linear-gradient(110deg, #050505, #17110d);
   border: 0;
   border-bottom: 4px solid var(--hc-orange);
@@ -572,7 +572,7 @@
   padding: clamp(22px, 4vw, 40px);
   color: #fff;
   background:
-    radial-gradient(ellipse at 90% 15%, rgba(255,106,0,.18), transparent 36%),
+    radial-gradient(ellipse at 90% 15%, rgba(255,90,31,.18), transparent 36%),
     linear-gradient(110deg, #070707, #19110c);
   border: 0;
   border-bottom: 4px solid var(--hc-orange);
@@ -637,7 +637,7 @@
   box-shadow: 0 8px 24px rgb(0 0 0 / 5%);
 }
 .hc-membership-page .plan-card.featured {
-  border: 2px solid var(--hc-orange, #ff6a00);
+  border: 2px solid var(--hc-orange, #FF5A1F);
   box-shadow: 0 12px 30px rgb(255 106 0 / 12%);
 }
 .hc-membership-page .plan-top {
@@ -677,14 +677,14 @@
   max-width: 1240px;
 }
 .hc-player-directory-page .hc-directory-hero {
-  border-bottom: 4px solid var(--hc-orange, #ff6a00);
+  border-bottom: 4px solid var(--hc-orange, #FF5A1F);
 }
 .hc-player-directory-page .research-search {
   display: grid;
   gap: 12px;
 }
 .hc-player-directory-page .search-label {
-  color: var(--hc-orange, #ff6a00);
+  color: var(--hc-orange, #FF5A1F);
   font-size: 11px;
   font-weight: 900;
   letter-spacing: .14em;
@@ -702,7 +702,7 @@
 }
 .hc-player-directory-page .research-search input:focus-visible,
 .hc-player-directory-page .research-search select:focus-visible {
-  outline: 2px solid var(--hc-orange, #ff6a00);
+  outline: 2px solid var(--hc-orange, #FF5A1F);
   outline-offset: 2px;
 }
 .hc-player-directory-page .hc-player-results {
@@ -713,7 +713,7 @@
   min-width: 0;
   padding: 20px;
   border: 1px solid #dededb;
-  border-top: 3px solid var(--hc-orange, #ff6a00);
+  border-top: 3px solid var(--hc-orange, #FF5A1F);
   border-radius: var(--radius-lg);
   background: var(--hc-surface-raised);
 }
@@ -752,7 +752,7 @@
   padding: clamp(28px, 5vw, 62px) clamp(16px, 4vw, 58px) 34px;
   color: #fff;
   background:
-    radial-gradient(ellipse at 88% 35%, rgba(255,106,0,.18), transparent 35%),
+    radial-gradient(ellipse at 88% 35%, rgba(255,90,31,.18), transparent 35%),
     linear-gradient(110deg, #050505, #111 72%, #1b1009);
   border: 0;
   border-bottom: 4px solid var(--hc-orange);
@@ -869,7 +869,7 @@
   padding: clamp(28px, 5vw, 58px) clamp(16px, 4vw, 56px);
   color: #fff;
   background:
-    radial-gradient(ellipse at 88% 30%, rgba(255,106,0,.18), transparent 36%),
+    radial-gradient(ellipse at 88% 30%, rgba(255,90,31,.18), transparent 36%),
     linear-gradient(110deg, #070707, #17110d);
   border: 0;
   border-bottom: 4px solid var(--hc-orange);
@@ -1001,7 +1001,7 @@
   padding: clamp(24px, 4vw, 42px);
   color: #fff;
   background:
-    radial-gradient(ellipse at 90% 20%, rgba(255,106,0,.17), transparent 36%),
+    radial-gradient(ellipse at 90% 20%, rgba(255,90,31,.17), transparent 36%),
     linear-gradient(110deg, #070707, #17110d);
   border: 0;
   border-bottom: 4px solid var(--hc-orange);
@@ -1078,7 +1078,7 @@
   padding: clamp(24px, 4vw, 42px);
   color: #fff;
   background:
-    radial-gradient(ellipse at 90% 18%, rgba(255,106,0,.17), transparent 36%),
+    radial-gradient(ellipse at 90% 18%, rgba(255,90,31,.17), transparent 36%),
     linear-gradient(110deg, #070707, #17110d);
   border: 0;
   border-bottom: 4px solid var(--hc-orange);
@@ -1177,7 +1177,7 @@
   padding: clamp(24px, 4.5vw, 48px);
   color: #fff;
   background:
-    radial-gradient(ellipse at 90% 16%, rgba(255,106,0,.18), transparent 36%),
+    radial-gradient(ellipse at 90% 16%, rgba(255,90,31,.18), transparent 36%),
     linear-gradient(110deg, #070707, #17110d);
   border: 0;
   border-bottom: 4px solid var(--hc-orange);
@@ -1252,7 +1252,7 @@
   overflow: hidden;
   padding: clamp(32px, 5.5vw, 68px) clamp(18px, 5vw, 64px);
   color: #fff;
-  background: radial-gradient(ellipse at 88% 16%, rgba(255,106,0,.2), transparent 34%), linear-gradient(115deg,#050505,#15110e);
+  background: radial-gradient(ellipse at 88% 16%, rgba(255,90,31,.2), transparent 34%), linear-gradient(115deg,#050505,#15110e);
   border: 0;
   border-bottom: 4px solid var(--hc-orange);
   border-radius: 0;
@@ -1483,7 +1483,7 @@
   position: relative;
   overflow: hidden;
   padding: clamp(32px, 5.2vw, 62px) clamp(18px, 5vw, 64px) 30px !important;
-  background: radial-gradient(ellipse at 90% 15%, rgba(255,106,0,.2), transparent 34%), linear-gradient(115deg,#050505,#15110e);
+  background: radial-gradient(ellipse at 90% 15%, rgba(255,90,31,.2), transparent 34%), linear-gradient(115deg,#050505,#15110e);
   border: 0;
   border-bottom: 4px solid var(--hc-orange);
   border-radius: 0;
@@ -1585,7 +1585,7 @@
   position:sticky;
   top:20px;
   padding:clamp(22px,3vw,38px);
-  background:radial-gradient(ellipse at 88% 12%,rgba(255,106,0,.18),transparent 35%),#080808;
+  background:radial-gradient(ellipse at 88% 12%,rgba(255,90,31,.18),transparent 35%),#080808;
   border-bottom:4px solid var(--hc-orange);
   border-radius:var(--radius-lg);
   color:#fff;
@@ -1720,7 +1720,7 @@
 }
 .hc-notifications-page .hero-card {
   padding:clamp(22px,4vw,42px);
-  background:radial-gradient(ellipse at 88% 10%,rgba(255,106,0,.16),transparent 34%),#080808;
+  background:radial-gradient(ellipse at 88% 10%,rgba(255,90,31,.16),transparent 34%),#080808;
   color:#fff;
   border:0;
   border-bottom:4px solid var(--hc-orange);
@@ -1954,7 +1954,7 @@
   overflow:hidden;
   padding:clamp(22px,4vw,42px);
   color:#fff;
-  background:radial-gradient(ellipse at 88% 12%,rgba(255,106,0,.2),transparent 34%),#080808;
+  background:radial-gradient(ellipse at 88% 12%,rgba(255,90,31,.2),transparent 34%),#080808;
   border:0;
   border-bottom:4px solid var(--hc-orange);
   border-radius:var(--radius-lg);
@@ -2144,7 +2144,7 @@
 }
 .hc-support-page .hero-card {
   padding:clamp(24px,4vw,42px);
-  background:radial-gradient(ellipse at 88% 10%,rgba(255,106,0,.18),transparent 34%),#080808;
+  background:radial-gradient(ellipse at 88% 10%,rgba(255,90,31,.18),transparent 34%),#080808;
   color:#fff;
   border:0;
   border-bottom:4px solid var(--hc-orange);
@@ -2193,7 +2193,7 @@
 .hc-support-page .signup-form textarea { min-height:150px; resize:vertical; line-height:1.6; }
 .hc-support-page .signup-form :where(input,select,textarea):focus {
   border-color:var(--hc-orange);
-  outline:2px solid #ff6a0033;
+  outline:2px solid #FF5A1F33;
 }
 .hc-support-page .signup-form .btn { min-height:48px; justify-content:center; }
 .hc-support-page .message { padding:12px 14px; border-left:3px solid var(--hc-orange); background:#fff5ec; line-height:1.55; }
@@ -2237,7 +2237,7 @@
   display:grid;
   gap:12px;
   padding:clamp(24px,4vw,42px);
-  background:radial-gradient(ellipse at 90% 12%,rgba(255,106,0,.2),transparent 35%),#080808;
+  background:radial-gradient(ellipse at 90% 12%,rgba(255,90,31,.2),transparent 35%),#080808;
   color:#fff;
   border:0;
   border-bottom:4px solid var(--hc-orange);
@@ -2284,7 +2284,7 @@
 .hc-fans-directory-page .dashboard-card img { flex-shrink:0; }
 .hc-fan-profile-page .hc-fan-profile-hero {
   padding:clamp(22px,4vw,40px);
-  background:radial-gradient(ellipse at 88% 12%,rgba(255,106,0,.2),transparent 35%),#080808;
+  background:radial-gradient(ellipse at 88% 12%,rgba(255,90,31,.2),transparent 35%),#080808;
   color:#fff;
   border:0;
   border-bottom:4px solid var(--hc-orange);
@@ -2343,7 +2343,7 @@
 .hc-partners-page .hero-card {
   padding:clamp(24px,4vw,42px);
   color:#fff;
-  background:radial-gradient(ellipse at 90% 10%,rgba(255,106,0,.2),transparent 34%),#080808;
+  background:radial-gradient(ellipse at 90% 10%,rgba(255,90,31,.2),transparent 34%),#080808;
   border:0;
   border-bottom:4px solid var(--hc-orange);
   border-radius:var(--radius-lg);
@@ -2379,7 +2379,7 @@
 }
 .hc-partners-page select { min-height:48px; }
 .hc-partners-page textarea { min-height:150px; resize:vertical; line-height:1.6; }
-.hc-partners-page :where(select,textarea):focus { border-color:var(--hc-orange); outline:2px solid #ff6a0033; }
+.hc-partners-page :where(select,textarea):focus { border-color:var(--hc-orange); outline:2px solid #FF5A1F33; }
 .hc-partners-page .btn { min-height:46px; justify-content:center; }
 .hc-partners-page .btn:disabled { cursor:wait; opacity:.65; }
 .hc-partners-page .muted { color:#626262; line-height:1.6; overflow-wrap:anywhere; }
@@ -2406,7 +2406,7 @@
   overflow:hidden;
   padding:clamp(36px,7vw,84px) max(20px,calc((100vw - 1040px)/2));
   color:#fff;
-  background:radial-gradient(ellipse at 88% 10%,rgba(255,106,0,.22),transparent 34%),#080808;
+  background:radial-gradient(ellipse at 88% 10%,rgba(255,90,31,.22),transparent 34%),#080808;
   border-bottom:4px solid var(--hc-orange);
 }
 .hc-legal-page .hero .eyebrow { color:#ff9b57; font-size:10px; font-weight:950; letter-spacing:.16em; text-transform:uppercase; }
@@ -2481,7 +2481,7 @@
 .hc-copyright-page .hero-card {
   padding:clamp(26px,4.5vw,44px);
   color:#fff;
-  background:radial-gradient(ellipse at 88% 10%,rgba(255,106,0,.2),transparent 35%),#080808;
+  background:radial-gradient(ellipse at 88% 10%,rgba(255,90,31,.2),transparent 35%),#080808;
   border:0;
   border-bottom:4px solid var(--hc-orange);
   border-radius:var(--radius-lg);
@@ -2871,7 +2871,7 @@
   filter: saturate(1.12) contrast(1.08);
 }
 .hc-template-slash {
-  box-shadow: 0 0 24px rgba(255,106,0,.18);
+  box-shadow: 0 0 24px rgba(255,90,31,.18);
 }
 .hc-template-explore {
   padding-top: clamp(22px, 2.8vw, 34px);
@@ -3040,7 +3040,7 @@ main:has(.hc-review-form) > .hero:first-child {
   padding: clamp(30px, 5vw, 58px) clamp(16px, 4vw, 56px) 32px;
   color: #fff;
   background:
-    radial-gradient(ellipse at 88% 38%, rgba(255,106,0,.18), transparent 35%),
+    radial-gradient(ellipse at 88% 38%, rgba(255,90,31,.18), transparent 35%),
     linear-gradient(110deg, #050505, #111 72%, #1b1009);
   border: 0;
   border-bottom: 4px solid var(--hc-orange);
@@ -3130,7 +3130,7 @@ main:has(.hc-review-form) .hc-review-form input:focus,
 main:has(.hc-review-form) .hc-review-form textarea:focus,
 main:has(.hc-review-form) .hc-review-form select:focus {
   border-color: var(--hc-orange);
-  outline: 2px solid rgba(255,106,0,.16);
+  outline: 2px solid rgba(255,90,31,.16);
 }
 main:has(.hc-review-form) .hc-review-form > .btn {
   width: 100%;
@@ -3187,7 +3187,7 @@ main:has(.hc-review-form) .hc-review-form > .btn {
   padding: clamp(28px, 5vw, 60px) clamp(15px, 4vw, 56px) 32px;
   color: #fff;
   background:
-    radial-gradient(ellipse at 90% 32%, rgba(255,106,0,.17), transparent 35%),
+    radial-gradient(ellipse at 90% 32%, rgba(255,90,31,.17), transparent 35%),
     linear-gradient(110deg, #050505, #111 72%, #1b1009);
   border: 0;
   border-bottom: 4px solid var(--hc-orange);
@@ -3235,7 +3235,7 @@ main:has(.hc-review-form) .hc-review-form > .btn {
   border-radius: var(--radius-sm);
 }
 .hc-coach-directory-tools input:focus {
-  outline: 2px solid rgba(255,106,0,.2);
+  outline: 2px solid rgba(255,90,31,.2);
   border-color: var(--hc-orange);
 }
 .hc-coach-directory-summary {
@@ -3350,7 +3350,7 @@ main:has(.hc-review-form) .hc-review-form > .btn {
 .hc-leagues-directory-page .hc-league-filter input:focus,
 .hc-leagues-directory-page .hc-league-filter select:focus {
   border-color: var(--hc-orange);
-  outline: 2px solid rgba(255,106,0,.16);
+  outline: 2px solid rgba(255,90,31,.16);
 }
 @media (max-width: 960px) {
   .hc-leagues-directory-page .hc-league-filter {
@@ -4085,7 +4085,7 @@ main:has(.hc-review-form) .hc-review-form > .btn {
   position: relative;
   overflow: hidden;
   border: 1px solid #292929;
-  border-bottom: 4px solid var(--hc-orange, #ff6a00);
+  border-bottom: 4px solid var(--hc-orange, #FF5A1F);
   border-radius: var(--radius-lg);
   background: #151515;
   color: #fff;
@@ -4139,13 +4139,13 @@ main:has(.hc-review-form) .hc-review-form > .btn {
 .hc-entity-profile-page .review-card,
 .hc-entity-profile-page .review-item {
   border: 1px solid #dededb;
-  border-top: 3px solid var(--hc-orange, #ff6a00);
+  border-top: 3px solid var(--hc-orange, #FF5A1F);
   background: var(--hc-surface-raised);
   box-shadow: 0 4px 14px rgba(0,0,0,.035);
 }
 .hc-entity-profile-page .rating-locked-card {
   border: 1px solid #d8d8d3;
-  border-top: 3px solid var(--hc-orange, #ff6a00);
+  border-top: 3px solid var(--hc-orange, #FF5A1F);
   border-radius: var(--radius-lg);
   background: var(--surface-strong);
 }
@@ -4163,7 +4163,7 @@ main:has(.hc-review-form) .hc-review-form > .btn {
 .hc-member-profile-page .compact-hero img,
 .player-profile-page .player-profile-avatar img {
   flex-shrink: 0;
-  border: 3px solid var(--hc-orange, #ff6a00);
+  border: 3px solid var(--hc-orange, #FF5A1F);
   object-fit: cover;
 }
 .hc-member-profile-page .compact-hero .actions,
@@ -4188,7 +4188,7 @@ main:has(.hc-review-form) .hc-review-form > .btn {
 }
 .player-profile-page .player-profile-card {
   border: 1px solid #dededb;
-  border-top: 3px solid var(--hc-orange, #ff6a00);
+  border-top: 3px solid var(--hc-orange, #FF5A1F);
   background: var(--hc-surface-raised);
 }
 .player-profile-page .player-profile-card h2,
@@ -4226,7 +4226,7 @@ main:has(.hc-review-form) .hc-review-form > .btn {
 .hc-member-profile-page :where(button, a):focus-visible,
 .player-profile-page :where(button, a):focus-visible,
 .hc-entity-profile-page :where(button, a):focus-visible {
-  outline: 3px solid var(--hc-orange, #ff6a00);
+  outline: 3px solid var(--hc-orange, #FF5A1F);
   outline-offset: 3px;
 }
 @media (max-width: 680px) {
@@ -4347,7 +4347,7 @@ main:has(.hc-review-form) .hc-review-form > .btn {
 .hc-notifications-page :where(button, a):focus-visible,
 .hc-auth-page :where(button, a, input, select, textarea):focus-visible,
 .auth-page-shell :where(button, a, input, select, textarea):focus-visible {
-  outline: 3px solid var(--hc-orange, #ff6a00);
+  outline: 3px solid var(--hc-orange, #FF5A1F);
   outline-offset: 3px;
 }
 .hc-auth-page .hc-auth-hero {
@@ -4502,9 +4502,9 @@ main:has(.hc-review-form) .hc-review-form > .btn {
   padding: clamp(24px, 4vw, 42px);
   overflow: hidden;
   color: #fff;
-  background: radial-gradient(ellipse at 88% 12%, rgba(255,106,0,.2), transparent 34%), #090909;
+  background: radial-gradient(ellipse at 88% 12%, rgba(255,90,31,.2), transparent 34%), #090909;
   border: 0;
-  border-bottom: 4px solid var(--hc-orange, #ff6a00);
+  border-bottom: 4px solid var(--hc-orange, #FF5A1F);
   border-radius: var(--radius-lg);
 }
 .hc-feed-page > .page-container > .hero-card :where(h1,h2) {
@@ -4569,7 +4569,7 @@ main:has(.hc-review-form) .hc-review-form > .btn {
 .hc-feed-page .dashboard-card :where(button,a):focus-visible,
 .hc-feed-page input:focus-visible,
 .hc-feed-page textarea:focus-visible {
-  outline: 3px solid var(--hc-orange, #ff6a00);
+  outline: 3px solid var(--hc-orange, #FF5A1F);
   outline-offset: 3px;
 }
 .hc-feed-page .dashboard-card > div:first-child > div {
@@ -4618,7 +4618,7 @@ main:has(.hc-review-form) .hc-review-form > .btn {
   gap: 18px;
   background: #101010;
   color: #fff;
-  border-bottom: 3px solid var(--hc-orange, #ff6a00);
+  border-bottom: 3px solid var(--hc-orange, #FF5A1F);
 }
 .hc-template-home .hc-quick-access-heading .hc-template-eyebrow {
   display: block;
@@ -4657,7 +4657,7 @@ main:has(.hc-review-form) .hc-review-form > .btn {
   transition: border-color .16s ease, background .16s ease;
 }
 .hc-template-home .hc-quick-access-links a > span {
-  color: var(--hc-orange, #ff6a00);
+  color: var(--hc-orange, #FF5A1F);
   font-size: 16px;
 }
 .hc-template-home .hc-quick-access-links a b {
@@ -4667,7 +4667,7 @@ main:has(.hc-review-form) .hc-review-form > .btn {
 }
 .hc-template-home .hc-quick-access-links a:hover {
   background: #29221d;
-  border-color: var(--hc-orange, #ff6a00);
+  border-color: var(--hc-orange, #FF5A1F);
 }
 .hc-template-home .hc-template-explore { scroll-margin-top: 20px; }
 .hc-template-home .hc-template-section-title h2 { letter-spacing: -.035em; }
@@ -4702,7 +4702,7 @@ main:has(.hc-review-form) .hc-review-form > .btn {
   padding: 12px 14px;
   background: #101010;
   color: #fff;
-  border-bottom: 3px solid var(--hc-orange, #ff6a00);
+  border-bottom: 3px solid var(--hc-orange, #FF5A1F);
 }
 .hc-directory-switcher-label {
   margin-right: 6px;
@@ -4729,7 +4729,7 @@ main:has(.hc-review-form) .hc-review-form > .btn {
 .hc-directory-switcher a:focus-visible {
   color: #fff;
   background: #302219;
-  border-color: var(--hc-orange, #ff6a00);
+  border-color: var(--hc-orange, #FF5A1F);
 }
 .hc-directory-switcher a:focus-visible { outline: 2px solid #ff8a38; outline-offset: 2px; }
 @media (max-width: 700px) {
@@ -4747,7 +4747,7 @@ main:has(.hc-review-form) .hc-review-form > .btn {
 
 /* Cross-site visual system: consistent spacing, hierarchy, cards, forms and mobile behavior. */
 :root {
-  --hc-orange: #ff6a00;
+  --hc-orange: #FF5A1F;
   --hc-ink: #101010;
   --hc-paper: #f3f3f1;
   --hc-line: #deded9;
@@ -4777,7 +4777,7 @@ main:has(.hc-review-form) .hc-review-form > .btn {
   border-radius: var(--radius-sm);
 }
 :where(.hc-player-directory-page,.hc-womens-directory-page,.hc-team-directory-page,.hc-coaches-directory-page,.hc-leagues-directory-page,.hc-global-search-page) :where(button,a,input,select,textarea):focus-visible {
-  outline: 3px solid rgba(255,106,0,.8);
+  outline: 3px solid rgba(255,90,31,.8);
   outline-offset: 2px;
 }
 :where(.hc-player-directory-page,.hc-womens-directory-page,.hc-team-directory-page,.hc-coaches-directory-page,.hc-leagues-directory-page,.hc-global-search-page) .btn {
@@ -4789,7 +4789,7 @@ main:has(.hc-review-form) .hc-review-form > .btn {
 .hc-player-directory-page .hc-directory-hero,
 .hc-womens-directory-page .compact-hero {
   padding: clamp(22px, 4vw, 42px);
-  background: radial-gradient(ellipse at 94% 5%, rgba(255,106,0,.19), transparent 34%), #101010;
+  background: radial-gradient(ellipse at 94% 5%, rgba(255,90,31,.19), transparent 34%), #101010;
   color: #fff;
   border-bottom: 4px solid var(--hc-orange);
 }
@@ -4800,7 +4800,7 @@ main:has(.hc-review-form) .hc-review-form > .btn {
 .hc-global-search-page .search-hero {
   padding: clamp(26px, 5vw, 58px);
   color: #fff;
-  background: radial-gradient(ellipse at 92% 10%, rgba(255,106,0,.24), transparent 36%), #101010;
+  background: radial-gradient(ellipse at 92% 10%, rgba(255,90,31,.24), transparent 36%), #101010;
   border-bottom: 4px solid var(--hc-orange);
 }
 .hc-global-search-page .search-hero :where(h1,h2) {
@@ -4862,8 +4862,8 @@ main:has(.hc-review-form) .hc-review-form > .btn {
   overflow: hidden;
   padding: clamp(24px, 4vw, 44px);
   color: #fff;
-  background: radial-gradient(ellipse at 92% 6%, rgba(255,106,0,.2), transparent 34%), #101010;
-  border-bottom: 4px solid var(--hc-orange, #ff6a00);
+  background: radial-gradient(ellipse at 92% 6%, rgba(255,90,31,.2), transparent 34%), #101010;
+  border-bottom: 4px solid var(--hc-orange, #FF5A1F);
   border-radius: var(--radius-lg);
 }
 .hc-entity-profile-page > .hero :where(h1,h2,h3),
@@ -4889,7 +4889,7 @@ main:has(.hc-review-form) .hc-review-form > .btn {
   border-radius: var(--radius-sm);
 }
 .hc-entity-profile-page :where(button,a,input,select,textarea):focus-visible {
-  outline: 3px solid rgba(255,106,0,.85);
+  outline: 3px solid rgba(255,90,31,.85);
   outline-offset: 2px;
 }
 .hc-profile-directory-switcher { margin-top: 14px; margin-bottom: 20px; }
@@ -4898,7 +4898,7 @@ main:has(.hc-review-form) .hc-review-form > .btn {
   padding: clamp(15px, 2.4vw, 24px);
   background: var(--hc-surface-raised);
   border: 1px solid #deded9;
-  border-left: 3px solid var(--hc-orange, #ff6a00);
+  border-left: 3px solid var(--hc-orange, #FF5A1F);
   box-shadow: 0 4px 16px rgba(0,0,0,.04);
 }
 @media (max-width: 700px) {
@@ -4925,21 +4925,21 @@ main:has(.hc-review-form) .hc-review-form > .btn {
   padding: clamp(17px, 3vw, 25px);
   background: var(--hc-surface-raised);
   border: 1px solid #deded9;
-  border-top: 3px solid var(--hc-orange, #ff6a00);
+  border-top: 3px solid var(--hc-orange, #FF5A1F);
   border-radius: var(--radius-lg);
   box-shadow: 0 5px 18px rgba(0,0,0,.04);
 }
 .hc-settings-page .settings-card .card-kicker { color: #777; font-size: 10px; font-weight: 950; letter-spacing: .15em; }
-.hc-settings-page :where(button,select,input,a):focus-visible { outline: 3px solid var(--hc-orange, #ff6a00); outline-offset: 3px; }
-.hc-settings-page .settings-save { width: fit-content; margin: 18px auto 0; padding: 10px 14px; background: #101010; color: #fff; border-left: 3px solid var(--hc-orange, #ff6a00); font-size: 12px; font-weight: 800; }
+.hc-settings-page :where(button,select,input,a):focus-visible { outline: 3px solid var(--hc-orange, #FF5A1F); outline-offset: 3px; }
+.hc-settings-page .settings-save { width: fit-content; margin: 18px auto 0; padding: 10px 14px; background: #101010; color: #fff; border-left: 3px solid var(--hc-orange, #FF5A1F); font-size: 12px; font-weight: 800; }
 .hc-notifications-page { min-height: 75vh; background: var(--hc-paper, #f3f3f1); padding-bottom: 72px; }
 .hc-notifications-page > .page-container { width: min(100% - 32px, 920px); padding-top: 18px; }
 .hc-notifications-page .hero-card {
   padding: clamp(24px, 4vw, 42px);
   color: #fff;
-  background: radial-gradient(ellipse at 92% 8%, rgba(255,106,0,.2), transparent 34%), #101010;
+  background: radial-gradient(ellipse at 92% 8%, rgba(255,90,31,.2), transparent 34%), #101010;
   border: 0;
-  border-bottom: 4px solid var(--hc-orange, #ff6a00);
+  border-bottom: 4px solid var(--hc-orange, #FF5A1F);
   border-radius: var(--radius-lg);
 }
 .hc-notifications-page .hero-card :where(h1,h2) { color: #fff; font-weight: 950; text-transform: uppercase; letter-spacing: -.035em; }
@@ -4957,8 +4957,8 @@ main:has(.hc-review-form) .hc-review-form > .btn {
   overflow-wrap: anywhere;
   transition: border-color .15s ease, background .15s ease;
 }
-.hc-notifications-page .notification-item.unread { border-left-color: var(--hc-orange, #ff6a00); background: #fffaf6; }
-.hc-notifications-page .notification-item:hover { border-color: var(--hc-orange, #ff6a00); }
+.hc-notifications-page .notification-item.unread { border-left-color: var(--hc-orange, #FF5A1F); background: #fffaf6; }
+.hc-notifications-page .notification-item:hover { border-color: var(--hc-orange, #FF5A1F); }
 .hc-notifications-page .notification-item > span { color: #777; font-size: 10px; font-weight: 900; letter-spacing: .08em; }
 .hc-notifications-page .notification-item > strong { font-size: 16px; font-weight: 900; }
 .hc-notifications-page .notification-item > small { color: #575757; line-height: 1.5; }
@@ -4967,54 +4967,54 @@ main:has(.hc-review-form) .hc-review-form > .btn {
 .hc-membership-page > .membership-hero {
   padding: clamp(28px, 5vw, 58px) clamp(18px, 5vw, 58px);
   color: #fff;
-  background: radial-gradient(ellipse at 90% 8%, rgba(255,106,0,.25), transparent 36%), #101010;
+  background: radial-gradient(ellipse at 90% 8%, rgba(255,90,31,.25), transparent 36%), #101010;
   border: 0;
-  border-bottom: 4px solid var(--hc-orange, #ff6a00);
+  border-bottom: 4px solid var(--hc-orange, #FF5A1F);
   border-radius: var(--radius-lg);
 }
 .hc-membership-page .membership-hero :where(h1,h2,h3) { color: #fff; font-weight: 950; letter-spacing: -.04em; text-transform: uppercase; }
 .hc-membership-page .membership-hero .muted { color: #d4d4d4; }
 .hc-membership-page .membership-section { width: min(100% - 32px, 1120px); margin: 22px auto; }
 .hc-membership-page .membership-section :where(.card,.dashboard-card) { border-radius: var(--radius-lg); border: 1px solid #deded9; box-shadow: 0 5px 18px rgba(0,0,0,.04); }
-.hc-membership-page :where(button,a):focus-visible { outline: 3px solid var(--hc-orange, #ff6a00); outline-offset: 3px; }
+.hc-membership-page :where(button,a):focus-visible { outline: 3px solid var(--hc-orange, #FF5A1F); outline-offset: 3px; }
 .hc-support-page { min-height: 75vh; padding-bottom: 72px; background: var(--hc-paper, #f3f3f1); }
 .hc-support-page > .page-container { width: min(100% - 32px, 1000px); padding-top: 22px; }
 .hc-support-page .hero-card {
   padding: clamp(23px, 4vw, 40px);
   color: #fff;
-  background: radial-gradient(ellipse at 90% 8%, rgba(255,106,0,.2), transparent 35%), #101010;
+  background: radial-gradient(ellipse at 90% 8%, rgba(255,90,31,.2), transparent 35%), #101010;
   border: 0;
-  border-bottom: 4px solid var(--hc-orange, #ff6a00);
+  border-bottom: 4px solid var(--hc-orange, #FF5A1F);
   border-radius: var(--radius-lg);
 }
 .hc-support-page .hero-card :where(h1,h2) { color: #fff; font-weight: 950; letter-spacing: -.03em; text-transform: uppercase; }
 .hc-support-page .hero-card .muted { color: #d0d0d0; }
 .hc-support-page :where(.dashboard-card,.card) { border: 1px solid #deded9; border-radius: var(--radius-lg); box-shadow: 0 5px 18px rgba(0,0,0,.035); }
 .hc-support-page :where(input,select,textarea) { box-sizing: border-box; max-width: 100%; min-height: 44px; border-radius: var(--radius-sm); }
-.hc-support-page :where(button,a,input,select,textarea):focus-visible { outline: 3px solid var(--hc-orange, #ff6a00); outline-offset: 3px; }
+.hc-support-page :where(button,a,input,select,textarea):focus-visible { outline: 3px solid var(--hc-orange, #FF5A1F); outline-offset: 3px; }
 .hc-fans-directory-page { min-height: 75vh; padding-bottom: 72px; background: var(--hc-paper, #f3f3f1); }
 .hc-fans-directory-page > .page-container { width: min(100% - 32px, 1120px); padding-top: 22px; }
 .hc-fans-directory-page .hero-card {
   padding: clamp(23px, 4vw, 40px);
   color: #fff;
-  background: radial-gradient(ellipse at 92% 8%, rgba(255,106,0,.2), transparent 34%), #101010;
+  background: radial-gradient(ellipse at 92% 8%, rgba(255,90,31,.2), transparent 34%), #101010;
   border: 0;
-  border-bottom: 4px solid var(--hc-orange, #ff6a00);
+  border-bottom: 4px solid var(--hc-orange, #FF5A1F);
   border-radius: var(--radius-lg);
 }
 .hc-fans-directory-page .hero-card :where(h1,h2) { color: #fff; font-weight: 950; text-transform: uppercase; }
 .hc-fans-directory-page .hero-card .muted { color: #d0d0d0; }
 .hc-fans-directory-page .hero-card input { box-sizing: border-box; width: 100%; max-width: 540px; min-height: 46px; margin-top: 12px; }
 .hc-fans-directory-page .grid { gap: 13px; }
-.hc-fans-directory-page .dashboard-card { min-width: 0; padding: clamp(16px, 3vw, 24px); background: var(--hc-surface-raised); border: 1px solid #deded9; border-top: 3px solid var(--hc-orange, #ff6a00); border-radius: var(--radius-lg); overflow-wrap: anywhere; }
+.hc-fans-directory-page .dashboard-card { min-width: 0; padding: clamp(16px, 3vw, 24px); background: var(--hc-surface-raised); border: 1px solid #deded9; border-top: 3px solid var(--hc-orange, #FF5A1F); border-radius: var(--radius-lg); overflow-wrap: anywhere; }
 .hc-onboarding-page { min-height: 75vh; padding-bottom: 80px; background: var(--hc-paper, #f3f3f1); }
 .hc-onboarding-page > .page-container { width: min(100% - 32px, 920px); padding-top: 18px; }
 .hc-onboarding-page .hero-card {
   padding: clamp(23px, 4vw, 40px);
   color: #fff;
-  background: radial-gradient(ellipse at 90% 8%, rgba(255,106,0,.2), transparent 34%), #101010;
+  background: radial-gradient(ellipse at 90% 8%, rgba(255,90,31,.2), transparent 34%), #101010;
   border: 0;
-  border-bottom: 4px solid var(--hc-orange, #ff6a00);
+  border-bottom: 4px solid var(--hc-orange, #FF5A1F);
   border-radius: var(--radius-lg);
 }
 .hc-onboarding-page .hero-card :where(h1,h2) { color: #fff; font-weight: 950; text-transform: uppercase; letter-spacing: -.035em; }
@@ -5025,9 +5025,9 @@ main:has(.hc-review-form) .hc-review-form > .btn {
 .hc-legal-page > .hero {
   padding: clamp(30px, 6vw, 68px) clamp(20px, 7vw, 90px);
   color: #fff;
-  background: radial-gradient(ellipse at 90% 8%, rgba(255,106,0,.2), transparent 34%), #101010;
+  background: radial-gradient(ellipse at 90% 8%, rgba(255,90,31,.2), transparent 34%), #101010;
   border: 0;
-  border-bottom: 4px solid var(--hc-orange, #ff6a00);
+  border-bottom: 4px solid var(--hc-orange, #FF5A1F);
   border-radius: 0;
 }
 .hc-legal-page > .hero :where(h1,h2) { color: #fff; font-weight: 950; letter-spacing: -.04em; text-transform: uppercase; }
@@ -5037,12 +5037,12 @@ main:has(.hc-review-form) .hc-review-form > .btn {
 .hc-legal-page .legal-card :where(h2,h3) { margin-top: 28px; font-weight: 900; letter-spacing: -.02em; }
 .hc-legal-page .legal-card p { line-height: 1.75; }
 .hc-legal-page .legal-footer { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 20px; border-top: 1px solid #deded9; }
-.hc-legal-page .legal-footer a { padding: 9px 12px; background: var(--hc-button-outline-bg); color: var(--hc-button-outline-fg); border-bottom: 2px solid var(--hc-orange, #ff6a00); font-size: 12px; font-weight: 800; text-decoration: none; }
+.hc-legal-page .legal-footer a { padding: 9px 12px; background: var(--hc-button-outline-bg); color: var(--hc-button-outline-fg); border-bottom: 2px solid var(--hc-orange, #FF5A1F); font-size: 12px; font-weight: 800; text-decoration: none; }
 .hc-legal-page .legal-footer a:hover { background: var(--hc-nav-active-bg); }
 .hc-auth-page .hc-auth-hero {
   color: #fff;
-  background: radial-gradient(ellipse at 90% 8%, rgba(255,106,0,.22), transparent 35%), #101010;
-  border-bottom: 4px solid var(--hc-orange, #ff6a00);
+  background: radial-gradient(ellipse at 90% 8%, rgba(255,90,31,.22), transparent 35%), #101010;
+  border-bottom: 4px solid var(--hc-orange, #FF5A1F);
 }
 .hc-auth-page .hc-auth-hero :where(h1,h2) { color: #fff; font-weight: 950; letter-spacing: -.04em; text-transform: uppercase; }
 .hc-auth-page .hc-auth-hero .muted { color: #d0d0d0; }
@@ -5051,8 +5051,8 @@ main:has(.hc-review-form) .hc-review-form > .btn {
 .auth-page-shell .signup-page { width: min(100% - 32px, 1000px); }
 .auth-page-shell .auth-hero {
   color: #fff;
-  background: radial-gradient(ellipse at 90% 8%, rgba(255,106,0,.22), transparent 35%), #101010;
-  border-bottom: 4px solid var(--hc-orange, #ff6a00);
+  background: radial-gradient(ellipse at 90% 8%, rgba(255,90,31,.22), transparent 35%), #101010;
+  border-bottom: 4px solid var(--hc-orange, #FF5A1F);
 }
 .auth-page-shell .auth-hero :where(h1,h2) { color: #fff; font-weight: 950; letter-spacing: -.04em; text-transform: uppercase; }
 .auth-page-shell .signup-card { border-radius: var(--radius-lg); border: 1px solid #deded9; box-shadow: 0 8px 26px rgba(0,0,0,.06); }
@@ -5060,7 +5060,7 @@ main:has(.hc-review-form) .hc-review-form > .btn {
 .auth-page-shell .account-type-choice { border-radius: var(--radius-sm); }
 .auth-page-shell .signup-two-col { gap: 12px; }
 .auth-page-shell :where(input,select,textarea) { box-sizing: border-box; max-width: 100%; min-height: 44px; border-radius: var(--radius-sm); }
-:where(.hc-settings-page,.hc-notifications-page,.hc-membership-page,.hc-support-page,.hc-fans-directory-page,.hc-onboarding-page,.hc-legal-page,.hc-auth-page,.auth-page-shell) :where(button,a,input,select,textarea):focus-visible { outline: 3px solid var(--hc-orange, #ff6a00); outline-offset: 3px; }
+:where(.hc-settings-page,.hc-notifications-page,.hc-membership-page,.hc-support-page,.hc-fans-directory-page,.hc-onboarding-page,.hc-legal-page,.hc-auth-page,.auth-page-shell) :where(button,a,input,select,textarea):focus-visible { outline: 3px solid var(--hc-orange, #FF5A1F); outline-offset: 3px; }
 @media (max-width: 700px) {
   .hc-settings-page { padding: 14px 11px 80px; }
   .hc-settings-page .settings-grid { grid-template-columns: minmax(0,1fr); }
@@ -5104,7 +5104,7 @@ main:has(.hc-review-form) .hc-review-form > .btn {
 }
 .page-shell :where(button,a) { touch-action: manipulation; }
 .page-shell :where(button,a,input,select,textarea):focus-visible {
-  outline: 3px solid rgba(255,106,0,.82);
+  outline: 3px solid rgba(255,90,31,.82);
   outline-offset: 2px;
 }
 .page-shell .hero-card .eyebrow,

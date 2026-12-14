@@ -1,0 +1,2 @@
+import type {SupabaseClient} from "@supabase/supabase-js";
+export function submitScopedPhoto(input:{caller:SupabaseClient;admin:SupabaseClient;actorId:string;scope:{directory:"men"|"women";clubId:string;groupId:string};requestId:string;caption:string;mime:string;bytes:Buffer;signal?:AbortSignal;env?:Record<string,string|undefined>}):Promise<{directory:"men"|"women";clubId:string;groupId:string;userId:string;requestId:string;submissionId:string;mediaId:string;status:"staged_verified";published:false}>;

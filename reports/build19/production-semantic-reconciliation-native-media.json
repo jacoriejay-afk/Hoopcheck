@@ -1,0 +1,12 @@
+{
+  "scope": "Source-only native media reconciliation. No production activation or deployment. Exact-head CI and device appearance acceptance required.",
+  "reviewedHead": "6894859fb918c64244e67d00007fc2b8f2d7a539",
+  "production": "d2c870520448bfca9bd3f238c7e8b6632d398777",
+  "reviewed": [
+    {
+      "path": "apps/mobile/components/FeedMedia.tsx",
+      "disposition": "Restore production noninteractive, accessibility-hidden HoopCheck brand overlay on visible authorized media only. Retain candidate next-Reel video preauthorization, enabled-only playback, contained photo layout, bounded photo height, owner/reference binding, authorization deadline and retry. Do not show overlay on preload-only content. Verify rendered appearance and authorization regressions before release."
+    }
+  ],
+  "remaining": "18 of original 57 overlapping paths without recorded disposition, subject to concurrent changes."
+}

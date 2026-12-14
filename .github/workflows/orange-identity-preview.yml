@@ -1,0 +1,60 @@
+name: Orange Identity isolated app preview
+on:
+  push:
+    branches: [design/orange-identity-glass-preview]
+    paths:
+      - ".github/workflows/orange-identity-preview.yml"
+      - "apps/mobile/**"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  capture:
+    if: github.ref == 'refs/heads/design/orange-identity-glass-preview'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: apps/mobile
+    env:
+      EXPO_PUBLIC_ROSTER_RESEARCH_CANDIDATE: "1"
+      EXPO_PUBLIC_SUPABASE_URL: https://fixture.supabase.co
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: fixture-publishable-key
+      EXPO_PUBLIC_HOOPCHECK_API_URL: https://api.test
+      EXPO_NO_TELEMETRY: "1"
+      NATIVE_TEST_URL: http://127.0.0.1:8092
+      CHROMIUM_PATH: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - run: npm ci
+      - name: Export actual React Native app for isolated browser fixture
+        run: npx --no-install expo export --platform web --clear --max-workers 2 --output-dir /tmp/hoopcheck-mobile-web
+      - name: Start local fixture and record provenance
+        id: fixture
+        run: |
+          mkdir -p /tmp/hoopcheck-native-ui
+          git rev-parse HEAD > /tmp/hoopcheck-native-ui/source-sha.txt
+          printf '%s\n' 'Actual React Native web export; synthetic accounts and data; not iOS simulator or release acceptance.' > /tmp/hoopcheck-native-ui/capture-mode.txt
+          python3 scripts/serve-native-fixture.py /tmp/hoopcheck-mobile-web 8092 > /tmp/hoopcheck-native-ui/server.log 2>&1 &
+          for i in {1..30}; do curl -fsS http://127.0.0.1:8092/ >/dev/null && exit 0; sleep 1; done
+          exit 1
+      - name: Capture actual HoopFeed in both themes using existing fixture
+        run: node scripts/verify-feed-browser.cjs
+      - name: Capture entry, dashboard and account using existing fixture
+        if: always() && steps.fixture.outcome == 'success'
+        run: node scripts/verify-design-browser.cjs
+      - name: Preserve screenshots even if a later check fails
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: orange-identity-running-app-preview
+          path: /tmp/hoopcheck-native-ui/
+          if-no-files-found: warn
+          retention-days: 7

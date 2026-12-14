@@ -1,33 +1,60 @@
-import { DirectoryCrest, CountryChip } from "../components/DirectoryIdentity";
+import { CourtCardPress } from "./CourtCardPress";
+import { DirectoryListSeparator } from "./DirectoryListSeparator";
+import { FlashList } from "@shopify/flash-list";
+import {directoryCountryLabel,directoryDiscoveryText,type directoryDiscoveryKeys} from "../../../lib/mobile-copy/directory-discovery-copy";
+import {countryFlag} from "../src/countryFlag";
+import {formatNativeNumber} from "../src/native/languageFormat";
+import { BrandHeading } from "./BrandHeading";
+import { orangeIdentity } from "./OrangeIdentityHeader";
+import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
+import { nativeFeatureText } from "../src/native/featureCopy";
+import { publicDirectoryShare } from "../src/native/directoryQuickActions";
+import { EntityArtwork } from "./EntityArtwork";
+import { CountryChip } from "../components/DirectoryIdentity";
 import { Input, Button } from "../src/primitives";
 import { Sheet } from "../components/Sheet";
 import { useCachedRead, useNetwork } from "../src/native/network";
 import { OfflineBanner } from "../components/OfflineBanner";
-import { Reveal, Skeleton } from "../components/Motion";
+import { ContentLoadingPlaceholder } from "./ContentLoadingPlaceholder";
 import { RecentSearches, useRecentSearches } from "../components/RecentSearches";
 import { motion } from "../src/motion/config";
 import { useEntryTheme, type EntryTheme } from "../src/theme";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Alert, Pressable, RefreshControl, Share, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
-import { teamDirectoryQuery, cleanTeamSearch, TEAM_PAGE_SIZE } from "../src/native/teamDirectory";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
+import { nativeDirection } from "../src/native/languageCopy";
+import { teamDirectoryQuery, cleanTeamSearch, TEAM_PAGE_SIZE, mergeTeamDirectoryRows, teamDirectoryScope, EMPTY_TEAM_FACET, type TeamFacet } from "../src/native/teamDirectory";
+import { TeamDirectoryFilters } from "./TeamDirectoryFilters";
 import { supabase } from "../src/lib/supabase";
 
-type Team = { id: string; name: string; country: string | null; city: string | null; league_name: string | null; website?: string | null };
+type Team = { logo_url?: string | null; logo_bg?: string | null; id: string; name: string; country: string | null; city: string | null; league_name: string | null; website?: string | null };
 const PAGE_SIZE = TEAM_PAGE_SIZE;
 
 export function TeamDirectoryScreen({ women = false }: { women?: boolean }) {
+  const {language}=useNativeLanguage();
+  const ft=(label:string)=>nativeFeatureText(language,label);
   const theme = useEntryTheme();
   const styles = createStyles(theme);
   const router = useRouter();
+  const { view } = useLocalSearchParams<{ view?: string }>();
+  const direction=nativeDirection(language);
+  const copy=(key:typeof directoryDiscoveryKeys[number],value?:string)=>directoryDiscoveryText(language,key,value);
+  const countryLabel=(value:string)=>directoryCountryLabel(language,value,countryFlag(value));
+  const reviewMode = view === "reviews";
+  const profileRoute = (id: string) => ({ pathname: women ? "/womens/[id]" as const : "/teams/[id]" as const, params: reviewMode ? { id, tab: "reviews" } : { id } });
   const { read, savedAt } = useCachedRead();
   const { revision } = useNetwork();
-  const { recents, remember } = useRecentSearches(women ? "womens-teams" : "teams");
+  const { recents, remember, remove, clear, error: historyError } = useRecentSearches();
   const requestId = useRef(0);
+  const loadingRequest = useRef<number | null>(null);
+  const appliedScope = useRef<string | null>(null);
   const [preview, setPreview] = useState<Team | null>(null);
   const [items, setItems] = useState<Team[]>([]);
   const [term, setTerm] = useState("");
+  const [facet,setFacet] = useState<TeamFacet>(EMPTY_TEAM_FACET);
+  const [filterOpen,setFilterOpen] = useState(false);
   const [appliedTerm, setAppliedTerm] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -37,24 +64,27 @@ export function TeamDirectoryScreen({ women = false }: { women?: boolean }) {
 
   const load = useCallback(async (search: string, start = 0, append = false) => {
     const currentRequest = ++requestId.current;
-    if (start === 0) setLoading(true);
+    loadingRequest.current = currentRequest;
+    setLoading(true);
     setError("");
     const clean = cleanTeamSearch(search);
-    const query = teamDirectoryQuery(supabase, women, clean, start);
-    const { data, error: queryError } = await read(`${women ? "womens-teams" : "teams"}:${clean}:${start}`, () => query).catch(() => ({ data: null, error: true }));
+    const scope = teamDirectoryScope(women,clean,facet);
+    const { data, error: queryError } = await Promise.resolve().then(() => read(`team-directory:${scope}:${start}`, () => teamDirectoryQuery(supabase, women, clean, start, facet))).catch(() => ({ data: null, error: true }));
     if (currentRequest !== requestId.current) return;
+    loadingRequest.current = null;
     if (queryError) {
-      setError("We couldn’t load teams. Check your connection and try again.");
-      if (!append) setItems([]);
+      setError("unavailable");
+      if (!append) { setItems([]); setHasMore(false); setOffset(0); appliedScope.current = null; }
       setLoading(false); setRefreshing(false); return;
     }
     const rows = (data ?? []) as Team[];
     setHasMore(rows.length > PAGE_SIZE);
     const page = rows.slice(0, PAGE_SIZE);
-    setItems(append ? current => [...current, ...page] : page);
+    setItems(current => mergeTeamDirectoryRows(append ? current : [], page));
+    appliedScope.current = scope;
     setOffset(start);
     setLoading(false); setRefreshing(false);
-  }, [read, women]);
+  }, [read, women, facet]);
 
 
 
@@ -63,92 +93,112 @@ export function TeamDirectoryScreen({ women = false }: { women?: boolean }) {
       setAppliedTerm(term.trim());
       void load(term, 0, false);
     }, motion.searchDelay);
-    return () => { clearTimeout(timer); requestId.current += 1; };
+    return () => { clearTimeout(timer); requestId.current += 1; loadingRequest.current = null; appliedScope.current = null; };
   }, [term, revision, load]);
 
   async function nextPage() {
-    if (loading || !hasMore) return;
-    setLoading(true);
+    if (loadingRequest.current !== null || loading || refreshing || !hasMore || cleanTeamSearch(term) !== cleanTeamSearch(appliedTerm) || appliedScope.current !== teamDirectoryScope(women,appliedTerm,facet)) return;
     await load(appliedTerm, offset + PAGE_SIZE, true);
   }
 
-  const refresh = () => { setRefreshing(true); void load(appliedTerm, 0, false); };
+  const refresh = () => {
+    if (loadingRequest.current !== null || cleanTeamSearch(term) !== cleanTeamSearch(appliedTerm)) return;
+    setRefreshing(true); void load(appliedTerm, 0, false);
+  };
+  const updateTerm = (value: string) => {
+    if (value === term) return;
+    requestId.current++; loadingRequest.current = null; appliedScope.current = null;
+    setTerm(value); setLoading(true); setRefreshing(false); setItems([]); setHasMore(false); setOffset(0); setPreview(null);
+  };
+
+  const updateFacet = (value: TeamFacet) => {
+    if (value.country===facet.country && value.league===facet.league) {setFilterOpen(false);return;}
+    requestId.current++;loadingRequest.current=null;appliedScope.current=null;
+    setFacet(value);setFilterOpen(false);setItems([]);setHasMore(false);setOffset(0);setLoading(true);setRefreshing(false);setPreview(null);
+  };
 
   return (
-    <SafeAreaView edges={["left", "right", "bottom"]} style={styles.safe}>
-      <OfflineBanner savedAt={savedAt} />
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Back</Text></Pressable>
-        <Text style={styles.kicker}>DIRECTORY</Text>
-        <Text style={styles.title}>Find a team</Text>
-        <Text style={styles.subtitle}>{women ? "Explore women’s professional basketball teams before you sign." : "Explore men’s professional basketball teams before you sign."}</Text>
-        <Pressable accessibilityRole="link" style={styles.womensLink}
-          onPress={() => router.push(women ? "/teams" : "/womens")}>
-          <Text style={styles.womensLinkText}>{women ? "Browse men’s teams" : "Browse women’s teams"}</Text>
-        </Pressable>
-        <View style={styles.searchRow}>
-          <Input onBlur={() => remember(term)} onSubmitEditing={() => remember(term)} value={term} onChangeText={value => { requestId.current++; setTerm(value); setLoading(true); setItems([]); setHasMore(false); }} returnKeyType="search" placeholder="Team, country, city or league" placeholderTextColor={theme.muted} style={styles.input} />
-        </View>
-        {!term ? <RecentSearches items={recents} onSelect={setTerm} /> : null}
-        <Text style={styles.count}>{loading ? "Loading teams…" : `${items.length}${hasMore ? "+" : ""} ${items.length === 1 && !hasMore ? "result" : "results"} shown`}</Text>
-      </View>
-      {error ? <View style={styles.errorBox}><Text style={styles.error}>{error}</Text><Pressable onPress={() => void load(appliedTerm)}><Text style={styles.retry}>Try again</Text></Pressable></View> : null}
-      {loading && items.length === 0 ? <Skeleton /> : (
-        <FlatList
+    <SafeAreaView edges={["left", "right", "bottom"]} style={[styles.safe,{direction}]}>
+        <FlashList
+          style={{flex:1, width:"100%", maxWidth:700, alignSelf:"center"}}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          ListHeaderComponent={<>
+<OfflineBanner savedAt={savedAt} />
+      <View style={styles.header}>
+        {reviewMode?<BrandHeading accessibilityRole="header" size="page">{ft("Find team reviews")}</BrandHeading>:null}
+        <Text style={styles.subtitle}>{copy("browse")}</Text>
+        <View style={{flexDirection:"row",flexWrap:"wrap",gap:6,marginTop:8}}>
+          {([false,true] as const).map(side=><Pressable key={String(side)} accessibilityRole="link" accessibilityState={{selected:side===women}} onPress={()=>{if(side!==women)router.replace({pathname:side?"/womens":"/teams",params:reviewMode?{view:"reviews"}:{}});}} style={[styles.sideSwitch,side===women&&{backgroundColor:theme.accentSurface,borderColor:theme.accent}]}>
+            <Text style={{color:side===women?theme.accentText:theme.foreground,fontWeight:"700"}}>{ft(side?"Women’s teams":"Men’s teams")}</Text>
+          </Pressable>)}
+          {women?<Pressable accessibilityRole="link" style={styles.sideSwitch} onPress={()=>router.push("/womens/leagues")}><Text style={{color:theme.foreground,fontWeight:"700"}}>{ft("Women’s leagues")}</Text></Pressable>:null}
+        </View>
+        <View style={styles.searchRow}>
+          <Input accessibilityLabel={copy("search")} onSubmitEditing={() => remember(term)} value={term} onChangeText={updateTerm} returnKeyType="search" placeholder={copy("search")} placeholderTextColor={theme.muted} style={[styles.input,{textAlign:direction==="rtl"?"right":"left"}]} />
+        </View>
+        <View style={{flexDirection:"row",alignItems:"center",gap:8}}>
+          <Pressable accessibilityRole="button" accessibilityLabel={copy("filters")+": "+copy("country")+" · "+copy("league")} onPress={()=>setFilterOpen(true)} style={{flex:1,minWidth:0,minHeight:44,justifyContent:"center"}}><Text style={{color:theme.accentText,fontWeight:"700"}}>{facet.country ? `${countryLabel(facet.country)} · ${facet.league||copy("allLeagues")}` : copy("country")+" ▾  ·  "+copy("league")+" ▾"}</Text></Pressable>
+          {facet.country ? <Button secondary onPress={()=>updateFacet(EMPTY_TEAM_FACET)}>{ft("Clear")}</Button> : null}
+        </View>
+        {!term && !facet.country ? <RecentSearches items={recents} onSelect={updateTerm} onRemove={remove} onClear={clear} error={historyError} /> : null}
+        <Text style={styles.count}>{loading?copy("loading"):copy("count",formatNativeNumber(language,items.length)+(hasMore?"+":""))}</Text>
+      </View>
+      {error ? <View style={styles.errorBox}><Text style={styles.error}>{copy("error")}</Text><Pressable onPress={refresh}><Text style={styles.retry}>{ft("Try again")}</Text></Pressable></View> : null}
+          </>}
           data={items}
           keyExtractor={item => item.id}
           contentContainerStyle={styles.list}
+          ItemSeparatorComponent={DirectoryListSeparator}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={theme.accent} colors={[theme.accent]} progressBackgroundColor={theme.surface} />}
-          renderItem={({ item, index }) => (
-            <Reveal key={`${appliedTerm}:${item.id}`} index={index}>
-            <Pressable accessibilityHint="Hold to preview this team" onLongPress={() => setPreview(item)} onPress={() => router.push({ pathname: women ? "/womens/[id]" : "/teams/[id]", params: { id: item.id } })} style={styles.card}>
-              <DirectoryCrest name={item.name} kind={women ? "women" : "teams"} />
+          renderItem={({ item, target }) => (
+            <CourtCardPress accessibilityRole="link" accessibilityLabel={[item.name,item.country?countryLabel(item.country):null,item.league_name,item.city].filter(Boolean).join(", ")} accessibilityHint={copy("teamHint")} accessibilityActions={[{name:"teamActions",label:copy("teamActions")}]} onAccessibilityAction={event => { if (event.nativeEvent.actionName === "teamActions") setPreview(item); }} onLongPress={() => setPreview(item)} onPress={() => router.push(profileRoute(item.id))} style={styles.card}>
+              <EntityArtwork name={item.name} kind={women ? "women" : "teams"} size={46} logoUrl={target==="Cell" ? item.logo_url : null} logoBg={item.logo_bg} publicDirectoryLogo />
               <View style={styles.cardBody}>
                 <Text style={styles.teamName}>{item.name}</Text>
-                <CountryChip country={item.country} />
-                <Text style={styles.meta}>{[item.city, item.country].filter(Boolean).join(", ") || "Location not listed"}</Text>
-                {item.league_name ? <Text style={styles.league}>{item.league_name}</Text> : null}
-                <Text style={styles.openProfile}>View profile →</Text>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 7, flexWrap: "wrap" }}>
+                  {item.country ? <CountryChip country={item.country} label={countryLabel(item.country)} /> : null}
+                  {item.league_name || item.city ? <Text style={styles.meta}>{[item.league_name, item.city].filter(Boolean).join(" · ")}</Text> : null}
+                </View>
               </View>
-            </Pressable>
-            </Reveal>
+              <Ionicons accessible={false} name={direction === "rtl" ? "chevron-back" : "chevron-forward"} size={17} color={theme.muted} />
+            </CourtCardPress>
           )}
-          ListEmptyComponent={<View style={styles.empty}><Text style={styles.emptyTitle}>No teams found</Text><Text style={styles.emptyText}>Try a shorter name or another country.</Text></View>}
-          ListFooterComponent={hasMore ? <Button onPress={() => void nextPage()} style={styles.more}>{loading ? <ActivityIndicator color={theme.onButton} /> : <Text style={styles.moreText}>Load more teams</Text>}</Button> : <Text style={styles.footer}>Team data can change. Confirm contract details directly before signing.</Text>}
+          ListEmptyComponent={loading ? <ContentLoadingPlaceholder variant="teams" label={copy("loading")} /> : (<View style={styles.empty}><Text style={styles.emptyTitle}>{ft("No teams found")}</Text><Text style={styles.emptyText}>{copy("noResults")}</Text></View>)}
+          ListFooterComponent={(loading && items.length === 0) ? null : hasMore ? <Button onPress={() => void nextPage()} style={styles.more}>{loading ? <ActivityIndicator color={theme.onButton} /> : <Text style={styles.moreText}>{ft("Load more")}</Text>}</Button> : <Text style={styles.footer}>{ft("Team data can change. Confirm contract details directly before signing.")}</Text>}
           onEndReachedThreshold={0.5}
-          onEndReached={() => { if (hasMore && !loading) void nextPage(); }}
+          onEndReached={() => { if (hasMore && !loading && !refreshing) void nextPage(); }}
         />
-      )}
-      <Sheet open={Boolean(preview)} onClose={() => setPreview(null)} title={preview?.name ?? "Team preview"}>
-        <Text style={{ color: theme.muted }}>{[preview?.city, preview?.country, preview?.league_name].filter(Boolean).join(" · ") || "Location and league not listed"}</Text>
-        {preview ? <Pressable accessibilityRole="button" onPress={() => { const id = preview.id; setPreview(null); router.push({ pathname: women ? "/womens/[id]" : "/teams/[id]", params: { id } }); }} style={{ minHeight: 48, justifyContent: "center" }}><Text style={{ color: theme.accent }}>Open team profile</Text></Pressable> : null}
+      {filterOpen ? <TeamDirectoryFilters key={String(women)} women={women} value={facet} onClose={()=>setFilterOpen(false)} onApply={updateFacet} /> : null}
+      <Sheet open={Boolean(preview)} onClose={() => setPreview(null)} title={preview?.name ?? copy("teamPreview")}>
+        <Text style={{ color: theme.muted }}>{[preview?.city,preview?.country?countryLabel(preview.country):null,preview?.league_name].filter(Boolean).join(" · ") || copy("missingDetails")}</Text>
+        {preview ? <Pressable accessibilityRole="button" onPress={() => { const payload = publicDirectoryShare(women ? "womens" : "teams", preview.id, preview.name); if (!payload) { Alert.alert(copy("shareFailed")); return; } void Share.share(payload).catch(() => Alert.alert(copy("shareFailed"),copy("retry"))); }} style={{minHeight:48,justifyContent:"center"}}><Text style={{color:theme.accent}}>{copy("share")}</Text></Pressable> : null}
+        {preview ? <Pressable accessibilityRole="button" onPress={() => { const id = preview.id; setPreview(null); router.push(profileRoute(id)); }} style={{ minHeight: 48, justifyContent: "center" }}><Text style={{ color: theme.accent }}>{copy("open")}</Text></Pressable> : null}
       </Sheet>
     </SafeAreaView>
   );
 }
 
 const createStyles = (theme: EntryTheme) => StyleSheet.create({
-  safe: { flex: 1, backgroundColor: theme.background },
-  header: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 12, backgroundColor: theme.background },
-  back: { color: theme.accent, fontSize: 15, fontWeight: "700", marginBottom: 18 },
+  safe: { flex: 1, backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground },
+  header: { paddingHorizontal: 2, paddingTop: 5, paddingBottom: 10, backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground },
   kicker: { color: theme.accent, fontSize: 11, fontWeight: "900", letterSpacing: 1.5 },
-  title: { color: theme.foreground, fontSize: 28, fontWeight: "400", fontFamily: "HoopCheckDisplay", marginTop: 5 },
-  subtitle: { color: theme.muted, fontSize: 14, lineHeight: 20, marginTop: 7 },
-  womensLink: { minHeight: 44, alignSelf: "flex-start", justifyContent: "center" },
+  title: { color: theme.foreground, fontSize: 24, lineHeight: 29, fontFamily: "HoopCheckDisplay", textTransform: "uppercase", marginTop: 5 },
+  subtitle: { color: theme.muted, fontSize: 14, lineHeight: 18, marginTop: 4 },
+  sideSwitch: { minHeight:44, borderWidth:1, borderColor:theme.border, borderRadius:8, paddingHorizontal:12, justifyContent:"center" },
   womensLinkText: { color: theme.accent, fontWeight: "700", textDecorationLine: "underline" },
-  searchRow: { flexDirection: "row", gap: 8, marginTop: 18 },
+  searchRow: { flexDirection: "row", gap: 8, marginTop: 8 },
   input: { flex: 1, minWidth: 0, height: 48, backgroundColor: theme.input, borderRadius: theme.radius.control, paddingHorizontal: 12, color: theme.foreground, fontSize: 14 },
-  searchButton: { backgroundColor: theme.surface, borderRadius: 10, alignItems: "center", justifyContent: "center", paddingHorizontal: 15 },
-  searchButtonText: { color: theme.foreground, fontWeight: "900" },
-  count: { color: theme.muted, fontSize: 12, marginTop: 12 },
-  list: { padding: 16, paddingBottom: 30, gap: 10 },
-  card: { flexDirection: "row", alignItems: "center", backgroundColor: theme.surface, borderRadius: theme.radius.card, padding: 14, borderWidth: 1, borderColor: theme.border, gap: 12 },
+  searchButton: { backgroundColor: theme.button, borderRadius: 13, alignItems: "center", justifyContent: "center", paddingHorizontal: 15 },
+  searchButtonText: { color: theme.onButton, fontWeight: "900" },
+  count: { color: theme.muted, fontSize: 12, marginTop: 6 },
+  list: { padding: 14, paddingBottom: 12 },
+  card: { flexDirection: "row", alignItems: "center", backgroundColor: theme.surface, minHeight: 64, paddingVertical: 9, paddingHorizontal: 9, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: theme.border, gap: 10 },
   logo: { width: 44, height: 44, borderRadius: 12, backgroundColor: theme.surface, alignItems: "center", justifyContent: "center" },
   logoText: { color: theme.foreground, fontSize: 19, fontWeight: "900" },
-  cardBody: { flex: 1 },
+  cardBody: { flex: 1, minWidth: 0 },
   teamName: { color: theme.foreground, fontSize: 15, fontWeight: "800" },
-  meta: { color: theme.muted, fontSize: 12, marginTop: 4 },
+  meta: { color: theme.muted, fontSize: 12 },
   league: { color: theme.muted, fontSize: 12, fontWeight: "700", marginTop: 5 },
   openProfile: { color: theme.accent, fontSize: 12, fontWeight: "900", marginTop: 8 },
   loader: { marginTop: 45 },
@@ -159,3 +209,4 @@ const createStyles = (theme: EntryTheme) => StyleSheet.create({
   moreText: { color: theme.onButton, fontWeight: "800" },
   footer: { color: theme.muted, fontSize: 12, lineHeight: 18, paddingHorizontal: 8, paddingTop: 14, textAlign: "center" },
 });
+

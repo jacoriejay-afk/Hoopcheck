@@ -1,47 +1,64 @@
-import { GlassCard, Button } from "../src/primitives";
+import { GlassSurface } from "../components/GlassSurface";
+import { orangeIdentity } from "../components/OrangeIdentityHeader";
+import { useState } from "react";
 import { useRouter } from "expo-router";
-import { Image, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { BrandHeading } from "../components/BrandHeading";
+import { HomeWelcomeBanner } from "../components/HomeWelcomeBanner";
+import { ExploreDirectoryLink, ReferenceCategories, ReferenceSearchField } from "../components/ReferenceCourt";
+import { BrandLockup } from "../components/BrandLockup";
+import { Button } from "../src/primitives";
 import { useEntryTheme } from "../src/theme";
-
-// Metro uses a static asset reference for native image bundling.
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const hoopcheckMark = require("../assets/hoopcheck-mark.png");
 
 export default function WelcomeScreen() {
   const theme = useEntryTheme();
   const router = useRouter();
-
-  return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
-      <ScrollView contentContainerStyle={styles.scroll}>
-        <GlassCard style={styles.content}>
-          <View style={styles.brand}>
-            <Image alt="HoopCheck" accessibilityLabel="HoopCheck" source={hoopcheckMark} style={styles.mark} />
-
+  const { fontScale } = useWindowDimensions();
+  const [search, setSearch] = useState("");
+  const stack = fontScale > 1.25;
+  const searchDirectory = () => router.push({ pathname: "/search", params: { q: search.trim() } });
+  return <SafeAreaView edges={["left","right","bottom"]} style={{ flex: 1, backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground }}>
+    <SafeAreaView edges={["top"]} style={{backgroundColor:theme.dark?theme.background:orangeIdentity.lightBackground,paddingHorizontal:12}}>
+        <GlassSurface navigation branded fixedBackdrop court style={{ paddingHorizontal: 12, flexDirection: "row", justifyContent: "space-between", alignItems: "center", minHeight: 62, borderRadius:28 }}>
+          <BrandLockup size={34} ink="#FFFFFF" monochrome />
+          <View style={{ flexDirection: "row", alignItems: "center" }}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Appearance" testID="welcome-appearance" onPress={() => router.push("/appearance")} style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}>
+            <Ionicons name="contrast-outline" size={22} color="#FFFFFF" />
+          </Pressable>
+          <Pressable accessibilityRole="link" accessibilityLabel="Sign in" onPress={() => router.push("/sign-in")} style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}>
+            <Ionicons name="person-circle-outline" size={24} color="#FFFFFF" />
+          </Pressable>
           </View>
-          <Text accessibilityRole="header" style={[theme.type.display, styles.headline, { color: theme.foreground }]}>
-            Know who you’re signing with.
-          </Text>
-          <Text style={[styles.description, { color: theme.muted }]}>
-            Research basketball teams, coaches, and leagues through the experiences of players who have been there.
-          </Text>
-          <Button accessibilityLabel="Sign in" onPress={() => router.push("/sign-in")}>Sign in</Button>
-          <Button secondary accessibilityLabel="Create an account" onPress={() => router.push("/sign-up")}>Create an account</Button>
-        </GlassCard>
-      </ScrollView>
+        </GlassSurface>
     </SafeAreaView>
-  );
+    <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingBottom: 24 }}>
+      <View style={{ width: "100%", maxWidth: 640, alignSelf: "center", gap: 12 }}>
+        <View style={{ paddingHorizontal: 13, gap: 10 }}>
+          <HomeWelcomeBanner />
+          <ReferenceSearchField value={search} onChange={setSearch} onSubmit={searchDirectory} />
+          <View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",columnGap:8}}><BrandHeading accessibilityRole="header">Quick access</BrandHeading><ExploreDirectoryLink /></View>
+          <ReferenceCategories grid publicOnly />
+          <View style={{ flexDirection: stack ? "column" : "row", gap: 8 }}>
+            <Button onPress={() => router.push("/sign-up")} style={stack ? undefined : { flex: 3 }}>Create an account</Button>
+            <Button secondary onPress={() => router.push("/sign-in")} style={stack ? undefined : { flex: 2 }}>Sign in</Button>
+          </View>
+        <View style={{ backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border, borderRadius: theme.radius.control }}>
+          {([
+            { label: "Game Schedule", icon: "basketball-outline", action: () => router.push("/fan-live") },
+            { label: "Pre-sign check", icon: "shield-checkmark-outline", action: () => router.push("/pre-sign") },
+          ] as const).map((item, index) => <Pressable key={item.label} accessibilityRole="button" onPress={item.action}
+            style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 48, paddingHorizontal: 12, paddingVertical: 10,
+              borderTopWidth: index ? 1 : 0, borderColor: theme.border, opacity: pressed ? .7 : 1 })}>
+            <Ionicons name={item.icon} size={20} color={theme.accent} />
+            <Text style={{ flex: 1, color: theme.foreground, fontSize: 15, fontWeight: "700" }}>{item.label}</Text>
+            <Ionicons name="chevron-forward" size={18} color={theme.muted} />
+          </Pressable>)}
+        </View>
+        <Pressable accessibilityRole="link" onPress={() => router.push("/about")} style={{ minHeight: 48, justifyContent: "center" }}><Text style={{ color: theme.accentText, fontSize: 14, fontWeight: "700", textDecorationLine: "underline" }}>About HoopCheck™ →</Text></Pressable>
+        </View>
+      </View>
+    </ScrollView>
+  </SafeAreaView>;
 }
-
-const styles = StyleSheet.create({
-  safeArea: { flex: 1 },
-  scroll: { flexGrow: 1, justifyContent: "center", padding: 24 },
-  content: { width: "100%", maxWidth: 520, alignSelf: "center", gap: 12 },
-  brand: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12, marginBottom: 20 },
-  mark: { width: 48, height: 48, },
-  headline: {},
-  description: { fontSize: 17, lineHeight: 25, marginBottom: 16 },
-  action: { minHeight: 52, padding: 14, alignItems: "center", justifyContent: "center" },
-  actionLabel: { fontSize: 16, fontWeight: "800", textAlign: "center" },
-});

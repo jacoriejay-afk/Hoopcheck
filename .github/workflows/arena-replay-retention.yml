@@ -1,0 +1,39 @@
+name: Arena replay retention isolated rehearsal
+on:
+  pull_request:
+    paths:
+      - 'supabase/candidates/native2_arena_replay_retention*.sql'
+      - 'supabase/tests/arena_replay_retention_isolated.sql'
+      - '.github/workflows/arena-replay-retention.yml'
+permissions:
+  contents: read
+jobs:
+  disposable-fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: disposable-fixture-only
+          POSTGRES_DB: hoopcheck_arena_replay_test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres -d hoopcheck_arena_replay_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Rehearse replay isolation
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
+          PGUSER: postgres
+          PGPASSWORD: disposable-fixture-only
+          PGDATABASE: hoopcheck_arena_replay_test
+        run: psql -X -v ON_ERROR_STOP=1 -f supabase/tests/arena_replay_retention_isolated.sql

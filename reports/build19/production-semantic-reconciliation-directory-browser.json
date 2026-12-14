@@ -1,0 +1,12 @@
+{
+  "scope": "Source-only test reconciliation; no runtime or release approval",
+  "reviewedHead": "148fa9ef82dc351850e31db798eccb0dffd4599b",
+  "production": "d2c870520448bfca9bd3f238c7e8b6632d398777",
+  "reviewed": [
+    {
+      "path": "scripts/check-team-discovery-browser.mjs",
+      "disposition": "Restore production empty-coaches settled heading, exactly one visible directory switcher and atomic four-link/current-route assertions; retain candidate connected/styled grid wait and all subsequent layout/pagination coverage. Actual browser execution remains required."
+    }
+  ],
+  "remaining": "Recompute remaining count from unique reviewed paths; billing routes still held."
+}

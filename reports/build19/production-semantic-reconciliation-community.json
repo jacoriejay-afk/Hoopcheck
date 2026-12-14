@@ -1,0 +1,20 @@
+{
+  "scope": "Source-only community reconciliation; browser/device acceptance and exact-head CI required. No activation.",
+  "reviewedHead": "3d4c3c1970e237bc98b04ee9f60d077059087f78",
+  "production": "d2c870520448bfca9bd3f238c7e8b6632d398777",
+  "reviewed": [
+    {
+      "path": "app/feed/page.tsx",
+      "disposition": "Restore production share attribution text with existing HoopFeed title and URL; retain integrated feed, moderation and composer."
+    },
+    {
+      "path": "app/hoopgroups/page.tsx",
+      "disposition": "Restore exact production header, decorative icon and styling hooks; preserve integrated realtime, permissions, group and message behavior."
+    },
+    {
+      "path": "components/HoopChatCourtside.tsx",
+      "disposition": "Restore exact production decorative community icon and title styling; preserve integrated messaging, delivery and authorization logic."
+    }
+  ],
+  "remaining": "22 of original 57 overlapping paths without recorded disposition, subject to concurrent review."
+}

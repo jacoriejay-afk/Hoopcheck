@@ -1,0 +1,20 @@
+{
+  "scope": "Held mobile build tool dependency repair. No production change.",
+  "reviewedHead": "34592fc04d09e83be92fafd5d98573c756637d1a",
+  "advisory": "GHSA-25mm-r35j-6hgm",
+  "ciAffectedRange": ">=7.5.22 <8.0.0",
+  "previous": "7.5.23",
+  "candidate": "7.5.21",
+  "reason": "Within Expo CLI 54.0.28 ^7.5.2 and outside the observed advisory range. Retain 7.x Node streaming extraction required by Expo. Package dependency declarations and engine range match upstream v7.5.21. Do not assume safe until both npm audits pass.",
+  "integrity": "sha512-XdhtCvlMywwxpCW8YEq3lOXBJpUPTR2OHHcwLPO3HwsJqOHa2Ok/oJ7ruGzp+JrKoRPVCzJwAdEjqLW/vNRPHA==",
+  "provenance": [
+    "https://github.com/isaacs/node-tar/blob/v7.5.21/package.json",
+    "https://github.com/NVIDIA/NemoClaw/blob/7d3d645c08cb3a1970ac204097ddf50656fd8c2b/tools/mcp-tool-discovery-runtime/npm-cache-seed/manifest.json",
+    "https://github.com/geaaru/geaaru_overlay/blob/4c30cbe22eeebca91a8f7431a54923f5dd71e5c6/dev-node/tar/Manifest"
+  ],
+  "pending": [
+    "npm ci integrity verification",
+    "Full and production npm audit (zero vulnerabilities)",
+    "Expo extraction contract and existing unsigned iOS prebuild"
+  ]
+}

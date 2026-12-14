@@ -1,24 +1,40 @@
+import { useNativeLanguage } from "../../src/native/NativeLanguageProvider";
+import { nativeDirection } from "../../src/native/languageCopy";
+import { DetailFacts } from "../../components/DetailFacts";
+import { orangeIdentity } from "../../components/OrangeIdentityHeader";
+import { firstPartyJsonFetch } from "../../src/native/firstPartyJsonFetch";
+import {ScopedFanGroupMembership} from "../../components/ScopedFanGroupMembership";
+import { OfficialReply } from "../../components/OfficialReply";
+import { WomensClaimHandoff } from "../../components/WomensClaimHandoff";
+import { TeamTrustIndex } from "../../components/TeamTrustIndex";
+import { WomensLinkedPlayers } from "../../components/WomensLinkedPlayers";
+import { EntitySchedule } from "../../components/EntitySchedule";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { DirectoryCrest, CountryChip } from "../../components/DirectoryIdentity";
-import { ShareSheet } from "../../components/ShareSheet";
+import { TeamReferenceActions, TeamReferenceHero, TeamReferenceTabs, TeamReviewStars, type TeamReferenceTab } from "../../components/team-reference";
+import { referenceHeading } from "../../components/ReferenceCourt";
 import { OfflineBanner } from "../../components/OfflineBanner";
 import { Skeleton } from "../../components/Motion";
 import { GlassCard } from "../../src/primitives";
 import { supabase } from "../../src/lib/supabase";
 import { useCachedRead, useNetwork } from "../../src/native/network";
-import { readReviewAccess, type ReviewAccess } from "../../src/native/reviewAccess";
+import { readReviewAccess, sameReviewSession, type ReviewAccess } from "../../src/native/reviewAccess";
+import {nativeExactSeasonReviewsEnabled} from "../../src/native/verifiedReviewSeasons";
 import { useEntryTheme } from "../../src/theme";
 
-type Team = { id: string; name: string; country: string | null; city: string | null; league_id: string | null; league_name: string | null };
+type Team = { logo_url?: string | null; logo_bg?: string | null; id: string; name: string; country: string | null; city: string | null; league_id: string | null; league_name: string | null };
 const origin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online";
 export default function WomensTeamScreen() {
   const theme = useEntryTheme();
+  const {language}=useNativeLanguage();
+  const direction=nativeDirection(language);
   const router = useRouter();
-  const params = useLocalSearchParams<{ id?: string | string[] }>();
+  const params = useLocalSearchParams<{ id?: string | string[]; tab?: string }>();
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
+  const [panel, setPanel] = useState<{ id: string | undefined; value: TeamReferenceTab }>();
+  const tab = panel && panel.id === id ? panel.value : params.tab === "reviews" ? "Reviews" : "Overview";
   const { read, savedAt } = useCachedRead();
   const { revision, offline } = useNetwork();
   const [team, setTeam] = useState<Team | null>(null);
@@ -40,7 +56,7 @@ export default function WomensTeamScreen() {
     const load = async () => {
       try {
         if (!id) { if (active) setTeam(null); return; }
-        const result = await read(`womens-teams:profile:${id}`, () => supabase.from("womens_teams").select("id,name,country,city,league_id,league_name").eq("id", id).eq("active", true).maybeSingle());
+        const result = await read(`womens-teams:profile:${id}`, () => supabase.from("womens_teams").select("id,name,country,city,league_id,league_name,logo_url,logo_bg").eq("id", id).eq("active", true).maybeSingle());
         if (active) setTeam(result.error ? null : result.data as Team | null);
       } catch { if (active) setTeam(null); }
       finally { if (active) setLoading(false); }
@@ -58,9 +74,11 @@ export default function WomensTeamScreen() {
         if (!id || offline) return;
         const { data, error } = await supabase.auth.getSession();
         if (error || !data.session) throw new Error("Sign in required");
-        const value = await readReviewAccess(origin, data.session.access_token, id, controller.signal);
+        const value = await readReviewAccess(origin, data.session.access_token, id, controller.signal, firstPartyJsonFetch);
+        const after = await supabase.auth.getSession();
+        if (after.error || !sameReviewSession(data.session, after.data.session) || controller.signal.aborted) throw new Error("Session changed");
         if (active && generation === authGeneration.current) setAccess({ id, value });
-      } catch { if (active) setAccessError(true); }
+      } catch { if (active && generation === authGeneration.current) setAccessError(true); }
       finally { if (active) setAccessLoading(false); }
     };
     void load();
@@ -68,34 +86,42 @@ export default function WomensTeamScreen() {
   }, [id, revision, refresh, offline, authRevision]);
   const current = team?.id === id ? team : null;
   const permissions = access && access.id === id && !offline ? access.value : null;
-  const goWeb = (path: string) => router.push({ pathname: "/web", params: { path } });
   const text = { color: theme.foreground };
   const link = { color: theme.accent };
   const touch = { minHeight: 48, justifyContent: "center" as const };
-  return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.background }}>
-    <OfflineBanner savedAt={savedAt} />
-    <ScrollView contentContainerStyle={{ padding: 20, gap: 20 }} refreshControl={<RefreshControl refreshing={loading && refresh > 0} onRefresh={() => setRefresh(value => value + 1)} />}>
-      <Pressable accessibilityRole="link" onPress={() => router.push("/womens")} style={touch}><Text style={link}>‹ Women’s teams</Text></Pressable>
-      {loading ? <Skeleton profile /> : !current ? <Text accessibilityRole="alert" style={text}>Team unavailable. Pull to retry.</Text> : <>
-        <View style={{ backgroundColor: theme.entityHero.background, padding: 24, borderRadius: theme.radius.hero, gap: 12 }}>
-          <DirectoryCrest name={current.name} kind="women" size={88} />
-          <CountryChip country={current.country} />
-          <Text style={{ color: theme.entityHero.muted }}>WOMEN’S TEAM PROFILE</Text>
-          <Text accessibilityRole="header" style={{ color: theme.entityHero.ink, fontSize: 30, fontWeight: "900" }}>{current.name}</Text>
-          <ShareSheet onHero title={current.name} path={`/womens/${current.id}`} />
-          <Text style={{ color: theme.entityHero.muted }}>{[current.city, current.country].filter(Boolean).join(", ") || "Location not listed"}</Text>
-        </View>
-        <GlassCard><Text style={{ color: theme.muted }}>LEAGUE</Text><Text style={text}>{current.league_name || "Not listed"}</Text>
+  return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, direction, backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground }}>
+    <ScrollView contentContainerStyle={{ width: "100%", alignSelf: "center", maxWidth: 680, paddingBottom: 100 }} refreshControl={<RefreshControl refreshing={loading && refresh > 0} onRefresh={() => setRefresh(value => value + 1)} />}>
+      <OfflineBanner savedAt={savedAt} />
+      {loading ? <Skeleton profile /> : !current ? <GlassCard style={{margin:13,gap:10}}><Text accessibilityRole="alert" style={text}>Team unavailable.</Text><Pressable accessibilityRole="button" onPress={()=>setRefresh(value=>value+1)} style={touch}><Text style={link}>Try again</Text></Pressable></GlassCard> : <>
+        <TeamReferenceHero team={current} women />
+        <TeamReferenceTabs value={tab} onChange={value => setPanel({ id, value })} />
+        <View style={{ paddingHorizontal: 13, paddingTop: 10, gap: 10 }}>
+        {tab === "Overview" ? <>
+          <TeamReferenceActions id={current.id} name={current.name} women />
+          <Pressable accessibilityRole="link" onPress={()=>router.push({pathname:"/pre-sign",params:{directory:"women",teamId:current.id}})} style={touch}><Text style={link}>Pre-Sign Check for this club</Text></Pressable>
+          <WomensClaimHandoff key={current.id} teamId={current.id} />
+          <ScopedFanGroupMembership directory="women" clubId={current.id}/>
+          <DetailFacts label="Club details" facts={[{label:"League",value:current.league_name},
+            {label:"Location",value:[current.city,current.country].filter(Boolean).join(", ")}]}/>
           {current.league_id ? <Pressable accessibilityRole="link" onPress={() => router.push({ pathname: "/womens/leagues/[id]", params: { id: current.league_id! } })} style={touch}><Text style={link}>Open league profile</Text></Pressable> : null}
-        </GlassCard>
-        <Text accessibilityRole="header" style={{ ...text, fontSize: 22, fontWeight: "800" }}>Latest reviews</Text>
+        </> : null}
+        {tab === "Stats" ? <>
+          <EntitySchedule scope={{ kind: "team", id: current.id }} side="womens" refresh={refresh} />
+          <TeamTrustIndex key={current.id} id={current.id} entity="womens-team" refresh={refresh} />
+        </> : null}
+        {tab === "Roster" ? <WomensLinkedPlayers key={current.id} teamId={current.id} offline={offline} /> : null}
+        {tab === "Reviews" ? <>
+          <Text accessibilityRole="header" style={referenceHeading(theme.foreground, 23)}>Team reviews</Text>
         {accessLoading ? <Skeleton review /> : offline ? <Text style={text}>Reconnect to revalidate review access. Reviews are not saved offline.</Text> : accessError ? <Text accessibilityRole="alert" style={text}>Review access could not be verified. Pull to retry.</Text> : permissions?.canReadFull ? permissions.reviews.length ? permissions.reviews.map(review => <GlassCard key={review.id}>
-          <Text style={link}>{review.overall_rating == null ? "Rating not listed" : `${review.overall_rating}/5 overall`}</Text>
+          <TeamReviewStars rating={review.overall_rating} />
           {review.title ? <Text style={{ ...text, fontWeight: "700", marginTop: 8 }}>{review.title}</Text> : null}
           {review.body ? <Text style={{ ...text, marginTop: 8 }}>{review.body}</Text> : null}
           <Text style={{ color: theme.muted, marginTop: 8 }}>{new Date(review.created_at).toLocaleDateString()}</Text>
-        </GlassCard>) : <Text style={text}>No approved reviews are available.</Text> : <Text style={text}>Review access follows your HoopCheck membership and account permissions.</Text>}
-        {permissions?.canWrite ? <Pressable accessibilityRole="link" onPress={() => goWeb(`/womens/${current.id}/review`)} style={touch}><Text style={link}>Write a review on HoopCheck</Text></Pressable> : null}
+        <OfficialReply clubId={current.id} directory="women" reviewId={review.id} />
+                </GlassCard>) : <Text style={text}>No approved reviews are available.</Text> : <Text style={text}>Review access follows your HoopCheck membership and account permissions.</Text>}
+        {permissions?.canWrite && nativeExactSeasonReviewsEnabled ? <Pressable accessibilityRole="link" onPress={() => router.push({pathname:"/teams/[id]/review",params:{id:current.id,teamName:current.name,directory:"womens-team"}})} style={touch}><Text style={link}>Write a team review</Text></Pressable> : null}
+        </> : null}
+        </View>
       </>}
     </ScrollView>
   </SafeAreaView>;

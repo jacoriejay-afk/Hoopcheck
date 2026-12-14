@@ -1,0 +1,14 @@
+{
+  "scope": "Source-only security repair and compatibility coverage. No activation or deployment.",
+  "reviewedHead": "260bb30e7b47197f8daad34ca7f4d4340dbf774e",
+  "production": "d2c870520448bfca9bd3f238c7e8b6632d398777",
+  "changes": [
+    "Restore explicit anonymous-user and anonymous-token denial in shared Apple membership authentication; keep token owner assurance and active-session RPC.",
+    "Validate and allowlist canonical membership response on server using shared parser; do not fall back to legacy subscriptions on database failures.",
+    "Extend existing CI membership-reader tests to verify server projection, supported providers, null, malformed records, missing config and failed reads."
+  ],
+  "pending": [
+    "Run exact-head CI, test authenticated native and web clients against actual schema and purchase catalog, verify installed legacy clients. Both billing endpoints remain unresolved in original reconciliation ledger until compatibility acceptance."
+  ],
+  "remaining": "34 of original 57 overlapping paths still awaiting recorded disposition; this repair is not a completed runtime acceptance."
+}

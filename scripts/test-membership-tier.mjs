@@ -10,31 +10,17 @@ const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toStrin
 const { getHoopCheckEntitlements, getActiveMembershipTier, canStartNewMembershipCheckout } = await import(moduleUrl);
 
 const active = (plan) => ({ plan, status: "active", access_status: "active" });
-// Direct checkout must never sell an equal or lower tier while paid access is active.
-// A non-Stripe Premium grant is still Premium and cannot buy Pro again.
-const checkoutEligibilityCases = [
-  ["free", "pro", true],
-  ["free", "premium", true],
-  ["pro", "pro", false],
-  ["pro", "premium", true],
-  ["premium", "pro", false],
-  ["premium", "premium", false],
-];
-for (const [current, requested, expected] of checkoutEligibilityCases) {
-  assert.equal(canStartNewMembershipCheckout(current, requested), expected,
-    `checkout ${current} -> ${requested} must ${expected ? "allow" : "deny"}`);
-}
-assert.equal(canStartNewMembershipCheckout(getActiveMembershipTier({plan:"premium",status:"active"}),"pro"), false,
-  "non-Stripe active Premium cannot downgrade through checkout");
-assert.equal(canStartNewMembershipCheckout(getActiveMembershipTier({plan:"premium",status:"canceled"}),"pro"), true,
-  "canceled Premium without active entitlement may purchase again");
-assert.equal(canStartNewMembershipCheckout(getActiveMembershipTier({plan:"premium",status:"active",current_period_end:"2000-01-01T00:00:00Z"}),"pro"), true,
-  "expired Premium may restart paid membership");
+// A paid member must never open a same-tier or lower-tier Checkout.
+for (const [current, requested, allowed] of [
+  ["free","pro",true], ["free","premium",true],
+  ["pro","pro",false], ["pro","premium",true],
+  ["premium","pro",false], ["premium","premium",false],
+]) assert.equal(canStartNewMembershipCheckout(current, requested), allowed);
+assert.equal(canStartNewMembershipCheckout(getActiveMembershipTier({plan:"premium",status:"active"}),"pro"),false);
+assert.equal(canStartNewMembershipCheckout(getActiveMembershipTier({plan:"premium",status:"canceled"}),"pro"),true);
+assert.equal(canStartNewMembershipCheckout(getActiveMembershipTier({plan:"premium",status:"active",current_period_end:"2000-01-01T00:00:00Z"}),"pro"),true);
 const checkoutSource = readFileSync(new URL("../app/api/stripe/webhook/create-checkout/route.ts", import.meta.url), "utf8");
-assert.ok(checkoutSource.includes("!canStartNewMembershipCheckout(currentTier, plan)"),
-  "server-side checkout route must enforce no downgrade");
-assert.ok(checkoutSource.includes("hasStripeSubscription || !canStartNewMembershipCheckout(currentTier, plan)"),
-  "existing Stripe-backed subscriptions must remain separately guarded");
+assert.ok(checkoutSource.includes("hasStripeSubscription || !canStartNewMembershipCheckout(currentTier, plan)"));
 
 const keys = [
   "canReadHoopFeed", "canWriteHoopFeed", "canReadFanFeed", "canWriteFanFeed",
@@ -210,6 +196,45 @@ const trialing = getHoopCheckEntitlements({
 });
 assert.equal(trialing.canWriteReviews, true, "trialing Premium inherits Pro access");
 
+// All sign-up roles across supported tiers. Workspace and moderation grants
+// are independent of these base membership permissions.
+const memberRoles = ["player", "fan", "coach", "agent", "scout", "manager", "club_admin"];
+const tiers = ["free", "pro", "premium"];
+for (const accountType of memberRoles) {
+  for (const tier of tiers) {
+    const paid = tier !== "free";
+    const actual = getHoopCheckEntitlements({ accountType, subscription: paid ? active(tier) : null, playerVerified: true });
+    const label = accountType + " " + tier;
+    assert.equal(actual.tier, tier, label);
+    assert.equal(actual.canWriteHoopFeed, paid, label);
+    assert.equal(actual.canWriteFanFeed, paid && accountType === "fan", label);
+    assert.equal(actual.canReadFullReviews, paid && (accountType !== "fan" || tier === "premium"), label);
+    assert.equal(actual.canWriteReviews, paid && accountType === "player", label);
+    assert.equal(actual.canUseLiveGameChat, paid && ["player", "fan"].includes(accountType), label);
+    assert.equal(actual.canUseProPassport, (paid && accountType === "agent") || (tier === "premium" && accountType === "player"), label);
+    assert.equal(actual.canUseFanGroups, accountType === "fan", label);
+    assert.equal(actual.canModerateFanGroups, false, label);
+  }
+}
+
+for (const accountType of ["owner", "ambassador", "moderator", "admin"]) {
+  for (const tier of tiers) {
+    const subscription = tier === "free" ? null : active(tier);
+    const label = accountType + " " + tier;
+    const unprivileged = getHoopCheckEntitlements({ accountType, subscription });
+    assert.equal(unprivileged.tier, tier, label);
+    assert.equal(unprivileged.canModerateFanGroups, false, label);
+    assert.equal(unprivileged.canUseLiveGameChat, false, label);
+    assert.equal(unprivileged.canWriteReviews, false, label);
+  }
+}
+for (const tier of tiers) {
+  const verified = getHoopCheckEntitlements({ accountType: "coach", isAdmin: true, subscription: tier === "free" ? null : active(tier) });
+  assert.equal(verified.tier, "premium");
+  assert.equal(verified.canModerateFanGroups, true);
+  assert.equal(verified.canWriteReviews, false);
+}
+
 const unverified = getHoopCheckEntitlements({
   accountType: "player", subscription: active("premium"), playerVerified: false,
 });
@@ -255,9 +280,9 @@ assert.match(liveChat, /opponent_team_id/, "Live Game Chat must resolve both fix
 assert.match(liveChat, /canUseLiveGameChat/, "Live Game Chat must use the shared chat entitlement");
 assert.match(liveHub, /womens_teams/, "Live Game Hub must include women's teams");
 assert.match(trustApi, /row\.womens_team_id/, "women's Trust Score must aggregate women's reviews");
-assert.match(membershipPage, /Built for fans who follow the game/, "Fan membership page must not use player upsell copy");
-assert.match(membershipPage, /HOOPCHECK FAN PRO/, "Fan Pro plan must be role-labelled");
-assert.match(membershipPage, /HOOPCHECK FAN PREMIUM/, "Fan Premium plan must be role-labelled");
+assert.match(membershipPage, /Fan membership status/, "Fan accounts retain a dedicated status area");
+assert.match(membershipPage, /Paid fan products have not been priced/, "Owner-confirmed unpriced fan products must not be offered");
+assert.match(membershipPage, /accountType !== "fan"/, "Unpriced fans cannot see new professional checkout cards");
 assert.match(accountPage, /entitlements\.canUseRecruitingNetwork/, "Premium recruiting upsell must be player-only");
 assert.match(fanConnection, /accountType !== "fan"/, "fan connection gates must be hidden from non-fans");
 
@@ -294,7 +319,7 @@ assert.match(feedModerationSource, /kindValues\.length > 1 \|\| \(kindValues\.le
 assert.match(feedModerationSource, /textValues\.length > 1 \|\| \(textValues\.length === 1 && typeof textValues\[0\] !== "string"\)/, "duplicate or non-text HoopFeed body fields must be rejected");
 
 assert.match(feedModerationSource, /postKindValues\.length > 1/, "duplicate post kind fields must be rejected");
-assert.match(feedModerationSource, /!\["discussion", "poll", "news"\]\.includes\(submittedKind\)/, "unknown post types must be rejected instead of silently converted");
+assert.match(feedModerationSource, /!\["discussion", "poll", "news", "story"\]\.includes\(submittedKind\)/, "unknown post types must be rejected instead of silently converted");
 
 assert.match(feedModerationSource, /const cleanupUploadedImages = async/, "uploaded photos must have failure cleanup");
 assert.match(feedModerationSource, /uploadedImagePaths\.push\(path\)/, "track each successfully uploaded photo for cleanup");
@@ -317,7 +342,10 @@ assert.match(feedModerationSource, /videoPath && allImages\.length > 0/, "posts 
 assert.match(feedModerationSource, /\/\^\\d\{1,3\}\$\/\.test\(scoreForRaw\)/, "Game Day scores must be decimal integers");
 assert.match(feedModerationSource, /\/\^\\d\{1,3\}\$\/\.test\(scoreAgainstRaw\)/, "Opponent scores must be decimal integers");
 
-assert.match(feedModerationSource, /expires_at:null/, "new HoopFeed posts must be permanent");
+assert.match(feedModerationSource, /const storyCreatedAt = isStory \? new Date\(\) : null/, "ordinary posts must stay outside the temporary Story lifecycle");
+assert.match(feedModerationSource, /const storyExpiresAt = storyCreatedAt \? [^\n]+ : null/, "only Story posts receive an expiry");
+assert.match(feedModerationSource, /expires_at:storyExpiresAt/, "the insert must use the server-derived expiry");
+assert.match(feedModerationSource, /source\.expires_at !== null/, "temporary posts cannot become permanent reshares");
 assert.match(feedModerationSource, /const expiresAt = null/, "reshares must be permanent");
 assert.doesNotMatch(feedModerationSource, /2100-01-01/, "posts must not use far-future expiry sentinels");
 const unifiedFeedPolicy = read("../supabase/migrations/20261111233000_unify_hoopfeed_read_and_checks_rls.sql");
@@ -347,4 +375,4 @@ assert.match(playerContactPolicy, /s\.status IN \('active', 'trialing'\)/, "cont
 assert.match(playerContactPolicy, /target\.profile_visibility = 'public'/, "target player must be public");
 assert.match(playerContactPolicy, /target\.moderation_status <> 'suspended'/, "suspended target must be denied");
 
-console.log("VERIFY-1 entitlement matrix: " + cases.length + " role/tier cells and edge cases passed (" + keys.length + " entitlements).");
+console.log("VERIFY-1 entitlement matrix: " + cases.length + " detailed cells, 36 additional role/tier cases, and edge cases passed (" + keys.length + " entitlements).");

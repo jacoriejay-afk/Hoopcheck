@@ -1,0 +1,22 @@
+{
+  "scope": "Held EAS build configuration only; no EAS request, production modification, provider activation or submission.",
+  "parent": "4ef7a373d2d714764acaea39e38b3d342b987bbf",
+  "reason": "tar 8.0.4 requires Node >=22; SDK 54 default EAS image selection must not be relied on for Node version.",
+  "verifiedNode": "22.23.5",
+  "provenance": {
+    "mobileWorkflowRun": 46802591784,
+    "nodeLog": "node: v22.23.5",
+    "expoDocs": "https://docs.expo.dev/build/eas-json/"
+  },
+  "profiles": [
+    "development",
+    "preview",
+    "production"
+  ],
+  "preserved": "All other build and submission configuration; no package/lock or application changes.",
+  "pending": [
+    "Exact-head CI",
+    "Signed device acceptance",
+    "Combined database acceptance"
+  ]
+}

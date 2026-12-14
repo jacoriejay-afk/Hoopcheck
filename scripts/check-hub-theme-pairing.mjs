@@ -56,6 +56,8 @@ for (const required of requiredAuditPage) {
   if (!auditPage.includes(required)) failures.push("Theme audit page missing HUB-1 specimen: " + required);
 }
 
+// Schedule-first UI uses the new banner, verified empty state and participant rows.
+ // Keep the legacy paired CSS and audit specimens checked separately above.
 const requiredBrowserCoverage = [
   '"/live-games"',
   '"/theme-card-audit"',
@@ -64,9 +66,9 @@ const requiredBrowserCoverage = [
   '".hc-live-section-heading h2 span"',
   '".hc-live-hub-filters"',
   '".hc-live-hub-card"',
-  '".hc-live-hub-hero"',
-  '".hc-live-recent-empty"',
-  '".hc-live-card__crest"',
+  '".hc-remodel-game-banner"',
+  '".hc-live-no-games"',
+  '".hc-live-card__side"',
   '".hc-live-join"',
   '".hc-live-card__meta"',
   'THEME_COMPONENT_INVENTORY',

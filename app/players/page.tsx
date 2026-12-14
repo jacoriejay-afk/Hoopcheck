@@ -3,11 +3,14 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import DirectoryLayout from "../../components/DirectoryLayout";
+import {PLAYER_MARKET_NAVIGATION_ACCEPTED} from "../../lib/player-market-release";
 import { supabase } from "../../lib/supabase";
 import HoopLoading from "../../components/HoopLoading";
 import FollowButton from "../../components/FollowButton";
 import SearchBar from "../../components/SearchBar";
 import { VerifiedBadge } from "../../components/HoopCheckUI";
+import { opportunityMatches, emptyOpportunityCriteria, matchExplanation } from "../../apps/mobile/src/native/opportunityMatches";
+import { availablePlayerMatches } from "../../lib/marketplace-discovery";
 
 type Player = {
   id: string;
@@ -32,6 +35,8 @@ export default function PlayersPage() {
   const [loading, setLoading] = useState(false);
   const [query, setQuery] = useState("");
   const [country, setCountry] = useState("");
+  const [onlyAvailable, setOnlyAvailable] = useState(false);
+  const [matching,setMatching]=useState(false),[criteria,setCriteria]=useState(emptyOpportunityCriteria);
   const [page, setPage] = useState(0);
   const [hasMore, setHasMore] = useState(false);
   const [searchError, setSearchError] = useState("");
@@ -80,22 +85,12 @@ export default function PlayersPage() {
       void (async () => {
         setLoading(true);
         setSearchError("");
-        const escapedUsername = username.replace(/[\\%_]/g, "\\$&");
-        let request = supabase
-          .from("profiles")
-          .select("id,display_name,username,first_name,last_name,country,current_country,current_team,position,years_pro,player_verified,avatar_url,basketball_type,free_agent")
-          .eq("account_type", "player")
-          .eq("profile_visibility", "public")
-          .neq("moderation_status", "suspended")
-          .not("username", "is", null)
-          .ilike("username", `%${escapedUsername}%`)
-          .order("username", { ascending: true });
-
-        const escapedCountry = country.trim().replace(/[\\%_]/g, "\\$&");
-        if (escapedCountry) request = request.ilike("current_country", `%${escapedCountry}%`);
+        const request = supabase.rpc("search_public_players_by_username", {
+          p_username: username, p_country: country.trim() || null, p_limit: size, p_offset: page * size,
+        });
 
         const { data, error } = await withTimeout<any>(
-          request.range(page * size, page * size + size - 1),
+          request,
           5000,
           { data: [], error: new Error("Search timed out") },
         );
@@ -115,12 +110,15 @@ export default function PlayersPage() {
     };
   }, [query, country, page, retryCount, roleReady]);
 
-  if (!roleReady) return <main className="page-shell"><div className="page-container"><HoopLoading label="Loading directory…"/></div></main>;
+  const matchingEnabled=process.env.NEXT_PUBLIC_HOOPCHECK_OPPORTUNITY_MATCHING_ENABLED==="true" && matching;
+  const visiblePlayers = matchingEnabled ? opportunityMatches(players,criteria) : availablePlayerMatches(players, onlyAvailable);
+  if (!roleReady) return <main className="page-shell"><div className="page-container"><section className="hero-card"><h1>Professional Basketball Players</h1><p>Find public basketball profiles by username and explore career information that players choose to share. Profile visibility and account access rules apply.</p><HoopLoading label="Loading directory…"/></section></div></main>;
 
   return (
     <main className="page-shell hc-player-directory-page">
       <div className="page-container">
         <DirectoryLayout current="players" />
+        {PLAYER_MARKET_NAVIGATION_ACCEPTED&&<Link className="btn dark" href="/player-market">Player Market</Link>}
 
         <section className="dashboard-card" style={{ marginTop: 18 }}>
           <div className="research-search">
@@ -137,8 +135,11 @@ export default function PlayersPage() {
                 aria-label="Filter matching players by country"
                 autoComplete="country-name"
               />
-              {(query || country) && <button type="button" className="btn dark" onClick={() => { setQuery(""); setCountry(""); setPage(0); }} aria-label="Clear player search">Clear search</button>}
+              {(query || country) && <button type="button" className="btn dark" onClick={() => { setQuery(""); setCountry(""); setPage(0); setOnlyAvailable(false); setMatching(false); setCriteria(emptyOpportunityCriteria); }} aria-label="Clear player search">Clear search</button>}
             </div>
+            <label style={{display:"flex",alignItems:"center",gap:8,minHeight:44}}><input type="checkbox" checked={onlyAvailable} onChange={event=>setOnlyAvailable(event.target.checked)}/> Show self-listed free agents on this results page</label>
+            {process.env.NEXT_PUBLIC_HOOPCHECK_OPPORTUNITY_MATCHING_ENABLED==="true"?<section aria-label="Opportunity matching"><label><input type="checkbox" checked={matching} onChange={e=>setMatching(e.target.checked)}/> Match available players on this search page</label>{matching?<><label>Exact listed position<input maxLength={30} value={criteria.position} onChange={e=>setCriteria(v=>({...v,position:e.target.value}))}/></label><label>Minimum listed pro years (0–50)<input inputMode="numeric" maxLength={2} value={criteria.minimumYears} onChange={e=>setCriteria(v=>({...v,minimumYears:e.target.value}))}/></label><label><input type="checkbox" checked={criteria.verifiedOnly} onChange={e=>setCriteria(v=>({...v,verifiedOnly:e.target.checked}))}/> Verified professional players only</label><p>{matchExplanation(criteria)}. Matches are not job offers or verified availability. Filters apply only to returned records.</p></>:null}</section>:null}
+            <p className="muted">Availability is self-reported, not a verified recruiting or contract status. Search by username first; this filter does not list private profiles or search all players.</p>
           </div>
         </section>
 
@@ -159,9 +160,9 @@ export default function PlayersPage() {
           </div>
         ) : (
           <>
-          <div className="hc-player-result-count" role="status" aria-live="polite">{players.length ? `Showing ${players.length} player${players.length === 1 ? "" : "s"}` : "No matching players"}</div>
+          <div className="hc-player-result-count" role="status" aria-live="polite">{matchingEnabled ? `Showing ${visiblePlayers.length} opportunity matches on this page` : onlyAvailable ? `Showing ${visiblePlayers.length} self-listed free agent${visiblePlayers.length === 1 ? "" : "s"} on this results page` : players.length ? `Showing ${players.length} player${players.length === 1 ? "" : "s"}` : "No matching players"}</div>
           <section className="grid hc-player-results" style={{ marginTop: 18 }}>
-            {players.map((player) => {
+            {visiblePlayers.map((player) => {
               const name =
                 player.display_name ||
                 [player.first_name, player.last_name].filter(Boolean).join(" ") ||
@@ -201,7 +202,7 @@ export default function PlayersPage() {
                     {player.years_pro == null ? "Years pro not listed" : `${player.years_pro} years pro`}
                   </p>
                   <p>
-                    {player.free_agent ? "🟠 Free Agent" : player.current_team || "Team not listed"}
+                    {player.free_agent === true ? "🟠 Free agent · self-listed" : player.current_team || "Team not listed"}
                     {player.current_country ? ` · ${player.current_country}` : ""}
                   </p>
                   <div className="actions">
@@ -211,10 +212,10 @@ export default function PlayersPage() {
                 </article>
               );
             })}
-            {!players.length && (
+            {!visiblePlayers.length && (
               <div className="dashboard-card">
-                <h2>No players found.</h2>
-                <p className="muted">Try another username or adjust the country filter.</p>
+                <h2>{onlyAvailable ? "No self-listed free agents on this page." : "No players found."}</h2>
+                <p className="muted">{onlyAvailable ? "Clear the availability filter or browse another results page if available." : "Try another username or adjust the country filter."}</p>
               </div>
             )}
           </section>

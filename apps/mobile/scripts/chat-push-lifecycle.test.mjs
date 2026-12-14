@@ -1,0 +1,151 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {readFileSync} from "node:fs";
+import { createChatPushReceipts, createChatPushRefreshQueue, createChatPushTapHandler, reconcileChatPush } from "../src/native/chatPushLifecycle.ts";
+
+const denied = { granted: false, canAskAgain: true };
+const granted = { granted: true, canAskAgain: true };
+function port(options = {}) {
+  const calls = [];
+  const adapter = {
+    preference: async () => { calls.push("preference"); return true; },
+    permission: async () => { calls.push("permission"); return denied; },
+    requestPermission: async () => { calls.push("prompt"); return granted; },
+    token: async () => { calls.push("token"); return "synthetic"; },
+    sync: async value => { calls.push(value); },
+    ...options,
+  };
+  return { adapter, calls };
+}
+
+test("only explicit opt-in prompts; existing permission registers and refreshes the token", async () => {
+  const signal = new AbortController().signal;
+  const { adapter, calls } = port();
+  await reconcileChatPush(adapter, false, signal);
+  assert.deepEqual(calls, ["preference", "permission", null]);
+  await reconcileChatPush(adapter, true, signal);
+  await reconcileChatPush({ ...adapter, permission: async () => granted }, false, signal);
+  assert.deepEqual(calls.slice(3), ["preference", "permission", "preference", "prompt", "preference", "token", "preference", "synthetic", "preference", "preference", "token", "preference", "synthetic"]);
+});
+
+test("opt-out and revoked permissions never obtain a provider token", async () => {
+  const { adapter, calls } = port({ preference: async () => false });
+  await reconcileChatPush(adapter, true, new AbortController().signal);
+  assert.deepEqual(calls, [null]);
+  const permanentlyDenied = port({ permission: async () => ({ ...denied, canAskAgain: false }) });
+  await reconcileChatPush(permanentlyDenied.adapter, true, new AbortController().signal);
+  assert.deepEqual(permanentlyDenied.calls, ["preference", null]);
+});
+
+test("account switch or timeout discards a token obtained after cancellation", async () => {
+  const controller = new AbortController();
+  const { adapter, calls } = port({ permission: async () => granted, token: async () => {
+    controller.abort();
+    return "stale";
+  } });
+  await reconcileChatPush(adapter, false, controller.signal);
+  assert.deepEqual(calls, ["preference", "preference"]);
+});
+
+test("foreground and tap receipts accept only the generic notification hint", () => {
+  const receive = createChatPushReceipts();
+  assert.equal(receive("id", { path: "https://example.com" }), false);
+  assert.equal(receive("id", { path: "/notifications", message: "private" }), false);
+  assert.equal(receive("id", { path: "/notifications" }), true);
+  assert.equal(receive("id", { path: "/notifications" }), false);
+});
+
+test("native push build includes the notification plugin without background activation",()=>{
+ const app=JSON.parse(readFileSync(new URL("../app.json",import.meta.url),"utf8"));
+ const plugin=app.expo.plugins.find(entry=>Array.isArray(entry)&&entry[0]==="expo-notifications");
+ assert.deepEqual(plugin,["expo-notifications",{defaultChannel:"hoopchat",enableBackgroundRemoteNotifications:false}]);
+ const source=readFileSync(new URL("../src/native/nativeChatPush.tsx",import.meta.url),"utf8");
+ assert.match(source,/Constants\.easConfig\?\.projectId \?\? Constants\.expoConfig\?\.extra\?\.eas\?\.projectId/);
+ const permission=source.slice(source.indexOf("async permission()"),source.indexOf("async requestPermission()"));
+ assert.ok(permission.indexOf('setNotificationChannelAsync("hoopchat"')>=0);
+ assert.ok(permission.indexOf('setNotificationChannelAsync("hoopchat"')<permission.indexOf("getPermissionsAsync()"));
+ assert.match(source,/EXPO_PUBLIC_HOOPCHECK_CHAT_PUSH_NATIVE_ENABLED === "true" &&\s*process\.env\.EXPO_PUBLIC_HOOPCHECK_CHAT_PUSH_PROVIDER_ACCEPTED === "true"/);
+});
+
+test("opt-out while permission or token is being obtained revokes rather than registers", async () => {
+  for (const stage of ["permission", "prompt", "token"]) {
+    let enabled = true;
+    const writes = [];
+    let tokenReads = 0;
+    const adapter = {
+      preference: async () => enabled,
+      permission: async () => { if(stage==="permission")enabled=false; return stage==="prompt"?denied:granted; },
+      requestPermission: async () => { enabled=false; return granted; },
+      token: async () => { tokenReads++; if(stage==="token")enabled=false; return "synthetic"; },
+      sync: async value => { writes.push(value); },
+    };
+    await reconcileChatPush(adapter, true, new AbortController().signal);
+    assert.deepEqual(writes,[null],stage);
+    assert.equal(tokenReads,stage==="token"?1:0,stage);
+  }
+});
+test("failed final consent read or cancellation cannot register a token",async()=>{
+  for(const aborted of [false,true]){
+    let reads=0; const writes=[];const controller=new AbortController();
+    const adapter={preference:async()=>{if(++reads===3){if(aborted){controller.abort();return true;}throw Error("unavailable");}return true;},permission:async()=>granted,requestPermission:async()=>granted,token:async()=>"synthetic",sync:async value=>{writes.push(value);}};
+    if(aborted)await reconcileChatPush(adapter,false,controller.signal);
+    else await assert.rejects(reconcileChatPush(adapter,false,controller.signal),/unavailable/);
+    assert.deepEqual(writes,[]);
+  }
+});
+
+test("native registration coalesces burst events and only an explicit request can prompt",async()=>{
+ const ticks=()=>new Promise(resolve=>setImmediate(resolve));
+ const controller=new AbortController(),runs=[];
+ let finish;
+ const queue=createChatPushRefreshQueue(async prompt=>{
+  runs.push(prompt);
+  if(runs.length===1)await new Promise(resolve=>{finish=resolve;});
+ },controller.signal);
+ queue();await ticks();
+ for(let i=0;i<50;i++)queue();
+ queue(true);queue();queue();
+ assert.deepEqual(runs,[false]);
+ finish();await ticks();
+ assert.deepEqual(runs,[false,true]);
+ controller.abort();queue(true);await ticks();
+ assert.deepEqual(runs,[false,true]);
+ const source=readFileSync(new URL("../src/native/nativeChatPush.tsx",import.meta.url),"utf8");
+ assert.match(source,/const sync = createChatPushRefreshQueue\(/);
+ assert.doesNotMatch(source,/let tail = Promise.resolve/);
+});
+
+test("an offline cold tap is retryable and acknowledged only after a scoped result",async()=>{
+ const calls=[],controller=new AbortController();
+ let unreachable=true,allowed=true;
+ const tap=createChatPushTapHandler({
+  async check(){calls.push("verify");if(unreachable)throw Error("network unavailable");return allowed;},
+  navigate(){calls.push("inbox");},
+  async acknowledge(id){calls.push("ack:"+id);},
+ },controller.signal);
+ await tap("provider-1",{path:"/account"});
+ await tap("provider-1",{path:"/notifications",message:"unsafe"});
+ assert.deepEqual(calls,[]);
+ await tap("provider-1",{path:"/notifications"});
+ assert.deepEqual(calls,["verify"]);
+ unreachable=false;
+ await Promise.all([tap("provider-1",{path:"/notifications"}),tap("provider-1",{path:"/notifications"})]);
+ await tap("provider-1",{path:"/notifications"});
+ assert.deepEqual(calls,["verify","verify","inbox","ack:provider-1"]);
+ allowed=false;
+ await tap("provider-2",{path:"/notifications"});
+ assert.deepEqual(calls.slice(-2),["verify","ack:provider-2"]);
+ controller.abort();
+ await tap("provider-3",{path:"/notifications"});
+ assert.deepEqual(calls.slice(-2),["verify","ack:provider-2"]);
+});
+test("identity change while verifying a notification cannot route or clear the OS response",async()=>{
+ const controller=new AbortController(),calls=[];
+ const tap=createChatPushTapHandler({
+  async check(){controller.abort();return true;},
+  navigate(){calls.push("inbox");},
+  async acknowledge(){calls.push("clear");},
+ },controller.signal);
+ await tap("provider-1",{path:"/notifications"});
+ assert.deepEqual(calls,[]);
+});

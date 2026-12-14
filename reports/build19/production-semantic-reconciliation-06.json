@@ -1,0 +1,20 @@
+{
+  "scope": "Source-only reconciliation, runtime/CI required; no activation.",
+  "reviewedHead": "4b3f675da50d95ecd96a70014db6c21801bc61d5",
+  "production": "d2c870520448bfca9bd3f238c7e8b6632d398777",
+  "reviewed": [
+    {
+      "path": "app/verification/page.tsx",
+      "disposition": "Restore production evidence magic-byte/type/size validation, trusted extension and MIME; retain candidate effective membership lookup and existing form."
+    },
+    {
+      "path": "app/players/page.tsx",
+      "disposition": "Restore production public directory heading and privacy-aware explanatory copy during role loading; preserve candidate query and account rules."
+    },
+    {
+      "path": "apps/mobile/components/BrandLockup.tsx",
+      "disposition": "All production vector path geometries retained; candidate wordmark exact path matches merged offline renderer asset. Candidate adds ink prop. Device appearance verification remains required."
+    }
+  ],
+  "remaining": "39 of original 57 overlapping paths without recorded disposition; no runtime acceptance claim."
+}

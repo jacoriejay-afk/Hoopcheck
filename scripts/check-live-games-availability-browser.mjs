@@ -1,0 +1,74 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+
+const base = process.env.THEME_TEST_BASE_URL || "http://127.0.0.1:3000";
+assert.match(new URL(base).hostname, /^(127\.0\.0\.1|localhost)$/, "This fixture uses a local test server only");
+const uid = "11111111-1111-4111-8111-111111111111";
+const exp = Math.floor(Date.now() / 1000) + 3600;
+const b = value => Buffer.from(JSON.stringify(value)).toString("base64url");
+const token = `${b({ alg: "HS256" })}.${b({ sub: uid, role: "authenticated", exp })}.synthetic`;
+const user = { id: uid, aud: "authenticated", role: "authenticated", app_metadata: {}, user_metadata: {}, created_at:"2026-01-01T00:00:00Z" };
+const session = { user, access_token: token, refresh_token:"fixture", token_type:"bearer", expires_at: exp, expires_in: 3600 };
+const browser = await chromium.launch({
+  ...(process.env.CHROMIUM_EXECUTABLE_PATH ? { executablePath:process.env.CHROMIUM_EXECUTABLE_PATH } : { channel:"chrome" }),
+  headless:true,args:["--no-sandbox"],
+});
+try {
+  const context = await browser.newContext({viewport:{width:390,height:850}, serviceWorkers:"block"});
+  await context.addCookies([{name:"sb-ci-auth-token",value:"base64-"+b(session),url:base}]);
+  const page = await context.newPage();
+  let membership = "failed";
+  let schedule = "failed";
+  await page.route("**/api/membership", async route => {
+    if (membership === "failed") return route.fulfill({status:503,json:{error:"fixture unavailable"}});
+    const pro = {plan:"pro",status:"active",access_status:"active",current_period_end:new Date(Date.now()+86400000*30).toISOString(),cancel_at_period_end:false,billing_interval:"month",provider:"manual"};
+    await route.fulfill({status:200,json:{owner:uid,subscription:membership==="free"?null:pro}});
+  });
+  await page.route("https://ci.invalid/**", async route => {
+    const request=route.request(), url=new URL(request.url());
+    const headers={"access-control-allow-origin":base,"access-control-allow-methods":"GET,POST,OPTIONS","access-control-allow-headers":request.headers()["access-control-request-headers"]||""};
+    if (request.method()==="OPTIONS") return route.fulfill({status:204,headers});
+    if (url.pathname==="/auth/v1/user") return route.fulfill({status:200,headers,json:user});
+    if (url.pathname.endsWith("/profiles")) {
+      const profile={id:uid,account_type:"player",display_name:"Fixture Player"};
+      return route.fulfill({status:200,headers,json:request.headers().accept?.includes("application/vnd.pgrst.object")?profile:[profile]});
+    }
+    if (url.pathname.endsWith("/fan_live_games")) {
+      if(schedule==="failed")return route.fulfill({status:503,headers,json:{message:"Schedule fixture outage"}});
+      assert.doesNotMatch(url.searchParams.get("select")||"",/home_score|away_score|score_updated_at/);
+      if(schedule==="populated"){
+        const fixture={team_id:"11111111-1111-4111-8111-111111111111",opponent_team_id:null,opponent_name:"Fixture Visitors",league_name:"Fixture League",country:"France",scheduled_at:new Date(Date.now()+18*3600000).toISOString(),home_score:77,away_score:72};
+        return route.fulfill({status:200,headers,json:[{...fixture,id:"22222222-2222-4222-8222-222222222222",status:"scheduled"},{...fixture,id:"33333333-3333-4333-8333-333333333333",status:"postponed",opponent_name:"Fixture Moved"}]});
+      }
+    }
+    if(url.pathname.endsWith("/teams"))return route.fulfill({status:200,headers,json:[{id:"11111111-1111-4111-8111-111111111111",name:"Fixture Hosts"}]});
+    await route.fulfill({status:200,headers:{...headers,"content-range":"*/0"},json:[]});
+  });
+  const exactHeading = name => page.getByRole("heading", {name,exact:true});
+  const retry = page.getByRole("button",{name:"Retry schedule"});
+  await page.goto(`${base}/live-games`);
+  await exactHeading("Game schedule access could not be verified").waitFor();
+  assert.equal(await exactHeading("MEMBERSHIP REQUIRED").count(),0);
+  membership = "pro";
+  await retry.click();
+  await exactHeading("Game schedules are unavailable").waitFor();
+  assert.equal(await exactHeading("No games scheduled yet").count(),0);
+  if (process.env.HOOPCHECK_SCREENSHOT_PATH) await page.screenshot({path:process.env.HOOPCHECK_SCREENSHOT_PATH});
+  schedule = "empty";
+  await retry.click();
+  await exactHeading("No games scheduled yet").waitFor();
+  assert.equal(await exactHeading("Game schedules are unavailable").count(),0);
+  schedule="populated";
+  await page.getByRole("button",{name:"Refresh schedule"}).click();
+  await page.getByTestId("scheduled-game-card").filter({hasText:"Fixture Visitors"}).waitFor();
+  await page.getByTestId("scheduled-game-card").filter({hasText:"Postponed"}).waitFor();
+  assert.equal(await page.getByText(/77\s*[–:]\s*72/).count(),0);
+  assert.equal(await page.getByRole("button",{name:"Live Now"}).count(),0);
+  assert.equal(await page.getByTestId("scheduled-game-card").filter({hasText:"Postponed"}).getByRole("button",{name:"Remind me"}).count(),0);
+  membership = "free";
+  await page.reload();
+  await exactHeading("MEMBERSHIP REQUIRED").waitFor();
+  console.log("PASS Live Games browser: access outage → schedule outage → genuine empty → verified Free gate");
+} finally {
+  await browser.close();
+}

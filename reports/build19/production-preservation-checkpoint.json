@@ -1,0 +1,413 @@
+{
+  "base": "686ed92e17045c1a3983dadb28eaa01ae56e4985",
+  "production": "d2c870520448bfca9bd3f238c7e8b6632d398777",
+  "candidate": "fd287ffd27d66718ca79e6d5ebbe91fe6ca96bc0",
+  "scope": "Preservation only: no merge parent or production execution; source-only historical migrations",
+  "alreadyIdentical": [
+    "app/admin/claims/page.tsx",
+    "app/admin/verification/page.tsx",
+    "app/api/fan-groups/route.ts",
+    "app/api/game-predictions/route.ts",
+    "app/team-hub/page.tsx",
+    "app/teams/[id]/layout.tsx",
+    "app/womens/[id]/layout.tsx",
+    "apps/mobile/assets/app-icon.png",
+    "apps/mobile/assets/hoopcheck-mark.png",
+    "components/RoleQuickLinks.tsx",
+    "lib/seo-metadata.ts",
+    "scripts/check-home-court-account-isolation.test.mjs",
+    ".github/workflows/hoopcheck-storage-limits.yml",
+    "app/api/mobile/workspaces/route.ts",
+    "app/auth/native-captcha/route.ts",
+    "app/teams/[id]/PublicTeamContext.tsx",
+    "apps/mobile/assets/hoopcheck-mark-light.png",
+    "apps/mobile/components/NativeCaptcha.tsx",
+    "apps/mobile/src/native/captchaMessage.ts",
+    "components/AuthCaptcha.tsx",
+    "components/EvidenceDownload.tsx",
+    "components/FanPredictionXp.tsx",
+    "docs/build16-auth-captcha-rollout.md",
+    "docs/build16-storage-limits.md",
+    "lib/fan-prediction-xp.ts",
+    "lib/security/captcha-token.ts",
+    "lib/security/evidence-download.ts",
+    "lib/security/evidence-file.ts",
+    "scripts/harden-storage-buckets.mjs",
+    "scripts/test-auth-captcha-token.mjs",
+    "scripts/test-native-captcha-handoff.mjs",
+    "scripts/test-storage-bucket-limits.mjs"
+  ],
+  "restored": [
+    {
+      "path": ".github/workflows/live-basketball-score-sync.yml",
+      "sha": "8fc7693ba1361f25e10f49b8031fe7f1a57f36f7",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/community-guidelines/layout.tsx",
+      "sha": "aac95535bb395d01853aa92136c10331a664df09",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/company/page.tsx",
+      "sha": "4aa6f79037302aeac2b56bf7e62737cc29a42ff5",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/founder/page.tsx",
+      "sha": "a72f35b9edc5d594d53b2e72b2cc243d08ca43af",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/hoopcheck-motion.css",
+      "sha": "f09a541ab9a6d1ac7f2a885ec83bd09126d7aab3",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/privacy/layout.tsx",
+      "sha": "1e4215acccf5571b0206f9878de6858292b25432",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/reviews/layout.tsx",
+      "sha": "3b87c096929525ca8487dd516034591e4944b7f8",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/terms/layout.tsx",
+      "sha": "fdd80eaac19ceb88dcecc5ecc435972cfa8912c2",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "apps/mobile/components/CheckButton.tsx",
+      "sha": "068b64e077a098c35671ca426f42fb5e5ef77461",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "apps/mobile/components/ShareSheet.tsx",
+      "sha": "3c28e633ad62b92ec99da7d2d56440b87c9decc7",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "components/ClaimProfileButton.tsx",
+      "sha": "cf06849b5731b7773577aa66745ef104c04a55b8",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "components/HoopCheckUI.tsx",
+      "sha": "3c0e98c8dc4e1125f196c9ddbbe964519f942f7f",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "components/HoopFeedPrivateMedia.tsx",
+      "sha": "f9670a04cb50a3f9cdb11c39ed863866384ac034",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "components/HoopLoading.tsx",
+      "sha": "b26c441c18a1b5bae20ebdf30ff4f3a4fae65cbb",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "components/HoopPassport.tsx",
+      "sha": "d313be5f54212be384ea0cde132e9a444d7316ce",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "components/Logo.tsx",
+      "sha": "755c263a3b79304265ba805143ebe61c429928d6",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "components/PlayerPassportExport.css",
+      "sha": "1c6b84040f01f877caad117dded1d0f26f2d740b",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "components/PlayerPassportExport.tsx",
+      "sha": "c3fd957c0b305499ff397ad4aa8d77764c31e31d",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "public/favicon.svg",
+      "sha": "3bbad0b4d6d8542a67d8777d74c822d4fe14d407",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "public/hoopcheck-app-icon.svg",
+      "sha": "3bbad0b4d6d8542a67d8777d74c822d4fe14d407",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "public/hoopcheck-logo.svg",
+      "sha": "2cc978655a082bd62eec62d17af2423a75fcf168",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "public/hoopcheck-mark.svg",
+      "sha": "103532d8e62ac2ec2956c9442c3027cea8f4af11",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "public/hoopfeed-header-lettering.svg",
+      "sha": "7b9c5b1b2795e87c4ba075309a47321641aba71a",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "public/icons/hoopcheck-180.png",
+      "sha": "19ca38e677e89733719e6262bc3d3aee5bc3474a",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "public/icons/hoopcheck-192.png",
+      "sha": "c5d3bcdac349805142a71c03b2e3c7d5f43c68c5",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "public/icons/hoopcheck-512.png",
+      "sha": "29e3db1a836a74d55d6c421d678e83a090993945",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "public/icons/hoopcheck-maskable-512.png",
+      "sha": "cfc7b5cf6bbedd8888c75e0357e20833f314be28",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "docs/build16-native-captcha-handoff.md",
+      "sha": "00913a41fd98b5e54ba7d2a8070368b5b35a13e7",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "docs/build16-owner-profile-projection.md",
+      "sha": "6cdcd7910f7abcf2670ecf548a3d8feb98def9b4",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "docs/build16-review-community-security-20261125.md",
+      "sha": "563b05bf4e1e0ce5d265e23d43c941bd7c06f342",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "docs/build16-security-hardening-20261125.md",
+      "sha": "1bc8962111675030b3a2b547a87ae150e9c96189",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "docs/hoopcheck-marketing-motion-kit.html",
+      "sha": "899772f126a168593ab90f1b4dbdb1fa2e223203",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "docs/owner-brand-bundle-20261124.md",
+      "sha": "6baf64d5699e4fbb67217e9b27b9ce1d4ac57977",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "lib/billing/legacy-mobile-read.ts",
+      "sha": "815055aec66c2082f83343888e1831a0f3c7b0c7",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "supabase/candidates/build16_owner_profile_projection_review_only.sql",
+      "sha": "803727bdfb97d6c96780e7122f4f067cd3ccae58",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "supabase/migrations/20261125041345_build16_least_privilege_account_and_ticket_hardening.sql",
+      "sha": "37f307f01c2aea6833840e77feef1bde4046fd48",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "supabase/migrations/20261125041827_revoke_client_table_ddl_privileges.sql",
+      "sha": "bf31f4dca2b1b891672b9d2d173cb7ac51083786",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "supabase/migrations/20261125041954_harden_default_application_table_privileges.sql",
+      "sha": "6c056619cf200b0b3b262e1f0611d574b5b4b648",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "supabase/migrations/20261125042505_build16_support_submission_rate_limit.sql",
+      "sha": "4890b42eca5454c53061ffc55269429bfdfc6c71",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "supabase/migrations/20261125042713_build16_review_submission_abuse_hardening.sql",
+      "sha": "cba8a03fe59f0fa2f8c51a1417ea2f37ac71967c",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "supabase/migrations/20261125042940_build16_moderation_chat_integrity.sql",
+      "sha": "e1f30f29068ebcc2dcc2d39b8f5c8769c8637857",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "supabase/migrations/20261125043300_build16_report_comment_abuse_limits.sql",
+      "sha": "f923c7d7f33ecd7d0d5a1d294e83ddf2f09db4d0",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "supabase/migrations/20261125043619_build16_live_game_rpc_least_privilege.sql",
+      "sha": "21a1c03ddad1340230df633878f56187367f918f",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "supabase/migrations/20261125044650_build16_follow_rpc_least_privilege.sql",
+      "sha": "8b5577b4dd0b2e611cae0fe33a817f6d5b7c8c14",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "supabase/migrations/20261125051424_build16_social_suggestions_privacy.sql",
+      "sha": "c048013ae734063410d10451866412c8087550f0",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "supabase/migrations/20261125071550_build16_review_like_count_access.sql",
+      "sha": "df7ef6488b4c12e0adc4e1beb47eedf38824d592",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "supabase/migrations/20261125072424_build16_review_community_access.sql",
+      "sha": "f5f164ae44a74b4267049ba323dbc1bcc1265af8",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "supabase/migrations/20261125102836_build16_profile_client_mutation_least_privilege.sql",
+      "sha": "8dee19125a2ef3c79e4ee1661af95841a385dac5",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "supabase/migrations/20261125105043_build16_guest_internal_profile_column_privacy.sql",
+      "sha": "db6196da40c92002829ac081fe4ff2c32897338c",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "supabase/migrations/20261125105921_build16_authenticated_internal_profile_privacy.sql",
+      "sha": "037e16edc4c87c38853bbad0bcb73a736a04ef27",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "supabase/migrations/20261125111559_build16_suspended_profile_read_boundary.sql",
+      "sha": "84ac363b0d143e059b32bc50dcfda12f29b3064b",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "supabase/migrations/20261125112517_build16_shared_followers_privacy.sql",
+      "sha": "2591673405096d8c893ab473ddc8ea8a82702d62",
+      "mode": "100644",
+      "type": "blob"
+    }
+  ],
+  "unresolved": [
+    ".github/workflows/ci.yml",
+    "app/HomeClient.tsx",
+    "app/about/page.tsx",
+    "app/account/page.tsx",
+    "app/api/cron/live-basketball/route.ts",
+    "app/api/mobile/bootstrap/route.ts",
+    "app/api/profile-reports/route.ts",
+    "app/fan-live/page.tsx",
+    "app/feed/page.tsx",
+    "app/hoopgroups/page.tsx",
+    "app/layout.tsx",
+    "app/live-games/page.tsx",
+    "app/login/page.tsx",
+    "app/membership/page.tsx",
+    "app/players/[id]/page.tsx",
+    "app/players/page.tsx",
+    "app/reels/ReelsViewer.tsx",
+    "app/signup/SignupForm.tsx",
+    "app/signup/complete/page.tsx",
+    "app/sitemap.ts",
+    "app/teams/[id]/page.tsx",
+    "app/verification/page.tsx",
+    "app/womens/[id]/page.tsx",
+    "apps/mobile/app.json",
+    "apps/mobile/app/_layout.tsx",
+    "apps/mobile/app/account.tsx",
+    "apps/mobile/app/feed.tsx",
+    "apps/mobile/app/forgot-password.tsx",
+    "apps/mobile/app/index.tsx",
+    "apps/mobile/app/sign-in.tsx",
+    "apps/mobile/app/sign-up.tsx",
+    "apps/mobile/components/FeedMedia.tsx",
+    "apps/mobile/components/Motion.tsx",
+    "apps/mobile/package-lock.json",
+    "apps/mobile/package.json",
+    "apps/mobile/scripts/test-auth-integration.mjs",
+    "apps/mobile/scripts/verify-feed-browser.cjs",
+    "components/HoopChatCourtside.tsx",
+    "lib/game-availability.ts",
+    "next.config.ts",
+    "package.json",
+    "scripts/check-team-discovery-browser.mjs",
+    "scripts/test-live-chat-realtime.mjs",
+    "scripts/test-live-game-status.mjs",
+    "scripts/test-mobile-bootstrap.mjs",
+    "app/account/security/page.tsx",
+    "app/api/membership/route.ts",
+    "app/api/mobile/own-profile/route.ts",
+    "app/api/mobile/purchases/config/route.ts",
+    "apps/mobile/components/BrandLockup.tsx",
+    "lib/ambassador/mobile-access.ts",
+    "lib/auth/mfa-core.ts",
+    "lib/live-score-schedule.ts",
+    "lib/owner/metrics.ts",
+    "scripts/test-evidence-file.mjs",
+    "scripts/test-live-score-schedule.mjs",
+    "scripts/test-mobile-workspaces.mjs"
+  ]
+}

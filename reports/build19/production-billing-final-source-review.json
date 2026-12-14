@@ -1,0 +1,19 @@
+{
+  "scope": "Source contract hardening only; actual schema and installed-client compatibility still outstanding. No provider activation.",
+  "reviewedHead": "bfbff2b879297f0abde52650527232c6189e17b4",
+  "production": "d2c870520448bfca9bd3f238c7e8b6632d398777",
+  "routes": [
+    {
+      "path": "app/api/membership/route.ts",
+      "decision": "Retain canonical owner-bound allowlisted membership projection and private no-store; never fall back to legacy subscriptions on canonical read failure. Reject malformed enabled state or invalid enabled environment."
+    },
+    {
+      "path": "app/api/mobile/purchases/config/route.ts",
+      "decision": "Retain verified disabled empty catalog shape and confirmed identity/active-session checks; reject malformed enabled environment before initializing signing."
+    }
+  ],
+  "pending": [
+    "Actual canonical configuration, entitlement schema, active-session RPC and legacy installed-client response acceptance.",
+    "Mandatory tar audit: Expo SDK54 uses Node stream extraction removed in tar v8; do not force an untested major override."
+  ]
+}

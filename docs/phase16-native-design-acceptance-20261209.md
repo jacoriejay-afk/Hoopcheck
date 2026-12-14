@@ -1,0 +1,21 @@
+# Phase 16 isolated native design candidate
+
+Baseline: a69df3e9a23c525ee3209281e834b1bc1d35b01a. Presentation-only patch: shared input/chip typography and accessible card state, navigation font token, 10 route/component style harmonizations, and removal of hard text truncation on tab labels and player profile names. The prior authentication, media, billing and feature-release controls are unchanged. Preview deployment is disabled for this branch. This candidate is not a merge or release authorization.
+
+Acceptance: full Mobile App Checks on the exact draft head; review existing native-web fixture captures at normal and compact widths; obtain matched renders for every screen from the full 59-screen route inventory, including protected states, overlays, light/dark/midnight, large text and physical iOS/Android acceptance. A held feature must not be enabled merely to capture it. Reconcile overlapping functional candidates before final integration. No EAS build, production migration or release. Build 24 HOLD.
+
+## Exact-head visual follow-up
+
+Commit 9fdfeee9fc07fadd6562020b872a8c9d7c1398a3 passed all four PR workflows (Mobile App Checks run 48334810495, native-browser-regressions artifact 16300995781, default-contract-browser-evidence artifact 16301160568). All 71 captures reviewed as synthetic browser evidence, not native-device proof. Player name wraps fully in the fixture; selected HoopFeed label splits at 320px in group captures. Follow-up: shared compact label sizing and explicit browser assertion for the selected tab. New head requires fresh CI and capture review. Full route, role, theme, scroll-state and physical-device acceptance remain pending. No production activation.
+
+## Full route and Liquid Glass follow-up
+
+Commit 082436b2c43d1081a1d9c7c4926af03294e37fe3 passed all four PR workflows. Full route artifact 16303688628 contains 177 captures/attempts for 59 source files: 114 captured review required, 57 fixture-limited, 6 redirects. These are not full visual acceptance. Retain unsupported and held states; do not activate them merely to capture screenshots. Follow-up reuses the official BrandMark in Home, keeps the authored ArenaIcon family for other tabs, tokenizes icon size, and prevents stale initial accessibility preference reads from overriding current OS events in both glass surfaces. Real Liquid Glass is conditional on compatible iOS native APIs and Reduce Transparency being off; blur or opaque fallbacks remain. Physical iPhone appearance is still unverified. Build 24 HOLD. No production deployment, OTA or EAS build authorized.
+
+## Social-first profile follow-up
+
+Account now displays its existing owner-only cover as a real banner, with avatar overlap, identity, verified counts and social navigation. Public player profiles use a neutral HoopCheck banner, avatar, biography and separate career content; no private cover or new count grants. Edit includes live draft name/bio/cover preview, swatches, grouped role fields, typography, and the unchanged independent profile/photo/cover save flows. Existing moderation, role and visibility contracts are preserved. The previous glass candidate had nine failed navigation harness assertions because the new branded mark and tokenized icon sizing were not represented; updated mocks and assertions retain existing navigation checks. New candidate requires full CI, fixture captures and actual-device acceptance. No public photo cover storage, post grid, follow or DM endpoint is added by this change.
+
+## Consistent social-first design across routes
+
+Reviewed the first viewport of every 59-source light-mode capture from artifact 16303688628. Repeated issues: shortened stack titles, cramped club/league names beside crest art, uneven coach presentation, and sparse unavailable states. Shared header now wraps full titles; team/league identity uses a compact banner and full-width name; coach profile and held travel/private-camera states use consistent cards and type tokens. These changes preserve gates, authorized data and existing actions. Corrected the one obsolete player hero shape assertion from Mobile App Checks run 48343852283. Final evidence must be from this new head; previously captured denied, limited or redirected states cannot be promoted to accepted. No further design scope changes without demonstrated defects. Build 24 HOLD.

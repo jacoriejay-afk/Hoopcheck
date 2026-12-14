@@ -24,17 +24,37 @@
           "image": "./assets/hoopcheck-mark.png",
           "imageWidth": 120,
           "resizeMode": "contain",
-          "backgroundColor": "#F4F4F1",
-          "dark": {
-            "image": "./assets/hoopcheck-mark.png",
-            "backgroundColor": "#000000"
-          }
+          "backgroundColor": "#040404"
         }
       ],
       [
         "expo-local-authentication",
         {
           "faceIDPermission": "Unlock HoopCheck after five minutes away using Face ID. Normal sign-in is always available."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Choose photos and videos to share on HoopCheck or customize your profile.",
+          "cameraPermission": "Allow HoopCheck to take basketball photos and record videos when you choose to capture media.",
+          "microphonePermission": "Allow HoopCheck to record audio with videos you choose to capture."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow HoopCheck to take basketball photos and record videos when you choose to capture media.",
+          "microphonePermission": "Allow HoopCheck to record audio with videos you choose to capture.",
+          "recordAudioAndroid": true
+        }
+      ],
+      "expo-apple-authentication",
+      [
+        "expo-notifications",
+        {
+          "defaultChannel": "hoopchat",
+          "enableBackgroundRemoteNotifications": false
         }
       ]
     ],
@@ -46,7 +66,8 @@
       "bundleIdentifier": "online.hoopcheck.app",
       "associatedDomains": [
         "applinks:hoopcheck.online"
-      ]
+      ],
+      "usesAppleSignIn": true
     },
     "android": {
       "package": "online.hoopcheck.app",
@@ -73,6 +94,14 @@
       "eas": {
         "projectId": "62f822cb-ab9a-42ba-8456-007d2822ef70"
       }
+    },
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/62f822cb-ab9a-42ba-8456-007d2822ef70",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
     }
   }
 }

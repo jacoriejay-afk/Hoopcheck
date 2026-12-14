@@ -1,0 +1,159 @@
+import {useEffect,useRef,useState} from "react";
+import {Pressable,ScrollView,Switch,Text,View} from "react-native";
+import {Button,GlassCard,Input} from "../../src/primitives";
+import {useEntryTheme} from "../../src/theme";
+import {useNativeAccount} from "../../src/native/useNativeAccount";
+import {useActiveScreen} from "../../src/native/useActiveScreen";
+import {supabase} from "../../src/lib/supabase";
+import {readWithDeadline} from "../../src/native/readDeadline";
+import {awaitAbortable} from "../../src/native/awaitAbortable";
+import {HoopCheckLoading} from "../../components/HoopCheckLoading";
+import {sameAuthSessionToken} from "../../../../lib/auth/mfa-core";
+import {creatorCategories,readCreatorStudio,saveCreatorStudio,validCreatorWebsite,validateCreatorDraft,type CreatorCategory,type CreatorDraft} from "../../src/native/creatorStudio";
+
+const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online";
+const categoryLabels:Record<CreatorCategory,string>={media:"Media / journalist",podcast:"Podcaster",trainer:"Trainer",photographer:"Photographer",analyst:"Basketball analyst",other:"Other basketball creator"};
+
+export default function CreatorStudioScreen(){
+  const t=useEntryTheme(),{account,loading,retry}=useNativeAccount();
+  if(!account)return <View style={{flex:1,padding:t.spacing.lg,gap:t.spacing.md,backgroundColor:t.background}}><Text style={{...t.type.ui,...t.type.body,color:t.foreground}}>{loading?"Checking your account…":"Verify access first."}</Text><Button secondary onPress={retry}>Retry account access</Button></View>;
+  return <CreatorStudioContent key={account.user.id} owner={account.user.id}/>;
+}
+
+function CreatorStudioContent({owner}:{owner:string}){
+  const t=useEntryTheme(),active=useActiveScreen();
+  const [ready,setReady]=useState(false),[accountNormal,setAccountNormal]=useState(true);
+  const [publicName,setPublicName]=useState(""),[country,setCountry]=useState(""),[category,setCategory]=useState<CreatorCategory>("media");
+  const [headline,setHeadline]=useState(""),[description,setDescription]=useState(""),[website,setWebsite]=useState(""),[published,setPublished]=useState(false);
+  const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[notice,setNotice]=useState(""),[error,setError]=useState(""),[revision,setRevision]=useState(0);
+  const epoch=useRef(0),pending=useRef<AbortController|null>(null),saveLock=useRef<number|null>(null),mounted=useRef(false);
+  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
+  // Invalidate private studio state and abort in-flight work when the verified session changes.
+  useEffect(()=>{
+    const {data}=supabase.auth.onAuthStateChange((event,session)=>{
+      if(event==="SIGNED_OUT"||event==="USER_UPDATED"||(event==="SIGNED_IN"&&session?.user.id!==owner)){
+        epoch.current++;pending.current?.abort();pending.current=null;saveLock.current=null;
+        setReady(false);setLoading(true);setSaving(false);setNotice("");setError("");
+        setPublicName("");setCountry("");setCategory("media");setHeadline("");setDescription("");setWebsite("");setPublished(false);
+        if(session?.user.id===owner)setRevision(v=>v+1);
+      }
+    });
+    return()=>data.subscription.unsubscribe();
+  },[owner]);
+
+  async function verifiedToken(signal:AbortSignal):Promise<string>{
+    const before=await awaitAbortable(()=>readWithDeadline(()=>supabase.auth.getSession()),signal,"Studio session unavailable");
+    const session=before.data.session;
+    if(before.error||!session?.access_token||session.user.id!==owner)throw Error("Session changed");
+    const verified=await awaitAbortable(()=>readWithDeadline(()=>supabase.auth.getUser(session.access_token)),signal,"Studio session unavailable");
+    if(verified.error||verified.data.user?.id!==owner)throw Error("Account changed");
+    return session.access_token;
+  }
+  async function confirmToken(signal:AbortSignal,token:string){
+    const after=await awaitAbortable(()=>readWithDeadline(()=>supabase.auth.getSession()),signal,"Studio session unavailable");
+    const current=after.data.session;
+    if(after.error||current?.user.id!==owner||!sameAuthSessionToken(token,current.access_token))throw Error("Session changed");
+  }
+
+  async function load(){
+    if(!active||pending.current)return;
+    const generation=epoch.current,controller=new AbortController();pending.current=controller;
+    const deadline=setTimeout(()=>controller.abort(),15000);
+    setLoading(true);setError("");
+    const current=()=>mounted.current&&epoch.current===generation&&!controller.signal.aborted;
+    try{
+      const token=await verifiedToken(controller.signal);
+      if(!current())return;
+      const state=await readCreatorStudio(origin,token,owner,controller.signal);
+      await confirmToken(controller.signal,token);
+      if(!current())return;
+      setAccountNormal(state.moderationStatus==="normal");setReady(true);
+      if(state.creator){
+        setCategory(state.creator.category);setPublicName(state.creator.publicName);setCountry(state.creator.country);
+        setHeadline(state.creator.headline);setDescription(state.creator.description);
+        setWebsite(state.creator.websiteUrl||"");setPublished(state.creator.isPublished);
+      }
+    }catch{
+      // Blur and account changes advance the epoch. A timeout in this active
+      // view must still expose Retry instead of showing an unverified form.
+      if(mounted.current&&epoch.current===generation)setError("Could not open Creator Studio. Retry to reload.");
+    }finally{
+      clearTimeout(deadline);
+      if(pending.current===controller){pending.current=null;if(mounted.current)setLoading(false);}
+    }
+  }
+  useEffect(()=>{
+    epoch.current++;setReady(false);setSaving(false);
+    if(active&&!pending.current)void load();
+    return()=>{epoch.current++;pending.current?.abort();pending.current=null;saveLock.current=null;};
+  },[active,owner,revision]);
+
+  async function save(){
+    if(!ready||saving||saveLock.current!==null)return;
+    const generation=epoch.current;
+    const current=()=>mounted.current&&epoch.current===generation;
+    setNotice("");setError("");
+    const url=website.trim();
+    if(url&&validCreatorWebsite(url)===false){setError("Website must be a valid https:// address without embedded login details.");return;}
+    const draft:CreatorDraft={publicName,country,category,headline,description,websiteUrl:url||null,isPublished:published};
+    try{validateCreatorDraft(draft);}catch(e){setError(e instanceof Error?e.message:"Check your creator profile fields.");return;}
+    saveLock.current=generation;setSaving(true);
+    const controller=new AbortController();pending.current=controller;
+    const deadline=setTimeout(()=>controller.abort(),15000);
+    try{
+      const token=await verifiedToken(controller.signal);
+      if(!current())return;
+      const result=await saveCreatorStudio(origin,token,owner,draft,controller.signal);
+      await confirmToken(controller.signal,token);
+      if(!current())return;
+      setNotice(published?(result.publiclyVisible?"Creator showcase published.":"Your showcase was saved, but a moderation hold prevents public discovery."):"Creator draft saved privately.");
+    }catch{
+      if(current())setError("Could not confirm your creator profile save. Reload before retrying.");
+    }finally{
+      clearTimeout(deadline);
+      if(saveLock.current===generation){saveLock.current=null;if(mounted.current)setSaving(false);}
+      if(pending.current===controller)pending.current=null;
+    }
+  }
+
+  if(loading)return <View style={{flex:1,padding:t.spacing.lg,backgroundColor:t.background}}><HoopCheckLoading compact label="Loading Creator Studio…" /></View>;
+  if(error&&!ready)return <View style={{flex:1,padding:t.spacing.lg,gap:t.spacing.md,backgroundColor:t.background}}><Text accessibilityRole="alert" style={{...t.type.ui,...t.type.body,color:t.foreground}}>{error}</Text><Button secondary onPress={()=>setRevision(v=>v+1)}>Retry</Button></View>;
+  return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:t.spacing.lg,gap:t.spacing.lg}}>
+    <View style={{gap:t.spacing.sm}}>
+      <Text accessibilityRole="header" style={{...t.type.ui,...t.type.title,color:t.foreground}}>Creator Studio</Text>
+      <Text style={{...t.type.ui,...t.type.body,color:t.muted}}>Launch a basketball creator showcase without changing your account type or subscription. Everything starts as a private draft until you publish.</Text>
+    </View>
+    <GlassCard style={{gap:t.spacing.md}}>
+      <Text accessibilityRole="header" style={{...t.type.ui,...t.type.section,color:t.foreground}}>Creator identity</Text>
+      <Text style={{...t.type.ui,color:t.muted}}>Public creator name · {publicName.length}/80</Text>
+      <Input accessibilityLabel="Public creator name" maxLength={80} value={publicName} onChangeText={setPublicName} placeholder="Your creator or media name"/>
+      <Text style={{...t.type.ui,color:t.muted}}>Public country (optional) · {country.length}/80</Text>
+      <Input accessibilityLabel="Public country" maxLength={80} value={country} onChangeText={setCountry} placeholder="Country you choose to share"/>
+      <Text style={{...t.type.ui,color:t.muted}}>Category</Text>
+      <View accessibilityRole="radiogroup" accessibilityLabel="Creator category" style={{gap:t.spacing.sm}}>
+        {creatorCategories.map(value=><Pressable key={value} accessibilityRole="radio" accessibilityLabel={categoryLabels[value]} accessibilityState={{checked:category===value}} aria-checked={category===value} onPress={()=>setCategory(value)}
+          style={({pressed})=>({minHeight:48,flexDirection:"row",alignItems:"center",paddingHorizontal:t.spacing.md,borderRadius:t.radius.control,borderWidth:1,borderColor:category===value?t.accent:t.border,backgroundColor:category===value?t.accentSurface:t.surface,opacity:pressed?.85:1})}>
+          <Text style={{...t.type.ui,...t.type.body,color:t.foreground}}>{categoryLabels[value]}{category===value?" ✓":""}</Text>
+        </Pressable>)}
+      </View>
+      <Text style={{...t.type.ui,color:t.muted}}>Headline · {headline.length}/140</Text>
+      <Input accessibilityLabel="Headline" maxLength={140} value={headline} onChangeText={setHeadline} placeholder="Basketball stories, film and player development"/>
+      <Text style={{...t.type.ui,color:t.muted}}>About your work · {description.length}/600</Text>
+      <Input accessibilityLabel="About your work" maxLength={600} value={description} onChangeText={setDescription} placeholder="Share the type of basketball content you create and who it is for." multiline numberOfLines={5} style={{minHeight:110,textAlignVertical:"top"}}/>
+      <Text style={{...t.type.ui,color:t.muted}}>Website (optional, HTTPS only)</Text>
+      <Input accessibilityLabel="Website" maxLength={250} value={website} onChangeText={setWebsite} placeholder="https://example.com" autoCapitalize="none" keyboardType="url"/>
+    </GlassCard>
+    <GlassCard style={{gap:t.spacing.md}}>
+      <Text accessibilityRole="header" style={{...t.type.ui,...t.type.section,color:t.foreground}}>Publication</Text>
+      <View style={{flexDirection:"row",alignItems:"center",gap:t.spacing.md}}>
+        <Switch accessibilityLabel="Publish my creator showcase" value={published} onValueChange={setPublished}/>
+        <Text style={{...t.type.ui,...t.type.body,color:t.foreground,flex:1}}>Publish the public name, country, category, biography and website I entered here. No private account name, profile picture or location is copied to this showcase.</Text>
+      </View>
+      {!accountNormal&&<Text style={{...t.type.ui,...t.type.body,color:t.muted}}>Publishing is unavailable while your account has a moderation restriction. You can keep this as a draft.</Text>}
+      <Text style={{...t.type.ui,...t.type.body,color:t.muted}}>Publishing does not grant verified status, special posting permissions, or access to paid content. All existing membership and community rules still apply.</Text>
+      <Button disabled={saving||!ready} onPress={()=>void save()}>{saving?"Saving…":"Save creator profile"}</Button>
+      {error?<Text accessibilityRole="alert" style={{...t.type.ui,...t.type.body,color:t.foreground}}>{error}</Text>:null}
+      {notice?<Text accessibilityRole="alert" style={{...t.type.ui,...t.type.body,color:t.foreground}}>{notice}</Text>:null}
+    </GlassCard>
+  </ScrollView>;
+}

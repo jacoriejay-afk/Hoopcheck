@@ -1,43 +1,71 @@
+import { orangeIdentity } from "../components/OrangeIdentityHeader";
+import { GlassSurface } from "../components/GlassSurface";
+import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
+import { LanguagePicker } from "../components/LanguagePicker";
+import { nativeText,nativeDirection,type NativeLanguageKey } from "../src/native/languageCopy";
+import { useNativeCaptcha } from "../components/NativeCaptcha";
+import AppleSignIn from "../components/AppleSignIn";
+import { nativeCareerClaimsEnabled } from "../src/native/careerClaims";
+import { consumeCareerSignup } from "../src/native/careerSignup";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { recordFreshSignIn } from "../src/native/lockPolicy";
 import { takeDestination } from "../src/native/pendingDestination";
-import { GlassCard, Input, Button } from "../src/primitives";
+import { Input, Button } from "../src/primitives";
+import { BrandLockup } from "../components/BrandLockup";
+import { Ionicons } from "@expo/vector-icons";
 import { useEntryTheme, type EntryTheme } from "../src/theme";
-import { useState } from "react";
-import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text } from "react-native";
+import { useRef, useState } from "react";
+import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Link, useRouter } from "expo-router";
 import * as Linking from "expo-linking";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { supabase, supabaseConfigurationError } from "../src/lib/supabase";
 
 export default function SignInScreen() {
+  const {guestLanguage:language,setGuestLanguage}=useNativeLanguage();
+  const t=(key:NativeLanguageKey)=>nativeText(language,key);
+  const captcha = useNativeCaptcha();
   const theme = useEntryTheme();
   const styles = createStyles(theme);
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  const inFlight = useRef(false);
+  function updateBusy(value: boolean) { inFlight.current = value; setBusy(value); }
+  const [showPassword, setShowPassword] = useState(false);
 
   async function signIn() {
+    if (inFlight.current) return;
     if (supabaseConfigurationError) { Alert.alert("Setup required", supabaseConfigurationError); return; }
-    if (!email.trim() || !password) { Alert.alert("Missing details", "Enter your email and password."); return; }
-    setBusy(true);
+    if (!email.trim() || !password) { Alert.alert(t("signIn"), t("missingCredentials")); return; }
+    updateBusy(true);
     let stage: "authentication" | "profile" = "authentication";
     try {
-      const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
+      const captchaToken = await captcha.requestToken();
+      const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password, ...(captchaToken ? { options: { captchaToken } } : {}) });
       if (error) throw error;
+      if (!data.user) throw new Error("Sign-in did not return an account. Please try again.");
       stage = "profile";
-      const profile = data.user ? await supabase.from("profiles").select("username").eq("id", data.user.id).maybeSingle() : null;
-      recordFreshSignIn();
-      router.replace((profile?.data && !profile.data.username?.trim() ? "/choose-username" : takeDestination() ?? "/dashboard") as "/dashboard");
+      const profile = data.user ? await supabase.from("profiles").select("username,account_type").eq("id", data.user.id).maybeSingle() : null;
+      recordFreshSignIn(data.user.id);
+      if (nativeCareerClaimsEnabled && profile?.data?.account_type === "player" && profile.data.username?.trim() && await consumeCareerSignup(AsyncStorage, data.user.id)) {
+        const {data:{session}} = await supabase.auth.getSession();
+        if (session?.user.id !== data.user.id) return;
+        router.replace((takeDestination() ?? "/account/career-history") as "/account/career-history");
+      } else {
+        router.replace((profile?.data && !profile.data.username?.trim() ? "/choose-username" : takeDestination() ?? "/dashboard") as "/dashboard");
+      }
     } catch (error) {
       const detail = error instanceof Error ? error.message : "Please try again.";
       Alert.alert(stage === "authentication" ? "Authentication failed" : "Profile loading failed", detail);
-    } finally { setBusy(false); }
+    } finally { updateBusy(false); }
   }
 
   async function signInWithGoogle() {
+    if (inFlight.current) return;
     if (supabaseConfigurationError) { Alert.alert("Setup required", supabaseConfigurationError); return; }
-    setBusy(true);
+    updateBusy(true);
     try {
       const redirectTo = Linking.createURL("auth/callback");
       const { data, error } = await supabase.auth.signInWithOAuth({
@@ -49,45 +77,98 @@ export default function SignInScreen() {
       await Linking.openURL(data.url);
     } catch (error) {
       Alert.alert("Google sign-in unavailable", error instanceof Error ? error.message : "Please try again.");
-    } finally { setBusy(false); }
+    } finally { updateBusy(false); }
   }
 
   return (
     <SafeAreaView style={styles.safeArea}>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, justifyContent: "center" }}>
-        <GlassCard style={styles.container}>
-          <Text style={[styles.title, { fontFamily: "HoopCheckDisplay", fontWeight: "400" }]}>Welcome back</Text>
-          <Text style={styles.subtitle}>Sign in to continue to HoopCheck.</Text>
-          <Text style={styles.label}>Email</Text>
-          <Input autoCapitalize="none" autoComplete="email" keyboardType="email-address" value={email} onChangeText={setEmail} placeholder="you@example.com" placeholderTextColor={theme.muted} style={styles.input} accessibilityLabel="Email" />
-          <Text style={styles.label}>Password</Text>
-          <Input value={password} onChangeText={setPassword} placeholder="Your password" placeholderTextColor={theme.muted} secureTextEntry autoComplete="password" style={styles.input} accessibilityLabel="Password" />
-          <Link href="/forgot-password" style={styles.link}>Forgot password?</Link>
-          <Button onPress={signIn} disabled={busy} style={({ pressed }) => [styles.button, (pressed || busy) && styles.buttonDim]}>
-            <Text style={styles.buttonText}>{busy ? "Signing in…" : "Sign in"}</Text>
-          </Button>
-          <Button secondary accessibilityLabel="Continue with Google" onPress={signInWithGoogle} disabled={busy} style={styles.googleButton}>Continue with Google</Button>
-          <Text style={styles.signupPrompt}>New to HoopCheck? <Link href="/sign-up" style={styles.link}>Create an account</Link></Text>
-          <Link href="/" style={styles.backLink}>Back to welcome</Link>
-        </GlassCard>
+        <ScrollView keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled"
+          contentContainerStyle={[styles.scroll,{direction:nativeDirection(language)}]}>
+          <GlassSurface solid style={[styles.brand,{backgroundColor:orangeIdentity.header,borderWidth:0}]}>
+            <BrandLockup size={48} ink={orangeIdentity.headerInk} monochrome />
+          </GlassSurface>
+          <View style={styles.container}>
+            <Text accessibilityRole="header" style={styles.title}>{t("welcomeBack")}</Text>
+            <Text style={styles.subtitle}>{t("signInSubtitle")}</Text>
+            <LanguagePicker value={language} onChange={setGuestLanguage} disabled={busy}/>
+            <Text style={styles.label}>{t("email")}</Text>
+            <View style={styles.field}>
+              <Ionicons name="mail-outline" size={20} color={theme.accentSoft}/>
+              <Input autoCapitalize="none" autoComplete="email" keyboardType="email-address"
+                value={email} onChangeText={setEmail} placeholder="you@example.com"
+                placeholderTextColor={theme.muted} style={[styles.input,{writingDirection:"ltr",textAlign:"left"}]} accessibilityLabel={t("email")}/>
+            </View>
+            <View style={styles.passwordHeader}>
+              <Text style={styles.label}>{t("password")}</Text>
+              <Link href="/forgot-password" asChild><Pressable accessibilityRole="link" style={({pressed})=>[styles.linkTarget,pressed&&styles.buttonDim]}><Text style={styles.link}>{t("forgotPassword")}</Text></Pressable></Link>
+            </View>
+            <View style={styles.field}>
+              <Ionicons name="lock-closed-outline" size={20} color={theme.accentSoft}/>
+              <Input value={password} onChangeText={setPassword}
+                placeholder={t("password")} placeholderTextColor={theme.muted}
+                secureTextEntry={!showPassword} autoComplete="password"
+                style={[styles.input,{textAlign:nativeDirection(language)==="rtl"?"right":"left"}]} accessibilityLabel={t("password")}/>
+              <Pressable accessibilityRole="button"
+                accessibilityLabel={showPassword ? t("hidePassword") : t("showPassword")}
+                onPress={() => setShowPassword(v => !v)}
+                style={styles.eye}>
+                <Ionicons name={showPassword ? "eye-off-outline" : "eye-outline"}
+                  size={21} color={theme.foreground}/>
+              </Pressable>
+            </View>
+            <Button onPress={signIn} disabled={busy} style={({pressed}) => [
+              styles.button, (pressed || busy) && styles.buttonDim,
+            ]}>
+              <Text style={styles.buttonText}>{busy ? t("signingIn") : t("signIn")}</Text>
+            </Button>
+            <View style={styles.dividerRow}><View style={styles.line}/>
+              <Text style={styles.dividerText}>OR</Text><View style={styles.line}/></View>
+            <Button secondary accessibilityLabel={t("continueGoogle")}
+              onPress={signInWithGoogle} disabled={busy} style={styles.googleButton}>
+              <Ionicons name="logo-google" size={18} color={theme.foreground}/>
+              <Text style={styles.googleText}>{t("continueGoogle")}</Text>
+            </Button>
+            <AppleSignIn disabled={busy} onBusyChange={updateBusy} />
+            <Text style={styles.signupPrompt}>{t("newMember")}{" "}
+              <Link href="/sign-up" style={styles.link}>{t("create")}</Link>
+            </Text>
+          </View>
+          <Link href="/" asChild><Pressable accessibilityRole="link" style={({pressed})=>[styles.linkTarget,pressed&&styles.buttonDim]}><Text style={styles.backLink}>{t("backWelcome")}</Text></Pressable></Link>
         </ScrollView>
       </KeyboardAvoidingView>
+      {captcha.challenge}
     </SafeAreaView>
   );
 }
 
 const createStyles = (theme: EntryTheme) => StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: theme.background }, flex: { flex: 1 },
-  container: { margin: 24, justifyContent: "center", paddingHorizontal: 24, paddingVertical: 24 },
-  title: { color: theme.foreground, fontSize: 30, fontWeight: "800" },
-  subtitle: { color: theme.muted, fontSize: 15, lineHeight: 22, marginTop: 8, marginBottom: 20 },
-  label: { color: theme.foreground, fontSize: 13, fontWeight: "700", marginBottom: 8, marginTop: 14 },
-  input: { minHeight: 50, borderColor: theme.border, borderWidth: 1, borderRadius: theme.radius.control, backgroundColor: theme.input, paddingHorizontal: 14, color: theme.foreground, fontSize: 16 },
-  link: { color: theme.accent, fontWeight: "700" },
-  button: { minHeight: 52, borderRadius: theme.radius.control, backgroundColor: theme.button, alignItems: "center", justifyContent: "center", marginTop: 24 },
-  buttonDim: { opacity: 0.7 }, buttonText: { color: theme.onButton, fontSize: 16, fontWeight: "800" },
-  googleButton: { marginTop: 12 },
-  signupPrompt: { color: theme.muted, textAlign: "center", marginTop: 22 },
-  backLink: { color: theme.accent, textAlign: "center", fontWeight: "700", marginTop: 24 },
-})
+  safeArea: { flex:1, backgroundColor:theme.dark?theme.background:orangeIdentity.lightBackground }, flex:{flex:1},
+  scroll: { flexGrow:1, justifyContent:"flex-start", paddingHorizontal:24, paddingTop:24, paddingBottom:26, width:"100%", maxWidth:480, alignSelf:"center" },
+  brand: { alignItems:"center", marginTop:4, marginBottom:18, paddingVertical:12,gap:10,borderRadius:24 },
+  container: { paddingVertical:12 },
+  title: { color:theme.foreground, fontSize:28, lineHeight:34, fontWeight:"700", fontFamily:theme.type.ui.fontFamily },
+  subtitle: { color:theme.muted, fontSize:13, lineHeight:19, marginTop:3, marginBottom:10 },
+  label: { color:theme.foreground, fontSize:13, fontWeight:"600", marginBottom:7, marginTop:13 },
+  field: { minHeight:50, borderWidth:1, borderColor:theme.border,
+    borderRadius:theme.radius.control, backgroundColor:theme.input, paddingStart:13, paddingEnd:4,
+    flexDirection:"row", alignItems:"center", gap:8 },
+  input: { flex:1, minWidth:0, borderWidth:0, minHeight:48, paddingHorizontal:0,
+    backgroundColor:"transparent", color:theme.foreground, fontSize:15 },
+  passwordHeader: { flexDirection:"row",flexWrap:"wrap",gap:8,alignItems:"center",justifyContent:"space-between" },
+  eye: { width:44, height:48, justifyContent:"center", alignItems:"center" },
+  link: { color:theme.accentText, fontWeight:"700", fontSize:14, textDecorationLine:"underline" },
+  button: { minHeight:52, borderRadius:theme.radius.control, backgroundColor:theme.button,
+    borderColor:theme.accent, alignItems:"center",justifyContent:"center", marginTop:22 },
+  buttonDim:{opacity:.7},
+  buttonText:{color:theme.onButton,fontSize:16,fontWeight:"800"},
+  dividerRow:{ flexDirection:"row",alignItems:"center",gap:12,marginTop:18,marginBottom:6 },
+  line:{ flex:1,height:1,backgroundColor:theme.border },
+  dividerText:{color:theme.muted,fontSize:11,fontWeight:"700",letterSpacing:1.2},
+  googleButton:{minHeight:52,marginTop:6,borderRadius:theme.radius.control,backgroundColor:theme.surface,
+    borderColor:theme.border,flexDirection:"row",gap:11},
+  googleText:{color:theme.foreground,fontWeight:"700",fontSize:14,flexShrink:1,textAlign:"center"},
+  signupPrompt:{color:theme.muted,textAlign:"center",marginTop:20,fontSize:13},
+  linkTarget:{minHeight:44,maxWidth:"100%",justifyContent:"center",paddingHorizontal:4},
+  backLink:{color:theme.accentText,textAlign:"center",fontWeight:"700",fontSize:14,textDecorationLine:"underline"},
+});

@@ -1,28 +1,135 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { mobileWorkspaceAccess } from "../../../../lib/ambassador/mobile-access";
 import { getHoopCheckEntitlements } from "../../../../lib/membership-tier";
 export const dynamic = "force-dynamic";
+type FailureCode = "AUTH_REQUIRED" | "AUTH_INVALID" | "SESSION_EXPIRED" | "ACCOUNT_PROFILE_MISSING" | "ACCOUNT_PROFILE_UNAVAILABLE" | "ACCOUNT_ENTITLEMENTS_UNAVAILABLE" | "ACCOUNT_ROLE_UNAVAILABLE" | "ACCOUNT_SERVICE_UNAVAILABLE";
 function reply(body: unknown, status = 200) {
   return NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
 }
+function failure(
+  reference: string,
+  stage: string,
+  code: FailureCode,
+  status: number,
+  databaseCode?: unknown,
+  diagnostics: Record<string, string | number | boolean | null | undefined> = {},
+) {
+  // Log only allowlisted, non-identifying diagnostics. Never log bearer tokens,
+  // user IDs, profile data, JWT claims beyond coarse classifications, or messages.
+  const safeDatabaseCode = typeof databaseCode === "string" && /^[A-Z0-9_]{1,16}$/.test(databaseCode) ? databaseCode : undefined;
+  console.error("[mobile-bootstrap]", JSON.stringify({
+    reference, stage, code,
+    ...(safeDatabaseCode ? { databaseCode: safeDatabaseCode } : {}),
+    ...diagnostics,
+  }));
+  return reply({ error: code, code, reference }, status);
+}
+function safeTokenDiagnostics(token: string, supabaseUrl: string) {
+  try {
+    const parts = token.split(".");
+    const encodedPayload = parts[1];
+    if (parts.length !== 3 || !parts.every(part => /^[A-Za-z0-9_-]+$/.test(part))) return { tokenJwtShape: false };
+    const claims = JSON.parse(Buffer.from(encodedPayload, "base64url").toString("utf8")) as {
+      iss?: unknown; exp?: unknown; aud?: unknown; role?: unknown;
+    };
+    const issuer = typeof claims.iss === "string" ? new URL(claims.iss) : null;
+    const project = new URL(supabaseUrl);
+    const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+    return {
+      tokenJwtShape: true,
+      tokenIssuerMatchesProject: Boolean(issuer && issuer.origin === project.origin
+        && (issuer.pathname.endsWith("/") ? issuer.pathname.slice(0, -1) : issuer.pathname) === "/auth/v1"),
+      tokenExpired: typeof claims.exp === "number" ? claims.exp <= Math.floor(Date.now() / 1000) : null,
+      tokenAudience: audiences.includes("authenticated") ? "authenticated"
+        : audiences.includes("anon") ? "anon" : "other",
+      tokenRole: claims.role === "authenticated" ? "authenticated"
+        : claims.role === "anon" ? "anon" : "other",
+    };
+  } catch {
+    return { tokenJwtShape: false };
+  }
+}
+function expiredAccountToken(token: string, url: string) {
+  const info = safeTokenDiagnostics(token, url);
+  return info.tokenExpired === true && info.tokenIssuerMatchesProject === true &&
+    info.tokenAudience === "authenticated" && info.tokenRole === "authenticated";
+}
+
+function safeAuthErrorDiagnostics(error: unknown) {
+  if (!error || typeof error !== "object") return {};
+  const value = error as { name?: unknown; status?: unknown; code?: unknown };
+  const safeName = typeof value.name === "string" && /^[A-Za-z0-9_.-]{1,48}$/.test(value.name) ? value.name : undefined;
+  const safeCode = typeof value.code === "string" && /^[A-Za-z0-9_.-]{1,48}$/.test(value.code) ? value.code : undefined;
+  const safeStatus = typeof value.status === "number" && Number.isFinite(value.status) ? value.status : undefined;
+  return {
+    ...(safeName ? { authErrorName: safeName } : {}),
+    ...(safeCode ? { authErrorCode: safeCode } : {}),
+    ...(safeStatus !== undefined ? { authErrorStatus: safeStatus } : {}),
+  };
+}
 export async function GET(request: Request) {
+  const reference = crypto.randomUUID();
   const match = /^Bearer ([^\s]+)$/i.exec(request.headers.get("authorization") || "");
-  if (!match || match[1].length > 16384) return reply({ error: "Authentication required." }, 401);
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-  if (!url || !key) return reply({ error: "Account service is unavailable." }, 503);
+  if (!match || match[1].length > 16384) return failure(reference, "authorization", "AUTH_REQUIRED", 401);
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY;
+  if (!url || !key) return failure(reference, "configuration", "ACCOUNT_SERVICE_UNAVAILABLE", 503);
   try {
     const scoped = createClient(url, key, { global: { headers: { Authorization: `Bearer ${match[1]}` } }, auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false } });
     const { data: auth, error: authError } = await scoped.auth.getUser(match[1]);
-    if (authError || !auth.user) return reply({ error: "Session expired. Sign in again." }, 401);
+    if (authError || !auth.user) {
+      const tokenDiagnostics = safeTokenDiagnostics(match[1], url);
+      // Temporary Auth failures are not evidence that a user's session is invalid.
+      // Fail closed, without prompting a needless sign-in or refreshing the token.
+      const authDiagnostics = safeAuthErrorDiagnostics(authError);
+      const authStatus = authDiagnostics.authErrorStatus;
+      if (authDiagnostics.authErrorName === "AuthRetryableFetchError"
+        || authDiagnostics.authErrorCode === "request_timeout"
+        || authDiagnostics.authErrorCode === "over_request_rate_limit"
+        || authStatus === 408 || authStatus === 429
+        || (typeof authStatus === "number" && authStatus >= 500)) {
+        return failure(reference, "authentication-service", "ACCOUNT_SERVICE_UNAVAILABLE", 503, undefined, {
+          ...tokenDiagnostics,
+          ...authDiagnostics,
+        });
+      }
+      // Refresh only when the presented JWT's expiry is confirmed. A bad
+      // signature, wrong project issuer/audience, revoked session, or malformed
+      // token is not an expiry and must not be disguised as one.
+      const expiryCompatible = !authDiagnostics.authErrorCode ||
+        ["bad_jwt", "jwt_expired"].includes(authDiagnostics.authErrorCode);
+      const code: FailureCode = expiryCompatible && expiredAccountToken(match[1], url) ? "SESSION_EXPIRED" : "AUTH_INVALID";
+      return failure(reference, "authentication", code, 401, authError?.code, {
+        ...tokenDiagnostics,
+        ...safeAuthErrorDiagnostics(authError),
+      });
+    }
+    // Workspace grants are independent of these three owner-scoped reads.
+    // Start both tracks after Auth verifies the bearer instead of adding
+    // every workspace round trip to the end of account verification.
+    const workspaceRead = mobileWorkspaceAccess(scoped, match[1], auth.user)
+      .catch(() => ({ owner: false, ambassador: false }));
     const [profile, subscription, role] = await Promise.all([
       scoped.from("profiles").select("account_type,display_name,player_verified").eq("id", auth.user.id).maybeSingle(),
-      scoped.from("subscriptions").select("plan,status,access_status,current_period_end").eq("user_id", auth.user.id).maybeSingle(),
+      scoped.from("membership_entitlements").select("plan,status,access_status,current_period_end").eq("user_id", auth.user.id).maybeSingle(),
       scoped.rpc("get_current_user_admin_role"),
     ]);
-    if (profile.error || subscription.error || role.error) return reply({ error: "Account access could not be verified." }, 503);
-    if (!profile.data) return reply({ error: "Complete your account setup first." }, 409);
+    // A token can expire after Auth admitted the request but before the Data API
+    // validates the same bearer. Preserve other permission and outage failures.
+    const jwtError = [profile.error, subscription.error, role.error].find(error => error?.code === "PGRST301" || error?.code === "PGRST303");
+    if (jwtError && expiredAccountToken(match[1], url)) {
+      return failure(reference, "database-session-expiry", "SESSION_EXPIRED", 401, jwtError.code);
+    }
+    if (profile.error) return failure(reference, "profile-query", "ACCOUNT_PROFILE_UNAVAILABLE", 503, profile.error.code);
+    if (subscription.error) return failure(reference, "membership-query", "ACCOUNT_ENTITLEMENTS_UNAVAILABLE", 503, subscription.error.code);
+    if (role.error) return failure(reference, "role-query", "ACCOUNT_ROLE_UNAVAILABLE", 503, role.error.code);
+    if (!profile.data) return failure(reference, "profile-missing", "ACCOUNT_PROFILE_MISSING", 409);
     const entitlements = getHoopCheckEntitlements({ accountType: profile.data.account_type, subscription: subscription.data, isAdmin: role.data === "admin", playerVerified: profile.data.player_verified === true });
-    return reply({ user: { id: auth.user.id, displayName: profile.data.display_name, accountType: profile.data.account_type }, entitlements });
-  } catch { return reply({ error: "Account access could not be verified." }, 503); }
+    const workspaces = await workspaceRead;
+    return reply({ user: { id: auth.user.id, displayName: profile.data.display_name, accountType: profile.data.account_type }, entitlements, workspaces });
+  } catch (error) {
+    const code = error && typeof error === "object" && "code" in error ? (error as { code?: unknown }).code : undefined;
+    return failure(reference, "unexpected", "ACCOUNT_SERVICE_UNAVAILABLE", 503, code);
+  }
 }

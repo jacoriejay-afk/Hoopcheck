@@ -1,0 +1,16 @@
+{
+  "scope": "Source-only reconciliation. No launch activation or native build. Exact-head CI and physical-device acceptance required.",
+  "reviewedHead": "1f0fe9aa4b9dfb24470242d39f396ef48f32b1cc",
+  "production": "d2c870520448bfca9bd3f238c7e8b6632d398777",
+  "reviewed": [
+    {
+      "path": "apps/mobile/app.json",
+      "disposition": "Restore exact production splash asset reference; production and candidate light asset blob SHA 3758362bac834666130e823451c166ea89078fc0 match. Preserve all other integrated configuration, permissions, identifiers and deep links. Cold-start contrast/appearance not visually verified."
+    },
+    {
+      "path": "apps/mobile/app/_layout.tsx",
+      "disposition": "Keep integrated accessible NativePageHeader route-specific title and back affordance instead of production global logo replacing route titles. Preserve bounded native splash deadline, font loading, session gates and first-layout handoff. Approved branding remains in welcome screen and loading components; signed-device visual acceptance required."
+    }
+  ],
+  "remaining": "Three original overlaps awaiting source disposition, subject to concurrent changes. Runtime gates remain separate."
+}

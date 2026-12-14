@@ -1,6 +1,6 @@
 /* Player dossier: flat, text-dense layout using HoopCheck athletic tokens. */
 :root {
-  --athletic-orange: #FF5500;
+  --athletic-orange: #FF5A1F;
   --athletic-darkBg: #0A0A0A;
 }
 .hc-player-dossier { display:grid; gap:18px; margin-top:20px; color:#111; }

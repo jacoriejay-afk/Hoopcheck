@@ -122,6 +122,7 @@ html main.hc-global-search-page .search-hero :where(p, .search-hero-subtext, .he
   color: var(--hc-foreground-muted, var(--hc-muted)) !important;
 }
 html main.hc-global-search-page .search-hero .eyebrow {
-  color: var(--hc-orange, #ff6a00) !important;
+  color: var(--hc-orange, #FF5A1F) !important;
   background: transparent !important;
 }
+

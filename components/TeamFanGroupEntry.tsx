@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import ScopedFanGroupMembership from "./ScopedFanGroupMembership";
 import { supabase } from "../lib/supabase";
 import { getHoopCheckEntitlements } from "../lib/membership-tier";
 import { useLanguage, type Language } from "./LanguageProvider";
@@ -30,7 +31,11 @@ const fanGroupCopy:Record<Language,FanGroupCopy>={
  uk:{kicker:"FAN HQ · ОФІЦІЙНА СПІЛЬНОТА",members:"учасників",open:"Відкрита для вступу",approval:"Потрібне схвалення",moderatorOpen:"Модератор · Відкрити групу",joinedOpen:"Ви приєдналися · Відкрити групу",wait:"Зачекайте…",pending:"Запит очікує",join:"Приєднатися до групи фанатів",signIn:"Увійдіть як фанат, щоб приєднатися до групи.",requestSent:"Запит надіслано. Модератор його розгляне.",joinedMessage:"Ви приєдналися до групи фанатів.",failed:"Не вдалося приєднатися до групи. Спробуйте ще раз.",leave:"Вийти з групи"}
 };
 
-export default function TeamFanGroupEntry({ teamId }: { teamId: string }) {
+export default function TeamFanGroupEntry({teamId,directory="men"}:{teamId:string;directory?:"men"|"women"}) {
+ if(process.env.NEXT_PUBLIC_FAN_GROUP_SCOPED_MEMBERSHIP_ACCEPTED==="true")return <ScopedFanGroupMembership key={directory+":"+teamId} directory={directory} clubId={teamId}/>;
+ return <LegacyTeamFanGroupEntry teamId={teamId}/>;
+}
+function LegacyTeamFanGroupEntry({ teamId }: { teamId: string }) {
   const { language, formatNumber } = useLanguage();
   const labels = fanGroupCopy[language] || fanGroupCopy.en;
   const [summary, setSummary] = useState<Summary | null>(null);

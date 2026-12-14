@@ -1,4 +1,6 @@
 "use client";
+import { getEffectiveMembership } from "../../../../lib/billing/client-membership";
+
 
 import HoopLoading from "../../../../components/HoopLoading";
 import {
@@ -11,6 +13,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 
 import { supabase } from "../../../../lib/supabase";
+import { hasOwnReview } from "../../../../lib/own-review-reads";
 
 type Coach = {
   id: string;
@@ -128,6 +131,7 @@ export default function CoachReviewPage() {
 
   const [anonymous, setAnonymous] = useState(false);
   const [isPaid, setIsPaid] = useState(false);
+  const [reviewCheckUnavailable,setReviewCheckUnavailable]=useState(false);
 
   const [message, setMessage] =
     useState("");
@@ -142,6 +146,8 @@ export default function CoachReviewPage() {
     useState(false);
 
   useEffect(() => {
+    let active=true;
+    setLoading(true);setAlreadyReviewed(false);setReviewCheckUnavailable(false);
     async function loadPage() {
       if (!id) {
         setLoading(false);
@@ -158,6 +164,7 @@ export default function CoachReviewPage() {
         )
         .eq("id", id)
         .maybeSingle();
+      if(!active) return;
 
       if (
         coachError ||
@@ -175,6 +182,7 @@ export default function CoachReviewPage() {
           user,
         },
       } = await supabase.auth.getUser();
+      if(!active) return;
 
       if (!user) {
         window.location.href = "/login";
@@ -193,22 +201,14 @@ export default function CoachReviewPage() {
         subscriptionResult,
         adminResult,
       ] = await Promise.all([
-        supabase
-          .from("subscriptions")
-          .select(
-            "status, current_period_end"
-          )
-          .eq(
-            "user_id",
-            user.id
-          )
-          .maybeSingle(),
+        getEffectiveMembership(user.id),
 
         supabase.rpc(
           "is_current_user_admin_or_moderator"
         ),
       ]);
 
+      if(!active) return;
       const subscription =
         subscriptionResult.data;
 
@@ -247,31 +247,16 @@ export default function CoachReviewPage() {
         return;
       }
 
-      const {
-        data: existingReview,
-        error: existingReviewError,
-      } = await supabase
-        .from("reviews")
-        .select("id")
-        .eq(
-          "author_id",
-          user.id
-        )
-        .eq(
-          "coach_id",
-          id
-        )
-        .maybeSingle();
-
-      if (existingReviewError) {
-        console.error(
-          "Existing review check error:",
-          existingReviewError
-        );
-      }
-
-      if (existingReview) {
-        setAlreadyReviewed(true);
+      try {
+        const exists=await hasOwnReview(user.id,"coach",String(id));
+        if(!active) return;
+        setAlreadyReviewed(exists);
+        setReviewCheckUnavailable(false);
+      } catch {
+        if(!active) return;
+        setReviewCheckUnavailable(true);
+        setLoading(false);
+        return;
       }
 
       setIsPaid(subscriptionIsActive);
@@ -279,13 +264,15 @@ export default function CoachReviewPage() {
       setLoading(false);
     }
 
-    loadPage();
+    void loadPage().catch(()=>{if(active){setReviewCheckUnavailable(true);setLoading(false);}});
+    return()=>{active=false;};
   }, [id]);
 
   async function handleSubmit(
     event: FormEvent<HTMLFormElement>
   ) {
     event.preventDefault();
+    if(reviewCheckUnavailable||loading||alreadyReviewed)return;
 
     setMessage("");
 
@@ -311,7 +298,7 @@ export default function CoachReviewPage() {
     if (
       trimmedTitle.length > 0 &&
       (
-        trimmedTitle.length < 3 ||
+        Array.from(trimmedTitle).length < 3 ||
         trimmedTitle.length > 120
       )
     ) {
@@ -322,11 +309,11 @@ export default function CoachReviewPage() {
     }
 
     if (
-      trimmedBody.length < 10 ||
+      Array.from(trimmedBody).length < 20 ||
       trimmedBody.length > 5000
     ) {
       setMessage(
-        "Your review must be between 10 and 5,000 characters."
+        "Your review must be between 20 and 5,000 characters."
       );
       return;
     }
@@ -440,6 +427,10 @@ export default function CoachReviewPage() {
 
   if (message.startsWith("Only verified player accounts")) {
     return <main><section className="hero"><h1>Player reviews only</h1><p>Writing reviews is available to verified player accounts. Fan accounts can read reviews according to their membership tier.</p><div className="actions"><Link href={`/coaches/${coach?.id || id}`} className="btn">Back to Coach</Link><Link href="/membership" className="btn dark">View Membership</Link></div></section></main>;
+  }
+
+  if (reviewCheckUnavailable) {
+    return <main><section className="hero"><h1>Review history unavailable</h1><p>We could not verify whether you already reviewed this coach. Refresh and try again.</p><Link className="btn" href={`/coaches/${id}`}>Back</Link></section></main>;
   }
 
   if (alreadyReviewed) {
@@ -621,7 +612,7 @@ export default function CoachReviewPage() {
                 )
               }
               placeholder="Share your experience with this coach..."
-              minLength={10}
+              minLength={20}
               maxLength={5000}
               required
             />

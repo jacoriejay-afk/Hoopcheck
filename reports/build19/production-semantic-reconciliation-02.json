@@ -1,0 +1,16 @@
+{
+  "scope": "Source-only reconciliation; retain all activation and deployment holds. CI required.",
+  "reviewedHead": "517b1c830d186561b9c210ac037b68c8ee7063a1",
+  "production": "d2c870520448bfca9bd3f238c7e8b6632d398777",
+  "reviewed": [
+    {
+      "path": "app/layout.tsx",
+      "disposition": "Restore production social raster metadata and six public directory footer links without replacing candidate providers, layout or account navigation."
+    },
+    {
+      "path": "app/sitemap.ts",
+      "disposition": "Restore production static sitemap exclusions for search and signup; preserve stable pagination, moderation and visibility predicates, and final row filtering."
+    }
+  ],
+  "remaining": "51 of original 57 overlapping paths not yet dispositioned; original manifest and checkpoint 01 remain unchanged."
+}

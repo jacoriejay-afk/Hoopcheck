@@ -1,0 +1,70 @@
+{
+  "scope": "Complete source-level three-tree reconciliation and main ancestry on held QA only. Not production deployment, runtime acceptance or historical migration replay.",
+  "reviewedHead": "f3f336b66a77c11ec5a0578d0e42b892c558e76e",
+  "production": "d2c870520448bfca9bd3f238c7e8b6632d398777",
+  "originalMergeBase": "686ed92e17045c1a3983dadb28eaa01ae56e4985",
+  "reviewedCandidateTree": "004f4b9dae95957dd8a7388c9f4108f89e3e937c",
+  "sourceInventory": {
+    "productionChangedPaths": 141,
+    "exactPreserved": 84,
+    "overlappingPathsWithRecordedSourceDecision": 57,
+    "overlapRuntimeCompatibilityHeld": 2,
+    "unaccountedSourcePaths": 0,
+    "exactPreservationRegressions": 0,
+    "unexpectedNonexactPaths": 0
+  },
+  "finalSourceDecisions": [
+    {
+      "path": "app/api/membership/route.ts",
+      "disposition": "Retain reviewed canonical owner-scoped membership reader and no-store response instead of production legacyMobileRead; missing schema fails closed. Source tests passed. Actual-schema and installed-client compatibility explicitly held."
+    },
+    {
+      "path": "app/api/mobile/purchases/config/route.ts",
+      "disposition": "Retain reviewed confirmed-identity and active-session guarded catalog with verified disabled shape; missing config fails closed. Source tests passed. Actual-schema and installed-client compatibility explicitly held."
+    }
+  ],
+  "parentVerification": [
+    {
+      "name": "Unsigned iOS Native Verification",
+      "runId": 46754641310,
+      "conclusion": "success"
+    },
+    {
+      "name": "Mobile App Checks",
+      "runId": 46754641049,
+      "conclusion": "success"
+    },
+    {
+      "name": "HoopCheck CI",
+      "runId": 46754641138,
+      "conclusion": "success"
+    },
+    {
+      "name": "VERIFY-1 entitlement matrix",
+      "runId": 46754641215,
+      "conclusion": "success"
+    },
+    {
+      "name": "NATIVE-2 Security Tests",
+      "runId": 46754641027,
+      "conclusion": "success"
+    }
+  ],
+  "remainingReleaseGates": [
+    "Exact-head CI for new merge ancestry",
+    "Actual combined database compatibility including canonical billing and active-session objects; no replay",
+    "Installed-client and signed-device acceptance",
+    "Approved forward migration and activation sequence",
+    "Independent merge/release authorization"
+  ],
+  "holds": {
+    "qaDeploy": false,
+    "integrationDeploy": false,
+    "productionMerge": false,
+    "productionMigration": false,
+    "providerActivation": false,
+    "paidBuild": false,
+    "storeSubmission": false
+  },
+  "notes": "No application, workflow, package, migration or deployment configuration changes in this merge relative to the verified first parent. Prior #1218 targeted billing evidence remains valid for its unchanged 20 SQL inputs only. Current hosted schemas still lack canonical dependencies."
+}

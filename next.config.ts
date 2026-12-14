@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { appRecoveryPath } from "./lib/auth/password-recovery";
 
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
@@ -11,6 +12,12 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  outputFileTracingIncludes: {
+    "/api/stripe/webhook/create-checkout": ["./lib/server/apple/certs/*.cer"],
+    "/api/mobile/purchases/**/*": ["./lib/server/apple/certs/*.cer"],
+    "/api/apple/**/*": ["./lib/server/apple/certs/*.cer"],
+    "/api/membership": ["./lib/server/apple/certs/*.cer"],
+  },
   images: {
     formats: ["image/avif", "image/webp"],
     remotePatterns: [
@@ -26,14 +33,21 @@ const nextConfig: NextConfig = {
     return [
       { source: "/pricing", destination: "/membership", permanent: true },
       { source: "/alerts", destination: "/notifications", permanent: true },
-      { source: "/messages", destination: "/connections", permanent: true },
     ];
   },
   async headers() {
     return [
       { source: "/(.*)", headers: securityHeaders },
-      { source: "/reset-password", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },
+      { source: "/account/security", headers: [{ key: "Referrer-Policy", value: "no-referrer" }, { key: "Cache-Control", value: "private, no-store, max-age=0" }, { key: "X-Robots-Tag", value: "noindex" }] },
+      ...["/reset-password", appRecoveryPath].map(source => ({ source, headers: [
+        { key: "Referrer-Policy", value: "no-referrer" },
+        { key: "Cache-Control", value: "no-store" },
+        { key: "X-Robots-Tag", value: "noindex" },
+      ] })),
     ];
+  },
+  async rewrites() {
+    return [{ source: appRecoveryPath, destination: "/reset-password" }];
   },
 };
 

@@ -1,0 +1,32 @@
+{
+  "scope": "Source-only reconciliation, CI and visual/device acceptance remain mandatory. No activation or deployment.",
+  "reviewedHead": "6b5de2f2151d28f3462760ac0461c041dad267c4",
+  "production": "d2c870520448bfca9bd3f238c7e8b6632d398777",
+  "reviewed": [
+    {
+      "path": "package.json",
+      "disposition": "Retain production CAPTCHA test aliases and build invocations; hoopgroups controls direct command replaced by equivalent test alias. Preserve expanded integrated build coverage."
+    },
+    {
+      "path": "apps/mobile/package.json",
+      "disposition": "Production exact react-native-webview 13.15.0 pin retained; preserve integrated native packages and dependency security overrides."
+    },
+    {
+      "path": "apps/mobile/package-lock.json",
+      "disposition": "Three-way parsed comparison: production changed only root dependency entry, react-native-webview and its nested escape-string-regexp. Root pin identical and both package entries exact. Preserve candidate minimatch 11.0.9, node-forge 1.4.4, terser 5.51.4 and ws 8.23.0. Fresh npm ci and audit required."
+    },
+    {
+      "path": ".github/workflows/ci.yml",
+      "disposition": "Production bootstrap/workspaces and live-score scheduling commands retained exactly; scheduling step renamed. Preserve expanded integrated workflow; test execution remains required."
+    },
+    {
+      "path": "apps/mobile/app/index.tsx",
+      "disposition": "Restore opt-in animated welcome mark using candidate exact vector BrandLogo (animated prop supported) rather than replacing responsive welcome layout with old BrandLockup. Keep search, navigation and reduced-motion support. Device appearance required."
+    }
+  ],
+  "pending": [
+    "Native splash asset and header title design require separate review; do not change identifiers, activation flags or native build scope.",
+    "Billing endpoint actual-schema and client compatibility remains unaccepted."
+  ],
+  "remaining": "Seven of original 57 overlapping paths remain without recorded disposition, assuming no concurrent changes."
+}

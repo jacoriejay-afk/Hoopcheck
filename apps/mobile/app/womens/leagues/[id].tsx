@@ -1,12 +1,18 @@
+import { useNativeLanguage } from "../../../src/native/NativeLanguageProvider";
+import { nativeDirection } from "../../../src/native/languageCopy";
+import { BrandHeading } from "../../../components/BrandHeading";
+import { DetailFacts } from "../../../components/DetailFacts";
+import { DirectoryCrest } from "../../../components/DirectoryIdentity";
+import { LeagueStandings } from "../../../components/LeagueStandings";
+import { EntitySchedule } from "../../../components/EntitySchedule";
 import { useEffect, useRef, useState } from "react";
-import { FlatList, Pressable, RefreshControl, Text, View } from "react-native";
+import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { DirectoryCrest, CountryChip } from "../../../components/DirectoryIdentity";
-import { ShareSheet } from "../../../components/ShareSheet";
+import { EntityHero } from "../../../components/EntityHero";
 import { Skeleton } from "../../../components/Motion";
 import { OfflineBanner } from "../../../components/OfflineBanner";
-import { Button, GlassCard } from "../../../src/primitives";
+import { Button } from "../../../src/primitives";
 import { supabase } from "../../../src/lib/supabase";
 import { useCachedRead, useNetwork } from "../../../src/native/network";
 import { useEntryTheme } from "../../../src/theme";
@@ -15,6 +21,8 @@ type League = { id: string; name: string; country: string | null; level: string 
 type Team = { id: string; name: string; city: string | null; country: string | null };
 export default function WomensLeagueScreen() {
   const theme = useEntryTheme();
+  const {language}=useNativeLanguage();
+  const direction=nativeDirection(language);
   const router = useRouter();
   const params = useLocalSearchParams<{ id?: string | string[] }>();
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
@@ -28,9 +36,12 @@ export default function WomensLeagueScreen() {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const generation = useRef(0);
+  const pageRequest = useRef<number | null>(null);
   const resultsId = useRef<string | undefined>(undefined);
   useEffect(() => {
     const current = ++generation.current;
+    pageRequest.current = null;
+    resultsId.current = undefined;
     setLoading(true); setFailed(false); setMore(false); setTeams([]);
     const load = async () => {
       try {
@@ -51,8 +62,9 @@ export default function WomensLeagueScreen() {
     return () => { generation.current = current + 1; };
   }, [id, revision, refresh, read]);
   async function nextPage() {
-    if (loading || !more || !id || resultsId.current !== id) return;
+    if (loading || pageRequest.current !== null || !more || !id || resultsId.current !== id) return;
     const current = generation.current;
+    pageRequest.current = current;
     setLoading(true); setFailed(false);
     try {
       const offset = page + 40;
@@ -60,31 +72,30 @@ export default function WomensLeagueScreen() {
       if (current !== generation.current) return;
       if (result.error) throw result.error;
       const data = (result.data ?? []) as Team[];
-      setTeams(previous => [...previous, ...data.slice(0, 40)]); setMore(data.length > 40); setPage(offset);
+      setTeams(previous => [...new Map([...previous, ...data.slice(0, 40)].map(team => [team.id, team])).values()]); setMore(data.length > 40); setPage(offset);
     } catch { if (current === generation.current) setFailed(true); }
-    finally { if (current === generation.current) setLoading(false); }
+    finally {
+      if (pageRequest.current === current) pageRequest.current = null;
+      if (current === generation.current) setLoading(false);
+    }
   }
   const visible = league?.id === id ? league : null;
-  return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.background }}>
-    <OfflineBanner savedAt={savedAt} />
-    <FlatList data={visible ? teams : []} keyExtractor={item => item.id} contentContainerStyle={{ padding: 20, gap: 12 }}
+  return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, direction, backgroundColor: theme.background }}>
+    <FlatList data={visible ? teams : []} keyExtractor={item => item.id} contentContainerStyle={{ width:"100%",maxWidth:680,alignSelf:"center",padding: 12, paddingTop: 12, paddingBottom: 100, gap: 8 }}
       refreshControl={<RefreshControl refreshing={loading && refresh > 0} onRefresh={() => setRefresh(value => value + 1)} />}
-      ListHeaderComponent={<View style={{ gap: 16, marginBottom: 16 }}>
-        <Pressable accessibilityRole="link" onPress={() => router.push("/womens")} style={{ minHeight: 48, justifyContent: "center" }}><Text style={{ color: theme.accent }}>‹ Women’s teams</Text></Pressable>
+      ListHeaderComponent={<View style={{ gap: 8, marginBottom: 8 }}>
+        <OfflineBanner savedAt={savedAt} />
         {visible ? <>
-          <View style={{ backgroundColor: theme.entityHero.background, padding: 24, borderRadius: theme.radius.hero, gap: 12 }}>
-            <DirectoryCrest name={visible.name} kind="leagues" size={88} />
-            <CountryChip country={visible.country} />
-            <Text style={{ color: theme.entityHero.muted }}>WOMEN’S LEAGUE PROFILE</Text>
-            <Text accessibilityRole="header" style={{ color: theme.entityHero.ink, fontSize: 30, fontWeight: "900" }}>{visible.name}</Text>
-            <ShareSheet onHero title={visible.name} path={`/womens/leagues/${visible.id}`} />
-          </View>
-          <GlassCard><Text style={{ color: theme.muted }}>COMPETITION LEVEL</Text><Text style={{ color: theme.foreground }}>{visible.level || "Not listed"}</Text></GlassCard>
-          <Text accessibilityRole="header" style={{ color: theme.foreground, fontSize: 22, fontWeight: "800" }}>Teams</Text>
+          <EntityHero name={visible.name} country={visible.country} kind="leagues" label="WOMEN’S LEAGUE PROFILE" path={`/womens/leagues/${visible.id}`} women />
+          <DetailFacts label="League details" facts={[{label:"Competition level",value:visible.level},{label:"Country",value:visible.country}]} />
+          <EntitySchedule scope={{ kind: "league", name: visible.name, country: visible.country }} side="womens" refresh={refresh} />
+          <LeagueStandings key={visible.id} id={visible.id} side="womens" />
+          <BrandHeading accessibilityRole="header">Teams</BrandHeading>
         </> : loading ? <Skeleton profile /> : <Text style={{ color: theme.foreground }}>League unavailable.</Text>}
       </View>}
-      renderItem={({ item }) => <Pressable accessibilityRole="link" onPress={() => router.push({ pathname: "/womens/[id]", params: { id: item.id } })} style={{ minHeight: 64, backgroundColor: theme.surface, borderRadius: theme.radius.card, padding: 16 }}>
-        <Text style={{ color: theme.foreground, fontWeight: "700" }}>{item.name}</Text><Text style={{ color: theme.muted }}>{[item.city, item.country].filter(Boolean).join(", ")}</Text>
+      renderItem={({ item }) => <Pressable accessibilityRole="link" accessibilityLabel={item.name} onPress={() => router.push({ pathname: "/womens/[id]", params: { id: item.id } })} style={({pressed})=>({minHeight:62,paddingVertical:7,flexDirection:"row",alignItems:"center",gap:10,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:theme.border,backgroundColor:pressed?theme.accentSurface:"transparent"})}>
+        <DirectoryCrest name={item.name} kind="women" size={30}/>
+        <View style={{flex:1,minWidth:0,gap:2}}><Text style={{color:theme.foreground,...theme.type.section}}>{item.name}</Text><Text style={{color:theme.muted,...theme.type.caption}}>{[item.city,item.country].filter(Boolean).join(", ")}</Text></View>
       </Pressable>}
       ListEmptyComponent={!loading && visible ? <Text style={{ color: theme.muted }}>No teams are currently listed.</Text> : null}
       ListFooterComponent={<View style={{ gap: 12 }}>{failed ? <Text accessibilityRole="alert" style={{ color: theme.foreground }}>Could not load all results. Pull to retry.</Text> : null}{more ? <Button disabled={loading} onPress={() => void nextPage()}>{loading ? "Loading…" : "Load more teams"}</Button> : null}</View>}

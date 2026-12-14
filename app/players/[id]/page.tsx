@@ -1,5 +1,9 @@
 "use client";
 
+import { readOwnProfile } from "../../../lib/read-own-profile";
+import { getEffectiveMembership } from "../../../lib/billing/client-membership";
+
+
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import HoopLoading from "../../../components/HoopLoading";
@@ -9,6 +13,7 @@ import FollowButton from "../../../components/FollowButton";
 import PlayerContactButton from "../../../components/PlayerContactButton";
 import Surface from "../../../components/Surface";
 import SocialProfileHeader from "../../../components/SocialProfileHeader";
+import SocialProfileStats from "../../../components/SocialProfileStats";
 import { VerifiedBadge } from "../../../components/HoopCheckUI";
 import PlayerJourney from "../../../components/PlayerJourney";
 import PlayerProfileCompletionCard from "../../../components/PlayerProfileCompletionCard";
@@ -41,7 +46,6 @@ export default function PlayerProfilePage() {
   const [canManageJourney, setCanManageJourney] = useState(false);
   const [viewerType, setViewerType] = useState("");
   const [connectionAccepted, setConnectionAccepted] = useState(false);
-  const [followers, setFollowers] = useState<number | null>(null);
 
   useEffect(() => {
     async function load() {
@@ -65,13 +69,15 @@ export default function PlayerProfilePage() {
         setLoading(false);
       } else if (user?.id === params.id) {
         // Owners can always open their own player profile, even if they keep it private.
-        const { data: own } = await supabase
-          .from("profiles")
-          .select("id,display_name,avatar_url,country,bio,position,years_pro,current_country,current_country_public,current_team,player_verified,player_verified_at,account_type")
-          .eq("id", params.id)
-          .eq("account_type", "player")
-          .maybeSingle();
-        if (own) {
+        const { data: own } = await readOwnProfile<{
+          id: string; display_name: string | null; avatar_url: string | null;
+          country: string | null; bio: string | null; position: string | null;
+          years_pro: number | null; current_country: string | null;
+          current_country_public: boolean | null; current_team: string | null;
+          player_verified: boolean | null; player_verified_at: string | null;
+          account_type: string;
+        }>(params.id, "id,display_name,avatar_url,country,bio,position,years_pro,current_country,current_country_public,current_team,player_verified,player_verified_at,account_type");
+        if (own?.account_type === "player") {
           setCountryPublic(Boolean(own.current_country_public));
           setPlayer({
             id: own.id,
@@ -82,7 +88,7 @@ export default function PlayerProfilePage() {
             player_position: own.position,
             years_pro: own.years_pro,
             current_country: own.current_country,
-            current_country_public: own.current_country_public,
+            current_country_public: Boolean(own.current_country_public),
             current_team: own.current_team,
             player_verified: Boolean(own.player_verified),
             player_verified_at: own.player_verified_at,
@@ -94,12 +100,10 @@ export default function PlayerProfilePage() {
       if(user){
         setIsOwnProfile(user.id===params.id);
         if (user.id === params.id) {
-          const [{ data: ownProfile }, { data: ownSubscription }, { data: count }] = await Promise.all([
-            supabase.from("profiles").select("id,account_type,avatar_url,position,current_team,free_agent,current_country,favorite_leagues,height,bio,hometown,profile_visibility").eq("id", user.id).maybeSingle(),
-            supabase.from("subscriptions").select("plan,status,access_status,current_period_end").eq("user_id", user.id).maybeSingle(),
-            supabase.rpc("get_follow_count", { p_target_type: "player", p_target_id: user.id }),
+          const [{ data: ownProfile }, { data: ownSubscription }] = await Promise.all([
+            readOwnProfile<PlayerProfileCompletionRecord>(user.id, "id,account_type,avatar_url,position,current_team,free_agent,current_country,favorite_leagues,height,bio,hometown,profile_visibility"),
+            getEffectiveMembership(user.id),
           ]);
-          setFollowers(count === null ? null : Number(count));
           setOwnCompletionProfile(ownProfile as PlayerProfileCompletionRecord | null);
           const entitlements = getHoopCheckEntitlements({ accountType: ownProfile?.account_type, subscription: ownSubscription });
           setCanManageJourney(entitlements.canUseProPassport);
@@ -149,14 +153,12 @@ export default function PlayerProfilePage() {
     <main className="page-shell player-profile-page">
       <div className="page-container">
         <SocialProfileHeader name={player.display_name || "HoopCheck Player"} avatarUrl={player.avatar_url}
-          badge={player.player_verified && <VerifiedBadge label="Verified professional player" />}
+          badge={player.player_verified && <VerifiedBadge label="Verified professional player" celebrate />}
           actions={isOwnProfile ? <Link href="/account#profile-editor" className="btn">Edit profile</Link>
             : <><FollowButton targetType="player" targetId={player.id} showCount={false} showNotifications={false} />
               <PlayerContactButton playerId={player.id} /></>}>
           <p className="hc-social-handle">{[player.player_position, player.current_team, (isOwnProfile || countryPublic) && player.current_country].filter(Boolean).join(" · ")}</p>
-          {isOwnProfile && followers !== null && <Link href={`/connections?mode=followers&type=player&id=${player.id}`}>
-            {followers.toLocaleString()} {followers === 1 ? "follower" : "followers"}
-          </Link>}
+          <SocialProfileStats userId={player.id} isOwn={isOwnProfile} followTarget={{ type: "player", id: player.id }} linkFollowers />
         </SocialProfileHeader>
         {isOwnProfile && ownCompletionProfile && <PlayerProfileCompletionCard profile={ownCompletionProfile} />}
 

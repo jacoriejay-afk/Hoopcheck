@@ -31,6 +31,7 @@ export default function OfflineRuntime() {
 
     let active = true;
     let refreshing = false;
+    let controller = navigator.serviceWorker.controller;
     const register = async () => {
       try {
         const reg = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
@@ -51,7 +52,10 @@ export default function OfflineRuntime() {
     };
     void register();
     const onControllerChange = () => {
-      if (refreshing) return;
+      const nextController = navigator.serviceWorker.controller;
+      const replacingController = controller && nextController && nextController !== controller;
+      controller = nextController;
+      if (!replacingController || refreshing) return;
       refreshing = true;
       window.location.reload();
     };

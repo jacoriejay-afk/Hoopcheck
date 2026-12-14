@@ -1,0 +1,51 @@
+name: Arena venue account erasure isolated rehearsal
+on:
+  pull_request:
+    paths:
+      - 'supabase/candidates/appstore_deletion_arena_venue_review_only.sql'
+      - 'supabase/candidates/native2_arena_replay_retention_review_only.sql'
+      - 'supabase/tests/account_deletion_arena_venue_isolated.sql'
+      - 'supabase/tests/account_deletion_arena_absence_isolated.sql'
+      - 'supabase/candidates/appstore_deletion_arena_absence_review_only.sql'
+      - 'lib/server/account-deletion-arena*.ts'
+      - 'scripts/test-account-deletion-arena*.mjs'
+      - '.github/workflows/arena-venue-erasure.yml'
+permissions:
+  contents: read
+jobs:
+  disposable-fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: disposable-fixture-only
+          POSTGRES_DB: hoopcheck_arena_venue_erasure_test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres -d hoopcheck_arena_venue_erasure_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Rehearse venue erasure and replay preservation
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
+          PGUSER: postgres
+          PGPASSWORD: disposable-fixture-only
+          PGDATABASE: hoopcheck_arena_venue_erasure_test
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/account_deletion_arena_venue_isolated.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/account_deletion_arena_absence_isolated.sql
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Rehearse account deletion composition
+        run: node --experimental-strip-types --test scripts/test-account-deletion-arena.mjs scripts/test-account-deletion-arena-composition.mjs

@@ -1,0 +1,12 @@
+{
+  "scope": "Source-only reconciliation; no provider calls, cron activation, database changes or deployment. Exact-head tests and production-schema/provider acceptance required.",
+  "reviewedHead": "614cbe12347d4b3e1c68024464ada1717c704fff",
+  "production": "d2c870520448bfca9bd3f238c7e8b6632d398777",
+  "reviewed": [
+    {
+      "path": "app/api/cron/live-basketball/route.ts",
+      "disposition": "Preserve integrated provider identity, approved competition rights, snapshot and score validation, single request per trigger, bounded active mapping pagination, first verified final timestamp, country fallback, diagnostics, and optional durable quota guard. Production name-based automatic mapping and fallback intentionally superseded by reviewed active mappings only; not restored. Existing reminder logic remains unchanged and subject to delivery/deduplication acceptance."
+    }
+  ],
+  "remaining": "Five original overlapping paths lack final recorded source disposition: native startup configuration/header, two billing endpoints, and workspace test compatibility. This is not runtime acceptance."
+}

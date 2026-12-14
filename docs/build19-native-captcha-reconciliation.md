@@ -1,0 +1,3 @@
+# Build 19 native CAPTCHA reconciliation
+
+Restores the Build 16 challenge route, message parser and disabled-by-default native modal. Reconnects email sign-in, signup and recovery without reverting social onboarding, Apple/Google login or HTTPS recovery. WebView 13.15.0 uses the previously resolved lock entries with matching existing transitive dependencies; CI must verify npm ci, Expo compatibility, unsigned compile and regression tests. Never enable the web/native/provider flags or project-wide CAPTCHA until installed-client compatibility, real provider verification, iOS/Android challenges and rollback have passed. No keys, production deployment, paid build or store submission.

@@ -1,11 +1,16 @@
-name: Sync live basketball scores
+name: Sync basketball fixtures and reminders
 
 on:
   workflow_dispatch:
+    inputs:
+      reconcile_date:
+        description: "Optional approved fixture date (YYYY-MM-DD, quota guard required; older dates need expiring server approval)"
+        required: false
+        type: string
   schedule:
-    # Four runs per hour = 96 scheduled API calls per day, leaving four calls
-    # of headroom under the free tier's 100-request daily limit.
-    - cron: "*/15 * * * *"
+    # Keep reminder opportunities every 15 minutes without polling scores.
+    # The server reuses eight of these 96 windows for one fixture date each.
+    - cron: "7,22,37,52 * * * *"
 
 permissions:
   contents: read
@@ -16,11 +21,18 @@ concurrency:
 
 jobs:
   sync:
+    # This job uses production credentials and endpoint; never dispatch it from
+    # a candidate or arbitrary branch.
+    if: github.ref == 'refs/heads/main' && (vars.HOOPDATA_PRIMARY_SCHEDULE_ONLY_ENABLED != 'true' || vars.HOOPDATA_INDEPENDENT_REMINDERS_ENABLED != 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 1
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Trigger secured live-score sync endpoint
         env:
+          RECONCILE_DATE: ${{ inputs.reconcile_date }}
           LIVE_SCORES_SYNC_URL: https://hoopcheck.online/api/cron/live-basketball
           LIVE_SCORES_CRON_SECRET: ${{ secrets.LIVE_SCORES_CRON_SECRET }}
         run: |
@@ -29,6 +41,20 @@ jobs:
             echo "Configure LIVE_SCORES_CRON_SECRET in GitHub Actions secrets."
             exit 1
           fi
-          curl --fail --silent --show-error --max-time 25 \
+          body="$(mktemp)"
+          trap 'rm -f "$body"' EXIT
+          set --
+          if [ -n "$RECONCILE_DATE" ]; then
+            set -- --get --data-urlencode "reconcile_date=$RECONCILE_DATE"
+          fi
+          if [ -z "$RECONCILE_DATE" ]; then
+            set -- --get --data-urlencode "schedule_tick=1"
+          fi
+          if ! status="$(curl --silent --show-error --max-time 25 \
+            --output "$body" --write-out '%{http_code}' \
             -H "Authorization: Bearer $LIVE_SCORES_CRON_SECRET" \
-            "$LIVE_SCORES_SYNC_URL"
+            "$@" "$LIVE_SCORES_SYNC_URL")"; then
+            echo "::error::Live-score sync network failure or timeout."
+            exit 1
+          fi
+          bash scripts/live-score-sync-receipt.sh "$status" "$body" "$RECONCILE_DATE"

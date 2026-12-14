@@ -1,0 +1,207 @@
+{
+  "version": 1,
+  "status": "source_review_completed_pending_isolated_rehearsal",
+  "source_commit": "3c9c05aecd7ecfe79d046845f489393f324f5b5d",
+  "checked_on": "2026-12-13",
+  "notes": [
+    "Four UPSHOT founding entries were held only by a broad squad flag triggered by their franchise-continuity note; official season archive confirms distinct senior franchises. This overlay clears that flag for isolated rehearsal only; original index immutable.",
+    "VBA federation confirms six 2026 participants; no claim of 2027 membership. Current source evidence and read-only broad-name screen support the ten candidate identities, not production authorization.",
+    "2027 expansion names held from current-team insertion. Tampa corrected using league publication. The earlier approval compiler is not used for UPSHOT because its priority queue excludes these entries.",
+    "No production writes. Existing test schema incompatible; SQL is unexecuted."
+  ],
+  "preflight": {
+    "candidates": 10,
+    "possible_conflicts": 0
+  },
+  "reviewed": [
+    {
+      "ref": [
+        0,
+        157
+      ],
+      "name": "Hanoi Buffaloes",
+      "city": "Hanoi",
+      "pattern": "hanoi|ha noi|hà nội|buffalo",
+      "country": "Vietnam",
+      "gender": "mens",
+      "league": "VBA",
+      "season": "2026",
+      "source": "https://vbf.vn/du-lieu-vbf/giai-dau/giai-bong-ro-chuyen-nghiep-viet-nam-vba-2026/"
+    },
+    {
+      "ref": [
+        0,
+        158
+      ],
+      "name": "Danang Dragons",
+      "city": "Da Nang",
+      "pattern": "danang|da nang|đà nẵng|dragon",
+      "country": "Vietnam",
+      "gender": "mens",
+      "league": "VBA",
+      "season": "2026",
+      "source": "https://vbf.vn/du-lieu-vbf/giai-dau/giai-bong-ro-chuyen-nghiep-viet-nam-vba-2026/"
+    },
+    {
+      "ref": [
+        0,
+        159
+      ],
+      "name": "Nha Trang Dolphins",
+      "city": "Nha Trang",
+      "pattern": "nha trang|dolphin",
+      "country": "Vietnam",
+      "gender": "mens",
+      "league": "VBA",
+      "season": "2026",
+      "source": "https://vbf.vn/du-lieu-vbf/giai-dau/giai-bong-ro-chuyen-nghiep-viet-nam-vba-2026/"
+    },
+    {
+      "ref": [
+        0,
+        160
+      ],
+      "name": "Saigon Heat",
+      "city": "Ho Chi Minh City",
+      "pattern": "saigon|sai gon|sài gòn|heat",
+      "country": "Vietnam",
+      "gender": "mens",
+      "league": "VBA",
+      "season": "2026",
+      "source": "https://vbf.vn/du-lieu-vbf/giai-dau/giai-bong-ro-chuyen-nghiep-viet-nam-vba-2026/"
+    },
+    {
+      "ref": [
+        0,
+        161
+      ],
+      "name": "Ho Chi Minh City Wings",
+      "city": "Ho Chi Minh City",
+      "pattern": "ho chi minh|hcm|wings",
+      "country": "Vietnam",
+      "gender": "mens",
+      "league": "VBA",
+      "season": "2026",
+      "source": "https://vbf.vn/du-lieu-vbf/giai-dau/giai-bong-ro-chuyen-nghiep-viet-nam-vba-2026/"
+    },
+    {
+      "ref": [
+        0,
+        162
+      ],
+      "name": "Cantho Catfish",
+      "city": "Can Tho",
+      "pattern": "cantho|can tho|cần thơ|catfish",
+      "country": "Vietnam",
+      "gender": "mens",
+      "league": "VBA",
+      "season": "2026",
+      "source": "https://vbf.vn/du-lieu-vbf/giai-dau/giai-bong-ro-chuyen-nghiep-viet-nam-vba-2026/"
+    },
+    {
+      "ref": [
+        2,
+        436
+      ],
+      "name": "Jacksonville Waves",
+      "city": "Jacksonville",
+      "pattern": "jacksonville|upshot.*waves",
+      "country": "United States",
+      "gender": "womens",
+      "league": "UPSHOT League",
+      "season": "2026",
+      "source": "https://upshotleague.com/teams/"
+    },
+    {
+      "ref": [
+        2,
+        437
+      ],
+      "name": "Charlotte Crown",
+      "city": "Charlotte",
+      "pattern": "charlotte|upshot.*crown",
+      "country": "United States",
+      "gender": "womens",
+      "league": "UPSHOT League",
+      "season": "2026",
+      "source": "https://upshotleague.com/teams/"
+    },
+    {
+      "ref": [
+        2,
+        438
+      ],
+      "name": "Greensboro Groove",
+      "city": "Greensboro",
+      "pattern": "greensboro|upshot.*groove",
+      "country": "United States",
+      "gender": "womens",
+      "league": "UPSHOT League",
+      "season": "2026",
+      "source": "https://upshotleague.com/teams/"
+    },
+    {
+      "ref": [
+        2,
+        439
+      ],
+      "name": "Savannah Steel",
+      "city": "Savannah",
+      "pattern": "savannah|upshot.*steel",
+      "country": "United States",
+      "gender": "womens",
+      "league": "UPSHOT League",
+      "season": "2026",
+      "source": "https://upshotleague.com/teams/"
+    }
+  ],
+  "expansion": [
+    {
+      "ref": [
+        2,
+        440
+      ],
+      "name": "Baltimore Starlings",
+      "city": "Baltimore",
+      "season": "2027",
+      "membership_status": "announced_future_competition",
+      "source": "https://upshotleague.com/upshot-league-announces-2027-schedule/"
+    },
+    {
+      "ref": [
+        2,
+        441
+      ],
+      "name": "Nashville Vibe",
+      "city": "Nashville",
+      "season": "2027",
+      "membership_status": "announced_future_competition",
+      "source": "https://upshotleague.com/upshot-league-announces-2027-schedule/"
+    },
+    {
+      "ref": [
+        2,
+        442
+      ],
+      "name": "UPSHOT Tampa",
+      "city": "Tampa",
+      "season": "2027",
+      "membership_status": "announced_future_competition",
+      "source": "https://upshotleague.com/upshot-league-announces-2027-schedule/",
+      "original_source_name": "Tampa Bay Treasure",
+      "correction": "Official league currently uses UPSHOT Tampa; original name not validated and not an approved alias.",
+      "supporting_source": "https://upshotleague.com/wnba-all-star-dearica-hamby-joins-upshot-league-as-investor-and-advisor/"
+    },
+    {
+      "ref": [
+        2,
+        443
+      ],
+      "name": "UPSHOT Providence",
+      "city": "Providence",
+      "season": "2027",
+      "membership_status": "announced_future_competition",
+      "source": "https://upshotleague.com/upshot-league-announces-2027-schedule/"
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "scope": "Source-only reconciliation; actual schema, exact-head CI and device visual acceptance required. No activation.",
+  "reviewedHead": "dd1caba8039c096b34af84bae86dffb66f2b2f9a",
+  "production": "d2c870520448bfca9bd3f238c7e8b6632d398777",
+  "reviewed": [
+    {
+      "path": "app/account/page.tsx",
+      "disposition": "Production two-factor settings link retained in candidate with shield icon and authenticator/recovery description; do not duplicate."
+    },
+    {
+      "path": "app/membership/page.tsx",
+      "disposition": "Restore exact Pro/Premium title styling hooks while preserving integrated pricing and role restrictions. No changes to purchase offers or trial/provider holds."
+    },
+    {
+      "path": "apps/mobile/app/account.tsx",
+      "disposition": "Restore animated paid-member BrandMark using existing paid-access boolean; retain compact account grouping, free access icon and existing account security navigation."
+    }
+  ],
+  "remaining": "Recalculate unique manifests; three additional source dispositions. Billing routes and device acceptance still held."
+}

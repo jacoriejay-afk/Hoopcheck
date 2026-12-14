@@ -1,0 +1,22 @@
+{
+  "scope": "Source-only security UI reconciliation; runtime acceptance required. No activation.",
+  "reviewedHead": "c346ed5508d21c7e4e031a31ca2349b6c5d02587",
+  "production": "d2c870520448bfca9bd3f238c7e8b6632d398777",
+  "reviewed": [
+    {
+      "path": "app/account/security/page.tsx",
+      "disposition": "Preserve integrated owner-keyed MFA gate, shared owner-bound factor operations, removal confirmation and refresh-session revocation. Restore production session assurance display, enforcement caveat and QR referrer policy. Clear late enrollment secret/QR when response arrives while page hidden. CI and browser/device acceptance required."
+    }
+  ],
+  "pendingBilling": [
+    {
+      "path": "app/api/membership/route.ts",
+      "finding": "Candidate replaces production temporary subscriptions reader with canonical membership_entitlements; response keys retained, active-session guard added. Missing schema/config deliberately returns 503; do not deploy before actual-schema acceptance. Legacy compatibility disposition pending."
+    },
+    {
+      "path": "app/api/mobile/purchases/config/route.ts",
+      "finding": "Candidate verified disabled config returns same five response keys and disabled message; missing config fails closed instead of silently falling back. No activation. Actual-schema and client contract tests required before final disposition."
+    }
+  ],
+  "remaining": "34 of original 57 overlapping paths remain without recorded disposition."
+}

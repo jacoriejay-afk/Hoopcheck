@@ -1,0 +1,53 @@
+{
+  "server_major": 17,
+  "groups": {
+    "types": {
+      "md5": "efa04c52cbc6a30e00a80ccde1241c76",
+      "count": 10
+    },
+    "columns": {
+      "md5": "0f32c27a9cafd81132d5a665cb428e01",
+      "count": 1884
+    },
+    "indexes": {
+      "md5": "8b4d5f9018564efbb8d4d6dfab26f32d",
+      "count": 647
+    },
+    "schemas": {
+      "md5": "d810f9990af087dab5f8b7563b35b3f0",
+      "count": 18
+    },
+    "policies": {
+      "md5": "64ed7bea9ae34d38ad4b26e4a962ea6b",
+      "count": 533
+    },
+    "triggers": {
+      "md5": "be5c30148670f8130e6050ed13be6ee8",
+      "count": 59
+    },
+    "functions": {
+      "md5": "2b3c2350b29c52291bff5c0141ab445b",
+      "count": 362
+    },
+    "relations": {
+      "md5": "266a3d5e26d783a3c500fdd66a402564",
+      "count": 255
+    },
+    "extensions": {
+      "md5": "e8227ea54f4c33264c00996d25f8f547",
+      "count": 6
+    },
+    "constraints": {
+      "md5": "e5e83befefa3bb4815e996e61d359596",
+      "count": 1117
+    },
+    "default_acls": {
+      "md5": "65911f7f792b78bcda78eeadfde6b84b",
+      "count": 24
+    },
+    "migration_versions": {
+      "md5": "aecd102e5436405b264798b82293a7e4",
+      "count": 223
+    }
+  }
+}

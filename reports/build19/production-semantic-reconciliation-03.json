@@ -1,0 +1,24 @@
+{
+  "scope": "Source-only semantic reconciliation; no production or provider changes. CI and actual-schema acceptance required.",
+  "reviewedHead": "bc68e9e0106345b58bcc95acffd57f37fc95d77d",
+  "production": "d2c870520448bfca9bd3f238c7e8b6632d398777",
+  "reviewed": [
+    {
+      "path": "app/api/mobile/bootstrap/route.ts",
+      "disposition": "Production HQ response, caller authentication, private cache header, and role checks retained. Canonical membership_entitlements replaces legacy subscriptions query; do not restore legacy fallback. Actual production relation and permissions remain an activation gate."
+    },
+    {
+      "path": "scripts/test-mobile-bootstrap.mjs",
+      "disposition": "Restore production additive HQ entitlement regression against canonical membership source; also exercise ambassador and free tiers without removing missing-relation denial."
+    },
+    {
+      "path": "app/api/profile-reports/route.ts",
+      "disposition": "Production P0001 rate-limit mapping to HTTP 429 retained, with shorter safe user message; candidate suppresses database error details."
+    },
+    {
+      "path": "app/login/page.tsx",
+      "disposition": "Production CAPTCHA consumption on password sign-in and reset retained; candidate adds recovery throttling through requestRecoveryEmail."
+    }
+  ],
+  "remaining": "47 of original 57 overlapping paths not yet dispositioned; earlier manifests unchanged. No runtime acceptance claim."
+}

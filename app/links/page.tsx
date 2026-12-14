@@ -1,0 +1,69 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import Logo from "../../components/Logo";
+import { HoopIcon, type HoopIconName } from "../../components/HoopCheckUI";
+import { BioLinkControls, GuestBioNavigation } from "./BioLinkControls";
+import { signupLink } from "./campaign.mjs";
+import styles from "./links.module.css";
+
+export const metadata: Metadata = {
+  title: "Official links",
+  description: "Explore HoopCheck, create a free account and research the global basketball world.",
+  alternates: { canonical: "/links" },
+};
+
+const linkIcons: Record<string, HoopIconName> = { "/":"basketball", "/directory":"search", "/pre-sign":"clipboard-check", "/membership":"shield-check", "/live-games":"calendar", "/feed":"message-square", "/hoopgroups":"users", "/teams":"basketball", "/womens":"users", "/leagues":"trophy", "/players":"user", "/coaches":"whistle", "/agents":"users", "/founder":"user", "/about":"basketball", "/partners":"users", "/support":"message-square" };
+
+const groups = [
+  { title: "Start here", compact: false, links: [
+    { href: "/", title: "Official website", detail: "Your home for global basketball" },
+    { href: "/directory", title: "Explore basketball", detail: "Teams, leagues and people" },
+    { href: "/pre-sign", title: "Pre-Sign Check", detail: "Research before you commit" },
+    { href: "/membership", title: "Memberships", detail: "Compare available plans" },
+  ] },
+  { title: "Around the game", compact: false, links: [
+    { href: "/live-games", title: "Game Schedule", detail: "Upcoming fixtures and tip-off times" },
+    { href: "/feed", title: "HoopFeed™", detail: "Member community · sign-in may be required" },
+    { href: "/hoopgroups", title: "HoopGroups", detail: "Community spaces · account and availability may vary" },
+  ] },
+  { title: "Basketball directories", compact: true, links: [
+    { href: "/teams", title: "Men’s teams", detail: "Explore the directory" },
+    { href: "/womens", title: "Women’s teams", detail: "Explore the directory" },
+    { href: "/leagues", title: "Leagues", detail: "Discover competitions" },
+    { href: "/players", title: "Players", detail: "Discover basketball profiles" },
+    { href: "/coaches", title: "Coaches", detail: "Research coaches" },
+    { href: "/agents", title: "Agents & scouts", detail: "Explore professionals" },
+  ] },
+  { title: "Our story & business", compact: true, links: [
+    { href: "/founder", title: "Meet our founder", detail: "The story behind HoopCheck" },
+    { href: "/about", title: "About HoopCheck", detail: "Our mission" },
+    { href: "/partners", title: "Partnerships", detail: "Work with HoopCheck" },
+    { href: "/support", title: "Support", detail: "Get help" },
+  ] },
+];
+
+export default async function LinksPage({ searchParams }: { searchParams: Promise<{ utm_source?: string | string[] }> }) {
+  const params = await searchParams;
+  return <main className={styles.root}>
+    <div className={styles.hero}>
+      <div className={styles.courtArt} aria-hidden="true"><svg viewBox="0 0 240 240" fill="none"><circle cx="120" cy="120" r="104"/><ellipse cx="120" cy="120" rx="48" ry="104"/><ellipse cx="120" cy="120" rx="104" ry="48"/><path d="M16 120h208M120 16v208"/></svg></div>
+      <div className={styles.actions}><BioLinkControls /></div>
+      <Logo variant="full" size={54} title="HoopCheck™" />
+      <p className={styles.eyebrow}>YOUR GLOBAL COURT · OFFICIAL LINKS</p>
+      <h1>Know who you’re signing with.</h1>
+      <p className={styles.intro}>Research your next team. Discover the game. Connect with the global basketball community.</p>
+      <div className={styles.entryActions}><Link className={styles.primary} href={signupLink(params.utm_source)}>Create your account <HoopIcon name="arrow-right" size={17}/></Link>
+      <Link className={styles.signin} href="/login">Sign in <HoopIcon name="arrow-right" size={17}/></Link></div>
+    </div>
+    <div className={styles.hubGrid}>{groups.map(group => {
+      const links = <ul>{group.links.map(item => <li key={item.href}><Link className={styles.link} href={item.href}>
+        <span className={styles.linkIcon} aria-hidden="true"><HoopIcon name={linkIcons[item.href] ?? "arrow-up-right"} size={24}/></span><span className={styles.linkCopy}><strong>{item.title}</strong><small>{item.detail}</small></span><span className={styles.arrow} aria-hidden="true">›</span>
+      </Link></li>)}</ul>;
+      return group.compact
+        ? <details className={styles.disclosure} key={group.title}><summary>{group.title}</summary>{links}</details>
+        : <section className={styles.group} key={group.title} aria-label={group.title}><h2>{group.title}</h2>{links}</section>;
+    })}</div>
+    <p className={styles.end}>Built for the game. · HoopCheck™</p>
+    <GuestBioNavigation />
+  </main>;
+}

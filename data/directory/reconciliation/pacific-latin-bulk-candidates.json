@@ -1,0 +1,1283 @@
+{
+  "version": 1,
+  "status": "candidate_rehearsal_unexecuted",
+  "source_commit": "3503757e82b35f9da10e5e5ff876fa08bc6d660f",
+  "queue_blob": "f7e691ff569607cf398531497d4ec1b52bfe5ab2",
+  "checked_on": "2026-12-13",
+  "summary": {
+    "total": 48,
+    "candidates": 36,
+    "held": 12,
+    "by_country": {
+      "Brazil": {
+        "entries": 3,
+        "candidates": 3,
+        "held": 0
+      },
+      "Taiwan": {
+        "entries": 4,
+        "candidates": 3,
+        "held": 1
+      },
+      "Germany": {
+        "entries": 11,
+        "candidates": 0,
+        "held": 11
+      },
+      "Mexico": {
+        "entries": 22,
+        "candidates": 22,
+        "held": 0
+      },
+      "Costa Rica": {
+        "entries": 8,
+        "candidates": 8,
+        "held": 0
+      }
+    }
+  },
+  "notes": [
+    "Official league lists checked for Taiwan TPBL, Brazil Liga Ouro, Costa Rica LSB, Mexico CIBAPAC. City-qualified Mexico display labels are descriptive, not asserted legal club names. CIBAPAC Mineros remains outside priority queue pending identity review.",
+    "Germany 2. DBBL North entries held for complete canonical identities; Nordic entries have no unflagged priority candidates and remain outside this package.",
+    "Read-only database name and alias screen, no production mutations. No independent confirmation of all historical aliases; test SQL remains unexecuted."
+  ],
+  "entries": [
+    {
+      "ref": [
+        0,
+        470
+      ],
+      "name": "Conta Simples Rio Claro",
+      "country": "Brazil",
+      "gender": "mens",
+      "competition": "Liga Ouro",
+      "season": "2026-27",
+      "source_batch": "brazil-chile-candidates-20261213.json",
+      "source_entry": 20,
+      "league_plan": 40,
+      "existing_league_candidates": [],
+      "display_name": "Conta Simples Rio Claro",
+      "city": null,
+      "aliases": [
+        "Conta Simples Rio Claro",
+        "Rio Claro",
+        "Rio Claro Basquete"
+      ],
+      "source_url": "https://lnb.com.br/noticias/liga-ouro-2026-27-e-confirmada-com-seis-equipes-e-inicio-no-final-de-novembro/",
+      "original_source_url": "https://lnb.com.br/noticias/liga-ouro-2026-27-e-confirmada-com-seis-equipes-e-inicio-no-final-de-novembro/",
+      "hold_reason": null,
+      "existing_hints": [],
+      "status": "candidate_pending_isolated_rehearsal"
+    },
+    {
+      "ref": [
+        0,
+        471
+      ],
+      "name": "Grupo BT/Clube de Campo de Tatuí",
+      "country": "Brazil",
+      "gender": "mens",
+      "competition": "Liga Ouro",
+      "season": "2026-27",
+      "source_batch": "brazil-chile-candidates-20261213.json",
+      "source_entry": 21,
+      "league_plan": 40,
+      "existing_league_candidates": [],
+      "display_name": "Grupo BT/Clube de Campo de Tatuí",
+      "city": null,
+      "aliases": [
+        "Grupo BT/Clube de Campo de Tatuí",
+        "Tatuí",
+        "Clube de Campo de Tatuí"
+      ],
+      "source_url": "https://lnb.com.br/noticias/liga-ouro-2026-27-e-confirmada-com-seis-equipes-e-inicio-no-final-de-novembro/",
+      "original_source_url": "https://lnb.com.br/noticias/liga-ouro-2026-27-e-confirmada-com-seis-equipes-e-inicio-no-final-de-novembro/",
+      "hold_reason": null,
+      "existing_hints": [],
+      "status": "candidate_pending_isolated_rehearsal"
+    },
+    {
+      "ref": [
+        0,
+        473
+      ],
+      "name": "Olympico Club",
+      "country": "Brazil",
+      "gender": "mens",
+      "competition": "Liga Ouro",
+      "season": "2026-27",
+      "source_batch": "brazil-chile-candidates-20261213.json",
+      "source_entry": 23,
+      "league_plan": 40,
+      "existing_league_candidates": [],
+      "display_name": "Olympico Club",
+      "city": null,
+      "aliases": [
+        "Olympico Club"
+      ],
+      "source_url": "https://lnb.com.br/noticias/liga-ouro-2026-27-e-confirmada-com-seis-equipes-e-inicio-no-final-de-novembro/",
+      "original_source_url": "https://lnb.com.br/noticias/liga-ouro-2026-27-e-confirmada-com-seis-equipes-e-inicio-no-final-de-novembro/",
+      "hold_reason": null,
+      "existing_hints": [],
+      "status": "candidate_pending_isolated_rehearsal"
+    },
+    {
+      "ref": [
+        1,
+        16
+      ],
+      "name": "Taipei Taishin Mars",
+      "country": "Taiwan",
+      "gender": "mens",
+      "competition": "TPBL",
+      "season": "2026-27",
+      "source_batch": "east-southeast-asia-candidates-20261213.json",
+      "source_entry": 16,
+      "league_plan": 34,
+      "existing_league_candidates": [],
+      "display_name": "Taipei Taishin Mars",
+      "city": null,
+      "aliases": [
+        "Taipei Taishin Mars",
+        "Taipei Mars",
+        "Taishin Mars"
+      ],
+      "source_url": "https://tpbl.basketball/about",
+      "original_source_url": "https://tpbl.basketball/",
+      "hold_reason": null,
+      "existing_hints": [],
+      "status": "candidate_pending_isolated_rehearsal"
+    },
+    {
+      "ref": [
+        1,
+        17
+      ],
+      "name": "New Taipei CTBC DEA",
+      "country": "Taiwan",
+      "gender": "mens",
+      "competition": "TPBL",
+      "season": "2026-27",
+      "source_batch": "east-southeast-asia-candidates-20261213.json",
+      "source_entry": 17,
+      "league_plan": 34,
+      "existing_league_candidates": [],
+      "display_name": "New Taipei CTBC DEA",
+      "city": null,
+      "aliases": [
+        "New Taipei CTBC DEA",
+        "New Taipei DEA",
+        "CTBC DEA"
+      ],
+      "source_url": "https://tpbl.basketball/about",
+      "original_source_url": "https://tpbl.basketball/",
+      "hold_reason": null,
+      "existing_hints": [],
+      "status": "candidate_pending_isolated_rehearsal"
+    },
+    {
+      "ref": [
+        1,
+        20
+      ],
+      "name": "Hsinchu Toplus Lioneers",
+      "country": "Taiwan",
+      "gender": "mens",
+      "competition": "TPBL",
+      "season": "2026-27",
+      "source_batch": "east-southeast-asia-candidates-20261213.json",
+      "source_entry": 20,
+      "league_plan": 34,
+      "existing_league_candidates": [],
+      "display_name": "Hsinchu Toplus Lioneers",
+      "city": null,
+      "aliases": [
+        "Hsinchu Toplus Lioneers",
+        "Hsinchu Lioneers",
+        "Hsinchu JKO Lioneers"
+      ],
+      "source_url": "https://tpbl.basketball/about",
+      "original_source_url": "https://tpbl.basketball/",
+      "hold_reason": "Existing name or alias hint; reconcile before inserting",
+      "existing_hints": [
+        {
+          "id": "bd5ba75a-ebe6-4c1a-9041-9a5dad42aef5",
+          "name": "Hsinchu JKO Lioneers"
+        }
+      ],
+      "status": "hold"
+    },
+    {
+      "ref": [
+        1,
+        22
+      ],
+      "name": "Kaohsiung Aquas",
+      "country": "Taiwan",
+      "gender": "mens",
+      "competition": "TPBL",
+      "season": "2026-27",
+      "source_batch": "east-southeast-asia-candidates-20261213.json",
+      "source_entry": 22,
+      "league_plan": 34,
+      "existing_league_candidates": [],
+      "display_name": "Kaohsiung Aquas",
+      "city": null,
+      "aliases": [
+        "Kaohsiung Aquas",
+        "Kaohsiung Aquas BC"
+      ],
+      "source_url": "https://tpbl.basketball/about",
+      "original_source_url": "https://tpbl.basketball/",
+      "hold_reason": null,
+      "existing_hints": [],
+      "status": "candidate_pending_isolated_rehearsal"
+    },
+    {
+      "ref": [
+        1,
+        343
+      ],
+      "name": "Talents BonnRhöndorf",
+      "country": "Germany",
+      "gender": "womens",
+      "competition": "2. DBBL",
+      "season": "2026-27",
+      "source_batch": "europe-womens-candidates-20261213.json",
+      "source_entry": 34,
+      "league_plan": 38,
+      "existing_league_candidates": [],
+      "display_name": "Talents BonnRhöndorf",
+      "city": null,
+      "aliases": [
+        "Talents BonnRhöndorf"
+      ],
+      "source_url": "https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/teams/",
+      "original_source_url": "https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/der-norden-beginnt-nun-im-suedlichen-rheinland/",
+      "hold_reason": "Full club names, existing identity and current north-division membership need resolution",
+      "existing_hints": [],
+      "status": "hold"
+    },
+    {
+      "ref": [
+        1,
+        344
+      ],
+      "name": "Leverkusen",
+      "country": "Germany",
+      "gender": "womens",
+      "competition": "2. DBBL",
+      "season": "2026-27",
+      "source_batch": "europe-womens-candidates-20261213.json",
+      "source_entry": 35,
+      "league_plan": 38,
+      "existing_league_candidates": [],
+      "display_name": "Leverkusen",
+      "city": null,
+      "aliases": [
+        "Leverkusen"
+      ],
+      "source_url": "https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/teams/",
+      "original_source_url": "https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/der-norden-beginnt-nun-im-suedlichen-rheinland/",
+      "hold_reason": "Full club names, existing identity and current north-division membership need resolution",
+      "existing_hints": [],
+      "status": "hold"
+    },
+    {
+      "ref": [
+        1,
+        345
+      ],
+      "name": "Göttingen",
+      "country": "Germany",
+      "gender": "womens",
+      "competition": "2. DBBL",
+      "season": "2026-27",
+      "source_batch": "europe-womens-candidates-20261213.json",
+      "source_entry": 36,
+      "league_plan": 38,
+      "existing_league_candidates": [],
+      "display_name": "Göttingen",
+      "city": null,
+      "aliases": [
+        "Göttingen"
+      ],
+      "source_url": "https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/teams/",
+      "original_source_url": "https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/der-norden-beginnt-nun-im-suedlichen-rheinland/",
+      "hold_reason": "Full club names, existing identity and current north-division membership need resolution",
+      "existing_hints": [],
+      "status": "hold"
+    },
+    {
+      "ref": [
+        1,
+        346
+      ],
+      "name": "Bochum",
+      "country": "Germany",
+      "gender": "womens",
+      "competition": "2. DBBL",
+      "season": "2026-27",
+      "source_batch": "europe-womens-candidates-20261213.json",
+      "source_entry": 37,
+      "league_plan": 38,
+      "existing_league_candidates": [],
+      "display_name": "Bochum",
+      "city": null,
+      "aliases": [
+        "Bochum"
+      ],
+      "source_url": "https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/teams/",
+      "original_source_url": "https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/der-norden-beginnt-nun-im-suedlichen-rheinland/",
+      "hold_reason": "Full club names, existing identity and current north-division membership need resolution",
+      "existing_hints": [],
+      "status": "hold"
+    },
+    {
+      "ref": [
+        1,
+        348
+      ],
+      "name": "Chemnitz",
+      "country": "Germany",
+      "gender": "womens",
+      "competition": "2. DBBL",
+      "season": "2026-27",
+      "source_batch": "europe-womens-candidates-20261213.json",
+      "source_entry": 39,
+      "league_plan": 38,
+      "existing_league_candidates": [],
+      "display_name": "Chemnitz",
+      "city": null,
+      "aliases": [
+        "Chemnitz"
+      ],
+      "source_url": "https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/teams/",
+      "original_source_url": "https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/der-norden-beginnt-nun-im-suedlichen-rheinland/",
+      "hold_reason": "Full club names, existing identity and current north-division membership need resolution",
+      "existing_hints": [],
+      "status": "hold"
+    },
+    {
+      "ref": [
+        1,
+        349
+      ],
+      "name": "Oberhausen",
+      "country": "Germany",
+      "gender": "womens",
+      "competition": "2. DBBL",
+      "season": "2026-27",
+      "source_batch": "europe-womens-candidates-20261213.json",
+      "source_entry": 40,
+      "league_plan": 38,
+      "existing_league_candidates": [],
+      "display_name": "Oberhausen",
+      "city": null,
+      "aliases": [
+        "Oberhausen"
+      ],
+      "source_url": "https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/teams/",
+      "original_source_url": "https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/der-norden-beginnt-nun-im-suedlichen-rheinland/",
+      "hold_reason": "Full club names, existing identity and current north-division membership need resolution",
+      "existing_hints": [],
+      "status": "hold"
+    },
+    {
+      "ref": [
+        1,
+        350
+      ],
+      "name": "Lichterfelde",
+      "country": "Germany",
+      "gender": "womens",
+      "competition": "2. DBBL",
+      "season": "2026-27",
+      "source_batch": "europe-womens-candidates-20261213.json",
+      "source_entry": 41,
+      "league_plan": 38,
+      "existing_league_candidates": [],
+      "display_name": "Lichterfelde",
+      "city": null,
+      "aliases": [
+        "Lichterfelde"
+      ],
+      "source_url": "https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/teams/",
+      "original_source_url": "https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/der-norden-beginnt-nun-im-suedlichen-rheinland/",
+      "hold_reason": "Full club names, existing identity and current north-division membership need resolution",
+      "existing_hints": [],
+      "status": "hold"
+    },
+    {
+      "ref": [
+        1,
+        351
+      ],
+      "name": "Rotenburg",
+      "country": "Germany",
+      "gender": "womens",
+      "competition": "2. DBBL",
+      "season": "2026-27",
+      "source_batch": "europe-womens-candidates-20261213.json",
+      "source_entry": 42,
+      "league_plan": 38,
+      "existing_league_candidates": [],
+      "display_name": "Rotenburg",
+      "city": null,
+      "aliases": [
+        "Rotenburg"
+      ],
+      "source_url": "https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/teams/",
+      "original_source_url": "https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/der-norden-beginnt-nun-im-suedlichen-rheinland/",
+      "hold_reason": "Full club names, existing identity and current north-division membership need resolution",
+      "existing_hints": [],
+      "status": "hold"
+    },
+    {
+      "ref": [
+        1,
+        352
+      ],
+      "name": "Eimsbütteler TV",
+      "country": "Germany",
+      "gender": "womens",
+      "competition": "2. DBBL",
+      "season": "2026-27",
+      "source_batch": "europe-womens-candidates-20261213.json",
+      "source_entry": 43,
+      "league_plan": 38,
+      "existing_league_candidates": [],
+      "display_name": "Eimsbütteler TV",
+      "city": null,
+      "aliases": [
+        "Eimsbütteler TV"
+      ],
+      "source_url": "https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/teams/",
+      "original_source_url": "https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/der-norden-beginnt-nun-im-suedlichen-rheinland/",
+      "hold_reason": "Full club names, existing identity and current north-division membership need resolution",
+      "existing_hints": [],
+      "status": "hold"
+    },
+    {
+      "ref": [
+        1,
+        353
+      ],
+      "name": "UBC Münster",
+      "country": "Germany",
+      "gender": "womens",
+      "competition": "2. DBBL",
+      "season": "2026-27",
+      "source_batch": "europe-womens-candidates-20261213.json",
+      "source_entry": 44,
+      "league_plan": 38,
+      "existing_league_candidates": [],
+      "display_name": "UBC Münster",
+      "city": null,
+      "aliases": [
+        "UBC Münster"
+      ],
+      "source_url": "https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/teams/",
+      "original_source_url": "https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/der-norden-beginnt-nun-im-suedlichen-rheinland/",
+      "hold_reason": "Full club names, existing identity and current north-division membership need resolution",
+      "existing_hints": [],
+      "status": "hold"
+    },
+    {
+      "ref": [
+        1,
+        354
+      ],
+      "name": "SCALA Longhorns Hamburg",
+      "country": "Germany",
+      "gender": "womens",
+      "competition": "2. DBBL",
+      "season": "2026-27",
+      "source_batch": "europe-womens-candidates-20261213.json",
+      "source_entry": 45,
+      "league_plan": 38,
+      "existing_league_candidates": [],
+      "display_name": "SCALA Longhorns Hamburg",
+      "city": null,
+      "aliases": [
+        "SCALA Longhorns Hamburg"
+      ],
+      "source_url": "https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/teams/",
+      "original_source_url": "https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/der-norden-beginnt-nun-im-suedlichen-rheinland/",
+      "hold_reason": "Full club names, existing identity and current north-division membership need resolution",
+      "existing_hints": [],
+      "status": "hold"
+    },
+    {
+      "ref": [
+        1,
+        847
+      ],
+      "name": "Águilas",
+      "country": "Mexico",
+      "gender": "mens",
+      "competition": "CIBAPAC",
+      "season": "2026",
+      "source_batch": "mexico-central-america-candidates-20261213.json",
+      "source_entry": 25,
+      "league_plan": 43,
+      "existing_league_candidates": [],
+      "display_name": "Águilas Naco",
+      "city": "Naco",
+      "aliases": [
+        "Águilas Naco",
+        "Águilas"
+      ],
+      "source_url": "https://www.ligacibapac.mx/equipos",
+      "original_source_url": "https://ligacibapac.mx/equipos",
+      "hold_reason": null,
+      "existing_hints": [],
+      "status": "candidate_pending_isolated_rehearsal"
+    },
+    {
+      "ref": [
+        1,
+        848
+      ],
+      "name": "Bandidos",
+      "country": "Mexico",
+      "gender": "mens",
+      "competition": "CIBAPAC",
+      "season": "2026",
+      "source_batch": "mexico-central-america-candidates-20261213.json",
+      "source_entry": 26,
+      "league_plan": 43,
+      "existing_league_candidates": [],
+      "display_name": "Bandidos Mexicali",
+      "city": "Mexicali",
+      "aliases": [
+        "Bandidos Mexicali",
+        "Bandidos"
+      ],
+      "source_url": "https://www.ligacibapac.mx/equipos",
+      "original_source_url": "https://ligacibapac.mx/equipos",
+      "hold_reason": null,
+      "existing_hints": [],
+      "status": "candidate_pending_isolated_rehearsal"
+    },
+    {
+      "ref": [
+        1,
+        849
+      ],
+      "name": "Chapulines",
+      "country": "Mexico",
+      "gender": "mens",
+      "competition": "CIBAPAC",
+      "season": "2026",
+      "source_batch": "mexico-central-america-candidates-20261213.json",
+      "source_entry": 27,
+      "league_plan": 43,
+      "existing_league_candidates": [],
+      "display_name": "Chapulines Oaxaca de Juárez",
+      "city": "Oaxaca de Juárez",
+      "aliases": [
+        "Chapulines Oaxaca de Juárez",
+        "Chapulines"
+      ],
+      "source_url": "https://www.ligacibapac.mx/equipos",
+      "original_source_url": "https://ligacibapac.mx/equipos",
+      "hold_reason": null,
+      "existing_hints": [],
+      "status": "candidate_pending_isolated_rehearsal"
+    },
+    {
+      "ref": [
+        1,
+        850
+      ],
+      "name": "Colorados",
+      "country": "Mexico",
+      "gender": "mens",
+      "competition": "CIBAPAC",
+      "season": "2026",
+      "source_batch": "mexico-central-america-candidates-20261213.json",
+      "source_entry": 28,
+      "league_plan": 43,
+      "existing_league_candidates": [],
+      "display_name": "Colorados San Luis Río Colorado",
+      "city": "San Luis Río Colorado",
+      "aliases": [
+        "Colorados San Luis Río Colorado",
+        "Colorados"
+      ],
+      "source_url": "https://www.ligacibapac.mx/equipos",
+      "original_source_url": "https://ligacibapac.mx/equipos",
+      "hold_reason": null,
+      "existing_hints": [],
+      "status": "candidate_pending_isolated_rehearsal"
+    },
+    {
+      "ref": [
+        1,
+        851
+      ],
+      "name": "Escuderos",
+      "country": "Mexico",
+      "gender": "mens",
+      "competition": "CIBAPAC",
+      "season": "2026",
+      "source_batch": "mexico-central-america-candidates-20261213.json",
+      "source_entry": 29,
+      "league_plan": 43,
+      "existing_league_candidates": [],
+      "display_name": "Escuderos Zapopan",
+      "city": "Zapopan",
+      "aliases": [
+        "Escuderos Zapopan",
+        "Escuderos"
+      ],
+      "source_url": "https://www.ligacibapac.mx/equipos",
+      "original_source_url": "https://ligacibapac.mx/equipos",
+      "hold_reason": null,
+      "existing_hints": [],
+      "status": "candidate_pending_isolated_rehearsal"
+    },
+    {
+      "ref": [
+        1,
+        852
+      ],
+      "name": "FG Guasave",
+      "country": "Mexico",
+      "gender": "mens",
+      "competition": "CIBAPAC",
+      "season": "2026",
+      "source_batch": "mexico-central-america-candidates-20261213.json",
+      "source_entry": 30,
+      "league_plan": 43,
+      "existing_league_candidates": [],
+      "display_name": "FG Guasave",
+      "city": "Guasave",
+      "aliases": [
+        "FG Guasave"
+      ],
+      "source_url": "https://www.ligacibapac.mx/equipos",
+      "original_source_url": "https://ligacibapac.mx/equipos",
+      "hold_reason": null,
+      "existing_hints": [],
+      "status": "candidate_pending_isolated_rehearsal"
+    },
+    {
+      "ref": [
+        1,
+        853
+      ],
+      "name": "Gallos",
+      "country": "Mexico",
+      "gender": "mens",
+      "competition": "CIBAPAC",
+      "season": "2026",
+      "source_batch": "mexico-central-america-candidates-20261213.json",
+      "source_entry": 31,
+      "league_plan": 43,
+      "existing_league_candidates": [],
+      "display_name": "Gallos Aguascalientes",
+      "city": "Aguascalientes",
+      "aliases": [
+        "Gallos Aguascalientes",
+        "Gallos"
+      ],
+      "source_url": "https://www.ligacibapac.mx/equipos",
+      "original_source_url": "https://ligacibapac.mx/equipos",
+      "hold_reason": null,
+      "existing_hints": [],
+      "status": "candidate_pending_isolated_rehearsal"
+    },
+    {
+      "ref": [
+        1,
+        854
+      ],
+      "name": "Gorilas",
+      "country": "Mexico",
+      "gender": "mens",
+      "competition": "CIBAPAC",
+      "season": "2026",
+      "source_batch": "mexico-central-america-candidates-20261213.json",
+      "source_entry": 32,
+      "league_plan": 43,
+      "existing_league_candidates": [],
+      "display_name": "Gorilas Tecate",
+      "city": "Tecate",
+      "aliases": [
+        "Gorilas Tecate",
+        "Gorilas"
+      ],
+      "source_url": "https://www.ligacibapac.mx/equipos",
+      "original_source_url": "https://ligacibapac.mx/equipos",
+      "hold_reason": null,
+      "existing_hints": [],
+      "status": "candidate_pending_isolated_rehearsal"
+    },
+    {
+      "ref": [
+        1,
+        855
+      ],
+      "name": "Guaycuras",
+      "country": "Mexico",
+      "gender": "mens",
+      "competition": "CIBAPAC",
+      "season": "2026",
+      "source_batch": "mexico-central-america-candidates-20261213.json",
+      "source_entry": 33,
+      "league_plan": 43,
+      "existing_league_candidates": [],
+      "display_name": "Guaycuras La Paz",
+      "city": "La Paz",
+      "aliases": [
+        "Guaycuras La Paz",
+        "Guaycuras"
+      ],
+      "source_url": "https://www.ligacibapac.mx/equipos",
+      "original_source_url": "https://ligacibapac.mx/equipos",
+      "hold_reason": null,
+      "existing_hints": [],
+      "status": "candidate_pending_isolated_rehearsal"
+    },
+    {
+      "ref": [
+        1,
+        856
+      ],
+      "name": "Guerreros",
+      "country": "Mexico",
+      "gender": "mens",
+      "competition": "CIBAPAC",
+      "season": "2026",
+      "source_batch": "mexico-central-america-candidates-20261213.json",
+      "source_entry": 34,
+      "league_plan": 43,
+      "existing_league_candidates": [],
+      "display_name": "Guerreros Navolato",
+      "city": "Navolato",
+      "aliases": [
+        "Guerreros Navolato",
+        "Guerreros"
+      ],
+      "source_url": "https://www.ligacibapac.mx/equipos",
+      "original_source_url": "https://ligacibapac.mx/equipos",
+      "hold_reason": null,
+      "existing_hints": [],
+      "status": "candidate_pending_isolated_rehearsal"
+    },
+    {
+      "ref": [
+        1,
+        857
+      ],
+      "name": "Guindas",
+      "country": "Mexico",
+      "gender": "mens",
+      "competition": "CIBAPAC",
+      "season": "2026",
+      "source_batch": "mexico-central-america-candidates-20261213.json",
+      "source_entry": 35,
+      "league_plan": 43,
+      "existing_league_candidates": [],
+      "display_name": "Guindas Nogales",
+      "city": "Nogales",
+      "aliases": [
+        "Guindas Nogales",
+        "Guindas"
+      ],
+      "source_url": "https://www.ligacibapac.mx/equipos",
+      "original_source_url": "https://ligacibapac.mx/equipos",
+      "hold_reason": null,
+      "existing_hints": [],
+      "status": "candidate_pending_isolated_rehearsal"
+    },
+    {
+      "ref": [
+        1,
+        858
+      ],
+      "name": "Iguanas",
+      "country": "Mexico",
+      "gender": "mens",
+      "competition": "CIBAPAC",
+      "season": "2026",
+      "source_batch": "mexico-central-america-candidates-20261213.json",
+      "source_entry": 36,
+      "league_plan": 43,
+      "existing_league_candidates": [],
+      "display_name": "Iguanas Puerto Vallarta",
+      "city": "Puerto Vallarta",
+      "aliases": [
+        "Iguanas Puerto Vallarta",
+        "Iguanas"
+      ],
+      "source_url": "https://www.ligacibapac.mx/equipos",
+      "original_source_url": "https://ligacibapac.mx/equipos",
+      "hold_reason": null,
+      "existing_hints": [],
+      "status": "candidate_pending_isolated_rehearsal"
+    },
+    {
+      "ref": [
+        1,
+        859
+      ],
+      "name": "Jaibos",
+      "country": "Mexico",
+      "gender": "mens",
+      "competition": "CIBAPAC",
+      "season": "2026",
+      "source_batch": "mexico-central-america-candidates-20261213.json",
+      "source_entry": 37,
+      "league_plan": 43,
+      "existing_league_candidates": [],
+      "display_name": "Jaibos Tampico",
+      "city": "Tampico",
+      "aliases": [
+        "Jaibos Tampico",
+        "Jaibos"
+      ],
+      "source_url": "https://www.ligacibapac.mx/equipos",
+      "original_source_url": "https://ligacibapac.mx/equipos",
+      "hold_reason": null,
+      "existing_hints": [],
+      "status": "candidate_pending_isolated_rehearsal"
+    },
+    {
+      "ref": [
+        1,
+        860
+      ],
+      "name": "Lobos",
+      "country": "Mexico",
+      "gender": "mens",
+      "competition": "CIBAPAC",
+      "season": "2026",
+      "source_batch": "mexico-central-america-candidates-20261213.json",
+      "source_entry": 38,
+      "league_plan": 43,
+      "existing_league_candidates": [],
+      "display_name": "Lobos Ensenada",
+      "city": "Ensenada",
+      "aliases": [
+        "Lobos Ensenada",
+        "Lobos"
+      ],
+      "source_url": "https://www.ligacibapac.mx/equipos",
+      "original_source_url": "https://ligacibapac.mx/equipos",
+      "hold_reason": null,
+      "existing_hints": [],
+      "status": "candidate_pending_isolated_rehearsal"
+    },
+    {
+      "ref": [
+        1,
+        862
+      ],
+      "name": "Ocelotes",
+      "country": "Mexico",
+      "gender": "mens",
+      "competition": "CIBAPAC",
+      "season": "2026",
+      "source_batch": "mexico-central-america-candidates-20261213.json",
+      "source_entry": 40,
+      "league_plan": 43,
+      "existing_league_candidates": [],
+      "display_name": "Ocelotes Tuxtla Gutiérrez",
+      "city": "Tuxtla Gutiérrez",
+      "aliases": [
+        "Ocelotes Tuxtla Gutiérrez",
+        "Ocelotes"
+      ],
+      "source_url": "https://www.ligacibapac.mx/equipos",
+      "original_source_url": "https://ligacibapac.mx/equipos",
+      "hold_reason": null,
+      "existing_hints": [],
+      "status": "candidate_pending_isolated_rehearsal"
+    },
+    {
+      "ref": [
+        1,
+        863
+      ],
+      "name": "Paskolas",
+      "country": "Mexico",
+      "gender": "mens",
+      "competition": "CIBAPAC",
+      "season": "2026",
+      "source_batch": "mexico-central-america-candidates-20261213.json",
+      "source_entry": 41,
+      "league_plan": 43,
+      "existing_league_candidates": [],
+      "display_name": "Paskolas Navojoa",
+      "city": "Navojoa",
+      "aliases": [
+        "Paskolas Navojoa",
+        "Paskolas"
+      ],
+      "source_url": "https://www.ligacibapac.mx/equipos",
+      "original_source_url": "https://ligacibapac.mx/equipos",
+      "hold_reason": null,
+      "existing_hints": [],
+      "status": "candidate_pending_isolated_rehearsal"
+    },
+    {
+      "ref": [
+        1,
+        864
+      ],
+      "name": "Pelícanos",
+      "country": "Mexico",
+      "gender": "mens",
+      "competition": "CIBAPAC",
+      "season": "2026",
+      "source_batch": "mexico-central-america-candidates-20261213.json",
+      "source_entry": 42,
+      "league_plan": 43,
+      "existing_league_candidates": [],
+      "display_name": "Pelícanos Los Cabos",
+      "city": "Los Cabos",
+      "aliases": [
+        "Pelícanos Los Cabos",
+        "Pelícanos"
+      ],
+      "source_url": "https://www.ligacibapac.mx/equipos",
+      "original_source_url": "https://ligacibapac.mx/equipos",
+      "hold_reason": null,
+      "existing_hints": [],
+      "status": "candidate_pending_isolated_rehearsal"
+    },
+    {
+      "ref": [
+        1,
+        865
+      ],
+      "name": "Serpientes",
+      "country": "Mexico",
+      "gender": "mens",
+      "competition": "CIBAPAC",
+      "season": "2026",
+      "source_batch": "mexico-central-america-candidates-20261213.json",
+      "source_entry": 43,
+      "league_plan": 43,
+      "existing_league_candidates": [],
+      "display_name": "Serpientes Tijuana",
+      "city": "Tijuana",
+      "aliases": [
+        "Serpientes Tijuana",
+        "Serpientes"
+      ],
+      "source_url": "https://www.ligacibapac.mx/equipos",
+      "original_source_url": "https://ligacibapac.mx/equipos",
+      "hold_reason": null,
+      "existing_hints": [],
+      "status": "candidate_pending_isolated_rehearsal"
+    },
+    {
+      "ref": [
+        1,
+        866
+      ],
+      "name": "Soles",
+      "country": "Mexico",
+      "gender": "mens",
+      "competition": "CIBAPAC",
+      "season": "2026",
+      "source_batch": "mexico-central-america-candidates-20261213.json",
+      "source_entry": 44,
+      "league_plan": 43,
+      "existing_league_candidates": [],
+      "display_name": "Soles Los Mochis",
+      "city": "Los Mochis",
+      "aliases": [
+        "Soles Los Mochis",
+        "Soles"
+      ],
+      "source_url": "https://www.ligacibapac.mx/equipos",
+      "original_source_url": "https://ligacibapac.mx/equipos",
+      "hold_reason": null,
+      "existing_hints": [],
+      "status": "candidate_pending_isolated_rehearsal"
+    },
+    {
+      "ref": [
+        1,
+        867
+      ],
+      "name": "Titanes",
+      "country": "Mexico",
+      "gender": "mens",
+      "competition": "CIBAPAC",
+      "season": "2026",
+      "source_batch": "mexico-central-america-candidates-20261213.json",
+      "source_entry": 45,
+      "league_plan": 43,
+      "existing_league_candidates": [],
+      "display_name": "Titanes Tijuana",
+      "city": "Tijuana",
+      "aliases": [
+        "Titanes Tijuana",
+        "Titanes"
+      ],
+      "source_url": "https://www.ligacibapac.mx/equipos",
+      "original_source_url": "https://ligacibapac.mx/equipos",
+      "hold_reason": null,
+      "existing_hints": [],
+      "status": "candidate_pending_isolated_rehearsal"
+    },
+    {
+      "ref": [
+        1,
+        868
+      ],
+      "name": "Toros",
+      "country": "Mexico",
+      "gender": "mens",
+      "competition": "CIBAPAC",
+      "season": "2026",
+      "source_batch": "mexico-central-america-candidates-20261213.json",
+      "source_entry": 46,
+      "league_plan": 43,
+      "existing_league_candidates": [],
+      "display_name": "Toros Mexicali",
+      "city": "Mexicali",
+      "aliases": [
+        "Toros Mexicali",
+        "Toros"
+      ],
+      "source_url": "https://www.ligacibapac.mx/equipos",
+      "original_source_url": "https://ligacibapac.mx/equipos",
+      "hold_reason": null,
+      "existing_hints": [],
+      "status": "candidate_pending_isolated_rehearsal"
+    },
+    {
+      "ref": [
+        1,
+        869
+      ],
+      "name": "Vaqueros",
+      "country": "Mexico",
+      "gender": "mens",
+      "competition": "CIBAPAC",
+      "season": "2026",
+      "source_batch": "mexico-central-america-candidates-20261213.json",
+      "source_entry": 47,
+      "league_plan": 43,
+      "existing_league_candidates": [],
+      "display_name": "Vaqueros Agua Prieta",
+      "city": "Agua Prieta",
+      "aliases": [
+        "Vaqueros Agua Prieta",
+        "Vaqueros"
+      ],
+      "source_url": "https://www.ligacibapac.mx/equipos",
+      "original_source_url": "https://ligacibapac.mx/equipos",
+      "hold_reason": null,
+      "existing_hints": [],
+      "status": "candidate_pending_isolated_rehearsal"
+    },
+    {
+      "ref": [
+        1,
+        870
+      ],
+      "name": "Escazú Escoba",
+      "country": "Costa Rica",
+      "gender": "mens",
+      "competition": "Liga Superior de Baloncesto",
+      "season": "2026",
+      "source_batch": "mexico-central-america-candidates-20261213.json",
+      "source_entry": 48,
+      "league_plan": 44,
+      "existing_league_candidates": [],
+      "display_name": "Escazú Escoba",
+      "city": null,
+      "aliases": [
+        "Escazú Escoba"
+      ],
+      "source_url": "https://www.lsbcostarica.com/",
+      "original_source_url": "https://www.lsbcostarica.com/",
+      "hold_reason": null,
+      "existing_hints": [],
+      "status": "candidate_pending_isolated_rehearsal"
+    },
+    {
+      "ref": [
+        1,
+        871
+      ],
+      "name": "ARBA San Ramón",
+      "country": "Costa Rica",
+      "gender": "mens",
+      "competition": "Liga Superior de Baloncesto",
+      "season": "2026",
+      "source_batch": "mexico-central-america-candidates-20261213.json",
+      "source_entry": 49,
+      "league_plan": 44,
+      "existing_league_candidates": [],
+      "display_name": "ARBA San Ramón",
+      "city": null,
+      "aliases": [
+        "ARBA San Ramón"
+      ],
+      "source_url": "https://www.lsbcostarica.com/",
+      "original_source_url": "https://www.lsbcostarica.com/",
+      "hold_reason": null,
+      "existing_hints": [],
+      "status": "candidate_pending_isolated_rehearsal"
+    },
+    {
+      "ref": [
+        1,
+        872
+      ],
+      "name": "Seminario E.L.",
+      "country": "Costa Rica",
+      "gender": "mens",
+      "competition": "Liga Superior de Baloncesto",
+      "season": "2026",
+      "source_batch": "mexico-central-america-candidates-20261213.json",
+      "source_entry": 50,
+      "league_plan": 44,
+      "existing_league_candidates": [],
+      "display_name": "Seminario E.L.",
+      "city": null,
+      "aliases": [
+        "Seminario E.L."
+      ],
+      "source_url": "https://www.lsbcostarica.com/",
+      "original_source_url": "https://www.lsbcostarica.com/",
+      "hold_reason": null,
+      "existing_hints": [],
+      "status": "candidate_pending_isolated_rehearsal"
+    },
+    {
+      "ref": [
+        1,
+        873
+      ],
+      "name": "AGB Grecia",
+      "country": "Costa Rica",
+      "gender": "mens",
+      "competition": "Liga Superior de Baloncesto",
+      "season": "2026",
+      "source_batch": "mexico-central-america-candidates-20261213.json",
+      "source_entry": 51,
+      "league_plan": 44,
+      "existing_league_candidates": [],
+      "display_name": "AGB Grecia",
+      "city": null,
+      "aliases": [
+        "AGB Grecia"
+      ],
+      "source_url": "https://www.lsbcostarica.com/",
+      "original_source_url": "https://www.lsbcostarica.com/",
+      "hold_reason": null,
+      "existing_hints": [],
+      "status": "candidate_pending_isolated_rehearsal"
+    },
+    {
+      "ref": [
+        1,
+        874
+      ],
+      "name": "AAB Jaguars",
+      "country": "Costa Rica",
+      "gender": "mens",
+      "competition": "Liga Superior de Baloncesto",
+      "season": "2026",
+      "source_batch": "mexico-central-america-candidates-20261213.json",
+      "source_entry": 52,
+      "league_plan": 44,
+      "existing_league_candidates": [],
+      "display_name": "AAB Jaguars",
+      "city": null,
+      "aliases": [
+        "AAB Jaguars"
+      ],
+      "source_url": "https://www.lsbcostarica.com/",
+      "original_source_url": "https://www.lsbcostarica.com/",
+      "hold_reason": null,
+      "existing_hints": [],
+      "status": "candidate_pending_isolated_rehearsal"
+    },
+    {
+      "ref": [
+        1,
+        875
+      ],
+      "name": "Roswell",
+      "country": "Costa Rica",
+      "gender": "mens",
+      "competition": "Liga Superior de Baloncesto",
+      "season": "2026",
+      "source_batch": "mexico-central-america-candidates-20261213.json",
+      "source_entry": 53,
+      "league_plan": 44,
+      "existing_league_candidates": [],
+      "display_name": "Roswell",
+      "city": null,
+      "aliases": [
+        "Roswell"
+      ],
+      "source_url": "https://www.lsbcostarica.com/",
+      "original_source_url": "https://www.lsbcostarica.com/",
+      "hold_reason": null,
+      "existing_hints": [],
+      "status": "candidate_pending_isolated_rehearsal"
+    },
+    {
+      "ref": [
+        1,
+        876
+      ],
+      "name": "SEMEDES-LH",
+      "country": "Costa Rica",
+      "gender": "mens",
+      "competition": "Liga Superior de Baloncesto",
+      "season": "2026",
+      "source_batch": "mexico-central-america-candidates-20261213.json",
+      "source_entry": 54,
+      "league_plan": 44,
+      "existing_league_candidates": [],
+      "display_name": "SEMEDES-LH",
+      "city": null,
+      "aliases": [
+        "SEMEDES-LH"
+      ],
+      "source_url": "https://www.lsbcostarica.com/",
+      "original_source_url": "https://www.lsbcostarica.com/",
+      "hold_reason": null,
+      "existing_hints": [],
+      "status": "candidate_pending_isolated_rehearsal"
+    },
+    {
+      "ref": [
+        1,
+        877
+      ],
+      "name": "JMC Sharks Limón",
+      "country": "Costa Rica",
+      "gender": "mens",
+      "competition": "Liga Superior de Baloncesto",
+      "season": "2026",
+      "source_batch": "mexico-central-america-candidates-20261213.json",
+      "source_entry": 55,
+      "league_plan": 44,
+      "existing_league_candidates": [],
+      "display_name": "JMC Sharks Limón",
+      "city": null,
+      "aliases": [
+        "JMC Sharks Limón"
+      ],
+      "source_url": "https://www.lsbcostarica.com/",
+      "original_source_url": "https://www.lsbcostarica.com/",
+      "hold_reason": null,
+      "existing_hints": [],
+      "status": "candidate_pending_isolated_rehearsal"
+    }
+  ]
+}

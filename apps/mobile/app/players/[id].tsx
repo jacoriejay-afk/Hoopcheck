@@ -1,32 +1,61 @@
-import { GlassCard, Button, Chip } from "../../src/primitives";
+import { useNativeLanguage } from "../../src/native/NativeLanguageProvider";
+import { nativeDirection } from "../../src/native/languageCopy";
+import { BrandHeading } from "../../components/BrandHeading";
+import { DetailFacts } from "../../components/DetailFacts";
+import { orangeIdentity } from "../../components/OrangeIdentityHeader";
+import { CourtsideHeroLight } from "../../components/CourtsideHeroLight";
+import { OwnAffiliations } from "../../components/OwnAffiliations";
+import { PlayerCareer } from "../../components/PlayerCareer";
+import { PrivateContractCountdown } from "../../components/PrivateContractCountdown";
+import { useNativeAccount } from "../../src/native/useNativeAccount";
+import { PlayerPassport } from "../../components/PlayerPassport";
+import { PlayerProfileReadiness } from "../../components/PlayerProfileReadiness";
+import { nativeCareerClaimsEnabled } from "../../src/native/careerClaims";
+import { PlayerAccess } from "../../components/PlayerAccess";
+import { ProfileAvatar } from "../../components/ProfileAvatar";
+import { NativePlayerSocialStats } from "../../components/NativePlayerSocialStats";
+import { readPlayerProfile, type PlayerProfile, type PlayerViewer } from "../../src/native/playerProfiles";
+import { GlassCard, Button } from "../../src/primitives";
+import { Ionicons } from "@expo/vector-icons";
 import { ShareSheet } from "../../components/ShareSheet";
 import { Sheet } from "../../components/Sheet";
 import { BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import { useHaptics } from "../../src/native/haptics";
-import { useCachedRead, useNetwork, requireOnline } from "../../src/native/network";
-import { OfflineBanner } from "../../components/OfflineBanner";
-import { Skeleton } from "../../components/Motion";
+import { useNetwork, requireOnline } from "../../src/native/network";
+import { ContentLoadingPlaceholder } from "../../components/ContentLoadingPlaceholder";
 import { useEntryTheme, type EntryTheme } from "../../src/theme";
-import { useEffect, useState } from "react";
-import { Pressable, ScrollView, RefreshControl, StyleSheet, Text, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Platform, Pressable, ScrollView, RefreshControl, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { supabase } from "../../src/lib/supabase";
+import { readWithDeadline } from "../../src/native/readDeadline";
+import { isFeedId } from "../../src/native/feedClient";
+import { useActiveScreen } from "../../src/native/useActiveScreen";
+import { identityTagsEnabled } from "../../src/native/identityTags";
+import { mentionLookupEnabled } from "../../src/native/mentionSuggestions";
 
-type PlayerProfile = {
-  id: string; display_name: string | null; username: string | null; country: string | null;
-  current_country: string | null; current_team: string | null; position: string | null;
-  years_pro: number | null; free_agent: boolean; bio: string | null; hometown: string | null;
-  nationality: string | null; experience_summary: string | null; basketball_type: "mens" | "womens" | null;
-};
+// The native bottom-sheet input integrates with mobile keyboards; RN Web does not expose its focus API.
+const ProfileReportInput=Platform.OS==="web"?TextInput:BottomSheetTextInput;
 
 export default function PlayerDetailScreen() {
+  const { id: rawId } = useLocalSearchParams<{ id: string }>();
+  const id = typeof rawId === "string" ? rawId : "";
+  return <PlayerAccess>{viewer => <PlayerProfileDetails key={JSON.stringify([viewer.id, viewer.accountType, id])} viewer={viewer} id={id} />}</PlayerAccess>;
+}
+
+function PlayerProfileDetails({ viewer, id }: { viewer: PlayerViewer; id: string }) {
   const theme = useEntryTheme();
+  const {language}=useNativeLanguage();
+  const direction=nativeDirection(language);
   const styles = createStyles(theme);
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const {width,fontScale}=useWindowDimensions();
+  const compactHero=width<370||fontScale>1.27;
+  const stackedReportActions=width<375||fontScale>1.2;
+  const { id: viewerId, accountType } = viewer;
+  const { account } = useNativeAccount();
   const router = useRouter();
   const haptic = useHaptics();
-  const { read, savedAt } = useCachedRead();
   const { revision, offline } = useNetwork();
   const [refreshing, setRefreshing] = useState(false);
   const [refreshId, setRefreshId] = useState(0);
@@ -36,40 +65,68 @@ export default function PlayerDetailScreen() {
   const [reporting, setReporting] = useState(false);
   const [reportReason, setReportReason] = useState("");
   const [reportSubmitting, setReportSubmitting] = useState(false);
+  const reportInFlight = useRef(false);
+  const activeScreen=useActiveScreen();
+  const [confirmBlock,setConfirmBlock]=useState(false),[blockBusy,setBlockBusy]=useState(false),[blockError,setBlockError]=useState("");
+  const blockLock=useRef(false),live=useRef(false);
+  useEffect(()=>{live.current=activeScreen;return()=>{live.current=false;};},[activeScreen]);
   const [reportMessage, setReportMessage] = useState("");
 
   useEffect(() => {
     let active = true;
     async function load() {
-      setLoading(true);
-      setLoading(true); setError("");
-      const { data, error: queryError } = await read(`players:profile:${id}`, () => supabase.from("profiles")
-        .select("id,display_name,username,country,current_country,current_team,position,years_pro,free_agent,bio,hometown,nationality,experience_summary,basketball_type")
-        .eq("id", id)
-        .eq("account_type", "player")
-        .eq("profile_visibility", "public")
-        .eq("moderation_status", "normal")
-        .in("basketball_type", ["mens", "womens"])
-        .eq("professional_experience", true)
-        .maybeSingle());
-      if (!active) return;
-      if (queryError || !data) {
-        setError("This profile is unavailable or is no longer public.");
-        setPlayer(null);
-      } else {
-        setPlayer(data as PlayerProfile);
+      setLoading(true); setError(""); setPlayer(null);
+      try {
+        if(offline||!activeScreen)throw Error("Profile unavailable.");
+        if(id!==viewerId){
+          if(!isFeedId(id))throw Error("Invalid profile.");
+          const session=await readWithDeadline(()=>supabase.auth.getSession());
+          if(session.error||!session.data.session||session.data.session.user.id!==viewerId)throw Error("Verify access.");
+          const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
+          try{
+            const block=await supabase.from("user_blocks").select("blocked_id").eq("blocker_id",viewerId).eq("blocked_id",id).setHeader("Authorization","Bearer "+session.data.session.access_token).abortSignal(controller.signal).maybeSingle();
+            if(block.error||controller.signal.aborted)throw Error("Block status unavailable.");
+            if(block.data){if(active){setError("This account is blocked. Manage blocked accounts in Settings.");setLoading(false);setRefreshing(false);}return;}
+          }finally{clearTimeout(timer);}
+        }
+        if(!active)return;
+        const result = await readPlayerProfile(supabase, { id: viewerId, accountType }, id);
+        if (!active) return;
+        setPlayer(result);
+        if (!result) setError("This profile is unavailable for your account.");
+      } catch {
+        if (active) { setPlayer(null); setError("This profile could not be verified. Reconnect and try again."); }
       }
+      if (!active) return;
       setLoading(false);
       setRefreshing(false);
     }
     if (id) void load(); else { setError("This profile link is invalid."); setLoading(false); }
     return () => { active = false; };
-  }, [id, revision, refreshId, offline, read]);
+  }, [id, revision, refreshId, offline, viewerId, accountType, activeScreen]);
 
+  async function blockProfile(){
+    if(blockLock.current||!live.current||!player||player.id!==id||id===viewerId||!isFeedId(id)||offline)return;
+    blockLock.current=true;setBlockBusy(true);setBlockError("");
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
+    try{
+      const session=await readWithDeadline(()=>supabase.auth.getSession());
+      if(session.error||!session.data.session||session.data.session.user.id!==viewerId||!live.current||controller.signal.aborted)throw Error("Verify access.");
+      const header="Bearer "+session.data.session.access_token;
+      const result=await supabase.from("user_blocks").insert({blocker_id:viewerId,blocked_id:id}).setHeader("Authorization",header).abortSignal(controller.signal);
+      if(result.error&&result.error.code!=="23505")throw Error("Block unavailable.");
+      const row=await supabase.from("user_blocks").select("blocked_id").eq("blocker_id",viewerId).eq("blocked_id",id).setHeader("Authorization",header).abortSignal(controller.signal).maybeSingle();
+      if(row.error||row.data?.blocked_id!==id||controller.signal.aborted)throw Error("Block not confirmed.");
+      const after=await readWithDeadline(()=>supabase.auth.getSession());
+      if(live.current&&!after.error&&after.data.session?.user.id===viewerId){setPlayer(null);setConfirmBlock(false);setReporting(false);setError("This account is blocked. Manage blocked accounts in Settings.");}
+    }catch{if(live.current)setBlockError("Block could not be confirmed. Refresh before retrying.");}
+    finally{clearTimeout(timer);blockLock.current=false;if(live.current)setBlockBusy(false);}
+  }
   async function submitReport() {
     const reason = reportReason.trim();
-    if (reason.length < 1 || reason.length > 500 || !player) {
-      setReportMessage("Please enter a reason of 1–500 characters.");
+    if (reportInFlight.current || reportSubmitting || !player || player.id !== id || player.id === viewerId) return;
+    if (Array.from(reason).length < 3 || Array.from(reason).length > 500) {
+      setReportMessage("Please enter a reason of 3–500 characters.");
       return;
     }
     const apiOrigin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim().replace(/\/$/, "");
@@ -77,15 +134,18 @@ export default function PlayerDetailScreen() {
       setReportMessage("Reporting is temporarily unavailable because the app API is not configured.");
       return;
     }
+    reportInFlight.current = true;
     setReportSubmitting(true);
     setReportMessage("");
     try {
       await requireOnline();
       const { data: { session }, error: sessionError } = await supabase.auth.getSession();
-      if (sessionError || !session?.access_token) {
+      if (sessionError || !session?.access_token || session.user.id !== viewerId) {
         setReportMessage("Please sign in again before reporting this profile.");
         return;
       }
+      const verified = await supabase.auth.getUser(session.access_token);
+      if (verified.error || verified.data.user?.id !== viewerId) throw new Error("Session changed");
       const response = await fetch(`${apiOrigin}/api/profile-reports`, {
         method: "POST",
         headers: {
@@ -95,7 +155,7 @@ export default function PlayerDetailScreen() {
         body: JSON.stringify({ profileId: player.id, reason }),
       });
       const result = await response.json().catch(() => ({})) as { error?: string; ok?: boolean };
-      if (!response.ok) {
+      if (!response.ok || result.ok !== true) {
         haptic("error");
         setReportMessage(result.error || "We couldn't submit your report. Please try again.");
         return;
@@ -108,77 +168,111 @@ export default function PlayerDetailScreen() {
       haptic("error");
       setReportMessage("Couldn't connect to HoopCheck. Check your connection and try again.");
     } finally {
+      reportInFlight.current = false;
       setReportSubmitting(false);
     }
   }
 
-  const name = player?.display_name || (player?.username ? `@${player.username}` : "Player profile");
+  const name = player?.display_name || ("Player profile");
   return (
-    <SafeAreaView edges={["left", "right", "bottom"]} style={styles.safe}>
-      <OfflineBanner savedAt={savedAt} />
-      <ScrollView refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); setRefreshId(value => value + 1); }} />} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Back to players</Text></Pressable>
-        {loading ? <Skeleton profile /> : error ? (
-          <View style={styles.empty}><Text style={styles.emptyTitle}>Profile unavailable</Text><Text style={styles.body}>{error}</Text><Button style={styles.button} onPress={() => router.replace("/players")}><Text style={styles.buttonText}>Return to player search</Text></Button></View>
+    <SafeAreaView edges={["left", "right", "bottom"]} style={[styles.safe,{direction}]}>
+      <ScrollView keyboardDismissMode="on-drag" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); setRefreshId(value => value + 1); }} />} contentContainerStyle={[styles.content, { paddingTop: 12, paddingBottom: 100 }]} keyboardShouldPersistTaps="handled">
+        {loading ? <ContentLoadingPlaceholder variant="profile" label="Loading player profile" /> : error ? (
+          <View style={styles.empty}><Text style={styles.emptyTitle}>Profile unavailable</Text><Text style={styles.body}>{error}</Text><Button secondary onPress={() => setRefreshId(v => v + 1)}>Retry profile</Button>{id === viewerId ? <Button onPress={() => router.push("/account/edit")}>Edit my profile</Button> : <Button style={styles.button} onPress={() => router.replace("/players")}><Text style={styles.buttonText}>Return to player search</Text></Button>}</View>
         ) : player ? (
           <>
-            <GlassCard style={styles.hero}>
-              <View style={styles.avatar}><Text style={styles.avatarText}>{name.slice(0,1).toUpperCase()}</Text></View>
-              <View style={{ alignSelf: "flex-start" }}><Chip>Player</Chip></View>
-              <Text style={styles.kicker}>PUBLIC {player.basketball_type === "womens" ? "WOMEN'S" : "MEN'S"} PLAYER PROFILE</Text>
-              <Text style={styles.heroTitle}>{name}</Text>
+            <View style={styles.hero}>
+              <View style={{width:"100%",gap:theme.spacing.sm}}>
+                <View testID="player-registry-hero" style={{minHeight:146,overflow:"hidden",backgroundColor:theme.entityHero.background,borderStartWidth:4,borderStartColor:theme.accent,padding:14,gap:9}}>
+                  <CourtsideHeroLight />
+                  <Text style={{...theme.type.caption,color:"#FFC298",letterSpacing:1.05,fontWeight:"800"}}>HOOPCHECK · PLAYER</Text>
+                  <View style={{flexDirection:compactHero?"column":"row",alignItems:compactHero?"flex-start":"center",gap:11}}>
+                    <View style={{padding:2,borderRadius:60,borderWidth:1,borderColor:"#FFA776"}}><ProfileAvatar url={player.avatar_url} name={name} size={compactHero?56:72}/></View>
+                    <View style={{flex:compactHero?undefined:1,minWidth:0,alignSelf:compactHero?"stretch":"auto",gap:4}}>
+                      <BrandHeading accessibilityRole="header" size="page" tone="#FFF6EE" accessibilityLabel={name}>{name}</BrandHeading>
+                      <Text style={{...theme.type.metadata,color:"#FBEADF"}}>{player.position ? `Professional player · ${player.position}` : "Professional player"}</Text>
+                    </View>
+                  </View>
+                  {player.player_verified ? <View style={{flexDirection:"row",gap:5,alignItems:"center",maxWidth:"100%"}}><Ionicons accessible={false} name="checkmark-circle" size={16} color="#A9EBC6"/><Text style={{...theme.type.caption,flexShrink:1,minWidth:0,color:"#A9EBC6",fontWeight:"800"}}>VERIFIED</Text></View> : null}
+                </View>
+                {player.bio?.trim()?<Text style={{...theme.type.body,color:theme.foreground}}>{player.bio.trim()}</Text>:null}
+              </View>
+              {activeScreen&&!offline&&account?.user.id===viewerId&&player.id===id?<NativePlayerSocialStats key={JSON.stringify([viewerId,accountType,id,refreshId,revision,account.features.canReadHoopFeed])} viewerId={viewerId} profileId={id} canReadPosts={account.features.canReadHoopFeed} revealInitial={refreshId===0&&revision===0}/>:null}
+              <DetailFacts label="Player details" facts={[
+                {label:"Pro experience",value:player.years_pro===null?null:`${player.years_pro} ${player.years_pro===1?"year":"years"}`},
+                {label:"Current team",value:player.current_team},
+              ]}/>
+              {player.id === viewerId && accountType === "player" ? <Button secondary onPress={() => router.push("/account/edit")}>Edit my profile</Button> : null}
+              {identityTagsEnabled && mentionLookupEnabled && activeScreen && !offline && player.id===viewerId && accountType==="player" && account?.user.id===viewerId && account.user.accountType==="player" && account.features.canReadHoopFeed ? <Button secondary onPress={()=>{if(live.current)router.push({pathname:"/feed",params:{tags:"accepted"}});}}>Tagged</Button> : null}
               <ShareSheet title={name} path={`/players/${player.id}`} />
-              {player.username && player.display_name ? <Text style={styles.handle}>@{player.username}</Text> : null}
-              {player.free_agent ? <View style={styles.pill}><Text style={styles.pillText}>FREE AGENT</Text></View> : null}
+              {player.id === viewerId && accountType === "player" && account?.user.id === viewerId && account.user.accountType === "player" ? <Button secondary onPress={() => router.push("/account/verification")}>Verification Center</Button> : null}
+            </View>
+            <GlassCard style={styles.card}>
+              <BrandHeading accessibilityRole="header">Career Passport</BrandHeading>
+              <PlayerPassport player={player} />
+              {nativeCareerClaimsEnabled && player.id === viewerId && accountType === "player" && account?.user.id === viewerId && account.user.accountType === "player" ? <Button secondary onPress={() => router.push("/account/career-history")}>Manage my career history</Button> : null}
+              {player.player_verified ? <Text style={{ color: theme.success, marginTop: 8 }}>Verified professional player</Text> : null}
             </GlassCard>
+            {activeScreen && player.id === viewerId && accountType === "player" && account?.user.id === viewerId && account.user.accountType === "player" ? <PlayerProfileReadiness player={player} onEdit={() => router.push("/account/edit")} onVerify={() => router.push("/account/verification")} /> : null}
             <GlassCard style={styles.card}>
               <Text style={styles.sectionTitle}>Player details</Text>
               <Info label="Current team" value={player.current_team} />
-              <Info label="Current country" value={player.current_country || player.country} />
+              <Info label="Current country" value={player.current_country} />
               <Info label="Position" value={player.position} />
               <Info label="Professional experience" value={player.years_pro === null ? null : `${player.years_pro} ${player.years_pro === 1 ? "year" : "years"}`} />
-              <Info label="Nationality" value={player.nationality} />
-              <Info label="Hometown" value={player.hometown} />
+              <Info label="Country" value={player.country} />
             </GlassCard>
-            {player.bio?.trim() ? <GlassCard style={styles.card}><Text style={styles.sectionTitle}>About</Text><Text style={styles.body}>{player.bio.trim()}</Text></GlassCard> : null}
-            {player.experience_summary?.trim() ? <GlassCard style={styles.card}><Text style={styles.sectionTitle}>Experience</Text><Text style={styles.body}>{player.experience_summary.trim()}</Text></GlassCard> : null}
-            <GlassCard style={styles.reportCard}>
+
+
+            <GlassCard style={styles.card}><Text style={styles.sectionTitle}>Achievements &amp; verification</Text>
+              <Text style={{ ...theme.type.section, color: player.player_verified ? theme.success : theme.foreground }}>{player.player_verified ? "Professional player verified" : "Professional verification not recorded"}</Text>
+              {player.player_verified_at ? <Text style={styles.body}>Verified {new Date(player.player_verified_at).toLocaleDateString()}</Text> : null}
+              <Text style={styles.body}>Verification reflects your HoopCheck profile. Playing awards and performance records are not supplied by this profile.</Text>
+            </GlassCard>
+            <OwnAffiliations key={`${viewerId}:${player.id}`} profileId={player.id} />
+            <PlayerCareer key={`${viewerId}:${player.id}`} playerId={player.id} viewer={viewer} />
+            {activeScreen && player.id === viewerId && account?.user.id === viewerId && account.user.accountType === "player" && account.tier === "premium" ? <PrivateContractCountdown key={viewerId} /> : null}
+            {player.id !== viewerId ? <GlassCard style={styles.reportCard}>
               <Text style={styles.sectionTitle}>Safety and reporting</Text>
+              <Button secondary disabled={blockBusy} onPress={()=>setConfirmBlock(v=>!v)}>Block account</Button>
+              {confirmBlock?<><Text style={styles.body}>Block this account? You can unblock it from Settings.</Text><Button disabled={blockBusy} onPress={()=>void blockProfile()}>Confirm block</Button><Button secondary disabled={blockBusy} onPress={()=>setConfirmBlock(false)}>Cancel</Button></>:null}
+              {blockError?<Text accessibilityRole="alert" style={styles.body}>{blockError}</Text>:null}
               <Text style={styles.body}>If this profile contains impersonation, harassment, or inappropriate personal information, report it to the HoopCheck team.</Text>
               {(
                 <Button accessibilityRole="button" style={styles.reportButton} onPress={() => { setReporting(true); setReportMessage(""); }}>
                   <Text style={styles.reportButtonText}>Report this profile</Text>
                 </Button>
               )}
-              <Sheet open={reporting} onClose={() => setReporting(false)} title="Report profile">
-                <View style={styles.reportForm}>
+              <Sheet open={reporting} dismissible={!reportSubmitting} onClose={() => { if(!reportInFlight.current)setReporting(false); }} title="Report profile">
+                <View style={[styles.reportForm,{direction}]}>
                   <Text style={styles.label}>Why are you reporting this profile?</Text>
-                  <BottomSheetTextInput
+                  <ProfileReportInput
                     accessibilityLabel="Reason for reporting profile"
                     value={reportReason}
                     onChangeText={setReportReason}
-                    placeholder="Describe the concern (1–500 characters)"
+                    placeholder="Describe the impersonation, harassment or other concern"
                     placeholderTextColor={theme.muted}
+                    editable={!reportSubmitting}
                     multiline
                     maxLength={500}
                     textAlignVertical="top"
-                    style={styles.reportInput}
+                    style={[styles.reportInput,{textAlign:direction==="rtl"?"right":"left"}]}
                   />
-                  {reportMessage ? <Text accessibilityRole="alert" style={styles.reportMessage}>{reportMessage}</Text> : null}
-                  <Text style={styles.characterCount}>{reportReason.trim().length}/500</Text>
-                  <View style={styles.reportActions}>
-                    <Button secondary disabled={reportSubmitting} style={styles.cancelButton} onPress={() => { setReporting(false); setReportReason(""); setReportMessage(""); }}>
+                  {reporting&&reportMessage ? <Text accessibilityRole="alert" style={styles.reportMessage}>{reportMessage}</Text> : null}
+                  <Text style={[styles.characterCount,{textAlign:direction==="rtl"?"left":"right"}]}>{Array.from(reportReason.trim()).length}/500</Text>
+                  <View style={[styles.reportActions,{flexDirection:stackedReportActions?"column":"row"}]}>
+                    <Button secondary disabled={reportSubmitting} style={[styles.cancelButton,{flex:stackedReportActions?undefined:1}]} onPress={() => { if(reportInFlight.current)return; setReporting(false); setReportReason(""); setReportMessage(""); }}>
                       <Text style={styles.cancelButtonText}>Cancel</Text>
                     </Button>
-                    <Pressable disabled={reportSubmitting || !reportReason.trim()} style={[styles.reportButton, (reportSubmitting || !reportReason.trim()) && styles.disabledButton]} onPress={() => void submitReport()}>
+                    <Pressable accessibilityRole="button" accessibilityState={{busy:reportSubmitting,disabled:reportSubmitting||Array.from(reportReason.trim()).length<3}} disabled={reportSubmitting || Array.from(reportReason.trim()).length < 3} style={[styles.reportButton,{marginTop:0,flex:stackedReportActions?undefined:1,minHeight:48}, (reportSubmitting || Array.from(reportReason.trim()).length < 3) && styles.disabledButton]} onPress={() => void submitReport()}>
                       <Text style={styles.reportButtonText}>{reportSubmitting ? "Submitting…" : "Submit report"}</Text>
                     </Pressable>
                   </View>
                 </View>
               </Sheet>
-              {reportMessage ? <Text accessibilityRole="alert" style={styles.reportMessage}>{reportMessage}</Text> : null}
-            </GlassCard>
-            <Text style={styles.footer}>Only fields intended for public profile display are shown. Profile availability follows the player’s privacy and moderation settings. Verify roster and free-agent status independently.</Text>
+              {!reporting&&reportMessage ? <Text accessibilityRole="alert" style={styles.reportMessage}>{reportMessage}</Text> : null}
+            </GlassCard> : null}
+            <Text style={styles.footer}>Public profile fields follow the player’s privacy and moderation settings. Verified team links are visible only to their owner here. Verify roster and free-agent status independently.</Text>
           </>
         ) : null}
       </ScrollView>
@@ -194,5 +288,5 @@ function Info({ label, value }: { label: string; value: string | number | null |
 }
 
 const createStyles = (theme: EntryTheme) => StyleSheet.create({
-  safe: {flex:1,backgroundColor: theme.background},content: {padding:18,paddingBottom:34},back: {color: theme.accent,fontSize:15,fontWeight:"800",marginBottom:18},hero: {backgroundColor: theme.surface,borderRadius:16,padding:22,alignItems:"flex-start",marginBottom:14},avatar: {width:60,height:60,borderRadius:18,backgroundColor: theme.chip,alignItems:"center",justifyContent:"center",marginBottom:15},avatarText: {fontSize:26,fontWeight:"900",color: theme.onChip},kicker: {fontSize:10,fontWeight:"900",letterSpacing:1.4,color: theme.accent},heroTitle: {fontSize:26,fontWeight: "400", fontFamily: "HoopCheckDisplay",color: theme.foreground,marginTop:5},emptyTitle: {fontSize:22,fontWeight:"900",color: theme.foreground,textAlign:"center"},handle: {color: theme.muted,fontSize:14,marginTop:4},pill: {backgroundColor: theme.chip,borderRadius:20,paddingHorizontal:10,paddingVertical:5,marginTop:12},pillText: {color: theme.onChip,fontSize:10,fontWeight:"900",letterSpacing:0.7},card: {backgroundColor: theme.surface,borderRadius: theme.radius.card,padding:17,marginBottom:12,borderWidth:1,borderColor: theme.border},sectionTitle: {fontSize:16,fontWeight:"900",color: theme.foreground,marginBottom:12},infoRow: {paddingVertical:9,borderBottomWidth:1,borderBottomColor: theme.border,gap:4},label: {fontSize:11,fontWeight:"800",color: theme.muted,textTransform:"uppercase",letterSpacing:0.5},value: {fontSize:15,color: theme.foreground,fontWeight:"600"},body: {fontSize:14,lineHeight:21,color: theme.muted},footer: {fontSize:12,lineHeight:18,color: theme.muted,textAlign:"center",paddingHorizontal:4,marginTop:4},loader: {marginTop:60},empty: {backgroundColor: theme.surface,padding:22,borderRadius: theme.radius.card,alignItems:"center"},button: {backgroundColor: theme.button,padding:13,borderRadius: theme.radius.control,marginTop:16},buttonText: {color: theme.onButton,fontWeight:"900"},reportCard: {backgroundColor: theme.surface,borderRadius: theme.radius.card,padding:17,marginBottom:12,borderWidth:1,borderColor: theme.border},reportButton: {backgroundColor: theme.button,paddingHorizontal:14,paddingVertical:12,borderRadius: theme.radius.control,alignItems:"center",justifyContent:"center",marginTop:14},reportButtonText: {color: theme.onButton,fontWeight:"800",fontSize:14},reportForm: {marginTop:12},reportInput: {minHeight:100,borderWidth:1,borderColor: theme.border,borderRadius: theme.radius.control,padding:12,color: theme.foreground,fontSize:14,marginTop:8},characterCount: {fontSize:11,color: theme.muted,textAlign:"right",marginTop:5},reportActions: {flexDirection:"row",gap:10,marginTop:12},cancelButton: {flex:1,borderWidth:1,borderColor: theme.border,padding:12,borderRadius: theme.radius.control,alignItems:"center",justifyContent:"center"},cancelButtonText: {color: theme.foreground,fontWeight:"800"},disabledButton: {opacity:0.5},reportMessage: {marginTop:10,color: theme.error,fontSize:13,lineHeight:19}
+  safe: {flex:1,backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground},content: {padding:12,paddingBottom:24,width:"100%",maxWidth:720,alignSelf:"center"},back: {color: theme.accent,fontSize:14,fontWeight:"700",marginBottom:8},hero: {backgroundColor: theme.background,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border,paddingBottom:theme.spacing.md,alignItems:"stretch",marginBottom:theme.spacing.md,gap:theme.spacing.md},avatar: {width:60,height:60,borderRadius:18,backgroundColor: theme.chip,alignItems:"center",justifyContent:"center",marginBottom:15},avatarText: {fontSize:26,fontWeight:"900",color: theme.onChip},kicker: {fontSize:10,fontWeight:"900",letterSpacing:1.4,color: theme.accent},heroTitle: {fontSize:36,lineHeight:40,fontWeight: "400", fontFamily: "HoopCheckDisplay",color: theme.foreground,marginTop:5},emptyTitle: {fontSize:22,fontWeight:"900",color: theme.foreground,textAlign:"center"},handle: {color: theme.muted,fontSize:14,marginTop:4},pill: {backgroundColor: theme.chip,borderRadius:20,paddingHorizontal:10,paddingVertical:5,marginTop:12},pillText: {color: theme.onChip,fontSize:10,fontWeight:"900",letterSpacing:0.7},card: {backgroundColor: "transparent",borderRadius:0,padding:8,marginBottom:6,borderWidth:0,borderBottomWidth:1,borderColor: theme.border},sectionTitle: {...theme.type.ui,...theme.type.section,color: theme.foreground,marginBottom:theme.spacing.sm},infoRow: {paddingVertical:9,borderBottomWidth:1,borderBottomColor: theme.border,gap:4},label: {fontSize:11,fontWeight:"800",color: theme.muted,textTransform:"uppercase",letterSpacing:0.5},value: {fontSize:15,color: theme.foreground,fontWeight:"600"},body: {fontSize:14,lineHeight:21,color: theme.muted},footer: {fontSize:12,lineHeight:18,color: theme.muted,textAlign:"center",paddingHorizontal:4,marginTop:4},loader: {marginTop:60},empty: {backgroundColor: theme.surface,padding:22,borderRadius: theme.radius.card,alignItems:"center"},button: {backgroundColor: theme.button,padding:13,borderRadius: theme.radius.control,marginTop:16},buttonText: {color: theme.onButton,fontWeight:"900"},reportCard: {backgroundColor: theme.surface,borderRadius: theme.radius.card,padding:12,marginBottom:8,borderWidth:1,borderColor: theme.border},reportButton: {backgroundColor: theme.button,paddingHorizontal:14,paddingVertical:12,borderRadius: theme.radius.control,alignItems:"center",justifyContent:"center",marginTop:14},reportButtonText: {color: theme.onButton,fontWeight:"800",fontSize:14},reportForm: {marginTop:12},reportInput: {minHeight:100,borderWidth:1,borderColor: theme.border,borderRadius: theme.radius.control,padding:12,color: theme.foreground,fontSize:14,marginTop:8},characterCount: {fontSize:11,color: theme.muted,textAlign:"right",marginTop:5},reportActions: {flexDirection:"row",gap:10,marginTop:12},cancelButton: {flex:1,borderWidth:1,borderColor: theme.border,padding:12,borderRadius: theme.radius.control,alignItems:"center",justifyContent:"center"},cancelButtonText: {color: theme.foreground,fontWeight:"800"},disabledButton: {opacity:0.5},reportMessage: {marginTop:10,color: theme.error,fontSize:13,lineHeight:19}
 });

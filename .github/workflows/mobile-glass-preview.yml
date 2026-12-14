@@ -1,0 +1,75 @@
+name: Mobile Liquid Glass iOS screenshots
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/mobile-glass-preview.yml"
+      - "apps/mobile/scripts/ios-glass-preview/**"
+      - "apps/mobile/components/glass-appearance-picker.tsx"
+      - "apps/mobile/src/native/glassPreference.ts"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: mobile-glass-preview-${{ github.event.pull_request.number || github.ref }}
+  # Let an in-flight capture finish when the draft receives a follow-up fix.
+  cancel-in-progress: false
+jobs:
+  ios-screenshot:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: macos-26
+    timeout-minutes: 72
+    defaults:
+      run:
+        working-directory: apps/mobile
+    env:
+      EXPO_NO_TELEMETRY: "1"
+      EXPO_PUBLIC_SUPABASE_URL: https://fixture.supabase.co
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: fixture-publishable-key
+      EXPO_PUBLIC_HOOPCHECK_API_URL: https://api.test
+      SENTRY_DISABLE_AUTO_UPLOAD: "true"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - run: npm ci --no-audit
+      - name: Isolate guest session storage in the disposable checkout
+        run: python3 scripts/ios-glass-preview/prepare-guest-storage.py
+      - run: npx --no-install expo prebuild --platform ios --no-install
+      - name: Use only the embedded app bundle for screenshots
+        run: plutil -replace EXUpdatesEnabled -bool NO ios/HoopCheck/Supporting/Expo.plist
+      - name: Install native pods with a refreshed specs index
+        run: |
+          set -o pipefail
+          mkdir -p /tmp/hoopcheck-glass-ios
+          pod install --repo-update --project-directory=ios 2>&1 | tee /tmp/hoopcheck-glass-ios/pods.log || {
+            sleep 12
+            pod install --repo-update --project-directory=ios 2>&1 | tee -a /tmp/hoopcheck-glass-ios/pods.log
+          }
+      - run: bash scripts/ios-glass-preview/run.sh
+      - name: Label capture fixture
+        if: success()
+        run: printf '%s\n' 'iOS 26 simulator; network-disabled guest auth storage fixture; not device authentication evidence' > /tmp/hoopcheck-glass-ios/screens/capture-mode.txt
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: hoopcheck-native-ios-glass-screenshots
+          path: /tmp/hoopcheck-glass-ios/screens
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: hoopcheck-native-ios-glass-diagnostics
+          path: |
+            /tmp/hoopcheck-glass-ios/*.log
+            /tmp/hoopcheck-glass-ios/diagnostics
+          if-no-files-found: ignore
+          retention-days: 7

@@ -1,0 +1,20 @@
+{
+  "scope": "Source-only native authentication reconciliation; device appearance and CI acceptance required. No provider activation.",
+  "reviewedHead": "15a5aa8d91395231e4e2f7198b2e11bd14e044eb",
+  "production": "d2c870520448bfca9bd3f238c7e8b6632d398777",
+  "reviewed": [
+    {
+      "path": "apps/mobile/app/forgot-password.tsx",
+      "disposition": "Production CAPTCHA token and challenge retained; candidate ref guard is stronger than busy-state guard, HTTPS recovery redirect and throttling intentionally supersede legacy scheme."
+    },
+    {
+      "path": "apps/mobile/app/sign-in.tsx",
+      "disposition": "Preserve CAPTCHA and arena branding; restore immediate duplicate-submit protection for password and Google handlers, shared busy state with Apple. Regression test added; device appearance pending."
+    },
+    {
+      "path": "apps/mobile/app/sign-up.tsx",
+      "disposition": "Preserve CAPTCHA and synchronous submission guard. Fix pending social signup dead-end caused by validation of unmounted UsernameField; local syntax check followed by existing owner-bound completion RPC. Device appearance and runtime acceptance required."
+    }
+  ],
+  "remaining": "29 of original 57 overlapping paths remain without disposition; prior test-file disposition retained."
+}

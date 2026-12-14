@@ -164,7 +164,7 @@ export default function FollowButton({ targetType, targetId, variant = "default"
       >
         <><HoopIcon name="bell" size={15} /> {notify ? t("on") : t("off")}</>
       </button>}
-      {!signedIn && !compact && <span className="muted" style={{ fontSize: 12 }}>{t("signInToFollow")}</span>}
+      {!signedIn && !compact && <span className={variant === "club" ? "hc-team-follow-sign-in" : "muted"} style={{ fontSize: 12 }}>{t("signInToFollow")}</span>}
       {notice && <span role="status" aria-live="polite" className="hc-action-toast">{notice}</span>}
     </div>
   );

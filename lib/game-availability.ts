@@ -1,5 +1,5 @@
 export type GameStatus = "scheduled" | "live" | "final" | "cancelled" | string;
-export type GameAvailabilityState = "LIVE" | "OPENS SOON" | "UPCOMING" | "CLOSED";
+export type GameAvailabilityState = "LIVE" | "POST GAME" | "OPENS SOON" | "UPCOMING" | "CLOSED";
 export type GameAvailabilityPhase = "pre-game" | "in-game" | "post-game" | "closed" | "schedule-unknown";
 
 export type GameAvailabilityInput = {
@@ -22,7 +22,7 @@ export type GameAvailability = {
 
 const MINUTE = 60_000;
 export const GAME_CHAT_OPEN_EARLY_MINUTES = 60;
-const POST_GAME_MINUTES = 60;
+export const GAME_CHAT_POST_GAME_MINUTES = 120;
 const MAX_GAME_WINDOW_HOURS = 4;
 
 /**
@@ -68,9 +68,18 @@ export function getGameAvailability({
     };
   }
 
+  // Without a provider-confirmed finish timestamp, do not manufacture a
+  // two-hour post-game window from the scheduled start time.
+  if (finalStatus && !Number.isFinite(ended)) {
+    return {
+      state: "CLOSED", phase: "closed", chatOpen: false, opensAt: null, closesAt: null,
+      minutesUntilOpen: null, reason: "Waiting for a verified final timestamp.",
+    };
+  }
+
   const opensMs = tipoffMs - GAME_CHAT_OPEN_EARLY_MINUTES * MINUTE;
   const closesMs = Number.isFinite(ended)
-    ? ended + POST_GAME_MINUTES * MINUTE
+    ? ended + GAME_CHAT_POST_GAME_MINUTES * MINUTE
     : tipoffMs + MAX_GAME_WINDOW_HOURS * 60 * MINUTE;
   const opensAt = new Date(opensMs);
   const closesAt = new Date(closesMs);
@@ -98,7 +107,7 @@ export function getGameAvailability({
   }
 
   return {
-    state: "LIVE",
+    state: finalStatus ? "POST GAME" : "LIVE",
     phase: finalStatus ? "post-game" : "in-game",
     chatOpen: true,
     opensAt,
@@ -106,6 +115,17 @@ export function getGameAvailability({
     minutesUntilOpen: 0,
     reason: finalStatus ? "Post-game chat is still open." : "Chat is open for this game.",
   };
+}
+
+/**
+ * Fail-closed chat access gate until the separately reviewed postgame RLS
+ * migration is deployed and the public rollout flag is explicitly enabled.
+ * Keep getGameAvailability provider/lifecycle semantics for informational UI.
+ * The database room RPC and RLS must independently authorize every write.
+ */
+export function isGameChatOpen(input: GameAvailabilityInput, postgameEnabled = false): boolean {
+  const availability = getGameAvailability(input);
+  return availability.chatOpen && (availability.phase !== "post-game" || postgameEnabled);
 }
 
 /** Format stored timestamps in the viewer's local timezone. Never expose raw UTC. */
@@ -117,6 +137,32 @@ export function formatViewerLocalTime(value: string | null, options?: Intl.DateT
     day: "numeric",
     hour: "numeric",
     minute: "2-digit",
+    timeZoneName: "short",
     ...options,
   });
+}
+
+/** Group upcoming fixtures by viewer-local calendar dates, not fixed 24-hour days. */
+export function getViewerUpcomingTimeBucket(value: string | null, now: Date): string {
+  const tip = value ? Date.parse(value) : Number.NaN;
+  if (!Number.isFinite(tip)) return "Time unconfirmed";
+  if (tip <= now.getTime() + 60 * MINUTE) return "Starting within the hour";
+  const localTip = new Date(tip);
+  if (localTip.toDateString() === now.toDateString()) return "Tonight / Today";
+  const tomorrow = new Date(now);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  return localTip.toDateString() === tomorrow.toDateString() ? "Tomorrow" : "Later";
+}
+
+/** Countdown is informational: only a provider-scheduled future tip-off qualifies. */
+export function formatPregameCountdown(status: GameStatus, scheduledAt: string | null, now: Date): string | null {
+  if (status.trim().toLowerCase() !== "scheduled" || !scheduledAt) return null;
+  const remaining = Date.parse(scheduledAt) - now.getTime();
+  if (!Number.isFinite(remaining) || remaining <= 0) return null;
+  const minutes = Math.ceil(remaining / MINUTE);
+  const days = Math.floor(minutes / 1440);
+  const hours = Math.floor((minutes % 1440) / 60);
+  const mins = minutes % 60;
+  const parts = [days ? `${days}d` : "", hours ? `${hours}h` : "", mins ? `${mins}m` : ""].filter(Boolean);
+  return `Tip-off in ${parts.join(" ")}`;
 }

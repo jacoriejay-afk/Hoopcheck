@@ -16,7 +16,11 @@ export type ProductionTrialGateInput = {
   stripeKeyMatches: boolean;
 };
 
-export function canEnableProductionSevenDayTrial(input: ProductionTrialGateInput): boolean {
+// Must remain false until the checkout recovery and signed sandbox acceptance
+// are reviewed. An environment variable alone cannot authorize trial disclosure.
+export const STRIPE_TRIAL_RUNTIME_ACCEPTED: boolean = false;
+
+export function matchesProductionSevenDayTrialConfiguration(input: ProductionTrialGateInput): boolean {
   return input.vercelEnvironment === "production" &&
     input.featureEnabled === "true" &&
     input.siteUrl === "https://hoopcheck.online" &&
@@ -24,4 +28,8 @@ export function canEnableProductionSevenDayTrial(input: ProductionTrialGateInput
     input.stripeCheckoutMode === "live" &&
     input.checkoutEnabled === true &&
     input.stripeKeyMatches === true;
+}
+
+export function canEnableProductionSevenDayTrial(input: ProductionTrialGateInput): boolean {
+  return STRIPE_TRIAL_RUNTIME_ACCEPTED && matchesProductionSevenDayTrialConfiguration(input);
 }

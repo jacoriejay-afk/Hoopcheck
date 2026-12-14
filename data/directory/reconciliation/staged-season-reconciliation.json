@@ -1,0 +1,127 @@
+{
+  "version": 1,
+  "status": "staging_reconciliation_only_not_activation",
+  "source_commit": "1a6002a76de9b35f8389685c7f5886aeab08e943",
+  "original_index": {
+    "path": "data/directory/reconciliation/global-index.json",
+    "blob_sha": "fbc9e8a2b30c465ba6f8c60f9a9394feef8bbe93",
+    "count": 2101
+  },
+  "supplemental_overlay": {
+    "path": "data/directory/reconciliation/nbl1-tercera-bleague-source-overlay.json",
+    "blob_sha": "c4cc4093479e05d1282d4a63ca610abd9425620c",
+    "original_nbl1_blob": "f540585839a0cc9beb79f0a8e651badba2a89811",
+    "reconciled_blob": "c9b709d93bdc8da69b1a97d2c528bad6b84ab030",
+    "entries": [
+      {
+        "name": "Centre of Excellence",
+        "gender": "mens",
+        "competition": "NBL1 East",
+        "season": "2026",
+        "source": "https://www.nbl1.com.au/branch/centre-of-excellence",
+        "classification": "development squad; preserve separate identity",
+        "country": "Australia",
+        "reconciled_status": "hold",
+        "reason": "Development squad; distinguish from academy and senior club profile",
+        "source_url": "https://www.nbl1.com.au/news/2026-nbl1-east-roster-tracker",
+        "supporting_source_url": "https://www.nbl1.com.au/club/centre-of-excellence?season=2026"
+      },
+      {
+        "name": "Rockhampton Rockets",
+        "gender": "mens",
+        "competition": "NBL1 North",
+        "season": "2026",
+        "source": "https://www.nbl1.com.au/club/rockhampton-basketball",
+        "country": "Australia",
+        "reconciled_status": "candidate_pending_rehearsal",
+        "reason": null,
+        "source_url": "https://www.nbl1.com.au/news/2026-nbl1-north-roster-tracker",
+        "supporting_source_url": "https://www.nbl1.com.au/games/269014ea-da64-11f0-afe3-818bba8ffda0"
+      },
+      {
+        "name": "Gold Coast Rollers",
+        "gender": "womens",
+        "competition": "NBL1 North",
+        "season": "2026",
+        "source": "https://www.sofascore.com/football/tournament/australia/nbl1-women-north/16819",
+        "support": "https://www.nbl1.com.au/club/gold-coast-rollers",
+        "country": "Australia",
+        "reconciled_status": "candidate_pending_rehearsal",
+        "reason": null,
+        "source_url": "https://www.nbl1.com.au/news/2026-nbl1-north-roster-tracker",
+        "supporting_source_url": "https://www.nbl1.com.au/club/gold-coast-rollers/fixtures?round=4&season=2026"
+      }
+    ]
+  },
+  "staged_total": 2104,
+  "rehearsal_candidates": {
+    "total": 595,
+    "season_counts": {
+      "season_2026_27": 389,
+      "season_2026": 206
+    },
+    "packages": [
+      {
+        "package_name": "first_five",
+        "season_2026_27": 5,
+        "season_2026": 0
+      },
+      {
+        "package_name": "upshot_vba",
+        "season_2026_27": 0,
+        "season_2026": 10
+      },
+      {
+        "package_name": "nbl1_central",
+        "season_2026_27": 0,
+        "season_2026": 20
+      },
+      {
+        "package_name": "bleague",
+        "season_2026_27": 49,
+        "season_2026": 0
+      },
+      {
+        "package_name": "tercera_feb",
+        "season_2026_27": 127,
+        "season_2026": 0
+      },
+      {
+        "package_name": "nbl1_remaining",
+        "season_2026_27": 0,
+        "season_2026": 117
+      },
+      {
+        "package_name": "greece_lower",
+        "season_2026_27": 132,
+        "season_2026": 0
+      },
+      {
+        "package_name": "four_country",
+        "season_2026_27": 54,
+        "season_2026": 29
+      },
+      {
+        "package_name": "pacific_latin",
+        "season_2026_27": 6,
+        "season_2026": 30
+      },
+      {
+        "package_name": "qatar",
+        "season_2026_27": 5,
+        "season_2026": 0
+      },
+      {
+        "package_name": "dbbl_nord",
+        "season_2026_27": 11,
+        "season_2026": 0
+      }
+    ]
+  },
+  "notes": [
+    "The three supplements are absent from the original NBL1 source by name and gender; all appear in the subsequent NBL1 reconciliation. Two are already in the 117-row rehearsal package and one is held. Do not add them to the 584 total again.",
+    "Season labels describe evidence scope only. 2026-27 does not establish December membership; 2026 calendar-year evidence does not establish 2027 membership or active status.",
+    "No canonical identity clearance or production authorization; preserve all original datasets and SQL pins.",
+    "Eleven DBBL Nord rows were previously held within the original staged index; the prepared rehearsal increases from 584 to 595, not the staged total. Source and identity clearance remains separate from fixture acceptance."
+  ]
+}

@@ -14,9 +14,10 @@ function fixture(options = {}) {
   const calls = [];
   const user = { id, email: 'private@example.test', user_metadata: { account_type: 'admin', isAdmin: true } };
   const db = {
-    auth: { getUser: async token => { calls.push(['getUser', token]); return { data: { user }, error: options.invalid ? new Error('Rejected token') : null }; } },
+    auth: { getUser: async token => { calls.push(['getUser', token]); return { data: { user }, error: options.authError ?? (options.invalid ? new Error('Rejected token') : null) }; } },
     from(table) { const chain = { select(columns) { calls.push(['select',table,columns]); return chain; }, eq(key,value) { calls.push(['eq',table,key,value]); return chain; }, async maybeSingle() {
-      return { data: table === 'profiles' ? (options.noProfile ? null : { account_type: options.accountType || 'player', display_name: 'Fixture', player_verified: true }) : (options.subscription || null), error: options.queryError ? new Error('private database error') : null };
+      if (table === "profiles" && options.profileGate) await options.profileGate();
+      return { data: table === 'profiles' ? (options.noProfile ? null : { account_type: options.accountType || 'player', display_name: 'Fixture', player_verified: true }) : (options.subscription || null), error: options.missingEntitlements && table === 'membership_entitlements' ? { code: '42P01', message: 'relation membership_entitlements does not exist' } : options.postgrestError ?? (options.queryError ? new Error('private database error') : null) };
     } }; return chain; },
     rpc: async name => { calls.push(['rpc',name]); return { data: options.role ?? null, error: options.roleError ? new Error('Role unavailable') : null }; },
   };
@@ -24,6 +25,11 @@ function fixture(options = {}) {
     if (name === 'next/server') return { NextResponse: { json: (body, init) => Response.json(body, init) } };
     if (name === '@supabase/supabase-js') return { createClient: (...args) => { calls.push(['client',...args]); return db; } };
     if (name === '../../../../lib/membership-tier') return membership;
+    if (name === '../../../../lib/ambassador/mobile-access') return { mobileWorkspaceAccess: async () => {
+      calls.push(["workspace"]);
+      if (options.workspaceGate) await options.workspaceGate();
+      return options.workspaces || { owner: false, ambassador: false };
+    } };
     throw new Error(`Unexpected import ${name}`);
   });
   process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://fixture.supabase.co';
@@ -41,14 +47,14 @@ test('anonymous and malformed auth cannot start database reads', async () => {
 test('invalid bearer is verified by Auth and cannot query membership', async () => {
   const f = fixture({invalid:true});
   assert.equal((await f.get('Bearer fixture-token')).status,401);
-  assert.equal(f.calls.some(c=>c[0]==='select'),false);
+  assert.equal(f.calls.some(c=>c[0]==='select'||c[0]==='workspace'),false);
 });
 test('scoped reads use verified identity and never service credentials or metadata roles', async () => {
   const f = fixture(); const response = await f.get('Bearer fixture-token'); const data = await response.json();
   assert.equal(response.status,200); assert.equal(data.entitlements.canReadHoopFeed,false);
   assert.deepEqual(data.user,{id,displayName:'Fixture',accountType:'player'});
   assert.ok(f.calls.some(c=>JSON.stringify(c)===JSON.stringify(['eq','profiles','id',id])));
-  assert.ok(f.calls.some(c=>JSON.stringify(c)===JSON.stringify(['eq','subscriptions','user_id',id])));
+  assert.ok(f.calls.some(c=>JSON.stringify(c)===JSON.stringify(['eq','membership_entitlements','user_id',id])));
   const client = f.calls.find(c=>c[0]==='client');
   assert.equal(client[2],'fixture-publishable'); assert.equal(client[3].global.headers.Authorization,'Bearer fixture-token');
   assert.equal(JSON.stringify(data).includes('private@example.test'),false);
@@ -71,4 +77,109 @@ test('database and role failures deny access without leaking errors', async () =
     assert.equal((await response.text()).includes('private database'),false);
   }
   assert.equal((await fixture({noProfile:true}).get('Bearer fixture')).status,409);
+});
+
+test('missing membership entitlement relation fails closed without leaking database details', async () => {
+  const f = fixture({ missingEntitlements: true });
+  const response = await f.get('Bearer fixture-token');
+  assert.equal(response.status, 503);
+  const body = await response.text();
+  assert.equal(body.includes('42P01'), false);
+  assert.equal(body.includes('membership_entitlements'), false);
+  assert.equal(body.includes('Fixture'), false);
+  assert.ok(f.calls.some(c => c[0] === 'select' && c[1] === 'membership_entitlements'));
+  assert.equal(response.headers.get('cache-control'), 'private, no-store');
+});
+
+test('HQ grants are additive and do not change canonical membership access', async () => {
+  const subscription = {plan:'premium',status:'active',current_period_end:'2099-01-01T00:00:00Z'};
+  for (const workspaces of [{owner:true,ambassador:false},{owner:false,ambassador:true}]) {
+    const f = fixture({subscription,workspaces});
+    const response = await f.get('Bearer fixture');
+    assert.equal(response.status,200);
+    const data = await response.json();
+    assert.deepEqual(data.workspaces,workspaces);
+    assert.equal(data.entitlements.tier,'premium');
+    assert.ok(f.calls.some(c=>c[0]==='select'&&c[1]==='membership_entitlements'));
+    assert.equal(f.calls.some(c=>c[0]==='select'&&c[1]==='subscriptions'),false);
+    const free = await (await fixture({workspaces}).get('Bearer fixture')).json();
+    assert.deepEqual(free.workspaces,workspaces);
+    assert.equal(free.entitlements.hasPaidMembership,false);
+  }
+});
+
+test('temporary Auth failures deny access without treating the session as invalid', async () => {
+  for (const authError of [
+    { name: 'AuthRetryableFetchError', status: 0 },
+    { code: 'request_timeout' },
+    { code: 'over_request_rate_limit' },
+    { status: 408 }, { status: 429 }, { status: 502 }, { status: 503 }
+  ]) {
+    const f = fixture({ authError: { ...authError, message: 'private upstream details' } });
+    const response = await f.get('Bearer fixture-token');
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get('cache-control'), 'private, no-store');
+    const body = await response.json();
+    assert.equal(body.code, 'ACCOUNT_SERVICE_UNAVAILABLE');
+    assert.match(body.reference, /^[0-9a-f-]{36}$/i);
+    assert.equal(JSON.stringify(body).includes('private upstream details'), false);
+    assert.equal(f.calls.some(c => c[0] === 'select' || c[0] === 'rpc'), false);
+  }
+});
+test('explicit invalid authentication still fails closed with 401', async () => {
+  const f = fixture({ authError: { code: 'bad_jwt', status: 401 } });
+  const response = await f.get('Bearer fixture-token');
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).code, 'AUTH_INVALID');
+  assert.equal(f.calls.some(c => c[0] === 'select' || c[0] === 'rpc'), false);
+});
+
+test("a verified token expiring before PostgREST preserves bounded refresh recovery", async () => {
+  const bearer = (exp, issuer = "https://fixture.supabase.co/auth/v1") =>
+    "Bearer header." + Buffer.from(JSON.stringify({exp,iss:issuer,aud:"authenticated",role:"authenticated"})).toString("base64url") + ".signature";
+  const now = Math.floor(Date.now() / 1000);
+  for (const code of ["PGRST301", "PGRST303"]) {
+    const response = await fixture({postgrestError:{code}}).get(bearer(now-1));
+    assert.equal(response.status, 401);
+    assert.equal((await response.json()).code, "SESSION_EXPIRED");
+  }
+  for (const [token,code] of [[bearer(now+60),"PGRST301"],[bearer(now-1),"42501"],[bearer(now-1,"https://wrong.example/auth/v1"),"PGRST303"]]) {
+    assert.equal((await fixture({postgrestError:{code}}).get(token)).status,503);
+  }
+  const revoked=await fixture({authError:{code:"session_not_found",status:401}}).get(bearer(now-1));
+  assert.equal((await revoked.json()).code,"AUTH_INVALID");
+});
+
+
+test("account and workspace checks overlap after bearer verification, without dropping grants", async () => {
+  let finishProfile;
+  const profileGate = new Promise(resolve => { finishProfile = resolve; });
+  let finishWorkspace;
+  const workspaceGate = new Promise(resolve => { finishWorkspace = resolve; });
+  const f = fixture({ profileGate: () => profileGate, workspaceGate: () => workspaceGate, workspaces: { owner: true, ambassador: false } });
+  const result = f.get("Bearer fixture");
+  let returned = false;
+  void result.then(() => { returned = true; });
+  try {
+    await new Promise(resolve => setImmediate(resolve));
+    const started = f.calls.filter(([name]) => name !== "client");
+    assert.equal(started[0]?.[0], "getUser");
+    assert.ok(started.some(([name]) => name === "workspace"), "workspace must start while profile is still pending");
+    assert.ok(started.some(([name, table]) => name === "select" && table === "profiles"), "profile must start while workspace is still pending");
+    assert.equal(returned, false);
+  } finally {
+    finishProfile(); finishWorkspace();
+  }
+  const response = await result;
+  assert.equal(response.status, 200);
+  assert.deepEqual((await response.json()).workspaces, { owner: true, ambassador: false });
+});
+
+test("profile failure does not wait for workspace lookup, and a workspace failure denies only workspace grants", async () => {
+  const response = await fixture({ queryError: true, workspaceGate: () => new Promise(() => {}) }).get("Bearer fixture");
+  assert.equal(response.status, 503);
+  const f = fixture({ workspaceGate: () => Promise.reject(Error("test transport failed")) });
+  const healthy = await f.get("Bearer fixture");
+  assert.equal(healthy.status, 200);
+  assert.deepEqual((await healthy.json()).workspaces, { owner: false, ambassador: false });
 });

@@ -1,0 +1,31 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {touchDistance,pinchZoom,isDoubleTap} from "../src/native/hoopCamGestures.ts";
+test("HoopCam pinch zoom is bounded and handles invalid touch distances",()=>{
+ assert.equal(touchDistance([{pageX:0,pageY:0}]),0);
+ assert.equal(touchDistance([{pageX:0,pageY:0},{pageX:3,pageY:4}]),5);
+ assert.equal(pinchZoom(.3,100,100),.3);
+ assert.ok(pinchZoom(.3,100,200)>.3);
+ assert.ok(pinchZoom(.3,100,50)<.3);
+ assert.equal(pinchZoom(.9,100,400),1);
+ assert.equal(pinchZoom(.1,100,25),0);
+ assert.equal(pinchZoom(.3,0,100),.3);
+ assert.equal(pinchZoom(NaN,100,100),0);
+});
+test("HoopCam double tap is bounded",()=>{
+ assert.equal(isDoubleTap(0,200),false);
+ assert.equal(isDoubleTap(1000,1280),true);
+ assert.equal(isDoubleTap(1000,1281),false);
+ assert.equal(isDoubleTap(1000,999),false);
+});
+test("HoopCam branding does not change existing private capture activation or route",()=>{
+ const read=p=>readFileSync(new URL(p,import.meta.url),"utf8");
+ const screen=read("../components/PrivateVideoCapture.tsx");
+ const camera=read("../components/HoopCheckCamera.native.tsx");
+ assert.match(screen,/privateCaptureAllowed\(/);
+ assert.match(screen,/HoopCheckCamera videoOnly=\{purpose==="verification"\} verification=\{purpose==="verification"\}/);
+ assert.match(camera,/!verification\?<View testID="hoopcam-gesture-surface"/);
+ assert.match(camera,/maxDuration:CAMERA_MAX_SECONDS,maxFileSize:CAMERA_MAX_BYTES/);
+ for(const path of ["../app/account.tsx","../app/settings.tsx","../app/_layout.tsx"])assert.match(read(path),/HoopCam/);
+});

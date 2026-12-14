@@ -1,4 +1,6 @@
 "use client";
+import { getEffectiveMembership } from "../../../lib/billing/client-membership";
+
 
 import {
   useEffect,
@@ -257,16 +259,7 @@ export default function CoachDetailPage() {
 
       const {
         data: subscription,
-      } = await supabase
-        .from("subscriptions")
-        .select(
-          "plan, status, access_status, current_period_end"
-        )
-        .eq(
-          "user_id",
-          user.id
-        )
-        .maybeSingle();
+      } = await getEffectiveMembership(user.id);
 
       const {
         data: adminResult,
@@ -524,7 +517,8 @@ export default function CoachDetailPage() {
         {accountType !== "fan" && <Link href="/players">Players</Link>}
         <Link href="/search">Global Search</Link>
       </nav>
-<section className="hero">
+<section className="hero hc-remodel-coach-identity">
+        <div className="hc-remodel-coach-emblem" aria-hidden="true">{coach.name.trim().split(/\s+/).slice(0,2).map(part=>part[0]).join("").toUpperCase()}</div>
         <div className="eyebrow">
           Coach Research
         </div>

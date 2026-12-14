@@ -1,0 +1,16 @@
+{
+  "scope": "Source-only review of existing integrated changes; no runtime acceptance, deployment, billing activation, or schema change.",
+  "reviewedHead": "8384bc74ae2ea2e63b5edde9a01c307f889de1c4",
+  "production": "d2c870520448bfca9bd3f238c7e8b6632d398777",
+  "reviewed": [
+    {
+      "path": "lib/owner/metrics.ts",
+      "disposition": "Retain production aggregate count queries and BigInt referral sum; candidate bounds referral pagination to 100 pages, checks missing/repeated cursor and malformed counts, and returns Unavailable rather than a partial total. Original subscription count remains scoped to subscriptions under a clarified Stripe/manual label; Apple sources and canonical paid access counts are separate. New relation availability and metric semantics require actual-schema validation. No production metrics read."
+    },
+    {
+      "path": "apps/mobile/scripts/test-auth-integration.mjs",
+      "disposition": "All 12 production non-CAPTCHA test names remain; the two CAPTCHA cases have equivalent cancellation and token forwarding assertions with candidate HTTPS recovery fallback replacing the old custom-scheme redirect. Additional cases cover protected routes, font startup, career and social signup and recovery privacy. Verified native recovery screen calls shared HTTPS redirect helper with CAPTCHA. CI and physical recovery-link acceptance remain required."
+    }
+  ],
+  "remaining": "32 of original 57 overlapping paths lack recorded disposition; membership and purchase route compatibility remains unresolved."
+}
