@@ -104,6 +104,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Verify international basketball fixture adapters and matching
+        run: node --test scripts/test-hoopdata-international-fixtures.mjs scripts/test-hoopdata-international-sync.mjs
+
       - name: Verify baseline watchlist compatibility and history hold
         run: node --test scripts/test-watchlist-baseline.mjs scripts/test-watchlist-confirmation.mjs scripts/test-watchlist-experience.mjs scripts/test-travel-mode-web.mjs scripts/test-roster-board.mjs scripts/test-season-derivation.mjs
 
