@@ -45,7 +45,10 @@ assert.doesNotMatch(viewer, /supabase\.from\("user_blocks"\)\.upsert\(/, "Do not
 assert.ok(viewer.includes('error.code !== "23505"') &&
   /\.eq\("blocker_id", viewerId\)\.eq\("blocked_id", authorId\)\.setHeader\("Authorization",\s*bearer\)\.maybeSingle\(\)/.test(viewer),
   "Duplicate Reel blocks must be verified through owner-scoped SELECT before success");
-assert.match(viewer, /<ScopedReelsViewer key=\{userId \?\? "signed-out"\} owner=\{userId\}/);
+assert.match(viewer, /<ScopedReelsViewer\s+key=\{\(userId\s*\?\?\s*"signed-out"\)\s*\+\s*":"\s*\+\s*\(requested\s*\?\?\s*"catalog"\)\}\s+owner=\{userId\}\s+requested=\{requested\}/,
+  "Reels must remount for any owner or requested post change; a deep link never carries prior playback state");
+assert.match(viewer, /const posts=catalog\.posts\.filter\(post=>!hiddenPosts\.has\(post\.id\)&&!muted\.has\(post\.authorId\)\);[\s\S]*?setReels\(\[\.\.\.linkedReelOrder\(posts,requested\)\]\)/,
+  "A deep link may reorder only verified and locally visible catalog rows");
 // Eligibility and complete block/archival verification now belong to the
 // owner-authenticated signed catalog endpoint, not a raw browser video query.
 const signedCatalog=read("app/api/hoopreels/catalog/route.ts");
@@ -59,6 +62,10 @@ assert.match(signedCatalog,/!blocked\.has\(post.author_id\) && !archived\.has\(p
 assert.match(signedCatalog,/\(await readVisiblePosts\(\)\)\.filter/);
 const gate = read("app/reels/page.tsx");
 assert.ok(gate.includes('NEXT_PUBLIC_HOOPCHECK_REELS_ENABLED !== "true"'), "Do not bypass public Reels release gate");
+assert.match(gate,/const requested=requestedReelId\(Array\.isArray\(post\)\?post:post\?\[post\]:\[\]\)/,
+  "Verify exactly one canonical Reel ID before passing it into navigation or playback");
+assert.match(gate,/if \(process\.env\.NEXT_PUBLIC_HOOPCHECK_REELS_ENABLED !== "true"\) \{[\s\S]*?href=\{requested\?"\/feed#post-"\+requested:"\/feed"\}[\s\S]*?\n  \}\s*return <ReelsViewer requested=\{requested\} \/>/,
+  "Held viewer may offer validated HoopFeed recovery, never mount a player until release is enabled");
 
 const games = read("app/live-games/page.tsx");
 for (const marker of [

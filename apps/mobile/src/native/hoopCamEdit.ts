@@ -66,9 +66,12 @@ export function validateHoopCamTrim(trim:HoopCamTrim):HoopCamTrim{
  if(!trim||!Number.isSafeInteger(trim.startMs)||!Number.isSafeInteger(trim.endMs)||trim.startMs<0||trim.endMs>60000||trim.endMs-trim.startMs<500)throw Error("Select a clip of at least 0.5 seconds within the recording.");
  return {startMs:trim.startMs,endMs:trim.endMs};
 }
+function normalizeHoopCamDigits(value:string):string {
+ return value.trim().replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g,c=>String(c.charCodeAt(0)-(c.charCodeAt(0)<=0x0669?0x0660:c.charCodeAt(0)<=0x06f9?0x06f0:0xff10)));
+}
 // Accept decimal input from common localized keyboards; never accept grouping, signs or exponents.
 function normalizeTrimInput(value:string):string {
- return value.trim().replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g,c=>String(c.charCodeAt(0)-(c.charCodeAt(0)<=0x0669?0x0660:c.charCodeAt(0)<=0x06f9?0x06f0:0xff10))).replace(/[,\u066b\uff0e]/g,".");
+ return normalizeHoopCamDigits(value).replace(/[,\u066b\uff0e]/g,".");
 }
 export function parseHoopCamTrim(start:string,end:string):HoopCamTrim|undefined{
  const a=normalizeTrimInput(start),b=normalizeTrimInput(end);
@@ -89,14 +92,14 @@ export function validateHoopCamEdit(value:HoopCamEdit):HoopCamEdit{
 
 export function formatHoopCamScore(home:string,away:string,homeScore:string,awayScore:string,period:string):string{
  const team=(value:string)=>{const v=value.trim().toUpperCase();if(!/^[A-Z0-9]{1,5}$/.test(v))throw Error("Enter team abbreviations of 1–5 letters or numbers.");return v;};
- const score=(value:string)=>{if(!/^\d{1,3}$/.test(value.trim()))throw Error("Enter scores from 0 to 999.");return Number(value.trim());};
+ const score=(value:string)=>{const digits=normalizeHoopCamDigits(value);if(!/^\d{1,3}$/.test(digits))throw Error("Enter scores from 0 to 999.");return Number(digits);};
  const p=period.trim().toUpperCase();
  if(!["","Q1","Q2","Q3","Q4","H1","H2","OT","FINAL"].includes(p))throw Error("Choose a valid period.");
  return team(home)+" "+score(homeScore)+" - "+score(awayScore)+" "+team(away)+(p?" | "+p:"");
 }
 export function formatHoopCamStats(points:string,rebounds:string,assists:string,steals:string,blocks:string):string{
  const values=[[points,"PTS"],[rebounds,"REB"],[assists,"AST"],[steals,"STL"],[blocks,"BLK"]];
- const parts=values.filter(([v])=>v.trim()!=="").map(([v,label])=>{if(!/^\d{1,3}$/.test(v.trim()))throw Error("Enter stats from 0 to 999.");return Number(v.trim())+" "+label;});
+ const parts=values.filter(([v])=>v.trim()!=="").map(([v,label])=>{const digits=normalizeHoopCamDigits(v);if(!/^\d{1,3}$/.test(digits))throw Error("Enter stats from 0 to 999.");return Number(digits)+" "+label;});
  if(!parts.length)throw Error("Enter at least one statistic.");
  return parts.join(" ");
 }

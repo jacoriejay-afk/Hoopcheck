@@ -13,3 +13,12 @@ test("player stats support optional values and remain within caption bounds",()=
  assert.ok(caption.length<=40);assert.equal(validateHoopCamEdit({preset:"stats",caption}).caption,caption);
  assert.throws(()=>formatHoopCamStats("","","","",""));assert.throws(()=>formatHoopCamStats("2.5","","","",""));
 });
+
+test("score and stat fields accept localized number-pad digits but retain renderer-safe text and integer bounds",()=>{
+ assert.equal(formatHoopCamScore("HC","OPP","٨٢","۷۸","FINAL"),"HC 82 - 78 OPP | FINAL");
+ assert.equal(formatHoopCamStats("٢٤","۸","５","","٠"),"24 PTS 8 REB 5 AST 0 BLK");
+ for(const invalid of ["١٬٠","٢٫٥","−٢","١٠٠٠","2e1","0x8","１２.３"]){
+  assert.throws(()=>formatHoopCamScore("HC","OPP",invalid,"20",""));
+  assert.throws(()=>formatHoopCamStats(invalid,"","","",""));
+ }
+});

@@ -34,3 +34,10 @@ test("HoopCam video and photo caption scroll views keep controls reachable with 
  for(const path of ["../components/HoopCamFeedPublisher.tsx","../components/HoopCamPhotoStudio.tsx"])
   assert.match(read(path),/automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode=/);
 });
+
+test("acknowledged HoopCam publication opens the exact Feed post with or without tag-after",()=>{
+ const studio=readFileSync(new URL("../components/PrivateVideoCapture.tsx",import.meta.url),"utf8");
+ assert.match(studio,/id=reelSourceHint\(postId\)/);
+ assert.match(studio,/if\(id\)router.push\(\{pathname:"\/feed",params:tagAfter\?\{post:id,tagPost:"1"\}:\{post:id\}\}\)/);
+ assert.doesNotMatch(studio,/if\(id&&tagAfter\)router/);
+});

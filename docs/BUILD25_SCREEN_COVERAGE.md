@@ -45,6 +45,8 @@ Source counts below are inventory, not acceptance totals. Screens and variants w
 | HoopCam photo/video and publication | Keyboard-aware captions; previous server publication recovery can use a refreshed same-account session but cannot cancel an unrelated reservation or bypass media ownership. | Focused camera, journal and publisher fixtures; actual orientation, editing, share sheet and keyboard insets still need a physical phone. |
 | HoopReels and HoopFeed | Shared links resolve an exact eligible pilot Reel or show unavailable; comment links retain the requested state. Access is unchanged. | Focused route/catalog tests, not native or production delivery. |
 
+In the closure successor, native pre-auth routes retain a single validated Reel/post/comment, private group notice, or deletion-review intent. HoopCam overlays normalize localized digits and open the exact publication after a verified receipt. These have logic fixtures, not new physical-device or application-wide layout acceptance.
+
 ## Platform evidence and remaining checks
 
 - **Website and Expo Web:** Evidence uses the running application with local, isolated fixtures. Synthetic IDs, content and held providers do not establish real-account, production, or subscription acceptance. No screenshot is a mockup. The optional `DESIGN_ROUTES` and `DESIGN_VARIANTS` settings narrow the reusable Expo Web capture script to representative routes, sizes, themes and language combinations.

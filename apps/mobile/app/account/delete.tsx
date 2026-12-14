@@ -1,5 +1,7 @@
+import { privacySettingsText } from "../../../../lib/mobile-copy/privacy-settings-copy";
 import { useNativeLanguage } from "../../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../../src/native/featureCopy";
+import { decodeDeletionReceipt } from "../../src/native/deletionReceipt";
 import { formatNativeDate } from "../../src/native/languageFormat";
 import { useEffect, useRef, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
@@ -108,19 +110,27 @@ function DeletionForm({ owner }: { owner: string }) {
       const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 15000);
       try {
         const result = await fetch(url.href, { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify({ confirm: "DELETE", mode }), signal: controller.signal, redirect: "error" });
-        const response = await result.json();
+        const response: unknown = await result.json().catch(() => null);
         const after = await supabase.auth.getSession();
-        if (after.error || after.data.session?.user.id !== owner) return;
-        if (!result.ok || result.status !== 202 || typeof response.requestId !== "string") {
-          if (result.status === 403) throw Error("Sign in again with your original login method and verify your authenticator, if enabled. Then return to this page.");
-          throw Error("The request was not confirmed. Try again.");
+        if (!alive.current || after.error || after.data.session?.user.id !== owner) return;
+        const receipt = decodeDeletionReceipt(result.status,response);
+        if (result.status === 403) {
+          setMessage("Sign in again with your original login method and verify your authenticator, if enabled. Then return to this page.");
+          return;
         }
+        if (!receipt) throw Error("Deletion request not confirmed");
         setConfirmation("");
-        setMessage("Deletion request recorded. Your account has not been deleted yet. Reference: " + response.requestId + ". Status: " + response.status + ".");
+        setMessage("Deletion request recorded. Your account has not been deleted yet. Reference: " + receipt.requestId + ".");
         await refreshStatus();
       } finally { clearTimeout(timer); }
-    } catch (error) { setMessage(error instanceof Error ? error.message : "Unable to confirm request. Try again."); }
-    finally { submitting.current = false; setBusy(false); }
+    } catch {
+      if (alive.current) {
+        setConfirmation("");
+        setMessage(privacySettingsText(language,"unconfirmed"));
+        await refreshStatus();
+      }
+    }
+    finally { submitting.current = false; if(alive.current)setBusy(false); }
   }
   return <ScrollView style={{ flex: 1, backgroundColor: theme.background }} contentContainerStyle={{ padding: 20, paddingBottom: 100, gap: 14 }}>
     <Text accessibilityRole="header" style={{ color: theme.foreground, fontFamily: "HoopCheckDisplay", fontSize: 26 }}>{ft("Delete account")}</Text>

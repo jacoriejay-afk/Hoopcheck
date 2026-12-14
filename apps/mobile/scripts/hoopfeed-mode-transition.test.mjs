@@ -39,6 +39,11 @@ test("Legacy Reels cannot read or mount raw storage video while the provider is 
   assert.match(fixture, /Direct Reel route must fail closed/);
   assert.match(fixture, /No legacy Reel catalog requests/);
   const route=readFileSync(new URL("../app/reels.tsx", import.meta.url), "utf8");
-  assert.match(route,/nativeCuratedReelsEnabled \? <FeedScreen initialReels \/> : <Redirect href="\/feed" \/>/);
+  assert.match(route, /const requested=requestedReelId\(Array\.isArray\(post\)\?post:post\?\[post\]:\[\]\)/,
+    "Only a single validated navigation hint can enter either branch");
+  assert.match(route, /nativeCuratedReelsEnabled\s*\? <FeedScreen key=\{requested\?\?"catalog"\} initialReels requestedReel=\{requested\} \/>\s*:\s*<Redirect href=\{requested\?\{pathname:"\/feed",params:\{post:requested\}\}:"\/feed"\} \/>/,
+    "Disabled rollout never mounts the Reel viewer; the exact hint may only reach the ordinary Feed route");
+  assert.match(viewer, /linkedReelOrder\(eligibleCuratedReels\(state\.posts, hiddenIds, excludedAuthors, now\), requestedReel\)/,
+    "The requested Reel cannot bypass the already verified and owner-filtered catalog");
   assert.match(feed,/filter\(value=>value!=="reels"\|\|nativeCuratedReelsEnabled\)/);
 });

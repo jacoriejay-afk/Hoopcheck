@@ -47,3 +47,21 @@ test("feed fragment navigation survives sign-in without retaining competing hint
  rememberDestination("/feed?post="+id+"#post-"+id);assert.equal(takeDestination(),"/feed");
  rememberDestination("/feed#post-malformed");assert.equal(takeDestination(),"/feed");
 });
+
+test("exact Reel, comments, private group notice and deletion-review intent survive the sign-in boundary",()=>{
+ const id="A1111111-1111-4111-8111-111111111111", lower=id.toLowerCase();
+ for(const [input,output] of [
+  ["/reels?post="+id,"/reels?post="+lower],
+  ["/reels?post="+id+"&post="+id,"/reels"],
+  ["/feed?post="+id+"&comments=1","/feed?post="+lower+"&comments=1"],
+  ["/feed?comments=1","/feed"],
+  ["/messages?groupNotice="+id,"/messages?groupNotice="+lower],
+  ["/messages?groupNotice="+id+"&thread="+id,"/messages"],
+  ["/account/privacy-center?request=deletion","/account/privacy-center?request=deletion"],
+  ["/account/privacy-center?request=deletion&request=deletion","/account/privacy-center"],
+ ]){
+   rememberDestination(input+"&access_token=private#private");
+   assert.equal(takeDestination(),output);
+   assert.equal(takeDestination(),null);
+ }
+});

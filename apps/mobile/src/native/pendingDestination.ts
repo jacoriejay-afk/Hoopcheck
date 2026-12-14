@@ -1,6 +1,7 @@
 import {preSignTeamFromQuery,preSignTeamHref} from "../../../../lib/pre-sign/checks.ts";
 import {correctionRecordFromQuery} from "./dataCorrection.ts";
 import { conversationLinkId } from "./hoopChatLink.ts";
+import { nativeDestination } from "./deepLinks.ts";
 import { supportTopic } from "./supportTopic.ts";
 
 let pending: string | null = null;
@@ -18,21 +19,15 @@ export function rememberDestination(path: string) {
     if(groupPage.test(url.pathname)&&["group","invitation","channel"].some(key=>url.searchParams.has(key))){pending="/hoopgroups";return;}
     if(url.pathname==="/pre-sign"){const team=preSignTeamFromQuery(url.searchParams);pending=team?preSignTeamHref(team):"/pre-sign";return;}
     const query = new URLSearchParams();
-    if (["/feed", "/fan-feed"].includes(url.pathname)) {
-      const posts=url.searchParams.getAll("post");
-      const fragment=/^#post-(.+)$/i.exec(url.hash)?.[1];
-      const hints=[...posts,...(fragment?[fragment]:[])];
-      const post=hints.length===1?conversationLinkId(hints[0]):null;if(post)query.set("post",post);
+    // Reuse the ingress allowlist so pre-auth routing cannot drop validated
+    // intents or accept competing Reel/private-group/privacy selectors.
+    if (["/feed","/fan-feed","/reels","/messages","/account/privacy-center"].includes(url.pathname)) {
+      pending = nativeDestination(path);
+      return;
     }
     if (url.pathname === "/fan-live") {
       const games=url.searchParams.getAll("gameId"),sides=url.searchParams.getAll("side");const game=games.length===1?conversationLinkId(games[0]):null;if(game)query.set("gameId",game);
       const side=sides.length===1?sides[0]:null; if(side==="mens"||side==="womens")query.set("side",side);
-    }
-    if (url.pathname === "/messages") {
-      const canonical = url.searchParams.getAll("conversation"), legacy = url.searchParams.getAll("thread");
-      const ids = [...canonical, ...legacy];
-      const id = ids.length === 1 ? conversationLinkId(ids[0]) : null;
-      if (id) query.set(canonical.length ? "conversation" : "thread", id);
     }
     if (url.pathname === "/hoopgroups") {
       const invitations = url.searchParams.getAll("invitation"), channels = url.searchParams.getAll("channel");
