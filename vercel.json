@@ -182,7 +182,8 @@
       "integration/build25-approved-native-design": false,
       "integration/hoopcheck-secondary-workflow-fixes": false,
       "qa/stripe-trial-isolated-acceptance-held": false,
-      "fix/review-report-atomic-decision-held": false
+      "fix/review-report-atomic-decision-held": false,
+      "fix/privacy-export-private-scheduler": false
     }
   }
 }
