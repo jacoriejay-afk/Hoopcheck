@@ -13,7 +13,7 @@ import { nativeNavigationText } from "../src/native/navigationCopy";
 import { useEntryTheme } from "../src/theme";
 import { GlassSurface } from "./GlassSurface";
 import { LinearGradient } from "expo-linear-gradient";
-import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { cancelAnimation, cubicBezier, Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useMotionSetting } from "../src/motion/Provider";
 import { useNativeAccount } from "../src/native/useNativeAccount";
 import { useNetwork } from "../src/native/network";
@@ -116,7 +116,7 @@ export const TabBar = memo(function TabBar() {
     return <View testID="native-tab-bar" style={{...(overlayDock?{position:"absolute" as const,left:0,right:0,bottom:0,zIndex:40}:{}),backgroundColor:overlayDock?"transparent":theme.dark?theme.background:"#FCF6EF",paddingHorizontal:Math.max(12,insets.left,insets.right),paddingBottom:insets.bottom+8,paddingTop:overlayDock?0:4}}>
       <GlassSurface navigation branded court testID="court-bottom-chrome" style={{borderRadius:32,width:"100%",maxWidth:638,alignSelf:"center"}}><View testID="native-tab-bar-content" onLayout={event=>setWidth(event.nativeEvent.layout.width)}><GestureDetector gesture={slide} touchAction="pan-y"><View accessibilityRole="tablist" style={{flexDirection:"row",paddingVertical:5,paddingHorizontal:4}}>
         {dock.map(item=>{const create=item.key==="create";const disabled=create&&!canCreate;const label=nativeNavigationText(language,item.label);return <Pressable key={item.key} testID={`orange-dock-${item.key}`} accessibilityRole={create?"button":"tab"} accessibilityLabel={label} accessibilityState={{selected:item.selected,disabled}} aria-selected={create?undefined:item.selected} disabled={disabled} onPress={()=>{if(disabled)return;if(create)haptic("tab");item.action();}} style={({pressed})=>({flex:1,minWidth:0,minHeight:58,alignItems:"center",justifyContent:"center",gap:2,opacity:disabled?.45:pressed?.7:1,paddingVertical:3,paddingHorizontal:1,borderRadius:26,backgroundColor:item.selected?courtChrome.pressed:"transparent"})}>
-          <Animated.View style={{width:38,height:38,borderRadius:19,backgroundColor:create?"#F54B0B":"transparent",alignItems:"center",justifyContent:"center",...(!reduced?{transitionProperty:"transform" as const,transitionDuration:motion.pressFeedback}:{} )}}><Ionicons name={item.icon} size={create?29:25} color={create||item.selected?courtChrome.ink:courtChrome.quiet}/></Animated.View>
+          {({pressed})=><Animated.View style={{width:38,height:38,borderRadius:19,backgroundColor:create?"#F54B0B":"transparent",alignItems:"center",justifyContent:"center",...(!reduced?{transform:[{scale:pressed?motion.tabIconPress:1}],transitionProperty:"transform" as const,transitionDuration:motion.pressFeedback,transitionTimingFunction:cubicBezier(.23,1,.32,1)}:{})}}><Ionicons name={item.icon} size={create?29:25} color={create||item.selected?courtChrome.ink:courtChrome.quiet}/></Animated.View>}
         </Pressable>;})}
       </View></GestureDetector></View></GlassSurface>
     </View>;

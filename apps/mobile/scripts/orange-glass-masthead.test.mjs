@@ -1,3 +1,4 @@
+import {courtChrome,courtChromeOpacity} from "../src/native/courtChrome.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -31,4 +32,10 @@ test("Shared Orange Glass chrome and owner-selected navigation use one material"
  assert.match(glass,/courtColors/);
  assert.match(home,/<HomeWelcomeBanner member=/);
  for (const id of ["account","notifications","index"]) assert.match(read("../app/"+id+".tsx"),/<GlassSurface navigation branded court/);
+});
+
+test("Orange Glass foreground remains readable over the brightest underlying content",()=>{
+ const rgb=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
+ const luminance=components=>components.reduce((l,raw,i)=>{const val=raw/255;return l+[.2126,.7152,.0722][i]*(val<=.04045?val/12.92:((val+.055)/1.055)**2.4);},0);
+ for(const bg of [...courtChrome.dark,...courtChrome.light])for(const material of ["clear","tinted","system","solid"]){const strength=courtChromeOpacity(material==="solid",material);const behind=rgb(bg).map(channel=>channel*strength+255*(1-strength));for(const ink of [courtChrome.ink,courtChrome.quiet])assert.ok((luminance(rgb(ink))+.05)/(luminance(behind)+.05)>=4.5);}
 });

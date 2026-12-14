@@ -4,6 +4,7 @@ on:
     branches: [design/orange-identity-glass-preview]
     paths:
       - ".github/workflows/orange-identity-preview.yml"
+      - "apps/mobile/**"
   workflow_dispatch:
 permissions:
   contents: read

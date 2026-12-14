@@ -1,3 +1,4 @@
+import {courtChrome,courtChromeOpacity} from "../src/native/courtChrome.ts";
 import {nativeNavigationText} from "../src/native/navigationCopy.ts";
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -21,6 +22,7 @@ async function render(accountType, path, platform = "ios") {
   const stubs = {
     '../src/native/NativeLanguageProvider': {useNativeLanguage:()=>({language:'en'})},
     '../src/native/navigationCopy': {nativeNavigationText},
+    '../src/native/courtChrome': {courtChrome,courtChromeOpacity},
     'expo-blur': { BlurView: 'BlurView' },
     'expo-linear-gradient': { LinearGradient: 'LinearGradient' },
     'expo-glass-effect': { GlassView: 'GlassView', isGlassEffectAPIAvailable: () => false, isLiquidGlassAvailable: () => false },
