@@ -23,7 +23,7 @@ async function verify(browser,theme){
     return json({id:uid,account_type:'player',display_name:'Fixture',preferred_language:'en'});
    }
    if(url.pathname==='/auth/v1/token')return json(session());
-   if(url.pathname==='/auth/v1/factors'&&method==='POST'){const body=request.postDataJSON();factors.push({id:extra,factor_type:'totp',status:'unverified',friendly_name:body.friendly_name});return json({id:extra,type:'totp',totp:{secret:'JBSWY3DPEHPK3PXP',qr_code:'<svg xmlns="http://www.w3.org/2000/svg" width="220" height="220"><rect width="220" height="220" fill="white"/></svg>'}});}
+   if(url.pathname==='/auth/v1/factors'&&method==='POST'){const body=request.postDataJSON();const id=factors.some(f=>f.id===extra)?primary:extra;factors.push({id,factor_type:'totp',status:'unverified',friendly_name:body.friendly_name});return json({id,type:'totp',totp:{secret:'JBSWY3DPEHPK3PXP',qr_code:'<svg xmlns="http://www.w3.org/2000/svg" width="220" height="220"><rect width="220" height="220" fill="white"/></svg>'}});}
    if(url.pathname.endsWith('/challenge'))return json({id:'55555555-5555-4555-8555-555555555555',expires_at:Math.floor(Date.now()/1000)+60});
    if(url.pathname.endsWith('/verify')){const id=url.pathname.split('/')[4],code=request.postDataJSON().code;verifications.push(id);if(code!=='123456')return json({code:'mfa_verification_failed',message:'Fixture incorrect code'},400);const factor=factors.find(f=>f.id===id);assert.ok(factor);factor.status='verified';level='aal2';return json(session());}
    if(url.pathname.startsWith('/auth/v1/factors/')&&method==='DELETE'){const id=url.pathname.split('/')[4];factors=factors.filter(f=>f.id!==id);if(!factors.some(f=>f.status==='verified'))level='aal1';return json({id});}
@@ -54,9 +54,17 @@ async function verify(browser,theme){
   await page.getByRole('button',{name:'Set up authenticator',exact:true}).click();await page.getByRole('button',{name:'Show setup key',exact:true}).click();await page.getByText('JBSWY3DPEHPK3PXP',{exact:true}).waitFor();
   await page.evaluate(()=>{Object.defineProperty(document,'visibilityState',{configurable:true,value:'hidden'});Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));});
   await page.evaluate(()=>{Object.defineProperty(document,'visibilityState',{configurable:true,value:'visible'});Object.defineProperty(document,'hidden',{configurable:true,value:false});document.dispatchEvent(new Event('visibilitychange'));});
-  await page.getByText('The setup key was cleared when the app left the foreground. Cancel this incomplete setup and start again.',{exact:true}).waitFor();assert.equal(await page.getByText('JBSWY3DPEHPK3PXP',{exact:true}).count(),0);
-  await page.getByRole('button',{name:'Cancel incomplete setup',exact:true}).click();await page.getByText('Incomplete setup cancelled.',{exact:true}).waitFor();assert.equal(factors.length,0);
-  await require("./compact-layout.cjs").capture(page, {path:`/tmp/hoopcheck-native-ui/mfa-${theme}.png`,fullPage:true});assert.deepEqual(errors,[]);console.log(`PASS ${theme}: cold MFA gate/wrong code/backup recovery/enrollment/fresh-code removal/last-factor confirmation/background secret clearing/cancellation`);
+  await page.getByText('The setup key was cleared for your security. If you added it to your authenticator app, enter its current six-digit code below. If not, cancel and start again.',{exact:true}).waitFor();assert.equal(await page.getByText('JBSWY3DPEHPK3PXP',{exact:true}).count(),0);
+  await page.getByRole('button',{name:'Refresh security settings',exact:true}).click();
+  await page.getByRole('button',{name:'Resume setup',exact:true}).click();
+  assert.equal(await page.getByText('JBSWY3DPEHPK3PXP',{exact:true}).count(),0);
+  await page.getByRole('textbox',{name:'Six-digit authenticator code',exact:true}).fill('123456');
+  await page.getByRole('button',{name:'Verify and enable authenticator',exact:true}).click();
+  await page.getByText('1 verified authenticator',{exact:true}).waitFor();assert.equal(verifications.at(-1),extra);assert.equal(factors.length,1);
+  await page.getByRole('button',{name:'Add backup authenticator',exact:true}).click();
+  await page.getByRole('button',{name:'Cancel incomplete setup',exact:true}).click();
+  await page.getByText('Incomplete setup cancelled.',{exact:true}).waitFor();assert.equal(factors.length,1);
+  await require("./compact-layout.cjs").capture(page, {path:`/tmp/hoopcheck-native-ui/mfa-${theme}.png`,fullPage:true});assert.deepEqual(errors,[]);console.log(`PASS ${theme}: cold MFA gate/wrong code/backup recovery/enrollment/fresh-code removal/last-factor confirmation/background secret clearing/resume/verification/cancellation`);
  }catch(error){console.log(await page.locator('body').innerText());console.log(errors);throw error;}finally{await context.close();}
 }
 (async()=>{fs.mkdirSync('/tmp/hoopcheck-native-ui',{recursive:true});const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});try{for(const theme of ['light','dark'])await verify(browser,theme);}finally{await browser.close();}})().catch(error=>{console.error(error);process.exitCode=1;});
