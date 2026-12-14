@@ -1,6 +1,7 @@
 import type { NativeLanguage } from "./languageCopy";
 const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
   "en": {
+    "Messages": "Messages",
     "Feed": "Feed",
     "Explore": "Explore",
     "Create": "Create",
@@ -20,6 +21,7 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Edit profile"
   },
   "es": {
+    "Messages": "Mensajes",
     "Feed": "Feed",
     "Explore": "Explorar",
     "Create": "Crear",
@@ -39,6 +41,7 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Editar perfil"
   },
   "fr": {
+    "Messages": "Messages",
     "Feed": "Fil",
     "Explore": "Explorer",
     "Create": "Créer",
@@ -58,6 +61,7 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Modifier le profil"
   },
   "de": {
+    "Messages": "Nachrichten",
     "Feed": "Feed",
     "Explore": "Entdecken",
     "Create": "Erstellen",
@@ -77,6 +81,7 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Profil bearbeiten"
   },
   "tr": {
+    "Messages": "Mesajlar",
     "Feed": "Akış",
     "Explore": "Keşfet",
     "Create": "Oluştur",
@@ -96,6 +101,7 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Profili düzenle"
   },
   "pt": {
+    "Messages": "Mensagens",
     "Feed": "Feed",
     "Explore": "Explorar",
     "Create": "Criar",
@@ -115,6 +121,7 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Editar perfil"
   },
   "it": {
+    "Messages": "Messaggi",
     "Feed": "Feed",
     "Explore": "Esplora",
     "Create": "Crea",
@@ -134,6 +141,7 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Modifica profilo"
   },
   "el": {
+    "Messages": "Μηνύματα",
     "Feed": "Ροή",
     "Explore": "Εξερεύνηση",
     "Create": "Δημιουργία",
@@ -153,6 +161,7 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Επεξεργασία προφίλ"
   },
   "ar": {
+    "Messages": "الرسائل",
     "Feed": "الخلاصة",
     "Explore": "استكشاف",
     "Create": "إنشاء",
@@ -172,6 +181,7 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "تعديل الملف الشخصي"
   },
   "ru": {
+    "Messages": "Сообщения",
     "Feed": "Лента",
     "Explore": "Обзор",
     "Create": "Создать",
@@ -191,6 +201,7 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Редактировать профиль"
   },
   "az": {
+    "Messages": "Mesajlar",
     "Feed": "Lent",
     "Explore": "Kəşf et",
     "Create": "Yarat",
@@ -210,6 +221,7 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Profili redaktə et"
   },
   "pl": {
+    "Messages": "Wiadomości",
     "Feed": "Aktualności",
     "Explore": "Odkrywaj",
     "Create": "Utwórz",
@@ -229,6 +241,7 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Edytuj profil"
   },
   "zh": {
+    "Messages": "消息",
     "Feed": "动态",
     "Explore": "探索",
     "Create": "创建",
@@ -248,6 +261,7 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "编辑资料"
   },
   "ja": {
+    "Messages": "メッセージ",
     "Feed": "フィード",
     "Explore": "発見",
     "Create": "作成",
@@ -267,6 +281,7 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "プロフィール編集"
   },
   "sr": {
+    "Messages": "Poruke",
     "Feed": "Objave",
     "Explore": "Istraži",
     "Create": "Kreiraj",
@@ -286,6 +301,7 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Uredi profil"
   },
   "fi": {
+    "Messages": "Viestit",
     "Feed": "Syöte",
     "Explore": "Tutki",
     "Create": "Luo",
@@ -305,6 +321,7 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Muokkaa profiilia"
   },
   "he": {
+    "Messages": "הודעות",
     "Feed": "פיד",
     "Explore": "גילוי",
     "Create": "יצירה",
@@ -324,6 +341,7 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "עריכת פרופיל"
   },
   "lt": {
+    "Messages": "Žinutės",
     "Feed": "Srautas",
     "Explore": "Atrasti",
     "Create": "Kurti",
@@ -343,6 +361,7 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Redaguoti profilį"
   },
   "uk": {
+    "Messages": "Повідомлення",
     "Feed": "Стрічка",
     "Explore": "Огляд",
     "Create": "Створити",
