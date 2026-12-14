@@ -1,11 +1,11 @@
-import { GlassSurface } from "../components/GlassSurface";
+import { orangeIdentity } from "../components/OrangeIdentityHeader";
 import { useState } from "react";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ReferenceCategories, ReferenceHero, ReferenceSearchField, referenceHeading } from "../components/ReferenceCourt";
-import { BrandLogo } from "../components/BrandLogo";
+import { BrandLockup } from "../components/BrandLockup";
 import { Button } from "../src/primitives";
 import { useEntryTheme } from "../src/theme";
 
@@ -16,21 +16,22 @@ export default function WelcomeScreen() {
   const [search, setSearch] = useState("");
   const stack = fontScale > 1.25;
   const searchDirectory = () => router.push({ pathname: "/search", params: { q: search.trim() } });
-  return <SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>
-    <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
-      contentContainerStyle={{ paddingBottom: 24 }}>
-      <View style={{ width: "100%", maxWidth: 640, alignSelf: "center", gap: 12 }}>
-        <GlassSurface navigation branded style={{ borderWidth: 0, borderRadius: 0, paddingHorizontal: 14, flexDirection: "row", justifyContent: "space-between", alignItems: "center", minHeight: 53 }}>
-          <BrandLogo markFirst />
+  return <SafeAreaView edges={["left","right","bottom"]} style={{ flex: 1, backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground }}>
+    <SafeAreaView edges={["top"]} style={{backgroundColor:orangeIdentity.header}}>
+        <View style={{ paddingHorizontal: 14, flexDirection: "row", justifyContent: "space-between", alignItems: "center", minHeight: 70 }}>
+          <BrandLockup size={34} ink="#FFFFFF" monochrome />
           <View style={{ flexDirection: "row", alignItems: "center" }}>
           <Pressable accessibilityRole="button" accessibilityLabel="Appearance" testID="welcome-appearance" onPress={() => router.push("/appearance")} style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}>
-            <Ionicons name="contrast-outline" size={22} color={theme.foreground} />
+            <Ionicons name="contrast-outline" size={22} color="#FFFFFF" />
           </Pressable>
           <Pressable accessibilityRole="link" accessibilityLabel="Sign in" onPress={() => router.push("/sign-in")} style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}>
-            <Ionicons name="person-circle-outline" size={24} color={theme.foreground} />
+            <Ionicons name="person-circle-outline" size={24} color="#FFFFFF" />
           </Pressable>
           </View>
-        </GlassSurface>
+        </View>
+    </SafeAreaView>
+    <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingBottom: 24 }}>
+      <View style={{ width: "100%", maxWidth: 640, alignSelf: "center", gap: 12 }}>
         <ReferenceHero />
         <View style={{ paddingHorizontal: 13, gap: 10 }}>
           <ReferenceSearchField value={search} onChange={setSearch} onSubmit={searchDirectory} />
