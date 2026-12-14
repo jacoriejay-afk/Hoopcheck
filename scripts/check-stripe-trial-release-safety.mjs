@@ -22,9 +22,26 @@ for (const entry of [checkout, statusEndpoint]) {
   assert.match(entry, /featureEnabled: process.env.HOOPCHECK_SEVEN_DAY_TRIAL_ENABLED/);
   assert.match(entry, /supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL/);
   assert.match(entry, /process.env.VERCEL_ENV === "production"\s*\? "https:\/\/hoopcheck.online"/);
-  assert.doesNotMatch(entry, /HOOPCHECK_STRIPE_SANDBOX_TRIAL_ENABLED|sandboxTrialRolloutEnabled/,
-    "Neither disclosure nor Checkout authorizes a separate preview rollout");
 }
+assert.doesNotMatch(statusEndpoint, /HOOPCHECK_STRIPE_SANDBOX_TRIAL_ENABLED|canEnableSandboxSevenDayTrial/,
+  "The public offer must never use sandbox eligibility");
+const sandboxGate = readFileSync("lib/stripe-trial-sandbox-rollout.ts", "utf8");
+assert.match(checkout, /\}\) \|\| canEnableSandboxSevenDayTrial\(\{/);
+assert.match(checkout, /stripeKeyMode: getStripeKeyMode\(stripeSecretKey\),/);
+assert.match(checkout, /stripePriceLive: stripePrice.livemode,/);
+assert.match(checkout, /featureEnabled: process.env.HOOPCHECK_STRIPE_SANDBOX_TRIAL_ENABLED,/);
+assert.match(checkout, /testerId: process.env.HOOPCHECK_STRIPE_SANDBOX_TRIAL_TESTER_ID,\s*accountId: user.id,/);
+assert.match(webhook, /event.livemode !== \(keyMode === "live"\)/, "The signed webhook's mode must match the configured key");
+for (const guard of [
+  'input.vercelEnvironment === "preview"', 'input.vercelProjectId === sandboxProject',
+  'input.vercelBranch === sandboxBranch', 'input.vercelBranchUrl === sandboxOrigin',
+  'input.siteUrl === sandboxOrigin', 'input.requestOrigin === sandboxOrigin',
+  'input.supabaseUrl === sandboxDatabase', 'input.testSupabaseUrl === sandboxDatabase',
+  'input.stripeCheckoutMode === "test"', 'input.stripeKeyMode === "test"',
+  'input.checkoutEnabled === true', 'input.stripeKeyMatches === true',
+  'input.stripePriceLive === false', 'input.webhookSigningConfigured === true',
+  'input.featureEnabled === "true"', 'input.accountId === input.testerId',
+]) assert.ok(sandboxGate.includes(guard), `Missing sandbox isolation: ${guard}`);
 assert.match(checkout, /let trialEligible = trialRolloutEnabled && isSupportedSubscriptionAccountType\(checkoutProfile.account_type\) && interval === "month" && !promoCodeId && !existingSubscription\?\.stripe_subscription_id && Boolean\(user.email_confirmed_at\)/);
 assert.match(checkout, /stripeCheckoutMode: configuredMode,\s*checkoutEnabled,\s*stripeKeyMatches: stripeConfigMatches,/);
 assert.match(checkout, /const configuredMode = process.env.STRIPE_CHECKOUT_MODE;/);
@@ -110,4 +127,4 @@ assert.ok(checkout.includes('Unable to expire trial checkout with missing or unt
 assert.ok(webhook.includes('subscription.metadata?.stripe_trial_reserved === "true"'), "All subscription sync paths must inspect trial marker");
 assert.ok(webhook.includes('claim?.state !== "redeemed"'), "Subscription sync must reject unredeemed trial claims");
 assert.ok(webhook.includes('Trial subscription owner metadata mismatch.'), "Subscription sync must validate trial owner");
-console.log("Trial release and webhook safety checks passed (shared production gate; public and sandbox trials remain disabled).");
+console.log("Trial release and webhook safety checks passed (production held; separate opt-in only for the pinned sandbox tester).");
