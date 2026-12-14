@@ -20,7 +20,7 @@ function useAccountRequest() {
   const [refresh, setRefresh] = useState(0);
   const generation = useRef(0);
   const pending = useRef<{ owner: string; generation: number } | null>(null);
-  const lastCheck = useRef<{ owner: string; finishedAt: number } | null>(null);
+  const lastCheck = useRef<{ owner: string; finishedAt: number; verified: boolean } | null>(null);
   const observedToken = useRef<string | null>(null);
   const { offline, revision } = useNetwork();
   const security = useMfaSession();
@@ -37,14 +37,16 @@ function useAccountRequest() {
       && Date.now() - checked.finishedAt >= focusFreshnessMs) retry();
   }, [offline, retry, security.owner, security.phase]);
   useEffect(() => {
-    const refreshIfIdle = () => {
+    const refreshIfIdle = (checkFreshness: boolean) => {
       // A foreground notification during the same verified owner's startup
       // must not cancel and restart the account bootstrap already in progress.
       if (pending.current?.owner === security.owner && pending.current.generation === generation.current) return;
+      const checked = lastCheck.current;
+      if (checkFreshness && checked?.verified && checked.owner === security.owner && Date.now() - checked.finishedAt < focusFreshnessMs) return;
       if (!offline && security.phase === "ready" && security.owner) retry();
     };
-    const listener = AppState.addEventListener("change", state => { if (state === "active") refreshIfIdle(); });
-    const refreshTimer = setInterval(() => { if (AppState.currentState === "active") refreshIfIdle(); }, 15 * 60 * 1000);
+    const listener = AppState.addEventListener("change", state => { if (state === "active") refreshIfIdle(true); });
+    const refreshTimer = setInterval(() => { if (AppState.currentState === "active") refreshIfIdle(false); }, 15 * 60 * 1000);
     return () => { listener.remove(); clearInterval(refreshTimer); };
   }, [retry, offline, security.owner, security.phase]);
   useEffect(() => {
@@ -73,6 +75,7 @@ function useAccountRequest() {
     const readAccount = <T>(read: () => PromiseLike<T>, milliseconds = 10000) =>
       awaitAbortable(() => readWithDeadline(read, milliseconds), controller.signal, "Account verification timed out");
     setAccount(null); setError(""); setLoading(true);
+    let verified = false;
     let stage: BootstrapStage | "startup-security" = "startup-security";
     const serverReferences: string[] = [];
     let originFailure: ResponseOriginFailure | undefined;
@@ -93,6 +96,7 @@ function useAccountRequest() {
           token => readAccount(() => requestNativeAccount(origin, token, controller.signal, accountFetch, recordStage, ref => serverReferences.push(ref), reason => { originFailure = reason; }), 15000),
           recordStage,
         );
+        verified = true;
         if (active && current === generation.current) setAccount(result);
       } catch (failure) {
         if (active && current === generation.current) {
@@ -117,7 +121,7 @@ function useAccountRequest() {
         controller.abort();
         if (active && current === generation.current) {
           if (!offline && security.phase === "ready" && security.owner) {
-            lastCheck.current = { owner: security.owner, finishedAt: Date.now() };
+            lastCheck.current = { owner: security.owner, finishedAt: Date.now(), verified };
           }
           setLoading(false);
         }
