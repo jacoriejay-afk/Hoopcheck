@@ -94,7 +94,7 @@ export const TabBar = memo(function TabBar() {
       {key:"feed",label:"Feed",icon:"home-outline",selected:true,action:()=>router.navigate("/feed")},
       {key:"explore",label:"Explore",icon:"search-outline",selected:false,action:()=>router.navigate("/search")},
       {key:"create",label:"Create",icon:"add",selected:false,action:()=>router.setParams({compose:"1"})},
-      {key:"reels",label:"Reels",icon:"film-outline",selected:false,action:()=>router.navigate("/reels")},
+      {key:"messages",label:"Messages",icon:"chatbubble-outline",selected:false,action:()=>router.navigate("/messages")},
       {key:"you",label:"You",icon:"person-outline",selected:false,action:()=>router.navigate("/account")},
     ] as const;
     return <View testID="native-tab-bar" style={{position:"absolute",left:0,right:0,bottom:0,zIndex:40,paddingHorizontal:Math.max(12,insets.left,insets.right),paddingBottom:insets.bottom+8}}>
