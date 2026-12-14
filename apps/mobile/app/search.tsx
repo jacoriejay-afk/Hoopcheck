@@ -119,7 +119,7 @@ export default function SearchScreen() {
       <View style={{flexDirection:"row",alignItems:"center",gap:4,borderRadius:10,paddingStart:12,
         borderWidth:1,borderColor:inputFocused ? theme.accentText : theme.border,backgroundColor:theme.input}}>
         <Ionicons accessible={false} name="search-outline" size={20} color={theme.accentText} />
-        <Input accessibilityLabel={copy("Search basketball directory")} placeholder={copy("Team, country, league, coach or @username")} value={term} maxLength={100} onChangeText={setTerm} returnKeyType="search" onSubmitEditing={() => remember(term)}
+        <Input accessibilityLabel={language === "en" ? "Search basketball directory" : copy("Search basketball directory")} placeholder={copy("Team, country, league, coach or @username")} value={term} maxLength={100} onChangeText={setTerm} returnKeyType="search" onSubmitEditing={() => remember(term)}
           onFocus={()=>setInputFocused(true)} onBlur={()=>setInputFocused(false)}
           style={{flex:1,minWidth:0,paddingHorizontal:6,backgroundColor:"transparent",borderWidth:0}} />
         {term.length > 0 ? <Pressable accessibilityRole="button" accessibilityLabel={copy("Clear search")} onPress={()=>{setTerm("");setKind("all");}}

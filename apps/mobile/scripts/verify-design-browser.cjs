@@ -86,7 +86,7 @@ const uid='11111111-1111-4111-8111-111111111111', team='22222222-2222-4222-8222-
   await page.getByRole('textbox',{name:'Search basketball directory',exact:true}).fill('');
   await page.getByTestId('directory-teams').filter({visible:true}).click();
   await page.waitForURL(url=>url.pathname==='/teams');
-  await page.getByTestId('orange-header-home').click();
+  await page.getByRole('button',{name:'Home',exact:true}).and(page.getByTestId('orange-header-home')).click();
   await page.getByRole('link',{name:'Explore directory',exact:true}).filter({visible:true}).waitFor();
   await page.getByRole('heading',{name:'My Teams',exact:true}).waitFor();
   await page.evaluate(()=>document.fonts.ready);
@@ -142,14 +142,14 @@ const uid='11111111-1111-4111-8111-111111111111', team='22222222-2222-4222-8222-
   await court.getByRole('button',{name:'Finish customizing My Court',exact:true}).click();
   await court.getByRole('link',{name:'HoopChat',exact:true}).click();
   await page.waitForURL(url=>url.pathname==='/notifications'&&url.searchParams.get('tab')==='chat');
-  await page.getByTestId('orange-header-home').click();
+  await page.getByRole('button',{name:'Home',exact:true}).and(page.getByTestId('orange-header-home')).click();
   await page.getByRole('link',{name:'Explore directory',exact:true}).click();
   await page.waitForURL(url=>url.pathname==='/search');
   await page.getByRole('heading',{name:'Browse categories',exact:true}).waitFor();
   await page.getByRole('heading',{name:'Community & games',exact:true}).waitFor();
   await page.getByRole('heading',{name:'Professional network & safety',exact:true}).waitFor();
   assert.equal(await page.getByTestId('directory-players').count(),0,'Fan discovery excludes inaccessible player directory');
-  await page.getByTestId('orange-header-home').click();
+  await page.getByRole('button',{name:'Home',exact:true}).and(page.getByTestId('orange-header-home')).click();
   await page.getByRole('heading',{name:'MY COURT',exact:true}).waitFor();
   const menu=page.getByRole('button',{name:'Open account menu',exact:true});
   const settings=page.getByRole('menuitem',{name:'Settings',exact:true});

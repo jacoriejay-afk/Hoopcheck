@@ -56,6 +56,9 @@ function screen(path, { state = [], params = {}, segments = [], pathname = "/", 
     if (name.endsWith("/HomeWelcomeBanner")) return {HomeWelcomeBanner:"HomeWelcomeBanner"};
     if (name.endsWith("/BrandHeading")) return { BrandHeading: "BrandHeading", BrandFontReady: {Provider:"BrandFontReadyProvider"} };
     if (name.endsWith("/BrandLogo")) return { BrandLogo: "BrandLogo" };
+    if (name.endsWith("/BrandLockup")) return { BrandLockup: "BrandLockup" };
+    if (name.endsWith("/OrangeIdentityHeader")) return { OrangeIdentityHeader: "OrangeIdentityHeader", orangeIdentity: { header: "#F54B0B", lightBackground: "#FCF6EF", headerInk: "#FFFFFF", subnav: "#AD3106", controlBackground: "#862408" } };
+    if (name === "react-native-svg") return { __esModule:true, default:"Svg", Path:"Path" };
     if (name.endsWith("/native/courtChrome")) return {courtChrome:{ink:"#FFFFFF"}};
     if (name.endsWith("/GlassSurface")) return { GlassSurface: "GlassSurface" };
     if (name.endsWith("/CourtsideHeroLight")) return { CourtsideHeroLight: "CourtsideHeroLight" };
