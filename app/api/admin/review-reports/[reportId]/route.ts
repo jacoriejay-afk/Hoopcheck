@@ -58,10 +58,18 @@ export async function PATCH(
     return NextResponse.json({ error: "Report not found." }, { status: 404 });
   }
 
+  if (existingReport.status !== "open") {
+    return NextResponse.json(
+      { error: "This report was already reviewed. Refresh the report list.", code: "report_conflict" },
+      { status: 409 }
+    );
+  }
+
   const { data, error } = await auth.supabase
     .from("review_reports")
     .update({ status: body.status })
     .eq("id", reportId)
+    .eq("status", "open")
     .select("id")
     .maybeSingle();
 
@@ -74,9 +82,11 @@ export async function PATCH(
   }
 
   if (!data) {
+    // A conflicting moderator decision (or removal) won after our lookup.
+    // Never overwrite it or write an audit event for a decision we did not make.
     return NextResponse.json(
-      { error: "Report not found." },
-      { status: 404 }
+      { error: "This report changed during review. Refresh the report list.", code: "report_conflict" },
+      { status: 409 }
     );
   }
 

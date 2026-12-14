@@ -147,3 +147,21 @@ test("selected directory search queries only that category and retains role boun
  await searchDirectory(client,"Olympia",false,{},undefined,{},"players");
  assert.deepEqual(calls,[]);
 });
+
+test('HoopWorld country handoff excludes a country-name collision across both basketball directories',async()=>{
+ const {worldRouteCountry}=await import('../src/native/hoopWorld.ts');
+ const country=worldRouteCountry('Georgia','Georgia');
+ const paths=[];
+ const groups=await searchDirectory(fixture(async input=>{
+  const url=new URL(String(input));
+  assert.equal(url.searchParams.get('country'),'eq.Georgia');
+  paths.push(url.pathname);
+  return Response.json([{id:'local',name:'Local club',country:'Georgia'}]);
+ }), 'Georgia',false,{},undefined,{country});
+ assert.ok(paths.includes('/rest/v1/womens_teams'));
+ assert.ok(paths.includes('/rest/v1/womens_leagues'));
+ assert.ok(paths.includes('/rest/v1/teams'));
+ assert.ok(paths.includes('/rest/v1/leagues'));
+ assert.ok(!paths.some(path=>path.includes('search_public_players')));
+ assert.equal(groups.find(group=>group.kind==='women').rows[0].country,'Georgia');
+});
