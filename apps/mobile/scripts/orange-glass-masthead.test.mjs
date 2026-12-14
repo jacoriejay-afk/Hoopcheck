@@ -31,7 +31,9 @@ test("Shared Orange Glass chrome and owner-selected navigation use one material"
  assert.match(dock,/<GlassSurface navigation branded court testID="court-bottom-chrome"/);
  assert.match(glass,/courtColors/);
  assert.match(home,/<HomeWelcomeBanner member=/);
- for (const id of ["account","notifications","index"]) assert.match(read("../app/"+id+".tsx"),/<GlassSurface navigation branded court/);
+ assert.match(read("../app/account.tsx"),/<OrangeIdentityHeader includeTopInset \/>/);
+ assert.doesNotMatch(read("../app/account.tsx"),/<GlassSurface navigation branded court/);
+ for (const id of ["notifications","index"]) assert.match(read("../app/"+id+".tsx"),/<GlassSurface navigation branded court/);
 });
 
 test("Orange Glass foreground remains readable over the brightest underlying content",()=>{

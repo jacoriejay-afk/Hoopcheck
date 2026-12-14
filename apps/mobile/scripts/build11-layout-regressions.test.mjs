@@ -38,7 +38,9 @@ test("Build 11 HoopFeed is compact, keeps Posts/Reels and owner-only confirmed d
 
 test("Build 11 Account owns its header and groups account, membership, safety, workspaces", () => {
   const account=read("../app/account.tsx"),layout=read("../app/_layout.tsx");
-  assert.match(account,/accessibilityRole="header"[^>]*>\{ownIdentity\?\.username \? .* : nativeNavigationText\(language,"Account"\)\}/);
+  assert.match(account,/<BrandHeading accessibilityRole="header">\{nativeNavigationText\(language,"Account"\)\}/);
+  assert.match(account,/testID="account-member-card"/);
+  assert.match(account,/ownIdentity\?\.username/);
   assert.match(account,/ProfileAvatar/);
   assert.match(account,/MembershipPreview/);
   assert.match(account,/Manage membership/);

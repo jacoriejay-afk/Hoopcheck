@@ -1,6 +1,5 @@
 import { OrangeIdentityHeader, orangeIdentity } from "../components/OrangeIdentityHeader";
 import { BrandHeading } from "../components/BrandHeading";
-import { courtChrome } from "../src/native/courtChrome";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import { nativeNavigationText } from "../src/native/navigationCopy";
@@ -192,45 +191,43 @@ export default function AccountScreen() {
   return <AccountSections.Provider value={sectionState}><SafeAreaView edges={["left","right","bottom"]} style={{flex:1,backgroundColor:theme.dark?theme.background:orangeIdentity.lightBackground}}>
     <OrangeIdentityHeader includeTopInset />
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingHorizontal:theme.spacing.lg,paddingTop:theme.spacing.sm,paddingBottom:theme.spacing.xl,gap:theme.spacing.sm,maxWidth:680,width:"100%",alignSelf:"center"}}>
-      <GlassSurface navigation branded court style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginBottom:1,paddingHorizontal:10,minHeight:52}}>
-        <Text accessibilityRole="header" style={{...theme.type.title,color:courtChrome.ink,flex:1,minWidth:0,flexShrink:1}}>{ownIdentity?.username ? `@${ownIdentity.username}` : nativeNavigationText(language,"Account")}</Text>
-        <View style={{flexDirection:"row",alignItems:"center",gap:4,flexShrink:0}}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Refresh account" onPress={()=>{retry();setAppearanceRevision(value=>value+1);}}
-            style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}>
-            <Ionicons name="refresh-outline" size={22} color={courtChrome.quiet}/>
+      <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",minHeight:44}}>
+        <BrandHeading accessibilityRole="header">{nativeNavigationText(language,"Account")}</BrandHeading>
+        <View style={{flexDirection:"row",alignItems:"center",gap:5}}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Refresh account" onPress={()=>{retry();setAppearanceRevision(value=>value+1);}} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}>
+            <Ionicons name="refresh-outline" size={20} color={theme.muted}/>
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel={nativeNavigationText(language,"Settings")} testID="account-open-settings" onPress={()=>router.push("/settings")}
-            style={{minHeight:44,paddingHorizontal:9,flexDirection:"row",gap:5,alignItems:"center",justifyContent:"center"}}>
-            <Ionicons name="settings-outline" size={20} color={courtChrome.ink}/>
-            <Text style={{color:courtChrome.ink,fontSize:13,fontWeight:"700"}}>{nativeNavigationText(language,"Settings")}</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel={nativeNavigationText(language,"Settings")} testID="account-open-settings" onPress={()=>router.push("/settings")} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}>
+            <Ionicons name="settings-outline" size={21} color={theme.foreground}/>
           </Pressable>
         </View>
-      </GlassSurface>
+      </View>
       {loading&&!account?<Skeleton profile compact rows={1} label="Checking your HoopCheck account" />:account?<>
         <View style={{gap:theme.spacing.md,backgroundColor:theme.dark?theme.background:orangeIdentity.lightBackground}}>
           <View style={{gap:8}}>
-            <View testID="account-member-card" style={{backgroundColor:"#171310",overflow:"hidden",borderStartWidth:4,borderStartColor:theme.accent,padding:ownAppearance?.layout==="compact"?9:ownAppearance?.layout==="showcase"?16:12,gap:10}}>
-              {ownCover?<View accessible={false} pointerEvents="none" style={[StyleSheet.absoluteFill,{backgroundColor:ownCover.color,opacity:.17}]}>
-                <PrivateCoverPhoto key={account.user.id} owner={account.user.id} />
-              </View>:null}
-              <View pointerEvents="none" accessible={false} style={{position:"absolute",end:-28,bottom:-46,width:132,height:132,borderWidth:1,borderColor:"#5A3928",borderRadius:70}}/>
-              <View style={{flexDirection:"row",alignItems:"center",gap:10}}>
-                <View style={{padding:2,borderWidth:1,borderColor:"#FFAA76",borderRadius:58}}>
-                  <ProfileAvatar size={ownAppearance?.layout==="compact"?48:ownAppearance?.layout==="showcase"?68:58} name={account.user.displayName || "HoopCheck member"} url={ownIdentity?.avatarUrl ?? null}/>
-                </View>
-                <View style={{flex:1,minWidth:0,gap:3}}>
-                  <Text style={{...theme.type.caption,color:"#FFB487",fontWeight:"800",letterSpacing:.65,textTransform:"uppercase"}}>{role} account</Text>
-                  <BrandHeading accessibilityRole="header" tone="#FFF7F0" size="page">{account.user.displayName || "HoopCheck member"}</BrandHeading>
-                  {ownIdentity?.username ? <Text style={{...theme.type.metadata,color:"#EBD6CB"}}>@{ownIdentity.username}</Text> : null}
+            <View testID="account-member-card" style={{backgroundColor:theme.background,gap:8}}>
+              <View style={{height:ownAppearance?.layout==="compact"?70:ownAppearance?.layout==="showcase"?120:94,backgroundColor:"#201611",overflow:"hidden",borderRadius:14}}>
+                {ownCover?<View accessible={false} pointerEvents="none" style={[StyleSheet.absoluteFill,{backgroundColor:ownCover.color,opacity:.48}]}>
+                  <PrivateCoverPhoto key={account.user.id} owner={account.user.id} />
+                </View>:null}
+                <View pointerEvents="none" accessible={false} style={{position:"absolute",end:-25,bottom:-40,width:160,height:160,borderWidth:1,borderColor:"#F4AC79",opacity:.4,borderRadius:80}}/>
+                {ownCover?<Pressable accessibilityRole="button" accessibilityLabel={`Edit ${ownCover.label} profile appearance`} onPress={()=>router.push("/account/edit")} style={({pressed})=>({alignSelf:"flex-end",margin:7,minWidth:44,minHeight:44,justifyContent:"center",alignItems:"center",borderRadius:22,backgroundColor:"#191310",opacity:pressed?.7:1})}>
+                  <Ionicons name="image-outline" size={18} color="#FFFFFF"/>
+                </Pressable>:null}
+              </View>
+              <View style={{marginTop:-34,paddingHorizontal:8,flexDirection:"row",alignItems:"flex-end",justifyContent:"space-between",gap:8}}>
+                <View style={{padding:3,backgroundColor:theme.background,borderColor:theme.border,borderWidth:1,borderRadius:55}}>
+                  <ProfileAvatar size={ownAppearance?.layout==="compact"?56:ownAppearance?.layout==="showcase"?80:68} name={account.user.displayName || "HoopCheck member"} url={ownIdentity?.avatarUrl ?? null}/>
                 </View>
               </View>
-              <View style={{flexDirection:"row",alignItems:"center",flexWrap:"wrap",gap:theme.spacing.sm,borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:"#6A4938",paddingTop:7}}>
-                <Ionicons name={account.hasPaidMembership?"diamond-outline":"person-outline"} size={15} color="#FFAA76"/>
-                <Text style={{...theme.type.caption,color:"#FFF1E7",fontWeight:"800"}}>{tier.toUpperCase()} MEMBER</Text>
-                <FoundingMemberBadge key={account.user.id} userId={account.user.id} activeScreen={activeScreen} revision={appearanceRevision}/>
-                {ownCover?<Pressable accessibilityRole="button" accessibilityLabel={`Edit ${ownCover.label} profile appearance`} onPress={()=>router.push("/account/edit")} style={({pressed})=>({minHeight:44,justifyContent:"center",marginStart:"auto",opacity:pressed?.7:1})}>
-                  <Text style={{color:"#FFDBBE",fontSize:12,fontWeight:"700"}}>Profile appearance</Text>
-                </Pressable>:null}
+              <View style={{paddingHorizontal:8,gap:3}}>
+                <BrandHeading accessibilityRole="header" size="page">{account.user.displayName || "HoopCheck member"}</BrandHeading>
+                {ownIdentity?.username ? <Text style={{...theme.type.metadata,color:theme.muted}}>@{ownIdentity.username}</Text> : null}
+                <View style={{flexDirection:"row",alignItems:"center",flexWrap:"wrap",gap:7}}>
+                  <Text style={{...theme.type.caption,color:theme.muted,textTransform:"capitalize"}}>{role} account</Text>
+                  <Text style={{...theme.type.caption,color:theme.accentText,fontWeight:"800"}}>{tier.toUpperCase()} MEMBER</Text>
+                  <FoundingMemberBadge key={account.user.id} userId={account.user.id} activeScreen={activeScreen} revision={appearanceRevision}/>
+                </View>
               </View>
             </View>
             <View style={{gap:theme.spacing.sm,paddingHorizontal:theme.spacing.xs}}>
@@ -238,25 +235,25 @@ export default function AccountScreen() {
             </View>
             <View style={{flexDirection:"row",gap:9}}>
               <Pressable accessibilityRole="button" accessibilityLabel={nativeNavigationText(language,"Edit profile")} onPress={()=>router.push("/account/edit")}
-                style={({pressed})=>({flex:1,minHeight:44,borderRadius:5,alignItems:"center",justifyContent:"center",flexDirection:"row",gap:7,
+                style={({pressed})=>({flex:1,minHeight:44,borderRadius:23,alignItems:"center",justifyContent:"center",flexDirection:"row",gap:7,
                   backgroundColor:theme.button,opacity:pressed?.76:1})}>
                 <Ionicons name="create-outline" size={17} color={theme.onButton}/>
                 <Text style={{color:theme.onButton,fontSize:13,fontWeight:"800",flexShrink:1,textAlign:"center"}}>{nativeNavigationText(language,"Edit profile")}</Text>
               </Pressable>
               {account.user.accountType === "player" ? <Pressable accessibilityRole="button" accessibilityLabel="View my profile" onPress={()=>router.push({pathname:"/players/[id]",params:{id:account.user.id}})}
-                style={({pressed})=>({flex:1,minHeight:44,borderRadius:5,alignItems:"center",justifyContent:"center",
+                style={({pressed})=>({flex:1,minHeight:44,borderRadius:23,alignItems:"center",justifyContent:"center",
                   flexDirection:"row",gap:7,borderWidth:1,borderColor:theme.glassBorder,
                   opacity:pressed ? .76 : 1})}>
                 <Ionicons name="person-outline" size={17} color={theme.foreground}/>
                 <Text style={{color:theme.foreground,fontSize:13,fontWeight:"800",flexShrink:1,textAlign:"center"}}>{ft("Public profile")}</Text>
               </Pressable> : null}
             </View>
-            {stats?.owner===account.user.id?activeScreen?<View accessibilityLabel="Account activity" style={{flexDirection:"row",flexWrap:"wrap",paddingVertical:6,borderTopWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}>{([{label:"Posts",value:stats.posts},{label:"Followers",value:stats.followers},{label:"Following",value:stats.people},{label:"Teams followed",value:stats.teams},{label:"Reviews",value:stats.reviews}]).filter(item=>item.value!==null).map(item=><View key={item.label} style={{flexGrow:1,flexBasis:statBasis,minWidth:0,alignItems:"center",gap:theme.spacing.xs,paddingVertical:theme.spacing.sm,paddingHorizontal:2,borderEndWidth:StyleSheet.hairlineWidth,borderEndColor:theme.border}}><Text style={{...theme.type.section,...theme.type.numbers,color:theme.foreground}}>{item.value}</Text><Text style={{...theme.type.caption,color:theme.muted,textAlign:"center"}}>{item.label}</Text></View>)}</View>:null:null}
+            {stats?.owner===account.user.id?activeScreen?<View accessibilityLabel="Account activity" style={{flexDirection:"row",flexWrap:"wrap",paddingVertical:6,borderTopWidth:StyleSheet.hairlineWidth,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}>{([{label:"Posts",value:stats.posts},{label:"Followers",value:stats.followers},{label:"Following",value:stats.people},{label:"Teams followed",value:stats.teams},{label:"Reviews",value:stats.reviews}]).filter(item=>item.value!==null).map(item=><View key={item.label} style={{flexGrow:1,flexBasis:statBasis,minWidth:0,alignItems:"center",gap:theme.spacing.xs,paddingVertical:theme.spacing.sm,paddingHorizontal:2,borderEndWidth:StyleSheet.hairlineWidth,borderEndColor:theme.border}}><Text style={{...theme.type.section,...theme.type.numbers,color:theme.foreground,fontWeight:"800"}}>{item.value}</Text><Text style={{...theme.type.caption,color:theme.muted,textAlign:"center"}}>{item.label}</Text></View>)}</View>:null:null}
             {ownIdentity && !ownIdentity.username ? <AccountRow icon="at-outline" title="Choose a unique username" onPress={() => router.push("/choose-username")} /> : null}
           </View>
         </View>
         <View style={{flexDirection:"row",flexWrap:"wrap",borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}>
-          {account.features.canReadHoopFeed?<Pressable accessibilityRole="link" accessibilityLabel="My posts" onPress={()=>router.push({pathname:"/feed",params:{collection:"mine"}})} style={{flex:1,minHeight:52,alignItems:"center",justifyContent:"center",gap:3}}><Ionicons name="grid-outline" size={22} color={theme.foreground}/><Text style={{color:theme.muted,fontSize:12}}>Posts</Text></Pressable>:null}
+          {account.features.canReadHoopFeed?<Pressable accessibilityRole="link" testID="profile-posts-link" accessibilityLabel="My posts" onPress={()=>router.push({pathname:"/feed",params:{collection:"mine"}})} style={{flex:1,minHeight:52,alignItems:"center",justifyContent:"center",gap:3}}><Ionicons name="grid-outline" size={21} color={theme.accentText}/><Text style={{color:theme.accentText,fontSize:12,fontWeight:"800"}}>Posts</Text></Pressable>:null}
           <Pressable accessibilityRole="link" accessibilityLabel="Followers and following" onPress={()=>router.push("/connections")} style={{flex:1,minHeight:52,alignItems:"center",justifyContent:"center",gap:3}}><Ionicons name="people-outline" size={22} color={theme.foreground}/><Text style={{color:theme.muted,fontSize:12}}>Connections</Text></Pressable>
           {account.user.accountType==="player"?<Pressable accessibilityRole="link" accessibilityLabel="Career Passport" onPress={()=>router.push({pathname:"/players/[id]",params:{id:account.user.id}})} style={{flex:1,minHeight:52,alignItems:"center",justifyContent:"center",gap:3}}><Ionicons name="document-text-outline" size={22} color={theme.foreground}/><Text style={{color:theme.muted,fontSize:12}}>Career</Text></Pressable>:null}
         </View>
