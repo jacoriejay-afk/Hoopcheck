@@ -5,7 +5,7 @@ import { nativeFeatureText } from "../src/native/featureCopy";
 import { nativeNavigationText } from "../src/native/navigationCopy";
 import { revokeNativeChatPushBeforeSignOut } from "../src/native/nativeChatPush";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -70,6 +70,8 @@ function GroupLabel({ children }: { children: string }) {
 }
 
 export default function AccountScreen() {
+  const {fontScale}=useWindowDimensions();
+  const statBasis=fontScale >= 1.5 ? "50%" : fontScale > 1.2 ? "33.333%" : "20%";
   const {language}=useNativeLanguage();
   const ft=(label:string)=>nativeFeatureText(language,label);
   const theme = useEntryTheme();
@@ -247,7 +249,7 @@ export default function AccountScreen() {
                 <Text style={{color:theme.foreground,fontSize:13,fontWeight:"800",flexShrink:1,textAlign:"center"}}>{ft("Public profile")}</Text>
               </Pressable> : null}
             </View>
-            {stats?.owner===account.user.id?activeScreen?<View accessibilityLabel="Account activity" style={{flexDirection:"row",flexWrap:"wrap",paddingVertical:6,borderTopWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}>{([{label:"Posts",value:stats.posts},{label:"Followers",value:stats.followers},{label:"Following",value:stats.people},{label:"Teams followed",value:stats.teams},{label:"Reviews",value:stats.reviews}]).filter(item=>item.value!==null).map(item=><View key={item.label} style={{flexGrow:1,flexBasis:76,minWidth:0,alignItems:"center",gap:theme.spacing.xs,paddingVertical:theme.spacing.sm}}><Text style={{...theme.type.section,...theme.type.numbers,color:theme.foreground}}>{item.value}</Text><Text style={{...theme.type.caption,color:theme.muted,textAlign:"center"}}>{item.label}</Text></View>)}</View>:null:null}
+            {stats?.owner===account.user.id?activeScreen?<View accessibilityLabel="Account activity" style={{flexDirection:"row",flexWrap:"wrap",paddingVertical:6,borderTopWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}>{([{label:"Posts",value:stats.posts},{label:"Followers",value:stats.followers},{label:"Following",value:stats.people},{label:"Teams followed",value:stats.teams},{label:"Reviews",value:stats.reviews}]).filter(item=>item.value!==null).map(item=><View key={item.label} style={{flexGrow:1,flexBasis:statBasis,minWidth:0,alignItems:"center",gap:theme.spacing.xs,paddingVertical:theme.spacing.sm,paddingHorizontal:2,borderEndWidth:StyleSheet.hairlineWidth,borderEndColor:theme.border}}><Text style={{...theme.type.section,...theme.type.numbers,color:theme.foreground}}>{item.value}</Text><Text style={{...theme.type.caption,color:theme.muted,textAlign:"center"}}>{item.label}</Text></View>)}</View>:null:null}
             {ownIdentity && !ownIdentity.username ? <AccountRow icon="at-outline" title="Choose a unique username" onPress={() => router.push("/choose-username")} /> : null}
           </View>
         </View>
