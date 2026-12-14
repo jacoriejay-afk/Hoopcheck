@@ -1,3 +1,4 @@
+import { fixtureScheduleState } from "../../../lib/game-schedule";
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import Svg, { Rect } from "react-native-svg";
@@ -102,5 +103,23 @@ export function Scoreboard({ game, teams, checkedAtMs, nowMs, featured = false, 
     {display.sourceLabel ? <Text style={{ color: t.muted, ...t.type.caption }}>{display.sourceLabel}</Text> : null}
     {display.warning ? <Text accessibilityRole="alert" style={{ color: t.muted, ...t.type.caption }}>{display.warning}</Text> : null}
     {state.needsVerification ? <Text style={{ color: t.muted, ...t.type.caption }}>{display.homeScore != null && display.awayScore != null ? "Last reported score · " : ""}Provider status not verified. Results may be delayed.</Text> : null}
+  </View>;
+}
+
+/** Shared schedule-only fixture card for Home, lists and room deep links. */
+export function GameFixtureCard({game,teams,nowMs,featured=false}:{
+  game:LiveGame;teams:Record<string,GameTeam>;checkedAtMs?:number;nowMs?:number;featured?:boolean;active?:boolean;
+}) {
+  const theme=useEntryTheme();
+  const fixture=fixtureScheduleState(game,nowMs??Date.now());
+  const teamsInGame=[teams[game.team_id]??{name:"Home team",logo_url:null,logo_bg:null},
+    teams[game.opponent_team_id??""]??{name:game.opponent_name||"Opponent",logo_url:null,logo_bg:null}];
+  return <View testID="scheduled-game-card" style={{gap:9,padding:featured?14:8,borderRadius:16,backgroundColor:featured?theme.surface:"transparent"}}>
+    <Text style={{color:theme.accentText,...theme.type.caption}}>{fixture.label}</Text>
+    <Text style={{color:theme.muted,...theme.type.caption}}>{Number.isFinite(fixture.tipoff)?new Date(fixture.tipoff).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"Tip-off not confirmed"}{fixture.changed&&Number.isFinite(fixture.tipoff)?" · Original time":""}</Text>
+    {teamsInGame.map((team,index)=><View key={index} style={{flexDirection:"row",alignItems:"center",gap:8}}>
+      <EntityArtwork name={team.name} kind="teams" size={featured?38:30} logoUrl={team.logo_url} logoBg={team.logo_bg}/>
+      <Text style={{flex:1,minWidth:0,color:theme.foreground,...theme.type.section}}>{team.name}</Text>
+    </View>)}
   </View>;
 }

@@ -33,7 +33,7 @@ export default function MyAttendance(){
    <View style={cardStyle}>
     <Text accessibilityRole="header" style={{color:t.foreground,fontSize:17,fontWeight:"800"}}>Verified Check-in</Text>
     <Text style={{color:t.muted}}>Authorized venue · Evidence required. A submitted request is not verified attendance.</Text>
-    {NATIVE2_ENABLED.arenaCheckIn&&eligible?<Button secondary onPress={()=>router.push("/fan-live")}>Check venue availability in Live Games</Button>:<Text style={{color:t.muted}}>Restricted availability</Text>}
+    {NATIVE2_ENABLED.arenaCheckIn&&eligible?<Button secondary onPress={()=>router.push("/fan-live")}>Check venue availability in Game Schedule</Button>:<Text style={{color:t.muted}}>Restricted availability</Text>}
    </View>
    {allowed?<ArenaSelfAttendance key={account.user.id} owner={account.user.id} gameId="" historyOnly/>:null}
   </View>:<Text style={{color:t.muted}}>Sign in to access attendance and privacy controls.</Text>}

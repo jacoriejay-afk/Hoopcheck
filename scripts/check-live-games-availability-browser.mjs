@@ -33,13 +33,21 @@ try {
       const profile={id:uid,account_type:"player",display_name:"Fixture Player"};
       return route.fulfill({status:200,headers,json:request.headers().accept?.includes("application/vnd.pgrst.object")?profile:[profile]});
     }
-    if (url.pathname.endsWith("/fan_live_games") && schedule==="failed") return route.fulfill({status:503,headers,json:{message:"Schedule fixture outage"}});
+    if (url.pathname.endsWith("/fan_live_games")) {
+      if(schedule==="failed")return route.fulfill({status:503,headers,json:{message:"Schedule fixture outage"}});
+      assert.doesNotMatch(url.searchParams.get("select")||"",/home_score|away_score|score_updated_at/);
+      if(schedule==="populated"){
+        const fixture={team_id:"11111111-1111-4111-8111-111111111111",opponent_team_id:null,opponent_name:"Fixture Visitors",league_name:"Fixture League",country:"France",scheduled_at:new Date(Date.now()+18*3600000).toISOString(),home_score:77,away_score:72};
+        return route.fulfill({status:200,headers,json:[{...fixture,id:"22222222-2222-4222-8222-222222222222",status:"scheduled"},{...fixture,id:"33333333-3333-4333-8333-333333333333",status:"postponed",opponent_name:"Fixture Moved"}]});
+      }
+    }
+    if(url.pathname.endsWith("/teams"))return route.fulfill({status:200,headers,json:[{id:"11111111-1111-4111-8111-111111111111",name:"Fixture Hosts"}]});
     await route.fulfill({status:200,headers:{...headers,"content-range":"*/0"},json:[]});
   });
   const exactHeading = name => page.getByRole("heading", {name,exact:true});
-  const retry = page.getByRole("button",{name:"Retry Live Games"});
+  const retry = page.getByRole("button",{name:"Retry schedule"});
   await page.goto(`${base}/live-games`);
-  await exactHeading("Live Games access could not be verified").waitFor();
+  await exactHeading("Game schedule access could not be verified").waitFor();
   assert.equal(await exactHeading("MEMBERSHIP REQUIRED").count(),0);
   membership = "pro";
   await retry.click();
@@ -50,6 +58,13 @@ try {
   await retry.click();
   await exactHeading("No games scheduled yet").waitFor();
   assert.equal(await exactHeading("Game schedules are unavailable").count(),0);
+  schedule="populated";
+  await page.getByRole("button",{name:"Refresh schedule"}).click();
+  await page.getByTestId("scheduled-game-card").filter({hasText:"Fixture Visitors"}).waitFor();
+  await page.getByTestId("scheduled-game-card").filter({hasText:"Postponed"}).waitFor();
+  assert.equal(await page.getByText(/77\s*[–:]\s*72/).count(),0);
+  assert.equal(await page.getByRole("button",{name:"Live Now"}).count(),0);
+  assert.equal(await page.getByTestId("scheduled-game-card").filter({hasText:"Postponed"}).getByRole("button",{name:"Remind me"}).count(),0);
   membership = "free";
   await page.reload();
   await exactHeading("MEMBERSHIP REQUIRED").waitFor();

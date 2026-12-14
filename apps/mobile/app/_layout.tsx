@@ -158,7 +158,7 @@ function RootLayout() {
         <Stack.Screen name="appearance" options={{ title: "Appearance" }} />
         <Stack.Screen name="team-hub/groups/index" options={{ title: "HoopGroups" }} />
         <Stack.Screen name="team-hub/groups/[teamId]" options={{ title: "Club group" }} />
-        <Stack.Screen name="fan-live" options={{ title: "Live Games" }} />
+        <Stack.Screen name="fan-live" options={{ title: "Game Schedule" }} />
         <Stack.Screen name="notifications" options={{ title: "Alerts", headerShown: false }} />
         <Stack.Screen name="messages" options={{ title: "HoopChat", headerShown: false }} />
         <Stack.Screen name="feed-welcome" options={{ title: "HoopFeed Welcome" }} />

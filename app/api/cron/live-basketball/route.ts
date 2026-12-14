@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { GAME_CHAT_OPEN_EARLY_MINUTES } from "../../../../lib/game-availability";
-import { selectFixtureSyncDay, selectReconciliationDay } from "../../../../lib/live-score-schedule";
+import { selectFixtureSyncDay, selectReconciliationDay, selectScheduleTick, fixtureFields } from "../../../../lib/live-score-schedule";
 import { selectHistoricalReconciliationDay, historicalFinalPatch } from "../../../../lib/live-score-history";
 import { validatedProviderScore, validateProviderSnapshot, providerTipoff } from "../../../../lib/hoopdata-ingestion";
 import { retryAfterTime } from "../../../../lib/hoopdata-provider-fetch";
@@ -39,6 +39,59 @@ function score(value?: ProviderScore): number | null {
   return validated !== null && validated <= 2147483647 ? validated : null;
 }
 
+function syncDatabase(url:string,key:string) {
+  return createClient(url,key,{auth:{autoRefreshToken:false,persistSession:false}});
+}
+
+// The reminder path uses the existing preferences and idempotent receipts; no provider is involved.
+async function sendPregameReminders(db: ReturnType<typeof syncDatabase>) {
+  // Send one in-app reminder when the pregame chat window opens.
+  const { data: pendingReminders, error: reminderReadError } = await db.from("fan_live_game_reminders")
+    .select("id,game_id,user_id").is("notified_at", null).limit(1000);
+  if (reminderReadError) throw reminderReadError;
+  const reminderGameIds = Array.from(new Set((pendingReminders || []).map(reminder => reminder.game_id)));
+  if (reminderGameIds.length) {
+    const { data: reminderGames, error: reminderGamesError } = await db.from("fan_live_games")
+      .select("id,team_id,opponent_name,status,scheduled_at,started_at,ends_at")
+      .in("id", reminderGameIds);
+    if (reminderGamesError) throw reminderGamesError;
+    const byId = new Map((reminderGames || []).map(game => [game.id, game]));
+    const now = Date.now();
+    for (const reminder of pendingReminders || []) {
+      const game = byId.get(reminder.game_id);
+      if (!game || !game.scheduled_at || ["cancelled","canceled","postponed","abandoned","final"].includes(String(game.status).toLowerCase())) continue;
+      const tipoff = Date.parse(game.scheduled_at);
+      const opens = tipoff - GAME_CHAT_OPEN_EARLY_MINUTES * 60 * 1000;
+      const closes = game.ends_at ? Date.parse(game.ends_at) + 60 * 60 * 1000 : tipoff + 4 * 60 * 60 * 1000;
+      if (!Number.isFinite(tipoff) || now < opens || now >= closes) continue;
+      const { data: preferences, error: preferenceError } = await db.from("user_preferences").select("notifications_enabled")
+        .eq("user_id", reminder.user_id).maybeSingle();
+      // A failed preference lookup is not consent. Leave the reminder pending
+      // so the next authorized sync can retry without notifying this account.
+      if (preferenceError || (preferences && typeof preferences.notifications_enabled !== "boolean")) {
+        continue;
+      }
+      if (preferences?.notifications_enabled !== false) {
+        const id=reminderNotificationId(reminder.user_id,game.id);
+        const { error: notificationError } = await db.from("notifications").upsert({
+          id, user_id: reminder.user_id, target_type: "game", target_id: game.id,
+          notification_type: "game_reminder", title: "Game chat is open",
+          body: "Chat is open for " + (game.opponent_name || "your scheduled game") + ". Join the game room now.",
+        },{onConflict:"id",ignoreDuplicates:true});
+        if (notificationError) throw notificationError;
+        const {data: saved,error: receiptError}=await db.from("notifications").select("id")
+          .eq("id",id).eq("user_id",reminder.user_id).eq("target_type","game").eq("target_id",game.id)
+          .eq("notification_type","game_reminder").maybeSingle();
+        if(receiptError||saved?.id!==id)throw Error("Game reminder receipt unavailable");
+      }
+      const { error: markReminderError } = await db.from("fan_live_game_reminders")
+        .update({ notified_at: new Date().toISOString() }).eq("id", reminder.id).is("notified_at", null);
+      if (markReminderError) throw markReminderError;
+    }
+  }
+
+}
+
 export async function GET(request: NextRequest) {
   const secret = process.env.LIVE_SCORES_CRON_SECRET;
   const supplied = request.headers.get("authorization");
@@ -46,27 +99,30 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: { "Cache-Control": "no-store" } });
   }
 
-  const apiKey = process.env.API_SPORTS_BASKETBALL_KEY;
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!apiKey || !supabaseUrl || !serviceRoleKey) {
-    return NextResponse.json({ error: "Live-score sync is not configured." }, { status: 503, headers: { "Cache-Control": "no-store" } });
-  }
-  // An API subscription grants feed access. Only competitions covered by
-  // HoopCheck's documented publication rights may be imported.
-  const approvedLeagueIds = (process.env.API_SPORTS_APPROVED_BASKETBALL_LEAGUE_IDS ?? "")
-    .split(",").map(value => value.trim());
-  if (approvedLeagueIds.some(id => !/^[1-9][0-9]*$/.test(id) || !Number.isSafeInteger(Number(id)))) {
-    return NextResponse.json({ error: "Approved basketball coverage is not configured." }, { status: 503, headers: { "Cache-Control": "no-store" } });
-  }
-  const approvedLeagues = new Set(approvedLeagueIds.map(Number));
-
+  const params = new URL(request.url).searchParams;
+  const scheduleTick = params.get("schedule_tick") === "1";
+  if (scheduleTick && params.has("reconcile_date"))
+    return NextResponse.json({error:"Schedule tick and recovery cannot be combined."},{status:400,headers:{"Cache-Control":"no-store"}});
+  const apiKey=process.env.API_SPORTS_BASKETBALL_KEY;
+  const supabaseUrl=process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceRoleKey=process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!supabaseUrl || !serviceRoleKey)
+    return NextResponse.json({error:"Basketball schedule is not configured."},{status:503,headers:{"Cache-Control":"no-store"}});
   try {
-    const db = createClient(supabaseUrl, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
-    // Preserve the existing free-tier provider budget: ONE date per trigger.
-    // A small number of existing 15-minute slots fetch future fixtures
-    // and yesterday's corrected finals; the rest refresh today's scores.
-    const scheduledDay = selectFixtureSyncDay();
+    const db=syncDatabase(supabaseUrl,serviceRoleKey);
+    const tick = scheduleTick ? selectScheduleTick() : null;
+    if (scheduleTick) {
+      await sendPregameReminders(db);
+      if (!tick) return NextResponse.json({ok:true,remindersOnly:true},{headers:{"Cache-Control":"no-store"}});
+    }
+    if (!apiKey)
+      return NextResponse.json({error:"Basketball schedule provider is not configured."},{status:503,headers:{"Cache-Control":"no-store"}});
+    // Import only competitions with documented publication rights.
+    const approvedLeagueIds=(process.env.API_SPORTS_APPROVED_BASKETBALL_LEAGUE_IDS??"").split(",").map(value=>value.trim());
+    if (approvedLeagueIds.some(id=>!/^[1-9][0-9]*$/.test(id)||!Number.isSafeInteger(Number(id))))
+      return NextResponse.json({error:"Approved basketball coverage is not configured."},{status:503,headers:{"Cache-Control":"no-store"}});
+    const approvedLeagues=new Set(approvedLeagueIds.map(Number));
+    const scheduledDay=tick??selectFixtureSyncDay();
     const recoveryDates = new URL(request.url).searchParams.getAll("reconcile_date");
     const recentRecovery = recoveryDates.length === 1 ? selectReconciliationDay(recoveryDates[0]) : null;
     const historical = recoveryDates.length === 1 && !recentRecovery
@@ -300,7 +356,7 @@ export async function GET(request: NextRequest) {
 
     if (rows.length) {
       const { error: upsertError } = await db.from("fan_live_games")
-        .upsert(rows, { onConflict: "provider_source,provider_game_id" });
+        .upsert(scheduleTick?rows.map(fixtureFields):rows, { onConflict: "provider_source,provider_game_id" });
       if (upsertError) throw upsertError;
     }
 
@@ -311,50 +367,7 @@ export async function GET(request: NextRequest) {
     // NOTE: Prior wrongly finalized rows are displayed as RESULT PENDING if
     // an in-progress period label remains; they need provider reconciliation.
 
-    // Send one in-app reminder when the pregame chat window opens.
-    const { data: pendingReminders, error: reminderReadError } = await db.from("fan_live_game_reminders")
-      .select("id,game_id,user_id").is("notified_at", null).limit(1000);
-    if (reminderReadError) throw reminderReadError;
-    const reminderGameIds = Array.from(new Set((pendingReminders || []).map(reminder => reminder.game_id)));
-    if (reminderGameIds.length) {
-      const { data: reminderGames, error: reminderGamesError } = await db.from("fan_live_games")
-        .select("id,team_id,opponent_name,status,scheduled_at,started_at,ends_at")
-        .in("id", reminderGameIds);
-      if (reminderGamesError) throw reminderGamesError;
-      const byId = new Map((reminderGames || []).map(game => [game.id, game]));
-      const now = Date.now();
-      for (const reminder of pendingReminders || []) {
-        const game = byId.get(reminder.game_id);
-        if (!game || !game.scheduled_at || ["cancelled","canceled","postponed","abandoned","final"].includes(String(game.status).toLowerCase())) continue;
-        const tipoff = Date.parse(game.scheduled_at);
-        const opens = tipoff - GAME_CHAT_OPEN_EARLY_MINUTES * 60 * 1000;
-        const closes = game.ends_at ? Date.parse(game.ends_at) + 60 * 60 * 1000 : tipoff + 4 * 60 * 60 * 1000;
-        if (!Number.isFinite(tipoff) || now < opens || now >= closes) continue;
-        const { data: preferences, error: preferenceError } = await db.from("user_preferences").select("notifications_enabled")
-          .eq("user_id", reminder.user_id).maybeSingle();
-        // A failed preference lookup is not consent. Leave the reminder pending
-        // so the next authorized sync can retry without notifying this account.
-        if (preferenceError || (preferences && typeof preferences.notifications_enabled !== "boolean")) {
-          continue;
-        }
-        if (preferences?.notifications_enabled !== false) {
-          const id=reminderNotificationId(reminder.user_id,game.id);
-          const { error: notificationError } = await db.from("notifications").upsert({
-            id, user_id: reminder.user_id, target_type: "game", target_id: game.id,
-            notification_type: "game_reminder", title: "Game chat is open",
-            body: "Chat is open for " + (game.opponent_name || "your scheduled game") + ". Join the game room now.",
-          },{onConflict:"id",ignoreDuplicates:true});
-          if (notificationError) throw notificationError;
-          const {data: saved,error: receiptError}=await db.from("notifications").select("id")
-            .eq("id",id).eq("user_id",reminder.user_id).eq("target_type","game").eq("target_id",game.id)
-            .eq("notification_type","game_reminder").maybeSingle();
-          if(receiptError||saved?.id!==id)throw Error("Game reminder receipt unavailable");
-        }
-        const { error: markReminderError } = await db.from("fan_live_game_reminders")
-          .update({ notified_at: new Date().toISOString() }).eq("id", reminder.id).is("notified_at", null);
-        if (markReminderError) throw markReminderError;
-      }
-    }
+    if(!scheduleTick) await sendPregameReminders(db);
 
     const unmatchedLiveGames = liveGames
       .filter(game => {
@@ -375,6 +388,7 @@ export async function GET(request: NextRequest) {
       fixtureDate,
       dayOffset,
       reconciliation: Boolean(recovery),
+      scheduleOnly: scheduleTick,
       providerSnapshotReceivedAt: receivedAt,
       providerGamesForDate: payload.response.length,
       approvedGamesForDate: games.length,

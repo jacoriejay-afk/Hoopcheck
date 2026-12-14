@@ -19,5 +19,6 @@ config.watchFolders = [
   path.resolve(__dirname, "../../lib/team-hq"),
   path.resolve(__dirname, "../../lib/career"),
   path.resolve(__dirname, "../../lib/directory"),
+  path.resolve(__dirname, "../../lib/game-schedule"),
 ];
 module.exports = config;

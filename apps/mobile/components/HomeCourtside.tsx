@@ -1,3 +1,4 @@
+import {fixtureScheduleState} from "../../../lib/game-schedule";
 import { CourtCardPress } from "./CourtCardPress";
 import { useHomeCourtCache } from "../src/native/HomeCourtCache";
 import { Ionicons } from "@expo/vector-icons";
@@ -18,7 +19,7 @@ import { withHoopChatDeadline } from "../src/native/hoopChatLoad";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import { Skeleton } from "./Motion";
-import { Scoreboard } from "./Scoreboard";
+import { GameFixtureCard } from "./Scoreboard";
 import { MyCourtActions } from "./MyCourtActions";
 import { EntityArtwork } from "./EntityArtwork";
 const origin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online";
@@ -97,7 +98,7 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished}: {refreshVers
         // Each verified section becomes visible independently; artwork never blocks content.
         const [teams,gameData,postData] = await Promise.all([
           loadSection("teams", withHoopChatDeadline(async signal => supabase.rpc("get_public_follow_list", { p_mode: "following", p_target_type: null, p_target_id: null, p_user_id: uid }).abortSignal(signal).then(result => { if (result.error) throw Error("Teams unavailable"); return visibleConnections(result.data, role).filter(row => row.target_type === "team"); }), 7000)),
-          loadSection("games", gameAccess ? withHoopChatDeadline(() => readBasketballSide(supabase, uid).then(side => readLiveGames(supabase, side, fullGames ? null : { origin, token })), 9000) : Promise.resolve(null)),
+          loadSection("games", gameAccess ? withHoopChatDeadline(() => readBasketballSide(supabase, uid).then(side => readLiveGames(supabase, side, fullGames ? null : { origin, token },undefined,undefined,undefined,true)), 9000) : Promise.resolve(null)),
           loadSection("posts", feedAccess ? withHoopChatDeadline(() => readFeedPage(supabase, uid).then(page => page.posts.slice(0, 2)), 7000) : Promise.resolve(null)),
         ]);
         const verified=active&&!controller.signal.aborted&&teams&&(gameData!==null||!gameAccess)&&(postData!==null||!feedAccess);
@@ -128,7 +129,7 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished}: {refreshVers
   }, [uid, role, scope, revision, refreshVersion, onRefreshFinished, gameAccess, feedAccess, fullGames, cache]));
   const data=account&&snapshot?.scope===scope?snapshot:null;
   const games = data?.games?.games;
-  const previewGames = useMemo(() => selectHomePreviewGames(games ?? [], clockMs), [games, clockMs]);
+  const previewGames = useMemo(() => selectHomePreviewGames((games??[]).filter(game=>fixtureScheduleState(game,clockMs).upcoming), clockMs), [games, clockMs]);
   if(loading&&!account)return <View testID="home-court-placeholder" style={{gap:8}}>
     <Text style={{...t.type.section,color:t.foreground}}>My Court</Text>
     <Skeleton compact rows={3} label={copy("Loading your court…")} />
@@ -162,10 +163,10 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished}: {refreshVers
     <View style={{gap:8,paddingVertical:4}}>
       <ArenaHeading title={copy("Game center")} cta={gameAccess ? copy("All games") : undefined} onPress={()=>router.push("/fan-live")}/>
       {!gameAccess?<Text style={{color:t.muted,fontSize:12}}>Game Center requires an eligible membership.</Text>:
-        !data||data.games===undefined?<Skeleton compact rows={1} label="Loading games" />:data.games===null?<Text accessibilityRole="alert" style={{color:t.muted}}>Scores could not load.</Text>:
-        !previewGames.length?<CourtCardPress feedbackRadius={18} accessibilityRole="link" accessibilityLabel={copy("Browse results")} onPress={()=>router.push({pathname:"/fan-live",params:{section:"results"}})} style={{minHeight:64,padding:12,flexDirection:"row",alignItems:"center",gap:10,borderRadius:18,borderWidth:1,borderColor:t.border,backgroundColor:t.surface,overflow:"hidden"}}><LinearGradient pointerEvents="none" colors={t.dark?["#333333","#191919","#321D14"]:["#FFFFFF","#F7F7F5","#FFEEE3"]} start={{x:0,y:0}} end={{x:1,y:1}} style={StyleSheet.absoluteFill}/><Ionicons name="basketball-outline" size={28} color={t.accentText}/><View style={{flex:1,gap:3}}><Text style={{color:t.foreground,fontSize:13,fontWeight:"600"}}>{copy("Browse results")}</Text><Text style={{color:t.muted,fontSize:12}}>{copy("No live or upcoming games right now.")}</Text></View><Ionicons name="chevron-forward" size={18} color={t.muted}/></CourtCardPress>:
+        !data||data.games===undefined?<Skeleton compact rows={1} label="Loading games" />:data.games===null?<Text accessibilityRole="alert" style={{color:t.muted}}>The game schedule could not load.</Text>:
+        !previewGames.length?<CourtCardPress feedbackRadius={18} accessibilityRole="link" accessibilityLabel={"Browse schedule"} onPress={()=>router.push("/fan-live")} style={{minHeight:64,padding:12,flexDirection:"row",alignItems:"center",gap:10,borderRadius:18,borderWidth:1,borderColor:t.border,backgroundColor:t.surface,overflow:"hidden"}}><LinearGradient pointerEvents="none" colors={t.dark?["#333333","#191919","#321D14"]:["#FFFFFF","#F7F7F5","#FFEEE3"]} start={{x:0,y:0}} end={{x:1,y:1}} style={StyleSheet.absoluteFill}/><Ionicons name="basketball-outline" size={28} color={t.accentText}/><View style={{flex:1,gap:3}}><Text style={{color:t.foreground,fontSize:13,fontWeight:"600"}}>{"Browse schedule"}</Text><Text style={{color:t.muted,fontSize:12}}>{"No upcoming games right now."}</Text></View><Ionicons name="chevron-forward" size={18} color={t.muted}/></CourtCardPress>:
         previewGames.map((game, index)=><CourtCardPress accessibilityRole="button" key={game.id} style={({pressed})=>({minHeight:44,paddingVertical:8,borderBottomWidth:1,borderColor:t.border,opacity:pressed?.72:1})} onPress={()=>router.push({pathname:"/fan-live",params:{gameId:game.id}})}>
-          <Scoreboard game={game} teams={data.games!.teams} nowMs={clockMs} featured={index === 0} active={active}/>
+          <GameFixtureCard game={game} teams={data.games!.teams} nowMs={clockMs} featured={index === 0} active={active}/>
         </CourtCardPress>)}
     </View>
     <ArenaHeading title="My Teams" cta="Find teams" onPress={()=>router.push("/teams")}/>

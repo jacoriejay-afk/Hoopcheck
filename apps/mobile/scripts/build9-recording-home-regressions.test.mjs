@@ -43,7 +43,7 @@ test("Home game preview prioritizes live, then next tip-off, excluding old final
   assert.deepEqual(selectHomePreviewGames(data, now).map(g => g.id), ["live", "soon"]);
   assert.deepEqual(selectHomePreviewGames(data, now, 4).map(g => g.id), ["live", "soon", "tomorrow"]);
   assert.deepEqual(selectHomePreviewGames([data[0], data[1], data[5]], now), []);
-  assert.match(home, /selectHomePreviewGames\(games \?\? \[\], clockMs\)/);
+  assert.match(home, /selectHomePreviewGames\(\(games\?\?\[\]\)\.filter\(game=>fixtureScheduleState\(game,clockMs\)\.upcoming\), clockMs\)/);
   assert.match(home, /title=\{copy\("Game center"\)\}/);
 });
 
@@ -53,9 +53,9 @@ test("Home excludes unknown kickoffs and avoids old score panels when no active 
     fixture("invalid", "live", "unknown"),
     fixture("future-final", "final", "2026-11-24T18:00:00Z"),
   ], now), []);
-  assert.match(home, /No live or upcoming games right now/);
-  assert.match(home, /accessibilityLabel=\{copy\("Browse results"\)\}[^\n]*section:"results"/);
-  assert.match(home, /Scoreboard game=\{game\}/);
+  assert.match(home, /No upcoming games right now/);
+  assert.match(home, /accessibilityLabel=\{"Browse schedule"\}[^\n]*router\.push\("/fan-live"\)/);
+  assert.match(home, /GameFixtureCard game=\{game\}/);
 });
 
 test("Home offers quick access and keeps Search directories without changing directory navigation", () => {
@@ -87,9 +87,9 @@ test("Home expires live provider receipts even without a new request, using the 
   assert.match(home, /if \(!active\) return;\s*setClockMs\(Date.now\(\)\)/);
   assert.match(home, /setInterval\(\(\) => setClockMs\(Date.now\(\)\), 30_000\)/);
   assert.match(home, /clearInterval\(ticker\)/);
-  assert.match(home, /<Scoreboard game=\{game\}[^>]+nowMs=\{clockMs\}/);
+  assert.match(home, /<GameFixtureCard game=\{game\}[^>]+nowMs=\{clockMs\}/);
   const liveScreen = readFileSync(new URL("../app/fan-live.tsx", import.meta.url), "utf8");
-  assert.match(liveScreen, /rows\.filter\(game => gameDisplayState\(game, clockMs, checkedAtMs\)\.isLive\)/);
+  assert.match(liveScreen, /filter\(item=>fixtureScheduleState\(item,clockMs\)\.upcoming\)/);
 });
 
 test("Home reserves verified court space and keeps the scroll viewport above tabs",()=>{

@@ -1,4 +1,4 @@
-name: Sync live basketball scores
+name: Sync basketball fixtures and reminders
 
 on:
   workflow_dispatch:
@@ -8,10 +8,8 @@ on:
         required: false
         type: string
   schedule:
-    # Four runs per hour = 96 scheduled API calls per day, leaving four calls
-    # of headroom under the free tier's 100-request daily limit.
-    # Avoid the common top-of-hour / round-quarter GitHub Actions congestion;
-    # schedules can still be delayed or dropped and are not per-second live scores.
+    # Keep reminder opportunities every 15 minutes without polling scores.
+    # The server reuses eight of these 96 windows for one fixture date each.
     - cron: "7,22,37,52 * * * *"
 
 permissions:
@@ -48,6 +46,9 @@ jobs:
           set --
           if [ -n "$RECONCILE_DATE" ]; then
             set -- --get --data-urlencode "reconcile_date=$RECONCILE_DATE"
+          fi
+          if [ -z "$RECONCILE_DATE" ]; then
+            set -- --get --data-urlencode "schedule_tick=1"
           fi
           if ! status="$(curl --silent --show-error --max-time 25 \
             --output "$body" --write-out '%{http_code}' \

@@ -1,3 +1,4 @@
+import {fixtureScheduleState} from "../../../../lib/game-schedule/index.ts";
 import type { NativeJsonFetch } from "./firstPartyJsonTypes.ts";
 import { awaitAbortable } from "./awaitAbortable.ts";
 import { sameAuthSessionToken } from "../../../../lib/auth/mfa-core.ts";
@@ -55,7 +56,7 @@ function api(origin: string) {
   url.pathname = "/api/game-predictions";
   return url;
 }
-export async function readLiveGames(client: SupabaseClient, side: "mens" | "womens", predictionOnly: { origin: string; token: string } | null = null, now = new Date(), request: NativeJsonFetch = fetch, schedule?: ScheduleScope) {
+export async function readLiveGames(client: SupabaseClient, side: "mens" | "womens", predictionOnly: { origin: string; token: string } | null = null, now = new Date(), request: NativeJsonFetch = fetch, schedule?: ScheduleScope, onlyUpcoming = false) {
   const timer = deadline();
   try {
     // Query the useful window in PostgREST BEFORE the 500-row cap. A full
@@ -82,12 +83,14 @@ export async function readLiveGames(client: SupabaseClient, side: "mens" | "wome
           if (!schedule.country || !schedule.name.trim()) return { data: [], error: null };
           query = query.eq("league_name", schedule.name).eq("country", schedule.country);
         }
-      } else query = query.in("status", ["scheduled", "live", "final", "finished", "cancelled", "postponed", "abandoned"]).gte("scheduled_at", since).lte("scheduled_at", until);
+      } else if(onlyUpcoming) query=query.in("status",["scheduled","postponed","cancelled","abandoned"]).gte("scheduled_at",now.toISOString()).lte("scheduled_at",until);
+      else query = query.in("status", ["scheduled", "live", "final", "finished", "cancelled", "postponed", "abandoned"]).gte("scheduled_at", since).lte("scheduled_at", until);
       return await awaitAbortable(()=>query.order("scheduled_at", { ascending: true, nullsFirst: false }).order("id").limit(500).abortSignal(timer.signal),timer.signal,"Games could not load.");
       };
-      let result = await readRows(fields + ",score_updated_at,provider_source");
-      if (result.error?.code === "42703") result = await readRows(fields + ",score_updated_at");
-      if (result.error?.code === "42703") result = await readRows(fields);
+      const fixtureFields="id,team_id,opponent_team_id,opponent_name,status,started_at,ends_at,scheduled_at,league_name,country";
+      let result = await readRows(onlyUpcoming?fixtureFields:fields + ",score_updated_at,provider_source");
+      if (!onlyUpcoming&&result.error?.code === "42703") result = await readRows(fields + ",score_updated_at");
+      if (!onlyUpcoming&&result.error?.code === "42703") result = await readRows(fields);
       if (result.error) throw new Error("Games could not load.");
       games = (result.data ?? []) as unknown as LiveGame[];
     }
@@ -100,7 +103,7 @@ export async function readLiveGames(client: SupabaseClient, side: "mens" | "wome
       return Number.isFinite(tip) && tip >= recent && tip <= future
         && !(game.status === "scheduled" && tip < now.getTime() - 4 * 3600000);
     });
-    const matched = schedule ? upcomingEntityGames(visible, schedule, now.getTime()) : visible;
+    const matched = schedule ? upcomingEntityGames(visible, schedule, now.getTime()) : onlyUpcoming ? visible.filter(game=>fixtureScheduleState(game,now.getTime()).upcoming) : visible;
     const ids = [...new Set(matched.flatMap(game => [game.team_id, game.opponent_team_id].filter((value): value is string => Boolean(value))))];
     const teams: Record<string, GameTeam> = {};
     // Bound every IN filter. A women's fixture can be stored with its side as the away team.

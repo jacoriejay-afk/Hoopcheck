@@ -58,8 +58,8 @@ assert.match(chat,/!roomOpen\(selected,clock\)\)\{setServerRoomOpen\(null\)/,
 assert.match(chat,/JOIN CHAT/,"Directory must clearly offer join action");
 
 const hub=read("app/live-games/page.tsx");
-assert.match(hub,/VIEW ROOM/,"Live game directory must link to dedicated rooms even before opening or after close");
-assert.match(hub,/NEXT_PUBLIC_LIVE_POSTGAME_CHAT_ENABLED === "true"/,"Live hub must not advertise unactivated postgame chat");
+assert.match(hub,/View room/,"Live game directory must link to dedicated rooms even before opening or after close");
+assert.match(hub,/availability.chatOpen&&!fixture.changed/,"Only a scheduled eligible room can be promoted; direct room still enforces the postgame gate");
 assert.match(hub,/fan-live\/room/,"Hub must open persisted game-specific chats");
 const cron=read("app/api/cron/live-basketball/route.ts");
 assert.match(cron,/finalStatuses.has\(providerStatus\) \? "final"/,"Final status must come from provider, never a clock");
@@ -89,8 +89,7 @@ assert.match(chat,/canSend&&selectedStatus&&!selectedStatus.isUnverified&&availa
 assert.match(chat,/not arena attendance/,"Online room participation must not claim physical attendance");
 console.log("PASS: countdown, room participation freshness, and game-day lobby gates.");
 
-assert.match(hub,/presenceTotal !== presenceRows.length/,"Truncated or unavailable live-hub presence is not counted as complete");
-assert.match(hub,/presenceFresh \? .*Fan activity unavailable/,"Hub distinguishes unknown participation from zero");
+assert.doesNotMatch(hub,/fan_live_chat_presence|presenceCounts/,"Schedule list does not query or invent room participation");
 assert.match(chat,/presenceTotal===present.length/,"Directory presence requires a complete snapshot");
 assert.match(chat,/roomPresenceFresh\?[^\n]*Presence unavailable/,"Directory does not invent zero on failure");
 assert.match(chat,/chatEnabled&&<small>\{roomPresenceFresh/,"Directory occupancy remains membership-gated");

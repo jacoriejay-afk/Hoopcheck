@@ -1,0 +1,37 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {readFileSync} from "node:fs";
+import {fixtureFields,selectScheduleTick} from "../lib/live-score-schedule.ts";
+import {fixtureScheduleState} from "../lib/game-schedule/index.ts";
+test("schedule reuses eight regular reminder slots and requests Baku dates today through +7",()=>{
+  const start=Date.parse("2026-12-31T20:07:00Z");
+  const ticks=Array.from({length:96},(_,i)=>selectScheduleTick(new Date(start+i*900000))).filter(Boolean);
+  assert.deepEqual(ticks.map(x=>x.dayOffset),[0,1,2,3,4,5,6,7]);
+  assert.deepEqual(ticks.map(x=>x.date),["2027-01-01","2027-01-02","2027-01-03","2027-01-04","2027-01-05","2027-01-06","2027-01-07","2027-01-08"]);
+  assert.equal(selectScheduleTick(new Date(start+15*60000)),null);
+  assert.throws(()=>selectScheduleTick(new Date(NaN)));
+});
+test("fixture upserts preserve existing score, freshness and period columns",()=>{
+  assert.deepEqual(fixtureFields({provider_game_id:"37",status:"postponed",home_score:99,away_score:88,score_updated_at:"receipt",period_label:"Final"}),{provider_game_id:"37",status:"postponed"});
+});
+test("future fixtures display scheduled time and explicit changes, never inferred score status",()=>{
+  const now=Date.parse("2026-12-14T10:00Z"), future="2026-12-14T12:00Z", past="2026-12-14T08:00Z";
+  assert.equal(fixtureScheduleState({status:"scheduled",scheduled_at:future},now).label,"Scheduled");
+  assert.equal(fixtureScheduleState({status:"postponed",scheduled_at:future},now).label,"Postponed");
+  assert.equal(fixtureScheduleState({status:"cancelled",scheduled_at:future},now).changed,true);
+  assert.equal(fixtureScheduleState({status:"scheduled",scheduled_at:past},now).upcoming,false);
+  assert.equal(fixtureScheduleState({status:"final",scheduled_at:future},now).upcoming,false);
+  assert.equal(fixtureScheduleState({status:"scheduled",scheduled_at:null},now).label,"Time to be confirmed");
+});
+test("ordinary reminder ticks return before contacting the provider; both hubs show dates and no score labels",()=>{
+  const read=file=>readFileSync(new URL("../"+file,import.meta.url),"utf8");
+  const route=read("app/api/cron/live-basketball/route.ts");
+  assert.ok(route.indexOf("if (!tick) return")<route.indexOf("await fetch"));
+  assert.match(route,/await sendPregameReminders\(db\);\n      if \(!tick\) return/);
+  assert.match(read(".github/workflows/live-basketball-score-sync.yml"),/--data-urlencode "schedule_tick=1"/);
+  const web=read("app/live-games/page.tsx");
+  assert.doesNotMatch(web,/home_score|score_updated_at|Live Now|GameWinnerPrediction/);
+  assert.match(web,/Game Schedule/);
+  const native=read("apps/mobile/components/Scoreboard.tsx").split("export function GameFixtureCard")[1];
+  assert.doesNotMatch(native,/home_score|ScoreValue|providerReceiptLabel/);
+});

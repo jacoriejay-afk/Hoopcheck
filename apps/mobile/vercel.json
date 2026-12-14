@@ -141,6 +141,7 @@
       "perf/alive-fast-e": false,
       "perf/alive-fast-f": false,
       "perf/alive-fast-g": false,
+      "perf/game-schedule-only": false,
       "perf/alive-fast-a": false,
       "perf/alive-fast-b": false,
       "perf/alive-fast-d": false
