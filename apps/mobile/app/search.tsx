@@ -1,3 +1,4 @@
+import { orangeIdentity } from "../components/OrangeIdentityHeader";
 import { GlassSurface } from "../components/GlassSurface";
 import { IntelligenceGuide } from "../components/IntelligenceGuide";
 import { ReferenceCategories, referenceHeading } from "../components/ReferenceCourt";
@@ -93,7 +94,7 @@ export default function SearchScreen() {
   const countryOptions = [...new Set([...countries, ...groups.flatMap(group => group.rows.map(row => row.country).filter((value): value is string => typeof value === "string" && value.length > 0)), ...(country ? [country] : [])])].sort((a, b) => a.localeCompare(b));
   const visibleGroups = groups.filter(group => (group.kind !== "players" || includePlayers) && (selectedKind === "all" || selectedKind === group.kind));
   const changePage = (directory:SearchKind,offset:number) => setPageState({key:searchKey,offsets:{...offsets,[directory]:Math.max(0,offset)}});
-  return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.background }}>
+  return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.dark || !account ? theme.background : orangeIdentity.lightBackground }}>
     <ScrollView keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: theme.spacing.lg, paddingBottom: 100, gap: 12, maxWidth: 700, width: "100%", alignSelf: "center" }}>
       {!term.trim() ? <View style={{ gap: 4 }}>
         <Text accessibilityRole="header" style={referenceHeading(theme.foreground, 28)}>Browse categories</Text>
