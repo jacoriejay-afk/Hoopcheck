@@ -24,8 +24,10 @@ import { Ionicons } from "@expo/vector-icons";
 import { supabase } from "../src/lib/supabase";
 import { useEntryTheme } from "../src/theme";
 
-const menuEntering = FadeInUp.duration(motion.menuReveal).easing(motion.easeOut)
-  .withInitialValues({ opacity: 0, transform: [{ translateY: -6 }] });
+// The web layout preset needs a DOM snapshot that can disappear on rapid open/close.
+const menuEntering = Platform.OS === "web" ? FadeIn.duration(motion.menuReveal)
+  : FadeInUp.duration(motion.menuReveal).easing(motion.easeOut)
+    .withInitialValues({ opacity: 0, transform: [{ translateY: -6 }] });
 
 const accountLinks = [
   { path: "/about", label: "About HoopCheck" },
