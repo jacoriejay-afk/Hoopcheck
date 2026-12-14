@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { GAME_CHAT_OPEN_EARLY_MINUTES } from "../../../../lib/game-availability";
-import { selectFixtureSyncDay, selectReconciliationDay } from "../../../../lib/live-score-schedule";
+import { selectFixtureSyncDay, selectReconciliationDay, selectScheduleOnlyDay } from "../../../../lib/live-score-schedule";
 import { selectHistoricalReconciliationDay, historicalFinalPatch } from "../../../../lib/live-score-history";
 import { validatedProviderScore, validateProviderSnapshot, providerTipoff } from "../../../../lib/hoopdata-ingestion";
 import { retryAfterTime } from "../../../../lib/hoopdata-provider-fetch";
@@ -46,6 +46,10 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: { "Cache-Control": "no-store" } });
   }
 
+  const scheduleOnly = process.env.HOOPDATA_PRIMARY_SCHEDULE_ONLY_ENABLED === "true";
+  const scheduleRequest = new URL(request.url).searchParams.get("schedule_only") === "true";
+  if(scheduleOnly !== scheduleRequest) return NextResponse.json({error:"Requested synchronization mode is disabled."},{status:503,headers:{"Cache-Control":"no-store"}});
+  if(scheduleOnly && new URL(request.url).searchParams.has("reconcile_date")) return NextResponse.json({error:"Historical scores are not part of schedule synchronization."},{status:400,headers:{"Cache-Control":"no-store"}});
   const apiKey = process.env.API_SPORTS_BASKETBALL_KEY;
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -66,7 +70,7 @@ export async function GET(request: NextRequest) {
     // Preserve the existing free-tier provider budget: ONE date per trigger.
     // A small number of existing 15-minute slots fetch future fixtures
     // and yesterday's corrected finals; the rest refresh today's scores.
-    const scheduledDay = selectFixtureSyncDay();
+    const scheduledDay = scheduleOnly ? selectScheduleOnlyDay() : selectFixtureSyncDay();
     const recoveryDates = new URL(request.url).searchParams.getAll("reconcile_date");
     const recentRecovery = recoveryDates.length === 1 ? selectReconciliationDay(recoveryDates[0]) : null;
     const historical = recoveryDates.length === 1 && !recentRecovery
@@ -80,6 +84,7 @@ export async function GET(request: NextRequest) {
     // Activation is explicit and separate from deployment. Never increase the legacy
     // schedule until the durable quota ledger has been rehearsed and approved.
     const quotaGuard = process.env.HOOPDATA_QUOTA_GUARD_ENABLED === "true";
+    if(scheduleOnly && !quotaGuard) return NextResponse.json({error:"Schedule synchronization requires the durable provider quota guard."},{status:503,headers:{"Cache-Control":"no-store"}});
     if (recovery && !quotaGuard) return NextResponse.json({error:"Manual recovery requires the durable provider quota guard."},{status:503,headers:{"Cache-Control":"no-store"}});
     if (quotaGuard) {
       const { data: reserved, error: reservationError } = await db.rpc("hoopdata_reserve_request", { p_pool: "api-sports-basketball" });
@@ -234,6 +239,18 @@ export async function GET(request: NextRequest) {
         country: countryOf(game),
         period_label: liveStatuses.has(providerStatus) ? (game.status?.long || providerStatus) : null
       });
+    }
+
+    if(scheduleOnly){
+      const fixtures=rows.filter(row=>row.opponent_team_id && ["scheduled","postponed","cancelled","abandoned"].includes(row.status)).map(row=>({
+        team_id:row.team_id,opponent_team_id:row.opponent_team_id,opponent_name:row.opponent_name,
+        provider_game_id:row.provider_game_id,provider_league_id:row.provider_league_id,status:row.status,
+        scheduled_at:row.scheduled_at,league_name:row.league_name,country:row.country
+      }));
+      const {data,error}=await db.rpc("hoopdata_commit_primary_schedule",{p_rows:fixtures});
+      if(error||!Number.isSafeInteger(data)||data<0||data>fixtures.length)throw Error("Schedule write receipt unavailable");
+      return NextResponse.json({ok:true,scheduleOnly:true,fixtureDate,dayOffset,providerSnapshotReceivedAt:receivedAt,
+       providerGamesForDate:payload.response.length,approvedGamesForDate:games.length,matchedGames:data,scoreWrites:false},{headers:{"Cache-Control":"no-store"}});
     }
 
     // Historical repair is narrower than ordinary synchronization: never insert

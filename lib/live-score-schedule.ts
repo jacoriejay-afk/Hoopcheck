@@ -47,3 +47,13 @@ export function selectReconciliationDay(value: string, now: Date = new Date()): 
   const offset = (requested - Date.UTC(get("year"),get("month")-1,get("day"))) / 86400000;
   return Number.isInteger(offset) && offset >= -7 && offset <= -1 ? {date:value,dayOffset:offset} : null;
 }
+
+/** One date per hourly fixture-only tick. Recheck today and tomorrow twice
+ * daily; rotate the other 28 dates over successive days. No catch-up bursts. */
+export function selectScheduleOnlyDay(now:Date=new Date()):FixtureSyncDay {
+ if(!Number.isFinite(now.getTime()))throw Error("Invalid sync time");
+ const baku=now.getTime()+4*3600000, day=Math.floor(baku/86400000),hour=Math.floor(baku/3600000)%24;
+ const offset=hour===0||hour===12?0:hour===1||hour===13?1:
+   2+((day*20+hour-(hour<12?2:4))%28+28)%28;
+ return {date:new Date((day+offset)*86400000).toISOString().slice(0,10),dayOffset:offset};
+}

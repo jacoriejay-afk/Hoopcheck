@@ -25,7 +25,7 @@ jobs:
   sync:
     # This job uses production credentials and endpoint; never dispatch it from
     # a candidate or arbitrary branch.
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && vars.HOOPDATA_PRIMARY_SCHEDULE_ONLY_ENABLED != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 1
     steps:
