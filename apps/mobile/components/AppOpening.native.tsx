@@ -79,18 +79,16 @@ function OpeningArtwork() {
   const handleVideoFailure = useCallback(() => setDecode(false), []);
 
   useEffect(() => {
-    if (!posterSettled) return;
-    // Keep poster decode and the first navigation commit ahead of the optional player.
+    if (!posterSettled || typeof requestIdleCallback !== "function" || typeof cancelIdleCallback !== "function") return;
+    // Decorative playback must not compete with the first navigation commit.
+    // A busy runtime or one without cancellable idle work keeps the static poster.
     let active = true;
-    const start = () => {
-      if (active && AppState.currentState !== "inactive" && AppState.currentState !== "background") setDecode(true);
-    };
-    const hasIdleCallback = typeof requestIdleCallback === "function";
-    const handle = hasIdleCallback ? requestIdleCallback(start, { timeout: 200 }) : requestAnimationFrame(start);
+    const handle = requestIdleCallback(() => {
+      if (active && AppState.currentState === "active") setDecode(true);
+    });
     return () => {
       active = false;
-      if (hasIdleCallback) cancelIdleCallback(handle);
-      else cancelAnimationFrame(handle);
+      cancelIdleCallback(handle);
     };
   }, [posterSettled]);
 

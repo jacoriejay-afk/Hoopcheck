@@ -138,6 +138,7 @@
       "integration/final-candidate-2026-12-12": false,
       "fix/hoopfeed-publication-recovery-20261213": false,
       "perf/alive-fast-c": false,
+      "perf/alive-fast-e": false,
       "perf/alive-fast-a": false,
       "perf/alive-fast-b": false,
       "perf/alive-fast-d": false

@@ -18,7 +18,8 @@ test("native cold open decorates the existing startup gate without delaying read
   assert.match(lock, /<AppOpening ready=\{!bootstrapping \|\| Boolean\(recoveryMessage\)\} disabled=\{!openingEligible\}/);
   assert.match(root, /openingEligible=\{pathname === "\/" \|\| pathname === "\/dashboard"\}/);
   assert.match(root, /onLayout=\{hideNativeSplash\}/);
-  assert.match(root, /setTimeout\(hideNativeSplash, motion\.splashDeadline\)/);
+  assert.match(root, /startSplashHandoff\(Platform.OS !== "web"/);
+  assert.match(root, /motion\.splashDeadline/);
   assert.match(root, /createSessionBootstrap/);
   assert.match(root, /SplashScreen\.hideAsync/);
   for (const map of ["../vercel.json", "../../../vercel.json"]) {
