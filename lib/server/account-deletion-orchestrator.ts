@@ -30,10 +30,16 @@ function validCheckpointPrefix(value: unknown): value is readonly DeletionStep[]
   return Array.isArray(value) && value.length <= deletionSteps.length &&
     Array.from(value).every((step,index)=>step===deletionSteps[index]);
 }
-export async function runDeletionCandidate(adapter: DeletionAdapters): Promise<"disabled"|"idle"|"completed"|"retry"> {
-  if (!await adapter.enabled()) return "disabled";
+export async function runDeletionCandidate(adapter: DeletionAdapters, beforeClaimSignal?: AbortSignal): Promise<"disabled"|"idle"|"completed"|"retry"|"aborted"> {
+  if (beforeClaimSignal?.aborted) return "aborted";
+  const enabled = await adapter.enabled();
+  // Recheck after the asynchronous readiness gate, immediately before claiming
+  // a job. Once dispatched, let the durable lease resolve and finish/retry;
+  // cancellation must not abandon an already-started irreversible lifecycle.
+  if (beforeClaimSignal?.aborted) return "aborted";
+  if (!enabled) return "disabled";
   const claimed = await adapter.claim();
-  if (!claimed) return "idle";
+  if (!claimed) return beforeClaimSignal?.aborted ? "aborted" : "idle";
   if (typeof claimed.requestId!=="string" || !uuid.test(claimed.requestId) ||
       typeof claimed.ownerId!=="string" || !uuid.test(claimed.ownerId) ||
       typeof claimed.fence!=="string" || !uuid.test(claimed.fence) ||
@@ -146,7 +152,7 @@ export function createDeletionWorkerTick(client:Rpc,effects:DeletionEffects,opti
     if(signal?.aborted)return {status:"aborted",completed};
     // Do not interrupt an irreversible in-flight effect. A durable checkpoint
     // or retry decision must precede stopping; cancellation blocks new claims.
-    const outcome=await runDeletionCandidate(adapter);
+    const outcome=await runDeletionCandidate(adapter,signal);
     if(outcome!=="completed")return {status:outcome,completed};
     completed++;
     if(signal?.aborted)return {status:"aborted",completed};

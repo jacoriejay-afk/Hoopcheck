@@ -1,6 +1,7 @@
 import assert from'node:assert/strict';import{test}from'node:test';import{readFileSync}from'node:fs';import ts from'typescript';
 const compile=(path,imports)=>{const out={exports:{}};new Function('require','module','exports',ts.transpileModule(readFileSync(new URL(path,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(imports,out,out.exports);return out.exports;};
 const tiers=compile('../lib/membership-tier.ts',()=>{}),mode=compile('../lib/stripe-key-mode.ts',()=>{});
+const trialRollout=compile('../lib/stripe-trial-production-rollout.ts',()=>{});
 const owner='11111111-1111-4111-8111-111111111111';class AppleBillingError extends Error{}
 function fixture(options={}){
  let stripeReads=0,checkouts=0,appleChecks=0;const calls=[];
@@ -15,6 +16,7 @@ function fixture(options={}){
   if(name.endsWith('/membership-tier'))return tiers;
   if(name.endsWith('/stripe-trial-eligibility'))return compile('../lib/stripe-trial-eligibility.ts',()=>{});
   if(name.endsWith('/stripe-trial-recovery'))return compile('../lib/stripe-trial-recovery.ts',()=>{});
+  if(name.endsWith('/stripe-trial-production-rollout'))return trialRollout;
   if(name.endsWith('/apple/proofs'))return{AppleBillingError};
   if(name.endsWith('/apple/service'))return{applePreventsStripeCheckout:async(_,id)=>{assert.equal(id,owner);appleChecks++;if(options.appleUnavailable)throw Error('Fixture Apple verification unavailable');return options.apple??false;}};
   throw Error(name);
@@ -43,4 +45,22 @@ test('approved six-term checkout catalog is enforced and stale amounts cannot st
   const allowed=fixture(options);assert.equal((await allowed.post()).status,200);assert.equal(allowed.calls[0].line_items[0].price,price.id);assert.equal(allowed.calls[0].subscription_data.trial_period_days,undefined);
   if(oldCents!==cents){const stale=fixture({...options,price:{...price,unit_amount:oldCents}});assert.equal((await stale.post()).status,503);assert.equal(stale.counts().checkouts,0);}
  }
+}));
+
+
+test('matching production configuration does not add a trial while runtime acceptance is held',()=>configured(async()=>{
+ // These are synthetic inputs: all Supabase and Stripe calls below go to fixture objects.
+ Object.assign(process.env,{
+  VERCEL_ENV:'production',STRIPE_SECRET_KEY:'sk_live_fixture',STRIPE_CHECKOUT_MODE:'live',
+  HOOPCHECK_SEVEN_DAY_TRIAL_ENABLED:'true',NEXT_PUBLIC_SUPABASE_URL:'https://ucbdceaieyenljcwlhnj.supabase.co',
+ });
+ assert.equal(trialRollout.matchesProductionSevenDayTrialConfiguration({
+  vercelEnvironment:'production',featureEnabled:'true',siteUrl:'https://hoopcheck.online',
+  supabaseUrl:process.env.NEXT_PUBLIC_SUPABASE_URL,stripeCheckoutMode:'live',checkoutEnabled:true,stripeKeyMatches:true,
+ }),true);
+ const f=fixture();
+ assert.equal((await f.post()).status,200);
+ assert.equal(f.counts().checkouts,1);
+ assert.equal(f.calls[0].subscription_data.trial_period_days,undefined);
+ assert.equal(f.calls[0].metadata.stripe_trial_reserved,undefined);
 }));

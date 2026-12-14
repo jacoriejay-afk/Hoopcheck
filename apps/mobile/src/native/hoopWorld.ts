@@ -12,6 +12,13 @@ export function worldSearchCountry(region:string,country:string):string|null {
   return entry && (entry.countries as readonly string[]).includes(country) ? country : null;
 }
 
+/** Bind a world-origin search only to an exact curated country and matching query. */
+export function worldRouteCountry(query: unknown, country: unknown): string {
+  return typeof country === "string" && query === country && worldRegions.some(region =>
+    (region.countries as readonly string[]).includes(country)
+  ) ? country : "";
+}
+
 // Approximate representative country centers for a schematic globe. These
 // are not venue coordinates, borders, device positions or live data.
 const countryPoints: Record<string,readonly [number,number]> = {
