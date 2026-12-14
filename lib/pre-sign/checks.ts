@@ -55,7 +55,7 @@ export function preSignNativeResearch(check:(typeof preSignChecks)[number],team:
   if(check.id==="pay"&&team.directory==="men"){
    const origin=preSignConfiguredOrigin(configuredOrigin);
    if(origin)return {kind:"web" as const,url:origin+preSignResearchHref(check,team),label:"Research payment reports on website"};
-   return {kind:"native" as const,destination:team.directory==="women"?{pathname:"/womens/[id]" as const,params:{id:team.id}}:{pathname:"/teams/[id]" as const,params:{id:team.id}},label:"Open selected club (web research unavailable)"};
+   return {kind:"native" as const,destination:{pathname:"/teams/[id]" as const,params:{id:team.id}},label:"Open selected club (web research unavailable)"};
   }
   const label=check.id==="reviews"?"Read selected club reviews":check.id==="roster"?"Open selected club":check.id==="pay"?"Research available club reviews":"Open selected club";
   return {kind:"native" as const,destination:team.directory==="women"?{pathname:"/womens/[id]" as const,params:{id:team.id}}:{pathname:"/teams/[id]" as const,params:{id:team.id}},label};
