@@ -18,6 +18,7 @@ import { MotionProvider, useMotionSetting } from "../src/motion/Provider";
 import { PublicSystemNavigation } from "../components/PublicSystemLinks";
 import { AppLock } from "../components/AppLock";
 import { NativePageHeader } from "../components/NativePageHeader";
+import { OrangeIdentityHeader } from "../components/OrangeIdentityHeader";
 import { TabBar } from "../components/TabBar";
 import { motion } from "../src/motion/config";
 import { traceFlow, Sentry } from "../src/native/telemetry";
@@ -46,7 +47,7 @@ const launchFonts = { ...Ionicons.font, HoopCheckDisplay: require("../assets/hoo
 
 // Peer destinations switch directly. Use the native stack animation for drill-in screens.
 const entryRoutes = new Set(["sign-in", "sign-up", "forgot-password", "reset-password", "link-unavailable", "choose-username", "auth/callback"]);
-const peerRoutes = new Set(["index", "dashboard", "feed", "fan-feed", "reels", "search", "notifications", "account"]);
+const peerRoutes = new Set(["index", "dashboard", "feed", "fan-feed", "reels", "search", "notifications", "messages", "account"]);
 
 function RootLayout() {
   const router = useRouter();
@@ -127,12 +128,12 @@ function RootLayout() {
   return (
     <GestureHandlerRootView onLayout={hideNativeSplash} style={{ flex: 1, backgroundColor: theme.background }}><SafeAreaProvider initialMetrics={initialWindowMetrics}><DevicePreferences><NetworkProvider><MfaSessionProvider userId={session.userId}><NativeAccountProvider><NativeLanguageProvider owner={sessionReady && !session.pendingSocialSignup ? session.userId : null}><StoreKitProvider><NativeDraftProvider><BottomSheetModalProvider>
       <NativeChatPush owner={sessionReady && !session.pendingSocialSignup ? session.userId : null} />
-      <StatusBar style={theme.dark || /^\/(teams|womens)\/(?!leagues$)[^/]+$/.test(pathname) ? "light" : "dark"} />
+      <StatusBar style={theme.dark || (signedIn && ["/feed","/reels","/search","/messages","/account","/notifications"].includes(pathname)) || /^\/(teams|womens)\/(?!leagues$)[^/]+$/.test(pathname) ? "light" : "dark"} />
       <Stack
         screenOptions={({ route }) => ({
           animation: reduced ? "none" : entryRoutes.has(route.name) ? "fade" : peerRoutes.has(route.name) ? "none" : "slide_from_right",
           animationDuration: reduced ? 0 : entryRoutes.has(route.name) ? motion.entryTransition : motion.screenTransition,
-          header: ({ navigation, options, route, back }) => <NativePageHeader title={options.title || route.name} branded={route.name === "search"} onArena={route.name === "teams/[id]" || route.name === "womens/[id]"} onBack={back ? () => navigation.goBack() : undefined} />,
+          header: ({ navigation, options, route, back }) => signedIn && (route.name === "search" || route.name === "messages") ? <OrangeIdentityHeader includeTopInset onBack={back ? () => navigation.goBack() : undefined} /> : <NativePageHeader title={options.title || route.name} branded={route.name === "search"} onArena={route.name === "teams/[id]" || route.name === "womens/[id]"} onBack={back ? () => navigation.goBack() : undefined} />,
           headerTransparent: false,
           headerStyle: { backgroundColor: theme.background },
           headerTintColor: theme.accentText,
