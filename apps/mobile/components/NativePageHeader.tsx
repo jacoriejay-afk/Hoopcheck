@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -10,7 +10,7 @@ import { useEntryTheme } from "../src/theme";
 import { GlassSurface } from "./GlassSurface";
 
 /** A single compact, accessible navigation strip. No previous-page label. */
-export const NativePageHeader = memo(function NativePageHeader({ title, onBack, branded = false, onArena = false }: { title: string; onBack?: () => void; branded?: boolean; onArena?: boolean }) {
+export const NativePageHeader = memo(function NativePageHeader({ title, onBack, branded = false, onArena = false, trailing }: { title: string; onBack?: () => void; branded?: boolean; onArena?: boolean; trailing?: ReactNode }) {
   const theme = useEntryTheme();
   const {language}=useNativeLanguage();
   const localizedTitle=nativeNavigationText(language,title);
@@ -27,6 +27,7 @@ export const NativePageHeader = memo(function NativePageHeader({ title, onBack, 
       </Pressable></View> : null}
       {branded ? <View accessibilityRole="header" accessibilityLabel={localizedTitle} style={{ flex: 1, minWidth: 0 }}><BrandLogo markFirst fit /></View> : <Text accessibilityRole="header" accessibilityLabel={localizedTitle}
         style={{ flex: 1, minWidth: 0, textAlign: onArena ? "center" : onBack ? (rtl?"right":"left") : "center", color: onArena ? "#FFF" : theme.foreground, ...theme.type.navigationTitle, fontSize: localizedTitle.length > 18 ? 18 : 21, lineHeight: localizedTitle.length > 18 ? 24 : 27 }}>{onArena ? localizedTitle.toUpperCase() : localizedTitle}</Text>}
+      {trailing}
       {onArena && onBack ? <View style={{ width: navigation.touchTarget }} /> : null}
     </GlassSurface>
   </View>;

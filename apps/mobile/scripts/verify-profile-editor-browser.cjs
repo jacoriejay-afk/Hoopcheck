@@ -9,6 +9,8 @@ async function verify(browser,theme,role='player'){
  const token=Buffer.from('{"alg":"HS256"}').toString('base64url')+'.'+Buffer.from(JSON.stringify({sub:uid,exp,role:'authenticated'})).toString('base64url')+'.fixture';
  let profile={id:uid,account_type:role,first_name:'Locked',last_name:'Identity',username:'fixture',years_pro:4,display_name:'Fixture Member',bio:'Fixture bio',hometown:'Town',nationality:'US',favorite_teams:'Club',favorite_leagues:'League',interests:'Interests',experience_summary:'Coach background',position:'PG',height:'193 cm',current_country:'France',current_team:'Fixture Club',free_agent:false,current_country_public:false,profile_visibility:'players_only'};
  let failed=false;const writes=[],errors=[];
+ let finishInitialProfile;
+ const initialProfileGate = new Promise(resolve=>{finishInitialProfile=resolve;});
  await context.routeWebSocket('**/*',socket=>socket.close());
  await context.route('**/*',async route=>{
   const request=route.request(),url=new URL(request.url()),method=request.method();if(url.origin===new URL(base).origin)return route.continue();
@@ -27,7 +29,7 @@ async function verify(browser,theme,role='player'){
     assert.equal(method,'HEAD');assert.equal(role,'player');assert.equal(url.searchParams.get('author_id'),'eq.'+uid);assert.equal(url.searchParams.get('select'),'id');
     return route.fulfill({status:200,headers:{'access-control-allow-origin':'*','access-control-expose-headers':'content-range','content-range':'*/0'}});
    }
-   if(url.pathname==='/rest/v1/rpc/get_own_profile'){assert.equal(request.headers().authorization,`Bearer ${token}`);assert.deepEqual(request.postDataJSON(),{});return json(profile);}
+   if(url.pathname==='/rest/v1/rpc/get_own_profile'){assert.equal(request.headers().authorization,`Bearer ${token}`);assert.deepEqual(request.postDataJSON(),{});await initialProfileGate;return json(profile);}
    if(url.pathname==='/rest/v1/profiles'){
     assert.equal(url.searchParams.get('id'),`eq.${uid}`);
     if(method==='PATCH'){
@@ -42,18 +44,27 @@ async function verify(browser,theme,role='player'){
  await context.addInitScript(({token,user,exp})=>{localStorage.setItem('sb-fixture-auth-token',JSON.stringify({access_token:token,refresh_token:'fixture',token_type:'bearer',expires_at:exp,user}));localStorage.setItem('hoopcheck:device-preferences:v1',JSON.stringify({appLock:false,haptics:false,onboardingDone:true}));},{token,user,exp});
  const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
  try{
-  await page.goto(`${base}/account/edit`);await page.getByRole('textbox',{name:'Display name',exact:true}).waitFor();
+  await page.goto(`${base}/account`);await page.getByRole('button',{name:'Edit profile',exact:true}).click();
+  try {
+    await page.getByRole('progressbar',{name:'Loading your profile…',exact:true}).waitFor();
+    assert.equal(await page.getByRole('button',{name:'Retry profile',exact:true}).count(),0);
+  } finally { finishInitialProfile(); }
+  await page.getByRole('textbox',{name:'Display name',exact:true}).waitFor();
+  assert.equal(await page.getByRole('tab',{name:'Account',exact:true}).count(),0);
+  if(role==='player'&&theme==='dark'){
+    await page.screenshot({path:'/tmp/hoopcheck-native-ui/edit-profile-draft-preview.png',animations:'disabled'});
+  }
   assert.equal(await page.getByRole('textbox',{name:'Display name',exact:true}).inputValue(),'Fixture Member');assert.equal(await page.getByRole('textbox',{name:'First name',exact:true}).count(),0);
-  if(role==='player'){await page.getByRole('textbox',{name:'Position',exact:true}).fill('SG');await page.getByRole('switch',{name:'Free agent',exact:true}).click();assert.equal(await page.getByRole('textbox',{name:'Current team',exact:true}).count(),0);}
-  if(role==='coach'){await page.getByRole('textbox',{name:'Coaching experience',exact:true}).fill('Fixture coach experience');assert.equal(await page.getByRole('textbox',{name:'Position',exact:true}).count(),0);}
+  if(role==='player'){await page.getByRole('button',{name:'Basketball career',exact:true}).click();await page.getByRole('textbox',{name:'Position',exact:true}).fill('SG');await page.getByRole('switch',{name:'Free agent',exact:true}).click();assert.equal(await page.getByRole('textbox',{name:'Current team',exact:true}).count(),0);}
+  if(role==='coach'){await page.getByRole('button',{name:'Coaching career',exact:true}).click();await page.getByRole('textbox',{name:'Coaching experience',exact:true}).fill('Fixture coach experience');assert.equal(await page.getByRole('textbox',{name:'Position',exact:true}).count(),0);}
   if(role==='fan'){await page.getByText('Your account uses a private profile.',{exact:true}).waitFor();assert.equal(await page.getByRole('radio',{name:'Public profile',exact:true}).count(),0);}
-  const bio=page.getByRole('textbox',{name:'Bio',exact:true});await bio.fill('Fixture retained biography');await page.waitForFunction(()=>document.querySelector('[data-testid="profile-draft-bio-preview"]')?.textContent==='Fixture retained biography');await page.getByRole('button',{name:'Save profile',exact:true}).click();await page.getByText('Profile save could not be confirmed. Your draft is unchanged.',{exact:true}).waitFor();assert.equal(await bio.inputValue(),'Fixture retained biography');
-  await page.getByRole('button',{name:'Save profile',exact:true}).click();await page.getByText('Profile saved.',{exact:true}).waitFor();assert.equal(profile.bio,'Fixture retained biography');
+  const bio=page.getByRole('textbox',{name:'Bio',exact:true});await bio.fill('Fixture retained biography');assert.equal(await bio.inputValue(),'Fixture retained biography');await page.getByRole('button',{name:'Save changes',exact:true}).click();await page.getByText('Profile details: Profile save could not be confirmed. Your draft is unchanged.',{exact:true}).waitFor();assert.equal(await bio.inputValue(),'Fixture retained biography');
+  await page.getByRole('button',{name:'Save changes',exact:true}).click();await page.getByText('Changes saved.',{exact:true}).waitFor();assert.equal(profile.bio,'Fixture retained biography');
   if(role==='player'){assert.equal(profile.current_team,null);assert.equal(profile.free_agent,true);assert.equal(profile.position,'SG');}
   if(role==='fan')assert.equal('profile_visibility' in writes.at(-1),false);
   if(role==='coach')assert.equal(profile.experience_summary,'Fixture coach experience');
-  await page.getByRole('radio',{name:'Rose cover',exact:true}).click();await page.getByRole('radio',{name:'Compact · more on screen',exact:true}).click();await page.getByRole('textbox',{name:'Website URL',exact:true}).fill('https://example.test/');await page.getByRole('button',{name:'Save profile style',exact:true}).click();await page.getByText('Profile style and links saved.',{exact:true}).waitFor();assert.equal(user.user_metadata.hoopcheck_profile_cover,'rose');assert.equal(user.user_metadata.hoopcheck_profile_layout,'compact');assert.equal(user.user_metadata.hoopcheck_social_links.website,'https://example.test/');
-  await bio.fill('Fixture draft after navigation');await page.getByRole('tab',{name:'Account',exact:true}).click();await page.getByRole('button',{name:'Edit profile',exact:true}).click();await bio.waitFor();assert.equal(await bio.inputValue(),'Fixture draft after navigation');
+  await page.getByRole('button',{name:'Edit member cover and style',exact:true}).click();await page.getByRole('radio',{name:'Rose cover',exact:true}).click();await page.getByRole('radio',{name:'Compact · more on screen',exact:true}).click();await page.getByRole('textbox',{name:'Website URL',exact:true}).fill('https://example.test/');await page.getByRole('button',{name:'Save changes',exact:true}).click();await page.getByText('Changes saved.',{exact:true}).waitFor();assert.equal(user.user_metadata.hoopcheck_profile_cover,'rose');assert.equal(user.user_metadata.hoopcheck_profile_layout,'compact');assert.equal(user.user_metadata.hoopcheck_social_links.website,'https://example.test/');
+  await bio.fill('Fixture draft after navigation');assert.equal(await page.getByRole('tab',{name:'Account',exact:true}).count(),0);await page.getByRole('button',{name:'Back',exact:true}).click();await page.getByRole('button',{name:'Leave & keep draft',exact:true}).click();await page.getByRole('button',{name:'Community',exact:true}).waitFor();await page.getByRole('button',{name:'Saved & following',exact:true}).waitFor();await page.getByRole('button',{name:'Edit profile',exact:true}).click();await bio.waitFor();assert.equal(await bio.inputValue(),'Fixture draft after navigation');
   await page.getByRole('button',{name:'Discard draft and reload',exact:true}).click();await page.waitForFunction(()=>document.querySelector('textarea[aria-label="Bio"]')?.value==='Fixture retained biography');
   await require("./compact-layout.cjs").capture(page, {path:`/tmp/hoopcheck-native-ui/profile-editor-${role}-${theme}.png`,fullPage:true});assert.deepEqual(errors,[]);console.log(`PASS ${theme} ${role}: own profile/locked identity/role fields/failure draft/save/cover/navigation/reload`);
  }catch(error){console.log(await page.locator('body').innerText());console.log(errors);throw error;}finally{await context.close();}

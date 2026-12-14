@@ -231,34 +231,26 @@ export default function AccountScreen() {
           <Pressable accessibilityRole="link" accessibilityLabel="Followers and following" onPress={()=>router.push("/connections")} style={{flex:1,minHeight:52,alignItems:"center",justifyContent:"center",gap:3}}><Ionicons name="people-outline" size={22} color={theme.foreground}/><Text style={{color:theme.muted,fontSize:12}}>Connections</Text></Pressable>
           {account.user.accountType==="player"?<Pressable accessibilityRole="link" accessibilityLabel="Career Passport" onPress={()=>router.push({pathname:"/players/[id]",params:{id:account.user.id}})} style={{flex:1,minHeight:52,alignItems:"center",justifyContent:"center",gap:3}}><Ionicons name="document-text-outline" size={22} color={theme.foreground}/><Text style={{color:theme.muted,fontSize:12}}>Career</Text></Pressable>:null}
         </View>
-      {account?.workspaces?.owner || account?.workspaces?.ambassador ? <>
-        <AccountSection title="Private workspaces">
-          {account.workspaces.owner ? <AccountRow icon="shield-checkmark-outline" title="Owner HQ" onPress={()=>router.push("/account/owner-hq")} last={!account.workspaces.ambassador}/> : null}
-          {account.workspaces.ambassador ? <AccountRow icon="megaphone-outline" title="Ambassador HQ" onPress={()=>router.push("/account/ambassador-hq")} last/> : null}
-        </AccountSection>
-      </> : null}
         {account.user.accountType === "player" && NATIVE2_ENABLED.highlightCamera ? <GlassSurface navigation branded style={{borderRadius:20,paddingHorizontal:8}}><AccountRow icon="videocam-outline" title="HoopCam" onPress={()=>router.push("/account/highlight-camera")} last/></GlassSurface> : null}
-        <AccountSection title="Basketball tools">
-          {(account.user.accountType === "player" || account.user.accountType === "coach") ? <AccountRow icon="shield-checkmark-outline" title="Verification Center" detail="Passport, ID and professional verification" onPress={()=>router.push("/account/verification")}/> : null}
-          <AccountRow icon="people-outline" title="HoopGroups" detail={process.env.EXPO_PUBLIC_HOOPGROUPS_CHANNELS_ENABLED === "true" ? "Independent basketball communities" : "Community availability and status"} onPress={()=>router.push("/hoopgroups")}/>
-          {NATIVE2_ENABLED.travelMode ? <AccountRow icon="globe-outline" title="Travel Mode" detail="Choose your basketball country manually" onPress={()=>router.push("/account/travel-mode")}/> : null}
+        {account.user.accountType === "player" || account.user.accountType === "coach" ? <AccountSection title="Career">
+          {account.user.accountType === "player" ? <><AccountRow icon="document-text-outline" title="HoopJourney · Career Passport" detail="Open your player profile and career tools" onPress={()=>router.push({ pathname: "/players/[id]", params: { id: account.user.id } })}/></> : null}
+          {(account.user.accountType === "player" || account.user.accountType === "coach") ? <AccountRow icon="id-card-outline" title="Verification Center" detail="Passport, ID and professional verification" onPress={()=>router.push("/account/verification")}/> : null}
+          {account.user.accountType === "player" ? <>{nativeCareerClaimsEnabled ? <AccountRow icon="document-text-outline" title="Private career history" detail="Verified affiliations and career records" onPress={()=>router.push("/account/career-history")}/> : nativeVerifiedRosterEnabled ? <AccountRow icon="document-text-outline" title="My verified affiliations" detail="Roster sharing and private disputes" onPress={()=>router.push("/account/career-history")}/> : null}</> : null}
+          {account.user.accountType === "player" ? <><AccountRow icon="shield-checkmark-outline" title="Pre-Sign Check" detail="Research clubs before signing" onPress={()=>router.push("/pre-sign")}/></> : null}
+          {account.user.accountType === "player" ? <><AccountRow icon="star-outline" title="Find a team to review" onPress={()=>router.push("/teams")} last/></> : null}
+        </AccountSection> : null}
+        <AccountSection title="Community">
+          <AccountRow icon="people-circle-outline" title="HoopGroups" detail={process.env.EXPO_PUBLIC_HOOPGROUPS_CHANNELS_ENABLED === "true" ? "Independent basketball communities" : "Community availability and status"} onPress={()=>router.push("/hoopgroups")}/>
+          <AccountRow icon="chatbubble-ellipses-outline" title="HoopChat" detail="Messages and requests" onPress={()=>router.push({pathname:"/notifications",params:{tab:"chat"}})}/>
+          <AccountRow icon="people-outline" title="HoopConnections" detail="Followers and following" onPress={()=>router.push("/connections")} last={account.user.accountType !== "player" || !nativeReelSubmissionsEnabled}/>
+          {account.user.accountType === "player" && nativeReelSubmissionsEnabled ? <AccountRow icon="videocam-outline" title="My Reel submissions" detail="Submit or withdraw videos for review" onPress={()=>router.push("/account/reel-submissions")}/> : null}
         </AccountSection>
-      {account?.user.accountType === "player" ? <>
-        <AccountSection title="Career &amp; basketball tools">
-          <AccountRow icon="document-text-outline" title="HoopJourney · Career Passport" detail="Open your player profile and career tools" onPress={()=>router.push({ pathname: "/players/[id]", params: { id: account.user.id } })}/>
-          {nativeCareerClaimsEnabled ? <AccountRow icon="document-text-outline" title="Private career history" detail="Verified affiliations and career records" onPress={()=>router.push("/account/career-history")}/> : nativeVerifiedRosterEnabled ? <AccountRow icon="document-text-outline" title="My verified affiliations" detail="Roster sharing and private disputes" onPress={()=>router.push("/account/career-history")}/> : null}
-          <AccountRow icon="shield-checkmark-outline" title="Pre-Sign Check" detail="Research clubs before signing" onPress={()=>router.push("/pre-sign")}/>
-          {nativeReelSubmissionsEnabled ? <AccountRow icon="videocam-outline" title="My Reel submissions" detail="Submit or withdraw videos for review" onPress={()=>router.push("/account/reel-submissions")}/> : null}
-          <AccountRow icon="star-outline" title="Find a team to review" onPress={()=>router.push("/teams")} last/>
-        </AccountSection>
-      </> : null}
-        <AccountSection title="Social &amp; connections">
-          <AccountRow icon="chatbubble-ellipses-outline" title="HoopChat" detail="Conversations and connections" onPress={()=>router.push({pathname:"/notifications",params:{tab:"chat"}})}/>
-          <AccountRow icon="people-outline" title="HoopConnections" detail="Followers and following" onPress={()=>router.push("/connections")} last/>
-        </AccountSection>
-        <AccountSection title="Saved &amp; followed">
-          <AccountRow icon="bookmark-outline" title="Watchlist" detail="Manage followed teams, coaches and leagues" onPress={()=>router.push("/account/watchlist" as "/account/travel-mode")}/>
-          <AccountRow icon="basketball-outline" title="Followed teams" detail="Clubs in your existing follow list" onPress={()=>router.push({pathname:"/connections",params:{collection:"teams"}})}/>
+        {NATIVE2_ENABLED.travelMode ? <AccountSection title="Directory preferences">
+          <AccountRow icon="globe-outline" title="Travel Mode" detail="Choose your basketball country manually" onPress={()=>router.push("/account/travel-mode")} last/>
+        </AccountSection> : null}
+        <AccountSection title="Saved & following">
+          <AccountRow icon="bookmark-outline" title="Watchlist" detail="Saved teams, coaches and leagues with alert settings" onPress={()=>router.push("/account/watchlist" as "/account/travel-mode")}/>
+          <AccountRow icon="basketball-outline" title="Followed teams" detail="Browse the clubs you follow" onPress={()=>router.push({pathname:"/connections",params:{collection:"teams"}})}/>
           {canBrowsePlayers(account.user.accountType) ? <AccountRow icon="person-outline" title="Followed players" detail="Visible player profiles you follow" onPress={()=>router.push({pathname:"/connections",params:{collection:"players"}})}/> : null}
           {account.features.canReadHoopFeed ? <AccountRow icon="bookmark-outline" title="Saved posts" detail="Your accessible HoopFeed bookmarks" onPress={()=>router.push({pathname:"/feed",params:{collection:"saved"}})} last/> : null}
         </AccountSection>
@@ -276,6 +268,12 @@ export default function AccountScreen() {
             onPress={()=>setShowBenefits(value=>!value)} last={!showBenefits}/>
           {showBenefits?<View style={{padding:10}}><MembershipPreview /></View>:null}
         </AccountSection>
+      {account?.workspaces?.owner || account?.workspaces?.ambassador ? <>
+        <AccountSection title="Workspaces">
+          {account.workspaces.owner ? <AccountRow icon="briefcase-outline" title="Owner HQ" onPress={()=>router.push("/account/owner-hq")} last={!account.workspaces.ambassador}/> : null}
+          {account.workspaces.ambassador ? <AccountRow icon="megaphone-outline" title="Ambassador HQ" onPress={()=>router.push("/account/ambassador-hq")} last/> : null}
+        </AccountSection>
+      </> : null}
       </>:error?<View style={{gap:10,marginVertical:10}}>
         <Text accessibilityRole="alert" style={{color:theme.foreground}}>{error}</Text>
         <AccountGroup><AccountRow icon="refresh-outline" title="Try again" onPress={retry} last/></AccountGroup>
