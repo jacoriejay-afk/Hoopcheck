@@ -72,7 +72,7 @@ function LiveBorder({ width, height, running }: { width: number; height: number;
 }
 
 /** Same score hierarchy in Home, league groups and game detail. Null is never zero. */
-export function Scoreboard({ game, teams, checkedAtMs, nowMs, featured = false, active = false }: { game: LiveGame; teams: Record<string, GameTeam>; checkedAtMs?: number; nowMs?: number; featured?: boolean; active?: boolean }) {
+export function Scoreboard({ game, teams, checkedAtMs, nowMs, featured = false, active = false, scheduleOnly = false }: { game: LiveGame; teams: Record<string, GameTeam>; checkedAtMs?: number; nowMs?: number; featured?: boolean; active?: boolean; scheduleOnly?: boolean }) {
   const t = useEntryTheme();
   const state = gameDisplayState(game, nowMs, checkedAtMs);
   const display = nativeScoreDisplay(game, nowMs);
@@ -84,6 +84,18 @@ export function Scoreboard({ game, teams, checkedAtMs, nowMs, featured = false, 
   const visitor = teams[game.opponent_team_id || ""];
   const home = host?.name || "Home team";
   const away = visitor?.name || game.opponent_name || "Opponent";
+  if (scheduleOnly) {
+    const tip = game.scheduled_at && Number.isFinite(Date.parse(game.scheduled_at)) ? new Date(game.scheduled_at).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "Tip-off not confirmed";
+    const status = String(game.status).toLowerCase();
+    const label = ["cancelled", "canceled", "postponed", "abandoned"].includes(status) ? status : "Scheduled tip-off";
+    return <View style={{ gap: 10, padding: featured ? 15 : 6, borderRadius: featured ? 12 : 0, backgroundColor: featured ? t.surface : "transparent" }}>
+      <Text style={{ color: t.muted, ...t.type.caption }}>{label} · {tip}</Text>
+      {[{ name: home, logo: host?.logo_url, bg: host?.logo_bg }, { name: away, logo: visitor?.logo_url, bg: visitor?.logo_bg }].map((team, index) => <View key={index} style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
+        <EntityArtwork name={team.name} kind="teams" size={featured ? 40 : 32} logoUrl={team.logo} logoBg={team.bg} />
+        <Text style={{ flex: 1, minWidth: 0, color: t.foreground, ...t.type.section }}>{team.name}</Text>
+      </View>)}
+    </View>;
+  }
   return <View onLayout={featured ? ({ nativeEvent: { layout } }) => setSize(previous => previous.width === layout.width && previous.height === layout.height ? previous : { width: layout.width, height: layout.height }) : undefined} style={{ gap: featured ? 11 : 8, borderLeftWidth: live && !showBorder ? 3 : 0, borderLeftColor: t.button, padding: featured ? 15 : 6, borderRadius: featured ? 12 : 0, backgroundColor: featured ? t.surface : "transparent", overflow: "hidden" }}>
     {featured ? <LinearGradient pointerEvents="none" colors={t.dark?["#252525","#171717",live?"#382015":"#1B1B1B"]:["#FFFFFF","#F7F7F5",live?"#FFEEE3":"#F7F7F5"]} start={{x:0,y:0}} end={{x:1,y:1}} style={StyleSheet.absoluteFill}/> : null}
     {showBorder ? <LiveBorder width={size.width} height={size.height} running={active && !reduced} /> : null}
