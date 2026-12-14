@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { GAME_CHAT_OPEN_EARLY_MINUTES } from "../../../../lib/game-availability";
@@ -24,6 +25,13 @@ type ProviderGame = {
 type ProviderResponse = { response?: ProviderGame[]; errors?: unknown; results?: number; paging?: { current?: number; total?: number } };
 
 const providerSource = "api-sports-basketball";
+
+// Stable across overlapping jobs and a lost acknowledgement after insert.
+// Include both owners of the relationship, not the subscriber-chosen row ID.
+function reminderNotificationId(userId:string,gameId:string){
+  const h=createHash("sha256").update(JSON.stringify(["hoopcheck:game-reminder:v1",userId,gameId])).digest("hex");
+  return h.slice(0,8)+"-"+h.slice(8,12)+"-8"+h.slice(13,16)+"-a"+h.slice(17,20)+"-"+h.slice(20,32);
+}
 
 function score(value?: ProviderScore): number | null {
   const n = value?.total ?? value?.points;
@@ -330,12 +338,17 @@ export async function GET(request: NextRequest) {
           continue;
         }
         if (preferences?.notifications_enabled !== false) {
-          const { error: notificationError } = await db.from("notifications").insert({
-            user_id: reminder.user_id, target_type: "game", target_id: game.id,
+          const id=reminderNotificationId(reminder.user_id,game.id);
+          const { error: notificationError } = await db.from("notifications").upsert({
+            id, user_id: reminder.user_id, target_type: "game", target_id: game.id,
             notification_type: "game_reminder", title: "Game chat is open",
             body: "Chat is open for " + (game.opponent_name || "your scheduled game") + ". Join the game room now.",
-          });
+          },{onConflict:"id",ignoreDuplicates:true});
           if (notificationError) throw notificationError;
+          const {data: saved,error: receiptError}=await db.from("notifications").select("id")
+            .eq("id",id).eq("user_id",reminder.user_id).eq("target_type","game").eq("target_id",game.id)
+            .eq("notification_type","game_reminder").maybeSingle();
+          if(receiptError||saved?.id!==id)throw Error("Game reminder receipt unavailable");
         }
         const { error: markReminderError } = await db.from("fan_live_game_reminders")
           .update({ notified_at: new Date().toISOString() }).eq("id", reminder.id).is("notified_at", null);

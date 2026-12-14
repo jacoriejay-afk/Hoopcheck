@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {readApprovedOriginalMedia,readApprovedOriginalRange,validMediaLocator} from "../lib/server/account-export-media.ts";
+import {readApprovedOriginalMedia,readApprovedOriginalRange,readBoundedOriginalResponse,validMediaLocator} from "../lib/server/account-export-media.ts";
 const id="11111111-1111-4111-8111-111111111111",object="22222222-2222-4222-8222-222222222222";
 const locator={id,object_id:object,bucket:"hoopfeed-private-images",path:"owner/original.jpg",version:"v1",bytes:4,expires_at:new Date(Date.now()+60000).toISOString()};
 test("approved original bytes require matching current locator before and after read",async()=>{
@@ -27,4 +27,19 @@ test("bounded media ranges require exact provider status, strong version tag and
   await assert.rejects(readApprovedOriginalRange(id,0,null,async()=>item,async()=>response(),async()=>true,new AbortController().signal));
  }
  await assert.rejects(readApprovedOriginalRange(id,2097152,null,async()=>item,good,async()=>true,new AbortController().signal));
+});
+
+test("single downloads enforce exact streaming length and stop after timeout or oversize",async()=>{
+ const signal=new AbortController().signal;
+ const headers={"content-length":"4"};
+ assert.equal(await (await readBoundedOriginalResponse(new Response("data",{headers}),4,signal)).text(),"data");
+ for(const r of [new Response("data"),new Response("toolong",{headers}),new Response("no",{headers}),new Response("data",{headers:{...headers,"content-encoding":"gzip"}})]){
+  await assert.rejects(readBoundedOriginalResponse(r,4,signal));
+ }
+ let cancelled=false;
+ const controller=new AbortController();
+ const stream=new ReadableStream({cancel(){cancelled=true;}});
+ const request=readBoundedOriginalResponse(new Response(stream,{headers}),4,controller.signal);
+ controller.abort();
+ await assert.rejects(request);assert.equal(cancelled,true);
 });

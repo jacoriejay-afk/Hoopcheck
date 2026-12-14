@@ -5,6 +5,8 @@ import {nativeFeatureText} from "../apps/mobile/src/native/featureCopy";
 import {groupAccessText} from "../lib/mobile-copy/group-access-copy";
 import {composerText} from "../lib/mobile-copy/feed-composer-copy";
 import PlayerReferencePanel from "./PlayerReferencePanel";
+import {PrivateGroupChatWeb,privateWebGroupsEnabled} from "./PrivateGroupChatWeb";
+import {isAcceptedGroupContact} from "../lib/hoopgroups/private-chat";
 import HoopChatSafety from "./HoopChatSafety";
 import {HoopChatWebMedia} from "./HoopChatWebMedia";
 
@@ -57,6 +59,8 @@ export default function HoopChatCourtside(){
   const {language}=useLanguage(),copy=chatControls(language);
   const ft=(label:string)=>nativeFeatureText(language,label);
   const [userId,setUserId]=useState("");
+  const [privateGroupsOpen,setPrivateGroupsOpen]=useState(false);
+  useEffect(()=>{if(!userId)setPrivateGroupsOpen(false);},[userId]);
   const [sessionRevision,setSessionRevision]=useState(0);
   const [requests,setRequests]=useState<ChatRequest[]>([]);
   const inboxPages=useRef(1);
@@ -615,6 +619,11 @@ export default function HoopChatCourtside(){
       <div><strong>Accent</strong><div>{(["orange","blue","purple"] as const).map(v=><button className={"hc-courtside-color is-"+v} type="button" key={v} aria-label={v} aria-pressed={appearance.accent===v} onClick={()=>updateAppearance("accent",v)}/>)}</div></div>
       <p>{syncedCounts?"Mark read to sync your read marker across devices. Preferences and pinned threads stay on this device. Counts include conversations loaded in this inbox.":"Preferences, pinned threads, and unread markers stay on this device. Counts include only loaded inbox items, not all account messages. Your message content is never saved in appearance settings."}</p>
     </div>;
+  if(privateWebGroupsEnabled&&privateGroupsOpen){
+    const accepted=Array.from(new Map(requests.filter(row=>isAcceptedGroupContact(userId,peerId(row),row)).map(row=>[peerId(row),{id:peerId(row),name:peerName(row)}])).values());
+    return <div className="hc-private-group-shell"><button type="button" onClick={()=>setPrivateGroupsOpen(false)}>Back to HoopChat</button>
+      <PrivateGroupChatWeb key={userId} owner={userId} contacts={accepted}/></div>;
+  }
   return <section className={["hc-courtside","hc-courtside--"+appearance.layout,
     "hc-courtside--"+appearance.density,"hc-courtside--"+appearance.scale,
     "hc-courtside--"+appearance.accent,selected?"hc-courtside--thread-open":""].join(" ")} aria-label="HoopChat Courtside messaging">
@@ -632,6 +641,7 @@ export default function HoopChatCourtside(){
     {!selected&&feedback&&<p className="hc-courtside-feedback" role="status">{feedback}</p>}
     <div className="hc-courtside-shell">
       <aside className="hc-courtside-rail" aria-label="Conversation directory">
+        {privateWebGroupsEnabled?<button type="button" onClick={()=>setPrivateGroupsOpen(true)}>Open private group chats</button>:null}
         <div className="hc-remodel-inbox-label"><strong>Inbox</strong><span>Conversations &amp; requests</span></div>
         <div className="hc-courtside-rail-search">
           <label htmlFor="hc-courtside-search">Find a conversation</label>

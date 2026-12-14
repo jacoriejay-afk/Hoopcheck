@@ -1,3 +1,4 @@
+import {createHash} from "node:crypto";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -161,13 +162,32 @@ test("provider sync requires approved coverage and never links an inactive or cr
     ],
     fan_live_game_reminders: [],
   };
-  const writes = [];
+  const writes = [], notifications=new Map();
+  let markFails=false,marks=0;
   let fetches = 0, partialPayload;
   let mappingPageCap = 1, mappingCountDelta = 0, emptyMappingPage = false;
   const db = { from(table) {
+    let filters={}, marking=false;
     return {
-      select() { return this; }, or() { return this; }, order() { return this; }, is() { return this; },
-      eq(key, value) { assert.equal(table, "fan_live_team_provider_map"); assert.equal(key, "active"); assert.equal(value, true); return this; },
+      select() { return this; }, or() { return this; }, order() { return this; },
+      is(key) {
+        if(table==="fan_live_game_reminders"&&marking&&key==="notified_at"){
+          if(markFails)return Promise.resolve({error:{code:"fixture-lost-mark"}});
+          marks++;return Promise.resolve({error:null});
+        }
+        return this;
+      },
+      eq(key, value) {
+        if(table==="fan_live_team_provider_map"){assert.equal(key,"active");assert.equal(value,true);}
+        filters[key]=value;return this;
+      },
+      in:async()=>({data:[{id:"fresh-game",scheduled_at:new Date(Date.now()+20*60_000).toISOString(),status:"scheduled",opponent_name:"Opponent"}],error:null}),
+      update(){marking=true;return this;},
+      maybeSingle:async()=>{
+        if(table==="user_preferences")return {data:{notifications_enabled:true},error:null};
+        const row=notifications.get(filters.id);
+        return {data:row&&Object.entries(filters).every(([k,v])=>row[k]===v)?{id:row.id}:null,error:null};
+      },
       range: async (start, end) => {
         const active = data[table].filter(row => row.active);
         const count = active.length + mappingCountDelta;
@@ -176,7 +196,13 @@ test("provider sync requires approved coverage and never links an inactive or cr
       },
       limit: async () => ({ data: data[table], error: null }),
       insert: async () => { throw Error("Provider sync cannot create mappings"); },
-      upsert: async rows => { writes.push(...rows); return { error: null }; },
+      upsert: async (rows,options) => {
+        if(table==="notifications"){
+          assert.deepEqual(options,{onConflict:"id",ignoreDuplicates:true});
+          if(!notifications.has(rows.id))notifications.set(rows.id,rows);
+        }else writes.push(...rows);
+        return {error:null};
+      },
     };
   } };
   const syncFixture = { exports: {} };
@@ -187,15 +213,16 @@ test("provider sync requires approved coverage and never links an inactive or cr
     fixture(4, 10, { id: 103, name: "Conflicted" }, "POST"),
     fixture(5, 10, { id: 104, name: "Conflicted" }, "ABD"),
   ];
-  new Function("require", "exports", "process", "fetch", code)(name => {
+  new Function("require", "exports", "process", "fetch", "console", code)(name => {
     if (name === "next/server") return { NextResponse: Response };
     if (name === "@supabase/supabase-js") return { createClient: () => db };
+    if(name==="node:crypto")return {createHash};
     if (name.endsWith("game-availability")) return { GAME_CHAT_OPEN_EARLY_MINUTES: 60 };
     if (name.endsWith("live-score-schedule")) return { selectFixtureSyncDay, selectReconciliationDay };
     if (name.endsWith("live-score-history")) return historyExports;
     if (name.endsWith("hoopdata-provider-fetch")) return {};
     return loadFixtureHelper(name);
-  }, syncFixture.exports, { env: config }, async () => { fetches++; return Response.json(partialPayload ?? { results: games.length, response: games }); });
+  }, syncFixture.exports, { env: config }, async () => { fetches++; return Response.json(partialPayload ?? { results: games.length, response: games }); },{error(){}});
   const request = new Request("https://fixture.example", { headers: { Authorization: "Bearer fixture-secret" } });
   assert.equal((await syncFixture.exports.GET(request)).status, 503);
   config.API_SPORTS_APPROVED_BASKETBALL_LEAGUE_IDS = "0xa";
@@ -252,6 +279,19 @@ test("provider sync requires approved coverage and never links an inactive or cr
   data.fan_live_team_provider_map.push({ team_id: "ambiguous", provider_team_id: 100, active: true });
   assert.equal((await syncFixture.exports.GET(request)).status, 500);
   assert.equal(writes.length, 4);
+  data.fan_live_team_provider_map.pop();
+  data.fan_live_game_reminders.push({id:"old-reminder-row",game_id:"fresh-game",user_id:"owner"});
+  markFails=true;
+  assert.equal((await syncFixture.exports.GET(request)).status,500);
+  assert.equal(notifications.size,1);
+  assert.equal(marks,0);
+  // A retry after the reminder acknowledgement was lost cannot notify the
+  // same user about the same game twice, even if the reminder row was recreated.
+  data.fan_live_game_reminders[0].id="recreated-reminder-row";
+  markFails=false;
+  assert.equal((await syncFixture.exports.GET(request)).status,200);
+  assert.equal(notifications.size,1);
+  assert.equal(marks,1);
 });
 
 test("server rejects incomplete, cancelled and expired matchups consistently for both prediction reads and writes", async()=>{
@@ -341,7 +381,18 @@ test("game reminders retain pending state when notification preference verificat
  const source=readFileSync(new URL("../app/api/cron/live-basketball/route.ts",import.meta.url),"utf8");
  const block=source.slice(source.indexOf("const { data: preferences, error: preferenceError }"),source.indexOf("const { error: markReminderError }"));
  assert.match(block,/if \(preferenceError \|\| \(preferences && typeof preferences\.notifications_enabled !== "boolean"\)\) \{\s*continue;/);
- assert.ok(block.indexOf("continue;")<block.indexOf('db.from("notifications").insert('));
+ const send=block.indexOf('db.from("notifications").upsert(');
+ assert.ok(send>block.indexOf("continue;")&&send>=0);
+ assert.match(block,/onConflict:"id",ignoreDuplicates:true/);
+ assert.match(block,/eq\("id",id\)\.eq\("user_id",reminder\.user_id\)\.eq\("target_type","game"\)\.eq\("target_id",game\.id\)/);
+ assert.match(block,/saved\?\.id!==id/);
+ const compiled=ts.transpileModule(source.slice(source.indexOf("function reminderNotificationId"),source.indexOf("function score")),{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
+ const id=new Function("createHash",compiled+";return reminderNotificationId;")(createHash);
+ const token=id("user-a","game-a");
+ assert.match(token,/^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-a[0-9a-f]{3}-[0-9a-f]{12}$/);
+ assert.equal(token,id("user-a","game-a"));
+ assert.notEqual(token,id("user-b","game-a"));
+ assert.notEqual(token,id("user-a","game-b"));
  assert.match(block,/if \(preferences\?\.notifications_enabled !== false\)/);
 });
  

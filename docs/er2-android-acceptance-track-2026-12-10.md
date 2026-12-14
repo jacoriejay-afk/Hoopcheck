@@ -232,8 +232,11 @@ server wiring that needs a reviewed production change beyond this branch.
       no credential is ever committed or pasted into chat.
 - [ ] Add license tester accounts (Play Console → License testing) for
       device acceptance.
-- [ ] Upload a signed AAB to an internal testing track so BillingClient
-      can connect (billing does not work from a dev client / sideload).
+- [ ] Approve a Play internal-track AAB for a release-like distribution
+      check. Registered license testers may use a matching-package debug
+      sideload for the isolated sandbox when the native sandbox scope is
+      separately accepted; that is not a production purchase test. See
+      [Google’s test environment setup](https://developer.android.com/google/play/billing/test/setup).
 
 ### SERVER (reviewed production wiring, separate change)
 - [x] Production runtime endpoints `/api/mobile/play/runtime/{identity,
@@ -248,9 +251,10 @@ server wiring that needs a reviewed production change beyond this branch.
       separate owner-authorized production steps. The test schema was
       not reused.
 - [ ] RTDN (real-time developer notifications) production subscription:
-      `lib/server/play/rtdn.ts` + notification worker exist for the test
-      stack; production Pub/Sub topic + push endpoint are owner/console
-      steps.
+      `lib/server/play/rtdn.ts` + notification worker exist for the
+      isolated test stack only. A production durable ingress/worker and
+      refund/renewal integration are separate release-blocking code
+      requirements; creating a Pub/Sub topic alone will not close them.
 
 ### NATIVE / DEVICE
 - [ ] Native production acceptance: the gate is now SPLIT per scope
@@ -287,3 +291,70 @@ Console products + service account + license testers, applying the
 migration and enabling `play_billing_config` in production, deploying
 the routes with production env, the native production gate, and device
 runs — none of it is faked or stubbed as done.
+
+
+## Build 25 production corrections and owner acceptance order
+
+The release Android Membership screen now selects the production client only
+for the canonical HoopCheck HTTPS API on a non-debug Android build, when the
+existing app environment flag and immutable native **production** acceptance
+both independently pass. Debug Android remains signed-sandbox only; private
+Build 25 profiles explicitly forbid production Play. Restored purchases refresh
+the owner-verified membership API, which recognizes `google_play`; no UI state
+or native purchase callback can grant access. Canonical catalog prices, Apple
+and Stripe products, role access, and no-offer Play purchase policy are unchanged.
+
+A valid linked Play upgrade/downgrade now acknowledges via a linked-only
+verifier bound to the exact durable receipt, region, expiry and predecessor.
+The server rechecks the same provider evidence after acknowledgement and
+reconciles the exact receipt before returning a confirmation. Same-owner
+already-fulfilled linked purchases can be a verified predecessor for later
+changes. Foreign, stale, changed, test-mode and unmatched receipts remain held.
+
+1. **Play Console:** Under **Monetize with Play → Products → Subscriptions**,
+   verify `online.hoopcheck.app`, `hoopcheck.pro`, `hoopcheck.premium`, and
+   auto-renewing base plans `monthly`, `six-month`, `annual`. Verify the
+   existing US price grid ($4.99/$26.95/$50.90 and $9.99/$53.95/$101.90)
+   and approved regional pricing. The Play quote/verification path here uses
+   a regular auto-renewing base plan, not an unapproved offer, trial or
+   installment. Confirm the business has not changed any current products.
+2. **Google Cloud and Play Console → Users and permissions:** Enable the
+   Android Publisher API on the approved project. Use a dedicated service
+   account, restrict it to this app where possible, and verify the necessary
+   **View financial data, orders, and cancellation survey responses** and
+   **Manage orders and subscriptions** permissions. Use the protected server
+   credential store for `HOOPCHECK_PLAY_SERVICE_ACCOUNT_EMAIL`,
+   `HOOPCHECK_PLAY_SERVICE_ACCOUNT_PRIVATE_KEY`,
+   `HOOPCHECK_PLAY_ACCOUNT_HMAC_KEY`, `HOOPCHECK_PLAY_TOKEN_ENCRYPTION_KEY`
+   and `HOOPCHECK_PLAY_TOKEN_INDEX_KEY`. Do not paste them in chat, change
+   established keys without reviewed rotation, or ship them in the app.
+   See [Google Play Developer API setup](https://developers.google.com/android-publisher/getting_started).
+3. **Isolated device evidence:** Approve license testers in Play Console →
+   **Settings → License testing** and the isolated scheme separately. Test
+   priced confirmation, cancellation, pending recovery, restore on a second
+   device, and both approved cross-tier changes against sandbox credentials
+   and test cards. Production verification intentionally rejects license-test
+   purchases; never turn on production and assume a license test demonstrates
+   production settlement. Separately authorize the signed distribution pass.
+4. **Production server hold:** Complete and rehearse the production provider
+   notification ingress, durable de-duplication/queue, fresh provider reads,
+   generation-fenced renewal/refund/revocation reconciliation, and erasure
+   compatibility before enabling production. For the approved deployment then
+   configure a dedicated Pub/Sub topic under Play Console → **Monetization
+   setup → Real-time developer notifications**, Google Play publisher permission
+   and authenticated delivery; record a test receipt plus renewal, grace,
+   expiry, refund/revoke and rejected/unbound-token evidence. Do not point
+   production Pub/Sub at the isolated test handler. Existing 36-hour freshness
+   gating is not a substitute for a renewal/refund worker.
+   See [Google Play RTDN setup](https://developer.android.com/google/play/billing/getting-ready#rtdn).
+5. **Separate release approvals:** Verify exact-head Android compile, optional
+   sandbox migration rehearsal, and the discovered production schema before
+   any production release authorization. The server env
+   `HOOPCHECK_PLAY_PRODUCTION_RUNTIME_ENABLED`,
+   `HOOPCHECK_PLAY_PRODUCTION_VERIFICATION_ENABLED`,
+   `HOOPCHECK_PLAY_ENVIRONMENT=production`, production project origin and
+   `play_billing_config` remain independent gates. The mobile production
+   flag `EXPO_PUBLIC_HOOPCHECK_PLAY_PRODUCTION_ENABLED` and immutable native
+   acceptance remain off until the separately approved signed decision.
+   No build, provider operation, migration execution or production activation
+   is authorized here.

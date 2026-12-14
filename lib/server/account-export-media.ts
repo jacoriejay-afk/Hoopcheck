@@ -31,6 +31,34 @@ export async function readApprovedOriginalMedia(id:string,resolve:()=>Promise<un
 
 export const singleMediaLimit=3*1024*1024;
 export const mediaChunkSize=2*1024*1024;
+// Stream only the exact bytes recorded in the approved inventory. The
+// Storage client download buffers the whole body before its size is known.
+export async function readBoundedOriginalResponse(response:Response,bytes:number,signal:AbortSignal){
+ const encoding=response.headers.get("content-encoding");
+ if(signal.aborted||!Number.isSafeInteger(bytes)||bytes<1||bytes>singleMediaLimit||response.status!==200||
+    response.headers.get("content-length")!==String(bytes)||(encoding!==null&&encoding!=="identity")||!response.body){
+  await response.body?.cancel().catch(()=>{});
+  throw Error("Media unavailable.");
+ }
+ const reader=response.body.getReader();
+ const stop=()=>{void reader.cancel().catch(()=>{});};
+ signal.addEventListener("abort",stop,{once:true});
+ const buffer=new Uint8Array(bytes);
+ let written=0;
+ try{
+  while(!signal.aborted){
+   const next=await reader.read();
+   if(next.done)break;
+   if(written+next.value.byteLength>bytes)throw Error("Media size mismatch.");
+   buffer.set(next.value,written);written+=next.value.byteLength;
+  }
+ }finally{
+  signal.removeEventListener("abort",stop);
+  try{await reader.cancel();}catch{}finally{reader.releaseLock();}
+ }
+ if(signal.aborted||written!==bytes)throw Error("Media size mismatch.");
+ return new Blob([buffer]);
+}
 export function strongMediaEtag(value:unknown):value is string{
  return typeof value==="string"&&/^"[A-Za-z0-9._:-]{1,128}"$/.test(value);
 }

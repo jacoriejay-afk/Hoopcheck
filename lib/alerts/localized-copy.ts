@@ -402,3 +402,27 @@ export const alertCopy={
 } as const;
 export function localizedAlerts(language:string){return Object.hasOwn(alertCopy,language)?alertCopy[language as keyof typeof alertCopy]:alertCopy.en;}
 export function alertDirection(language:string):"rtl"|"ltr"{return language==="ar"||language==="he"?"rtl":"ltr";}
+
+// A visible category does not change the canonical filter or notice payload.
+export function alertCategory(language:string,type:string,target:string){
+ const labels=localizedAlerts(language);
+ if(type==="trust_score"||type==="pay_warning")return labels.trust;
+ if(type==="review"||type==="rating")return labels.reviews;
+ if(target==="conversation"||type==="chat_message")return labels.messages;
+ if(target==="group_invite"||type==="group_invitation")return labels.requests;
+ if(target==="group_discussion"||type==="group_channel_message")return labels.groups;
+ if(target==="game"||type==="game_reminder")return labels.games;
+ if(["team","womens-team","coach","league"].includes(target)||type==="roster_spot")return labels.clubs;
+ return labels.activity;
+}
+
+const loadedAlerts={
+ en:"Loaded alerts",es:"Alertas cargadas",fr:"Alertes chargées",de:"Geladene Meldungen",
+ tr:"Yüklenen bildirimler",pt:"Alertas carregados",it:"Avvisi caricati",el:"Φορτωμένες ειδοποιήσεις",
+ ar:"التنبيهات المحمّلة",ru:"Загруженные уведомления",az:"Yüklənən bildirişlər",pl:"Wczytane alerty",
+ zh:"已加载的提醒",ja:"読み込み済みの通知",sr:"Учитана обавештења",fi:"Ladatut ilmoitukset",
+ he:"התראות שנטענו",lt:"Įkelti pranešimai",uk:"Завантажені сповіщення",
+} as const;
+export function loadedAlertLabel(language:string){
+ return Object.hasOwn(loadedAlerts,language)?loadedAlerts[language as keyof typeof loadedAlerts]:loadedAlerts.en;
+}

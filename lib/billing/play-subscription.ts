@@ -20,8 +20,11 @@ export function classifyPlaySubscription(payload:unknown,expectedAccount:unknown
  if(!product||!expiry(item.expiryTime))return {state:"invalid"};
  const expiresAt=item.expiryTime;
  const state=payload.subscriptionState;
- if(state!=="SUBSCRIPTION_STATE_ACTIVE"&&state!=="SUBSCRIPTION_STATE_IN_GRACE_PERIOD"&&state!=="SUBSCRIPTION_STATE_CANCELED")return {state:"inactive"};
- if(Date.parse(expiresAt)<=now)return {state:"inactive"};
+ if(state!=="SUBSCRIPTION_STATE_ACTIVE"&&state!=="SUBSCRIPTION_STATE_IN_GRACE_PERIOD"&&state!=="SUBSCRIPTION_STATE_CANCELED"){
+  if(environment==="production"&&state!=="SUBSCRIPTION_STATE_EXPIRED")return {state:"unsupported"};
+  return environment==="production"?{state:"inactive",product,expiresAt}:{state:"inactive"};
+ }
+ if(Date.parse(expiresAt)<=now)return environment==="production"?{state:"inactive",product,expiresAt}:{state:"inactive"};
  if(payload.acknowledgementState==="ACKNOWLEDGEMENT_STATE_PENDING")return {state:"pending_ack",product,expiresAt};
  if(payload.acknowledgementState!=="ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED")return {state:"invalid"};
  return {state:"eligible_for_reconciliation",product,expiresAt};

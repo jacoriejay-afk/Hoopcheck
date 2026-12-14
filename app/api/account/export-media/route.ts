@@ -2,7 +2,8 @@ import {NextResponse} from "next/server";
 import {createClient} from "@supabase/supabase-js";
 import {readBoundedExportJson} from "../../../../lib/server/account-export-input";
 import {assuranceForVerifiedUser} from "../../../../lib/auth/mfa-core";
-import {readApprovedOriginalMedia,readApprovedOriginalRange,singleMediaLimit,strongMediaEtag} from "../../../../lib/server/account-export-media";
+import {readApprovedOriginalMedia,readApprovedOriginalRange,readBoundedOriginalResponse,singleMediaLimit,strongMediaEtag} from "../../../../lib/server/account-export-media";
+import {exportWorkerOrigin} from "../../../../lib/server/account-export-worker-guard.mjs";
 export const dynamic="force-dynamic";
 const headers={"Cache-Control":"private, no-store, max-age=0","Pragma":"no-cache","X-Content-Type-Options":"nosniff","Vary":"Authorization"};
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -26,13 +27,14 @@ export async function POST(request:Request){
   if(body.action==="manifest"&&(Object.keys(body).some(k=>!["action","job","after"].includes(k))||(body.after!==undefined&&body.after!==null&&(typeof body.after!=="string"||!uuid.test(body.after)))))return fail(400);
   if(body.action==="download"&&(Object.keys(body).some(k=>!["action","job","item"].includes(k))||typeof body.item!=="string"||!uuid.test(body.item)))return fail(400);
   if(body.action==="chunk"&&(process.env.ACCOUNT_EXPORT_MEDIA_RANGE_ENABLED!=="true"||Object.keys(body).some(k=>!["action","job","item","offset","etag"].includes(k))||typeof body.item!=="string"||!uuid.test(body.item)||typeof body.offset!=="number"||!Number.isSafeInteger(body.offset)||body.offset<0||!(body.etag===null||strongMediaEtag(body.etag))))return fail(400);
-  const scoped=createClient(url,key,{global:{headers:{Authorization:"Bearer "+token}},auth:{persistSession:false,autoRefreshToken:false}});
+  const scopedFetch:typeof fetch=(input,init)=>fetch(input,{...init,redirect:"error",signal:init?.signal?AbortSignal.any([init.signal,deadline]):deadline});
+  const scoped=createClient(url,key,{global:{headers:{Authorization:"Bearer "+token},fetch:scopedFetch},auth:{persistSession:false,autoRefreshToken:false}});
   const activeMode=()=>enabled()&&(body.action!=="chunk"||process.env.ACCOUNT_EXPORT_MEDIA_RANGE_ENABLED==="true");
   async function owner(){
    if(deadline.aborted||!activeMode())return null;
    const {data,error}=await scoped.auth.getUser(token);
    const user=data.user;
-   if(error||!user?.email_confirmed_at||user.is_anonymous||!uuid.test(user.id))return null;
+   if(deadline.aborted||!activeMode()||error||!user?.email_confirmed_at||user.is_anonymous||!uuid.test(user.id))return null;
    const claims=await scoped.auth.getClaims(token);
    const jwt=claims.data?.claims;
    if(claims.error||!jwt||jwt.sub!==user.id||jwt.role!=="authenticated"||"client_id" in jwt||(jwt.is_anonymous!==undefined&&jwt.is_anonymous!==false)||assuranceForVerifiedUser(token!,user).required)return null;
@@ -55,8 +57,15 @@ export async function POST(request:Request){
    return NextResponse.json({id:body.job,complete:false,state:d.state,items,next_after:d.next_after,pending_count:pending,denied_count:denied},{headers});
   }
   const serviceKey=process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if(!serviceKey)return fail(503);
-  const admin=createClient(url,serviceKey,{auth:{persistSession:false,autoRefreshToken:false}});
+  const source=exportWorkerOrigin(url,process.env.ACCOUNT_EXPORT_EXPECTED_PROJECT_REF);
+  if(!serviceKey||!source)return fail(503);
+  const admin=createClient(source,serviceKey,{global:{fetch:scopedFetch},auth:{persistSession:false,autoRefreshToken:false}});
+  const read=(locator:{bucket:string;path:string},signal:AbortSignal,headers:Record<string,string>={})=>{
+   if(!activeMode()||signal.aborted)throw Error("Media unavailable.");
+   const target=new URL(source);
+   target.pathname="/storage/v1/object/authenticated/"+encodeURIComponent(locator.bucket)+"/"+locator.path.split("/").map(encodeURIComponent).join("/");
+   return scopedFetch(target.toString(),{headers:{Authorization:"Bearer "+serviceKey,apikey:serviceKey,"Accept-Encoding":"identity",...headers},signal,cache:"no-store"});
+  };
   const id=body.item as string,job=body.job;
   const resolve=async()=>{
    if(!activeMode())throw Error("Media unavailable.");
@@ -65,26 +74,14 @@ export async function POST(request:Request){
    return result.data;
   };
   if(body.action==="chunk"){
-   const source=new URL(url);
-   if(source.protocol!=="https:"||source.username||source.password||source.pathname!=="/"||source.search||source.hash)throw Error("Storage origin unavailable.");
-   const part=await readApprovedOriginalRange(id,body.offset as number,body.etag as string|null,resolve,async(locator,start,end,etag,signal)=>{
-    const target=new URL(source.origin);
-    target.pathname="/storage/v1/object/authenticated/"+encodeURIComponent(locator.bucket)+"/"+locator.path.split("/").map(encodeURIComponent).join("/");
-    // Trusted configured origin only. The service key is never sent to a
-    // caller-chosen URL and redirects are refused. Exact 206/range/ETag proof
-    // is mandatory; a provider returning a full object fails closed.
-    if(!activeMode())throw Error("Media unavailable.");
-    return fetch(target.toString(),{headers:{Authorization:"Bearer "+serviceKey,apikey:serviceKey,Range:`bytes=${start}-${end}`,"Accept-Encoding":"identity",...(etag?{"If-Match":etag}:{})},signal,redirect:"error",cache:"no-store"});
-   },async()=>await owner()===uid,deadline);
+   const part=await readApprovedOriginalRange(id,body.offset as number,body.etag as string|null,resolve,(locator,start,end,etag,signal)=>
+    read(locator,signal,{Range:`bytes=${start}-${end}`,...(etag?{"If-Match":etag}:{})}),async()=>await owner()===uid,deadline);
    if(deadline.aborted||!activeMode())return fail(403);
    return new Response(part.buffer.buffer as ArrayBuffer,{status:206,headers:{...headers,"Content-Type":"application/octet-stream","Content-Length":String(part.buffer.byteLength),"Content-Range":`bytes ${part.start}-${part.end}/${part.total}`,ETag:part.etag}});
   }
   const bytes=await readApprovedOriginalMedia(id,resolve,async(locator,signal)=>{
-   // Existing managed Storage API; no client-provided URL, no signed URL.
-   if(!activeMode()||signal.aborted||locator.bytes>singleMediaLimit)throw Error("Media unavailable; bounded range delivery required.");
-   const r=await admin.storage.from(locator.bucket).download(locator.path);
-   if(r.error||signal.aborted||!r.data)throw Error("Media unavailable.");
-   return r.data;
+   if(locator.bytes>singleMediaLimit)throw Error("Media unavailable; bounded range delivery required.");
+   return readBoundedOriginalResponse(await read(locator,signal),locator.bytes,signal);
   },async()=>await owner()===uid,deadline);
   if(deadline.aborted||!activeMode())return fail(403);
   return new Response(bytes,{headers:{...headers,"Content-Type":"application/octet-stream","Content-Disposition":'attachment; filename="hoopcheck-original-'+id+'.bin"',"Content-Length":String(bytes.size)}});

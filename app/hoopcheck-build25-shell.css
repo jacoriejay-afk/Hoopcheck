@@ -230,3 +230,19 @@ html:is(.theme-dark,.theme-light) body main.hc-entry-auth :is(input,select,butto
 html:is(.theme-dark,.theme-light) body :is(.hc-remodel-groups-banner,.hc-remodel-message-heading,.hc-remodel-reels-banner,.hc-remodel-feed-top) :is(h1,h2,.hc-owner-community-title){color:var(--hc-foreground)!important;-webkit-text-fill-color:currentColor!important;}
 html:is(.theme-dark,.theme-light) body :is(.hc-remodel-groups-banner,.hc-remodel-message-heading,.hc-remodel-reels-banner,.hc-remodel-feed-top) p{color:var(--hc-foreground-muted)!important;}
 @media(forced-colors:active){html:is(.theme-dark,.theme-light) body :is(.hc-remodel-groups-banner,.hc-remodel-message-heading,.hc-remodel-reels-banner,.hc-remodel-feed-top) :is(h1,h2,p,.hc-owner-community-title){color:CanvasText!important;}}
+
+/* The directory's light foreground must share its light fallback surface.
+   Keep the later shared dark arena rule from overriding that color pair. */
+html.theme-light body main :is(.hc-remodel-directory-banner.hc-shared-directory-hero,.hc-remodel-directory-banner.hc-directory-intro) {
+  background:#e9eef5 linear-gradient(135deg,#e9eef5,#f3f5f8 66%,#fce8da)!important;
+  border-color:#c5cbd5!important;
+  color:#171717!important;
+}
+@media(forced-colors:active) {
+  html.theme-light body main :is(.hc-remodel-directory-banner.hc-shared-directory-hero,.hc-remodel-directory-banner.hc-directory-intro) {
+    background:Canvas!important;border-color:CanvasText!important;color:CanvasText!important;
+  }
+  html.theme-light body main :is(.hc-remodel-directory-banner.hc-shared-directory-hero,.hc-remodel-directory-banner.hc-directory-intro) :is(h1,h2,p) {
+    color:CanvasText!important;-webkit-text-fill-color:CanvasText!important;
+  }
+}

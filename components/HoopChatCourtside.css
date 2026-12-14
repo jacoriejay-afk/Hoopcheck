@@ -296,3 +296,17 @@
 .hc-courtside-attachment img{display:block;max-width:100%;max-height:320px;object-fit:contain;border-radius:10px}
 .hc-courtside-attachment audio{max-width:100%}
 .hc-courtside-attachment button,.hc-courtside-attachment a{min-height:44px;display:inline-flex;align-items:center;justify-content:center}
+
+.hc-private-group-shell,.hc-private-group-chat,.hc-private-group-stack{display:grid;gap:.75rem;min-width:0}
+.hc-private-group-shell{max-width:50rem;margin-inline:auto}
+.hc-private-group-chat{padding:1rem;border:1px solid var(--border,#646468);border-radius:1rem}
+.hc-private-group-card,.hc-private-group-chat form{display:grid;gap:.65rem;padding:.75rem;border:1px solid var(--border,#646468);border-radius:.75rem}
+.hc-private-group-chat label{display:grid;gap:.35rem;font-weight:700}
+.hc-private-group-chat input,.hc-private-group-chat textarea,.hc-private-group-chat button,.hc-private-group-shell>button{min-height:44px;max-width:100%;border:1px solid var(--border,#646468);border-radius:.65rem;padding:.55rem .7rem;color:inherit;background:transparent}
+.hc-private-group-chat input,.hc-private-group-chat textarea{font:inherit;width:100%}
+.hc-private-group-chat button,.hc-private-group-shell>button{cursor:pointer;text-align:start;font-weight:700}
+.hc-private-group-chat button:disabled{opacity:.55;cursor:default}
+.hc-private-group-transcript{display:grid;gap:.55rem;min-width:0}
+.hc-private-group-transcript article{max-width:94%;border:1px solid var(--border,#646468);padding:.65rem;border-radius:.8rem;white-space:pre-wrap;overflow-wrap:anywhere}
+.hc-private-group-transcript article[data-mine=true]{justify-self:end;border-inline-start:3px solid #d76630}
+.hc-private-group-transcript article p{margin:.28rem 0 0}

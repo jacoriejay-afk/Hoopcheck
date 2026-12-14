@@ -125,3 +125,44 @@ test("production fulfillment orchestration confirms only after claim, grant, ack
   const wrongScope = await fulfillment.reconcileProductionPurchase({ owner, role: "player", productId: "hoopcheck.pro", basePlanId: "monthly", token }, { ...deps, fulfill: async (o, p, sealed, exp) => ({ scope: "test", owner: o, fingerprint: sealed.fingerprint, productId: p.productId, basePlanId: p.basePlanId, generation: 1, expiresAt: exp, committed: true }) });
   assert.equal(wrongScope, "pending_fulfillment");
 });
+
+test("linked acknowledgment uses the exact receipt, verified owner and predecessor rather than the plain verifier",async()=>{
+ const predecessor="synthetic-old-token-fixture-20123456789",idx=vault.createPlayTokenVault("cd".repeat(32),"ef".repeat(32));
+ const fingerprint=t=>idx.fingerprint(t,"production");
+ const binding={productId:"hoopcheck.pro",basePlanId:"monthly",expiresAt:"2027-01-10T00:00:00Z",previousFingerprint:fingerprint(predecessor),regionCode:"US"};
+ for(const variant of ["match","wrong-chain","wrong-region","wrong-plan","revoked-before-post","already-acknowledged","test"]){
+  const row={...payload(variant==="already-acknowledged"?"ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED":"ACKNOWLEDGEMENT_STATE_PENDING"),linkedPurchaseToken:variant==="wrong-chain"?"synthetic-different-predecessor-0123456789":predecessor,regionCode:variant==="wrong-region"?"DE":"US"};
+  if(variant==="wrong-plan")row.lineItems[0].offerDetails.basePlanId="annual";
+  if(variant==="test")row.testPurchase={};
+  let posts=0,checks=0;
+  const client=prod.createPlayProductionVerificationClient(env,async(url,init)=>{
+   if(url==="https://oauth2.googleapis.com/token")return oauth();
+   if(url.endsWith(":acknowledge")){assert.equal(init.method,"POST");assert.ok(url.includes("/subscriptions/hoopcheck.pro/tokens/"));posts++;return new Response(null,{status:204});}
+   return json(row);
+  },()=>now);
+  const ack=await client.acknowledgeLinked(owner,token,binding,fingerprint,async()=>++checks===1||variant!=="revoked-before-post");
+  assert.equal(ack,variant==="match",variant);
+  assert.equal(posts,variant==="match"?1:0,variant);
+ }
+ assert.equal(prod.validPlayProduction({...env,NEXT_PUBLIC_SUPABASE_URL:"https://ucbdceaieyenljcwlhnj.supabase.co:8181"}),false);
+});
+
+test("production predecessor lifecycle requires a recognized terminal state and retains exact catalog binding", async () => {
+  let subscriptionState;
+  const client=prod.createPlayProductionVerificationClient(env, async (url) => String(url).startsWith("https://oauth2.")?oauth():json({
+    ...payload(),subscriptionState
+  }),()=>now);
+  for(const value of ["SUBSCRIPTION_STATE_EXPIRED"]){
+    subscriptionState=value;
+    const observed=await client.verify(owner,token);
+    assert.equal(observed.state,"inactive");
+    assert.equal(observed.product?.productId,"hoopcheck.pro");
+    assert.equal(observed.product?.basePlanId,"monthly");
+  }
+  for(const value of [undefined,"SUBSCRIPTION_STATE_PENDING_PURCHASE_CANCELED","SUBSCRIPTION_STATE_PENDING","SUBSCRIPTION_STATE_PAUSED","SUBSCRIPTION_STATE_ON_HOLD","NEW_UNKNOWN_STATE"]){
+    subscriptionState=value;
+    assert.equal((await client.verify(owner,token)).state,"unsupported");
+  }
+  subscriptionState="SUBSCRIPTION_STATE_CANCELED";
+  assert.equal((await client.verify(owner,token)).state,"eligible_for_reconciliation");
+});

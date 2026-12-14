@@ -74,14 +74,44 @@ export function createChatPushRefreshQueue(run: (prompt: boolean) => Promise<voi
   };
 }
 
+export function isGenericChatPush(id: unknown, data: unknown): id is string {
+  return typeof id === "string" && id.length > 0 && id.length <= 256 &&
+    !!data && typeof data === "object" && !Array.isArray(data) &&
+    Object.keys(data).length === 1 && (data as {path?: unknown}).path === "/notifications";
+}
+function rememberReceipt(seen:Set<string>,id:string){
+  seen.add(id);
+  if (seen.size > 64) seen.delete(seen.values().next().value!);
+}
 export function createChatPushReceipts() {
   const seen = new Set<string>();
   return (id: unknown, data: unknown) => {
-    if (typeof id !== "string" || !id || id.length > 256 || !data || typeof data !== "object" ||
-      Array.isArray(data) || Object.keys(data).length !== 1 || (data as {path?: unknown}).path !== "/notifications" ||
-      seen.has(id)) return false;
-    seen.add(id);
-    if (seen.size > 64) seen.delete(seen.values().next().value!);
+    if (!isGenericChatPush(id,data) || seen.has(id)) return false;
+    rememberReceipt(seen,id);
     return true;
+  };
+}
+
+type TapActions={
+  check():Promise<boolean>;
+  navigate():void;
+  acknowledge(id:string):Promise<void>;
+};
+/** Leave the OS response intact on a transient verification failure. A
+ * reconnect/foreground replay can then retry within the same signed-in scope. */
+export function createChatPushTapHandler(actions:TapActions,signal:AbortSignal){
+  const pending=new Set<string>(),finished=new Set<string>();
+  return async (id:unknown,data:unknown)=>{
+    if(signal.aborted||!isGenericChatPush(id,data)||pending.has(id)||finished.has(id)||pending.size>=8)return;
+    pending.add(id);
+    try{
+      const allowed=await actions.check();
+      if(signal.aborted)return;
+      if(allowed)actions.navigate();
+      if(signal.aborted)return;
+      rememberReceipt(finished,id);
+      await actions.acknowledge(id);
+    }catch{/* Retain unverified taps for the next foreground attempt. */}
+    finally{pending.delete(id);}
   };
 }

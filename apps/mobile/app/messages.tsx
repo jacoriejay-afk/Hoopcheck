@@ -1,3 +1,5 @@
+import {PrivateGroupChat,privateNativeGroupsEnabled} from "../components/chat/PrivateGroupChat";
+import {isAcceptedGroupContact} from "../../../lib/hoopgroups/private-chat";
 import {ChatCameraPhoto} from "../components/chat/ChatCameraPhoto";
 import {File} from "expo-file-system";
 import {discardCameraFile,isCameraCacheFile} from "../src/native/cameraCapture";
@@ -133,6 +135,7 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
   const [error, setError] = useState("");
   const mailbox=useHoopChatMailbox(userId);
   const [search, setSearch] = useState("");
+  const [privateGroupsOpen,setPrivateGroupsOpen] = useState(false);
   const [filter,setFilter] = useState<"all"|"unread"|"requests"|"groups"|"archived">("all");
   const [refreshing,setRefreshing] = useState(false);
   const [toolsScope,setToolsScope] = useState("");
@@ -281,6 +284,8 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
     const peer=contacts[peerId(request)];
     return peer?.display_name?.trim() || (peer?.username ? "@"+peer.username : "HoopCheck member");
   };
+  useEffect(()=>{if(!userId)setPrivateGroupsOpen(false);},[userId]);
+  const privateContacts=Array.from(new Map(requests.filter(row=>isAcceptedGroupContact(userId,peerId(row),row)).map(row=>[peerId(row),{id:peerId(row),name:name(row)}])).values());
   const previews=useMemo(()=>{
     const latest=new Map<string,ContactMessage>();
     for (const item of messages) {
@@ -713,6 +718,9 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
           <Ionicons accessible={false} name="refresh-outline" size={21} color={theme.accentText}/>
         </Pressable>
       </View>:null}
+      {privateNativeGroupsEnabled&&!opened&&mode==="all"&&userId?<Button secondary onPress={()=>setPrivateGroupsOpen(value=>!value)}>{privateGroupsOpen?"Back to HoopChat":"Open private group chats"}</Button>:null}
+      {privateNativeGroupsEnabled&&!opened&&mode==="all"&&userId&&privateGroupsOpen?<PrivateGroupChat owner={userId} contacts={privateContacts}/>:null}
+      {!privateGroupsOpen?<>
       {!opened&&mode==="all"&&userId?<View accessibilityRole="tablist" style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
         {(["all",...(hasUnread?["unread" as const]:[]),"requests",...(mailbox.mailbox.archived.length||effectiveFilter==="archived"?["archived" as const]:[]),...(hoopChatGroupLinksEnabled?["groups" as const]:[])] as const).map(key=><Pressable key={key} accessibilityRole="tab" accessibilityLabel={key==="all"?ft("All"):words[key]} accessibilityState={{selected:effectiveFilter===key}}
           onPress={()=>{haptic("tab");setFilter(key);}} style={({pressed})=>({minHeight:44,paddingHorizontal:14,borderRadius:22,alignItems:"center",justifyContent:"center",backgroundColor:pressed||effectiveFilter===key?theme.accentSurface:theme.surface,borderWidth:1,borderColor:effectiveFilter===key?theme.accentText:theme.border})}><Text style={{color:effectiveFilter===key?theme.accentText:theme.foreground,...type("action",key==="all"?ft("All"):words[key])}}>{key==="all"?ft("All"):words[key]}</Text></Pressable>)}
@@ -762,6 +770,7 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
       {!opened&&userId&&mode!=="requests"&&(effectiveFilter==="all"||effectiveFilter==="groups")?<HoopChatGroupConversations ownerId={userId} query={search}/>:null}
       {!opened&&effectiveFilter!=="groups"&&serverInboxEnabled&&(requests.length>0||serverPage>1||Boolean(nextCursor)||Boolean(appliedServerQuery))?<><Text style={{color:theme.muted}}>Page {serverPage} · {requests.length} conversations · {allUnread===null?"Account unread unavailable":`${allUnread} unread across account`}{appliedServerQuery?` · Search: ${appliedServerQuery}`:""}</Text><Button secondary disabled={loading||offline||sending||serverPage<=1} onPress={()=>navigateInbox("previous")}>Previous page</Button><Button secondary disabled={loading||offline||sending||!nextCursor} onPress={()=>navigateInbox("next")}>Next page</Button></>:null}
       {!opened&&effectiveFilter!=="groups"&&!serverInboxEnabled&&(requests.length>0||inboxMore)?<><Text style={{color:theme.muted}}>{requests.length} conversations loaded{inboxLimit?" · loading limit reached":inboxMore?" · older conversations available":""}. Search covers loaded conversations.</Text>{inboxMore&&!inboxLimit?<Button secondary disabled={loading||offline||sending} onPress={()=>{if(mutationLocked.current||inboxPages.current>=CHAT_INBOX_MAX_PAGES)return;inboxPages.current++;void load();}}>Load older conversations</Button>:null}{syncReadMarkers&&!syncedCounts?<Text style={{color:theme.muted}}>Synced unread counts unavailable.</Text>:null}</>:null}
+      </>:null}
       {opened&&selected?<View style={{gap:8}}>
         {infoOpen&&contacts[peerId(selected)]?.player_verified===true?<Button secondary onPress={()=>router.push({pathname:"/players/[id]",params:{id:peerId(selected)}})}>{ft("Public profile")}</Button>:null}
         {infoOpen&&mailbox.ready?<GlassSurface style={{borderRadius:16}}><View style={{padding:9,gap:6}}>

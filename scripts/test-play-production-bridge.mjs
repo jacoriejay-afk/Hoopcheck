@@ -117,7 +117,7 @@ test("journals are environment-isolated: a test marker blocks, never converts", 
 test("production transport only reaches hoopcheck.online over https", async () => {
   const seen = [];
   const request = async (url) => { seen.push(String(url)); return { ok: true, redirected: false, headers: { get: () => null }, text: async () => "{}" }; };
-  for (const bad of ["https://fixture.supabase.co", "https://evil.example.com", "http://hoopcheck.online", "https://hoopcheck.online.evil.com", "https://user@hoopcheck.online"]) {
+  for (const bad of ["https://fixture.supabase.co", "https://evil.example.com", "http://hoopcheck.online", "https://hoopcheck.online.evil.com", "https://user@hoopcheck.online", "https://foo.hoopcheck.online", "https://hoopcheck.online:8080"]) {
     const t = transportModule.createPlayProductionTransport(bad, () => true, request);
     assert.equal(await t("identity", "token"), null, bad);
   }

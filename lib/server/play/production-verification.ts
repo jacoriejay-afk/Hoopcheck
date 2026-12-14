@@ -44,7 +44,7 @@ export function validPlayProduction(env: Env): boolean {
   try {
     const actual = new URL(env.NEXT_PUBLIC_SUPABASE_URL);
     return actual.protocol === "https:" && actual.hostname === PRODUCTION_SUPABASE_HOST &&
-      actual.pathname === "/" && !actual.username && !actual.password && !actual.search && !actual.hash;
+      actual.pathname === "/" && !actual.port && !actual.username && !actual.password && !actual.search && !actual.hash;
   } catch { return false; }
 }
 
@@ -119,6 +119,18 @@ export function createPlayProductionVerificationClient(env: Env = process.env, r
     return readJson(request, API_ORIGIN + "/androidpublisher/v3/applications/" + PLAY_PACKAGE + "/purchases/subscriptionsv2/tokens/" + encodeURIComponent(token), { method: "GET", headers: { Authorization: "Bearer " + auth, Accept: "application/json" } });
   }
 
+  async function postAcknowledgment(token:string,productId:string,current:()=>Promise<boolean>){
+    const bearer=await accessToken();
+    if(!validPlayProduction(env)||!(await current())||!validPlayProduction(env))return false;
+    const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 10000);
+    try {
+      const url = API_ORIGIN + "/androidpublisher/v3/applications/" + PLAY_PACKAGE + "/purchases/subscriptions/" + encodeURIComponent(productId) + "/tokens/" + encodeURIComponent(token) + ":acknowledge";
+      const response = await request(url, { method: "POST", headers: { Authorization: "Bearer " + bearer, "Content-Type": "application/json" }, body: "{}", redirect: "error", cache: "no-store", signal: controller.signal });
+      await response.body?.cancel();
+      return response.ok && !response.redirected;
+    } catch { return false; } finally { clearTimeout(timer); }
+  }
+
   return {
     /** Production regional catalog evidence for intent issuance: the same
      * Developer API subscriptions read as the test client, classified for
@@ -177,14 +189,24 @@ export function createPlayProductionVerificationClient(env: Env = process.env, r
       // Re-verify immediately before acknowledging: provider state can change.
       const decision = await this.verify(owner, token);
       if (decision.state !== "pending_ack" || decision.product?.productId !== productId) return false;
-      const bearer = await accessToken();
-      const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 10000);
-      try {
-        const url = API_ORIGIN + "/androidpublisher/v3/applications/" + PLAY_PACKAGE + "/purchases/subscriptions/" + encodeURIComponent(productId) + "/tokens/" + encodeURIComponent(token) + ":acknowledge";
-        const response = await request(url, { method: "POST", headers: { Authorization: "Bearer " + bearer, "Content-Type": "application/json" }, body: "{}", redirect: "error", cache: "no-store", signal: controller.signal });
-        await response.body?.cancel();
-        return response.ok && !response.redirected;
-      } catch { return false; } finally { clearTimeout(timer); }
+      return postAcknowledgment(token,productId,async()=>true);
+    },
+    /** Linked tokens may be acknowledged only against a confirmed durable
+     * successor receipt, never by weakening the plain classifier. Re-read
+     * Google evidence immediately before attempting the write. */
+    async acknowledgeLinked(
+      owner: string,
+      token: string,
+      receipt: {productId:string;basePlanId:string;expiresAt:string;previousFingerprint:string;regionCode:string|null},
+      fingerprint: (value:string)=>string,
+      current: ()=>Promise<boolean>,
+    ) {
+      if(!validPlayProduction(env)||!playProduct(receipt.productId,receipt.basePlanId)||! /^[a-f0-9]{64}$/.test(receipt.previousFingerprint)||!await current())return false;
+      const decision=await this.verifyLinked(owner,token,fingerprint);
+      if(decision.state!=="pending_ack"||decision.product?.productId!==receipt.productId||
+         decision.product.basePlanId!==receipt.basePlanId||decision.previousFingerprint!==receipt.previousFingerprint||
+         decision.expiresAt!==receipt.expiresAt||decision.regionCode!==receipt.regionCode||Date.parse(receipt.expiresAt)<=clock())return false;
+      return postAcknowledgment(token,receipt.productId,async()=>Date.parse(receipt.expiresAt)>clock()&&await current());
     },
   };
 }

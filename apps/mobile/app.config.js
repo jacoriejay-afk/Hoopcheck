@@ -7,6 +7,7 @@ function canonicalOrigin(value) {
 }
 function assertPrivatePreview(env) {
   if (env.HOOPCHECK_PRIVATE_BUILD !== "true" && !["build25-private-ios", "build25-private-android"].includes(env.EAS_BUILD_PROFILE)) return;
+  if (env.EXPO_PUBLIC_HOOPCHECK_PLAY_PRODUCTION_ENABLED === "true") throw Error("Private Build 25 cannot enable production Play Billing.");
   const database = canonicalOrigin(env.EXPO_PUBLIC_SUPABASE_URL);
   const api = canonicalOrigin(env.EXPO_PUBLIC_HOOPCHECK_API_URL);
   if (!database || !/^https:\/\/[a-z0-9]{20}\.supabase\.co$/.test(database) ||

@@ -1,8 +1,8 @@
 type Action = "identity" | "issue" | "consume" | "sync" | "replacement";
 const paths: Record<Action, string> = { identity: "identity", issue: "issue", consume: "consume", sync: "sync", replacement: "replacement" };
 /** Production counterpart of playSandboxTransport. The host rule is the
- * exact inverse of the sandbox transport: ONLY hoopcheck.online (or a
- * subdomain of it) is reachable, so production purchase traffic can never
+ * exact inverse of the sandbox transport: ONLY the canonical hoopcheck.online
+ * HTTPS origin is reachable, so production purchase traffic can never
  * be pointed at a sandbox, staging or third-party origin. Requests still
  * fail closed on a disabled flag, redirects, oversize bodies and timeouts.
  * The /api/mobile/play/runtime/* endpoints exist in the repo
@@ -14,10 +14,10 @@ export function createPlayProductionTransport(origin: string, enabled: () => boo
   try {
     const u = new URL(origin);
     if (u.protocol === "https:" && u.pathname === "/" && !u.username && !u.password && !u.search && !u.hash &&
-      /(^|\.)hoopcheck\.online$/i.test(u.hostname)) root = u.origin;
+      u.origin === "https://hoopcheck.online") root = u.origin;
   } catch {}
   return async (action: Action, token: string, body?: Record<string, unknown>): Promise<unknown> => {
-    if (!root || !enabled() || !Object.hasOwn(paths, action) || typeof token !== "string" || !token || token.length > 16384) return null;
+    if (!root || !enabled() || !Object.hasOwn(paths, action) || typeof token !== "string" || !token || /\s/.test(token) || token.length > 16384) return null;
     const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 10000);
     try {
       const reply = await request(root + "/api/mobile/play/runtime/" + paths[action], { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token }, body: JSON.stringify(body ?? {}), redirect: "error", cache: "no-store", signal: controller.signal });

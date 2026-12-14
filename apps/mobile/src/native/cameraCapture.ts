@@ -6,6 +6,31 @@ export const CAMERA_MAX_BYTES = 50 * 1024 * 1024;
 export const CAMERA_MAX_SECONDS = 60;
 export type NativeCapture = { kind:"photo"; photo:Photo } | { kind:"video"; video:Video };
 
+export const CAMERA_READY_DEADLINE_MS = 12_000;
+
+/** Native callbacks can outlive a facing/mode remount. Keep the shutter
+ * closed immediately, independent of React rendering a disabled button. */
+export function createCameraPreviewGate() {
+  let revision=0;
+  let state:"opening"|"ready"|"failed"="opening";
+  return {
+    reset(){state="opening";return ++revision;},
+    ready(expected:number){
+      if(expected!==revision||state!=="opening")return false;
+      state="ready";return true;
+    },
+    fail(expected:number){
+      if(expected!==revision||state==="failed")return false;
+      state="failed";return true;
+    },
+    expire(expected:number){
+      if(expected!==revision||state!=="opening")return false;
+      state="failed";return true;
+    },
+    canCapture(expected:number){return expected===revision&&state==="ready";},
+  };
+}
+
 /** Only accept/delete temporary files inside the app's own cache. */
 export function isCameraCacheFile(uri: string, cache = Paths.cache.uri): boolean {
   try {

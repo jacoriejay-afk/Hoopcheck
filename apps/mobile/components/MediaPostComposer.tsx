@@ -26,8 +26,9 @@ import {discardCameraFile} from "../src/native/cameraCapture";
 
 import {readFeedDisclosure} from "../../../lib/hoopfeed/content-origin";
 import type {FeedDirectoryTag} from "../src/native/feedDirectoryTag";
-type Props = { cameraPhoto?:Photo;draftVideo?:Video;draftCoverMs?:number;onSaveDraft?:(video:Video,coverMs?:number)=>Promise<Video>;directoryTag?:FeedDirectoryTag;onBusyChange?:(busy:boolean)=>void;onSelectionChange?:(selected:boolean)=>void;reelSourceOnly?: boolean; libraryOnly?: boolean; preferredSource?: "camera" | "library"; location?: string; userId: string; enabled: boolean; caption: string; token: () => Promise<string>; onPublished: (postId?: string | null, coverMs?:number, backedUp?:boolean) => void | Promise<void>; onRefresh: () => void | Promise<void> };
-export function MediaPostComposer({ userId, enabled, caption, token, onPublished, onRefresh, preferredSource = "library", location = "", libraryOnly = false, reelSourceOnly = false,cameraPhoto,onBusyChange,onSelectionChange,directoryTag,draftVideo,draftCoverMs,onSaveDraft }: Props) {
+type Props = { cameraPhoto?:Photo;cameraPhotoCanPublish?:boolean;cameraPhotoShare?:(photo:Photo)=>Promise<void>;draftVideo?:Video;draftCoverMs?:number;onSaveDraft?:(video:Video,coverMs?:number)=>Promise<Video>;directoryTag?:FeedDirectoryTag;onBusyChange?:(busy:boolean)=>void;onSelectionChange?:(selected:boolean)=>void;reelSourceOnly?: boolean; libraryOnly?: boolean; preferredSource?: "camera" | "library"; location?: string; userId: string; enabled: boolean; caption: string; token: () => Promise<string>; onPublished: (postId?: string | null, coverMs?:number, backedUp?:boolean) => void | Promise<void>; onRefresh: () => void | Promise<void> };
+export function MediaPostComposer({ userId, enabled, caption, token, onPublished, onRefresh, preferredSource = "library", location = "", libraryOnly = false, reelSourceOnly = false,cameraPhoto,cameraPhotoCanPublish=true,cameraPhotoShare,onBusyChange,onSelectionChange,directoryTag,draftVideo,draftCoverMs,onSaveDraft }: Props) {
+  const canPublish=!cameraPhoto||cameraPhotoCanPublish;
   const {language}=useNativeLanguage(),ct=(key:CameraEditorKey)=>cameraEditorText(language,key),rt=(key:ReelEditorKey)=>reelEditorText(language,key);
   const theme = useEntryTheme(); const [photos, setPhotos] = useState<Photo[]>(()=>cameraPhoto&&!reelSourceOnly?[cameraPhoto]:[]); const [video, setVideo] = useState<Video | null>(draftVideo??null);
   const [previewVolume,setPreviewVolume]=useState(1),[audioOriginal,setAudioOriginal]=useState<Video|null>(null);
@@ -48,6 +49,13 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
     const temporary=cameraEdits.current;
     return ()=>{for(const uri of temporary)discardCameraFile(uri);temporary.clear();};
   },[]);
+  useEffect(()=>{
+    if(!cameraPhoto)return;
+    const current=new Set(photos.map(photo=>photo.uri));
+    for(const uri of cameraEdits.current){
+      if(!current.has(uri)){discardCameraFile(uri);cameraEdits.current.delete(uri);}
+    }
+  },[cameraPhoto,photos]);
   const captureScope = useRef({ enabled, userId, revision: 0 });
   useLayoutEffect(() => {
     const previous = captureScope.current;
@@ -88,9 +96,18 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
       if (current === generation.current) { working.current = false; setBusy(false); }
     }
   }
+  async function shareCameraPhoto(){
+    const activePhoto=photos[0];
+    if(!cameraPhoto||!cameraPhotoShare||!activePhoto||working.current||!enabled)return;
+    const epoch=generation.current;
+    working.current=true;setBusy(true);setMessage("");
+    try{await cameraPhotoShare(activePhoto);}
+    catch(error){if(epoch===generation.current)setMessage(error instanceof Error?error.message:ct("captureRetry"));}
+    finally{if(epoch===generation.current){working.current=false;setBusy(false);}}
+  }
   const originReviewRequired=photos.some(photo=>Boolean(photo.originHint))&&!readFeedDisclosure(caption);
   async function publish() {
-    if (working.current || !enabled || unconfirmed || segmentsOpen) return;
+    if (!canPublish || working.current || !enabled || unconfirmed || segmentsOpen) return;
     if(originReviewRequired){setMessage("Review the AI-source metadata hint and add a disclosure before posting.");return;}
     if(reelSourceOnly&&(!publicationReceiptsEnabled||!video||photos.length||typeof video.durationMs!=="number"||!Number.isFinite(video.durationMs)||video.durationMs<=0||video.durationMs>60000)){setMessage("Choose a video of up to 60 seconds with a confirmed duration.");return;}
     const current = generation.current; working.current = true; setBusy(true); setUploading(true); setTransfer(null); setMessage("");
@@ -130,7 +147,7 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
     finally{if(current===generation.current){working.current=false;setBusy(false);}}
   }
   async function recover(cancelMissing=false){
-    if(working.current||!enabled)return;
+    if(!canPublish||working.current||!enabled)return;
     working.current=true;setBusy(true);
     const current=generation.current;
     try{
@@ -138,7 +155,7 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
       if(current!==generation.current)return;
       setUnconfirmed(state==="missing");setMessage(state==="published"?rt("recoveryPublished"):ct(state==="removed"?"recoveryRemoved":state==="cancelled"?"recoveryCancelled":state==="missing"?"recoveryMissing":"recoveryNone"));
       if(state==="published")await onRefresh();
-    }catch(error){if(current===generation.current)setMessage(ct("recoveryFailed"));}
+    }catch{if(current===generation.current)setMessage(ct("recoveryFailed"));}
     finally{if(current===generation.current){working.current=false;setBusy(false);}}
   }
   return <View style={{ gap: 12 }}>
@@ -176,14 +193,15 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
     {reelSourceOnly&&video&&typeof video.durationMs==="number"?<ReelCoverPicker key={video.uri} uri={video.uri} durationMs={video.durationMs} value={coverMs} onChange={setCoverMs} disabled={busy||!enabled||unconfirmed}/>:null}
     {reelSourceOnly&&onSaveDraft&&video?<Text style={{color:theme.muted}}>{rt("backupBeforeUpload")}</Text>:null}
     {reelSourceOnly&&onSaveDraft&&video?<Button secondary disabled={busy||!enabled||unconfirmed||segmentsOpen} onPress={()=>void saveDraft()}>{draftVideo?"Save draft changes":"Save private Reel draft"}</Button>:null}
-    <Button disabled={busy || !enabled || unconfirmed || segmentsOpen || originReviewRequired || (!photos.length && !video) || (Boolean(video) && !caption.trim())} onPress={() => void publish()}>{busy?ct("checkingPublication"):reelSourceOnly?ct("postSource"):nativeFeatureText(language,"Post to HoopFeed")}</Button>
+    {cameraPhoto&&cameraPhotoShare?<Button secondary disabled={busy||!enabled||photos.length!==1} onPress={()=>void shareCameraPhoto()}>{nativeFeatureText(language,"Share")}</Button>:null}
+    {canPublish?<Button disabled={busy || !enabled || unconfirmed || segmentsOpen || originReviewRequired || (!photos.length && !video) || (Boolean(video) && !caption.trim())} onPress={() => void publish()}>{busy?ct("checkingPublication"):reelSourceOnly?ct("postSource"):nativeFeatureText(language,"Post to HoopFeed")}</Button>:null}
     {uploading ? <View style={{ gap: 6 }}>
       <Text accessibilityLiveRegion="polite" style={{ color: theme.foreground }}>{transfer===null?rt("uploadPrepare"):transfer<1?ct("uploading").replace("{progress}",formatNativeNumber(language,Math.floor(transfer*100)/100,{style:"percent"})):ct("waitingSafety")}</Text>
       {transfer !== null ? <View accessible accessibilityRole="progressbar" accessibilityLabel={rt("uploadProgress")} accessibilityValue={{ min: 0, max: 100, now: Math.floor(transfer * 100) }} style={{ height: 6, borderRadius: 3, backgroundColor: theme.border, overflow: "hidden" }}><View style={{ height: 6, width: `${transfer * 100}%`, backgroundColor: theme.accent }} /></View> : null}
       <Button secondary onPress={() => controller.current?.abort()}>{rt("uploadCancel")}</Button>
     </View> : null}
     {permissionDenied ? <Button secondary onPress={() => { void Linking.openSettings().catch(() => setMessage("Open your device Settings, allow the required media access for HoopCheck, and return to try again.")); }}>{ct("deviceSettings")}</Button> : null}
-    {publicationReceiptsEnabled ? <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}><Button secondary disabled={busy||!enabled} onPress={()=>void recover()}>{ct("checkPrevious")}</Button><Button secondary disabled={busy||!enabled} onPress={()=>void recover(true)}>Cancel pending</Button></View> : unconfirmed ? <Button secondary onPress={() => { void onRefresh(); }}>Refresh and review feed</Button> : null}
+    {canPublish&&publicationReceiptsEnabled ? <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}><Button secondary disabled={busy||!enabled} onPress={()=>void recover()}>{ct("checkPrevious")}</Button><Button secondary disabled={busy||!enabled} onPress={()=>void recover(true)}>Cancel pending</Button></View> : unconfirmed ? <Button secondary onPress={() => { void onRefresh(); }}>Refresh and review feed</Button> : null}
     {message ? <Text selectable accessibilityRole="alert" style={{ color: theme.foreground }}>{message}</Text> : null}
   </View>;
 }

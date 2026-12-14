@@ -26,12 +26,13 @@ export async function POST(request:Request){
   if(Object.keys(body).some(k=>!["action","job","after"].includes(k))||typeof body.action!=="string"||!["request","status","cancel","download"].includes(body.action)||typeof body.job!=="string"||!uuid.test(body.job))return fail(400);
   const after=body.after??0;
   if(typeof after!=="number"||!Number.isSafeInteger(after)||after<0||(body.action!=="download"&&after!==0))return fail(400);
-  const scoped=createClient(url,key,{global:{headers:{Authorization:"Bearer "+token}},auth:{persistSession:false,autoRefreshToken:false}});
+  const scopedFetch:typeof fetch=(input,init)=>fetch(input,{...init,redirect:"error",signal:init?.signal?AbortSignal.any([init.signal,deadline]):deadline});
+  const scoped=createClient(url,key,{global:{headers:{Authorization:"Bearer "+token},fetch:scopedFetch},auth:{persistSession:false,autoRefreshToken:false}});
   async function verify(){
    if(deadline.aborted||!enabled())return null;
    const {data,error}=await scoped.auth.getUser(token);
    const user=data.user;
-   if(error||!user?.email_confirmed_at||user.is_anonymous||!uuid.test(user.id))return null;
+   if(deadline.aborted||!enabled()||error||!user?.email_confirmed_at||user.is_anonymous||!uuid.test(user.id))return null;
    const claims=await scoped.auth.getClaims(token);
    const jwt=claims.data?.claims;
    if(claims.error||!jwt||jwt.sub!==user.id||jwt.role!=="authenticated"||"client_id" in jwt||(jwt.is_anonymous!==undefined&&jwt.is_anonymous!==false)||assuranceForVerifiedUser(token!,user).required)return null;

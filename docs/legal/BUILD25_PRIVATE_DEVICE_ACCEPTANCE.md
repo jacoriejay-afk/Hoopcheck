@@ -8,14 +8,14 @@
 
 ## One essential signed-device pass
 
-Record exact commit and build ID, OS/device, locale, and one result per row. Use dedicated test accounts and approved synthetic media. Stop on data exposure, duplicate publication, wrong entitlement, or a failed privacy deletion.
+Record exact commit and build ID, OS/device, locale, and one result per row. Use neither a browser fixture nor the unsigned guest iOS Simulator to close a row. Use dedicated test accounts and approved synthetic media. Stop on data exposure, duplicate publication, wrong entitlement, or a failed privacy deletion.
 
 | Check | What must work |
 |---|---|
 | Install, reopen, sign in | Verify build identity; start fresh and resume after backgrounding; sign out. Approved Liquid Glass themes, long names, reduced transparency/motion, and navigation show correctly. |
 | Search and localization | Men’s and women’s search/filter results open the correct club/league from a native name or alias; spot-check one right-to-left language and Unicode input. Do not validate staged records as live data. |
 | HoopCam and HoopFeed | Record, edit a Unicode/rotated overlay, save/reopen a draft and compare export to preview. Where receipt posting is authorized, interrupt one publish, recover the exact receipt and verify one post. |
-| HoopReels and community | With an approved provider and entitled test account, go from consent and upload through moderation to signed playback, reporting, and withdrawal. Confirm disabled or unauthorized access never exposes playback. Check one group permission, message, and push receipt. |
+| HoopReels and community | With an approved provider and entitled test account, go from consent and upload through moderation to signed playback, reporting, and withdrawal. Confirm disabled or unauthorized access never exposes playback. From two approved accounts, check private-group create, invite/accept, send/read, retry without duplicate, removal and visibility; confirm a removed account cannot refresh the group. Distinguish scoped polling from push and report a missing notification rather than marking it passed. For direct chats and camera, test notification after a cold launch, permissions, lens switching, capture/retake, actual cropped still sharing, and receipt-backed publication. |
 | Billing | iOS sandbox purchase and restore Pro/Premium; prices match the storefront and entitlements update for the right account. The private Android APK does not enable the development-only Play sandbox runtime. Record Android billing separately on an approved isolated test candidate; no real purchase. |
 | Privacy | On a separate disposable account and approved scope, request/export and download the owned data; then request deletion and verify sessions, Storage/API absence, provider cleanup and supported completion. Do not use a real member. |
 

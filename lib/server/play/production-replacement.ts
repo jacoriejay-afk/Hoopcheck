@@ -74,7 +74,7 @@ export async function classifyPlayReplacement(deps:{
  if(claim.owner!==input.owner)return held(["cross_account_chain"]);
  if(!isAllowedPlayReplacementPair(claim,input.product))return held(["pair_not_in_replacement_matrix"]);
  if(input.oldState==="invalid")return held(["predecessor_failed_verification"]);
- if(input.oldState==="unavailable")return held(["predecessor_verification_unavailable"]);
+ if(input.oldState==="unavailable"||input.oldState==="not_checked")return held(["predecessor_verification_unavailable"]);
  const result=await deps.fulfillReplacement({product:input.product,sealed:input.sealed,previousFingerprint:input.previousFingerprint,expiresAt:input.expiresAt}).catch(()=>({outcome:"retry" as const}));
  if(result.outcome==="fulfilled")return {kind:"legitimate_replacement",receipt:result.receipt,idempotent:false};
  if(result.outcome==="already_fulfilled")return {kind:"legitimate_replacement",receipt:result.receipt,idempotent:true};

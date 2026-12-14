@@ -1,3 +1,6 @@
+import {reelViewerText} from "../../../lib/mobile-copy/reel-viewer-copy";
+import {reportText} from "../../../lib/mobile-copy/feed-report-copy";
+import {chatSafetyText} from "../../../lib/mobile-copy/chat-safety-copy";
 import { orangeIdentity } from "./OrangeIdentityHeader";
 import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
 import {reelEditorText,type ReelEditorKey} from "../../../lib/mobile-copy/reel-editor-copy";
@@ -153,15 +156,15 @@ export function CuratedReels({ owner, origin, hiddenIds, excludedAuthors, onHide
       </View>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
         <Button secondary onPress={shareReel}>{ct("shareReel")}</Button>
-        <Button secondary onPress={() => onReport(reel.id)}>Report</Button>
-        <Button secondary onPress={() => onHide(reel.id)}>Hide Reel</Button>
-        {reel.authorId !== owner ? <><Button secondary onPress={() => onHideCreator(reel.authorId)}>Hide creator</Button><Button secondary onPress={() => onBlock(reel.authorId)}>Block account</Button></> : null}
+        <Button secondary onPress={() => onReport(reel.id)}>{reportText(language,"post")}</Button>
+        <Button secondary onPress={() => onHide(reel.id)}>{reelViewerText(language,"hide")}</Button>
+        {reel.authorId !== owner ? <><Button secondary onPress={() => onHideCreator(reel.authorId)}>{reelViewerText(language,"hideCreator")}</Button><Button secondary onPress={() => onBlock(reel.authorId)}>{chatSafetyText(language,"block")}</Button></> : null}
       </View>
     </> : <Text accessibilityLiveRegion="polite" style={{ color: theme.muted }}>
-      {state.kind === "loading" ? "Checking approved Reels…" : state.kind === "unavailable" ? "HoopReels is not available yet." : state.kind === "error" || (state.kind === "ready" && state.deadline <= now) ? ct("verifyPlayback") : "No approved Reels are available."}
+      {state.kind === "loading" ? reelViewerText(language,"loading") : state.kind === "unavailable" ? reelViewerText(language,"unavailable") : state.kind === "error" || (state.kind === "ready" && state.deadline <= now) ? ct("verifyPlayback") : reelViewerText(language,"empty")}
     </Text>}
     {shareError?<Text accessibilityRole="alert" style={{color:theme.foreground}}>{ct("shareUnavailable")}</Text>:null}
     <Button secondary onPress={refresh} disabled={state.kind === "loading"}>{ct("refreshReels")}</Button>
-    <Button secondary onPress={onBack}>Back to HoopFeed</Button>
+    <Button secondary onPress={onBack}>{reelViewerText(language,"openFeed")}</Button>
   </ScrollView>;
 }

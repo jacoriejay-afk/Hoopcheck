@@ -16,7 +16,12 @@ test("HoopCam photos need explicit review and never use the raw-video export pat
   const studio=read("components/HoopCamPhotoStudio.tsx");
   const composer=read("components/MediaPostComposer.tsx");
   assert.match(studio,/libraryOnly cameraPhoto=\{photo\} caption=\{caption\}/);
-  assert.match(studio,/await token\(\);[\s\S]*Sharing.shareAsync\(photo.uri/);
+  assert.match(studio,/await token\(\);[\s\S]*Sharing.shareAsync\(current.uri/);
+  assert.match(studio,/cameraPhotoCanPublish=\{canPublish\} cameraPhotoShare=\{share\}/);
+  assert.match(composer,/const activePhoto=photos\[0\]/);
+  assert.match(composer,/await cameraPhotoShare\(activePhoto\)/);
+  assert.match(composer,/if \(!canPublish \|\| working.current/);
+  assert.match(composer,/canPublish&&publicationReceiptsEnabled/);
   assert.doesNotMatch(studio,/publishMediaPost\(|sendWithPublicationReceipt\(/);
   assert.match(composer,/useState<Photo\[\]>\(\(\)=>cameraPhoto&&!reelSourceOnly\?\[cameraPhoto\]:\[\]\)/);
   assert.match(composer,/sendWithPublicationReceipt\(userId/);

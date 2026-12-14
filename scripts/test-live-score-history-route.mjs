@@ -1,3 +1,4 @@
+import {createHash} from "node:crypto";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
@@ -42,6 +43,7 @@ function harness(opts={}) {
   const exports={};new Function("require","exports","process","fetch","Date","console",route)(name=>{
     if(name==="next/server")return {NextResponse:Response};
     if(name==="@supabase/supabase-js")return {createClient:()=>db};
+    if(name==="node:crypto")return {createHash};
     if(name.endsWith("game-availability"))return {GAME_CHAT_OPEN_EARLY_MINUTES:60};
     if(name.endsWith("live-score-schedule"))return load("../lib/live-score-schedule.ts");
     if(name.endsWith("live-score-history"))return load("../lib/live-score-history.ts");

@@ -4,13 +4,11 @@ import {AppState} from "react-native";
 import {getOwnProfile} from "../../../../lib/auth/own-profile";
 import {supabase} from "../lib/supabase";
 import {useMfaSession} from "./mfa";
-import {nativeLanguageCopy,type NativeLanguage} from "./languageCopy";
+import type {NativeLanguage} from "./languageCopy";
+import {isNativeLanguage as valid,ownerDisplayLanguage,readStoredAccountLanguage} from "./accountLanguage";
 
 const GUEST_LANGUAGE_KEY="hoopcheck:guest-language:v1";
 
-function valid(value:unknown):value is NativeLanguage {
-  return typeof value==="string"&&Object.prototype.hasOwnProperty.call(nativeLanguageCopy,value);
-}
 function deviceLocale():NativeLanguage {
   try{const code=Intl.DateTimeFormat().resolvedOptions().locale.toLowerCase().split(/[-_]/)[0];return valid(code)?code:"en";}catch{return "en";}
 }
@@ -51,16 +49,18 @@ export function NativeLanguageProvider({owner,children}:{owner:string|null;child
       if(!allowedOwner)return;
       try{
         const result=await getOwnProfile<{id:string;preferred_language?:unknown}>(supabase,allowedOwner,{origin:process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online"});
-        const value=result.data?.preferred_language;
-        if(alive&&generation.current===revision&&currentOwner.current===allowedOwner&&!result.error&&result.data?.id===allowedOwner&&valid(value))setSnapshot({owner:allowedOwner,language:value});
+        if(alive&&generation.current===revision&&currentOwner.current===allowedOwner&&!result.error&&result.data?.id===allowedOwner){
+          const value=readStoredAccountLanguage(result.data.preferred_language);
+          setSnapshot(value?{owner:allowedOwner,language:value}:null);
+        }
       }catch{/* Keep the last confirmed language for this owner only. */}
     };
-    if(!owner)setSnapshot(null);
+    setSnapshot(previous=>previous?.owner===owner?previous:null);
     void refresh();
     const listener=AppState.addEventListener("change",state=>{if(state==="active")void refresh();});
     return()=>{alive=false;generation.current++;listener.remove();};
   },[owner,allowedOwner]);
-  const language=allowedOwner&&snapshot?.owner===allowedOwner?snapshot.language:guest;
+  const language=ownerDisplayLanguage(owner,snapshot,guest);
   return <Context.Provider value={{language,confirmLanguage,guestLanguage:guest,setGuestLanguage}}>{children}</Context.Provider>;
 }
 export const useNativeLanguage=()=>useContext(Context);

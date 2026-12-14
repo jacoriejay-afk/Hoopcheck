@@ -15,7 +15,7 @@ test("Account retains one Settings entry and private tools live only there",()=>
  const account=read("../app/account.tsx"),settings=read("../app/settings.tsx");
  assert.equal((account.match(/router.push\("\/settings"\)/g)||[]).length,1);
  assert.match(account,/testID="account-open-settings"/);
- for(const label of ["Manage membership","Two-factor authentication","Privacy Request Center","Sign out of this device"]){
+ for(const label of ["Manage membership","Two-factor authentication","Privacy Request Center","signOutDevice"]){
    assert.ok(settings.includes(label),label);
    assert.ok(!account.includes(label),label);
  }
