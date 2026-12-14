@@ -56,7 +56,7 @@ export async function POST(req:NextRequest){
    if(!publicationExpiry){records.push({...job,state:"publication-rights-blocked",fixtureCount:result.fixtures.length});continue;}
    const pub=await db.rpc("hoopdata_publish_mapped_schedule_day",{p_provider:job.provider,p_league:job.leagueId,p_date:job.date,p_observed:observed.toISOString(),p_rights_until:publicationExpiry}).abortSignal(AbortSignal.timeout(5000));
    if(pub.error||!pub.data||typeof pub.data.published!=="number"){records.push({...job,state:"publication-failed",fixtureCount:result.fixtures.length});continue;}
-   canonicalWrites=canonicalWrites||pub.data.published>0;
+   canonicalWrites=canonicalWrites||pub.data.published>0||(typeof pub.data.updated==="number"&&pub.data.updated>0);
    records.push({...job,state:"staged",fixtureCount:result.fixtures.length,publication:pub.data});
   }
   return reply({records,canonicalWrites,publicationEnabled,coverageCertified:false},records.length>0&&records.every(r=>r.state==="staged"||r.state==="already-claimed")?200:503);
