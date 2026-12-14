@@ -10,7 +10,6 @@ import HoopLoading from "../../components/HoopLoading";
 import CourtLines from "../../components/CourtLines";
 import { getGameAvailability, formatViewerLocalTime, formatPregameCountdown, getViewerUpcomingTimeBucket } from "../../lib/game-availability";
 import { getLiveGameStatusPresentation } from "../../lib/live-game-status";
-import { scoreSnapshotFreshness } from "../../lib/hoopdata-ingestion";
 import { HoopIcon } from "../../components/HoopCheckUI";
 import TeamLogo from "../../components/TeamLogo";
 import GameWinnerPrediction from "../../components/GameWinnerPrediction";
@@ -45,11 +44,6 @@ function initials(name: string) {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join("").toUpperCase() || "HC";
 }
 
-function scoreText(game: Game) {
-  return game.home_score !== null && game.away_score !== null
-    ? `${game.home_score} – ${game.away_score}`
-    : null;
-}
 
 export default function LiveGamesPage() {
   const [games, setGames] = useState<Game[]>([]);
@@ -59,7 +53,7 @@ export default function LiveGamesPage() {
   const [presenceCounts, setPresenceCounts] = useState<Record<string, number>>({});
   const [presenceObservedAt, setPresenceObservedAt] = useState<number | null>(null);
   const [joinedGameIds, setJoinedGameIds] = useState<Set<string>>(new Set());
-  const [filter, setFilter] = useState<Filter>("live");
+  const [filter, setFilter] = useState<Filter>("upcoming");
   const [collapsedLeagues, setCollapsedLeagues] = useState<string[]>([]);
   const [query, setQuery] = useState("");
   const [countryFocus, setCountryFocus] = useState("");
@@ -325,7 +319,6 @@ export default function LiveGamesPage() {
     const isUpcoming = variant === "upcoming";
     const isRecent = variant === "recent";
     const canJoin = availability.chatOpen && !presentation.isUnverified && !["cancelled","canceled","postponed","abandoned"].includes(game.status.toLowerCase()) && (!presentation.isVerifiedFinal || process.env.NEXT_PUBLIC_LIVE_POSTGAME_CHAT_ENABLED === "true");
-    const score = scoreText(game);
     const tip = game.scheduled_at || game.started_at;
     const countdown = isUpcoming && !presentation.isUnverified ? formatPregameCountdown(game.status, game.scheduled_at, clock) : null;
     return (
@@ -345,8 +338,7 @@ export default function LiveGamesPage() {
             <strong>{home?.name || "Team"}</strong>
           </div>
           <div className="hc-live-card__middle">
-            {score ? <strong className="hc-live-card__score">{score}</strong> : <span className="hc-live-card__vs">VS</span>}
-            {presentation.showPeriod && game.period_label && <small>{game.period_label}</small>}
+            <span className="hc-live-card__vs">VS</span>
           </div>
           <div className="hc-live-card__side hc-live-card__side--away">
             <TeamLogo name={away?.name || game.opponent_name} logoUrl={away?.logo_url} logoBg={away?.logo_bg} size={44} className="hc-live-card__crest hc-live-team-logo" />
@@ -355,20 +347,20 @@ export default function LiveGamesPage() {
         </div>
         <div className="hc-live-card__meta">
           {availability.chatOpen && allowed && presenceFresh && presenceCounts[game.id] > 0 && <span><HoopIcon name="users" size={15} /> {presenceCounts[game.id]} {presenceCounts[game.id] === 1 ? "member chatting" : "members chatting"}</span>}
-          {isUpcoming && <span><HoopIcon name="calendar" size={15} /> {formatViewerLocalTime(tip)}</span>}
+          <span><HoopIcon name="calendar" size={15} /> {formatViewerLocalTime(tip)}</span>
           {countdown && <span>{countdown}</span>}
-          {isRecent && <span><HoopIcon name="check" size={15} /> {presentation.isUnverified ? "Waiting for provider-confirmed result" : availability.chatOpen ? "Post-game conversation" : "Final score"}</span>}
+          {isRecent && <span><HoopIcon name="check" size={15} /> {availability.chatOpen ? "Post-game conversation" : "Past fixture"}</span>}
           {variant === "postgame" && <span><HoopIcon name="message-square" size={15} /> Post-game chat remains open</span>}
-          {isLive && <span aria-label="Score source">{scoreSnapshotFreshness(game.score_updated_at, clock) === "delayed" ? "Score update delayed" : scoreSnapshotFreshness(game.score_updated_at, clock) === "unknown" ? "Score freshness unavailable" : "Provider-reported live score"}</span>}
+          
         </div>
-        {presentation.isUnverified && <p className="hc-live-card__muted">Last reported score · Result/status not verified</p>}
+        {presentation.isUnverified && <p className="hc-live-card__muted">Fixture status not verified</p>}
         {isUpcoming && availability.opensAt && <p className="hc-live-card__muted">{availability.minutesUntilOpen && availability.minutesUntilOpen > 0 ? `Chat opens in ${availability.minutesUntilOpen} min` : "Chat open"} · {formatViewerLocalTime(availability.opensAt.toISOString(), { weekday: undefined })}</p>}
         <div className="hc-live-card__actions">
           <Link href={`/fan-live/room/${encodeURIComponent(game.id)}`} className={canJoin?"btn hc-live-join":"hc-live-room-view"} aria-label={(canJoin?"Join":"View")+" game chat for "+(home?.name||"Home")+" versus "+(away?.name||game.opponent_name)}>{canJoin?(presenceFresh && joinedGameIds.has(game.id)?"IN CHAT ✓":"JOIN CHAT"):"VIEW ROOM"} <span aria-hidden="true">→</span></Link>
           {isUpcoming && <button type="button" className={`hc-remind-button ${reminders.includes(game.id) ? "is-set" : ""}`} disabled={reminding === game.id} onClick={() => void toggleReminder(game.id)}>
             <HoopIcon name="bell" size={16} /> {reminding === game.id ? "Saving…" : reminders.includes(game.id) ? "REMINDER SET" : "REMIND ME"}
           </button>}
-          {isRecent && !canJoin && <span className="hc-live-card__muted">{presentation.isUnverified ? "Last reported score" : "Final score"} {score || "not available"}</span>}
+          
           {allowPredictions && game.opponent_team_id && !["cancelled", "canceled", "postponed", "abandoned"].includes(game.status.toLowerCase()) &&
             <button type="button" className="hc-remind-button"
               aria-expanded={expandedPredictionId === game.id}
@@ -385,24 +377,24 @@ export default function LiveGamesPage() {
     );
   }
 
-  if (loading) return <main className="page-shell hc-live-hub-page"><div className="page-container"><section className="hero-card"><h1>Live Basketball Games</h1><p>Follow upcoming fixtures and live game updates. Sign in with an eligible Pro or Premium membership to access the Live Game Hub and game conversations.</p><Link href="/leagues">Explore basketball leagues</Link><HoopLoading label="Loading Live Games..." /></section></div></main>;
+  if (loading) return <main className="page-shell hc-live-hub-page"><div className="page-container"><section className="hero-card"><h1>Game Center</h1><p>Discover upcoming basketball fixtures. Sign in with an eligible Pro or Premium membership to access the Game Center and game conversations.</p><Link href="/leagues">Explore basketball leagues</Link><HoopLoading label="Loading game schedules..." /></section></div></main>;
   if (loadIssue) return <main className="page-shell hc-live-hub-page"><div className="page-container">
     <section className="hero-card" aria-label="Live Games availability">
-      <p className="eyebrow">LIVE GAME HUB</p><h1>{loadIssue === "access" ? "Live Games access could not be verified" : "Game schedules are unavailable"}</h1>
+      <p className="eyebrow">GAME CENTER</p><h1>{loadIssue === "access" ? "Game Center access could not be verified" : "Game schedules are unavailable"}</h1>
       <p role="alert">{loadIssue === "access" ? "Check your connection and try again. Your membership and billing are unchanged." : "The schedule could not be loaded right now. This does not mean there are no upcoming games."}</p>
-      <button type="button" className="btn" disabled={refreshing} onClick={() => void refreshNow()}>{refreshing ? "Checking…" : "Retry Live Games"}</button>
+      <button type="button" className="btn" disabled={refreshing} onClick={() => void refreshNow()}>{refreshing ? "Checking…" : "Retry game schedules"}</button>
     </section>
   </div></main>;
-  if (!userId) return <main className="page-shell hc-live-hub-page"><div className="page-container"><section className="hero-card"><p className="eyebrow">LIVE GAME HUB</p><h1>LIVE GAME CHAT</h1><p className="muted">Sign in to discover live and upcoming games and join game conversations.</p><Link href="/login" className="btn">Sign in</Link></section></div></main>;
-  if (!allowed) return <main className="page-shell hc-live-hub-page"><div className="page-container"><section className="hero-card"><p className="eyebrow">PRO & PREMIUM MEMBERS</p><h1>MEMBERSHIP REQUIRED</h1><p className="muted">Watch together. Follow live and upcoming games, and join the conversation.</p><p className="muted">An active Pro or Premium membership is required to open the Live Game Hub and join game chats.</p><Link href="/membership" className="btn">Explore Membership</Link></section></div></main>;
+  if (!userId) return <main className="page-shell hc-live-hub-page"><div className="page-container"><section className="hero-card"><p className="eyebrow">GAME CENTER</p><h1>LIVE GAME CHAT</h1><p className="muted">Sign in to discover scheduled games and join game conversations.</p><Link href="/login" className="btn">Sign in</Link></section></div></main>;
+  if (!allowed) return <main className="page-shell hc-live-hub-page"><div className="page-container"><section className="hero-card"><p className="eyebrow">PRO & PREMIUM MEMBERS</p><h1>MEMBERSHIP REQUIRED</h1><p className="muted">Watch together. Follow scheduled games, and join the conversation.</p><p className="muted">An active Pro or Premium membership is required to open the Game Center and join game chats.</p><Link href="/membership" className="btn">Explore Membership</Link></section></div></main>;
 
   return <main className="page-shell hc-live-hub-page">
       <FanBasketballSideSwitch /><div className="page-container">
-    <header className="hc-remodel-game-banner"><div><p className="hc-remodel-kicker">YOUR GAME CENTER</p><h1>Live Games</h1><p>Follow the action around the world.</p></div><Link href="/fan-live" className="hc-remodel-banner-link">Game chat →</Link></header>
+    <header className="hc-remodel-game-banner"><div><p className="hc-remodel-kicker">YOUR GAME CENTER</p><h1>Game Center</h1><p>Discover basketball fixtures around the world.</p></div><Link href="/fan-live" className="hc-remodel-banner-link">Game chat →</Link></header>
     <section aria-label="Courtside pulse" className="hc-live-hub-section hc-remodel-game-pulse">
-      <div className="hc-live-section-heading"><div><p className="eyebrow">COURTSIDE PULSE</p><h2>{live.length} live {live.length === 1 ? "game" : "games"} · {presenceFresh ? `${live.reduce((total, entry) => total + (presenceCounts[entry.game.id] || 0), 0)} fans in live chats` : "Fan activity unavailable"}</h2><p className="muted">LIVE reflects the game provider, not just an open chat. Schedules and conversations update independently.</p></div>
+      <div className="hc-live-section-heading"><div><p className="eyebrow">GAME SCHEDULE</p><h2>{upcoming.length} upcoming {upcoming.length === 1 ? "game" : "games"}</h2><p className="muted">Find tipoff times and join game conversations. Fixtures are subject to change.</p></div>
         <button type="button" className="btn dark" disabled={refreshing} onClick={() => void refreshNow()}>{refreshing ? "Checking…" : "Refresh games"}</button></div>
-      <p className="muted" role="status">{lastCheckedAt ? "Scores last checked " + lastCheckedAt.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) + " · Individual score freshness depends on the provider." : "Score source not checked yet."}</p>
+      <p className="muted" role="status">{lastCheckedAt ? "Schedule last checked " + lastCheckedAt.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) : "Schedule not checked yet."}</p>
     </section>
     <section aria-label="Happening Now" className="hc-live-hub-section hc-live-active-rooms">
       <div className="hc-live-section-heading"><div><p className="eyebrow">ACTIVE CHAT ROOMS</p><h2>Happening now</h2></div><Link href="/fan-live" className="hc-live-directory-link">Browse rooms →</Link></div>
@@ -420,7 +412,7 @@ export default function LiveGamesPage() {
     </section>
     <section className="hc-live-hub-filters" aria-label="Browse game conversations">
       <div className="hc-live-hub-filter-tabs">
-        {([{value:"live",label:"Live Now"},{value:"upcoming",label:"Upcoming"},{value:"my-teams",label:"My Teams"}] as const).map(option =>
+        {([{value:"upcoming",label:"Upcoming"},{value:"live",label:"Other fixtures"},{value:"my-teams",label:"My Teams"}] as const).map(option =>
           <button key={option.value} type="button" className={filter===option.value ? "is-active" : ""} aria-pressed={filter===option.value} onClick={() => setFilter(option.value)}>{option.label}</button>
         )}
       </div>
@@ -483,6 +475,6 @@ export default function LiveGamesPage() {
     })()}
 
     {!filtered.length && <section className="hc-live-no-games"><CourtLines variant="circle" className="hc-court-empty-art" /><h2>{games.length ? "No games match these filters" : "No games scheduled yet"}</h2><p>{games.length ? "Try another team, league, or filter — or browse the full team directory." : "The game schedule has no fixtures yet. Browse the team directory while the schedule feed is being populated."}</p><Link href="/teams" className="btn">Browse Teams</Link></section>}
-    <div className="hc-live-hub-footer"><span>Game data is checked every 60 seconds while this page is open; actual provider updates may be less frequent.</span><Link href="/teams">Explore teams <span aria-hidden="true">→</span></Link></div>
+    <div className="hc-live-hub-footer"><span>Schedule and chat activity are checked while this page is open. Fixture times may change.</span><Link href="/teams">Explore teams <span aria-hidden="true">→</span></Link></div>
   </div></main>;
 }
