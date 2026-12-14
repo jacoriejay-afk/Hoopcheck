@@ -1,0 +1,188 @@
+name: Android emulator preview (isolated guest)
+on:
+  push:
+    branches: [qa/isolated-android-preview-45ca852]
+permissions:
+  contents: read
+concurrency:
+  group: android-guest-45ca852
+  cancel-in-progress: false
+jobs:
+  guest:
+    if: github.ref == 'refs/heads/qa/isolated-android-preview-45ca852'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      CI: "true"
+      EXPO_NO_TELEMETRY: "1"
+      EXPO_PUBLIC_SUPABASE_URL: https://fixture.supabase.co
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: fixture-publishable-key
+      EXPO_PUBLIC_HOOPCHECK_API_URL: https://api.test
+      SENTRY_DISABLE_AUTO_UPLOAD: "true"
+      ANDROID_SERIAL: emulator-5554
+      ANDROID_PREVIEW_PACKAGE: online.hoopcheck.app.emulator
+      EXPECTED_SHA: 45ca852051d2978a3e72fac4af4440a70b8aada4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 45ca852051d2978a3e72fac4af4440a70b8aada4
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Generate isolated app and bundle JavaScript in the debug APK
+        id: apk
+        working-directory: apps/mobile
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          out="$RUNNER_TEMP/hoopcheck-android"; mkdir -p "$out/screens"
+          git rev-parse HEAD > "$out/screens/source-commit.txt"
+          node <<'JS'
+          const fs = require("node:fs");
+          const input = JSON.parse(fs.readFileSync("app.json","utf8"));
+          const a = input.expo;
+          a.android.package = process.env.ANDROID_PREVIEW_PACKAGE;
+          delete a.android.intentFilters;
+          a.scheme = "hoopcheck-emulator";
+          a.updates = { enabled:false, checkAutomatically:"NEVER" };
+          delete a.extra?.eas;
+          delete a.runtimeVersion;
+          fs.writeFileSync("app.json",JSON.stringify(input,null,2));
+          JS
+          npm ci --no-audit 2>&1 | tee "$out/npm.log"
+          npx --no-install expo prebuild --platform android --no-install 2>&1 | tee "$out/prebuild.log"
+          python3 <<'PY'
+          from pathlib import Path
+          p = Path("android/app/build.gradle")
+          s = p.read_text()
+          assert s.count("react {") == 1
+          p.write_text(s.replace("react {", "react {\n    debuggableVariants = []", 1))
+          PY
+          gradle_args=(:app:assembleDebug --no-daemon -PreactNativeArchitectures=x86_64)
+          if ! (cd android && ./gradlew "${gradle_args[@]}") 2>&1 | tee "$out/gradle.log"; then
+            grep -Eq 'Could not (find|resolve) com.google.code.gson:gson:2.9.1' "$out/gradle.log"
+            cat > "$RUNNER_TEMP/gson-mirror.gradle" <<'GRADLE'
+          gradle.beforeSettings { settings ->
+            def repositories = settings.pluginManagement.repositories
+            def alternate = repositories.maven {
+              name = "HoopcheckPinnedCentralFallback"
+              url = "https://maven-central.storage-download.googleapis.com/maven2/"
+              content {
+                includeVersion("com.google.code.gson", "gson", "2.9.1")
+                includeVersion("com.google.code.gson", "gson-parent", "2.9.1")
+                includeVersion("org.sonatype.oss", "oss-parent", "9")
+              }
+            }
+            repositories.remove(alternate)
+            repositories.addFirst(alternate)
+          }
+          GRADLE
+            (cd android && ./gradlew "${gradle_args[@]}" --init-script "$RUNNER_TEMP/gson-mirror.gradle") 2>&1 | tee -a "$out/gradle.log"
+          fi
+          apk="$PWD/android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$apk"
+          unzip -Z1 "$apk" | grep -Fx 'assets/index.android.bundle'
+          sha256sum "$apk" | cut -d ' ' -f 1 > "$out/screens/apk-sha256.txt"
+          cp "$apk" "$out/screens/hoopcheck-guest-emulator-debug.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hoopcheck-android-guest-apk-45ca852
+          path: |
+            ${{ runner.temp }}/hoopcheck-android/screens/*.apk
+            ${{ runner.temp }}/hoopcheck-android/screens/apk-sha256.txt
+            ${{ runner.temp }}/hoopcheck-android/screens/source-commit.txt
+          if-no-files-found: error
+          retention-days: 7
+      - name: Run isolated APK in Android emulator and capture Welcome
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/hoopcheck-android"; pkg="$ANDROID_PREVIEW_PACKAGE"
+          test -e /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          image='system-images;android-35;google_apis;x86_64'
+          sdkmanager emulator "$image" 2>&1 | tee "$out/sdk.log"
+          echo no | avdmanager create avd --force -n hoopcheck-preview -k "$image" 2>&1 | tee "$out/avd.log"
+          "$ANDROID_HOME/emulator/emulator" -avd hoopcheck-preview -port 5554 -no-window -no-audio -no-snapshot -gpu swiftshader_indirect > "$out/emulator.log" 2>&1 &
+          pid=$!
+          trap 'timeout 15 adb logcat -d -s AndroidRuntime ReactNativeJS > "$out/app.log" 2>&1 || true; kill "$pid" 2>/dev/null || true' EXIT
+          timeout 360 adb wait-for-device
+          for tick in {1..150}; do
+            [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" != 1 ]] || break
+            sleep 2
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb shell cmd connectivity airplane-mode enable
+          adb shell svc wifi disable
+          adb shell svc data disable
+          test "$(adb shell settings get global airplane_mode_on | tr -d '\r')" = 1
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+          adb install "$out/screens/hoopcheck-guest-emulator-debug.apk" 2>&1 | tee "$out/install.log"
+          for mode in light dark; do
+            if [[ "$mode" == dark ]]; then night=yes; else night=no; fi
+            adb shell cmd uimode night "$night"
+            adb shell am force-stop "$pkg"
+            adb shell am start -W -n "$pkg/.MainActivity" | tee "$out/start-$mode.log"
+            grep -F 'Status: ok' "$out/start-$mode.log"
+            ready=false
+            skipped=false
+            for tick in {1..28}; do
+              adb shell rm -f /sdcard/hoopcheck-window.xml
+              adb shell uiautomator dump /sdcard/hoopcheck-window.xml >/dev/null || true
+              adb exec-out cat /sdcard/hoopcheck-window.xml >"$out/window-$mode.log"
+              state="$(python3 - "$out/window-$mode.log" "$pkg" <<'PYUI'
+          import re, sys, xml.etree.ElementTree as ET
+          try:
+              nodes = [x.attrib for x in ET.parse(sys.argv[1]).iter("node") if x.get("package") == sys.argv[2]]
+          except ET.ParseError:
+              nodes = []
+          labels = [(x.get("text","").strip().lower(), x.get("content-desc","").strip().lower(), x) for x in nodes]
+          if any("appearance" in (t,d) or x.get("resource-id","").endswith("welcome-appearance") for t,d,x in labels):
+              if any("sign in" in (t,d) or "create account" in (t,d) for t,d,_ in labels):
+                  print("ready")
+                  sys.exit()
+          for t,d,node in labels:
+              if "skip" in (t,d):
+                  bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds",""))
+                  if bounds:
+                      x1,y1,x2,y2 = map(int,bounds.groups())
+                      if x2>x1 and y2>y1: print("skip", (x1+x2)//2, (y1+y2)//2)
+                      break
+          PYUI
+          )"
+              if [[ "$state" == ready ]]; then ready=true; break; fi
+              if [[ "$state" == "skip "* && "$skipped" == false ]]; then
+                read -r _ x y <<<"$state"
+                adb shell input tap "$x" "$y"
+                skipped=true
+              fi
+              sleep 2
+            done
+            test "$ready" = true
+            adb exec-out screencap -p >"$out/screens/welcome-$mode.png"
+            test "$(wc -c <"$out/screens/welcome-$mode.png")" -gt 10000
+          done
+          printf '%s\n' 'Android API 35 x86_64, offline throwaway debug APK, embedded JS, updates disabled, no protected accounts or release evidence.' > "$out/screens/capture-mode.txt"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: hoopcheck-android-guest-preview-45ca852
+          path: |
+            ${{ runner.temp }}/hoopcheck-android/screens/*.png
+            ${{ runner.temp }}/hoopcheck-android/screens/*.txt
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: hoopcheck-android-guest-diagnostics-45ca852
+          path: ${{ runner.temp }}/hoopcheck-android/*.log
+          if-no-files-found: ignore
+          retention-days: 7
