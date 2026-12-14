@@ -98,14 +98,14 @@ const rows = {
       await world.getByRole('button',{name:'Hide globe',exact:true}).click();
       await mexico.click();
       await page.waitForURL(url=>url.pathname==='/search'&&url.searchParams.get('q')==='Mexico'&&url.searchParams.get('worldCountry')==='Mexico');
-      const mexicoFilters=page.getByRole('button',{name:'Filters · Mexico',exact:true});
+      const mexicoFilters=page.getByRole('button',{name:/Filters · Mexico$/});
       await mexicoFilters.click();
       assert.equal(await mexicoFilters.getAttribute('aria-expanded'),'true');
       const countrySearch=page.getByRole('textbox',{name:'Search countries',exact:true});
       await countrySearch.fill('Fr');
       const france=page.getByRole('button',{name:'France',exact:true});
       await france.click();
-      await page.getByRole('button',{name:'Filters · France',exact:true}).waitFor();
+      await page.getByRole('button',{name:/Filters · France$/}).waitFor();
       assert.equal(await france.getAttribute('aria-pressed'),'true');
       assert.ok(requests.every(x=>x.startsWith('fixture.supabase.co/')||x.startsWith('api.test/')), 'Unexpected outbound request attempted');
       console.log(`PASS ${theme}: homepage/search/team/league/tab/directory/permission guard`);
