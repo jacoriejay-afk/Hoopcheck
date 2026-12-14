@@ -91,15 +91,15 @@ export const TabBar = memo(function TabBar() {
   // Directory lists keep navigation in flow so rows never scroll behind glass.
   // Only screens with explicit scroll clearance use the overlay. Form/chat routes
   // retain in-flow navigation until their input surfaces are migrated.
-  const floating = ["/fan-feed", "/reels", "/search"].includes(path) || (path !== "/womens/leagues" && /^\/(players|teams|leagues|womens)\/[^/]+$/.test(path)) || /^\/womens\/leagues\/[^/]+$/.test(path);
+  const floating = ["/feed", "/fan-feed", "/reels", "/search"].includes(path) || (path !== "/womens/leagues" && /^\/(players|teams|leagues|womens)\/[^/]+$/.test(path)) || /^\/womens\/leagues\/[^/]+$/.test(path);
   return <View testID="native-tab-bar" style={{
       ...(floating ? { position: "absolute" as const, left: 0, right: 0, bottom: 0, zIndex: 40 } : {}),
-      paddingHorizontal: Math.max(10, insets.left, insets.right),
-      paddingBottom: insets.bottom, paddingTop: 2,
+      paddingHorizontal: Math.max(path === "/feed" ? 12 : 10, insets.left, insets.right),
+      paddingBottom: insets.bottom + (path === "/feed" ? 8 : 0), paddingTop: 2,
       backgroundColor: floating ? "transparent" : theme.background,
     }}>
-    <GlassSurface navigation branded motionKey={index} style={{borderRadius:24}}><View testID="native-tab-bar-content" onLayout={event => setWidth(event.nativeEvent.layout.width)}>
-    {index >= 0 && activeWidth > 0 ? <Animated.View pointerEvents="none" style={[{
+    <GlassSurface navigation branded={path !== "/feed"} motionKey={index} style={{borderRadius:path === "/feed" ? 32 : 24}}><View testID="native-tab-bar-content" onLayout={event => setWidth(event.nativeEvent.layout.width)}>
+    {path !== "/feed" && index >= 0 && activeWidth > 0 ? <Animated.View pointerEvents="none" style={[{
       position: "absolute", left: activeWidth * .30, bottom: 2, height: theme.courtside.navigation.indicatorHeight,
       width: activeWidth * .40, borderRadius: 2,
       backgroundColor: theme.accent, zIndex: 1,
@@ -115,9 +115,9 @@ export const TabBar = memo(function TabBar() {
             flex: 1, minWidth: 0, minHeight: theme.courtside.navigation.tabHeight,
             paddingVertical: 3, alignItems: "center", justifyContent: "center",
             gap: theme.courtside.navigation.tabGap, opacity: pressed ? .72 : 1,
-            borderRadius: 18, overflow: "hidden",
+            borderRadius: path === "/feed" ? 26 : 18, overflow: "hidden",
           })}>
-            {selected ? <LinearGradient pointerEvents="none" colors={theme.dark?["rgba(255,106,0,.28)","rgba(255,106,0,.03)"]:["rgba(255,106,0,.17)","rgba(255,106,0,.02)"]} style={{position:"absolute",top:3,bottom:3,left:3,right:3,borderRadius:18}}/> : null}
+            {selected && path === "/feed" ? <View pointerEvents="none" style={{position:"absolute",top:2,bottom:2,left:3,right:3,borderRadius:24,backgroundColor:theme.dark?"rgba(255,90,31,.22)":"rgba(245,75,11,.10)"}}/> : selected ? <LinearGradient pointerEvents="none" colors={theme.dark?["rgba(255,106,0,.28)","rgba(255,106,0,.03)"]:["rgba(255,106,0,.17)","rgba(255,106,0,.02)"]} style={{position:"absolute",top:3,bottom:3,left:3,right:3,borderRadius:18}}/> : null}
             <View style={{width:42,maxWidth:"90%",minHeight:theme.courtside.navigation.iconSize+5,borderRadius:theme.radius.control,backgroundColor:"transparent",alignItems:"center",justifyContent:"center"}}>{tab.icon === "home" ? <Ionicons name={selected ? "home" : "home-outline"} size={theme.courtside.navigation.iconSize - 2} color={selected ? theme.accent : theme.muted} /> : tab.icon === "search" ? <Ionicons name={selected ? "search" : "search-outline"} size={theme.courtside.navigation.iconSize - 2} color={selected ? theme.accent : theme.muted} /> : <ArenaIcon name={tab.icon} size={theme.courtside.navigation.iconSize} active={selected} color={selected ? theme.accent : theme.muted}/>}</View>
             <Text testID={`tab-label-${tab.label.toLowerCase()}`} style={{
               fontFamily: theme.type.ui.fontFamily, ...theme.type.navigationLabel, textAlign: "center", maxWidth: "100%", flexShrink: 1,
