@@ -167,8 +167,8 @@ export default function AccountScreen() {
   return <SafeAreaView edges={["top","left","right","bottom"]} style={{flex:1,backgroundColor:theme.background}}>
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingHorizontal:theme.spacing.lg,paddingTop:theme.spacing.sm,paddingBottom:theme.spacing.xl,gap:theme.spacing.sm,maxWidth:680,width:"100%",alignSelf:"center"}}>
       <GlassSurface navigation style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginBottom:1,paddingHorizontal:8}}>
-        <Text accessibilityRole="header" style={{...theme.type.title,color:theme.foreground,flex:1}}>{nativeNavigationText(language,"Account")}</Text>
-        <View style={{flexDirection:"row",alignItems:"center",gap:4}}>
+        <Text accessibilityRole="header" style={{...theme.type.title,color:theme.foreground,flex:1,minWidth:0,flexShrink:1}}>{nativeNavigationText(language,"Account")}</Text>
+        <View style={{flexDirection:"row",alignItems:"center",gap:4,flexShrink:0}}>
           <Pressable accessibilityRole="button" accessibilityLabel="Refresh account" onPress={()=>{retry();setAppearanceRevision(value=>value+1);}}
             style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}>
             <Ionicons name="refresh-outline" size={22} color={theme.muted}/>

@@ -60,7 +60,7 @@ export default function Settings() {
     } catch { setError("Unable to save app lock. Please try again."); }
     finally { setBusy(false); }
   }
-  return <ScrollView style={{ flex: 1, backgroundColor: theme.background }} contentContainerStyle={{ padding: theme.spacing.lg, gap: theme.spacing.xl }}>
+  return <ScrollView testID="settings-theme-surface" style={{ flex: 1, backgroundColor: theme.background }} contentContainerStyle={{ padding: theme.spacing.lg, gap: theme.spacing.xl }}>
     <View accessibilityRole="radiogroup" accessibilityLabel={nativeText(language,"appearance")} style={{ gap: 8 }}>
       <Text style={{ color: theme.foreground, ...theme.type.section }}>{nativeText(language,"appearance")}</Text>
       {(["system", "light", "dark", "midnight"] as const).map(value => <Pressable key={value} accessibilityRole="radio" accessibilityLabel={value === "system" ? "Use device theme" : `${value === "midnight" ? "Midnight Black" : value === "light" ? "Light" : "Dark"} theme`} accessibilityState={{ checked: preferences.theme === value, disabled: themeBusy }} aria-checked={preferences.theme === value} aria-disabled={themeBusy} disabled={themeBusy} onPress={() => {
