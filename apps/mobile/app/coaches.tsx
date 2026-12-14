@@ -1,3 +1,4 @@
+import { CourtCardPress } from "../components/CourtCardPress";
 import { DirectoryListSeparator } from "../components/DirectoryListSeparator";
 import { FlashList } from "@shopify/flash-list";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
@@ -111,14 +112,14 @@ export default function CoachesScreen() {
           ItemSeparatorComponent={DirectoryListSeparator}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={theme.accent} colors={[theme.accent]} progressBackgroundColor={theme.surface} />}
           renderItem={({ item }) => (
-            <Pressable accessibilityRole="link" accessibilityLabel={`View ${item.name}`} onPress={()=>router.push({pathname:"/coaches/[id]",params:{id:item.id}})}><GlassCard style={styles.card}>
+            <CourtCardPress feedbackRadius={12} accessibilityRole="link" accessibilityLabel={`View ${item.name}`} onPress={()=>router.push({pathname:"/coaches/[id]",params:{id:item.id}})}><GlassCard style={styles.card}>
               <View style={styles.avatar}><Text style={styles.avatarText}>{item.name.slice(0, 1).toUpperCase()}</Text></View>
               <View style={styles.cardBody}>
                 <Text style={styles.coachName}>{item.name}</Text>
                 <Text style={styles.meta}>{[item.city, item.country].filter(Boolean).join(", ") || "Location not listed"}</Text>
                 {item.website && /^https?:\/\//i.test(item.website) ? <Text style={styles.website}>{item.website}</Text> : null}
               </View>
-            </GlassCard></Pressable>
+            </GlassCard></CourtCardPress>
           )}
           ListEmptyComponent={loading ? <Skeleton /> : (<View style={styles.empty}><Text style={styles.emptyTitle}>{error?"Coach directory unavailable":appliedTerm?"No matching coaches":"No coach records available yet"}</Text><Text style={styles.emptyText}>{error?"Retry when you are connected.":appliedTerm?"Try another name or location.":"No sample or invented coaches are shown."}</Text></View>)}
           ListFooterComponent={(loading && items.length === 0) ? null : hasMore ? <Button onPress={() => void nextPage()} style={styles.more}>{loading ? <ActivityIndicator color={theme.onButton} /> : <Text style={styles.moreText}>{ft("Load more")}</Text>}</Button> : <Text style={styles.footer}>Directory listings are not endorsements. Confirm current employment, references, and contract terms before making a decision.</Text>}

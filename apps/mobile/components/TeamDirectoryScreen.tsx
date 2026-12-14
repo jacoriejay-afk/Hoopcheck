@@ -1,3 +1,4 @@
+import { CourtCardPress } from "./CourtCardPress";
 import { DirectoryListSeparator } from "./DirectoryListSeparator";
 import { FlashList } from "@shopify/flash-list";
 import {directoryCountryLabel,directoryDiscoveryText,type directoryDiscoveryKeys} from "../../../lib/mobile-copy/directory-discovery-copy";
@@ -14,7 +15,7 @@ import { Input, Button } from "../src/primitives";
 import { Sheet } from "../components/Sheet";
 import { useCachedRead, useNetwork } from "../src/native/network";
 import { OfflineBanner } from "../components/OfflineBanner";
-import { Skeleton } from "../components/Motion";
+import { ContentLoadingPlaceholder } from "./ContentLoadingPlaceholder";
 import { RecentSearches, useRecentSearches } from "../components/RecentSearches";
 import { motion } from "../src/motion/config";
 import { useEntryTheme, type EntryTheme } from "../src/theme";
@@ -151,7 +152,7 @@ export function TeamDirectoryScreen({ women = false }: { women?: boolean }) {
           ItemSeparatorComponent={DirectoryListSeparator}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={theme.accent} colors={[theme.accent]} progressBackgroundColor={theme.surface} />}
           renderItem={({ item, target }) => (
-            <Pressable accessibilityRole="link" accessibilityLabel={[item.name,item.country?countryLabel(item.country):null,item.league_name,item.city].filter(Boolean).join(", ")} accessibilityHint={copy("teamHint")} accessibilityActions={[{name:"teamActions",label:copy("teamActions")}]} onAccessibilityAction={event => { if (event.nativeEvent.actionName === "teamActions") setPreview(item); }} onLongPress={() => setPreview(item)} onPress={() => router.push(profileRoute(item.id))} style={styles.card}>
+            <CourtCardPress accessibilityRole="link" accessibilityLabel={[item.name,item.country?countryLabel(item.country):null,item.league_name,item.city].filter(Boolean).join(", ")} accessibilityHint={copy("teamHint")} accessibilityActions={[{name:"teamActions",label:copy("teamActions")}]} onAccessibilityAction={event => { if (event.nativeEvent.actionName === "teamActions") setPreview(item); }} onLongPress={() => setPreview(item)} onPress={() => router.push(profileRoute(item.id))} style={styles.card}>
               <EntityArtwork name={item.name} kind={women ? "women" : "teams"} size={46} logoUrl={target==="Cell" ? item.logo_url : null} logoBg={item.logo_bg} publicDirectoryLogo />
               <View style={styles.cardBody}>
                 <Text style={styles.teamName}>{item.name}</Text>
@@ -161,9 +162,9 @@ export function TeamDirectoryScreen({ women = false }: { women?: boolean }) {
                 </View>
               </View>
               <Ionicons accessible={false} name={direction === "rtl" ? "chevron-back" : "chevron-forward"} size={17} color={theme.muted} />
-            </Pressable>
+            </CourtCardPress>
           )}
-          ListEmptyComponent={loading ? <Skeleton /> : (<View style={styles.empty}><Text style={styles.emptyTitle}>{ft("No teams found")}</Text><Text style={styles.emptyText}>{copy("noResults")}</Text></View>)}
+          ListEmptyComponent={loading ? <ContentLoadingPlaceholder variant="teams" label={copy("loading")} /> : (<View style={styles.empty}><Text style={styles.emptyTitle}>{ft("No teams found")}</Text><Text style={styles.emptyText}>{copy("noResults")}</Text></View>)}
           ListFooterComponent={(loading && items.length === 0) ? null : hasMore ? <Button onPress={() => void nextPage()} style={styles.more}>{loading ? <ActivityIndicator color={theme.onButton} /> : <Text style={styles.moreText}>{ft("Load more")}</Text>}</Button> : <Text style={styles.footer}>{ft("Team data can change. Confirm contract details directly before signing.")}</Text>}
           onEndReachedThreshold={0.5}
           onEndReached={() => { if (hasMore && !loading && !refreshing) void nextPage(); }}

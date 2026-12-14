@@ -8,7 +8,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { EntityArtwork } from "./EntityArtwork";
 import { useEntryTheme } from "../src/theme";
 import type { LiveGame, GameTeam } from "../src/native/liveGames";
-import { gameDisplayState, providerReceiptLabel, nativeScoreDisplay } from "../src/native/gameFreshness";
+import { gameDisplayState, providerReceiptLabel, nativeScoreDisplay, recentScoreMotion } from "../src/native/gameFreshness";
 
 /**
  * Short, one-shot pulse only when a previously rendered LIVE score changes.
@@ -77,6 +77,7 @@ export function Scoreboard({ game, teams, checkedAtMs, nowMs, featured = false, 
   const state = gameDisplayState(game, nowMs, checkedAtMs);
   const display = nativeScoreDisplay(game, nowMs);
   const live = state.isLive && !display.warning;
+  const motionLive = active && live && recentScoreMotion(game.score_updated_at, nowMs);
   const reduced = useMotionSetting();
   const [size, setSize] = useState({ width: 0, height: 0 });
   const showBorder = featured && live;
@@ -86,7 +87,7 @@ export function Scoreboard({ game, teams, checkedAtMs, nowMs, featured = false, 
   const away = visitor?.name || game.opponent_name || "Opponent";
   return <View onLayout={featured ? ({ nativeEvent: { layout } }) => setSize(previous => previous.width === layout.width && previous.height === layout.height ? previous : { width: layout.width, height: layout.height }) : undefined} style={{ gap: featured ? 11 : 8, borderLeftWidth: live && !showBorder ? 3 : 0, borderLeftColor: t.button, padding: featured ? 15 : 6, borderRadius: featured ? 12 : 0, backgroundColor: featured ? t.surface : "transparent", overflow: "hidden" }}>
     {featured ? <LinearGradient pointerEvents="none" colors={t.dark?["#252525","#171717",live?"#382015":"#1B1B1B"]:["#FFFFFF","#F7F7F5",live?"#FFEEE3":"#F7F7F5"]} start={{x:0,y:0}} end={{x:1,y:1}} style={StyleSheet.absoluteFill}/> : null}
-    {showBorder ? <LiveBorder width={size.width} height={size.height} running={active && !reduced} /> : null}
+    {showBorder ? <LiveBorder width={size.width} height={size.height} running={motionLive && !reduced} /> : null}
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: t.spacing.sm, alignItems: "center" }}>
       <View style={{ backgroundColor: live ? t.accentSurface : t.chip, paddingHorizontal: t.spacing.sm, paddingVertical: t.spacing.xs, borderRadius: 7 }}><Text style={{ color: live ? t.accent : t.onChip, ...t.type.caption, fontWeight: "700" }}>{display.warning && state.isLive ? "Awaiting score update" : state.label}{live && display.showPeriod && game.period_label ? ` · ${game.period_label}` : ""}</Text></View>
       <Text style={{ color: t.muted, ...t.type.caption }}>{game.scheduled_at && Number.isFinite(Date.parse(game.scheduled_at)) ? new Date(game.scheduled_at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "Tip-off not confirmed"}</Text>
@@ -94,7 +95,7 @@ export function Scoreboard({ game, teams, checkedAtMs, nowMs, featured = false, 
     {([{ name: home, score: display.homeScore, logo: host?.logo_url, bg: host?.logo_bg }, { name: away, score: display.awayScore, logo: visitor?.logo_url, bg: visitor?.logo_bg }]).map((team, index) => <View key={index} style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
       <EntityArtwork name={team.name} kind="teams" size={featured ? 40 : 32} logoUrl={team.logo} logoBg={team.bg} />
       <Text style={{ flex: 1, minWidth: 0, color: t.foreground, ...t.type.section }}>{team.name}</Text>
-      <ScoreValue gameId={game.id} name={team.name} score={team.score} live={live} color={t.foreground} fontSize={featured ? 36 : 28} fontFamily={featured?t.type.display.fontFamily:t.type.ui.fontFamily} />
+      <ScoreValue gameId={game.id} name={team.name} score={team.score} live={motionLive} color={t.foreground} fontSize={featured ? 36 : 28} fontFamily={featured?t.type.display.fontFamily:t.type.ui.fontFamily} />
     </View>)}
     {display.homeScore == null || display.awayScore == null ? <Text style={{ color: t.muted, ...t.type.caption }}>Score not reported</Text> : null}
     {game.status === "live" ? <Text style={{ color: t.muted, ...t.type.caption }}>{providerReceiptLabel(game.score_updated_at, nowMs)}</Text> : null}

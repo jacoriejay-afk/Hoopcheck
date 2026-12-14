@@ -6,7 +6,7 @@ for(const path of ['../components/TeamDirectoryScreen.tsx','../components/League
  const src=read(path);
  assert.equal((src.match(/<FlashList\b/g)||[]).length,1);
  assert.match(src,/<FlashList[\s\S]*ListHeaderComponent=\{<>[\s\S]*<Input[\s\S]*ListEmptyComponent=\{/);
- assert.match(src,/ListEmptyComponent=\{[^\n]*loading|ListEmptyComponent=\{[\s\S]*loading \? <Skeleton/);
+ assert.match(src,/ListEmptyComponent=\{[^\n]*loading|ListEmptyComponent=\{[\s\S]*loading \? <(?:Skeleton|ContentLoadingPlaceholder)/);
  assert.match(src,/paddingBottom: 12/);
  assert.match(src,/onEndReached=/);
  assert.match(src,/RefreshControl/);

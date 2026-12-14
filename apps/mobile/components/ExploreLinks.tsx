@@ -1,7 +1,8 @@
+import { CourtCardPress } from "./CourtCardPress";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeDirection } from "../src/native/languageCopy";
 import { nativeFeatureText } from "../src/native/featureCopy";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useEntryTheme } from "../src/theme";
@@ -40,7 +41,7 @@ export function ExploreLinks({ publicOnly = false, compact = false, hideCoreDire
     {priority.length && !hideCoreDirectories ? <Text accessibilityRole="header" style={{ width: "100%", color: theme.muted, fontSize: 12, fontWeight: "700" }}>{ft("Suggested for your role")}</Text> : null}
     {sections.filter(section => section.items.length > 0).map(section=><View key={section.title || "all"} style={{gap:8}}>{section.title?<Text accessibilityRole="header" style={{color:theme.foreground,fontFamily:theme.type.ui.fontFamily,fontSize:19,fontWeight:"700",letterSpacing:-.4}}>{ft(section.title)}</Text>:null}<View style={gridStyle}>
     {section.items.map((item) =>
-      <Pressable key={item.href} accessibilityRole="link" accessibilityLabel={ft(item.title)}
+      <CourtCardPress key={item.href} accessibilityRole="link" accessibilityLabel={ft(item.title)}
         testID={`directory-${item.title.toLowerCase()}`} onPress={() => router.push(item.href)}
         style={({ pressed }) => ({
           flexDirection: compact ? "column" : "row", alignItems: compact ? "stretch" : "center",
@@ -57,13 +58,13 @@ export function ExploreLinks({ publicOnly = false, compact = false, hideCoreDire
           {!compact || priority.includes(item.href) ? <Text style={{ color: theme.muted, fontSize: 12, lineHeight: 17 }}>{ft(item.detail)}</Text> : null}
         </View>
         {!compact ? <Ionicons name={nativeDirection(language)==="rtl"?"chevron-back":"chevron-forward"} size={17} color={theme.muted} /> : null}
-      </Pressable>)}</View></View>)}
+      </CourtCardPress>)}</View></View>)}
     {!publicOnly ? <View style={{gap:8}}>{grouped?<Text accessibilityRole="header" style={{color:theme.foreground,fontFamily:"HoopCheckDisplay",fontSize:19}}>{ft("Professional network & safety")}</Text>:null}<View style={gridStyle}>{([
       { kind: "agents", title: "Agents & Scouts", detail: "Discover professional showcases", icon: "briefcase-outline" },
       { kind: "creators", title: "Creators", detail: "Discover the basketball creator network", icon: "videocam-outline" },
       { kind: "safety", title: "Player Safety", detail: "Recognize and report suspicious offers", icon: "shield-checkmark-outline" },
     ] as const).map(item =>
-      <Pressable key={item.kind} accessibilityRole="link" accessibilityLabel={ft(item.title)}
+      <CourtCardPress key={item.kind} accessibilityRole="link" accessibilityLabel={ft(item.title)}
         onPress={() => router.push({ pathname: "/account/network", params: { kind: item.kind } })}
         style={({ pressed }) => ({
           flexDirection: "row", alignItems: "center",
@@ -78,6 +79,6 @@ export function ExploreLinks({ publicOnly = false, compact = false, hideCoreDire
           {!compact ? <Text style={{ color: theme.muted, fontSize: 12, lineHeight: 17 }}>{ft(item.detail)}</Text> : null}
         </View>
         {!compact ? <Ionicons name={nativeDirection(language)==="rtl"?"chevron-back":"chevron-forward"} size={17} color={theme.foreground} /> : null}
-      </Pressable>)}</View></View> : null}
+      </CourtCardPress>)}</View></View> : null}
   </View>;
 }

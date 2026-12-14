@@ -8,7 +8,7 @@ import {reelEditorText,type ReelEditorKey} from "../../../lib/mobile-copy/reel-e
 import {formatNativeNumber} from "../src/native/languageFormat";
 import { firstPartyJsonFetch } from "../src/native/firstPartyJsonFetch";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, AppState, Pressable, ScrollView, Share, Text, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, AppState, Pressable, ScrollView, Share, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { VideoView, useVideoPlayer } from "expo-video";
 import { Ionicons } from "@expo/vector-icons";
 import { Button } from "../src/primitives";
@@ -55,14 +55,21 @@ function SignedReelPlayer({ reel, authorizationDeadline, onFailure }: { reel: Cu
     const deadlineTimer = setTimeout(synchronize, Math.max(0, authorizationDeadline - Date.now()));
     return () => { clearTimeout(deadlineTimer); app.remove(); status.remove(); try { player.pause(); } catch { /* native release may already have completed */ } };
   }, [player, playing, reel.source.expiresAt, authorizationDeadline, onFailure]);
+  function togglePlayback(){
+    const now=Date.now();
+    if(now>=authorizationDeadline||!shouldPlaySignedReel(true,AppState.currentState,reel.source.expiresAt,now))return;
+    setPlaying(value=>!value);
+  }
   return <View style={{ gap: 10 }}>
     <View style={{ overflow: "hidden", backgroundColor: "#0A0A0A" }}>
       <VideoView accessibilityLabel={socialAccessText(language,"videoPlayer")} player={player} style={{ width: "100%", height: videoHeight }} contentFit="contain" nativeControls={false} allowsFullscreen={false} allowsPictureInPicture={false} />
+      {playbackStatus==="readyToPlay"?<Pressable accessible={false} focusable={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+        style={StyleSheet.absoluteFill} onPress={togglePlayback}/>:null}
       {playbackStatus === "loading" || playbackStatus === "idle" ? <View pointerEvents="none" accessibilityLiveRegion="polite" style={{ position: "absolute", left: 0, right: 0, bottom: 20, alignItems: "center", gap: 6 }}><ActivityIndicator color="#F7F7F5" /><Text style={{color:"#F7F7F5", backgroundColor:"#171717", paddingHorizontal:10, paddingVertical:5, borderRadius:8}}>{ct("loadingVideo")}</Text></View> : null}
     </View>
     <Text accessibilityLiveRegion="polite" style={{ color: theme.muted, fontSize: 12 }}>{ct(!playing ? "paused" : playbackStatus === "readyToPlay" ? "readyToPlay" : "preparingPlayback")}</Text>
     <GlassSurface navigation branded style={{flexDirection:"row",flexWrap:"wrap",gap:8,padding:4}}>
-      <Pressable accessibilityRole="button" accessibilityLabel={ct(playing?"pauseReel":"playReel")} onPress={() => setPlaying(value => !value)} style={{flex:1,minHeight:44,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:8,borderRadius:22,backgroundColor:theme.elevatedSurface}}><Ionicons name={playing?"pause":"play"} size={20} color={theme.foreground}/><Text style={{color:theme.foreground,fontWeight:"700"}}>{ct(playing?"pauseReel":"playReel")}</Text></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel={ct(playing?"pauseReel":"playReel")} onPress={togglePlayback} style={{flex:1,minHeight:44,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:8,borderRadius:22,backgroundColor:theme.elevatedSurface}}><Ionicons name={playing?"pause":"play"} size={20} color={theme.foreground}/><Text style={{color:theme.foreground,fontWeight:"700"}}>{ct(playing?"pauseReel":"playReel")}</Text></Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={ct(muted?"soundOn":"muteReel")} style={{flex:1,minHeight:44,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:8,borderRadius:22,backgroundColor:theme.elevatedSurface}} onPress={() => {
         // Expo VideoPlayer is an imperative native shared object, not React state.
         // eslint-disable-next-line react-hooks/immutability

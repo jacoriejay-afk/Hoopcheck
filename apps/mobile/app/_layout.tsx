@@ -145,8 +145,9 @@ function RootLayout() {
       <StatusBar style={theme.dark || /^\/(teams|womens)\/(?!leagues$)[^/]+$/.test(pathname) && !signedIn ? "light" : "dark"} />
       <Stack
         screenOptions={({ route }) => ({
-          animation: peerRoutes.has(route.name) ? "none" : reduced || entryRoutes.has(route.name) ? "fade" : "default",
-          animationDuration: reduced ? motion.shortFade : entryRoutes.has(route.name) ? motion.entryTransition : motion.screenTransition,
+          animation: reduced || peerRoutes.has(route.name) ? "none" : entryRoutes.has(route.name) ? "fade" : "slide_from_right",
+          gestureEnabled: !peerRoutes.has(route.name) && !entryRoutes.has(route.name),
+          animationDuration: entryRoutes.has(route.name) ? motion.entryTransition : motion.screenTransition,
           header: ({ navigation, options, route, back }) => signedIn && route.name === "search" ? <OrangeIdentityHeader includeTopInset onBack={back ? () => navigation.goBack() : undefined} /> : <NativePageHeader title={options.title || route.name} branded={route.name === "search"} onArena={route.name === "teams/[id]" || route.name === "womens/[id]"} onBack={back ? () => navigation.goBack() : undefined} />,
           headerTransparent: false,
           headerStyle: { backgroundColor: theme.background },

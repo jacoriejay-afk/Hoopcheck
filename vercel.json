@@ -170,6 +170,7 @@
       "qa/build25-regional-billing-20261213": false,
       "release/build25-public-launch": false,
       "perf/alive-fast-a": false,
+      "perf/alive-fast-b": false,
       "fix/hoopfeed-publication-recovery-20261213": false
     }
   }

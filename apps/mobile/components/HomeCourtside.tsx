@@ -1,3 +1,4 @@
+import { CourtCardPress } from "./CourtCardPress";
 import { useHomeCourtCache } from "../src/native/HomeCourtCache";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -142,19 +143,19 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished}: {refreshVers
       <ArenaHeading title="From HoopFeed" cta="Open HoopFeed" onPress={()=>router.push("/feed")}/>
       {!feedAccess?<Text style={{color:t.muted,fontSize:12}}>Community posts require an eligible membership.</Text>:
         data.posts===undefined?<Skeleton compact rows={1} label="Loading HoopFeed preview" />:data.posts===null?<Text accessibilityRole="alert" style={{color:t.muted}}>HoopFeed preview could not load.</Text>:
-        !data.posts.length?<Pressable accessibilityRole="link" accessibilityLabel="Open HoopFeed to start a discussion"
+        !data.posts.length?<CourtCardPress feedbackRadius={12} accessibilityRole="link" accessibilityLabel="Open HoopFeed to start a discussion"
           onPress={()=>router.push("/feed")} style={{minHeight:48,justifyContent:"center",
             borderRadius:12,borderWidth:1,borderColor:t.border,backgroundColor:t.surface,
             paddingHorizontal:12,paddingVertical:8}}>
           <Text style={{color:t.foreground,fontSize:12,fontWeight:"600"}}>
             No community posts yet. Start a discussion in HoopFeed →
           </Text>
-        </Pressable>:
-        data.posts.map(post=><Pressable accessibilityRole="button" key={post.id} style={({pressed})=>({minHeight:72,padding:12,borderRadius:16,borderWidth:1,borderColor:t.border,backgroundColor:t.surface,opacity:pressed?.72:1,gap:5})} onPress={()=>router.push({pathname:"/feed",params:{post:post.id}})}>
+        </CourtCardPress>:
+        data.posts.map(post=><CourtCardPress feedbackRadius={16} accessibilityRole="button" key={post.id} style={({pressed})=>({minHeight:72,padding:12,borderRadius:16,borderWidth:1,borderColor:t.border,backgroundColor:t.surface,opacity:pressed?.72:1,gap:5})} onPress={()=>router.push({pathname:"/feed",params:{post:post.id}})}>
           <LinearGradient pointerEvents="none" colors={t.dark?["#303030","#181818","#261B16"]:["#FFFFFF","#F7F7F5","#FFF3EA"]} start={{x:0,y:0}} end={{x:1,y:1}} style={[StyleSheet.absoluteFill,{borderRadius:16}]}/>
           <Text style={{color:t.muted,...t.type.caption}}>{post.profiles?.display_name||"HoopCheck member"} · {new Date(post.created_at).toLocaleDateString(language)}</Text>
           <Text numberOfLines={3} style={{color:t.foreground,...t.type.body}}>{post.body||(post.video_url?"Watch a community highlight":"View community media")}</Text>
-        </Pressable>)}
+        </CourtCardPress>)}
       {data.teams===null || (gameAccess && data.games===null) || (feedAccess && data.posts===null) ? <Button secondary onPress={()=>setRevision(v=>v+1)}>Retry unavailable content</Button> : null}
     </>}
     <MyCourtActions key={`${uid}:${role}`} userId={uid!} role={role!} feedEnabled={feedAccess} />
@@ -162,20 +163,20 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished}: {refreshVers
       <ArenaHeading title={copy("Game center")} cta={gameAccess ? copy("All games") : undefined} onPress={()=>router.push("/fan-live")}/>
       {!gameAccess?<Text style={{color:t.muted,fontSize:12}}>Game Center requires an eligible membership.</Text>:
         !data||data.games===undefined?<Skeleton compact rows={1} label="Loading games" />:data.games===null?<Text accessibilityRole="alert" style={{color:t.muted}}>Scores could not load.</Text>:
-        !previewGames.length?<Pressable accessibilityRole="link" accessibilityLabel={copy("Browse results")} onPress={()=>router.push({pathname:"/fan-live",params:{section:"results"}})} style={{minHeight:64,padding:12,flexDirection:"row",alignItems:"center",gap:10,borderRadius:18,borderWidth:1,borderColor:t.border,backgroundColor:t.surface,overflow:"hidden"}}><LinearGradient pointerEvents="none" colors={t.dark?["#333333","#191919","#321D14"]:["#FFFFFF","#F7F7F5","#FFEEE3"]} start={{x:0,y:0}} end={{x:1,y:1}} style={StyleSheet.absoluteFill}/><Ionicons name="basketball-outline" size={28} color={t.accentText}/><View style={{flex:1,gap:3}}><Text style={{color:t.foreground,fontSize:13,fontWeight:"600"}}>{copy("Browse results")}</Text><Text style={{color:t.muted,fontSize:12}}>{copy("No live or upcoming games right now.")}</Text></View><Ionicons name="chevron-forward" size={18} color={t.muted}/></Pressable>:
-        previewGames.map((game, index)=><Pressable accessibilityRole="button" key={game.id} style={({pressed})=>({minHeight:44,paddingVertical:8,borderBottomWidth:1,borderColor:t.border,opacity:pressed?.72:1})} onPress={()=>router.push({pathname:"/fan-live",params:{gameId:game.id}})}>
+        !previewGames.length?<CourtCardPress feedbackRadius={18} accessibilityRole="link" accessibilityLabel={copy("Browse results")} onPress={()=>router.push({pathname:"/fan-live",params:{section:"results"}})} style={{minHeight:64,padding:12,flexDirection:"row",alignItems:"center",gap:10,borderRadius:18,borderWidth:1,borderColor:t.border,backgroundColor:t.surface,overflow:"hidden"}}><LinearGradient pointerEvents="none" colors={t.dark?["#333333","#191919","#321D14"]:["#FFFFFF","#F7F7F5","#FFEEE3"]} start={{x:0,y:0}} end={{x:1,y:1}} style={StyleSheet.absoluteFill}/><Ionicons name="basketball-outline" size={28} color={t.accentText}/><View style={{flex:1,gap:3}}><Text style={{color:t.foreground,fontSize:13,fontWeight:"600"}}>{copy("Browse results")}</Text><Text style={{color:t.muted,fontSize:12}}>{copy("No live or upcoming games right now.")}</Text></View><Ionicons name="chevron-forward" size={18} color={t.muted}/></CourtCardPress>:
+        previewGames.map((game, index)=><CourtCardPress accessibilityRole="button" key={game.id} style={({pressed})=>({minHeight:44,paddingVertical:8,borderBottomWidth:1,borderColor:t.border,opacity:pressed?.72:1})} onPress={()=>router.push({pathname:"/fan-live",params:{gameId:game.id}})}>
           <Scoreboard game={game} teams={data.games!.teams} nowMs={clockMs} featured={index === 0} active={active}/>
-        </Pressable>)}
+        </CourtCardPress>)}
     </View>
     <ArenaHeading title="My Teams" cta="Find teams" onPress={()=>router.push("/teams")}/>
     {!data||data.teams===undefined?<Skeleton compact rows={1} label="Loading your teams" />:data.teams===null?<Text accessibilityRole="alert"
       style={{color:t.muted}}>Your teams could not load. Pull down to refresh.</Text>:followTeams.length===0?
-      <Pressable accessibilityRole="link" onPress={()=>router.push("/teams")} style={{minHeight:55,
+      <CourtCardPress feedbackRadius={16} accessibilityRole="link" onPress={()=>router.push("/teams")} style={{minHeight:55,
         borderRadius:16,backgroundColor:t.surface,borderWidth:1,borderColor:t.border,
         padding:12,justifyContent:"center"}}>
         <Text style={{color:t.muted}}>Follow a team to see it here.</Text>
-      </Pressable>:
-      followTeams.slice(0,2).map(team=><Pressable key={team.target_id}
+      </CourtCardPress>:
+      followTeams.slice(0,2).map(team=><CourtCardPress key={team.target_id}
         accessibilityRole="link" accessibilityLabel={team.display_name||"View team"}
         onPress={()=>router.push({pathname:"/teams/[id]",params:{id:team.target_id}})}
         style={({pressed})=>({opacity:pressed?.8:1,borderRadius:0,overflow:"hidden",borderBottomWidth:1,
@@ -189,7 +190,7 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished}: {refreshVers
           </View>
           <Ionicons name="chevron-forward" color={t.accent} size={20}/>
         </View>
-      </Pressable>)}
+      </CourtCardPress>)}
 
     {role==="player"&&reviewPromptVisible?<View style={{flexDirection:"row",alignItems:"center",gap:10,paddingVertical:8,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:t.border}}>
       <Pressable accessibilityRole="link" onPress={()=>router.push("/teams")} style={{flex:1,minHeight:44,flexDirection:"row",alignItems:"center",gap:10}}><Ionicons name="clipboard-outline" color={t.accentText} size={22}/><View style={{flex:1,gap:3}}><Text style={{color:t.foreground,fontSize:13,fontWeight:"600"}}>Share a team review</Text><Text style={{color:t.muted,fontSize:12}}>Help the next player</Text></View></Pressable>

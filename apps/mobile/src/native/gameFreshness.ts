@@ -105,3 +105,9 @@ export function nativeScoreDisplay(game:ScoreDisplayInput,nowMs=Date.now()){
     showPeriod:!isFallback&&!unknownSource,
   };
 }
+
+/** Stricter decorative-motion gate. This does not determine the score label. */
+export function recentScoreMotion(receiptAt?: string | null, nowMs = Date.now()): boolean {
+  const age=nowMs-Date.parse(receiptAt ?? "");
+  return Number.isFinite(age) && age>=0 && age<5*60_000;
+}

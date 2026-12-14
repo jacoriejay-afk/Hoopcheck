@@ -1,3 +1,4 @@
+import { CourtCardPress } from "../components/CourtCardPress";
 import { DirectoryListSeparator } from "../components/DirectoryListSeparator";
 import { FlashList } from "@shopify/flash-list";
 import { Ionicons } from "@expo/vector-icons";
@@ -13,7 +14,7 @@ import { PlayerAccess } from "../components/PlayerAccess";
 import { Input, Button } from "../src/primitives";
 import { useCachedRead, useNetwork } from "../src/native/network";
 import { OfflineBanner } from "../components/OfflineBanner";
-import { Skeleton } from "../components/Motion";
+import { ContentLoadingPlaceholder } from "../components/ContentLoadingPlaceholder";
 import { RecentSearches, useRecentSearches } from "../components/RecentSearches";
 import { motion } from "../src/motion/config";
 import { useEntryTheme, type EntryTheme } from "../src/theme";
@@ -136,7 +137,7 @@ function PlayerDirectory() {
           ItemSeparatorComponent={DirectoryListSeparator}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={theme.accent} colors={[theme.accent]} progressBackgroundColor={theme.surface} />}
           renderItem={({ item, target }) => (
-            <Pressable accessibilityRole="link" accessibilityLabel={item.display_name||item.username||ft("Profile")} onPress={() => router.push(`/players/${item.id}`)} style={styles.card}>
+            <CourtCardPress feedbackRadius={12} accessibilityRole="link" accessibilityLabel={item.display_name||item.username||ft("Profile")} onPress={() => router.push(`/players/${item.id}`)} style={styles.card}>
               <ProfileAvatar url={target==="Cell" ? item.avatar_url : null} name={item.display_name || item.username || "Player"} size={44} />
               <View style={styles.cardBody}>
                 <View style={{flexDirection:"row",alignItems:"center",gap:4}}>
@@ -149,13 +150,13 @@ function PlayerDirectory() {
                 {item.free_agent ? <Text style={styles.freeAgent}>Free agent · self-listed</Text> : null}
               </View>
               <Text style={styles.openArrow}>›</Text>
-            </Pressable>
+            </CourtCardPress>
           )}
           ListEmptyComponent={error?null:!appliedTerm ? (<View style={styles.empty}>
           <Ionicons accessible={false} name="search-outline" size={28} color={theme.accentText}/>
 
           <Text style={styles.emptyText}>Enter at least two characters to find matching public profiles.</Text>
-        </View>) : loading ? <Skeleton /> : (<View style={styles.empty}><Text style={styles.emptyTitle}>No matching public player profiles found</Text><Text style={styles.emptyText}>Profiles appear here only when they are public, marked as professional, and visible under current privacy and moderation settings.</Text></View>)}
+        </View>) : loading ? <ContentLoadingPlaceholder variant="players" label={ft("Loading…")} /> : (<View style={styles.empty}><Text style={styles.emptyTitle}>No matching public player profiles found</Text><Text style={styles.emptyText}>Profiles appear here only when they are public, marked as professional, and visible under current privacy and moderation settings.</Text></View>)}
           ListFooterComponent={!appliedTerm || (loading && items.length === 0) ? null : hasMore ? <Button onPress={() => void nextPage()} style={styles.more}>{loading ? <ActivityIndicator color={theme.onButton} /> : <Text style={styles.moreText}>{ft("Load more")}</Text>}</Button> : <Text style={styles.footer}>Only public, non-suspended professional player profiles are shown. Profile details depend on each player’s settings.</Text>}
           onEndReachedThreshold={0.5}
           onEndReached={() => { if (hasMore && !loading && !refreshing) void nextPage(); }}

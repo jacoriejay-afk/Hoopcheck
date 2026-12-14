@@ -40,7 +40,7 @@ test("login animation preserves Google OAuth, reset, destination and account-sec
   assert.match(login, /accessibilityLabel=\{t\("password"\)\}/);
   assert.match(login, /accessibilityLabel=\{t\("continueGoogle"\)\}/);
   assert.match(login, /disabled=\{busy\}/);
-  const layout=read("../app/_layout.tsx"); assert.match(layout,/animation: peerRoutes\.has\(route\.name\) \? "none" : reduced \|\| entryRoutes\.has\(route\.name\) \? "fade" : "default"/); assert.doesNotMatch(login,/useSharedValue|withTiming/);
+  const layout=read("../app/_layout.tsx"); assert.match(layout,/animation: reduced \|\| peerRoutes\.has\(route\.name\) \? "none" : entryRoutes\.has\(route\.name\) \? "fade" : "slide_from_right"/); assert.doesNotMatch(login,/useSharedValue|withTiming/);
   assert.match(login, /<BrandLockup[^>]*ink=\{orangeIdentity\.headerInk\} monochrome\s*\/>/);
 });
 

@@ -6,6 +6,7 @@ export const motion = {
   entryTransition: 220,
   pressFeedback: 90,
   tabSettle: 170,
+  tabGlyphSettle: 130,
   tabIconPress: 0.97,
   menuReveal: 140,
   progress: 180,

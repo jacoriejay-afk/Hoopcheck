@@ -6,7 +6,8 @@ test("Live border is decorative and limited to fresh featured games with foregro
   const score = read("../components/Scoreboard.tsx");
   assert.match(score, /const live = state.isLive/);
   assert.match(score, /const showBorder = featured && live/);
-  assert.match(score, /running=\{active && !reduced\}/);
+  assert.match(score, /const motionLive = active && live && recentScoreMotion\(game.score_updated_at, nowMs\)/);
+  assert.match(score, /running=\{motionLive && !reduced\}/);
   assert.match(score, /cancelAnimation\(phase\)/);
   assert.match(score, /strokeDashoffset/);
   assert.match(score, /pointerEvents="none"/);

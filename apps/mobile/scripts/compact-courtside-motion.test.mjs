@@ -33,7 +33,7 @@ test("navigation switches tabs immediately and preserves accessible selection", 
   const tabs = read("../components/TabBar.tsx");
   const theme = read("../src/theme.ts");
   const motion = read("../src/motion/Provider.tsx");
-  assert.match(tabs, /<Ionicons accessible=\{false\} name=\{current\?item.active:item.icon\} size=\{24\}/);
+  assert.match(tabs, /<DockGlyph icon=\{item.icon\} active=\{item.active\} current=\{current\} reduced=\{reduced\}/);
   assert.match(read("../components/ArenaIcon.tsx"), /strokeWidth: active \? 2\.2 : 1\.75/);
   assert.doesNotMatch(tabs, /withSequence|withSpring|onPanResponderMove/);
   assert.doesNotMatch(read("../app/_layout.tsx"), /RouteFade/);

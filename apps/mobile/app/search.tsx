@@ -1,3 +1,4 @@
+import { CourtCardPress } from "../components/CourtCardPress";
 import { FlashList, type ListRenderItemInfo } from "@shopify/flash-list";
 import {directoryCountryLabel,directoryDiscoveryText,directoryLabelMatches} from "../../../lib/mobile-copy/directory-discovery-copy";
 import {countryFlag} from "../src/countryFlag";
@@ -154,7 +155,7 @@ export default function SearchScreen() {
     if (item.type !== "result") return null;
     const { row } = item;
     const path = searchResultPath(group.kind, row.id);
-    return <Pressable testID="directory-search-result" style={({ pressed }) => ({
+    return <CourtCardPress testID="directory-search-result" style={({ pressed }) => ({
       minHeight:54,opacity:!path ? .6 : 1,paddingVertical:8,paddingHorizontal:3,flexDirection:"row",alignItems:"center",gap:10,
       borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:theme.border,backgroundColor:pressed?theme.accentSurface:"transparent",
     })} accessibilityRole="link" accessibilityState={{disabled:!path}} disabled={!path} onPress={() => { remember(term); if (path) router.push(path as "/teams"); }}>
@@ -167,7 +168,7 @@ export default function SearchScreen() {
         {group.kind === "players" && row.player_verified === true ? <Text style={{color:theme.accent,...theme.type.metadata}}>{copy("Verified player")}</Text> : null}
       </View>
       {path ? <Ionicons accessible={false} name={direction==="rtl"?"chevron-back":"chevron-forward"} size={16} color={theme.accentText}/> : null}
-    </Pressable>;
+    </CourtCardPress>;
   }
   return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.dark || !account ? theme.background : orangeIdentity.lightBackground, direction }}>
     <FlashList

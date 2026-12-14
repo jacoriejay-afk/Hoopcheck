@@ -1,3 +1,4 @@
+import { CourtCardPress } from "./CourtCardPress";
 import { DirectoryListSeparator } from "./DirectoryListSeparator";
 import { FlashList } from "@shopify/flash-list";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
@@ -8,7 +9,7 @@ import { DirectoryCrest, CountryChip } from "./DirectoryIdentity";
 import { Input, Button } from "../src/primitives";
 import { useCachedRead, useNetwork } from "../src/native/network";
 import { OfflineBanner } from "./OfflineBanner";
-import { Skeleton } from "./Motion";
+import { ContentLoadingPlaceholder } from "./ContentLoadingPlaceholder";
 import { RecentSearches, useRecentSearches } from "./RecentSearches";
 import { motion } from "../src/motion/config";
 import { useEntryTheme, type EntryTheme } from "../src/theme";
@@ -119,7 +120,7 @@ export function LeagueDirectoryScreen({ women = false }: { women?: boolean }) {
           ItemSeparatorComponent={DirectoryListSeparator}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={theme.accent} colors={[theme.accent]} progressBackgroundColor={theme.surface} />}
           renderItem={({ item, target }) => (
-            <Pressable accessibilityRole="link" accessibilityHint="Hold or use actions to preview and share this league" accessibilityActions={[{name:"leagueActions",label:"League actions"}]} onAccessibilityAction={event=>{if(event.nativeEvent.actionName==="leagueActions")setPreview(item);}} onLongPress={()=>setPreview(item)} onPress={() => router.push({ pathname: profileRoute, params: { id: item.id } })} style={styles.card}>
+            <CourtCardPress accessibilityRole="link" accessibilityHint="Hold or use actions to preview and share this league" accessibilityActions={[{name:"leagueActions",label:"League actions"}]} onAccessibilityAction={event=>{if(event.nativeEvent.actionName==="leagueActions")setPreview(item);}} onLongPress={()=>setPreview(item)} onPress={() => router.push({ pathname: profileRoute, params: { id: item.id } })} style={styles.card}>
               <DirectoryCrest name={item.name} kind="leagues" logoUrl={target==="Cell" ? item.logo_url : null} publicDirectoryLogo />
               <View style={styles.cardBody}>
                 <Text style={styles.leagueName}>{item.name}</Text>
@@ -129,9 +130,9 @@ export function LeagueDirectoryScreen({ women = false }: { women?: boolean }) {
                 {item.season ? <Text style={styles.season}>Season: {item.season}</Text> : null}
                 <Text style={styles.openProfile}>View profile →</Text>
               </View>
-            </Pressable>
+            </CourtCardPress>
           )}
-          ListEmptyComponent={loading ? <Skeleton /> : (error ? null : <View style={styles.empty}><Text style={styles.emptyTitle}>{ft("No matching results.")}</Text><Text style={styles.emptyText}>Try a shorter name or another country.</Text></View>)}
+          ListEmptyComponent={loading ? <ContentLoadingPlaceholder variant="leagues" label={ft("Loading…")} /> : (error ? null : <View style={styles.empty}><Text style={styles.emptyTitle}>{ft("No matching results.")}</Text><Text style={styles.emptyText}>Try a shorter name or another country.</Text></View>)}
           ListFooterComponent={(loading && items.length === 0) ? null : hasMore ? <Button onPress={() => void nextPage()} style={styles.more}>{loading ? <ActivityIndicator color={theme.onButton} /> : <Text style={styles.moreText}>{ft("Load more")}</Text>}</Button> : <Text style={styles.footer}>Confirm league rules, payment terms and contract details independently before signing.</Text>}
           onEndReachedThreshold={0.5}
           onEndReached={() => { if (hasMore && !loading && !refreshing) void nextPage(); }}

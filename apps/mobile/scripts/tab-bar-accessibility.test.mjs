@@ -55,7 +55,7 @@ async function render(accountType, path, platform = "ios", unread = 0, hidden = 
     'react-native-reanimated': {
       __esModule: true, default: { View: 'AnimatedView' },
       useAnimatedStyle: fn => fn(), useSharedValue: value => React.useRef({value,get(){return this.value;},set(next){this.value=next;}}).current,
-      Easing: {out: fn=>fn,cubic: value=>value},
+      Easing: {out: fn=>fn,cubic: value=>value}, cubicBezier: (...args)=>args,
       cancelAnimation: () => {}, withSpring: value => value, withTiming: value => value, withSequence: (...values) => values[values.length - 1],
     },
     '../src/motion/Provider': { useMotionSetting: () => true },

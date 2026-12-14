@@ -1,3 +1,4 @@
+import { CourtCardPress } from "./CourtCardPress";
 import Svg, { Path } from "react-native-svg";
 import { BrandHeading } from "./BrandHeading";
 import { Ionicons } from "@expo/vector-icons";
@@ -55,7 +56,7 @@ export function ReferenceCategories({ grid = false, publicOnly = false, director
         const men=item.title==="Teams";
         const ground=men?"#191210":"#29101D";
         const accent=men?"#FF9E69":"#FF95BD";
-        return <Pressable key={item.title} testID={`directory-${item.title.toLowerCase()}`} accessibilityRole="link"
+        return <CourtCardPress key={item.title} testID={`directory-${item.title.toLowerCase()}`} accessibilityRole="link"
           accessibilityLabel={copy(item.title)} accessibilityHint={copy(item.detail)} onPress={()=>router.push(item.href)}
           style={({pressed})=>({flex:1,minWidth:0,padding:11,minHeight:104,justifyContent:"space-between",gap:6,backgroundColor:ground,borderStartWidth:3,borderStartColor:accent,overflow:"hidden",opacity:pressed?.78:1})}>
           <View pointerEvents="none" accessible={false} style={{position:"absolute",end:-18,bottom:-36,width:111,height:111,borderWidth:1,borderRadius:60,borderColor:men?"#593424":"#693044"}}/>
@@ -65,13 +66,13 @@ export function ReferenceCategories({ grid = false, publicOnly = false, director
           </View>
           <BrandHeading size="label" tone="#FFFFFF">{copy(item.title)}</BrandHeading>
           <Text style={{color:"#F5DCD4",fontSize:11,lineHeight:15}}>{copy(item.detail)}</Text>
-        </Pressable>;
+        </CourtCardPress>;
       })}
     </View> : null}
     {lineup.map((item,index) => {
       const color = swatch[item.accent];
       const title = grid && item.title === "Teams" ? "Men’s teams" : item.title;
-      return <Pressable key={item.title} accessibilityRole="link" accessibilityLabel={copy(title)} accessibilityHint={copy(item.detail)}
+      return <CourtCardPress key={item.title} accessibilityRole="link" accessibilityLabel={copy(title)} accessibilityHint={copy(item.detail)}
         testID={`directory-${item.title.toLowerCase()}`} onPress={() => router.push(item.title === "Reviews" ? { pathname: "/teams", params: { view: "reviews" } } : item.href)}
         style={({ pressed }) => [styles.tile, {
           width: gridColumns ? "48.5%" : "100%", minHeight: grid ? 66 : 61,
@@ -94,7 +95,7 @@ export function ReferenceCategories({ grid = false, publicOnly = false, director
           {gridColumns ? <Ionicons accessible={false} name={direction === "rtl" ? "chevron-back" : "chevron-forward"} size={15} color={theme.foreground} /> : null}
         </View>
         {!gridColumns ? <Ionicons accessible={false} name={direction === "rtl" ? "chevron-back" : "chevron-forward"} size={17} color={directory ? theme.accentText : theme.foreground} /> : null}
-      </Pressable>;
+      </CourtCardPress>;
     })}
   </View>;
 }
@@ -109,12 +110,12 @@ export function ExploreDirectoryLink() {
   const router = useRouter();
   const label = nativeFeatureText(language, "Explore directory");
   const rtl = nativeDirection(language) === "rtl";
-  return <Pressable accessibilityRole="link" accessibilityLabel={label} testID="reference-explore-directory"
+  return <CourtCardPress accessibilityRole="link" accessibilityLabel={label} testID="reference-explore-directory"
     onPress={() => router.push("/search")}
     style={({pressed})=>({minHeight:44,maxWidth:"100%",flexDirection:"row",alignItems:"center",gap:5,opacity:pressed?.65:1})}>
     <Text style={{color:theme.accentText,fontWeight:"700",fontSize:13,flexShrink:1}}>{label}</Text>
     <Ionicons accessible={false} name={rtl?"arrow-back":"arrow-forward"} size={14} color={theme.accentText}/>
-  </Pressable>;
+  </CourtCardPress>;
 }
 
 export function ReferenceSearchField({ value, onChange, onSubmit, onFocus, onBlur }: {

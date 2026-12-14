@@ -1,6 +1,7 @@
+import { BrandedRefreshFeedback, refreshMarkTint } from "../components/BrandedRefreshFeedback";
 import { GlassSurface } from "../components/GlassSurface";
 import { Scoreboard } from "../components/Scoreboard";
-import { Skeleton } from "../components/Motion";
+import { ContentLoadingPlaceholder } from "../components/ContentLoadingPlaceholder";
 import { HoopCheckLoading } from "../components/HoopCheckLoading";
 import { firstPartyJsonFetch } from "../src/native/firstPartyJsonFetch";
 import { gamePredictionTransport } from "../src/native/gamePredictionSession";
@@ -211,7 +212,7 @@ export default function LiveGames() {
   </View>;
   const chatEnabled = active && account.features.canUseLiveGameChat && !offline;
   const showDiscovery = Boolean(data && scheduleView !== "missing-link" && !isExactRoomRead);
-  const emptySchedule = scheduleView === "checking" ? <Skeleton compact rows={3} label="Checking current fixtures" />
+  const emptySchedule = scheduleView === "checking" ? <ContentLoadingPlaceholder variant="fixtures" label="Checking current fixtures" />
     : <View style={{ gap: 12 }}>
       <Text accessibilityLiveRegion="polite" style={textStyle}>{scheduleView==="error"
         ? preferenceFailure===uid&&!isExactRoomRead ? "Game preferences could not load." : "Game data could not load. No current scores were verified."
@@ -245,9 +246,9 @@ export default function LiveGames() {
     renderSectionFooter={({section})=>section.total>3?<Pressable accessibilityRole="button" onPress={()=>setExpandedGroups(current=>current.includes(section.title)?current.filter(item=>item!==section.title):[...current,section.title])}
       style={{minHeight:44,justifyContent:"center",alignItems:"center",borderWidth:1,borderColor:theme.border,borderRadius:14,marginTop:8,backgroundColor:theme.surface}}>
       <Text style={{color:theme.accent,fontWeight:"800"}}>{expandedGroups.includes(section.title)?"Show 3 games":`Show all ${section.total} games`}</Text>
-    </Pressable>:null} keyExtractor={item => item.id} contentContainerStyle={{ padding: 12, gap: 4 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={theme.accent} colors={[theme.accent]} progressBackgroundColor={theme.surface} />} renderItem={({ item }) => <Pressable accessibilityRole="button" style={({ pressed }) => ({ minHeight: 44, opacity: pressed ? .72 : 1, backgroundColor: "transparent", borderBottomWidth: 1, borderColor: theme.border, padding: 8 })} onPress={() => router.push({ pathname: "/fan-live", params: { gameId: item.id, side } })}>
+    </Pressable>:null} keyExtractor={item => item.id} contentContainerStyle={{ padding: 12, gap: 4 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={refreshMarkTint} colors={[refreshMarkTint ?? theme.accent]} progressBackgroundColor={refreshMarkTint ?? theme.surface} />} renderItem={({ item }) => <Pressable accessibilityRole="button" style={({ pressed }) => ({ minHeight: 44, opacity: pressed ? .72 : 1, backgroundColor: "transparent", borderBottomWidth: 1, borderColor: theme.border, padding: 8 })} onPress={() => router.push({ pathname: "/fan-live", params: { gameId: item.id, side } })}>
       <Scoreboard game={item} teams={data?.teams || {}} checkedAtMs={checkedAtMs ?? undefined} nowMs={clockMs} />
-    </Pressable>} ListHeaderComponent={showDiscovery?<View style={{gap:10,marginBottom:12}}>
+    </Pressable>} ListHeaderComponent={<View><BrandedRefreshFeedback refreshing={refreshing} label="Refreshing games"/>{showDiscovery?<View style={{gap:10,marginBottom:12}}>
       <View accessibilityRole="tablist" style={{flexDirection:"row",gap:6}}>{(["current","results","delayed"] as const).map(value=><Pressable key={value} accessibilityRole="tab" accessibilityState={{selected:gameSection===value}} onPress={()=>chooseGameSection(value)} style={{flex:1,minHeight:48,alignItems:"center",justifyContent:"center",padding:4,borderRadius:12,borderWidth:1,borderColor:gameSection===value?theme.accent:theme.border,backgroundColor:gameSection===value?theme.accentSurface:theme.surface}}><Text style={{color:theme.foreground,fontWeight:"700",fontSize:12,textAlign:"center"}}>{value==="current"?"Live & upcoming":value==="results"?"Results":"Needs update"}</Text><Text style={{color:theme.muted,fontSize:11}}>{partitionedGames[value].length}</Text></Pressable>)}</View>
       {gameSection==="delayed"?<Text accessibilityRole="alert" style={{color:theme.muted,fontSize:12}}>These fixtures have an unconfirmed status or overdue provider update. Scores are not confirmed results.</Text>:partitionedGames.delayed.length>0?<Pressable accessibilityRole="button" onPress={()=>chooseGameSection("delayed")} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:theme.accent,fontSize:12}}>{partitionedGames.delayed.length} fixtures need a provider update. View separately.</Text></Pressable>:null}
       <Text style={{fontSize:24,fontFamily:"HoopCheckDisplay",color:theme.foreground}}>Browse by activity</Text>
@@ -260,6 +261,6 @@ export default function LiveGames() {
         {[["","All leagues"],...discovery.leagues.slice(0,6).map(([name,count])=>[name,`${name} (${count})`])].map(([value,label])=><Pressable key={value||"all"} accessibilityRole="button" accessibilityState={{selected:leagueFocus===value}} onPress={()=>{setLeagueFocus(value);setExpandedGroups([]);}} style={{paddingHorizontal:12,minHeight:44,justifyContent:"center",borderRadius:14,borderWidth:1,borderColor:leagueFocus===value?theme.accent:theme.border,backgroundColor:leagueFocus===value?theme.accentSurface:theme.surface}}><Text style={{color:theme.foreground,fontSize:12,fontWeight:"700"}}>{label}</Text></Pressable>)}
       </ScrollView>
       {groupCount>4?<Button secondary onPress={()=>setAllGroups(value=>!value)}>{allGroups?"Show compact groups":`Show all ${groupCount} country / league groups`}</Button>:null}
-    </View>:null} ListEmptyComponent={emptySchedule} />}
+    </View>:null}</View>} ListEmptyComponent={emptySchedule} />}
   </KeyboardAvoidingView>;
 }

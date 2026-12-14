@@ -1,3 +1,7 @@
+import {FeedEntryMotion} from "../components/FeedEntryMotion";
+import {createFeedEntryBudget} from "../src/motion/feedEntryBudget";
+import {useMotionSetting} from "../src/motion/Provider";
+import { BrandedRefreshFeedback, refreshMarkTint } from "../components/BrandedRefreshFeedback";
 import { Image as ExpoImage } from "expo-image";
 import { visibleAvatarPrefetchUrls } from "../src/native/avatarCachePolicy";
 import {FlashList,type ViewToken} from "@shopify/flash-list";
@@ -32,7 +36,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Button } from "../src/primitives";
-import { Skeleton } from "../components/Motion";
+import { ContentLoadingPlaceholder } from "../components/ContentLoadingPlaceholder";
 import { HoopCheckLoading } from "../components/HoopCheckLoading";
 import { ProfileAvatar } from "../components/ProfileAvatar";
 import { FeedMedia } from "../components/FeedMedia";
@@ -114,6 +118,22 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
   const exploreTarget = exploring ? explore.target : "posts";
   const scope = JSON.stringify([uid ?? "",reels,savedOnly,exploring,exploreSearch,exploreFilter,exploreTarget]);
   const focused = useActiveScreen();
+  const reduced=useMotionSetting();
+  const [entryBudget]=useState(createFeedEntryBudget);
+  const [initialEntry,setInitialEntry]=useState<{scope:string;ids:readonly string[]}|null>(null);
+  const enteredRegularScope=useRef<string|null>(null);
+  const regularEntryMode=!reels&&!savedOnly&&!exploring&&!linkedId&&params.compose!=="1"&&Platform.OS!=="web";
+  const stopEntry=useCallback(()=>{entryBudget.close();setInitialEntry(null);},[entryBudget]);
+  useLayoutEffect(()=>{
+    if(reduced||!regularEntryMode||(enteredRegularScope.current!==null&&(!focused||!canRead||enteredRegularScope.current!==scope))){
+      stopEntry();return;
+    }
+    if(focused&&canRead){
+      enteredRegularScope.current=scope;
+      entryBudget.arm(scope);
+    }
+  },[canRead,entryBudget,focused,reduced,regularEntryMode,scope,stopEntry]);
+  const claimEntry=useCallback((current:string,id:string)=>entryBudget.claim(current,id,Date.now()),[entryBudget]);
   const viewer = useRef({ uid, canRead, scope, focused });
   useLayoutEffect(() => { viewer.current = { uid, canRead, scope, focused }; }, [uid, canRead, scope, focused]);
   const [storyOwner, setStoryOwner] = useState<string | null>(null);
@@ -224,8 +244,12 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
   const viewChanged = useCallback(({ viewableItems }: { viewableItems: ViewToken<FeedPost>[] }) => {
     if(viewer.current.scope!==scope||!viewer.current.canRead)return;
     const ids=viewableItems.filter(item=>item.isViewable).map(item=>item.item.id);
+    if(viewer.current.focused){
+      const first=entryBudget.offer(scope,ids,Date.now());
+      if(first.length)setInitialEntry({scope,ids:first});
+    }
     setVisible(previous=>previous.scope===scope&&previous.ids.size===ids.length&&ids.every(id=>previous.ids.has(id))?previous:{scope,ids:new Set(ids)});
-  }, [scope]);
+  }, [scope,entryBudget]);
 
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -403,6 +427,7 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
     void ExpoImage.prefetch(JSON.parse(avatarWarmList) as string[],{cachePolicy:"memory-disk"}).catch(()=>{});
   },[avatarWarmList,scope]);
   const armLookahead=()=>{
+    stopEntry();
     armedLookahead.current=lookaheadEligible?{scope,generation:generation.current,attemptedCursor:lastLookahead.current?.scope===scope?lastLookahead.current.key:null}:null;
   };
   const lookAhead=()=>{
@@ -561,7 +586,7 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
       {nativeCuratedReelsEnabled && blockedCreators.owner === uid && blockedCreators.failed ? <Button secondary onPress={() => setBlocksVersion(version => version + 1)}>{reelEditorText(language,"refreshReels")}</Button> : null}
       <Button secondary onPress={() => setReels(false)}>{reelViewerText(language,"openFeed")}</Button>
     </View>) : <FlashList<FeedPost> key={scope} keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} style={{ flex: 1 }} data={displayPosts} keyExtractor={post => post.id} getItemType={post=>post.video_url?"video":post.image_url||post.image_urls?.length?"photos":post.post_kind==="poll"?"poll":"text"} contentContainerStyle={{ paddingTop: 4, paddingBottom: 100 }} ItemSeparatorComponent={()=> <View style={{height:2}}/>} keyboardShouldPersistTaps="handled" drawDistance={260} maxItemsInRecyclePool={20} viewabilityConfig={viewability} onViewableItemsChanged={viewChanged} onScrollBeginDrag={armLookahead} onEndReached={lookAhead} onEndReachedThreshold={0.5}
-      ListHeaderComponent={!reels && !savedOnly && !exploring ? <View style={{ marginBottom: 2, gap: 7 }}>
+      ListHeaderComponent={!reels && !savedOnly && !exploring ? <View style={{ marginBottom: 2, gap: 7 }}><BrandedRefreshFeedback refreshing={refreshing} label={ft("Loading…")}/>
         {pulseTopics.length?<View style={{paddingHorizontal:14,gap:6}}><BrandHeading accessibilityRole="header">HoopPulse</BrandHeading><Text style={{color:theme.muted,fontSize:12}}>Topics repeated in your loaded feed</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:8}}>{pulseTopics.map(({topic,count})=><Pressable key={topic} accessibilityRole="button" accessibilityLabel={`${topic}, ${count} loaded posts`} onPress={()=>openTopic(topic)} style={{minHeight:44,justifyContent:"center",paddingHorizontal:12,borderRadius:22,backgroundColor:theme.elevatedSurface}}><Text style={{color:theme.accent,fontWeight:"700"}}>{topic} · {count}</Text></Pressable>)}</ScrollView></View>:null}
         {!composerExpanded ? <GlassSurface testID="feed-social-composer" solid style={{borderWidth:0,borderRadius:0,marginHorizontal:13,marginTop:5,marginBottom:4,flexDirection:"row",alignItems:"center",gap:4,paddingVertical:8,paddingHorizontal:4,borderBottomWidth:1,borderBottomColor:theme.border}}>
           <Pressable accessibilityRole="button" accessibilityLabel={feedLabel("createPost")} disabled={!canWrite} onPress={()=>{setMessage("");setComposerExpanded(true);setMediaMode(false);}} style={{flex:1,minHeight:44,flexDirection:"row",alignItems:"center",gap:8}}><ProfileAvatar name={account.user.displayName || "HoopCheck member"} size={36}/><View style={{flex:1,paddingHorizontal:9,paddingVertical:7,borderRadius:20,backgroundColor:theme.input,borderWidth:1,borderColor:theme.border}}><Text style={{color:canWrite?theme.foreground:theme.muted,...type("action",feedCopy("prompt"))}}>{feedCopy("prompt")}</Text></View></Pressable>
@@ -583,8 +608,8 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
         </View>}
         {!canWrite ? <Text style={{ color: theme.muted, marginTop: 8 }}>Your membership does not include posting.</Text> : null}
       </View> : null}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refreshFeed} tintColor={theme.accent} colors={[theme.accent]} progressBackgroundColor={theme.surface} />}
-      ListEmptyComponent={emptyState==="loading" ? <View style={{paddingHorizontal:theme.spacing.lg}}><Skeleton compact rows={3} label="Loading HoopFeed" /></View> : <View testID={`feed-state-${emptyState}`} style={{direction:nativeDirection(language),paddingHorizontal:24,paddingVertical:24,gap:10}}>
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refreshFeed} tintColor={savedOnly||exploring?theme.accent:refreshMarkTint} colors={[savedOnly||exploring?theme.accent:refreshMarkTint??theme.accent]} progressBackgroundColor={savedOnly||exploring?theme.surface:refreshMarkTint??theme.surface} />}
+      ListEmptyComponent={emptyState==="loading" ? <View style={{paddingHorizontal:theme.spacing.lg}}><ContentLoadingPlaceholder variant="feed" label="Loading HoopFeed" /></View> : <View testID={`feed-state-${emptyState}`} style={{direction:nativeDirection(language),paddingHorizontal:24,paddingVertical:24,gap:10}}>
         <View style={{width:42,height:42,borderRadius:21,backgroundColor:theme.elevatedSurface,alignItems:"center",justifyContent:"center"}}><Ionicons accessible={false} name={emptyState==="search"?"search-outline":emptyState==="saved"?"bookmark-outline":emptyState==="safety"?"shield-checkmark-outline":"chatbubbles-outline"} size={23} color={theme.accentText}/></View>
         <BrandHeading accessibilityRole="header">{ft(emptyState==="error"?"HoopFeed couldn’t load":emptyState==="safety"?"Privacy check incomplete":emptyState==="older"?"More posts to check":emptyState==="linked"?"Post unavailable":emptyState==="saved"?"Nothing saved yet":emptyState==="search"?"No matching posts":"You’re caught up")}</BrandHeading>
         <Text style={{color:theme.muted}}>{emptyState==="error"?"Try again to load your feed.":emptyState==="safety"?"Your feed stays hidden until your blocked accounts can be verified.":emptyState==="older"?"There are no visible posts on this page. You can check older posts below.":emptyState==="linked"?"This post isn’t visible to your account.":emptyState==="saved"?"Saved posts that you can still access will appear here.":emptyState==="search"?"Try a different name, topic, or filter.":"There are no eligible posts to show right now. Search for a player, topic, or discussion in Explore."}</Text>
@@ -598,7 +623,7 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
         const commentDraft = drafts.owner === uid ? drafts.values[post.id] ?? "" : "";
         const photos = (Array.isArray(post.image_urls) && post.image_urls.length ? post.image_urls : post.image_url ? [post.image_url] : []).filter((value): value is string => typeof value === "string").slice(0, 4);
         const options = Array.isArray(post.poll_options) ? post.poll_options.filter((value): value is string => typeof value === "string").slice(0, 6).map(value => value.slice(0, 120)) : [];
-        return <View><View testID={`feed-post-${post.id}`} style={{
+        return <FeedEntryMotion scope={scope} rowId={post.id} ready={inView&&regularEntryMode&&!reduced&&initialEntry?.scope===scope&&initialEntry.ids.includes(post.id)} claim={claimEntry}><View testID={`feed-post-${post.id}`} style={{
           padding:14,gap:10,
           backgroundColor:theme.surface,borderBottomWidth:1,borderBottomColor:theme.border,
         }}>
@@ -686,7 +711,7 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
               setReply(current => current && current.owner === uid && current.id === replyTarget?.id ? null : current);
             } })}>{pending[`comment:${post.id}`] ? "Checking safety…" : "Comment"}</Button>
           </View> : null}
-        </View></View>;
+        </View></FeedEntryMotion>;
       }}
       ListFooterComponent={blocksVerified && next ? <View style={{padding:16,gap:8}}>
         {loadError && displayPosts.length ? <Text accessibilityRole="alert" style={{color:theme.muted}}>{social("olderError")}</Text>:null}
