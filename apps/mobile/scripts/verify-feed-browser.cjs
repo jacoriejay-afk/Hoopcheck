@@ -127,6 +127,13 @@ async function fixture(browser,theme,allowed=true){
     await page.waitForFunction(()=>{const image=document.querySelector('img[alt="HoopFeed photo"]');return image&&image.complete&&image.naturalWidth===640;});
     const photoBox=await page.getByRole('img',{name:'HoopFeed photo',exact:true}).boundingBox();assert.ok(photoBox.width>250&&photoBox.height>120,'Photo has visible dimensions');
     assert.equal(await page.getByRole('heading',{name:'HoopFeed',exact:true}).count(),0,'No duplicate headings');
+    const masthead=page.getByTestId("orange-identity-header");
+    await masthead.getByTestId("orange-header-home").waitFor();
+    assert.equal(await masthead.getByTestId("orange-header-alerts").count(),1);
+    assert.equal(await page.getByTestId("orange-dock-messages").count(),1);
+    assert.equal(await page.getByTestId("orange-dock-reels").count(),0);
+    for(const id of ["all","explore","saved","reels"])assert.equal(await page.getByTestId("feed-tab-"+id).count(),1);
+    await page.screenshot({path:`/tmp/hoopcheck-native-ui/orange-glass-feed-${theme}.png`,animations:"disabled"});
     await page.screenshot({path:`/tmp/hoopcheck-native-ui/feed-posts-${theme}.png`,fullPage:true});
     await page.getByRole('link',{name:'Explore #Courtside',exact:true}).first().click();
     await page.getByRole('textbox',{name:'Search authorized HoopFeed posts or creators'}).waitFor();

@@ -36,22 +36,23 @@ export function ReferenceCategories({ grid = false, publicOnly = false }: { grid
   const copy = (value: string) => nativeFeatureText(language, value);
   const items = categories.filter(item => !(grid && (item.title === "Alerts" || item.title === "Reviews" || item.title === "Men’s basketball")) &&
     !(publicOnly && item.href === "/notifications") && (item.href !== "/players" || !account || canBrowsePlayers(account.user.accountType)));
-  return <View style={{ direction, flexDirection: gridColumns ? "row" : "column", flexWrap: gridColumns ? "wrap" : "nowrap", gap: 8 }}>
+  return <View style={{ direction, flexDirection: gridColumns ? "row" : "column", flexWrap: gridColumns ? "wrap" : "nowrap", gap: grid ? 5 : 8 }}>
     {items.map(item => {
       const color = swatch[item.accent];
       const title = grid && item.title === "Teams" ? "Men’s teams" : item.title;
       return <Pressable key={item.title} accessibilityRole="link" accessibilityLabel={copy(title)} accessibilityHint={copy(item.detail)}
         testID={`directory-${item.title.toLowerCase()}`} onPress={() => router.push(item.title === "Reviews" ? { pathname: "/teams", params: { view: "reviews" } } : item.href)}
         style={({ pressed }) => [styles.tile, {
-          width: gridColumns ? "48.5%" : "100%", minHeight: gridColumns ? 94 : 61,
-          borderColor: theme.dark ? theme.border : "#E6E7E8", backgroundColor: pressed ? theme.accentSurface : theme.surface,
-          borderStartWidth: grid ? 1 : 4, borderStartColor: grid ? (theme.dark ? theme.border : "#E6E7E8") : color,
-          alignItems: gridColumns ? "stretch" : "center", flexDirection: gridColumns ? "column" : "row",
+          width: gridColumns ? "48.5%" : "100%", minHeight: grid ? 66 : 61,
+          borderColor: theme.dark ? theme.border : "#E6E7E8", backgroundColor: pressed ? theme.accentSurface : grid ? "transparent" : theme.surface,
+          ...(grid ? { borderLeftWidth: 0, borderRightWidth: 0, borderTopWidth: 0, borderRadius: 0 } : {}),
+          borderStartWidth: grid ? 0 : 4, borderStartColor: grid ? (theme.dark ? theme.border : "#E6E7E8") : color,
+          alignItems: "center", flexDirection: "row",
         }]}>
-        <View style={[styles.categoryIcon, { backgroundColor: color, width: gridColumns ? 32 : 42, height: gridColumns ? 32 : 42 }]}>
-          <Ionicons accessible={false} name={item.icon} color="#FFF" size={gridColumns ? 19 : 23} />
+        <View style={[styles.categoryIcon, { backgroundColor: color, width: grid ? 32 : 42, height: grid ? 32 : 42 }]}>
+          <Ionicons accessible={false} name={item.icon} color="#FFF" size={grid ? 19 : 23} />
         </View>
-        <View style={{ flex: gridColumns ? undefined : 1, flexDirection: gridColumns ? "row" : "column", alignItems: gridColumns ? "center" : undefined, gap: 3 }}>
+        <View style={{ flex: 1, flexDirection: gridColumns ? "row" : "column", alignItems: gridColumns ? "center" : undefined, gap: 3 }}>
           <View style={{ flex: gridColumns ? 1 : undefined, minWidth: 0 }}>
             <Text style={referenceHeading(theme.foreground, 16)}>{copy(title)}</Text>
             <Text style={{ color: theme.muted, fontSize: 11, lineHeight: 15 }}>{copy(item.detail)}</Text>

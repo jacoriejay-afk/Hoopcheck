@@ -1233,10 +1233,10 @@ try {
           await page.locator("#team-reviews-panel").waitFor({ state: "visible" });
         }
         const expectedText = testLanguage === "es"
-          ? requestedPath === "/dashboard" ? ["ACCIONES RÁPIDAS", "CONSULTAR UN EQUIPO"]
+          ? requestedPath === "/dashboard" ? ["Mi cancha", "Consultar un equipo"]
             : requestedPath === "/search" ? ["Explorar directorios"]
             : ["TABLERO DE PLANTILLA", "AÚN NO HAY RESEÑAS APROBADAS"]
-          : requestedPath === "/dashboard" ? ["QUICK ACTIONS", "Check a Team"]
+          : requestedPath === "/dashboard" ? ["My Court", "Check a Team"]
             : requestedPath === "/search" ? ["Browse directories"]
             : ["ROSTER BOARD", "No approved reviews yet"];
         await page.waitForFunction(expected => expected.every(text => document.body.innerText.toLocaleUpperCase().includes(text.toLocaleUpperCase())), expectedText, { timeout: 15000 });

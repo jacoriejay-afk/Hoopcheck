@@ -3,7 +3,7 @@ import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import { nativeNavigationText } from "../src/native/navigationCopy";
 import { revokeNativeChatPushBeforeSignOut } from "../src/native/nativeChatPush";
-import { useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -53,10 +53,12 @@ function AccountGroup({ children }: { children: ReactNode }) {
   return <View style={{borderBottomWidth:StyleSheet.hairlineWidth,
     borderColor:t.border,backgroundColor:"transparent",overflow:"hidden"}}>{children}</View>;
 }
+const AccountSections = createContext<{ expanded: (title:string)=>boolean; toggle: (title:string)=>void }>({ expanded: ()=>false, toggle: ()=>{} });
 function AccountSection({title,children}: {title:string;children:ReactNode}) {
   const theme=useEntryTheme();
-  const [expanded,setExpanded]=useState(false);
-  return <View style={{borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}><Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{expanded}} onPress={()=>setExpanded(v=>!v)} style={{minHeight:48,flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:12}}><Text style={{flex:1,color:theme.foreground,fontSize:15,fontWeight:"700"}}>{title}</Text><Ionicons name={expanded?"chevron-up":"chevron-down"} size={18} color={theme.muted}/></Pressable>{expanded?<AccountGroup>{children}</AccountGroup>:null}</View>;
+  const sections = useContext(AccountSections);
+  const expanded = sections.expanded(title);
+  return <View style={{borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}><Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{expanded}} onPress={()=>sections.toggle(title)} style={{minHeight:48,flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:12}}><Text style={{flex:1,color:theme.foreground,fontSize:15,fontWeight:"700"}}>{title}</Text><Ionicons name={expanded?"chevron-up":"chevron-down"} size={18} color={theme.muted}/></Pressable>{expanded?<AccountGroup>{children}</AccountGroup>:null}</View>;
 }
 function GroupLabel({ children }: { children: string }) {
   const t=useEntryTheme();
@@ -73,6 +75,20 @@ export default function AccountScreen() {
   const router = useRouter();
   const { account, loading, error, retry } = useNativeAccount();
   const [showBenefits, setShowBenefits] = useState(false);
+  // An account refresh can replace the rows with a loader. Keep only the
+  // UI preference above that conditional, scoped to the verified owner.
+  const [openSections, setOpenSections] = useState<{owner:string;titles:string[]}|null>(null);
+  const owner = account?.user.id;
+  const sectionState = {
+    expanded: (title:string) => Boolean(owner && openSections?.owner === owner && openSections.titles.includes(title)),
+    toggle: (title:string) => {
+      if (!owner) return;
+      setOpenSections(previous=>{
+        const titles = previous?.owner === owner ? previous.titles : [];
+        return {owner,titles:titles.includes(title)?titles.filter(value=>value!==title):[...titles,title]};
+      });
+    },
+  };
   const [signingOut, setSigningOut] = useState(false);
   const activeScreen=useActiveScreen();
   const [appearanceRevision,setAppearanceRevision]=useState(0);
@@ -170,7 +186,7 @@ export default function AccountScreen() {
   const ownAppearance=appearance?.owner===account?.user.id?appearance?.value:undefined;
   const ownCover=profileCovers.find(item=>item.id===ownAppearance?.cover);
   const coverHeight=ownAppearance?.layout==="compact"?76:ownAppearance?.layout==="showcase"?164:112;
-  return <SafeAreaView edges={["left","right","bottom"]} style={{flex:1,backgroundColor:theme.dark?theme.background:orangeIdentity.lightBackground}}>
+  return <AccountSections.Provider value={sectionState}><SafeAreaView edges={["left","right","bottom"]} style={{flex:1,backgroundColor:theme.dark?theme.background:orangeIdentity.lightBackground}}>
     <OrangeIdentityHeader includeTopInset />
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingHorizontal:theme.spacing.lg,paddingTop:theme.spacing.sm,paddingBottom:theme.spacing.xl,gap:theme.spacing.sm,maxWidth:680,width:"100%",alignSelf:"center"}}>
       <GlassSurface navigation branded style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginBottom:1,paddingHorizontal:10,minHeight:52}}>
@@ -293,5 +309,5 @@ export default function AccountScreen() {
       </Pressable>
       {signOutError?<Text accessibilityRole="alert" style={{color:theme.accent}}>{signOutError}</Text>:null}
     </ScrollView>
-  </SafeAreaView>;
+  </SafeAreaView></AccountSections.Provider>;
 }
