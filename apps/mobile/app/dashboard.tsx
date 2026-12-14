@@ -7,7 +7,8 @@ import { RoleHub } from "../components/RoleHub";
 import { useNativeAccount } from "../src/native/useNativeAccount";
 import { NATIVE2_ENABLED } from "../src/lib/native2/contracts";
 import { GlassSurface } from "../components/GlassSurface";
-import { BrandLogo } from "../components/BrandLogo";
+import { BrandLockup } from "../components/BrandLockup";
+import { orangeIdentity } from "../components/OrangeIdentityHeader";
 import { Input, Chip } from "../src/primitives";
 import { useCallback, useState } from "react";
 import { Platform, Alert, Keyboard, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -90,10 +91,10 @@ export default function DashboardScreen() {
   const panel = { backgroundColor: theme.surface, borderColor: theme.border, borderRadius: theme.cardRadius };
 
   return (
-    <SafeAreaView edges={["top", "left", "right", "bottom"]} style={[styles.safe, { backgroundColor: theme.background }]}>
+    <SafeAreaView edges={["left", "right", "bottom"]} style={[styles.safe, { backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground }]}>
       {/* Keep navigation in a separate safe-area row. */}
-      <View style={[styles.pinnedHeader, { backgroundColor: theme.background }]}>
-          <GlassSurface navigation branded motionKey={searchOpen ? "search" : "home"} style={{borderRadius:0,borderWidth:0}}>
+      <SafeAreaView edges={["top"]} style={[styles.pinnedHeader, { backgroundColor: orangeIdentity.header }]}>
+          <GlassSurface navigation={searchOpen} solid={!searchOpen} branded={searchOpen} motionKey={searchOpen ? "search" : "home"} style={{borderRadius:0,borderWidth:0,backgroundColor:searchOpen?theme.surface:orangeIdentity.header}}>
             {searchOpen ? <Animated.View entering={reduced ? undefined : FadeIn.duration(150)} style={{ minHeight:52, paddingHorizontal:10, flexDirection:"row", alignItems:"center", gap:4 }}>
               <Ionicons name="search-outline" size={21} color={theme.accent} />
               <Input autoFocus accessibilityLabel="Search basketball directory" placeholder="Search basketball…" value={search} maxLength={100} autoCapitalize="none" autoCorrect={false} returnKeyType="search" onChangeText={setSearch} onSubmitEditing={submitSearch}
@@ -102,16 +103,16 @@ export default function DashboardScreen() {
               <Pressable accessibilityRole="button" accessibilityLabel="Cancel search" onPress={closeSearch} style={{ minHeight:44, minWidth:44, justifyContent:"center", alignItems:"center" }}><Ionicons name="close" size={23} color={theme.foreground}/></Pressable>
             </Animated.View> : <Animated.View entering={reduced ? undefined : FadeIn.duration(150)} style={{minHeight:51,paddingHorizontal:2,paddingVertical:3,
               flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8}}>
-              <View style={{ flex:1, minWidth:0 }}><BrandLogo markFirst fit /></View>
+              <View style={{ flex:1, minWidth:0 }}><BrandLockup size={30} ink="#FFFFFF" monochrome /></View>
               {currentAccount?.user.accountType==="player" && NATIVE2_ENABLED.highlightCamera && Platform.OS!=="web" ? <Pressable testID="home-hoopcam" accessibilityRole="button" accessibilityLabel="HoopCam" onPress={()=>{setMenuOpen(false);router.push("/account/highlight-camera");}} style={{width:44,height:44,borderRadius:22,backgroundColor:theme.accentSurface,justifyContent:"center",alignItems:"center"}}><Ionicons name="videocam-outline" size={23} color={theme.accent}/></Pressable>:null}
-              <Pressable accessibilityRole="button" accessibilityLabel={ft("Alerts")} onPress={()=>router.push("/notifications")} style={{ width:44, height:44, justifyContent:"center", alignItems:"center" }}><Ionicons name="notifications-outline" size={23} color={theme.foreground}/></Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel={ft("Alerts")} onPress={()=>router.push({pathname:"/notifications",params:{tab:"activity"}})} style={{ width:44, height:44, justifyContent:"center", alignItems:"center" }}><Ionicons name="notifications-outline" size={23} color="#FFFFFF"/></Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel="Open account menu"
                 accessibilityState={{expanded:menuOpen}} onPress={()=>setMenuOpen(open=>!open)}
                 style={({pressed})=>({width:44,height:44,borderRadius:theme.radius.control,
                   borderWidth:menuOpen?1:0,borderColor:theme.accent,
                   backgroundColor:menuOpen?theme.accentSurface:"transparent",
                   alignItems:"center",justifyContent:"center",opacity:pressed?.72:1})}>
-                <Ionicons name={menuOpen?"close":"menu"} size={25} color={theme.dark?"#FFFFFF":theme.foreground} />
+                <Ionicons name={menuOpen?"close":"menu"} size={25} color={menuOpen?theme.accent:"#FFFFFF"} />
               </Pressable>
             </Animated.View>}
           </GlassSurface>
@@ -135,7 +136,7 @@ export default function DashboardScreen() {
               </Pressable>)}
             </GlassSurface>
           </Animated.View> : null}
-      </View>
+      </SafeAreaView>
       <ScrollView keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} keyboardShouldPersistTaps="handled" onScrollBeginDrag={()=>setMenuOpen(false)} scrollEnabled={!searchOpen} testID="dashboard-scroll" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>{if(!currentAccount){retryAccount();return;}setRefreshing(true);setRefreshVersion(v=>v+1);}} tintColor={theme.accent} colors={[theme.accent]}/>} style={styles.scrollViewport} contentContainerStyle={styles.scroll}>
         <View style={styles.content}>
           <ReferenceHero />
@@ -193,7 +194,7 @@ export default function DashboardScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  pinnedHeader: { flexShrink: 0, width: "100%", maxWidth: 664, alignSelf: "center", paddingHorizontal: 16, paddingTop: 3, paddingBottom: 4 },
+  pinnedHeader: { flexShrink: 0, width: "100%", alignSelf: "center", paddingHorizontal: 12, paddingBottom: 4 },
   scrollViewport: { flex: 1 },
   scroll: { flexGrow: 1, paddingBottom: 24 },
   members: { gap: 20, paddingHorizontal: 13, paddingTop: 6 },
