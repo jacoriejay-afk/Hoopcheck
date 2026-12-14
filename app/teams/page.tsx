@@ -85,14 +85,32 @@ export default function TeamsPage() {
 
   useEffect(() => {
     let active = true;
-    void withTimeout<any>(Promise.all([
-      supabase.from("leagues").select("id,name,country,level").eq("active", true).order("name").limit(300),
-      supabase.from("teams").select("country").eq("active", true).not("country", "is", null).limit(2000),
-    ]), 2500, [{data:[],error:new Error("timeout")},{data:[],error:new Error("timeout")}])
-      .then(([leagueResult, countryResult]) => {
+    // Fetch complete gender-scoped facets, in stable pages below the API row cap.
+    async function readAllFacets(table: "leagues" | "teams", fields: string) {
+      const pageSize = 500;
+      const rows: any[] = [];
+      for (let offset = 0; active && offset < 10000; offset += pageSize) {
+        const result = await withTimeout<any>(supabase.from(table).select(fields)
+          .eq("active", true).eq("basketball_type", "mens")
+          .order("id").range(offset, offset + pageSize - 1), 8000);
+        if (!active) return [];
+        if (!result || result.error || !Array.isArray(result.data) || result.data.length > pageSize) {
+          throw new Error("Could not load complete team directory filters");
+        }
+        rows.push(...result.data);
+        if (result.data.length < pageSize) return rows;
+      }
+      if (!active) return [];
+      throw new Error("Team directory filters exceeded their safe paging limit");
+    }
+    void Promise.all([
+      readAllFacets("leagues", "id,name,country,level"),
+      readAllFacets("teams", "id,country"),
+    ])
+      .then(([leagueRows, countryRows]) => {
         if (!active) return;
-        setLeagueOptions(leagueResult.data || []);
-        setDirectoryCountries(Array.from(new Set(((countryResult.data || []) as Array<{country:string|null}>).map((row) => row.country).filter(Boolean) as string[])).sort());
+        setLeagueOptions(leagueRows.sort((a, b) => a.name.localeCompare(b.name)));
+        setDirectoryCountries(Array.from(new Set(countryRows.map((row) => row.country).filter((country): country is string => typeof country === "string" && country.trim().length > 0))).sort());
       })
       .catch((error) => {
         console.error("Could not load team directory filters:", error);

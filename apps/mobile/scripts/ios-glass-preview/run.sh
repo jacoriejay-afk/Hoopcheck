@@ -22,13 +22,22 @@ python3 scripts/ios-passport-smoke/run-bounded-xctest.py --log "$out/boot.log" -
 xcrun simctl status_bar "$device" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState discharging --batteryLevel 100 || echo "Simulator status-bar styling is unavailable; continuing with native captures."
 xcrun simctl ui "$device" appearance light
 ruby scripts/ios-glass-preview/add-ui-test.rb
+# A clean native Release build can take 35–40 minutes. Give XCUI its own
+# deadline so a healthy compile cannot consume the screenshot window.
+build_args=(-workspace ios/HoopCheck.xcworkspace -scheme HoopCheck
+  -configuration Release -sdk iphonesimulator -destination "id=$device"
+  -derivedDataPath "$out/derived" CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO)
 if ! python3 scripts/ios-passport-smoke/run-bounded-xctest.py \
-  --log "$out/workflow-test.log" --timeout-seconds 2100 -- \
-  xcodebuild test -workspace ios/HoopCheck.xcworkspace -scheme HoopCheck \
-  -configuration Release -sdk iphonesimulator -destination "id=$device" \
-  -parallel-testing-enabled NO -derivedDataPath "$out/derived" \
-  -resultBundlePath "$out/Test.xcresult" -only-testing:GlassPreviewUITests \
-  CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO; then
+  --log "$out/workflow-build.log" --timeout-seconds 2700 -- \
+  xcodebuild build-for-testing "${build_args[@]}"; then
+  tail -100 "$out/workflow-build.log"
+  exit 1
+fi
+if ! python3 scripts/ios-passport-smoke/run-bounded-xctest.py \
+  --log "$out/workflow-test.log" --timeout-seconds 540 -- \
+  xcodebuild test-without-building "${build_args[@]}" \
+  -parallel-testing-enabled NO -resultBundlePath "$out/Test.xcresult" \
+  -only-testing:GlassPreviewUITests; then
   mkdir -p "$out/diagnostics"
   if [[ -d "$out/Test.xcresult" ]]; then
     xcrun xcresulttool export attachments --path "$out/Test.xcresult" --output-path "$out/diagnostics" || true

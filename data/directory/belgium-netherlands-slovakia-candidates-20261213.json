@@ -1,0 +1,435 @@
+{
+  "version": 1,
+  "verified_on": "2026-12-13",
+  "status": "review_only_not_imported",
+  "notes": [
+    "Competition participation candidates, not proof of missing database records. Belgian source is secondary; Netherlands official club standings were updated December 9, 2026; Slovakia official federation announcement dated September 22, 2026.",
+    "Preserve sponsor aliases and separate gender and development identities. Confirm current membership and canonical IDs before insertion. Do not overwrite claims, reviews or logos or duplicate women's mirror entries.",
+    "No production writes or migrations."
+  ],
+  "entries": [
+    {
+      "source_name": "Royal Castors Braine",
+      "source_country": "Belgium",
+      "gender": "womens",
+      "competition": "Top Division Women",
+      "season": "2026-27",
+      "source_url": "https://sportinside.be/competitie.php?id=competitie-top-division-women-basketbal-2026-2027",
+      "source_kind": "secondary competition fixtures",
+      "identity_status": "pending_reconciliation",
+      "identity_note": "Secondary current competition listings; confirm official federation affiliation before activation."
+    },
+    {
+      "source_name": "Liège Panthers",
+      "source_country": "Belgium",
+      "gender": "womens",
+      "competition": "Top Division Women",
+      "season": "2026-27",
+      "source_url": "https://sportinside.be/competitie.php?id=competitie-top-division-women-basketbal-2026-2027",
+      "source_kind": "secondary competition fixtures",
+      "identity_status": "pending_reconciliation",
+      "identity_note": "Secondary current competition listings; confirm official federation affiliation before activation."
+    },
+    {
+      "source_name": "G&V Breakpoint Basket Waregem",
+      "source_country": "Belgium",
+      "gender": "womens",
+      "competition": "Top Division Women",
+      "season": "2026-27",
+      "source_url": "https://sportinside.be/competitie.php?id=competitie-top-division-women-basketbal-2026-2027",
+      "source_kind": "secondary competition fixtures",
+      "identity_status": "pending_reconciliation",
+      "identity_note": "Secondary current competition listings; confirm official federation affiliation before activation."
+    },
+    {
+      "source_name": "House of Talents Kortrijk Spurs",
+      "source_country": "Belgium",
+      "gender": "womens",
+      "competition": "Top Division Women",
+      "season": "2026-27",
+      "source_url": "https://sportinside.be/competitie.php?id=competitie-top-division-women-basketbal-2026-2027",
+      "source_kind": "secondary competition fixtures",
+      "identity_status": "pending_reconciliation",
+      "identity_note": "Secondary current competition listings; confirm official federation affiliation before activation."
+    },
+    {
+      "source_name": "Basket Namur Capitale",
+      "source_country": "Belgium",
+      "gender": "womens",
+      "competition": "Top Division Women",
+      "season": "2026-27",
+      "source_url": "https://sportinside.be/competitie.php?id=competitie-top-division-women-basketbal-2026-2027",
+      "source_kind": "secondary competition fixtures",
+      "identity_status": "pending_reconciliation",
+      "identity_note": "Secondary current competition listings; confirm official federation affiliation before activation."
+    },
+    {
+      "source_name": "Amon Jeugd Gentson",
+      "source_country": "Belgium",
+      "gender": "womens",
+      "competition": "Top Division Women",
+      "season": "2026-27",
+      "source_url": "https://sportinside.be/competitie.php?id=competitie-top-division-women-basketbal-2026-2027",
+      "source_kind": "secondary competition fixtures",
+      "identity_status": "pending_reconciliation",
+      "identity_note": "Secondary current competition listings; confirm official federation affiliation before activation."
+    },
+    {
+      "source_name": "Kangoeroes Basket Mechelen",
+      "source_country": "Belgium",
+      "gender": "womens",
+      "competition": "Top Division Women",
+      "season": "2026-27",
+      "source_url": "https://sportinside.be/competitie.php?id=competitie-top-division-women-basketbal-2026-2027",
+      "source_kind": "secondary competition fixtures",
+      "identity_status": "pending_reconciliation",
+      "identity_note": "Secondary current competition listings; confirm official federation affiliation before activation."
+    },
+    {
+      "source_name": "Phantoms Basket Boom",
+      "source_country": "Belgium",
+      "gender": "womens",
+      "competition": "Top Division Women",
+      "season": "2026-27",
+      "source_url": "https://sportinside.be/competitie.php?id=competitie-top-division-women-basketbal-2026-2027",
+      "source_kind": "secondary competition fixtures",
+      "identity_status": "pending_reconciliation",
+      "identity_note": "Secondary current competition listings; confirm official federation affiliation before activation."
+    },
+    {
+      "source_name": "ABO LDP Donza",
+      "source_country": "Belgium",
+      "gender": "womens",
+      "competition": "Top Division Women",
+      "season": "2026-27",
+      "source_url": "https://sportinside.be/competitie.php?id=competitie-top-division-women-basketbal-2026-2027",
+      "source_kind": "secondary competition fixtures",
+      "identity_status": "pending_reconciliation",
+      "identity_note": "Secondary current competition listings; confirm official federation affiliation before activation."
+    },
+    {
+      "source_name": "Spirou Basket PDL",
+      "source_country": "Belgium",
+      "gender": "womens",
+      "competition": "Top Division Women",
+      "season": "2026-27",
+      "source_url": "https://sportinside.be/competitie.php?id=competitie-top-division-women-basketbal-2026-2027",
+      "source_kind": "secondary competition fixtures",
+      "identity_status": "pending_reconciliation",
+      "identity_note": "Secondary current competition listings; confirm official federation affiliation before activation."
+    },
+    {
+      "source_name": "Basket Lummen",
+      "source_country": "Belgium",
+      "gender": "womens",
+      "competition": "Top Division Women",
+      "season": "2026-27",
+      "source_url": "https://sportinside.be/competitie.php?id=competitie-top-division-women-basketbal-2026-2027",
+      "source_kind": "secondary competition fixtures",
+      "identity_status": "pending_reconciliation",
+      "identity_note": "Secondary current competition listings; confirm official federation affiliation before activation."
+    },
+    {
+      "source_name": "GBI van Dijk Grasshoppers",
+      "source_country": "Netherlands",
+      "gender": "womens",
+      "competition": "Women's Basketball League",
+      "season": "2026-27",
+      "source_url": "https://landstedehammers.nl/comfective-hammers/stand/",
+      "source_kind": "official club standings sourced from NBB",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Jolly Jumpers",
+      "source_country": "Netherlands",
+      "gender": "womens",
+      "competition": "Women's Basketball League",
+      "season": "2026-27",
+      "source_url": "https://landstedehammers.nl/comfective-hammers/stand/",
+      "source_kind": "official club standings sourced from NBB",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Den Helder Suns",
+      "source_country": "Netherlands",
+      "gender": "womens",
+      "competition": "Women's Basketball League",
+      "season": "2026-27",
+      "source_url": "https://landstedehammers.nl/comfective-hammers/stand/",
+      "source_kind": "official club standings sourced from NBB",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "GET United",
+      "source_country": "Netherlands",
+      "gender": "womens",
+      "competition": "Women's Basketball League",
+      "season": "2026-27",
+      "source_url": "https://landstedehammers.nl/comfective-hammers/stand/",
+      "source_kind": "official club standings sourced from NBB",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "TopKip Lions",
+      "source_country": "Netherlands",
+      "gender": "womens",
+      "competition": "Women's Basketball League",
+      "season": "2026-27",
+      "source_url": "https://landstedehammers.nl/comfective-hammers/stand/",
+      "source_kind": "official club standings sourced from NBB",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "BC Triple ThreaT",
+      "source_country": "Netherlands",
+      "gender": "womens",
+      "competition": "Women's Basketball League",
+      "season": "2026-27",
+      "source_url": "https://landstedehammers.nl/comfective-hammers/stand/",
+      "source_kind": "official club standings sourced from NBB",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Startportaal-Renza Airflow Binnenland",
+      "source_country": "Netherlands",
+      "gender": "womens",
+      "competition": "Women's Basketball League",
+      "season": "2026-27",
+      "source_url": "https://landstedehammers.nl/comfective-hammers/stand/",
+      "source_kind": "official club standings sourced from NBB",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Zorg en Zekerheid",
+      "source_country": "Netherlands",
+      "gender": "womens",
+      "competition": "Women's Basketball League",
+      "season": "2026-27",
+      "source_url": "https://landstedehammers.nl/comfective-hammers/stand/",
+      "source_kind": "official club standings sourced from NBB",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Orange Lions Academy",
+      "source_country": "Netherlands",
+      "gender": "womens",
+      "competition": "Women's Basketball League",
+      "season": "2026-27",
+      "source_url": "https://landstedehammers.nl/comfective-hammers/stand/",
+      "source_kind": "official club standings sourced from NBB",
+      "identity_status": "pending_reconciliation",
+      "identity_note": "Development program; confirm distinct identity and classification before insertion."
+    },
+    {
+      "source_name": "Comfective Hammers",
+      "source_country": "Netherlands",
+      "gender": "womens",
+      "competition": "Women's Basketball League",
+      "season": "2026-27",
+      "source_url": "https://landstedehammers.nl/comfective-hammers/stand/",
+      "source_kind": "official club standings sourced from NBB",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Patrioti Levice",
+      "source_country": "Slovakia",
+      "gender": "mens",
+      "competition": "TIPOS SBL",
+      "season": "2026-27",
+      "source_url": "https://exz.slovakbasket.sk/sk/article/nova-sezona-je-tu-ruzomberok-obhajuje-titul-piestany-sa-chcu-vratit-zase-na-tron-a-posilnili-sa-aj-ostatni-sba-predstavuje-aj-novu-aplikaciu",
+      "source_kind": "official federation season announcement",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "BC Slovan Bratislava",
+      "source_country": "Slovakia",
+      "gender": "mens",
+      "competition": "TIPOS SBL",
+      "season": "2026-27",
+      "source_url": "https://exz.slovakbasket.sk/sk/article/nova-sezona-je-tu-ruzomberok-obhajuje-titul-piestany-sa-chcu-vratit-zase-na-tron-a-posilnili-sa-aj-ostatni-sba-predstavuje-aj-novu-aplikaciu",
+      "source_kind": "official federation season announcement",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Nitra Blue Wings",
+      "source_country": "Slovakia",
+      "gender": "mens",
+      "competition": "TIPOS SBL",
+      "season": "2026-27",
+      "source_url": "https://exz.slovakbasket.sk/sk/article/nova-sezona-je-tu-ruzomberok-obhajuje-titul-piestany-sa-chcu-vratit-zase-na-tron-a-posilnili-sa-aj-ostatni-sba-predstavuje-aj-novu-aplikaciu",
+      "source_kind": "official federation season announcement",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "BC Prievidza",
+      "source_country": "Slovakia",
+      "gender": "mens",
+      "competition": "TIPOS SBL",
+      "season": "2026-27",
+      "source_url": "https://exz.slovakbasket.sk/sk/article/nova-sezona-je-tu-ruzomberok-obhajuje-titul-piestany-sa-chcu-vratit-zase-na-tron-a-posilnili-sa-aj-ostatni-sba-predstavuje-aj-novu-aplikaciu",
+      "source_kind": "official federation season announcement",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "BC Komárno",
+      "source_country": "Slovakia",
+      "gender": "mens",
+      "competition": "TIPOS SBL",
+      "season": "2026-27",
+      "source_url": "https://exz.slovakbasket.sk/sk/article/nova-sezona-je-tu-ruzomberok-obhajuje-titul-piestany-sa-chcu-vratit-zase-na-tron-a-posilnili-sa-aj-ostatni-sba-predstavuje-aj-novu-aplikaciu",
+      "source_kind": "official federation season announcement",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Iskra Svit",
+      "source_country": "Slovakia",
+      "gender": "mens",
+      "competition": "TIPOS SBL",
+      "season": "2026-27",
+      "source_url": "https://exz.slovakbasket.sk/sk/article/nova-sezona-je-tu-ruzomberok-obhajuje-titul-piestany-sa-chcu-vratit-zase-na-tron-a-posilnili-sa-aj-ostatni-sba-predstavuje-aj-novu-aplikaciu",
+      "source_kind": "official federation season announcement",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "BKM Lučenec",
+      "source_country": "Slovakia",
+      "gender": "mens",
+      "competition": "TIPOS SBL",
+      "season": "2026-27",
+      "source_url": "https://exz.slovakbasket.sk/sk/article/nova-sezona-je-tu-ruzomberok-obhajuje-titul-piestany-sa-chcu-vratit-zase-na-tron-a-posilnili-sa-aj-ostatni-sba-predstavuje-aj-novu-aplikaciu",
+      "source_kind": "official federation season announcement",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Spišskí Rytieri",
+      "source_country": "Slovakia",
+      "gender": "mens",
+      "competition": "TIPOS SBL",
+      "season": "2026-27",
+      "source_url": "https://exz.slovakbasket.sk/sk/article/nova-sezona-je-tu-ruzomberok-obhajuje-titul-piestany-sa-chcu-vratit-zase-na-tron-a-posilnili-sa-aj-ostatni-sba-predstavuje-aj-novu-aplikaciu",
+      "source_kind": "official federation season announcement",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "MBK Baník Handlová",
+      "source_country": "Slovakia",
+      "gender": "mens",
+      "competition": "TIPOS SBL",
+      "season": "2026-27",
+      "source_url": "https://exz.slovakbasket.sk/sk/article/nova-sezona-je-tu-ruzomberok-obhajuje-titul-piestany-sa-chcu-vratit-zase-na-tron-a-posilnili-sa-aj-ostatni-sba-predstavuje-aj-novu-aplikaciu",
+      "source_kind": "official federation season announcement",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Košice Wolves",
+      "source_country": "Slovakia",
+      "gender": "mens",
+      "competition": "TIPOS SBL",
+      "season": "2026-27",
+      "source_url": "https://exz.slovakbasket.sk/sk/article/nova-sezona-je-tu-ruzomberok-obhajuje-titul-piestany-sa-chcu-vratit-zase-na-tron-a-posilnili-sa-aj-ostatni-sba-predstavuje-aj-novu-aplikaciu",
+      "source_kind": "official federation season announcement",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Inter Basket",
+      "source_country": "Slovakia",
+      "gender": "mens",
+      "competition": "TIPOS SBL",
+      "season": "2026-27",
+      "source_url": "https://exz.slovakbasket.sk/sk/article/nova-sezona-je-tu-ruzomberok-obhajuje-titul-piestany-sa-chcu-vratit-zase-na-tron-a-posilnili-sa-aj-ostatni-sba-predstavuje-aj-novu-aplikaciu",
+      "source_kind": "official federation season announcement",
+      "identity_status": "pending_reconciliation",
+      "identity_note": "Development program; confirm distinct identity and classification before insertion."
+    },
+    {
+      "source_name": "MBK Ružomberok",
+      "source_country": "Slovakia",
+      "gender": "womens",
+      "competition": "TIPOS Extraliga",
+      "season": "2026-27",
+      "source_url": "https://exz.slovakbasket.sk/sk/article/nova-sezona-je-tu-ruzomberok-obhajuje-titul-piestany-sa-chcu-vratit-zase-na-tron-a-posilnili-sa-aj-ostatni-sba-predstavuje-aj-novu-aplikaciu",
+      "source_kind": "official federation season announcement",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Piešťanské Čajky",
+      "source_country": "Slovakia",
+      "gender": "womens",
+      "competition": "TIPOS Extraliga",
+      "season": "2026-27",
+      "source_url": "https://exz.slovakbasket.sk/sk/article/nova-sezona-je-tu-ruzomberok-obhajuje-titul-piestany-sa-chcu-vratit-zase-na-tron-a-posilnili-sa-aj-ostatni-sba-predstavuje-aj-novu-aplikaciu",
+      "source_kind": "official federation season announcement",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "WBC Slovan Bratislava",
+      "source_country": "Slovakia",
+      "gender": "womens",
+      "competition": "TIPOS Extraliga",
+      "season": "2026-27",
+      "source_url": "https://exz.slovakbasket.sk/sk/article/nova-sezona-je-tu-ruzomberok-obhajuje-titul-piestany-sa-chcu-vratit-zase-na-tron-a-posilnili-sa-aj-ostatni-sba-predstavuje-aj-novu-aplikaciu",
+      "source_kind": "official federation season announcement",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "BK ŠK UMB Slávia Banská Bystrica",
+      "source_country": "Slovakia",
+      "gender": "womens",
+      "competition": "TIPOS Extraliga",
+      "season": "2026-27",
+      "source_url": "https://exz.slovakbasket.sk/sk/article/nova-sezona-je-tu-ruzomberok-obhajuje-titul-piestany-sa-chcu-vratit-zase-na-tron-a-posilnili-sa-aj-ostatni-sba-predstavuje-aj-novu-aplikaciu",
+      "source_kind": "official federation season announcement",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "YOUNG ANGELS Košice",
+      "source_country": "Slovakia",
+      "gender": "womens",
+      "competition": "TIPOS Extraliga",
+      "season": "2026-27",
+      "source_url": "https://exz.slovakbasket.sk/sk/article/nova-sezona-je-tu-ruzomberok-obhajuje-titul-piestany-sa-chcu-vratit-zase-na-tron-a-posilnili-sa-aj-ostatni-sba-predstavuje-aj-novu-aplikaciu",
+      "source_kind": "official federation season announcement",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "ŠBK Šamorín",
+      "source_country": "Slovakia",
+      "gender": "womens",
+      "competition": "TIPOS Extraliga",
+      "season": "2026-27",
+      "source_url": "https://exz.slovakbasket.sk/sk/article/nova-sezona-je-tu-ruzomberok-obhajuje-titul-piestany-sa-chcu-vratit-zase-na-tron-a-posilnili-sa-aj-ostatni-sba-predstavuje-aj-novu-aplikaciu",
+      "source_kind": "official federation season announcement",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "CBK Košice",
+      "source_country": "Slovakia",
+      "gender": "womens",
+      "competition": "TIPOS Extraliga",
+      "season": "2026-27",
+      "source_url": "https://exz.slovakbasket.sk/sk/article/nova-sezona-je-tu-ruzomberok-obhajuje-titul-piestany-sa-chcu-vratit-zase-na-tron-a-posilnili-sa-aj-ostatni-sba-predstavuje-aj-novu-aplikaciu",
+      "source_kind": "official federation season announcement",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "BK Klokani Ivanka pri Dunaji",
+      "source_country": "Slovakia",
+      "gender": "womens",
+      "competition": "TIPOS Extraliga",
+      "season": "2026-27",
+      "source_url": "https://exz.slovakbasket.sk/sk/article/nova-sezona-je-tu-ruzomberok-obhajuje-titul-piestany-sa-chcu-vratit-zase-na-tron-a-posilnili-sa-aj-ostatni-sba-predstavuje-aj-novu-aplikaciu",
+      "source_kind": "official federation season announcement",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Basketbal Trenčín",
+      "source_country": "Slovakia",
+      "gender": "womens",
+      "competition": "TIPOS Extraliga",
+      "season": "2026-27",
+      "source_url": "https://exz.slovakbasket.sk/sk/article/nova-sezona-je-tu-ruzomberok-obhajuje-titul-piestany-sa-chcu-vratit-zase-na-tron-a-posilnili-sa-aj-ostatni-sba-predstavuje-aj-novu-aplikaciu",
+      "source_kind": "official federation season announcement",
+      "identity_status": "pending_reconciliation"
+    }
+  ]
+}

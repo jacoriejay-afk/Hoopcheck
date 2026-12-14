@@ -1,0 +1,2152 @@
+{
+  "version": 1,
+  "status": "candidate_rehearsal_unexecuted",
+  "source_commit": "992f7b07a11a3ce9aa4e1a363960848957339c1b",
+  "queue_blob": "f7e691ff569607cf398531497d4ec1b52bfe5ab2",
+  "checked_on": "2026-12-13",
+  "summary": {
+    "entries": 111,
+    "candidates": 83,
+    "held": 28,
+    "by_country": {
+      "Chile": {
+        "staged": 18,
+        "candidates": 18,
+        "held": 0
+      },
+      "Venezuela": {
+        "staged": 13,
+        "candidates": 11,
+        "held": 2
+      },
+      "Portugal": {
+        "staged": 29,
+        "candidates": 25,
+        "held": 4
+      },
+      "Switzerland": {
+        "staged": 51,
+        "candidates": 29,
+        "held": 22
+      }
+    },
+    "mens": 23,
+    "womens": 60
+  },
+  "notes": [
+    "Official season-level source checks: Swiss NLB/NL1 launch announcements, Portuguese federation calendars, Chile LNF2 season overview, Venezuela SPB February 7 conference list. Not every individual team roster was retrieved. Switzerland NL1 men held because staged count differs from official count. Portugal reserve teams and Venezuela lineage holds excluded.",
+    "Only priority candidates from the immutable master queue are used. No duplicate production records inserted, no current membership claims. No further African expansion.",
+    "Acceptance schema incompatible; SQL not executed. Prior league packages roll back independently; corresponding league records must be seeded in isolated rehearsal."
+  ],
+  "entries": [
+    {
+      "ref": [
+        0,
+        492
+      ],
+      "name": "Quilpué Basquetbol",
+      "country": "Chile",
+      "gender": "womens",
+      "competition": "LNF Segunda División",
+      "season": "2026",
+      "source_batch": "brazil-chile-candidates-20261213.json",
+      "source_entry": 42,
+      "league_plan": 39,
+      "existing_league_candidates": [],
+      "league_country": "Chile",
+      "source_url": "https://chilelnf.cl/lnf-2",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        0,
+        493
+      ],
+      "name": "San Luis de Quillota",
+      "country": "Chile",
+      "gender": "womens",
+      "competition": "LNF Segunda División",
+      "season": "2026",
+      "source_batch": "brazil-chile-candidates-20261213.json",
+      "source_entry": 43,
+      "league_plan": 39,
+      "existing_league_candidates": [],
+      "league_country": "Chile",
+      "source_url": "https://chilelnf.cl/lnf-2",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        0,
+        494
+      ],
+      "name": "Liceo Mixto",
+      "country": "Chile",
+      "gender": "womens",
+      "competition": "LNF Segunda División",
+      "season": "2026",
+      "source_batch": "brazil-chile-candidates-20261213.json",
+      "source_entry": 44,
+      "league_plan": 39,
+      "existing_league_candidates": [],
+      "league_country": "Chile",
+      "source_url": "https://chilelnf.cl/lnf-2",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        0,
+        495
+      ],
+      "name": "Rencort Atlético",
+      "country": "Chile",
+      "gender": "womens",
+      "competition": "LNF Segunda División",
+      "season": "2026",
+      "source_batch": "brazil-chile-candidates-20261213.json",
+      "source_entry": 45,
+      "league_plan": 39,
+      "existing_league_candidates": [],
+      "league_country": "Chile",
+      "source_url": "https://chilelnf.cl/lnf-2",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        0,
+        496
+      ],
+      "name": "Club Carrera",
+      "country": "Chile",
+      "gender": "womens",
+      "competition": "LNF Segunda División",
+      "season": "2026",
+      "source_batch": "brazil-chile-candidates-20261213.json",
+      "source_entry": 46,
+      "league_plan": 39,
+      "existing_league_candidates": [],
+      "league_country": "Chile",
+      "source_url": "https://chilelnf.cl/lnf-2",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        0,
+        497
+      ],
+      "name": "Truenos Talca",
+      "country": "Chile",
+      "gender": "womens",
+      "competition": "LNF Segunda División",
+      "season": "2026",
+      "source_batch": "brazil-chile-candidates-20261213.json",
+      "source_entry": 47,
+      "league_plan": 39,
+      "existing_league_candidates": [],
+      "league_country": "Chile",
+      "source_url": "https://chilelnf.cl/lnf-2",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        0,
+        498
+      ],
+      "name": "Montessori Talca",
+      "country": "Chile",
+      "gender": "womens",
+      "competition": "LNF Segunda División",
+      "season": "2026",
+      "source_batch": "brazil-chile-candidates-20261213.json",
+      "source_entry": 48,
+      "league_plan": 39,
+      "existing_league_candidates": [],
+      "league_country": "Chile",
+      "source_url": "https://chilelnf.cl/lnf-2",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        0,
+        499
+      ],
+      "name": "Universidad Austral de Chile",
+      "country": "Chile",
+      "gender": "womens",
+      "competition": "LNF Segunda División",
+      "season": "2026",
+      "source_batch": "brazil-chile-candidates-20261213.json",
+      "source_entry": 49,
+      "league_plan": 39,
+      "existing_league_candidates": [],
+      "league_country": "Chile",
+      "source_url": "https://chilelnf.cl/lnf-2",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        0,
+        500
+      ],
+      "name": "Jorge V",
+      "country": "Chile",
+      "gender": "womens",
+      "competition": "LNF Segunda División",
+      "season": "2026",
+      "source_batch": "brazil-chile-candidates-20261213.json",
+      "source_entry": 50,
+      "league_plan": 39,
+      "existing_league_candidates": [],
+      "league_country": "Chile",
+      "source_url": "https://chilelnf.cl/lnf-2",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        0,
+        501
+      ],
+      "name": "Black Stars",
+      "country": "Chile",
+      "gender": "womens",
+      "competition": "LNF Segunda División",
+      "season": "2026",
+      "source_batch": "brazil-chile-candidates-20261213.json",
+      "source_entry": 51,
+      "league_plan": 39,
+      "existing_league_candidates": [],
+      "league_country": "Chile",
+      "source_url": "https://chilelnf.cl/lnf-2",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        0,
+        502
+      ],
+      "name": "Estrella del Sur",
+      "country": "Chile",
+      "gender": "womens",
+      "competition": "LNF Segunda División",
+      "season": "2026",
+      "source_batch": "brazil-chile-candidates-20261213.json",
+      "source_entry": 52,
+      "league_plan": 39,
+      "existing_league_candidates": [],
+      "league_country": "Chile",
+      "source_url": "https://chilelnf.cl/lnf-2",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        0,
+        503
+      ],
+      "name": "CDSB Constitución",
+      "country": "Chile",
+      "gender": "womens",
+      "competition": "LNF Segunda División",
+      "season": "2026",
+      "source_batch": "brazil-chile-candidates-20261213.json",
+      "source_entry": 53,
+      "league_plan": 39,
+      "existing_league_candidates": [],
+      "league_country": "Chile",
+      "source_url": "https://chilelnf.cl/lnf-2",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        0,
+        504
+      ],
+      "name": "American Junior College",
+      "country": "Chile",
+      "gender": "womens",
+      "competition": "LNF Segunda División",
+      "season": "2026",
+      "source_batch": "brazil-chile-candidates-20261213.json",
+      "source_entry": 54,
+      "league_plan": 39,
+      "existing_league_candidates": [],
+      "league_country": "Chile",
+      "source_url": "https://chilelnf.cl/lnf-2",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        0,
+        505
+      ],
+      "name": "CD Brisas",
+      "country": "Chile",
+      "gender": "womens",
+      "competition": "LNF Segunda División",
+      "season": "2026",
+      "source_batch": "brazil-chile-candidates-20261213.json",
+      "source_entry": 55,
+      "league_plan": 39,
+      "existing_league_candidates": [],
+      "league_country": "Chile",
+      "source_url": "https://chilelnf.cl/lnf-2",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        0,
+        506
+      ],
+      "name": "CD Batallón de Atacama",
+      "country": "Chile",
+      "gender": "womens",
+      "competition": "LNF Segunda División",
+      "season": "2026",
+      "source_batch": "brazil-chile-candidates-20261213.json",
+      "source_entry": 56,
+      "league_plan": 39,
+      "existing_league_candidates": [],
+      "league_country": "Chile",
+      "source_url": "https://chilelnf.cl/lnf-2",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        0,
+        507
+      ],
+      "name": "Alemán de Concepción",
+      "country": "Chile",
+      "gender": "womens",
+      "competition": "LNF Segunda División",
+      "season": "2026",
+      "source_batch": "brazil-chile-candidates-20261213.json",
+      "source_entry": 57,
+      "league_plan": 39,
+      "existing_league_candidates": [],
+      "league_country": "Chile",
+      "source_url": "https://chilelnf.cl/lnf-2",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        0,
+        508
+      ],
+      "name": "Universitarios",
+      "country": "Chile",
+      "gender": "womens",
+      "competition": "LNF Segunda División",
+      "season": "2026",
+      "source_batch": "brazil-chile-candidates-20261213.json",
+      "source_entry": 58,
+      "league_plan": 39,
+      "existing_league_candidates": [],
+      "league_country": "Chile",
+      "source_url": "https://chilelnf.cl/lnf-2",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        0,
+        509
+      ],
+      "name": "CD Municipal Chillán",
+      "country": "Chile",
+      "gender": "womens",
+      "competition": "LNF Segunda División",
+      "season": "2026",
+      "source_batch": "brazil-chile-candidates-20261213.json",
+      "source_entry": 59,
+      "league_plan": 39,
+      "existing_league_candidates": [],
+      "league_country": "Chile",
+      "source_url": "https://chilelnf.cl/lnf-2",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        0,
+        650
+      ],
+      "name": "Centauros de Bolívar",
+      "country": "Venezuela",
+      "gender": "mens",
+      "competition": "SPB",
+      "season": "2026",
+      "source_batch": "colombia-venezuela-ecuador-paraguay-candidates-20261213.json",
+      "source_entry": 8,
+      "league_plan": 41,
+      "existing_league_candidates": [],
+      "league_country": "Venezuela",
+      "source_url": "https://www.spbven.com/la-spb-presento-cambios-en-su-formato-de-competencia/",
+      "status": "hold",
+      "hold_reason": "League reports prior franchise merger and relocation; reconcile lineage"
+    },
+    {
+      "ref": [
+        0,
+        651
+      ],
+      "name": "Diablos de Miranda",
+      "country": "Venezuela",
+      "gender": "mens",
+      "competition": "SPB",
+      "season": "2026",
+      "source_batch": "colombia-venezuela-ecuador-paraguay-candidates-20261213.json",
+      "source_entry": 9,
+      "league_plan": 41,
+      "existing_league_candidates": [],
+      "league_country": "Venezuela",
+      "source_url": "https://www.spbven.com/la-spb-presento-cambios-en-su-formato-de-competencia/",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        0,
+        653
+      ],
+      "name": "Marinos de Anzoátegui",
+      "country": "Venezuela",
+      "gender": "mens",
+      "competition": "SPB",
+      "season": "2026",
+      "source_batch": "colombia-venezuela-ecuador-paraguay-candidates-20261213.json",
+      "source_entry": 11,
+      "league_plan": 41,
+      "existing_league_candidates": [],
+      "league_country": "Venezuela",
+      "source_url": "https://www.spbven.com/la-spb-presento-cambios-en-su-formato-de-competencia/",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        0,
+        654
+      ],
+      "name": "Panteras de Miranda",
+      "country": "Venezuela",
+      "gender": "mens",
+      "competition": "SPB",
+      "season": "2026",
+      "source_batch": "colombia-venezuela-ecuador-paraguay-candidates-20261213.json",
+      "source_entry": 12,
+      "league_plan": 41,
+      "existing_league_candidates": [],
+      "league_country": "Venezuela",
+      "source_url": "https://www.spbven.com/la-spb-presento-cambios-en-su-formato-de-competencia/",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        0,
+        655
+      ],
+      "name": "Piratas de La Guaira",
+      "country": "Venezuela",
+      "gender": "mens",
+      "competition": "SPB",
+      "season": "2026",
+      "source_batch": "colombia-venezuela-ecuador-paraguay-candidates-20261213.json",
+      "source_entry": 13,
+      "league_plan": 41,
+      "existing_league_candidates": [],
+      "league_country": "Venezuela",
+      "source_url": "https://www.spbven.com/la-spb-presento-cambios-en-su-formato-de-competencia/",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        0,
+        656
+      ],
+      "name": "Spartans Distrito Capital",
+      "country": "Venezuela",
+      "gender": "mens",
+      "competition": "SPB",
+      "season": "2026",
+      "source_batch": "colombia-venezuela-ecuador-paraguay-candidates-20261213.json",
+      "source_entry": 14,
+      "league_plan": 41,
+      "existing_league_candidates": [],
+      "league_country": "Venezuela",
+      "source_url": "https://www.spbven.com/la-spb-presento-cambios-en-su-formato-de-competencia/",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        0,
+        657
+      ],
+      "name": "Brillantes del Zulia",
+      "country": "Venezuela",
+      "gender": "mens",
+      "competition": "SPB",
+      "season": "2026",
+      "source_batch": "colombia-venezuela-ecuador-paraguay-candidates-20261213.json",
+      "source_entry": 15,
+      "league_plan": 41,
+      "existing_league_candidates": [],
+      "league_country": "Venezuela",
+      "source_url": "https://www.spbven.com/la-spb-presento-cambios-en-su-formato-de-competencia/",
+      "status": "hold",
+      "hold_reason": "League reports prior franchise merger and relocation; reconcile lineage"
+    },
+    {
+      "ref": [
+        0,
+        658
+      ],
+      "name": "Cocodrilos de Caracas",
+      "country": "Venezuela",
+      "gender": "mens",
+      "competition": "SPB",
+      "season": "2026",
+      "source_batch": "colombia-venezuela-ecuador-paraguay-candidates-20261213.json",
+      "source_entry": 16,
+      "league_plan": 41,
+      "existing_league_candidates": [],
+      "league_country": "Venezuela",
+      "source_url": "https://www.spbven.com/la-spb-presento-cambios-en-su-formato-de-competencia/",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        0,
+        659
+      ],
+      "name": "Frontinos del Táchira",
+      "country": "Venezuela",
+      "gender": "mens",
+      "competition": "SPB",
+      "season": "2026",
+      "source_batch": "colombia-venezuela-ecuador-paraguay-candidates-20261213.json",
+      "source_entry": 17,
+      "league_plan": 41,
+      "existing_league_candidates": [],
+      "league_country": "Venezuela",
+      "source_url": "https://www.spbven.com/la-spb-presento-cambios-en-su-formato-de-competencia/",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        0,
+        660
+      ],
+      "name": "Gaiteros del Zulia",
+      "country": "Venezuela",
+      "gender": "mens",
+      "competition": "SPB",
+      "season": "2026",
+      "source_batch": "colombia-venezuela-ecuador-paraguay-candidates-20261213.json",
+      "source_entry": 18,
+      "league_plan": 41,
+      "existing_league_candidates": [],
+      "league_country": "Venezuela",
+      "source_url": "https://www.spbven.com/la-spb-presento-cambios-en-su-formato-de-competencia/",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        0,
+        661
+      ],
+      "name": "Héroes de Falcón",
+      "country": "Venezuela",
+      "gender": "mens",
+      "competition": "SPB",
+      "season": "2026",
+      "source_batch": "colombia-venezuela-ecuador-paraguay-candidates-20261213.json",
+      "source_entry": 19,
+      "league_plan": 41,
+      "existing_league_candidates": [],
+      "league_country": "Venezuela",
+      "source_url": "https://www.spbven.com/la-spb-presento-cambios-en-su-formato-de-competencia/",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        0,
+        662
+      ],
+      "name": "Pioneros del Ávila",
+      "country": "Venezuela",
+      "gender": "mens",
+      "competition": "SPB",
+      "season": "2026",
+      "source_batch": "colombia-venezuela-ecuador-paraguay-candidates-20261213.json",
+      "source_entry": 20,
+      "league_plan": 41,
+      "existing_league_candidates": [],
+      "league_country": "Venezuela",
+      "source_url": "https://www.spbven.com/la-spb-presento-cambios-en-su-formato-de-competencia/",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        0,
+        663
+      ],
+      "name": "Trotamundos de Carabobo",
+      "country": "Venezuela",
+      "gender": "mens",
+      "competition": "SPB",
+      "season": "2026",
+      "source_batch": "colombia-venezuela-ecuador-paraguay-candidates-20261213.json",
+      "source_entry": 21,
+      "league_plan": 41,
+      "existing_league_candidates": [],
+      "league_country": "Venezuela",
+      "source_url": "https://www.spbven.com/la-spb-presento-cambios-en-su-formato-de-competencia/",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        367
+      ],
+      "name": "CLIP Teams",
+      "country": "Portugal",
+      "gender": "womens",
+      "competition": "Campeonato Nacional da 1ª Divisão Feminina",
+      "season": "2026-27",
+      "source_batch": "europe-womens-candidates-20261213.json",
+      "source_entry": 58,
+      "league_plan": 36,
+      "existing_league_candidates": [],
+      "league_country": "Portugal",
+      "source_url": "https://www.fpb.pt/comunicado/042-campeonato-nacional-da-1a-divisao-feminina-2026-2027/",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        368
+      ],
+      "name": "SC Braga",
+      "country": "Portugal",
+      "gender": "womens",
+      "competition": "Campeonato Nacional da 1ª Divisão Feminina",
+      "season": "2026-27",
+      "source_batch": "europe-womens-candidates-20261213.json",
+      "source_entry": 59,
+      "league_plan": 36,
+      "existing_league_candidates": [],
+      "league_country": "Portugal",
+      "source_url": "https://www.fpb.pt/comunicado/042-campeonato-nacional-da-1a-divisao-feminina-2026-2027/",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        369
+      ],
+      "name": "CPN ANTARTE",
+      "country": "Portugal",
+      "gender": "womens",
+      "competition": "Campeonato Nacional da 1ª Divisão Feminina",
+      "season": "2026-27",
+      "source_batch": "europe-womens-candidates-20261213.json",
+      "source_entry": 60,
+      "league_plan": 36,
+      "existing_league_candidates": [],
+      "league_country": "Portugal",
+      "source_url": "https://www.fpb.pt/comunicado/042-campeonato-nacional-da-1a-divisao-feminina-2026-2027/",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        370
+      ],
+      "name": "Maia Basket",
+      "country": "Portugal",
+      "gender": "womens",
+      "competition": "Campeonato Nacional da 1ª Divisão Feminina",
+      "season": "2026-27",
+      "source_batch": "europe-womens-candidates-20261213.json",
+      "source_entry": 61,
+      "league_plan": 36,
+      "existing_league_candidates": [],
+      "league_country": "Portugal",
+      "source_url": "https://www.fpb.pt/comunicado/042-campeonato-nacional-da-1a-divisao-feminina-2026-2027/",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        371
+      ],
+      "name": "Galitos FFONSECA",
+      "country": "Portugal",
+      "gender": "womens",
+      "competition": "Campeonato Nacional da 1ª Divisão Feminina",
+      "season": "2026-27",
+      "source_batch": "europe-womens-candidates-20261213.json",
+      "source_entry": 62,
+      "league_plan": 36,
+      "existing_league_candidates": [],
+      "league_country": "Portugal",
+      "source_url": "https://www.fpb.pt/comunicado/042-campeonato-nacional-da-1a-divisao-feminina-2026-2027/",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        372
+      ],
+      "name": "CD Póvoa",
+      "country": "Portugal",
+      "gender": "womens",
+      "competition": "Campeonato Nacional da 1ª Divisão Feminina",
+      "season": "2026-27",
+      "source_batch": "europe-womens-candidates-20261213.json",
+      "source_entry": 63,
+      "league_plan": 36,
+      "existing_league_candidates": [],
+      "league_country": "Portugal",
+      "source_url": "https://www.fpb.pt/comunicado/042-campeonato-nacional-da-1a-divisao-feminina-2026-2027/",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        373
+      ],
+      "name": "Gafanha Reis & Ana",
+      "country": "Portugal",
+      "gender": "womens",
+      "competition": "Campeonato Nacional da 1ª Divisão Feminina",
+      "season": "2026-27",
+      "source_batch": "europe-womens-candidates-20261213.json",
+      "source_entry": 64,
+      "league_plan": 36,
+      "existing_league_candidates": [],
+      "league_country": "Portugal",
+      "source_url": "https://www.fpb.pt/comunicado/042-campeonato-nacional-da-1a-divisao-feminina-2026-2027/",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        374
+      ],
+      "name": "Boa Viagem Angra Açores",
+      "country": "Portugal",
+      "gender": "womens",
+      "competition": "Campeonato Nacional da 1ª Divisão Feminina",
+      "season": "2026-27",
+      "source_batch": "europe-womens-candidates-20261213.json",
+      "source_entry": 65,
+      "league_plan": 36,
+      "existing_league_candidates": [],
+      "league_country": "Portugal",
+      "source_url": "https://www.fpb.pt/comunicado/042-campeonato-nacional-da-1a-divisao-feminina-2026-2027/",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        375
+      ],
+      "name": "SC Coimbrões B",
+      "country": "Portugal",
+      "gender": "womens",
+      "competition": "Campeonato Nacional da 1ª Divisão Feminina",
+      "season": "2026-27",
+      "source_batch": "europe-womens-candidates-20261213.json",
+      "source_entry": 66,
+      "league_plan": 36,
+      "existing_league_candidates": [],
+      "league_country": "Portugal",
+      "source_url": "https://www.fpb.pt/comunicado/042-campeonato-nacional-da-1a-divisao-feminina-2026-2027/",
+      "status": "hold",
+      "hold_reason": "Reserve squad identity requires confirmation"
+    },
+    {
+      "ref": [
+        1,
+        376
+      ],
+      "name": "Académico FC",
+      "country": "Portugal",
+      "gender": "womens",
+      "competition": "Campeonato Nacional da 1ª Divisão Feminina",
+      "season": "2026-27",
+      "source_batch": "europe-womens-candidates-20261213.json",
+      "source_entry": 67,
+      "league_plan": 36,
+      "existing_league_candidates": [],
+      "league_country": "Portugal",
+      "source_url": "https://www.fpb.pt/comunicado/042-campeonato-nacional-da-1a-divisao-feminina-2026-2027/",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        377
+      ],
+      "name": "ACD Ferragudo Cidade Lagoa",
+      "country": "Portugal",
+      "gender": "womens",
+      "competition": "Campeonato Nacional da 1ª Divisão Feminina",
+      "season": "2026-27",
+      "source_batch": "europe-womens-candidates-20261213.json",
+      "source_entry": 68,
+      "league_plan": 36,
+      "existing_league_candidates": [],
+      "league_country": "Portugal",
+      "source_url": "https://www.fpb.pt/comunicado/042-campeonato-nacional-da-1a-divisao-feminina-2026-2027/",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        378
+      ],
+      "name": "Portimonense SC",
+      "country": "Portugal",
+      "gender": "womens",
+      "competition": "Campeonato Nacional da 1ª Divisão Feminina",
+      "season": "2026-27",
+      "source_batch": "europe-womens-candidates-20261213.json",
+      "source_entry": 69,
+      "league_plan": 36,
+      "existing_league_candidates": [],
+      "league_country": "Portugal",
+      "source_url": "https://www.fpb.pt/comunicado/042-campeonato-nacional-da-1a-divisao-feminina-2026-2027/",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        379
+      ],
+      "name": "Carnide Clube",
+      "country": "Portugal",
+      "gender": "womens",
+      "competition": "Campeonato Nacional da 1ª Divisão Feminina",
+      "season": "2026-27",
+      "source_batch": "europe-womens-candidates-20261213.json",
+      "source_entry": 70,
+      "league_plan": 36,
+      "existing_league_candidates": [],
+      "league_country": "Portugal",
+      "source_url": "https://www.fpb.pt/comunicado/042-campeonato-nacional-da-1a-divisao-feminina-2026-2027/",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        380
+      ],
+      "name": "SIMECQ",
+      "country": "Portugal",
+      "gender": "womens",
+      "competition": "Campeonato Nacional da 1ª Divisão Feminina",
+      "season": "2026-27",
+      "source_batch": "europe-womens-candidates-20261213.json",
+      "source_entry": 71,
+      "league_plan": 36,
+      "existing_league_candidates": [],
+      "league_country": "Portugal",
+      "source_url": "https://www.fpb.pt/comunicado/042-campeonato-nacional-da-1a-divisao-feminina-2026-2027/",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        381
+      ],
+      "name": "Sport Algés e Dafundo",
+      "country": "Portugal",
+      "gender": "womens",
+      "competition": "Campeonato Nacional da 1ª Divisão Feminina",
+      "season": "2026-27",
+      "source_batch": "europe-womens-candidates-20261213.json",
+      "source_entry": 72,
+      "league_plan": 36,
+      "existing_league_candidates": [],
+      "league_country": "Portugal",
+      "source_url": "https://www.fpb.pt/comunicado/042-campeonato-nacional-da-1a-divisao-feminina-2026-2027/",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        382
+      ],
+      "name": "Club 5Basket JBL M&PUB",
+      "country": "Portugal",
+      "gender": "womens",
+      "competition": "Campeonato Nacional da 2ª Divisão Feminina",
+      "season": "2026-27",
+      "source_batch": "europe-womens-candidates-20261213.json",
+      "source_entry": 73,
+      "league_plan": 37,
+      "existing_league_candidates": [],
+      "league_country": "Portugal",
+      "source_url": "https://www.fpb.pt/comunicado/044-campeonato-nacional-da-2a-divisao-feminina-2026-2027-calendarios-definitivos/",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        383
+      ],
+      "name": "BC Limiense",
+      "country": "Portugal",
+      "gender": "womens",
+      "competition": "Campeonato Nacional da 2ª Divisão Feminina",
+      "season": "2026-27",
+      "source_batch": "europe-womens-candidates-20261213.json",
+      "source_entry": 74,
+      "league_plan": 37,
+      "existing_league_candidates": [],
+      "league_country": "Portugal",
+      "source_url": "https://www.fpb.pt/comunicado/044-campeonato-nacional-da-2a-divisao-feminina-2026-2027-calendarios-definitivos/",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        384
+      ],
+      "name": "CB Viana TINTAS BRICOR",
+      "country": "Portugal",
+      "gender": "womens",
+      "competition": "Campeonato Nacional da 2ª Divisão Feminina",
+      "season": "2026-27",
+      "source_batch": "europe-womens-candidates-20261213.json",
+      "source_entry": 75,
+      "league_plan": 37,
+      "existing_league_candidates": [],
+      "league_country": "Portugal",
+      "source_url": "https://www.fpb.pt/comunicado/044-campeonato-nacional-da-2a-divisao-feminina-2026-2027-calendarios-definitivos/",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        385
+      ],
+      "name": "GD Bolacesto",
+      "country": "Portugal",
+      "gender": "womens",
+      "competition": "Campeonato Nacional da 2ª Divisão Feminina",
+      "season": "2026-27",
+      "source_batch": "europe-womens-candidates-20261213.json",
+      "source_entry": 76,
+      "league_plan": 37,
+      "existing_league_candidates": [],
+      "league_country": "Portugal",
+      "source_url": "https://www.fpb.pt/comunicado/044-campeonato-nacional-da-2a-divisao-feminina-2026-2027-calendarios-definitivos/",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        386
+      ],
+      "name": "CPN B ANTARTE",
+      "country": "Portugal",
+      "gender": "womens",
+      "competition": "Campeonato Nacional da 2ª Divisão Feminina",
+      "season": "2026-27",
+      "source_batch": "europe-womens-candidates-20261213.json",
+      "source_entry": 77,
+      "league_plan": 37,
+      "existing_league_candidates": [],
+      "league_country": "Portugal",
+      "source_url": "https://www.fpb.pt/comunicado/044-campeonato-nacional-da-2a-divisao-feminina-2026-2027-calendarios-definitivos/",
+      "status": "hold",
+      "hold_reason": "Reserve squad identity requires confirmation"
+    },
+    {
+      "ref": [
+        1,
+        387
+      ],
+      "name": "Club Sport Marítimo/CAB",
+      "country": "Portugal",
+      "gender": "womens",
+      "competition": "Campeonato Nacional da 2ª Divisão Feminina",
+      "season": "2026-27",
+      "source_batch": "europe-womens-candidates-20261213.json",
+      "source_entry": 78,
+      "league_plan": 37,
+      "existing_league_candidates": [],
+      "league_country": "Portugal",
+      "source_url": "https://www.fpb.pt/comunicado/044-campeonato-nacional-da-2a-divisao-feminina-2026-2027-calendarios-definitivos/",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        388
+      ],
+      "name": "Vitória SC",
+      "country": "Portugal",
+      "gender": "womens",
+      "competition": "Campeonato Nacional da 2ª Divisão Feminina",
+      "season": "2026-27",
+      "source_batch": "europe-womens-candidates-20261213.json",
+      "source_entry": 79,
+      "league_plan": 37,
+      "existing_league_candidates": [],
+      "league_country": "Portugal",
+      "source_url": "https://www.fpb.pt/comunicado/044-campeonato-nacional-da-2a-divisao-feminina-2026-2027-calendarios-definitivos/",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        389
+      ],
+      "name": "CDE Francisco Franco B",
+      "country": "Portugal",
+      "gender": "womens",
+      "competition": "Campeonato Nacional da 2ª Divisão Feminina",
+      "season": "2026-27",
+      "source_batch": "europe-womens-candidates-20261213.json",
+      "source_entry": 80,
+      "league_plan": 37,
+      "existing_league_candidates": [],
+      "league_country": "Portugal",
+      "source_url": "https://www.fpb.pt/comunicado/044-campeonato-nacional-da-2a-divisao-feminina-2026-2027-calendarios-definitivos/",
+      "status": "hold",
+      "hold_reason": "Reserve squad identity requires confirmation"
+    },
+    {
+      "ref": [
+        1,
+        390
+      ],
+      "name": "SC Maria da Fonte",
+      "country": "Portugal",
+      "gender": "womens",
+      "competition": "Campeonato Nacional da 2ª Divisão Feminina",
+      "season": "2026-27",
+      "source_batch": "europe-womens-candidates-20261213.json",
+      "source_entry": 81,
+      "league_plan": 37,
+      "existing_league_candidates": [],
+      "league_country": "Portugal",
+      "source_url": "https://www.fpb.pt/comunicado/044-campeonato-nacional-da-2a-divisao-feminina-2026-2027-calendarios-definitivos/",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        391
+      ],
+      "name": "ATC",
+      "country": "Portugal",
+      "gender": "womens",
+      "competition": "Campeonato Nacional da 2ª Divisão Feminina",
+      "season": "2026-27",
+      "source_batch": "europe-womens-candidates-20261213.json",
+      "source_entry": 82,
+      "league_plan": 37,
+      "existing_league_candidates": [],
+      "league_country": "Portugal",
+      "source_url": "https://www.fpb.pt/comunicado/044-campeonato-nacional-da-2a-divisao-feminina-2026-2027-calendarios-definitivos/",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        392
+      ],
+      "name": "SC Braga B",
+      "country": "Portugal",
+      "gender": "womens",
+      "competition": "Campeonato Nacional da 2ª Divisão Feminina",
+      "season": "2026-27",
+      "source_batch": "europe-womens-candidates-20261213.json",
+      "source_entry": 83,
+      "league_plan": 37,
+      "existing_league_candidates": [],
+      "league_country": "Portugal",
+      "source_url": "https://www.fpb.pt/comunicado/044-campeonato-nacional-da-2a-divisao-feminina-2026-2027-calendarios-definitivos/",
+      "status": "hold",
+      "hold_reason": "Reserve squad identity requires confirmation"
+    },
+    {
+      "ref": [
+        1,
+        393
+      ],
+      "name": "GDAS Basket",
+      "country": "Portugal",
+      "gender": "womens",
+      "competition": "Campeonato Nacional da 2ª Divisão Feminina",
+      "season": "2026-27",
+      "source_batch": "europe-womens-candidates-20261213.json",
+      "source_entry": 84,
+      "league_plan": 37,
+      "existing_league_candidates": [],
+      "league_country": "Portugal",
+      "source_url": "https://www.fpb.pt/comunicado/044-campeonato-nacional-da-2a-divisao-feminina-2026-2027-calendarios-definitivos/",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        394
+      ],
+      "name": "AFM",
+      "country": "Portugal",
+      "gender": "womens",
+      "competition": "Campeonato Nacional da 2ª Divisão Feminina",
+      "season": "2026-27",
+      "source_batch": "europe-womens-candidates-20261213.json",
+      "source_entry": 85,
+      "league_plan": 37,
+      "existing_league_candidates": [],
+      "league_country": "Portugal",
+      "source_url": "https://www.fpb.pt/comunicado/044-campeonato-nacional-da-2a-divisao-feminina-2026-2027-calendarios-definitivos/",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        395
+      ],
+      "name": "Juvemaia ACDC",
+      "country": "Portugal",
+      "gender": "womens",
+      "competition": "Campeonato Nacional da 2ª Divisão Feminina",
+      "season": "2026-27",
+      "source_batch": "europe-womens-candidates-20261213.json",
+      "source_entry": 86,
+      "league_plan": 37,
+      "existing_league_candidates": [],
+      "league_country": "Portugal",
+      "source_url": "https://www.fpb.pt/comunicado/044-campeonato-nacional-da-2a-divisao-feminina-2026-2027-calendarios-definitivos/",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        766
+      ],
+      "name": "SAV Vacallo Basket",
+      "country": "Switzerland",
+      "gender": "mens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 71,
+      "league_plan": 27,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/la-nlb-lance-sa-nouvelle-saison",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        767
+      ],
+      "name": "Goldcoast Wallabies",
+      "country": "Switzerland",
+      "gender": "mens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 72,
+      "league_plan": 27,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/la-nlb-lance-sa-nouvelle-saison",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        768
+      ],
+      "name": "BC Alte Kanti Aarau",
+      "country": "Switzerland",
+      "gender": "mens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 73,
+      "league_plan": 27,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/la-nlb-lance-sa-nouvelle-saison",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        769
+      ],
+      "name": "Centre National du Basket Suisse",
+      "country": "Switzerland",
+      "gender": "mens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 74,
+      "league_plan": 27,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/la-nlb-lance-sa-nouvelle-saison",
+      "status": "hold",
+      "hold_reason": "Development squad identity requires confirmation"
+    },
+    {
+      "ref": [
+        1,
+        770
+      ],
+      "name": "BC Bären Kleinbasel",
+      "country": "Switzerland",
+      "gender": "mens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 75,
+      "league_plan": 27,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/la-nlb-lance-sa-nouvelle-saison",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        771
+      ],
+      "name": "Swiss Central Basketball",
+      "country": "Switzerland",
+      "gender": "mens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 76,
+      "league_plan": 27,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/la-nlb-lance-sa-nouvelle-saison",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        772
+      ],
+      "name": "BC Boncourt",
+      "country": "Switzerland",
+      "gender": "mens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 77,
+      "league_plan": 27,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/la-nlb-lance-sa-nouvelle-saison",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        773
+      ],
+      "name": "BC Winterthur",
+      "country": "Switzerland",
+      "gender": "mens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 78,
+      "league_plan": 27,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/la-nlb-lance-sa-nouvelle-saison",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        774
+      ],
+      "name": "Meyrin Basket",
+      "country": "Switzerland",
+      "gender": "mens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 79,
+      "league_plan": 27,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/la-nlb-lance-sa-nouvelle-saison",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        775
+      ],
+      "name": "Morges-Saint-Prex Red Devils",
+      "country": "Switzerland",
+      "gender": "mens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 80,
+      "league_plan": 27,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/la-nlb-lance-sa-nouvelle-saison",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        776
+      ],
+      "name": "Bernex Basket",
+      "country": "Switzerland",
+      "gender": "mens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 81,
+      "league_plan": 27,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/la-nlb-lance-sa-nouvelle-saison",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        777
+      ],
+      "name": "Villars Basket",
+      "country": "Switzerland",
+      "gender": "mens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 82,
+      "league_plan": 27,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/la-nlb-lance-sa-nouvelle-saison",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        778
+      ],
+      "name": "Union Lavaux Riviera Basket",
+      "country": "Switzerland",
+      "gender": "mens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 83,
+      "league_plan": 27,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/la-nlb-lance-sa-nouvelle-saison",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        779
+      ],
+      "name": "Star Gordola",
+      "country": "Switzerland",
+      "gender": "mens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 84,
+      "league_plan": 28,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/les-championnats-de-nl1-2026-2027-debutent-ce-week-end",
+      "status": "hold",
+      "hold_reason": "Official season announcement says 19 teams; staged list has 20. Resolve complete division before insertion."
+    },
+    {
+      "ref": [
+        1,
+        780
+      ],
+      "name": "STB Giants Bern",
+      "country": "Switzerland",
+      "gender": "mens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 85,
+      "league_plan": 28,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/les-championnats-de-nl1-2026-2027-debutent-ce-week-end",
+      "status": "hold",
+      "hold_reason": "Official season announcement says 19 teams; staged list has 20. Resolve complete division before insertion."
+    },
+    {
+      "ref": [
+        1,
+        781
+      ],
+      "name": "BC Arlesheim",
+      "country": "Switzerland",
+      "gender": "mens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 86,
+      "league_plan": 28,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/les-championnats-de-nl1-2026-2027-debutent-ce-week-end",
+      "status": "hold",
+      "hold_reason": "Official season announcement says 19 teams; staged list has 20. Resolve complete division before insertion."
+    },
+    {
+      "ref": [
+        1,
+        782
+      ],
+      "name": "Stabio Snakes",
+      "country": "Switzerland",
+      "gender": "mens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 87,
+      "league_plan": 28,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/les-championnats-de-nl1-2026-2027-debutent-ce-week-end",
+      "status": "hold",
+      "hold_reason": "Official season announcement says 19 teams; staged list has 20. Resolve complete division before insertion."
+    },
+    {
+      "ref": [
+        1,
+        783
+      ],
+      "name": "BC Allschwil-Algon",
+      "country": "Switzerland",
+      "gender": "mens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 88,
+      "league_plan": 28,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/les-championnats-de-nl1-2026-2027-debutent-ce-week-end",
+      "status": "hold",
+      "hold_reason": "Official season announcement says 19 teams; staged list has 20. Resolve complete division before insertion."
+    },
+    {
+      "ref": [
+        1,
+        784
+      ],
+      "name": "BC Zürich 93",
+      "country": "Switzerland",
+      "gender": "mens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 89,
+      "league_plan": 28,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/les-championnats-de-nl1-2026-2027-debutent-ce-week-end",
+      "status": "hold",
+      "hold_reason": "Official season announcement says 19 teams; staged list has 20. Resolve complete division before insertion."
+    },
+    {
+      "ref": [
+        1,
+        785
+      ],
+      "name": "Rapid Bienne Basket",
+      "country": "Switzerland",
+      "gender": "mens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 90,
+      "league_plan": 28,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/les-championnats-de-nl1-2026-2027-debutent-ce-week-end",
+      "status": "hold",
+      "hold_reason": "Official season announcement says 19 teams; staged list has 20. Resolve complete division before insertion."
+    },
+    {
+      "ref": [
+        1,
+        786
+      ],
+      "name": "Chêne Basket",
+      "country": "Switzerland",
+      "gender": "mens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 91,
+      "league_plan": 28,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/les-championnats-de-nl1-2026-2027-debutent-ce-week-end",
+      "status": "hold",
+      "hold_reason": "Official season announcement says 19 teams; staged list has 20. Resolve complete division before insertion."
+    },
+    {
+      "ref": [
+        1,
+        787
+      ],
+      "name": "Blonay Basket",
+      "country": "Switzerland",
+      "gender": "mens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 92,
+      "league_plan": 28,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/les-championnats-de-nl1-2026-2027-debutent-ce-week-end",
+      "status": "hold",
+      "hold_reason": "Official season announcement says 19 teams; staged list has 20. Resolve complete division before insertion."
+    },
+    {
+      "ref": [
+        1,
+        788
+      ],
+      "name": "Renens Basket",
+      "country": "Switzerland",
+      "gender": "mens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 93,
+      "league_plan": 28,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/les-championnats-de-nl1-2026-2027-debutent-ce-week-end",
+      "status": "hold",
+      "hold_reason": "Official season announcement says 19 teams; staged list has 20. Resolve complete division before insertion."
+    },
+    {
+      "ref": [
+        1,
+        789
+      ],
+      "name": "Vevey 7 Stars",
+      "country": "Switzerland",
+      "gender": "mens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 94,
+      "league_plan": 28,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/les-championnats-de-nl1-2026-2027-debutent-ce-week-end",
+      "status": "hold",
+      "hold_reason": "Official season announcement says 19 teams; staged list has 20. Resolve complete division before insertion."
+    },
+    {
+      "ref": [
+        1,
+        790
+      ],
+      "name": "Etoile Sportive Vernier",
+      "country": "Switzerland",
+      "gender": "mens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 95,
+      "league_plan": 28,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/les-championnats-de-nl1-2026-2027-debutent-ce-week-end",
+      "status": "hold",
+      "hold_reason": "Official season announcement says 19 teams; staged list has 20. Resolve complete division before insertion."
+    },
+    {
+      "ref": [
+        1,
+        791
+      ],
+      "name": "USY Bisons",
+      "country": "Switzerland",
+      "gender": "mens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 96,
+      "league_plan": 28,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/les-championnats-de-nl1-2026-2027-debutent-ce-week-end",
+      "status": "hold",
+      "hold_reason": "Official season announcement says 19 teams; staged list has 20. Resolve complete division before insertion."
+    },
+    {
+      "ref": [
+        1,
+        792
+      ],
+      "name": "Martigny Basket",
+      "country": "Switzerland",
+      "gender": "mens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 97,
+      "league_plan": 28,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/les-championnats-de-nl1-2026-2027-debutent-ce-week-end",
+      "status": "hold",
+      "hold_reason": "Official season announcement says 19 teams; staged list has 20. Resolve complete division before insertion."
+    },
+    {
+      "ref": [
+        1,
+        793
+      ],
+      "name": "Bulle Basket",
+      "country": "Switzerland",
+      "gender": "mens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 98,
+      "league_plan": 28,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/les-championnats-de-nl1-2026-2027-debutent-ce-week-end",
+      "status": "hold",
+      "hold_reason": "Official season announcement says 19 teams; staged list has 20. Resolve complete division before insertion."
+    },
+    {
+      "ref": [
+        1,
+        794
+      ],
+      "name": "Versoix Basket",
+      "country": "Switzerland",
+      "gender": "mens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 99,
+      "league_plan": 28,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/les-championnats-de-nl1-2026-2027-debutent-ce-week-end",
+      "status": "hold",
+      "hold_reason": "Official season announcement says 19 teams; staged list has 20. Resolve complete division before insertion."
+    },
+    {
+      "ref": [
+        1,
+        795
+      ],
+      "name": "Sion Basket",
+      "country": "Switzerland",
+      "gender": "mens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 100,
+      "league_plan": 28,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/les-championnats-de-nl1-2026-2027-debutent-ce-week-end",
+      "status": "hold",
+      "hold_reason": "Official season announcement says 19 teams; staged list has 20. Resolve complete division before insertion."
+    },
+    {
+      "ref": [
+        1,
+        796
+      ],
+      "name": "Lancy PLO",
+      "country": "Switzerland",
+      "gender": "mens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 101,
+      "league_plan": 28,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/les-championnats-de-nl1-2026-2027-debutent-ce-week-end",
+      "status": "hold",
+      "hold_reason": "Official season announcement says 19 teams; staged list has 20. Resolve complete division before insertion."
+    },
+    {
+      "ref": [
+        1,
+        797
+      ],
+      "name": "BC Epalinges",
+      "country": "Switzerland",
+      "gender": "mens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 102,
+      "league_plan": 28,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/les-championnats-de-nl1-2026-2027-debutent-ce-week-end",
+      "status": "hold",
+      "hold_reason": "Official season announcement says 19 teams; staged list has 20. Resolve complete division before insertion."
+    },
+    {
+      "ref": [
+        1,
+        798
+      ],
+      "name": "Sarine Basket",
+      "country": "Switzerland",
+      "gender": "mens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 103,
+      "league_plan": 28,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/les-championnats-de-nl1-2026-2027-debutent-ce-week-end",
+      "status": "hold",
+      "hold_reason": "Official season announcement says 19 teams; staged list has 20. Resolve complete division before insertion."
+    },
+    {
+      "ref": [
+        1,
+        802
+      ],
+      "name": "Citroen Muraltese",
+      "country": "Switzerland",
+      "gender": "womens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 107,
+      "league_plan": 29,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/la-nlb-lance-sa-nouvelle-saison",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        803
+      ],
+      "name": "Riva Basket",
+      "country": "Switzerland",
+      "gender": "womens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 108,
+      "league_plan": 29,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/la-nlb-lance-sa-nouvelle-saison",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        804
+      ],
+      "name": "BC Zürich 93",
+      "country": "Switzerland",
+      "gender": "womens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 109,
+      "league_plan": 29,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/la-nlb-lance-sa-nouvelle-saison",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        805
+      ],
+      "name": "BC Winterthur",
+      "country": "Switzerland",
+      "gender": "womens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 110,
+      "league_plan": 29,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/la-nlb-lance-sa-nouvelle-saison",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        806
+      ],
+      "name": "Bellinzona",
+      "country": "Switzerland",
+      "gender": "womens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 111,
+      "league_plan": 29,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/la-nlb-lance-sa-nouvelle-saison",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        807
+      ],
+      "name": "BC Arlesheim",
+      "country": "Switzerland",
+      "gender": "womens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 112,
+      "league_plan": 29,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/la-nlb-lance-sa-nouvelle-saison",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        808
+      ],
+      "name": "BC Fémina Bern",
+      "country": "Switzerland",
+      "gender": "womens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 113,
+      "league_plan": 29,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/la-nlb-lance-sa-nouvelle-saison",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        809
+      ],
+      "name": "Blonay Basket",
+      "country": "Switzerland",
+      "gender": "womens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 114,
+      "league_plan": 29,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/la-nlb-lance-sa-nouvelle-saison",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        810
+      ],
+      "name": "Martigny Basket",
+      "country": "Switzerland",
+      "gender": "womens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 115,
+      "league_plan": 29,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/la-nlb-lance-sa-nouvelle-saison",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        811
+      ],
+      "name": "Lausanne Prilly Basket",
+      "country": "Switzerland",
+      "gender": "womens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 116,
+      "league_plan": 29,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/la-nlb-lance-sa-nouvelle-saison",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        812
+      ],
+      "name": "USY Bisonnes",
+      "country": "Switzerland",
+      "gender": "womens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 117,
+      "league_plan": 29,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/la-nlb-lance-sa-nouvelle-saison",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        813
+      ],
+      "name": "Lionnes de Genève pwd by Grand-Saconnex",
+      "country": "Switzerland",
+      "gender": "womens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 118,
+      "league_plan": 29,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/la-nlb-lance-sa-nouvelle-saison",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        814
+      ],
+      "name": "Sion Basket",
+      "country": "Switzerland",
+      "gender": "womens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 119,
+      "league_plan": 29,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/la-nlb-lance-sa-nouvelle-saison",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        815
+      ],
+      "name": "Villars Basket",
+      "country": "Switzerland",
+      "gender": "womens",
+      "competition": "NLB",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 120,
+      "league_plan": 29,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/la-nlb-lance-sa-nouvelle-saison",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        816
+      ],
+      "name": "Neuchâtelles Eagles Basket",
+      "country": "Switzerland",
+      "gender": "womens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 121,
+      "league_plan": 30,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/les-championnats-de-nl1-2026-2027-debutent-ce-week-end",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        817
+      ],
+      "name": "Meyrin Basket",
+      "country": "Switzerland",
+      "gender": "womens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 122,
+      "league_plan": 30,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/les-championnats-de-nl1-2026-2027-debutent-ce-week-end",
+      "status": "hold",
+      "hold_reason": "Confirm gender-specific division against official fixtures"
+    },
+    {
+      "ref": [
+        1,
+        818
+      ],
+      "name": "DEL Basket",
+      "country": "Switzerland",
+      "gender": "womens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 123,
+      "league_plan": 30,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/les-championnats-de-nl1-2026-2027-debutent-ce-week-end",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    },
+    {
+      "ref": [
+        1,
+        819
+      ],
+      "name": "Bernex Basket",
+      "country": "Switzerland",
+      "gender": "womens",
+      "competition": "NL1",
+      "season": "2026-27",
+      "source_batch": "lithuania-austria-switzerland-candidates-20261213.json",
+      "source_entry": 124,
+      "league_plan": 30,
+      "existing_league_candidates": [],
+      "league_country": "Switzerland",
+      "source_url": "https://swiss.basketball/news/les-championnats-de-nl1-2026-2027-debutent-ce-week-end",
+      "status": "candidate_pending_isolated_rehearsal",
+      "hold_reason": null
+    }
+  ]
+}

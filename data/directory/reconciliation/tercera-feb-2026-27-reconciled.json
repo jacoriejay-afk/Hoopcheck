@@ -1,0 +1,1522 @@
+{
+  "version": 1,
+  "status": "registration_list_reconciled_candidate_rehearsal_unexecuted",
+  "checked_on": "2026-12-13",
+  "source_commit": "0fdb4e37daca6d00beabae46009729e7884767be",
+  "source_blob": "6573feff3b7d699791a44ce057cc3aa00ab1b1d5",
+  "official_registration": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+  "official_schedule": "https://www.feb.es/2026/7/27/baloncesto/las-138-ilusiones-tercera-feb-ponen-marcha-con-sorteo-sus-calendarios-202627/105722.aspx",
+  "summary": {
+    "registered_entries": 138,
+    "existing_spanish_mens_rows": 119,
+    "candidates": 127,
+    "held": 11,
+    "conference_counts": {
+      "A": 28,
+      "B": 28,
+      "C": 28,
+      "D": 26,
+      "E": 28
+    }
+  },
+  "notes": [
+    "Federation July registration list matches staged 138 entries at conference level. Individual fixture results were checked specifically for CBI Elche, CB Spain, Gran Canaria and Fuenlabrada; not every club's December membership was revalidated.",
+    "Registration names may include sponsors and independent or affiliated reserve squads. Database matching is conservative and does not authorize production insertion. Held names need canonical identity/squad review. Conference label is not the ten-group subdivision.",
+    "No existing records changed. Rehearsal is unexecuted; acceptance schema remains incompatible."
+  ],
+  "entries": [
+    {
+      "source_entry": 57,
+      "source_name": "Universidad de Oviedo",
+      "display_name": "Universidad de Oviedo",
+      "conference": "A",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 58,
+      "source_name": "Traumacor Culleredo",
+      "display_name": "Traumacor Culleredo",
+      "conference": "A",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 59,
+      "source_name": "Círculo Gijón Baloncesto",
+      "display_name": "Círculo Gijón Baloncesto",
+      "conference": "A",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 60,
+      "source_name": "Calvo Basket Xiria",
+      "display_name": "Calvo Basket Xiria",
+      "conference": "A",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 61,
+      "source_name": "Baloncesto Villa de Mieres 2012",
+      "display_name": "Baloncesto Villa de Mieres 2012",
+      "conference": "A",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 62,
+      "source_name": "Tifón Muebles Novobasket",
+      "display_name": "Tifón Muebles Novobasket",
+      "conference": "A",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 63,
+      "source_name": "Restaurante Los Arcos CB Solares",
+      "display_name": "Restaurante Los Arcos CB Solares",
+      "conference": "A",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 64,
+      "source_name": "Ucoga Seguros CB Chantada",
+      "display_name": "Ucoga Seguros CB Chantada",
+      "conference": "A",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 65,
+      "source_name": "Lis Data Solutions Bezana",
+      "display_name": "Lis Data Solutions Bezana",
+      "conference": "A",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 66,
+      "source_name": "Marín Ence Peixegalego",
+      "display_name": "Marín Ence Peixegalego",
+      "conference": "A",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 67,
+      "source_name": "De Morro Fino Cantbasket",
+      "display_name": "De Morro Fino Cantbasket",
+      "conference": "A",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 68,
+      "source_name": "Sigaltec Basket Base Club",
+      "display_name": "Sigaltec Basket Base Club",
+      "conference": "A",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 69,
+      "source_name": "Constru. Gonzalo Crespo Pas Piélagos",
+      "display_name": "Constru. Gonzalo Crespo Pas Piélagos",
+      "conference": "A",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 70,
+      "source_name": "Megacalzado Ardoi",
+      "display_name": "Megacalzado Ardoi",
+      "conference": "A",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 71,
+      "source_name": "Hotel 4Postes",
+      "display_name": "Hotel 4Postes",
+      "conference": "A",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 72,
+      "source_name": "CB Valle de Egües",
+      "display_name": "CB Valle de Egües",
+      "conference": "A",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 73,
+      "source_name": "Usal Meins Avenida",
+      "display_name": "Usal Meins Avenida",
+      "conference": "A",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "hold_identity_or_squad_review"
+    },
+    {
+      "source_entry": 74,
+      "source_name": "Universidad de Deusto Loiola Indautxu",
+      "display_name": "Universidad de Deusto Loiola Indautxu",
+      "conference": "A",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 75,
+      "source_name": "Ulla Oil Rosalía",
+      "display_name": "Ulla Oil Rosalía",
+      "conference": "A",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 76,
+      "source_name": "Ulacia ZKE",
+      "display_name": "Ulacia ZKE",
+      "conference": "A",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 77,
+      "source_name": "Baloncesto La Flecha",
+      "display_name": "Baloncesto La Flecha",
+      "conference": "A",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 78,
+      "source_name": "Iruki Take",
+      "display_name": "Iruki Take",
+      "conference": "A",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 79,
+      "source_name": "Recoletas Salud Salamanca",
+      "display_name": "Recoletas Salud Salamanca",
+      "conference": "A",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 80,
+      "source_name": "Teknei Bizkaia Zornotza",
+      "display_name": "Teknei Bizkaia Zornotza",
+      "conference": "A",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 81,
+      "source_name": "Caja Rural RDL",
+      "display_name": "Caja Rural RDL",
+      "conference": "A",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 82,
+      "source_name": "San Prudencio",
+      "display_name": "San Prudencio",
+      "conference": "A",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 83,
+      "source_name": "Ineltron Santo Domingo de Betanzos",
+      "display_name": "Ineltron Santo Domingo de Betanzos",
+      "conference": "A",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 84,
+      "source_name": "Tabirako Baque",
+      "display_name": "Tabirako Baque",
+      "conference": "A",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 85,
+      "source_name": "Zentro Basket Madrid",
+      "display_name": "Zentro Basket Madrid",
+      "conference": "B",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 86,
+      "source_name": "Cesus Distrito Olímpico",
+      "display_name": "Cesus Distrito Olímpico",
+      "conference": "B",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 87,
+      "source_name": "CB Fuenlabrada",
+      "display_name": "Aristos Partizán de Fuenlabrada",
+      "conference": "B",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [
+        {
+          "id": "032ca6ff-c565-4e94-836c-a10ab2f370f4",
+          "name": "Flexicar Fuenlabrada",
+          "league_name": "Primera FEB",
+          "active": true
+        }
+      ],
+      "status": "hold_identity_or_squad_review",
+      "current_evidence": "https://baloncestoenvivo.feb.es/resultados/ligaeba/5/2026"
+    },
+    {
+      "source_entry": 88,
+      "source_name": "Qualis CB Villa de Valdemoro",
+      "display_name": "Qualis CB Villa de Valdemoro",
+      "conference": "B",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 89,
+      "source_name": "CB Las Rozas",
+      "display_name": "CB Las Rozas",
+      "conference": "B",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 90,
+      "source_name": "CD Mensajero Isla de Palma",
+      "display_name": "CD Mensajero Isla de Palma",
+      "conference": "B",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 91,
+      "source_name": "EB Felipe Antón",
+      "display_name": "EB Felipe Antón",
+      "conference": "B",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 92,
+      "source_name": "CB Aridane",
+      "display_name": "CB Aridane",
+      "conference": "B",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 93,
+      "source_name": "CB Dadarmo de Güimar",
+      "display_name": "CB Dadarmo de Güimar",
+      "conference": "B",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 94,
+      "source_name": "Fundación Globalcaka La Roda",
+      "display_name": "Fundación Globalcaka La Roda",
+      "conference": "B",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 95,
+      "source_name": "El Ventero CBV",
+      "display_name": "El Ventero CBV",
+      "conference": "B",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 96,
+      "source_name": "Basket Globalcaja Quintanar",
+      "display_name": "Basket Globalcaja Quintanar",
+      "conference": "B",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 97,
+      "source_name": "Stop Biogás Tobarra",
+      "display_name": "Stop Biogás Tobarra",
+      "conference": "B",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 98,
+      "source_name": "AG Movialsa QualitySport Criptana",
+      "display_name": "AG Movialsa QualitySport Criptana",
+      "conference": "B",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 99,
+      "source_name": "Uros de Rivas",
+      "display_name": "Uros de Rivas",
+      "conference": "B",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 100,
+      "source_name": "Real Canoe NC",
+      "display_name": "Real Canoe NC",
+      "conference": "B",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 101,
+      "source_name": "Fundal Alcobendas",
+      "display_name": "Fundal Alcobendas",
+      "conference": "B",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 102,
+      "source_name": "Baloncesto Alcalá",
+      "display_name": "Baloncesto Alcalá",
+      "conference": "B",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 103,
+      "source_name": "Grupo Egido Pintobasket",
+      "display_name": "Grupo Egido Pintobasket",
+      "conference": "B",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 104,
+      "source_name": "Baloncesto Telde",
+      "display_name": "Baloncesto Telde",
+      "conference": "B",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 105,
+      "source_name": "Gran Canaria",
+      "display_name": "Gran Canaria",
+      "conference": "B",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [
+        {
+          "id": "a2af1eae-8838-471a-a845-46a990fbee9f",
+          "name": "Cajasiete Gran Canaria",
+          "league_name": "Primera FEB",
+          "active": true
+        },
+        {
+          "id": "5d3ce318-4db1-4b39-9458-406bfb4f15a8",
+          "name": "Dreamland Gran Canaria",
+          "league_name": "Liga Endesa",
+          "active": true
+        },
+        {
+          "id": "9f1bee3c-79ad-4187-8bb8-87616103e4f9",
+          "name": "Gran Canaria CB",
+          "league_name": "Primera FEB",
+          "active": true
+        }
+      ],
+      "status": "hold_identity_or_squad_review",
+      "confirmed_squad": "reserve",
+      "federation_team_id": "1009825",
+      "current_evidence": "https://www.feb.es/2026/8/12/baloncesto/saba-merebashvili-refuerza-gran-canaria/105953.aspx"
+    },
+    {
+      "source_entry": 106,
+      "source_name": "CB 7 Palmas",
+      "display_name": "CB 7 Palmas",
+      "conference": "B",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 107,
+      "source_name": "Náutico Tenerife",
+      "display_name": "Náutico Tenerife",
+      "conference": "B",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [
+        {
+          "id": "7f8df0be-d602-4d29-bbf5-33a53257e51f",
+          "name": "La Laguna Tenerife",
+          "league_name": "Liga ACB",
+          "active": true
+        },
+        {
+          "id": "c380895b-6ce0-4b5f-95bd-029a6595f25b",
+          "name": "La Laguna Tenerife",
+          "league_name": "BKT EuroCup",
+          "active": true
+        },
+        {
+          "id": "1072891c-55db-4440-bea8-9bd58385bf16",
+          "name": "Lenovo Tenerife",
+          "league_name": "Liga Endesa",
+          "active": true
+        }
+      ],
+      "status": "hold_identity_or_squad_review"
+    },
+    {
+      "source_entry": 108,
+      "source_name": "Inmobiliaria Gálvez Santa Cruz",
+      "display_name": "Inmobiliaria Gálvez Santa Cruz",
+      "conference": "B",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 109,
+      "source_name": "Lujisa Guadalajara Basket",
+      "display_name": "Lujisa Guadalajara Basket",
+      "conference": "B",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 110,
+      "source_name": "Baloncesto Talavera",
+      "display_name": "Baloncesto Talavera",
+      "conference": "B",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 111,
+      "source_name": "Recucym Bazu",
+      "display_name": "Recucym Bazu",
+      "conference": "B",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 112,
+      "source_name": "Basket Cervantes Ciudad Real",
+      "display_name": "Basket Cervantes Ciudad Real",
+      "conference": "B",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 113,
+      "source_name": "Florange UE Mataró",
+      "display_name": "Florange UE Mataró",
+      "conference": "C",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 114,
+      "source_name": "Ibersol CB Tarragona",
+      "display_name": "Ibersol CB Tarragona",
+      "conference": "C",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 115,
+      "source_name": "CB Vic - Universitat de Vic",
+      "display_name": "CB Vic - Universitat de Vic",
+      "conference": "C",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 116,
+      "source_name": "DM Group Mollet",
+      "display_name": "DM Group Mollet",
+      "conference": "C",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 117,
+      "source_name": "Tibu-ron Castelldefels",
+      "display_name": "Tibu-ron Castelldefels",
+      "conference": "C",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 118,
+      "source_name": "Sese A",
+      "display_name": "Sese A",
+      "conference": "C",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "hold_identity_or_squad_review"
+    },
+    {
+      "source_entry": 119,
+      "source_name": "CB granollers",
+      "display_name": "CB granollers",
+      "conference": "C",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 120,
+      "source_name": "Tenea CB Esparreguera",
+      "display_name": "Tenea CB Esparreguera",
+      "conference": "C",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 121,
+      "source_name": "Eglobe Tecla Sala",
+      "display_name": "Eglobe Tecla Sala",
+      "conference": "C",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 122,
+      "source_name": "UE Mongat",
+      "display_name": "UE Mongat",
+      "conference": "C",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 123,
+      "source_name": "CB Quart Fai Berti",
+      "display_name": "CB Quart Fai Berti",
+      "conference": "C",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 124,
+      "source_name": "CB Cuarte de Huerva",
+      "display_name": "CB Cuarte de Huerva",
+      "conference": "C",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 125,
+      "source_name": "Immo Sa Marina Ciutat D´Inca Bàsquet",
+      "display_name": "Immo Sa Marina Ciutat D´Inca Bàsquet",
+      "conference": "C",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 126,
+      "source_name": "Flanigan Calvià",
+      "display_name": "Flanigan Calvià",
+      "conference": "C",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 127,
+      "source_name": "OCA Global CB Salou",
+      "display_name": "OCA Global CB Salou",
+      "conference": "C",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [
+        {
+          "id": "73b94e3f-8919-4a5e-9e1d-e87d8d219e85",
+          "name": "OCA Global C.B. Salou",
+          "league_name": "Segunda FEB",
+          "active": true
+        }
+      ],
+      "status": "hold_identity_or_squad_review"
+    },
+    {
+      "source_entry": 128,
+      "source_name": "Pujol Mollerussa",
+      "display_name": "Pujol Mollerussa",
+      "conference": "C",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 129,
+      "source_name": "CB Navas Víscola",
+      "display_name": "CB Navas Víscola",
+      "conference": "C",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 130,
+      "source_name": "Sandá CB L´Hospitalet",
+      "display_name": "Sandá CB L´Hospitalet",
+      "conference": "C",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 131,
+      "source_name": "CB Valls Tallers Pablo Martínez",
+      "display_name": "CB Valls Tallers Pablo Martínez",
+      "conference": "C",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 132,
+      "source_name": "Monbus CB Igualada",
+      "display_name": "Monbus CB Igualada",
+      "conference": "C",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 133,
+      "source_name": "CB Cornellá",
+      "display_name": "CB Cornellá",
+      "conference": "C",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 134,
+      "source_name": "CB Roser",
+      "display_name": "CB Roser",
+      "conference": "C",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 135,
+      "source_name": "CB Artés",
+      "display_name": "CB Artés",
+      "conference": "C",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 136,
+      "source_name": "La Parroquia Bàsquet Samá",
+      "display_name": "La Parroquia Bàsquet Samá",
+      "conference": "C",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 137,
+      "source_name": "Fundación Grupo Jorge Bto. Zuera",
+      "display_name": "Fundación Grupo Jorge Bto. Zuera",
+      "conference": "C",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 138,
+      "source_name": "Letra Corpórea Barbastro",
+      "display_name": "Letra Corpórea Barbastro",
+      "conference": "C",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 139,
+      "source_name": "Sa Tintina CB Es Castell Menorca",
+      "display_name": "Sa Tintina CB Es Castell Menorca",
+      "conference": "C",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 140,
+      "source_name": "Superm. Diskont CB Ciutadella Ponent",
+      "display_name": "Superm. Diskont CB Ciutadella Ponent",
+      "conference": "C",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 141,
+      "source_name": "CDBO Byspania Tíjola",
+      "display_name": "CDBO Byspania Tíjola",
+      "conference": "D",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 142,
+      "source_name": "Jaén Paraiso Interior CB",
+      "display_name": "Jaén Paraiso Interior CB",
+      "conference": "D",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [
+        {
+          "id": "bd562dea-2bfa-44bf-b7c0-69ad8a4be43a",
+          "name": "Jaén Paraiso Interior FS",
+          "league_name": "Segunda FEB",
+          "active": true
+        }
+      ],
+      "status": "hold_identity_or_squad_review"
+    },
+    {
+      "source_entry": 143,
+      "source_name": "Baublock Tugasa Gymnástica",
+      "display_name": "Baublock Tugasa Gymnástica",
+      "conference": "D",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 144,
+      "source_name": "CB San Fernando",
+      "display_name": "CB San Fernando",
+      "conference": "D",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 145,
+      "source_name": "Oh!Tels ULB",
+      "display_name": "Oh!Tels ULB",
+      "conference": "D",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 146,
+      "source_name": "Baloncesto Badajoz",
+      "display_name": "Baloncesto Badajoz",
+      "conference": "D",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [
+        {
+          "id": "267139ee-92a9-48e0-ae93-acf9f19ef9c4",
+          "name": "BCBadajoz",
+          "league_name": "Segunda FEB",
+          "active": true
+        }
+      ],
+      "status": "hold_identity_or_squad_review"
+    },
+    {
+      "source_entry": 147,
+      "source_name": "Dehesas R. Climanavas Agrimetal Peñarroya",
+      "display_name": "Dehesas R. Climanavas Agrimetal Peñarroya",
+      "conference": "D",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 148,
+      "source_name": "San Antonio Cáceres",
+      "display_name": "San Antonio Cáceres",
+      "conference": "D",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 149,
+      "source_name": "CB La Zubia",
+      "display_name": "CB La Zubia",
+      "conference": "D",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 150,
+      "source_name": "Lithium Iberia Sagrado Cáceres",
+      "display_name": "Lithium Iberia Sagrado Cáceres",
+      "conference": "D",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 151,
+      "source_name": "Molina Olea CB Costa Motril",
+      "display_name": "Molina Olea CB Costa Motril",
+      "conference": "D",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 152,
+      "source_name": "Bosco Mérida Patrimonio de la Humanidad",
+      "display_name": "Bosco Mérida Patrimonio de la Humanidad",
+      "conference": "D",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 153,
+      "source_name": "Hospital Ochoa Marbella",
+      "display_name": "Hospital Ochoa Marbella",
+      "conference": "D",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 154,
+      "source_name": "Melilla Ciudad del Deporte Enrique Soler",
+      "display_name": "Melilla Ciudad del Deporte Enrique Soler",
+      "conference": "D",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [
+        {
+          "id": "078d3480-7e50-4704-b42d-f3d2fc189ec8",
+          "name": "Melilla Ciudad del Deporte",
+          "league_name": "Primera FEB",
+          "active": true
+        }
+      ],
+      "status": "hold_identity_or_squad_review"
+    },
+    {
+      "source_entry": 155,
+      "source_name": "Colegio El Pinar",
+      "display_name": "Colegio El Pinar",
+      "conference": "D",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 156,
+      "source_name": "CB Novaschool Rincón de la Victoria",
+      "display_name": "CB Novaschool Rincón de la Victoria",
+      "conference": "D",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 157,
+      "source_name": "Eiffage CB Ciudad de Dos Hermanas",
+      "display_name": "Eiffage CB Ciudad de Dos Hermanas",
+      "conference": "D",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 158,
+      "source_name": "Ática Sevilla CB Coria",
+      "display_name": "Ática Sevilla CB Coria",
+      "conference": "D",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 159,
+      "source_name": "Surseeds B. Murgi",
+      "display_name": "Surseeds B. Murgi",
+      "conference": "D",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 160,
+      "source_name": "AD Rem Onuba",
+      "display_name": "AD Rem Onuba",
+      "conference": "D",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 161,
+      "source_name": "Insolac CB Alcalá",
+      "display_name": "Insolac CB Alcalá",
+      "conference": "D",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 162,
+      "source_name": "CB Spain",
+      "display_name": "CB Spain",
+      "conference": "D",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal",
+      "confirmed_group": "D-B",
+      "current_evidence": "https://beta.competiciones.feb.es/tercera-feb/noticias/j-9-sorpresas-y-equipos-en-dinamicas-positivas"
+    },
+    {
+      "source_entry": 163,
+      "source_name": "Ecolculture CB Almería",
+      "display_name": "Ecolculture CB Almería",
+      "conference": "D",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 164,
+      "source_name": "La Cartonera Lucentina Coto Lucena",
+      "display_name": "La Cartonera Lucentina Coto Lucena",
+      "conference": "D",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 165,
+      "source_name": "Baloncesto Comarca de la Axarquía",
+      "display_name": "Baloncesto Comarca de la Axarquía",
+      "conference": "D",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 166,
+      "source_name": "CB Fénix",
+      "display_name": "CB Fénix",
+      "conference": "D",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 167,
+      "source_name": "CB Puerto Sagunto",
+      "display_name": "CB Puerto Sagunto",
+      "conference": "E",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 168,
+      "source_name": "The Fitzgerald El Pilar",
+      "display_name": "The Fitzgerald El Pilar",
+      "conference": "E",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 169,
+      "source_name": "FUndació Caixa Rural Vila-Real",
+      "display_name": "FUndació Caixa Rural Vila-Real",
+      "conference": "E",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 170,
+      "source_name": "Socage Jovens L´Eliana",
+      "display_name": "Socage Jovens L´Eliana",
+      "conference": "E",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 171,
+      "source_name": "Topsurface NB Paterna",
+      "display_name": "Topsurface NB Paterna",
+      "conference": "E",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 172,
+      "source_name": "CB Jovens Almàssera",
+      "display_name": "CB Jovens Almàssera",
+      "conference": "E",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 173,
+      "source_name": "CB Tabernes Blanques - Fernando Gil",
+      "display_name": "CB Tabernes Blanques - Fernando Gil",
+      "conference": "E",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 174,
+      "source_name": "Halal Food Quality Uixó Bàsquet",
+      "display_name": "Halal Food Quality Uixó Bàsquet",
+      "conference": "E",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 175,
+      "source_name": "CB Morvedre",
+      "display_name": "CB Morvedre",
+      "conference": "E",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 176,
+      "source_name": "Bauhaus Godella",
+      "display_name": "Bauhaus Godella",
+      "conference": "E",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 177,
+      "source_name": "Cemalu Aldaia",
+      "display_name": "Cemalu Aldaia",
+      "conference": "E",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 178,
+      "source_name": "Turbo Manises CBC M-Q",
+      "display_name": "Turbo Manises CBC M-Q",
+      "conference": "E",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 179,
+      "source_name": "Burjassot CB",
+      "display_name": "Burjassot CB",
+      "conference": "E",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 180,
+      "source_name": "Amics Castelló B",
+      "display_name": "Amics Castelló B",
+      "conference": "E",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [
+        {
+          "id": "a2caaff5-b92c-49c7-bb41-e51adf391b19",
+          "name": "Amics Castelló",
+          "league_name": "Segunda FEB",
+          "active": true
+        }
+      ],
+      "status": "hold_identity_or_squad_review"
+    },
+    {
+      "source_entry": 181,
+      "source_name": "Rigalli Alginet",
+      "display_name": "Rigalli Alginet",
+      "conference": "E",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 182,
+      "source_name": "Velabasket CB Sueca",
+      "display_name": "Velabasket CB Sueca",
+      "conference": "E",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 183,
+      "source_name": "CMG Hidráulica NB Torrent",
+      "display_name": "CMG Hidráulica NB Torrent",
+      "conference": "E",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 184,
+      "source_name": "Servigroup Benidorm",
+      "display_name": "Servigroup Benidorm",
+      "conference": "E",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 185,
+      "source_name": "CBI Elche",
+      "display_name": "CBI Elche x Hoteles Ibis",
+      "conference": "E",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal",
+      "current_evidence": "https://www.feb.es/competiciones/equipo/1010205",
+      "federation_team_id": "1010205"
+    },
+    {
+      "source_entry": 186,
+      "source_name": "CB Jorge Juan Castelló Since 1907",
+      "display_name": "CB Jorge Juan Castelló Since 1907",
+      "conference": "E",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 187,
+      "source_name": "Personalhome Adesavi",
+      "display_name": "Personalhome Adesavi",
+      "conference": "E",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 188,
+      "source_name": "Eset Ontinent",
+      "display_name": "Eset Ontinent",
+      "conference": "E",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 189,
+      "source_name": "SCD Carolinas",
+      "display_name": "SCD Carolinas",
+      "conference": "E",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 190,
+      "source_name": "CB Ifach Calpe",
+      "display_name": "CB Ifach Calpe",
+      "conference": "E",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 191,
+      "source_name": "Denia Basker",
+      "display_name": "Denia Basker",
+      "conference": "E",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 192,
+      "source_name": "CB Estudiantes Cartagena",
+      "display_name": "CB Estudiantes Cartagena",
+      "conference": "E",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [
+        {
+          "id": "207d96d6-cdae-4566-bdcd-80ece5e139b7",
+          "name": "Basket Cartagena",
+          "league_name": "Segunda FEB",
+          "active": true
+        },
+        {
+          "id": "1cb3c835-d291-499b-8f41-fa4eb6f1727a",
+          "name": "Estudiantes",
+          "league_name": "Primera FEB",
+          "active": true
+        },
+        {
+          "id": "df6aade9-5bc9-4af8-823e-74023ede987b",
+          "name": "Movistar Estudiantes",
+          "league_name": "Primera FEB",
+          "active": true
+        },
+        {
+          "id": "919c6339-5324-4e8d-9766-779a685e104a",
+          "name": "Movistar Estudiantes B",
+          "league_name": "Segunda FEB",
+          "active": true
+        }
+      ],
+      "status": "hold_identity_or_squad_review"
+    },
+    {
+      "source_entry": 193,
+      "source_name": "Inversus Infante",
+      "display_name": "Inversus Infante",
+      "conference": "E",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    },
+    {
+      "source_entry": 194,
+      "source_name": "Inversus Aceitunas Fruyper AD Cortera Sur",
+      "display_name": "Inversus Aceitunas Fruyper AD Cortera Sur",
+      "conference": "E",
+      "season": "2026-27",
+      "source_url": "https://www.feb.es/2026/7/21/baloncesto/comision-delegada-confirma-composicion-las-ligas-masculinas-202627-feb/105668.aspx",
+      "existing_identity_hints": [],
+      "status": "candidate_pending_rehearsal"
+    }
+  ]
+}

@@ -7,6 +7,7 @@ import IntelligenceGuide from "../../components/IntelligenceGuide";
 import {useSearchHistory,SearchHistory} from "../../components/SearchHistory";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "../../lib/supabase";
+import { directoryNameFilter } from "../../lib/directory/name-search";
 import PlayerContactButton from "../../components/PlayerContactButton";
 import FollowButton from "../../components/FollowButton";
 import { VerifiedBadge } from "../../components/HoopCheckUI";
@@ -162,7 +163,7 @@ function SearchContent() {
         const normalizedQuery = query.replace(/[,%"()\\*]/g, " ").trim();
         const username = /^@[a-z0-9_]{3,20}$/i.test(query) ? query.slice(1).toLowerCase() : null;
         const searchTerm = `%${normalizedQuery.replace(/_/g, " ")}%`;
-        if (normalizedQuery.length < 2 || (query.startsWith("@") && !username)) {
+        if (normalizedQuery.replace(/_/g, " ").trim().length < 2 || (query.startsWith("@") && !username)) {
           setPlayers([]);
           setCoaches([]);
           setTeams([]);
@@ -203,7 +204,7 @@ function SearchContent() {
                 let request = supabase.from("teams").select("id, name, country, city, league_name, logo_url, logo_bg")
                   .eq("basketball_type", "mens")
                   .eq("active", true)
-                  .or(`name.ilike.${searchTerm},country.ilike.${searchTerm},city.ilike.${searchTerm},league_name.ilike.${searchTerm}`)
+                  .or(directoryNameFilter(normalizedQuery, ["name","country","city","league_name"], "mens", countryFilter))
                   .order("name").order("id").range(offset, offset + pageSize);
                 if (countryFilter) request = request.eq("country", countryFilter);
                 return request.abortSignal(signal);
@@ -213,7 +214,7 @@ function SearchContent() {
             ? (() => {
                 let request = supabase.from("womens_teams").select("id, name, country, city, league_name, logo_url, logo_bg")
                   .eq("active", true)
-                  .or(`name.ilike.${searchTerm},country.ilike.${searchTerm},city.ilike.${searchTerm},league_name.ilike.${searchTerm}`)
+                  .or(directoryNameFilter(normalizedQuery, ["name","country","city","league_name"], "womens", countryFilter))
                   .order("name").order("id").range(offset, offset + pageSize);
                 if (countryFilter) request = request.eq("country", countryFilter);
                 return request.abortSignal(signal);
@@ -597,7 +598,7 @@ function SearchContent() {
               <div className="result-grid">
                 {visibleLeagues.map((league) => (
                   <Link href={`/leagues/${league.id}`} key={league.id} className="result-card">
-                    <div className="result-type">{t("leagues").toUpperCase()}</div>
+                    <div className="result-type">{t("leagues").toUpperCase()} · {t("mensTeams")}</div>
                     <h4>{league.name}</h4>
                     <p>{league.country || t("countryUnavailable")}</p>
                     {league.level && <div className="result-meta">{t("level")}: {league.level}</div>}
