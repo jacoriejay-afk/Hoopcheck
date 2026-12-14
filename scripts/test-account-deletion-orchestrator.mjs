@@ -304,3 +304,24 @@ test("completion provider response is not acknowledged after authorization is pa
  assert.deepEqual(actions,["capture_read","capture","read","begin"]);
  assert.ok(envelope);
 });
+
+test("scheduler cancellation during readiness cannot claim a deletion request",async()=>{
+ const f=fixture(),controller=new AbortController();
+ let ready;
+ f.adapter.enabled=()=>new Promise(resolve=>{ready=resolve;});
+ let claims=0;
+ f.adapter.claim=async()=>{claims++;return null;};
+ const request=runDeletionCandidate(f.adapter,controller.signal);
+ controller.abort();ready(true);
+ assert.equal(await request,"aborted");
+ assert.equal(claims,0);assert.deepEqual(f.events,[]);
+});
+
+test("scheduler cancellation after claim dispatch permits only the already-claimed job to finish",async()=>{
+ const f=fixture(),controller=new AbortController();
+ const claim=f.adapter.claim;
+ f.adapter.claim=async()=>{controller.abort();return claim();};
+ assert.equal(await runDeletionCandidate(f.adapter,controller.signal),"completed");
+ assert.equal(f.events.filter(event=>event==="complete").length,1);
+ assert.equal(f.events.at(-1),"complete");
+});

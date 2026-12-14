@@ -1,3 +1,4 @@
+import { NativeClubClaim } from "../../components/NativeClubClaim";
 import { useNativeLanguage } from "../../src/native/NativeLanguageProvider";
 import { nativeDirection } from "../../src/native/languageCopy";
 import { DetailFacts } from "../../components/DetailFacts";
@@ -140,6 +141,7 @@ export default function TeamDetailScreen() {
               <TeamTrustIndex key={currentTeam.id} id={currentTeam.id} entity="team" refresh={refreshId} />
             </> : null}
             {tab === "Roster" ? <>
+              <NativeClubClaim key={"claim:men:"+currentTeam.id} teamId={currentTeam.id} directory="men"/>
               <VerifiedClubRoster key={"verified:"+currentTeam.id} teamId={currentTeam.id} />
               <TeamRoster key={currentTeam.id} teamId={currentTeam.id} />
             </> : null}

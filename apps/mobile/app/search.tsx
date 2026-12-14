@@ -25,6 +25,7 @@ import { supabase } from "../src/lib/supabase";
 import { useEntryTheme } from "../src/theme";
 import { motion } from "../src/motion/config";
 import { cleanDirectorySearch, readSearchCountries, searchDirectory, searchResultPath, type SearchGroup, type SearchKind } from "../src/native/directorySearch";
+import { worldRouteCountry } from "../src/native/hoopWorld";
 import { useNativeAccount } from "../src/native/useNativeAccount";
 import { canBrowsePlayers } from "../src/native/playerProfiles";
 import { useNetwork } from "../src/native/network";
@@ -62,12 +63,13 @@ export default function SearchScreen() {
   const { account } = useNativeAccount();
   const includePlayers = canBrowsePlayers(account?.user.accountType);
   const scope = `${account?.user.id ?? ""}:${account?.user.accountType ?? ""}`;
-  const { q } = useLocalSearchParams<{ q?: string }>();
+  const { q, worldCountry } = useLocalSearchParams<{ q?: string; worldCountry?: string }>();
+  const routeCountry = worldRouteCountry(q, worldCountry);
   const [term, setTerm] = useState(typeof q === "string" ? q : "");
   const [result, setResult] = useState<{ term: string; scope: string; filtersKey: string; offsets: Partial<Record<SearchKind,number>>; groups: SearchGroup[] } | null>(null);
   const [loading, setLoading] = useState(false);
   const [kind, setKind] = useState<SearchKind | "all">("all");
-  const [country, setCountry] = useState("");
+  const [country, setCountry] = useState(routeCountry);
   const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [countries, setCountries] = useState<string[]>([]);
   const filtersKey = JSON.stringify([country, verifiedOnly, kind]);
@@ -84,9 +86,9 @@ export default function SearchScreen() {
   useEffect(()=>{if (!includePlayers && kind === "players") setKind("all");},[includePlayers,kind]);
   const { offline, revision } = useNetwork();
   const { recents, remember, remove, clear, error: historyError } = useRecentSearches();
-  useEffect(() => { if (typeof q === "string") { setTerm(q); setCountry(""); setVerifiedOnly(false); setKind("all"); setFiltersOpen(false); setCountryTerm(""); } }, [q]);
+  useEffect(() => { if (typeof q === "string") { setTerm(q); setCountry(routeCountry); setVerifiedOnly(false); setKind("all"); setFiltersOpen(false); setCountryTerm(""); } }, [q, routeCountry]);
   useEffect(() => { publicResults.current.clear(); }, [scope, revision, offline]);
-  useEffect(() => { setCountry(""); setVerifiedOnly(false); }, [scope]);
+  useEffect(() => { setCountry(routeCountry); setVerifiedOnly(false); }, [scope, routeCountry]);
   useEffect(() => {
     if (!focused) return;
     const controller = new AbortController();

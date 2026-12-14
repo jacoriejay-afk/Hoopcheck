@@ -1,12 +1,14 @@
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
-import { stripeMatchesDeployment } from "../../../../../lib/stripe-key-mode";
+import { getStripeKeyMode, stripeMatchesDeployment } from "../../../../../lib/stripe-key-mode";
 import { createClient } from "@supabase/supabase-js";
 import { applePreventsStripeCheckout } from "../../../../../lib/server/apple/service";
 import { AppleBillingError } from "../../../../../lib/server/apple/proofs";
 import { getActiveMembershipTier, canStartNewMembershipCheckout } from "../../../../../lib/membership-tier";
 import { isEligibleForSevenDayTrial, isSupportedSubscriptionAccountType } from "../../../../../lib/stripe-trial-eligibility";
 import { canReuseOpenTrialSession, isTrustedStripeCheckoutUrl } from "../../../../../lib/stripe-trial-recovery";
+import { canEnableProductionSevenDayTrial } from "../../../../../lib/stripe-trial-production-rollout";
+import { canEnableSandboxSevenDayTrial } from "../../../../../lib/stripe-trial-sandbox-rollout";
 
 function getAdminSupabase() {
   const supabaseUrl =
@@ -334,11 +336,37 @@ export async function POST(
     // The seven-day offer is for first-time monthly members only. Check both
     // the HoopCheck subscription record and Stripe's complete customer history;
     // a canceled subscription must never reset eligibility.
-    // Explicitly disabled until isolated trial tests and atomic eligibility reservation pass.
-    // Never enable in production merely because this branch is deployed.
-    // Hard stop: do not allow a flag alone to bypass the missing atomic reservation.
-    // Replace this only after the reservation RPC and webhook lifecycle are verified.
-    const trialRolloutEnabled = false;
+    // Public disclosure uses the same held production predicate; a separate,
+    // pinned tester-only preview can exercise the same eligibility and reservation.
+    const trialRolloutEnabled = canEnableProductionSevenDayTrial({
+      vercelEnvironment: process.env.VERCEL_ENV,
+      featureEnabled: process.env.HOOPCHECK_SEVEN_DAY_TRIAL_ENABLED,
+      siteUrl,
+      supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
+      stripeCheckoutMode: configuredMode,
+      checkoutEnabled,
+      stripeKeyMatches: stripeConfigMatches,
+    }) || canEnableSandboxSevenDayTrial({
+      vercelEnvironment: process.env.VERCEL_ENV,
+      vercelProjectId: process.env.VERCEL_PROJECT_ID,
+      vercelBranch: process.env.VERCEL_GIT_COMMIT_REF,
+      vercelBranchUrl: process.env.VERCEL_BRANCH_URL,
+      siteUrl,
+      requestOrigin: new URL(request.url).origin,
+      supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
+      testSupabaseUrl: process.env.HOOPCHECK_STRIPE_TEST_SUPABASE_URL,
+      stripeCheckoutMode: configuredMode,
+      stripeKeyMode: getStripeKeyMode(stripeSecretKey),
+      checkoutEnabled,
+      stripeKeyMatches: stripeConfigMatches,
+      stripePriceLive: stripePrice.livemode,
+      // Prefix only establishes presence; the sandbox endpoint registration
+      // and actual signed test delivery must be independently verified.
+      webhookSigningConfigured: /^whsec_\S+$/.test(process.env.STRIPE_WEBHOOK_SECRET ?? ""),
+      featureEnabled: process.env.HOOPCHECK_STRIPE_SANDBOX_TRIAL_ENABLED,
+      testerId: process.env.HOOPCHECK_STRIPE_SANDBOX_TRIAL_TESTER_ID,
+      accountId: user.id,
+    });
     let trialEligible = trialRolloutEnabled && isSupportedSubscriptionAccountType(checkoutProfile.account_type) && interval === "month" && !promoCodeId && !existingSubscription?.stripe_subscription_id && Boolean(user.email_confirmed_at);
     if (trialEligible) {
       // Check every customer under this email, even when a customer is already

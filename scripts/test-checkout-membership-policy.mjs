@@ -1,12 +1,28 @@
 import assert from'node:assert/strict';import{test}from'node:test';import{readFileSync}from'node:fs';import ts from'typescript';
 const compile=(path,imports)=>{const out={exports:{}};new Function('require','module','exports',ts.transpileModule(readFileSync(new URL(path,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(imports,out,out.exports);return out.exports;};
 const tiers=compile('../lib/membership-tier.ts',()=>{}),mode=compile('../lib/stripe-key-mode.ts',()=>{});
+const trialRollout=compile('../lib/stripe-trial-production-rollout.ts',()=>{});
+const sandboxRollout=compile('../lib/stripe-trial-sandbox-rollout.ts',()=>{});
 const owner='11111111-1111-4111-8111-111111111111';class AppleBillingError extends Error{}
 function fixture(options={}){
- let stripeReads=0,checkouts=0,appleChecks=0;const calls=[];
+ let stripeReads=0,checkouts=0,appleChecks=0;const calls=[],operations=[];
  const user={id:owner,email:'fixture@example.test',email_confirmed_at:options.unconfirmed?null:'2026-01-01T00:00:00Z'};
- const db={auth:{getUser:async()=>({data:{user:options.anonymous?null:user},error:null})},from:table=>{const query={select:()=>query,eq:(key,value)=>{assert.equal(value,owner);return query;},in:()=>query,limit:()=>query,maybeSingle:async()=>({data:table==='profiles'?{account_type:options.role??'player',moderation_status:options.moderation??'normal'}:table==='account_deletion_requests'?options.deletion??null:options.subscription??null,error:options.lookupError===table?Error('private fixture DB error'):null})};return query;},rpc:async()=>({data:null,error:null})};
- const Stripe=class{constructor(){return{prices:{list:async args=>{stripeReads++;if(options.expectedLookup)assert.deepEqual(args.lookup_keys,[options.expectedLookup]);return{data:[options.price??{id:'price_fixture',currency:'usd',unit_amount:options.premium?999:499,type:'recurring',recurring:{interval:'month',interval_count:1}}]};}},checkout:{sessions:{create:async args=>{checkouts++;calls.push(args);return{url:'https://checkout.stripe.com/c/pay/fixture'};}}}};}};
+ const db={auth:{getUser:async()=>({data:{user:options.anonymous?null:user},error:null})},from:table=>{const query={select:()=>query,eq:(key,value)=>{assert.equal(value,owner);return query;},in:()=>query,limit:()=>query,maybeSingle:async()=>({data:table==='profiles'?{account_type:options.role??'player',moderation_status:options.moderation??'normal'}:table==='account_deletion_requests'?options.deletion??null:options.subscription??null,error:options.lookupError===table?Error('private fixture DB error'):null})};return query;},rpc:async(name,args)=>{
+  if(name==='ambassador_checkout_attribution')return{data:null,error:null};
+  operations.push(name);
+  assert.equal(args.p_user_id,owner);
+  if(name==='reserve_stripe_trial')return{data:options.reserveTrial??true,error:null};
+  if(name==='bind_stripe_trial_session'){
+   assert.equal(args.p_session_id,'cs_test_fixture');return{data:options.bindTrial??true,error:null};
+  }
+  throw Error('Unexpected fixture RPC '+name);
+ }};
+ const Stripe=class{constructor(){return{prices:{list:async args=>{stripeReads++;if(options.expectedLookup)assert.deepEqual(args.lookup_keys,[options.expectedLookup]);return{data:[options.price??{id:'price_fixture',livemode:options.livePrice??false,currency:'usd',unit_amount:options.premium?999:499,type:'recurring',recurring:{interval:'month',interval_count:1}}]};}},customers:{list:async()=>{operations.push('history');return{data:options.hasHistory?[{id:'cus_fixture'}]:[]};}},
+  subscriptions:{list:async()=>({data:options.hasHistory?[{id:'sub_old_fixture'}]:[]})},
+  checkout:{sessions:{
+   create:async args=>{operations.push('create');checkouts++;calls.push(args);return{id:'cs_test_fixture',url:'https://checkout.stripe.com/c/pay/fixture'};},
+   expire:async id=>{assert.equal(id,'cs_test_fixture');operations.push('expire');}
+  }}};}};
  const {POST}=compile('../app/api/stripe/webhook/create-checkout/route.ts',name=>{
   if(name==='next/server')return{NextResponse:{json:(body,init)=>Response.json(body,init)}};
   if(name==='stripe')return{default:Stripe};
@@ -15,11 +31,13 @@ function fixture(options={}){
   if(name.endsWith('/membership-tier'))return tiers;
   if(name.endsWith('/stripe-trial-eligibility'))return compile('../lib/stripe-trial-eligibility.ts',()=>{});
   if(name.endsWith('/stripe-trial-recovery'))return compile('../lib/stripe-trial-recovery.ts',()=>{});
+  if(name.endsWith('/stripe-trial-production-rollout'))return trialRollout;
+  if(name.endsWith('/stripe-trial-sandbox-rollout'))return sandboxRollout;
   if(name.endsWith('/apple/proofs'))return{AppleBillingError};
   if(name.endsWith('/apple/service'))return{applePreventsStripeCheckout:async(_,id)=>{assert.equal(id,owner);appleChecks++;if(options.appleUnavailable)throw Error('Fixture Apple verification unavailable');return options.apple??false;}};
   throw Error(name);
  });
- return{post:()=>POST(new Request('https://isolated.test/api/stripe/webhook/create-checkout',{method:'POST',headers:{Authorization:'Bearer fixture','Content-Type':'application/json'},body:JSON.stringify({plan:options.premium?'premium':'pro',interval:options.interval??'month'})})),counts:()=>({stripeReads,checkouts,appleChecks}),calls};
+ return{post:()=>POST(new Request((options.requestOrigin??'https://isolated.test')+'/api/stripe/webhook/create-checkout',{method:'POST',headers:{Authorization:'Bearer fixture','Content-Type':'application/json'},body:JSON.stringify({plan:options.premium?'premium':'pro',interval:options.interval??'month'})})),counts:()=>({stripeReads,checkouts,appleChecks}),calls,operations};
 }
 async function configured(work){const previous={...process.env};Object.assign(process.env,{VERCEL_ENV:'preview',STRIPE_SECRET_KEY:'sk_test_fixture',STRIPE_CHECKOUT_ENABLED:'true',STRIPE_CHECKOUT_MODE:'test',HOOPCHECK_STRIPE_TEST_SUPABASE_URL:'https://isolated.supabase.co',NEXT_PUBLIC_SUPABASE_URL:'https://isolated.supabase.co',SUPABASE_SERVICE_ROLE_KEY:'fixture',NEXT_PUBLIC_SITE_URL:'https://isolated.test'});try{return await work();}finally{for(const key of Object.keys(process.env))if(!(key in previous))delete process.env[key];Object.assign(process.env,previous);}}
 test('unpriced fans, unconfirmed/suspended accounts and pending deletions cannot start Stripe billing',()=>configured(async()=>{
@@ -43,4 +61,68 @@ test('approved six-term checkout catalog is enforced and stale amounts cannot st
   const allowed=fixture(options);assert.equal((await allowed.post()).status,200);assert.equal(allowed.calls[0].line_items[0].price,price.id);assert.equal(allowed.calls[0].subscription_data.trial_period_days,undefined);
   if(oldCents!==cents){const stale=fixture({...options,price:{...price,unit_amount:oldCents}});assert.equal((await stale.post()).status,503);assert.equal(stale.counts().checkouts,0);}
  }
+}));
+
+
+test('matching production configuration does not add a trial while runtime acceptance is held',()=>configured(async()=>{
+ // These are synthetic inputs: all Supabase and Stripe calls below go to fixture objects.
+ Object.assign(process.env,{
+  VERCEL_ENV:'production',STRIPE_SECRET_KEY:'sk_live_fixture',STRIPE_CHECKOUT_MODE:'live',
+  HOOPCHECK_SEVEN_DAY_TRIAL_ENABLED:'true',NEXT_PUBLIC_SUPABASE_URL:'https://ucbdceaieyenljcwlhnj.supabase.co',
+ });
+ assert.equal(trialRollout.matchesProductionSevenDayTrialConfiguration({
+  vercelEnvironment:'production',featureEnabled:'true',siteUrl:'https://hoopcheck.online',
+  supabaseUrl:process.env.NEXT_PUBLIC_SUPABASE_URL,stripeCheckoutMode:'live',checkoutEnabled:true,stripeKeyMatches:true,
+ }),true);
+ const f=fixture();
+ assert.equal((await f.post()).status,200);
+ assert.equal(f.counts().checkouts,1);
+ assert.equal(f.calls[0].subscription_data.trial_period_days,undefined);
+ assert.equal(f.calls[0].metadata.stripe_trial_reserved,undefined);
+}));
+
+const sandboxAlias='hoopcheck-stripe-sandbox-git-fix-website-membe-b926cc-hoopcheck.vercel.app';
+const sandboxOrigin='https://'+sandboxAlias;
+const sandboxSupabase='https://vcprqpjkyubzzcjatdpx.supabase.co';
+const sandboxConfigured=work=>configured(async()=>{
+ Object.assign(process.env,{
+  VERCEL_PROJECT_ID:'prj_TalEGlZgWszUAeot43ivOICtkbAZ',
+  VERCEL_GIT_COMMIT_REF:'fix/website-membership-layout-20261121',
+  VERCEL_BRANCH_URL:sandboxAlias,
+  NEXT_PUBLIC_SITE_URL:sandboxOrigin,
+  NEXT_PUBLIC_SUPABASE_URL:sandboxSupabase,
+  HOOPCHECK_STRIPE_TEST_SUPABASE_URL:sandboxSupabase,
+  STRIPE_WEBHOOK_SECRET:'whsec_fixture_never_sent',
+  HOOPCHECK_STRIPE_SANDBOX_TRIAL_ENABLED:'true',
+  HOOPCHECK_STRIPE_SANDBOX_TRIAL_TESTER_ID:owner,
+ });
+ await work();
+});
+test('exact sandbox tester gets seven days only after history, atomic reserve and bind',()=>sandboxConfigured(async()=>{
+ const f=fixture({requestOrigin:sandboxOrigin});
+ assert.equal((await f.post()).status,200);
+ assert.deepEqual(f.operations,['history','reserve_stripe_trial','create','bind_stripe_trial_session']);
+ assert.equal(f.calls[0].subscription_data.trial_period_days,7);
+ assert.equal(f.calls[0].metadata.stripe_trial_reserved,'true');
+ assert.equal(f.calls[0].allow_promotion_codes,false);
+ assert.deepEqual(f.calls[0].automatic_tax,{enabled:true});
+}));
+test('sandbox misrouting, non-test Price, tester mismatch and known history never reserve a trial',()=>sandboxConfigured(async()=>{
+ for(const f of [fixture(),fixture({requestOrigin:sandboxOrigin,livePrice:true}),fixture({requestOrigin:sandboxOrigin,hasHistory:true})]){
+  assert.equal((await f.post()).status,200);
+  assert.ok(!f.operations.includes('reserve_stripe_trial'));
+  assert.equal(f.calls[0].subscription_data.trial_period_days,undefined);
+ }
+ process.env.HOOPCHECK_STRIPE_SANDBOX_TRIAL_TESTER_ID='22222222-2222-4222-8222-222222222222';
+ const f=fixture({requestOrigin:sandboxOrigin});
+ assert.equal((await f.post()).status,200);
+ assert.deepEqual(f.operations,['create']);
+ assert.equal(f.calls[0].subscription_data.trial_period_days,undefined);
+}));
+test('sandbox unbound trial session expires and never discloses its checkout URL',()=>sandboxConfigured(async()=>{
+ const f=fixture({requestOrigin:sandboxOrigin,bindTrial:false});
+ const response=await f.post();
+ assert.equal(response.status,503);
+ assert.equal((await response.json()).url,undefined);
+ assert.deepEqual(f.operations,['history','reserve_stripe_trial','create','bind_stripe_trial_session','expire']);
 }));

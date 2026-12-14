@@ -1,7 +1,6 @@
 {
   "git": {
     "deploymentEnabled": {
-      "integration/secondary-feature-completion": false,
       "design/orange-identity-glass-preview": false,
       "design/hoopcheck-mobile-reference": false,
       "qa/step1-alerts-session": false,
@@ -24,6 +23,7 @@
       "completion/build9-20261120": false,
       "design/build9-phase3-system": false,
       "design/build9-phase3-core": false,
+      "integration/remaining-secondary-defects": false,
       "feature/build9-phase3-courtside": false,
       "feature/build9-phase3b-screens": false,
       "feature/build9-phase3c-profile": false,
@@ -179,7 +179,13 @@
       "perf/alive-fast-b": false,
       "perf/alive-fast-d": false,
       "fix/hoopfeed-publication-recovery-20261213": false,
-      "integration/build25-approved-native-design": false
+      "integration/build25-approved-native-design": false,
+      "integration/hoopcheck-secondary-workflow-fixes": false,
+      "qa/stripe-trial-isolated-acceptance-held": false,
+      "fix/review-report-atomic-decision-held": false,
+      "reconcile/native-club-claim-reel-playback-20261214": false,
+      "integration/secondary-feature-completion": false,
+      "fix/support-staff-reply-abort-compatibility": false
     }
   }
 }

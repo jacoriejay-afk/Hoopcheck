@@ -53,7 +53,12 @@ type ModerationDatabase = {
       };
     };
     Views: Record<string, never>;
-    Functions: Record<string, never>;
+    Functions: {
+      decide_review_report_with_audit: {
+        Args: { p_report_id: string; p_actor_id: string; p_status: string };
+        Returns: "decided" | "missing" | "conflict";
+      };
+    };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;
   };
