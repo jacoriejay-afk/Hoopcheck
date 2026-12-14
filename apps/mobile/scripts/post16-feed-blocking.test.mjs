@@ -25,7 +25,7 @@ test("comment requests are scoped to account, navigation and latest request",()=
   assert.match(source,/commentEpoch\.current === epoch && commentRequests\.current\.get\(postId\) === requestId/);
   assert.match(source,/if \(!isCurrent\(\)\) return/);
   assert.match(source,/commentRequests\.current\.clear\(\)/);
-  assert.match(source,/if \(commentEpoch\.current !== epoch \|\| viewer\.current\.scope !== scope \|\| !viewer\.current\.canRead\) return/);
+  assert.match(source,/if\(commentEpoch\.current!==epoch\|\|viewer\.current\.scope!==scope\|\|viewer\.current\.uid!==uid\|\|!viewer\.current\.canRead\)return/);
 });
 
 

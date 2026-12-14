@@ -7,7 +7,7 @@ const fixture = readFileSync(new URL("./verify-feed-browser.cjs", import.meta.ur
 const account = readFileSync(new URL("../src/native/accountClient.ts", import.meta.url), "utf8");
 
 test("Feed list measure and authorization are reconciled across account and mode changes", () => {
-  assert.match(feed, /<FlashList<FeedPost> key=\{scope\}/);
+  assert.match(feed, /<FlashList<FeedPost> ref=\{feedList\} key=\{scope\}/);
   assert.match(feed, /const scope = JSON\.stringify\(\[uid \?\? "",reels,savedOnly,exploring,exploreSearch,exploreFilter,exploreTarget\]\)/);
   assert.match(feed, /visible\.scope===scope&&visible\.ids\.has\(post\.id\)/);
   assert.match(feed, /enabled=\{inView\}/);

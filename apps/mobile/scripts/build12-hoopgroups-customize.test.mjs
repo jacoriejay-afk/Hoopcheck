@@ -76,7 +76,7 @@ test("group read and mutation requests pin the verified caller token and seriali
   }else{
     assert.match(body,/const token=await safetyToken\(\)/);assert.match(body,/setHeader\("Authorization",\s*"Bearer "\+token\)/);
   }
-  assert.match(body,/finally\{mutationLocked.current=false/);
+  assert.match(body,/finally\{[^}]{0,320}mutationLocked\.current=false/);
  }
  assert.doesNotMatch(groups,/service_role/);
 });

@@ -5,7 +5,7 @@ const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 
 test("HoopFeed uses measured recycling; curated Reels own independent playback",()=>{
  const feed=read("../app/feed.tsx"),viewer=read("../components/CuratedReels.tsx");
- assert.match(feed,/<FlashList<FeedPost> key=\{scope\}/);
+ assert.match(feed,/<FlashList<FeedPost> ref=\{feedList\} key=\{scope\}/);
  assert.doesNotMatch(feed,/getItemLayout=|estimatedItemSize|pagingEnabled=|nextReelId/);
  assert.match(feed,/itemVisiblePercentThreshold:30/);
  assert.match(feed,/<CuratedReels key=\{uid\}/);

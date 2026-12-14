@@ -1,3 +1,4 @@
+import { BrandMoment } from "./BrandMoment";
 import {ConversationList,type ConversationListHandle} from "./chat/ConversationList";
 import {useMotionSetting} from "../src/motion/Provider";
 import type {ReactNode} from "react";
@@ -888,7 +889,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
             padding:12,minHeight:72,textAlignVertical:"top",borderRadius:14}} />
         <Text style={{color:theme.muted,fontSize:11}}>Reviewed before publication · {formatNativeNumber(language,draft.length)}/{formatNativeNumber(language,1200)}</Text><Button disabled={busy||!draft.trim()||(outbox?outboxReady!==channel.id||Boolean(saved):offline)} onPress={()=>void send()}>{busy?"Saving…":offline?"Queue for approval":"Post for approval"}</Button></View>
       </View>:null}
-    {showDirectory&&!loading&&!filtered.length&&!error&&!offline?<Text style={{color:theme.muted}}>
+    {showDirectory&&!loading&&!filtered.length&&!error&&!offline?<View style={{gap:6}}>{userId && filter==="discover" && !spaces.length && !query.trim() && !directoryApplied && directoryPage===1 && !directoryNext ? <BrandMoment kind="empty" size={40} /> : null}<Text style={{color:theme.muted}}>
       {filter==="recommended"?"No role-matched groups found here. Try Discover to explore other communities.":filter==="joined"?"You haven’t joined any groups yet.":filter==="mine"?"You haven’t created a group yet.":"No communities match this search."}
-    </Text>:null}</View>}/>;
+    </Text></View>:null}</View>}/>;
 }
