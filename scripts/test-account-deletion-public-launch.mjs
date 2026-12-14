@@ -35,3 +35,44 @@ test("preference cleanup is fenced and must succeed before residual erasure",asy
  assert.match(src,/await boundary\(l,true\);\s*const prefs=await admin\.rpc\("erase_approved_deletion_preferences",bindings\(l\)\);\s*if\(prefs\.error\|\|prefs\.data!==true\)throw Error/);
  assert.ok(src.indexOf('admin.rpc("erase_approved_deletion_preferences"')<src.indexOf('await scope.removeRemainingRows(l,k)'));
 });
+
+test("reviewed private row scope has a default SQL fallback; a custom plan needs its exact guard",()=>{
+ const f=fixture();
+ const {privatePlan:discardPlan,...scope}=f.scope;
+ const {assertApprovedCategory:discardGuard,...guards}=scope.guards;
+ assert.equal(typeof discardPlan,"function");assert.equal(typeof discardGuard,"function");
+ assert.equal(typeof composePublicLaunchDeletionWorker(f.admin,{...scope,guards}),"function");
+ assert.throws(()=>composePublicLaunchDeletionWorker(f.admin,scope),/Incomplete private row proof registration/);
+ assert.deepEqual(f.calls,[]);
+});
+
+test("late Storage objects keep verification and completion blocked",async()=>{
+ const f=fixture(), names=[...keys,"ACCOUNT_DELETION_ARENA_ERASURE_ENABLED","ACCOUNT_DELETION_ARENA_VENUE_ERASURE_ENABLED"];
+ const old=names.map(k=>process.env[k]);
+ const {deletionSteps}=await import("../lib/server/account-deletion-orchestrator.ts");
+ const requestId="11111111-1111-4111-8111-111111111111", ownerId="22222222-2222-4222-8222-222222222222";
+ const fence="33333333-3333-4333-8333-333333333333";
+ let downstream=0;
+ try {
+  names.forEach(k=>process.env[k]="true");
+  const admin={rpc(name,args){
+   f.calls.push(name);
+   if(name==="claim_account_deletion_worker")return Promise.resolve({error:null,data:[{request_id:requestId,owner_id:ownerId,fence,policy_version:f.scope.policyVersion,completed:deletionSteps.slice(0,9)}]});
+   if(name==="read_approved_deletion_storage"){
+    assert.equal(args.p_action,"final_absent");
+    return {abortSignal:async()=>({error:null,data:{requestId,ownerId,policyVersion:f.scope.policyVersion,action:"final_absent",absent:false}})};
+   }
+   return Promise.resolve({error:null,data:true});
+  }};
+  const tick=composePublicLaunchDeletionWorker(admin,{...f.scope,
+   guards:{...f.scope.guards,assertFrozen:async()=>{},assertLease:async()=>{}},
+   verifyFullErasure:async()=>{downstream++;return {confirmed:true,receipt:"full_non_arena_erasure_verified"};}
+  },{enabled:true});
+  assert.deepEqual(await tick(),{status:"retry",completed:0});
+  assert.equal(downstream,0);
+  assert.ok(f.calls.includes("read_approved_deletion_storage"));
+  assert.ok(f.calls.includes("fail_account_deletion_worker"));
+  assert.ok(!f.calls.includes("checkpoint_account_deletion_worker"));
+  assert.ok(!f.calls.includes("complete_account_deletion_worker"));
+ }finally{names.forEach((k,i)=>old[i]===undefined?delete process.env[k]:process.env[k]=old[i]);}
+});

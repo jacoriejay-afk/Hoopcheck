@@ -73,7 +73,7 @@ function RootLayout() {
   const sessionReady = session.ready;
   const signedIn = Boolean(session.userId);
   const pathname = usePathname();
-  const routeParams = useGlobalSearchParams<{ post?: string | string[]; q?: string | string[]; gameId?: string | string[]; side?: string | string[]; group?: string | string[]; conversation?: string | string[]; thread?: string | string[]; invitation?: string | string[]; channel?: string | string[]; tab?: string | string[]; topic?: string | string[]; social?: string | string[]; kind?: string | string[]; reportReel?: string | string[] }>();
+  const routeParams = useGlobalSearchParams<{ post?: string | string[]; q?: string | string[]; gameId?: string | string[]; side?: string | string[]; group?: string | string[]; conversation?: string | string[]; thread?: string | string[]; groupNotice?: string | string[]; invitation?: string | string[]; channel?: string | string[]; tab?: string | string[]; topic?: string | string[]; social?: string | string[]; kind?: string | string[]; reportReel?: string | string[] }>();
 
   useEffect(() => {
     bootstrap.current = createSessionBootstrap(
@@ -119,7 +119,7 @@ function RootLayout() {
       // Preserve only destination hints; the pending-destination parser validates UUIDs,
       // rejects ambiguous selectors, and never retains auth credentials.
       if (currentRoute === "messages" || pathname === "/hoopgroups") {
-        const fields = currentRoute === "messages" ? ["conversation", "thread"] as const : ["invitation", "channel", "group"] as const;
+        const fields = currentRoute === "messages" ? ["conversation", "thread", "groupNotice"] as const : ["invitation", "channel", "group"] as const;
         for (const field of fields) {
           const value = routeParams[field];
           if (typeof value === "string") query.append(field, value);

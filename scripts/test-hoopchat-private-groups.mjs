@@ -279,3 +279,97 @@ test("optional realtime invalidations address only eligible active sessions and 
  assert.equal((await db.query("select count(*)::int as count from realtime.messages")).rows[0].count,3);
  } finally { await db.close(); }
 });
+
+test("private group alerts use generic deduped notices and respect current visibility and preferences",async()=>{
+ const db = new PGlite();
+ try {
+ await db.exec(fixture);
+ await db.exec(`
+ CREATE SCHEMA hoopcheck_deletion_private;
+ CREATE TABLE hoopcheck_deletion_private.frozen_accounts(owner_id uuid primary key);
+ CREATE TABLE public.user_preferences(user_id uuid primary key,notifications_enabled boolean not null);
+ CREATE TABLE public.notifications(id uuid primary key,user_id uuid not null,
+   target_type text not null check(target_type in ('team','conversation')),
+   target_id uuid not null,notification_type text not null check(notification_type in ('review','chat_message')),
+   title text not null,body text not null,read_at timestamptz,created_at timestamptz not null default now());
+ ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
+ GRANT USAGE ON SCHEMA auth TO authenticated;
+ GRANT SELECT,UPDATE ON public.notifications TO authenticated;
+ CREATE POLICY fixture_notice_own ON public.notifications FOR ALL TO authenticated
+   USING(user_id=auth.uid()) WITH CHECK(user_id=auth.uid());
+ `);
+ await db.exec("begin;"+sql+"commit;");
+ await db.exec(readFileSync(new URL("../supabase/candidates/hoopchat_private_group_notifications_review_only.sql",import.meta.url),"utf8"));
+ for(const subject of [owner,member,admin,outsider]){
+  await db.query("insert into public.profiles values($1,'Fixture',true,'normal')",[subject]);
+  await db.query("insert into public.user_preferences values($1,$2)",[subject,subject!==admin]);
+  if(subject===member||subject===admin)await db.query("insert into public.player_contact_requests values($1,$2,'accepted')",[subject,owner]);
+ }
+ async function identity(subject,mfa=true){
+  await db.exec("reset role");
+  await db.query("select set_config('fixture.subject',$1,false),set_config('fixture.session','yes',false),set_config('fixture.mfa',$2,false)",[subject,mfa?"yes":"no"]);
+  await db.exec("set role authenticated");
+ }
+ async function op(name,args=[]) {
+  return (await db.query(`select public.hoopchat_private_group_${name}(${args.map((_,i)=>"$"+(i+1))}) as result`,args)).rows[0].result;
+ }
+ const alerts=async()=> (await db.query("select * from public.notifications order by id")).rows;
+ const verifyVisibility=async(event,unread)=> (await db.query("select hoopcheck_private_group.notification_visible($1,$2,$3) as allowed",[member,event,unread])).rows[0].allowed;
+ await identity(owner);
+ await op("create",["Restricted clubhouse title",group]); await op("invite",[group,member]); await op("invite",[group,admin]);
+ await identity(member); await op("respond",[group,true]);
+ assert.deepEqual(await op("notification_preferences",[group]),{muted:false});
+ await identity(admin); await op("respond",[group,true]);
+ await identity(owner); await op("send",[group,id(17),"before activation"]);
+ await db.exec("reset role"); assert.deepEqual(await alerts(),[]);
+ await db.query("update hoopcheck_private_group.notification_config set enabled=true");
+ await identity(owner); await op("send",[group,message,"restricted content"]); await op("send",[group,message,"restricted content"]);
+ assert.deepEqual(await alerts(),[]);
+ await identity(admin); assert.deepEqual(await alerts(),[]);
+ await identity(member);
+ const [alert]=await alerts();
+ assert.equal((await alerts()).length,1);
+ assert.equal(alert.user_id,member);
+ assert.equal(alert.target_id,alert.id);
+ assert.equal(alert.target_type,"private_group_event");
+ assert.equal(alert.notification_type,"private_group_message");
+ assert.equal(alert.title,"New HoopChat group message");
+ assert.equal(alert.body,"Open HoopChat to view your private message.");
+ assert.notEqual(alert.id,message);
+ assert.notEqual(alert.id,group);
+ assert.equal(JSON.stringify(alert).includes("Restricted clubhouse"),false);
+ assert.deepEqual(await op("notification_target",[alert.id]),{group_id:group});
+ await assert.rejects(()=>db.query("update public.notifications set target_type='team',notification_type='review' where id=$1",[alert.id]),denial);
+ await identity(outsider); assert.equal(await op("notification_target",[alert.id]),null);
+ await identity(member,false); assert.deepEqual(await alerts(),[]);
+ await identity(member); await op("notification_set",[group,true]);
+ assert.deepEqual(await op("notification_preferences",[group]),{muted:true});
+ assert.equal(await op("notification_target",[alert.id]),null);
+ assert.deepEqual(await alerts(),[]);
+ await identity(owner); await op("send",[group,id(18),"muted"]);
+ await identity(member); await op("notification_set",[group,false]);
+ assert.equal((await alerts()).length,1);
+ await db.exec("reset role"); assert.equal(await verifyVisibility(alert.id,true),false);
+ await identity(owner); await op("send",[group,reply,"now visible"]);
+ await identity(member);
+ const latest=(await alerts()).find(n=>n.read_at===null); assert.ok(latest);
+ await db.exec("reset role"); assert.equal(await verifyVisibility(latest.id,true),true);
+ await db.query("update public.user_preferences set notifications_enabled=false where user_id=$1",[member]);
+ await identity(member); assert.equal(await op("notification_target",[latest.id]),null);
+ await db.exec("reset role"); await db.query("update public.user_preferences set notifications_enabled=true where user_id=$1",[member]);
+ await db.query("insert into hoopcheck_deletion_private.frozen_accounts values($1)",[owner]);
+ assert.equal(await verifyVisibility(latest.id,true),false);
+ await db.query("delete from hoopcheck_deletion_private.frozen_accounts");
+ await db.query("insert into public.user_blocks values($1,$2)",[member,owner]);
+ await identity(member); assert.equal(await op("notification_target",[latest.id]),null);
+ await db.exec("reset role"); await db.query("delete from public.user_blocks");
+ await identity(member); await op("read",[group,reply]);
+ assert.ok((await alerts()).every(n=>n.read_at!==null));
+ await identity(owner); await op("manage",[group,member,"remove"]);
+ await identity(member); assert.equal(await op("notification_target",[latest.id]),null);
+ await db.exec("reset role"); assert.deepEqual(await alerts(),[]);
+ // Existing alerts remain under their original rules.
+ await db.query("insert into public.notifications(id,user_id,target_type,target_id,notification_type,title,body) values($1,$2,'team',$3,'review','Fixture','Review')",[id(16),member,group]);
+ await identity(member); assert.equal((await alerts())[0].notification_type,"review");
+ } finally { await db.close(); }
+});

@@ -1,3 +1,6 @@
+import { privateGroupNoticeCopy } from "../../../../lib/mobile-copy/private-group-notification-copy";
+import { publishAlertsBadge } from "../../src/native/NativeAlertsBadge";
+import { privateNativeGroupNotificationsEnabled } from "../../src/native/privateGroupNotificationFlags";
 import {privateGroupMediaText} from "../../../../lib/mobile-copy/private-group-media-copy";
 import {reportText} from "../../../../lib/mobile-copy/feed-report-copy";
 import {chatSafetyText} from "../../../../lib/mobile-copy/chat-safety-copy";
@@ -26,12 +29,13 @@ const groupReporting=enhanced&&process.env.EXPO_PUBLIC_HOOPCHAT_PRIVATE_GROUP_RE
 type Contact={id:string;name:string};
 type Manage="remove"|"admin"|"member"|"leave";
 
-export function PrivateGroupChat({owner,contacts}:{owner:string;contacts:Contact[]}){
- return privateNativeGroupsEnabled&&owner?<PrivateGroupPanel key={owner} owner={owner} contacts={contacts}/>:null;
+export function PrivateGroupChat({owner,contacts,noticeEvent}:{owner:string;contacts:Contact[];noticeEvent?:string|null}){
+ return privateNativeGroupsEnabled&&owner?<PrivateGroupPanel key={owner} owner={owner} contacts={contacts} noticeEvent={noticeEvent}/>:null;
 }
-function PrivateGroupPanel({owner,contacts}:{owner:string;contacts:Contact[]}){
+function PrivateGroupPanel({owner,contacts,noticeEvent}:{owner:string;contacts:Contact[];noticeEvent?:string|null}){
  const theme=useEntryTheme();
  const {language}=useNativeLanguage();
+ const alertCopy=privateGroupNoticeCopy(language);
  const words=privateGroupCopy(language),direction=nativeDirection(language);
  const formatNumber=(value:number)=>formatNativeNumber(language,value);
  const formatDate=(value:string)=>formatNativeDate(language,value,{dateStyle:"medium",timeStyle:"short"});
@@ -39,7 +43,7 @@ function PrivateGroupPanel({owner,contacts}:{owner:string;contacts:Contact[]}){
  const {offline}=useNetwork();
  const [foreground,setForeground]=useState(AppState.currentState==="active"||AppState.currentState===null);
  useEffect(()=>{const sub=AppState.addEventListener("change",state=>setForeground(state==="active"));return ()=>sub.remove();},[]);
- const chat=usePrivateGroupChat(React,supabase,owner,focused&&foreground&&!offline,randomUUID,enhanced,realtimeEnabled);
+ const chat=usePrivateGroupChat(React,supabase,owner,focused&&foreground&&!offline,randomUUID,enhanced,realtimeEnabled,{enabled:privateNativeGroupNotificationsEnabled,event:noticeEvent,onChanged:()=>publishAlertsBadge(owner)});
  const [reportMessage,setReportMessage]=useState<string|null>(null);
  const [mediaMessage,setMediaMessage]=useState<string|null>(null);
  const [name,setName]=useState("");
@@ -58,6 +62,7 @@ function PrivateGroupPanel({owner,contacts}:{owner:string;contacts:Contact[]}){
   <BrandHeading accessibilityRole="header">{words.title}</BrandHeading>
   <Text style={{color:theme.muted}}>{words.description}</Text>
   {offline?<Text accessibilityRole="alert" style={colors}>{words.offline}</Text>:null}
+  {chat.noticeTargetError?<View style={{gap:6}}><Text accessibilityRole="alert" style={colors}>{alertCopy.targetUnavailable}</Text><Button secondary onPress={chat.retryNotice}>{alertCopy.retry}</Button></View>:null}
   {chat.error?<Text accessibilityRole="alert" style={{color:theme.accentText}}>{chat.error}</Text>:null}
   {chat.notice?<Text accessibilityLiveRegion="polite" style={colors}>{chat.notice}</Text>:null}
   {chat.loading?<Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{words.checking}</Text>:null}
@@ -75,6 +80,8 @@ function PrivateGroupPanel({owner,contacts}:{owner:string;contacts:Contact[]}){
   {group?<View style={{gap:10}}>
    <Button secondary disabled={chat.busy} onPress={()=>change(null)}>{words.back}</Button>
    <BrandHeading accessibilityRole="header">{group.name}</BrandHeading>
+   {chat.groupNotification?.unavailable?<View style={{gap:6}}><Text accessibilityRole="alert" style={colors}>{alertCopy.unavailable}</Text><Button secondary onPress={chat.retryGroupNotification}>{alertCopy.retry}</Button></View>:null}
+   {chat.groupNotification&&typeof chat.groupNotification.muted==="boolean"?<Button secondary disabled={chat.notificationPending||chat.busy} accessibilityState={{selected:chat.groupNotification.muted}} onPress={()=>void chat.toggleGroupNotification()}>{chat.groupNotification.muted?alertCopy.unmute:alertCopy.mute}</Button>:null}
    {thread?<><Button secondary disabled={chat.busy} onPress={()=>setShowParticipants(value=>!value)}>{showParticipants?"Hide participants":words.participants}</Button>
    {showParticipants?<View style={box}>
      {thread.members.map(member=><View key={member.user_id} style={{gap:6}}>

@@ -24,3 +24,12 @@ test("website viewer uses matched signed catalog only, with one foreground playe
  const page=readFileSync(new URL("../app/reels/page.tsx",import.meta.url),"utf8");
  assert.match(page,/NEXT_PUBLIC_HOOPCHECK_REELS_ENABLED !== "true"/);
 });
+
+test("the signed Reel browser adapter is declared in the clean production manifest",()=>{
+ const manifest=JSON.parse(readFileSync(new URL("../package.json",import.meta.url),"utf8"));
+ const lock=JSON.parse(readFileSync(new URL("../package-lock.json",import.meta.url),"utf8"));
+ assert.equal(manifest.dependencies["hls.js"],"1.7.2");
+ assert.equal(lock.packages[""].dependencies["hls.js"],manifest.dependencies["hls.js"]);
+ assert.equal(lock.packages["node_modules/hls.js"].version,manifest.dependencies["hls.js"]);
+ assert.match(lock.packages["node_modules/hls.js"].integrity,/^sha512-/);
+});

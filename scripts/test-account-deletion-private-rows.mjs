@@ -29,3 +29,16 @@ test("partial failure stops later effects, retry rechecks previous work, ambiguo
  const g=fixture();g.uncertain();await assert.rejects(removeApprovedPrivateRows(g.admin,lease,plan,g.guards),/rows remain/);
  assert.ok(!g.calls.some(c=>c[1]==="feed_post_bookmarks"));
 });
+
+test("registered SQL fallback uses exact deletion fence and separate erase/absence calls",async()=>{
+ const {checkDurablePrivateRowsStep}=await import("../lib/server/account-deletion-private-rows.ts");
+ const value={requestId:"11111111-1111-4111-8111-111111111111",ownerId:"22222222-2222-4222-8222-222222222222",fence:"33333333-3333-4333-8333-333333333333",policyVersion:"fixture-v1"};
+ const calls=[];
+ const admin={rpc:async(name,args)=>{calls.push(name);assert.deepEqual(args,{p_request:value.requestId,p_owner:value.ownerId,p_fence:value.fence,p_policy:value.policyVersion});return{data:true,error:null};}};
+ const current=async()=>{calls.push("proof");};
+ assert.deepEqual(await checkDurablePrivateRowsStep(admin,value,"erase",current),{confirmed:true,receipt:"approved_private_rows_absent"});
+ await checkDurablePrivateRowsStep(admin,value,"verify",current);
+ assert.deepEqual(calls,["proof","erase_approved_deletion_private_rows","proof","proof","verify_approved_deletion_private_rows_absent","proof"]);
+ await assert.rejects(checkDurablePrivateRowsStep({rpc:async()=>({data:false,error:null})},value,"verify",current),/not confirmed/);
+ await assert.rejects(checkDurablePrivateRowsStep({rpc:async()=>assert.fail("not allowed")},value,"erase",async()=>{throw Error("paused");}),/paused/);
+});

@@ -1,3 +1,4 @@
+import {privateGroupNoticeEvent,privateGroupNoticeUrl} from "../../../../lib/hoopgroups/private-group-notice-route.ts";
 import {preSignTeamFromQuery,preSignTeamHref} from "../../../../lib/pre-sign/checks.ts";
 import {correctionRecordFromQuery,correctionSupportPath} from "./dataCorrection.ts";
 import { conversationLinkId } from "./hoopChatLink.ts";
@@ -76,6 +77,9 @@ export function nativeDestination(path: string): string {
     if (parts.length === 2 && ["teams", "womens", "leagues", "players", "coaches"].includes(parts[0]) && safeId.test(parts[1])) return `/${parts[0]}/${parts[1]}`;
     if (url.pathname === "/messages") {
       const legacy=url.searchParams.getAll("thread"),canonical=url.searchParams.getAll("conversation");
+      const notices=url.searchParams.getAll("groupNotice");
+      if(notices.length)return notices.length===1&&!legacy.length&&!canonical.length
+        ? privateGroupNoticeUrl(privateGroupNoticeEvent(notices[0]))??"/messages" : "/messages";
       const ids=[...canonical,...legacy];
       const id=ids.length===1?conversationLinkId(ids[0]):null;
       return id?"/messages?"+(canonical.length?"conversation":"thread")+"="+id:"/messages";

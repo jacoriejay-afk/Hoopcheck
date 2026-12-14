@@ -1,0 +1,56 @@
+import {pathToFileURL} from "node:url";
+const local=process.env.HOOPCHECK_PGLITE_MODULE;
+if(!local?.startsWith("/"))throw Error("Use a local PGlite module; never run this fixture on a hosted target.");
+const {PGlite}=await import(pathToFileURL(local).href);
+import {readFileSync} from "node:fs";
+import assert from "node:assert/strict";
+const db=await PGlite.create();
+const path=n=>readFileSync(new URL("../supabase/candidates/"+n+"_review_only.sql",import.meta.url),"utf8");
+const a="11111111-1111-4111-8111-111111111111",b="22222222-2222-4222-8222-222222222222",g="33333333-3333-4333-8333-333333333333",m="44444444-4444-4444-8444-444444444444";
+try{
+await db.exec(readFileSync(new URL("../supabase/tests/private_chat_push_isolated.sql",import.meta.url),"utf8").split("\n").slice(1).join("\n").split("\\ir")[0]);
+await db.exec(`create table public.profiles(id uuid primary key,is_adult boolean,moderation_status text);
+create table public.account_deletion_requests(user_id uuid,status text);
+create table public.user_preferences(user_id uuid primary key,notifications_enabled boolean);
+alter table public.notifications add constraint notifications_target_type_check check(target_type in ('conversation','review'));
+alter table public.notifications add constraint notifications_notification_type_check check(notification_type in ('chat_message','review'));
+`);
+await db.exec(path("private_chat_push"));
+await db.exec(path("private_chat_push_expo_receipts"));
+await db.exec(path("hoopchat_private_groups"));
+await db.exec(path("hoopchat_private_group_notifications"));
+await db.exec(path("private_group_os_push"));
+await db.exec(`
+ insert into auth.users(id,email_confirmed_at) values('${a}',now()),('${b}',now());
+ insert into auth.sessions(id,user_id) values('${a}','${a}'),('${b}','${b}');
+ insert into public.profiles values('${a}',true,'normal'),('${b}',true,'normal');
+ insert into public.user_preferences values('${a}',true),('${b}',true);
+ update hoopcheck_push_private.config set enabled=true;
+ update hoopcheck_push_private.group_config set enabled=true;
+ update hoopcheck_private_group.notification_config set enabled=true;
+ insert into hoopcheck_push_private.preferences values('${b}',true);
+ insert into hoopcheck_push_private.devices(owner_id,session_id,installation_id,platform,token)
+ values('${b}','${b}','${b}','ios','ExpoPushToken[fixture_group_ios_123456]');
+ insert into hoopcheck_private_group.groups(id,name,creator_id) values('${g}','fixture','${a}');
+ insert into hoopcheck_private_group.members(group_id,user_id,role) values('${g}','${a}','owner'),('${g}','${b}','member');
+ set fixture.active='yes'; set fixture.mfa='yes';
+ set role authenticated;set request.jwt.claims='{"role":"authenticated","sub":"${a}","session_id":"${a}"}';
+ select public.hoopchat_private_group_send('${g}','${m}','test');
+ reset role;set request.jwt.claims='{"role":"service_role"}';
+`);
+const x=async s=>Object.values((await db.query(s)).rows[0])[0];
+assert.equal(await x("select count(*)::int from public.notifications where target_type='private_group_event'"),1);
+assert.equal(await x("select count(*)::int from hoopcheck_push_private.deliveries"),1);
+const job=await x("select public.claim_private_chat_push()");
+assert.equal(job.state,"leased");
+const resolve=()=>x(`select public.resolve_private_chat_push('${job.notice_id}','${job.device_id}','${job.fence}')`);
+assert.equal((await resolve()).token,"ExpoPushToken[fixture_group_ios_123456]");
+await db.exec(`insert into hoopcheck_deletion_private.frozen_accounts values('${a}')`);
+assert.equal(await resolve(),null);
+await db.exec("delete from hoopcheck_deletion_private.frozen_accounts");
+await db.exec(`set role authenticated;set request.jwt.claims='{"role":"authenticated","sub":"${b}","session_id":"${b}"}';
+select public.hoopchat_private_group_notification_set('${g}',true);reset role;set request.jwt.claims='{"role":"service_role"}'`);
+assert.equal(await resolve(),null);
+console.log("Real reviewed group send → real event+notice → actual shared push lease → mute/frozen sender revalidation passed (disposable PostgreSQL; zero provider calls)");
+}catch(e){console.error(e.message,e.where,e.stack?.split("\n")[1]);process.exitCode=1;}
+await db.close();

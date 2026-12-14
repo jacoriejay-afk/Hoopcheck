@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+import { devicePrivacyText } from "../../../lib/mobile-copy/device-privacy-copy.ts";
+
 const account = readFileSync(new URL("../app/account.tsx", import.meta.url), "utf8");
 const settings = readFileSync(new URL("../app/settings.tsx", import.meta.url), "utf8");
 
@@ -23,5 +25,10 @@ test("settings prioritizes account navigation and exposes only verified HQ grant
 });
 
 test("settings retains appearance, account lock, haptics and public cache controls", () => {
-  for (const control of ["Midnight Black", "Device app lock", "Haptics", "Clear cached directory data", "AlternateIcons"]) assert.ok(settings.includes(control), control);
+  for (const control of ["Midnight Black", "AlternateIcons"]) assert.ok(settings.includes(control), control);
+  for (const [key, english] of [["appLock", "Device app lock"], ["haptics", "Haptics"], ["clearCache", "Clear cached directory data"]]) {
+    assert.ok(settings.includes('accessibilityLabel={devicePrivacyText(language, "' + key + '")}'), key);
+    assert.equal(devicePrivacyText("en", key), english);
+    assert.notEqual(devicePrivacyText("ar", key), english);
+  }
 });

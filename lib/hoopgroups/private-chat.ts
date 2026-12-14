@@ -197,3 +197,25 @@ export async function reportPrivateGroupMessage(client:SupabaseClient,owner:stri
    {p_group:group,p_message:message,p_report:reportId,p_reason:clean},signal);
  if(receipt!==reportId)throw Error("Confidential report could not be confirmed.");
 }
+
+export async function readPrivateGroupNotificationPreferences(client:SupabaseClient,uid:string,groupId:string,signal:AbortSignal){
+ if(!id(groupId))throw Error("Invalid private group.");
+ const result=await rpc(client,uid,"hoopchat_private_group_notification_preferences",{p_group_id:groupId},signal);
+ if(!record(result)||typeof result.muted!=="boolean")throw Error("Group notification preference could not be verified.");
+ return {muted:result.muted};
+}
+export async function setPrivateGroupNotificationPreferences(client:SupabaseClient,uid:string,groupId:string,muted:boolean,signal:AbortSignal){
+ if(!id(groupId)||typeof muted!=="boolean")throw Error("Invalid private group preference.");
+ if(await rpc(client,uid,"hoopchat_private_group_notification_set",{p_group_id:groupId,p_muted:muted},signal)!==true)throw Error("Group notification preference was not confirmed.");
+ // Read it back rather than treating an acknowledgement as persisted state.
+ const response=await readPrivateGroupNotificationPreferences(client,uid,groupId,signal);
+ if(response.muted!==muted)throw Error("Group notification preference changed. Try again.");
+ return response;
+}
+export async function resolvePrivateGroupNotification(client:SupabaseClient,uid:string,eventId:string,signal:AbortSignal){
+ if(!id(eventId))throw Error("Invalid private group notification.");
+ const result=await rpc(client,uid,"hoopchat_private_group_notification_target",{p_event_id:eventId},signal);
+ if(result===null)return null;
+ if(!record(result)||!id(result.group_id))throw Error("Private group notification could not be verified.");
+ return result.group_id;
+}

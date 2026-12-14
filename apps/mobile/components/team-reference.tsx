@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
 import { useEntryTheme } from "../src/theme";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
@@ -23,6 +23,8 @@ export function TeamReferenceHero({ team, women = false }: {
   const { language } = useNativeLanguage();
   const t = (value: string) => nativeFeatureText(language, value);
   const direction=nativeDirection(language);
+  const {width,fontScale}=useWindowDimensions();
+  const stackedActions=width<380||fontScale>1.15;
   const edge=women?"#FF9ABB":"#FF995B";
   return <View testID="team-program-hero" style={{direction,backgroundColor:"#0A0A0C",overflow:"hidden",minHeight:202,justifyContent:"flex-end",paddingHorizontal:15,paddingVertical:14,gap:9}}>
     <Image accessible={false} source={COURT_ART} resizeMode="cover" style={[StyleSheet.absoluteFill,{width:"100%",height:"100%"}]} />
@@ -36,9 +38,9 @@ export function TeamReferenceHero({ team, women = false }: {
         <Text style={{color:"#FFF1E8",fontSize:13}}>{[team.city,team.country].filter(Boolean).join(", ")||t("Location not listed")}</Text>
       </View>
     </View>
-    <View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",gap:8,borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:"#846454",paddingTop:6}}>
-      {team.league_name ? <Text style={{color:"#FFE8D9",fontSize:12,flex:1,minWidth:100}}>{team.league_name}</Text>:null}
-      <NativeWatchButton targetType="team" targetId={team.id} prominent />
+    <View style={{flexDirection:stackedActions?"column":"row",flexWrap:stackedActions?"nowrap":"wrap",alignItems:stackedActions?"stretch":"center",minWidth:0,justifyContent:"space-between",gap:8,borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:"#846454",paddingTop:6}}>
+      {team.league_name ? <Text style={{color:"#FFE8D9",fontSize:12,flex:stackedActions?undefined:1,flexShrink:1,minWidth:0}}>{team.league_name}</Text>:null}
+      <View style={{minWidth:0,maxWidth:"100%",flexShrink:1}}><NativeWatchButton targetType="team" targetId={team.id} prominent /></View>
     </View>
   </View>;
 }

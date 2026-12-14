@@ -1,3 +1,5 @@
+import {privateGroupNoticeEvent} from "../../../lib/hoopgroups/private-group-notice-route";
+import {privateNativeGroupNotificationsEnabled} from "../src/native/privateGroupNotificationFlags";
 import {PrivateGroupChat,privateNativeGroupsEnabled} from "../components/chat/PrivateGroupChat";
 import {isAcceptedGroupContact} from "../../../lib/hoopgroups/private-chat";
 import {ChatCameraPhoto} from "../components/chat/ChatCameraPhoto";
@@ -109,8 +111,9 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
   const theme = useEntryTheme();
   const haptic = useHaptics();
   const router = useRouter();
-  const params=useLocalSearchParams<{thread?:string|string[];conversation?:string|string[]}>();
-  const threadHint=embedded||params.thread!==undefined&&params.conversation!==undefined?null:parseChatThread(params.conversation??params.thread);
+  const params=useLocalSearchParams<{thread?:string|string[];conversation?:string|string[];groupNotice?:string|string[]}>();
+  const privateNotice=privateNativeGroupNotificationsEnabled&&!embedded?privateGroupNoticeEvent(params.groupNotice,params.thread,params.conversation):null;
+  const threadHint=embedded||params.groupNotice!==undefined||params.thread!==undefined&&params.conversation!==undefined?null:parseChatThread(params.conversation??params.thread);
   const consumedLink=useRef<string|null>(null);
   const linkedDestination=useRef<{id:string;owner:string}|null>(null);
   const { offline } = useNetwork();
@@ -284,7 +287,7 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
     const peer=contacts[peerId(request)];
     return peer?.display_name?.trim() || (peer?.username ? "@"+peer.username : "HoopCheck member");
   };
-  useEffect(()=>{if(!userId)setPrivateGroupsOpen(false);},[userId]);
+  useEffect(()=>{if(!userId)setPrivateGroupsOpen(false);else if(privateNotice)setPrivateGroupsOpen(true);},[userId,privateNotice]);
   const privateContacts=Array.from(new Map(requests.filter(row=>isAcceptedGroupContact(userId,peerId(row),row)).map(row=>[peerId(row),{id:peerId(row),name:name(row)}])).values());
   const previews=useMemo(()=>{
     const latest=new Map<string,ContactMessage>();
@@ -718,8 +721,8 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
           <Ionicons accessible={false} name="refresh-outline" size={21} color={theme.accentText}/>
         </Pressable>
       </View>:null}
-      {privateNativeGroupsEnabled&&!opened&&mode==="all"&&userId?<Button secondary onPress={()=>setPrivateGroupsOpen(value=>!value)}>{privateGroupsOpen?"Back to HoopChat":"Open private group chats"}</Button>:null}
-      {privateNativeGroupsEnabled&&!opened&&mode==="all"&&userId&&privateGroupsOpen?<PrivateGroupChat owner={userId} contacts={privateContacts}/>:null}
+      {privateNativeGroupsEnabled&&!opened&&mode==="all"&&userId?<Button secondary onPress={()=>{if(privateGroupsOpen&&params.groupNotice!==undefined)router.setParams({groupNotice:undefined});setPrivateGroupsOpen(value=>!value);}}>{privateGroupsOpen?"Back to HoopChat":"Open private group chats"}</Button>:null}
+      {privateNativeGroupsEnabled&&!opened&&mode==="all"&&userId&&privateGroupsOpen?<PrivateGroupChat key={privateNotice??"group-inbox"} owner={userId} contacts={privateContacts} noticeEvent={privateNotice}/>:null}
       {!privateGroupsOpen?<>
       {!opened&&mode==="all"&&userId?<View accessibilityRole="tablist" style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
         {(["all",...(hasUnread?["unread" as const]:[]),"requests",...(mailbox.mailbox.archived.length||effectiveFilter==="archived"?["archived" as const]:[]),...(hoopChatGroupLinksEnabled?["groups" as const]:[])] as const).map(key=><Pressable key={key} accessibilityRole="tab" accessibilityLabel={key==="all"?ft("All"):words[key]} accessibilityState={{selected:effectiveFilter===key}}

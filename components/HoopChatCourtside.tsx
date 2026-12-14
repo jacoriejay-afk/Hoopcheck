@@ -5,6 +5,8 @@ import {nativeFeatureText} from "../apps/mobile/src/native/featureCopy";
 import {groupAccessText} from "../lib/mobile-copy/group-access-copy";
 import {composerText} from "../lib/mobile-copy/feed-composer-copy";
 import PlayerReferencePanel from "./PlayerReferencePanel";
+import {privateGroupNoticeEvent} from "../lib/hoopgroups/private-group-notice-route";
+import {privateWebGroupNotificationsEnabled} from "../lib/hoopgroups/private-group-web-flags";
 import {PrivateGroupChatWeb,privateWebGroupsEnabled} from "./PrivateGroupChatWeb";
 import {isAcceptedGroupContact} from "../lib/hoopgroups/private-chat";
 import HoopChatSafety from "./HoopChatSafety";
@@ -60,7 +62,19 @@ export default function HoopChatCourtside(){
   const ft=(label:string)=>nativeFeatureText(language,label);
   const [userId,setUserId]=useState("");
   const [privateGroupsOpen,setPrivateGroupsOpen]=useState(false);
-  useEffect(()=>{if(!userId)setPrivateGroupsOpen(false);},[userId]);
+  const [privateNotice,setPrivateNotice]=useState<string|null>(null);
+  useEffect(()=>{
+    if(!userId){setPrivateGroupsOpen(false);setPrivateNotice(null);return;}
+    if(!privateWebGroupNotificationsEnabled)return;
+    const readNotice=()=>{
+      const query=new URLSearchParams(window.location.search);
+      const events=query.getAll("groupNotice");
+      const event=events.length===1?privateGroupNoticeEvent(events[0],query.get("thread")??undefined,query.get("conversation")??undefined):null;
+      setPrivateNotice(event);if(event)setPrivateGroupsOpen(true);
+    };
+    readNotice();window.addEventListener("popstate",readNotice);
+    return ()=>window.removeEventListener("popstate",readNotice);
+  },[userId]);
   const [sessionRevision,setSessionRevision]=useState(0);
   const [requests,setRequests]=useState<ChatRequest[]>([]);
   const inboxPages=useRef(1);
@@ -621,8 +635,8 @@ export default function HoopChatCourtside(){
     </div>;
   if(privateWebGroupsEnabled&&privateGroupsOpen){
     const accepted=Array.from(new Map(requests.filter(row=>isAcceptedGroupContact(userId,peerId(row),row)).map(row=>[peerId(row),{id:peerId(row),name:peerName(row)}])).values());
-    return <div className="hc-private-group-shell"><button type="button" onClick={()=>setPrivateGroupsOpen(false)}>Back to HoopChat</button>
-      <PrivateGroupChatWeb key={userId} owner={userId} contacts={accepted}/></div>;
+    return <div className="hc-private-group-shell"><button type="button" onClick={()=>{const url=new URL(window.location.href);url.searchParams.delete("groupNotice");window.history.replaceState(null,"",url.pathname+url.search+url.hash);setPrivateNotice(null);setPrivateGroupsOpen(false);}}>Back to HoopChat</button>
+      <PrivateGroupChatWeb key={userId+":"+(privateNotice??"group-inbox")} owner={userId} contacts={accepted} noticeEvent={privateNotice}/></div>;
   }
   return <section className={["hc-courtside","hc-courtside--"+appearance.layout,
     "hc-courtside--"+appearance.density,"hc-courtside--"+appearance.scale,

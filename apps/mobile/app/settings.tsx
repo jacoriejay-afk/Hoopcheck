@@ -1,3 +1,4 @@
+import { devicePrivacyText } from "../../../lib/mobile-copy/device-privacy-copy";
 import { orangeIdentity } from "../components/OrangeIdentityHeader";
 import { useEditorialType } from "../src/editorialType";
 import { useHaptics } from "../src/native/haptics";
@@ -84,7 +85,7 @@ export default function Settings() {
     try {
       if (enabled) {
         if (!await LocalAuthentication.isEnrolledAsync()) { setError("Set up device authentication first. Normal sign-in remains available."); return; }
-        const result = await LocalAuthentication.authenticateAsync({ promptMessage: "Enable HoopCheck app lock", disableDeviceFallback: false });
+        const result = await LocalAuthentication.authenticateAsync({ promptMessage: devicePrivacyText(language, "enableAppLock"), disableDeviceFallback: false });
         if (!result.success) { setError("App lock was not enabled. You can try again."); return; }
       }
       await update({ appLock: enabled });
@@ -163,14 +164,14 @@ export default function Settings() {
     <AdminSafetyCenter />
     <StaffAccessCheck />
     <Text accessibilityRole="header" style={{color:theme.foreground,fontSize:24,fontFamily:"HoopCheckDisplay"}}>{nativeText(language,"device")}</Text>
-    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 16 }}><Text style={{ color: theme.foreground, fontSize: 17 }}>Haptics</Text><Switch accessibilityLabel="Haptics" value={preferences.haptics} onValueChange={value => void update({ haptics: value }).catch(() => setError("Couldn’t save haptics preference."))} /></View>
-    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 16 }}><Text style={{ color: theme.foreground, fontSize: 17 }}>Face ID / device app lock</Text><Switch accessibilityLabel="Device app lock" disabled={busy} value={preferences.appLock} onValueChange={value => void setLock(value)} /></View>
+    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 16 }}><Text style={{ color: theme.foreground, fontSize: 17 }}>{devicePrivacyText(language, "haptics")}</Text><Switch accessibilityLabel={devicePrivacyText(language, "haptics")} value={preferences.haptics} onValueChange={value => void update({ haptics: value }).catch(() => setError("Couldn’t save haptics preference."))} /></View>
+    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 16 }}><Text style={{ color: theme.foreground, fontSize: 17 }}>{devicePrivacyText(language, "appLock")}</Text><Switch accessibilityLabel={devicePrivacyText(language, "appLock")} disabled={busy} value={preferences.appLock} onValueChange={value => void setLock(value)} /></View>
     <Text style={{ color: theme.muted, lineHeight: 22 }}>Lock after five minutes in the background. Device passcode and normal sign-in remain available. Motion follows your device’s Reduce Motion setting.</Text>
     <View style={{ gap: 10 }}>
       <Text accessibilityRole="header" style={{ color: theme.foreground, fontSize: 21, fontFamily: "HoopCheckDisplay" }}>{local("storage")}</Text>
       <Text style={{ color: theme.muted, lineHeight: 20 }}>Clear downloaded public directory data on this device. Your account, saved posts, drafts and preferences are not deleted. Directory pages may need an internet connection to reload.</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel="Clear cached directory data" accessibilityState={{ disabled: cacheBusy, busy: cacheBusy }} disabled={cacheBusy} onPress={() => void clearCachedDirectoryData()} style={{ minHeight: 48, justifyContent: "center", borderWidth: 1, borderColor: theme.border, backgroundColor: theme.surface, paddingHorizontal: 14, borderRadius: theme.radius.control }}>
-        <Text style={{ color: theme.foreground, fontWeight: "700" }}>{cacheBusy ? "Clearing cached data…" : "Clear cached directory data"}</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel={devicePrivacyText(language, "clearCache")} accessibilityState={{ disabled: cacheBusy, busy: cacheBusy }} disabled={cacheBusy} onPress={() => void clearCachedDirectoryData()} style={{ minHeight: 48, justifyContent: "center", borderWidth: 1, borderColor: theme.border, backgroundColor: theme.surface, paddingHorizontal: 14, borderRadius: theme.radius.control }}>
+        <Text style={{ color: theme.foreground, fontWeight: "700" }}>{cacheBusy ? devicePrivacyText(language, "clearingCache") : devicePrivacyText(language, "clearCache")}</Text>
       </Pressable>
       {cacheMessage ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ color: theme.foreground }}>{cacheMessage}</Text> : null}
     </View>

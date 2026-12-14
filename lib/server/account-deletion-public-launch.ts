@@ -4,7 +4,7 @@ import type {SupabaseClient} from "@supabase/supabase-js";
 import {deletionSteps,createDeletionWorkerTick,revokeDeletionAppleAuthorizations,createCompletionEffects} from "./account-deletion-orchestrator.ts";
 import type {DeletionEffects,DeletionLease} from "./account-deletion-orchestrator.ts";
 import {removeApprovedAccountMedia,removeApprovedAuthIdentity,blockAndRevokeApprovedSessions} from "./account-deletion-cleanup.ts";
-import {removeApprovedPrivateRows} from "./account-deletion-private-rows.ts";
+import {checkDurablePrivateRowsStep,removeApprovedPrivateRows} from "./account-deletion-private-rows.ts";
 import {removeApprovedExportCopiesAndRetainReviews} from "./account-deletion-export-review.ts";
 import {composeArenaDeletionEffects} from "./account-deletion-arena-composition.ts";
 import {createDeletionStorageCatalog} from "./account-deletion-storage-catalog.ts";
@@ -24,8 +24,8 @@ type Scope={
  removeRemainingRows:Effect;
  verifyFullErasure:Effect;
  storagePlan?:(lease:DeletionLease)=>Promise<Parameters<typeof removeApprovedAccountMedia>[2]>;
- privatePlan:(lease:DeletionLease)=>Promise<Parameters<typeof removeApprovedPrivateRows>[2]>;
- guards:Omit<Parameters<typeof removeApprovedAccountMedia>[3],"readObject"|"assertNoRemainingMedia"> & Partial<Pick<Parameters<typeof removeApprovedAccountMedia>[3],"readObject"|"assertNoRemainingMedia">> & Parameters<typeof removeApprovedPrivateRows>[3];
+ privatePlan?:(lease:DeletionLease)=>Promise<Parameters<typeof removeApprovedPrivateRows>[2]>;
+ guards:Omit<Parameters<typeof removeApprovedAccountMedia>[3],"readObject"|"assertNoRemainingMedia"> & Partial<Pick<Parameters<typeof removeApprovedAccountMedia>[3],"readObject"|"assertNoRemainingMedia">> & Partial<Pick<Parameters<typeof removeApprovedPrivateRows>[3],"assertApprovedCategory">>;
  apple:{encryptionKey:Parameters<typeof revokeAppleAuthorization>[3];config:Parameters<typeof revokeAppleAuthorization>[4];fetcher?:typeof fetch};
  completion:Parameters<typeof createCompletionEffects>[2];
  readUser:Parameters<typeof createCompletionEffects>[1];
@@ -38,10 +38,12 @@ const confirmed=(receipt:string)=>({confirmed:true as const,receipt});
 const count=(v:unknown)=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=0;
 export function composePublicLaunchDeletionWorker(admin:SupabaseClient,input:Scope,options:{enabled?:boolean;maxJobs?:number;allowReviewedCatalogRevocation?:boolean}={}){
  if(typeof input.policyVersion!=="string"||!input.policyVersion.trim()||input.policyVersion.length>100)throw Error("Deletion policy approval required.");
- for(const name of ["approveScope","freezeAllWrites","preserveBilling","removeProviderMedia","removeRemainingRows","verifyFullErasure","privatePlan","readUser"] as const)
+ for(const name of ["approveScope","freezeAllWrites","preserveBilling","removeProviderMedia","removeRemainingRows","verifyFullErasure","readUser"] as const)
   if(typeof input[name]!=="function")throw Error("Incomplete deletion composition.");
- for(const name of ["assertLease","assertFrozen","assertReadyForAuthDeletion","assertApprovedCategory"] as const)
+ for(const name of ["assertLease","assertFrozen","assertReadyForAuthDeletion"] as const)
   if(typeof input.guards?.[name]!=="function")throw Error("Incomplete deletion proof registration.");
+ const customPrivateProof=[input.privatePlan,input.guards.assertApprovedCategory];
+ if(customPrivateProof.some(v=>v!==undefined)&&!customPrivateProof.every(v=>typeof v==="function"))throw Error("Incomplete private row proof registration.");
  const customStorage=[input.storagePlan,input.guards.readObject,input.guards.assertNoRemainingMedia];
  if(input.reelCleanupProvider!==undefined&&typeof input.reelCleanupProvider.remove!=="function")throw Error("Incomplete Reel cleanup provider registration.");
  if(customStorage.some(v=>v!==undefined)&&!customStorage.every(v=>typeof v==="function"))throw Error("Incomplete Storage proof registration.");
@@ -96,8 +98,12 @@ export function composePublicLaunchDeletionWorker(admin:SupabaseClient,input:Sco
    const prefs=await admin.rpc("erase_approved_deletion_preferences",bindings(l));
    if(prefs.error||prefs.data!==true)throw Error("Private preferences erasure not confirmed.");
    await boundary(l,true);
-   const plan=await scope.privatePlan(l);await boundary(l,true);
-   valid(await removeApprovedPrivateRows(admin,l,plan,scope.guards),"approved_private_rows_absent");
+   if(scope.privatePlan&&scope.guards.assertApprovedCategory){
+    const plan=await scope.privatePlan(l);await boundary(l,true);
+    valid(await removeApprovedPrivateRows(admin,l,plan,{...scope.guards,assertApprovedCategory:scope.guards.assertApprovedCategory}),"approved_private_rows_absent");
+   }else{
+    valid(await checkDurablePrivateRowsStep(admin,l,"erase",()=>boundary(l,true)),"approved_private_rows_absent");
+   }
    await boundary(l,true);
    valid(await scope.removeRemainingRows(l,k),"all_remaining_approved_relational_rows_resolved");
    return confirmed("approved_non_arena_relational_erasure_verified");
@@ -108,6 +114,9 @@ export function composePublicLaunchDeletionWorker(admin:SupabaseClient,input:Sco
    const proof=await admin.rpc("verify_approved_deletion_known_absence",bindings(l));
    if(proof.error||proof.data!==true)throw Error("Known account records remain or proof unavailable.");
    await boundary(l,true);
+   await storage.assertFinalStorageAbsence(l);
+   await boundary(l,true);
+   if(!scope.privatePlan)await checkDurablePrivateRowsStep(admin,l,"verify",()=>boundary(l,true));
    // This readback is deliberately partial. Independent residual and provider
    // proof still must succeed before the full erasure receipt can be issued.
    valid(await scope.verifyFullErasure(l,k),"full_non_arena_erasure_verified");

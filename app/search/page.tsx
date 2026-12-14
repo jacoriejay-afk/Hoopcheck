@@ -1,5 +1,6 @@
 "use client";
 
+import {searchSurfaceText,type SearchSurfaceKey} from "../../lib/mobile-copy/search-surface-copy";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import FanBasketballSideSwitch from "../../components/FanBasketballSideSwitch";
 import Link from "next/link";
@@ -101,7 +102,7 @@ function SearchContent() {
   const [womensLeagues, setWomensLeagues] = useState<League[]>([]);
   const [players, setPlayers] = useState<Player[]>([]);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<SearchSurfaceKey | "">("");
   const [searchInput, setSearchInput] = useState(query);
   const typeFilter = (initialType === "players" && !isFanAccount) || initialType === "coaches"
     || initialType === "mens-teams" || initialType === "womens-teams" || initialType === "leagues" || initialType === "womens-leagues" ? initialType : "all";
@@ -136,7 +137,7 @@ function SearchContent() {
     const signal = controller.signal;
     const deadline = window.setTimeout(() => {
       controller.abort();
-      if (active) { setError("Search timed out. Try again."); setLoading(false); }
+      if (active) { setError("timeout"); setLoading(false); }
     }, 15000);
 
     async function search() {
@@ -249,7 +250,7 @@ function SearchContent() {
         const failures = [playerResult, coachResult, teamResult, womensTeamResult, leagueResult, womensLeagueResult, usernameResult].filter(result => result.error);
         if (failures.length) {
           console.error("Some search categories failed:", failures.map(result => result.error));
-          setError("Some directories are temporarily unavailable. Available results are shown below; try another category or search again.");
+          setError("partial");
         }
         const playerMatches = (playerResult.error ? [] : playerResult.data ?? []) as Player[];
         const usernameMatch = (usernameResult.error ? null : usernameResult.data) as Player | null;
@@ -264,7 +265,7 @@ function SearchContent() {
         setWomensLeagues(womensLeagueResult.error ? [] : (womensLeagueResult.data ?? []).slice(0, pageSize));
       } catch (err) {
         console.error(err);
-        if (active && !signal.aborted) setError("Something went wrong while searching. Please try again.");
+        if (active && !signal.aborted) setError("error");
       } finally {
         if (active && !signal.aborted) {
           setLoading(false);
@@ -471,7 +472,7 @@ function SearchContent() {
           </Link>
         </li>)}</ul>
       </section>}
-      {!query && userId && <SearchHistory items={history.items} error={history.error} spanish={language==="es"} onRemove={history.remove} onClear={history.clear} onSelect={item=>{
+      {!query && userId && <SearchHistory items={history.items} error={history.error} language={language} onRemove={history.remove} onClear={history.clear} onSelect={item=>{
         setSearchInput(item);setSelectedSuggestion(-1);updateQuery(item);
       }}/>}
       {!query && <FanBasketballSideSwitch />}
@@ -523,7 +524,7 @@ function SearchContent() {
           )}
 
           {loading && <HoopLoading variant="inline" label={t("searchingHoopCheck")} />}
-          {error && <div className="state-card error"><p>{error}</p></div>}
+          {error && <div className="state-card error" role="alert"><p>{searchSurfaceText(language,error)}</p></div>}
 
           {!loading && resultsCurrent && !error && totalResults === 0 && (
             <div className="state-card">

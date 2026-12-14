@@ -51,7 +51,7 @@ function FollowControl({owner,targetType,targetId,prominent}:{owner:string;targe
   return()=>{generation.current++;pending.current?.abort();pending.current=null;data.subscription.unsubscribe();};
  },[owner,targetType,targetId]);
  useEffect(()=>{reload();},[owner,targetType,targetId,authRevision]);
- return <View style={{gap:6}}>
+ return <View style={{gap:6,maxWidth:"100%",minWidth:0,flexShrink:1}}>
   <Button secondary={!prominent} style={prominent ? { minHeight: 44, paddingVertical: 7, borderRadius: 7 } : undefined} disabled={busy} onPress={()=>{if(!ready){reload();return;}if(entry?.follow){void run({kind:"update",id:entry.id,key:"follow",value:false});return;}void run({kind:"follow-target",targetType,targetId});}}>{busy?"Checking follow settings…":!ready?"Load follow settings":entry?.follow?"Following · Unfollow":"Follow"}</Button>
   {ready&&entry?.follow?<Button secondary onPress={()=>router.push("/account/watchlist")}>Manage watchlist</Button>:null}
   {message?<Text accessibilityRole="alert" style={{color:prominent ? "#FFF" : t.muted}}>{message}</Text>:null}

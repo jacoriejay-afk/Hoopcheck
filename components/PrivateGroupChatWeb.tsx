@@ -1,4 +1,6 @@
 "use client";
+import {privateGroupNoticeCopy,PRIVATE_GROUP_ALERTS_CHANGED} from "../lib/mobile-copy/private-group-notification-copy";
+import {privateWebGroupNotificationsEnabled} from "../lib/hoopgroups/private-group-web-flags";
 import {privateGroupMediaText} from "../lib/mobile-copy/private-group-media-copy";
 import * as React from "react";
 import {useEffect,useRef,useState} from "react";
@@ -20,16 +22,17 @@ const groupMedia=enhanced&&process.env.NEXT_PUBLIC_HOOPCHAT_PRIVATE_GROUP_MEDIA_
 const groupReporting=enhanced&&process.env.NEXT_PUBLIC_HOOPCHAT_PRIVATE_GROUP_REPORTING_ENABLED==="true";
 const realtimeEnabled=enhanced&&process.env.NEXT_PUBLIC_HOOPCHAT_PRIVATE_GROUPS_REALTIME_ENABLED==="true";
 
-export function PrivateGroupChatWeb({owner,contacts}:{owner:string;contacts:Contact[]}){
+export function PrivateGroupChatWeb({owner,contacts,noticeEvent}:{owner:string;contacts:Contact[];noticeEvent?:string|null}){
  const {language,formatNumber,formatDate}=useLanguage();
  const words=privateGroupCopy(language);
+ const alertCopy=privateGroupNoticeCopy(language);
  const [online,setOnline]=useState(false);
  useEffect(()=>{
   const update=()=>setOnline(navigator.onLine&&document.visibilityState==="visible");
   update();window.addEventListener("online",update);window.addEventListener("offline",update);document.addEventListener("visibilitychange",update);
   return ()=>{window.removeEventListener("online",update);window.removeEventListener("offline",update);document.removeEventListener("visibilitychange",update);};
  },[]);
- const chat=usePrivateGroupChat(React,supabase,owner,privateWebGroupsEnabled&&online,newId,enhanced,realtimeEnabled);
+ const chat=usePrivateGroupChat(React,supabase,owner,privateWebGroupsEnabled&&online,newId,enhanced,realtimeEnabled,{enabled:privateWebGroupNotificationsEnabled,event:noticeEvent,onChanged:()=>window.dispatchEvent(new Event(PRIVATE_GROUP_ALERTS_CHANGED))});
  const [reportMessage,setReportMessage]=useState<string|null>(null);
  const [mediaMessage,setMediaMessage]=useState<string|null>(null);
  const [name,setName]=useState("");
@@ -47,6 +50,7 @@ export function PrivateGroupChatWeb({owner,contacts}:{owner:string;contacts:Cont
   <h2>{words.title}</h2>
   <p>{words.description}</p>
   {!online?<p role="alert">{words.offline}</p>:null}
+  {chat.noticeTargetError?<div><p role="alert">{alertCopy.targetUnavailable}</p><button type="button" onClick={chat.retryNotice}>{alertCopy.retry}</button></div>:null}
   {chat.error?<p role="alert">{chat.error}</p>:null}{chat.notice?<p role="status">{chat.notice}</p>:null}
   {chat.loading?<p role="status">{words.checking}</p>:null}
   <button type="button" disabled={!online||chat.busy||chat.loading} onClick={()=>void chat.refresh()}>{words.refresh}</button>
@@ -65,6 +69,8 @@ export function PrivateGroupChatWeb({owner,contacts}:{owner:string;contacts:Cont
   </div>:null}
   {group?<div className="hc-private-group-stack">
    <button type="button" disabled={chat.busy} onClick={()=>open(null)}>{words.back}</button><h3>{group.name}</h3>
+   {chat.groupNotification?.unavailable?<div><p role="alert">{alertCopy.unavailable}</p><button type="button" onClick={chat.retryGroupNotification}>{alertCopy.retry}</button></div>:null}
+   {chat.groupNotification&&typeof chat.groupNotification.muted==="boolean"?<button type="button" disabled={chat.notificationPending||chat.busy} aria-pressed={chat.groupNotification.muted} onClick={()=>void chat.toggleGroupNotification()}>{chat.groupNotification.muted?alertCopy.unmute:alertCopy.mute}</button>:null}
    {thread?<><button type="button" aria-expanded={details} disabled={chat.busy} onClick={()=>setDetails(value=>!value)}>{details?"Hide participants":words.participants}</button>
    {details?<section className="hc-private-group-card" aria-label={words.participants}>
     {thread.members.map(member=><div className="hc-private-group-card" key={member.user_id}>

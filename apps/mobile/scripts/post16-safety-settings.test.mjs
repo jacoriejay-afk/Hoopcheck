@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { devicePrivacyText } from "../../../lib/mobile-copy/device-privacy-copy.ts";
 const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 test("Settings exposes native blocked accounts and verified staff safety",()=>{
   const settings=read("../app/settings.tsx");
@@ -12,7 +13,8 @@ test("blocked account management is identity scoped and verifies exact delete",(
   assert.match(src,/<BlockList key=\{account\.user\.id\} uid=\{account\.user\.id\}/);
   assert.match(src,/from\("user_blocks"\)\.delete\(\)\.eq\("blocker_id",uid\)\.eq\("blocked_id",id\)\.select\("blocked_id"\)/);
   assert.match(src,/result\.data\?\.length!==1\|\|result\.data\[0\]\.blocked_id!==id/);
-  assert.match(src,/Confirm unblock/);
+  assert.match(src,/onPress=\{\(\)=>void unblock\(row\.id\)\}[^>]*><Text[^>]*>\{label\("confirmUnblock"\)\}/);
+  assert.equal(devicePrivacyText("en", "confirmUnblock"), "Confirm unblock");
   assert.match(src,/session\.user\.id!==uid/);
 });
 test("staff safety query only follows a verified server role and rechecks it before rendering",()=>{

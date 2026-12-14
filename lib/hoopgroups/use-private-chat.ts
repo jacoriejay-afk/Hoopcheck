@@ -7,14 +7,14 @@ type ReactHooks={
  useCallback<T extends (...args: never[])=>unknown>(callback:T,dependencies:readonly unknown[]):T;
 };
 import type { SupabaseClient } from "@supabase/supabase-js";
-import {mutatePrivateGroup,readPrivateGroupMembers,readPrivateGroupMessages,readPrivateGroups,readPrivateGroupTyping,setPrivateGroupTyping,verifiedPrivateGroupRefreshTopic,type GroupMutation,type GroupMessage,type GroupReactionKey,type GroupTyping} from "./private-chat";
+import {mutatePrivateGroup,readPrivateGroupMembers,readPrivateGroupMessages,readPrivateGroups,readPrivateGroupTyping,setPrivateGroupTyping,verifiedPrivateGroupRefreshTopic,resolvePrivateGroupNotification,readPrivateGroupNotificationPreferences,setPrivateGroupNotificationPreferences,type GroupMutation,type GroupMessage,type GroupReactionKey,type GroupTyping} from "./private-chat";
 
 type Inbox=Awaited<ReturnType<typeof readPrivateGroups>>;
 type Thread=Awaited<ReturnType<typeof readPrivateGroupMessages>> & {id:string;members:Awaited<ReturnType<typeof readPrivateGroupMembers>>};
 type State={owner:string;data:Inbox};
 // Each app supplies its own React runtime; Metro never resolves a second
 // React copy from the shared repository directory.
-export function usePrivateGroupChat(react:ReactHooks,client:SupabaseClient,owner:string,active:boolean,newId:()=>string,enhanced=false,realtimeEnabled=false){
+export function usePrivateGroupChat(react:ReactHooks,client:SupabaseClient,owner:string,active:boolean,newId:()=>string,enhanced=false,realtimeEnabled=false,notifications:{enabled:boolean;event?:string|null;onChanged?:()=>void}={enabled:false}){
  const {useCallback,useEffect,useRef,useState}=react;
  const [inbox,setInbox]=useState<State|null>(null);
  const [thread,setThread]=useState<Thread|null>(null);
@@ -26,6 +26,12 @@ export function usePrivateGroupChat(react:ReactHooks,client:SupabaseClient,owner
  const [reply,setReply]=useState<{groupId:string;messageId:string}|null>(null);
  const [typing,setTyping]=useState<{groupId:string;rows:GroupTyping[]}|null>(null);
  const [composing,setComposing]=useState<string|null>(null);
+ const [notificationState,setNotificationState]=useState<{owner:string;group:string;muted:boolean|null;unavailable:boolean}|null>(null);
+ const [notificationPending,setNotificationPending]=useState(false);
+ const [noticeTargetError,setNoticeTargetError]=useState(false);
+ const [noticeRetry,setNoticeRetry]=useState(0);
+ const [preferenceRetry,setPreferenceRetry]=useState(0);
+ const prefWriteRef=useRef<AbortController|null>(null);
  const lastInputRef=useRef(0);
  const pendingCreateRef=useRef<{name:string;id:string}|null>(null);
  const pendingRef=useRef<{groupId:string;id:string;body:string;replyToId?:string}|null>(null);
@@ -106,11 +112,51 @@ export function usePrivateGroupChat(react:ReactHooks,client:SupabaseClient,owner
  useEffect(()=>{
   if(active&&owner)return;
   lifetimeRef.current++;
+  prefWriteRef.current?.abort();prefWriteRef.current=null;setNotificationPending(false);setNotificationState(null);
   readRequestRef.current?.abort();readRequestRef.current=null;writeRequestRef.current?.abort();writeRequestRef.current=null;
   setInbox(null);setThread(null);setSelected(null);setReply(null);setComposing(null);setTyping(null);setBusy(false);setLoading(false);setNotice("");setError("");
  },[active,owner]);
  useEffect(()=>()=>{lifetimeRef.current++;readRequestRef.current?.abort();writeRequestRef.current?.abort();},[]);
  const verifiedThread=active&&thread?.id===selected&&!!inbox?.data.groups.some(group=>group.id===selected);
+ const noticeEvent=notifications.enabled?notifications.event:null;
+ useEffect(()=>{
+  if(!active||!owner||!noticeEvent)return;
+  const c=new AbortController(),deadline=setTimeout(()=>c.abort(),8000);
+  let live=true;
+  setNoticeTargetError(false);
+  void resolvePrivateGroupNotification(client,owner,noticeEvent,c.signal).then(groupId=>{
+   if(!live||c.signal.aborted)return;
+   if(!groupId){setNoticeTargetError(true);return;}
+   // Only an authorized resolver returns a UUID; the subsequent inbox/members/RPC reads recheck access.
+   readRequestRef.current?.abort();readRequestRef.current=null;
+   setReply(null);setComposing(null);setTyping(null);setThread(null);setSelected(groupId);
+  }).catch(()=>{if(live)setNoticeTargetError(true);}).finally(()=>clearTimeout(deadline));
+  return ()=>{live=false;c.abort();clearTimeout(deadline);};
+ },[active,owner,noticeEvent,noticeRetry,client]);
+ useEffect(()=>{
+  if(!notifications.enabled||!selected||!owner||!verifiedThread)return;
+  const group=selected,c=new AbortController();let live=true;
+  const deadline=setTimeout(()=>c.abort(),8000);
+  setNotificationState({owner,group,muted:null,unavailable:false});
+  void readPrivateGroupNotificationPreferences(client,owner,group,c.signal).then(result=>{
+   if(live&&!c.signal.aborted)setNotificationState({owner,group,muted:result.muted,unavailable:false});
+  }).catch(()=>{if(live)setNotificationState({owner,group,muted:null,unavailable:true});}).finally(()=>clearTimeout(deadline));
+  return ()=>{live=false;c.abort();prefWriteRef.current?.abort();prefWriteRef.current=null;clearTimeout(deadline);setNotificationPending(false);};
+ },[notifications.enabled,selected,owner,verifiedThread,client,preferenceRetry]);
+ const groupNotification=notifications.enabled&&verifiedThread&&notificationState?.owner===owner&&notificationState.group===selected?notificationState:null;
+ async function toggleGroupNotification(){
+  if(!active||!groupNotification||groupNotification.muted===null||prefWriteRef.current)return;
+  const {group}=groupNotification,c=new AbortController();prefWriteRef.current=c;
+  const deadline=setTimeout(()=>c.abort(),8000);setNotificationPending(true);
+  try{
+   const result=await setPrivateGroupNotificationPreferences(client,owner,group,!groupNotification.muted,c.signal);
+   if(prefWriteRef.current!==c||c.signal.aborted)return;
+   setNotificationState({owner,group,muted:result.muted,unavailable:false});
+   notifications.onChanged?.();
+  }catch{if(prefWriteRef.current===c)setNotificationState({owner,group,muted:null,unavailable:true});}
+  finally{clearTimeout(deadline);if(prefWriteRef.current===c){prefWriteRef.current=null;setNotificationPending(false);}}
+ }
+
  useEffect(()=>{
   if(!enhanced||!owner||!selected||!verifiedThread)return;
   let activeRead:AbortController|null=null,live=true;
@@ -169,6 +215,7 @@ export function usePrivateGroupChat(react:ReactHooks,client:SupabaseClient,owner
    const done=await mutatePrivateGroup(client,owner,change,c.signal);
    if(!current()||c.signal.aborted)return false;
    if(change.kind==="send"){pendingRef.current=null;setReply(null);}
+   if(change.kind==="read"&&notifications.enabled)notifications.onChanged?.();
    if(change.kind==="create"&&typeof done==="string"){pendingCreateRef.current=null;setThread(null);setSelected(done);}
    if(change.kind==="manage"&&change.action==="leave"){setThread(null);setSelected(null);}
    setNotice(change.kind==="invite"?"Invitation sent.":change.kind==="read"?"Read status saved.":"");
@@ -202,5 +249,5 @@ export function usePrivateGroupChat(react:ReactHooks,client:SupabaseClient,owner
   return action({kind:"send",groupId:selected,messageId:next.id,body:next.body,replyToId:next.replyToId});
  }
  function readLoaded(messages:GroupMessage[]){const last=messages.at(-1);if(last&&selected)return action({kind:"read",groupId:selected,messageId:last.id});}
- return {inbox:active&&inbox?.owner===owner?inbox.data:null,thread:active&&thread?.id===selected?thread:null,selected:active?selected:null,changeSelection,refresh,action,create,send,readLoaded,loading,busy,error,notice,draftChanged,chooseReply,reactTo,reply:enhanced&&verifiedThread&&reply?.groupId===selected?thread?.messages.find(row=>row.id===reply.messageId)??null:null,typing:enhanced&&verifiedThread&&typing?.groupId===selected?typing.rows:[]};
+ return {inbox:active&&inbox?.owner===owner?inbox.data:null,thread:active&&thread?.id===selected?thread:null,selected:active?selected:null,changeSelection,refresh,action,create,send,readLoaded,loading,busy,error,notice,groupNotification,notificationPending,toggleGroupNotification,retryGroupNotification:()=>setPreferenceRetry(value=>value+1),noticeTargetError:!!noticeEvent&&noticeTargetError,retryNotice:()=>setNoticeRetry(value=>value+1),draftChanged,chooseReply,reactTo,reply:enhanced&&verifiedThread&&reply?.groupId===selected?thread?.messages.find(row=>row.id===reply.messageId)??null:null,typing:enhanced&&verifiedThread&&typing?.groupId===selected?typing.rows:[]};
 }

@@ -8,13 +8,18 @@ type StorageGuards = Parameters<typeof removeApprovedAccountMedia>[3];
 const invalid = () => Error("Approved Storage catalog not confirmed.");
 const record = (v:unknown):v is Record<string,unknown> => v!==null && typeof v==="object" && !Array.isArray(v);
 export function createDeletionStorageCatalog(admin:Pick<SupabaseClient,"rpc">) {
- async function query(lease:Pick<DeletionLease,"requestId"|"ownerId"|"fence">, action:"plan"|"object"|"absent",bucket?:string,path?:string) {
+ async function query(lease:Pick<DeletionLease,"requestId"|"ownerId"|"fence">, action:"plan"|"object"|"absent"|"final_absent",bucket?:string,path?:string) {
   const r=await admin.rpc("read_approved_deletion_storage",{
    p_request:lease.requestId,p_owner:lease.ownerId,p_fence:lease.fence,p_action:action,
    p_bucket:bucket??null,p_path:path??null,
   }).abortSignal(AbortSignal.timeout(15000));
   if(r.error)throw invalid();
   return r.data as unknown;
+ }
+ async function assertAbsence(lease:Parameters<StorageGuards["assertNoRemainingMedia"]>[0],action:"absent"|"final_absent"){
+  const r=await query(lease,action);
+  if(!record(r)||r.requestId!==lease.requestId||r.ownerId!==lease.ownerId||
+     r.policyVersion!==lease.policyVersion||r.action!==action||r.absent!==true)throw invalid();
  }
  return {
   storagePlan:async(lease:DeletionLease):Promise<StoragePlan>=>{
@@ -32,9 +37,7 @@ export function createDeletionStorageCatalog(admin:Pick<SupabaseClient,"rpc">) {
       typeof r.id!=="string"||(r.version!==null&&typeof r.version!=="string"))throw invalid();
    return {id:r.id,bucket,path,ownerId:lease.ownerId,version:r.version};
   },
-  assertNoRemainingMedia:async(lease:Parameters<StorageGuards["assertNoRemainingMedia"]>[0])=>{
-   const r=await query(lease,"absent");
-   if(!record(r)||r.absent!==true)throw invalid();
-  },
+  assertNoRemainingMedia:(lease:Parameters<StorageGuards["assertNoRemainingMedia"]>[0])=>assertAbsence(lease,"absent"),
+  assertFinalStorageAbsence:(lease:DeletionLease)=>assertAbsence(lease,"final_absent"),
  };
 }

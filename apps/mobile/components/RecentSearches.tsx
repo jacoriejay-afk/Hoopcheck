@@ -1,3 +1,5 @@
+import {searchSurfaceText} from "../../../lib/mobile-copy/search-surface-copy";
+import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
@@ -30,13 +32,14 @@ export function useRecentSearches() {
 }
 export function RecentSearches({items,onSelect,onRemove,onClear,error}: {items:string[];onSelect:(value:string)=>void;onRemove:(value:string)=>void;onClear:()=>void;error?:string}) {
   const theme=useEntryTheme();
+  const {language}=useNativeLanguage();
   if(!items.length&&!error)return null;
   return <View style={{gap:8}}>
     <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap"}}>
-      <Text accessibilityRole="header" style={{color:theme.muted}}>Recent searches</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel="Clear all search history" onPress={onClear} style={{minHeight:44,justifyContent:"center",paddingHorizontal:8}}><Text style={{color:theme.accent,fontWeight:"700"}}>Clear all</Text></Pressable>
+      <Text accessibilityRole="header" style={{color:theme.muted}}>{searchSurfaceText(language,"history")}</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel={searchSurfaceText(language,"clearHistory")} onPress={onClear} style={{minHeight:44,justifyContent:"center",paddingHorizontal:8}}><Text style={{color:theme.accent,fontWeight:"700"}}>{searchSurfaceText(language,"clear")}</Text></Pressable>
     </View>
-    {error?<Text accessibilityRole="alert" style={{color:theme.foreground}}>{error}</Text>:null}
-    <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>{items.map(value=><View key={value} style={{flexDirection:"row",maxWidth:"100%",backgroundColor:theme.accentSurface,borderRadius:12,alignItems:"center"}}><Pressable accessibilityRole="button" onPress={()=>onSelect(value)} style={{minHeight:44,justifyContent:"center",paddingHorizontal:10,flexShrink:1}}><Text numberOfLines={1} style={{color:theme.foreground}}>{value}</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel={"Remove search "+value} onPress={()=>onRemove(value)} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center"}}><Text style={{color:theme.muted,fontSize:20}}>×</Text></Pressable></View>)}</View>
+    {error?<Text accessibilityRole="alert" style={{color:theme.foreground}}>{searchSurfaceText(language,"historyError")}</Text>:null}
+    <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>{items.map(value=><View key={value} style={{flexDirection:"row",maxWidth:"100%",backgroundColor:theme.accentSurface,borderRadius:12,alignItems:"center"}}><Pressable accessibilityRole="button" onPress={()=>onSelect(value)} style={{minHeight:44,justifyContent:"center",paddingHorizontal:10,flexShrink:1}}><Text numberOfLines={1} style={{color:theme.foreground}}>{value}</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel={searchSurfaceText(language,"remove",value)} onPress={()=>onRemove(value)} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center"}}><Text style={{color:theme.muted,fontSize:20}}>×</Text></Pressable></View>)}</View>
   </View>;
 }

@@ -1,5 +1,8 @@
 "use client";
 
+import { devicePrivacyText, type DevicePrivacyKey } from "../lib/mobile-copy/device-privacy-copy";
+import { useLanguage } from "./LanguageProvider";
+import { alertDirection } from "../lib/alerts/localized-copy";
 import { useEffect, useRef, useState } from "react";
 import { useAuthState } from "./AuthProvider";
 import { supabase } from "../lib/supabase";
@@ -22,13 +25,15 @@ export default function BlockedAccountsSettings() {
 }
 
 function BlockedAccountList({ userId }: { userId: string }) {
+  const { language } = useLanguage();
+  const label = (key: DevicePrivacyKey) => devicePrivacyText(language, key);
   const [open, setOpen] = useState(false);
   const [revision, setRevision] = useState(0);
   const [accounts, setAccounts] = useState<BlockedAccount[] | null>(null);
   const [confirmation, setConfirmation] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState("");
-  const [error, setError] = useState("");
+  const [status, setStatus] = useState<DevicePrivacyKey | "">("");
+  const [error, setError] = useState<DevicePrivacyKey | "">("");
   const mutation = useRef<AbortController | null>(null);
 
   useEffect(() => () => {
@@ -59,12 +64,12 @@ function BlockedAccountList({ userId }: { userId: string }) {
         row.id, typeof row.display_name === "string" ? row.display_name.trim().slice(0, 200) : "",
       ]));
       await accountBearer(userId, signal);
-      return ids.map(id => ({ id, name: names.get(id) || "Unavailable profile · " + id.slice(0, 8) }));
+      return ids.map(id => ({ id, name: names.get(id) || "" }));
     }
     void load().then(rows => {
       if (active) setAccounts(rows);
     }).catch(() => {
-      if (active) setError("Blocked accounts could not load. Try again.");
+      if (active) setError("loadBlockedError");
     }).finally(() => clearTimeout(timer));
     return () => { active = false; clearTimeout(timer); controller.abort(); };
   }, [open, revision, userId]);
@@ -89,11 +94,11 @@ function BlockedAccountList({ userId }: { userId: string }) {
       await accountBearer(userId, signal);
       if (mutation.current !== controller) return;
       setAccounts(rows => rows?.filter(account => account.id !== id) ?? null);
-      setStatus("Account unblocked.");
+      setStatus("unblocked");
     } catch {
       if (mutation.current !== controller) return;
       setAccounts(null);
-      setError("Unblock could not be confirmed. Refresh before trying again.");
+      setError("unblockError");
     } finally {
       clearTimeout(timer);
       if (mutation.current === controller) {
@@ -104,32 +109,32 @@ function BlockedAccountList({ userId }: { userId: string }) {
     }
   }
 
-  return <section id="blocked-accounts" className="settings-card" aria-labelledby="blocked-accounts-title">
-    <h2 id="blocked-accounts-title">Blocked accounts</h2>
+  return <section id="blocked-accounts" className="settings-card" dir={alertDirection(language)} aria-labelledby="blocked-accounts-title">
+    <h2 id="blocked-accounts-title">{label("blockedAccounts")}</h2>
     <details onToggle={event => {
       setOpen(event.currentTarget.open);
       if (!event.currentTarget.open) { setConfirmation(null); setStatus(""); }
     }}>
-      <summary>Manage blocked accounts</summary>
+      <summary>{label("manageBlocked")}</summary>
       {open && <div>
-        {error ? <p role="alert">{error}</p> : !accounts ? <p role="status">Loading blocked accounts…</p>
-          : !accounts.length ? <p>No blocked accounts.</p> : <ul>
+        {error ? <p role="alert">{label(error)}</p> : !accounts ? <p role="status">{label("loadingBlocked")}</p>
+          : !accounts.length ? <p>{label("noBlocked")}</p> : <ul>
             {accounts.map(account => <li key={account.id}>
-              <p>{account.name}</p>
+              <p><bdi>{account.name || label("unavailableProfile") + " · " + account.id.slice(0, 8)}</bdi></p>
               {confirmation === account.id ? <>
-                <p>Unblock this account?</p>
-                <button className="btn" type="button" disabled={busy} onClick={() => void unblock(account.id)}>Confirm unblock</button>
-                <button className="btn dark" type="button" disabled={busy} onClick={() => setConfirmation(null)}>Cancel</button>
-              </> : <button className="btn" type="button" disabled={busy} aria-label={"Unblock " + account.name}
-                onClick={() => setConfirmation(account.id)}>Unblock</button>}
+                <p>{label("unblockPrompt")}</p>
+                <button className="btn" type="button" disabled={busy} onClick={() => void unblock(account.id)}>{label("confirmUnblock")}</button>
+                <button className="btn dark" type="button" disabled={busy} onClick={() => setConfirmation(null)}>{label("cancel")}</button>
+              </> : <button className="btn" type="button" disabled={busy} aria-label={label("unblock") + ": " + (account.name || label("unavailableProfile") + " · " + account.id.slice(0, 8))}
+                onClick={() => setConfirmation(account.id)}>{label("unblock")}</button>}
             </li>)}
           </ul>}
-        {status && <p role="status">{status}</p>}
+        {status && <p role="status">{label(status)}</p>}
         <button className="btn dark" type="button" disabled={busy} onClick={() => {
           setConfirmation(null);
           setStatus("");
           setRevision(value => value + 1);
-        }}>Refresh blocked accounts</button>
+        }}>{label("refreshBlocked")}</button>
       </div>}
     </details>
   </section>;

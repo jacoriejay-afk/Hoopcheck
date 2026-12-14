@@ -44,7 +44,7 @@ export default function AccountExportJobs({uid}:{uid:string}){
     try{const a=document.createElement("a");a.href=href;a.download="hoopcheck-export-"+id+"-after-"+cursor+".json";a.click();}
     finally{setTimeout(()=>URL.revokeObjectURL(href),1000);}
     setAfter(value.next_after);
-    setMessage(value.next_after===null?"All available pages downloaded. This is not a complete legal data export.":"Page downloaded. Continue for the next page.");
+    setMessage(value.next_after===null?"Last available page sent to your browser. Check Downloads to confirm it saved. This is not a complete legal data export.":"Page sent to your browser. Check Downloads before continuing.");
    }else{
     const value=result.value;
     setJob(value);key.current=value.id;
@@ -72,7 +72,7 @@ export default function AccountExportJobs({uid}:{uid:string}){
     await verify();
     const href=URL.createObjectURL(new Blob(parts,{type:"application/octet-stream"}));parts.length=0;
     try{const a=document.createElement("a");a.href=href;a.download="hoopcheck-original-"+item.id+".bin";a.click();}finally{setTimeout(()=>URL.revokeObjectURL(href),1000);}
-    setMessage("Approved original downloaded.");
+    setMessage("Approved original sent to your browser. Check Downloads to confirm it saved.");
    }else{
     const value=await loadExportMedia(window.location.origin,token,id,next?media?.next_after??null:null,c.signal);
     await verify();setMedia(value);

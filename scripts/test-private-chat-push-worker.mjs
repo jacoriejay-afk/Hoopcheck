@@ -83,3 +83,15 @@ test("receipt batches never send or retry a pending receipt immediately",async()
  assert.deepEqual(await runPrivateChatPushBatch({env,mode:"receipt",createClient,fetcher}),{outcome:"pending",processed:0});
  assert.equal(claims,1);assert.equal(requests,1);
 });
+
+test("private group recipient cannot disclose group metadata to the Android Expo request",async()=>{
+ const f=mock({platform:"android",token:"ExponentPushToken[fixture_device_123456789]",
+  event_id:id,group_id:device,sender_name:"Private sender",body:"Private message"});
+ const p=createExpoPushProvider({accessToken:"fixture-access",fetcher:async(_url,init)=>{
+  assert.deepEqual(JSON.parse(init.body),{to:"ExponentPushToken[fixture_device_123456789]",
+   title:"HoopCheck",body:"You have a new update.",data:{path:"/notifications"},ttl:300,channelId:"hoopchat"});
+  return Response.json({data:{status:"ok",id:ticket}});
+ }});
+ assert.equal(await deliverPrivateChatPush(f.client,p),"sent");
+ assert.deepEqual(f.calls[2],["finish_private_chat_push_ticket",{p_notice:id,p_device:device,p_fence:fence,p_ticket:ticket}]);
+});

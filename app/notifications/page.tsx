@@ -1,5 +1,7 @@
 "use client";
 
+import {privateGroupNoticeCopy} from "../../lib/mobile-copy/private-group-notification-copy";
+import {privateWebGroupNotificationsEnabled} from "../../lib/hoopgroups/private-group-web-flags";
 import {readChatPushPreference} from "../../apps/mobile/src/native/chatPush";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {refreshGroupAlertsForInbox,readNotifications,readUnreadNotificationCount,markNotificationsRead,verifiedAlertSession,withAlertDeadline,notificationPath,appendNotificationPage,NOTIFICATION_PAGE_SIZE} from "../../apps/mobile/src/native/notifications";
@@ -17,7 +19,7 @@ import { useLanguage } from "../../components/LanguageProvider";
 import { ALERT_FILTERS, matchesAlertFilter, matchesAlertSearch, type AlertFilter } from "../../lib/alerts/list";
 import "./notifications-threads.css";
 
-type Notice={id:string;target_type:"team"|"coach"|"league"|"game"|"conversation"|"group_invite"|"group_discussion";target_id:string;notification_type:"review"|"rating"|"update"|"trust_score"|"roster_spot"|"pay_warning"|"game_reminder"|"chat_message"|"group_invitation"|"group_channel_message";title:string;body:string;read_at:string|null;created_at:string};
+type Notice={id:string;target_type:"team"|"coach"|"league"|"game"|"conversation"|"group_invite"|"group_discussion"|"private_group_event";target_id:string;notification_type:"review"|"rating"|"update"|"trust_score"|"roster_spot"|"pay_warning"|"game_reminder"|"chat_message"|"group_invitation"|"group_channel_message"|"private_group_message";title:string;body:string;read_at:string|null;created_at:string};
 
 const pushEnabled=process.env.NEXT_PUBLIC_HOOPCHECK_CHAT_PUSH_PREFERENCES_ENABLED==="true";
 export default function NotificationsPage(){
@@ -164,7 +166,8 @@ export default function NotificationsPage(){
     <nav className="hc-smooth-inbox-tabs hc-alerts-filters" aria-label={ft("Alerts")}>{ALERT_FILTERS.map(([key])=><button key={key} type="button" aria-pressed={filter===key} className={filter===key?"is-active":""} onClick={()=>setFilter(key)}>{emptyCopy[key]}<span>{formatNumber(searched.filter(n=>matchesAlertFilter(n,key)).length)}</span></button>)}</nav></>}
     {section==="alerts"&&!loading&&!loadFailed&&<section className="hc-alert-list" aria-label={ft("Alerts")}>
       {filtered.length ? filtered.map(n => {
-        const href=notificationPath(n,"web");
+        const href=notificationPath(n,"web",privateWebGroupNotificationsEnabled);
+        const noticeWords=n.target_type==="private_group_event"?privateGroupNoticeCopy(language):null;
         const meta: Record<string, {icon: "message-square" | "star" | "external-link" | "shield-check" | "users" | "whistle" | "bell" }> = {
           review: {icon: "message-square" },
           rating: {icon: "star" },
@@ -176,11 +179,12 @@ export default function NotificationsPage(){
           chat_message: {icon:"message-square"},
           group_invitation:{icon:"users"},
           group_channel_message:{icon:"message-square"},
+          private_group_message:{icon:"message-square"},
         };
         const item = meta[n.notification_type] || meta.update;
         const details=<>
             <span className={"hc-alert-type hc-alert-type--" + n.notification_type}><HoopIcon name={item.icon} size={14} />{alertCategory(language,n.notification_type,n.target_type)} · {formatDate(n.created_at,{dateStyle:"medium",timeStyle:"short"})}</span>
-            <strong dir="auto">{n.title}</strong><small dir="auto">{n.body}</small>
+            <strong dir="auto">{noticeWords?.title??n.title}</strong><small dir="auto">{noticeWords?.body??n.body}</small>
         </>;
         return <article key={n.id} className={"hc-alert-card " + (!n.read_at ? "unread" : "")}>
           {href?<Link href={href} className="hc-alert-card__main">{details}</Link>:<div className="hc-alert-card__main">{details}</div>}

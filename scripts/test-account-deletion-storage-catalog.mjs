@@ -25,5 +25,11 @@ test("object and absence reads fail closed on scope changes and backend errors",
  await assert.rejects(catalogWith({error:true,data:null}).catalog.readObject(lease,object.bucket,object.path),/not confirmed/);
  assert.equal(await catalogWith({data:null}).catalog.readObject(lease,object.bucket,object.path),null);
  await assert.rejects(catalogWith({data:{absent:false}}).catalog.assertNoRemainingMedia(lease),/not confirmed/);
- await catalogWith({data:{absent:true}}).catalog.assertNoRemainingMedia(lease);
+ const proof={requestId,ownerId,policyVersion:lease.policyVersion,action:"absent",absent:true};
+ await catalogWith({data:proof}).catalog.assertNoRemainingMedia(lease);
+ await assert.rejects(catalogWith({data:proof}).catalog.assertFinalStorageAbsence(lease),/not confirmed/);
+ await assert.rejects(catalogWith({data:{...proof,action:"final_absent",ownerId:requestId}}).catalog.assertFinalStorageAbsence(lease),/not confirmed/);
+ const final=catalogWith({data:{...proof,action:"final_absent"}});
+ await final.catalog.assertFinalStorageAbsence(lease);
+ assert.equal(final.calls[0][1].p_action,"final_absent");
 });
