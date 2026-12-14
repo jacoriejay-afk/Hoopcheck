@@ -48,9 +48,18 @@ export default function SupportTicketThread({ticketId,requesterId,staff=false,sc
    const transport={
     verify,
     insert:async(attempt:SupportResponse)=>{
-     const deadline=AbortSignal.timeout(10000);
-     return await supabase.from("support_ticket_messages").insert(attempt)
-      .select(fields).setHeader("Authorization",bearer).abortSignal(AbortSignal.any([controller.signal,deadline])).single();
+     const insertController=new AbortController();
+     const cancelInsert=()=>insertController.abort();
+     controller.signal.addEventListener("abort",cancelInsert,{once:true});
+     if(controller.signal.aborted)cancelInsert();
+     const deadline=setTimeout(cancelInsert,10000);
+     try{
+      return await supabase.from("support_ticket_messages").insert(attempt)
+       .select(fields).setHeader("Authorization",bearer).abortSignal(insertController.signal).single();
+     }finally{
+      clearTimeout(deadline);
+      controller.signal.removeEventListener("abort",cancelInsert);
+     }
     },
     readExact:(id:string,ticket:string,author:string)=>readWithDeadline(()=>supabase.from("support_ticket_messages").select(fields)
       .eq("id",id).eq("ticket_id",ticket).eq("author_id",author).setHeader("Authorization",bearer).abortSignal(controller.signal).maybeSingle()),
