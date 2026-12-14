@@ -1,7 +1,7 @@
 "use client";
 import { getEffectiveMembership } from "../../lib/billing/client-membership";
 
-import {useEffect,useState} from "react";
+import {useEffect,useRef,useState} from "react";
 import Link from "next/link";
 import {supabase} from "../../lib/supabase";
 import {getHoopCheckEntitlements} from "../../lib/membership-tier";
@@ -11,10 +11,83 @@ type Team={id:string;name:string;country:string|null;league_name:string|null};
 type Request={id:string;team_id:string;status:string;requested_role:string|null;reviewer_note:string|null};
 const roles=["Head Coach","Assistant Coach","Associate Head Coach","Player Development Coach","Strength & Conditioning Coach","Other"];
 export default function CoachPlacementPage(){
- const [userId,setUserId]=useState("");const [verified,setVerified]=useState(false);const [eligible,setEligible]=useState(false);const [teams,setTeams]=useState<Team[]>([]);const [requests,setRequests]=useState<Request[]>([]);const [teamId,setTeamId]=useState("");const [role,setRole]=useState(roles[0]);const [note,setNote]=useState("");const [message,setMessage]=useState("");const [loading,setLoading]=useState(true);const [saving,setSaving]=useState(false);
- async function load(){const {data:{session}}=await supabase.auth.getSession();if(!session?.user){window.location.replace("/login?next=/coach-placement");return;}setUserId(session.user.id);const [{data:p},{data:s},{data:t},{data:r}]=await Promise.all([supabase.from("profiles").select("account_type,coach_verified").eq("id",session.user.id).maybeSingle(),getEffectiveMembership(session.user.id),supabase.from("teams").select("id,name,country,league_name").or("basketball_type.eq.mens,source.eq.womens_teams_mirror").eq("active",true).order("name").limit(500),supabase.from("coach_team_requests").select("id,team_id,status,requested_role,reviewer_note").eq("user_id",session.user.id).order("created_at",{ascending:false}).limit(20)]);if(p?.account_type!=="coach"){setMessage("This area is for coach accounts.");setLoading(false);return;}setVerified(Boolean(p.coach_verified));setEligible(Boolean(p.coach_verified&&getHoopCheckEntitlements({accountType:p?.account_type,subscription:s}).canStartCoachIdentityVerification));setTeams((t||[]) as Team[]);setRequests((r||[]) as Request[]);setLoading(false);}
- useEffect(()=>{void load();},[]);
- async function submit(){if(!teamId){setMessage("Select a team first.");return;}setSaving(true);setMessage("");const {error}=await supabase.from("coach_team_requests").insert({user_id:userId,team_id:teamId,requested_role:role,note:note.trim()||null});if(error){setMessage(error.message);setSaving(false);return;}setMessage("Request submitted. An admin will review it.");setNote("");await load();setSaving(false);}
+ const [access,setAccess]=useState<"checking"|"wrong-role"|"unverified"|"locked"|"eligible"|"error">("checking");
+ const [teams,setTeams]=useState<Team[]>([]);const [requests,setRequests]=useState<Request[]>([]);const [loading,setLoading]=useState(true);
+ const [userId,setUserId]=useState("");const [teamId,setTeamId]=useState("");const [role,setRole]=useState(roles[0]);
+ const [note,setNote]=useState("");const [message,setMessage]=useState("");const [saving,setSaving]=useState(false);
+ const generation=useRef(0);
+ const submitInFlight=useRef(false);
+ async function load(){
+  const request=++generation.current;
+  setLoading(true);setAccess("checking");setUserId("");setTeams([]);setRequests([]);
+  try{
+   const session=await supabase.auth.getSession();
+   if(request!==generation.current)return;
+   if(session.error)throw Error("Session unavailable");
+   if(!session.data.session){window.location.replace("/login?next=/coach-placement");return;}
+   const {user,access_token:token}=session.data.session;
+   const profile=await supabase.from("profiles").select("account_type,coach_verified").eq("id",user.id).maybeSingle();
+   if(profile.error||!profile.data)throw Error("Coach profile unavailable");
+   let next:"wrong-role"|"unverified"|"locked"|"eligible"="wrong-role";
+   let teamRows:Team[]=[];let requestRows:Request[]=[];
+   if(profile.data.account_type==="coach"){
+    next="unverified";
+    if(profile.data.coach_verified===true){
+     const membership=await getEffectiveMembership(user.id);
+     if(membership.error)throw Error("Membership unavailable");
+     next=getHoopCheckEntitlements({accountType:"coach",subscription:membership.data}).canStartCoachIdentityVerification?"eligible":"locked";
+    }
+    const [teams,requests]=await Promise.all([
+     supabase.from("teams").select("id,name,country,league_name").or("basketball_type.eq.mens,source.eq.womens_teams_mirror").eq("active",true).order("name").limit(500),
+     supabase.from("coach_team_requests").select("id,team_id,status,requested_role,reviewer_note").eq("user_id",user.id).order("created_at",{ascending:false}).limit(20),
+    ]);
+    if(teams.error||requests.error||!teams.data||!requests.data)throw Error("Placement history unavailable");
+    teamRows=teams.data;requestRows=requests.data;
+   }
+   const current=await supabase.auth.getSession();
+   if(request!==generation.current)return;
+   if(current.error||current.data.session?.user.id!==user.id||current.data.session?.access_token!==token)throw Error("Account changed");
+   setUserId(user.id);setTeams(teamRows);setRequests(requestRows);setAccess(next);
+  }catch{
+   if(request===generation.current)setAccess("error");
+  }finally{
+   if(request===generation.current)setLoading(false);
+  }
+ }
+ useEffect(()=>{
+  void load();
+  const {data}=supabase.auth.onAuthStateChange(event=>{
+   if(event==="INITIAL_SESSION")return;
+   generation.current++;
+   setLoading(true);setUserId("");setTeamId("");setNote("");setMessage("");setTeams([]);setRequests([]);
+   // Do not access Supabase again from inside Auth's synchronous callback.
+   const request=generation.current;
+   setTimeout(()=>{if(request===generation.current)void load();},0);
+  });
+  return ()=>{generation.current++;data.subscription.unsubscribe();};
+ },[]);
+ async function submit(){
+  if(access!=="eligible"||!userId||submitInFlight.current)return;
+  if(!teamId){setMessage("Select a team first.");return;}
+  const request=generation.current;
+  submitInFlight.current=true;setSaving(true);setMessage("");
+  try{
+   const session=await supabase.auth.getSession();
+   if(request!==generation.current)return;
+   if(session.error||session.data.session?.user.id!==userId)throw Error("Account changed");
+   // Only these five pending-request columns are client writable.
+   const {error}=await supabase.from("coach_team_requests")
+     .insert({user_id:userId,team_id:teamId,requested_role:role,note:note.trim()||null,status:"pending"})
+     .setHeader("Authorization","Bearer "+session.data.session.access_token);
+   if(request!==generation.current)return;
+   if(error)throw error;
+   setMessage("Request submitted. An admin will review it.");setNote("");await load();
+  }catch{
+   if(request===generation.current)setMessage("Request could not be confirmed. Refresh your requests before trying again.");
+  }finally{
+   submitInFlight.current=false;setSaving(false);
+  }
+ }
  if(loading)return <main className="page-shell"><div className="page-container"><HoopLoading label="Loading coach placement…"/></div></main>;
- return <main className="page-shell"><div className="page-container"><header className="hero-card"><p className="eyebrow">COACH CAREER</p><h1>TEAM PLACEMENT</h1><p className="muted">Request a coaching assignment with a professional team.</p></header><section className="dashboard-card" style={{marginTop:18}}>{!verified?<><h2>Verify your coach identity first</h2><p className="muted">Coach verification is required before requesting a team placement.</p><Link href="/verification" className="btn">Verify coach</Link></>:!eligible?<><h2>Coach membership required</h2><p className="muted">An active Pro or Premium membership is required to request placement.</p><Link href="/membership" className="btn">View membership</Link></>:<><h2>Request a team placement</h2><TeamLeaguePicker mode="team" label="Team" value={teamId} onChange={setTeamId} placeholder="Search for the team" /><label htmlFor="placement-role">Requested role</label><select id="placement-role" value={role} onChange={e=>setRole(e.target.value)}>{roles.map(r=><option key={r}>{r}</option>)}</select><label htmlFor="placement-note">Additional note (optional)</label><textarea id="placement-note" value={note} onChange={e=>setNote(e.target.value)} rows={4} maxLength={1000}/><button type="button" className="btn" disabled={saving} onClick={submit}>{saving?"Submitting…":"Request team placement"}</button></>}{message&&<p className="muted" role="status">{message}</p>}</section>{requests.length>0&&<section className="dashboard-card" style={{marginTop:16}}><h2>Your requests</h2>{requests.map(r=><p key={r.id} className="muted">{teams.find(t=>t.id===r.team_id)?.name||"Team"} · {r.requested_role||"Coach"} · <strong>{r.status}</strong>{r.reviewer_note?" · "+r.reviewer_note:""}</p>)}</section>}<p style={{marginTop:18}}><Link href="/account">Back to Account</Link></p></div></main>;
+ return <main className="page-shell"><div className="page-container"><header className="hero-card"><p className="eyebrow">COACH CAREER</p><h1>TEAM PLACEMENT</h1><p className="muted">Request a coaching assignment with a professional team.</p></header><section className="dashboard-card" style={{marginTop:18}}>{access==="error"?<><h2>Coach placement could not be loaded</h2><button type="button" className="btn" onClick={()=>void load()}>Try again</button></>:access==="wrong-role"?<><h2>This area is for coach accounts.</h2><Link href="/account" className="btn">Back to Account</Link></>:access==="unverified"?<><h2>Verify your coach identity first</h2><p className="muted">Coach verification is required before requesting a team placement.</p><Link href="/verification" className="btn">Verify coach</Link></>:access==="locked"?<><h2>Coach membership required</h2><p className="muted">An active Pro or Premium membership is required to request placement.</p><Link href="/membership" className="btn">View membership</Link></>:access==="eligible"?<><h2>Request a team placement</h2><TeamLeaguePicker mode="team" label="Team" value={teamId} onChange={setTeamId} placeholder="Search for the team" /><label htmlFor="placement-role">Requested role</label><select id="placement-role" value={role} onChange={e=>setRole(e.target.value)}>{roles.map(r=><option key={r}>{r}</option>)}</select><label htmlFor="placement-note">Additional note (optional)</label><textarea id="placement-note" value={note} onChange={e=>setNote(e.target.value)} rows={4} maxLength={1000}/><button type="button" className="btn" disabled={saving} onClick={submit}>{saving?"Submitting…":"Request team placement"}</button></>:null}{message&&<p className="muted" role="status">{message}</p>}</section>{requests.length>0&&<section className="dashboard-card" style={{marginTop:16}}><h2>Your requests</h2>{requests.map(r=><p key={r.id} className="muted">{teams.find(t=>t.id===r.team_id)?.name||"Team"} · {r.requested_role||"Coach"} · <strong>{r.status}</strong>{r.reviewer_note?" · "+r.reviewer_note:""}</p>)}</section>}<p style={{marginTop:18}}><Link href="/account">Back to Account</Link></p></div></main>;
 }

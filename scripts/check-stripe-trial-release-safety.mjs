@@ -11,38 +11,26 @@ const migration = readFileSync("scripts/sql/stripe-trial-claims-proposal.sql", "
 assert.ok(membership.includes("one-time seven-day free trial") &&
   membership.includes("not currently available at public checkout"),
   "Public membership copy must disclose that the all-user trial is not yet live");
-// Support two strictly gated release stages without weakening any Stripe
-// customer-history, atomic reservation, entitlement or webhook assertions below:
-// (1) the Build 9 hard HOLD until real Sandbox acceptance; (2) the separately
-// reviewed preview/production feature flag conditions used by current main.
-const hardHeld = checkout.includes("const trialRolloutEnabled = false;");
-if (hardHeld) {
-  assert.ok(!checkout.includes("const sandboxTrialRolloutEnabled ="),
-    "A hard-held Build 9 checkout must not silently enable the sandbox rollout");
-  assert.ok(!checkout.includes("const productionTrialRolloutEnabled ="),
-    "A hard-held Build 9 checkout must not silently enable production trials");
-  assert.ok(checkout.includes("let trialEligible = trialRolloutEnabled && isSupportedSubscriptionAccountType(checkoutProfile.account_type)"),
-    "Even disabled Build 9 trials must retain identical server-side role guards");
-  assert.ok(checkout.includes("rolloutEnabled: trialRolloutEnabled,"),
-    "Final eligibility must remain gated by the disabled trial flag");
-} else {
-  // The public trial stays disabled unless the pinned, branch-scoped isolated
-  // test environment OR the separately accepted production feature gate passes.
-  for (const required of [
-    'process.env.VERCEL_ENV === "preview"',
-    'process.env.VERCEL_GIT_COMMIT_REF === "fix/website-membership-layout-20261121"',
-    'process.env.HOOPCHECK_STRIPE_SANDBOX_TRIAL_ENABLED === "true"',
-    'process.env.NEXT_PUBLIC_SUPABASE_URL === "https://vcprqpjkyubzzcjatdpx.supabase.co"',
-    'process.env.HOOPCHECK_STRIPE_TEST_SUPABASE_URL === process.env.NEXT_PUBLIC_SUPABASE_URL',
-    'siteUrl === "https://hoopcheck-stripe-sandbox-git-fix-website-membe-b926cc-hoopcheck.vercel.app"',
-    'stripeConfigMatches && configuredMode === "test"',
-  ]) {
-    assert.ok(checkout.includes(required), `Trial test rollout missing required isolation guard: ${required}`);
-  }
-  assert.ok(checkout.includes('const sandboxTrialRolloutEnabled ='), "Sandbox gate must remain explicit");
-  assert.ok(checkout.includes('const productionTrialRolloutEnabled = canEnableProductionSevenDayTrial({'), "Public trial must use the isolated production gate");
-  assert.ok(checkout.includes('const trialRolloutEnabled = sandboxTrialRolloutEnabled || productionTrialRolloutEnabled;'), "Rollout must require one of the separate guarded environments");
+const statusEndpoint = readFileSync("app/api/membership/trial-status/route.ts", "utf8");
+assert.match(productionGate, /export const STRIPE_TRIAL_RUNTIME_ACCEPTED: boolean = false;/,
+  "Runtime acceptance must remain held until separately reviewed");
+assert.match(productionGate, /return STRIPE_TRIAL_RUNTIME_ACCEPTED && matchesProductionSevenDayTrialConfiguration\(input\)/);
+assert.match(checkout, /const trialRolloutEnabled = canEnableProductionSevenDayTrial\(\{/);
+assert.match(statusEndpoint, /const available = canEnableProductionSevenDayTrial\(\{/);
+for (const entry of [checkout, statusEndpoint]) {
+  assert.match(entry, /import \{ canEnableProductionSevenDayTrial \} from "[^"]+stripe-trial-production-rollout"/);
+  assert.match(entry, /featureEnabled: process.env.HOOPCHECK_SEVEN_DAY_TRIAL_ENABLED/);
+  assert.match(entry, /supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL/);
+  assert.match(entry, /process.env.VERCEL_ENV === "production"\s*\? "https:\/\/hoopcheck.online"/);
+  assert.doesNotMatch(entry, /HOOPCHECK_STRIPE_SANDBOX_TRIAL_ENABLED|sandboxTrialRolloutEnabled/,
+    "Neither disclosure nor Checkout authorizes a separate preview rollout");
 }
+assert.match(checkout, /let trialEligible = trialRolloutEnabled && isSupportedSubscriptionAccountType\(checkoutProfile.account_type\) && interval === "month" && !promoCodeId && !existingSubscription\?\.stripe_subscription_id && Boolean\(user.email_confirmed_at\)/);
+assert.match(checkout, /stripeCheckoutMode: configuredMode,\s*checkoutEnabled,\s*stripeKeyMatches: stripeConfigMatches,/);
+assert.match(checkout, /const configuredMode = process.env.STRIPE_CHECKOUT_MODE;/);
+assert.match(checkout, /const checkoutEnabled = process.env.STRIPE_CHECKOUT_ENABLED === "true";/);
+assert.match(checkout, /const stripeConfigMatches = stripeMatchesDeployment\(stripeSecretKey\);/);
+assert.match(statusEndpoint, /stripeCheckoutMode: process.env.STRIPE_CHECKOUT_MODE,\s*checkoutEnabled: process.env.STRIPE_CHECKOUT_ENABLED === "true",\s*stripeKeyMatches: stripeMatchesDeployment\(process.env.STRIPE_SECRET_KEY\)/);
 for (const value of [
   'input.vercelEnvironment === "production"',
   'input.featureEnabled === "true"',
@@ -122,4 +110,4 @@ assert.ok(checkout.includes('Unable to expire trial checkout with missing or unt
 assert.ok(webhook.includes('subscription.metadata?.stripe_trial_reserved === "true"'), "All subscription sync paths must inspect trial marker");
 assert.ok(webhook.includes('claim?.state !== "redeemed"'), "Subscription sync must reject unredeemed trial claims");
 assert.ok(webhook.includes('Trial subscription owner metadata mismatch.'), "Subscription sync must validate trial owner");
-console.log("Trial release and webhook safety checks passed (public trial disabled, pinned sandbox test only).");
+console.log("Trial release and webhook safety checks passed (shared production gate; public and sandbox trials remain disabled).");

@@ -7,6 +7,7 @@ import { AppleBillingError } from "../../../../../lib/server/apple/proofs";
 import { getActiveMembershipTier, canStartNewMembershipCheckout } from "../../../../../lib/membership-tier";
 import { isEligibleForSevenDayTrial, isSupportedSubscriptionAccountType } from "../../../../../lib/stripe-trial-eligibility";
 import { canReuseOpenTrialSession, isTrustedStripeCheckoutUrl } from "../../../../../lib/stripe-trial-recovery";
+import { canEnableProductionSevenDayTrial } from "../../../../../lib/stripe-trial-production-rollout";
 
 function getAdminSupabase() {
   const supabaseUrl =
@@ -334,11 +335,17 @@ export async function POST(
     // The seven-day offer is for first-time monthly members only. Check both
     // the HoopCheck subscription record and Stripe's complete customer history;
     // a canceled subscription must never reset eligibility.
-    // Explicitly disabled until isolated trial tests and atomic eligibility reservation pass.
-    // Never enable in production merely because this branch is deployed.
-    // Hard stop: do not allow a flag alone to bypass the missing atomic reservation.
-    // Replace this only after the reservation RPC and webhook lifecycle are verified.
-    const trialRolloutEnabled = false;
+    // Use the same acceptance gate as public disclosure. Matching configuration
+    // cannot release the runtime hold; the account-specific checks still apply.
+    const trialRolloutEnabled = canEnableProductionSevenDayTrial({
+      vercelEnvironment: process.env.VERCEL_ENV,
+      featureEnabled: process.env.HOOPCHECK_SEVEN_DAY_TRIAL_ENABLED,
+      siteUrl,
+      supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
+      stripeCheckoutMode: configuredMode,
+      checkoutEnabled,
+      stripeKeyMatches: stripeConfigMatches,
+    });
     let trialEligible = trialRolloutEnabled && isSupportedSubscriptionAccountType(checkoutProfile.account_type) && interval === "month" && !promoCodeId && !existingSubscription?.stripe_subscription_id && Boolean(user.email_confirmed_at);
     if (trialEligible) {
       // Check every customer under this email, even when a customer is already

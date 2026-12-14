@@ -125,23 +125,21 @@ test("trial notice covers currently supported eligible roles and monthly terms o
 });
 
 
-test("public trial display is guarded by server activation or an explicit hard-off gate", () => {
+test("public trial disclosure and Checkout share the held production acceptance gate", () => {
   const page = read("app/membership/page.tsx");
   const checkout = read("app/api/stripe/webhook/create-checkout/route.ts");
   const statusEndpoint = read("app/api/membership/trial-status/route.ts");
-  if (checkout.includes('const trialRolloutEnabled = false;')) {
-    assert.ok(page.includes("not currently available at public checkout"),
-      "Hard-disabled checkout must not advertise a live trial");
-    assert.ok(checkout.includes("rolloutEnabled: trialRolloutEnabled,"),
-      "Server must use hard-off eligibility in both initial and final trial decisions");
-    assert.ok(!page.includes('trialPubliclyAvailable ? ('),
-      "Do not display a live trial based on an unrelated feature flag");
-  } else {
-    assert.ok(page.includes('fetch("/api/membership/trial-status"'),
-      "Membership page must check server availability");
-    assert.ok(page.includes("trialPubliclyAvailable ? ("),
-      "Live trial can only appear after the server confirms activation");
-  }
+  const gate = read("lib/stripe-trial-production-rollout.ts");
+  assert.ok(gate.includes("STRIPE_TRIAL_RUNTIME_ACCEPTED: boolean = false;"),
+    "A branch deployment or feature flag alone cannot activate trials");
+  assert.ok(page.includes("not currently available at public checkout"),
+    "Held checkout must not advertise a live trial");
+  assert.ok(checkout.includes("const trialRolloutEnabled = canEnableProductionSevenDayTrial({"),
+    "Checkout must use the shared gate");
+  assert.ok(checkout.includes("rolloutEnabled: trialRolloutEnabled,"),
+    "Final trial eligibility must consume the shared gate result");
+  assert.ok(!page.includes('trialPubliclyAvailable ? ('),
+    "Do not display a live trial based on an unrelated feature flag");
   assert.ok(statusEndpoint.includes("canEnableProductionSevenDayTrial({"),
     "Future activation must use canonical production gate");
   assert.ok(statusEndpoint.includes("Cache-Control") && statusEndpoint.includes("no-store"),
