@@ -153,7 +153,7 @@ test("welcome keeps usable search and account actions on small screens and at la
     const appearance = f.nodes.find(n => n.props.testID === "welcome-appearance");
     assert.ok(appearance.props.style.minHeight >= 44);
     appearance.props.onPress();
-    const shortcuts = f.nodes.filter(n => n.type === "Pressable" && [n.props.children].flat().some(child => child?.type === "Text" && ["Live Games", "Pre-sign check"].includes(child.props.children)));
+    const shortcuts = f.nodes.filter(n => n.type === "Pressable" && [n.props.children].flat().some(child => child?.type === "Text" && ["Game Schedule", "Pre-sign check"].includes(child.props.children)));
     assert.equal(shortcuts.length, 2);
     shortcuts.forEach(n => n.props.onPress());
     assert.deepEqual(f.calls.push.slice(2), ["/appearance", "/fan-live", "/pre-sign"]);

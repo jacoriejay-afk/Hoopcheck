@@ -112,7 +112,8 @@ export function GameFixtureCard({game,teams,nowMs,featured=false}:{
   game:LiveGame;teams:Record<string,GameTeam>;checkedAtMs?:number;nowMs?:number;featured?:boolean;active?:boolean;
 }) {
   const theme=useEntryTheme();
-  const fixture=fixtureScheduleState(game,nowMs??Date.now());
+  const [firstRenderedAt]=useState(()=>Date.now());
+  const fixture=fixtureScheduleState(game,nowMs??firstRenderedAt);
   const teamsInGame=[teams[game.team_id]??{name:"Home team",logo_url:null,logo_bg:null},
     teams[game.opponent_team_id??""]??{name:game.opponent_name||"Opponent",logo_url:null,logo_bg:null}];
   return <View testID="scheduled-game-card" style={{gap:9,padding:featured?14:8,borderRadius:16,backgroundColor:featured?theme.surface:"transparent"}}>
