@@ -91,7 +91,7 @@ export const TabBar = memo(function TabBar() {
   if (["/", "/sign-in", "/sign-up", "/forgot-password", "/reset-password", "/auth/callback", "/choose-username", "/pre-sign", "/link-unavailable", "/legal"].includes(path)) return null;
   const orangeGroups = /^\/hoopgroups(?:\/[^/]+)?$/.test(path) || /^\/team-hub\/groups(?:\/[^/]+)?$/.test(path);
   const orangeDirectory = ["/players","/teams","/womens","/player-market"].includes(path) || (/^\/(players|teams|womens)\/[^/]+$/.test(path) && path !== "/womens/leagues");
-  const socialDock = orangeGroups || orangeDirectory || ["/dashboard", "/settings", "/feed", "/search", "/messages", "/account", "/reels", "/notifications"].includes(path);
+  const socialDock = orangeGroups || orangeDirectory || ["/dashboard", "/settings", "/feed", "/search", "/messages", "/account", "/reels", "/notifications", "/membership", "/appearance", "/account/highlight-camera", "/account/reel-submissions"].includes(path);
   if (socialDock) {
     const overlayDock = ["/feed", "/search", "/reels"].includes(path) || (/^\/(players|teams|womens)\/[^/]+$/.test(path) && path !== "/womens/leagues");
     const dock = [
@@ -99,7 +99,7 @@ export const TabBar = memo(function TabBar() {
       {key:"explore",label:"Explore",icon:"search-outline",selected:path==="/search"||orangeDirectory,action:()=>router.navigate("/search")},
       {key:"create",label:"Create",icon:"add",selected:false,action:()=>{if(path==="/feed")router.setParams({compose:"1"});else router.navigate({pathname:"/feed",params:{compose:"1"}});}},
       {key:"messages",label:"Messages",icon:"chatbubble-outline",selected:path==="/messages",action:()=>router.navigate("/messages")},
-      {key:"you",label:"You",icon:"person-outline",selected:path==="/account"||path==="/settings",action:()=>router.navigate("/account")},
+      {key:"you",label:"You",icon:"person-outline",selected:["/account","/settings","/membership","/appearance","/account/reel-submissions","/account/highlight-camera"].includes(path),action:()=>router.navigate("/account")},
     ] as const;
     return <View testID="native-tab-bar" style={{...(overlayDock?{position:"absolute" as const,left:0,right:0,bottom:0,zIndex:40}:{}),backgroundColor:overlayDock?"transparent":theme.dark?theme.background:"#FCF6EF",paddingHorizontal:Math.max(12,insets.left,insets.right),paddingBottom:insets.bottom+8,paddingTop:overlayDock?0:4}}>
       <GlassSurface navigation style={{borderRadius:32}}><View testID="native-tab-bar-content" accessibilityRole="tablist" style={{flexDirection:"row",paddingVertical:5,paddingHorizontal:4}}>
