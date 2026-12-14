@@ -181,6 +181,7 @@
       "fix/hoopfeed-publication-recovery-20261213": false,
       "integration/build25-approved-native-design": false,
       "integration/hoopcheck-secondary-workflow-fixes": false,
+      "qa/stripe-trial-isolated-acceptance-held": false,
       "fix/review-report-atomic-decision-held": false
     }
   }

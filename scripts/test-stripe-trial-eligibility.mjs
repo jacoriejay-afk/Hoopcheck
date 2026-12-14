@@ -79,3 +79,48 @@ for (const [name, override] of [
     "public trial must remain disabled: " + name);
 }
 console.log("Stripe seven-day trial role, eligibility, and production-gate checks passed.");
+
+const sandboxSource = readFileSync(new URL("../lib/stripe-trial-sandbox-rollout.ts", import.meta.url), "utf8");
+const sandboxJS = ts.transpileModule(sandboxSource, {
+  compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+const { canEnableSandboxSevenDayTrial: sandboxGate } =
+  await import("data:text/javascript;base64," + Buffer.from(sandboxJS).toString("base64"));
+const alias = "hoopcheck-stripe-sandbox-git-fix-website-membe-b926cc-hoopcheck.vercel.app";
+const sandboxTester = "11111111-1111-4111-8111-111111111111";
+const isolated = {
+  vercelEnvironment: "preview",
+  vercelProjectId: "prj_TalEGlZgWszUAeot43ivOICtkbAZ",
+  vercelBranch: "fix/website-membership-layout-20261121",
+  vercelBranchUrl: alias,
+  siteUrl: "https://" + alias,
+  requestOrigin: "https://" + alias,
+  supabaseUrl: "https://vcprqpjkyubzzcjatdpx.supabase.co",
+  testSupabaseUrl: "https://vcprqpjkyubzzcjatdpx.supabase.co",
+  stripeCheckoutMode: "test",
+  stripeKeyMode: "test",
+  checkoutEnabled: true,
+  stripeKeyMatches: true,
+  stripePriceLive: false,
+  webhookSigningConfigured: true,
+  featureEnabled: "true",
+  testerId: sandboxTester,
+  accountId: sandboxTester,
+};
+assert.equal(sandboxGate(isolated), true, "only exact sandbox and designated account can test");
+assert.equal(eligible({ ...baseline, rolloutEnabled: sandboxGate(isolated), hasPriorStripeSubscription: true }), false,
+  "sandbox has the same first-subscription policy as production");
+const deniedSandbox = [
+  { vercelEnvironment: "production" }, { vercelEnvironment: undefined },
+  { vercelProjectId: "other" }, { vercelBranch: "main" }, { vercelBranchUrl: "different.vercel.app" },
+  { siteUrl: "https://hoopcheck.online" }, { requestOrigin: "https://hoopcheck.online" },
+  { supabaseUrl: validProduction.supabaseUrl }, { testSupabaseUrl: validProduction.supabaseUrl },
+  { stripeCheckoutMode: "live" }, { stripeKeyMode: "live" }, { stripeKeyMode: null },
+  { checkoutEnabled: false }, { stripeKeyMatches: false }, { stripePriceLive: true },
+  { stripePriceLive: undefined }, { webhookSigningConfigured: false }, { featureEnabled: undefined },
+  { testerId: undefined }, { testerId: "malformed", accountId: "malformed" },
+  { accountId: "22222222-2222-4222-8222-222222222222" },
+];
+for (const override of deniedSandbox) assert.equal(sandboxGate({ ...isolated, ...override }), false, JSON.stringify(override));
+assert.equal(publicGate({ ...validProduction, ...isolated }), false, "sandbox cannot enable public trial status");
+console.log(`Stripe trial sandbox: ${deniedSandbox.length} fail-closed config cases and exact authenticated tester policy passed.`);
