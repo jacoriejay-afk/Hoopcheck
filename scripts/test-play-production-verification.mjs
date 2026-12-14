@@ -87,14 +87,40 @@ test("acknowledge re-verifies, then POSTs the exact acknowledge URL only while p
     return json(payload("ACKNOWLEDGEMENT_STATE_PENDING"));
   };
   const client = prod.createPlayProductionVerificationClient(env, request, () => now);
-  assert.equal(await client.acknowledge(owner, token, "hoopcheck.pro"), true);
+  const receipt={productId:"hoopcheck.pro",basePlanId:"monthly",expiresAt:"2027-01-10T00:00:00Z",regionCode:null};
+  assert.equal(await client.acknowledge(owner,token,receipt,async()=>true),true);
   assert.equal(calls.filter(([u]) => u.endsWith(":acknowledge")).length, 1);
   assert.match(calls.find(([u]) => u.endsWith(":acknowledge"))[0], /purchases\/subscriptions\/hoopcheck\.pro\/tokens\/synthetic-purchase-token-0123456789:acknowledge$/);
   // Already acknowledged: no POST is issued.
   const calls2 = [];
   const client2 = prod.createPlayProductionVerificationClient(env, async (url) => { calls2.push(url); if (url === "https://oauth2.googleapis.com/token") return json({ access_token: "synthetic-access-token", token_type: "Bearer", expires_in: 3600 }); return json(payload()); }, () => now);
-  assert.equal(await client2.acknowledge(owner, token, "hoopcheck.pro"), false);
+  assert.equal(await client2.acknowledge(owner,token,receipt,async()=>true), false);
   assert.equal(calls2.some((u) => u.endsWith(":acknowledge")), false);
+});
+
+test("plain acknowledgment sends no write if the exact receipt or live fence changes",async()=>{
+ const binding={productId:"hoopcheck.pro",basePlanId:"monthly",expiresAt:"2027-01-10T00:00:00Z",regionCode:"US"};
+ for(const fault of ["none","changed-plan","changed-period","changed-region","revoked-at-oauth","expired-at-oauth"]){
+  const row={...payload("ACKNOWLEDGEMENT_STATE_PENDING"),regionCode:fault==="changed-region"?"DE":"US"};
+  if(fault==="changed-plan")row.lineItems[0].offerDetails.basePlanId="annual";
+  if(fault==="changed-period")row.lineItems[0].expiryTime="2027-01-11T00:00:00Z";
+  let oauthCalls=0,posts=0,clock=now,live=true,checks=0;
+  const client=prod.createPlayProductionVerificationClient(env,async(url,init)=>{
+   if(url==="https://oauth2.googleapis.com/token"){
+    if(++oauthCalls===2){
+     if(fault==="revoked-at-oauth")live=false;
+     if(fault==="expired-at-oauth")clock=Date.parse(binding.expiresAt);
+    }
+    return oauth();
+   }
+   if(url.endsWith(":acknowledge")){assert.equal(init.method,"POST");posts++;return new Response(null,{status:204});}
+   return json(row);
+  },()=>clock);
+  const result=await client.acknowledge(owner,token,binding,async()=>{checks++;return live;});
+  assert.equal(result,fault==="none",fault);
+  assert.equal(posts,fault==="none"?1:0,fault);
+  if(fault.endsWith("-at-oauth"))assert.equal(checks,2,fault);
+ }
 });
 
 test("production fulfillment orchestration confirms only after claim, grant, ack and reconciliation", async () => {

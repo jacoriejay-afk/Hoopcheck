@@ -36,6 +36,15 @@ Source counts below are inventory, not acceptance totals. Screens and variants w
 - **Membership beyond signup:** Localized native access/recovery display in all 19 languages and standard role labels, including RTL. Preserved purchase products, price handling and entitlement rules. Component fixture renders are not Play/App Store purchase acceptance.
 - **Retained evidence:** The website drawer, 320 px phone/768 px tablet locale fixtures, and individual responsive/RTL component captures remain representative. This inventory does not certify every layout, runtime state, visible control or role. Exact-head CI and physical-device acceptance remain required.
 
+### Closure corrections after the provider-integrated `57efb95` base
+
+| Surface | Correction | Evidence boundary |
+|---|---|---|
+| Website global Back, HoopChat inbox, keyboard skip link | Shared localized control names in 19 languages; mirrored RTL arrows; correct right-side safe area in Arabic and Hebrew. | Source and localized CSS checks, not exhaustive live page, keyboard or screen-reader acceptance. |
+| Native privacy request center | Review/deletion/export context, localized validation, read and confirmation messages, unknown status masking, native wrapped RTL layout and display font glyph fallback. | Focused request/copy tests across 19 locales; no real user data, approved deletion proof, or signed-device evidence. |
+| HoopCam photo/video and publication | Keyboard-aware captions; previous server publication recovery can use a refreshed same-account session but cannot cancel an unrelated reservation or bypass media ownership. | Focused camera, journal and publisher fixtures; actual orientation, editing, share sheet and keyboard insets still need a physical phone. |
+| HoopReels and HoopFeed | Shared links resolve an exact eligible pilot Reel or show unavailable; comment links retain the requested state. Access is unchanged. | Focused route/catalog tests, not native or production delivery. |
+
 ## Platform evidence and remaining checks
 
 - **Website and Expo Web:** Evidence uses the running application with local, isolated fixtures. Synthetic IDs, content and held providers do not establish real-account, production, or subscription acceptance. No screenshot is a mockup. The optional `DESIGN_ROUTES` and `DESIGN_VARIANTS` settings narrow the reusable Expo Web capture script to representative routes, sizes, themes and language combinations.

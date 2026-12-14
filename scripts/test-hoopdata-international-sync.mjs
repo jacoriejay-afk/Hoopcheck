@@ -25,3 +25,26 @@ test("bounded deterministic schedule, no cache rights means no expiry",()=>{
 });
 
 test("SportDB free plan cannot stage commercial schedules",()=>{const job={provider:"sportdb",leagueId:"2",date:"2026-12-14"};const grants=[{provider:"sportdb",competitionId:"2",kind:"fixtures",plan:"free",evidenceRef:"test",reviewerId:"test",reviewedAt:"2026-12-01T00:00:00Z",validUntil:"2027-01-01T00:00:00Z",uses:["evaluate","cache"],status:"approved",retentionHours:48,attribution:"",upstreamRightsConfirmed:true,artworkPermissionConfirmed:false,appStorePermissionConfirmed:false}];assert.equal(fixtureCacheExpiry(job,"free",grants,now),null);});
+
+test("rotation does not starve current-day leagues and eventually visits every league/date slot",()=>{
+ const ids=["1","2","3","4"];
+ const inventory=ids.map(leagueId=>({provider:"sportapi",leagueId}));
+ const today=new Set(),future=new Set();
+ for(let d=0;d<29*ids.length;d++){
+  const beginning=Date.UTC(2026,11,14+d);
+  for(let phase=0;phase<4;phase++){
+   const [job]=fixtureJobs(new Date(beginning+phase*21600000),inventory);
+   const offset=(Date.parse(job.date)-beginning)/86400000;
+   if(phase===0){assert.equal(offset,0);today.add(job.leagueId);}
+   else{assert.ok(offset>=1&&offset<=29);future.add(`${job.leagueId}:${offset}`);}
+  }
+ }
+ assert.deepEqual([...today].sort(),ids);
+ assert.equal(future.size,29*ids.length);
+});
+test("new fixture proposals hold nearby unresolved canonical opponents and bad dates",()=>{
+ const unresolved={id:"existing-partial",leagueId:l,teamId:a,opponentId:null,scheduledAt:f.tipoff,status:"scheduled"};
+ assert.equal(matchFixture(f,teams,leagues,[unresolved]).state,"review-required");
+ assert.equal(matchFixture({...f,tipoff:"invalid"},teams,leagues,[]).state,"review-required");
+ assert.equal(matchFixture(f,teams,leagues,[{...unresolved,scheduledAt:"2026-12-17T15:00:00Z"}]).state,"new-candidate");
+});

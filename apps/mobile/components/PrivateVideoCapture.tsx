@@ -229,7 +229,7 @@ function CaptureContent({owner,purpose,direct,canWriteFeed}:{owner:string;purpos
    lock.current=false;if(mounted.current)setBusy(false);
   }
  }
- async function readPhotoSession(){
+ async function readCurrentOwnerToken(){
   const epoch=generation.current;
   const before=await readWithDeadline(()=>supabase.auth.getSession());
   const token=before.data.session?.access_token;
@@ -252,13 +252,13 @@ function CaptureContent({owner,purpose,direct,canWriteFeed}:{owner:string;purpos
   lock.current=true;setBusy(true);setMessage("");
   let selected:Photo|null=null,retained=false;
   try{
-   await readPhotoSession();
+   await readCurrentOwnerToken();
    selected=await choosePhoto();
    if(!selected||galleryRevision.current!==request||!focused.current||invalidated.current)return;
    // Android may briefly background this screen for its system picker.
    // A new authenticated foreground check is still required afterward.
    await waitForPhotoForeground(()=>galleryRevision.current===request&&focused.current&&!invalidated.current);
-   await readPhotoSession();
+   await readCurrentOwnerToken();
    if(galleryRevision.current===request&&retainPhoto(selected))retained=true;
   }catch{if(galleryRevision.current===request&&focused.current)setMessage(ct("photoFailed"));}
   finally{if(selected&&!retained)discardCameraFile(selected.uri);lock.current=false;if(mounted.current)setBusy(false);}
@@ -300,9 +300,9 @@ function CaptureContent({owner,purpose,direct,canWriteFeed}:{owner:string;purpos
  ];
  const visibleTools=tools.filter(item=>item.available),activeTool=visibleTools.find(item=>item.id===tool)?.id??visibleTools[0]?.id??"titles";
  const canCreateReel=purpose==="highlight"&&canWriteFeed&&publicationReceiptsEnabled&&nativeReelSubmissionsEnabled&&!!branded&&hoopCamReelSourceEligible(branded);
- if(photo&&open===null&&purpose==="highlight")return <HoopCamPhotoStudio key={photo.uri} photo={photo} owner={owner} canPublish={canWriteFeed&&publicationReceiptsEnabled} token={readPhotoSession}
+ if(photo&&open===null&&purpose==="highlight")return <HoopCamPhotoStudio key={photo.uri} photo={photo} owner={owner} canPublish={canWriteFeed&&publicationReceiptsEnabled} token={readCurrentOwnerToken}
   onRetake={()=>void start()} onExit={clear} onPublished={()=>{clear();router.navigate("/feed");}}/>;
- if(destination&&branded&&purpose==="highlight"&&canWriteFeed&&publicationReceiptsEnabled&&(destination==="feed"||canCreateReel))return <HoopCamFeedPublisher key={branded.uri+":"+destination} owner={owner} receipt={branded} destination={destination} caption={publishCaption} setCaption={setPublishCaption} pendingId={pendingPublication} onReserved={setPendingPublication} authorize={()=>authorizeFeed(branded)} onClose={()=>setDestination(null)} onPublished={(postId,tagAfter)=>{const reel=destination==="reels",id=reelSourceHint(postId);clear();setMessage(reelEditorText(language,"publishedSafety"));if(reel){router.push({pathname:"/account/reel-submissions",params:id?{post:id}:{}});return;}if(id&&tagAfter)router.push({pathname:"/feed",params:{post:id,tagPost:"1"}});}}/>;
+ if(destination&&branded&&purpose==="highlight"&&canWriteFeed&&publicationReceiptsEnabled&&(destination==="feed"||canCreateReel))return <HoopCamFeedPublisher key={branded.uri+":"+destination} owner={owner} receipt={branded} destination={destination} caption={publishCaption} setCaption={setPublishCaption} pendingId={pendingPublication} onReserved={setPendingPublication} authorize={()=>authorizeFeed(branded)} authorizeRecovery={readCurrentOwnerToken} onClose={()=>setDestination(null)} onPublished={(postId,tagAfter)=>{const reel=destination==="reels",id=reelSourceHint(postId);clear();setMessage(reelEditorText(language,"publishedSafety"));if(reel){router.push({pathname:"/account/reel-submissions",params:id?{post:id}:{}});return;}if(id&&tagAfter)router.push({pathname:"/feed",params:{post:id,tagPost:"1"}});}}/>;
  return <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS==="ios"?"interactive":"on-drag"} style={{flex:1,backgroundColor:purpose==="highlight"&&!t.dark?orangeIdentity.lightBackground:t.background}} contentContainerStyle={{direction:nativeDirection(language),padding:t.spacing.lg,paddingBottom:120,gap:t.spacing.lg}}>
   {purpose==="highlight"?<GlassSurface navigation branded motionKey={branded?"export":uri?"studio":"capture"} style={{padding:12,borderRadius:24}}>
    <View style={{flexDirection:"row",alignItems:"center",gap:10}}><BrandLogo compact/><View style={{flex:1,minWidth:0}}><Text accessibilityRole="header" style={{...t.type.navigationTitle,color:t.foreground}}>{uri?"HoopCam Studio":"HoopCam"}</Text><Text style={{color:t.muted,fontSize:12}}>{branded?"Branded preview":ct("video")+" · "+ct("permissionIntro")}</Text></View><Ionicons name={branded?"checkmark-circle-outline":"videocam-outline"} size={24} color={t.accent}/></View>

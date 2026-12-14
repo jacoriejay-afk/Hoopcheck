@@ -2,7 +2,7 @@ import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
 import {cameraEditorText,type CameraEditorKey} from "../../../lib/mobile-copy/camera-editor-copy";
 import {formatNativeNumber} from "../src/native/languageFormat";
 import {useCallback,useEffect,useRef,useState} from "react";
-import {AppState,ScrollView,Text,TextInput,View} from "react-native";
+import {AppState,Platform,ScrollView,Text,TextInput,View} from "react-native";
 import {Button} from "../src/primitives";
 import {GlassSurface} from "./GlassSurface";
 import {BrandLogo} from "./BrandLogo";
@@ -36,7 +36,7 @@ import {awaitAbortable} from "../src/native/awaitAbortable";
 const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online";
 type Authorization={video:Video;token:string};
 /** Deliberately locked to the rendered receipt. No camera/library picker or raw URI path. */
-export function HoopCamFeedPublisher({owner,receipt,authorize,onClose,onPublished,caption,setCaption,pendingId,onReserved,destination="feed"}:{owner:string;receipt:HighlightRenderReceipt;destination?:"feed"|"reels";authorize:()=>Promise<Authorization>;onClose:()=>void;onPublished:(postId?:string,tagAfter?:boolean)=>void;caption:string;setCaption:(value:string|((current:string)=>string))=>void;pendingId:string|null;onReserved:(id:string|null)=>void}){
+export function HoopCamFeedPublisher({owner,receipt,authorize,authorizeRecovery,onClose,onPublished,caption,setCaption,pendingId,onReserved,destination="feed"}:{owner:string;receipt:HighlightRenderReceipt;destination?:"feed"|"reels";authorize:()=>Promise<Authorization>;authorizeRecovery:()=>Promise<string>;onClose:()=>void;onPublished:(postId?:string,tagAfter?:boolean)=>void;caption:string;setCaption:(value:string|((current:string)=>string))=>void;pendingId:string|null;onReserved:(id:string|null)=>void}){
  const {language}=useNativeLanguage(),ct=(key:CameraEditorKey)=>cameraEditorText(language,key);
  const t=useEntryTheme(),[busy,setBusy]=useState(false),[message,setMessage]=useState<CameraEditorKey|"recoveryPublished"|"">(""),[uncertain,setUncertain]=useState(Boolean(pendingId)),[progress,setProgress]=useState<number|null>(null);
  const [directoryTag,setDirectoryTag]=useState<FeedDirectoryTag|undefined>(undefined);
@@ -102,11 +102,15 @@ export function HoopCamFeedPublisher({owner,receipt,authorize,onClose,onPublishe
   finally{working.current=false;controller.current=null;if(alive.current)setBusy(false);}
  }
  async function recover(cancelMissing=false){
-  if(working.current||!publicationReceiptsEnabled)return;
+  const expected=ownId.current;
+  if(working.current||!publicationReceiptsEnabled||(cancelMissing&&!expected))return;
   working.current=true;setBusy(true);setMessage("");
   const abort=new AbortController();controller.current=abort;const deadline=setTimeout(()=>abort.abort(),15000);
-  try{const auth=await awaitAbortable(authorize,abort.signal,"Recovery cancelled.");const expected=ownId.current;
-   const details=await awaitAbortable(()=>recoverNativePublicationDetails(origin,owner,auth.token,cancelMissing,expected??undefined),abort.signal,"Recovery could not be confirmed.");
+  try{
+   // Reconcile the journal with the currently verified owner, not the access
+   // token or local bytes of the render that originally reserved it.
+   const token=await awaitAbortable(authorizeRecovery,abort.signal,"Recovery cancelled.");
+   const details=await awaitAbortable(()=>recoverNativePublicationDetails(origin,owner,token,cancelMissing&&Boolean(expected),expected??undefined),abort.signal,"Recovery could not be confirmed.");
    if(alive.current&&!abort.signal.aborted){
     if(expected&&details?.state==="published"&&details.postId){complete(details.postId);return;}
     if(expected&&(details?.state==="cancelled"||details?.state==="removed"))remember(null);
@@ -116,7 +120,7 @@ export function HoopCamFeedPublisher({owner,receipt,authorize,onClose,onPublishe
   }catch{if(alive.current)setMessage("recoveryFailed");}
   finally{clearTimeout(deadline);controller.current=null;working.current=false;if(alive.current)setBusy(false);}
  }
- return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:20,paddingBottom:100,gap:14}}>
+ return <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS==="ios"?"interactive":"on-drag"} style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:20,paddingBottom:100,gap:14}}>
   <GlassSurface navigation branded motionKey={destination} style={{padding:12,borderRadius:24}}><View style={{flexDirection:"row",alignItems:"center",gap:12}}><BrandLogo compact/><Text accessibilityRole="header" style={{...t.type.navigationTitle,color:t.foreground,flex:1}}>{reel?"HoopReels":"HoopFeed"}</Text></View></GlassSurface>
   <Text style={{color:t.muted}}>{ct(reel?"reelSourceNote":"feedSourceNote")}</Text>
   {!busy?<View style={{overflow:"hidden",borderRadius:24,backgroundColor:"#090909"}}><FeedVideo uri={receipt.uri} previewVolume={reel?previewVolume:1} enabled loop={false} onFailure={failure} height={300}/></View>:null}
@@ -132,7 +136,7 @@ export function HoopCamFeedPublisher({owner,receipt,authorize,onClose,onPublishe
   {reel?<Button secondary disabled={busy||uncertain||!reelAllowed} onPress={()=>void saveDraft()}>{ct("reelSaveDraft")}</Button>:null}
   <Button disabled={busy||uncertain||!caption.trim()||!reelAllowed||(reel&&!sourceConsent)} onPress={()=>void publish()}>{busy?ct("checkingPublication"):ct(reel?"postSource":"postHighlight")}</Button>
   {busy?<View style={{gap:8}}><Text accessibilityLiveRegion="polite" style={{color:t.muted}}>{progress===null?ct("checking"):progress<1?ct("uploading").replace("{progress}",formatNativeNumber(language,Math.floor(progress*100)/100,{style:"percent"})):ct("waitingSafety")}</Text><Button secondary onPress={()=>controller.current?.abort()}>{ct("cancelOperation")}</Button></View>:null}
-  <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}><Button secondary disabled={busy} onPress={()=>void recover()}>{ct("checkPrevious")}</Button><Button secondary disabled={busy} onPress={()=>void recover(true)}>Cancel pending</Button></View>
+  <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}><Button secondary disabled={busy} onPress={()=>void recover()}>{ct("checkPrevious")}</Button>{pendingId?<Button secondary disabled={busy} onPress={()=>void recover(true)}>Cancel pending</Button>:null}</View>
   <Button secondary disabled={busy||Boolean(pendingId)} onPress={onClose}>{ct("backCam")}</Button>
   {message?<Text accessibilityRole="alert" style={{color:t.foreground}}>{message==="recoveryPublished"?reelEditorText(language,message):ct(message)}</Text>:null}
  </ScrollView>;

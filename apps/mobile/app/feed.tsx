@@ -74,7 +74,7 @@ import { insertMention, mentionLookupEnabled } from "../src/native/mentionSugges
 import { deleteOwnedFeedPost, feedAction, isFeedId, moderateFeedText, publishFeedPoll, readFeedChecks, readFeedComments, readFeedPage, readExploreFeedPage, readSavedFeedPage, readFeedSaved, readSharedFeedPost, toggleFeedCheck, validatedPollOptions, type FeedComment, type FeedCursor, type FeedPost } from "../src/native/feedClient";
 const origin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online";
 type CommentPage = { rows: FeedComment[]; more: boolean; offset: number; loading: boolean; error: string };
-export function FeedScreen({ initialReels = false }: { initialReels?: boolean }) {
+export function FeedScreen({ initialReels = false, requestedReel = null }: { initialReels?: boolean; requestedReel?: string | null }) {
   const theme = useEntryTheme();
   const {width,height,fontScale}=useWindowDimensions();
   const socialLayout=socialSurfaceLayout(width,height,fontScale);
@@ -88,7 +88,7 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
   const type=useEditorialType();
   const router = useRouter();
   const params = useLocalSearchParams<{ post?: string; comments?: string; collection?: string; tags?: string; compose?: string }>();
-  const linkedId = typeof params.post === "string" && isFeedId(params.post) ? params.post : undefined;
+  const linkedId = (!initialReels || !requestedReel) && typeof params.post === "string" && isFeedId(params.post) ? params.post : undefined;
   const { account, loading: accountLoading, retry, refreshOnFocus } = useNativeAccount();
   const { offline } = useNetwork();
   const uid = account?.user.id;
@@ -637,7 +637,7 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
     </View>:null}
     {message || loadError ? <Text accessibilityLiveRegion="polite"
       style={{ color: theme.muted, paddingHorizontal: 18, marginTop: 4 }}>{loadError ? social("feedError") : message}</Text> : null}
-    {reels ? (nativeCuratedReelsEnabled && uid && focused && blocksVerified && hiddenReels.owner === uid && mutedCreators.owner === uid ? <CuratedReels key={uid} owner={uid} origin={origin} hiddenIds={hiddenReels.ids} excludedAuthors={[...blockedCreators.ids, ...mutedCreators.ids]} onHide={id=>void hideReel(id)} onHideCreator={id=>void hideCreator(id)} onBlock={id=>void blockAccount(id)} onReport={id=>router.push({pathname:"/account/support",params:{reportReel:id}})} onBack={()=>setReels(false)} /> : <ScrollView testID="hoopreels-provider-hold" style={{flex:1,backgroundColor:theme.surface}} contentContainerStyle={{flexGrow:1,alignItems:"center",justifyContent:"center",gap:16,padding:24,paddingBottom:100}}>
+    {reels ? (nativeCuratedReelsEnabled && uid && focused && blocksVerified && hiddenReels.owner === uid && mutedCreators.owner === uid ? <CuratedReels key={uid} owner={uid} origin={origin} requestedReel={requestedReel} hiddenIds={hiddenReels.ids} excludedAuthors={[...blockedCreators.ids, ...mutedCreators.ids]} onHide={id=>void hideReel(id)} onHideCreator={id=>void hideCreator(id)} onBlock={id=>void blockAccount(id)} onReport={id=>router.push({pathname:"/account/support",params:{reportReel:id}})} onBack={()=>{if(requestedReel)router.replace({pathname:"/feed",params:{post:requestedReel}});else setReels(false);}} /> : <ScrollView testID="hoopreels-provider-hold" style={{flex:1,backgroundColor:theme.surface}} contentContainerStyle={{flexGrow:1,alignItems:"center",justifyContent:"center",gap:16,padding:24,paddingBottom:100}}>
       <Ionicons name="play-circle-outline" size={64} color={theme.accent} />
       <CommunityWordmark reels size={22} />
       <Text accessibilityLiveRegion="polite" style={{ color: theme.muted, textAlign: "center" }}>{!nativeCuratedReelsEnabled ? reelViewerText(language,"unavailable") : blockedCreators.owner === uid && blockedCreators.failed ? reelEditorText(language,"verifyPlayback") : reelViewerText(language,"loading")}</Text>

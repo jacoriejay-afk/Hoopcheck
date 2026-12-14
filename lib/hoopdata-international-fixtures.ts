@@ -45,7 +45,7 @@ export function parseFixtureDay(provider:FixtureProvider,payload:unknown,date:st
   }
   return out;
 }
-type Dependencies = {reserve:(provider:FixtureProvider)=>Promise<boolean>; blockUntil:(provider:FixtureProvider,until:string)=>Promise<void>; fetcher:typeof fetch; now:()=>Date};
+type Dependencies = {reserve:(provider:FixtureProvider)=>Promise<boolean|"already-claimed">; blockUntil:(provider:FixtureProvider,until:string)=>Promise<void>; fetcher:typeof fetch; now:()=>Date};
 /** One approved league/date, one request. Never publish or persist a raw payload. */
 export async function fetchInternationalFixtureDay(input:{provider:FixtureProvider; date:string; leagueId:string; key?:string; plan:string; grants:readonly RightsGrant[]; includeReviewRows?:boolean},deps:Dependencies) {
   const {provider,date,leagueId,key,plan,grants}=input;
@@ -53,7 +53,11 @@ export async function fetchInternationalFixtureDay(input:{provider:FixtureProvid
   const authorized=()=>evaluateProviderRights({provider,competitionId:leagueId,kind:"fixtures",use:"evaluate",plan},grants,deps.now()).allowed;
   if(!authorized()) return {state:"rights-blocked" as const};
   const request=fixtureRequest(provider,date,leagueId,key);
-  try {if(await deps.reserve(provider)!==true) return {state:"budget-blocked" as const};} catch {return {state:"budget-unavailable" as const};}
+  try {
+    const reservation=await deps.reserve(provider);
+    if(reservation==="already-claimed")return {state:"already-claimed" as const};
+    if(reservation!==true)return {state:"budget-blocked" as const};
+  } catch {return {state:"budget-unavailable" as const};}
   if(!authorized()) return {state:"rights-blocked" as const};
   let response:Response;
   try {response=await deps.fetcher(request.url,{headers:{...request.headers,Accept:"application/json"},cache:"no-store",redirect:"error",signal:AbortSignal.timeout(12000)});}

@@ -4,7 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import { GAME_CHAT_OPEN_EARLY_MINUTES } from "../../../../lib/game-availability";
 import { selectFixtureSyncDay, selectReconciliationDay, selectScheduleTick, selectScheduleOnlyDay, fixtureFields } from "../../../../lib/live-score-schedule";
 import { selectHistoricalReconciliationDay, historicalFinalPatch } from "../../../../lib/live-score-history";
-import { validatedProviderScore, validateProviderSnapshot, providerTipoff } from "../../../../lib/hoopdata-ingestion";
+import { validatedProviderScore, validateProviderSnapshot, providerTipoff, primaryScheduleTipoff } from "../../../../lib/hoopdata-ingestion";
 import { retryAfterTime } from "../../../../lib/hoopdata-provider-fetch";
 
 export const dynamic = "force-dynamic";
@@ -269,7 +269,7 @@ export async function GET(request: NextRequest) {
         if (missingMatchupMappings.length < 20) missingMatchupMappings.push({providerGameId:String(game.id),providerTeamId:Number.isSafeInteger(missingId)&&missingId>0?missingId:null,providerTeamName:opponentName.slice(0,120),leagueId:typeof game.league?.id==="number"?game.league.id:null});
       }
 
-      const startDate = providerTipoff(game.timestamp, game.date);
+      const startDate = scheduleOnly ? primaryScheduleTipoff(statusOf(game),game.timestamp,game.date,fixtureDate) : providerTipoff(game.timestamp, game.date);
       // Do not create an undated fixture or overwrite a known tip-off with bad input.
       if (!startDate) continue;
       const providerLeagueId = game.league?.id;

@@ -1,3 +1,4 @@
+import { linkedReelOrder, reelSharePath } from "../../../lib/hoopreels/share-link";
 import {reelVideoHeight,socialSurfaceLayout} from "../src/native/socialSurfaceLayout";
 import {nativeDirection} from "../src/native/languageCopy";
 import {socialAccessText} from "../../../lib/mobile-copy/social-access-copy";
@@ -20,7 +21,7 @@ import { supabase } from "../src/lib/supabase";
 import { nativeCuratedReelsEnabled, readNativeReelCatalog, type CuratedNativeReel } from "../src/native/nativeReelCatalog";
 import { eligibleCuratedReels, reelCatalogDeadline, shouldPlaySignedReel, shouldRenewReelCatalog } from "../src/native/nativeReelViewer";
 
-type Props = { owner: string; origin: string; hiddenIds: readonly string[]; excludedAuthors: readonly string[];
+type Props = { owner: string; origin: string; requestedReel?: string | null; hiddenIds: readonly string[]; excludedAuthors: readonly string[];
   onHide: (id: string) => void; onHideCreator: (id: string) => void; onBlock: (id: string) => void; onReport: (id: string) => void; onBack: () => void };
 type CatalogState = { kind: "loading" | "unavailable" | "error" } | { kind: "ready"; posts: CuratedNativeReel[]; deadline: number; observedAt: number };
 
@@ -28,7 +29,8 @@ type CatalogState = { kind: "loading" | "unavailable" | "error" } | { kind: "rea
 async function shareAuthorizedReel(reel: CuratedNativeReel | undefined, state: CatalogState, hiddenIds: readonly string[], excludedAuthors: readonly string[], signal?: AbortSignal) {
   if(!reel||state.kind!=="ready"||state.deadline<=Date.now()||AppState.currentState!=="active"||!signal||signal.aborted)return;
   if(!eligibleCuratedReels([reel],hiddenIds,excludedAuthors,Date.now()).length)return;
-  await Share.share({title:"HoopReels · HoopCheck",message:"https://hoopcheck.online/feed#post-"+reel.id});
+  const path=reelSharePath(reel.id);
+  if(path) await Share.share({title:"HoopReels · HoopCheck",message:"https://hoopcheck.online"+path});
 }
 
 /** The only mounted player belongs to the selected signed source. No preloading, cache or full-screen handoff. */
@@ -85,7 +87,7 @@ function SignedReelPlayer({ reel, authorizationDeadline, onFailure, videoHeight 
 }
 
 /** Mount only inside a foreground, verified, entitled owner scope in FeedScreen. */
-export function CuratedReels({ owner, origin, hiddenIds, excludedAuthors, onHide, onHideCreator, onBlock, onReport, onBack }: Props) {
+export function CuratedReels({ owner, origin, requestedReel = null, hiddenIds, excludedAuthors, onHide, onHideCreator, onBlock, onReport, onBack }: Props) {
   const {language}=useNativeLanguage();const ct=(key:ReelEditorKey)=>reelEditorText(language,key);
   const {width,height,fontScale}=useWindowDimensions();
   const {stackActions}=socialSurfaceLayout(width,height,fontScale);
@@ -149,7 +151,8 @@ export function CuratedReels({ owner, origin, hiddenIds, excludedAuthors, onHide
 
   // Foreground authorization and expiry are established by the effect and timer.
   const now = state.kind === "ready" ? state.observedAt : 0;
-  const posts = state.kind === "ready" && state.deadline > now ? eligibleCuratedReels(state.posts, hiddenIds, excludedAuthors, now) : [];
+  const posts = state.kind === "ready" && state.deadline > now
+    ? linkedReelOrder(eligibleCuratedReels(state.posts, hiddenIds, excludedAuthors, now), requestedReel) : [];
   const index = Math.max(0, posts.findIndex(post => post.id === selected));
   const reel = posts[index];
   const reelId=reel?.id;
@@ -176,7 +179,7 @@ export function CuratedReels({ owner, origin, hiddenIds, excludedAuthors, onHide
         {reel.authorId !== owner ? <><Button secondary onPress={() => onHideCreator(reel.authorId)}>{reelViewerText(language,"hideCreator")}</Button><Button secondary onPress={() => onBlock(reel.authorId)}>{chatSafetyText(language,"block")}</Button></> : null}
       </View>
     </> : <Text accessibilityLiveRegion="polite" style={{ color: theme.muted }}>
-      {state.kind === "loading" ? reelViewerText(language,"loading") : state.kind === "unavailable" ? reelViewerText(language,"unavailable") : state.kind === "error" || (state.kind === "ready" && state.deadline <= now) ? ct("verifyPlayback") : reelViewerText(language,"empty")}
+      {state.kind === "loading" ? reelViewerText(language,"loading") : state.kind === "unavailable" ? reelViewerText(language,"unavailable") : state.kind === "error" || (state.kind === "ready" && state.deadline <= now) ? ct("verifyPlayback") : reelViewerText(language,requestedReel?"unavailable":"empty")}
     </Text>}
     {shareError?<Text accessibilityRole="alert" style={{color:theme.foreground}}>{ct("shareUnavailable")}</Text>:null}
     <Button secondary onPress={refresh} disabled={state.kind === "loading"}>{ct("refreshReels")}</Button>

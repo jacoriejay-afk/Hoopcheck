@@ -6,7 +6,7 @@ const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8"
 const code = ts.transpileModule(read("lib/hoopdata-ingestion.ts"), {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 }).outputText;
-const { validateProviderSnapshot, validatedProviderScore, providerTipoff, scoreSnapshotFreshness } =
+const { validateProviderSnapshot, validatedProviderScore, providerTipoff, primaryScheduleTipoff, scoreSnapshotFreshness } =
   await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
 test("provider duplicates are rejected even when numeric and string IDs differ in representation", () => {
   assert.equal(validateProviderSnapshot([{id:1},{id:"2"}]), true);
@@ -583,4 +583,15 @@ test("Spanish FEB evidence requires exact season and side and preserves ambiguou
  assert.equal(review("c").reviewedRosterLeagueIds.includes("women"),false);
  assert.deepEqual(review("d").reviewedRosterLeagueIds,["women"]);
  assert.deepEqual(review("e").reviewedRosterLeagueIds,[]);
+});
+
+test("schedule-only primary rejects TBD, clock disagreement and outside Baku day",()=>{
+ const instant="2026-12-13T21:30:00.000Z",baku="2026-12-14T01:30:00+04:00",unix=Date.parse(instant)/1000;
+ assert.equal(primaryScheduleTipoff("NS",unix,baku,"2026-12-14"),instant);
+ assert.equal(primaryScheduleTipoff("NS",null,instant,"2026-12-14"),instant);
+ assert.equal(primaryScheduleTipoff("NS",unix+3600,baku,"2026-12-14"),null);
+ assert.equal(primaryScheduleTipoff("NS",unix,baku,"2026-12-13"),null);
+ assert.equal(primaryScheduleTipoff("TBD",unix,baku,"2026-12-14"),null);
+ assert.equal(primaryScheduleTipoff("NS",null,"2026-02-30T01:30:00+04:00","2026-03-02"),null);
+ assert.equal(primaryScheduleTipoff("NS",unix,"2026-12-14T01:30:00","2026-12-14"),null);
 });

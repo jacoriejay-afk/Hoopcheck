@@ -1,5 +1,29 @@
 -- REVIEW ONLY. Requires existing quota pools and verified rights before activation.
 BEGIN;
+-- A durable six-hour claim is distinct from the existing daily quota.
+-- Never release a claim on timeout: a provider may already have charged it.
+CREATE TABLE public.hoopdata_international_fixture_slots (
+ provider text NOT NULL CHECK(provider IN ('highlightly','sportapi','sportdb')),
+ slot bigint NOT NULL CHECK(slot>=0),
+ PRIMARY KEY(provider,slot)
+);
+ALTER TABLE public.hoopdata_international_fixture_slots ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.hoopdata_international_fixture_slots FROM PUBLIC,anon,authenticated;
+GRANT SELECT,INSERT,DELETE ON public.hoopdata_international_fixture_slots TO service_role;
+CREATE FUNCTION public.hoopdata_claim_international_slot(p_provider text,p_slot bigint)
+RETURNS boolean LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $claim$
+DECLARE current_slot bigint:=floor(extract(epoch FROM clock_timestamp())/21600); claimed integer;
+BEGIN
+ IF p_provider IS NULL OR p_provider NOT IN ('highlightly','sportapi','sportdb')
+ OR p_slot IS DISTINCT FROM current_slot THEN RETURN false; END IF;
+ DELETE FROM public.hoopdata_international_fixture_slots WHERE slot<current_slot-8;
+ INSERT INTO public.hoopdata_international_fixture_slots(provider,slot) VALUES(p_provider,p_slot) ON CONFLICT DO NOTHING;
+ GET DIAGNOSTICS claimed=ROW_COUNT;
+ RETURN claimed=1;
+END;
+$claim$;
+REVOKE ALL ON FUNCTION public.hoopdata_claim_international_slot(text,bigint) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.hoopdata_claim_international_slot(text,bigint) TO service_role;
 CREATE TABLE public.hoopdata_international_schedule_stage (
  provider text NOT NULL CHECK(provider IN ('highlightly','sportapi','sportdb')),
  provider_league_id text NOT NULL CHECK(provider_league_id ~ '^[1-9][0-9]*$'),

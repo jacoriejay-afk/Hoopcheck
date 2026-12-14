@@ -18,8 +18,10 @@ export async function POST(req:NextRequest){
   if(!url||!key||!plan||!raw||raw.length>100000)return reply({error:"Configuration required"},503);
   const grants:RightsGrant[]=JSON.parse(raw);
   if(!Array.isArray(grants)||grants.length<1||grants.length>1000)return reply({error:"Reviewed rights required"},503);
-  const eligible=grants.filter(g=>g.kind==="fixtures"&&g.plan===plan&&["highlightly","sportapi","sportdb"].includes(g.provider)).map(g=>({provider:g.provider as FixtureProvider,leagueId:g.competitionId})).filter(g=>fixtureCacheExpiry({...g,date:new Date().toISOString().slice(0,10)},plan,grants,new Date()));
-  const jobs=fixtureJobs(new Date(),eligible);
+  const runAt=new Date();
+  const slot=Math.floor(runAt.getTime()/21600000);
+  const eligible=grants.filter(g=>g.kind==="fixtures"&&g.plan===plan&&["highlightly","sportapi","sportdb"].includes(g.provider)).map(g=>({provider:g.provider as FixtureProvider,leagueId:g.competitionId})).filter(g=>fixtureCacheExpiry({...g,date:runAt.toISOString().slice(0,10)},plan,grants,runAt));
+  const jobs=fixtureJobs(runAt,eligible);
   const db=createClient(url,key,{auth:{autoRefreshToken:false,persistSession:false}});
   // Retention cleanup also runs when no eligible jobs remain.
   const cleanup=await db.from("hoopdata_international_schedule_stage").delete().lte("expires_at",new Date().toISOString()).abortSignal(AbortSignal.timeout(5000));
@@ -32,7 +34,16 @@ export async function POST(req:NextRequest){
    const signal=AbortSignal.timeout(16000);
    const result=await fetchInternationalFixtureDay({...job,key:process.env[keyNames[job.provider]],plan,grants},{
     now:()=>new Date(),fetcher:(input,init)=>fetch(input,{...init,signal:AbortSignal.any([signal,init?.signal??signal])}),
-    reserve:async pool=>{const {data,error}=await db.rpc("hoopdata_reserve_request",{p_pool:pool}).abortSignal(signal);if(error)throw Error("Quota unavailable");return data===true;},
+    reserve:async pool=>{
+      // Claim before quota and network I/O. A repeated or concurrent tick is
+      // a no-op, not a second provider request; ambiguous acknowledgement stays held.
+      const claim=await db.rpc("hoopdata_claim_international_slot",{p_provider:pool,p_slot:slot}).abortSignal(signal);
+      if(claim.error||typeof claim.data!=="boolean")throw Error("Slot unavailable");
+      if(!claim.data)return "already-claimed";
+      const {data,error}=await db.rpc("hoopdata_reserve_request",{p_pool:pool}).abortSignal(signal);
+      if(error||typeof data!=="boolean")throw Error("Quota unavailable");
+      return data;
+    },
     blockUntil:async(pool,until)=>{const {data,error}=await db.rpc("hoopdata_block_provider",{p_pool:pool,p_until:until}).abortSignal(signal);if(error||data!==true)throw Error("Cooldown unavailable");}
    });
    if(result.state!=="ok"){records.push({...job,state:result.state});continue;}
@@ -48,6 +59,6 @@ export async function POST(req:NextRequest){
    canonicalWrites=canonicalWrites||pub.data.published>0;
    records.push({...job,state:"staged",fixtureCount:result.fixtures.length,publication:pub.data});
   }
-  return reply({records,canonicalWrites,publicationEnabled,coverageCertified:false},records.length>0&&records.every(r=>r.state==="staged")?200:503);
+  return reply({records,canonicalWrites,publicationEnabled,coverageCertified:false},records.length>0&&records.every(r=>r.state==="staged"||r.state==="already-claimed")?200:503);
  }catch{return reply({error:"Schedule staging unavailable"},503);}
 }

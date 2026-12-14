@@ -1,3 +1,4 @@
+import { reelSharePath, requestedReelId } from "../../../../lib/hoopreels/share-link.ts";
 import {privateGroupNoticeEvent,privateGroupNoticeUrl} from "../../../../lib/hoopgroups/private-group-notice-route.ts";
 import {preSignTeamFromQuery,preSignTeamHref} from "../../../../lib/pre-sign/checks.ts";
 import {correctionRecordFromQuery,correctionSupportPath} from "./dataCorrection.ts";
@@ -90,7 +91,8 @@ export function nativeDestination(path: string): string {
       const fragment=/^#post-(.+)$/i.exec(url.hash)?.[1];
       const hints=[...posts,...(fragment?[fragment]:[])];
       const post=hints.length===1?conversationLinkId(hints[0]):null;
-      return "/feed" + (post ? `?post=${post}` : "");
+      const comments=url.searchParams.getAll("comments");
+      return "/feed" + (post ? `?post=${post}${comments.length===1&&comments[0]==="1"?"&comments=1":""}` : "");
     }
     if (parts.length === 3 && parts[0] === "fan-live" && parts[1] === "room") {
       const id=conversationLinkId(parts[2]);
@@ -111,7 +113,7 @@ export function nativeDestination(path: string): string {
       return "/notifications" + (tab === "chat" || tab === "requests" || tab === "activity" ? "?tab=" + tab : "");
     }
     if (url.pathname === "/connections") return "/connections";
-    if (url.pathname === "/reels") return "/reels";
+    if (url.pathname === "/reels") return reelSharePath(requestedReelId(url.searchParams.getAll("post"))) ?? "/reels";
     if (parts.length===2&&parts[0]==="hoopgroups") {
       const slug=parseGroupInvite(parts[1]);
       if(["group","invitation","channel"].some(key=>url.searchParams.has(key)))return "/hoopgroups";

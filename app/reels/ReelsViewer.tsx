@@ -13,6 +13,7 @@ import { useAuthState } from "../../components/AuthProvider";
 import { parseNativeReelCatalog, type CuratedNativeReel } from "../../lib/hoopreels/catalog-response";
 import type { ReelVideoSource } from "../../lib/hoopreels/video-source";
 import { supabase } from "../../lib/supabase";
+import { linkedReelOrder, reelSharePath } from "../../lib/hoopreels/share-link";
 import "./reels.css";
 
 type Status = "loading" | "signin" | "locked" | "held" | "ready" | "error";
@@ -56,9 +57,9 @@ function SignedPlayback({source}: {source: ReelVideoSource}) {
   </>;
 }
 
-export default function ReelsViewer() {
+export default function ReelsViewer({requested = null}:{requested?:string|null}) {
   const { userId } = useAuthState();
-  return <ScopedReelsViewer key={userId ?? "signed-out"} owner={userId} />;
+  return <ScopedReelsViewer key={(userId ?? "signed-out")+":"+(requested??"catalog")} owner={userId} requested={requested} />;
 }
 
 async function verifiedBearer(owner: string) {
@@ -69,7 +70,7 @@ async function verifiedBearer(owner: string) {
   return "Bearer " + session.access_token;
 }
 
-function ScopedReelsViewer({ owner }: { owner: string | null }) {
+function ScopedReelsViewer({ owner,requested }: { owner: string | null;requested:string|null }) {
   const {language,formatDate,t}=useLanguage();
   const copy=(key:Parameters<typeof reelViewerText>[1])=>reelViewerText(language,key);
   const [status, setStatus] = useState<Status>("loading");
@@ -130,13 +131,13 @@ function ScopedReelsViewer({ owner }: { owner: string | null }) {
         const posts=catalog.posts.filter(post=>!hiddenPosts.has(post.id)&&!muted.has(post.authorId));
         const expires=Math.min(now+MAX_SESSION_MS,...posts.map(post=>post.source.expiresAt-EXPIRY_MARGIN_MS));
         deadline=setTimeout(refresh,Math.max(0,expires-Date.now()));
-        setReels(posts);setViewerId(id);setStatus("ready");
+        setReels([...linkedReelOrder(posts,requested)]);setViewerId(id);setStatus("ready");
       }catch{if(active())setStatus("error");}
       finally{clearTimeout(timeout);}
     }
     void load(owner);
     return ()=>{controller.abort();clearTimeout(timeout);clearTimeout(deadline);auth.data.subscription.unsubscribe();};
-  },[owner,hidden,revision,refresh]);
+  },[owner,hidden,revision,refresh,requested]);
 
   useEffect(() => {
     if (status !== "ready" || !viewport.current) return;
@@ -164,7 +165,7 @@ function ScopedReelsViewer({ owner }: { owner: string | null }) {
       const ids: string[] = Array.isArray(previous) ? previous.filter(id => typeof id === "string") : [];
       window.localStorage.setItem(key, JSON.stringify([...new Set([...ids, postId])].slice(-500)));
     } catch { /* Hiding still works for this open session if local storage is blocked. */ }
-    setReels(current => current.filter(post => post.id !== postId));
+    setReels(current => [...linkedReelOrder(current.filter(post => post.id !== postId),requested)]);
   }
 
   function hideCreator(authorId: string) {
@@ -175,7 +176,7 @@ function ScopedReelsViewer({ owner }: { owner: string | null }) {
       const authors = Array.isArray(previous) ? previous.filter(value => typeof value === "string") : [];
       window.localStorage.setItem(key, JSON.stringify([...new Set([...authors, authorId])].slice(-500)));
     } catch { /* The current session is still filtered if storage is unavailable. */ }
-    setReels(current => current.filter(post => post.authorId !== authorId));
+    setReels(current => [...linkedReelOrder(current.filter(post => post.authorId !== authorId),requested)]);
     setMessage("This creator's Reels are hidden in this browser. This does not block their account elsewhere.");
   }
 
@@ -195,12 +196,14 @@ function ScopedReelsViewer({ owner }: { owner: string | null }) {
       }
     }
     try { if (await verifiedBearer(viewerId) !== bearer) return; } catch { return; }
-    setReels(current => current.filter(post => post.authorId !== authorId));
+    setReels(current => [...linkedReelOrder(current.filter(post => post.authorId !== authorId),requested)]);
     setMessage("Creator added to your HoopCheck blocked accounts.");
   }
 
   async function sharePost(postId: string) {
-    const url = `${window.location.origin}/feed#post-${postId}`;
+    const path=reelSharePath(postId);
+    if(!path||status!=="ready"||hidden||!reels.some(post=>post.id===postId&&post.source.expiresAt>Date.now()))return;
+    const url = new URL(path,window.location.origin).href;
     if (navigator.share) {
       try { await navigator.share({ title: "HoopReels™", text: "Shared via HoopCheck™", url }); }
       catch { /* The user dismissed the native share sheet. */ }
@@ -216,7 +219,7 @@ function ScopedReelsViewer({ owner }: { owner: string | null }) {
       <Link href="/feed" className="hc-reels-back">HoopFeed</Link>
     </header>
     {status === "loading" && <div className="hc-reels-state" role="status">{copy("loading")}</div>}
-    {status === "signin" && <div className="hc-reels-state"><h2>HoopReels</h2><Link className="btn" href="/login?returnTo=%2Freels">{copy("signIn")}</Link></div>}
+    {status === "signin" && <div className="hc-reels-state"><h2>HoopReels</h2><Link className="btn" href={"/login?returnTo="+encodeURIComponent(reelSharePath(requested)??"/reels")}>{copy("signIn")}</Link></div>}
     {status === "locked" && <div className="hc-reels-state"><h2>{copy("membershipRequired")}</h2><Link className="btn" href="/membership">{t("membership")}</Link></div>}
     {status === "error" && <div className="hc-reels-state" role="alert"><h2>{reelEditorText(language,"verifyPlayback")}</h2><button type="button" onClick={refresh}>{reelEditorText(language,"refreshReels")}</button></div>}
     {status === "held" && <div className="hc-reels-state"><h2>{copy("unavailable")}</h2><Link href="/feed" className="hc-reels-back">{copy("openFeed")}</Link></div>}
@@ -241,7 +244,7 @@ function ScopedReelsViewer({ owner }: { owner: string | null }) {
             </nav>
           </div>
         </article>)}
-      </div> : <div className="hc-reels-state"><h2>{copy("empty")}</h2><Link href="/feed">{copy("openFeed")}</Link></div>}
+      </div> : <div className="hc-reels-state"><h2>{copy(requested?"unavailable":"empty")}</h2><Link href={requested?"/reels":"/feed"}>{requested?"HoopReels":copy("openFeed")}</Link>{requested?<Link href={"/feed#post-"+requested}>{copy("openFeed")}</Link>:null}</div>}
       <div className="hc-reels-more"><button type="button" onClick={refresh}>{reelEditorText(language,"refreshReels")}</button></div>
     </>}
   </main></PageShell>;

@@ -148,19 +148,21 @@ export function createPlayProductionRuntime(p:{
     // region whose catalog produced the accepted quote). Absence or
     // mismatch fails closed — the purchase is held for reconciliation,
     // never granted at the quoted region's price, never auto-refunded.
-    if(intentId){
-     const expected=await p.db.intentRegion(intentId,s.owner).catch(()=>null);
-     if(!first.regionCode||!expected||first.regionCode!==expected)return {owner:s.owner,environment:"production",outcome:"held",membershipGranted:false};
-    }
+    const intentRegion=intentId?await p.db.intentRegion(intentId,s.owner).catch(()=>null):null;
+    if(intentId&&(!intentRegion||first.regionCode!==intentRegion))return {owner:s.owner,environment:"production",outcome:"held",membershipGranted:false};
     const current=async()=>same(s,await auth(request));
     const outcome=await reconcileProductionPurchase({owner:s.owner,role:s.role,productId,basePlanId:product.basePlanId,token},{
      now:p.now,authorize:current,
-     verify:(o,t)=>p.provider.verify(o,t),
+     verify:async(o,t)=>{
+      const verified=await p.provider.verify(o,t);
+      return intentRegion&&verified.regionCode!==intentRegion?{state:"invalid"}:verified;
+     },
      seal:(t,o,scope)=>p.vault.seal(t,o,scope),
      claim:(o,v,sealed)=>p.db.claimBound(o,accountId(o),v,sealed,intentId),
      fulfill:(o,v,sealed,expiresAt)=>p.db.fulfill(o,v,sealed,expiresAt),
      confirmFulfillment:(r:Receipt)=>p.db.confirm(r),
-     acknowledge:(r:Receipt,t)=>p.provider.acknowledge(r.owner,t,r.productId),
+     acknowledge:(r:Receipt,t)=>p.provider.acknowledge(r.owner,t,{productId:r.productId,basePlanId:r.basePlanId,expiresAt:r.expiresAt,regionCode:intentRegion},
+      async()=>await current()&&await p.db.confirm(r).catch(()=>false)&&await current()),
      reconcile:(r:Receipt)=>p.db.reconcile(r),
     });
     // H1: a confirmed fulfillment from a server-verified purchase is

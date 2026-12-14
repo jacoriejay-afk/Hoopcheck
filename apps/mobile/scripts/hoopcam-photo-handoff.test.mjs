@@ -9,7 +9,7 @@ test("the dedicated camera and verification evidence keep different media contra
   assert.match(screen,/capture.kind==="photo"[\s\S]{0,180}captureEpoch.current.matches\(epoch\)/);
   assert.match(screen,/if\(purpose!=="highlight"\|\|!isCameraCacheFile\(value.uri\)\|\|value.type!=="image\/jpeg"/);
   assert.match(screen,/canPublish=\{canWriteFeed&&publicationReceiptsEnabled\}/);
-  assert.match(screen,/await waitForPhotoForeground[\s\S]{0,160}await readPhotoSession\(\)/);
+  assert.match(screen,/await waitForPhotoForeground[\s\S]{0,160}await readCurrentOwnerToken\(\)/);
 });
 
 test("HoopCam photos need explicit review and never use the raw-video export path",()=>{

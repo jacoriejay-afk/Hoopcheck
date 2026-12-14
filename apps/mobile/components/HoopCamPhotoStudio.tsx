@@ -1,5 +1,5 @@
 import {useState} from "react";
-import {ScrollView,TextInput,View} from "react-native";
+import {Platform,ScrollView,TextInput,View} from "react-native";
 import * as Sharing from "expo-sharing";
 import {Button} from "../src/primitives";
 import {useEntryTheme} from "../src/theme";
@@ -25,7 +25,7 @@ export function HoopCamPhotoStudio({photo,owner,canPublish,token,onRetake,onExit
     await token();
     await Sharing.shareAsync(current.uri,{mimeType:"image/jpeg",UTI:"public.jpeg"});
   }
-  return <ScrollView testID="hoopcam-private-photo-review" keyboardShouldPersistTaps="handled" style={{backgroundColor:theme.background}} contentContainerStyle={{padding:16,gap:12,paddingBottom:30}}>
+  return <ScrollView testID="hoopcam-private-photo-review" automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS==="ios"?"interactive":"on-drag"} style={{backgroundColor:theme.background}} contentContainerStyle={{padding:16,gap:12,paddingBottom:30}}>
     <BrandHeading accessibilityRole="header">{photoLabel}</BrandHeading>
     <View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
       <Button secondary disabled={busy} onPress={onRetake}>{cameraEditorText(language,"takePhoto")}</Button>

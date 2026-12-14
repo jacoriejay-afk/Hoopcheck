@@ -1,14 +1,15 @@
-import { privacySettingsText } from "../../../../lib/mobile-copy/privacy-settings-copy";
+import { privacyRequestStatusText, privacySettingsText } from "../../../../lib/mobile-copy/privacy-settings-copy";
 import { nativeDirection } from "../../src/native/languageCopy";
 import {launchAccountText} from "../../../../lib/mobile-copy/launch-account-copy";
 import { useNativeLanguage } from "../../src/native/NativeLanguageProvider";
-import { nativeFeatureText } from "../../src/native/featureCopy";
+import { settingsAlertText } from "../../../../lib/mobile-copy/settings-alert-copy";
 import { formatNativeDate } from "../../src/native/languageFormat";
+import { BrandHeading } from "../../components/BrandHeading";
 import { Reveal } from "../../components/Motion";
 import {AccountExportJobs} from "../../components/AccountExportJobs";
 import {durableExportEnabled} from "../../src/native/accountExport";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { Button, GlassCard, Input } from "../../src/primitives";
 import { useEntryTheme } from "../../src/theme";
@@ -29,22 +30,24 @@ async function privacyRequestToken(owner: string) {
 
 export default function PrivacyCenter() {
   const t = useEntryTheme(), { account, loading, retry } = useNativeAccount();
+  const {language} = useNativeLanguage();
+  const copy = (key: Parameters<typeof privacySettingsText>[1]) => privacySettingsText(language,key);
   const { request } = useLocalSearchParams<{ request?: string }>();
   const initialType: PrivacyRequestType = request === "deletion" ? "deletion" : "access";
-  if (!account) return <View style={{flex:1,backgroundColor:t.background,padding:20,gap:12}}>
-    <Text style={{color:t.foreground}}>{loading?"Verifying account…":"Verify your account to access private requests."}</Text>
-    <Button secondary onPress={retry}>Verify access</Button>
-  </View>;
+  if (!account) return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{direction:nativeDirection(language),padding:20,gap:12}}>
+    <Text style={{color:t.foreground}}>{copy(loading?"verifying":"verifyNotice")}</Text>
+    <Button secondary disabled={loading} onPress={retry}>{copy("verifyAccess")}</Button>
+  </ScrollView>;
   return <Requests key={account.user.id + ":" + initialType} owner={account.user.id} initialType={initialType}/>;
 }
 function Requests({owner,initialType}:{owner:string;initialType:PrivacyRequestType}) {
   const {language}=useNativeLanguage();
-  const ft=(label:string)=>nativeFeatureText(language,label);
+  const copy=(key:Parameters<typeof privacySettingsText>[1])=>privacySettingsText(language,key);
   const t=useEntryTheme(),router=useRouter(),{offline,revision}=useNetwork();
   const [type,setType]=useState<PrivacyRequestType>(initialType),[details,setDetails]=useState("");
-  const [rows,setRows]=useState<PrivacyRequest[]|null>(null),[loadError,setLoadError]=useState("");
+  const [rows,setRows]=useState<PrivacyRequest[]|null>(null),[loadError,setLoadError]=useState(false);
   const [limit,setLimit]=useState(50),[more,setMore]=useState(false),[refresh,setRefresh]=useState(0);
-  const [saving,setSaving]=useState(false),[feedback,setFeedback]=useState(""),[uncertain,setUncertain]=useState(false);
+  const [saving,setSaving]=useState(false),[feedback,setFeedback]=useState<"invalidDetails"|"verifyNotice"|"submitted"|"unconfirmed"|null>(null),[uncertain,setUncertain]=useState(false);
   const inFlight=useRef(false),authGeneration=useRef(0),mounted=useRef(true),activeRead=useRef<AbortController|null>(null);
   useEffect(()=>{
     mounted.current=true;
@@ -52,14 +55,14 @@ function Requests({owner,initialType}:{owner:string;initialType:PrivacyRequestTy
       if(event==="SIGNED_OUT"||session?.user.id!==owner){
         authGeneration.current++;
         activeRead.current?.abort();
-        setRows(null);setDetails("");setFeedback("");setRefresh(v=>v+1);
+        setRows(null);setDetails("");setFeedback(null);setRefresh(v=>v+1);
       }
     });
     return ()=>{mounted.current=false;authGeneration.current++;data.subscription.unsubscribe();};
   },[owner]);
   useEffect(()=>{
     let live=true;const generation=authGeneration.current,controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
-    setRows(null);setMore(false);setLoadError("");
+    setRows(null);setMore(false);setLoadError(false);
     if(offline){clearTimeout(timer);return;}
     activeRead.current=controller;
     void(async()=>{try{
@@ -72,13 +75,13 @@ function Requests({owner,initialType}:{owner:string;initialType:PrivacyRequestTy
       if(controller.signal.aborted)throw Error("read");
       const values=privacyRequestRows(result.data??[]);
       if(live&&generation===authGeneration.current){setRows(values.slice(0,limit));setMore(values.length>limit);setUncertain(false);}
-    }catch{if(live&&generation===authGeneration.current)setLoadError("Privacy requests could not load. Try again.");}finally{clearTimeout(timer);}})();
+    }catch{if(live&&generation===authGeneration.current)setLoadError(true);}finally{clearTimeout(timer);}})();
     return()=>{live=false;clearTimeout(timer);controller.abort();if(activeRead.current===controller)activeRead.current=null;};
   },[owner,offline,revision,refresh,limit]);
   async function submit(){
     if(inFlight.current||offline||uncertain)return;
-    let payload;try{payload=privacyRequestPayload(owner,type,details);}catch(e){setFeedback(e instanceof Error?e.message:"Check your request.");return;}
-    inFlight.current=true;setSaving(true);setFeedback("");
+    let payload;try{payload=privacyRequestPayload(owner,type,details);}catch{const len=details.trim().length;setFeedback(len<10||len>5000?"invalidDetails":"verifyNotice");return;}
+    inFlight.current=true;setSaving(true);setFeedback(null);
     const generation=authGeneration.current;
     const current=()=>mounted.current&&generation===authGeneration.current;
     try{
@@ -88,29 +91,29 @@ function Requests({owner,initialType}:{owner:string;initialType:PrivacyRequestTy
       if(result.error)throw result.error;
       await privacyRequestToken(owner);
       if(!current())return;
-      setDetails("");setFeedback("Your privacy request was submitted. HoopCheck will review it.");setRefresh(v=>v+1);
-    }catch{if(current()){setUncertain(true);setFeedback("Submission could not be confirmed. Refresh your requests before trying again.");}}
+      setDetails("");setFeedback("submitted");setRefresh(v=>v+1);
+    }catch{if(current()){setUncertain(true);setFeedback("unconfirmed");}}
     finally{inFlight.current=false;if(mounted.current)setSaving(false);}
   }
   return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{direction:nativeDirection(language),padding:16,gap:12,paddingBottom:100}} keyboardShouldPersistTaps="handled">
-    <Text accessibilityRole="header" style={{color:t.foreground,fontFamily:"HoopCheckDisplay",fontSize:26}}>{ft("Privacy Request Center")}</Text>
-    <Text style={{color:t.muted}}>Request access, correction, deletion or a copy of personal information associated with your account. HoopCheck may need to verify your identity.</Text>
+    <BrandHeading accessibilityRole="header" size="page">{copy("title")}</BrandHeading>
+    <Text style={{color:t.muted}}>{copy("intro")}</Text>
     <GlassCard style={{gap:10}}>
       <Text accessibilityRole="header" style={{color:t.foreground,fontWeight:"800",fontSize:18}}>{privacySettingsText(language, "makeRequest")}</Text>
       {(Object.keys(privacyRequestLabels) as PrivacyRequestType[]).map(key=><Pressable key={key} accessibilityRole="radio" accessibilityState={{checked:type===key,disabled:saving}} disabled={saving} onPress={()=>setType(key)} style={{padding:12,borderWidth:1,borderColor:type===key?t.accent:t.border,borderRadius:12}}><Text style={{color:type===key?t.accent:t.foreground}}>{launchAccountText(language,key)}</Text></Pressable>)}
-      {type==="deletion"?<Text style={{color:t.muted}}>This submits a data-deletion request for review; it does not immediately delete your account.</Text>:null}
+      {type==="deletion"?<Text style={{color:t.muted}}>{copy("deletionReview")}</Text>:null}
       <Input accessibilityLabel={privacySettingsText(language, "details")} placeholder={privacySettingsText(language, "placeholder")} multiline value={details} onChangeText={setDetails} maxLength={5000} editable={!saving} style={{minHeight:130,textAlignVertical:"top"}}/>
-      {type==="export"?<Text style={{color:t.muted}}>A submitted export request is not a completed export. Available pilot downloads contain selected records only; other records may require review.</Text>:null}
-      <Text style={{color:t.muted}}>{ft("Never include passwords, verification codes or payment details.")}</Text>
-      {feedback?<Reveal><Text accessibilityRole="alert" style={{color:t.foreground}}>{feedback}</Text></Reveal>:null}
-      <Button disabled={offline||saving||uncertain} onPress={()=>void submit()}>{saving?ft("Loading…"):ft("Submit privacy request")}</Button>
+      {type==="export"?<Text style={{color:t.muted}}>{copy("exportReview")}</Text>:null}
+      <Text style={{color:t.muted}}>{copy("sensitive")}</Text>
+      {feedback?<Reveal><Text accessibilityRole="alert" style={{color:t.foreground}}>{copy(feedback)}</Text></Reveal>:null}
+      <Button disabled={offline||saving||uncertain} onPress={()=>void submit()}>{saving?copy("loading"):copy("submit")}</Button>
     </GlassCard>
     {durableExportEnabled?<AccountExportJobs key={owner} owner={owner} offline={offline}/>:null}
     <Text accessibilityRole="header" style={{color:t.foreground,fontWeight:"800",fontSize:19}}>{privacySettingsText(language, "yourRequests")}</Text>
     <Button secondary disabled={saving||offline} onPress={()=>setRefresh(v=>v+1)}>{privacySettingsText(language, "refresh")}</Button>
-    {offline?<Text style={{color:t.muted}}>{privacySettingsText(language, "offline")}</Text>:loadError?<Text accessibilityRole="alert" style={{color:t.foreground}}>{loadError}</Text>:rows===null?<Text accessibilityRole="progressbar" style={{color:t.muted}}>{privacySettingsText(language, "loading")}</Text>:rows.length?rows.map(row=><GlassCard key={row.id} style={{gap:6}}><Text style={{color:t.foreground,fontWeight:"800"}}>{launchAccountText(language,row.request_type)}</Text><Text style={{color:t.muted}}>{row.status.replaceAll("_"," ")} · {formatNativeDate(language,row.created_at,{dateStyle:"medium",timeStyle:"short"})}</Text><Text style={{color:t.foreground}}>{row.details}</Text></GlassCard>):<Text style={{color:t.muted}}>{privacySettingsText(language, "empty")}</Text>}
-    {more&&!offline?<Button secondary onPress={()=>setLimit(v=>v+50)}>Load more</Button>:null}
-    <Button secondary onPress={()=>router.push({pathname:"/legal",params:{document:"privacy"}})}>Privacy policy</Button>
-    <Button secondary onPress={()=>router.push("/account/support")}>Help & Support</Button>
+    {offline?<Text style={{color:t.muted}}>{privacySettingsText(language, "offline")}</Text>:loadError?<Text accessibilityRole="alert" style={{color:t.foreground}}>{copy("loadError")}</Text>:rows===null?<Text accessibilityRole="progressbar" style={{color:t.muted}}>{privacySettingsText(language, "loading")}</Text>:rows.length?rows.map(row=><GlassCard key={row.id} style={{gap:6}}><Text style={{color:t.foreground,fontWeight:"800"}}>{launchAccountText(language,row.request_type)}</Text><Text style={{color:t.muted}}>{privacyRequestStatusText(language,row.status)}</Text><Text style={{color:t.muted}}>{formatNativeDate(language,row.created_at,{dateStyle:"medium",timeStyle:"short"})}</Text><Text style={{color:t.foreground}}>{row.details}</Text></GlassCard>):<Text style={{color:t.muted}}>{privacySettingsText(language, "empty")}</Text>}
+    {more&&!offline?<Button secondary onPress={()=>setLimit(v=>v+50)}>{copy("loadMore")}</Button>:null}
+    <Button secondary onPress={()=>router.push({pathname:"/legal",params:{document:"privacy"}})}>{copy("privacyPolicy")}</Button>
+    <Button secondary onPress={()=>router.push("/account/support")}>{settingsAlertText(language,"support")}</Button>
   </ScrollView>;
 }

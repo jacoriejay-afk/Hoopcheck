@@ -320,6 +320,21 @@ test("H1 gate: intent-bound sync requires the verified token region to equal the
   assert.equal(absentFixture.fake.grants.size, 0);
 });
 
+test("intent region must still match every production verification before fulfillment",async()=>{
+ let reads=0;
+ const {runtime,fake}=policyFixture({provider:{
+  verify:async()=>({state:"pending_ack",product:proMonthly,expiresAt,regionCode:++reads===1?"US":"DE"}),
+  acknowledge:async()=>assert.fail("A changed region must not be acknowledged"),
+ }});
+ const issued=await runtime.intent(req("https://hoopcheck.online/api/mobile/play/runtime/issue",{productId:"hoopcheck.pro",basePlanId:"monthly",priceMicros:"4990000",currency:"USD"}),"issue");
+ assert.equal(issued.status,200);
+ const {intentId}=await issued.json();
+ const result=await runtime.sync(syncReq(),"hoopcheck.pro",oldToken,intentId);
+ assert.equal(result.outcome,"verification_unavailable");
+ assert.equal(fake.claims.size,0);
+ assert.equal(fake.grants.size,0);
+});
+
 test("H1 fallback: storefrontCountry hint reaches the catalog resolver; malformed hints and consume-side hints are rejected", async () => {
   let seenHint;
   const { runtime } = policyFixture({ catalog: async (s, hint) => { seenHint = hint; return hint?.storefrontCountry === "DE" ? [{ productId: "hoopcheck.pro", basePlanId: "monthly", priceMicros: "4990000", currency: "EUR", region: "DE", environment: "production", expiresAt: now + 30000 }] : []; } });

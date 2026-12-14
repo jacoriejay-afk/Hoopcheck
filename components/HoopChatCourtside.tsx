@@ -1,6 +1,7 @@
 "use client";
 import {useLanguage} from "./LanguageProvider";
 import {chatControls} from "../lib/mobile-copy/chat-controls-copy";
+import {navigationDrawerText} from "../lib/navigation-drawer-copy";
 import {nativeFeatureText} from "../apps/mobile/src/native/featureCopy";
 import {groupAccessText} from "../lib/mobile-copy/group-access-copy";
 import {composerText} from "../lib/mobile-copy/feed-composer-copy";
@@ -691,7 +692,7 @@ export default function HoopChatCourtside(){
       </aside>
       <div className="hc-courtside-stage">
         {selected?<><header className="hc-courtside-stage-header">
-          <div className="hc-courtside-identity"><button type="button" className="hc-courtside-back" aria-label="Back to inbox" onClick={returnToInbox}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m15 5-7 7 7 7"/></svg></button><span className="hc-courtside-avatar" aria-hidden="true">{initials(peerName(selected))}</span>
+          <div className="hc-courtside-identity"><button type="button" className="hc-courtside-back" aria-label={navigationDrawerText(language,"backInbox")} onClick={returnToInbox}><svg className="hc-back-direction" aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m15 5-7 7 7 7"/></svg></button><span className="hc-courtside-avatar" aria-hidden="true">{initials(peerName(selected))}</span>
             <span><strong>{peerName(selected)}</strong><small>{selected.status==="accepted"?"Private HoopChat":"Contact request"}</small></span></div>
           <details className="hc-courtside-options" key={selected.id}><summary aria-label="Conversation options"><span aria-hidden="true">•••</span></summary>
           <div className="hc-courtside-options-sheet">

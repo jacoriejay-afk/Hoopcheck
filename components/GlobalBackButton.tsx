@@ -2,6 +2,8 @@
 
 import { useCallback } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { useLanguage } from "./LanguageProvider";
+import { navigationDrawerText } from "../lib/navigation-drawer-copy";
 
 function getFallbackPath(pathname: string): string {
   if (pathname === "/") return "/dashboard";
@@ -34,6 +36,8 @@ function getFallbackPath(pathname: string): string {
 export default function GlobalBackButton() {
   const router = useRouter();
   const pathname = usePathname();
+  const { language } = useLanguage();
+  const label = navigationDrawerText(language,"back");
 
   const goBack = useCallback(() => {
     if (typeof window === "undefined") return;
@@ -56,9 +60,9 @@ export default function GlobalBackButton() {
       type="button"
       className="global-back-button"
       onClick={goBack}
-      aria-label="Go back"
+      aria-label={label}
     >
-      <span aria-hidden="true">←</span> Back
+      <svg className="hc-back-direction" aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M20 12H4m7-7-7 7 7 7"/></svg> {label}
     </button>
     </div>
   );

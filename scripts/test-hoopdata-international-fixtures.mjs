@@ -26,3 +26,13 @@ test("valid offsets normalize to viewer-independent UTC and invalid wall dates n
  assert.equal(parse("2026-02-30T00:30:00Z","2026-03-02"),null);
  assert.equal(parse("2026-12-14T20:30:00","2026-12-14"),null);
 });
+
+test("a claimed slot is not charged or fetched again",async()=>{
+ const grant={provider:"sportapi",competitionId:"7",kind:"fixtures",plan:"free",evidenceRef:"fixture",reviewerId:"fixture",reviewedAt:"2026-12-01T00:00:00Z",validUntil:"2027-01-01T00:00:00Z",uses:["evaluate"],status:"approved",retentionHours:1,attribution:"",upstreamRightsConfirmed:true,artworkPermissionConfirmed:false,appStorePermissionConfirmed:false};
+ let reserves=0;
+ const result=await fetchInternationalFixtureDay({provider:"sportapi",date,leagueId:"7",key:"fixture",plan:"free",grants:[grant]},{
+   reserve:async()=>{reserves++;return "already-claimed";},fetcher:async()=>{throw Error("Duplicate request");},blockUntil:async()=>{throw Error("Unexpected cooldown");},now:()=>new Date(date)
+ });
+ assert.equal(reserves,1);
+ assert.equal(result.state,"already-claimed");
+});
