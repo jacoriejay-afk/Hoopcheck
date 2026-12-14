@@ -3,7 +3,9 @@ import BookmarkCollections from "../components/BookmarkCollections";
 import { courtsideFeatures } from "../src/native/courtsideFeatures";
 import { publicationReceiptsEnabled,recoverNativePublication,sendWithPublicationReceipt } from "../src/native/publicationReceipt";
 import { recoveryMessage } from "../src/native/publicationReceiptCore";
-import { BrandMark, CommunityWordmark } from "../components/BrandLockup";
+import { CommunityWordmark } from "../components/BrandLockup";
+import { BrandLogo } from "../components/BrandLogo";
+import { CourtMasthead, courtMastheadInk } from "../components/CourtMasthead";
 import { GlassSurface } from "../components/GlassSurface";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -436,17 +438,27 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
     {account && !offline ? <Button onPress={() => router.push("/membership")}>View membership</Button> : <Button secondary onPress={retry}>Verify access again</Button>}
     <Button secondary onPress={() => router.push("/account")}>Your account</Button>
   </View>;
-  return <SafeAreaView edges={["top", "left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.background }}>
-    <GlassSurface navigation branded style={{marginHorizontal:10,marginTop:3,paddingHorizontal:12,minHeight:52,flexDirection:"row",alignItems:"center",gap:8}}><BrandMark size={26}/><CommunityWordmark size={24}/><View style={{flex:1}}/>{account.user.accountType==="player"&&NATIVE2_ENABLED.highlightCamera&&Platform.OS!=="web"?<Pressable testID="feed-hoopcam" accessibilityRole="button" accessibilityLabel="HoopCam" onPress={()=>router.push("/account/highlight-camera")} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center",borderRadius:22,backgroundColor:theme.accentSurface}}><Ionicons name="videocam-outline" size={23} color={theme.accent}/></Pressable>:null}<Pressable accessibilityRole="button" accessibilityLabel="Open messages" onPress={()=>router.push({pathname:"/notifications",params:{tab:"chat"}})} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="chatbubble-outline" size={24} color={theme.foreground}/></Pressable></GlassSurface>
-    <GlassSurface navigation branded motionKey={reels?"reels":savedOnly?"saved":exploring?"explore":"posts"} style={{marginHorizontal:10,marginTop:6,borderRadius:20}}><View accessibilityRole="tablist" style={{flexDirection:"row",padding:3}}>
+  return <SafeAreaView edges={["top", "left", "right"]} style={{ flex: 1, backgroundColor: theme.dark ? theme.background : "#FBF5EE" }}>
+    <View style={{paddingHorizontal:10,paddingTop:3}}>
+      <CourtMasthead>
+        <View style={{minHeight:52,flexDirection:"row",alignItems:"center",gap:2}}>
+          <View style={{flex:1,minWidth:0}}><BrandLogo markFirst fit bright /></View>
+          {account.user.accountType==="player"&&NATIVE2_ENABLED.highlightCamera&&Platform.OS!=="web"?
+            <Pressable testID="feed-hoopcam" accessibilityRole="button" accessibilityLabel="HoopCam" onPress={()=>router.push("/account/highlight-camera")} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="videocam-outline" size={23} color={courtMastheadInk}/></Pressable>:null}
+          <Pressable accessibilityRole="button" accessibilityLabel="Open alerts" onPress={()=>router.push({pathname:"/notifications",params:{tab:"activity"}})} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="notifications-outline" size={23} color={courtMastheadInk}/></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Open messages" onPress={()=>router.push({pathname:"/notifications",params:{tab:"chat"}})} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="chatbubble-outline" size={23} color={courtMastheadInk}/></Pressable>
+        </View>
+        <View accessibilityRole="tablist" style={{flexDirection:"row",borderTopWidth:1,borderColor:"rgba(255,244,231,.28)"}}>
       {(["all","explore","saved","reels"] as const).map(value=>{
         const selected=value==="reels"?reels:!reels&&(value==="explore"?exploring:value==="saved"?savedOnly:!savedOnly&&!exploring);
         return <Pressable key={value} testID={`feed-tab-${value}`} accessibilityRole="tab" accessibilityState={{selected}} accessibilityLabel={value==="all"?"HoopFeed":value==="saved"?"Saved posts":value==="explore"?"Explore":"Reels"} onPress={()=>{
           setReels(value==="reels");
           if(value!=="reels"){setSavedMode({owner:uid!,enabled:value==="saved"});setExplore(current=>({owner:uid!,active:value==="explore",search:current.owner===uid?current.search:"",applied:current.owner===uid?current.applied:"",filter:current.owner===uid?current.filter:"all",target:current.owner===uid?current.target:"posts"}));}
-        }} style={{flex:1,minWidth:0,minHeight:44,alignItems:"center",justifyContent:"center",borderRadius:16,backgroundColor:selected?theme.accentSurface:"transparent",borderBottomWidth:2,borderColor:selected?theme.accent:"transparent",paddingHorizontal:3}}><Text style={{color:selected?theme.accent:theme.muted,fontFamily:theme.type.ui.fontFamily,fontWeight:selected?"700":"500",fontSize:13,textAlign:"center"}}>{value==="all"?"Posts":value==="saved"?"Saved":value==="explore"?"Explore":"Reels"}</Text></Pressable>;
+        }} style={{flex:1,minWidth:0,minHeight:44,alignItems:"center",justifyContent:"center",borderBottomWidth:3,borderColor:selected?courtMastheadInk:"transparent",paddingHorizontal:3}}><Text style={{color:selected?courtMastheadInk:"#FFE5D4",fontFamily:theme.type.ui.fontFamily,fontWeight:selected?"700":"500",fontSize:13,textAlign:"center"}}>{value==="all"?"Posts":value==="saved"?"Saved":value==="explore"?"Explore":"Reels"}</Text></Pressable>;
       })}
-    </View></GlassSurface>
+        </View>
+      </CourtMasthead>
+    </View>
     {reels&&nativeReelSubmissionsEnabled&&account.user.accountType==="player"?<View style={{paddingHorizontal:14,paddingVertical:4}}><Button secondary onPress={()=>router.push("/account/reel-submissions")}>My Reel submissions</Button></View>:null}
     {identityTagsEnabled && mentionLookupEnabled && uid && focused && blocksVerified && !reels?<View style={{paddingHorizontal:14,paddingVertical:4}}><Button secondary onPress={()=>setTagPanel({scope})}>Tag requests &amp; tagged posts</Button></View>:null}
     {process.env.EXPO_PUBLIC_HOOPCHECK_BOOKMARK_COLLECTIONS_ENABLED === "true" && savedOnly && blocksVerified &&
@@ -501,7 +513,7 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
         const options = Array.isArray(post.poll_options) ? post.poll_options.filter((value): value is string => typeof value === "string").slice(0, 6).map(value => value.slice(0, 120)) : [];
         return <View style={reels ? { height } : { paddingHorizontal: 0 }}><View testID={`feed-post-${post.id}`} style={{
           padding: reels ? theme.spacing.md : 14, gap: reels ? theme.spacing.sm : 10,
-          backgroundColor: theme.background, borderBottomWidth: 1, borderColor: theme.border,
+          backgroundColor: theme.dark ? theme.background : "#FFFCF8", borderBottomWidth: 1, borderColor: theme.dark ? theme.border : "#E4D6C8",
           borderRadius: 0, ...(reels ? { flex: 1 } : {}),
         }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>

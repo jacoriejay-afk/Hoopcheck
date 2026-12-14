@@ -122,12 +122,18 @@ async function fixture(browser,theme,allowed=true){
     await page.goto(`${base}/feed`);
     if(!allowed){await page.getByText('An active HoopCheck membership is required to use HoopFeed.',{exact:true}).waitFor();assert.ok(!calls.some(c=>c.path.endsWith('/feed_posts')||c.path.endsWith('/user_blocks')));return;}
     await page.getByText('Fixture community discussion',{exact:false}).first().waitFor();
+    const masthead=page.getByTestId('court-masthead');
+    await masthead.getByRole('img',{name:'HoopCheck™',exact:true}).waitFor();
+    assert.equal(await masthead.getByRole('button',{name:'Open alerts',exact:true}).count(),1);
+    assert.equal(await masthead.getByRole('button',{name:'Open messages',exact:true}).count(),1);
+    assert.equal(await masthead.getByRole('tab').count(),4);
     await page.getByRole('button',{name:'Media unavailable. Tap to retry.',exact:true}).click();
     await page.getByRole('img',{name:'HoopFeed photo',exact:true}).waitFor();
     await page.waitForFunction(()=>{const image=document.querySelector('img[alt="HoopFeed photo"]');return image&&image.complete&&image.naturalWidth===640;});
     const photoBox=await page.getByRole('img',{name:'HoopFeed photo',exact:true}).boundingBox();assert.ok(photoBox.width>250&&photoBox.height>120,'Photo has visible dimensions');
     assert.equal(await page.getByRole('heading',{name:'HoopFeed',exact:true}).count(),0,'No duplicate headings');
     await page.screenshot({path:`/tmp/hoopcheck-native-ui/feed-posts-${theme}.png`,fullPage:true});
+    await page.screenshot({path:`/tmp/hoopcheck-native-ui/orange-glass-feed-${theme}.png`,animations:"disabled"});
     await page.getByRole('link',{name:'Explore #Courtside',exact:true}).first().click();
     await page.getByRole('textbox',{name:'Search authorized HoopFeed posts or creators'}).waitFor();
     assert.equal(await page.getByRole('textbox',{name:'Search authorized HoopFeed posts or creators'}).inputValue(),'#Courtside');
