@@ -136,6 +136,16 @@ test('directory routes select Explore or legacy Search and keep scroll clearance
     assert.ok(screen.includes('edges={["left", "right", "bottom"]}'));assert.match(screen,/paddingBottom:\s*12/);assert.ok(screen.includes('ListHeaderComponent={<>'));assert.ok(screen.includes('contentContainerStyle={styles.list}'));
   }
 });
+test('coach and league profiles keep the same Explore dock as team and player profiles',async()=>{
+  for(const path of ['/coaches/example','/leagues/example','/womens/leagues/example']){
+    const {tree}=await render('player',path);
+    try{
+      assert.equal(tree.root.findByProps({testID:'orange-dock-explore'}).props.accessibilityState.selected,true);
+      assert.equal(tree.root.findByProps({testID:'native-tab-bar'}).props.style.position,'absolute');
+      assert.equal(tree.root.findAllByProps({testID:'tab-search'}).length,0);
+    }finally{await act(async()=>tree.unmount());}
+  }
+});
 test('related screens expose the correct single active destination',async()=>{
   for(const [path,id] of [['/reels','orange-dock-feed'],['/hoopgroups','orange-dock-feed'],['/team-hub/groups/team','orange-dock-feed'],['/feed-welcome','tab-hoopfeed'],['/fan-live','tab-home'],['/messages','orange-dock-messages'],['/settings','orange-dock-you'],['/membership','orange-dock-you'],['/connections','tab-account'],['/about','tab-account']]){
     const {tree}=await render('player',path);

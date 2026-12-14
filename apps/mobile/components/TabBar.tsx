@@ -48,7 +48,8 @@ export const TabBar = memo(function TabBar() {
   const community = /^\/(reels|fan-feed|feed-welcome|hoopgroups)(\/|$)/.test(path) || /^\/team-hub\/groups(\/|$)/.test(path);
   const accountDestination = /^\/(settings|membership|connections|about)(\/|$)/.test(path);
   const orangeGroups = /^\/hoopgroups(?:\/[^/]+)?$/.test(path) || /^\/team-hub\/groups(?:\/[^/]+)?$/.test(path);
-  const orangeDirectory = ["/players","/teams","/womens","/player-market"].includes(path) || (/^\/(players|teams|womens)\/[^/]+$/.test(path) && path !== "/womens/leagues");
+  const orangeDetail = /^\/(?:coaches|leagues|womens\/leagues)\/[^/]+$/.test(path);
+  const orangeDirectory = orangeDetail || ["/players","/teams","/womens","/player-market"].includes(path) || (/^\/(players|teams|womens)\/[^/]+$/.test(path) && path !== "/womens/leagues");
   const socialDock = orangeGroups || orangeDirectory || ["/dashboard", "/settings", "/feed", "/search", "/messages", "/account", "/reels", "/notifications", "/membership", "/appearance", "/account/highlight-camera", "/account/reel-submissions"].includes(path);
   const socialRoutes = ["/feed","/search","/messages","/account"] as const;
   const socialIndex = path === "/feed" || path === "/reels" || orangeGroups ? 0 : path === "/search" || orangeDirectory ? 1 : path === "/messages" ? 2 : ["/account","/settings","/membership","/appearance","/account/reel-submissions","/account/highlight-camera"].includes(path) ? 3 : -1;
@@ -105,7 +106,7 @@ export const TabBar = memo(function TabBar() {
   if (keyboardVisible) return null;
   if (["/", "/sign-in", "/sign-up", "/forgot-password", "/reset-password", "/auth/callback", "/choose-username", "/pre-sign", "/link-unavailable", "/legal"].includes(path)) return null;
   if (socialDock) {
-    const overlayDock = ["/feed", "/search", "/reels"].includes(path) || (/^\/(players|teams|womens)\/[^/]+$/.test(path) && path !== "/womens/leagues");
+    const overlayDock = orangeDetail || ["/feed", "/search", "/reels"].includes(path) || (/^\/(players|teams|womens)\/[^/]+$/.test(path) && path !== "/womens/leagues");
     const dock = [
       {key:"feed",label:"Feed",icon:"home-outline",selected:path==="/feed"||path==="/reels"||orangeGroups,action:()=>select("/feed")},
       {key:"explore",label:"Explore",icon:"search-outline",selected:path==="/search"||orangeDirectory,action:()=>select("/search")},
