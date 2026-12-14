@@ -34,12 +34,13 @@ export function ReferenceCategories({ grid = false, publicOnly = false }: { grid
   const direction = nativeDirection(language);
   const gridColumns = grid && width >= 350 && fontScale < 1.3;
   const copy = (value: string) => nativeFeatureText(language, value);
-  const items = categories.filter(item => !(grid && (item.title === "Alerts" || item.title === "Reviews")) &&
+  const items = categories.filter(item => !(grid && (item.title === "Alerts" || item.title === "Reviews" || item.title === "Men’s basketball")) &&
     !(publicOnly && item.href === "/notifications") && (item.href !== "/players" || !account || canBrowsePlayers(account.user.accountType)));
   return <View style={{ direction, flexDirection: gridColumns ? "row" : "column", flexWrap: gridColumns ? "wrap" : "nowrap", gap: 8 }}>
     {items.map(item => {
       const color = swatch[item.accent];
-      return <Pressable key={item.title} accessibilityRole="link" accessibilityLabel={copy(item.title)} accessibilityHint={copy(item.detail)}
+      const title = grid && item.title === "Teams" ? "Men’s teams" : item.title;
+      return <Pressable key={item.title} accessibilityRole="link" accessibilityLabel={copy(title)} accessibilityHint={copy(item.detail)}
         testID={`directory-${item.title.toLowerCase()}`} onPress={() => router.push(item.title === "Reviews" ? { pathname: "/teams", params: { view: "reviews" } } : item.href)}
         style={({ pressed }) => [styles.tile, {
           width: gridColumns ? "48.5%" : "100%", minHeight: gridColumns ? 94 : 61,
@@ -52,7 +53,7 @@ export function ReferenceCategories({ grid = false, publicOnly = false }: { grid
         </View>
         <View style={{ flex: gridColumns ? undefined : 1, flexDirection: gridColumns ? "row" : "column", alignItems: gridColumns ? "center" : undefined, gap: 3 }}>
           <View style={{ flex: gridColumns ? 1 : undefined, minWidth: 0 }}>
-            <Text style={referenceHeading(theme.foreground, 16)}>{copy(item.title)}</Text>
+            <Text style={referenceHeading(theme.foreground, 16)}>{copy(title)}</Text>
             <Text style={{ color: theme.muted, fontSize: 11, lineHeight: 15 }}>{copy(item.detail)}</Text>
           </View>
           {gridColumns ? <Ionicons accessible={false} name={direction === "rtl" ? "chevron-back" : "chevron-forward"} size={15} color={theme.foreground} /> : null}

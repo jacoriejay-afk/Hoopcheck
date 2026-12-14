@@ -90,7 +90,7 @@ export default function DashboardScreen() {
   const panel = { backgroundColor: theme.surface, borderColor: theme.border, borderRadius: theme.cardRadius };
 
   return (
-    <SafeAreaView edges={["top", "left", "right", "bottom"]} style={[styles.safe, { backgroundColor: theme.background }]}>
+    <SafeAreaView edges={["top", "left", "right"]} style={[styles.safe, { backgroundColor: theme.background }]}>
       {/* Keep navigation in a separate safe-area row. */}
       <View style={[styles.pinnedHeader, { backgroundColor: theme.background }]}>
           <GlassSurface navigation branded motionKey={searchOpen ? "search" : "home"} style={{borderRadius:0,borderWidth:0}}>
@@ -195,6 +195,7 @@ const styles = StyleSheet.create({
   safe: { flex: 1 },
   pinnedHeader: { flexShrink: 0, width: "100%", maxWidth: 664, alignSelf: "center", paddingHorizontal: 16, paddingTop: 3, paddingBottom: 4 },
   scrollViewport: { flex: 1 },
+  // The in-flow tab bar already owns the bottom safe area on Home.
   scroll: { flexGrow: 1, paddingBottom: 24 },
   members: { gap: 20, paddingHorizontal: 13, paddingTop: 6 },
   content: { width: "100%", maxWidth: 640, alignSelf: "center", gap: 20 },

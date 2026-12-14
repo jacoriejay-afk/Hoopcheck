@@ -10,7 +10,7 @@ const now = Date.parse("2026-11-23T18:30:00Z");
 const fixture = (id, status, scheduled_at) => ({ id, status, scheduled_at, score_updated_at: new Date(now-5*60_000).toISOString() });
 
 test("Home header stays pinned below iPhone's top safe area", () => {
-  assert.match(dash, /edges=\{\["top", "left", "right", "bottom"\]\}/);
+  assert.match(dash, /edges=\{\["top", "left", "right"\]\}/);
   const pinned = dash.indexOf('<View style={[styles.pinnedHeader,');
   const scroll = dash.indexOf('testID="dashboard-scroll"');
   const brand = dash.indexOf("<BrandLogo markFirst fit />", pinned);
@@ -44,7 +44,7 @@ test("Home game preview prioritizes live, then next tip-off, excluding old final
   assert.deepEqual(selectHomePreviewGames(data, now, 4).map(g => g.id), ["live", "soon", "tomorrow"]);
   assert.deepEqual(selectHomePreviewGames([data[0], data[1], data[5]], now), []);
   assert.match(home, /selectHomePreviewGames\(games \?\? \[\], clockMs\)/);
-  assert.match(home, /title="Game center"/);
+  assert.match(home, /title=\{copy\("Game center"\)\}/);
 });
 
 test("Home excludes unknown kickoffs and avoids old score panels when no active games", () => {
@@ -53,8 +53,8 @@ test("Home excludes unknown kickoffs and avoids old score panels when no active 
     fixture("invalid", "live", "unknown"),
     fixture("future-final", "final", "2026-11-24T18:00:00Z"),
   ], now), []);
-  assert.match(home, /No upcoming games in your current view/);
-  assert.match(home, /Explore live &amp; upcoming games/);
+  assert.match(home, /No live or upcoming games right now/);
+  assert.match(home, /accessibilityLabel=\{copy\("Browse results"\)\}[^\n]*section:"results"/);
   assert.match(home, /Scoreboard game=\{game\}/);
 });
 
@@ -90,4 +90,17 @@ test("Home expires live provider receipts even without a new request, using the 
   assert.match(home, /<Scoreboard game=\{game\}[^>]+nowMs=\{clockMs\}/);
   const liveScreen = readFileSync(new URL("../app/fan-live.tsx", import.meta.url), "utf8");
   assert.match(liveScreen, /rows\.filter\(game => gameDisplayState\(game, clockMs, checkedAtMs\)\.isLive\)/);
+});
+
+test("Home reserves verified court space and keeps the scroll viewport above tabs",()=>{
+  assert.match(home,/if\(loading&&!account\)return <View testID="home-court-placeholder"/);
+  assert.match(home,/<Skeleton compact rows=\{3\} label=\{copy\("Loading your court…"/);
+  assert.doesNotMatch(home,/accessibilityLabel="Search basketball directory"/);
+  const tabs=readFileSync(new URL("../components/TabBar.tsx",import.meta.url),"utf8");
+  const overlay=tabs.split("\n").find(line=>line.includes("const floating ="));
+  assert.ok(overlay);
+  assert.doesNotMatch(overlay,/dashboard/);
+  assert.match(tabs,/paddingBottom: insets.bottom/);
+  const categories=readFileSync(new URL("../components/ReferenceCourt.tsx",import.meta.url),"utf8");
+  assert.match(categories,/grid && \(item.title === "Alerts" \|\| item.title === "Reviews" \|\| item.title === "Men’s basketball"\)/);
 });

@@ -27,7 +27,7 @@ type Games = Awaited<ReturnType<typeof readLiveGames>>;
 export default function LiveGames() {
   const theme = useEntryTheme();
   const router = useRouter();
-  const { gameId, side: requestedSide } = useLocalSearchParams<{ gameId?: string; side?: string }>();
+  const { gameId, side: requestedSide, section: requestedSection } = useLocalSearchParams<{ gameId?: string; side?: string; section?: string }>();
   const exactId = typeof gameId === "string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(gameId) ? gameId.toLowerCase() : null;
   const { account, loading: accountLoading, error: accountError, retry, refreshOnFocus } = useNativeAccount();
   const { offline } = useNetwork();
@@ -145,7 +145,12 @@ export default function LiveGames() {
     } catch { if (viewer.current.scope === scope) setError("Basketball preference could not be saved. Try again."); }
     finally { setSavingSide(false); }
   }
-  const [gameSection,setGameSection] = useState<GameSection>("current");
+  // Section links select only a known view. Permissions and game reads above stay authoritative.
+  const initialSection = requestedSection === "results" && !exactId ? "results" : "current";
+  const [gameSection,setGameSection] = useState<GameSection>(initialSection);
+  useEffect(() => {
+    setGameSection(initialSection); setCountryFocus(""); setLeagueFocus(""); setExpandedGroups([]); setAllGroups(false);
+  }, [initialSection]);
   const partitionedGames = useMemo(()=>partitionGameSections(data?.games ?? [],clockMs,checkedAtMs),[data,clockMs,checkedAtMs]);
   const sectionGames = partitionedGames[gameSection];
   function chooseGameSection(value:GameSection){setGameSection(value);setCountryFocus("");setLeagueFocus("");setExpandedGroups([]);setAllGroups(false);}

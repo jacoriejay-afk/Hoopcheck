@@ -16,7 +16,8 @@ import { readBasketballSide, readLiveGames } from "../src/native/liveGames";
 import { selectHomePreviewGames } from "../src/native/homeGamePreview";
 import { readFeedPage, type FeedPost } from "../src/native/feedClient";
 import { withHoopChatDeadline } from "../src/native/hoopChatLoad";
-import { HoopCheckLoading } from "./HoopCheckLoading";
+import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
+import { nativeFeatureText } from "../src/native/featureCopy";
 import { Skeleton } from "./Motion";
 import { Scoreboard } from "./Scoreboard";
 import { MyCourtActions } from "./MyCourtActions";
@@ -38,6 +39,8 @@ function ArenaHeading({title,cta,onPress}: {title:string;cta?:string;onPress?:()
 }
 export function HomeCourtside({refreshVersion=0,onRefreshFinished}: {refreshVersion?:number;onRefreshFinished?:()=>void}) {
   const t=useEntryTheme();const router=useRouter();
+  const {language}=useNativeLanguage();
+  const copy=(key:string)=>nativeFeatureText(language,key);
   const { account, loading, error, retry }=useNativeAccount();
   const [revision,setRevision]=useState(0);
   const active = useActiveScreen();
@@ -121,7 +124,10 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished}: {refreshVers
   const data=account&&snapshot?.scope===scope?snapshot:null;
   const games = data?.games?.games;
   const previewGames = useMemo(() => selectHomePreviewGames(games ?? [], clockMs), [games, clockMs]);
-  if(loading&&!account)return <HoopCheckLoading compact label="Loading your court…" />;
+  if(loading&&!account)return <View testID="home-court-placeholder" style={{gap:8}}>
+    <Text style={{...t.type.section,color:t.foreground}}>My Court</Text>
+    <Skeleton compact rows={3} label={copy("Loading your court…")} />
+  </View>;
   if(!account)return <View style={{gap:t.spacing.sm}}>
     <Text accessibilityRole="alert" style={{color:t.muted}}>{error||"Verify your account to personalize Home."}</Text>
     <Button secondary onPress={retry}>Retry account verification</Button>
@@ -129,9 +135,6 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished}: {refreshVers
   const followTeams=data?.teams??[];
   return <View style={{gap:16,marginBottom:8}}>
     <View style={{gap:12}}>
-      <GlassSurface navigation branded style={{borderRadius:24}}><Pressable accessibilityRole="link" accessibilityLabel="Search basketball directory" onPress={()=>router.push("/search")} style={({pressed})=>({minHeight:46,flexDirection:"row",alignItems:"center",gap:10,paddingHorizontal:15,opacity:pressed?.7:1})}>
-        <Ionicons name="search-outline" size={20} color={t.muted}/><Text style={{color:t.muted,fontSize:14,flex:1}}>Search basketball</Text><Ionicons name="chevron-forward" size={17} color={t.accentText}/>
-      </Pressable></GlassSurface>
       <View style={{overflow:"hidden",borderRadius:20,backgroundColor:t.surface}}>
         <Image accessible={false} alt="" source={courtsideArena} resizeMode="cover" style={[StyleSheet.absoluteFill,{width:"100%",height:"100%",opacity:t.dark ? .38 : .13}]}/>
         <LinearGradient pointerEvents="none" colors={t.dark?["#101010","rgba(16,16,16,.9)","rgba(255,90,31,.22)"]:["#FFFFFF","rgba(255,255,255,.9)","rgba(255,90,31,.13)"]} start={{x:0,y:.5}} end={{x:1,y:.5}} style={StyleSheet.absoluteFill}/>
@@ -153,10 +156,10 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished}: {refreshVers
     </View>
     <MyCourtActions key={`${uid}:${role}`} userId={uid!} role={role!} feedEnabled={feedAccess} />
     <View style={{gap:8,paddingVertical:4}}>
-      <ArenaHeading title="Game center" cta="All games" onPress={()=>router.push("/fan-live")}/>
+      <ArenaHeading title={copy("Game center")} cta={gameAccess ? copy("All games") : undefined} onPress={()=>router.push("/fan-live")}/>
       {!gameAccess?<Text style={{color:t.muted,fontSize:12}}>Game Center requires an eligible membership.</Text>:
         !data||data.games===undefined?<Skeleton compact rows={1} label="Loading games" />:data.games===null?<Text accessibilityRole="alert" style={{color:t.muted}}>Scores could not load.</Text>:
-        !previewGames.length?<Pressable accessibilityRole="link" onPress={()=>router.push("/fan-live")} style={{minHeight:64,padding:12,flexDirection:"row",alignItems:"center",gap:10,borderRadius:18,borderWidth:1,borderColor:t.border,backgroundColor:t.surface,overflow:"hidden"}}><LinearGradient pointerEvents="none" colors={t.dark?["#333333","#191919","#321D14"]:["#FFFFFF","#F7F7F5","#FFEEE3"]} start={{x:0,y:0}} end={{x:1,y:1}} style={StyleSheet.absoluteFill}/><Ionicons name="basketball-outline" size={28} color={t.accentText}/><View style={{flex:1,gap:3}}><Text style={{color:t.foreground,fontSize:13,fontWeight:"600"}}>Explore live &amp; upcoming games</Text><Text style={{color:t.muted,fontSize:12}}>No upcoming games in your current view</Text></View><Ionicons name="chevron-forward" size={18} color={t.muted}/></Pressable>:
+        !previewGames.length?<Pressable accessibilityRole="link" accessibilityLabel={copy("Browse results")} onPress={()=>router.push({pathname:"/fan-live",params:{section:"results"}})} style={{minHeight:64,padding:12,flexDirection:"row",alignItems:"center",gap:10,borderRadius:18,borderWidth:1,borderColor:t.border,backgroundColor:t.surface,overflow:"hidden"}}><LinearGradient pointerEvents="none" colors={t.dark?["#333333","#191919","#321D14"]:["#FFFFFF","#F7F7F5","#FFEEE3"]} start={{x:0,y:0}} end={{x:1,y:1}} style={StyleSheet.absoluteFill}/><Ionicons name="basketball-outline" size={28} color={t.accentText}/><View style={{flex:1,gap:3}}><Text style={{color:t.foreground,fontSize:13,fontWeight:"600"}}>{copy("Browse results")}</Text><Text style={{color:t.muted,fontSize:12}}>{copy("No live or upcoming games right now.")}</Text></View><Ionicons name="chevron-forward" size={18} color={t.muted}/></Pressable>:
         previewGames.map((game, index)=><Pressable accessibilityRole="button" key={game.id} style={({pressed})=>({minHeight:44,paddingVertical:8,borderBottomWidth:1,borderColor:t.border,opacity:pressed?.72:1})} onPress={()=>router.push({pathname:"/fan-live",params:{gameId:game.id}})}>
           <Scoreboard game={game} teams={data.games!.teams} nowMs={clockMs} featured={index === 0} active={active}/>
         </Pressable>)}

@@ -15,7 +15,7 @@ async function verify(browser,theme,role='fan',paid=true){
  const tip=new Date(Date.now()+30*60000).toISOString();
  const games=[{id:id(1),team_id:id(10),opponent_team_id:id(11),opponent_name:'Away Men'}, {id:id(2),team_id:id(12),opponent_team_id:id(13),opponent_name:'Away Women'}].map(g=>({...g,status:'scheduled',scheduled_at:tip,home_score:null,away_score:null,ends_at:null,started_at:null,league_name:'Fixture League',country:'France',period_label:null}));
  if(paid)games.push({...games[0],id:id(3),team_id:id(14),status:'final',scheduled_at:new Date(Date.now()-3600000).toISOString(),period_label:'Q1',home_score:15,away_score:12});
- let side='mens',muted=false,blocked=false,declined=false,myPick=null;
+ let side='mens',muted=false,blocked=false,declined=false,myPick=null,homeEmpty=false;
  const chat=[{id:id(5),user_id:other,body:'Fixture room message',created_at:new Date().toISOString()}];
  await context.routeWebSocket('**/*',socket=>socket.close()); // No real realtime connection; verify polling/reload fallback.
  await context.route('**/*',async route=>{
@@ -36,7 +36,13 @@ async function verify(browser,theme,role='fan',paid=true){
   if(url.hostname==='fixture.supabase.co'){
    if(url.pathname==='/auth/v1/user')return json(user);
    if(url.pathname==='/rest/v1/rpc/get_own_profile'){assert.equal(request.method(),'POST');assert.equal(request.headers().authorization,'Bearer '+token);assert.deepEqual(request.postDataJSON()||{},{});return json({id:uid,account_type:role,display_name:'Fixture Member',preferred_language:'en',preferred_basketball_side:side});}
+   if(url.pathname==='/rest/v1/rpc/get_public_follow_list' && homeEmpty){
+    assert.equal(method,'POST');assert.equal(JSON.parse(body).p_user_id,uid);return json([]);
+   }
    const table=url.pathname.split('/').pop();
+   if(table==='feed_posts' && homeEmpty){
+    assert.equal(paid,true);assert.equal(method,'GET');assert.equal(request.headers().authorization,'Bearer '+token);return json([]);
+   }
    if(table==='profiles'){
     if(url.searchParams.get('select')==='preferred_basketball_side'){
      assert.equal(url.searchParams.get('id'),`eq.${uid}`);if(method==='PATCH')side=JSON.parse(body).preferred_basketball_side;
@@ -52,7 +58,7 @@ async function verify(browser,theme,role='fan',paid=true){
      assert.equal(url.searchParams.has('scheduled_at'),false);
      return json(games.filter(game=>game.id===exact));
     }
-    return json(games);
+    return json(homeEmpty ? [] : games);
    }
    if(table==='fan_live_chat_presence'){assert.equal(paid,true);return json([{game_id:id(1)}]);}
    if(table==='teams'){
@@ -87,6 +93,23 @@ async function verify(browser,theme,role='fan',paid=true){
  },{token,user,expires});
  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
  try{
+  if(paid&&role==='fan'){
+   homeEmpty=true;
+   await page.goto(`${base}/dashboard`);
+   const browse=page.getByRole('link',{name:'Browse results',exact:true});
+   await browse.waitFor();
+   await page.getByText('No live or upcoming games right now.',{exact:true}).waitFor();
+   assert.equal(await page.getByRole('textbox',{name:'Search basketball directory',exact:true}).count(),1);
+   assert.equal(await page.getByTestId('directory-men’s basketball').count(),0);
+   const nav=await page.getByTestId('native-tab-bar').boundingBox();
+   const scroll=await page.getByTestId('dashboard-scroll').boundingBox();
+   assert.ok(nav&&scroll&&scroll.y+scroll.height<=nav.y+1,'Home scroll content must not be covered by the tab bar');
+   await browse.click();
+   await page.waitForURL(url=>url.pathname==='/fan-live'&&url.searchParams.get('section')==='results');
+   await page.getByRole('tab',{name:/^Results/}).waitFor();
+   await page.getByText('No reported results match your selection.',{exact:true}).waitFor();
+   homeEmpty=false;
+  }
   await page.goto(`${base}/fan-live`);
   if(!canUseGames&&role!=='player'){await page.getByText('Live Games chat is available to eligible Pro and Premium members. Free players retain game predictions.',{exact:true}).waitFor();assert.ok(!calls.some(c=>/fan_live_games|fan_live_chat|game-predictions/.test(c.path)));console.log(`PASS ${role} ${paid?'paid':'free'}: game/chat permission gate`);return;}
   await page.getByText('Home Men',{exact:true}).waitFor();
