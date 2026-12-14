@@ -22,7 +22,7 @@ function load(path, imports = {}) {
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const uuid = number => "11111111-1111-4111-8111-" + String(number).padStart(12, "0");
 const owner = uuid(1), staff = uuid(2), ticket = uuid(3), other = uuid(4);
-const helpers = load("../../../lib/support-ticket-messages.ts");
+const helpers = load("../src/native/supportTicketMessages.ts");
 const abortable = load("../src/native/awaitAbortable.ts");
 
 test("Support opens one requester response thread inside existing ticket list", () => {
@@ -55,7 +55,7 @@ test("requester reads exact bounded ticket and sees no wrong-ticket or stale rep
   };
   const { SupportTicketResponses } = load("../components/SupportTicketResponses.tsx",{
     "react-native":{Text:"Text",View:"View"},
-    "../../../lib/support-ticket-messages":helpers,
+    "../src/native/supportTicketMessages":helpers,
     "../src/lib/supabase":{supabase},
     "../src/native/awaitAbortable":abortable,
     "../src/primitives":{Button:"Button"},

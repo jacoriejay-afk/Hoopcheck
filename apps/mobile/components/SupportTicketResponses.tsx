@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Text, View } from "react-native";
-import { parseSupportThread, supportMessageLimit } from "../../../lib/support-ticket-messages";
+import { parseSupportThread, supportMessageLimit } from "../src/native/supportTicketMessages";
 import { supabase } from "../src/lib/supabase";
 import { awaitAbortable } from "../src/native/awaitAbortable";
 import { Button } from "../src/primitives";

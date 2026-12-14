@@ -12,7 +12,7 @@ const fixtureRequire=createRequire(resolve(fixtureRoot,"package.json"));
 const React=fixtureRequire("react"),{create,act}=fixtureRequire("react-test-renderer"),ts=require("typescript");
 const transpile=path=>ts.transpileModule(readFileSync(root+"/"+path,"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;
 const helper={};
-new Function("exports",transpile("lib/support-ticket-messages.ts"))(helper);
+new Function("exports",transpile("apps/mobile/src/native/supportTicketMessages.ts"))(helper);
 const uuid=n=>"11111111-1111-4111-8111-"+String(n).padStart(12,"0");
 const staff=uuid(1),owner=uuid(2),ticketId=uuid(3),foreign=uuid(4);
 let actor=staff;const rows=[],writes=[];

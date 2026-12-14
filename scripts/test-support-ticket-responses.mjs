@@ -4,7 +4,7 @@ import {test} from "node:test";
 import ts from "typescript";
 const read=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
 const exports={};
-new Function("exports",ts.transpileModule(read("lib/support-ticket-messages.ts"),{
+new Function("exports",ts.transpileModule(read("apps/mobile/src/native/supportTicketMessages.ts"),{
   compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},
 }).outputText)(exports);
 const {parseSupportThread,validSupportResponse,confirmSupportResponse,sendSupportResponse,checkSupportResponse}=exports;
