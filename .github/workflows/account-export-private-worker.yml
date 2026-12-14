@@ -1,0 +1,50 @@
+name: Private account export worker
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Reviewed privacy worker environment
+        type: choice
+        required: true
+        default: isolated
+        options:
+          - isolated
+          - production
+  schedule:
+    - cron: '17 */6 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: account-export-private-${{ inputs.target == 'isolated' && 'isolated' || 'production' }}
+  cancel-in-progress: false
+jobs:
+  export:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'workflow_dispatch' && inputs.target == 'isolated' &&
+        vars.HOOPCHECK_ACCOUNT_EXPORT_ISOLATED_RUN_ENABLED == 'true') ||
+       ((github.event_name == 'schedule' ||
+         (github.event_name == 'workflow_dispatch' && inputs.target == 'production')) &&
+        vars.HOOPCHECK_ACCOUNT_EXPORT_PRODUCTION_RUN_ENABLED == 'true'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    environment: ${{ inputs.target == 'isolated' && 'hoopcheck-privacy-isolated' || 'hoopcheck-privacy-production' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install pinned runtime dependencies
+        run: npm ci --ignore-scripts --omit=dev
+      - name: Run the reviewed private export worker
+        env:
+          ACCOUNT_EXPORT_WORKER_ENABLED: 'true'
+          ACCOUNT_EXPORT_EXPECTED_PROJECT_REF: ${{ inputs.target == 'isolated' && 'vcprqpjkyubzzcjatdpx' || 'ucbdceaieyenljcwlhnj' }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ inputs.target == 'isolated' && 'https://vcprqpjkyubzzcjatdpx.supabase.co' || 'https://ucbdceaieyenljcwlhnj.supabase.co' }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.ACCOUNT_EXPORT_PRIVATE_SERVICE_ROLE_KEY }}
+          ACCOUNT_EXPORT_MEDIA_WORKER_ENABLED: ${{ vars.ACCOUNT_EXPORT_MEDIA_WORKER_ENABLED == 'true' && 'true' || 'false' }}
+        run: node scripts/run-account-export-worker.mjs
