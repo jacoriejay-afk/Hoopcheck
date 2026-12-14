@@ -15,3 +15,5 @@ test("trim receipt binds exact interval to original duration and two-second bran
  for(const change of [{durationSeconds:22},{trimStartMs:0},{trimEndMs:11000},{sourceDurationSeconds:11},{watermarkApplied:false}])assert.throws(()=>parseHighlightRenderReceipt({...valid,...change},source,output,trim));
  assert.throws(()=>parseHighlightRenderReceipt(valid,source,output));
 });
+
+test("localized decimal keyboards preserve exact trim bounds",()=>{for(const [a,b] of [["2,5","12"],["٢٫٥","١٢"],["۲٫۵","۱۲"],["２．５","１２"]])assert.deepEqual(parseHoopCamTrim(a,b),{startMs:2500,endMs:12000});for(const [a,b] of [["2,5.1","12"],["٢٬٥","١٢"],["２،５","１２"],["−1","12"],["٠","٦١"],["١","١٫٤"],["1 000","12"]])assert.throws(()=>parseHoopCamTrim(a,b));});

@@ -1133,7 +1133,7 @@ export const legalDocuments = {
       },
       {
         "kind": "p",
-        "text": "HoopCheck prohibits child sexual abuse and exploitation (CSAE), including child sexual abuse material (CSAM), grooming and sexual exploitation of minors. Read our <Link href=\"/child-safety\">Child Safety Standards and reporting instructions</Link>."
+        "text": "HoopCheck prohibits child sexual abuse and exploitation (CSAE), including child sexual abuse material (CSAM), grooming and sexual exploitation of minors. Read our Child Safety Standards and reporting instructions."
       },
       {
         "kind": "h2",

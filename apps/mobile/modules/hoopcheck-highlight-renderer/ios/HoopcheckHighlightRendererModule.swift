@@ -10,26 +10,13 @@ private enum HighlightFailure: Error { case unavailable }
 private let canvas = CGSize(width: 720, height: 1280)
 private let byteLimit = 50 * 1024 * 1024
 
-private func validOverlayText(_ value: String, limit: Int) -> Bool {
-  value.utf16.count <= limit && value.unicodeScalars.allSatisfy {
-    let n = $0.value
-    return n >= 32 && !(127...159).contains(n) && n != 0x2028 && n != 0x2029
-  }
-}
-
-private func overlayString(_ value: String, size: CGFloat, color: CGColor, centered: Bool) -> NSAttributedString {
-  let paragraph = NSMutableParagraphStyle()
-  paragraph.alignment = centered ? .center : .natural
-  paragraph.baseWritingDirection = .natural
-  paragraph.lineBreakMode = .byTruncatingTail
-  return NSAttributedString(string: value, attributes: [.font: UIFont.systemFont(ofSize: size), .foregroundColor: UIColor(cgColor: color), .paragraphStyle: paragraph])
-}
-
 public class HoopcheckHighlightRendererModule: Module {
   private let renderer = HighlightRenderer()
   private let reelRenderer = ReelSegmentRenderer()
   public func definition() -> ModuleDefinition {
     Name("HoopcheckHighlightRenderer")
+    Function("supportsUnicodeOverlay") { true }
+    Function("supportsRotatedOverlay") { true }
     AsyncFunction("muteReelSource") { (input: String, output: String) async throws -> [String: Any] in
       try await self.reelRenderer.join([input], output, mute: true)
     }
@@ -230,15 +217,11 @@ private actor HighlightRenderer {
       panel.addSublayer(accent)
       func line(_ value: String, y: CGFloat, size: CGFloat) {
         guard !value.isEmpty else { return }
-        let text = CATextLayer()
-        let color = CGColor(gray: 1, alpha: 1)
-        var fittedSize = size
-        var attributed = overlayString(value, size: fittedSize, color: color, centered: false)
-        while attributed.size().width > 608 && fittedSize > 12 {
-          fittedSize -= 1
-          attributed = overlayString(value, size: fittedSize, color: color, centered: false)
+        if !value.utf8.allSatisfy({ $0 >= 32 && $0 <= 126 }) {
+          let frame = CGRect(x: 24, y: y, width: 608, height: 50)
+          panel.addSublayer(shapedOverlay(value, frame: frame, size: size, color: UIColor.white, centered: false)); return
         }
-        text.string = attributed; text.alignmentMode = .natural
+        let text = CATextLayer(); text.string = value; text.fontSize = size; text.foregroundColor = CGColor(gray: 1, alpha: 1)
         text.frame = CGRect(x: 24, y: y, width: 608, height: 50); text.truncationMode = .end; text.contentsScale = 2
         panel.addSublayer(text)
       }
@@ -299,20 +282,47 @@ private actor HighlightRenderer {
     }
   }
 
+  private func validOverlayText(_ value: String, limit: Int) -> Bool {
+    guard value.utf16.count <= limit else { return false }
+    return value.unicodeScalars.allSatisfy { scalar in
+      let n = scalar.value
+      return !(n <= 0x1f || (0x7f...0x9f).contains(n) || (0x2028...0x202e).contains(n) || (0x2066...0x2069).contains(n) || n == 0xfeff)
+    }
+  }
+
+  // UIKit performs script shaping, natural bidi layout and system font/emoji fallback before compositing.
+  private func shapedOverlay(_ value: String, frame: CGRect, size: CGFloat, color: UIColor, centered: Bool) -> CALayer {
+    let paragraph = NSMutableParagraphStyle(); paragraph.alignment = centered ? .center : .natural; paragraph.baseWritingDirection = .natural; paragraph.lineBreakMode = .byClipping
+    var fontSize = size
+    func attributed(_ size: CGFloat) -> NSAttributedString {
+      NSAttributedString(string: value, attributes: [.font: UIFont.systemFont(ofSize: size), .foregroundColor: color, .paragraphStyle: paragraph])
+    }
+    var line = attributed(fontSize)
+    while (line.size().width > frame.width || line.size().height > frame.height) && fontSize > 6 { fontSize -= 1; line = attributed(fontSize) }
+    let format = UIGraphicsImageRendererFormat(); format.scale = 2; format.opaque = false
+    let image = UIGraphicsImageRenderer(size: frame.size, format: format).image { _ in
+      let h = min(frame.height, ceil(line.size().height))
+      line.draw(in: CGRect(x: 0, y: (frame.height-h)/2, width: frame.width, height: h))
+    }
+    let layer = CALayer(); layer.frame = frame; layer.contents = image.cgImage; layer.contentsScale = 2; return layer
+  }
+
   private func makeFloatingText(_ fields: [String]) throws -> CALayer? {
     if fields.isEmpty { return nil }
     let colors: [String: CGColor] = ["orange": CGColor(red: 1, green: 107/255, blue: 33/255, alpha: 1), "white": CGColor(gray: 1, alpha: 1), "blue": CGColor(red: 79/255, green: 163/255, blue: 1, alpha: 1), "green": CGColor(red: 67/255, green: 224/255, blue: 123/255, alpha: 1)]
     guard (fields.count == 5 || fields.count == 6), !fields[0].trimmingCharacters(in: .whitespaces).isEmpty, validOverlayText(fields[0], limit: 24), let x = Int(fields[1]), (250...750).contains(x), let y = Int(fields[2]), (200...800).contains(y), let color = colors[fields[3]], let size = Int(fields[4]), [24,32,40].contains(size) else { throw HighlightFailure.unavailable }
+    let rotation = fields.count == 6 ? Int(fields[5]) : 0
+    guard let degrees = rotation, ((-180...180).contains(degrees) || [225,270,315].contains(degrees)) else { throw HighlightFailure.unavailable }
     let panel = CALayer(); panel.frame = CGRect(x: CGFloat(x)*720/1000-180, y: CGFloat(1000-y)*1280/1000-40, width: 360, height: 80)
+    panel.setAffineTransform(CGAffineTransform(rotationAngle: -CGFloat(degrees) * .pi / 180))
     panel.cornerRadius = 12; panel.backgroundColor = CGColor(gray: 0, alpha: 0.82)
-    let label = CATextLayer()
-    let font = min(CGFloat(size), 332 / CGFloat(max(1, fields[0].utf16.count)))
-    label.string = overlayString(fields[0], size: font, color: color, centered: true)
-    label.alignmentMode = .center; label.contentsScale = 2; label.truncationMode = .end
+    if !fields[0].utf8.allSatisfy({ $0 >= 32 && $0 <= 126 }) {
+      panel.addSublayer(shapedOverlay(fields[0], frame: CGRect(x: 12, y: 0, width: 336, height: 80), size: CGFloat(size), color: UIColor(cgColor: color), centered: true)); return panel
+    }
+    let label = CATextLayer(); label.string = fields[0]; label.foregroundColor = color
+    let font = min(CGFloat(size), 332 / CGFloat(max(1, fields[0].count)))
+    label.fontSize = font; label.alignmentMode = .center; label.contentsScale = 2; label.truncationMode = .end
     label.frame = CGRect(x: 12, y: (80-font*1.4)/2, width: 336, height: font*1.4)
-    let angle = fields.count == 6 ? Int(fields[5]) : 0
-    guard let angle = angle, (-180...180).contains(angle) else { throw HighlightFailure.unavailable }
-    panel.setAffineTransform(CGAffineTransform(rotationAngle: -CGFloat(angle) * .pi / 180))
     panel.addSublayer(label); return panel
   }
 

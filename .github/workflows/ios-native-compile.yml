@@ -5,6 +5,7 @@ on:
     branches:
       - "integration/build9-backend-completion-20261121"
       - "integration/build16-launch-candidate"
+      - "qa/build25-regional-billing-20261213"
     paths:
       - "apps/mobile/ios/**"
       - "apps/mobile/android/**"
