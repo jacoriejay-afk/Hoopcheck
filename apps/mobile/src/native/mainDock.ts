@@ -3,6 +3,14 @@ export const mainDockRoutes={
 } as const;
 export type MainDockTab=keyof typeof mainDockRoutes;
 
+export const mainDockDestinations=[
+  {id:"home",label:"Home",icon:"home-outline",active:"home"},
+  {id:"explore",label:"Search & Explore",icon:"search-outline",active:"search"},
+  {id:"camera",label:"HoopCam",icon:"camera-outline",active:"camera"},
+  {id:"messages",label:"HoopChat",icon:"chatbubble-ellipses-outline",active:"chatbubble-ellipses"},
+  {id:"profile",label:"Profile",icon:"person-outline",active:"person"},
+] as const satisfies ReadonlyArray<{id:MainDockTab;label:string;icon:string;active:string}>;
+
 export function mainDockSelection(path:string):MainDockTab|null{
   if(path===mainDockRoutes.camera)return "camera";
   if(/^(\/messages)(\/|$)/.test(path))return "messages";

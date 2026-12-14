@@ -1,3 +1,4 @@
+import {mainDockDestinations,mainDockRoutes} from "../src/native/mainDock.ts";
 import {courtChrome,courtChromeOpacity} from "../src/native/courtChrome.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -17,7 +18,12 @@ test("Approved Design 10 uses the authentic monochrome brand, orange masthead an
 });
 test("Alerts stay in the header, Messages in the dock, camera gated and all Feed tabs remain",()=>{
  const feed=read("../app/feed.tsx"),header=read("../components/OrangeIdentityHeader.tsx"),tab=read("../components/TabBar.tsx");
- assert.match(header,/<AlertBell \/>/); assert.match(tab,/id:"messages",label:"HoopChat"/); assert.match(tab,/privateCaptureAllowed\("highlight"/);
+ assert.match(header,/<AlertBell \/>/);
+ assert.equal(mainDockDestinations.find(item => item.id === "messages")?.label,"HoopChat");
+ assert.equal(mainDockRoutes.messages,"/messages");
+ assert.ok(mainDockDestinations.every(item => !/alert|notification/i.test(item.label)));
+ assert.match(tab,/mainDockDestinations\.filter/);
+ assert.match(tab,/privateCaptureAllowed\("highlight"/);
  assert.match(feed,/nativeCuratedReelsEnabled/); assert.doesNotMatch(feed,/accessibilityLabel="Open messages"/);
  assert.match(feed,/NATIVE2_ENABLED.highlightCamera&&Platform.OS!=="web"/);
 });

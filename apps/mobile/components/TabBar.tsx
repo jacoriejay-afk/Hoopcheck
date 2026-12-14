@@ -22,16 +22,9 @@ import { privateCaptureAllowed } from "../src/native/privateVideoCapture";
 import { nativeCameraEnabled } from "../src/native/cameraCapture";
 import { highlightRendererAvailable } from "../src/native/highlightExport";
 import { useIsNativeChromeHidden } from "../src/native/nativeChromeVisibility";
-import { hideMainDock, mainDockRoutes, mainDockSelection, type MainDockTab } from "../src/native/mainDock";
+import { hideMainDock, mainDockDestinations, mainDockRoutes, mainDockSelection } from "../src/native/mainDock";
 
 type DockIconName=ComponentProps<typeof Ionicons>["name"];
-const destinations:{id:MainDockTab;label:string;icon:DockIconName;active:DockIconName}[]=[
-  {id:"home",label:"Home",icon:"home-outline",active:"home"},
-  {id:"explore",label:"Search & Explore",icon:"search-outline",active:"search"},
-  {id:"camera",label:"HoopCam",icon:"camera-outline",active:"camera"},
-  {id:"messages",label:"HoopChat",icon:"chatbubble-ellipses-outline",active:"chatbubble-ellipses"},
-  {id:"profile",label:"Profile",icon:"person-outline",active:"person"},
-];
 
 const settleEase=cubicBezier(.23,1,.32,1);
 function DockGlyph({ icon, active, current, reduced, quiet, ink }: {
@@ -72,7 +65,7 @@ export const TabBar=memo(function TabBar(){
   return <View testID="native-tab-bar" style={{backgroundColor:theme.background,paddingHorizontal:Math.max(12,insets.left,insets.right),paddingBottom: insets.bottom+7,paddingTop:4}}>
     <GlassSurface navigation branded fixedBackdrop court testID="court-bottom-chrome" style={{borderRadius:30,width:"100%",maxWidth:chromeMaximumWidth,alignSelf:"center"}}>
       <View testID="native-tab-bar-content" accessibilityRole="tablist" style={{flexDirection:"row",direction:nativeDirection(language),paddingVertical:4,paddingHorizontal:6}}>
-        {destinations.filter(item=>item.id!=="camera"||showCamera).map(item=>{
+        {mainDockDestinations.filter(item=>item.id!=="camera"||showCamera).map(item=>{
           const current=selected===item.id;
           const label=localized(item.label);
           const number=new Intl.NumberFormat(language);

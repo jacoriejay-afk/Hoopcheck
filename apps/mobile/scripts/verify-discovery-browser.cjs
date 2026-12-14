@@ -49,13 +49,14 @@ const rows = {
       await page.getByRole('heading',{name:'Quick access',exact:true}).waitFor({timeout:15000}).catch(async e=>{console.log('URL',page.url());console.log('BODY',await page.locator('body').innerText()); console.log('REQUESTS',requests); await require("./compact-layout.cjs").capture(page, {path:'/tmp/hoopcheck-native-ui/failure.png'}); throw e;});
       await page.getByRole('button',{name:'Open account menu',exact:true}).click();
       await page.getByRole('menuitem',{name:'Search',exact:true}).click();
-      await page.getByRole('textbox',{name:'Search basketball directory'}).waitFor();
+      await page.getByRole('textbox',{name:'Search basketball directory',exact:true}).waitFor();
       await page.getByRole('button',{name:'Cancel search',exact:true}).click();
       await page.getByRole('button',{name:'Open account menu',exact:true}).waitFor();
-      await page.getByRole('textbox',{name:'Search basketball directory'}).fill('Olympia');
-      await page.getByRole('textbox',{name:'Search basketball directory'}).press('Enter');
+      const homeSearch=page.getByRole('textbox',{name:'Search players, coaches, teams, or leagues',exact:true});
+      await homeSearch.fill('Olympia');
+      await homeSearch.press('Enter');
       await page.waitForURL(url => url.pathname === '/search');
-      await page.getByRole('textbox',{name:'Search basketball directory',exact:true}).waitFor();
+      await page.getByRole('textbox',{name:'Search players, coaches, teams, or leagues',exact:true}).waitFor();
       await page.getByText('Olympia Women',{exact:true}).filter({visible:true}).waitFor();
       await require("./compact-layout.cjs").capture(page, {path:`/tmp/hoopcheck-native-ui/search-${theme}.png`,fullPage:true});
       await page.getByText('Olympia Women',{exact:true}).filter({visible:true}).click();
@@ -73,7 +74,7 @@ const rows = {
       await page.getByTestId('orange-dock-home').click();
       await page.getByRole('link',{name:'Explore directory',exact:true}).click();
       await page.waitForURL(url => url.pathname === '/search');
-      const directorySearch=page.getByRole('textbox',{name:'Search basketball directory',exact:true});
+      const directorySearch=page.getByRole('textbox',{name:'Search players, coaches, teams, or leagues',exact:true});
       await directorySearch.fill('');
       await page.getByTestId('directory-teams').filter({visible:true}).click();
       await page.waitForURL(url => url.pathname === '/teams');

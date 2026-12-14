@@ -6,7 +6,7 @@ import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, wi
 import { useMotionSetting } from "../src/motion/Provider";
 import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from "expo-glass-effect";
 import { useEntryTheme } from "../src/theme";
-import { courtChrome, courtChromeOpacity } from "../src/native/courtChrome";
+import { chromeReflectionColors, courtChrome, courtChromeOpacity } from "../src/native/courtChrome";
 import { glassMaterial } from "../src/native/glassPreference";
 import { observeReducedTransparency } from "../src/native/reducedTransparency";
 
@@ -74,14 +74,18 @@ export function GlassSurface({
   const fill = court ? courtColors[0] : darkChrome ? "#09090B" : theme.surface;
   const strength = courtChromeOpacity(opaque, material);
   const wash = (hex: string) => `rgba(${parseInt(hex.slice(1,3),16)},${parseInt(hex.slice(3,5),16)},${parseInt(hex.slice(5,7),16)},${strength})`;
-  const tint = policy.brandTint ? theme.glassBrandTint : undefined;
+  // The neutral scrim protects ink; an orange rim, not an orange face, carries the brand.
+  const tint = policy.brandTint && !court ? theme.glassBrandTint : undefined;
+  const chromeLayers = branded && navigation && !solid && material !== "solid"
+    && (Platform.OS !== "ios" || !reduceTransparency) && (fixedBackdrop || translucentContent);
+  const reflection = chromeReflectionColors(court || dark, material);
   const liveBackdrop = chromeCanSample && !opaque && Platform.OS === "ios";
   const nativeGlass = native && liveBackdrop
     && isGlassEffectAPIAvailable() && isLiquidGlassAvailable();
   return <View testID={testID} style={[{
     borderRadius: navigation ? theme.glass.navigationRadius : theme.radius.card, borderCurve: "continuous", overflow: "hidden",
     backgroundColor: opaque ? fill : "transparent",
-    borderWidth: theme.glass.borderWidth, borderColor: opaque ? theme.border : branded && material === "system" ? (dark ? "rgba(255,255,255,.36)" : "rgba(255,255,255,.96)") : theme.glassBorder,
+    borderWidth: theme.glass.borderWidth, borderColor: opaque ? theme.border : theme.glassBorder,
   }, court ? {borderColor:courtChrome.border} : null, style]}>
     {nativeGlass ? <GlassView pointerEvents="none" accessible={false}
       glassEffectStyle={material === "tinted" || (branded && material === "system") ? "regular" : "clear"} tintColor={tint} colorScheme={dark ? "dark" : "light"}
@@ -89,14 +93,12 @@ export function GlassSurface({
       liveBackdrop ? <BlurView pointerEvents="none" accessible={false}
         intensity={intensity ?? theme.glass.blurIntensity} tint={dark ? "dark" : "light"} style={StyleSheet.absoluteFill} /> : null}
     {!opaque && !nativeGlass && tint ? <View pointerEvents="none" accessible={false} style={[StyleSheet.absoluteFill, { backgroundColor: tint }]} /> : null}
-    {branded && !opaque && material === "system" ? <View pointerEvents="none" accessible={false} style={StyleSheet.absoluteFill}>
-      <LinearGradient colors={theme.dark ? ["rgba(255,255,255,.24)","rgba(255,255,255,.06)","rgba(12,12,12,.18)","rgba(255,90,31,.20)"] : ["rgba(255,255,255,.86)","rgba(255,255,255,.32)","rgba(255,255,255,.12)","rgba(255,90,31,.10)"]} locations={[0,.19,.64,1]} start={{x:.12,y:0}} end={{x:.9,y:1}} style={StyleSheet.absoluteFill}/>
-      <LinearGradient colors={["transparent",theme.dark?"rgba(255,144,82,.50)":"rgba(255,106,0,.24)","transparent"]} locations={[0,.55,1]} start={{x:0,y:0}} end={{x:1,y:0}} style={{position:"absolute",bottom:0,left:0,right:0,height:1.5}}/>
-      <LinearGradient colors={["transparent",theme.dark?"rgba(255,255,255,.70)":"#FFFFFF","transparent"]} start={{x:0,y:0}} end={{x:1,y:0}} style={{position:"absolute",top:0,left:0,right:0,height:1}}/>
-    </View> : null}
-    {court ? <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>
-      <LinearGradient colors={[wash(courtColors[0]),wash(courtColors[1])]} start={{x:0,y:.15}} end={{x:1,y:.85}} style={StyleSheet.absoluteFill}/>
-      <LinearGradient colors={["transparent","rgba(255,211,178,.60)","transparent"]} start={{x:0,y:0}} end={{x:1,y:0}} style={{position:"absolute",top:0,left:0,right:0,height:1}}/>
+    {court && (!opaque || chromeLayers) ? <LinearGradient pointerEvents="none" accessible={false}
+      colors={[wash(courtColors[0]), wash(courtColors[1])]} start={{x:0,y:.15}} end={{x:1,y:.85}} style={StyleSheet.absoluteFill}/> : null}
+    {chromeLayers ? <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>
+      <LinearGradient colors={[reflection.crown,"transparent","transparent",reflection.base]} locations={[0,.28,.74,1]} style={StyleSheet.absoluteFill}/>
+      <LinearGradient colors={["transparent",reflection.sheen,"transparent"]} locations={[0,.42,1]} start={{x:0,y:0}} end={{x:1,y:0}} style={{position:"absolute",top:0,left:0,right:0,height:1}}/>
+      <LinearGradient colors={["transparent",reflection.orange,"transparent"]} locations={[0,.63,1]} start={{x:0,y:0}} end={{x:1,y:0}} style={{position:"absolute",bottom:0,left:0,right:0,height:1}}/>
     </View> : null}
     {liveBackdrop && branded && material === "system" && motionKey !== undefined && !court ? <ChromeReflection motionKey={motionKey} /> : null}
     {children}
