@@ -48,7 +48,7 @@ export function ReferenceCategories({ grid = false, publicOnly = false, director
   const items = categories.filter(item => !(grid && (item.title === "Alerts" || item.title === "Reviews" || item.title === "Men’s basketball")) &&
     !(publicOnly && item.href === "/notifications") && (item.href !== "/players" || !account || canBrowsePlayers(account.user.accountType)));
   const featured = directory ? items.filter(item=>item.title==="Teams" || item.title==="Women’s basketball") : [];
-  const lineup = directory ? items.filter(item=>item.title!=="Teams" && item.title!=="Women’s basketball") : items;
+  const lineup = directory ? items.filter(item=>item.title!=="Teams" && item.title!=="Women’s basketball" && item.title!=="Men’s basketball") : items;
   return <View testID={directory ? "search-directory-index" : undefined} style={{direction,flexDirection:gridColumns?"row":"column",flexWrap:gridColumns?"wrap":"nowrap",gap:directory?0:grid?5:8}}>
     {featured.length ? <View testID="directory-spotlight" style={{flexDirection:width>=350&&fontScale<1.24?"row":"column",gap:7,marginBottom:7}}>
       {featured.map(item=>{

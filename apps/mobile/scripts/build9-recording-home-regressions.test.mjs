@@ -97,10 +97,7 @@ test("Home reserves verified court space and keeps the scroll viewport above tab
   assert.match(home,/<Skeleton compact rows=\{3\} label=\{copy\("Loading your court…"/);
   assert.doesNotMatch(home,/accessibilityLabel="Search basketball directory"/);
   const tabs=readFileSync(new URL("../components/TabBar.tsx",import.meta.url),"utf8");
-  const overlay=tabs.split("\n").find(line=>line.includes("const floating ="));
-  assert.ok(overlay);
-  assert.doesNotMatch(overlay,/dashboard/);
-  assert.match(tabs,/paddingBottom: insets.bottom/);
+  assert.match(tabs,/paddingBottom: insets.bottom/); assert.doesNotMatch(tabs,/position:"absolute" as const/);
   const categories=readFileSync(new URL("../components/ReferenceCourt.tsx",import.meta.url),"utf8");
   assert.match(categories,/grid && \(item.title === "Alerts" \|\| item.title === "Reviews" \|\| item.title === "Men’s basketball"\)/);
 });

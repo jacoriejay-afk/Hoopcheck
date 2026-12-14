@@ -57,7 +57,7 @@ async function verify(browser,theme,role){
  await context.addInitScript(({user,token,exp})=>{localStorage.setItem('sb-fixture-auth-token',JSON.stringify({access_token:token,refresh_token:'fixture',expires_at:exp,expires_in:3600,token_type:'bearer',user}));localStorage.setItem('hoopcheck:device-preferences:v1',JSON.stringify({appLock:false,onboardingDone:true,haptics:false}));},{user,token,exp});
  const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
  try{
-  await page.goto(base+'/account');await page.getByRole('heading',{name:role==='player'?'@fixture_player':'@fixture_fan',exact:true}).waitFor();await page.getByRole('button',{name:'Membership & billing',exact:true}).click();await page.getByRole('button',{name:'Manage membership',exact:true}).waitFor();await page.getByRole('button',{name:'Manage membership',exact:true}).click();
+  await page.goto(base+'/account');await page.getByRole('heading',{name:role==='player'?'@fixture_player':'@fixture_fan',exact:true}).waitFor();await page.getByTestId('account-open-settings').click();await page.getByRole('button',{name:'Manage membership',exact:true}).waitFor();await page.getByRole('button',{name:'Manage membership',exact:true}).click();
   await page.getByRole('heading',{name:'Your membership',exact:true}).waitFor(); await page.getByText('HOOPCHECK MEMBERSHIP',{exact:true}).waitFor();await page.getByText('Stripe · active',{exact:true}).waitFor();
   assert.equal(await page.getByRole('button',{name:'Restore purchases',exact:true}).isDisabled(),true);assert.equal(await page.getByRole('button',{name:'Manage Apple subscription',exact:true}).isDisabled(),true);
   assert.equal(await page.getByRole('button',{name:/^Review (Pro|Premium)/}).count(),0);

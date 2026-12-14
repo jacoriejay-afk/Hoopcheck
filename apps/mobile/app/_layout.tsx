@@ -1,3 +1,5 @@
+import { HomeCourtCacheProvider } from "../src/native/HomeCourtCache";
+import { NativeAlertsBadgeProvider } from "../src/native/NativeAlertsBadge";
 import "react-native-gesture-handler";
 import { StoreKitProvider } from "../src/native/storekit";
 import { NativeDraftProvider } from "../src/native/drafts";
@@ -59,7 +61,6 @@ const editorialFonts = {
 
 // Peer destinations switch directly. Use the native stack animation for drill-in screens.
 const entryRoutes = new Set(["sign-in", "sign-up", "forgot-password", "reset-password", "link-unavailable", "choose-username", "auth/callback"]);
-const orangeDirectoryRoutes = new Set(["hoopgroups","hoopgroups/[slug]","team-hub/groups/index","team-hub/groups/[teamId]","player-market","players","players/[id]","teams","teams/[id]","womens/index","womens/[id]","settings","membership","appearance","account/highlight-camera","account/reel-submissions"]);
 const peerRoutes = new Set(["index", "dashboard", "feed", "fan-feed", "reels", "search", "notifications", "messages", "account"]);
 
 function RootLayout() {
@@ -139,14 +140,14 @@ function RootLayout() {
   // Mount the navigator and hand off from the native splash at first layout.
   // Font loading and secure session restoration run independently.
   return (
-    <GestureHandlerRootView onLayout={hideNativeSplash} style={{ flex: 1, backgroundColor: theme.background }}><SafeAreaProvider initialMetrics={initialWindowMetrics}><DevicePreferences><NetworkProvider><MfaSessionProvider userId={session.userId}><NativeAccountProvider><NativeLanguageProvider owner={sessionReady && !session.pendingSocialSignup ? session.userId : null}><StoreKitProvider><NativeDraftProvider><BottomSheetModalProvider>
+    <GestureHandlerRootView onLayout={hideNativeSplash} style={{ flex: 1, backgroundColor: theme.background }}><SafeAreaProvider initialMetrics={initialWindowMetrics}><DevicePreferences><NetworkProvider><MfaSessionProvider userId={session.userId}><NativeAccountProvider><NativeLanguageProvider owner={sessionReady && !session.pendingSocialSignup ? session.userId : null}><StoreKitProvider><NativeDraftProvider><BottomSheetModalProvider><HomeCourtCacheProvider owner={sessionReady&&!session.pendingSocialSignup?session.userId:null}><NativeAlertsBadgeProvider owner={sessionReady&&!session.pendingSocialSignup?session.userId:null} visible={["/dashboard","/search","/feed","/fan-feed","/account","/messages"].includes(pathname)}>
       <NativeChatPush owner={sessionReady && !session.pendingSocialSignup ? session.userId : null} />
       <StatusBar style={theme.dark || /^\/(teams|womens)\/(?!leagues$)[^/]+$/.test(pathname) && !signedIn ? "light" : "dark"} />
       <Stack
         screenOptions={({ route }) => ({
           animation: peerRoutes.has(route.name) ? "none" : reduced || entryRoutes.has(route.name) ? "fade" : "default",
           animationDuration: reduced ? motion.shortFade : entryRoutes.has(route.name) ? motion.entryTransition : motion.screenTransition,
-          header: ({ navigation, options, route, back }) => signedIn && (route.name === "search" || route.name === "messages" || orangeDirectoryRoutes.has(route.name)) ? <OrangeIdentityHeader includeTopInset onBack={back ? () => navigation.goBack() : undefined} /> : <NativePageHeader title={options.title || route.name} branded={route.name === "search"} onArena={route.name === "teams/[id]" || route.name === "womens/[id]"} onBack={back ? () => navigation.goBack() : undefined} />,
+          header: ({ navigation, options, route, back }) => signedIn && route.name === "search" ? <OrangeIdentityHeader includeTopInset onBack={back ? () => navigation.goBack() : undefined} /> : <NativePageHeader title={options.title || route.name} branded={route.name === "search"} onArena={route.name === "teams/[id]" || route.name === "womens/[id]"} onBack={back ? () => navigation.goBack() : undefined} />,
           headerTransparent: false,
           headerStyle: { backgroundColor: theme.background },
           headerTintColor: theme.accentText,
@@ -206,7 +207,7 @@ function RootLayout() {
         <Stack.Screen name="womens/leagues/[id]" options={{ title: "League profile" }} />
         <Stack.Screen name="womens/[id]" options={{ title: "Team profile" }} />
         <Stack.Screen name="search" options={{ title: "Search & Explore" }} />
-        <Stack.Screen name="teams" options={{ title: "Teams" }} />
+        <Stack.Screen name="teams" options={{ title: "Men’s teams" }} />
         <Stack.Screen name="teams/[id]" options={{ title: "Team profile" }} />
         <Stack.Screen name="teams/[id]/review" options={{ title: "Write a review" }} />
         <Stack.Screen name="leagues" options={{ title: "Leagues" }} />
@@ -214,7 +215,7 @@ function RootLayout() {
       </Stack>
       <PublicSystemNavigation ready={sessionReady && !session.error && !session.pendingSocialSignup} blocked={["auth","reset-password","forgot-password","sign-up","choose-username"].includes(segments[0] ?? "")} signedIn={signedIn} />
       {signedIn && !session.pendingSocialSignup && pathname !== "/account/edit" ? <TabBar /> : null}<AppLock authReady={sessionReady} openingEligible={pathname === "/" || pathname === "/dashboard"} userId={session.userId} startupError={session.error} retryStartup={() => { void bootstrap.current?.retry(); }} protectedScreen={signedIn && !session.pendingSocialSignup && !["sign-in", "sign-up", "forgot-password", "reset-password", "auth"].includes(segments[0] ?? "")} allowOnboarding={!["forgot-password", "reset-password"].includes(segments[0] ?? "")} />
-    </BottomSheetModalProvider></NativeDraftProvider></StoreKitProvider></NativeLanguageProvider></NativeAccountProvider></MfaSessionProvider></NetworkProvider></DevicePreferences></SafeAreaProvider></GestureHandlerRootView>
+    </NativeAlertsBadgeProvider></HomeCourtCacheProvider></BottomSheetModalProvider></NativeDraftProvider></StoreKitProvider></NativeLanguageProvider></NativeAccountProvider></MfaSessionProvider></NetworkProvider></DevicePreferences></SafeAreaProvider></GestureHandlerRootView>
 
 
   );

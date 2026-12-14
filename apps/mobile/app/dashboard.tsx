@@ -8,7 +8,7 @@ import { ExploreDirectoryLink, ReferenceCategories, ReferenceSearchField } from 
 import { HomeCourtside } from "../components/HomeCourtside";
 import { RoleHub } from "../components/RoleHub";
 import { useNativeAccount } from "../src/native/useNativeAccount";
-import { NATIVE2_ENABLED } from "../src/lib/native2/contracts";
+import { AlertBell } from "../components/AlertBell";
 import { GlassSurface } from "../components/GlassSurface";
 import { BrandLockup } from "../components/BrandLockup";
 import { orangeIdentity } from "../components/OrangeIdentityHeader";
@@ -106,8 +106,7 @@ export default function DashboardScreen() {
             </Animated.View> : <Animated.View entering={reduced ? undefined : FadeIn.duration(150)} style={{minHeight:51,paddingHorizontal:2,paddingVertical:3,
               flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8}}>
               <View style={{ flex:1, minWidth:0 }}><BrandLockup size={30} ink="#FFFFFF" monochrome /></View>
-              {currentAccount?.user.accountType==="player" && NATIVE2_ENABLED.highlightCamera && Platform.OS!=="web" ? <CourtPress testID="home-hoopcam" accessibilityRole="button" accessibilityLabel="HoopCam" onPress={()=>{setMenuOpen(false);router.push("/account/highlight-camera");}} style={{width:44,height:44,borderRadius:22,backgroundColor:orangeIdentity.controlBackground,justifyContent:"center",alignItems:"center"}}><Ionicons name="videocam-outline" size={23} color={orangeIdentity.headerInk}/></CourtPress>:null}
-              <CourtPress testID="orange-header-alerts" accessibilityRole="button" accessibilityLabel={ft("Alerts")} onPress={()=>router.push({pathname:"/notifications",params:{tab:"activity"}})} style={{ width:44, height:44, justifyContent:"center", alignItems:"center" }}><Ionicons name="notifications-outline" size={23} color="#FFFFFF"/></CourtPress>
+              <AlertBell onOpen={()=>setMenuOpen(false)} />
               <CourtPress accessibilityRole="button" accessibilityLabel="Open account menu"
                 accessibilityState={{expanded:menuOpen}} onPress={()=>setMenuOpen(open=>!open)}
                 style={({pressed})=>({width:44,height:44,borderRadius:theme.radius.control,
@@ -130,7 +129,7 @@ export default function DashboardScreen() {
                 {label:"Settings",path:"/settings",icon:"settings-outline"},
                 {label:"About HoopCheck",path:"/about",icon:"help-circle-outline"},
               ] as const).map(item=><Pressable key={item.path} accessibilityRole="menuitem"
-                accessibilityLabel={ft(item.label)} onPress={()=>{setMenuOpen(false); if(item.label==="Search") { setSearchOpen(true); } else if(item.label==="HoopChat") router.push({pathname:"/notifications",params:{tab:"chat"}}); else router.push(item.path);}}
+                accessibilityLabel={ft(item.label)} onPress={()=>{setMenuOpen(false); if(item.label==="Search") { setSearchOpen(true); } else router.push(item.path);}}
                 style={({pressed})=>({flexDirection:"row",alignItems:"center",gap:10,minHeight:48,
                   paddingHorizontal:12,borderRadius:theme.radius.control,backgroundColor:pressed?theme.accentSurface:"transparent"})}>
                 <Ionicons name={item.icon} size={19} color={theme.accent}/>
@@ -144,19 +143,21 @@ export default function DashboardScreen() {
           <View style={{ paddingHorizontal: 13, gap: 10 }}>
             <HomeWelcomeBanner member={currentAccount ? {name:identityLabel,tier:currentAccount.tier} : undefined} />
             {!searchOpen ? <ReferenceSearchField value={search} onChange={setSearch} onSubmit={submitSearch} /> : null}
-            <View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",columnGap:8}}><BrandHeading accessibilityRole="header">{ft("Quick access")}</BrandHeading><ExploreDirectoryLink /></View>
-            <ReferenceCategories grid />
           </View>
           <View style={styles.members}>
           <HomeCourtside refreshVersion={refreshVersion} onRefreshFinished={finishRefresh}/>
+          <View style={{gap:8}}>
+            <View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",columnGap:8}}><BrandHeading accessibilityRole="header">{ft("Quick access")}</BrandHeading><ExploreDirectoryLink /></View>
+            <ReferenceCategories grid />
+          </View>
           {currentAccount ? <>
           <Pressable accessibilityRole="button" accessibilityLabel="Account tools & support" accessibilityState={{expanded:supportExpanded}} onPress={()=>setSupportExpanded(open=>!open)} style={{minHeight:48,flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}><Text style={{color:theme.foreground,fontWeight:"700"}}>Account tools &amp; support</Text><Ionicons name={supportExpanded?"chevron-up":"chevron-down"} size={18} color={theme.muted}/></Pressable>
           {supportExpanded ? <RoleHub /> : null}
           </> : null}
-          {currentAccount ? <View>
+          {currentAccount && groupsEnabled ? <View>
             <Pressable accessibilityRole="link" testID="home-hoopgroups" accessibilityLabel="Open HoopGroups communities" onPress={()=>router.push("/hoopgroups")} style={({pressed})=>({minHeight:52,flexDirection:"row",alignItems:"center",gap:10,paddingVertical:8,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border,opacity:pressed?.7:1})}>
               <Ionicons name="people-outline" size={theme.courtside.navigation.iconSize} color={theme.accent}/>
-              <View style={{flex:1}}><Text style={{color:theme.foreground,fontWeight:"600",fontSize:14}}>HoopGroups</Text><Text style={{color:theme.muted,fontSize:12}}>{groupsEnabled?"Browse groups and channels":"Group creation and channels are preparing for launch."}</Text></View>
+              <View style={{flex:1}}><Text style={{color:theme.foreground,fontWeight:"600",fontSize:14}}>HoopGroups</Text><Text style={{color:theme.muted,fontSize:12}}>{ft("Browse HoopGroups")}</Text></View>
               <Ionicons name="chevron-forward" size={17} color={theme.muted}/>
             </Pressable>
           </View>:null}
@@ -200,8 +201,8 @@ const styles = StyleSheet.create({
   scrollViewport: { flex: 1 },
   // The in-flow tab bar already owns the bottom safe area on Home.
   scroll: { flexGrow: 1, paddingBottom: 24 },
-  members: { gap: 20, paddingHorizontal: 13, paddingTop: 6 },
-  content: { width: "100%", maxWidth: 640, alignSelf: "center", gap: 20 },
+  members: { gap: 16, paddingHorizontal: 13, paddingTop: 6 },
+  content: { width: "100%", maxWidth: 640, alignSelf: "center", gap: 13 },
   title: { fontSize: 32, fontWeight: "900", letterSpacing: -0.7, marginBottom: 16 },
   directories: { gap: 8, marginTop: 6 },
   directory: { minHeight: 70, flexDirection: "row", alignItems: "center", gap: 12, borderWidth: 1, padding: 12 },

@@ -112,7 +112,10 @@ export function CuratedReels({ owner, origin, hiddenIds, excludedAuthors, onHide
         renew("token-refresh");
       } else invalidate();
     });
-    const app = AppState.addEventListener("change", value => { if (value !== "active") invalidate(); });
+    const app = AppState.addEventListener("change", value => {
+      if (value !== "active") invalidate();
+      else if (live && controller.signal.aborted) refresh();
+    });
     const active = () => live && !controller.signal.aborted && AppState.currentState === "active";
     setState({ kind: "loading" });
     void readNativeReelCatalog(supabase, origin, owner, controller.signal, active, firstPartyJsonFetch).then(catalog => {
@@ -124,7 +127,7 @@ export function CuratedReels({ owner, origin, hiddenIds, excludedAuthors, onHide
       expiry = setTimeout(() => renew("deadline"), deadline - now);
     }).catch(() => { if (active()) invalidate(); });
     return () => { live = false; controller.abort(); clearTimeout(expiry); auth.data.subscription.unsubscribe(); app.remove(); };
-  }, [owner, origin, revision]);
+  }, [owner, origin, revision, refresh]);
 
   // Foreground authorization and expiry are established by the effect and timer.
   const now = state.kind === "ready" ? state.observedAt : 0;

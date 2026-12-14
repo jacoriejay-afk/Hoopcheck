@@ -78,9 +78,9 @@ async function verify(browser,theme,role='fan',moderator=false){
   await page.goto(`${base}/team-hub/groups`);await page.getByText('Fixture Club Group',{exact:true}).waitFor();
   // Approved icon-only dock: test accessible name, selection, and touch target.
   await page.evaluate(()=>document.fonts.ready);
-  const feedTab=page.getByTestId('orange-dock-feed');
+  const feedTab=page.getByTestId('orange-dock-home');
   await feedTab.waitFor({state:'visible'});
-  assert.equal(await feedTab.getAttribute('aria-label'),'Feed');
+  assert.equal(await feedTab.getAttribute('aria-label'),'Home');
   assert.equal(await feedTab.getAttribute('aria-selected'),'true');
   const bounds=await feedTab.boundingBox();assert.ok(bounds&&bounds.width>=44&&bounds.height>=44);
   assert.equal(await feedTab.getByTestId('tab-label-hoopfeed').count(),0);

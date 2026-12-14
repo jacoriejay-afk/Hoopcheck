@@ -1,6 +1,8 @@
 import type { NativeLanguage } from "./languageCopy";
 const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
   "en": {
+    "Search & Explore": "Search & Explore",
+    "Profile": "Profile",
     "Messages": "Messages",
     "Feed": "Feed",
     "Explore": "Explore",
@@ -21,6 +23,8 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Edit profile"
   },
   "es": {
+    "Search & Explore": "Buscar y explorar",
+    "Profile": "Perfil",
     "Messages": "Mensajes",
     "Feed": "Feed",
     "Explore": "Explorar",
@@ -41,6 +45,8 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Editar perfil"
   },
   "fr": {
+    "Search & Explore": "Rechercher et explorer",
+    "Profile": "Profil",
     "Messages": "Messages",
     "Feed": "Fil",
     "Explore": "Explorer",
@@ -61,6 +67,8 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Modifier le profil"
   },
   "de": {
+    "Search & Explore": "Suchen und entdecken",
+    "Profile": "Profil",
     "Messages": "Nachrichten",
     "Feed": "Feed",
     "Explore": "Entdecken",
@@ -81,6 +89,8 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Profil bearbeiten"
   },
   "tr": {
+    "Search & Explore": "Ara ve keşfet",
+    "Profile": "Profil",
     "Messages": "Mesajlar",
     "Feed": "Akış",
     "Explore": "Keşfet",
@@ -101,6 +111,8 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Profili düzenle"
   },
   "pt": {
+    "Search & Explore": "Pesquisar e explorar",
+    "Profile": "Perfil",
     "Messages": "Mensagens",
     "Feed": "Feed",
     "Explore": "Explorar",
@@ -121,6 +133,8 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Editar perfil"
   },
   "it": {
+    "Search & Explore": "Cerca ed esplora",
+    "Profile": "Profilo",
     "Messages": "Messaggi",
     "Feed": "Feed",
     "Explore": "Esplora",
@@ -141,6 +155,8 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Modifica profilo"
   },
   "el": {
+    "Search & Explore": "Αναζήτηση και εξερεύνηση",
+    "Profile": "Προφίλ",
     "Messages": "Μηνύματα",
     "Feed": "Ροή",
     "Explore": "Εξερεύνηση",
@@ -161,6 +177,8 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Επεξεργασία προφίλ"
   },
   "ar": {
+    "Search & Explore": "البحث والاستكشاف",
+    "Profile": "الملف الشخصي",
     "Messages": "الرسائل",
     "Feed": "الخلاصة",
     "Explore": "استكشاف",
@@ -181,6 +199,8 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "تعديل الملف الشخصي"
   },
   "ru": {
+    "Search & Explore": "Поиск и обзор",
+    "Profile": "Профиль",
     "Messages": "Сообщения",
     "Feed": "Лента",
     "Explore": "Обзор",
@@ -201,6 +221,8 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Редактировать профиль"
   },
   "az": {
+    "Search & Explore": "Axtar və kəşf et",
+    "Profile": "Profil",
     "Messages": "Mesajlar",
     "Feed": "Lent",
     "Explore": "Kəşf et",
@@ -221,6 +243,8 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Profili redaktə et"
   },
   "pl": {
+    "Search & Explore": "Szukaj i odkrywaj",
+    "Profile": "Profil",
     "Messages": "Wiadomości",
     "Feed": "Aktualności",
     "Explore": "Odkrywaj",
@@ -241,6 +265,8 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Edytuj profil"
   },
   "zh": {
+    "Search & Explore": "搜索与探索",
+    "Profile": "个人资料",
     "Messages": "消息",
     "Feed": "动态",
     "Explore": "探索",
@@ -261,6 +287,8 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "编辑资料"
   },
   "ja": {
+    "Search & Explore": "検索と探索",
+    "Profile": "プロフィール",
     "Messages": "メッセージ",
     "Feed": "フィード",
     "Explore": "発見",
@@ -281,6 +309,8 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "プロフィール編集"
   },
   "sr": {
+    "Search & Explore": "Pretraga i istraživanje",
+    "Profile": "Profil",
     "Messages": "Poruke",
     "Feed": "Objave",
     "Explore": "Istraži",
@@ -301,6 +331,8 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Uredi profil"
   },
   "fi": {
+    "Search & Explore": "Haku ja selaus",
+    "Profile": "Profiili",
     "Messages": "Viestit",
     "Feed": "Syöte",
     "Explore": "Tutki",
@@ -321,6 +353,8 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Muokkaa profiilia"
   },
   "he": {
+    "Search & Explore": "חיפוש וגילוי",
+    "Profile": "פרופיל",
     "Messages": "הודעות",
     "Feed": "פיד",
     "Explore": "גילוי",
@@ -341,6 +375,8 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "עריכת פרופיל"
   },
   "lt": {
+    "Search & Explore": "Ieškoti ir naršyti",
+    "Profile": "Profilis",
     "Messages": "Žinutės",
     "Feed": "Srautas",
     "Explore": "Atrasti",
@@ -361,6 +397,8 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Redaguoti profilį"
   },
   "uk": {
+    "Search & Explore": "Пошук і огляд",
+    "Profile": "Профіль",
     "Messages": "Повідомлення",
     "Feed": "Стрічка",
     "Explore": "Огляд",

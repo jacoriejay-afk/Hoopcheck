@@ -65,7 +65,7 @@ export function RoleHub() {
     </View>
     <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>
       {links.map(item=><Pressable key={item.href} accessibilityRole="link"
-        accessibilityLabel={item.label} onPress={()=>item.href==="/messages"?router.push({pathname:"/notifications",params:{tab:"chat"}}):router.push(item.href)}
+        accessibilityLabel={item.label} onPress={()=>router.push(item.href)}
         style={({pressed})=>({minHeight:49,width:"48%",paddingHorizontal:10,paddingVertical:9,borderRadius:12,
           borderWidth:1,borderColor:theme.border,
           backgroundColor:theme.surface,flexDirection:"row",alignItems:"center",

@@ -2,14 +2,17 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigation, useRouter } from "expo-router";
 import { usePreventRemove } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
+import { useEditorialType } from "../../src/editorialType";
+import { ProfileAvatar } from "../../components/ProfileAvatar";
 import { NativePageHeader } from "../../components/NativePageHeader";
 import { HoopCheckLoading } from "../../components/HoopCheckLoading";
 import { saveProfileEditParts, type EditPart } from "../../src/native/profileEditSave";
-import { Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, Switch, Text, TextInput, View } from "react-native";
+import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { PrivateCoverPhoto } from "../../components/PrivateCoverPhoto";
 import { ProfilePhotoEditor } from "../../components/ProfilePhotoEditor";
-import { Button, GlassCard } from "../../src/primitives";
+import { Button } from "../../src/primitives";
 import { supabase } from "../../src/lib/supabase";
 import { useEntryTheme } from "../../src/theme";
 import { useNativeAccount } from "../../src/native/useNativeAccount";
@@ -20,7 +23,7 @@ import { useActiveScreen } from "../../src/native/useActiveScreen";
 import { parseProfileDraft, privateProfileRole, profileCovers, profileLayouts, profileSocialFields, readOwnAppearance, readOwnProfile, saveOwnAppearance, saveOwnProfile, type EditableProfile, type OwnProfile, type ProfileAppearance } from "../../src/native/profileEditor";
 
 export default function ProfileEditorScreen() {
-  const theme = useEntryTheme(); const router = useRouter(); const navigation = useNavigation();
+  const theme = useEntryTheme(); const type=useEditorialType(); const router = useRouter(); const navigation = useNavigation();
   const { account, loading: accountLoading, error: accountError, retry: retryAccount } = useNativeAccount(); const active = useActiveScreen();
   const { preferences, ready: preferencesReady, update: updatePreferences } = useDevicePreferences();
   const [unitsBusy, setUnitsBusy] = useState(false); const [unitsError, setUnitsError] = useState("");
@@ -52,10 +55,10 @@ export default function ProfileEditorScreen() {
   useEffect(() => { const scope = ++actionScope.current; setPending(false); setMessage(""); setAppearance(null); setCoverError(""); setFailed([]); setLeaving(null); setSection(null); setApprovedPhoto(null); setPhotoDraft(false); setCoverDraft(false); setAvatarBusy(false); setCoverBusy(false); saving.current=false; return () => { actionScope.current = scope + 1; }; }, [uid]);
   useEffect(() => {
     if (!uid || !active) return;
-    let alive = true; setLoading(true); setAppearanceLoading(true); setMessage(""); setProfile(null);
+    let alive = true; setLoading(true); setAppearanceLoading(true); setMessage("");
     void readOwnProfile(supabase, uid).then(result => {
       if (!alive) return; setProfile(result);
-    }).catch(() => { if (alive) setMessage("Your profile could not be loaded. Try again."); }).finally(() => { if (alive) setLoading(false); });
+    }).catch(() => { if (alive) {setProfile(null);setMessage("Your profile could not be loaded. Try again.");} }).finally(() => { if (alive) setLoading(false); });
     void readOwnAppearance(supabase,uid).then(value => {
       if (alive) { setAppearance({ owner: uid, value }); setCoverError(""); }
     }).catch(() => {
@@ -72,7 +75,7 @@ export default function ProfileEditorScreen() {
           .eq("id", uid).setHeader("Authorization", `Bearer ${token}`).abortSignal(avatarRead.signal).maybeSingle();
         if (alive && !avatarRead.signal.aborted) setApprovedPhoto({owner:uid,uri:data?.avatar_moderation_status==="approved"?data.avatar_url:null});
       } catch { /* The initials fallback does not block profile editing. */ }
-      finally { clearTimeout(avatarTimeout); }
+      finally { clearTimeout(avatarTimeout);if(alive)setApprovedPhoto(previous=>previous?.owner===uid?previous:{owner:uid,uri:null}); }
     })();
     return () => { alive = false; clearTimeout(avatarTimeout); avatarRead.abort(); };
   }, [uid, active, revision]);
@@ -161,13 +164,14 @@ export default function ProfileEditorScreen() {
           <Button secondary onPress={()=>{if(!uid)retryAccount();else setLoading(true);setRevision(value=>value+1);}}>Retry profile</Button>
         </> : <>
           <View style={{gap:theme.spacing.xs}}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Edit member cover and style" accessibilityState={{expanded:section==="cover"}} onPress={()=>setSection(section==="cover"?null:"cover")} style={{height:coverHeight,borderRadius:theme.radius.card,backgroundColor:cover,overflow:"hidden",alignItems:"flex-end",justifyContent:"flex-start",padding:10}}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Edit member cover and style" accessibilityState={{expanded:section==="cover"}} onPress={()=>setSection(section==="cover"?null:"cover")} style={{height:coverHeight,borderRadius:theme.radius.card,backgroundColor:theme.entityHero.background,overflow:"hidden",alignItems:"flex-end",justifyContent:"flex-start",padding:10}}>
+              <LinearGradient accessible={false} pointerEvents="none" colors={["#201611",cover,"#2B1B13"]} start={{x:0,y:.7}} end={{x:1,y:0}} style={StyleSheet.absoluteFill}/>
               <PrivateCoverPhoto key={uid+":"+coverRevision} owner={uid} />
               <View pointerEvents="none" style={{backgroundColor:"#181818",paddingHorizontal:10,paddingVertical:7,borderRadius:20}}><Text style={{color:"#FFFFFF",fontWeight:"700"}}>Edit cover</Text></View>
             </Pressable>
             <View style={{marginTop:-30,marginHorizontal:12,flexDirection:"row",gap:12,alignItems:"flex-end"}}>
               <Pressable accessibilityRole="button" accessibilityLabel="Edit profile photo" accessibilityState={{expanded:section==="photo"}} onPress={()=>setSection(section==="photo"?null:"photo")} style={{width:64,height:64,borderRadius:32,borderWidth:3,borderColor:theme.background,backgroundColor:theme.surface,alignItems:"center",justifyContent:"center"}}>
-                {avatarUri ? <Image accessible={false} source={{uri:avatarUri}} style={{width:58,height:58,borderRadius:29}}/> : <Text style={{...theme.type.section,color:theme.foreground}}>{Array.from(values.display_name.trim() || "H")[0]?.toUpperCase()}</Text>}
+                <ProfileAvatar name={values.display_name.trim()||"HoopCheck member"} size={58} url={avatarUri} identityPending={approvedPhoto?.owner!==uid} deferFallback/>
                 <View pointerEvents="none" style={{position:"absolute",right:-4,bottom:-2,padding:4,borderRadius:12,backgroundColor:theme.surface}}><Ionicons name="camera-outline" size={15} color={theme.accentText}/></View>
               </Pressable>
               <View style={{flex:1,minWidth:0}}><Text testID="profile-draft-name-preview" style={{...theme.type.section,color:theme.foreground}}>{values.display_name.trim()||"Your display name"}</Text>{profile.username?<Text style={{color:theme.muted}}>@{profile.username}</Text>:null}</View>
@@ -182,12 +186,12 @@ export default function ProfileEditorScreen() {
               <View accessibilityRole="radiogroup" accessibilityLabel="Profile cover color" style={{flexDirection:"row",flexWrap:"wrap",gap:theme.spacing.sm}}>{profileCovers.map(item => <Pressable key={item.id} accessibilityRole="radio" accessibilityLabel={`${item.label} cover`} accessibilityState={{checked:ownAppearance.cover===item.id,disabled:pending}} disabled={pending} onPress={()=>changeAppearance({...ownAppearance,cover:item.id})} style={{flexGrow:1,flexBasis:92,minHeight:theme.touch.prominent,padding:theme.spacing.sm,borderWidth:2,borderColor:ownAppearance.cover===item.id?theme.accent:theme.border,borderRadius:theme.radius.card,gap:theme.spacing.xs,backgroundColor:theme.surface}}><View accessible={false} style={{height:30,borderRadius:theme.radius.control,backgroundColor:item.color}}/><Text style={{...theme.type.caption,color:theme.foreground,fontWeight:ownAppearance.cover===item.id?"700":"400"}}>{item.label}{ownAppearance.cover===item.id?" · Selected":""}</Text></Pressable>)}</View><Text accessibilityRole="header" style={{...theme.type.section,color:theme.foreground}}>Profile layout</Text><View accessibilityRole="radiogroup" accessibilityLabel="Profile layout" style={{gap:8}}>{profileLayouts.map(layout=><Pressable key={layout} accessibilityRole="radio" accessibilityState={{checked:ownAppearance.layout===layout,disabled:pending}} disabled={pending} onPress={()=>changeAppearance({...ownAppearance,layout})} style={{minHeight:48,padding:12,borderRadius:theme.radius.control,borderWidth:1,borderColor:ownAppearance.layout===layout?theme.accent:theme.border,backgroundColor:ownAppearance.layout===layout?theme.accentSurface:theme.surface}}><Text style={{color:theme.foreground,fontWeight:"700"}}>{layout==="compact"?"Compact · more on screen":layout==="showcase"?"Showcase · bold player identity":"Standard · balanced"}{ownAppearance.layout===layout?" ✓":""}</Text></Pressable>)}</View><Text accessibilityRole="header" style={{...theme.type.section,color:theme.foreground}}>Social links</Text>{profileSocialFields.map(field=><View key={field.key} style={{gap:5}}><Text style={{color:theme.foreground,fontWeight:"700"}}>{field.label}</Text><TextInput accessibilityLabel={field.label+" URL"} keyboardType="url" autoCapitalize="none" autoCorrect={false} maxLength={250} editable={!pending} value={ownAppearance.links[field.key]} onChangeText={value=>changeAppearance({...ownAppearance,links:{...ownAppearance.links,[field.key]:value}})} placeholder={field.host?"https://"+field.host+"/yourprofile":"https://yourwebsite.com"} placeholderTextColor={theme.muted} style={{minHeight:48,borderWidth:1,borderColor:theme.border,borderRadius:theme.radius.control,paddingHorizontal:12,color:theme.foreground,backgroundColor:theme.input}}/></View>)}
             </>:<><Text accessibilityRole="alert" style={{color:theme.muted}}>{coverError||"Member appearance is unavailable."}</Text><Button secondary onPress={()=>setRevision(value=>value+1)}>Retry appearance</Button></>}
           </View>
-          <GlassCard style={{gap:theme.spacing.sm}}>
-            <Text accessibilityRole="header" style={{...theme.type.section,color:theme.foreground}}>Profile details</Text>
+          <View style={{gap:theme.spacing.sm,paddingVertical:theme.spacing.sm}}>
+            <Text accessibilityRole="header" style={{...type("action","Profile details"),color:theme.accentText}}>Profile details</Text>
             {field("display_name",80)}{field("bio",500,true)}
-          </GlassCard>
-          <GlassCard style={{gap:theme.spacing.sm}}>
-            <Text accessibilityRole="header" style={{...theme.type.section,color:theme.foreground}}>Who can see your profile?</Text>
+          </View>
+          <View style={{gap:theme.spacing.sm,paddingVertical:theme.spacing.sm}}>
+            <Text accessibilityRole="header" style={{...type("action","Who can see your profile?"),color:theme.accentText}}>Who can see your profile?</Text>
             {privateProfileRole(profile.account_type) ? <Text style={{color:theme.muted}}>Your account uses a private profile.</Text>:
             <View accessibilityRole="radiogroup" accessibilityLabel="Player profile visibility" style={{gap:8}}>
               {(["public","players_only"] as const).map(value=><Pressable key={value} accessibilityRole="radio" accessibilityLabel={value==="public"?"Public profile":"Players only"} accessibilityState={{checked:values.profile_visibility===value,disabled:pending}} disabled={pending} onPress={()=>change("profile_visibility",value)} style={{minHeight:48,justifyContent:"center",padding:12,gap:3,borderWidth:1,borderColor:values.profile_visibility===value?theme.accent:theme.border,borderRadius:12}}>
@@ -195,7 +199,7 @@ export default function ProfileEditorScreen() {
                 <Text style={{...theme.type.caption,color:theme.muted}}>{value==="public"?"Allows people outside the verified player community to view eligible profile information.":"Limits eligible profile information to players under HoopCheck’s access rules."}</Text>
               </Pressable>)}
             </View>}
-          </GlassCard>
+          </View>
           {fold("Background",<>{field("hometown",120)}{field("nationality",80)}</>)}
           {profile.account_type==="player"?fold("Basketball career",<>{field("position", 30)}{field("height", 24)}<View style={{gap:8}}><Text style={{color:theme.muted}}>Height display units (this device)</Text><View accessibilityRole="radiogroup" style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>{(["metric","imperial"] as const).map(unit=><Pressable key={unit} accessibilityRole="radio" accessibilityState={{checked:measurementSystem===unit,disabled:!preferencesReady||unitsBusy}} disabled={!preferencesReady||unitsBusy} onPress={()=>{setUnitsBusy(true);setUnitsError("");void updatePreferences({measurementSystem:unit}).catch(()=>setUnitsError("Couldn’t save measurement units. Try again.")).finally(()=>setUnitsBusy(false));}} style={{minHeight:48,padding:12,borderRadius:12,borderWidth:1,borderColor:measurementSystem===unit?theme.accent:theme.border}}><Text style={{color:theme.foreground}}>{unit==="metric"?"Metric (cm)":"Imperial (ft/in)"}</Text></Pressable>)}</View><Text style={{color:theme.muted}}>{heightPreview(values.height,measurementSystem) ? `Approximate height: ${heightPreview(values.height,measurementSystem)}` : "Enter an explicit unit (for example 193 cm or 6 ft 4 in) to preview a conversion."} Saved height is not changed by this preference.</Text>{unitsError?<Text accessibilityRole="alert" style={{color:theme.foreground}}>{unitsError}</Text>:null}</View><Text style={{ color: theme.muted }}>Professional years: {profile.years_pro || "Not set"}. Changes require verification.</Text>{field("current_country", 120)}{toggle("current_country_public", "Show current country publicly")}{toggle("free_agent", "Free agent")}{!values.free_agent ? field("current_team", 160) : null}<Text style={{ color: theme.muted }}>Current team is self-reported. Verified affiliations and review eligibility are handled separately.</Text></>,"Position, height, and current team"):null}
           {profile.account_type==="coach"?fold("Coaching career",field("experience_summary",1000,true)):null}

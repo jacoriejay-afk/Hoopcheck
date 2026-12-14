@@ -11,13 +11,15 @@ test("Chat avoids showing empty and error states together and hides inbox action
  assert.match(chat,/accessibilityLabel=\{words.back\}/);
  assert.match(chat,/ConversationSafety/);
 });
-test("Account retains one Settings entry, membership and security actions",()=>{
- const account=read("../app/account.tsx");
+test("Account retains one Settings entry and private tools live only there",()=>{
+ const account=read("../app/account.tsx"),settings=read("../app/settings.tsx");
  assert.equal((account.match(/router.push\("\/settings"\)/g)||[]).length,1);
  assert.match(account,/testID="account-open-settings"/);
- assert.match(account,/Manage membership/);
- assert.match(account,/Two-factor authentication/);
- assert.match(account,/Privacy Request Center/);
+ for(const label of ["Manage membership","Two-factor authentication","Privacy Request Center","Sign out of this device"]){
+   assert.ok(settings.includes(label),label);
+   assert.ok(!account.includes(label),label);
+ }
+ assert.match(settings,/revokeNativeChatPushBeforeSignOut[(][)]/);
 });
 
 test("Social rows preserve real actions and owner scoped counts",()=>{

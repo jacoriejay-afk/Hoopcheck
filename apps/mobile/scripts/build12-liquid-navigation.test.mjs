@@ -24,10 +24,8 @@ test("bottom navigation uses a legible surface, customizable iOS glass and reduc
   assert.doesNotMatch(tabs, /colorScheme=/);
   assert.match(glass, /AccessibilityInfo\.isReduceTransparencyEnabled\(\)/);
   assert.match(glass, /Platform\.OS !== "ios" \|\| reduceTransparency/);
-  assert.match(tabs, /if \(reduced \|\| previous\.width !== width/);
-  assert.match(tabs, /position: "absolute" as const, left: 0, right: 0, bottom: 0/);
+  assert.match(tabs, /!reduced\?\{transform/); assert.doesNotMatch(tabs,/position:"absolute" as const/);
   assert.match(tabs, /paddingBottom: insets\.bottom/);
-  assert.match(tabs, /<GestureDetector gesture=\{slide\} touchAction="pan-y"><View accessibilityRole="tablist"/);
 });
 
 test("Home safe-area header preserves glass controls without overlapping scrolling content", () => {
@@ -45,17 +43,15 @@ test("Home safe-area header preserves glass controls without overlapping scrolli
   assert.match(home, /<SafeAreaView edges=\{\["top"\]\} style=\{\[styles\.pinnedHeader/);
   assert.match(home, /<BrandLockup size=\{30\} ink="#FFFFFF" monochrome \/>/);
   assert.match(home, /accessibilityLabel="Open account menu"/);
-  assert.match(home, /item.label==="HoopChat"\) router\.push\(\{pathname:"\/notifications",params:\{tab:"chat"\}\}\)/);
+  assert.match(home, /label:"HoopChat",path:"\/messages"/);
+  assert.match(home, /else router\.push\(item.path\)/);
   const account = read("../app/account.tsx");
-  assert.match(account, /title="HoopChat"[^\n]*params:\{tab:"chat"\}/);
+  assert.match(account,/title="HoopChat"[^\n]*router\.push\("\/messages"\)/);
 });
 
 test("HoopCheck navigation uses recognizable Home and Search glyphs with consistent authored icon sizing", () => {
   const tabs = read("../components/TabBar.tsx");
-  assert.match(tabs, /import \{ Ionicons \} from "@expo\/vector-icons"/);
-  assert.match(tabs, /tab\.icon === "home" \? <Ionicons name=\{selected \? "home" : "home-outline"\}/);
-  assert.match(tabs, /tab\.icon === "search" \? <Ionicons name=\{selected \? "search" : "search-outline"\}/);
-  assert.match(tabs, /<ArenaIcon name=\{tab\.icon\} size=\{theme\.courtside\.navigation\.iconSize\}/);
+  assert.match(tabs, /import \{ Ionicons \} from "@expo\/vector-icons"/); assert.match(tabs,/icon:"home-outline",active:"home"/); assert.match(tabs,/icon:"search-outline",active:"search"/);
   assert.match(tabs, /<GlassSurface navigation branded/);
   assert.match(read("../components/GlassSurface.tsx"), /isGlassEffectAPIAvailable\(\) && isLiquidGlassAvailable\(\)/);
   assert.match(read("../components/GlassSurface.tsx"), /observeReducedTransparency\(/);

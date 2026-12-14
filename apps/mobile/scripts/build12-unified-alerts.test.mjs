@@ -30,9 +30,10 @@ test("embedded HoopChat reuses owner-scoped accepted threads and pending request
   assert.match(inbox,/latest\.data\.session\?\.user\.id!==viewer/);
   assert.match(messages, /withHoopChatDeadline\(async signal/);
   assert.match(messages, /HoopCheckLoading compact label="Loading conversations/);
-  const header = read("../components/OrangeIdentityHeader.tsx"), layout = read("../app/_layout.tsx");
-  assert.match(layout,/route\.name === "messages"[\s\S]*<OrangeIdentityHeader/);
-  assert.match(header,/testID="orange-header-alerts"[^\n]*onPress=\{\(\)=>router\.navigate\(\{pathname:"\/notifications",params:\{tab:"activity"\}\}\)\}/);
+  const header = read("../components/OrangeIdentityHeader.tsx"), layout = read("../app/_layout.tsx"),bell=read("../components/AlertBell.tsx");
+  assert.match(layout,/name="messages" options=\{\{ title: "HoopChat", headerShown: false/);
+  assert.match(header,/<AlertBell \/>/);
+  assert.match(bell,/pathname:"\/notifications",params:\{tab:"activity"\}/);
   assert.doesNotMatch(messages,/>Basketball alerts<\/Button>/);
 });
 
@@ -58,13 +59,13 @@ test("Activity avoids heavyweight cards and uses the shared reduced-motion loadi
   assert.match(alerts, /noticeMatches\(item, filter\)/);
 });
 
-test("Home and Account HoopChat shortcuts deep-link to the Alerts conversation tab", () => {
+test("Home opens HoopChat directly and Account keeps its existing shortcut", () => {
   const alerts = read("../app/notifications.tsx");
   const home = read("../app/dashboard.tsx");
+  assert.match(home,/label:"HoopChat",path:"\/messages"/);
   const account = read("../app/account.tsx");
   assert.match(alerts, /useLocalSearchParams<\{ tab\?: string \}>\(\)/);
   assert.match(alerts, /tab === "chat" \? "chat" : tab === "requests" \? "requests"/);
   assert.match(alerts, /if \(tab === "chat" \|\| tab === "requests" \|\| tab === "activity"\) setSection\(tab\)/);
-  assert.match(home, /item\.label==="HoopChat"\) router\.push\(\{pathname:"\/notifications",params:\{tab:"chat"\}\}\)/);
-  assert.match(account, /title="HoopChat"[^\n]*onPress=\{\(\)=>router\.push\(\{pathname:"\/notifications",params:\{tab:"chat"\}\}\)\}/);
+  assert.match(account,/title="HoopChat"[^\n]*router\.push\("\/messages"\)/);
 });

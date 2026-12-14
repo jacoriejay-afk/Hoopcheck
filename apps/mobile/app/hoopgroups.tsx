@@ -41,7 +41,7 @@ export default function HoopGroups() {
       paddingHorizontal:theme.spacing.md,paddingTop:theme.spacing.sm,gap:theme.spacing.sm,paddingBottom:theme.spacing.xl,maxWidth:700,width:"100%",alignSelf:"center"}}>
       <View ref={content} collapsable={false} style={{gap:14}}>
       {(!inviteSlug && !chatDiscussionHint) || !enabled ? <>
-        <GroupMasthead eyebrow="HOOPGROUPS" title="Find your basketball community" description={enabled ? "Discover independent groups, join discussions, or start a group of your own." : "Independent groups are not available yet. Team Fan Groups are listed separately."} />
+        <GroupMasthead eyebrow="HOOPGROUPS" title={ct("groupFind")} description={enabled ? ct("groupTagline") : "Independent groups are not available yet. Team Fan Groups are listed separately."} />
         <GroupSwitchLink label="Team Fan Groups" detail="Find the fan group for a club." onPress={() => router.push("/team-hub/groups")} />
       </> : null}
       {enabled ? <HoopGroupsChannels inviteSlug={inviteSlug} invitationHint={groupAlertId(invitation)} discussionHint={chatDiscussionHint ?? groupAlertId(channel)} fromChat={Boolean(chatDiscussionHint)} jumpToPost={jumpToPost} /> : <>

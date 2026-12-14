@@ -1,4 +1,5 @@
 import { useEditorialType } from "../src/editorialType";
+import { useNativeChromeHidden } from "../src/native/nativeChromeVisibility";
 import { useChatAppearance } from "../src/native/useChatAppearance";
 import { chatAppearanceColors, chatPalettes } from "../src/native/chatAppearance";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -22,7 +23,7 @@ import {chatControls} from "../../../lib/mobile-copy/chat-controls-copy";
 import {groupAccessText} from "../../../lib/mobile-copy/group-access-copy";
 import {composerText} from "../../../lib/mobile-copy/feed-composer-copy";
 import { useHaptics } from "../src/native/haptics";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { AppState, Image, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { randomUUID } from "expo-crypto";
@@ -74,6 +75,12 @@ function ChatDraftLabel({owner,thread,label}:{owner:string;thread:string;label:s
   const theme=useEntryTheme();
   const type=useEditorialType();
   return draft.trim()?<Text style={{color:theme.accentText,...type("label",label)}}>{label}</Text>:null;
+}
+function ReplySwipe({enabled,direction,onReply,children}:{enabled:boolean;direction:"ltr"|"rtl";onReply:()=>void;children:ReactElement}){
+  const gesture=useMemo(()=>Gesture.Pan().enabled(enabled)
+    .activeOffsetX(direction==="rtl"?[-12,1000]:[-1000,12]).failOffsetY([-10,10]).runOnJS(true)
+    .onEnd(({translationX},success)=>{if(success&&translationX*(direction==="rtl"?-1:1)>48)onReply();}),[direction,enabled,onReply]);
+  return <GestureDetector gesture={gesture} touchAction="pan-y">{children}</GestureDetector>;
 }
 async function verifiedChatBearer(uid:string){
   const session=await readWithDeadline(()=>supabase.auth.getSession());
@@ -207,7 +214,7 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
     } finally {
       if (revision === generation.current) {inboxLoading.current=false;setLoading(false);}
     }
-  }, [threadHint,mode]);
+  }, [threadHint,mode,setError]);
 
   useFocusEffect(useCallback(() => {
     focused.current = true;
@@ -220,7 +227,7 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
       setServerUnread(null);inboxPages.current=1;setInboxMore(false);setInboxLimit(false);serverQuery.current="";setAppliedServerQuery("");cursorStack.current=[null];setNextCursor(null);setServerPage(1);setAllUnread(null);
       setRequests([]); setMessages([]); setContacts({}); setUserId(""); setSelectedId(""); setOpenedId(""); setSearch(""); setReplyTarget(null); setForwardSelection(null); setThreadPage(null); setThreadError(null); historyRequest.current++; historyPaging.current=false; setHistoryBusy(false);
     };
-  }, [load]));
+  }, [load,setReplyTarget]));
 
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
@@ -283,6 +290,7 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
     || (mode === "requests" && row.status === "pending"));
   const selected = visibleThreads.find(item => item.id === selectedId) || visibleThreads[0];
   const opened = Boolean(selected && selected.id === openedId && openedMode === mode);
+  useNativeChromeHidden(!embedded&&opened);
   useEffect(() => { setOpenedId(""); setSearch(""); setForwardSelection(null); }, [mode]);
   // Drafts stay in the existing bounded, in-memory, account-partitioned provider.
   // A closed or nonaccepted thread cannot read or write its draft.
@@ -376,12 +384,16 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
       if (revision===historyRequest.current){historyPaging.current=false;setHistoryBusy(false);}
     }
   },[]);
+  const invalidateHistory=useCallback(()=>{
+    historyRequest.current++;
+    historyPaging.current=false;
+  },[]);
   useEffect(()=>{
-    historyRequest.current++;historyPaging.current=false;setHistoryBusy(false);setThreadError(null);
+    invalidateHistory();setHistoryBusy(false);setThreadError(null);
     if (!threadScope || !selectedRequestId){setThreadPage(null);return;}
     if (!loading) void loadThread(threadScope,selectedRequestId,userId);
-    return ()=>{historyRequest.current++;historyPaging.current=false;};
-  },[threadScope,selectedRequestId,userId,loading,loadThread]);
+    return invalidateHistory;
+  },[threadScope,selectedRequestId,userId,loading,loadThread,invalidateHistory]);
 
   useEffect(() => {
     if (!userId||offline) return;
@@ -596,7 +608,7 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
     setMessageActions(null);setError("");haptic("tab");composerRef.current?.focus();
   }
   const refreshControl=!opened&&!offline?<RefreshControl refreshing={refreshing} onRefresh={()=>void refreshInbox()} tintColor={theme.accentText}/>:undefined;
-  return <SafeAreaView edges={embedded ? ["left","right"] : opened?["top","left","right"]:["left","right"]} style={{flex:1,backgroundColor:theme.dark||embedded?theme.background:orangeIdentity.lightBackground}}>
+  return <SafeAreaView edges={embedded ? ["left","right"] : opened?["top","left","right","bottom"]:["left","right"]} style={{flex:1,backgroundColor:theme.dark||embedded?theme.background:orangeIdentity.lightBackground}}>
     {!embedded&&!opened?<OrangeIdentityHeader includeTopInset/>:null}
     <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==="ios"?"padding":undefined}>
       {opened&&selected?<GlassSurface navigation branded style={{borderRadius:25,marginHorizontal:9,marginTop:6,marginBottom:5}} testID="hoopchat-thread-heading"><View style={{flexDirection:"row",direction,alignItems:"center",gap:9,paddingHorizontal:9,paddingVertical:5}}>
@@ -720,20 +732,17 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
           {transcript.map(({item,dayLabel,unreadStart,groupStart,groupEnd})=>{
           const directoryCard=!item.attachment_kind&&Boolean(parseHoopChatShare(item.body));
           const expanded=messageActions?.scope===threadScope&&messageActions?.id===item.id;
-          const replySwipe=Gesture.Pan().enabled(Platform.OS!=="web"&&Boolean(item.body.trim())&&!sending&&!offline)
-            .activeOffsetX(direction==="rtl"?[-12,1000]:[-1000,12]).failOffsetY([-10,10]).runOnJS(true)
-            .onEnd(({translationX},success)=>{if(success&&translationX*(direction==="rtl"?-1:1)>48)replyTo(item);});
           return <View key={item.id} style={{gap:5}}>
           {dayLabel?<Text style={{alignSelf:"center",color:theme.muted,...type("label",dayLabel)}}>{dayLabel}</Text>:null}
           {unreadStart?<Text accessibilityRole="header" style={{alignSelf:"center",color:theme.accentText,...type("action",words.unread)}}>{words.unread}</Text>:null}
           <ChatMessageEnter fresh={freshIds.has(item.id)} incoming={item.sender_id!==userId} active={motionActive}><View style={{paddingHorizontal:12,paddingVertical:threadLook.appearance.compact?6:9,borderRadius:19,...(item.sender_id===userId?{borderEndEndRadius:groupEnd?7:19}:{borderEndStartRadius:groupEnd?7:19}),backgroundColor:item.sender_id===userId?(palette?.out??theme.button):theme.elevatedSurface,alignSelf:item.sender_id===userId?"flex-end":"flex-start",maxWidth:"88%",minWidth:0,gap:3}}>
-            <GestureDetector gesture={replySwipe} touchAction="pan-y"><Pressable accessibilityRole="button" accessibilityLabel={item.body?undefined:words.tools} accessibilityHint={words.tools} accessibilityState={{expanded}} aria-expanded={expanded}
+            <ReplySwipe enabled={Platform.OS!=="web"&&Boolean(item.body.trim())&&!sending&&!offline} direction={direction} onReply={()=>replyTo(item)}><Pressable accessibilityRole="button" accessibilityLabel={item.body?undefined:words.tools} accessibilityHint={words.tools} accessibilityState={{expanded}} aria-expanded={expanded}
               onPress={()=>{setMessageActions(expanded?null:{scope:threadScope,id:item.id});haptic("tab");}}
               onLongPress={()=>{setMessageActions({scope:threadScope,id:item.id});haptic("tab");}} style={{gap:3,minWidth:34}}>
             {groupStart&&item.sender_id!==userId?<Text style={{color:theme.foreground,...type("label",name(selected))}}>{name(selected)}</Text>:null}
             {structuredReplies&&item.reply_to_id?<Text style={{color:item.sender_id===userId?(palette?.outMeta??theme.onButton):theme.muted,fontSize:11}}>Reply to {history.some(row=>row.id===item.reply_to_id)?"a message in this conversation":"an earlier message"}</Text>:null}
             {item.body&&!directoryCard?<Text style={{color:item.sender_id===userId?(palette?.outInk??theme.onButton):theme.foreground,...type("body",item.body)}}>{item.body}</Text>:null}
-            </Pressable></GestureDetector>
+            </Pressable></ReplySwipe>
             {directoryCard?<HoopChatShareCard body={item.body}/>:null}
             {hoopChatAttachmentsEnabled?<MessageImageAttachment attachment={item} viewerId={userId}/>:null}
             {hoopChatAttachmentsEnabled&&item.attachment_kind!=="image"&&attachmentLabel(item,userId)?<Text style={{color:item.sender_id===userId?(palette?.outMeta??theme.onButton):theme.muted,fontSize:12}}>{attachmentLabel(item,userId)}</Text>:null}
@@ -759,7 +768,7 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
           {typingEnabled&&peerTyping?<Text accessibilityLiveRegion="polite" style={{color:theme.muted,fontSize:12}}>{name(selected)} is typing…</Text>:null}
           {toolsOpen?<GlassSurface navigation branded style={{borderRadius:18}} testID="hoopchat-attachment-menu"><View style={{padding:8,gap:6,direction}}>
             {canRetryMedia?<View style={{gap:5}}>
-              {retryMedia?.preview?<Image accessibilityLabel={words.photos} source={{uri:retryMedia.preview}} resizeMode="contain" style={{width:"100%",height:110,borderRadius:10,backgroundColor:theme.surface}}/>:null}
+              {retryMedia?.preview?<Image alt={words.photos} accessibilityLabel={words.photos} source={{uri:retryMedia.preview}} resizeMode="contain" style={{width:"100%",height:110,borderRadius:10,backgroundColor:theme.surface}}/>:null}
               <Button disabled={sending||offline} onPress={()=>void retryAttachment()}>{retryMedia?.attempted?ft("Try again"):composerText(language,"send")}</Button>
               <Button secondary disabled={sending} onPress={()=>{pendingMedia.current=null;setRetryMedia(null);setError("");}}>{ft("Clear")}</Button>
             </View>:null}

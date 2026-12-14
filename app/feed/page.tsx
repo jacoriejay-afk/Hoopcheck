@@ -796,7 +796,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
     </section>
     {publicationReceiptsEnabled&&publicationUnconfirmed&&<div className="hc-feed-recovery" role="group" aria-label="Pending post"><p>A previous post is pending. Check its status before posting again.</p><div className="actions"><button type="button" className="btn" disabled={posting} onClick={()=>void recoverPublication()}>Check status</button><button type="button" className="btn dark" disabled={posting} onClick={()=>void recoverPublication(true)}>Cancel pending</button></div></div>}
     {msg && <p className="hc-feed-message" role="status">{msg}</p>}
-    {feedLoadFailed&&<div className="hc-feed-recovery" role="status"><p>HoopFeed could not refresh. Your posts have not been cleared.</p><button type="button" className="btn dark" disabled={refreshing} onClick={()=>{setRefreshing(true);void load(user).catch(()=>setFeedLoadFailed(true)).finally(()=>setRefreshing(false));}}>Retry feed</button></div>}
+    {feedLoadFailed&&<div className="hc-feed-recovery" role="status"><p>HoopFeed could not load. Retry to refresh posts.</p><button type="button" className="btn dark" disabled={refreshing} onClick={()=>{setRefreshing(true);void load(user).catch(()=>setFeedLoadFailed(true)).finally(()=>setRefreshing(false));}}>Retry feed</button></div>}
     {refreshing && <p className="hc-feed-pull-loading" role="status">Updating HoopFeed…</p>}
     {segment === "All" && ready && <HoopFeedToday
       poll={posts.find(post => post.post_kind === "poll" && votes[post.id]?.mine == null)}
@@ -864,7 +864,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
             </button></div>
         </form>
       </HoopFeedCommentsDialog>}
-    </FeedPostCard>}) : segment === "Following" ? <FeedEmptyState>
+    </FeedPostCard>}) : feedLoadFailed ? null : segment === "Following" ? <FeedEmptyState>
       <h2>Follow players to fill this view</h2>
       {world?.suggestions.filter(player => !following.has(player.id)).slice(0, 5).map(player =>
         <div className="hc-feed-suggested-player" key={player.id}><Link href={`/players/${player.id}`}>{player.display_name}</Link>
@@ -882,7 +882,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
         {Boolean(world?.groups.length) && <Link href="/team-hub/groups">My fan groups</Link>}
         {!world?.club && !world?.groups.length && <Link href="/search" className="btn">Search</Link>}
       </div>
-    </FeedEmptyState> : feedLoadFailed ? null : posts.length === 0 ? <FeedEmptyState><h2>The feed is quiet</h2><p>Be the first to start the conversation.</p>
+    </FeedEmptyState> : posts.length === 0 ? <FeedEmptyState><h2>The feed is quiet</h2><p>Be the first to start the conversation.</p>
       <Link href="/players" className="btn">Find Players</Link>
     </FeedEmptyState> : <FeedEmptyState><h2>No posts match this filter</h2>
       <button type="button" className="btn" onClick={() => setTypeFilter("All Posts")}>Show All Posts</button>

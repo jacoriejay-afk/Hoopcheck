@@ -38,14 +38,14 @@ import {supabase} from "../src/lib/supabase";
 import {readWithDeadline} from "../src/native/readDeadline";
 import {savePrivateHoopCamDraft,restorePrivateHoopCamDraft,deletePrivateHoopCamDraft} from "../src/native/privateHoopCamDraft";
 
-export function PrivateVideoCapture({purpose}:{purpose:PrivateCapturePurpose}){
+export function PrivateVideoCapture({purpose,direct=false}:{purpose:PrivateCapturePurpose;direct?:boolean}){
  const t=useEntryTheme(),router=useRouter(),{account,loading,retry}=useNativeAccount();
  if(loading&&!account)return <View style={{flex:1,padding:20,backgroundColor:t.background}}><Text style={{color:t.foreground}}>Checking account…</Text><Button secondary onPress={retry}>Retry account access</Button></View>;
  if(!account||!privateCaptureAllowed(purpose,account.user.accountType,Platform.OS,nativeCameraEnabled))return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:t.spacing.lg}}><GlassCard style={{gap:t.spacing.md}}><Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Private video capture is unavailable for this account or release.</Text><Text style={{...t.type.body,color:t.muted}}>Recording and uploads remain unavailable until access is verified.</Text><Button secondary onPress={()=>router.replace("/account")}>Back to account</Button></GlassCard></ScrollView>;
  if(purpose==="highlight"&&!highlightRendererAvailable())return <View style={{flex:1,padding:t.spacing.lg,gap:t.spacing.md,backgroundColor:t.background}}><Text accessibilityRole="alert" style={{color:t.foreground}}>Branded highlight export is unavailable on this device. No original video will be recorded for export.</Text><Button secondary onPress={()=>router.replace("/settings")}>Back to settings</Button></View>;
- return <CaptureContent key={account.user.id+":"+purpose} owner={account.user.id} purpose={purpose} canWriteFeed={account.features.canWriteHoopFeed===true}/>;
+ return <CaptureContent key={account.user.id+":"+purpose} owner={account.user.id} purpose={purpose} direct={direct&&purpose==="highlight"} canWriteFeed={account.features.canWriteHoopFeed===true}/>;
 }
-function CaptureContent({owner,purpose,canWriteFeed}:{owner:string;purpose:PrivateCapturePurpose;canWriteFeed:boolean}){
+function CaptureContent({owner,purpose,direct,canWriteFeed}:{owner:string;purpose:PrivateCapturePurpose;direct:boolean;canWriteFeed:boolean}){
   const {language}=useNativeLanguage();
   const ft=(label:string)=>nativeFeatureText(language,label);
   const ct=(key:CameraEditorKey)=>cameraEditorText(language,key);
@@ -59,6 +59,8 @@ function CaptureContent({owner,purpose,canWriteFeed}:{owner:string;purpose:Priva
  const [sticker,setSticker]=useState<HoopCamSticker|undefined>(undefined);
  const [speed,setSpeed]=useState<HoopCamSpeed>(100);
  const [trimStart,setTrimStart]=useState(""),[trimEnd,setTrimEnd]=useState("");
+ const [directReady,setDirectReady]=useState(!direct);
+ const triedDirect=useRef(false);
  const [open,setOpen]=useState<number|null>(null),[uri,setUri]=useState<string|null>(null),[message,setMessage]=useState(""),[busy,setBusy]=useState(false),[invalid,setInvalid]=useState(false);
  const [consent,setConsent]=useState(false),[submitted,setSubmitted]=useState(false),[uploadAttempted,setUploadAttempted]=useState(false);
  const [previewVersion,setPreviewVersion]=useState(0);
@@ -86,7 +88,7 @@ function CaptureContent({owner,purpose,canWriteFeed}:{owner:string;purpose:Priva
   const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{if(session?.user.id!==owner){invalidated.current=true;clear();setInvalid(true);}});
   return()=>{mounted.current=false;generation.current++;uploadAbort.current?.abort();captureEpoch.current.invalidate();discard();discardBranded();app.remove();subscription.unsubscribe();};
  },[owner,purpose,clear,discard,discardBranded]);
- function current(epoch:number){return mounted.current&&focused.current&&!invalidated.current&&AppState.currentState==="active"&&generation.current===epoch;}
+ const current=useCallback((epoch:number)=>mounted.current&&focused.current&&!invalidated.current&&AppState.currentState==="active"&&generation.current===epoch,[]);
  async function draftAction(action:"save"|"restore"|"delete"){
   const epoch=generation.current,local=draft.current;
   if(purpose!=="highlight"||lock.current||!current(epoch)||(action==="save"&&!local)||(action==="restore"&&local))return;
@@ -109,7 +111,7 @@ function CaptureContent({owner,purpose,canWriteFeed}:{owner:string;purpose:Priva
   finally{lock.current=false;if(mounted.current)setBusy(false);}
  }
  function confirmDeleteDraft(){Alert.alert(ct("deleteSavedDraft"),ct("deleteDraftConfirm"),[{text:ct("closeCamera"),style:"cancel"},{text:ct("deleteSavedDraft"),style:"destructive",onPress:()=>void draftAction("delete")}]);}
- async function start(){
+ const start=useCallback(async function start(){
   const epoch=generation.current;
   if(lock.current||!current(epoch))return;
   lock.current=true;setBusy(true);setMessage("");
@@ -124,7 +126,19 @@ function CaptureContent({owner,purpose,canWriteFeed}:{owner:string;purpose:Priva
    setOpen(captureEpoch.current.begin());
   }catch{if(current(epoch))setMessage("Unable to verify account access. Try again.");}
   finally{lock.current=false;if(mounted.current)setBusy(false);}
- }
+ },[owner,purpose,current,discard,discardBranded]);
+ // A center-dock launch opens the existing permission surface immediately
+ // after caller verification; it never requests permission or starts recording by itself.
+ useFocusEffect(useCallback(()=>{
+  if(!direct||triedDirect.current)return;
+  let active=true;
+  const frame=requestAnimationFrame(()=>{
+   if(!active)return;
+   triedDirect.current=true;
+   void start().finally(()=>{if(active)setDirectReady(true);});
+  });
+  return ()=>{active=false;cancelAnimationFrame(frame);};
+ },[direct,start]));
  async function highlightAction(action:"render"|"share"){
   const epoch=generation.current,local=draft.current,receipt=brandedRef.current;
   if(purpose!=="highlight"||!highlightRendererAvailable()||!consent||!local||lock.current||!current(epoch))return;
@@ -220,6 +234,7 @@ function CaptureContent({owner,purpose,canWriteFeed}:{owner:string;purpose:Priva
   return {video,token};
  }
  const failure=useCallback(()=>{setMessage("Preview unavailable. Retry the preview or record a replacement.");},[]);
+ if(!directReady&&open===null&&!message&&!invalid)return <View style={{flex:1,alignItems:"center",justifyContent:"center",backgroundColor:t.background}}><Text accessibilityLiveRegion="polite" style={{color:t.foreground}}>{ft("Loading…")}</Text></View>;
  if(invalid)return <Text accessibilityRole="alert" style={{color:t.muted,padding:20}}>Your account changed. Reopen this screen.</Text>;
  const tools:{id:StudioTool;label:string;icon:ComponentProps<typeof Ionicons>["name"];available:boolean}[]=[
   {id:"looks",label:ct("looks"),icon:"color-palette-outline",available:hoopCamFiltersAvailable()},

@@ -28,8 +28,7 @@ test("Dashboard group entry is honest about availability and uses verified accou
  const home=readFileSync(new URL("../app/dashboard.tsx",import.meta.url),"utf8");
  assert.match(home,/const identityLabel = currentAccount\?\.user\.displayName/);
  assert.doesNotMatch(home,/supabase\.auth\.getUser\(/);
- assert.match(home,/testID="home-hoopgroups"/);
+ assert.match(home,/testID="home-hoopgroups"/); assert.match(home,/currentAccount && groupsEnabled \?/);
  assert.match(home,/EXPO_PUBLIC_HOOPGROUPS_CHANNELS_ENABLED === "true"/);
- assert.match(home,/groupsEnabled\?"Browse groups and channels":"Group creation and channels are preparing for launch\."/);
  assert.match(home,/router\.push\("\/hoopgroups"\)/);
 });

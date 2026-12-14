@@ -15,7 +15,7 @@ async function verify(browser,theme,role='fan',paid=true){
  const tip=new Date(Date.now()+30*60000).toISOString();
  const games=[{id:id(1),team_id:id(10),opponent_team_id:id(11),opponent_name:'Away Men'}, {id:id(2),team_id:id(12),opponent_team_id:id(13),opponent_name:'Away Women'}].map(g=>({...g,status:'scheduled',scheduled_at:tip,home_score:null,away_score:null,ends_at:null,started_at:null,league_name:'Fixture League',country:'France',period_label:null}));
  if(paid)games.push({...games[0],id:id(3),team_id:id(14),status:'final',scheduled_at:new Date(Date.now()-3600000).toISOString(),period_label:'Q1',home_score:15,away_score:12});
- let side='mens',muted=false,blocked=false,declined=false,myPick=null,homeEmpty=false;
+ let side='mens',muted=false,blocked=false,declined=false,myPick=null,homeEmpty=false,fixtureUnavailable=false;
  const chat=[{id:id(5),user_id:other,body:'Fixture room message',created_at:new Date().toISOString()}];
  await context.routeWebSocket('**/*',socket=>socket.close()); // No real realtime connection; verify polling/reload fallback.
  await context.route('**/*',async route=>{
@@ -52,6 +52,7 @@ async function verify(browser,theme,role='fan',paid=true){
    }
    if(table==='fan_live_games'){
     assert.equal(paid,true);
+    if(fixtureUnavailable)return json({message:'Fixture unavailable'},503);
     const exact=url.searchParams.get('id')?.slice(3);
     if(exact){
      assert.equal(request.headers().authorization,'Bearer '+token);
@@ -94,6 +95,20 @@ async function verify(browser,theme,role='fan',paid=true){
  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
  try{
   if(paid&&role==='fan'){
+   fixtureUnavailable=true;
+   await page.goto(`${base}/fan-live`);
+   const unavailable=page.getByText('Game data could not load. No current scores were verified.',{exact:true});
+   await unavailable.waitFor();
+   assert.equal(await page.getByText(/No live or upcoming games in the current schedule/).count(),0);
+   await require('./compact-layout.cjs').capture(page,{path:`/tmp/hoopcheck-native-ui/live-unavailable-${theme}.png`,fullPage:true});
+   fixtureUnavailable=false;
+   await page.getByRole('button',{name:'Try again',exact:true}).click();
+   await page.getByText('Home Men',{exact:true}).waitFor();
+   await page.goto(`${base}/player-market`);
+   await page.getByText('Player Market is not available yet',{exact:true}).waitFor();
+   assert.equal(await page.getByText('No verified opportunities found.',{exact:true}).count(),0);
+   await require('./compact-layout.cjs').capture(page,{path:`/tmp/hoopcheck-native-ui/market-held-${theme}.png`,fullPage:true});
+   if(process.env.VERIFY_LIVE_STATUS_ONLY === '1') return;
    homeEmpty=true;
    await page.goto(`${base}/dashboard`);
    const browse=page.getByRole('link',{name:'Browse results',exact:true});
@@ -107,7 +122,7 @@ async function verify(browser,theme,role='fan',paid=true){
    await browse.click();
    await page.waitForURL(url=>url.pathname==='/fan-live'&&url.searchParams.get('section')==='results');
    await page.getByRole('tab',{name:/^Results/}).waitFor();
-   await page.getByText('No reported results match your selection.',{exact:true}).waitFor();
+   await page.getByText('No reported results in the current schedule.',{exact:true}).waitFor();
    homeEmpty=false;
   }
   await page.goto(`${base}/fan-live`);
@@ -125,7 +140,7 @@ async function verify(browser,theme,role='fan',paid=true){
    assert.equal(await page.getByText('FINAL',{exact:true}).count(),0);
    assert.equal(await page.getByText('Home Men',{exact:true}).count(),0,'Upcoming fixture must not appear among delayed results');
    await results.click();
-   await page.getByText('No reported results match your selection.',{exact:true}).waitFor();
+   await page.getByText('No reported results in the current schedule.',{exact:true}).waitFor();
    assert.equal(await page.getByText('RESULT PENDING',{exact:true}).count(),0,'Unconfirmed result must not appear among reported results');
    assert.equal(await page.getByText('FINAL',{exact:true}).count(),0);
    await current.click();
@@ -161,4 +176,4 @@ async function verify(browser,theme,role='fan',paid=true){
   console.log(`PASS ${theme} ${role} ${paid?'pro':'free'}: game listing, role gates, side preference, predictions${paid?', chat draft/error/send/report/mute/restore/block':''}`);
  }catch(error){console.log('Fixture failure:',page.url());console.log(await page.locator('body').innerText());console.log('ERRORS',errors);throw error;}finally{await context.close();}
 }
-(async()=>{fs.mkdirSync('/tmp/hoopcheck-native-ui',{recursive:true});const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});try{for(const theme of ['light','dark'])await verify(browser,theme);await verify(browser,'light','player',false);await verify(browser,'dark','fan',false);await verify(browser,'light','coach',true);}finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
+(async()=>{fs.mkdirSync('/tmp/hoopcheck-native-ui',{recursive:true});const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});try{for(const theme of ['light','dark'])await verify(browser,theme);if(process.env.VERIFY_LIVE_STATUS_ONLY !== '1'){await verify(browser,'light','player',false);await verify(browser,'dark','fan',false);await verify(browser,'light','coach',true);}}finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

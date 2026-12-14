@@ -36,19 +36,19 @@ test("Build 11 HoopFeed is compact, keeps Posts/Reels and owner-only confirmed d
   assert.match(media,/Math\.min\(260, Math\.max\(120,/);
 });
 
-test("Build 11 Account owns its header and groups account, membership, safety, workspaces", () => {
-  const account=read("../app/account.tsx"),layout=read("../app/_layout.tsx");
-  assert.match(account,/<BrandHeading accessibilityRole="header">\{nativeNavigationText\(language,"Account"\)\}/);
+test("Build 11 Account owns its header and keeps private membership and safety tools in Settings", () => {
+  const account=read("../app/account.tsx"),layout=read("../app/_layout.tsx"),settings=read("../app/settings.tsx");
+  assert.match(account,/<BrandHeading accessibilityRole="header">\{name\}/);
   assert.match(account,/testID="account-member-card"/);
   assert.match(account,/ownIdentity\?\.username/);
   assert.match(account,/ProfileAvatar/);
-  assert.match(account,/MembershipPreview/);
-  assert.match(account,/Manage membership/);
+  assert.match(settings,/MembershipPreview/);
+  assert.match(settings,/Manage membership/);
   assert.match(account,/title="HoopChat"/);
-  assert.match(account,/Two-factor authentication/);
+  assert.match(settings,/Two-factor authentication/);
   assert.doesNotMatch(account,/pathname:"\/web"/);
   assert.match(account,/HoopJourney · Career Passport/);
-  assert.match(account,/signOut\(\{ scope: "local" \}\)/);
+  assert.match(settings,/signOut\(\{scope:"local"\}\)/);
   assert.match(layout,/name="account" options=\{\{ headerShown: false \}\}/);
   assert.match(account,/<Skeleton profile compact/);
 });
@@ -60,17 +60,11 @@ test("Build 11 keeps nav tabs accessible and preserves one floating island with 
   assert.match(glass,/isGlassEffectAPIAvailable\(\) && isLiquidGlassAvailable\(\)/);
   assert.match(nav,/paddingHorizontal:Math\.max\(12,insets\.left,insets\.right\)/);
   assert.match(nav,/<GlassSurface navigation branded court testID="court-bottom-chrome"/);
-  assert.match(nav,/left: activeWidth \* \.30, bottom: 2, height: theme\.courtside\.navigation\.indicatorHeight/);
-  assert.match(nav,/translateX:indicatorX\.get\(\)/);
-  assert.match(nav,/destination = Math\.max\(0,index\) \* width \/ tabs\.length/);
-  assert.match(nav,/width: activeWidth \* \.40, borderRadius: 2/);
   assert.match(nav,/pointerEvents="none"/);
-  assert.match(nav,/route: "\/feed", label: "HoopFeed", icon: "feed"/);
-  assert.match(nav,/route: "\/account", label: "Account", icon: "account"/);
-  assert.match(nav,/<ArenaIcon name=\{tab\.icon\} size=\{theme\.courtside\.navigation\.iconSize\} active=\{selected\}/);
+  assert.match(nav,/current\?<View pointerEvents="none"/);
+  assert.match(nav,/mainDockSelection\(path\)/);
   assert.match(nav,/accessibilityRole="tablist"/);
-  assert.match(nav,/selected \? <LinearGradient pointerEvents="none"/);
-  assert.match(nav,/accessibilityState=\{\{ selected \}\}/);
+  assert.match(nav,/accessibilityState=\{\{selected:current\}\}/);
   assert.doesNotMatch(nav,/backgroundColor: theme\.dark \? "rgba\(255,112,39,\.22\)"/);
 });
 

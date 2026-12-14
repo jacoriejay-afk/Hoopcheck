@@ -1,3 +1,4 @@
+import { publishAlertsBadge } from "../src/native/NativeAlertsBadge";
 import { OrangeIdentityHeader, orangeIdentity } from "../components/OrangeIdentityHeader";
 import { BrandHeading } from "../components/BrandHeading";
 import { courtChrome } from "../src/native/courtChrome";
@@ -71,7 +72,7 @@ export default function Notifications() {
     const count=await withAlertDeadline(async signal=>
       readUnreadNotificationCount(supabase,await verifiedAlertSession(supabase,signal,uid))
     ).catch(()=>null);
-    if(rev===generation.current&&focused.current&&owner.current===uid&&request===unreadRevision.current)setTotalUnread(count);
+    if(rev===generation.current&&focused.current&&owner.current===uid&&request===unreadRevision.current){setTotalUnread(count);if(count!==null)publishAlertsBadge(uid,count);}
   },[]);
   const load = useCallback(async () => {
     const current = ++generation.current;

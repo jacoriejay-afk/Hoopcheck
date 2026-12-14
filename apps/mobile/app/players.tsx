@@ -1,3 +1,5 @@
+import { Ionicons } from "@expo/vector-icons";
+import { nativeMarketAvailability } from "../src/native/playerMarketTransport";
 import { orangeIdentity } from "../components/OrangeIdentityHeader";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../src/native/featureCopy";
@@ -90,8 +92,9 @@ function PlayerDirectory() {
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      setAppliedTerm(term.trim());
-      void load(term, 0, false);
+      const ready=term.trim().replace(/^@+/, "").length>=2;
+      setAppliedTerm(ready?term.trim():"");
+      void load(ready?term:"", 0, false);
     }, motion.searchDelay);
     return () => { clearTimeout(timer); requestId.current += 1; };
   }, [term, revision, load]);
@@ -115,14 +118,13 @@ function PlayerDirectory() {
           ListHeaderComponent={<>
 <OfflineBanner savedAt={savedAt} />
       <View style={styles.header}>
-        <Text style={styles.subtitle}>Explore public profiles of professional basketball players.</Text>
-        {PLAYER_MARKET_NAVIGATION_ACCEPTED&&<Button secondary onPress={()=>router.push("/player-market" as "/players")}>Player Market</Button>}
+        {PLAYER_MARKET_NAVIGATION_ACCEPTED&&nativeMarketAvailability()==="ready"&&<Button secondary onPress={()=>router.push("/player-market" as "/players")}>Player Market</Button>}
         <View style={styles.searchRow}>
           <Input onSubmitEditing={() => remember(term)} value={term} onChangeText={updateTerm} returnKeyType="search" accessibilityLabel="Search public players by name or username" maxLength={100} placeholder="Enter a name or @username" placeholderTextColor={theme.muted} style={styles.input} />
         </View>
         {!term ? <RecentSearches items={recents} onSelect={setTerm} onRemove={remove} onClear={clear} error={historyError} /> : null}
         {process.env.EXPO_PUBLIC_HOOPCHECK_OPPORTUNITY_MATCHING_ENABLED==="true"?<View style={{gap:4}}><Button secondary onPress={()=>setMatching(v=>!v)}>{matching?"Disable opportunity matching":"Match available players"}</Button>{matching?<><Input accessibilityLabel="Exact listed position" maxLength={30} value={criteria.position} onChangeText={position=>setCriteria(v=>({...v,position}))} placeholder="Exact listed position"/><Input accessibilityLabel="Minimum professional years" maxLength={2} keyboardType="number-pad" value={criteria.minimumYears} onChangeText={minimumYears=>setCriteria(v=>({...v,minimumYears}))} placeholder="Minimum pro years (0–50)"/><Button secondary onPress={()=>setCriteria(v=>({...v,verifiedOnly:!v.verifiedOnly}))}>{criteria.verifiedOnly?"Verified only: on":"Verified only: off"}</Button><Text style={styles.meta}>{matchExplanation(criteria)}. Self-reported, not a job offer. Filters apply to loaded records only.</Text></>:null}</View>:null}
-        <Text style={styles.count}>{!appliedTerm ? "Search by name or username to view profiles" : loading ? "Searching players…" : visibleItems.length + (hasMore ? "+" : "") + " results shown"}</Text>
+        {appliedTerm?<Text accessibilityLiveRegion="polite" style={styles.count}>{loading ? ft("Loading…") : new Intl.NumberFormat(language).format(visibleItems.length)+(hasMore?"+":"")}</Text>:null}
       </View>
       {error ? <View style={styles.errorBox}><Text style={styles.error}>{error}</Text><Pressable onPress={() => void load(appliedTerm)}><Text style={styles.retry}>{ft("Try again")}</Text></Pressable></View> : null}
           </>}
@@ -132,10 +134,13 @@ function PlayerDirectory() {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={theme.accent} colors={[theme.accent]} progressBackgroundColor={theme.surface} />}
           renderItem={({ item, index }) => (
             <Reveal key={`${appliedTerm}:${item.id}`} index={index}>
-            <Pressable onPress={() => router.push(`/players/${item.id}`)} style={styles.card}>
+            <Pressable accessibilityRole="link" accessibilityLabel={item.display_name||item.username||ft("Profile")} onPress={() => router.push(`/players/${item.id}`)} style={styles.card}>
               <ProfileAvatar url={item.avatar_url} name={item.display_name || item.username || "Player"} size={44} />
               <View style={styles.cardBody}>
-                <Text style={styles.playerName}>{item.display_name || (item.username ? `@${item.username}` : "Player profile")}</Text>
+                <View style={{flexDirection:"row",alignItems:"center",gap:4}}>
+                  <Text style={[styles.playerName,{flexShrink:1}]}>{item.display_name || (item.username ? `@${item.username}` : ft("Profile"))}</Text>
+                  {item.player_verified?<Ionicons name="checkmark-circle" size={16} color={theme.accentText} accessibilityLabel={ft("Verified player")}/>:null}
+                </View>
                 {item.display_name && item.username ? <Text style={styles.handle}>@{item.username}</Text> : null}
                 <Text style={styles.meta}>{[item.current_team, item.current_country || item.country].filter(Boolean).join(" · ") || "Team and location not listed"}</Text>
                 <Text style={styles.detail}>{[item.position, item.years_pro === null ? null : `${item.years_pro} pro ${item.years_pro === 1 ? "year" : "years"}`].filter(Boolean).join(" · ") || "Professional experience"}</Text>
@@ -145,9 +150,10 @@ function PlayerDirectory() {
             </Pressable>
             </Reveal>
           )}
-          ListEmptyComponent={!appliedTerm ? (<View style={styles.empty}>
-          <Text style={styles.emptyTitle}>Search by name or username</Text>
-          <Text style={styles.emptyText}>Player profiles stay hidden until you search by name or username. Search requires at least two characters.</Text>
+          ListEmptyComponent={error?null:!appliedTerm ? (<View style={styles.empty}>
+          <Ionicons accessible={false} name="search-outline" size={28} color={theme.accentText}/>
+
+          <Text style={styles.emptyText}>Enter at least two characters to find matching public profiles.</Text>
         </View>) : loading ? <Skeleton /> : (<View style={styles.empty}><Text style={styles.emptyTitle}>No matching public player profiles found</Text><Text style={styles.emptyText}>Profiles appear here only when they are public, marked as professional, and visible under current privacy and moderation settings.</Text></View>)}
           ListFooterComponent={!appliedTerm || (loading && items.length === 0) ? null : hasMore ? <Button onPress={() => void nextPage()} style={styles.more}>{loading ? <ActivityIndicator color={theme.onButton} /> : <Text style={styles.moreText}>{ft("Load more")}</Text>}</Button> : <Text style={styles.footer}>Only public, non-suspended professional player profiles are shown. Profile details depend on each player’s settings.</Text>}
           onEndReachedThreshold={0.5}

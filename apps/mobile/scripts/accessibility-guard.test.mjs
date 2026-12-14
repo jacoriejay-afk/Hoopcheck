@@ -8,8 +8,8 @@ test("primary navigation exposes tab semantics and honours reduced transparency"
   const tabBar=read("../components/TabBar.tsx");
   assert.match(tabBar,/accessibilityRole="tablist"/);
   assert.match(tabBar,/accessibilityRole="tab"/);
-  assert.match(tabBar,/accessibilityState=\{\{ selected \}\}/);
-  assert.match(tabBar,/accessibilityLabel=\{label\}/);
+  assert.match(tabBar,/accessibilityState=\{\{selected:current\}\}/);
+  assert.match(tabBar,/accessibilityLabel=\{badge\?/);
   assert.match(tabBar,/<GlassSurface navigation branded/);
   assert.match(read("../components/GlassSurface.tsx"),/AccessibilityInfo\.isReduceTransparencyEnabled\(\)/);
   assert.match(read("../components/GlassSurface.tsx"),/glassMaterial\(material, Platform\.OS !== "ios" \|\| reduceTransparency, navigation && !solid\)/);
@@ -29,7 +29,7 @@ test("account and settings flows label their controls",()=>{
   const settings=read("../app/settings.tsx");
   assert.match(settings,/accessibilityRole="radiogroup" accessibilityLabel=\{nativeText\(language,"appearance"\)\}/);
   assert.match(settings,/accessibilityRole="radio"/);
-  assert.match(settings,/accessibilityState=\{\{ checked:/);
+  assert.match(settings,/accessibilityState=\{\{\s*checked:/);
 });
 
 test("creator studio editor is operable by assistive technology",()=>{

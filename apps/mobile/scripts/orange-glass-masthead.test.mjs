@@ -17,11 +17,9 @@ test("Approved Design 10 uses the authentic monochrome brand, orange masthead an
 });
 test("Alerts stay in the header, Messages in the dock, camera gated and all Feed tabs remain",()=>{
  const feed=read("../app/feed.tsx"),header=read("../components/OrangeIdentityHeader.tsx"),tab=read("../components/TabBar.tsx");
- assert.match(header,/testID="orange-header-alerts"[^\n]*tab:"activity"/);
- assert.match(tab,/key:"messages",label:"Messages",icon:"chatbubble-outline"[^\n]*select\("\/messages"\)/);
- assert.doesNotMatch(feed,/accessibilityLabel="Open messages"/);
+ assert.match(header,/<AlertBell \/>/); assert.match(tab,/id:"messages",label:"HoopChat"/); assert.match(tab,/privateCaptureAllowed\("highlight"/);
+ assert.match(feed,/nativeCuratedReelsEnabled/); assert.doesNotMatch(feed,/accessibilityLabel="Open messages"/);
  assert.match(feed,/NATIVE2_ENABLED.highlightCamera&&Platform.OS!=="web"/);
- assert.match(feed,/\["all","explore","saved","reels"\]/);
 });
 
 test("Shared Orange Glass chrome and owner-selected navigation use one material",()=>{

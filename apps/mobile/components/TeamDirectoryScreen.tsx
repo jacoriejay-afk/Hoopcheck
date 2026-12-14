@@ -1,3 +1,4 @@
+import { BrandHeading } from "./BrandHeading";
 import { orangeIdentity } from "./OrangeIdentityHeader";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../src/native/featureCopy";
@@ -32,6 +33,7 @@ export function TeamDirectoryScreen({ women = false }: { women?: boolean }) {
   const styles = createStyles(theme);
   const router = useRouter();
   const { view } = useLocalSearchParams<{ view?: string }>();
+  const direction=nativeDirection(language);
   const reviewMode = view === "reviews";
   const profileRoute = (id: string) => ({ pathname: women ? "/womens/[id]" as const : "/teams/[id]" as const, params: reviewMode ? { id, tab: "reviews" } : { id } });
   const { read, savedAt } = useCachedRead();
@@ -108,7 +110,7 @@ export function TeamDirectoryScreen({ women = false }: { women?: boolean }) {
   };
 
   return (
-    <SafeAreaView edges={["left", "right", "bottom"]} style={styles.safe}>
+    <SafeAreaView edges={["left", "right", "bottom"]} style={[styles.safe,{direction}]}>
         <FlatList
           style={{flex:1}}
           keyboardShouldPersistTaps="handled"
@@ -116,23 +118,22 @@ export function TeamDirectoryScreen({ women = false }: { women?: boolean }) {
           ListHeaderComponent={<>
 <OfflineBanner savedAt={savedAt} />
       <View style={styles.header}>
-        <Text accessibilityRole="header" style={styles.title}>{ft(reviewMode ? "Find team reviews" : women ? "Women’s teams" : "Men’s teams")}</Text>
-        <Text style={styles.subtitle}>{women ? "Explore women’s professional basketball teams before you sign." : "Explore men’s professional basketball teams before you sign."}</Text>
-        <Pressable accessibilityRole="link" style={styles.womensLink}
-          onPress={() => router.push({ pathname: women ? "/teams" : "/womens", params: reviewMode ? { view: "reviews" } : {} })}>
-          <Text style={styles.womensLinkText}>{women ? "Browse men’s teams" : "Browse women’s teams"}</Text>
-        </Pressable>
-        {women && <Pressable accessibilityRole="link" style={styles.womensLink} onPress={() => router.push("/womens/leagues")}>
-          <Text style={styles.womensLinkText}>Browse women’s leagues</Text>
-        </Pressable>}
+        {reviewMode?<BrandHeading accessibilityRole="header" size="page">{ft("Find team reviews")}</BrandHeading>:null}
+        <Text style={styles.subtitle}>{ft("Browse teams by country, league or club name.")}</Text>
+        <View style={{flexDirection:"row",flexWrap:"wrap",gap:6,marginTop:8}}>
+          {([false,true] as const).map(side=><Pressable key={String(side)} accessibilityRole="link" accessibilityState={{selected:side===women}} onPress={()=>{if(side!==women)router.replace({pathname:side?"/womens":"/teams",params:reviewMode?{view:"reviews"}:{}});}} style={[styles.sideSwitch,side===women&&{backgroundColor:theme.accentSurface,borderColor:theme.accent}]}>
+            <Text style={{color:side===women?theme.accentText:theme.foreground,fontWeight:"700"}}>{ft(side?"Women’s teams":"Men’s teams")}</Text>
+          </Pressable>)}
+          {women?<Pressable accessibilityRole="link" style={styles.sideSwitch} onPress={()=>router.push("/womens/leagues")}><Text style={{color:theme.foreground,fontWeight:"700"}}>{ft("Women’s leagues")}</Text></Pressable>:null}
+        </View>
         <View style={styles.searchRow}>
-          <Input onSubmitEditing={() => remember(term)} value={term} onChangeText={updateTerm} returnKeyType="search" placeholder="Team, country, city or league" placeholderTextColor={theme.muted} style={styles.input} />
+          <Input accessibilityLabel={ft("Team, country, city or league")} onSubmitEditing={() => remember(term)} value={term} onChangeText={updateTerm} returnKeyType="search" placeholder={ft("Team, country, city or league")} placeholderTextColor={theme.muted} style={styles.input} />
         </View>
         <View style={{flexDirection:"row",alignItems:"center",gap:8}}>
           <Pressable accessibilityRole="button" accessibilityLabel="Filter teams by country and league" onPress={()=>setFilterOpen(true)} style={{flex:1,minHeight:44,justifyContent:"center"}}><Text numberOfLines={2} style={{color:theme.accent,fontWeight:"700"}}>{facet.country ? `${facet.country}${facet.league ? " · "+facet.league : " · All leagues"}` : "Country ▾  ·  League ▾"}</Text></Pressable>
           {facet.country ? <Button secondary onPress={()=>updateFacet(EMPTY_TEAM_FACET)}>{ft("Clear")}</Button> : null}
         </View>
-        {!term ? <RecentSearches items={recents} onSelect={updateTerm} onRemove={remove} onClear={clear} error={historyError} /> : null}
+        {!term && !facet.country ? <RecentSearches items={recents} onSelect={updateTerm} onRemove={remove} onClear={clear} error={historyError} /> : null}
         <Text style={styles.count}>{loading ? "Loading teams…" : `${items.length}${hasMore ? "+" : ""} ${items.length === 1 && !hasMore ? "result" : "results"} shown`}</Text>
       </View>
       {error ? <View style={styles.errorBox}><Text style={styles.error}>{error}</Text><Pressable onPress={refresh}><Text style={styles.retry}>{ft("Try again")}</Text></Pressable></View> : null}
@@ -143,8 +144,8 @@ export function TeamDirectoryScreen({ women = false }: { women?: boolean }) {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={theme.accent} colors={[theme.accent]} progressBackgroundColor={theme.surface} />}
           renderItem={({ item, index }) => (
             <Reveal key={`${appliedTerm}:${item.id}`} index={index}>
-            <Pressable accessibilityRole="link" accessibilityHint="Hold or use actions to preview and share this team" accessibilityActions={[{name:"teamActions",label:"Team actions"}]} onAccessibilityAction={event => { if (event.nativeEvent.actionName === "teamActions") setPreview(item); }} onLongPress={() => setPreview(item)} onPress={() => router.push(profileRoute(item.id))} style={styles.card}>
-              <EntityArtwork name={item.name} kind={women ? "women" : "teams"} size={38} logoUrl={item.logo_url} logoBg={item.logo_bg} />
+            <Pressable accessibilityRole="link" accessibilityLabel={[item.name,item.country,item.league_name,item.city].filter(Boolean).join(", ")} accessibilityHint="Hold or use actions to preview and share this team" accessibilityActions={[{name:"teamActions",label:"Team actions"}]} onAccessibilityAction={event => { if (event.nativeEvent.actionName === "teamActions") setPreview(item); }} onLongPress={() => setPreview(item)} onPress={() => router.push(profileRoute(item.id))} style={styles.card}>
+              <EntityArtwork name={item.name} kind={women ? "women" : "teams"} size={46} logoUrl={item.logo_url} logoBg={item.logo_bg} />
               <View style={styles.cardBody}>
                 <Text style={styles.teamName}>{item.name}</Text>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 7, flexWrap: "wrap" }}>
@@ -152,7 +153,7 @@ export function TeamDirectoryScreen({ women = false }: { women?: boolean }) {
                   {item.league_name || item.city ? <Text style={styles.meta}>{[item.league_name, item.city].filter(Boolean).join(" · ")}</Text> : null}
                 </View>
               </View>
-              <Ionicons accessible={false} name={nativeDirection(language) === "rtl" ? "chevron-back" : "chevron-forward"} size={17} color={theme.muted} />
+              <Ionicons accessible={false} name={direction === "rtl" ? "chevron-back" : "chevron-forward"} size={17} color={theme.muted} />
             </Pressable>
             </Reveal>
           )}
@@ -173,19 +174,19 @@ export function TeamDirectoryScreen({ women = false }: { women?: boolean }) {
 
 const createStyles = (theme: EntryTheme) => StyleSheet.create({
   safe: { flex: 1, backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground },
-  header: { paddingHorizontal: 4, paddingTop: 6, paddingBottom: 8, backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground },
+  header: { paddingHorizontal: 2, paddingTop: 5, paddingBottom: 10, backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground },
   kicker: { color: theme.accent, fontSize: 11, fontWeight: "900", letterSpacing: 1.5 },
   title: { color: theme.foreground, fontSize: 24, lineHeight: 29, fontFamily: "HoopCheckDisplay", textTransform: "uppercase", marginTop: 5 },
   subtitle: { color: theme.muted, fontSize: 14, lineHeight: 18, marginTop: 4 },
-  womensLink: { minHeight: 44, alignSelf: "flex-start", justifyContent: "center" },
+  sideSwitch: { minHeight:44, borderWidth:1, borderColor:theme.border, borderRadius:8, paddingHorizontal:12, justifyContent:"center" },
   womensLinkText: { color: theme.accent, fontWeight: "700", textDecorationLine: "underline" },
   searchRow: { flexDirection: "row", gap: 8, marginTop: 8 },
   input: { flex: 1, minWidth: 0, height: 48, backgroundColor: theme.input, borderRadius: theme.radius.control, paddingHorizontal: 12, color: theme.foreground, fontSize: 14 },
   searchButton: { backgroundColor: theme.button, borderRadius: 13, alignItems: "center", justifyContent: "center", paddingHorizontal: 15 },
   searchButtonText: { color: theme.onButton, fontWeight: "900" },
   count: { color: theme.muted, fontSize: 12, marginTop: 6 },
-  list: { padding: 12, paddingBottom: 12, gap: 4 },
-  card: { flexDirection: "row", alignItems: "center", backgroundColor: theme.surface, minHeight: 56, paddingVertical: 8, paddingHorizontal: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: theme.border, gap: 10 },
+  list: { maxWidth:700,width:"100%",alignSelf:"center",padding: 14, paddingBottom: 12, gap: 4 },
+  card: { flexDirection: "row", alignItems: "center", backgroundColor: theme.surface, minHeight: 64, paddingVertical: 9, paddingHorizontal: 9, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: theme.border, gap: 10 },
   logo: { width: 44, height: 44, borderRadius: 12, backgroundColor: theme.surface, alignItems: "center", justifyContent: "center" },
   logoText: { color: theme.foreground, fontSize: 19, fontWeight: "900" },
   cardBody: { flex: 1, minWidth: 0 },

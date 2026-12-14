@@ -68,7 +68,7 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
   const [tagPanel,setTagPanel]=useState<{scope:string;postId?:string;initialTab?:"requests"|"tagged"}|null>(null);
   const tagEntryConsumed=useRef(false);
   const [mediaMode, setMediaMode] = useState(false);
-  const [reels, setReels] = useState(initialReels);
+  const [reels, setReels] = useState(initialReels && nativeCuratedReelsEnabled);
   const [savedMode, setSavedMode] = useState<{ owner: string; enabled: boolean }>({ owner: "", enabled: false });
   const savedOnly = !reels && savedMode.owner === uid && savedMode.enabled;
   const [explore, setExplore] = useState<{ owner: string; active: boolean; search: string; applied: string; filter: ExploreFilter; target: ExploreTarget }>({ owner: "", active: false, search: "", applied: "", filter: "all", target: "posts" });
@@ -231,6 +231,17 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
         setChecks(previous => cursor ? Object.fromEntries(Object.entries(previous).filter(([id]) => !incoming.has(id))) : {});
         setSaved(previous => cursor ? Object.fromEntries(Object.entries(previous).filter(([id]) => !incoming.has(id))) : {});
         setRows(previous => ({ scope, posts: cursor && previous.scope === scope ? [...new Map([...previous.posts, ...posts].map(post => [post.id, post])).values()] : posts }));
+      }
+      if (posts.length === 0) {
+        // Empty pages have no engagement to fetch. Keep the real keyset cursor:
+        // a page can be empty after moderation or archiving yet have more rows.
+        if (!cursor) {
+          if (savedOnly) setRows({scope,posts:[]});
+          setChecks({}); setSaved({});
+        }
+        if (!savedOnly && !exploring && !cursor && linkedId && !shared) setMessage("The shared post is unavailable for this account.");
+        setNext(page.next);
+        return;
       }
       const [checkResult, savedResult] = await Promise.allSettled([readWithDeadline(() => readFeedChecks(supabase, posts.map(post => post.id), uid)), readWithDeadline(() => readFeedSaved(supabase, uid, posts.map(post => post.id)))]);
       const activity = checkResult.status === "fulfilled" ? checkResult.value : [];
@@ -441,6 +452,13 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
       return part.text;
     });
   }
+  const showExplore=()=>{
+    if(!uid)return;
+    setReels(false); setSavedMode({owner:uid,enabled:false});
+    setExplore({owner:uid,active:true,search:"",applied:"",filter:"all",target:"posts"});
+  };
+  const emptyState=blockedCreators.failed?"safety":loadError?"error":loading||!blocksVerified?"loading":next?"older":linkedId?"linked":savedOnly?"saved":exploring?"search":"empty";
+  const accessCopy=offline?"Reconnect to verify community access.":!account?(accountError||"Your HoopFeed access could not be verified."):account.hasPaidMembership?"HoopFeed is not enabled for this account.":"An active HoopCheck membership is required to use HoopFeed.";
   const textStyle = { color: theme.foreground };
   const linkStyle = { color: theme.accent };
   const touch = { minHeight: 44, paddingHorizontal: 6, borderWidth: 0, borderRadius: 9, backgroundColor: "transparent", justifyContent: "center" as const };
@@ -450,8 +468,8 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
     <View testID="feed-access-court" style={{margin:16,padding:18,gap:14,backgroundColor:theme.surface,borderTopWidth:4,borderTopColor:theme.accent}}>
       <Ionicons accessible={false} name="chatbubbles-outline" color={theme.accentText} size={32}/>
       <BrandHeading accessibilityRole="header" size="page">HoopFeed</BrandHeading>
-      <Text style={textStyle}>{offline ? "Reconnect to verify community access." : account ? "An active HoopCheck membership is required to use HoopFeed." : accountError}</Text>
-      {account && !offline ? <Button onPress={() => router.push("/membership")}>View membership</Button> : <Button secondary onPress={retry}>Verify access again</Button>}
+      <Text style={textStyle}>{accessCopy}</Text>
+      {account && !offline && !account.hasPaidMembership ? <Button onPress={() => router.push("/membership")}>View membership</Button> : <Button secondary onPress={retry}>Verify access again</Button>}
       <Button secondary onPress={() => router.push("/account")}>Your account</Button>
     </View>
   </SafeAreaView>;
@@ -463,7 +481,7 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
         <Ionicons accessible={false} name="basketball-outline" color={theme.accentText} size={22}/>
       </View>
       <View accessibilityRole="tablist" style={{flexDirection:"row",gap:5,backgroundColor:orangeIdentity.subnav,borderTopLeftRadius:9,borderTopRightRadius:9,overflow:"hidden"}}>
-      {(["all","explore","saved","reels"] as const).map(value=>{
+      {(["all","explore","saved","reels"] as const).filter(value=>value!=="reels"||nativeCuratedReelsEnabled).map(value=>{
         const selected=value==="reels"?reels:!reels&&(value==="explore"?exploring:value==="saved"?savedOnly:!savedOnly&&!exploring);
         return <Pressable key={value} testID={`feed-tab-${value}`} accessibilityRole="tab" accessibilityState={{selected}} aria-selected={selected} accessibilityLabel={value==="all"?"HoopFeed":value==="saved"?"Saved posts":value==="explore"?"Explore":"Reels"} onPress={()=>{
           setReels(value==="reels");
@@ -515,7 +533,12 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
         {!canWrite ? <Text style={{ color: theme.muted, marginTop: 8 }}>Your membership does not include posting.</Text> : null}
       </View> : null}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refreshFeed} tintColor={theme.accent} colors={[theme.accent]} progressBackgroundColor={theme.surface} />}
-      ListEmptyComponent={loading || (canRead && (!focused || blockedCreators.owner !== uid || !blockedCreators.ready)) ? <View style={{ paddingHorizontal: theme.spacing.lg }}><Skeleton compact rows={3} label="Loading HoopFeed" /></View> : <View style={{ padding: 24, gap: 12 }}><Text style={textStyle}>{loadError || (blockedCreators.failed ? "Blocked accounts could not be verified. Refresh to retry." : savedOnly ? (next ? "No accessible saved posts in this page. Load more to check the next page." : "No accessible saved posts found.") : exploring ? (next ? "No accessible matches on this page. Load more to continue searching." : "No matching accessible posts.") : reels ? "No video posts are available in this page." : "No posts are available in this page.")}</Text><Button secondary onPress={refreshFeed}>Refresh</Button></View>}
+      ListEmptyComponent={emptyState==="loading" ? <View style={{paddingHorizontal:theme.spacing.lg}}><Skeleton compact rows={3} label="Loading HoopFeed" /></View> : <View testID={`feed-state-${emptyState}`} style={{paddingHorizontal:24,paddingVertical:24,gap:10}}>
+        <View style={{width:42,height:42,borderRadius:21,backgroundColor:theme.elevatedSurface,alignItems:"center",justifyContent:"center"}}><Ionicons accessible={false} name={emptyState==="search"?"search-outline":emptyState==="saved"?"bookmark-outline":emptyState==="safety"?"shield-checkmark-outline":"chatbubbles-outline"} size={23} color={theme.accentText}/></View>
+        <BrandHeading accessibilityRole="header">{emptyState==="error"?"HoopFeed couldn’t load":emptyState==="safety"?"Privacy check incomplete":emptyState==="older"?"More posts to check":emptyState==="linked"?"Post unavailable":emptyState==="saved"?"Nothing saved yet":emptyState==="search"?"No matching posts":"You’re caught up"}</BrandHeading>
+        <Text style={{color:theme.muted}}>{emptyState==="error"?"Try again to load your feed.":emptyState==="safety"?"Your feed stays hidden until your blocked accounts can be verified.":emptyState==="older"?"There are no visible posts on this page. You can check older posts below.":emptyState==="linked"?"This post isn’t visible to your account.":emptyState==="saved"?"Saved posts that you can still access will appear here.":emptyState==="search"?"Try a different name, topic, or filter.":"There are no eligible posts to show right now. Search for a player, topic, or discussion in Explore."}</Text>
+        {emptyState==="error"||emptyState==="safety"?<Button secondary onPress={()=>void refreshFeed()}>Try again</Button>:emptyState==="empty"||emptyState==="saved"||emptyState==="linked"?<Button secondary onPress={showExplore}>Explore posts</Button>:null}
+      </View>}
       renderItem={({ item: post }) => {
         const rawPage = comments.owner === uid ? comments.values[post.id] : undefined;
         const page = rawPage ? {...rawPage, rows:rawPage.rows.filter(comment=>!blockedCreators.ids.includes(comment.author_id))} : undefined;
@@ -614,7 +637,10 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
           </View> : null}
         </View></View>;
       }}
-      ListFooterComponent={next ? <View style={{ padding: 16 }}><Button secondary disabled={loading} onPress={() => void load(next)}>{loading ? "Loading…" : "Load more"}</Button></View> : null}
+      ListFooterComponent={blocksVerified && next ? <View style={{padding:16,gap:8}}>
+        {loadError && displayPosts.length ? <Text accessibilityRole="alert" style={{color:theme.muted}}>Couldn’t load older posts. Your current posts are still available.</Text>:null}
+        <Button secondary disabled={loading} onPress={() => void load(next)}>{loading?"Loading…":loadError?"Retry older posts":"Load more"}</Button>
+      </View> : null}
     />}
     {uid && tagVisible && tagPanel?<Modal key={scope+(tagPanel.postId??"inbox")} visible animationType="slide" onRequestClose={()=>setTagPanel(null)}><SafeAreaView style={{flex:1,backgroundColor:theme.background}}><IdentityTagPanel owner={uid} origin={origin} postId={tagPanel.postId} initialTab={tagPanel.initialTab} canCreate={Boolean(tagPost?.author_id===uid&&canWrite)} blockedIds={blockedCreators.ids} attachments={[{kind:"post",media_index:0,label:"Post"},...(collaborationEnabled?[{kind:"collaboration" as const,media_index:0,label:"Co-author"}]:[]),...(tagPost?.video_url?[{kind:"video" as const,media_index:0,label:"Video"}]:[]),...(tagPost?(Array.isArray(tagPost.image_urls)&&tagPost.image_urls.length?tagPost.image_urls:tagPost.image_url?[tagPost.image_url]:[]).slice(0,4).flatMap((item,index)=>typeof item==="string"&&item?[{kind:"photo" as const,media_index:index+1,label:"Photo "+(index+1)}]:[]):[])]} active={()=>tagAccess.current&&viewer.current.scope===scope&&viewer.current.uid===uid&&viewer.current.canRead} onClose={()=>setTagPanel(null)} onPost={id=>{setTagPanel(null);router.push({pathname:"/feed",params:{post:id}});}} onProfile={id=>{setTagPanel(null);router.push({pathname:"/players/[id]",params:{id}});}}/></SafeAreaView></Modal>:null}
     {process.env.EXPO_PUBLIC_HOOPCHECK_BOOKMARK_COLLECTIONS_ENABLED === "true" && uid && focused && blocksVerified && collections?.scope === scope &&

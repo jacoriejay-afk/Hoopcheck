@@ -40,4 +40,7 @@ test("Legacy Reels cannot read or mount raw storage video while the provider is 
   assert.doesNotMatch(viewer, /FeedMedia|video_url|readFeedPage/);
   assert.match(fixture, /Direct Reel route must fail closed/);
   assert.match(fixture, /No legacy Reel catalog requests/);
+  const route=readFileSync(new URL("../app/reels.tsx", import.meta.url), "utf8");
+  assert.match(route,/nativeCuratedReelsEnabled \? <FeedScreen initialReels \/> : <Redirect href="\/feed" \/>/);
+  assert.match(feed,/filter\(value=>value!=="reels"\|\|nativeCuratedReelsEnabled\)/);
 });

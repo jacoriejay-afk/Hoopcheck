@@ -1,3 +1,5 @@
+import {mainDockRoutes,mainDockSelection,hideMainDock} from "../src/native/mainDock.ts";
+import {nativeDirection} from "../src/native/languageCopy.ts";
 import {courtChrome,courtChromeOpacity} from "../src/native/courtChrome.ts";
 import {messagingCopy} from "../../../lib/mobile-copy/messaging-copy.ts";
 import {nativeNavigationText} from "../src/native/navigationCopy.ts";
@@ -17,12 +19,18 @@ const require = createRequire(import.meta.url);
 const source = readFileSync(new URL('../components/TabBar.tsx', import.meta.url), 'utf8');
 const glassSource = readFileSync(new URL('../components/GlassSurface.tsx', import.meta.url), 'utf8');
 
-async function render(accountType, path, platform = "ios", unread = 0) {
+async function render(accountType, path, platform = "ios", unread = 0, hidden = false) {
   const navigations = [];
   const exports = {};
   const stubs = {
     '../src/native/NativeLanguageProvider': {useNativeLanguage:()=>({language:'en'})},
     '../src/native/navigationCopy': {nativeNavigationText},
+    '../src/native/languageCopy': {nativeDirection},
+    '../src/native/mainDock': {mainDockRoutes,mainDockSelection,hideMainDock},
+    '../src/native/cameraCapture': {nativeCameraEnabled:true},
+    '../src/native/highlightExport': {highlightRendererAvailable:()=>true},
+    '../src/native/privateVideoCapture': {privateCaptureAllowed:(_p,role,os,enabled)=>role==="player"&&os!=="web"&&enabled},
+    '../src/native/nativeChromeVisibility': {useIsNativeChromeHidden:()=>hidden},
     '../src/native/courtChrome': {courtChrome,courtChromeOpacity},
     'expo-blur': { BlurView: 'BlurView' },
     'expo-linear-gradient': { LinearGradient: 'LinearGradient' },
@@ -68,99 +76,50 @@ async function render(accountType, path, platform = "ios", unread = 0) {
   return { tree, navigations };
 }
 
-test('approved social dock uses five named icons without visible labels and gates Create',async()=>{
-  for(const role of ['fan','player','coach',null]){
-    const {tree,navigations}=await render(role,'/dashboard');
-    try {
-      const buttons=tree.root.findAllByType('Pressable');
-      assert.equal(buttons.length,5);
-      assert.deepEqual(buttons.map(b=>b.props.accessibilityLabel),['Feed','Explore','Create','Messages','You']);
-      assert.deepEqual(buttons.map(b=>b.findByType('Ionicons').props.name),['home-outline','search-outline','add','chatbubble-outline','person-outline']);
-      for(const button of buttons){assert.equal(button.findAllByType('Text').length,0);assert.ok(button.props.accessibilityLabel);}
-      const createButton=tree.root.findByProps({testID:'orange-dock-create'});
-      assert.equal(createButton.props.accessibilityRole,'button');
-      assert.equal(createButton.props.disabled,role!=='player');
-      await act(async()=>createButton.props.onPress());
-      assert.deepEqual(JSON.parse(JSON.stringify(navigations)),role==='player'?[{pathname:'/feed',params:{compose:'1'}}]:[]);
-      await act(async()=>tree.root.findByProps({testID:'orange-dock-feed'}).props.onPress());
-      assert.equal(navigations.at(-1),'/feed');
-    }finally{await act(async()=>tree.unmount());}
-  }
-});
-test('feed and legacy fan-feed retain selected semantics and one active tab',async()=>{
-  for(const path of ['/feed','/fan-feed']){
-    const {tree}=await render('fan',path);
-    try {
-      const feed=tree.root.findByProps({testID:path==='/feed'?'orange-dock-feed':'tab-hoopfeed'});
-      assert.equal(feed.props.accessibilityState.selected,true);
-      assert.equal(feed.props.accessibilityLabel,path==='/feed'?'Feed':'HoopFeed');
-      assert.equal(tree.root.findAllByType('Pressable').filter(tab=>tab.props.accessibilityState.selected).length,1);
-    }finally{await act(async()=>tree.unmount());}
-  }
-});
-test('web navigation does not call iOS-only transparency APIs',async()=>{
-  const {tree}=await render('player','/dashboard','web');
-  try{assert.equal(tree.root.findAllByType('Pressable').length,5);}finally{await act(async()=>tree.unmount());}
-});
-test('horizontal slide changes destinations but cannot trigger Create',async()=>{
-  const {tree,navigations}=await render('player','/search');
-  try{
-    await act(async()=>tree.root.findByProps({testID:'native-tab-bar-content'}).props.onLayout({nativeEvent:{layout:{width:350}}}));
-    const {gesture}=tree.root.findByType('GestureDetector').props;
-    assert.equal(gesture.enabledValue,true);
-    assert.deepEqual([...gesture.activeOffsetXValue],[-12,12]);
-    assert.deepEqual([...gesture.failOffsetYValue],[-10,10]);
-    await act(async()=>gesture.onEndValue({translationX:70},false));
-    assert.deepEqual(navigations,[]);
-    await act(async()=>gesture.onEndValue({translationX:70},true));
-    assert.deepEqual(navigations,['/messages']);
-  }finally{await act(async()=>tree.unmount());}
-});
-test('directory lists, account and forms stay in flow; only cleared pages float',async()=>{
-  for(const path of ['/dashboard','/feed','/search','/notifications','/account','/teams','/coaches','/leagues','/womens','/players','/teams/example','/players/example','/womens/leagues/example','/teams/example/review','/womens/leagues']){
-    const {tree}=await render('player',path);
-    try{
-      const style=tree.root.findByProps({testID:'native-tab-bar'}).props.style;
-      if(['/feed','/search','/teams/example','/players/example','/womens/leagues/example'].includes(path)){assert.equal(style.position,'absolute');assert.equal(style.bottom,0);assert.equal(style.left,0);assert.equal(style.right,0);}
-      else assert.notEqual(style.position,'absolute');
-    }finally{await act(async()=>tree.unmount());}
-  }
-});
-test('directory routes select Explore or legacy Search and keep scroll clearance',async()=>{
-  for(const path of ['/teams','/coaches','/leagues','/womens','/players','/teams/example','/womens/leagues/example']){
-    const {tree}=await render('player',path);
-    try{
-      const active=tree.root.findAllByType('Pressable').filter(tab=>tab.props.accessibilityState.selected);
-      assert.equal(active.length,1);assert.ok(['Explore','Search'].includes(active[0].props.accessibilityLabel));
-    }finally{await act(async()=>tree.unmount());}
-  }
-  for(const file of ['../components/TeamDirectoryScreen.tsx','../app/coaches.tsx','../components/LeagueDirectoryScreen.tsx','../app/players.tsx']){
-    const screen=readFileSync(new URL(file,import.meta.url),'utf8');
-    assert.ok(screen.includes('edges={["left", "right", "bottom"]}'));assert.match(screen,/paddingBottom:\s*12/);assert.ok(screen.includes('ListHeaderComponent={<>'));assert.ok(screen.includes('contentContainerStyle={styles.list}'));
-  }
-});
-test('coach and league profiles keep the same Explore dock as team and player profiles',async()=>{
-  for(const path of ['/coaches/example','/leagues/example','/womens/leagues/example']){
-    const {tree}=await render('player',path);
-    try{
-      assert.equal(tree.root.findByProps({testID:'orange-dock-explore'}).props.accessibilityState.selected,true);
-      assert.equal(tree.root.findByProps({testID:'native-tab-bar'}).props.style.position,'absolute');
-      assert.equal(tree.root.findAllByProps({testID:'tab-search'}).length,0);
-    }finally{await act(async()=>tree.unmount());}
-  }
-});
-test('related screens expose the correct single active destination',async()=>{
-  for(const [path,id] of [['/reels','orange-dock-feed'],['/hoopgroups','orange-dock-feed'],['/team-hub/groups/team','orange-dock-feed'],['/feed-welcome','tab-hoopfeed'],['/fan-live','tab-home'],['/messages','orange-dock-messages'],['/settings','orange-dock-you'],['/membership','orange-dock-you'],['/connections','tab-account'],['/about','tab-account']]){
-    const {tree}=await render('player',path);
-    try{assert.equal(tree.root.findByProps({testID:id}).props.accessibilityState.selected,true);assert.equal(tree.root.findAllByType('Pressable').filter(tab=>tab.props.accessibilityState.selected).length,1);}
-    finally{await act(async()=>tree.unmount());}
-  }
-});
 
-test("message dock badges use the verified total and are announced",async()=>{
+test("signed-in dock uses named icons without visible labels and gates actual native capture",async()=>{
+  for(const role of ["fan","player","coach",null]){
+    const {tree,navigations}=await render(role,"/dashboard");
+    try{
+      const controls=tree.root.findAllByType("Pressable");
+      assert.deepEqual(controls.map(control=>control.props.accessibilityLabel),role==="player"?["Home","Search & Explore","HoopCam","HoopChat","Profile"]:["Home","Search & Explore","HoopChat","Profile"]);
+      assert.equal(controls.filter(control=>control.props.accessibilityState.selected).length,1);
+      for(const control of controls){assert.equal(control.props.accessibilityRole,"tab");assert.equal(control.findAllByType("Text").length,0);}
+      if(role==="player"){
+        await act(async()=>tree.root.findByProps({testID:"orange-dock-camera"}).props.onPress());
+        assert.deepEqual(JSON.parse(JSON.stringify(navigations)),[{pathname:"/account/highlight-camera",params:{capture:"1"}}]);
+      }
+    }finally{await act(async()=>tree.unmount());}
+  }
+});
+test("web keeps safe native fallbacks and does not advertise a nonworking camera",async()=>{
+  const {tree}=await render("player","/dashboard","web");
+  try{assert.equal(tree.root.findAllByType("Pressable").length,4);}finally{await act(async()=>tree.unmount());}
+});
+test("all screen content remains above one in-flow dock; immersive chat, Reels and camera hide it",async()=>{
+  for(const path of ["/dashboard","/feed","/search","/notifications","/account","/teams","/coaches","/leagues","/womens","/players","/teams/example","/players/example","/womens/leagues/example","/teams/example/review"]){
+    const {tree}=await render("player",path);
+    try{assert.equal(tree.root.findByProps({testID:"native-tab-bar"}).props.style.position,undefined);}finally{await act(async()=>tree.unmount());}
+  }
+  for(const [path,hidden] of [["/messages",true],["/reels",false],["/account/highlight-camera",false]]){
+    const {tree}=await render("player",path,"ios",0,hidden);
+    assert.equal(tree.toJSON(),null);await act(async()=>tree.unmount());
+  }
+});
+test("the dock maps related routes to their single intended destination",async()=>{
+  const mappings=[["/feed","home"],["/fan-feed","home"],["/hoopgroups","home"],["/team-hub/groups/team","home"],["/feed-welcome","home"],["/fan-live","home"],["/messages","messages"],["/settings","profile"],["/membership","profile"],["/connections","profile"],["/teams","explore"],["/coaches/example","explore"],["/leagues/example","explore"],["/womens/leagues/example","explore"]];
+  for(const [path,id] of mappings){
+    const {tree}=await render("player",path);
+    try{
+      assert.equal(tree.root.findByProps({testID:"orange-dock-"+id}).props.accessibilityState.selected,true);
+      assert.equal(tree.root.findAllByType("Pressable").filter(node=>node.props.accessibilityState.selected).length,1);
+    }finally{await act(async()=>tree.unmount());}
+  }
+});
+test("message dock announces the server-verified unread total",async()=>{
   const {tree}=await render("player","/messages","ios",103);
   const tab=tree.root.findAllByType("Pressable").find(node=>node.props.testID==="orange-dock-messages");
-  assert.equal(tab.props.accessibilityLabel,"Messages, 99+ Unread");
+  assert.equal(tab.props.accessibilityLabel,"HoopChat, 99+ Unread");
   assert.equal(tree.root.findAllByProps({testID:"hoopchat-dock-unread"}).length,1);
   await act(async()=>tree.unmount());
 });

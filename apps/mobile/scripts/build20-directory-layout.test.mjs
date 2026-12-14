@@ -13,7 +13,6 @@ for(const path of ['../components/TeamDirectoryScreen.tsx','../components/League
 });
 test('directory list navigation is in flow',()=>{
  const src=read('../components/TabBar.tsx');
- assert.match(src,/const overlayDock = orangeDetail \\|\\| \["\/feed", "\/search", "\/reels"\]\.includes\(path\)/);
- assert.match(src,/path !== "\/womens\/leagues"/);
- assert.doesNotMatch(src,/const floating = \[[^\]]*"\/dashboard"/);
+ assert.doesNotMatch(src,/position:"absolute" as const/);
+ assert.match(src,/paddingBottom: insets.bottom/);
 });

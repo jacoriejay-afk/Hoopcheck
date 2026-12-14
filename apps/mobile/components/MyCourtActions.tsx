@@ -84,7 +84,7 @@ export function MyCourtActions({ userId, role, feedEnabled }: {
       </Pressable>
     </View>
     <View style={{flexDirection:"row",flexWrap:"wrap",columnGap:10,rowGap:3,paddingVertical:2}}>
-      {cards.map((action,index)=><Pressable key={action.id} accessibilityRole="link" accessibilityLabel={action.label} onPress={()=>action.id==="chat"?router.push({pathname:"/notifications",params:{tab:"chat"}}):router.push(action.href)}
+      {cards.map((action,index)=><Pressable key={action.id} accessibilityRole="link" accessibilityLabel={action.label} onPress={()=>router.push(action.href)}
         style={({pressed})=>({flexBasis:fontScale>1.25?"100%":"47%",flexGrow:1,minWidth:0,minHeight:52,
           flexDirection:"row",alignItems:"center",gap:7,paddingHorizontal:8,paddingVertical:6,
           borderStartWidth:3,borderStartColor:index===0?theme.accent:theme.border,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:theme.border,
